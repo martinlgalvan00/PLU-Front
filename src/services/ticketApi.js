@@ -247,12 +247,43 @@ export async function issueGuestTickets(eventSlug, { ticketTypeId, label = '', g
     guests,
     sendEmail,
   })
+  const issuedOrders = Array.isArray(result.issued) ? result.issued : []
   return {
-    issued: Array.isArray(result.issued) ? result.issued.length : 0,
+    issued: issuedOrders.length,
+    // Lo emitido, para mostrar el código de puerta apenas se crea.
+    passes: issuedOrders.flatMap((item) => issuedPasses(item)),
     skipped: Array.isArray(result.skipped) ? result.skipped : [],
     emailed: Number(result.emailed ?? 0),
     emailFailed: Number(result.emailFailed ?? 0),
   }
+}
+
+function issuedPasses(item) {
+  const order = item?.order ?? {}
+  return (Array.isArray(item?.tickets) ? item.tickets : [])
+    .filter((ticket) => ticket?.is_primary_credential !== false)
+    .map((ticket) => ({
+      orderId: order.id ?? null,
+      reference: order.reference ?? null,
+      email: order.buyer_email ?? null,
+      attendeeName: ticket.attendee_name ?? '',
+      attendeeDni: ticket.attendee_dni ?? '',
+      ticketCode: ticket.ticket_code ?? '',
+      gateCode: ticket.gate_code ?? '',
+      qrToken: ticket.qr_token ?? '',
+      credentialLabel: ticket.credential_label ?? '',
+    }))
+}
+
+/**
+ * Entrada de prueba para quien opera el panel: cortesía "Prueba" a su nombre
+ * y en su cuenta ("Mis tickets"). Sin tipo, el primero activo del evento.
+ */
+export async function issueTestTicket(eventSlug, { ticketTypeId } = {}) {
+  const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}/test`, {
+    ...(ticketTypeId ? { ticketTypeId } : {}),
+  })
+  return issuedPasses(result)[0] ?? null
 }
 
 export async function cancelGuestTicket(eventSlug, orderId, reason) {

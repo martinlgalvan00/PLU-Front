@@ -125,7 +125,9 @@ function isInvalidUuid(error) {
  * QR. La pantalla arma el día con lo que haya; nunca pierde la entrada.
  */
 const BUYER_ORDER_SELECTS = [
-  'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
+  // El importe lo muestra la confirmación ("$ 17.000 acreditados"): sin él la
+  // compra recuperada decía "$ NaN".
+  'id, status, reference, buyer_email, amount, currency, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue)',
   'id, status, reference, buyer_email, event:events(title, slug)',
 ]
@@ -549,6 +551,60 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo resolver el evento.',
       )
       return event?.id ?? null
+    },
+    /** Primer tipo de entrada activo del evento, en el orden del catálogo. */
+    async firstActiveTicketTypeId(eventId) {
+      const row = assertSupabaseResult(
+        await client
+          .from('ticket_types')
+          .select('id')
+          .eq('event_id', eventId)
+          .eq('active', true)
+          .order('sort_order')
+          .limit(1)
+          .maybeSingle(),
+        'No se pudo leer el tipo de entrada.',
+      )
+      return row?.id ?? null
+    },
+    /**
+     * La entrada de prueba es de quien la generó: con el dueño puesto aparece
+     * en su "Mis tickets". `account` es la misma cuenta que lee
+     * `/api/tickets/mine` (atleta si hay sesión de atleta, si no staff).
+     */
+    /**
+     * La entrada de prueba sirve ahora, no el día del evento: vigencia desde
+     * ya y por `hours` horas. La foto (`valid_*`) destraba el QR en la
+     * billetera; la excepción de acceso hace que la puerta la deje pasar
+     * aunque hoy no sea una jornada del evento.
+     */
+    async openTestTicketWindow(orderId, hours = 24, now = new Date()) {
+      const from = new Date(now.getTime() - 60_000).toISOString()
+      const until = new Date(now.getTime() + hours * 3_600_000).toISOString()
+      assertSupabaseResult(
+        await client
+          .from('tickets')
+          .update({
+            valid_from: from,
+            valid_until: until,
+            access_override_enabled: true,
+            access_override_valid_from: from,
+            access_override_valid_until: until,
+          })
+          .eq('order_id', orderId),
+        'No se pudo habilitar la entrada de prueba.',
+      )
+      return { validFrom: from, validUntil: until }
+    },
+    async assignOrderOwner(orderId, account) {
+      const column = account?.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+      assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .update({ [column]: String(account.id) })
+          .eq('id', orderId),
+        'No se pudo asignar la entrada de prueba.',
+      )
     },
     /**
      * Lectura corta antes de acreditar. `staff_check_in_ticket` vuelve a

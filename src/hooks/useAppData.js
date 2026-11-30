@@ -1956,7 +1956,18 @@ export function useAppData() {
           provider === 'mercado_pago'
             ? await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
             : null
-        const mappedTickets = createdTickets.map((ticket) => mapApiTicket(ticket, purchaseEvent))
+        // La RPC devuelve las filas de `tickets` sin el nombre del tipo: sin
+        // esto la confirmación mostraba "Entrada general" (la credencial) en
+        // vez de "Público general", que es lo que la persona compró.
+        const typeNames = new Map(
+          (purchaseEvent?.ticketTypes ?? []).map((type) => [type.id, type.name]),
+        )
+        const mappedTickets = createdTickets.map((ticket) => {
+          const mapped = mapApiTicket(ticket, purchaseEvent)
+          return mapped.ticketTypeName
+            ? mapped
+            : { ...mapped, ticketTypeName: typeNames.get(mapped.ticketTypeId) ?? null }
+        })
         setTickets((current) => [...mappedTickets, ...current])
         // Las entradas creadas ya ocupan cupo en el backend: el aviso de
         // disponibilidad tiene que dejar de mostrar el remaining anterior.
@@ -2133,6 +2144,10 @@ export function useAppData() {
       quantity: mappedTickets.length,
       reference: order.reference,
       status: order.status,
+      // La confirmación dice cuánto se acreditó; la compra recuperada no lo
+      // traía y aparecía "$ NaN".
+      amount: order.amount ?? null,
+      currency: order.currency ?? null,
       tickets: mappedTickets,
     }
     setCreatedOrder(nextOrder)
@@ -3240,10 +3255,19 @@ export function useAppData() {
         // detrás del mismo NAT) no puede bloquear el login de atleta, que
         // tiene su propio cupo.
         if (error?.status !== 401 && error?.status !== 429) throw error
-        const { user } = await loginAthleteSession(credentialsOrAccountType)
-        setSession(user)
-        markSignedIn(sessionDisplayName(user ?? {}, { short: true }))
-        return user
+        // Cuenta de puerta con la clave correcta: la misma persona puede tener
+        // cuenta de atleta con ese mail y esa clave, así que se prueba igual.
+        // Si eso tampoco entra, manda el aviso de "cuenta de puerta" (que dice
+        // a dónde ir), no el "credenciales inválidas" del atleta.
+        const doorScope = error?.body?.code === 'event_scope_mismatch' ? error : null
+        try {
+          const { user } = await loginAthleteSession(credentialsOrAccountType)
+          setSession(user)
+          markSignedIn(sessionDisplayName(user ?? {}, { short: true }))
+          return user
+        } catch (athleteError) {
+          throw doorScope ?? athleteError
+        }
       }
     },
     [setSession],

@@ -105,9 +105,13 @@ test.describe('Cliente — flujo de compra de entradas', () => {
   }) => {
     await navigateToTickets(page, fixture.ticketEventSlug, { title: fixture.ticketEventTitle })
 
-    // Sin portada que atravesar: el selector de entradas ya está en pantalla.
+    // El selector de entradas está en la página y se puede usar. La portada
+    // ocupa la primera pantalla (más con un título largo), así que no se exige
+    // que ya esté en el viewport: se lleva a la vista como lo haría quien compra.
     await assertCheckoutVisible(page)
-    await expect(page.locator('#checkout .ticket-type-options--picker')).toBeInViewport()
+    const picker = page.locator('#checkout .ticket-type-options--picker')
+    await picker.scrollIntoViewIfNeeded()
+    await expect(picker).toBeInViewport()
 
     await expect(page.getByRole('button', { name: /^restar público general/i })).toBeDisabled()
     await expect(page.getByRole('button', { name: /^sumar público general/i })).toBeEnabled()

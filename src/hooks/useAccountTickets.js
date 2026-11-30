@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { mapApiTicket, listMyTickets } from '../services/ticketApi.js'
 import { isDemoSession } from '../services/demoAthleteSeed.js'
 
@@ -37,6 +37,9 @@ export function walletsFromMine(mine) {
 export function useAccountTickets(session) {
   const enabled = Boolean(session) && !isDemoSession(session)
   const [state, setState] = useState({ status: enabled ? 'loading' : 'idle', wallets: [] })
+  // Volver a leer después de generar una entrada desde esta misma pantalla.
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion((value) => value + 1), [])
 
   useEffect(() => {
     if (!enabled) {
@@ -44,7 +47,11 @@ export function useAccountTickets(session) {
       return undefined
     }
     let cancelled = false
-    setState({ status: 'loading', wallets: [] })
+    // Una recarga (version > 0) deja la lista que ya se ve hasta que llegue la
+    // nueva: vaciarla hacía parpadear "Mis tickets" y perder el scroll.
+    setState((current) =>
+      version > 0 && current.status === 'ready' ? current : { status: 'loading', wallets: [] },
+    )
     listMyTickets()
       .then((mine) => {
         if (!cancelled) setState({ status: 'ready', wallets: walletsFromMine(mine) })
@@ -55,7 +62,7 @@ export function useAccountTickets(session) {
     return () => {
       cancelled = true
     }
-  }, [enabled, session?.role, session?.athleteId, session?.email])
+  }, [enabled, session?.role, session?.athleteId, session?.email, version])
 
-  return state
+  return { ...state, reload }
 }

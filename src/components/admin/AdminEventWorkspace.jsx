@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarRange,
   ChevronDown,
@@ -33,6 +33,9 @@ import AdminEventSaleControl from './AdminEventSaleControl.jsx'
 import AdminEventStateControl from './AdminEventStateControl.jsx'
 import AdminEventTicketAddonReport from './AdminEventTicketAddonReport.jsx'
 import AdminEventTicketsSoldSection from './AdminEventTicketsSoldSection.jsx'
+import AdminEventTicketIssue from './AdminEventTicketIssue.jsx'
+import ManualTicketSaleDialog from './ManualTicketSaleDialog.jsx'
+import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import '../../styles/pages/admin-event-workspace.css'
 import '../../styles/pages/admin-event-dashboard.css'
 import '../../styles/pages/admin-event-modules.css'
@@ -144,6 +147,7 @@ export default function AdminEventWorkspace({
   inNav = false,
   onApproveTicketOrder,
   onBack,
+  onCreateManualTicketOrder,
   onDelete,
   onManageCheckin,
   onManageRegistrations,
@@ -173,6 +177,9 @@ export default function AdminEventWorkspace({
   const { locale, t } = useI18n()
   const stateDirtyRef = useRef(false)
   const sidebarRef = useRef(null)
+  // Emitir: lo nuevo remonta la lista de invitados para que aparezca ahí.
+  const [issueVersion, setIssueVersion] = useState(0)
+  const [manualSale, setManualSale] = useState({ open: false, busy: false, error: '' })
   const scrollHostRef = useRef(null)
   const navRef = useRef(null)
   const chaptersRef = useRef(null)
@@ -446,6 +453,12 @@ export default function AdminEventWorkspace({
         ).length,
       }),
     },
+    // Emitir sin checkout: cortesía con QR, venta con cobro manual y la
+    // entrada de prueba. Antes la lista de invitados vivía al pie de Zonas
+    // y seguridad, debajo del registro de escaneos.
+    ...(canEdit
+      ? [{ id: 'issue', label: t('admin.eventEditor.salesChapterIssue') }]
+      : []),
     {
       id: 'sold',
       label: t('admin.eventEditor.salesChapterSold'),
@@ -724,9 +737,6 @@ export default function AdminEventWorkspace({
             </ol>
           </div>
           {securitySection}
-          {/* Invitados con QR propio: mismo puesto que el equipo, porque es
-              lo que la puerta tiene que dejar pasar además de las ventas. */}
-          {event.slug ? <AdminEventGuestList event={event} canEdit={canEdit} /> : null}
         </div>
       )
     }
@@ -777,7 +787,25 @@ export default function AdminEventWorkspace({
               onSetEventState={onSetEventState}
             />
           ) : null}
-          {openChapter === 'sold' ? (
+          {openChapter === 'issue' && canEdit ? (
+            <>
+              <AdminEventTicketIssue
+                canEdit={canEdit}
+                event={event}
+                onIssued={() => setIssueVersion((value) => value + 1)}
+                onOpenManualSale={
+                  onCreateManualTicketOrder
+                    ? () => setManualSale({ open: true, busy: false, error: '' })
+                    : undefined
+                }
+              />
+              {/* Varias personas a la vez (planilla o CSV) y la lista de lo
+                  emitido sin cargo, con su baja. */}
+              {event.slug ? (
+                <AdminEventGuestList key={issueVersion} event={event} canEdit={canEdit} />
+              ) : null}
+            </>
+          ) : openChapter === 'sold' ? (
             <AdminEventTicketsSoldSection
               canOverride={canEdit}
               event={event}
@@ -786,6 +814,41 @@ export default function AdminEventWorkspace({
           ) : (
             editor
           )}
+          {manualSale.open ? (
+            <ManualTicketSaleDialog
+              events={[event]}
+              initialEventSlug={event.slug}
+              busy={manualSale.busy}
+              error={manualSale.error}
+              onCancel={() => {
+                if (manualSale.busy) return
+                setManualSale({ open: false, busy: false, error: '' })
+              }}
+              onConfirm={async (payload) => {
+                setManualSale((current) => ({ ...current, busy: true, error: '' }))
+                try {
+                  const result = await onCreateManualTicketOrder?.(payload)
+                  if (result?.error) {
+                    setManualSale((current) => ({ ...current, busy: false, error: result.error }))
+                    notifyError(result.error)
+                    return
+                  }
+                  notifySuccess(
+                    result?.approved
+                      ? t('admin.toasts.manualTicketSaleApproved')
+                      : t('admin.toasts.manualTicketSalePending'),
+                  )
+                  setManualSale({ open: false, busy: false, error: '' })
+                  // Lo que se lee del evento (lista e indicadores) se vuelve a pedir.
+                  setIssueVersion((value) => value + 1)
+                } catch (error) {
+                  const message = error?.message ?? t('admin.ticketOrders.approveErrorFallback')
+                  setManualSale((current) => ({ ...current, busy: false, error: message }))
+                  notifyError(message)
+                }
+              }}
+            />
+          ) : null}
           <AdminEventTicketAddonReport event={event} tickets={tickets} />
         </div>
       )

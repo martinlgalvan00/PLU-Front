@@ -77,3 +77,15 @@ describe('código de puerta cantado', () => {
     expect(checkinVerdictUtterance({ outcome: 'ready', name: '30111222' })).toBe('Puede ingresar.')
   })
 })
+
+describe('token crudo del QR', () => {
+  it('un UUID siempre es una credencial, nunca un código de puerta mal dictado', async () => {
+    const { randomUUID } = await import('node:crypto')
+    for (let index = 0; index < 2000; index += 1) {
+      const token = randomUUID()
+      const prepared = prepareCheckinScan(token)
+      expect(prepared.kind, token).toBe('credential')
+      expect(prepared.parsed?.code, token).toBe(token)
+    }
+  })
+})

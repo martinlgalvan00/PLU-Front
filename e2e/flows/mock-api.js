@@ -90,7 +90,17 @@ export function openEvent(overrides = {}) {
   }
 }
 
-/** Atleta con la ficha completa y el correo confirmado. */
+function athleteDocument(kind, originalName) {
+  return {
+    kind,
+    content_type: 'image/jpeg',
+    size_bytes: 48_000,
+    original_name: originalName,
+    uploaded_at: '2026-01-02T00:00:00Z',
+  }
+}
+
+/** Atleta con la ficha completa (legajo incluido) y el correo confirmado. */
 export function athleteRow(overrides = {}) {
   return {
     id: ATHLETE_ID,
@@ -111,6 +121,14 @@ export function athleteRow(overrides = {}) {
     email_verified_at: '2026-01-01T00:00:00Z',
     emergency_contact_name: 'Contacto',
     emergency_contact_phone: '+54 11 4444-4444',
+    // "Ficha completa" incluye el legajo: el pago de la inscripción se
+    // habilita con el DNI frente y dorso (shared/athleteDocuments.js). Sin
+    // esto el cliente lo leía como legajo vacío y "Continuar al pago" quedaba
+    // deshabilitado en todos los flujos.
+    documents: [
+      athleteDocument('dni_front', 'dni-frente.jpg'),
+      athleteDocument('dni_back', 'dni-dorso.jpg'),
+    ],
     ...overrides,
   }
 }

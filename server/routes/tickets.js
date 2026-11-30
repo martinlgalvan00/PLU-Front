@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { hasEventScopeAccess, hasPermission } from '../../src/lib/permissions.js'
@@ -369,6 +369,30 @@ export const issueGuestTicketsSchema = z.object({
   guests: z.array(guestSchema).min(1).max(200),
 })
 const guestCancelSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+const testTicketSchema = z.object({ ticketTypeId: z.string().uuid().optional() })
+const TEST_TICKET_LABEL = 'Prueba'
+// Vigencia de la entrada de prueba desde que se genera.
+const TEST_TICKET_HOURS = 24
+
+/** Nombre legible de quien opera el panel, para la entrada de prueba. */
+function staffTicketName(user) {
+  const profile = user?.profile ?? {}
+  const fromProfile =
+    profile.displayName || [profile.firstName, profile.lastName].filter(Boolean).join(' ')
+  const base = String(user?.name || fromProfile || String(user?.email ?? '').split('@')[0] || 'Staff')
+    .trim()
+    .slice(0, 100)
+  return `${base.length >= 3 ? base : `${base} staff`} (prueba)`
+}
+
+/**
+ * DNI sintético para la entrada de prueba: 9 + siete dígitos. La RPC de
+ * invitados exige un DNI válido y no repite uno con entrada vigente en el
+ * evento; el 9 inicial lo separa de los documentos reales de la puerta.
+ */
+function testTicketDni() {
+  return `9${String(randomInt(0, 10_000_000)).padStart(7, '0')}`
+}
 /**
  * Verificación por código en la puerta. El cliente ya normalizó lo que tipeó el
  * guardia (`parseManualCheckinCode`): acá sólo entran las dos formas canónicas.
@@ -798,7 +822,11 @@ export function createTicketRoutes({
     // `eventId` único de las cuentas de puerta.
     if (req.eventScope) return assertEventAccess(req, { eventId: targetEventId })
     if (hasEventScopeAccess(req.auth.user, { eventId: targetEventId })) return
-    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.')
+    // Con código: en la puerta esto es "la entrada es de otro evento", no una
+    // sesión vencida. Sin él el puesto mandaba a volver a iniciar sesión.
+    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', {
+      code: 'event_scope',
+    })
   }
 
   function assertEventSlugScope(req, targetEventSlug) {
@@ -1031,6 +1059,8 @@ export function createTicketRoutes({
       order: {
         reference: found.order.reference,
         status: found.order.status,
+        amount: Number.isFinite(Number(found.order.amount)) ? Number(found.order.amount) : null,
+        currency: found.order.currency ?? null,
         eventTitle: found.order.event?.title ?? null,
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,
@@ -1698,6 +1728,84 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Entrada de prueba para quien opera el panel: una cortesía rotulada
+   * "Prueba", a su nombre y asignada a su cuenta, así la ve en "Mis tickets" y
+   * puede recorrer QR → puerta sin cobrar nada. No sale por mail. Ocupa cupo
+   * como cualquier invitado hasta que se la da de baja desde la lista.
+   */
+  router.post(
+    '/guests/:eventSlug/test',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    validateBody(testTicketSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const staffId = req.auth?.user?.id
+        if (!staffId) throw new HttpError(401, 'No autenticado.')
+        const eventSlug = req.params.eventSlug
+        const eventId = await repo().resolveEventIdBySlug(eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const ticketTypeId =
+          req.validatedBody.ticketTypeId ?? (await repo().firstActiveTicketTypeId(eventId))
+        if (!ticketTypeId) {
+          throw new HttpError(409, 'El evento no tiene tipos de entrada activos.')
+        }
+        const fullName = staffTicketName(req.auth.user)
+        let issued = null
+        // Sólo se reintenta si el DNI sintético chocó con uno que ya tiene
+        // entrada en el evento. Cualquier otro motivo no se arregla con otro DNI.
+        for (let attempt = 0; attempt < 3 && !issued; attempt += 1) {
+          const result = await repo().issueGuestTickets(
+            {
+              eventSlug,
+              ticketTypeId,
+              guests: [{ fullName, dni: testTicketDni(), email: '' }],
+              label: TEST_TICKET_LABEL,
+            },
+            actor(req),
+          )
+          issued = Array.isArray(result?.issued) ? (result.issued[0] ?? null) : null
+          const skipped = Array.isArray(result?.skipped) ? result.skipped : []
+          if (!issued && !skipped.some((item) => item?.reason === 'already_has_ticket')) break
+        }
+        if (!issued?.order?.id) {
+          throw new HttpError(409, 'No se pudo generar la entrada de prueba. Probá de nuevo.')
+        }
+        try {
+          // Dueña: la cuenta que va a mirar "Mis tickets". Un staff que también
+          // es atleta navega su perfil en modo atleta: ahí manda esa cuenta,
+          // pero sólo si es la MISMA persona (mismo mail). En una compu
+          // compartida con otro atleta logueado, queda en la cuenta de staff.
+          const browsing = await ticketAccountFromRequest(req).catch(() => null)
+          const staffEmail = String(req.auth.user.email ?? '').trim().toLowerCase()
+          const account =
+            browsing?.kind === 'athlete' && browsing.email && browsing.email === staffEmail
+              ? browsing
+              : { kind: 'staff', id: staffId }
+          await repo().assignOrderOwner(issued.order.id, account)
+          const window = await repo().openTestTicketWindow(issued.order.id, TEST_TICKET_HOURS)
+          res.status(201).json({ order: issued.order, tickets: issued.tickets ?? [], ...window })
+        } catch (error) {
+          // Sin dueño o sin vigencia es una cortesía huérfana ocupando cupo:
+          // se da de baja antes de devolver el error.
+          await repo()
+            .cancel(issued.order.id, 'Entrada de prueba incompleta', actor(req))
+            .catch((cancelError) =>
+              logger.warn('ticket.test_ticket_cleanup_failed', {
+                orderId: issued.order.id,
+                err: cancelError,
+              }),
+            )
+          throw error
+        }
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   /**
    * Dar de baja una invitación desde el mismo panel donde se cargó. Sólo
    * órdenes de cortesía de este evento: el resto de las cancelaciones pasa

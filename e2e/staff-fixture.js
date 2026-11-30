@@ -9,7 +9,7 @@ function prismaUrl() {
   return localPrismaDatabaseUrl(resolveLocalSupabase())
 }
 
-function createPrisma() {
+export function createPrisma() {
   return new PrismaClient({
     datasources: { db: { url: prismaUrl() } },
     log: ['error'],

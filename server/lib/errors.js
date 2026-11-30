@@ -19,6 +19,13 @@ export function notFoundHandler(_req, _res, next) {
 const PAYMENT_PATH =
   /^\/api\/(payments|tickets)|\/(membership-orders|registrations|registration-combos|payment-orders)/
 
+// La puerta vive bajo /api/tickets pero no cobra nada: un "credencial no
+// encontrada" o "ya ingresó" es operación normal, no una falla de cobro. Con el
+// diagnóstico de pagos cada código mal tipeado entraba a la bitácora como
+// UNCLASSIFIED_PAYMENT_FAILURE y tapaba las fallas de cobro de verdad.
+const DOOR_PATH =
+  /^\/api\/tickets\/(checkin|credentials|allowlist|door-code)(\/|$)|^\/api\/tickets\/registrations\/[^/]+\/checkin$/
+
 const QUIET_NOT_FOUND_PATHS = new Set(['/json/version', '/favicon.ico'])
 
 export function errorHandler(err, req, res, _next) {
@@ -36,6 +43,8 @@ export function errorHandler(err, req, res, _next) {
     body.fields = err.details.fields
   }
   if (Array.isArray(err.details?.missing)) body.missing = err.details.missing
+  // Cuenta de puerta usada fuera de su evento: a qué puerta tiene que ir.
+  if (typeof err.details?.eventSlug === 'string') body.eventSlug = err.details.eventSlug
   // En un 5xx el mensaje es opaco a proposito. El id de correlacion es lo unico
   // que le permite a quien reporta el problema (atleta u operador) que podamos
   // encontrar el stack exacto en los logs.
@@ -44,7 +53,7 @@ export function errorHandler(err, req, res, _next) {
   // Sin query string: ahi viajan tokens de verificacion y de acceso a ordenes.
   // El identificador del recurso ya queda en el asiento de auditoria.
   const path = req?.path ?? req?.originalUrl?.split('?')[0] ?? ''
-  const isPaymentPath = PAYMENT_PATH.test(String(path))
+  const isPaymentPath = PAYMENT_PATH.test(String(path)) && !DOOR_PATH.test(String(path))
   // El diagnostico convierte el error en algo accionable: causa probable y
   // pasos concretos. Va al log, nunca al cliente.
   const diagnosis = status >= 500 || isPaymentPath ? diagnosePaymentFailure(err) : null

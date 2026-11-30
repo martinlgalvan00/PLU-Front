@@ -160,7 +160,11 @@ export const publicReadLimiter = buildLimiter(
   60 * 1000,
   60,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
-  { name: 'public-read', mode: 'sampled' },
+  // Toda la suite E2E sale de una sola IP: el catálogo, el polling de pago y la
+  // verificación del QR agotaban las 60 lecturas/min y la pantalla mostraba
+  // "No se pudo verificar" o un checkout sin medios de pago. Igual que el login,
+  // el skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
+  { name: 'public-read', mode: 'sampled', skipInTest: true },
 )
 
 // Checkout: preferencias de pago, checkout embebido, suscripciones.

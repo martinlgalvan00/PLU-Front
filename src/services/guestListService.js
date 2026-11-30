@@ -115,3 +115,30 @@ export function summarizeGuests(guests = []) {
   }
   return { active, checkedIn }
 }
+
+/**
+ * Una sola persona para "Emitir entrada": mismas reglas que la RPC de
+ * invitados (nombre de 3+, DNI de 7 u 8 números, mail opcional y válido).
+ * Devuelve claves de i18n por campo; vacío = se puede emitir.
+ */
+export function validateGuestPerson({ fullName = '', dni = '', email = '' } = {}) {
+  const errors = {}
+  if (String(fullName).trim().length < 3) errors.fullName = 'admin.ticketIssue.errorName'
+  if (!/^\d{7,8}$/.test(String(dni).replace(/\D/g, ''))) errors.dni = 'admin.ticketIssue.errorDni'
+  const mail = String(email).trim()
+  if (mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) errors.email = 'admin.ticketIssue.errorEmail'
+  return errors
+}
+
+// La RPC de invitados no emite en eventos cerrados o finalizados.
+const GUEST_CLOSED_STATUSES = new Set(['cerrado', 'finalizado'])
+
+/** Eventos donde se puede emitir una cortesía o una entrada de prueba. */
+export function eventsAcceptingGuests(events = []) {
+  return (Array.isArray(events) ? events : []).filter(
+    (event) =>
+      event?.slug &&
+      !GUEST_CLOSED_STATUSES.has(event.status) &&
+      (event.ticketTypes ?? []).some((type) => type?.active !== false),
+  )
+}

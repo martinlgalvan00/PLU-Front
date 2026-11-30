@@ -9231,6 +9231,11 @@
     flex-direction: column;
   }
 
+  /* En columna, la base de 220px del bloque pasaría a ser alto. */
+  .admin-offline-sync-status__identity {
+    flex-basis: auto;
+  }
+
   .admin-offline-sync-status__actions {
     justify-content: stretch;
   }

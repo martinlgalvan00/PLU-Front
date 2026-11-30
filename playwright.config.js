@@ -1,5 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
-import { resolveLocalSupabase, localPrismaDatabaseUrl } from './e2e/local-supabase.js'
+import { resolveLocalSupabase } from './e2e/local-supabase.js'
+import {
+  LOCAL_API_URL as API_URL,
+  LOCAL_WEB_PORT as WEB_PORT,
+  LOCAL_WEB_URL as WEB_URL,
+  buildLocalServerEnv,
+  buildLocalWebEnv,
+} from './e2e/local-env.js'
 
 /**
  * E2E de checkout — corre contra Supabase LOCAL (Docker) + API con
@@ -7,63 +14,12 @@ import { resolveLocalSupabase, localPrismaDatabaseUrl } from './e2e/local-supaba
  * `npm run dev` (3001/5173). Mismo patrón que scripts/e2e-mercado-pago.mjs.
  *
  * Prerrequisito: `npx supabase start`. Nunca lee `.env` (proyecto hosteado,
- * real y persistente) — ver e2e/local-supabase.js.
+ * real y persistente) — ver e2e/local-supabase.js. El entorno es el mismo que
+ * usa `npm run dev:local` (e2e/local-env.js).
  */
-const API_PORT = Number(process.env.E2E_API_PORT ?? 3011)
-const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5183)
-const WEB_URL = `http://localhost:${WEB_PORT}`
-const API_URL = `http://127.0.0.1:${API_PORT}`
-
 const supabase = resolveLocalSupabase()
-
-// Sin credenciales reales: `server/index.js` hace `loadEnvFile()` (que NO
-// pisa lo ya seteado), así que blanquear acá estas integraciones evita que el
-// server salga a internet con secretos reales durante el E2E.
-const serverEnv = {
-  ...process.env,
-  PORT: String(API_PORT),
-  PAYMENTS_MOCK: 'true',
-  APP_PRODUCTION: 'false',
-  APP_URL: WEB_URL,
-  AUTH_SECRET: 'e2e-checkout-coupon-secret',
-  SUPABASE_URL: supabase.url,
-  SUPABASE_SERVICE_ROLE_KEY: supabase.serviceRoleKey,
-  MERCADO_PAGO_ACCESS_TOKEN: '',
-  BREVO_API_KEY: '',
-  BREVO_SENDER_EMAIL: '',
-  // Staff de puerta vive en el schema local `plu_prisma` (el server lo fuerza
-  // al arrancar). Vacío acá mandaría al job de ciclo de vida a la base remota
-  // si alguna terminal ya tenía DATABASE_URL exportada.
-  DATABASE_URL: localPrismaDatabaseUrl(supabase),
-  SECURITY_USER_LIFECYCLE_JOB_ENABLED: 'false',
-  // El store de rate limit por defecto persiste en Postgres (sharedRateLimitStore.js)
-  // para sobrevivir instancias serverless — pero eso significa que corridas
-  // repetidas de este E2E dentro de la misma ventana de 15' comparten contador
-  // y terminan en 429 aunque cada una arranca un server nuevo. Sin esto cae al
-  // store en memoria, que sí resetea con cada proceso.
-  SHARED_RATE_LIMIT_ENABLED: 'false',
-  // Aun en memoria, el cupo de login (20 cada 15' por IP) se agota a mitad de
-  // la suite: todo sale de 127.0.0.1 y los specs de admin, organizador y
-  // puerta entran por el formulario real. Pasado el login 20, el resto caía en
-  // 429 y el cliente lo mostraba como "credenciales inválidas".
-  E2E_DISABLE_AUTH_RATE_LIMIT: 'true',
-}
-
-const webEnv = {
-  ...process.env,
-  // Vite lee PORT para alinear el proxy de /api con la API (vite.config.js).
-  PORT: String(API_PORT),
-  PAYMENTS_MOCK: 'true',
-  APP_PRODUCTION: 'false',
-  // Interruptor global de venta de entradas. Sin él la página muestra
-  // "Próximamente" y nunca llega a renderizar el formulario: los tests de
-  // compra no podían ejercitar nada.
-  VITE_TICKET_SALES_ENABLED: 'true',
-  // El cliente sube el comprobante con la anon key. Sin esto Vite hereda el
-  // .env hosteado y el signed URL del API local no coincide.
-  VITE_SUPABASE_URL: supabase.url,
-  VITE_SUPABASE_ANON_KEY: supabase.anonKey,
-}
+const serverEnv = buildLocalServerEnv(supabase)
+const webEnv = buildLocalWebEnv(supabase)
 
 export default defineConfig({
   testDir: './e2e',

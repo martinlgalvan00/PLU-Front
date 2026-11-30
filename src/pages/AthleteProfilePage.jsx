@@ -432,7 +432,11 @@ export default function AthleteProfilePage({
       />
     ),
     'account-tickets': (
-      <AccountTicketsSection onNavigate={onNavigate} session={demoMode ? null : session} />
+      <AccountTicketsSection
+        events={events}
+        onNavigate={onNavigate}
+        session={demoMode ? null : session}
+      />
     ),
     'account-history': (
       <HistorySection athleteRegistrations={athleteRegistrations} onNavigateSection={openTab} />
