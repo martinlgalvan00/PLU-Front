@@ -50,11 +50,20 @@ test.beforeAll(async () => {
 })
 
 // El evento del fixture lo comparten otros specs (la vidriera lista sus tipos
-// activos). Lo que se crea acá se apaga al terminar.
+// activos y las compras leen sus jornadas). Lo que se crea acá se apaga o se
+// borra al terminar, para que el spec siguiente encuentre el evento como estaba.
 const createdTypeIds = []
+const createdDayIds = []
 test.afterAll(async () => {
-  if (!createdTypeIds.length) return
-  await admin.from('ticket_types').update({ active: false }).in('id', createdTypeIds)
+  if (createdTypeIds.length) {
+    await admin.from('ticket_types').update({ active: false }).in('id', createdTypeIds)
+    // El vínculo tipo↔jornada se va con el tipo; la jornada, si nadie más la usa.
+    await admin.from('ticket_type_days').delete().in('ticket_type_id', createdTypeIds)
+  }
+  for (const dayId of createdDayIds) {
+    // Una jornada que ya tiene credenciales emitidas no se puede borrar: queda.
+    await admin.from('event_days').delete().eq('id', dayId)
+  }
 })
 
 function argentinaDate(offsetDays = 0) {
@@ -99,6 +108,8 @@ async function ensureDay(dayIndex, date, label) {
     : admin.from('event_days').insert({ event_id: fixture.ticketEventId, day_index: dayIndex, label, date })
   const { data, error } = await query.select('id').single()
   if (error) throw new Error(error.message)
+  // Solo se borran al final las que creó este spec, no las que ya existían.
+  if (!existing.data) createdDayIds.push(data.id)
   return data.id
 }
 
