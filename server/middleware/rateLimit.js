@@ -129,7 +129,9 @@ export const ticketPublicWriteLimiter = buildLimiter(
   10 * 60 * 1000,
   40,
   'Demasiadas solicitudes. Proba de nuevo en unos minutos.',
-  { name: 'ticket-write', mode: 'strict' },
+  // La suite E2E hace decenas de compras desde una IP (40 por 10 min no alcanzan).
+  // El skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
+  { name: 'ticket-write', mode: 'strict', skipInTest: true },
 )
 
 // Recuperar una entrada por referencia + mail (link del mail de confirmación,
@@ -141,7 +143,8 @@ export const ticketOrderLookupLimiter = buildLimiter(
   15 * 60 * 1000,
   15,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
-  { name: 'ticket-order-lookup', mode: 'strict' },
+  // Mismo motivo: la suite recupera órdenes por referencia más de 15 veces.
+  { name: 'ticket-order-lookup', mode: 'strict', skipInTest: true },
 )
 
 // Entradas de la cuenta logueada. No comparte el balde corto del lookup
@@ -150,7 +153,7 @@ export const ticketMineLimiter = buildLimiter(
   60 * 1000,
   60,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
-  { name: 'ticket-mine', mode: 'sampled' },
+  { name: 'ticket-mine', mode: 'sampled', skipInTest: true },
 )
 
 // Lecturas públicas sin auth (verificación de QR, estado de pago con
