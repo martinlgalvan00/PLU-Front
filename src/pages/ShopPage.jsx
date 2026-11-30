@@ -21,7 +21,11 @@ import {
   getFeaturedEventDestination,
   getUpcomingEventsByDate,
 } from '../lib/eventNavigation.js'
-import { cheapestTicketTypePrice, ticketPricingFromEvent } from '../lib/eventPricing.js'
+import {
+  cheapestTicketTypePrice,
+  shortTicketTypeName,
+  ticketPricingFromEvent,
+} from '../lib/eventPricing.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../lib/featureAvailability.js'
 import { money } from '../lib/format.js'
@@ -171,24 +175,23 @@ function ShopFeatured({
             </>
           )}
 
-          <div className="shop-feature__actions">
-            <button
-              type="button"
-              className="shop-cta"
-              onClick={canBuy ? onBuyTickets : onViewDetail}
-            >
-              <span>
-                {canBuy ? t('pages.shop.buyTickets') : t('pages.shop.featuredViewDetail')}
-              </span>
-              <ArrowRight size={15} aria-hidden />
+          <div
+            className={`shop-feature__actions${canBuy ? '' : ' shop-feature__actions--quiet'}`}
+          >
+            {canBuy ? (
+              <button type="button" className="shop-cta" onClick={onBuyTickets}>
+                <span>{t('pages.shop.buyTickets')}</span>
+                <ArrowRight size={15} aria-hidden />
+              </button>
+            ) : null}
+            <button type="button" className="shop-link" onClick={onViewDetail}>
+              {t('pages.shop.featuredViewDetail')}
             </button>
-            <button
-              type="button"
-              className="shop-link"
-              onClick={canBuy ? onViewDetail : onBrowseCalendar}
-            >
-              {canBuy ? t('pages.shop.featuredViewDetail') : t('pages.shop.browseCalendar')}
-            </button>
+            {canBuy ? null : (
+              <button type="button" className="shop-link" onClick={onBrowseCalendar}>
+                {t('pages.shop.browseCalendar')}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -196,13 +199,18 @@ function ShopFeatured({
   )
 }
 
-/** Fila de evento: fecha, nombre, sede y desde cuánto. Toda la fila abre el detalle. */
-function ShopEventRow({ event, locale, checkoutOpen, onOpenDetail, t }) {
+/**
+ * Fila de evento: fecha, nombre, sede y desde cuánto. Con venta abierta toda
+ * la fila lleva directo a elegir entradas: el panel lateral intermedio era un
+ * paso más entre "quiero ir" y la compra. Sin venta abre la ficha rápida.
+ */
+function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail, t }) {
   const pricing = ticketPricingFromEvent(event)
   const fromPrice = cheapestTicketTypePrice(pricing)
   const offer = usePublicTicketOffer(event, { checkoutOpen })
   const salesOpen = offer.status === 'open'
   const remaining = useTicketAvailability(salesOpen ? event.slug : null)
+  const canBuy = salesOpen && remaining !== 0
   const dateParts = shopEventDateParts(event, locale)
   const { reducedMotion, tier } = useMotionConfig()
   const still = reducedMotion || tier === 'low'
@@ -210,7 +218,11 @@ function ShopEventRow({ event, locale, checkoutOpen, onOpenDetail, t }) {
 
   return (
     <Row className="shop-row" {...(still ? {} : { variants: rowVariants })}>
-      <button type="button" className="shop-row__hit" onClick={() => onOpenDetail(event)}>
+      <button
+        type="button"
+        className="shop-row__hit"
+        onClick={() => (canBuy ? onBuyTickets(event) : onOpenDetail(event))}
+      >
         <span
           className="shop-row__date"
           aria-label={
@@ -241,7 +253,7 @@ function ShopEventRow({ event, locale, checkoutOpen, onOpenDetail, t }) {
                 )
                 return (
                   <span key={type.id}>
-                    {type.name}
+                    {shortTicketTypeName(type.name, locale)}
                     {extraZones.length > 0
                       ? ` · ${extraZones.map((scope) => zoneScopeLabel(scope, t)).join(', ')}`
                       : ''}
@@ -260,7 +272,7 @@ function ShopEventRow({ event, locale, checkoutOpen, onOpenDetail, t }) {
             {shopTicketPriceLabel(checkoutOpen, offer, fromPrice, locale, t)}
           </span>
           <span className="shop-row__hint">
-            {checkoutOpen && salesOpen
+            {checkoutOpen && canBuy
               ? t('pages.shop.buyTickets')
               : checkoutOpen
                 ? t('pages.shop.cardHint')
@@ -546,6 +558,7 @@ export default function ShopPage({ events = [], onNavigate }) {
                           event={event}
                           locale={locale}
                           checkoutOpen={checkoutOpen}
+                          onBuyTickets={handleBuyTickets}
                           onOpenDetail={setDetailEvent}
                           t={t}
                         />

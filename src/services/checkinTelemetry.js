@@ -22,6 +22,8 @@ import { reportScanTelemetry } from './ticketApi.js'
 
 const FLUSH_DEBOUNCE_MS = 2000
 const FLUSH_MAX_BATCH = 20
+// Tope por lote del servidor (MAX_SCAN_TELEMETRY_BATCH en server/routes/tickets.js).
+const SERVER_BATCH_MAX = 50
 
 let buffer = []
 let flushTimer = null
@@ -35,12 +37,18 @@ function scheduleFlush() {
   }, FLUSH_DEBOUNCE_MS)
 }
 
-async function sendBatch(eventSlug, attempts) {
+async function sendBatch(eventSlug, rawAttempts) {
+  // Una cola guardada por una versión anterior puede traer outcomes que el
+  // servidor no acepta: se filtran acá, que es por donde pasa todo envío.
+  const attempts = rawAttempts.filter((attempt) => REPORTABLE_OUTCOMES.has(attempt?.outcome))
   if (!attempts.length) return true
   try {
     await reportScanTelemetry({ eventSlug, deviceId: getDeviceId(), attempts })
     return true
   } catch (error) {
+    // Un 400 es definitivo: se da por resuelto (y se borra de la cola) en vez
+    // de reencolarlo y reintentarlo para siempre.
+    if (error instanceof ApiError && (error.status === 400 || error.status === 422)) return true
     // Sin conexión (o el servidor 5xx): no se pierde, se encola para el
     // próximo sync -- mismo criterio que el check-in real offline.
     if (error instanceof ApiError || error?.name === 'TypeError') {
@@ -60,12 +68,32 @@ export async function flushNow() {
 }
 
 /**
+ * Los outcomes que el servidor acepta (`SCAN_TELEMETRY_OUTCOMES` en
+ * server/routes/tickets.js y el check de `checkin_scan_events`). El servidor
+ * valida el lote entero: un `door_malformed`, `service_unavailable` u
+ * `other_event` en el medio hacía rechazar hasta 50 intentos válidos. Lo que
+ * no es un veredicto sobre una credencial no se reporta.
+ */
+const REPORTABLE_OUTCOMES = new Set([
+  'checked_in',
+  'ready',
+  'already_used',
+  'not_ready',
+  'not_found',
+  'invalid',
+  'wrong_zone',
+  'not_yet_valid',
+  'expired',
+  'no_registration',
+])
+
+/**
  * Encola un intento para reportar. `outcome` ya viene clasificado por
  * `checkinScanService.js` -- acá no se reinterpreta nada, sólo se arma la
  * fila y se decide cuándo mandarla.
  */
 export function reportScanAttempt({ eventSlug, kind = 'unknown', outcome, qrToken = null, offline = false }) {
-  if (!eventSlug || !outcome) return
+  if (!eventSlug || !outcome || !REPORTABLE_OUTCOMES.has(outcome)) return
 
   if (currentEventSlug && currentEventSlug !== eventSlug) {
     // Cambio de evento (ej. el operador pasó de un puesto a otro): lo que
@@ -102,9 +130,13 @@ export async function syncPendingScanEvents(eventSlug) {
   if (!forThisEvent.length) return
 
   const attempts = forThisEvent.map(({ eventSlug: _eventSlug, ...attempt }) => attempt)
-  const ok = await sendBatch(eventSlug, attempts)
-  if (ok) {
-    await clearScanEvents(attempts.map((attempt) => attempt.clientId))
+  // El servidor acepta hasta 50 por lote: una puerta que estuvo offline un
+  // rato junta más, y un solo envío grande volvía 400 cada vez.
+  for (let index = 0; index < attempts.length; index += SERVER_BATCH_MAX) {
+    const chunk = attempts.slice(index, index + SERVER_BATCH_MAX)
+    const ok = await sendBatch(eventSlug, chunk)
+    if (!ok) return
+    await clearScanEvents(chunk.map((attempt) => attempt.clientId))
   }
 }
 

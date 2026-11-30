@@ -59,18 +59,37 @@ function resolveOrderAccessToken(data) {
   return randomBytes(32).toString('base64url')
 }
 
+// El QR lleva un UUID (el código de puerta se traduce antes). Cualquier otra
+// cosa no puede ser una entrada: es "no encontrada", no un error de la base.
+// Sin este corte el cast fallaba (22P02 -> 503) y la puerta leía "sin
+// conexión con el servidor" ante un código mal tipeado.
+const QR_TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function assertQrTokenShape(qrToken) {
+  if (!QR_TOKEN_RE.test(String(qrToken ?? ''))) {
+    throw new HttpError(404, 'Entrada no encontrada.')
+  }
+}
+
 const ORDER_ACCESS_SELECT = 'id,provider'
 // Misma proyección para la cola de pendientes y para el historial completo:
 // las dos pantallas arman la misma fila (orden + evento + asistentes), solo
 // cambia el filtro de estado/proveedor con el que se consulta.
-const TICKET_ORDER_SELECT = `
+const TICKET_ORDER_BASE_COLUMNS = `
   id, event_id, buyer_name, buyer_email, buyer_phone, amount, currency,
   provider, manual_payment_channel, status, reference, payment_proof_path,
   payment_proof_uploaded_at, rejected_at, created_at, updated_at,
   event:events(slug,title),
   tickets(attendee_name,attendee_dni)
 `
-const PENDING_MANUAL_ORDER_SELECT = TICKET_ORDER_SELECT
+// Trazabilidad de cancelación/reactivación (20261210100000). Va aparte para
+// poder leer sin ella si la API se despliega antes que la migración: una
+// columna faltante no puede dejar a Finanzas sin la lista de cobros.
+const TICKET_ORDER_LIFECYCLE_COLUMNS = `
+  rejection_reason, cancellation_reason, cancelled_at,
+  cancelled_from_status, reinstated_at, courtesy_label
+`
+const TICKET_ORDER_SELECT = `${TICKET_ORDER_BASE_COLUMNS}, ${TICKET_ORDER_LIFECYCLE_COLUMNS}`
+const PENDING_MANUAL_ORDER_SELECT = TICKET_ORDER_BASE_COLUMNS
 const OPEN_TICKET_ORDER_STATUSES = ['creado', 'pendiente']
 // "Por validar" también muestra la transferencia que el vencimiento canceló
 // con el archivo todavía adjunto. El cron ya no las come; las que quedaron
@@ -79,6 +98,13 @@ const OPEN_OR_HELD_PROOF =
   'status.in.(creado,pendiente),and(status.eq.cancelado,provider.eq.manual,rejected_at.is.null,payment_proof_path.not.is.null)'
 const NOT_HELD_PROOF =
   'provider.neq.manual,rejected_at.not.is.null,payment_proof_path.is.null'
+// Con la trazabilidad de 20271124100000: una orden que canceló una PERSONA
+// (`cancelled_at`) no es una retenida por el cron aunque tenga comprobante. No
+// vuelve a "Por validar"; se recupera con "volver a aceptar".
+const OPEN_OR_HELD_PROOF_LIFECYCLE =
+  'status.in.(creado,pendiente),and(status.eq.cancelado,provider.eq.manual,rejected_at.is.null,cancelled_at.is.null,payment_proof_path.not.is.null)'
+const NOT_HELD_PROOF_LIFECYCLE =
+  'provider.neq.manual,rejected_at.not.is.null,cancelled_at.not.is.null,payment_proof_path.is.null'
 // Igual que en el repo de atletas: sumar el importe pendiente sobre una
 // muestra acotada en vez de traer la tabla entera para un número.
 const OPEN_AMOUNT_SAMPLE_LIMIT = 500
@@ -99,7 +125,9 @@ function isInvalidUuid(error) {
  * QR. La pantalla arma el día con lo que haya; nunca pierde la entrada.
  */
 const BUYER_ORDER_SELECTS = [
-  'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
+  // El importe lo muestra la confirmación ("$ 17.000 acreditados"): sin él la
+  // compra recuperada decía "$ NaN".
+  'id, status, reference, buyer_email, amount, currency, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue)',
   'id, status, reference, buyer_email, event:events(title, slug)',
 ]
@@ -311,6 +339,57 @@ export function createSupabaseTicketRepository(client) {
     return order
   }
 
+  function queryOrders(
+    columns,
+    {
+      statuses,
+      channel,
+      query,
+      eventId = null,
+      sort = 'recent',
+      limit = 200,
+      includeHeldProof = false,
+      excludeHeldProof = false,
+    } = {},
+    { lifecycle = true } = {},
+  ) {
+    const openOrHeld = lifecycle ? OPEN_OR_HELD_PROOF_LIFECYCLE : OPEN_OR_HELD_PROOF
+    const notHeld = lifecycle ? NOT_HELD_PROOF_LIFECYCLE : NOT_HELD_PROOF
+    let builder = client.from('ticket_orders').select(columns)
+
+    if (eventId) builder = builder.eq('event_id', eventId)
+
+    if (includeHeldProof) {
+      builder = builder.or(openOrHeld)
+    } else if (excludeHeldProof) {
+      if (Array.isArray(statuses) && statuses.length > 0) builder = builder.in('status', statuses)
+      builder = builder.or(notHeld)
+    } else if (Array.isArray(statuses) && statuses.length > 0) {
+      builder = builder.in('status', statuses)
+    }
+
+    // El canal sólo tiene sentido para `manual`: fijarlo sin fijar el
+    // proveedor dejaría pasar filas de Mercado Pago con el campo en null.
+    if (channel === 'mercado_pago') builder = builder.eq('provider', 'mercado_pago')
+    else if (channel) builder = builder.eq('provider', 'manual').eq('manual_payment_channel', channel)
+
+    if (query) {
+      const like = `%${query.trim()}%`
+      builder = builder.or(
+        `reference.ilike.${like},buyer_name.ilike.${like},buyer_email.ilike.${like}`,
+      )
+    }
+
+    // "Antiguas primero" prioriza el comprobante que más tiempo lleva
+    // esperando -- mismo argumento que `sort=aging` en afiliaciones.
+    builder =
+      sort === 'aging'
+        ? builder.order('created_at', { ascending: true })
+        : builder.order('created_at', { ascending: false })
+
+    return builder.limit(limit)
+  }
+
   return {
     async createOrder(data) {
       const accessToken = resolveOrderAccessToken(data)
@@ -396,8 +475,10 @@ export function createSupabaseTicketRepository(client) {
         ) ?? []
       )
     },
-    verify: (qrToken) =>
-      rpc('get_ticket_by_qr_token', { p_qr_token: qrToken }, 'No se pudo verificar la entrada.'),
+    verify: async (qrToken) => {
+      assertQrTokenShape(qrToken)
+      return rpc('get_ticket_by_qr_token', { p_qr_token: qrToken }, 'No se pudo verificar la entrada.')
+    },
     async findQrTokenByGateCode(gateCode) {
       const result = await client
         .from('tickets')
@@ -471,6 +552,60 @@ export function createSupabaseTicketRepository(client) {
       )
       return event?.id ?? null
     },
+    /** Primer tipo de entrada activo del evento, en el orden del catálogo. */
+    async firstActiveTicketTypeId(eventId) {
+      const row = assertSupabaseResult(
+        await client
+          .from('ticket_types')
+          .select('id')
+          .eq('event_id', eventId)
+          .eq('active', true)
+          .order('sort_order')
+          .limit(1)
+          .maybeSingle(),
+        'No se pudo leer el tipo de entrada.',
+      )
+      return row?.id ?? null
+    },
+    /**
+     * La entrada de prueba es de quien la generó: con el dueño puesto aparece
+     * en su "Mis tickets". `account` es la misma cuenta que lee
+     * `/api/tickets/mine` (atleta si hay sesión de atleta, si no staff).
+     */
+    /**
+     * La entrada de prueba sirve ahora, no el día del evento: vigencia desde
+     * ya y por `hours` horas. La foto (`valid_*`) destraba el QR en la
+     * billetera; la excepción de acceso hace que la puerta la deje pasar
+     * aunque hoy no sea una jornada del evento.
+     */
+    async openTestTicketWindow(orderId, hours = 24, now = new Date()) {
+      const from = new Date(now.getTime() - 60_000).toISOString()
+      const until = new Date(now.getTime() + hours * 3_600_000).toISOString()
+      assertSupabaseResult(
+        await client
+          .from('tickets')
+          .update({
+            valid_from: from,
+            valid_until: until,
+            access_override_enabled: true,
+            access_override_valid_from: from,
+            access_override_valid_until: until,
+          })
+          .eq('order_id', orderId),
+        'No se pudo habilitar la entrada de prueba.',
+      )
+      return { validFrom: from, validUntil: until }
+    },
+    async assignOrderOwner(orderId, account) {
+      const column = account?.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+      assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .update({ [column]: String(account.id) })
+          .eq('id', orderId),
+        'No se pudo asignar la entrada de prueba.',
+      )
+    },
     /**
      * Lectura corta antes de acreditar. `staff_check_in_ticket` vuelve a
      * validar pago, vigencia y zona; acá hace falta el evento para el
@@ -478,7 +613,7 @@ export function createSupabaseTicketRepository(client) {
      * Node. Un UUID inválido es "no encontrada"; un error de base se propaga.
      */
     async locateTicketForCheckIn(qrToken) {
-      if (!qrToken) return null
+      if (!qrToken || !QR_TOKEN_RE.test(String(qrToken))) return null
       const result = await client
         .from('tickets')
         .select(
@@ -513,6 +648,92 @@ export function createSupabaseTicketRepository(client) {
         // ticketId resuelto, igual que un token que no existe.
         return null
       }
+    },
+    /**
+     * Verificación por código cuando el QR no se puede leer: traduce el número
+     * impreso en la entrada (`TCK-00000412`) o un DNI a la credencial que el
+     * QR hubiera traído, SIEMPRE dentro del evento del puesto. Lo que se
+     * devuelve es el token para seguir por el flujo de escaneo normal (pago,
+     * vigencia, zona, uso único los decide `staff_check_in_ticket`), nunca un
+     * veredicto propio.
+     *
+     * Un DNI puede dar varias: un entrenador tiene dos credenciales, y una
+     * misma persona puede tener entrada e inscripción de atleta.
+     */
+    async lookupCheckinCredentials(
+      eventId,
+      { ticketCode = null, dni = null } = {},
+    ) {
+      const ticketQuery = client
+        .from('tickets')
+        .select(
+          'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
+        )
+        .eq('event_id', eventId)
+      const filtered = ticketCode
+        ? ticketQuery.eq('ticket_code', ticketCode)
+        : ticketQuery.eq('attendee_dni', dni)
+      const tickets = assertSupabaseResult(
+        await filtered
+          .order('created_at', { ascending: true })
+          .limit(10),
+        'No se pudo buscar la entrada.',
+      )
+
+      const matches = (tickets ?? []).map((ticket) => ({
+        kind: 'ticket',
+        code: ticket.qr_token,
+        ticketCode: ticket.ticket_code,
+        gateCode: ticket.gate_code ?? null,
+        name: ticket.attendee_name,
+        document: ticket.attendee_dni,
+        label: ticket.credential_label ?? ticket.ticket_types?.name ?? null,
+        status: ticket.status,
+      }))
+
+      // Atletas: sólo por DNI (el número de entrada es de espectadores). El
+      // token de credencial es el mismo que lleva el QR de su perfil.
+      if (dni) {
+        const athlete = assertSupabaseResult(
+          await client
+            .from('athletes')
+            .select('id, full_name, document_id, credential_token')
+            .eq('document_id', dni)
+            .maybeSingle(),
+          'No se pudo buscar el atleta.',
+        )
+        if (athlete?.credential_token) {
+          const registration = assertSupabaseResult(
+            await client
+              .from('event_registrations')
+              .select('id, status')
+              .eq('event_id', eventId)
+              .eq('athlete_id', athlete.id)
+              .neq('status', 'cancelada')
+              .limit(1)
+              .maybeSingle(),
+            'No se pudo buscar la inscripción.',
+          )
+          if (registration) {
+            matches.push({
+              kind: 'registration',
+              code: athlete.credential_token,
+              ticketCode: null,
+              gateCode: null,
+              name: athlete.full_name,
+              document: athlete.document_id,
+              label: null,
+              status: registration.status,
+            })
+          }
+        }
+      }
+
+      // Lo vigente primero: lo que el guardia busca es la credencial que
+      // puede abrir la puerta, no la compra cancelada de la semana pasada.
+      return matches.sort(
+        (left, right) => Number(left.status === 'cancelada') - Number(right.status === 'cancelada'),
+      )
     },
     async resolveTicketById(ticketId) {
       if (!ticketId) return null
@@ -681,52 +902,15 @@ export function createSupabaseTicketRepository(client) {
       )
       return rows.map(mapTicketOrderRow)
     },
-    async listOrders({
-      statuses,
-      channel,
-      query,
-      eventId = null,
-      sort = 'recent',
-      limit = 200,
-      includeHeldProof = false,
-      excludeHeldProof = false,
-    } = {}) {
-      let builder = client.from('ticket_orders').select(TICKET_ORDER_SELECT)
-
-      if (eventId) builder = builder.eq('event_id', eventId)
-
-      if (includeHeldProof) {
-        builder = builder.or(OPEN_OR_HELD_PROOF)
-      } else if (excludeHeldProof) {
-        if (Array.isArray(statuses) && statuses.length > 0) builder = builder.in('status', statuses)
-        builder = builder.or(NOT_HELD_PROOF)
-      } else if (Array.isArray(statuses) && statuses.length > 0) {
-        builder = builder.in('status', statuses)
+    async listOrders(filters = {}) {
+      let result = await queryOrders(TICKET_ORDER_SELECT, filters, { lifecycle: true })
+      // API desplegada antes que la migración de trazabilidad: se lee con la
+      // proyección y los filtros de siempre en vez de dejar a Finanzas sin
+      // la lista de cobros.
+      if (result.error && isMissingSchemaColumn(result.error)) {
+        result = await queryOrders(TICKET_ORDER_BASE_COLUMNS, filters, { lifecycle: false })
       }
-
-      // El canal sólo tiene sentido para `manual`: fijarlo sin fijar el
-      // proveedor dejaría pasar filas de Mercado Pago con el campo en null.
-      if (channel === 'mercado_pago') builder = builder.eq('provider', 'mercado_pago')
-      else if (channel) builder = builder.eq('provider', 'manual').eq('manual_payment_channel', channel)
-
-      if (query) {
-        const like = `%${query.trim()}%`
-        builder = builder.or(
-          `reference.ilike.${like},buyer_name.ilike.${like},buyer_email.ilike.${like}`,
-        )
-      }
-
-      // "Antiguas primero" prioriza el comprobante que más tiempo lleva
-      // esperando -- mismo argumento que `sort=aging` en afiliaciones.
-      builder =
-        sort === 'aging'
-          ? builder.order('created_at', { ascending: true })
-          : builder.order('created_at', { ascending: false })
-
-      const rows = assertSupabaseResult(
-        await builder.limit(limit),
-        'No se pudieron listar las ordenes de entradas.',
-      )
+      const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
       return rows.map(mapTicketOrderRow)
     },
     /**
@@ -747,11 +931,19 @@ export function createSupabaseTicketRepository(client) {
         .in('status', OPEN_TICKET_ORDER_STATUSES)
       if (eventId) pendingAmountsQuery = pendingAmountsQuery.eq('event_id', eventId)
 
-      const heldProofQuery = scoped()
-        .eq('status', 'cancelado')
-        .eq('provider', 'manual')
-        .is('rejected_at', null)
-        .not('payment_proof_path', 'is', null)
+      // Retenidas por el cron, no canceladas por una persona (ver
+      // OPEN_OR_HELD_PROOF_LIFECYCLE). Sin la columna, el criterio de siempre.
+      const heldProofBase = () =>
+        scoped()
+          .eq('status', 'cancelado')
+          .eq('provider', 'manual')
+          .is('rejected_at', null)
+          .not('payment_proof_path', 'is', null)
+      const heldProofQuery = heldProofBase()
+        .is('cancelled_at', null)
+        .then((result) =>
+          result.error && isMissingSchemaColumn(result.error) ? heldProofBase() : result,
+        )
 
       const [pendingRes, approvedRes, rejectedRes, cancelledRes, heldProofRes, totalRes, pendingAmounts] =
         await Promise.all([
@@ -897,6 +1089,95 @@ export function createSupabaseTicketRepository(client) {
         'reject_ticket_payment_order',
         { p_order_id: orderId, p_reason: reason ?? null, p_actor: actor ?? null },
         'No se pudo rechazar la orden.',
+      )
+    },
+    /**
+     * Revoca una orden manual: aprobada o abierta pasa a `cancelado` y sus QR
+     * dejan de abrir la puerta. Mercado Pago se cancela reembolsando (el
+     * webhook revoca), así que la RPC lo rechaza.
+     */
+    async cancel(orderId, reason, actor) {
+      return rpc(
+        'staff_cancel_ticket_order',
+        { p_order_id: orderId, p_reason: reason ?? null, p_actor: actor ?? null },
+        'No se pudo cancelar la orden.',
+      )
+    },
+    /** Rechazada o cancelada vuelve a `aprobado`, revalidando el cupo. */
+    async reinstate(orderId, actor) {
+      return rpc(
+        'staff_reinstate_ticket_order',
+        { p_order_id: orderId, p_actor: actor ?? null },
+        'No se pudo volver a aceptar la orden.',
+      )
+    },
+    /** Lista de invitados: una orden `courtesy` acreditada por persona. */
+    async issueGuestTickets({ eventSlug, ticketTypeId, guests, label }, actor) {
+      return rpc(
+        'staff_issue_guest_tickets',
+        {
+          p_event_slug: eventSlug,
+          p_ticket_type_id: ticketTypeId,
+          p_guests: guests,
+          p_label: label ?? null,
+          p_actor: actor ?? null,
+        },
+        'No se pudo emitir la lista de invitados.',
+      )
+    },
+    /**
+     * Invitaciones del evento, vigentes y dadas de baja: el panel muestra las
+     * dos para que una baja no parezca un invitado que nunca se cargó.
+     */
+    async listGuestOrders(eventId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            `id, buyer_name, buyer_email, status, reference, courtesy_label, created_at,
+             cancelled_at, cancellation_reason,
+             tickets(id, ticket_code, attendee_name, attendee_dni, status, credential_label,
+                     is_primary_credential, check_ins(scanned_at, gate))`,
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('manual_payment_channel', 'courtesy')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        'No se pudo leer la lista de invitados.',
+      )
+      return (rows ?? []).map((order) => {
+        const tickets = order.tickets ?? []
+        const primary = tickets.find((ticket) => ticket.is_primary_credential) ?? tickets[0]
+        const checkIn = tickets
+          .flatMap((ticket) => ticket.check_ins ?? [])
+          .sort((a, b) => String(a.scanned_at).localeCompare(String(b.scanned_at)))[0]
+        return {
+          orderId: order.id,
+          reference: order.reference,
+          status: order.status,
+          fullName: primary?.attendee_name ?? order.buyer_name,
+          dni: primary?.attendee_dni ?? null,
+          email: order.buyer_email ?? null,
+          label: order.courtesy_label ?? null,
+          ticketCode: primary?.ticket_code ?? null,
+          credentialCount: tickets.length,
+          createdAt: order.created_at,
+          cancelledAt: order.cancelled_at ?? null,
+          cancellationReason: order.cancellation_reason ?? null,
+          checkedInAt: checkIn?.scanned_at ?? null,
+          checkedInGate: checkIn?.gate ?? null,
+        }
+      })
+    },
+    async findOrderSummary(orderId) {
+      return assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, event_id, provider, manual_payment_channel, status')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
       )
     },
     /**

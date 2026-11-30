@@ -125,6 +125,7 @@ export default function CheckInSection({
             onRedeemAddon={workspace.handleRedeemAddon}
             onRejectTicket={workspace.handleRejectTicket}
             onScanCheckIn={workspace.handleScanCheckIn}
+            onSelectMatch={workspace.selectScanMatch}
             redeemBusyId={workspace.redeemBusyId}
             redeemError={workspace.redeemError}
             scanBusy={workspace.scanBusy}

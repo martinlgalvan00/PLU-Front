@@ -23,6 +23,11 @@ describe('classifyCheckinFailure', () => {
     expect(classifyCheckinFailure(apiError(403))).toBe('auth')
   })
 
+  it('un 403 por alcance de evento es una entrada de otro evento, no una sesión vencida', () => {
+    expect(classifyCheckinFailure(apiError(403, { code: 'event_scope' }))).toBe('other_event')
+    expect(isRetryableCheckinFailure(apiError(403, { code: 'event_scope' }))).toBe(false)
+  })
+
   it('429 y 5xx no son un veredicto sobre el QR', () => {
     expect(classifyCheckinFailure(apiError(429))).toBe('rate_limited')
     expect(classifyCheckinFailure(apiError(500))).toBe('server')

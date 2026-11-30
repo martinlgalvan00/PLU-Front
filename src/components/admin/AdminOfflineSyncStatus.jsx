@@ -122,7 +122,9 @@ export default function AdminOfflineSyncStatus({
           {onReloadAndSync ? (
             <button
               type="button"
-              className="btn btn--small"
+              // Mientras falte bajar la lista, esa descarga es la acción
+              // principal: un solo dorado por bloque.
+              className={`btn btn--small${needsDownload ? ' btn--ghost' : ''}`}
               onClick={handleReloadAndSync}
               disabled={reloading || syncing || !isOnline}
             >

@@ -113,6 +113,15 @@ async function syncEntry(entry, now) {
   } catch (error) {
     const failure = classifyCheckinFailure(error)
 
+    // Entrada de otro evento admitida sin red: tampoco se arregla reintentando.
+    // Va a la misma lista de revisión que cualquier rechazo, con su motivo.
+    if (failure === 'other_event') {
+      await removePending(entry.localId)
+      await addResolvedConflict({ ...entry, reason: 'event_scope' })
+      await noteSyncJournal({ ...entry, status: 'rejected', reason: 'event_scope' })
+      return { localId: entry.localId, outcome: 'rejected', reason: 'event_scope' }
+    }
+
     if (failure === 'rejected') {
       await removePending(entry.localId)
       // Sólo PLU06 es la carrera entre dos dispositivos ("ya ingresó"). Un

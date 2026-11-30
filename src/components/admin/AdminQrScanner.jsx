@@ -511,6 +511,7 @@ export default function AdminQrScanner({
               inputMode="text"
               name="checkin-manual"
               placeholder={t('admin.checkin.scanner.manualPlaceholder')}
+              aria-describedby="admin-checkin-manual-hint"
               spellCheck={false}
               value={manualValue}
               onChange={(event) => {
@@ -540,6 +541,9 @@ export default function AdminQrScanner({
               </button>
             </div>
           </div>
+          <p id="admin-checkin-manual-hint" className="admin-checkin-scanner__manual-hint">
+            {t('admin.checkin.scanner.manualHint')}
+          </p>
           {listening ? (
             <p className="admin-checkin-scanner__note" role="status">
               {t('admin.checkin.scanner.speakListening')}

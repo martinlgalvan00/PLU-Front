@@ -101,7 +101,10 @@ describe('TicketOrdersSection · filtros', () => {
 
     await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(1))
     const [params] = listTicketOrders.mock.calls[0]
-    expect(params.statuses).toEqual(['creado', 'pendiente'])
+    // "Por validar" no filtra por estado: pide las abiertas Y las retenidas
+    // con comprobante (canceladas por el cron con el archivo adjunto).
+    expect(params.statuses).toBeUndefined()
+    expect(params.includeHeldProof).toBe(true)
     expect(params.channel).toBeUndefined()
     expect(params.sort).toBe('aging')
     expect(params.withCounts).toBe(true)
@@ -137,7 +140,8 @@ describe('TicketOrdersSection · filtros', () => {
     await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(2))
     const [firstParams] = listTicketOrders.mock.calls[0]
     const [secondParams] = listTicketOrders.mock.calls[1]
-    expect(firstParams.statuses).toEqual(['creado', 'pendiente'])
+    expect(firstParams.statuses).toBeUndefined()
+    expect(firstParams.includeHeldProof).toBe(true)
     expect(secondParams.statuses).toBeUndefined() // "Todas" no manda filtro de estado
   })
 

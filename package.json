@@ -15,6 +15,7 @@
     "dev:api:generate": "node scripts/prisma-supabase.mjs generate",
     "dev:services": "concurrently --kill-others-on-fail -n web,api -c cyan,magenta \"npm run dev:web\" \"npm run dev:api\"",
     "dev:all": "node scripts/bootstrap-all.mjs --start",
+    "dev:local": "node scripts/dev-local.mjs",
     "setup:all": "node scripts/bootstrap-all.mjs",
     "start:all": "npm run dev:all",
     "postinstall": "prisma generate",
@@ -108,7 +109,8 @@
   },
   "overrides": {
     "valibot": "1.4.2",
-    "deepmerge-ts": "8.0.1"
+    "deepmerge-ts": "8.0.1",
+    "effect": "3.22.5"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.2.1",

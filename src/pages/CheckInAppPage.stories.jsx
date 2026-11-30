@@ -1,5 +1,6 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import CheckInAppPage from './CheckInAppPage.jsx'
+import { AppConfigProvider } from '../providers/AppConfigProvider.jsx'
 
 const athletes = [
   { id: 'ath-1', fullName: 'Martina Rivas', documentId: '40111222' },
@@ -55,6 +56,7 @@ const tickets = [
     attendeeName: 'Sofía López',
     attendeeDni: '39111444',
     ticketCode: 'PLU-D1-001',
+    gateCode: 'K4M-7QP',
     qrToken: 'ticket-1',
     ticketTypeId: 'type-day1',
     ticketTypeName:
@@ -67,6 +69,7 @@ const tickets = [
     attendeeName: 'Ramiro Díaz',
     attendeeDni: '35222888',
     ticketCode: 'PLU-2D-002',
+    gateCode: 'R8T-2WX',
     qrToken: 'ticket-2',
     ticketTypeId: 'type-both',
     ticketTypeName: 'Ambos días',
@@ -80,6 +83,15 @@ export default {
   component: CheckInAppPage,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
+  // La ruta real monta la puerta dentro de AppConfigProvider (App.jsx). Sin
+  // él la tabla toma el tema por defecto de antd y la captura no es fiel.
+  decorators: [
+    (Story) => (
+      <AppConfigProvider>
+        <Story />
+      </AppConfigProvider>
+    ),
+  ],
   args: {
     athletes,
     canCheckIn: true,
@@ -133,6 +145,28 @@ export const DayOne = {
       expect(tableShell.getBoundingClientRect().width).toBeLessThanOrEqual(listWidth + 1)
     })
   },
+}
+
+/** Carga un código a mano, como hace seguridad cuando la cámara no lee. */
+async function typeDoorCode(canvasElement, code) {
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByRole('button', { name: /código|manual/i }))
+  const input = await waitFor(() => {
+    const field = canvasElement.querySelector('.admin-checkin-scanner__manual-input')
+    expect(field).toBeTruthy()
+    return field
+  })
+  await userEvent.type(input, `${code}{enter}`)
+  await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-result')).toBeTruthy())
+}
+
+/**
+ * El veredicto a escala de puerta: banda del color del estado arriba.
+ * La puerta resuelve contra la lista offline o el servidor, que la story no
+ * tiene: un código desconocido muestra el rechazo, que es el caso a mirar.
+ */
+export const VeredictoNoEncontrada = {
+  play: async ({ canvasElement }) => typeDoorCode(canvasElement, 'K4M-7QP'),
 }
 
 export const Tickets = {

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { hasEventScopeAccess, hasPermission } from '../../src/lib/permissions.js'
@@ -345,6 +345,80 @@ const forceCheckInSchema = z
       })
     }
   })
+// El motivo es obligatorio para una orden ya acreditada (lo recibe el
+// comprador por mail); para una abierta sin cobrar es opcional. Esa regla la
+// aplica la RPC, que es la que sabe en qué estado está la orden.
+const cancelOrderSchema = z.object({
+  reason: z.string().trim().max(500).optional().default(''),
+})
+const guestSchema = z.object({
+  fullName: z.string().trim().min(3).max(120),
+  dni: z
+    .string()
+    .transform((value) => value.replace(/\D/g, ''))
+    .pipe(z.string().regex(/^\d{7,8}$/, 'DNI inválido.')),
+  email: z
+    .union([z.literal(''), z.string().trim().toLowerCase().email().max(160)])
+    .optional()
+    .default(''),
+})
+export const issueGuestTicketsSchema = z.object({
+  ticketTypeId: z.string().uuid(),
+  label: z.string().trim().max(60).optional().default(''),
+  sendEmail: z.boolean().optional().default(true),
+  guests: z.array(guestSchema).min(1).max(200),
+})
+const guestCancelSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+const testTicketSchema = z.object({ ticketTypeId: z.string().uuid().optional() })
+const TEST_TICKET_LABEL = 'Prueba'
+// Vigencia de la entrada de prueba desde que se genera.
+const TEST_TICKET_HOURS = 24
+
+/** Nombre legible de quien opera el panel, para la entrada de prueba. */
+function staffTicketName(user) {
+  const profile = user?.profile ?? {}
+  const fromProfile =
+    profile.displayName || [profile.firstName, profile.lastName].filter(Boolean).join(' ')
+  const base = String(user?.name || fromProfile || String(user?.email ?? '').split('@')[0] || 'Staff')
+    .trim()
+    .slice(0, 100)
+  return `${base.length >= 3 ? base : `${base} staff`} (prueba)`
+}
+
+/**
+ * DNI sintético para la entrada de prueba: 9 + siete dígitos. La RPC de
+ * invitados exige un DNI válido y no repite uno con entrada vigente en el
+ * evento; el 9 inicial lo separa de los documentos reales de la puerta.
+ */
+function testTicketDni() {
+  return `9${String(randomInt(0, 10_000_000)).padStart(7, '0')}`
+}
+/**
+ * Verificación por código en la puerta. El cliente ya normalizó lo que tipeó el
+ * guardia (`parseManualCheckinCode`): acá sólo entran las dos formas canónicas.
+ * POST y no GET: un DNI no tiene que quedar en la URL de los logs.
+ */
+const checkinLookupSchema = z
+  .object({
+    eventSlug: z.string().trim().min(1).max(120),
+    ticketCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^TCK-\d{8}$/, 'Código de entrada inválido.')
+      .optional(),
+    dni: z
+      .string()
+      .transform((value) => value.replace(/\D/g, ''))
+      .pipe(z.string().regex(/^\d{7,8}$/, 'DNI inválido.'))
+      .optional(),
+  })
+  // El código de puerta (`gate_code`, XXX-XXX) no pasa por acá: lo resuelve
+  // `resolveDoorQrToken` en la misma ruta del QR. Esta búsqueda es para lo que
+  // puede dar varias credenciales (un DNI) o el número impreso de la compra.
+  .refine((value) => Boolean(value.ticketCode) !== Boolean(value.dni), {
+    message: 'Indicá un número de entrada o un DNI.',
+  })
 
 const ticketOrderStatusEnum = z.enum([
   'creado',
@@ -378,7 +452,9 @@ const ticketOrdersQuerySchema = z.object({
         .pipe(z.array(ticketOrderStatusEnum).min(1).max(6)),
     ])
     .optional(),
-  channel: z.enum(['mercado_pago', 'bank_transfer', 'cash_pitbull', 'wise_transfer']).optional(),
+  channel: z
+    .enum(['mercado_pago', 'bank_transfer', 'cash_pitbull', 'wise_transfer', 'courtesy'])
+    .optional(),
   /** Filtro duro por meet: el historial de Finanzas no filtra solo por texto. */
   eventSlug: z.string().trim().min(1).max(120).optional(),
   query: z.string().trim().min(1).max(120).optional(),
@@ -588,6 +664,32 @@ export function createTicketRoutes({
    * El link abre la entrada con una clave firmada (`?ref=&k=`). Sin esa clave,
    * `TicketOrderLookup` pide el mail del comprador como segundo factor.
    */
+  /**
+   * Sólo avisa cuando la orden estaba acreditada: una pendiente que se cierra
+   * nunca tuvo un QR que funcionara, y el comprador no necesita otro mail.
+   */
+  async function notifyTicketCancelled(result, reason) {
+    const order = result?.order
+    if (!order || result?.duplicate || result?.previousStatus !== 'aprobado') return
+    if (!order.buyer_email) return
+    const event = await athleteRepo()
+      .findEventSummary(order.event_id)
+      .catch(() => null)
+    await sendBestEffort('ticket_cancelled', {
+      to: order.buyer_email,
+      toName: order.buyer_name,
+      entityType: 'ticket_order',
+      entityId: order.id,
+      idempotencyKey: `email:ticket-cancelled:${order.id}:${order.updated_at}`,
+      params: {
+        name: order.buyer_name,
+        eventTitle: event?.title ?? 'PLU ARG',
+        reference: order.reference,
+        reason: reason || 'Cancelada por la organización.',
+      },
+    })
+  }
+
   async function markPassRevealed(orderId) {
     const client = getSupabaseAdmin?.()
     if (!client || !orderId) return
@@ -720,7 +822,11 @@ export function createTicketRoutes({
     // `eventId` único de las cuentas de puerta.
     if (req.eventScope) return assertEventAccess(req, { eventId: targetEventId })
     if (hasEventScopeAccess(req.auth.user, { eventId: targetEventId })) return
-    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.')
+    // Con código: en la puerta esto es "la entrada es de otro evento", no una
+    // sesión vencida. Sin él el puesto mandaba a volver a iniciar sesión.
+    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', {
+      code: 'event_scope',
+    })
   }
 
   function assertEventSlugScope(req, targetEventSlug) {
@@ -953,6 +1059,8 @@ export function createTicketRoutes({
       order: {
         reference: found.order.reference,
         status: found.order.status,
+        amount: Number.isFinite(Number(found.order.amount)) ? Number(found.order.amount) : null,
+        currency: found.order.currency ?? null,
         eventTitle: found.order.event?.title ?? null,
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,
@@ -1396,6 +1504,34 @@ export function createTicketRoutes({
     },
   )
   /**
+   * Cancelar una orden manual: la aprobada pierde sus QR (dejan de abrir la
+   * puerta) y la abierta libera el cupo que retenía. Si ya estaba acreditada,
+   * el comprador recibe el motivo por mail. Mercado Pago no pasa por acá: se
+   * cancela reembolsando desde MP, y el webhook revoca los QR. Es de Finanzas
+   * (como reenviar): la puerta puede habilitar una entrada, no anular una venta
+   * paga. Respeta el alcance por evento como reabrir/acreditar.
+   */
+  router.post(
+    '/orders/:orderId/cancel',
+    ...scopedFinanceWriteGuard,
+    staffLimiter,
+    validateBody(cancelOrderSchema),
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().cancel(orderId, req.validatedBody.reason || null, actor(req))
+        await notifyTicketCancelled(result, req.validatedBody.reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        res.json(result)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
    * Reapertura de una orden que el vencimiento canceló con el comprobante ya
    * cargado. No acredita y no manda mail: la deja `pendiente` para que
    * Finanzas la apruebe o la rechace por el camino de siempre.
@@ -1412,6 +1548,35 @@ export function createTicketRoutes({
         assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
         const result = await repo().reopen(orderId, req.validatedBody.reason, actor(req))
         res.json(result)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Volver a aceptar lo que cerró una persona: una orden rechazada por error o
+   * una que el staff canceló. Lo que venció el cron con comprobante va por
+   * reabrir/acreditar (la RPC lo deriva). Revalida el cupo: si se vendió
+   * mientras la orden estaba cerrada, falla con 409 y nada cambia. Reenvía la
+   * entrada por mail y dice si salió, igual que acreditar. De Finanzas: puede
+   * reactivar una venta que ya se había validado, sin comprobante nuevo.
+   */
+  router.post(
+    '/orders/:orderId/reinstate',
+    ...scopedFinanceWriteGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().reinstate(orderId, actor(req))
+        const sent = await sendTicketConfirmation(result).catch((error) => {
+          logger.warn('email.ticket_confirmation_failed', { orderId, err: error })
+          return { status: 'failed' }
+        })
+        const mail = sent?.status === 'suppressed' ? 'suppressed' : confirmationMailStatus(sent)
+        res.json({ ...result, mail })
       } catch (error) {
         next(error)
       }
@@ -1490,6 +1655,182 @@ export function createTicketRoutes({
           bucket: PROOF_BUCKET,
           cacheControl: 'private, max-age=300, stale-while-revalidate=60',
         })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Lista de invitados del evento (prensa, sponsors, staff externo): entradas
+   * sin cargo con QR propio, que la puerta escanea igual que cualquier otra.
+   * Es una decisión de la organización del evento, no de Finanzas: la guarda
+   * es `admin.events.write`, la misma que las excepciones de acceso.
+   */
+  router.get(
+    '/guests/:eventSlug',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ guests: await repo().listGuestOrders(eventId) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  router.post(
+    '/guests/:eventSlug',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    validateBody(issueGuestTicketsSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const { ticketTypeId, label, guests, sendEmail } = req.validatedBody
+        const result = await repo().issueGuestTickets(
+          { eventSlug: req.params.eventSlug, ticketTypeId, guests, label: label || null },
+          actor(req),
+        )
+        const issued = Array.isArray(result?.issued) ? result.issued : []
+        let emailed = 0
+        let emailFailed = 0
+        if (sendEmail) {
+          // De a pocos: una planilla de 200 invitados no puede abrir 200
+          // envíos a Brevo a la vez, ni frenar la respuesta si uno falla.
+          for (let index = 0; index < issued.length; index += 5) {
+            const batch = issued
+              .slice(index, index + 5)
+              .filter((item) => item?.order?.buyer_email)
+            const settled = await Promise.allSettled(
+              batch.map((item) => sendTicketConfirmation({ ...item, duplicate: false })),
+            )
+            for (const outcome of settled) {
+              if (outcome.status === 'fulfilled' && outcome.value?.status === 'sent') {
+                emailed += 1
+                continue
+              }
+              emailFailed += 1
+              logger.warn('email.guest_ticket_failed', {
+                status: outcome.status === 'fulfilled' ? outcome.value?.status : 'rejected',
+                err: outcome.reason,
+              })
+            }
+          }
+        }
+        res.status(201).json({ ...result, emailed, emailFailed })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Entrada de prueba para quien opera el panel: una cortesía rotulada
+   * "Prueba", a su nombre y asignada a su cuenta, así la ve en "Mis tickets" y
+   * puede recorrer QR → puerta sin cobrar nada. No sale por mail. Ocupa cupo
+   * como cualquier invitado hasta que se la da de baja desde la lista.
+   */
+  router.post(
+    '/guests/:eventSlug/test',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    validateBody(testTicketSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const staffId = req.auth?.user?.id
+        if (!staffId) throw new HttpError(401, 'No autenticado.')
+        const eventSlug = req.params.eventSlug
+        const eventId = await repo().resolveEventIdBySlug(eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const ticketTypeId =
+          req.validatedBody.ticketTypeId ?? (await repo().firstActiveTicketTypeId(eventId))
+        if (!ticketTypeId) {
+          throw new HttpError(409, 'El evento no tiene tipos de entrada activos.')
+        }
+        const fullName = staffTicketName(req.auth.user)
+        let issued = null
+        // Sólo se reintenta si el DNI sintético chocó con uno que ya tiene
+        // entrada en el evento. Cualquier otro motivo no se arregla con otro DNI.
+        for (let attempt = 0; attempt < 3 && !issued; attempt += 1) {
+          const result = await repo().issueGuestTickets(
+            {
+              eventSlug,
+              ticketTypeId,
+              guests: [{ fullName, dni: testTicketDni(), email: '' }],
+              label: TEST_TICKET_LABEL,
+            },
+            actor(req),
+          )
+          issued = Array.isArray(result?.issued) ? (result.issued[0] ?? null) : null
+          const skipped = Array.isArray(result?.skipped) ? result.skipped : []
+          if (!issued && !skipped.some((item) => item?.reason === 'already_has_ticket')) break
+        }
+        if (!issued?.order?.id) {
+          throw new HttpError(409, 'No se pudo generar la entrada de prueba. Probá de nuevo.')
+        }
+        try {
+          // Dueña: la cuenta que va a mirar "Mis tickets". Un staff que también
+          // es atleta navega su perfil en modo atleta: ahí manda esa cuenta,
+          // pero sólo si es la MISMA persona (mismo mail). En una compu
+          // compartida con otro atleta logueado, queda en la cuenta de staff.
+          const browsing = await ticketAccountFromRequest(req).catch(() => null)
+          const staffEmail = String(req.auth.user.email ?? '').trim().toLowerCase()
+          const account =
+            browsing?.kind === 'athlete' && browsing.email && browsing.email === staffEmail
+              ? browsing
+              : { kind: 'staff', id: staffId }
+          await repo().assignOrderOwner(issued.order.id, account)
+          const window = await repo().openTestTicketWindow(issued.order.id, TEST_TICKET_HOURS)
+          res.status(201).json({ order: issued.order, tickets: issued.tickets ?? [], ...window })
+        } catch (error) {
+          // Sin dueño o sin vigencia es una cortesía huérfana ocupando cupo:
+          // se da de baja antes de devolver el error.
+          await repo()
+            .cancel(issued.order.id, 'Entrada de prueba incompleta', actor(req))
+            .catch((cancelError) =>
+              logger.warn('ticket.test_ticket_cleanup_failed', {
+                orderId: issued.order.id,
+                err: cancelError,
+              }),
+            )
+          throw error
+        }
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Dar de baja una invitación desde el mismo panel donde se cargó. Sólo
+   * órdenes de cortesía de este evento: el resto de las cancelaciones pasa
+   * por Cobros, con el permiso de Finanzas.
+   */
+  router.post(
+    '/guests/:eventSlug/:orderId/cancel',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    validateBody(guestCancelSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const orderId = parseOrderId(req)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const order = await repo().findOrderSummary(orderId)
+        if (!order || order.event_id !== eventId || order.manual_payment_channel !== 'courtesy') {
+          throw new HttpError(404, 'Invitación no encontrada en este evento.')
+        }
+        const result = await repo().cancel(orderId, req.validatedBody.reason, actor(req))
+        await notifyTicketCancelled(result, req.validatedBody.reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        res.json(result)
       } catch (error) {
         next(error)
       }
@@ -1625,6 +1966,48 @@ export function createTicketRoutes({
    * alta, y `:qrToken` capturaría literalmente "scan-events" como si fuera
    * un token si esta ruta quedara después.
    */
+  /**
+   * "El QR no escanea": el guardia tipea el número impreso en la entrada o el
+   * DNI y esto devuelve la(s) credencial(es) de ESTE evento que coinciden. No
+   * registra el ingreso ni decide nada: el cliente sigue con el token por el
+   * mismo camino que un escaneo, así pago, vigencia, zona y uso único se
+   * validan igual que con la cámara.
+   *
+   * Registrada antes de `/checkin/:qrToken` (Express matchea por orden de alta).
+   */
+  router.post(
+    '/checkin/lookup',
+    ...doorGuard,
+    doorCodeLookupLimiter,
+    validateBody(checkinLookupSchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug, ticketCode, dni } = req.validatedBody
+        assertEventSlugScope(req, eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const matches = await repo().lookupCheckinCredentials(eventId, {
+          ticketCode: ticketCode ?? null,
+          dni: dni ?? null,
+        })
+        // Rastro de búsquedas sin coincidencia: es la señal de alguien probando
+        // códigos al azar. Sin el valor buscado (un DNI no va a los logs).
+        if (matches.length === 0) {
+          logger.info('checkin.lookup_miss', {
+            eventId,
+            kind: ticketCode ? 'ticket_code' : 'dni',
+            actor: req.auth?.user?.id ?? null,
+            gate: req.auth?.user?.securityZone?.name ?? null,
+          })
+        }
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ matches })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/checkin/scan-events',
     ...doorGuard,

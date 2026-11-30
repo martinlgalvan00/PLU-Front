@@ -178,7 +178,12 @@ describe('compras de entradas atadas a la cuenta', () => {
         }),
       )
       expect(body.orders[0].tickets[0].qr_token).toBeNull()
-      expect(body.attendeeTickets[0].ticket.qr_token).toBe('qr-propio')
+      // Vinculada sólo por documento (no verificado): se ve, pero la
+      // credencial no viaja. En la puerta se la busca por DNI.
+      expect(body.attendeeTickets[0].ticket.qr_token).toBeNull()
+      expect(body.attendeeTickets[0].ticket.gate_code).toBeNull()
+      expect(body.attendeeTickets[0].ticket.qr_locked).toBe(true)
+      expect(JSON.stringify(body)).not.toContain('qr-propio')
       expect(body.attendeeTickets[0].order.buyer_email).toBeUndefined()
       expect(JSON.stringify(body)).not.toContain('secret-buyer@example.com')
       expect(JSON.stringify(body)).not.toContain('secret-qr')

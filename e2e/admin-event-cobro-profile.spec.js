@@ -96,6 +96,9 @@ test.describe('Panel de eventos: perfil de cobro', () => {
         published: false,
         starts_at: startsAt,
         ends_at: endsAt,
+        // El editor exige las dos fechas de inscripción para guardar.
+        registration_opens_at: new Date(Date.now() - 86_400_000).toISOString(),
+        registration_closes_at: new Date(Date.now() + 29 * 86_400_000).toISOString(),
         // Sin venta de entradas: el cobro de la inscripción no necesita jornadas
         // ni tipos de entrada, y el editor los exigiría para guardar.
         rules: { ticketsEnabled: false },

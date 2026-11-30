@@ -1,12 +1,119 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
+import { meRequest } from '../../lib/api.js'
+import { hasPermission } from '../../lib/permissions.js'
+import { eventsAcceptingGuests } from '../../services/guestListService.js'
+import { issueTestTicket } from '../../services/ticketApi.js'
 
-export default function AccountTicketsSection({ onNavigate, session = null }) {
+const TEST_PERMISSION = 'admin.events.write'
+
+/**
+ * ¿Puede esta sesión generar entradas de prueba? Un staff en su perfil navega
+ * en modo atleta (`staffAvailable`) y esa sesión no trae permisos: se los
+ * pide a la sesión de staff. Así sólo ve el botón quien el servidor deja.
+ */
+function useCanIssueTestTickets(session) {
+  const direct = Boolean(session) && hasPermission(session, TEST_PERMISSION)
+  const bridged = Boolean(session?.staffAvailable) && !direct
+  const [staffAllows, setStaffAllows] = useState(false)
+
+  useEffect(() => {
+    if (!bridged) return undefined
+    let cancelled = false
+    meRequest()
+      .then((result) => {
+        if (!cancelled) setStaffAllows(hasPermission(result?.user ?? null, TEST_PERMISSION))
+      })
+      .catch(() => {
+        if (!cancelled) setStaffAllows(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [bridged])
+
+  return direct || (bridged && staffAllows)
+}
+
+/**
+ * Staff con permiso sobre eventos: genera su propia entrada de prueba para
+ * recorrer QR → puerta. Queda en esta lista (la cuenta es la dueña).
+ */
+function TestTicketGenerator({ events, onGenerated }) {
+  const { t } = useI18n()
+  const options = useMemo(() => eventsAcceptingGuests(events), [events])
+  const [eventSlug, setEventSlug] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState({ tone: '', text: '' })
+  const selected = eventSlug || options[0]?.slug || ''
+
+  if (options.length === 0) return null
+
+  async function handleGenerate() {
+    if (busy || !selected) return
+    setBusy(true)
+    setMessage({ tone: '', text: '' })
+    try {
+      const pass = await issueTestTicket(selected)
+      setMessage({
+        tone: 'ok',
+        text: t('account.tickets.testIssued', { code: pass?.gateCode ?? '' }),
+      })
+      onGenerated?.()
+    } catch (error) {
+      setMessage({ tone: 'error', text: error?.message || t('account.tickets.testError') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="account-tickets__test">
+      <p className="account-empty__lead">{t('account.tickets.testLead')}</p>
+      <div className="account-tickets__test-row">
+        {options.length > 1 ? (
+          <label className="account-tickets__test-event">
+            <span className="visually-hidden">{t('account.tickets.testEvent')}</span>
+            <select value={selected} disabled={busy} onChange={(e) => setEventSlug(e.target.value)}>
+              {options.map((event) => (
+                <option key={event.slug} value={event.slug}>
+                  {event.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <button
+          type="button"
+          className="account-empty__action"
+          disabled={busy}
+          onClick={handleGenerate}
+        >
+          {busy
+            ? t('account.tickets.testGenerating')
+            : options.length === 1
+              ? t('account.tickets.testActionFor', { event: options[0].title })
+              : t('account.tickets.testAction')}
+        </button>
+      </div>
+      {message.text ? (
+        <p
+          className={`account-tickets__test-note${message.tone === 'error' ? ' is-error' : ''}`}
+          role={message.tone === 'error' ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export default function AccountTicketsSection({ events = [], onNavigate, session = null }) {
   const { t } = useI18n()
   const accountTickets = useAccountTickets(session)
-
-  const hasTickets = accountTickets.status === 'ready' && accountTickets.wallets.length > 0
+  const canTest = useCanIssueTestTickets(session)
 
   return (
     <section id="account-tickets" className="account-section account-section--neutral">
@@ -44,6 +151,7 @@ export default function AccountTicketsSection({ onNavigate, session = null }) {
         </div>
       ) : null}
       <AccountTicketWallets className="account-tickets__list" wallets={accountTickets.wallets} />
+      {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
     </section>
   )
 }

@@ -124,6 +124,8 @@ describe('organizador: órdenes de entradas', () => {
           `/api/tickets/orders/${T_B}/settle`,
           { reason: 'el comprobante ya estaba cargado' },
         ],
+        ['POST', `/api/tickets/orders/${T_B}/cancel`, { reason: 'transferencia revertida' }],
+        ['POST', `/api/tickets/orders/${T_B}/reinstate`, undefined],
         ['GET', `/api/tickets/orders/${T_B}/proof-url`, undefined],
         ['GET', `/api/tickets/orders/${T_B}/proof`, undefined],
       ]) {
@@ -155,7 +157,13 @@ describe('organizador: órdenes de entradas', () => {
       expect(blockedByScope(resend)).toBe(false)
       expect(blockedByScope(reject)).toBe(false)
       expect(blockedByScope(reopen)).toBe(false)
+      const cancel = await call(ctx, 'POST', `/api/tickets/orders/${T_A}/cancel`, {
+        reason: 'transferencia revertida',
+      })
+      const reinstate = await call(ctx, 'POST', `/api/tickets/orders/${T_A}/reinstate`)
       expect(blockedByScope(settle)).toBe(false)
+      expect(blockedByScope(cancel)).toBe(false)
+      expect(blockedByScope(reinstate)).toBe(false)
       expect(approve.body?.code).not.toBe('event_scope_denied')
     } finally {
       await ctx.target.close()

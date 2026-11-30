@@ -3,12 +3,23 @@ import { AlertTriangle, CheckCircle2, Clock, HelpCircle, XCircle } from 'lucide-
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useOfflineCheckinSync } from './useOfflineCheckinSync.js'
 import { buildEventTicketAddonReport } from '../lib/ticketAddons.js'
-import { parseCredentialScan } from '../lib/credentialQr.js'
+import { buildCredentialUrl, parseCredentialScan } from '../lib/credentialQr.js'
+import {
+  checkinLookupQuery,
+  needsCheckinLookup,
+  parseManualCheckinCode,
+} from '../lib/manualCheckinCode.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { announceCheckinVerdict } from '../lib/doorCodeSpeech.js'
 import { getFeedbackTone, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { isSnapshotFresh } from '../lib/checkinSyncConfig.js'
-import { enqueueCheckin, findInAllowlist, getAllowlist } from '../lib/offlineCheckinDb.js'
+import {
+  enqueueCheckin,
+  findInAllowlist,
+  findMatchesInAllowlist,
+  getAllowlist,
+} from '../lib/offlineCheckinDb.js'
+import { lookupCheckinCredentials } from '../services/ticketApi.js'
 import { credentialOpensZone } from '../services/securityZoneService.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
@@ -75,6 +86,7 @@ export const SCAN_VERDICT_META = {
   invalid: { Icon: XCircle, tone: 'danger' },
   queued_offline: { Icon: Clock, tone: 'warning' },
   wrong_zone: { Icon: AlertTriangle, tone: 'warning' },
+  other_event: { Icon: XCircle, tone: 'danger' },
   not_yet_valid: { Icon: Clock, tone: 'warning' },
   expired: { Icon: XCircle, tone: 'danger' },
   // No son veredictos sobre el QR: el servidor no pudo contestar, o la sesión
@@ -82,6 +94,9 @@ export const SCAN_VERDICT_META = {
   service_unavailable: { Icon: AlertTriangle, tone: 'warning' },
   session_expired: { Icon: XCircle, tone: 'danger' },
   door_malformed: { Icon: HelpCircle, tone: 'warning' },
+  // Búsqueda por DNI con más de una credencial (entrenador, o entrada +
+  // inscripción): no es un veredicto, es "elegí cuál".
+  multiple_matches: { Icon: HelpCircle, tone: 'warning' },
   rate_limited: { Icon: AlertTriangle, tone: 'warning' },
   needs_online: { Icon: AlertTriangle, tone: 'warning' },
 }
@@ -222,6 +237,12 @@ function readFeedbackPrefs() {
   } catch {
     return { soundEnabled: true, vibrateEnabled: true }
   }
+}
+
+/** `30111222` o `30.111.222`: forma de DNI tipeado, no de socio dictado. */
+function looksLikeTypedDni(raw) {
+  const value = String(raw ?? '').trim()
+  return /^\d{7,8}$/.test(value) || /^\d{1,2}\.\d{3}\.\d{3}$/.test(value)
 }
 
 function buildHistoryEntry(resolved, raw) {
@@ -380,6 +401,10 @@ export function useCheckInWorkspace({
     return saved
   }, [applyAllowlist, drainAndPull])
 
+  // Única puerta de entrada a "releer entradas + foto de ingresos". Un ingreso
+  // propio y su eco en vivo (`tickets-changed`, ~400 ms después) caen en la
+  // misma ventana y bajan la lista una sola vez: antes cada escaneo la bajaba
+  // dos veces completa, y con cientos de entradas eso era tráfico por ingreso.
   const refreshLiveCheckins = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     if (liveRefreshTimer.current) window.clearTimeout(liveRefreshTimer.current)
@@ -442,6 +467,14 @@ export function useCheckInWorkspace({
         channel = supabase
           .channel(`event-checkin:${eventSlug}`, { config: { broadcast: { self: false } } })
           .on('broadcast', { event: 'checkin-changed' }, (message) => {
+            if (readCheckinBroadcastSlug(message) !== eventSlug) return
+            void refreshLiveCheckins()
+          })
+          // Una entrada cancelada, aprobada o una invitación nueva (20271124110000):
+          // mismo tópico y mismo contrato sin datos. La relectura refresca la
+          // lista viva y la offline, así una cancelación llega a la puerta que
+          // después se quede sin señal.
+          .on('broadcast', { event: 'tickets-changed' }, (message) => {
             if (readCheckinBroadcastSlug(message) !== eventSlug) return
             void refreshLiveCheckins()
           })
@@ -558,6 +591,102 @@ export function useCheckInWorkspace({
     [allRows, checkinStatus, credential, day, query, type],
   )
 
+  // El carril del escaneo: la búsqueda por DNI elige una credencial y la manda
+  // por acá como si hubiera sido el QR. Ref para no depender del orden de las
+  // declaraciones (handleScan se declara después).
+  const handleScanRef = useRef(null)
+
+  const showLookupOutcome = useCallback(
+    (result, raw) => {
+      setScanResult(result)
+      setRedeemError('')
+      prependHistoryEntry(buildHistoryEntry(result, raw))
+      playCheckinFeedback(result.outcome ?? 'invalid', feedbackPrefs)
+    },
+    // prependHistoryEntry sólo usa setters estables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [feedbackPrefs],
+  )
+
+  /**
+   * El guardia eligió una credencial (o la búsqueda dio una sola): sigue por
+   * el escaneo con el token que hubiera traído el QR. Online u offline lo
+   * resuelve el mismo handleScan (reintentos, lista descargada, anuncio).
+   */
+  const selectScanMatch = useCallback(
+    async (match) => {
+      if (!match?.code) return
+      const url = buildCredentialUrl({
+        code: match.code,
+        eventSlug: match.kind === 'ticket' ? eventSlug : null,
+        type: match.kind === 'ticket' ? 'ticket' : null,
+      })
+      await handleScanRef.current?.(url)
+    },
+    [eventSlug],
+  )
+
+  /**
+   * DNI o número impreso de la compra -> credencial(es) de este evento. Una
+   * sola sigue directo; varias se muestran para elegir; ninguna es "no
+   * encontrada" con la pista de qué se buscó. Sin red, la misma búsqueda contra
+   * la lista descargada.
+   */
+  const runManualLookup = useCallback(
+    async (manual, raw, { fallbackOnEmpty = false } = {}) => {
+      const scanSeq = ++scanSeqRef.current
+      const isStale = () => scanSeq !== scanSeqRef.current
+      const query = checkinLookupQuery(manual)
+      setScanBusy(true)
+      setScanResult(null)
+      try {
+        let matches
+        try {
+          matches = await lookupCheckinCredentials(eventSlug, query)
+        } catch (error) {
+          if (isStale()) return true
+          if (classifyCheckinFailure(error) === 'auth') {
+            showLookupOutcome({ outcome: 'session_expired' }, raw)
+            return true
+          }
+          if (!isRetryableCheckinFailure(error)) throw error
+          matches = await findMatchesInAllowlist(eventSlug, query)
+          if (isStale()) return true
+          if (!matches) {
+            if (fallbackOnEmpty) return false
+            showLookupOutcome({ outcome: 'service_unavailable', offline: true }, raw)
+            return true
+          }
+        }
+        if (isStale()) return true
+        if (matches.length === 1) {
+          setScanBusy(false)
+          await selectScanMatch(matches[0])
+          return true
+        }
+        if (matches.length === 0) {
+          // Un DNI que también podría ser un número de socio cantado: si no es
+          // ninguna entrada ni inscripción, sigue por el camino del socio.
+          if (fallbackOnEmpty) return false
+          showLookupOutcome({ outcome: 'not_found', manualQuery: manual }, raw)
+          reportScanAttempt({ eventSlug, kind: 'unknown', outcome: 'not_found' })
+          return true
+        }
+        showLookupOutcome({ outcome: 'multiple_matches', matches, manualQuery: manual }, raw)
+        return true
+      } catch (error) {
+        if (isStale()) return true
+        console.error('checkin manual lookup:', error)
+        if (fallbackOnEmpty) return false
+        showLookupOutcome({ outcome: 'not_found', manualQuery: manual }, raw)
+        return true
+      } finally {
+        if (!isStale()) setScanBusy(false)
+      }
+    },
+    [eventSlug, selectScanMatch, showLookupOutcome],
+  )
+
   const handleScan = useCallback(
     async (raw) => {
       const prepared = prepareCheckinScan(raw)
@@ -581,10 +710,38 @@ export function useCheckInWorkspace({
         return
       }
 
+      // DNI o número impreso de la compra: puede ser más de una credencial.
+      // El código de puerta (XXX-XXX) y el de socio ya los resolvió arriba
+      // `prepareCheckinScan`; esto es sólo lo que cayó como texto suelto.
+      if (prepared.kind === 'credential' && !prepared.parsed?.type) {
+        const manual = parseManualCheckinCode(scanRaw)
+        if (needsCheckinLookup(manual)) {
+          await runManualLookup(manual, scanRaw)
+          return
+        }
+      }
+      // Un DNI tipeado (7-8 dígitos pegados o con puntos) también se lee como
+      // número de socio cantado (`30111222` = año 2030, serial 111222). Primero
+      // se busca como DNI; si no es nadie, sigue como socio. El socio dictado
+      // con espacio (`26 865`) no pasa por acá.
+      if (prepared.kind === 'member' && looksLikeTypedDni(raw)) {
+        const manual = parseManualCheckinCode(raw)
+        if (manual?.kind === 'dni') {
+          const handled = await runManualLookup(manual, scanRaw, { fallbackOnEmpty: true })
+          if (handled) return
+          setScanBusy(false)
+        }
+      }
+
+      // El código de puerta (XXX-XXX) existe sólo en `tickets.gate_code`: va
+      // directo a la entrada. Sin tipo, la puerta preguntaba primero si era la
+      // credencial de un atleta y comía un 404 en cada código tipeado.
       const parsed =
         prepared.kind === 'credential' || prepared.kind === 'member'
           ? prepared.parsed
-          : parseCredentialScan(scanRaw)
+          : prepared.kind === 'door'
+            ? { code: prepared.display, eventSlug: null, type: 'ticket' }
+            : parseCredentialScan(scanRaw)
       if (!parsed?.code) {
         const invalidResult = { outcome: 'invalid' }
         setScanResult(invalidResult)
@@ -657,7 +814,8 @@ export function useCheckInWorkspace({
         const failure = classifyCheckinFailure(error)
         if (isRetryableCheckinFailure(error)) return false
         console.error('checkin scan:', error)
-        const failedOutcome = failure === 'auth' ? 'session_expired' : 'not_found'
+        const failedOutcome =
+          failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'not_found'
         publish({ outcome: failedOutcome })
         return true
       }
@@ -720,8 +878,9 @@ export function useCheckInWorkspace({
         if (!isStale()) setScanBusy(false)
       }
     },
-    [canCheckIn, eventSlug, feedbackPrefs, locale, zoneScope],
+    [canCheckIn, eventSlug, feedbackPrefs, locale, runManualLookup, zoneScope],
   )
+  handleScanRef.current = handleScan
 
   function handleHistorySelect(item) {
     setActiveHistoryId(item.id)
@@ -872,7 +1031,7 @@ export function useCheckInWorkspace({
 
     try {
       const result = await runDoorAttempts(() => onCheckInTicket(row.qrToken))
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
 
       if (result?.outcome === 'ok') {
         rememberAdmitted(row.id)
@@ -958,7 +1117,9 @@ export function useCheckInWorkspace({
         blockLiveDoorOffline(scanResult.row ?? scanResult.ticket)
         return
       }
-      const failedOutcome = classifyCheckinFailure(error) === 'auth' ? 'session_expired' : 'invalid'
+      const failure = classifyCheckinFailure(error)
+      const failedOutcome =
+        failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'invalid'
       playCheckinFeedback(failedOutcome, feedbackPrefs)
       setScanResult((current) =>
         current ? { ...current, outcome: failedOutcome, canCheckIn: false } : current,
@@ -1034,7 +1195,7 @@ export function useCheckInWorkspace({
 
     if (scanResult.kind === 'ticket') {
       const result = await runDoorAttempts(() => onCheckInTicket(scanResult.qrToken))
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
@@ -1092,7 +1253,7 @@ export function useCheckInWorkspace({
               }
             : current,
         )
-        onRefreshTickets?.(eventSlug)
+        refreshLiveCheckins()
         playCheckinFeedback('checkin_ok', feedbackPrefs)
       }
     } catch (error) {
@@ -1143,7 +1304,7 @@ export function useCheckInWorkspace({
         }
         throw error
       }
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       if (result?.outcome === 'ok') {
         playCheckinFeedback('checkin_ok', feedbackPrefs)
         setScanResult({
@@ -1171,7 +1332,7 @@ export function useCheckInWorkspace({
         onApproveTicketOrder(orderId, { overrideReason: reason }),
       )
       if (result?.error) throw new Error(result.error)
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       setScanResult((current) =>
         current
           ? {
@@ -1230,6 +1391,7 @@ export function useCheckInWorkspace({
     handleRejectTicket,
     handleRedeemAddon,
     handleScan,
+    selectScanMatch,
     handleScanCheckIn,
     highlightRowId,
     offlineSync,

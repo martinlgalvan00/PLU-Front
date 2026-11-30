@@ -44,6 +44,8 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',
+  'POST /api/tickets/orders/:orderId/cancel',
+  'POST /api/tickets/orders/:orderId/reinstate',
   'POST /api/tickets/orders/:orderId/reject',
   'POST /api/tickets/orders/:orderId/resend',
   'GET /api/tickets/orders/:orderId/proof-url',
@@ -68,6 +70,9 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/trail',
   'POST /api/tickets/checkin/incidents',
   'POST /api/tickets/checkin/preview',
+  // Búsqueda por DNI o número de compra: exige el slug y lo filtra con
+  // assertEventSlugScope (tests/api.checkinLookup.test.js).
+  'POST /api/tickets/checkin/lookup',
   'POST /api/tickets/checkin/:qrToken',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',

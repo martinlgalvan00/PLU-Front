@@ -84,6 +84,72 @@ describe('checkinTelemetry', () => {
     expect(enqueueScanEvent.mock.calls[0][0]).toMatchObject({ eventSlug: 'evt', outcome: 'expired' })
   })
 
+  it('no reporta lo que no es un veredicto sobre una credencial: el servidor rechazaría el lote', async () => {
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    reportScanTelemetry.mockResolvedValue({ accepted: 1 })
+    const { reportScanAttempt } = await import('../src/services/checkinTelemetry.js')
+
+    reportScanAttempt({ eventSlug: 'evt', kind: 'unknown', outcome: 'door_malformed' })
+    reportScanAttempt({ eventSlug: 'evt', kind: 'ticket', outcome: 'other_event' })
+    reportScanAttempt({ eventSlug: 'evt', kind: 'ticket', outcome: 'service_unavailable' })
+    reportScanAttempt({ eventSlug: 'evt', kind: 'ticket', outcome: 'expired' })
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(reportScanTelemetry).toHaveBeenCalledTimes(1)
+    const { attempts } = reportScanTelemetry.mock.calls[0][0]
+    expect(attempts.map((attempt) => attempt.outcome)).toEqual(['expired'])
+  })
+
+  it('la cola guardada sale en lotes de 50 y se borra cada lote confirmado', async () => {
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    reportScanTelemetry.mockResolvedValue({ accepted: 50 })
+    const { listPendingScanEvents, clearScanEvents } = await import('../src/lib/offlineCheckinDb.js')
+    listPendingScanEvents.mockResolvedValue(
+      Array.from({ length: 60 }, (_, index) => ({
+        eventSlug: 'evt',
+        clientId: `c-${index}`,
+        kind: 'ticket',
+        outcome: 'expired',
+      })),
+    )
+    const { syncPendingScanEvents } = await import('../src/services/checkinTelemetry.js')
+
+    await syncPendingScanEvents('evt')
+
+    expect(reportScanTelemetry).toHaveBeenCalledTimes(2)
+    expect(reportScanTelemetry.mock.calls[0][0].attempts).toHaveLength(50)
+    expect(reportScanTelemetry.mock.calls[1][0].attempts).toHaveLength(10)
+    expect(clearScanEvents).toHaveBeenCalledTimes(2)
+  })
+
+  it('un 400 de la cola guardada se da por resuelto: se borra y no vuelve a salir', async () => {
+    const { ApiError } = await import('../src/lib/api.js')
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    reportScanTelemetry.mockRejectedValue(new ApiError('inválido', { status: 400 }))
+    const { listPendingScanEvents, clearScanEvents } = await import('../src/lib/offlineCheckinDb.js')
+    listPendingScanEvents.mockResolvedValue([
+      { eventSlug: 'evt', clientId: 'c-1', kind: 'ticket', outcome: 'expired' },
+    ])
+    const { syncPendingScanEvents } = await import('../src/services/checkinTelemetry.js')
+
+    await syncPendingScanEvents('evt')
+
+    expect(clearScanEvents).toHaveBeenCalledWith(['c-1'])
+  })
+
+  it('un 400 del servidor es definitivo: no se reencola para siempre', async () => {
+    const { ApiError } = await import('../src/lib/api.js')
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    reportScanTelemetry.mockRejectedValue(new ApiError('inválido', { status: 400 }))
+    const { enqueueScanEvent } = await import('../src/lib/offlineCheckinDb.js')
+    const { reportScanAttempt } = await import('../src/services/checkinTelemetry.js')
+
+    reportScanAttempt({ eventSlug: 'evt', kind: 'ticket', outcome: 'expired' })
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(enqueueScanEvent).not.toHaveBeenCalled()
+  })
+
   it('nunca lanza hacia el caller, ni siquiera cuando el reporte falla', async () => {
     const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
     reportScanTelemetry.mockRejectedValue(new Error('boom'))

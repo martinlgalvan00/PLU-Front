@@ -2,6 +2,8 @@ import { parseCredentialScan } from './credentialQr.js'
 import { parseSpokenMemberInput } from '../../shared/spokenMemberCode.js'
 import { TICKET_GATE_CODE_ALPHABET, normalizeGateCode } from './ticketGateCode.js'
 
+const UUID_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /**
  * Lo que se canta en la puerta es el `gate_code` que ya existe: seis signos
  * XXX-XXX, sin I, L, O, 0 ni 1. Acá sólo se entiende la frase y se la deja
@@ -333,6 +335,13 @@ export function prepareCheckinScan(raw) {
   const cleaned = stripInvisibles(raw).trim()
   if (!cleaned) return { kind: 'empty', raw: '' }
   if (cleaned.includes('://') || /credencial=/i.test(cleaned)) {
+    return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
+  }
+  // El token crudo del QR (un UUID) es siempre una credencial. Sin este corte
+  // pasaba por el intérprete de códigos dictados y, según las letras que le
+  // tocaran, salía "No se entendió el código de puerta": un QR válido
+  // rechazado al azar.
+  if (UUID_TOKEN.test(cleaned)) {
     return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
   }
 

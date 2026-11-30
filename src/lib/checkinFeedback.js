@@ -11,6 +11,7 @@ const FEEDBACK_BY_OUTCOME = {
   // auditivamente que todavía falta sincronizar este ingreso.
   queued_offline: 'offline',
   wrong_zone: 'warning',
+  other_event: 'error',
   // Antes caían al 'warning' por defecto -- el mismo pitido que "ya usada" o
   // "sin pago". Un QR vencido tiene que sonar distinto de un simple "todavía
   // no": es un rechazo definitivo, no un "esperá".
@@ -21,6 +22,7 @@ const FEEDBACK_BY_OUTCOME = {
   door_malformed: 'warning',
   rate_limited: 'warning',
   needs_online: 'warning',
+  multiple_matches: 'warning',
 }
 
 const VIBRATION_PATTERNS = {

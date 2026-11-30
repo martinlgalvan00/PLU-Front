@@ -266,6 +266,7 @@ export default function CheckInAppPage({
       onRedeemAddon={workspace.handleRedeemAddon}
       onRejectTicket={workspace.handleRejectTicket}
       onScanCheckIn={workspace.handleScanCheckIn}
+      onSelectMatch={workspace.selectScanMatch}
       redeemBusyId={workspace.redeemBusyId}
       redeemError={workspace.redeemError}
       scanBusy={workspace.scanBusy}
@@ -329,7 +330,6 @@ export default function CheckInAppPage({
 
       <div className="checkin-app__ops">
         <section className="checkin-app__overview" aria-label={t('admin.summary.aria')}>
-          <span className="checkin-app__live-dot" aria-hidden />
           <div className="checkin-app__metrics">
             <CheckinMetric
               label={t('admin.checkinApp.totalPeople')}
@@ -558,7 +558,9 @@ export default function CheckInAppPage({
 
             <AdminDataTable
               ariaLabel={listTitle}
-              layout="table"
+              // En celular, tarjetas: la tabla con nombre y acción fijos no
+              // entraba en 390px y el botón de ingreso quedaba cortado.
+              layout="auto"
               pageResetKey={[
                 tab,
                 workspace.query,

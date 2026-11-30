@@ -167,7 +167,8 @@ describe('EventUnderConstructionPage · inscripción con la página oculta', () 
     expect(screen.getByRole('status').textContent).not.toMatch(/próximamente/i)
     expect(screen.getByText('Virtus Fitness')).toBeTruthy()
     expect(screen.getByText('Berazategui')).toBeTruthy()
-    expect(screen.getByText(/2027/)).toBeTruthy()
+    // La fecha se ve partida ("6" / "marzo 2027") y se lee entera.
+    expect(screen.getByText(/^\d{1,2} de \p{L}+ de 2027$/u).className).toBe('visually-hidden')
     fireEvent.click(screen.getByRole('button', { name: 'Inscribirme' }))
     expect(onSelectEvent).toHaveBeenCalledWith(sellingEvent)
     // El calendario queda como salida secundaria.

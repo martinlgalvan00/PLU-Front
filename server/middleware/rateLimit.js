@@ -129,7 +129,9 @@ export const ticketPublicWriteLimiter = buildLimiter(
   10 * 60 * 1000,
   40,
   'Demasiadas solicitudes. Proba de nuevo en unos minutos.',
-  { name: 'ticket-write', mode: 'strict' },
+  // La suite E2E hace decenas de compras desde una IP (40 por 10 min no alcanzan).
+  // El skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
+  { name: 'ticket-write', mode: 'strict', skipInTest: true },
 )
 
 // Recuperar una entrada por referencia + mail (link del mail de confirmación,
@@ -141,7 +143,8 @@ export const ticketOrderLookupLimiter = buildLimiter(
   15 * 60 * 1000,
   15,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
-  { name: 'ticket-order-lookup', mode: 'strict' },
+  // Mismo motivo: la suite recupera órdenes por referencia más de 15 veces.
+  { name: 'ticket-order-lookup', mode: 'strict', skipInTest: true },
 )
 
 // Entradas de la cuenta logueada. No comparte el balde corto del lookup
@@ -150,7 +153,7 @@ export const ticketMineLimiter = buildLimiter(
   60 * 1000,
   60,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
-  { name: 'ticket-mine', mode: 'sampled' },
+  { name: 'ticket-mine', mode: 'sampled', skipInTest: true },
 )
 
 // Lecturas públicas sin auth (verificación de QR, estado de pago con
@@ -160,7 +163,11 @@ export const publicReadLimiter = buildLimiter(
   60 * 1000,
   60,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
-  { name: 'public-read', mode: 'sampled' },
+  // Toda la suite E2E sale de una sola IP: el catálogo, el polling de pago y la
+  // verificación del QR agotaban las 60 lecturas/min y la pantalla mostraba
+  // "No se pudo verificar" o un checkout sin medios de pago. Igual que el login,
+  // el skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
+  { name: 'public-read', mode: 'sampled', skipInTest: true },
 )
 
 // Checkout: preferencias de pago, checkout embebido, suscripciones.
@@ -322,18 +329,13 @@ export const scanTelemetryLimiter = buildLimiter(
   { name: 'scan-telemetry', mode: 'sampled' },
 )
 
-// Todo lo staff-only: ya protegido por rol (requireRole), este límite es
-// defensa en profundidad ante una cuenta comprometida o un script/bug de
-// polling descontrolado en el panel admin, no control de abuso primario --
-// de ahí el volumen alto. Calibrado con margen para escaneo de check-in en
-// puerta: varios dispositivos detrás del mismo NAT de wifi del venue,
-// escaneando a su cooldown máximo (~27/min c/u, ver SCAN_COOLDOWN_MS en
-// AdminQrScanner.jsx), no deberían acercarse a este límite.
 /**
  * Lookup del código hablado XXX-XXX. No comparte balde con el resto del
  * panel: una cuenta que pruebe códigos no tiene que dejar sin cupo al escaneo
  * de QR, y el QR no tiene que poder esconder una ráfaga contra este alias.
  * El freno por cuenta (doorCodeAttempts) corta antes que este techo de IP.
+ * La búsqueda por DNI o número de entrada (`POST /checkin/lookup`) usa este
+ * mismo balde: todo lo que se tipea en la puerta comparte un presupuesto.
  */
 export const doorCodeLookupLimiter = buildLimiter(
   60 * 1000,
@@ -342,6 +344,13 @@ export const doorCodeLookupLimiter = buildLimiter(
   { name: 'door-code', mode: 'sampled' },
 )
 
+// Todo lo staff-only: ya protegido por rol (requireRole), este límite es
+// defensa en profundidad ante una cuenta comprometida o un script/bug de
+// polling descontrolado en el panel admin, no control de abuso primario --
+// de ahí el volumen alto. Calibrado con margen para escaneo de check-in en
+// puerta: varios dispositivos detrás del mismo NAT de wifi del venue,
+// escaneando a su cooldown máximo (~27/min c/u, ver SCAN_COOLDOWN_MS en
+// AdminQrScanner.jsx), no deberían acercarse a este límite.
 export const staffLimiter = buildLimiter(
   5 * 60 * 1000,
   900,

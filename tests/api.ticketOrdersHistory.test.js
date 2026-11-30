@@ -62,6 +62,8 @@ describe('GET /api/tickets/orders', () => {
         sort: 'aging',
         limit: 50,
         eventId: null,
+        includeHeldProof: false,
+        excludeHeldProof: false,
       })
       expect(tickets.orderCounts).not.toHaveBeenCalled()
     } finally {

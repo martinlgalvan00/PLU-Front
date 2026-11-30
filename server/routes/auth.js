@@ -578,7 +578,17 @@ export function createAuthRoutes({
         if (user.eventId && user.eventSlug !== eventSlug) {
           await registerIdentityFailure(identity)
           await recordFailedLogin(req, email, 'event_scope_mismatch')
-          next(invalidCredentials())
+          // La contraseña ya se validó (igual que el aviso de invitación
+          // vencida de arriba): decir que es una cuenta de puerta no revela
+          // nada a quien no la tenga. Con el 401 genérico la persona de
+          // seguridad que entraba por /acceder creía que la clave estaba mal.
+          next(
+            new HttpError(
+              401,
+              'Esta cuenta es de la puerta de un evento: entrá desde su link de seguridad.',
+              { code: 'event_scope_mismatch', eventSlug: user.eventSlug },
+            ),
+          )
           return
         }
 

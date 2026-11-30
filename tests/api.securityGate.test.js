@@ -229,6 +229,48 @@ describe('security-gate (login por credencial de acceso)', () => {
   })
 })
 
+describe('cuenta de puerta en el login general', () => {
+  it('con la clave correcta dice que es de puerta y a qué evento ir', async () => {
+    const guard = await buildGuard({ passwordHash: await hashPassword(ADMIN_PASSWORD) })
+    const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: guard.email, password: ADMIN_PASSWORD }),
+      })
+      const body = await response.json()
+
+      expect(response.status).toBe(401)
+      expect(body).toMatchObject({ code: 'event_scope_mismatch', eventSlug: 'pitbull-classic-2026' })
+      expect(response.headers.get('set-cookie')).toBeNull()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('con la clave incorrecta no revela que la cuenta es de puerta', async () => {
+    const guard = await buildGuard()
+    const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: guard.email, password: 'no-es-la-clave-123' }),
+      })
+      const body = await response.json()
+
+      expect(response.status).toBe(401)
+      expect(body.code).toBeUndefined()
+      expect(body.eventSlug).toBeUndefined()
+    } finally {
+      await target.close()
+    }
+  })
+})
+
 describe('access-link (generación de credencial)', () => {
   it('un admin genera un link con token que después sirve para entrar', async () => {
     const admin = await buildAdmin()

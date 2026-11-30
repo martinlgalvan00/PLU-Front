@@ -11,6 +11,7 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
+import { buildSecurityGatePath } from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
@@ -188,6 +189,8 @@ function SecurityGateLogin({
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  // Cuenta de puerta de OTRO evento: la puerta a la que corresponde.
+  const [otherDoorSlug, setOtherDoorSlug] = useState('')
   const [listening, setListening] = useState(false)
   const [speechNote, setSpeechNote] = useState('')
   const submittingRef = useRef(false)
@@ -199,6 +202,7 @@ function SecurityGateLogin({
   async function handleSubmit(formEvent) {
     formEvent.preventDefault()
     setSubmitError('')
+    setOtherDoorSlug('')
     setIsSubmitting(true)
 
     try {
@@ -207,7 +211,13 @@ function SecurityGateLogin({
         return
       }
       await onLogin({ email, password, eventSlug })
-    } catch {
+    } catch (error) {
+      const target = error?.body?.code === 'event_scope_mismatch' ? error.body.eventSlug : ''
+      if (target && target !== eventSlug) {
+        setOtherDoorSlug(target)
+        setSubmitError(t('securityGate.errorOtherDoor'))
+        return
+      }
       setSubmitError(t('securityGate.errorInvalid'))
     } finally {
       setIsSubmitting(false)
@@ -290,12 +300,15 @@ function SecurityGateLogin({
 
             <p className="security-gate-card__kicker">{t('securityGate.areaLabel')}</p>
             <h1 id="security-gate-heading">{eventTitle ?? t('securityGate.title')}</h1>
-            <p className="login-card__lead">
-              {eventTitle
-                ? t('securityGate.subtitleWithEvent', { event: eventTitle })
-                : t('securityGate.subtitle')}
+            {/* El título ya nombra el evento: repetirlo acá alargaba el párrafo
+                cuando llegaba el catálogo y movía el formulario. */}
+            <p className="login-card__lead">{t('securityGate.subtitle')}</p>
+            {/* La línea existe desde el primer render: el catálogo llega cerca
+                de un segundo después y, si recién ahí aparecía, empujaba el
+                formulario justo cuando la persona iba a tocar "Entrar". */}
+            <p className="security-gate-card__meta" aria-hidden={eventMeta ? undefined : true}>
+              {eventMeta || ' '}
             </p>
-            {eventMeta ? <p className="security-gate-card__meta">{eventMeta}</p> : null}
           </header>
 
           <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -399,6 +412,12 @@ function SecurityGateLogin({
                   (tokenError
                     ? t('securityGate.tokenError')
                     : t('securityGate.errorEventMismatch'))}
+                {submitError && otherDoorSlug ? (
+                  <>
+                    {' '}
+                    <a href={buildSecurityGatePath(otherDoorSlug)}>{t('login.goToDoor')}</a>
+                  </>
+                ) : null}
               </p>
             )}
           </form>

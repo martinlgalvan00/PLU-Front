@@ -110,18 +110,25 @@ export default function BuyerTicketsWallet({
     ? ticketTypeNameParts(kindLabel(selected, selectedMulti), locale)
     : { title: '', note: '' }
 
-  const selectedSealed = Boolean(
-    selected && qrReady && !selected.qrToken && (selected.passSealed || selected.revealAt),
-  )
-  const selectedRevealWhen = selectedSealed
-    ? formatTicketRevealWhen(selected.revealAt, locale)
-    : ''
   const holderState = selected
     ? selected.credentialState || holderCredentialState(selected)
     : null
   const qrLive = holderState === HOLDER_CREDENTIAL_STATE.LIVE && Boolean(selected?.qrToken)
   const qrSpent =
     holderState === HOLDER_CREDENTIAL_STATE.USED || holderState === HOLDER_CREDENTIAL_STATE.EXPIRED
+  // Una entrada usada o vencida tampoco trae QR, pero no está "sellada": antes
+  // caía acá por tener fecha de revelado y la pantalla decía a la vez "se
+  // habilita el domingo 29" (ya pasado) y "Ya ingresaste", con la ficha doble.
+  const selectedSealed = Boolean(
+    selected &&
+      qrReady &&
+      !qrSpent &&
+      !selected.qrToken &&
+      (selected.passSealed || selected.revealAt),
+  )
+  const selectedRevealWhen = selectedSealed
+    ? formatTicketRevealWhen(selected.revealAt, locale)
+    : ''
   const firstEntryHint =
     qrLive &&
     selected?.validityMode === TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY &&
@@ -314,6 +321,16 @@ export default function BuyerTicketsWallet({
                           {dayLabel ? (
                             <span className="buyer-tickets-wallet__row-meta">{dayLabel}</span>
                           ) : null}
+                          {/* Lo que se pagó además de la entrada: con la compra
+                              pendiente era invisible hasta que se habilitaba el QR. */}
+                          {ticket.addons?.length ? (
+                            <span className="buyer-tickets-wallet__row-meta">
+                              {ticket.addons
+                                .map((addon) => addon?.label)
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          ) : null}
                           {statusLabel ? (
                             <span className="buyer-tickets-wallet__row-status">{statusLabel}</span>
                           ) : null}
@@ -358,6 +375,19 @@ export default function BuyerTicketsWallet({
         </div>
       ) : null}
 
+      {selected && qrReady && selected.qrLocked && !qrSpent ? (
+        <div className="buyer-tickets-wallet__pass">
+          <div className="buyer-tickets-wallet__sheet">
+            <p className="buyer-tickets-wallet__who">
+              {t('pages.tickets.dni')} {selected.attendeeDni}
+              {selected.ticketCode ? ` · ${selected.ticketCode}` : ''}
+            </p>
+            <p className="buyer-tickets-wallet__sealed">{t('pages.tickets.wallet.lockedTitle')}</p>
+            <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.lockedNote')}</p>
+          </div>
+        </div>
+      ) : null}
+
       {selected && qrReady && (qrLive || qrSpent) ? (
         <div className="buyer-tickets-wallet__pass">
           {qrLive ? (
@@ -396,7 +426,12 @@ export default function BuyerTicketsWallet({
               {t('pages.tickets.dni')} {selected.attendeeDni}
               {selected.ticketCode ? ` · ${selected.ticketCode}` : ''}
             </p>
-            {(selectedDays?.days.length ?? 0) > 1 ? (
+            {/* "Un solo QR para estas jornadas" es de un pase que entra todos
+                esos días. El de 1 día a elección entra uno solo: decirlo ahí
+                hacía creer que valía los dos. Ya usado, no aplica. */}
+            {(selectedDays?.days.length ?? 0) > 1 &&
+            !qrSpent &&
+            selected?.validityMode !== TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY ? (
               <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.sameQr')}</p>
             ) : null}
             {firstEntryHint ? (
@@ -408,7 +443,9 @@ export default function BuyerTicketsWallet({
                 {selected.addons.map((addon) => addon.label).join(' · ')}
               </p>
             ) : null}
-            {selected.gateCode ? (
+            {/* El código de puerta es para entrar: con la entrada ya usada o
+                vencida no abre nada y pedía "cantáselo a seguridad". */}
+            {selected.gateCode && !qrSpent ? (
               <p className="buyer-tickets-wallet__gate">
                 <span className="buyer-tickets-wallet__gate-label">
                   {t('pages.tickets.gateCodeLabel')}

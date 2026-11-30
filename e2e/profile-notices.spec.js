@@ -106,9 +106,15 @@ test.describe('Avisos de perfil — panel admin', () => {
     await expect(page.locator('#athlete-profile-notice-title')).toHaveText(
       /perfil para planilla \/ inscripción/i,
     )
-    await expect(page.locator('.athlete-detail__notice-status')).toContainText(
-      /completo para planilla e inscripción/i,
-    )
+    // Hay un estado por tema: el de la planilla y el del legajo (DNI).
+    await expect(
+      page
+        .locator('.athlete-detail__notice-status')
+        .filter({ hasText: /completo para planilla e inscripción/i }),
+    ).toHaveCount(1)
+    await expect(
+      page.locator('.athlete-detail__notice-status').filter({ hasText: /^Legajo completo$/i }),
+    ).toHaveCount(1)
     await expect(page.getByRole('button', { name: /enviar aviso al atleta/i })).toHaveCount(0)
     await errors.assertClean()
   })
@@ -119,7 +125,10 @@ test.describe('Avisos de perfil — panel admin', () => {
     await openPeopleAthletes(page)
     await searchAthlete(page, alpha.full_name)
     await openAthleteRow(page, alpha.full_name)
-    await expect(page.locator('.athlete-detail__notice-status')).toContainText(/faltan:/i)
+    // Dos estados: "Faltan archivos" (legajo) y "Faltan: …" (datos de la ficha).
+    await expect(
+      page.locator('.athlete-detail__notice-status').filter({ hasText: /faltan:/i }),
+    ).toHaveCount(1)
     await page.locator('#athlete-profile-notice-note').fill(STAFF_NOTE)
     await page.getByRole('button', { name: /enviar aviso al atleta/i }).click()
     await expect(page.locator('.athlete-detail__notice-sent')).toContainText(/aviso enviado/i, {

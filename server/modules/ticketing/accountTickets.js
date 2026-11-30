@@ -71,7 +71,18 @@ export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
  * El comprador ve todas las entradas de su orden. El asistente, sólo la suya.
  * El QR viaja únicamente si la orden está acreditada. El mail del comprador
  * no sale en ninguna de las dos vistas.
+ *
+ * Al asistente (vinculado sólo por el documento de la cuenta) no le viaja el
+ * QR ni el código de puerta: el DNI de una cuenta es lo que se tipeó al
+ * registrarse y nadie lo verifica (el legajo no tiene cola de aprobación).
+ * Alcanzaba con registrarse con el DNI de un espectador sin cuenta para
+ * llevarse su credencial y entrar con ella. Ve la entrada y su estado; en la
+ * puerta lo encuentran por DNI y seguridad coteja el documento.
  */
+function lockHolderCredential(ticket) {
+  return { ...ticket, qr_token: null, gate_code: null, qr_locked: true }
+}
+
 export function serializeAccountTickets({ buyerOrders = [], attendeeTickets = [] } = {}) {
   return {
     orders: buyerOrders.map(({ order, tickets }) => {
@@ -89,7 +100,7 @@ export function serializeAccountTickets({ buyerOrders = [], attendeeTickets = []
       return {
         role: 'attendee',
         order: presentOrderMeta(order),
-        ticket: presentTicket(ticket, paid, leadMinutes),
+        ticket: lockHolderCredential(presentTicket(ticket, paid, leadMinutes)),
       }
     }),
   }

@@ -67,7 +67,7 @@ describe('TicketsPage con ventas suspendidas', () => {
 })
 
 describe('TicketsPage con ventas habilitadas', () => {
-  it('muestra el CTA de compra y el checkout, no el aviso de Próximamente', () => {
+  it('muestra el checkout de entrada, sin portada intermedia ni aviso de Próximamente', () => {
     checkoutState.ticketEnabled = true
 
     render(
@@ -77,8 +77,11 @@ describe('TicketsPage con ventas habilitadas', () => {
     )
 
     expect(screen.queryByRole('status')).toBeNull()
+    // La compra arranca en la misma pantalla: no hay un CTA que mande a
+    // buscar el formulario más abajo. El tipo se elige dentro del checkout
+    // (primer paso), no en una vidriera aparte.
     expect(screen.queryByRole('link', { name: /comprar entradas/i })).toBeNull()
-    expect(screen.getByRole('radio', { name: /general/i })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /general/i })).toBeNull()
     expect(screen.getByText(/reservá tu lugar/i)).toBeTruthy()
     expect(screen.getByTestId('ticket-purchase')).toBeTruthy()
     const checkout = document.getElementById('checkout')

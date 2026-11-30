@@ -57,6 +57,9 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     accessActivatedAt: row.access_activated_at ?? row.accessActivatedAt ?? null,
     passSealed: row.pass_sealed === true || row.passSealed === true,
     revealAt: row.reveal_at ?? row.revealAt ?? null,
+    // Vinculada a la cuenta sólo por DNI (que nadie verifica): se ve, pero el
+    // QR y el código de puerta no viajan. En la puerta se la busca por DNI.
+    qrLocked: row.qr_locked === true || row.qrLocked === true,
     orderId: row.order_id,
     eventId: row.event_id,
     attendeeName: row.attendee_name,
@@ -115,6 +118,11 @@ function toCamelOrder(row) {
     rejectedBy: row.rejected_by ?? row.rejectedBy ?? null,
     rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
     rejectedAt: row.rejected_at ?? row.rejectedAt ?? null,
+    cancellationReason: row.cancellation_reason ?? row.cancellationReason ?? null,
+    cancelledAt: row.cancelled_at ?? row.cancelledAt ?? null,
+    cancelledFromStatus: row.cancelled_from_status ?? row.cancelledFromStatus ?? null,
+    reinstatedAt: row.reinstated_at ?? row.reinstatedAt ?? null,
+    courtesyLabel: row.courtesy_label ?? row.courtesyLabel ?? null,
     paymentProofPath: row.payment_proof_path?.trim?.() || row.payment_proof_path || null,
     paymentProofUploadedAt: row.payment_proof_uploaded_at,
     createdAt: row.created_at,
@@ -197,6 +205,95 @@ export async function rejectTicketOrder(orderId, reason) {
 }
 
 /**
+ * Cancela una orden manual. Si estaba acreditada sus QR dejan de abrir la
+ * puerta y el comprador recibe el motivo por mail; si estaba abierta, libera
+ * el cupo. Mercado Pago se cancela reembolsando desde MP (el server lo rechaza).
+ */
+export async function cancelTicketOrder(orderId, reason = '') {
+  const result = await apiPost(`/api/tickets/orders/${orderId}/cancel`, { reason })
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    previousStatus: result.previousStatus ?? null,
+    checkedInTickets: Number(result.checkedInTickets ?? 0),
+  }
+}
+
+/** Rechazada o cancelada vuelve a acreditarse; el server revalida el cupo. */
+export async function reinstateTicketOrder(orderId) {
+  const result = await apiPost(`/api/tickets/orders/${orderId}/reinstate`, {})
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    previousStatus: result.previousStatus ?? null,
+  }
+}
+
+/** Lista de invitados del evento (vigentes y dados de baja). */
+export async function listGuestTickets(eventSlug) {
+  const { guests } = await apiGet(`/api/tickets/guests/${encodeURIComponent(eventSlug)}`)
+  return guests ?? []
+}
+
+/**
+ * Emite entradas de cortesía. `guests`: [{fullName, dni, email?}]. Devuelve
+ * cuántas se emitieron, cuáles se omitieron (DNI repetido en la lista o con
+ * entrada vigente en el evento) y cuántos mails salieron.
+ */
+export async function issueGuestTickets(eventSlug, { ticketTypeId, label = '', guests, sendEmail = true }) {
+  const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}`, {
+    ticketTypeId,
+    label,
+    guests,
+    sendEmail,
+  })
+  const issuedOrders = Array.isArray(result.issued) ? result.issued : []
+  return {
+    issued: issuedOrders.length,
+    // Lo emitido, para mostrar el código de puerta apenas se crea.
+    passes: issuedOrders.flatMap((item) => issuedPasses(item)),
+    skipped: Array.isArray(result.skipped) ? result.skipped : [],
+    emailed: Number(result.emailed ?? 0),
+    emailFailed: Number(result.emailFailed ?? 0),
+  }
+}
+
+function issuedPasses(item) {
+  const order = item?.order ?? {}
+  return (Array.isArray(item?.tickets) ? item.tickets : [])
+    .filter((ticket) => ticket?.is_primary_credential !== false)
+    .map((ticket) => ({
+      orderId: order.id ?? null,
+      reference: order.reference ?? null,
+      email: order.buyer_email ?? null,
+      attendeeName: ticket.attendee_name ?? '',
+      attendeeDni: ticket.attendee_dni ?? '',
+      ticketCode: ticket.ticket_code ?? '',
+      gateCode: ticket.gate_code ?? '',
+      qrToken: ticket.qr_token ?? '',
+      credentialLabel: ticket.credential_label ?? '',
+    }))
+}
+
+/**
+ * Entrada de prueba para quien opera el panel: cortesía "Prueba" a su nombre
+ * y en su cuenta ("Mis tickets"). Sin tipo, el primero activo del evento.
+ */
+export async function issueTestTicket(eventSlug, { ticketTypeId } = {}) {
+  const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}/test`, {
+    ...(ticketTypeId ? { ticketTypeId } : {}),
+  })
+  return issuedPasses(result)[0] ?? null
+}
+
+export async function cancelGuestTicket(eventSlug, orderId, reason) {
+  return apiPost(
+    `/api/tickets/guests/${encodeURIComponent(eventSlug)}/${orderId}/cancel`,
+    { reason },
+  )
+}
+
+/**
  * Devuelve a la cola una orden manual que el vencimiento canceló con el
  * comprobante todavía adjunto. No acredita: después se valida como cualquier
  * transferencia pendiente.
@@ -248,6 +345,12 @@ export function mapTicketOrderRow(row) {
     buyerName: order.buyerName,
     buyerEmail: order.buyerEmail,
     createdAt: order.createdAt,
+    rejectionReason: order.rejectionReason,
+    cancellationReason: order.cancellationReason,
+    cancelledAt: order.cancelledAt,
+    cancelledFromStatus: order.cancelledFromStatus,
+    reinstatedAt: order.reinstatedAt,
+    courtesyLabel: order.courtesyLabel,
     eventSlug: event.slug,
     eventTitle: event.title,
     ticketCount: row.ticketCount ?? row.ticket_count ?? 0,
@@ -436,6 +539,20 @@ export async function lookupTicketOrder(reference, email, { openKey } = {}) {
   }
 }
 
+/**
+ * Verificación por código en la puerta: número de entrada o DNI -> las
+ * credenciales de ese evento que coinciden (`{ kind, code, ticketCode, name,
+ * document, label, status }`). `code` es el token que hubiera traído el QR; la
+ * validación real sigue por el flujo de escaneo.
+ */
+export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = {}) {
+  const body = { eventSlug }
+  if (ticketCode) body.ticketCode = ticketCode
+  if (dni) body.dni = dni
+  const { matches } = await apiPost('/api/tickets/checkin/lookup', body)
+  return Array.isArray(matches) ? matches : []
+}
+
 export async function listMyTickets() {
   const result = await apiGet('/api/tickets/mine')
   return {
@@ -478,6 +595,7 @@ export function mapApiTicket(apiTicket, purchaseEvent) {
     accessActivatedAt: apiTicket.accessActivatedAt ?? null,
     passSealed: apiTicket.passSealed === true,
     revealAt: apiTicket.revealAt ?? null,
+    qrLocked: apiTicket.qrLocked === true,
     attendeeName: apiTicket.attendeeName,
     attendeeDni: apiTicket.attendeeDni,
     accessDays: Array.isArray(apiTicket.accessDays) ? apiTicket.accessDays : [],

@@ -23,6 +23,7 @@ import { useI18n } from '../i18n/I18nProvider.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
 import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import { pushAdminEventRoute } from '../lib/adminEventRoute.js'
+import { buildSecurityGatePath } from '../lib/securityGateRoute.js'
 import { clearPasswordResetToken, readPasswordResetToken } from '../lib/passwordResetRoute.js'
 import { usePluOAuth } from '../providers/oauthContext.js'
 import { forgotAthletePassword, resetAthletePassword } from '../services/athleteApi.js'
@@ -72,6 +73,8 @@ export default function LoginPage({ onLogin, onNavigate }) {
   const [capsLock, setCapsLock] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  // Cuenta de puerta usada en el login general: a qué puerta tiene que ir.
+  const [doorSlug, setDoorSlug] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [recoverMessage, setRecoverMessage] = useState('')
 
@@ -90,6 +93,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
 
   function clearErrors() {
     setSubmitError('')
+    setDoorSlug('')
     setFieldErrors({})
     setRecoverMessage('')
   }
@@ -183,6 +187,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
       // o proxy de Vite sin backend) tampoco: el mensaje genérico de
       // "revisá email/contraseña" escondía que el servicio no estaba arriba.
       const status = error?.status
+      if (error?.body?.code === 'event_scope_mismatch' && error.body.eventSlug) {
+        setDoorSlug(error.body.eventSlug)
+        setSubmitError(t('login.errorDoorAccount'))
+        return
+      }
       const showsServerMessage = status === 0 || status === 429 || status >= 500
       setSubmitError(
         showsServerMessage ? error.message || t('login.errorUnavailable') : t('login.errorInvalid'),
@@ -461,7 +470,15 @@ export default function LoginPage({ onLogin, onNavigate }) {
                     {submitError ? (
                       <p className="form-submit-error" role="alert">
                         <AlertCircle size={14} className="error-icon" />
-                        <span>{submitError}</span>
+                        <span>
+                          {submitError}
+                          {doorSlug ? (
+                            <>
+                              {' '}
+                              <a href={buildSecurityGatePath(doorSlug)}>{t('login.goToDoor')}</a>
+                            </>
+                          ) : null}
+                        </span>
                       </p>
                     ) : null}
 

@@ -15,7 +15,7 @@ import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.js
 import TicketOrderLookup from '../components/ui/TicketOrderLookup.jsx'
 import TicketPassPreview from '../components/ui/TicketPassPreview.jsx'
 import TicketPurchaseSection from '../components/ui/TicketPurchaseSection.jsx'
-import TicketTypeOptions, { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
+import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { zonesTicketsCanOpen } from '../services/securityZoneService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import {
@@ -23,6 +23,7 @@ import {
   useTicketCheckoutAvailability,
 } from '../hooks/useTicketAvailability.js'
 import { getUpcomingEventsByDate } from '../lib/eventNavigation.js'
+import { ACCOUNT_TICKETS_TAB } from '../lib/navigation.js'
 import {
   cheapestTicketTypePrice,
   shortTicketTypeName,
@@ -123,6 +124,9 @@ export default function TicketsPage({
   events = [],
   initialEventSlug = null,
   tickets = [],
+  // Sesión de atleta ({ name, email, dni, emailVerified }) o null: precarga el
+  // checkout y la compra termina en Mis entradas.
+  account = null,
   createdOrder,
   onNavigate,
   onLookupTicketOrder,
@@ -148,10 +152,6 @@ export default function TicketsPage({
     ticketEvents[0] ??
     event
   const pricing = ticketPricingFromEvent(selectedEvent)
-  const catalogTypeKey = (pricing.ticketTypes ?? []).map((type) => type.id).join('|')
-  const [catalogTypeId, setCatalogTypeId] = useState(
-    () => pricing.ticketTypes?.[0]?.id ?? '',
-  )
   const [ticketScroll, setTicketScroll] = useState(0)
   const paidCheckoutOpen = isPaidCheckoutOpen(selectedEvent, env, new Date(), {
     checkoutKind: 'ticket',
@@ -237,17 +237,20 @@ export default function TicketsPage({
     setSelectedEventId(resolveInitialEventId(initialEventSlug, ticketEvents, event))
   }, [event, initialEventSlug, ticketEvents])
 
-  useEffect(() => {
-    const ids = catalogTypeKey ? catalogTypeKey.split('|') : []
-    setCatalogTypeId((current) => (ids.includes(current) ? current : (ids[0] ?? '')))
-  }, [catalogTypeKey])
-
   const Item = reducedMotion ? 'div' : m.div
   const itemProps = reducedMotion ? {} : { variants: heroSequenceItem }
   const HeroRoot = reducedMotion ? 'section' : m.section
   const heroRootProps = reducedMotion
     ? {}
     : { initial: 'hidden', animate: 'visible', variants: heroStaggerContainer }
+  const selectedEventKey = selectedEvent?.id ?? selectedEvent?.slug ?? selectedEvent?.title
+  // Con la sesión abierta la compra se hace "como uno mismo" y termina en Mis
+  // entradas; sin sesión se invita a crear la cuenta para guardarla.
+  const accountCheckoutProps = {
+    account,
+    onOpenMyTickets: () => onNavigate?.('profile', { tab: ACCOUNT_TICKETS_TAB }),
+    onCreateAccount: () => onNavigate?.('register'),
+  }
 
   return (
     <main className={`tickets-page${holdingPass ? ' tickets-page--holding' : ''}`}>
@@ -481,8 +484,8 @@ export default function TicketsPage({
             {!ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado' ? (
               <TicketPurchaseSection
                 editorial
-                showPassPreview={false}
                 showWallet={false}
+                {...accountCheckoutProps}
                 event={selectedEvent}
                 manualPaymentEnabled={
                   ticketCheckout.channels
@@ -501,22 +504,14 @@ export default function TicketsPage({
                 onUploadPaymentProof={onUploadPaymentProof}
               />
             ) : ticketSalesOpen ? (
-              <>
-              {visibleCreatedOrder ? null : (
-              <TicketTypeOptions
-                className="tickets-page__offers-grid"
-                locale={locale}
-                name="ticket-catalog"
-                t={t}
-                ticketTypes={pricing.ticketTypes}
-                value={catalogTypeId}
-                onChange={setCatalogTypeId}
-              />
-              )}
+              // El tipo y la cantidad se eligen en el primer paso del checkout:
+              // no hay una vidriera aparte que pida elegir dos veces.
               <TicketPurchaseSection
+                // Cambiar de evento arranca una compra nueva: los tipos, precios
+                // y medios son otros, y el paso en el que estaba deja de aplicar.
+                key={selectedEventKey}
                 editorial
-                selectedTicketTypeId={catalogTypeId}
-                showPassPreview={false}
+                {...accountCheckoutProps}
                 event={selectedEvent}
                 manualPaymentEnabled={
                   ticketCheckout.channels
@@ -537,7 +532,6 @@ export default function TicketsPage({
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
               />
-              </>
             ) : (
               <p className="tickets-page__closed">{ticketClosedLead}</p>
             )}

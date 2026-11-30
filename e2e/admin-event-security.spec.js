@@ -241,7 +241,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
 
     const row = page.locator('.admin-event-security__item', { hasText: person.email })
     await row.getByRole('button', { name: /dar de baja/i }).click()
-    await expect(row).toContainText(/desactivado/i)
+    // La fila ya no dice "Desactivado": la etiqueta pasó a "No entra".
+    await expect(row).toContainText(/no entra/i)
 
     const closed = await openGateInFreshContext(browser, accessUrl)
     await expect(closed.gatePage.getByRole('alert')).toContainText(/no es válida o venció/i)

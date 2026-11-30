@@ -137,6 +137,13 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       proxy: {
+        // El build de producción servido local (`vite preview`) también habla con
+        // el API: sin esto los GET a /api devolvían el index.html y los POST 404,
+        // y no había forma de medir la app real fuera de dev.
+        '/api': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+        },
         '/map-tiles': {
           target: 'https://tiles.openfreemap.org',
           changeOrigin: true,

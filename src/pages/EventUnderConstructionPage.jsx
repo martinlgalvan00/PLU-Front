@@ -51,25 +51,36 @@ function formatDateLockup(value, locale) {
   const day = new Intl.DateTimeFormat(loc, { day: 'numeric' }).format(date)
   const month = new Intl.DateTimeFormat(loc, { month: 'long' }).format(date)
   const year = new Intl.DateTimeFormat(loc, { year: 'numeric' }).format(date)
-  return { figure: day, rest: `${month} ${year}` }
+  return { figure: day, rest: `${month} ${year}`, label: formatDate(value, locale) }
 }
 
 /** “5 días” → cifra y contexto, reusando el copy que ya existe. */
 function splitCountPhrase(phrase, count) {
   const figure = String(count)
   const rest = phrase.replace(figure, '').replace(/\s+/g, ' ').trim()
-  return rest ? { figure, rest } : { phrase }
+  return rest ? { figure, rest, label: phrase } : { phrase }
 }
 
+/**
+ * La cifra grande y el resto van separados por diseño ("6" / "marzo 2027").
+ * El lector de pantalla oye la frase completa ("6 de marzo de 2027"): sin
+ * ella leía "6marzo 2027", pegado y sin el "de".
+ */
 function FactValue({ value }) {
   if (value.phrase) {
     return <dd className="event-under-construction__fact-phrase">{value.phrase}</dd>
   }
+  const visual = value.label ? true : undefined
   return (
     <dd className="event-under-construction__fact-line">
-      <span className="event-under-construction__fact-figure">{value.figure}</span>
+      {value.label ? <span className="visually-hidden">{value.label}</span> : null}
+      <span className="event-under-construction__fact-figure" aria-hidden={visual}>
+        {value.figure}
+      </span>
       {value.rest ? (
-        <span className="event-under-construction__fact-rest">{value.rest}</span>
+        <span className="event-under-construction__fact-rest" aria-hidden={visual}>
+          {value.rest}
+        </span>
       ) : null}
     </dd>
   )
