@@ -972,9 +972,13 @@ export default function TicketPurchaseSection({
                 ? sealedWhen
                   ? t('pages.tickets.sealDetailSealed', { when: sealedWhen })
                   : t('pages.tickets.sealDetailSealedSoon')
-                : t('pages.tickets.sealDetail', {
-                    amount: money(visibleOrder.amount, locale, visibleOrder.currency),
-                  })
+                : Number.isFinite(Number(visibleOrder.amount)) && visibleOrder.amount !== null
+                  ? t('pages.tickets.sealDetail', {
+                      amount: money(visibleOrder.amount, locale, visibleOrder.currency),
+                    })
+                  : // Una compra recuperada de una versión vieja del API no trae
+                    // el importe: mejor no decirlo que mostrar "$ NaN".
+                    t('pages.tickets.sealDetailNoAmount')
             }
           />
         ) : (

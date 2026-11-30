@@ -1092,6 +1092,8 @@ export default {
     submit: 'Ingresar',
     submitting: 'Ingresando…',
     errorInvalid: 'No pudimos iniciar sesión. Revisá el email y la contraseña.',
+    errorDoorAccount: 'Esta es una cuenta de puerta: se entra desde el link de seguridad del evento.',
+    goToDoor: 'Ir a la puerta',
     errorUnavailable:
       'El acceso no está disponible en este momento. Probá de nuevo en unos minutos.',
     errorPasswordTooShort: 'La contraseña es más larga: revisá lo que escribiste.',
@@ -1202,6 +1204,7 @@ export default {
     submit: 'Entrar a seguridad',
     demoHint: 'Demo: usuario demo · contraseña 123',
     errorInvalid: 'Email, contraseña o evento incorrectos.',
+    errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',
     tokenLoadingTitle: 'Validando tu credencial',
     tokenLoadingLead: 'Estamos verificando tu acceso a la puerta…',
@@ -1717,6 +1720,14 @@ export default {
       emptyLead:
         'Cuando compres con esta cuenta, o cuando una entrada esté a tu nombre, va a aparecer acá con su QR y un código de puerta por si no se puede escanear.',
       emptyAction: 'Ver eventos',
+      testLead:
+        'Para probar el QR y la puerta: una entrada sin cargo, rotulada "Prueba", a tu nombre y válida por 24 horas desde que la generás. Ocupa un lugar hasta que la des de baja en Venta → Emitir.',
+      testEvent: 'Evento',
+      testAction: 'Generar entrada de prueba',
+      testActionFor: 'Generar entrada de prueba para {{event}}',
+      testGenerating: 'Generando…',
+      testIssued: 'Lista. Código de puerta {{code}}: ya aparece acá arriba.',
+      testError: 'No se pudo generar la entrada de prueba.',
     },
     emailVerification: {
       title: 'Confirmá tu correo',
@@ -4226,6 +4237,7 @@ export default {
       qrHeldTicket: 'Se habilita cuando se acredite el pago',
       sealEyebrow: 'Compra confirmada',
       sealDetail: '{{amount}} acreditados. Ya podés presentar el QR en la puerta.',
+      sealDetailNoAmount: 'Pago acreditado. Ya podés presentar el QR en la puerta.',
       sealDetailSealed: 'Pago acreditado. La entrada se habilita para verla el {{when}}.',
       sealDetailSealedSoon: 'Pago acreditado. La entrada se habilita para verla antes del evento.',
       shareCta: 'Compartir por WhatsApp',

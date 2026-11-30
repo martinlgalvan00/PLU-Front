@@ -339,6 +339,8 @@ test.describe('atleta · inscripción desde la página en construcción', () => 
     await checkout.getByRole('checkbox', { name: /banco/i }).check()
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
+    // Desde las tandas por total, el checkout pide el máximo total declarado.
+    await checkout.getByLabel(/máximo en competencia/i).fill('400')
 
     const sent = page.waitForRequest(
       (request) =>
@@ -375,6 +377,8 @@ test.describe('atleta · checkout de competencia', () => {
   async function fillAndSubmit(checkout) {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
+    // Desde las tandas por total, el checkout pide el máximo total declarado.
+    await checkout.getByLabel(/máximo en competencia/i).fill('400')
     await checkout.getByRole('button', { name: /continuar al pago/i }).click()
   }
 
@@ -464,6 +468,8 @@ test.describe('atleta · checkout de competencia', () => {
     })
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
+    // Desde las tandas por total, el checkout pide el máximo total declarado.
+    await checkout.getByLabel(/máximo en competencia/i).fill('400')
     // El input está recortado a 1px: el click forzado no lo marca. Se toca la
     // pastilla, que es lo que usa el atleta, y se espera el estado de React.
     const cashPill = page
@@ -504,6 +510,8 @@ test.describe('atleta · categorías de competencia', () => {
   async function fillWeight(checkout) {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
+    // Desde las tandas por total, el checkout pide el máximo total declarado.
+    await checkout.getByLabel(/máximo en competencia/i).fill('400')
   }
 
   test('Submission: dos categorías cobran dos inscripciones y viajan las dos', async ({ page }) => {
@@ -592,6 +600,8 @@ test.describe('atleta · división por edad, Open y modalidades extra', () => {
 
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
+    // Desde las tandas por total, el checkout pide el máximo total declarado.
+    await checkout.getByLabel(/máximo en competencia/i).fill('400')
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith('/api/athletes/me/registrations') && request.method() === 'POST',

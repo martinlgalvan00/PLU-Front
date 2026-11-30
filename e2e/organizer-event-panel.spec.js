@@ -64,6 +64,9 @@ test.describe('Organizador: panel de su evento', () => {
       published: false,
       starts_at: startsAt,
       ends_at: endsAt,
+      // El editor exige las dos fechas de inscripción para guardar.
+      registration_opens_at: new Date(Date.now() - 86_400_000).toISOString(),
+      registration_closes_at: new Date(Date.now() + 29 * 86_400_000).toISOString(),
       rules: { ticketsEnabled: false },
     }
     eventA = await insert(

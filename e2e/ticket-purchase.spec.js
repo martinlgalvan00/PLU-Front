@@ -244,7 +244,9 @@ test.describe('Venta de Entradas', () => {
 
     await page.reload()
     await expect(page.locator('.ticket-purchase--confirmation')).toBeVisible({ timeout: 15_000 })
-    await expect(heldRow).toHaveText(shownBefore)
+    // `shownBefore` es innerText (con saltos de línea entre bloques): se compara
+    // con el mismo criterio, no contra textContent.
+    await expect(heldRow).toHaveText(shownBefore, { useInnerText: true })
     await expect(heldRow.first()).toContainText('Rita Recarga')
     const reloaded = await assertPassesOnConfirmation(page, { labels: ['Público general'] })
     expect(reloaded).toEqual(tokens)

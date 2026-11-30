@@ -53,11 +53,33 @@ export async function insertIncompleteAthlete(admin, { run, suffix }) {
       birth_date: '1996-03-12',
       sex: 'Masculino',
       country: 'Argentina',
+      // Ficha de afiliación completa (teléfono, provincia y ciudad) y legajo
+      // cargado: la cuenta muestra UN solo próximo paso, y sin esto el aviso de
+      // "datos pendientes" queda detrás de "Falta la ficha para afiliarte". Lo que
+      // sigue faltando es la planilla (gimnasio, categoría, emergencia…).
+      phone: '+5491100000002',
+      province: 'Buenos Aires',
+      city: 'CABA',
       email_verified_at: new Date().toISOString(),
     })
     .select('id, full_name, email')
     .single()
   if (error) throw new Error(`No se pudo crear el atleta incompleto ${suffix}: ${error.message}`)
+
+  const { error: documentsError } = await admin.from('athlete_documents').insert(
+    ['dni_front', 'dni_back'].map((kind) => ({
+      organization_id: ORG_ID,
+      athlete_id: data.id,
+      kind,
+      storage_path: `e2e/${data.id}/${kind}.jpg`,
+      content_type: 'image/jpeg',
+      size_bytes: 48_000,
+      original_name: `${kind}.jpg`,
+    })),
+  )
+  if (documentsError) {
+    throw new Error(`No se pudo cargar el legajo del atleta ${suffix}: ${documentsError.message}`)
+  }
   return data
 }
 

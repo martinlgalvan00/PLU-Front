@@ -40,6 +40,12 @@ export default async function globalSetup() {
 
   const startsAt = new Date(Date.now() + 30 * 86_400_000).toISOString()
   const endsAt = new Date(Date.now() + 31 * 86_400_000).toISOString()
+  // El editor exige las dos fechas de inscripción para guardar (el evento abre y
+  // cierra solo en ese rango). Abierta desde ayer y hasta el día anterior.
+  const registrationWindow = {
+    registration_opens_at: new Date(Date.now() - 86_400_000).toISOString(),
+    registration_closes_at: new Date(Date.now() + 29 * 86_400_000).toISOString(),
+  }
   const { data: event, error: eventError } = await admin
     .from('events')
     .insert({
@@ -54,6 +60,7 @@ export default async function globalSetup() {
       published: true,
       starts_at: startsAt,
       ends_at: endsAt,
+      ...registrationWindow,
     })
     .select('id')
     .single()
@@ -77,6 +84,7 @@ export default async function globalSetup() {
       published: true,
       starts_at: startsAt,
       ends_at: endsAt,
+      ...registrationWindow,
     })
     .select('id')
     .single()
@@ -110,11 +118,33 @@ export default async function globalSetup() {
       division: 'Open',
       category: 'Raw',
       estimated_weight: 93,
+      // El checkout también pide el máximo total en competencia (las tandas se
+      // arman con él); el formulario lo precarga desde la ficha.
+      declared_best_total_kg: 400,
       email_verified_at: new Date().toISOString(),
     })
     .select('id')
     .single()
   if (athleteError) throw new Error(`No se pudo crear el atleta de QA: ${athleteError.message}`)
+
+  // "Ficha completa" incluye el legajo: el pago de la inscripción se habilita
+  // con el DNI frente y dorso (shared/athleteDocuments.js) y el aviso de perfil
+  // marca "Faltan archivos" sin ellos. Alcanza con la fila: el gate lee el
+  // registro, no el archivo.
+  const { error: documentsError } = await admin.from('athlete_documents').insert(
+    ['dni_front', 'dni_back'].map((kind) => ({
+      organization_id: ORG_ID,
+      athlete_id: athlete.id,
+      kind,
+      storage_path: `e2e/${athlete.id}/${kind}.jpg`,
+      content_type: 'image/jpeg',
+      size_bytes: 48_000,
+      original_name: `${kind}.jpg`,
+    })),
+  )
+  if (documentsError) {
+    throw new Error(`No se pudo cargar el legajo del atleta de QA: ${documentsError.message}`)
+  }
 
   const { error: discountError } = await admin.rpc('staff_upsert_discount_code', {
     p_code: {
@@ -266,6 +296,7 @@ export default async function globalSetup() {
       published: true,
       starts_at: startsAt,
       ends_at: endsAt,
+      ...registrationWindow,
       // `events` no tiene columna `pricing`: la habilitación de venta vive en
       // `rules`, que es de donde la lee `create_ticket_order_v2`. Con la clave
       // mal puesta el insert fallaba y el E2E de entradas no llegaba a correr.
@@ -446,6 +477,7 @@ export default async function globalSetup() {
       published: true,
       starts_at: startsAt,
       ends_at: endsAt,
+      ...registrationWindow,
       rules: { ticketsEnabled: true },
     })
     .select('id')
@@ -526,6 +558,7 @@ export default async function globalSetup() {
       published: true,
       starts_at: startsAt,
       ends_at: endsAt,
+      ...registrationWindow,
       rules: { ticketsEnabled: false },
     })
     .select('id')

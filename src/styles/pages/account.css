@@ -5837,3 +5837,43 @@ a.account-qr__share {
   outline-offset: 2px;
 }
 
+
+/* Entrada de prueba del staff: una línea de acción debajo de la lista, con el
+   mismo subrayado que la acción del estado vacío. */
+.account-tickets__test {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 22px;
+  max-width: 60ch;
+  padding-top: 18px;
+}
+
+.account-tickets__test-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.account-tickets__test-event select {
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13.5px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.account-tickets__test-note {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  margin: 0;
+}
+
+.account-tickets__test-note.is-error {
+  color: var(--color-status-danger, var(--color-text-primary));
+}

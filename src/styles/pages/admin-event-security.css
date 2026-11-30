@@ -881,3 +881,97 @@
     min-height: 44px;
   }
 }
+
+/* ── Emitir entrada (Venta → Emitir) ───────────────────────────────────────
+   Un formulario corto en una fila de cuatro campos: tipo, nombre, DNI y mail.
+   Las acciones secundarias (venta con cobro, entrada de prueba) van como
+   filete en la cabecera; el dorado queda sólo en "Emitir entrada". */
+.admin-ticket-issue__aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.admin-ticket-issue__form {
+  align-items: end;
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.4fr);
+}
+
+.admin-ticket-issue__mail {
+  grid-column: 1 / span 3;
+}
+
+.admin-ticket-issue__submit {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Lo emitido, legible para dictarlo en la mesa: nombre a la izquierda y el
+   código de puerta grande a la derecha, en una sola franja. */
+.admin-ticket-issue__result {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md) var(--space-xl);
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.admin-ticket-issue__result-who,
+.admin-ticket-issue__result-code {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-ticket-issue__result-who strong {
+  color: var(--admin-ink);
+  font-size: 15px;
+}
+
+.admin-ticket-issue__result-who small,
+.admin-ticket-issue__result-code span,
+.admin-ticket-issue__result-code small {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-ticket-issue__result-code {
+  justify-items: end;
+  text-align: right;
+}
+
+.admin-ticket-issue__result-code strong {
+  color: var(--admin-ink);
+  font-size: 26px;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+}
+
+@media (max-width: 1100px) {
+  .admin-ticket-issue__form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-ticket-issue__mail {
+    grid-column: 1 / -1;
+  }
+
+  .admin-ticket-issue__submit {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-ticket-issue__form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-ticket-issue__result-code {
+    justify-items: start;
+    text-align: left;
+  }
+}

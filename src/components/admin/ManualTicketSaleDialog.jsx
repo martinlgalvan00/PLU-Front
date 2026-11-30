@@ -24,7 +24,15 @@ function emptyAttendee() {
  * (`validateTicketAttendees`/`validateTicketBuyer`) -- el precio, el cupo y
  * los medios habilitados los decide siempre el servidor.
  */
-export default function ManualTicketSaleDialog({ events = [], busy = false, error = '', onCancel, onConfirm }) {
+export default function ManualTicketSaleDialog({
+  events = [],
+  busy = false,
+  error = '',
+  // Abierto desde un evento (Venta → Emitir): arranca con ese evento elegido.
+  initialEventSlug = '',
+  onCancel,
+  onConfirm,
+}) {
   const { t } = useI18n()
   const titleId = useId()
   const descriptionId = useId()
@@ -38,7 +46,7 @@ export default function ManualTicketSaleDialog({ events = [], busy = false, erro
     [events],
   )
 
-  const [eventSlug, setEventSlug] = useState('')
+  const [eventSlug, setEventSlug] = useState(initialEventSlug)
   const [attendees, setAttendees] = useState(() => [emptyAttendee()])
   const [buyer, setBuyer] = useState({ name: '', email: '', phone: '' })
   const [manualPaymentChannel, setManualPaymentChannel] = useState('cash_pitbull')

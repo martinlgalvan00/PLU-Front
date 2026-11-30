@@ -117,15 +117,6 @@
   padding: 8px clamp(14px, 3vw, 32px) 0;
 }
 
-.checkin-app__live-dot {
-  background: var(--admin-brand);
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--admin-brand-soft);
-  flex: none;
-  height: 6px;
-  width: 6px;
-}
-
 .checkin-app__metrics {
   background: var(--admin-surface);
   border: 1px solid var(--admin-hairline);
@@ -495,6 +486,25 @@
   overflow-x: auto;
 }
 
+/* La tabla elige tarjetas por el ancho del contenedor (≤899px), no por el de
+   la ventana. La puerta no monta admin-minimal.css, que es quien las enciende
+   en el panel: sin esto, una tablet en vertical veía la lista vacía. */
+.checkin-app__list .admin-data-table-shell--cards .data-table-cards--admin {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+
+/* La lista ya es la superficie: cada persona es una fila con divisor, no
+   una card dentro de otra card. */
+.checkin-app__list .data-table-card--admin {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--admin-hairline);
+  box-shadow: none;
+}
+
 .checkin-app__list .ant-table-wrapper,
 .checkin-app__list .ant-spin-nested-loading,
 .checkin-app__list .ant-spin-container {
@@ -589,12 +599,6 @@
   }
 }
 
-@media (min-width: 761px) {
-  .checkin-app__list .data-table-cards--admin {
-    display: none;
-  }
-}
-
 @media (max-width: 760px) {
   .checkin-app {
     --checkin-app-header-height: 58px;
@@ -658,6 +662,11 @@
   .checkin-app__scan-bar .admin-offline-sync-status--compact .admin-offline-sync-status__main {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .checkin-app__scan-primary .admin-offline-sync-status--compact .admin-offline-sync-status__identity,
+  .checkin-app__scan-bar .admin-offline-sync-status--compact .admin-offline-sync-status__identity {
+    flex-basis: auto;
   }
 
   .checkin-app__scan-primary .admin-offline-sync-status--compact .admin-offline-sync-status__actions,
@@ -757,8 +766,15 @@
     display: none;
   }
 
+  /* El evento en el que se está trabajando no se adivina: en celular baja a
+     dos líneas en vez de cortarse en "Pitbull Clas…". */
   .checkin-app__brand-copy strong {
+    -webkit-box-orient: vertical;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     max-width: 100%;
+    white-space: normal;
   }
 
   .checkin-app__overview {
@@ -911,6 +927,12 @@
   flex-direction: column;
 }
 
+/* En columna, `flex: 1 1 220px` de admin.css se vuelve 220px de ALTO y deja
+   un hueco vacío arriba del estado. El bloque mide lo que su contenido. */
+.checkin-app__scan-aside .admin-offline-sync-status--compact .admin-offline-sync-status__identity {
+  flex-basis: auto;
+}
+
 .checkin-app__scan-aside .admin-offline-sync-status--compact .admin-offline-sync-status__actions {
   justify-content: stretch;
   width: 100%;
@@ -1048,45 +1070,46 @@
   }
 }
 
+/* El encabezado es una banda del color del estado a todo el ancho: quien
+   está en la puerta lee verde o rojo antes que el texto. El resto de la ficha
+   (persona, datos, acciones) sigue en la superficie neutra. */
 .checkin-app .admin-checkin-result {
+  --checkin-verdict-tone: var(--admin-ink-muted);
   animation: checkin-verdict-in var(--motion-base) var(--ease-out) both;
   background: var(--admin-surface);
   border: 1px solid var(--admin-hairline);
   border-radius: 12px;
-  border-top-width: 3px;
   margin: 0;
-  padding: 16px 16px 14px;
+  overflow: hidden;
+  padding: 0 16px 14px;
 }
 
 .checkin-app .admin-checkin-result--success,
 .checkin-app .admin-checkin-result--warning,
 .checkin-app .admin-checkin-result--danger {
   background: var(--admin-surface);
-  border-color: var(--admin-hairline);
+  border-color: color-mix(in srgb, var(--checkin-verdict-tone) 34%, var(--admin-hairline));
 }
 
 .checkin-app .admin-checkin-result--success {
-  border-top-color: var(--admin-status-success);
+  --checkin-verdict-tone: var(--admin-status-success);
 }
 
 .checkin-app .admin-checkin-result--warning {
-  border-top-color: var(--admin-status-warning);
+  --checkin-verdict-tone: var(--admin-status-warning);
 }
 
 .checkin-app .admin-checkin-result--danger {
-  border-top-color: var(--admin-status-danger);
+  --checkin-verdict-tone: var(--admin-status-danger);
 }
 
-.checkin-app .admin-checkin-result--success .admin-checkin-result__header {
-  color: var(--admin-status-success);
-}
-
-.checkin-app .admin-checkin-result--warning .admin-checkin-result__header {
-  color: var(--admin-status-warning);
-}
-
-.checkin-app .admin-checkin-result--danger .admin-checkin-result__header {
-  color: var(--admin-status-danger);
+.checkin-app .admin-checkin-result__header {
+  background: color-mix(in srgb, var(--checkin-verdict-tone) 15%, var(--admin-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--checkin-verdict-tone) 30%, transparent);
+  box-shadow: inset 0 3px 0 var(--checkin-verdict-tone);
+  color: var(--checkin-verdict-tone);
+  margin: 0 -16px 14px;
+  padding: 18px 16px 16px;
 }
 
 .checkin-app .admin-checkin-result--decision .admin-checkin-result__header {
@@ -1111,7 +1134,6 @@
 .checkin-app .admin-checkin-result--offline {
   background: var(--admin-surface);
   border-style: dashed;
-  border-top-width: 3px;
 }
 
 .checkin-app .admin-checkin-result__actions {

@@ -88,6 +88,17 @@ describe('syncPendingCheckins', () => {
     expect(conflicts.map((item) => item.reason)).toEqual(['PLU15', 'PLU16'])
   })
 
+  it('una entrada de otro evento admitida sin red queda para revisión, no se reintenta', async () => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockRejectedValue(apiError(403, { code: 'event_scope' }))
+
+    const results = await syncPendingCheckins({ concurrency: 1 })
+
+    expect(results[0]).toMatchObject({ outcome: 'rejected', reason: 'event_scope' })
+    expect(pending).toHaveLength(0)
+    expect(conflicts.map((item) => item.reason)).toEqual(['event_scope'])
+  })
+
   it('con la sesión vencida corta el drenaje y deja todo en la cola', async () => {
     pending.push(ticketEntry('a'), ticketEntry('b'), ticketEntry('c'))
     checkInTicket.mockRejectedValue(apiError(401))

@@ -73,7 +73,14 @@ test.describe('Puerta de seguridad — entradas', () => {
     await page.locator('input[name="email"]').fill(fixture.gateEmail)
     await page.locator('input[name="password"]').fill(fixture.gatePassword)
     await page.getByRole('button', { name: /entrar a seguridad/i }).click()
-    await expect(page.getByRole('alert')).toContainText(/email, contraseña o evento/i)
+    // Con la clave correcta, la puerta dice de qué evento es la cuenta y lleva
+    // a esa puerta, en vez del genérico "email, contraseña o evento".
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText(/cuenta es de la puerta de otro evento/i)
+    await expect(alert.getByRole('link', { name: /ir a la puerta/i })).toHaveAttribute(
+      'href',
+      `/evento/${fixture.ticketEventSlug}/seguridad`,
+    )
     await expect(page.locator('.checkin-app')).toHaveCount(0)
   })
 

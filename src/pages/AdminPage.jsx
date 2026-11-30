@@ -552,6 +552,7 @@ export default function AdminPage({
           onSetEventAccess={onSetUserEventAccess}
           onApprovePayment={onApprovePayment}
           onApproveTicketOrder={onApproveTicketPurchase}
+          onCreateManualTicketOrder={onCreateManualTicketOrder}
           onSetRegistrationStatus={onSetRegistrationStatus}
           onCreateSecurityUser={onCreateSecurityUser}
           onCreateSecurityUsersBulk={onCreateSecurityUsersBulk}

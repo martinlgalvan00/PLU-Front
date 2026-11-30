@@ -251,6 +251,106 @@ describe('Lista de invitados', () => {
     )
   })
 
+  it('la entrada de prueba queda a nombre y en la cuenta de quien la genera, vigente desde ya', async () => {
+    const issued = [
+      {
+        order: order({ id: 'o-test', status: 'aprobado', buyer_email: null }),
+        tickets: [{ id: 't-test', is_primary_credential: true, gate_code: 'K4M-7QP' }],
+      },
+    ]
+    await withApp(
+      async ({ post, repo, send }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        expect(response.status).toBe(201)
+        const body = await response.json()
+        expect(body.tickets[0].gate_code).toBe('K4M-7QP')
+        expect(body.validFrom).toBeTruthy()
+
+        // Sin tipo, el primero activo del evento; rotulada "Prueba", sin mail.
+        expect(repo.firstActiveTicketTypeId).toHaveBeenCalledWith(EVENT_ID)
+        const [args] = repo.issueGuestTickets.mock.calls[0]
+        expect(args).toMatchObject({ eventSlug: 'pitbull-classic-2026', ticketTypeId: TYPE_ID, label: 'Prueba' })
+        expect(args.guests[0].fullName).toMatch(/\(prueba\)$/)
+        expect(args.guests[0].dni).toMatch(/^9\d{7}$/)
+        expect(args.guests[0].email).toBe('')
+        expect(send).not.toHaveBeenCalled()
+
+        // Dueña: la cuenta del staff (sin sesión de atleta), y vigente 24 h.
+        expect(repo.assignOrderOwner).toHaveBeenCalledWith(
+          'o-test',
+          expect.objectContaining({ kind: 'staff' }),
+        )
+        expect(repo.openTestTicketWindow).toHaveBeenCalledWith('o-test', 24)
+      },
+      {
+        repository: {
+          firstActiveTicketTypeId: vi.fn().mockResolvedValue(TYPE_ID),
+          issueGuestTickets: vi.fn().mockResolvedValue({ issued, skipped: [] }),
+          assignOrderOwner: vi.fn().mockResolvedValue(undefined),
+          openTestTicketWindow: vi.fn().mockResolvedValue({
+            validFrom: '2026-11-30T12:00:00.000Z',
+            validUntil: '2026-12-01T12:00:00.000Z',
+          }),
+        },
+      },
+    )
+  })
+
+  it('si falla después de emitir, da de baja la entrada de prueba para no dejarla ocupando cupo', async () => {
+    const issued = [
+      { order: order({ id: 'o-huerfana', status: 'aprobado' }), tickets: [{ id: 't', is_primary_credential: true }] },
+    ]
+    await withApp(
+      async ({ post, repo }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        expect(response.status).toBe(500)
+        expect(repo.cancel).toHaveBeenCalledWith(
+          'o-huerfana',
+          'Entrada de prueba incompleta',
+          expect.any(String),
+        )
+      },
+      {
+        repository: {
+          firstActiveTicketTypeId: vi.fn().mockResolvedValue(TYPE_ID),
+          issueGuestTickets: vi.fn().mockResolvedValue({ issued, skipped: [] }),
+          assignOrderOwner: vi.fn().mockResolvedValue(undefined),
+          openTestTicketWindow: vi.fn().mockRejectedValue(new Error('columna faltante')),
+          cancel: vi.fn().mockResolvedValue({ order: order(), tickets: [] }),
+        },
+      },
+    )
+  })
+
+  it('sólo reintenta con otro DNI cuando el sintético chocó; otro motivo corta enseguida', async () => {
+    await withApp(
+      async ({ post, repo }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        expect(response.status).toBe(409)
+        expect(repo.issueGuestTickets).toHaveBeenCalledTimes(1)
+      },
+      {
+        repository: {
+          firstActiveTicketTypeId: vi.fn().mockResolvedValue(TYPE_ID),
+          issueGuestTickets: vi
+            .fn()
+            .mockResolvedValue({ issued: [], skipped: [{ reason: 'duplicate_in_list' }] }),
+        },
+      },
+    )
+  })
+
+  it('la entrada de prueba no sale si el evento no tiene tipos activos', async () => {
+    await withApp(
+      async ({ post, repo }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        expect(response.status).toBe(409)
+        expect(repo.issueGuestTickets).not.toHaveBeenCalled()
+      },
+      { repository: { firstActiveTicketTypeId: vi.fn().mockResolvedValue(null) } },
+    )
+  })
+
   it('rechaza un DNI inválido antes de llegar a la base', async () => {
     await withApp(async ({ post, repo }) => {
       const response = await post('/api/tickets/guests/pitbull-classic-2026', {

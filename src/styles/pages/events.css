@@ -920,6 +920,10 @@
 
 .events-page--plu-ref .events-page__body {
   display: grid;
+  /* Sin columna explícita, la implícita crecía al ancho mínimo de los filtros
+     y a 360px la página se corría 8px a la derecha. Los filtros ya tienen su
+     propio scroll horizontal. */
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(16px, 2.2vw, 24px);
   margin: 0 auto;
   max-width: var(--events-shell-max);

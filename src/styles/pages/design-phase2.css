@@ -1253,6 +1253,10 @@
   letter-spacing: 0.14em;
   text-align: center;
   text-transform: uppercase;
+  /* Con 22px y este tracking el ancho intrínseco del input (~314px) fijaba el
+     mínimo de todo el formulario: en celular la tarjeta se salía de pantalla y
+     quedaban cortados el micrófono y el ojo de la contraseña. Crece con flex. */
+  width: 0;
 }
 
 .security-gate-card__code .login-field__toggle[aria-pressed='true'] {

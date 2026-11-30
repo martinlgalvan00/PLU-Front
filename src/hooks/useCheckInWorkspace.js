@@ -86,6 +86,7 @@ export const SCAN_VERDICT_META = {
   invalid: { Icon: XCircle, tone: 'danger' },
   queued_offline: { Icon: Clock, tone: 'warning' },
   wrong_zone: { Icon: AlertTriangle, tone: 'warning' },
+  other_event: { Icon: XCircle, tone: 'danger' },
   not_yet_valid: { Icon: Clock, tone: 'warning' },
   expired: { Icon: XCircle, tone: 'danger' },
   // No son veredictos sobre el QR: el servidor no pudo contestar, o la sesión
@@ -400,6 +401,10 @@ export function useCheckInWorkspace({
     return saved
   }, [applyAllowlist, drainAndPull])
 
+  // Única puerta de entrada a "releer entradas + foto de ingresos". Un ingreso
+  // propio y su eco en vivo (`tickets-changed`, ~400 ms después) caen en la
+  // misma ventana y bajan la lista una sola vez: antes cada escaneo la bajaba
+  // dos veces completa, y con cientos de entradas eso era tráfico por ingreso.
   const refreshLiveCheckins = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     if (liveRefreshTimer.current) window.clearTimeout(liveRefreshTimer.current)
@@ -728,10 +733,15 @@ export function useCheckInWorkspace({
         }
       }
 
+      // El código de puerta (XXX-XXX) existe sólo en `tickets.gate_code`: va
+      // directo a la entrada. Sin tipo, la puerta preguntaba primero si era la
+      // credencial de un atleta y comía un 404 en cada código tipeado.
       const parsed =
         prepared.kind === 'credential' || prepared.kind === 'member'
           ? prepared.parsed
-          : parseCredentialScan(scanRaw)
+          : prepared.kind === 'door'
+            ? { code: prepared.display, eventSlug: null, type: 'ticket' }
+            : parseCredentialScan(scanRaw)
       if (!parsed?.code) {
         const invalidResult = { outcome: 'invalid' }
         setScanResult(invalidResult)
@@ -804,7 +814,8 @@ export function useCheckInWorkspace({
         const failure = classifyCheckinFailure(error)
         if (isRetryableCheckinFailure(error)) return false
         console.error('checkin scan:', error)
-        const failedOutcome = failure === 'auth' ? 'session_expired' : 'not_found'
+        const failedOutcome =
+          failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'not_found'
         publish({ outcome: failedOutcome })
         return true
       }
@@ -1020,7 +1031,7 @@ export function useCheckInWorkspace({
 
     try {
       const result = await runDoorAttempts(() => onCheckInTicket(row.qrToken))
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
 
       if (result?.outcome === 'ok') {
         rememberAdmitted(row.id)
@@ -1106,7 +1117,9 @@ export function useCheckInWorkspace({
         blockLiveDoorOffline(scanResult.row ?? scanResult.ticket)
         return
       }
-      const failedOutcome = classifyCheckinFailure(error) === 'auth' ? 'session_expired' : 'invalid'
+      const failure = classifyCheckinFailure(error)
+      const failedOutcome =
+        failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'invalid'
       playCheckinFeedback(failedOutcome, feedbackPrefs)
       setScanResult((current) =>
         current ? { ...current, outcome: failedOutcome, canCheckIn: false } : current,
@@ -1182,7 +1195,7 @@ export function useCheckInWorkspace({
 
     if (scanResult.kind === 'ticket') {
       const result = await runDoorAttempts(() => onCheckInTicket(scanResult.qrToken))
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
@@ -1240,7 +1253,7 @@ export function useCheckInWorkspace({
               }
             : current,
         )
-        onRefreshTickets?.(eventSlug)
+        refreshLiveCheckins()
         playCheckinFeedback('checkin_ok', feedbackPrefs)
       }
     } catch (error) {
@@ -1291,7 +1304,7 @@ export function useCheckInWorkspace({
         }
         throw error
       }
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       if (result?.outcome === 'ok') {
         playCheckinFeedback('checkin_ok', feedbackPrefs)
         setScanResult({
@@ -1319,7 +1332,7 @@ export function useCheckInWorkspace({
         onApproveTicketOrder(orderId, { overrideReason: reason }),
       )
       if (result?.error) throw new Error(result.error)
-      onRefreshTickets?.(eventSlug)
+      refreshLiveCheckins()
       setScanResult((current) =>
         current
           ? {

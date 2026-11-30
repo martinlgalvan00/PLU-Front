@@ -420,6 +420,8 @@ export default function EventsSection({
   loadError = null,
   onApprovePayment,
   onApproveTicketOrder,
+  /** Venta con cobro manual desde Venta → Emitir del evento. */
+  onCreateManualTicketOrder,
   onAssignSecurityZone,
   onCreateSecurityUser,
   onCreateSecurityUsersBulk,
@@ -1962,6 +1964,8 @@ export default function EventsSection({
           event={selectedEvent}
           inNav={navEventSlugs.has(selectedEvent.slug)}
           onApproveTicketOrder={onApproveTicketOrder}
+          // Venta con cobro: el servidor la exige con admin.payments.approve.
+          onCreateManualTicketOrder={canValidatePayments ? onCreateManualTicketOrder : undefined}
           onBack={backFromEventConsole}
           onDelete={openDeleteDialog}
           onManageCheckin={onManageCheckin}

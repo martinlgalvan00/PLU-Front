@@ -18,6 +18,9 @@ export function classifyCheckinFailure(error) {
   if (!(error instanceof ApiError)) return 'other'
   const { status } = error
   if (status === 0 || status === 408) return 'network'
+  // La sesión está bien: la entrada es de otro evento. Decir "volvé a
+  // ingresar" hacía que el puesto cerrara sesión por nada.
+  if (status === 403 && error.body?.code === 'event_scope') return 'other_event'
   if (status === 401 || status === 403) return 'auth'
   if (status === 404) return 'not_found'
   if (status === 409) return 'rejected'

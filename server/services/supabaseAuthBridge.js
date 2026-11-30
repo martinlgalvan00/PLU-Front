@@ -9,35 +9,6 @@ import { getDefaultPermissionsForRole } from '../../src/lib/permissions.js'
 // que create_ticket_order.
 const BRIDGED_ROLES = new Set(['admin_maximal', 'admin_plu_arg', 'seguridad_plu_arg'])
 
-async function findSupabaseUserByEmail(admin, email) {
-  let page = 1
-  const perPage = 200
-
-  for (;;) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-
-    const found = data.users.find((user) => user.email?.toLowerCase() === email)
-    if (found) return found
-    if (data.users.length < perPage) return null
-
-    page += 1
-  }
-}
-
-async function ensureSupabaseUser(admin, email) {
-  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true })
-  if (!error) return data.user
-
-  const alreadyExists =
-    error.code === 'email_exists' || /already been registered/i.test(error.message ?? '')
-  if (alreadyExists) {
-    const existing = await findSupabaseUserByEmail(admin, email)
-    if (existing) return existing
-  }
-
-  throw error
-}
 
 /**
  * Da de alta (si hace falta) un usuario de Supabase Auth + su fila en
@@ -85,19 +56,37 @@ export async function ensureSupabaseSessionToken({
   const normalizedEmail = email.trim().toLowerCase()
 
   try {
-    const user = await ensureSupabaseUser(admin, normalizedEmail)
-
-    const { error: profileError } = await admin.from('profiles').upsert({ id: user.id, role })
-    if (profileError) throw profileError
-
-    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
-      type: 'magiclink',
-      email: normalizedEmail,
-    })
+    // El link mágico ya resuelve al usuario: lo devuelve si existe y lo da de
+    // alta si no. Antes cada login intentaba crearlo (fallaba, ya existía) y
+    // después recorría TODA la lista de Auth de a 200 hasta dar con el email:
+    // dos viajes desperdiciados por inicio de sesión, y el segundo crecía con
+    // la cantidad de usuarios.
+    const magicLink = () =>
+      admin.auth.admin.generateLink({ type: 'magiclink', email: normalizedEmail })
+    let { data: linkData, error: linkError } = await magicLink()
     if (linkError) throw linkError
+
+    const user = linkData?.user
+    if (!user?.id) return null
+
+    // Primera vez: el link dio de alta la cuenta sin confirmar y su token es
+    // de alta, no de acceso; confirmarla además lo invalida. Se confirma (lo
+    // que hacía el alta explícita con `email_confirm: true`) y se pide un
+    // link nuevo, que ya es de acceso. Sólo pasa en el primer ingreso.
+    if (!user.email_confirmed_at) {
+      const { error: confirmError } = await admin.auth.admin.updateUserById(user.id, {
+        email_confirm: true,
+      })
+      if (confirmError) throw confirmError
+      ;({ data: linkData, error: linkError } = await magicLink())
+      if (linkError) throw linkError
+    }
 
     const tokenHash = linkData?.properties?.hashed_token
     if (!tokenHash) return null
+
+    const { error: profileError } = await admin.from('profiles').upsert({ id: user.id, role })
+    if (profileError) throw profileError
 
     return { email: normalizedEmail, tokenHash }
   } catch (error) {
