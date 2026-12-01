@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { assertSupabaseResult, isMissingSchemaColumn, requireSupabaseClient } from '../server/lib/supabaseRpc.js'
+import {
+  assertSupabaseResult,
+  isMissingSchemaColumn,
+  isOpaquePostgrestError,
+  requireSupabaseClient,
+} from '../server/lib/supabaseRpc.js'
 
 function statusOf(code) {
   try {
@@ -108,6 +113,19 @@ describe('isMissingSchemaColumn', () => {
     )
     expect(isMissingSchemaColumn({ code: 'PGRST204', message: 'column not found' })).toBe(true)
     expect(isMissingSchemaColumn({ code: 'PGRST205', message: 'no table' })).toBe(false)
+  })
+})
+
+describe('isOpaquePostgrestError', () => {
+  it('reconoce el 400 vacío de un count HEAD cuando falta la columna', () => {
+    expect(isOpaquePostgrestError({ status: 400, error: { message: '' } })).toBe(true)
+    expect(
+      isOpaquePostgrestError({
+        status: 400,
+        error: { code: '42703', message: 'column ticket_orders.cancelled_at does not exist' },
+      }),
+    ).toBe(false)
+    expect(isOpaquePostgrestError({ status: 200, error: null })).toBe(false)
   })
 })
 
