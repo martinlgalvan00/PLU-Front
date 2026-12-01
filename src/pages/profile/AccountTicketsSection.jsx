@@ -150,7 +150,11 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
           ) : null}
         </div>
       ) : null}
-      <AccountTicketWallets className="account-tickets__list" wallets={accountTickets.wallets} />
+      <AccountTicketWallets
+        className="account-tickets__list"
+        wallets={accountTickets.wallets}
+        onChangeDay={accountTickets.changeDay}
+      />
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
     </section>
   )

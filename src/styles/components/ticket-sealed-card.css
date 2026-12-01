@@ -1,0 +1,235 @@
+/*
+ * Tarjeta del QR sellado: cuenta regresiva + línea de tiempo a escala.
+ * Usa las variables --wallet-* de buyer-tickets-wallet.css (obsidiana y
+ * champagne, en ambos temas).
+ */
+.ticket-sealed {
+  background: var(--wallet-surface);
+  border: 1px solid var(--wallet-line);
+  border-radius: var(--border-radius-2xl);
+  color: var(--wallet-ink);
+  display: grid;
+  gap: 18px;
+  overflow: hidden;
+  padding: clamp(22px, 3.6vw, 34px);
+  position: relative;
+}
+
+/* Un filo de champagne en el borde superior: la firma de la pieza. */
+.ticket-sealed::before {
+  background: linear-gradient(90deg, transparent, var(--wallet-accent) 50%, transparent);
+  content: '';
+  height: 1px;
+  inset: 0 0 auto;
+  opacity: 0.9;
+  position: absolute;
+}
+
+.ticket-sealed__eyebrow {
+  align-items: center;
+  color: var(--wallet-accent);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 7px;
+  letter-spacing: 0.14em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.ticket-sealed__event {
+  color: var(--wallet-ink);
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.8vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.ticket-sealed__when {
+  display: grid;
+  gap: 6px;
+}
+
+.ticket-sealed__label {
+  color: var(--wallet-ink-muted);
+  font-size: 12px;
+}
+
+.ticket-sealed__count {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px clamp(18px, 4vw, 32px);
+  margin: 0;
+}
+
+.ticket-sealed__unit {
+  align-items: baseline;
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: clamp(40px, 7.4vw, 60px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 300;
+  gap: 8px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.ticket-sealed__unit small {
+  color: var(--wallet-ink-muted);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ticket-sealed__sealed,
+.ticket-sealed__soon {
+  color: var(--wallet-ink-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 0;
+}
+
+.ticket-sealed__soon {
+  color: var(--wallet-ink);
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.2vw, 28px);
+  margin: 0;
+}
+
+.ticket-sealed__note {
+  color: var(--wallet-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 52ch;
+}
+
+/* ---------- línea de tiempo (a escala) ---------- */
+
+.ticket-sealed__track {
+  height: 76px;
+  list-style: none;
+  margin: 6px 6px 0;
+  padding: 0;
+  position: relative;
+}
+
+.ticket-sealed__rail {
+  height: 1px;
+  inset: 6px 0 auto;
+  position: absolute;
+}
+
+.ticket-sealed__rail-base,
+.ticket-sealed__rail-fill {
+  display: block;
+  height: 1px;
+  inset: 0;
+  position: absolute;
+}
+
+.ticket-sealed__rail-base {
+  background: var(--wallet-line-strong);
+}
+
+/* Hoy → QR: el tramo que falta. Se dibuja una sola vez al entrar. */
+.ticket-sealed__rail-fill {
+  background: var(--wallet-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  width: var(--reveal-pct);
+}
+
+.ticket-sealed__node {
+  display: grid;
+  gap: 1px;
+  justify-items: center;
+  left: var(--pct);
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.ticket-sealed__node--now {
+  justify-items: start;
+  transform: none;
+}
+
+.ticket-sealed__node--day {
+  justify-items: end;
+  transform: translateX(-100%);
+}
+
+.ticket-sealed__dot {
+  background: var(--wallet-surface);
+  border: 1px solid var(--wallet-ink-muted);
+  border-radius: 50%;
+  height: 13px;
+  margin-bottom: 10px;
+  width: 13px;
+}
+
+/* Alineado con el riel: el punto no se corta en los extremos. */
+.ticket-sealed__node--now .ticket-sealed__dot {
+  background: var(--wallet-accent);
+  border-color: var(--wallet-accent);
+}
+
+.ticket-sealed__node--reveal .ticket-sealed__dot {
+  border-color: var(--wallet-accent);
+}
+
+.ticket-sealed__node-name {
+  color: var(--wallet-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ticket-sealed__node-date {
+  color: var(--wallet-ink-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- entrada: una sola vez ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-sealed__rail-fill {
+    animation: ticket-sealed-draw 900ms var(--ease-out) 260ms forwards;
+  }
+
+  .ticket-sealed__node {
+    animation: ticket-sealed-node 420ms var(--ease-out) both;
+    animation-delay: calc(120ms + var(--i, 0) * 180ms);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-sealed__rail-fill {
+    transform: none;
+  }
+}
+
+@keyframes ticket-sealed-draw {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ticket-sealed-node {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}

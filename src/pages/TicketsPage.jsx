@@ -416,7 +416,7 @@ export default function TicketsPage({
             {session && accountTickets.status === 'ready' && accountTickets.wallets.length === 0 ? (
               <p className="tickets-page__my-tickets-status">{t('pages.ticketsPage.myTicketsEmpty')}</p>
             ) : null}
-            <AccountTicketWallets wallets={accountTickets.wallets} />
+            <AccountTicketWallets wallets={accountTickets.wallets} onChangeDay={accountTickets.changeDay} />
             {pageOrder && !lookupAlreadyListed ? (
               <BuyerTicketsWallet
                 catalogTypes={pageCatalog}

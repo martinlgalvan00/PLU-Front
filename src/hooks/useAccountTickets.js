@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { mapApiTicket, listMyTickets } from '../services/ticketApi.js'
+import { changeTicketDay, mapApiTicket, listMyTickets } from '../services/ticketApi.js'
 import { isDemoSession } from '../services/demoAthleteSeed.js'
 
 function purchaseEvent(order) {
@@ -64,5 +64,15 @@ export function useAccountTickets(session) {
     }
   }, [enabled, session?.role, session?.athleteId, session?.email, version])
 
-  return { ...state, reload }
+  // Cambiar el día de una entrada y volver a leer la lista: la jornada que se
+  // ve (y el plazo) vienen del servidor, no se reconstruyen acá.
+  const changeDay = useCallback(
+    async (ticket, eventDayId) => {
+      await changeTicketDay(ticket.id, eventDayId)
+      reload()
+    },
+    [reload],
+  )
+
+  return { ...state, reload, changeDay }
 }

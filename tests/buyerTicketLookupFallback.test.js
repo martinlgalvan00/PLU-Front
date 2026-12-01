@@ -59,6 +59,9 @@ describe('lookup de entradas si la base no tiene las jornadas', () => {
     }
     const { client, calls } = clientWith([
       { data: order, error: null },
+      // Sin la columna de día elegido, sin la relación de jornadas, y recién
+      // el select sin embeds devuelve la entrada.
+      missing,
       missing,
       missing,
       { data: [ticket], error: null },
@@ -69,7 +72,7 @@ describe('lookup de entradas si la base no tiene las jornadas', () => {
     )
     expect(found.tickets).toEqual([ticket])
     expect(found.tickets[0].qr_token).toBe('qr-1')
-    expect(calls.filter((call) => call.table === 'tickets')).toHaveLength(3)
+    expect(calls.filter((call) => call.table === 'tickets')).toHaveLength(4)
     expect(calls.at(-1).columns).not.toContain('ticket_type_days')
   })
 

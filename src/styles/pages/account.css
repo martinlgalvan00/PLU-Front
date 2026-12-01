@@ -5840,6 +5840,18 @@ a.account-qr__share {
 
 /* Entrada de prueba del staff: una línea de acción debajo de la lista, con el
    mismo subrayado que la acción del estado vacío. */
+/* Mis tickets: el panel se entona con las tarjetas del wallet (obsidiana en
+   oscuro, lino en claro) en vez del gris azulado del resto de la cuenta. */
+#account-tickets.account-section {
+  background: #131315;
+  border-color: rgba(232, 214, 170, 0.12);
+}
+
+[data-theme='light'] #account-tickets.account-section {
+  background: #f4efe4;
+  border-color: rgba(80, 62, 20, 0.14);
+}
+
 .account-tickets__test {
   border-top: 1px solid var(--color-border-subtle);
   display: grid;

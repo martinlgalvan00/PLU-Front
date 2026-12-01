@@ -1,7 +1,12 @@
+import '../../styles/components/luxe-palette.css'
 import '../../styles/components/buyer-tickets-wallet.css'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Printer } from 'lucide-react'
+import { Download, Lock, Printer } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
+import TicketDayChange from './TicketDayChange.jsx'
+import TicketSealedCard from './TicketSealedCard.jsx'
+import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
+import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -14,7 +19,7 @@ import {
 } from '../../lib/buyerTicketDays.js'
 import { ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { groupCredentialsByBundle } from '../../lib/ticketCredentials.js'
-import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
+import { formatTicketRevealShort } from '../../lib/ticketReveal.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
 import { TICKET_ACCESS_POLICY_MODE } from '../../lib/ticketValidityPolicy.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../../lib/ticketValidity.js'
@@ -72,11 +77,14 @@ export default function BuyerTicketsWallet({
   anchorId,
   catalogTypes = [],
   event = null,
+  onChangeDay = null,
   orderStatus,
   tickets = [],
 }) {
   const { locale, t } = useI18n()
-  const passRef = useRef(null)
+  const stageRef = useRef(null)
+  const switcherRef = useRef(null)
+  const lastIndexRef = useRef(0)
   const [dayKey, setDayKey] = useState('all')
   const [pickedId, setPickedId] = useState(null)
   const [downloading, setDownloading] = useState(false)
@@ -89,7 +97,10 @@ export default function BuyerTicketsWallet({
     days: describeBuyerTicketDays(ticket, dayOptions),
   }))
   const filters = collectBuyerTicketDayFilters(tickets, dayOptions)
+  // Con pocas entradas el selector de titulares alcanza: dos filas de chips
+  // seguidas eran ruido. El filtro por jornada se ofrece desde cuatro entradas.
   const filtersHelp =
+    tickets.length > 3 &&
     filters.length > 1 &&
     filters.some((filter) =>
       described.some((item) => !item.days.days.some((day) => day.key === filter.key)),
@@ -127,7 +138,7 @@ export default function BuyerTicketsWallet({
       (selected.passSealed || selected.revealAt),
   )
   const selectedRevealWhen = selectedSealed
-    ? formatTicketRevealWhen(selected.revealAt, locale)
+    ? formatTicketRevealShort(selected.revealAt, locale)
     : ''
   const firstEntryHint =
     qrLive &&
@@ -139,6 +150,23 @@ export default function BuyerTicketsWallet({
     visibleTickets.findIndex((ticket) => ticket.id === selected?.id),
   )
 
+  // Hacia dónde viaja la transición entre entradas (derecha = la que sigue).
+  const direction = selectedIndex >= lastIndexRef.current ? 1 : -1
+  useEffect(() => {
+    lastIndexRef.current = selectedIndex
+  }, [selectedIndex])
+  // El subrayado del titular activo se desliza hasta el nuevo en vez de saltar.
+  useActiveIndicator(switcherRef, selected?.id ?? null, '[aria-pressed="true"]')
+
+  // Tras mover el día la lista se vuelve a leer: se fija la entrada que se
+  // estaba mirando para que el pase no salte a otra.
+  const changeDay = onChangeDay
+    ? async (ticket, eventDayId) => {
+        setPickedId(ticket.id)
+        await onChangeDay(ticket, eventDayId)
+      }
+    : null
+
   function showTicketAt(index) {
     const ticket = visibleTickets[index]
     if (ticket) setPickedId(ticket.id)
@@ -149,7 +177,10 @@ export default function BuyerTicketsWallet({
   }, [qrReady, selected?.qrToken])
 
   async function capturePass(ticket) {
-    const node = passRef.current
+    // El pase que se está viendo: con la transición entre entradas hay un
+    // instante con dos montados, y el último es el que entra.
+    const passes = stageRef.current?.querySelectorAll('[data-pass-capture]')
+    const node = passes?.[passes.length - 1]
     if (!node || !ticket) return null
     await waitForPassImagesReady(node)
     const blob = await generateEventCard(node)
@@ -208,17 +239,50 @@ export default function BuyerTicketsWallet({
     }
   }
 
+  const eventTitle = selected?.eventTitle || event?.title || ''
+
+  /**
+   * Quién es y qué abre esta entrada. Es la misma ficha sellada, habilitada o
+   * usada; el titular sólo se repite cuando el pase no lo muestra ya.
+   */
+  function renderIdentity({ showHolder }) {
+    if (!selected) return null
+    return (
+      <div className="buyer-tickets-wallet__identity">
+        {selectedAccess.title ? (
+          <p className="buyer-tickets-wallet__access">{selectedAccess.title}</p>
+        ) : null}
+        {selectedAccess.note ? (
+          <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
+        ) : null}
+        <dl className="buyer-tickets-wallet__facts">
+          {showHolder ? (
+            <div>
+              <dt>{t('pages.tickets.wallet.holder')}</dt>
+              <dd>{selected.attendeeName}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>{t('pages.tickets.dni')}</dt>
+            <dd>{selected.attendeeDni}</dd>
+          </div>
+          {selected.ticketCode ? (
+            <div>
+              <dt>{t('pages.tickets.wallet.code')}</dt>
+              <dd>{selected.ticketCode}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+    )
+  }
+
+  const dayControl = selected ? (
+    <TicketDayChange key={selected.id} ticket={selected} onChangeDay={changeDay} />
+  ) : null
+
   return (
-    <div
-      className="buyer-tickets-wallet"
-      id={anchorId || undefined}
-      onKeyDown={(event) => {
-        if (!qrReady || visibleTickets.length < 2) return
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-        event.preventDefault()
-        showTicketAt(selectedIndex + (event.key === 'ArrowRight' ? 1 : -1))
-      }}
-    >
+    <div className="buyer-tickets-wallet" id={anchorId || undefined}>
       {filtersHelp ? (
         <div className="buyer-tickets-wallet__filters" role="group" aria-label={t('pages.tickets.wallet.filterAria')}>
           <button
@@ -244,31 +308,28 @@ export default function BuyerTicketsWallet({
       ) : null}
 
       {qrReady && visibleTickets.length > 1 ? (
-        <div className="buyer-tickets-wallet__nav">
-          <button
-            type="button"
-            className="buyer-tickets-wallet__nav-btn"
-            aria-label={t('pages.tickets.wallet.previous')}
-            disabled={selectedIndex <= 0}
-            onClick={() => showTicketAt(selectedIndex - 1)}
-          >
-            <ChevronLeft size={18} aria-hidden />
-          </button>
-          <p className="buyer-tickets-wallet__count" aria-live="polite">
-            {t('pages.tickets.wallet.position', {
-              current: selectedIndex + 1,
-              total: visibleTickets.length,
-            })}
-          </p>
-          <button
-            type="button"
-            className="buyer-tickets-wallet__nav-btn"
-            aria-label={t('pages.tickets.wallet.next')}
-            disabled={selectedIndex >= visibleTickets.length - 1}
-            onClick={() => showTicketAt(selectedIndex + 1)}
-          >
-            <ChevronRight size={18} aria-hidden />
-          </button>
+        <div
+          ref={switcherRef}
+          className="buyer-tickets-wallet__switcher"
+          role="group"
+          aria-label={t('pages.tickets.wallet.ticketsGroupAria')}
+          onKeyDown={(keyEvent) => {
+            if (keyEvent.key !== 'ArrowLeft' && keyEvent.key !== 'ArrowRight') return
+            keyEvent.preventDefault()
+            showTicketAt(selectedIndex + (keyEvent.key === 'ArrowRight' ? 1 : -1))
+          }}
+        >
+          {visibleTickets.map((ticket) => (
+            <button
+              key={ticket.id}
+              type="button"
+              className="buyer-tickets-wallet__chip"
+              aria-pressed={ticket.id === selected?.id}
+              onClick={() => setPickedId(ticket.id)}
+            >
+              {ticket.attendeeName}
+            </button>
+          ))}
         </div>
       ) : null}
 
@@ -278,6 +339,16 @@ export default function BuyerTicketsWallet({
 
       {!qrReady && bundles.length > 0 ? (
         <div className="buyer-tickets-wallet__groups">
+          {eventTitle || event?.title ? (
+            <header className="buyer-tickets-wallet__order-head">
+              <h3>{eventTitle || event?.title}</h3>
+              <p>
+                {[displayEventDate(visibleTickets[0], event, locale), event?.venue]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </header>
+          ) : null}
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''
@@ -352,38 +423,46 @@ export default function BuyerTicketsWallet({
         </div>
       ) : null}
 
+      {selected && qrReady ? (
+        <div className="buyer-tickets-wallet__stage" ref={stageRef}>
+          <MotionContentSwap
+            className="buyer-tickets-wallet__stage-panel"
+            swapKey={selected.id}
+            direction={visibleTickets.length > 1 ? direction : undefined}
+            mode="sync"
+          >
       {selectedSealed ? (
         <div className="buyer-tickets-wallet__pass">
+          <TicketSealedCard
+            eventTitle={eventTitle}
+            revealAt={selected.revealAt}
+            dayAt={selected.validFrom}
+            revealWhen={selectedRevealWhen}
+          />
           <div className="buyer-tickets-wallet__sheet">
-            {selectedAccess.title ? (
-              <p className="buyer-tickets-wallet__access">{selectedAccess.title}</p>
-            ) : null}
-            {selectedAccess.note ? (
-              <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
-            ) : null}
-            <p className="buyer-tickets-wallet__who">
-              {t('pages.tickets.dni')} {selected.attendeeDni}
-              {selected.ticketCode ? ` · ${selected.ticketCode}` : ''}
-            </p>
-            <p className="buyer-tickets-wallet__sealed">
-              {selectedRevealWhen
-                ? t('pages.tickets.wallet.sealed', { when: selectedRevealWhen })
-                : t('pages.tickets.wallet.sealedSoon')}
-            </p>
-            <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.sealedNote')}</p>
+            <div className="buyer-tickets-wallet__sheet-main">
+              {renderIdentity({ showHolder: true })}
+              {dayControl}
+            </div>
           </div>
         </div>
       ) : null}
 
       {selected && qrReady && selected.qrLocked && !qrSpent ? (
         <div className="buyer-tickets-wallet__pass">
-          <div className="buyer-tickets-wallet__sheet">
-            <p className="buyer-tickets-wallet__who">
-              {t('pages.tickets.dni')} {selected.attendeeDni}
-              {selected.ticketCode ? ` · ${selected.ticketCode}` : ''}
+          <div className="buyer-tickets-wallet__status-card">
+            <p className="buyer-tickets-wallet__eyebrow">
+              <Lock size={13} aria-hidden />
+              {t('pages.tickets.wallet.qrEyebrow')}
             </p>
+            {eventTitle ? <p className="buyer-tickets-wallet__card-event">{eventTitle}</p> : null}
             <p className="buyer-tickets-wallet__sealed">{t('pages.tickets.wallet.lockedTitle')}</p>
             <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.lockedNote')}</p>
+          </div>
+          <div className="buyer-tickets-wallet__sheet">
+            <div className="buyer-tickets-wallet__sheet-main">
+              {renderIdentity({ showHolder: true })}
+            </div>
           </div>
         </div>
       ) : null}
@@ -391,7 +470,7 @@ export default function BuyerTicketsWallet({
       {selected && qrReady && (qrLive || qrSpent) ? (
         <div className="buyer-tickets-wallet__pass">
           {qrLive ? (
-            <div ref={passRef}>
+            <div data-pass-capture>
               <TicketPassPreview
                 live
                 interactive={false}
@@ -406,7 +485,7 @@ export default function BuyerTicketsWallet({
               />
             </div>
           ) : (
-            <div className="buyer-tickets-wallet__spent">
+            <div className="buyer-tickets-wallet__status-card buyer-tickets-wallet__spent">
               <CredentialQr spent size="lg" alt="" />
               <p className="buyer-tickets-wallet__alert" role="alert">
                 {holderState === HOLDER_CREDENTIAL_STATE.EXPIRED
@@ -416,95 +495,83 @@ export default function BuyerTicketsWallet({
             </div>
           )}
           <div className="buyer-tickets-wallet__sheet">
-            {selectedAccess.title ? (
-              <p className="buyer-tickets-wallet__access">{selectedAccess.title}</p>
-            ) : null}
-            {selectedAccess.note ? (
-              <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
-            ) : null}
-            <p className="buyer-tickets-wallet__who">
-              {t('pages.tickets.dni')} {selected.attendeeDni}
-              {selected.ticketCode ? ` · ${selected.ticketCode}` : ''}
-            </p>
-            {/* "Un solo QR para estas jornadas" es de un pase que entra todos
-                esos días. El de 1 día a elección entra uno solo: decirlo ahí
-                hacía creer que valía los dos. Ya usado, no aplica. */}
-            {(selectedDays?.days.length ?? 0) > 1 &&
-            !qrSpent &&
-            selected?.validityMode !== TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY ? (
-              <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.sameQr')}</p>
-            ) : null}
-            {firstEntryHint ? (
-              <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.firstEntryDay')}</p>
-            ) : null}
-            {selected.addons?.length ? (
-              <p className="buyer-tickets-wallet__note">
-                {t('pages.tickets.redeemBenefits')}:{' '}
-                {selected.addons.map((addon) => addon.label).join(' · ')}
-              </p>
-            ) : null}
-            {/* El código de puerta es para entrar: con la entrada ya usada o
-                vencida no abre nada y pedía "cantáselo a seguridad". */}
-            {selected.gateCode && !qrSpent ? (
-              <p className="buyer-tickets-wallet__gate">
-                <span className="buyer-tickets-wallet__gate-label">
-                  {t('pages.tickets.gateCodeLabel')}
-                </span>
-                <span className="buyer-tickets-wallet__gate-value">{selected.gateCode}</span>
-                <span className="buyer-tickets-wallet__gate-hint">{t('pages.tickets.gateCodeHint')}</span>
-                <button
-                  type="button"
-                  className="buyer-tickets-wallet__text"
-                  onClick={() => speakDoorCode(selected.gateCode)}
-                >
-                  {t('pages.tickets.speakGateCode')}
-                </button>
-              </p>
-            ) : null}
-            {qrLive ? (
-            <div className="buyer-tickets-wallet__actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={downloading}
-                onClick={() => handleDownload(selected)}
-              >
-                <Download size={15} aria-hidden />
-                {downloading ? t('pages.tickets.downloadingPass') : t('pages.tickets.downloadPass')}
-              </button>
-              <button
-                type="button"
-                className="btn btn--outline"
-                disabled={downloading}
-                onClick={() => handlePrint(selected)}
-              >
-                <Printer size={15} aria-hidden />
-                {t('pages.tickets.printPass')}
-              </button>
+            <div className="buyer-tickets-wallet__sheet-main">
+              {renderIdentity({ showHolder: !qrLive })}
+              {dayControl}
+              {/* "Un solo QR para estas jornadas" es de un pase que entra todos
+                  esos días. El de 1 día a elección entra uno solo: decirlo ahí
+                  hacía creer que valía los dos. Ya usado, no aplica. */}
+              {(selectedDays?.days.length ?? 0) > 1 &&
+              !qrSpent &&
+              selected?.validityMode !== TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY ? (
+                <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.sameQr')}</p>
+              ) : null}
+              {firstEntryHint ? (
+                <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.firstEntryDay')}</p>
+              ) : null}
+              {selected.addons?.length ? (
+                <p className="buyer-tickets-wallet__note">
+                  {t('pages.tickets.redeemBenefits')}:{' '}
+                  {selected.addons.map((addon) => addon.label).join(' · ')}
+                </p>
+              ) : null}
             </div>
-            ) : null}
-            {downloadError ? (
-              <p className="buyer-tickets-wallet__error" role="alert">
-                {downloadError}
-              </p>
+
+            {(selected.gateCode && !qrSpent) || qrLive ? (
+              <div className="buyer-tickets-wallet__sheet-side">
+                {/* El código de puerta es para entrar: con la entrada ya usada o
+                    vencida no abre nada y pedía "cantáselo a seguridad". */}
+                {selected.gateCode && !qrSpent ? (
+                  <p className="buyer-tickets-wallet__gate">
+                    <span className="buyer-tickets-wallet__gate-label">
+                      {t('pages.tickets.gateCodeLabel')}
+                    </span>
+                    <span className="buyer-tickets-wallet__gate-value">{selected.gateCode}</span>
+                    <span className="buyer-tickets-wallet__gate-hint">
+                      {t('pages.tickets.gateCodeHint')}
+                    </span>
+                    <button
+                      type="button"
+                      className="buyer-tickets-wallet__text"
+                      onClick={() => speakDoorCode(selected.gateCode)}
+                    >
+                      {t('pages.tickets.speakGateCode')}
+                    </button>
+                  </p>
+                ) : null}
+                {qrLive ? (
+                  <div className="buyer-tickets-wallet__actions">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={downloading}
+                      onClick={() => handleDownload(selected)}
+                    >
+                      <Download size={15} aria-hidden />
+                      {downloading ? t('pages.tickets.downloadingPass') : t('pages.tickets.downloadPass')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--outline"
+                      disabled={downloading}
+                      onClick={() => handlePrint(selected)}
+                    >
+                      <Printer size={15} aria-hidden />
+                      {t('pages.tickets.printPass')}
+                    </button>
+                  </div>
+                ) : null}
+                {downloadError ? (
+                  <p className="buyer-tickets-wallet__error" role="alert">
+                    {downloadError}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
       ) : null}
-
-      {qrReady && visibleTickets.length > 1 ? (
-        <div className="buyer-tickets-wallet__strip" role="group">
-          {visibleTickets.map((ticket) => (
-            <button
-              key={ticket.id}
-              type="button"
-              className="buyer-tickets-wallet__chip"
-              aria-pressed={ticket.id === selected?.id}
-              onClick={() => setPickedId(ticket.id)}
-            >
-              {ticket.attendeeName}
-            </button>
-          ))}
+          </MotionContentSwap>
         </div>
       ) : null}
     </div>

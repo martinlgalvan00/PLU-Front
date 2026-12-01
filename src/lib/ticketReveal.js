@@ -109,6 +109,34 @@ export function partitionTicketsByReveal(tickets = [], event = null, now = new D
   }
 }
 
+/**
+ * Versión corta para el wallet: "vie 11 dic · 12:00". La larga ("viernes 11 de
+ * diciembre de 2026, 12:00 a. m.") gritaba más que el dato que importa.
+ */
+export function formatTicketRevealShort(iso, locale = 'es') {
+  const ms = timestamp(iso)
+  if (ms == null) return ''
+  const date = new Date(ms)
+  const tz = { timeZone: ARGENTINA_TZ }
+  const day = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...tz,
+  })
+    .format(date)
+    .replace(/[.,]/g, '')
+  const time = new Intl.DateTimeFormat('es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...tz,
+  }).format(date)
+  // Espacios no cortables: en mobile la fecha baja entera a la segunda línea
+  // en vez de dejar "· 00:00" huérfano.
+  return `${day} · ${time}`.replace(/ /g, ' ')
+}
+
 /** Día y hora en Argentina, para el wallet y el mail. */
 export function formatTicketRevealWhen(iso, locale = 'es') {
   const ms = timestamp(iso)
