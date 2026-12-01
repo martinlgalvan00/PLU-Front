@@ -159,6 +159,20 @@ export function isMissingSchemaColumn(error) {
   return /column .* does not exist/i.test(String(error?.message ?? ''))
 }
 
+/**
+ * Un `count` con `head: true` viaja como HEAD. Si la columna no existe,
+ * PostgREST responde 400 con cuerpo vacío y deja el `42703` sólo en el
+ * header `Proxy-Status`, que supabase-js no copia al error. Sin este
+ * corte, el reintento por migración pendiente no se entera y la pantalla
+ * cae en 503.
+ */
+export function isOpaquePostgrestError(result) {
+  const error = result?.error
+  if (!error) return false
+  if (error.code || error.message || error.details || error.hint) return false
+  return result.status === 400
+}
+
 export function requireSupabaseClient(client) {
   if (!client) throw new HttpError(503, 'Supabase Admin no esta configurado.')
   return client

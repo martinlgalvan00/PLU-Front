@@ -4,6 +4,7 @@ import {
   assertSupabaseResult,
   isMissingRelation,
   isMissingSchemaColumn,
+  isOpaquePostgrestError,
   requireSupabaseClient,
 } from '../../lib/supabaseRpc.js'
 import { PROOF_BUCKET } from '../../lib/supabaseAdmin.js'
@@ -942,7 +943,10 @@ export function createSupabaseTicketRepository(client) {
       const heldProofQuery = heldProofBase()
         .is('cancelled_at', null)
         .then((result) =>
-          result.error && isMissingSchemaColumn(result.error) ? heldProofBase() : result,
+          result.error &&
+          (isMissingSchemaColumn(result.error) || isOpaquePostgrestError(result))
+            ? heldProofBase()
+            : result,
         )
 
       const [pendingRes, approvedRes, rejectedRes, cancelledRes, heldProofRes, totalRes, pendingAmounts] =
