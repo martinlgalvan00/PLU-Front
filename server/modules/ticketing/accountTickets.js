@@ -1,5 +1,6 @@
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import { holderCredentialState, holderMayShowQr } from '../../../src/lib/ticketHolderState.js'
+import { resolveTicketDayChange } from '../../../src/lib/ticketDayChange.js'
 import { resolveTicketRevealLeadMinutes, ticketRevealState } from '../../../src/lib/ticketReveal.js'
 import { readAthleteSession, ATHLETE_SESSION_COOKIE_NAME } from '../../services/athleteSessionService.js'
 import { readSessionFromRequest } from '../../services/sessionService.js'
@@ -36,6 +37,40 @@ function presentOrderMeta(order) {
   }
 }
 
+/**
+ * Jornadas del pase y qué puede hacer el comprador con ellas. Con jornada
+ * elegida, la entrada muestra sólo esa; sin elegir, todas las del tipo.
+ */
+function presentTicketDays(ticket, paid, now) {
+  const rawDays = lookupTicketAccessDays(ticket)
+  const chosenId = ticket.chosen_event_day_id ?? ticket.chosenEventDayId ?? null
+  const change = resolveTicketDayChange(
+    {
+      validityMode: ticket.qr_validity_mode ?? ticket.validityMode ?? null,
+      status: paid ? (ticket.status ?? null) : null,
+      accessActivatedAt: ticket.access_activated_at ?? ticket.accessActivatedAt ?? null,
+      chosenDayId: chosenId,
+      rawDays,
+    },
+    { now },
+  )
+  const chosen = chosenId ? rawDays.find((day) => day.id === chosenId) : null
+  return {
+    chosen_event_day_id: chosen ? chosenId : null,
+    access_days: chosen ? [chosen] : rawDays,
+    day_change: {
+      state: change.state,
+      deadline: change.deadline,
+      options: change.options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        date: option.date,
+        day_index: option.dayIndex,
+      })),
+    },
+  }
+}
+
 export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
   const reveal = paid ? ticketRevealState(ticket, leadMinutes, now) : { sealed: false, revealAt: null }
   const visible = paid && !reveal.sealed
@@ -62,7 +97,7 @@ export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
     addons: Array.isArray(ticket.addons) ? ticket.addons : [],
     valid_from: ticket.valid_from ?? ticket.validFrom ?? null,
     valid_until: ticket.valid_until ?? ticket.validUntil ?? null,
-    access_days: lookupTicketAccessDays(ticket),
+    ...presentTicketDays(ticket, paid, now),
     ticket_type_name: ticket.ticket_types?.name ?? ticket.ticket_type_name ?? ticket.ticketTypeName ?? null,
   }
 }
@@ -80,7 +115,14 @@ export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
  * puerta lo encuentran por DNI y seguridad coteja el documento.
  */
 function lockHolderCredential(ticket) {
-  return { ...ticket, qr_token: null, gate_code: null, qr_locked: true }
+  // El cambio de día es del comprador: el asistente ve su jornada, nada más.
+  return {
+    ...ticket,
+    qr_token: null,
+    gate_code: null,
+    qr_locked: true,
+    day_change: { state: 'unsupported', deadline: null, options: [] },
+  }
 }
 
 export function serializeAccountTickets({ buyerOrders = [], attendeeTickets = [] } = {}) {

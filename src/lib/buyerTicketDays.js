@@ -29,7 +29,12 @@ export function lookupTicketAccessDays(ticket) {
       const date = cleanDate(day?.date)
       const dayIndex = cleanDayIndex(day?.day_index ?? day?.dayIndex)
       if (!label && !date) continue
-      days.push({ label, date: date || null, day_index: dayIndex })
+      days.push({
+        ...(day?.id ? { id: day.id } : {}),
+        label,
+        date: date || null,
+        day_index: dayIndex,
+      })
     }
   }
   return days.sort((a, b) => {
@@ -138,7 +143,7 @@ export function formatAccessDayLabel(day, locale = 'es') {
   return label || dateLabel
 }
 
-function formatAccessDayDate(isoDate, locale) {
+export function formatAccessDayDate(isoDate, locale) {
   // Mediodía en Argentina, para que el día de semana no dependa del huso del cliente.
   const date = new Date(`${isoDate}T15:00:00.000Z`)
   if (Number.isNaN(date.getTime())) return ''

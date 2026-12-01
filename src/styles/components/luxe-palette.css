@@ -1,0 +1,46 @@
+/*
+ * Paleta "obsidiana y champagne": la de Mis tickets, la credencial del atleta
+ * y el modo puerta. Obsidiana y marfil en lugar del gris azulado de la cuenta,
+ * y un solo acento: el champagne es el oro de marca (matiz 85) con menos
+ * croma, el mismo oro sin el amarillo saturado.
+ *
+ * Todo en colores planos (hex / rgba): el pase y la credencial se capturan
+ * como PNG con html2canvas, que no entiende oklch ni color-mix.
+ *
+ * El modo puerta (.door-pass) es siempre oscuro, en cualquier tema: es una
+ * pantalla que se muestra de pie, con el brillo al máximo.
+ */
+.buyer-tickets-wallet,
+.account-luxe,
+.door-pass {
+  --wallet-surface: #0a0a0c;
+  --wallet-surface-raised: #17171a;
+  --wallet-line: rgba(232, 214, 170, 0.14);
+  --wallet-line-strong: rgba(232, 214, 170, 0.3);
+  --wallet-ink: #f5f0e6;
+  --wallet-ink-soft: #c4bdad;
+  --wallet-ink-muted: #8f897b;
+  /* Champagne: oklch(79% 0.09 85). */
+  --wallet-accent: #d5b676;
+  --wallet-accent-soft: rgba(213, 182, 118, 0.14);
+  --wallet-accent-border: rgba(213, 182, 118, 0.42);
+  --wallet-accent-ring: rgba(213, 182, 118, 0.26);
+  --wallet-on-accent: #17130a;
+}
+
+[data-theme='light'] .buyer-tickets-wallet,
+[data-theme='light'] .account-luxe {
+  --wallet-surface: #fbf8f1;
+  --wallet-surface-raised: #ffffff;
+  --wallet-line: rgba(80, 62, 20, 0.16);
+  --wallet-line-strong: rgba(80, 62, 20, 0.34);
+  --wallet-ink: #1b1912;
+  --wallet-ink-soft: #5b5547;
+  --wallet-ink-muted: #857e6d;
+  /* Oro antiguo: oklch(52% 0.1 80). */
+  --wallet-accent: #876114;
+  --wallet-accent-soft: rgba(135, 97, 20, 0.1);
+  --wallet-accent-border: rgba(135, 97, 20, 0.4);
+  --wallet-accent-ring: rgba(135, 97, 20, 0.24);
+  --wallet-on-accent: #fffaf0;
+}

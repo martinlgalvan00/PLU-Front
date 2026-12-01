@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import BuyerTicketsWallet from '../src/components/ui/BuyerTicketsWallet.jsx'
@@ -46,13 +46,25 @@ describe('BuyerTicketsWallet', () => {
     })
 
     expect(screen.getByTestId('ticket-pass-preview').textContent).toBe('Camila Rearte')
-    expect(screen.getByText('1 de 2')).toBeTruthy()
     expect(screen.queryByRole('list')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Entrada siguiente' }))
+    // Un solo selector de titulares (sin flechas ni contador): el activo está marcado.
+    const group = screen.getByRole('group', { name: 'Entradas de esta compra' })
+    expect(screen.getByRole('button', { name: 'Camila Rearte' }).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Juan Perez' }))
 
     expect(screen.getByTestId('ticket-pass-preview').textContent).toBe('Juan Perez')
-    expect(screen.getByText('2 de 2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Juan Perez' }).getAttribute('aria-pressed')).toBe('true')
+
+    // Con el teclado, las flechas del selector también cambian de entrada.
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    expect(screen.getByTestId('ticket-pass-preview').textContent).toBe('Camila Rearte')
+  })
+
+  it('con una sola entrada no hay selector', () => {
+    renderWallet()
+    expect(screen.queryByRole('group', { name: 'Entradas de esta compra' })).toBeNull()
   })
 
   it('una entrada reservada no muestra el QR y dice cuándo se habilita', () => {
@@ -71,7 +83,12 @@ describe('BuyerTicketsWallet', () => {
     expect(screen.queryByTestId('ticket-pass-preview')).toBeNull()
     expect(screen.queryByText('AB12CD')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Descargar entrada' })).toBeNull()
-    expect(screen.getByText(/Se habilita para verla el lunes 1 de junio de 2099/)).toBeTruthy()
+    // Fecha corta, con espacios no cortables para que no se parta en mobile.
+    expect(screen.getByText(/Se habilita el lun\s1\sjun\s·\s00:00/)).toBeTruthy()
+    // Cuenta regresiva y línea de tiempo con las fechas reales de la entrada.
+    expect(screen.getByLabelText(/Faltan \d+ días, \d+ horas y \d+ minutos para que se habilite tu QR/)).toBeTruthy()
+    expect(screen.getByText('Hoy')).toBeTruthy()
+    expect(screen.getByText('Tu QR')).toBeTruthy()
   })
 
   it('una entrada ya usada dice "Ya ingresaste" y no que se habilita más adelante', () => {
@@ -90,8 +107,10 @@ describe('BuyerTicketsWallet', () => {
     })
 
     expect(screen.getByText('Ya ingresaste')).toBeTruthy()
-    expect(screen.queryByText(/Se habilita para verla/)).toBeNull()
-    expect(screen.getAllByText('DNI 30111222 · TCK-1')).toHaveLength(1)
+    expect(screen.queryByText(/Se habilita el/)).toBeNull()
+    // La ficha lleva DNI y código una sola vez, como datos separados.
+    expect(screen.getAllByText('30111222')).toHaveLength(1)
+    expect(screen.getAllByText('TCK-1')).toHaveLength(1)
     // El código de puerta ya no abre nada: no se ofrece "cantáselo a seguridad".
     expect(screen.queryByText('AB12CD')).toBeNull()
   })
@@ -159,5 +178,85 @@ describe('BuyerTicketsWallet', () => {
     expect(row.textContent).toMatch(/12 dic/)
     expect(row.textContent).toMatch(/13 dic/)
     expect(screen.queryByRole('button', { name: /Día 1/ })).toBeNull()
+  })
+  describe('cambiar día', () => {
+    const openChange = {
+      state: 'open',
+      deadline: '2026-12-05',
+      options: [
+        { id: 'day-1', label: 'Día 1', date: '2026-12-12', dayIndex: 0 },
+        { id: 'day-2', label: 'Día 2', date: '2026-12-13', dayIndex: 1 },
+      ],
+    }
+    const pass = (overrides = {}) =>
+      ticket({
+        credentialState: 'live',
+        validityMode: 'first_entry_day',
+        chosenDayId: 'day-1',
+        dayChange: openChange,
+        ...overrides,
+      })
+
+    it('ofrece "Cambiar día" y guarda la jornada elegida', async () => {
+      const onChangeDay = vi.fn().mockResolvedValue(undefined)
+      renderWallet({ tickets: [pass()], onChangeDay })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar día' }))
+      expect(screen.getByText(/Podés cambiarlo hasta el/)).toBeTruthy()
+      const save = screen.getByRole('button', { name: 'Guardar día' })
+      expect(save.disabled).toBe(true)
+
+      fireEvent.click(screen.getByRole('radio', { name: /13 dic/i }))
+      expect(save.disabled).toBe(false)
+      fireEvent.click(save)
+
+      await waitFor(() => expect(onChangeDay).toHaveBeenCalledTimes(1))
+      expect(onChangeDay.mock.calls[0][1]).toBe('day-2')
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/13 dic/i))
+    })
+
+    it('si el servidor rechaza el cambio, muestra el motivo y deja reintentar', async () => {
+      const onChangeDay = vi.fn().mockRejectedValue(new Error('El cambio de día cerró el 05/12/2026.'))
+      renderWallet({ tickets: [pass()], onChangeDay })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar día' }))
+      fireEvent.click(screen.getByRole('radio', { name: /13 dic/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar día' }))
+
+      expect((await screen.findByRole('alert')).textContent).toMatch(/cerró el 05\/12\/2026/)
+      expect(screen.getByRole('button', { name: 'Guardar día' })).toBeTruthy()
+    })
+
+    it('pasado el plazo no hay botón: queda la fecha en que cerró', () => {
+      renderWallet({
+        tickets: [pass({ dayChange: { ...openChange, state: 'closed' } })],
+        onChangeDay: vi.fn(),
+      })
+      expect(screen.queryByRole('button', { name: 'Cambiar día' })).toBeNull()
+      expect(screen.getByText(/El cambio de día cerró el/)).toBeTruthy()
+    })
+
+    it.each([
+      ['una entrada que no se mueve', { dayChange: { state: 'unsupported', options: [] } }],
+      ['una entrada sin datos de cambio', { dayChange: null }],
+    ])('no muestra nada para %s', (_name, overrides) => {
+      renderWallet({ tickets: [pass(overrides)], onChangeDay: vi.fn() })
+      expect(screen.queryByRole('button', { name: 'Cambiar día' })).toBeNull()
+    })
+
+    it('sin onChangeDay (búsqueda pública) no hay botón', () => {
+      renderWallet({ tickets: [pass()] })
+      expect(screen.queryByRole('button', { name: 'Cambiar día' })).toBeNull()
+    })
+
+    it('también se ofrece con el pase sellado antes del evento', () => {
+      renderWallet({
+        tickets: [
+          pass({ qrToken: null, gateCode: null, passSealed: true, revealAt: '2026-12-11T12:00:00.000Z' }),
+        ],
+        onChangeDay: vi.fn(),
+      })
+      expect(screen.getByRole('button', { name: 'Cambiar día' })).toBeTruthy()
+    })
   })
 })

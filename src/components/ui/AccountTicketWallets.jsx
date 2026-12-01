@@ -1,7 +1,7 @@
 import '../../styles/components/buyer-tickets-wallet.css'
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
 
-export default function AccountTicketWallets({ wallets = [], className = '' }) {
+export default function AccountTicketWallets({ wallets = [], className = '', onChangeDay = null }) {
   if (!wallets.length) return null
   return (
     <div className={['account-ticket-list', className].filter(Boolean).join(' ')}>
@@ -9,6 +9,7 @@ export default function AccountTicketWallets({ wallets = [], className = '' }) {
         <BuyerTicketsWallet
           key={wallet.key}
           event={wallet.event}
+          onChangeDay={onChangeDay}
           orderStatus={wallet.order?.status}
           tickets={wallet.tickets}
         />

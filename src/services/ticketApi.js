@@ -45,6 +45,21 @@ function toCamelCheckIn(row) {
   }
 }
 
+/** Lo que el servidor dice que se puede hacer con el día de esta entrada. */
+function toDayChange(value) {
+  if (!value || typeof value !== 'object') return null
+  return {
+    state: value.state ?? 'unsupported',
+    deadline: value.deadline ?? null,
+    options: (Array.isArray(value.options) ? value.options : []).map((option) => ({
+      id: option.id,
+      label: option.label ?? '',
+      date: option.date ?? null,
+      dayIndex: option.dayIndex ?? option.day_index ?? null,
+    })),
+  }
+}
+
 function toCamelTicket(row, { event, checkIn, order } = {}) {
   if (!row) return row
   return {
@@ -65,6 +80,8 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     attendeeName: row.attendee_name,
     attendeeDni: row.attendee_dni,
     accessDays: normalizeAccessDays(row.access_days ?? row.accessDays),
+    chosenDayId: row.chosen_event_day_id ?? row.chosenDayId ?? null,
+    dayChange: toDayChange(row.day_change ?? row.dayChange),
     ticketTypeId: row.ticket_type_id,
     ticketTypeName: row.ticketTypeName ?? row.ticket_type_name ?? null,
     ticketTypeDescription: row.ticketTypeDescription ?? row.ticket_type_description ?? null,
@@ -553,6 +570,15 @@ export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = 
   return Array.isArray(matches) ? matches : []
 }
 
+/**
+ * El comprador elige o mueve el día de su pase de 1 día a elección. El plazo
+ * (7 días antes) y el dueño los valida el servidor; un rechazo vuelve con el
+ * motivo en `error.message`.
+ */
+export async function changeTicketDay(ticketId, eventDayId) {
+  return apiPost(`/api/tickets/mine/${encodeURIComponent(ticketId)}/day`, { eventDayId })
+}
+
 export async function listMyTickets() {
   const result = await apiGet('/api/tickets/mine')
   return {
@@ -599,6 +625,8 @@ export function mapApiTicket(apiTicket, purchaseEvent) {
     attendeeName: apiTicket.attendeeName,
     attendeeDni: apiTicket.attendeeDni,
     accessDays: Array.isArray(apiTicket.accessDays) ? apiTicket.accessDays : [],
+    chosenDayId: apiTicket.chosenDayId ?? null,
+    dayChange: apiTicket.dayChange ?? null,
     ticketTypeId: apiTicket.ticketTypeId,
     ticketTypeName: apiTicket.ticketTypeName,
     ticketTypeDescription: apiTicket.ticketTypeDescription ?? null,

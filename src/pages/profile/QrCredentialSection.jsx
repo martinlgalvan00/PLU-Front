@@ -1,11 +1,15 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Clock, Download, Lock, Share2 } from 'lucide-react'
+import { Box, Clock, Download, Lock, ScanLine, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import CardPreviewModal from '../../components/ui/CardPreviewModal.jsx'
 import ConfirmationSeal from '../../components/ui/ConfirmationSeal.jsx'
+import CompetitorFacts from '../../components/ui/CompetitorFacts.jsx'
 import CredentialCard from '../../components/ui/CredentialCard.jsx'
+import CredentialDoorPass from '../../components/ui/CredentialDoorPass.jsx'
 import CredentialMergeRitual from '../../components/ui/CredentialMergeRitual.jsx'
 import EventPassList from './EventPassList.jsx'
+import '../../styles/components/luxe-palette.css'
+import '../../styles/components/credential-door-pass.css'
 import { supportsCredential3D } from '../../components/ui/credential3d/supportsCredential3D.js'
 import { credentialDisplayCode } from '../../lib/credentialQr.js'
 import { useAthleteCredentialQr } from '../../hooks/useAthleteCredentialQr.js'
@@ -117,6 +121,7 @@ export default function QrCredentialSection({
 }) {
   const { t, locale } = useI18n()
   const [modalOpen, setModalOpen] = useState(false)
+  const [doorOpen, setDoorOpen] = useState(false)
   const [cardInitialFormat, setCardInitialFormat] = useState('square')
   const [mergeDone, setMergeDone] = useState(false)
   const [can3d] = useState(supportsCredential3D)
@@ -141,7 +146,6 @@ export default function QrCredentialSection({
   const membershipCurrent = credential.membershipCurrent
   const membershipForPass = membershipCurrent ? membership : latestMembership
   const primaryMeet = credential.primaryMeet
-  const admittedRegistrations = credential.admittedRegistrations
   const meetRequiresMembership = credential.meetRequiresMembership
   const gateReady = credential.gateReady
   const hasCredential = credential.hasCredential
@@ -244,6 +248,25 @@ export default function QrCredentialSection({
       }
     : null
 
+  const spokenCode = memberCode ? spokenMemberCode(memberCode, locale) : null
+  const doorAction = (
+    <div className="account-qr__door-wrap">
+      <button type="button" className="account-qr__door" onClick={() => setDoorOpen(true)}>
+        <ScanLine size={18} aria-hidden />
+        {t('account.qr.door.action')}
+      </button>
+      <p className="account-qr__door-hint">{t('account.qr.door.hint')}</p>
+    </div>
+  )
+  // Lo que ve seguridad de la inscripción en foco: la misma lista del modo puerta.
+  const competition = primaryMeet ? (
+    <section className="account-qr__competition" aria-label={t('account.qr.door.competitionTitle')}>
+      <p className="account-qr__competition-title">{t('account.qr.door.previewTitle')}</p>
+      <p className="account-qr__competition-event">{primaryMeet.event}</p>
+      <CompetitorFacts registration={primaryMeet} />
+    </section>
+  ) : null
+
   const cardStatus = t(credential.statusKey)
   // Lo mismo que la credencial plana, para la vista 3D (memo: la escena se
   // vuelve a armar si cambia el objeto).
@@ -304,7 +327,7 @@ export default function QrCredentialSection({
   }
 
   return (
-    <section id="account-qr" className="account-section account-section--celeste">
+    <section id="account-qr" className="account-section account-section--celeste account-luxe">
       <QrSectionHeading eyebrow={t('account.qr.eyebrow')} title={t('account.qr.title')} />
 
       {hasCredential ? (
@@ -326,6 +349,7 @@ export default function QrCredentialSection({
                   className="account-qr__aside"
                   aria-label={t('account.qr.membershipPassTitle')}
                 >
+                  {doorAction}
                   <h3 className="account-qr__aside-title">
                     {primaryMeet?.event ?? t('account.qr.meetPassMeta')}
                   </h3>
@@ -359,6 +383,8 @@ export default function QrCredentialSection({
                 </div>
 
                 <div className="account-qr__preview-col">
+                  {doorAction}
+                  {competition}
                   <CredentialStanding
                     createdAt={athlete?.createdAt}
                     hasCredential
@@ -368,7 +394,9 @@ export default function QrCredentialSection({
                     t={t}
                     waitingPayment={false}
                   />
-                  <p className="account-qr__aside-note">{t('account.qr.scanPreviewCaption')}</p>
+                  {competition ? null : (
+                    <p className="account-qr__aside-note">{t('account.qr.scanPreviewCaption')}</p>
+                  )}
                   <dl className="account-qr__facts">
                     <div>
                       <dt>{t('account.qr.scanPreviewMembership')}</dt>
@@ -384,16 +412,6 @@ export default function QrCredentialSection({
                         <dd>{validUntil}</dd>
                       </div>
                     ) : null}
-                    {admittedRegistrations.map((registration) => (
-                      <div key={registration.id ?? registration.eventSlug ?? registration.event}>
-                        <dt>{t('account.qr.scanPreviewRegistration')}</dt>
-                        <dd>
-                          {registration.event
-                            ? `${registration.event} · ${t('account.qr.scanPreviewRegistered')}`
-                            : t('account.qr.scanPreviewRegistered')}
-                        </dd>
-                      </div>
-                    ))}
                   </dl>
                   {qrFailed ? (
                     <p className="account-qr__error">{t('account.qr.generateError')}</p>
@@ -452,6 +470,19 @@ export default function QrCredentialSection({
                 initialFormat={cardInitialFormat}
               />
             )}
+
+            <CredentialDoorPass
+              open={doorOpen}
+              onClose={() => setDoorOpen(false)}
+              athlete={athlete}
+              memberCode={memberCode ?? displayCode ?? ''}
+              membershipCurrent={membershipCurrent}
+              passes={passes}
+              qrFailed={qrFailed}
+              qrSrc={qrSrc}
+              spokenCode={spokenCode}
+              validUntil={validUntil}
+            />
 
             {view3dOpen ? (
               <Suspense fallback={null}>

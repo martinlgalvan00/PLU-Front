@@ -134,11 +134,12 @@ const BUYER_ORDER_SELECTS = [
 ]
 
 const BUYER_TICKET_DAYS =
-  'ticket_types(name, ticket_type_days(event_days(label, date, day_index)))'
+  'ticket_types(name, ticket_type_days(event_days(id, label, date, day_index)))'
 const BUYER_TICKET_CORE =
   'id, order_id, bundle_id, ticket_code, qr_token, attendee_name, status, credential_label, credential_scopes, is_primary_credential, addons'
 
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, attendee_dni, valid_from, valid_until, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, ticket_types(name)`,
@@ -278,6 +279,9 @@ async function loadTicketsForOrders(client, orderIds) {
           .select(columns)
           .in('order_id', orderIds)
           .order('created_at')
+          // Las entradas de una misma compra comparten created_at: sin desempate
+          // el orden cambiaba después de un UPDATE (p. ej. al cambiar el día).
+          .order('ticket_code')
           .limit(ACCOUNT_TICKET_LIMIT),
     ),
     'No se pudieron leer las entradas de la cuenta.',
@@ -435,6 +439,23 @@ export function createSupabaseTicketRepository(client) {
       if (result?.error && isMissingSchemaColumn(result.error)) return null
       assertSupabaseResult(result, 'No se pudo asociar la compra a la cuenta.')
       return { [column]: account.id }
+    },
+    /**
+     * El comprador mueve el día de su pase de 1 día a elección. La función SQL
+     * valida dueño, pago, tipo, jornada y plazo; acá sólo se le pasa la cuenta.
+     */
+    async changeTicketDay(account, ticketId, eventDayId, leadDays) {
+      return rpc(
+        'buyer_change_ticket_day',
+        {
+          p_ticket_id: ticketId,
+          p_event_day_id: eventDayId,
+          p_account_kind: account.kind,
+          p_account_id: String(account.id),
+          p_lead_days: leadDays,
+        },
+        'No se pudo cambiar el día de la entrada.',
+      )
     },
     async listTicketsForAccount(account) {
       const orders = await loadOrdersForAccount(client, account)

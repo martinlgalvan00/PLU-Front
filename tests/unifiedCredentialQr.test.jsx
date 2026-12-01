@@ -75,7 +75,11 @@ describe('QR único por atleta', () => {
     )
     expect(screen.getByTestId('share-card-variant').textContent).toBe('unified')
     expect(screen.getByText('Afiliación activa')).toBeTruthy()
-    expect(screen.getByText('Pitbull Classic 2026 · Inscripción confirmada')).toBeTruthy()
+    // La inscripción ya no es una línea suelta: es el bloque con lo que ve seguridad
+    // (evento, división, categoría, peso, día y tanda) y la acción para mostrarlo.
+    expect(screen.getByText('Lo que ve seguridad')).toBeTruthy()
+    expect(screen.getAllByText('Pitbull Classic 2026').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Mostrar en la puerta' })).toBeTruthy()
 
     await waitFor(() => expect(generateCredentialQr).toHaveBeenCalledTimes(1))
     const scannedUrl = new URL(generateCredentialQr.mock.calls[0][0])

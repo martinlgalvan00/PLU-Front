@@ -153,6 +153,7 @@ import {
   ticketPublicWriteLimiter,
 } from '../middleware/rateLimit.js'
 import { createSupabaseAthleteRepository } from '../modules/athletes/supabaseAthleteRepository.js'
+import { TICKET_DAY_CHANGE_LEAD_DAYS } from '../../src/lib/ticketDayChange.js'
 import { createSupabaseTicketRepository } from '../modules/ticketing/supabaseTicketRepository.js'
 import {
   presentTicket,
@@ -1097,6 +1098,40 @@ export function createTicketRoutes({
    * Recuperar una compra sin sesión. El mail trae `?ref=&k=` y abre directo.
    * Sin esa clave, la persona tipea el mail como segundo factor.
    */
+  const changeTicketDaySchema = z.object({ eventDayId: z.string().uuid() })
+
+  /**
+   * El comprador elige o mueve el día de su pase de 1 día, hasta 7 días antes.
+   * Misma credencial, mismo precio. La regla manda en SQL; acá sólo se
+   * identifica a la cuenta.
+   */
+  router.post(
+    '/mine/:ticketId/day',
+    ticketMineLimiter,
+    validateBody(changeTicketDaySchema),
+    async (req, res, next) => {
+      try {
+        const ticketId = z.string().uuid().safeParse(req.params.ticketId)
+        if (!ticketId.success) throw new HttpError(400, 'Entrada invalida.')
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const repository = repo()
+        if (typeof repository.changeTicketDay !== 'function') {
+          throw new HttpError(503, 'No se pudo cambiar el día de la entrada.')
+        }
+        const result = await repository.changeTicketDay(
+          account,
+          ticketId.data,
+          req.validatedBody.eventDayId,
+          TICKET_DAY_CHANGE_LEAD_DAYS,
+        )
+        res.json(result)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.get('/orders/lookup', ticketOrderLookupLimiter, async (req, res, next) => {
     try {
       const referenceResult = z.string().trim().min(1).max(60).safeParse(req.query.reference)

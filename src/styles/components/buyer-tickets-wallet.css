@@ -1,13 +1,31 @@
+/*
+ * Mis tickets (wallet del comprador).
+ *
+ * Una compra = un bloque: el selector de titulares arriba (sólo si hay más de
+ * una entrada), la pieza principal (el pase con QR, o la tarjeta que dice
+ * cuándo se habilita) y debajo la ficha de la entrada. Sin cards anidadas: la
+ * ficha es texto abierto con reglas finas, y en ancho se parte en dos
+ * columnas (datos | puerta).
+ */
 .account-ticket-list {
   display: grid;
-  gap: clamp(16px, 2.4vw, 22px);
+}
+
+/* Entre compras, una regla: no otra caja. */
+.account-ticket-list > * + * {
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: clamp(28px, 4vw, 40px);
+  padding-top: clamp(28px, 4vw, 40px);
 }
 
 .buyer-tickets-wallet {
+  container-type: inline-size;
   display: grid;
-  gap: 18px;
+  gap: 20px;
   scroll-margin-top: calc(var(--header-height, 72px) + 12px);
 }
+
+/* ---------- filtros por jornada ---------- */
 
 .buyer-tickets-wallet__filters {
   display: flex;
@@ -29,24 +47,90 @@
 }
 
 .buyer-tickets-wallet__filter[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--color-brand-gold) 70%, transparent);
+  border-color: var(--wallet-accent);
   color: var(--color-text-primary);
 }
 
 .buyer-tickets-wallet__filter:focus-visible,
 .buyer-tickets-wallet__row:focus-visible,
 .buyer-tickets-wallet__text:focus-visible,
-.buyer-tickets-wallet__nav-btn:focus-visible,
 .buyer-tickets-wallet__chip:focus-visible {
-  outline: 2px solid var(--color-brand-gold);
+  outline: 2px solid var(--wallet-accent);
   outline-offset: 3px;
 }
+
+/* ---------- selector de titulares ---------- */
+
+.buyer-tickets-wallet__switcher {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  position: relative;
+  scrollbar-width: none;
+}
+
+/* Un solo subrayado que viaja hasta el titular activo (useActiveIndicator).
+   Sin medición (data-indicator ausente) cada chip conserva el suyo. */
+.buyer-tickets-wallet__switcher[data-indicator]::after {
+  background: var(--wallet-accent);
+  bottom: 0;
+  content: '';
+  height: 2px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(var(--indicator-x, 0)) scaleX(var(--indicator-w, 1));
+  transform-origin: left;
+  width: 1px;
+}
+
+.buyer-tickets-wallet__switcher[data-indicator='ready']::after {
+  transition: transform 360ms var(--ease-out);
+}
+
+.buyer-tickets-wallet__switcher:not([data-indicator]) .buyer-tickets-wallet__chip[aria-pressed='true'] {
+  border-bottom-color: var(--wallet-accent);
+}
+
+.buyer-tickets-wallet__switcher::-webkit-scrollbar {
+  display: none;
+}
+
+.buyer-tickets-wallet__chip {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: -1px;
+  min-height: 44px;
+  padding: 10px 14px;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.buyer-tickets-wallet__chip:hover {
+  color: var(--color-text-secondary);
+}
+
+.buyer-tickets-wallet__chip[aria-pressed='true'] {
+  color: var(--color-text-primary);
+}
+
+/* ---------- compra pendiente: lista ---------- */
 
 .buyer-tickets-wallet__groups {
   display: grid;
   gap: 18px;
 }
 
+.buyer-tickets-wallet__order-head h3,
 .buyer-tickets-wallet__group-head h3 {
   font-family: var(--font-display);
   font-size: 1.05rem;
@@ -55,12 +139,18 @@
   margin: 0;
 }
 
+.buyer-tickets-wallet__order-head h3 {
+  font-size: clamp(20px, 2.6vw, 24px);
+  font-weight: 600;
+}
+
+.buyer-tickets-wallet__order-head p,
 .buyer-tickets-wallet__group-head p,
 .buyer-tickets-wallet__empty,
 .buyer-tickets-wallet__note {
   color: var(--color-text-muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   margin: 4px 0 0;
 }
 
@@ -88,7 +178,7 @@
 }
 
 .buyer-tickets-wallet__row.is-active {
-  box-shadow: inset 2px 0 0 var(--color-brand-gold);
+  box-shadow: inset 2px 0 0 var(--wallet-accent);
   padding-left: 12px;
 }
 
@@ -128,120 +218,202 @@
   margin-top: 4px;
 }
 
+/* ---------- pieza principal: pase o tarjeta de estado ---------- */
+
 .buyer-tickets-wallet__pass {
   display: grid;
-  gap: 14px;
+  gap: clamp(20px, 3vw, 28px);
 }
 
-.buyer-tickets-wallet__nav {
-  align-items: center;
+/* Misma silueta que el pase: sellada o habilitada, es el mismo objeto. */
+.buyer-tickets-wallet__status-card {
+  background: var(--wallet-surface);
+  border: 1px solid var(--wallet-line);
+  color: var(--wallet-ink);
+  border-radius: var(--border-radius-2xl);
   display: grid;
-  gap: 8px;
-  grid-template-columns: 44px 1fr 44px;
+  gap: 14px;
+  overflow: hidden;
+  padding: clamp(20px, 3.4vw, 30px);
+  position: relative;
 }
 
-.buyer-tickets-wallet__nav-btn,
-.buyer-tickets-wallet__chip {
-  background: transparent;
-  border: 1px solid var(--color-border-subtle);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  font: inherit;
+.buyer-tickets-wallet__status-card::before {
+  background: linear-gradient(90deg, transparent, var(--wallet-accent) 50%, transparent);
+  content: '';
+  height: 1px;
+  inset: 0 0 auto;
+  opacity: 0.9;
+  position: absolute;
 }
 
-.buyer-tickets-wallet__nav-btn {
+.buyer-tickets-wallet__eyebrow {
   align-items: center;
-  border-radius: 999px;
+  color: var(--wallet-accent);
   display: inline-flex;
-  height: 44px;
-  justify-content: center;
-  width: 44px;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 6px;
+  letter-spacing: 0.1em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
-.buyer-tickets-wallet__nav-btn:disabled {
-  cursor: default;
-  opacity: 0.35;
+.buyer-tickets-wallet__card-event {
+  color: var(--wallet-ink);
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.8vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
 }
 
-.buyer-tickets-wallet__count {
+.buyer-tickets-wallet__card-when {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 4px;
+  padding-top: 14px;
+}
+
+.buyer-tickets-wallet__label {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.buyer-tickets-wallet__sealed {
+  color: var(--wallet-ink);
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.2vw, 28px);
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.buyer-tickets-wallet__status-card .buyer-tickets-wallet__note {
+  color: var(--wallet-ink-muted);
+  margin: 0;
+  max-width: 52ch;
+}
+
+.buyer-tickets-wallet__spent {
+  justify-items: center;
+  text-align: center;
+}
+
+.buyer-tickets-wallet__alert {
+  color: var(--wallet-ink);
+  font-size: 15px;
   font-weight: 650;
+  letter-spacing: 0.01em;
   margin: 0;
   text-align: center;
 }
 
-.buyer-tickets-wallet__strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-}
-
-.buyer-tickets-wallet__chip {
-  border-radius: var(--border-radius-pill);
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 600;
-  min-height: 44px;
-  padding: 8px 14px;
-}
-
-.buyer-tickets-wallet__chip[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--color-brand-gold) 70%, transparent);
-}
+/* ---------- ficha de la entrada ---------- */
 
 .buyer-tickets-wallet__sheet {
   display: grid;
-  gap: 8px;
-  justify-items: start;
+  gap: 24px;
+}
+
+.buyer-tickets-wallet__sheet-main,
+.buyer-tickets-wallet__sheet-side {
+  align-content: start;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+@container (min-width: 620px) {
+  .buyer-tickets-wallet__sheet:has(.buyer-tickets-wallet__sheet-side) {
+    gap: clamp(28px, 5cqi, 44px);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .buyer-tickets-wallet__sheet-side {
+    border-left: 1px solid var(--color-border-subtle);
+    padding-left: clamp(28px, 5cqi, 44px);
+  }
+}
+
+.buyer-tickets-wallet__identity {
+  display: grid;
+  gap: 4px;
 }
 
 .buyer-tickets-wallet__access {
   color: var(--color-text-primary);
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: clamp(20px, 2.6vw, 24px);
   font-weight: 550;
   letter-spacing: -0.02em;
   line-height: 1.15;
   margin: 0;
 }
 
-.buyer-tickets-wallet__who {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  margin: 0;
+.buyer-tickets-wallet__facts {
+  display: grid;
+  gap: 14px 32px;
+  grid-template-columns: repeat(auto-fit, minmax(110px, max-content));
+  margin: 14px 0 0;
 }
 
-.buyer-tickets-wallet__sealed {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(22px, 4vw, 32px);
-  font-weight: 550;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  margin: 8px 0 0;
-  max-width: 22ch;
+.buyer-tickets-wallet__facts div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
+
+.buyer-tickets-wallet__facts dt {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.buyer-tickets-wallet__facts dd {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- puerta ---------- */
 
 .buyer-tickets-wallet__gate {
   display: grid;
-  gap: 2px;
-  margin: 4px 0 0;
+  gap: 4px;
+  justify-items: start;
+  margin: 0;
 }
 
 .buyer-tickets-wallet__gate-label,
 .buyer-tickets-wallet__gate-hint {
   color: var(--color-text-muted);
   font-size: 12px;
-  max-width: 36ch;
+  line-height: 1.45;
+  max-width: 38ch;
+}
+
+.buyer-tickets-wallet__gate-label {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .buyer-tickets-wallet__gate-value {
   color: var(--color-text-primary);
   font-family: var(--font-display);
-  font-size: clamp(28px, 5vw, 40px);
+  font-size: clamp(28px, 4.4vw, 36px);
   font-weight: 550;
-  letter-spacing: 0.16em;
-  line-height: 1.05;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  margin: 2px 0;
 }
 
 .buyer-tickets-wallet__text {
@@ -258,27 +430,14 @@
   text-underline-offset: 3px;
 }
 
-.buyer-tickets-wallet__spent {
-  align-items: center;
-  display: grid;
-  gap: 12px;
-  justify-items: center;
-  padding: 8px 0 4px;
-}
-
-.buyer-tickets-wallet__alert {
-  color: var(--color-text-primary);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  margin: 0;
-  text-align: center;
-}
-
 .buyer-tickets-wallet__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.buyer-tickets-wallet__actions .btn {
+  justify-content: center;
 }
 
 .buyer-tickets-wallet__error {
@@ -286,9 +445,118 @@
   margin: 0;
 }
 
+/* ---------- escenario: la entrada que se mira ---------- */
+
+/* Las dos entradas (la que sale y la que entra) comparten celda: el alto no salta. */
+.buyer-tickets-wallet__stage {
+  display: grid;
+}
+
+.buyer-tickets-wallet__stage-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* El pase hereda el champagne: nada de celeste ni amarillo saturado. */
+.buyer-tickets-wallet .ticket-pass-preview.ticket-pass-preview {
+  --ticket-paper: var(--wallet-surface);
+  --ticket-accent: var(--wallet-accent);
+  --ticket-accent-soft: var(--wallet-accent);
+  --ticket-accent-border: var(--wallet-accent-border);
+  --ticket-accent-ring: var(--wallet-accent-ring);
+}
+
+/* Mismo filo champagne que la tarjeta sellada, en vez del degradé de marca. */
+.buyer-tickets-wallet .ticket-pass-preview__card::before {
+  background: linear-gradient(90deg, transparent, var(--wallet-accent) 50%, transparent);
+  height: 1px;
+}
+
+/* ---------- acciones ---------- */
+
+/* Píldoras, como el selector de jornadas y "Cambiar día": una sola forma. */
+.buyer-tickets-wallet .btn {
+  background: var(--wallet-accent);
+  border-color: var(--wallet-accent);
+  border-radius: var(--border-radius-pill);
+  color: var(--wallet-on-accent);
+  min-height: 44px;
+  padding-inline: 22px;
+  transition:
+    transform var(--transition-fast),
+    filter var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.buyer-tickets-wallet .btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.buyer-tickets-wallet .btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.buyer-tickets-wallet .btn:disabled {
+  opacity: 0.4;
+}
+
+.buyer-tickets-wallet .btn.btn--outline {
+  background: transparent;
+  border-color: var(--wallet-line-strong);
+  color: var(--color-text-primary);
+}
+
+.buyer-tickets-wallet .btn.btn--outline:hover:not(:disabled) {
+  border-color: var(--wallet-accent);
+  filter: none;
+}
+
+.buyer-tickets-wallet .btn:focus-visible {
+  outline: 2px solid var(--wallet-accent);
+  outline-offset: 3px;
+}
+
+.buyer-tickets-wallet__gate-label {
+  color: var(--wallet-accent);
+}
+
+/* ---------- entrada: una sola vez por compra ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .buyer-tickets-wallet > * {
+    animation: buyer-wallet-rise 520ms var(--ease-out) both;
+  }
+
+  .buyer-tickets-wallet > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+
+  .buyer-tickets-wallet > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+
+  .buyer-tickets-wallet > :nth-child(n + 4) {
+    animation-delay: 240ms;
+  }
+}
+
+@keyframes buyer-wallet-rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .buyer-tickets-wallet__row,
-  .buyer-tickets-wallet__filter {
+  .buyer-tickets-wallet__filter,
+  .buyer-tickets-wallet__chip {
     transition: none;
   }
 }
