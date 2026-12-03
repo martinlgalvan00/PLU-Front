@@ -160,6 +160,14 @@ async function openCheckout(page, theme, viewport) {
   await setup(page, theme)
   await page.goto(`/evento/entradas?evento=${SLUG}`)
   await acceptCookies(page)
+  // Hasta que llega la lista de eventos, la página muestra el checkout del
+  // evento por defecto y después cambia al pedido, montando uno nuevo: lo que
+  // se eligiera antes se pierde. En un runner lento eso pasaba en medio del
+  // test. Se espera al evento correcto y a que la red quede quieta.
+  await expect(page.getByRole('heading', { level: 1, name: 'Pitbull Classic' })).toBeVisible({
+    timeout: 20_000,
+  })
+  await page.waitForLoadState('networkidle')
   const form = page.locator('form.ticket-purchase--wizard')
   await expect(form).toBeVisible({ timeout: 20_000 })
   await form.evaluate((node) => node.scrollIntoView({ block: 'start' }))

@@ -74,7 +74,9 @@ test.describe('Cliente — flujo de compra de entradas', () => {
     await page.goto(`${TICKETS_PATH}?evento=${encodeURIComponent(fixture.ticketEventSlug)}`)
     await expect(page.locator('.ticket-purchase--confirmation')).toBeVisible({ timeout: 15_000 })
     await expect(heldRow).toContainText('Camila Cliente')
-    await expect(heldRow).toContainText(/se habilita cuando se acredite el pago/i)
+    await expect(
+      page.locator('.ticket-purchase--confirmation .buyer-tickets-wallet__order-status'),
+    ).toContainText(/se habilita cuando se acredite el pago/i)
 
     await openTicketCredential(page, {
       qrToken: tokens[0],

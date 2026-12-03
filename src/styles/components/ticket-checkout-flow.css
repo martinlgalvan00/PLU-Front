@@ -65,13 +65,23 @@
   border: 0;
   color: var(--color-text-muted);
   display: inline-flex;
-  flex: none;
+  /* Puede achicarse: si el nombre no entra, se recorta (ver el label) en vez
+     de salirse del paso y pisar la marca siguiente. */
+  flex: 0 1 auto;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   gap: 8px;
   min-height: 44px;
+  min-width: 0;
   padding: 0;
+}
+
+.ticket-flow-steps__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ticket-flow-steps__step > button {
@@ -153,8 +163,11 @@
     width: 1px;
   }
 
+  /* Las otras tres etapas son sólo número y filete (~42px): la actual se
+     queda con el resto para que su nombre entre entero ("Comprobante",
+     "Validación"), también con métricas de fuente algo más anchas. */
   .ticket-flow-steps--order .ticket-flow-steps__step[data-state='current'] {
-    flex-grow: 2;
+    flex-grow: 4;
   }
 }
 
