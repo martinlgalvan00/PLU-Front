@@ -372,7 +372,15 @@ export default function RegistrationsSection({
   const weighInRegistrationId = weighInRegistration?.id ?? null
 
   useEffect(() => {
-    if (!weighInEventId || !weighInRegistrationId) return undefined
+    if (!weighInRegistrationId) return undefined
+    if (!weighInEventId) {
+      // Sin torneo no hay a quién preguntar: que no quede la respuesta de la
+      // inscripción anterior lista para guardarse sobre esta.
+      setCoachState({ status: 'error', saved: [], confirmedAt: null, suggestion: null })
+      setCoachAnswer({ coaches: [], none: false })
+      setCoachError('')
+      return undefined
+    }
     let alive = true
     setCoachState({ status: 'loading', saved: [], confirmedAt: null, suggestion: null })
     setCoachAnswer({ coaches: [], none: false })
@@ -401,6 +409,10 @@ export default function RegistrationsSection({
       alive = false
     }
   }, [weighInEventId, weighInRegistrationId])
+
+  const weighInCoachesPending =
+    Boolean(weighInRegistrationId) &&
+    (coachState.status === 'loading' || coachState.status === 'idle')
 
   const searchWeighInCoaches = useCallback(
     (query) => searchEventCoachCandidates(weighInEventId, weighInRegistrationId, query),
@@ -2193,6 +2205,9 @@ export default function RegistrationsSection({
                   setClassEditError('')
                   try {
                     if (classEditMode === 'weigh-in') {
+                      // Mientras se leen los entrenadores la pregunta todavía no
+                      // está en pantalla: guardar ahí salteaba la respuesta obligatoria.
+                      if (weighInCoachesPending) return
                       const coachReady = coachState.status === 'ready'
                       if (coachReady && !coachAnswer.none && coachAnswer.coaches.length === 0) {
                         setCoachError(t('admin.weighInCoaches.required'))
@@ -2315,7 +2330,11 @@ export default function RegistrationsSection({
                   <Button
                     type="submit"
                     variant="primary"
-                    disabled={savingClass || (classEditMode !== 'official' && !classEditValue)}
+                    disabled={
+                      savingClass ||
+                      weighInCoachesPending ||
+                      (classEditMode !== 'official' && !classEditValue)
+                    }
                   >
                     {savingClass
                       ? t('admin.liftersExport.classSaving')

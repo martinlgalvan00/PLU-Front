@@ -939,22 +939,31 @@ export function useCheckInWorkspace({
     }
   }
 
+  /**
+   * La entrada en calor de un competidor depende de quién compite hoy y a quién
+   * entrena: eso lo decide el servidor, nunca la lista offline ni la cola. Sin
+   * respuesta del servidor (sin señal, o con señal pero el pedido caído) no se
+   * deja pasar: encolarlo lo daba por admitido y recién al sincronizar llegaba
+   * el PLU16.
+   */
+  function blockWarmupWithoutServer(row, registrationId = row?.registrationId) {
+    playCheckinFeedback('needs_online', feedbackPrefs)
+    setScanResult({
+      kind: 'registration',
+      outcome: 'needs_online',
+      offline: true,
+      canCheckIn: false,
+      registrationId,
+      status: row?.status,
+      row,
+    })
+  }
+
   async function admitFromList(row) {
     if (row.type === 'atleta') {
       if (!offlineSync.isOnline) {
-        // La entrada en calor depende de quién compite hoy y a quién entrena:
-        // eso lo sabe el servidor, no la lista offline. Sin señal no se deja pasar.
         if (zoneScope === WARMUP_ZONE_SCOPE) {
-          playCheckinFeedback('needs_online', feedbackPrefs)
-          setScanResult({
-            kind: 'registration',
-            outcome: 'needs_online',
-            offline: true,
-            canCheckIn: false,
-            registrationId: row.registrationId,
-            status: row.status,
-            row,
-          })
+          blockWarmupWithoutServer(row)
           return
         }
         await queueAdmission(row)
@@ -1004,6 +1013,10 @@ export function useCheckInWorkspace({
         }
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {
+          if (zoneScope === WARMUP_ZONE_SCOPE) {
+            blockWarmupWithoutServer(row)
+            return
+          }
           await queueAdmission(row)
           return
         }
@@ -1124,6 +1137,14 @@ export function useCheckInWorkspace({
     } catch (error) {
       console.error('checkin:', error)
       const hasTarget = Boolean(scanResult.qrToken || scanResult.registrationId)
+      if (
+        isRetryableCheckinFailure(error) &&
+        scanResult.kind === 'registration' &&
+        zoneScope === WARMUP_ZONE_SCOPE
+      ) {
+        blockWarmupWithoutServer(scanResult.row, scanResult.registrationId)
+        return
+      }
       // Con `navigator.onLine` en true pero el pedido caído (señal de un solo
       // palito, 5xx, 429) el guardia quedaba con "inválido" y la persona sin
       // entrar. Se encola igual: si el servidor sí lo registró, la

@@ -299,3 +299,64 @@ describe('admitir un ingreso con la conexión caída', () => {
     expect(enqueueCheckin).toHaveBeenCalledWith(expect.objectContaining({ gate: 'Puerta 1' }))
   })
 })
+
+describe('entrada en calor: sin respuesta del servidor no se deja pasar', () => {
+  const WARMUP_ZONE = { name: 'Calor', scope: 'athletes_coaches' }
+
+  it('desde la lista: con señal pero el pedido caído, no encola al competidor', async () => {
+    const onCheckInRegistration = vi.fn().mockRejectedValue(apiError(0))
+    const { result } = setup({ onCheckInRegistration, securityZone: WARMUP_ZONE })
+
+    await act(async () => {
+      await result.current.handleCheckIn({
+        id: 'reg-1',
+        type: 'atleta',
+        registrationId: 'reg-1',
+        status: 'pagada',
+      })
+    })
+
+    expect(onCheckInRegistration).toHaveBeenCalled()
+    expect(enqueueCheckin).not.toHaveBeenCalled()
+    expect(result.current.scanResult.outcome).toBe('needs_online')
+  })
+
+  it('desde el escaneo: un 5xx al admitir tampoco lo encola', async () => {
+    resolveCredentialScan.mockResolvedValue({
+      kind: 'registration',
+      outcome: 'ready',
+      canCheckIn: true,
+      registrationId: 'reg-1',
+      status: 'pagada',
+      row: { id: 'reg-1', type: 'atleta', registrationId: 'reg-1', status: 'pagada' },
+    })
+    const onCheckInRegistration = vi.fn().mockRejectedValue(apiError(502))
+    const { result } = setup({ onCheckInRegistration, securityZone: WARMUP_ZONE })
+
+    await act(async () => {
+      await result.current.handleScan('PLU-1')
+    })
+    await act(async () => {
+      await result.current.handleScanCheckIn()
+    })
+
+    expect(enqueueCheckin).not.toHaveBeenCalled()
+    expect(result.current.scanResult.outcome).toBe('needs_online')
+  })
+
+  it('en la puerta general el mismo corte sí encola (no cambia)', async () => {
+    const onCheckInRegistration = vi.fn().mockRejectedValue(apiError(0))
+    const { result } = setup({ onCheckInRegistration })
+
+    await act(async () => {
+      await result.current.handleCheckIn({
+        id: 'reg-1',
+        type: 'atleta',
+        registrationId: 'reg-1',
+        status: 'pagada',
+      })
+    })
+
+    expect(enqueueCheckin).toHaveBeenCalled()
+  })
+})
