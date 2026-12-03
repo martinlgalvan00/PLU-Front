@@ -174,14 +174,18 @@ function TicketAttendeeCard({
   }
 
   return (
-    <fieldset className={`ticket-purchase__attendee-card${hasError ? ' has-error' : ''}`}>
-      <legend className="ticket-purchase__attendee-card-head">
-        <span className="ticket-purchase__attendee-label">
+    <div
+      className={`ticket-purchase__attendee-card${hasError ? ' has-error' : ''}`}
+      role="group"
+      aria-labelledby={`attendee-${index}-heading`}
+    >
+      <div className="ticket-purchase__attendee-card-head">
+        <span className="ticket-purchase__attendee-label" id={`attendee-${index}-heading`}>
           {t('pages.tickets.attendee', { index: index + 1 })}
         </span>
         {typeLabel ? <span className="ticket-purchase__attendee-type">{typeLabel}</span> : null}
         <span className="ticket-purchase__attendee-price">{money(rowPrice, locale)}</span>
-      </legend>
+      </div>
 
       <div className="ticket-purchase__attendee-fields">
         <Field
@@ -222,7 +226,7 @@ function TicketAttendeeCard({
         t={t}
         ticketTypes={pricing.ticketTypes}
       />
-    </fieldset>
+    </div>
   )
 }
 

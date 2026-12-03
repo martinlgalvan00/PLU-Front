@@ -214,6 +214,13 @@
   margin: 0;
 }
 
+/* `.form-grid` (3 columnas) se declara después de `--compact` y le gana: tres
+   campos en ~480px truncaban placeholders. Se reparten según el espacio real. */
+.ticket-purchase--wizard .ticket-purchase__buyer .form-grid {
+  gap: 14px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
 .ticket-purchase--wizard .ticket-purchase__buyer legend,
 .ticket-purchase--wizard .ticket-purchase__attendees-head h3 {
   color: var(--color-text-primary);
@@ -258,18 +265,15 @@
   border-color: color-mix(in srgb, var(--color-danger-text) 55%, transparent);
 }
 
+/* Cabecera de la entrada: grupo con nombre accesible (role=group). Antes era
+   una <legend> flotada para sacarla del borde del fieldset, y con el ancho
+   100% la cantidad se salía de la tarjeta. */
 .ticket-purchase__attendee-card-head {
   align-items: baseline;
   display: flex;
-  float: left;
   gap: 10px;
+  min-width: 0;
   padding: 0;
-  width: 100%;
-}
-
-/* `float` saca a la legend del borde del fieldset; esto la devuelve al flujo. */
-.ticket-purchase__attendee-card-head + * {
-  clear: both;
 }
 
 .ticket-purchase--wizard .ticket-purchase__attendee-label {

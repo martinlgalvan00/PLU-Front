@@ -1179,6 +1179,15 @@
   max-width: calc(680px + 2 * clamp(24px, 5vw, 72px));
 }
 
+/* El checkout por pasos es de dos columnas (formulario + resumen) desde 1024px.
+   Con los 680px de lectura de arriba la columna del formulario quedaba en ~210px
+   y el resumen la pisaba. Mientras el formulario está en pantalla el contenedor
+   suma lugar para las dos columnas (~570px de formulario + 340px de resumen),
+   sin heredar el ancho de --max-width-content (1480px en pantallas grandes). */
+.tickets-page__checkout-inner:has(.ticket-purchase--wizard) {
+  max-width: calc(1040px + 2 * clamp(24px, 5vw, 72px));
+}
+
 .tickets-page__checkout-head {
   display: grid;
   gap: 14px;
