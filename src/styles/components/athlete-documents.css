@@ -329,3 +329,16 @@ button.account-documents__preview-link {
     grid-column: 1 / -1;
   }
 }
+
+/* Destino de los avisos de la cuenta ("Subir documentos"): el scroll no debe
+   dejar el título bajo el header fijo, y el foco programático no dibuja marco
+   (sólo el de teclado, vía :focus-visible de los controles de adentro). */
+[data-account-documents],
+[data-account-membership-file] {
+  scroll-margin-top: 96px;
+}
+
+[data-account-documents]:focus,
+[data-account-membership-file]:focus {
+  outline: none;
+}

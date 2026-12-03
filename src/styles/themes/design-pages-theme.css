@@ -29,8 +29,9 @@
   --footer-border-subtle: rgba(255, 255, 255, 0.04);
   --footer-text: rgba(255, 255, 255, 0.72);
   --footer-text-hover: rgba(255, 255, 255, 0.96);
-  --footer-text-muted: rgba(255, 255, 255, 0.42);
-  --footer-heading: rgba(255, 255, 255, 0.34);
+  /* AA sobre #0a0b0d: 0.5 → 5.3:1 (antes 0.42 → 4.1 y 0.34 → 3.0). */
+  --footer-text-muted: rgba(255, 255, 255, 0.52);
+  --footer-heading: rgba(255, 255, 255, 0.5);
   --home-canvas-bg: var(--plu-cool-950);
   --home-canvas-fg: rgba(255, 255, 255, 0.92);
   --home-canvas-fg-muted: rgba(255, 255, 255, 0.58);
@@ -587,8 +588,9 @@
   --footer-border-subtle: rgba(15, 17, 23, 0.06);
   --footer-text: rgba(15, 17, 23, 0.72);
   --footer-text-hover: var(--plu-ink-900);
-  --footer-text-muted: rgba(15, 17, 23, 0.48);
-  --footer-heading: rgba(15, 17, 23, 0.42);
+  /* AA sobre #eef0f4: 0.64 → 5.4:1 (antes 0.48 → 3.2 y 0.42 → 2.7). */
+  --footer-text-muted: rgba(15, 17, 23, 0.64);
+  --footer-heading: rgba(15, 17, 23, 0.6);
   --home-canvas-bg: var(--plu-warm-oklch-98);
   --home-canvas-fg: var(--plu-ink-900);
   --home-canvas-fg-muted: var(--plu-ink-500);

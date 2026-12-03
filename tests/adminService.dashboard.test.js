@@ -302,6 +302,33 @@ describe('getAdminNavBadges — incluye gate pending', () => {
   })
 })
 
+describe('getAdminNavBadges — cobros de entradas', () => {
+  it('suma al badge de cobros sólo las órdenes que ya mandaron comprobante', () => {
+    const badges = getAdminNavBadges({
+      payments: [{ id: 'p1', status: 'pendiente_pago' }],
+      registrations: [],
+      pendingTicketOrders: [
+        { orderId: 't1', paymentProofPath: 'tickets/t1.png' },
+        { orderId: 't2' },
+        { orderId: 't3', paymentProofPath: 'tickets/t3.png' },
+      ],
+    })
+
+    // 1 pago de atleta + 2 órdenes con comprobante; la que espera el pago no cuenta.
+    expect(badges.payments).toBe(3)
+  })
+
+  it('sin comprobantes por validar, el badge sólo lleva los pagos de atletas', () => {
+    const badges = getAdminNavBadges({
+      payments: [],
+      registrations: [],
+      pendingTicketOrders: [{ orderId: 't1' }],
+    })
+
+    expect(badges.payments).toBe(0)
+  })
+})
+
 describe('buildDashboardOverview — desglose de eventos', () => {
   it('cuenta eventos por estado con el mismo tono que status.js', () => {
     const overview = buildDashboardOverview({

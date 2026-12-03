@@ -474,6 +474,18 @@
 
 }
 
+/* En mobile el fallback de `admin-minimal.css` pega al borde cualquier chrome
+   de listado. En Cobros eso fijaba ~205px de cabecera (título, cifras y
+   pestañas) sobre una pantalla de ~840px y la cola se deslizaba por debajo:
+   las filas de chips de estado quedaban tapadas. Acá el chrome scrollea con
+   la página. */
+@media (max-width: 720px) {
+  .admin-shell .admin-payments-operations .admin-payments-ops-chrome {
+    position: relative;
+    top: auto;
+  }
+}
+
 @media (max-width: 560px) {
   .admin-shell .admin-orders-block__toolbar-facets .admin-filters__select {
     flex: 1 1 100%;
@@ -674,8 +686,52 @@
 .admin-data-table--ticket-orders .admin-orders-block__more {
   color: var(--admin-muted);
   flex: none;
+  margin-inline-start: 0.45em;
   font-weight: 400;
 }
+
+/* Entradas de la orden: una por persona. El tipo manda (es lo que se valida
+   contra el comprobante); debajo, de quién es y qué día cubre. */
+.admin-orders-block__entries {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin-orders-block__entry {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.admin-orders-block__entry-type {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-orders-block__entry-who {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--admin-text-secondary);
+  display: -webkit-box;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+
+.admin-orders-block__entry-more {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
 
 .admin-data-table--athlete-orders tbody tr:hover > td {
   background: var(--admin-surface-muted);
@@ -700,4 +756,30 @@
 
 .admin-shell .admin-data-table--compact .data-table__sub {
   font-size: 11.5px;
+}
+
+/* Tarjeta de una orden (ventana angosta): el layout genérico separa cada campo
+   con un "·" pensado para valores cortos. Con la lista de entradas de varias
+   líneas esos puntos quedaban flotando entre renglones. La lista ocupa todo el
+   ancho y monto y comprobante van debajo, sin separadores. */
+.admin-shell
+  .admin-orders-block--tickets.admin-orders-block--tickets
+  .data-table-card--admin
+  .data-table-card__meta--inline {
+  display: grid;
+  gap: 12px 24px;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+}
+
+.admin-shell
+  .admin-orders-block--tickets.admin-orders-block--tickets
+  .data-table-card__meta-sep {
+  display: none;
+}
+
+.admin-shell
+  .admin-orders-block--tickets.admin-orders-block--tickets
+  .data-table-card__meta--inline
+  > :first-child {
+  grid-column: 1 / -1;
 }

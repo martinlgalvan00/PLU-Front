@@ -3646,7 +3646,7 @@
 }
 
 .members-plu-note__eyebrow {
-  color: var(--color-brand-celeste);
+  color: var(--institution-blue, var(--color-brand-celeste));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -5735,7 +5735,7 @@
 }
 
 .members-req__progress-now {
-  color: var(--color-brand-gold);
+  color: var(--color-brand-gold-ink);
 }
 
 .members-req__timeline {

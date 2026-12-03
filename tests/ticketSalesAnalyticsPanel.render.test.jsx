@@ -157,6 +157,33 @@ describe('TicketSalesAnalyticsPanel', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
+  it('la barra de cada tipo mide cuánto de SU cupo se vendió, no contra el tipo que más vendió', async () => {
+    fetchSummary.mockResolvedValue(
+      summaryFixture({
+        capacity: {
+          byType: [
+            { ticketTypeId: 'tt-a', name: 'General', quota: 300, sold: 214, reserved: 214, pending: 0 },
+            { ticketTypeId: 'tt-b', name: 'Entrenador', quota: 40, sold: 36, reserved: 36, pending: 0 },
+            { ticketTypeId: 'tt-c', name: 'Libre', quota: null, sold: 10, reserved: 10, pending: 0 },
+          ],
+          totals: { sold: 260, reserved: 260, pending: 0, eventLimit: 340, remaining: 80 },
+        },
+      }),
+    )
+    const { container } = renderPanel()
+    await waitFor(() => expect(screen.queryByText(/cargando/i)).toBeNull())
+
+    const fills = [...container.querySelectorAll('.admin-analytics__bar-list-fill')]
+      .slice(0, 3)
+      .map((node) => Number(node.style.getPropertyValue('--bar-fill')))
+
+    expect(fills[0]).toBeCloseTo(214 / 300, 3)
+    // 36 de 40 es casi agotado: antes se dibujaba al 17% por compararlo con el otro tipo.
+    expect(fills[1]).toBeCloseTo(36 / 40, 3)
+    // Sin cupo no hay con qué compararlo: queda relativo al grupo, como antes.
+    expect(fills[2]).toBeCloseTo(10 / 214, 3)
+  })
+
   it('sin ninguna venta todavía, muestra el estado vacío en vez de tiles en cero', async () => {
     fetchSummary.mockResolvedValue(
       summaryFixture({

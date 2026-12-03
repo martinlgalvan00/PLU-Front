@@ -151,3 +151,26 @@ export const ExclusiveAccordion = {
     await waitFor(() => expect(canvas.getByLabelText(/Gimnasio o equipo/)).toBeVisible())
   },
 }
+
+/**
+ * Con la pregunta del entrenador habilitada (20271204100000) y sin responder:
+ * el campo es obligatorio, con "Me entreno solo/a" y la nota de validación.
+ */
+export const EntrenadorSinResponder = {
+  args: {
+    athlete: { ...athlete, coachQuestionEnabled: true, coachAnsweredAt: null, coachName: '' },
+  },
+}
+
+/** Respondido con una persona de la base: queda vinculado. */
+export const EntrenadorVinculado = {
+  args: {
+    athlete: {
+      ...athlete,
+      coachQuestionEnabled: true,
+      coachAnsweredAt: '2026-12-03T12:00:00.000Z',
+      coachAthleteId: 'coach-1',
+      coachName: 'Emanuel Castelli',
+    },
+  },
+}

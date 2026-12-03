@@ -34,6 +34,7 @@ import { validateBody } from '../lib/validate.js'
 import { REGISTRATION_IMPORT_BATCH_SIZE } from '../../shared/registrationSheet.js'
 import { runRegistrationSheetImport } from '../services/registrationSheetImport.js'
 import { requirePermission } from '../middleware/auth.js'
+import { assertEventAccess } from '../lib/eventScope.js'
 import { readSessionFromRequest } from '../services/sessionService.js'
 import {
   athleteAuthLimiter,
@@ -337,6 +338,27 @@ const optionalDeclaredBestTotal = z.preprocess((value) => {
   )
 }, z.number().finite().min(10).max(2000).nullable())
 
+// "Entrenador/a": una persona de la base (athleteId), texto libre (name) o
+// "me entreno solo/a" (selfCoached). Lo usan el perfil, el aviso de Mi cuenta
+// y la inscripción a un torneo que lo pide.
+const coachAnswerSchema = z
+  .object({
+    athleteId: z.string().uuid().nullable().optional(),
+    name: z.string().trim().max(120).nullable().optional(),
+    selfCoached: z.boolean().optional(),
+  })
+  .refine((coach) => !coach.selfCoached || (!coach.athleteId && !coach.name), {
+    message: 'Elegí un entrenador o "Me entreno solo/a", no las dos.',
+  })
+
+/** Respuesta completa: alguien de la base, un nombre de 2+ letras o "me entreno solo/a". */
+function isCoachAnswerGiven(coach) {
+  if (!coach) return false
+  if (coach.selfCoached === true || coach.coach_self_coached === true) return true
+  if (coach.athleteId || coach.coach_athlete_id) return true
+  return String(coach.name ?? coach.coach_name ?? '').trim().length >= 2
+}
+
 const updateSchema = z.object({
   // Misma normalización que el alta: editar el perfil con una mayúscula dejaba
   // sin login a una cuenta que venía funcionando.
@@ -379,7 +401,23 @@ const updateSchema = z.object({
   // Puede faltar en cuentas creadas antes de que existiera el perfil
   // competitivo. Es editable sólo para completar ese requisito de inscripción.
   sex: z.enum(['Masculino', 'Femenino']).optional(),
+  // "Entrenador/a": una persona de la base (athleteId), texto libre (name) o
+  // "me entreno solo/a" (selfCoached). Opcional: un cliente viejo que no lo
+  // manda no lo borra.
+  coach: coachAnswerSchema.optional(),
 })
+// Candidato a entrenador tal como lo ve el buscador: nombre, equipo, ciudad y
+// a cuántos atletas entrena (declarado o validado). Nunca DNI ni mail.
+function toCoachCandidate(row) {
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    gym: row.gym ?? null,
+    city: row.city ?? null,
+    coachedCount: Number(row.coached_count ?? 0),
+  }
+}
+
 const discountCodeField = z.string().trim().toUpperCase().max(32).optional()
 const registrationAccessCodeField = z.string().trim().max(72).optional()
 
@@ -429,6 +467,9 @@ const registrationSchema = z.object({
     .default(() => randomUUID()),
   discountCode: discountCodeField,
   accessCode: registrationAccessCodeField,
+  // Torneos que piden el entrenador (p. ej. Virtus): la respuesta viaja con la
+  // inscripción y se guarda en el perfil antes de crear la orden.
+  coach: coachAnswerSchema.optional(),
 })
 // comboRegistrationSchema hereda discountCode de registrationSchema y sí se
 // reenvia al RPC de combo: redime cupones con applies_to = 'combo' (promos del
@@ -975,6 +1016,7 @@ export function createAthleteRoutes({
   })
   const membershipWriteGuard = requirePermission('admin.memberships.write', { prisma })
   const registrationWriteGuard = requirePermission('admin.registrations.write', { prisma })
+  const registrationReadGuard = requirePermission('admin.registrations.read', { prisma })
   const membershipDeleteGuard = requirePermission('admin.memberships.delete', { prisma })
   const registrationDeleteGuard = requirePermission('admin.registrations.delete', { prisma })
   const accountGuard = requirePermission('admin.athletes.write', { prisma })
@@ -1222,6 +1264,31 @@ export function createAthleteRoutes({
         missing: gate.missing,
       },
     )
+  }
+
+  /**
+   * Torneo que pide "¿Quién es tu entrenador/a?" (`events.registration_asks_coach`).
+   * La respuesta que viene con la inscripción se guarda en el perfil (es lo
+   * declarado: no habilita accesos; se valida en el pesaje). Sin respuesta nueva
+   * alcanza con una ya dada antes. Sin la migración, ningún torneo lo pide.
+   */
+  async function assertRegistrationCoach(athleteId, eventSlug, coach) {
+    if (typeof repo().eventAsksCoach !== 'function') return
+    if (!(await repo().eventAsksCoach(eventSlug))) return
+    if (isCoachAnswerGiven(coach)) {
+      await repo().setCoach(athleteId, {
+        athleteId: coach.athleteId ?? null,
+        name: coach.selfCoached ? null : (coach.name ?? null),
+        selfCoached: coach.selfCoached === true,
+      })
+      return
+    }
+    const saved =
+      typeof repo().findCoachAnswer === 'function' ? await repo().findCoachAnswer(athleteId) : null
+    if (saved?.coach_answered_at && isCoachAnswerGiven(saved)) return
+    throw new HttpError(422, 'Contanos quién es tu entrenador/a para inscribirte a este torneo.', {
+      code: 'COACH_REQUIRED',
+    })
   }
 
   async function assertMembershipFileComplete(athleteId) {
@@ -1972,6 +2039,13 @@ export function createAthleteRoutes({
         }
       }
       const row = await repo().update(auth.athleteId, req.validatedBody)
+      if (req.validatedBody.coach !== undefined && typeof repo().setCoach === 'function') {
+        const coach = await repo().setCoach(auth.athleteId, req.validatedBody.coach)
+        row.coach_athlete_id = coach?.coach_athlete_id ?? null
+        row.coach_name = coach?.coach_name ?? null
+        row.coach_self_coached = coach?.coach_self_coached ?? false
+        row.coach_answered_at = coach?.coach_answered_at ?? null
+      }
       if (typeof repo().resolveOpenProfileNotices === 'function') {
         await resolveProfileNoticesIfComplete({
           repository: repo(),
@@ -2033,6 +2107,50 @@ export function createAthleteRoutes({
       }
     },
   )
+
+  /**
+   * Buscador de "Entrenador/a" del perfil, entre las personas de la base.
+   * Devuelve sólo nombre, equipo y ciudad; con menos de 3 letras, nada.
+   */
+  /**
+   * Respuesta rápida a "¿Quién es tu entrenador/a?" desde el aviso de Mi
+   * cuenta: sólo el entrenador, sin reenviar el perfil entero.
+   */
+  router.put(
+    '/me/coach',
+    athleteWriteLimiter,
+    validateBody(updateSchema.shape.coach.unwrap()),
+    async (req, res, next) => {
+      try {
+        const auth = await athlete(req)
+        if (typeof repo().setCoach !== 'function') {
+          throw new HttpError(503, 'Todavía no se puede guardar el entrenador.')
+        }
+        const coach = await repo().setCoach(auth.athleteId, req.validatedBody)
+        res.json({ coach })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.get('/me/coach-search', athleteWriteLimiter, async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const query = String(req.query.q ?? '')
+        .replace(/\p{Cc}/gu, '')
+        .trim()
+        .slice(0, 80)
+      if (query.length < 3) {
+        res.json({ results: [] })
+        return
+      }
+      const rows = await repo().searchCoaches(auth.athleteId, query)
+      res.json({ results: (rows ?? []).map(toCoachCandidate) })
+    } catch (error) {
+      next(error)
+    }
+  })
 
   router.post('/me/profile-notices/:noticeId/read', athleteWriteLimiter, async (req, res, next) => {
     try {
@@ -2114,10 +2232,13 @@ export function createAthleteRoutes({
         if (eventSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
           throw new HttpError(400, 'El identificador del evento es inválido.')
         }
-        const [codeRequirements, toggles, event] = await Promise.all([
+        const [codeRequirements, toggles, event, asksCoach] = await Promise.all([
           resolveRegistrationAccessRequirements(accessRepo(), { eventSlug }),
           platformSettingsRepo().get(),
           eventSlug ? repo().findEventPricing(eventSlug) : Promise.resolve(null),
+          eventSlug && typeof repo().eventAsksCoach === 'function'
+            ? repo().eventAsksCoach(eventSlug).catch(() => false)
+            : Promise.resolve(false),
         ])
         const platformAvailability = resolvePublicCheckoutAvailability(
           applyEventChannelOpens(toggles, event?.payment_channel_overrides),
@@ -2138,6 +2259,8 @@ export function createAthleteRoutes({
         }
         res.json({
           ...codeRequirements,
+          // "¿Quién es tu entrenador/a?" obligatorio antes de crear la orden.
+          asksCoach: asksCoach === true,
           membershipEnabled: availability.membershipEnabled,
           registrationEnabled: availability.registrationEnabled,
           // Sin esto la pantalla ofrecía transferencia/efectivo y recién al
@@ -2309,6 +2432,7 @@ export function createAthleteRoutes({
         })
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
+        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
         const declaredWeightClass = assertDeclaredWeightClass(
@@ -2445,6 +2569,7 @@ export function createAthleteRoutes({
         if (!event) throw new HttpError(404, 'Evento no encontrado.')
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
+        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
         assertComboModuleOn(event)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
@@ -4701,6 +4826,97 @@ export function createAthleteRoutes({
           }),
         })
         res.json({ registration })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Buscador del pesaje: personas de la base por nombre (tolera apodos y
+   * tildes), con su inscripción en este torneo si la tienen. Sólo nombre,
+   * equipo y ciudad: el staff de pesaje no necesita más.
+   */
+  router.get(
+    '/admin/events/:eventId/coach-search',
+    ...registrationReadGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const eventId = z.string().uuid().safeParse(req.params.eventId)
+        if (!eventId.success) throw new HttpError(400, 'Evento inválido.')
+        const registrationId = z.string().uuid().optional().safeParse(req.query.registrationId || undefined)
+        if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
+        assertEventAccess(req, { eventId: eventId.data })
+        const query = String(req.query.q ?? '')
+          .replace(/\p{Cc}/gu, '')
+          .trim()
+          .slice(0, 80)
+        if (query.length < 3) {
+          res.json({ results: [] })
+          return
+        }
+        const rows = await repo().searchEventCoaches(eventId.data, registrationId.data ?? null, query)
+        res.json({
+          results: (rows ?? []).map((row) => ({
+            ...toCoachCandidate(row),
+            registrationId: row.registration_id ?? null,
+          })),
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /** Entrenadores cargados en el pesaje para todos los competidores de un evento. */
+  router.get(
+    '/admin/events/:eventId/registration-coaches',
+    ...registrationReadGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const eventId = z.string().uuid().safeParse(req.params.eventId)
+        if (!eventId.success) throw new HttpError(400, 'Evento inválido.')
+        assertEventAccess(req, { eventId: eventId.data })
+        const [coaches, suggestions] = await Promise.all([
+          repo().listRegistrationCoaches(eventId.data),
+          repo().listCoachSuggestions(eventId.data),
+        ])
+        res.json({ coaches, suggestions })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * En el pesaje: quiénes entrenan a este competidor (personas de la base,
+   * hasta 3; lista vacía = sin entrenador). Si el entrenador está inscripto en
+   * el torneo, su credencial abre la entrada en calor los días en que compite
+   * este atleta. La lista reemplaza a la anterior.
+   */
+  router.put(
+    '/admin/registrations/:registrationId/coaches',
+    ...registrationWriteGuard,
+    staffLimiter,
+    validateBody(
+      z.object({
+        coachAthleteIds: z.array(z.string().uuid()).max(3),
+        source: z.enum(['weigh_in', 'staff']).default('weigh_in'),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const registrationId = z.string().uuid().safeParse(req.params.registrationId)
+        if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
+        const current = await repo().findRegistrationWeightClassContext(registrationId.data)
+        if (!current) throw new HttpError(404, 'Inscripción no encontrada.')
+        assertEventAccess(req, { eventId: embeddedRelation(current.event)?.id ?? null })
+        const coaches = await repo().setRegistrationCoaches(
+          registrationId.data,
+          req.validatedBody.coachAthleteIds,
+          req.validatedBody.source,
+          actorLabel(req),
+        )
+        res.json({ coaches })
       } catch (error) {
         next(error)
       }

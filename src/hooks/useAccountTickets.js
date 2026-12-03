@@ -11,27 +11,42 @@ function purchaseEvent(order) {
   }
 }
 
+/**
+ * Una billetera por evento y estado de pago, no por compra. Quien compró dos
+ * veces para el mismo evento (o compró y además figura como asistente de otra
+ * compra) ve un solo bloque con todas sus entradas y un solo pase abierto, en
+ * vez de un bloque entero por cada orden.
+ *
+ * El estado de pago separa los bloques porque decide si hay QR: una compra
+ * pendiente no se mezcla con una acreditada. Las entradas mantienen el orden en
+ * que llegan (compras más nuevas primero) y la billetera suma las referencias
+ * de todas las compras que junta.
+ */
 export function walletsFromMine(mine) {
-  const buyer = (mine?.orders ?? []).map((item, index) => ({
-    key: `buyer-${item.order?.reference ?? index}`,
-    order: item.order,
-    event: purchaseEvent(item.order),
-    tickets: (item.tickets ?? []).map((ticket) => mapApiTicket(ticket, purchaseEvent(item.order))),
-  }))
-  const groups = new Map()
-  for (const item of mine?.attendeeTickets ?? []) {
-    const ref = item.order?.reference ?? item.ticket?.id
-    const key = `attendee-${ref}`
-    const group = groups.get(key) ?? {
+  const wallets = new Map()
+  function add(order, apiTickets, fallbackKey) {
+    const event = purchaseEvent(order)
+    const status = order?.status ?? 'sin-estado'
+    const key = `event-${event.slug ?? order?.reference ?? fallbackKey}-${status}`
+    const wallet = wallets.get(key) ?? {
       key,
-      order: item.order,
-      event: purchaseEvent(item.order),
+      order,
+      references: [],
+      event,
       tickets: [],
     }
-    group.tickets.push(mapApiTicket(item.ticket, purchaseEvent(item.order)))
-    groups.set(key, group)
+    if (order?.reference && !wallet.references.includes(order.reference)) {
+      wallet.references.push(order.reference)
+    }
+    for (const apiTicket of apiTickets) wallet.tickets.push(mapApiTicket(apiTicket, event))
+    wallets.set(key, wallet)
   }
-  return [...buyer, ...groups.values()]
+
+  ;(mine?.orders ?? []).forEach((item, index) => add(item.order, item.tickets ?? [], `buyer-${index}`))
+  for (const item of mine?.attendeeTickets ?? []) {
+    add(item.order, [item.ticket], item.ticket?.id)
+  }
+  return [...wallets.values()]
 }
 
 export function useAccountTickets(session) {

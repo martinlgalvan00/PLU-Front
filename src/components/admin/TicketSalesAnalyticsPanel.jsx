@@ -41,8 +41,22 @@ function channelOrdersLabel(count, t) {
  * tiene nada que ver con ventas de entradas -- sólo para reusar un
  * presentacional. Comparte las mismas clases CSS (`admin-analytics__bar-*`),
  * así que no duplica estilos, sólo el markup.
+ *
+ * `getCapacity` (opcional): si una fila trae un tope positivo, su barra mide
+ * cuánto de ESE tope se usó. Sin él, queda relativa al máximo del grupo. Es lo
+ * que hace honesta la barra de "36 / 40": comparada con otro tipo que vendió
+ * más, un tipo casi agotado se dibujaba casi vacío.
  */
-function RelativeBarList({ items, getKey, getLabel, getHint, getWeight, renderValue, mono = false }) {
+function RelativeBarList({
+  items,
+  getKey,
+  getLabel,
+  getHint,
+  getWeight,
+  getCapacity,
+  renderValue,
+  mono = false,
+}) {
   if (!items?.length) return null
   const max = Math.max(...items.map((item) => Number(getWeight(item) ?? 0)), 1)
 
@@ -50,6 +64,8 @@ function RelativeBarList({ items, getKey, getLabel, getHint, getWeight, renderVa
     <ul className="admin-analytics__bar-list">
       {items.map((item) => {
         const weight = Number(getWeight(item) ?? 0)
+        const capacity = Number(getCapacity?.(item) ?? 0)
+        const fill = capacity > 0 ? Math.min(weight / capacity, 1) : weight / max
         const hint = getHint?.(item)
         return (
           <li key={getKey(item)}>
@@ -63,7 +79,7 @@ function RelativeBarList({ items, getKey, getLabel, getHint, getWeight, renderVa
               <strong className="admin-analytics__bar-list-value">{renderValue(item)}</strong>
             </div>
             <div className="admin-analytics__bar-list-track" aria-hidden>
-              <span className="admin-analytics__bar-list-fill" style={{ '--bar-fill': weight / max }} />
+              <span className="admin-analytics__bar-list-fill" style={{ '--bar-fill': fill }} />
             </div>
           </li>
         )
@@ -230,6 +246,7 @@ export default function TicketSalesAnalyticsPanel({ events = [], fetchSummary = 
                 getLabel={(row) => splitTicketTypeLabel(row.name).title}
                 getHint={(row) => splitTicketTypeLabel(row.name).hint}
                 getWeight={(row) => row.sold}
+                getCapacity={(row) => row.quota}
                 renderValue={(row) =>
                   row.quota != null ? `${row.sold} / ${row.quota}` : String(row.sold)
                 }

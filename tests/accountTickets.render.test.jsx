@@ -146,7 +146,31 @@ describe('walletsFromMine', () => {
         },
       ],
     })
-    expect(wallets.map((wallet) => wallet.key)).toEqual(['buyer-TORD-1', 'attendee-TORD-2'])
+    expect(wallets.map((wallet) => wallet.key)).toEqual([
+      'event-pitbull-classic-2026-aprobado',
+      'event-TORD-2-aprobado',
+    ])
     expect(wallets[1].tickets[0].attendeeName).toBe('Otra')
+  })
+
+  it('junta en un solo bloque las compras del mismo evento con el mismo estado de pago', () => {
+    const base = mineWithTicket().orders[0]
+    const second = {
+      ...base,
+      order: { ...base.order, reference: 'TORD-3' },
+      tickets: [{ ...base.tickets[0], id: 'tk-3', attendeeName: 'Camila Rearte' }],
+    }
+    const pending = {
+      ...base,
+      order: { ...base.order, reference: 'TORD-4', status: 'pendiente' },
+      tickets: [{ ...base.tickets[0], id: 'tk-4' }],
+    }
+    const wallets = walletsFromMine({ orders: [base, second, pending], attendeeTickets: [] })
+
+    expect(wallets).toHaveLength(2)
+    expect(wallets[0].references).toEqual(['TORD-1', 'TORD-3'])
+    expect(wallets[0].tickets.map((ticket) => ticket.id)).toEqual(['tk-1', 'tk-3'])
+    // La compra sin acreditar no comparte bloque: no tiene QR.
+    expect(wallets[1].references).toEqual(['TORD-4'])
   })
 })

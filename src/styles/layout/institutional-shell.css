@@ -685,38 +685,12 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 }
 
 .plu-nav-menu--resources {
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  background: color-mix(in srgb, var(--institution-header) 72%, transparent);
-  border-color: color-mix(in srgb, var(--institution-border) 62%, transparent);
-  border-top-color: color-mix(in srgb, #fff 22%, transparent);
-  border-bottom-color: color-mix(in srgb, #000 18%, var(--institution-border));
-  box-shadow:
-    0 18px 40px -18px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent);
+  /* Superficie, borde y sombra vienen de `.plu-nav-menu`, igual que Competencia:
+     un panel con texto denso no puede ser translúcido (el contenido de la
+     página se leía a través del menú). Acá solo va lo propio: ancho y padding
+     cero, porque la cabecera y los grupos llevan el suyo. */
   min-width: min(720px, calc(100vw - 48px));
   padding: 0;
-}
-
-[data-theme='light'] .plu-nav-menu.plu-nav-menu--resources {
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  background: color-mix(in srgb, #fff 78%, transparent);
-  border-color: color-mix(in srgb, var(--institution-border) 55%, transparent);
-  border-top-color: color-mix(in srgb, #fff 88%, transparent);
-  border-bottom-color: var(--institution-border);
-  box-shadow:
-    0 16px 36px -18px rgba(15, 17, 23, 0.18),
-    inset 0 1px 0 color-mix(in srgb, #fff 72%, transparent);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .plu-nav-menu--resources,
-  [data-theme='light'] .plu-nav-menu.plu-nav-menu--resources {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--institution-header);
-  }
 }
 
 .plu-nav-menu__label,
@@ -1153,7 +1127,9 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   background: transparent;
   border: 0;
   border-radius: 4px;
-  color: color-mix(in srgb, var(--institution-text) 42%, transparent);
+  /* 62% para AA sobre la cabecera (42% daba 4.4:1) y 32px de ancho mínimo:
+     con 6px de padding "ES" medía 22px, bajo el mínimo de 24 de WCAG 2.5.8. */
+  color: color-mix(in srgb, var(--institution-text) 62%, transparent);
   display: inline-flex;
   font-family: var(--font-display);
   font-size: 11px;
@@ -1162,8 +1138,8 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   justify-content: center;
   letter-spacing: 0.12em;
   min-height: 36px;
-  min-width: 0;
-  padding: 0 6px;
+  min-width: 32px;
+  padding: 0 8px;
   position: relative;
   transition: color var(--motion-fast) var(--ease-out);
   width: auto;
@@ -3014,7 +2990,10 @@ html.plu-drawer-open body {
 /* Fallback base if needed */
 
 .institutional-footer__mail-editorial {
+  align-items: center;
   color: var(--footer-text-muted, var(--institution-text-muted));
+  display: inline-flex;
+  min-height: 44px;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -3158,7 +3137,8 @@ html.plu-drawer-open body {
   align-items: center;
   background: none;
   border: 0;
-  color: inherit;
+  /* Color en vez de opacity: la opacidad bajaba el texto a ~2.7:1 (AA pide 4.5). */
+  color: var(--footer-text-muted, inherit);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -3166,31 +3146,29 @@ html.plu-drawer-open body {
   gap: 6px;
   letter-spacing: inherit;
   min-height: 44px;
-  opacity: 0.78;
   padding: 0;
-  transition: opacity var(--motion-fast, 160ms) var(--ease-out, ease);
+  transition: color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 
 .institutional-footer__cookies {
   background: none;
   border: 0;
-  color: inherit;
+  color: var(--footer-text-muted, inherit);
   cursor: pointer;
   font: inherit;
   font-size: inherit;
   letter-spacing: inherit;
   min-height: 44px;
-  opacity: 0.78;
   padding: 0;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
   text-underline-offset: 3px;
-  transition: opacity var(--motion-fast, 160ms) var(--ease-out, ease);
+  transition: color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 
 .institutional-footer__cookies:hover,
 .analytics-optout:hover {
-  opacity: 1;
+  color: var(--footer-text-hover, inherit);
 }
 
 .institutional-footer__cookies:focus-visible,
@@ -3896,8 +3874,9 @@ html.plu-drawer-open body {
     justify-content: center;
     letter-spacing: 0.04em;
     min-height: var(--nav-mobile-control);
-    min-width: 0;
-    padding: 0 5px;
+    /* 26px: con 5px de padding "ES" medía 22px, bajo el mínimo de 24 (WCAG 2.5.8). */
+    min-width: 26px;
+    padding: 0 4px;
     position: relative;
     transition: color var(--motion-fast) var(--ease-out);
     width: auto;
@@ -4655,6 +4634,18 @@ html.plu-drawer-open body {
   display: grid;
   gap: 8px;
   padding: 18px 18px 20px;
+}
+
+/* Más de un aviso: cada uno es un bloque, separado por una regla fina. */
+.plu-notice-menu__item {
+  display: grid;
+  gap: 8px;
+}
+
+.plu-notice-menu__item + .plu-notice-menu__title {
+  border-top: 1px solid var(--institution-border);
+  margin-top: 6px;
+  padding-top: 14px;
 }
 
 .plu-notice-menu__title {

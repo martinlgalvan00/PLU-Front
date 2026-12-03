@@ -41,6 +41,17 @@ async function loadTicketBeforeCheckIn(repository, qrToken) {
   return repository.verify(qrToken)
 }
 
+/**
+ * La verificación pública de un QR no lleva el juego de credenciales: puesto y
+ * hora de ingreso de la otra credencial de la compra son datos de la puerta
+ * (`/checkin/preview`, sólo staff), no de cualquiera que tenga el link.
+ */
+export function publicVerifiedTicket(verified) {
+  if (!verified || typeof verified !== 'object') return verified
+  const { bundle: _doorOnly, ...rest } = verified
+  return rest
+}
+
 async function resolveDoorQrToken(repo, raw) {
   const value = String(raw ?? '').trim()
   const gateCode = normalizeGateCode(value)
@@ -1048,7 +1059,7 @@ export function createTicketRoutes({
   )
   router.get('/verify/:qrToken', publicReadLimiter, async (req, res, next) => {
     try {
-      res.json({ ticket: await repo().verify(req.params.qrToken) })
+      res.json({ ticket: publicVerifiedTicket(await repo().verify(req.params.qrToken)) })
     } catch (error) {
       next(error)
     }
@@ -1928,7 +1939,8 @@ export function createTicketRoutes({
       // caller decide mandar eventSlug, o una cuenta de puerta acotada a un
       // evento podría omitirlo y leer la credencial de cualquier socio.
       assertEventSlugScope(req, eventSlug)
-      res.json(await athleteRepo().staffCredential(String(req.params.code), eventSlug))
+      const credential = await athleteRepo().staffCredential(String(req.params.code), eventSlug)
+      res.json(await withWarmupAccess(credential, await scannerZoneScope(req)))
     } catch (error) {
       next(error)
     }
@@ -1981,6 +1993,23 @@ export function createTicketRoutes({
    * Sin zona asignada devuelve null y la RPC no valida, que es el
    * comportamiento anterior.
    */
+  /**
+   * Suma a la credencial de un competidor si hoy entra a la entrada en calor
+   * (compite hoy, entrena a alguien que compite hoy o no tiene día asignado).
+   * Sólo por esta vía de staff: dice a quién entrena, y eso no va al QR público.
+   * En la entrada en calor el ingreso que cuenta es el de esa zona, no el de la
+   * puerta: si no, quien entró por la puerta se leía "ya ingresó".
+   */
+  async function withWarmupAccess(credential, zoneScope) {
+    const registrationId = credential?.registration?.id
+    if (!registrationId || typeof repo().registrationWarmupAccess !== 'function') return credential
+    const warmup = await repo().registrationWarmupAccess(registrationId)
+    if (!warmup) return credential
+    const registration = { ...credential.registration, warmup }
+    if (zoneScope === 'athletes_coaches') registration.check_in = warmup.check_in ?? null
+    return { ...credential, registration }
+  }
+
   async function scannerZoneScope(req) {
     const zoneId = req.auth?.user?.securityZoneId
     if (!zoneId) return null
@@ -2415,6 +2444,7 @@ export function createTicketRoutes({
             req.params.registrationId,
             resolveGateLabel(req),
             actor(req),
+            await scannerZoneScope(req),
           ),
         )
       } catch (error) {

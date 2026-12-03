@@ -24,7 +24,14 @@ import { isNewGymName } from '../../lib/gymNormalize.js'
 import { isProfileComplete, PROFILE_FIELD_GROUPS } from '../../lib/athleteProfile.js'
 import { getFormOptions } from '../../lib/formOptions.js'
 import { useAgeDivisionOptions } from '../../hooks/useAgeDivisionOptions.js'
-import { fetchGyms } from '../../services/athleteApi.js'
+import { fetchGyms, searchCoachCandidates } from '../../services/athleteApi.js'
+import CoachField from '../../components/ui/CoachField.jsx'
+import {
+  coachAnswerFromAthlete,
+  coachAnswerPayload,
+  isCoachAnswerComplete,
+  sameCoachAnswer,
+} from '../../lib/athleteCoach.js'
 import DocumentPackSection from './DocumentPackSection.jsx'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -70,7 +77,8 @@ function firstErrorGroup(nextErrors) {
     nextErrors.instagramHandle ||
     nextErrors.bestTotalKg ||
     nextErrors.trainingBestTotalKg ||
-    nextErrors.sex
+    nextErrors.sex ||
+    nextErrors.coach
   ) {
     return 'sports'
   }
@@ -102,6 +110,7 @@ export default function PersonalDataSection({
     emergencyContactName: athlete.emergencyContactName ?? '',
     emergencyContactPhone: athlete.emergencyContactPhone ?? '',
     instagramHandle: athlete.instagramHandle ?? '',
+    coach: coachAnswerFromAthlete(athlete),
     ...(() => {
       const carried = carryDeclaredTotalOnModeChange({
         competition:
@@ -344,6 +353,10 @@ export default function PersonalDataSection({
         nextErrors.emergencyContactPhone = t('account.personalData.errorEmergencyPhone')
       }
     }
+    // Obligatoria sólo cuando la base ya tiene la pregunta (20271204100000).
+    if (athlete.coachQuestionEnabled && !isCoachAnswerComplete(form.coach)) {
+      nextErrors.coach = t('account.personalData.errorCoach')
+    }
     const instagramHandle = form.instagramHandle.trim().replace(/^@/, '')
     if (instagramHandle && !/^[A-Za-z0-9._]{1,30}$/.test(instagramHandle)) {
       nextErrors.instagramHandle = t('account.personalData.errorInstagram')
@@ -376,8 +389,12 @@ export default function PersonalDataSection({
     setSaving(true)
     const bestTotalKg = optionalDeclaredTotalKg(form.bestTotalKg)
     const trainingBestTotalKg = optionalDeclaredTotalKg(form.trainingBestTotalKg)
+    // El entrenador viaja sólo si cambió: así un guardado no lo reescribe.
+    const coachChanged = !sameCoachAnswer(form.coach, coachAnswerFromAthlete(athlete))
+    const { coach: _coach, ...profileFields } = form
     const result = await onUpdateProfile(athlete.id, {
-      ...form,
+      ...profileFields,
+      ...(coachChanged ? { coach: coachAnswerPayload(form.coach) } : {}),
       instagramHandle,
       bestTotalKg,
       firstMeet: form.firstMeet === true,
@@ -402,7 +419,9 @@ export default function PersonalDataSection({
   const competitionPending = profileStatus.missing.some((field) =>
     ['category', 'estimatedWeight'].includes(field),
   )
-  const teamPending = profileStatus.missing.includes('gym')
+  const teamPending =
+    profileStatus.missing.includes('gym') ||
+    (athlete.coachQuestionEnabled && !isCoachAnswerComplete(form.coach))
 
   return (
     <section id="account-personal-data" className="account-section account-section--gold">
@@ -819,6 +838,33 @@ export default function PersonalDataSection({
               ]}
               value={form.sex}
               onChange={changeField}
+            />
+            <CoachField
+              label={
+                athlete.coachQuestionEnabled
+                  ? t('account.personalData.coach')
+                  : t('account.personalData.coachOptional')
+              }
+              placeholder={t('account.personalData.coachPlaceholder')}
+              linkedNote={t('account.personalData.coachLinked')}
+              verifyNote={
+                athlete.coachQuestionEnabled ? t('account.personalData.coachVerify') : null
+              }
+              selfCoachedLabel={
+                athlete.coachQuestionEnabled ? t('account.personalData.coachSelf') : null
+              }
+              coachedLabel={(count) =>
+                count === 1
+                  ? t('account.personalData.coachCoachedOne')
+                  : t('account.personalData.coachCoachedMany', { count })
+              }
+              error={errors.coach}
+              value={form.coach}
+              onSearch={searchCoachCandidates}
+              onChange={(coach) => {
+                setForm((current) => ({ ...current, coach }))
+                if (errors.coach) setErrors((current) => ({ ...current, coach: '' }))
+              }}
             />
             <Field
               label={t('account.personalData.instagram')}

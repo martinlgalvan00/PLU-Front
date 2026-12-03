@@ -67,6 +67,9 @@ function formatUploadedAt(value, locale) {
   })
 }
 
+/** Entradas que se ven en la celda antes de "+N más" (el resto va en el title). */
+const ENTRY_LINES_VISIBLE = 3
+
 function attendeeVisibleName(line) {
   return String(line ?? '').replace(/\s+\([^)]*\)\s*$/, '').trim()
 }
@@ -372,6 +375,16 @@ export default function TicketOrdersSection({
           attendeeLines,
           buyerEmail: order.buyerEmail,
           ticketCount: order.ticketCount,
+          buyer: String(order.buyerName ?? '').trim(),
+          // Una fila por persona: el tipo que lleva y el día que cubre.
+          entryLines: (order.entries ?? [])
+            .filter((entry) => entry.typeName || entry.name)
+            .map((entry) => ({
+              key: `${entry.dni || entry.name}|${entry.typeName}`,
+              type: entry.typeName,
+              holder: entry.name,
+              days: ticketTypeDaysText(entry, t),
+            })),
           ticketTypeLines: (order.ticketTypes ?? []).map((type) => ({
             name: type.count > 1 ? `${type.count}× ${type.name}` : type.name,
             days: ticketTypeDaysText(type, t),
@@ -434,12 +447,17 @@ export default function TicketOrdersSection({
         row.ticketTypeLabel,
         ...row.ticketTypeLines.map((line) => line.days),
         row.attendees,
+        row.buyer,
+        ...row.entryLines.map((line) => line.type),
         row.buyerEmail,
       ].some((field) =>
         field?.toLowerCase().includes(normalized),
       ),
     )
   }, [allRows, eventSlug, query])
+
+  const showEventColumn =
+    new Set(allRows.map((row) => row.eventSlug || row.event || '')).size > 1
 
   async function handleApprove(orderId, { overrideReason } = {}) {
     if (!canEdit) return
@@ -893,11 +911,13 @@ export default function TicketOrdersSection({
               // Comprador y referencia son un solo dato: la referencia tenía
               // columna propia, siempre oculta en mobile y repetida en cada fila.
               key: 'attendees',
-              label: t('admin.columns.attendee'),
+              label: t('admin.ticketOrders.buyerColumn'),
               mobile: 'primary',
               sortable: true,
               render: (row) => {
-                const extra = Math.max(0, row.attendeeLines.length - 1)
+                // Quien pagó. Sin nombre de comprador (órdenes viejas) queda el
+                // primer asistente, como antes.
+                const extra = row.buyer ? 0 : Math.max(0, row.attendeeLines.length - 1)
                 return (
                   <div className="admin-orders-block__stack">
                     <span
@@ -906,7 +926,7 @@ export default function TicketOrdersSection({
                       aria-label={row.attendees}
                     >
                       <span className="admin-orders-block__concept-name">
-                        {attendeeVisibleName(row.attendeeLines[0])}
+                        {row.buyer || attendeeVisibleName(row.attendeeLines[0])}
                       </span>
                       {extra > 0 ? (
                         <span className="admin-orders-block__more">
@@ -919,23 +939,58 @@ export default function TicketOrdersSection({
                 )
               },
             },
-            {
-              key: 'event',
-              label: t('admin.columns.event'),
-              mobile: 'default',
-              width: 160,
-              sortable: true,
-            },
+            // Con todas las órdenes del mismo evento la columna repite el mismo
+            // nombre en cada fila y empuja Estado y Acción fuera de la pantalla.
+            ...(showEventColumn
+              ? [
+                  {
+                    key: 'event',
+                    label: t('admin.columns.event'),
+                    mobile: 'default',
+                    width: 160,
+                    sortable: true,
+                  },
+                ]
+              : []),
             {
               // Qué compró y para qué día: sin eso Finanzas no sabe contra qué
               // precio validar el comprobante ni qué jornada paga.
               key: 'ticketType',
               label: t('admin.ticketOrders.entryColumn'),
               mobile: 'default',
-              width: 210,
+              width: 250,
               sortable: true,
               render: (row) =>
-                row.ticketTypeLines.length ? (
+                row.entryLines.length ? (
+                  <ul className="admin-orders-block__entries">
+                    {row.entryLines.slice(0, ENTRY_LINES_VISIBLE).map((line) => (
+                      <li key={line.key} className="admin-orders-block__entry">
+                        <span className="admin-orders-block__entry-type" title={line.type}>
+                          {line.type || t('admin.ticketOrders.entryUnknown')}
+                        </span>
+                        <span
+                          className="admin-orders-block__entry-who"
+                          title={[line.holder, line.days].filter(Boolean).join(' · ')}
+                        >
+                          {[line.holder, line.days].filter(Boolean).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                    {row.entryLines.length > ENTRY_LINES_VISIBLE ? (
+                      <li
+                        className="admin-orders-block__entry-more"
+                        title={row.entryLines
+                          .slice(ENTRY_LINES_VISIBLE)
+                          .map((line) => [line.type, line.holder].filter(Boolean).join(' · '))
+                          .join(' / ')}
+                      >
+                        {t('admin.ticketOrders.entryMore', {
+                          count: row.entryLines.length - ENTRY_LINES_VISIBLE,
+                        })}
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : row.ticketTypeLines.length ? (
                   <div className="admin-orders-block__stack">
                     {row.ticketTypeLines.map((line) => (
                       <div key={line.name} className="admin-orders-block__stack">

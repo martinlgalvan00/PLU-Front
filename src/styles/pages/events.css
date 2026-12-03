@@ -2698,6 +2698,7 @@
   font: inherit;
   gap: 8px;
   max-width: 100%;
+  min-height: 28px;
   padding: 0;
   text-align: left;
 }
@@ -3043,7 +3044,9 @@
   letter-spacing: -0.01em;
   line-height: 1.2;
   min-height: 28px;
-  padding: 0;
+  /* ".ics" medía 21px de ancho: se le da aire para llegar a 24 (WCAG 2.5.8). */
+  min-width: 24px;
+  padding: 0 2px;
   transition: color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 

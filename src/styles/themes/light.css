@@ -85,7 +85,8 @@
   --institution-border-strong: rgba(15, 17, 23, 0.2);
   --institution-text: #14171c;
   --institution-text-secondary: #343943;
-  --institution-text-muted: #6d7380;
+  /* #6d7380 daba 4.36:1 sobre el canvas: bajo AA para texto chico. */
+  --institution-text-muted: #676d7a;
   --institution-blue: var(--plu-celeste-600);
   --institution-blue-soft: rgba(31, 95, 158, 0.08);
   --institution-gold: var(--plu-gold-600);
@@ -139,7 +140,7 @@
   --events-calendar-day-hover: rgba(15, 17, 23, 0.04);
   --filter-pill-bg: #ffffff;
   --filter-pill-border: rgba(15, 17, 23, 0.1);
-  --filter-pill-text: rgba(15, 17, 23, 0.55);
+  --filter-pill-text: rgba(15, 17, 23, 0.68);
   --filter-pill-active-text: #14181f;
 
   /* Admin institucional — superficies cálidas; sidebar acoplada al tema */

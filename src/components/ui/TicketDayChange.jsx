@@ -20,7 +20,7 @@ import { TICKET_DAY_CHANGE_STATE } from '../../lib/ticketDayChange.js'
  * Montar con `key={ticket.id}`: el estado (abierto, elegido) es de una
  * entrada, no de la lista.
  */
-export default function TicketDayChange({ ticket, onChangeDay }) {
+export default function TicketDayChange({ ticket, onChangeDay, credentialCount = 1 }) {
   const { locale, t } = useI18n()
   const groupId = useId()
   const triggerRef = useRef(null)
@@ -132,7 +132,10 @@ export default function TicketDayChange({ ticket, onChangeDay }) {
 
           <p className="ticket-day-change__help">
             {t('pages.tickets.wallet.dayChange.until', { date: deadline })}{' '}
-            {current ? null : t('pages.tickets.wallet.dayChange.unchosen')}
+            {current ? null : t('pages.tickets.wallet.dayChange.unchosen')}{' '}
+            {credentialCount > 1
+              ? t('pages.tickets.wallet.dayChange.bundle', { count: credentialCount })
+              : null}
           </p>
 
           {error ? (

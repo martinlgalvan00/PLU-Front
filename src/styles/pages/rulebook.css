@@ -547,7 +547,7 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  color: var(--color-brand-gold);
+  color: var(--color-brand-gold-ink);
   font-family: var(--font-display);
   font-size: 10px;
   font-weight: 700;
@@ -1875,7 +1875,7 @@
   --rulebook-nav-active-border: rgba(26, 107, 176, 0.22);
   --rulebook-nav-active-fg: #0f4a7a;
   --rulebook-section-divider: rgba(15, 17, 23, 0.08);
-  --rulebook-index-fg: #8a7340;
+  --rulebook-index-fg: var(--color-brand-gold-ink);
   --rulebook-chip-bg: rgba(15, 17, 23, 0.03);
   --rulebook-chip-border: rgba(15, 17, 23, 0.08);
   --rulebook-modality-bg: rgba(15, 17, 23, 0.02);

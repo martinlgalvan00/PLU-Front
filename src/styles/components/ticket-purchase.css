@@ -662,8 +662,28 @@
 }
 
 .ticket-purchase__transfer-data dd {
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
   margin: 0;
+}
+
+/* Alias, cuenta, titular, referencia e importe son pares cortos: con ancho van
+   de a dos en vez de una columna de cinco filas con mucho aire. El ancho es el
+   del panel, no el de la ventana (el resumen lateral le quita lugar). */
+.ticket-purchase__transfer-panel {
+  container: transfer-panel / inline-size;
+}
+
+@container transfer-panel (min-width: 34rem) {
+  .ticket-purchase__transfer-data {
+    gap: 14px 32px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ticket-purchase__transfer-data div {
+    align-content: start;
+  }
 }
 
 .ticket-purchase__transfer-warning {

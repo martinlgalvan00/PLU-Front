@@ -63,6 +63,49 @@ describe('día trabado del primer ingreso', () => {
     expect(holderMayShowQr(HOLDER_CREDENTIAL_STATE.LIVE)).toBe(true)
   })
 
+  it('con dos QRs, el día fijado por el par no esconde el QR que todavía no entró', () => {
+    // El espectador entró el sábado 23:50: el juego quedó fijado ese día.
+    const coach = {
+      qr_validity_mode: 'first_entry_day',
+      access_activated_at: SATURDAY_2350_ART.toISOString(),
+      check_ins: [],
+    }
+    const spectator = { ...coach, check_ins: [{ scanned_at: SATURDAY_2350_ART.toISOString() }] }
+    const saturday2355 = new Date('2026-08-16T02:55:00.000Z')
+
+    expect(holderCredentialState(coach, saturday2355)).toBe(HOLDER_CREDENTIAL_STATE.LIVE)
+    expect(holderCredentialState(spectator, saturday2355)).toBe(HOLDER_CREDENTIAL_STATE.USED)
+    // El domingo, aunque nunca se escaneó, vence igual que su par.
+    expect(holderCredentialState(coach, SUNDAY_0001_ART)).toBe(HOLDER_CREDENTIAL_STATE.EXPIRED)
+  })
+
+  it('Mis entradas muestra el QR de entrenador el mismo día y cuándo entró cada uno', () => {
+    const saturday2355 = new Date('2026-08-16T02:55:00.000Z')
+    const locked = {
+      id: 'coach',
+      qr_token: 'secreto-coach',
+      gate_code: 'K4M-7QP',
+      status: 'pagada',
+      qr_validity_mode: 'first_entry_day',
+      access_activated_at: SATURDAY_2350_ART.toISOString(),
+      check_ins: [],
+    }
+    const coach = presentTicket(locked, true, 0, saturday2355)
+    expect(coach.credential_state).toBe(HOLDER_CREDENTIAL_STATE.LIVE)
+    expect(coach.qr_token).toBe('secreto-coach')
+    expect(coach.checked_in_at).toBeNull()
+
+    const spectator = presentTicket(
+      { ...locked, id: 'spec', check_ins: [{ scanned_at: SATURDAY_2350_ART.toISOString(), gate: 'Tribuna' }] },
+      true,
+      0,
+      saturday2355,
+    )
+    expect(spectator.credential_state).toBe(HOLDER_CREDENTIAL_STATE.USED)
+    expect(spectator.qr_token).toBeNull()
+    expect(spectator.checked_in_at).toBe(SATURDAY_2350_ART.toISOString())
+  })
+
   it('la API pública esconde el QR usado o vencido y deja el código de puerta', () => {
     const base = {
       id: 'ticket-1',

@@ -68,3 +68,81 @@ export const OfertaVigente = {
     )
   },
 }
+
+/**
+ * Torneo que pide "¿Quién es tu entrenador/a?" (p. ej. Virtus): sin backend,
+ * se simulan los requisitos del checkout y el buscador de la base.
+ */
+function mockCoachRequirementApis() {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input)
+    const json = (body) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    if (url.includes('/api/athletes/me/registration-access-requirements')) {
+      return json({
+        membership: false,
+        registration: false,
+        asksCoach: true,
+        membershipEnabled: true,
+        registrationEnabled: true,
+      })
+    }
+    if (url.includes('/api/athletes/me/coach-search')) {
+      return json({
+        results: [
+          { id: 'coach-1', full_name: 'Emanuel Castelli', gym: 'Fuerza Sur', city: 'CABA', coached_count: 12 },
+          { id: 'coach-2', full_name: 'Emilia Zarzuela', gym: null, city: 'Rosario', coached_count: 0 },
+        ],
+      })
+    }
+    return originalFetch(input, options)
+  }
+  return () => {
+    globalThis.fetch = originalFetch
+  }
+}
+
+export const TorneoPideEntrenador = {
+  args: {
+    event: { ...comboEvent, slug: 'virtus-open-2027', title: 'Virtus Open 2027', comboOffer: null },
+  },
+  beforeEach: () => mockCoachRequirementApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const coach = await canvas.findByRole('combobox', { name: /tu entrenador/i })
+    await expect(coach).toBeEnabled()
+    // La sección entra con una animación de opacidad: se espera a que termine.
+    await waitFor(() => expect(canvas.getByText(/lo validamos con vos en el pesaje/i)).toBeVisible())
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: /continuar al pago/i })).toBeEnabled(),
+    )
+    canvas.getByRole('button', { name: /continuar al pago/i }).click()
+    // Sin respuesta no se crea la orden: el error queda en el campo.
+    await waitFor(() =>
+      expect(canvas.getAllByText(/contanos quién te entrena/i).length).toBeGreaterThan(0),
+    )
+  },
+}
+
+export const TorneoPideEntrenadorRespondido = {
+  args: {
+    event: { ...comboEvent, slug: 'virtus-open-2027', title: 'Virtus Open 2027', comboOffer: null },
+    athlete: {
+      ...athlete,
+      coachAthleteId: 'coach-1',
+      coachName: 'Emanuel Castelli',
+      coachAnsweredAt: '2026-11-20T10:00:00.000Z',
+      coachQuestionEnabled: true,
+    },
+  },
+  beforeEach: () => mockCoachRequirementApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const coach = await canvas.findByRole('combobox', { name: /tu entrenador/i })
+    await expect(coach).toHaveValue('Emanuel Castelli')
+  },
+}

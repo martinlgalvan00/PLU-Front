@@ -36,6 +36,35 @@ describe('Vercel deployment contract', () => {
   // La función corría en iad1 (default de Vercel) contra una base en
   // sa-east-1: cada consulta cruzaba el continente dos veces y el handshake de
   // una instancia nueva llegaba a pasarse del connect_timeout de Prisma.
+  it('deja enmarcar los PDF de /docs y el comprobante desde el mismo origen', () => {
+    // Vercel aplica todas las reglas que coinciden y, para una misma cabecera,
+    // gana la ÚLTIMA. La regla genérica `/(.*)` pone `X-Frame-Options: DENY`:
+    // si queda después de las específicas las pisa, y el visor embebido del
+    // reglamento muestra "refused to connect" (pasó en producción).
+    const matches = (source, pathname) =>
+      new RegExp(`^${source.replace(/:\w+\*/g, '.*').replace(/:\w+/g, '[^/]+')}$`).test(pathname)
+    const effective = (pathname, key) =>
+      config.headers
+        .filter((rule) => matches(rule.source, pathname))
+        .flatMap((rule) => rule.headers)
+        .filter((header) => header.key.toLowerCase() === key.toLowerCase())
+        .at(-1)?.value
+
+    for (const pathname of [
+      '/docs/reglamento-plu-v26.1-es.pdf',
+      '/docs/reglamento-plu-v26.1-en.pdf',
+      '/api/athletes/admin/payment-orders/abc123/proof',
+    ]) {
+      expect(effective(pathname, 'X-Frame-Options'), pathname).toBe('SAMEORIGIN')
+      expect(effective(pathname, 'Content-Security-Policy'), pathname).toContain(
+        "frame-ancestors 'self'",
+      )
+    }
+    // El resto del sitio sigue sin poder ser enmarcado.
+    expect(effective('/calendario', 'X-Frame-Options')).toBe('DENY')
+    expect(effective('/calendario', 'Content-Security-Policy')).toContain("frame-ancestors 'none'")
+  })
+
   it('ejecuta la función en la región de la base', () => {
     expect(config.regions).toEqual(['gru1'])
   })

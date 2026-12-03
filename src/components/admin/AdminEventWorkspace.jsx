@@ -253,10 +253,10 @@ export default function AdminEventWorkspace({
         label: t('admin.eventConsole.editSales'),
         icon: Ticket,
         // Sin ningún tipo de entrada activo no se venden entradas; pero solo
-        // es un error si el evento vende entradas. Antes se marcaba en rojo
+        // falta configurar si el evento vende entradas (no es un error: ámbar). Antes se marcaba en rojo
         // también en meets sin público, donde no tiene nada que ver con la
         // venta de inscripciones.
-        hasError: ticketsEnabled && activeTicketTypeCount === 0,
+        needsSetup: ticketsEnabled && activeTicketTypeCount === 0,
         hasSubnav: true,
       })
     }
@@ -441,7 +441,7 @@ export default function AdminEventWorkspace({
       id: 'tickets',
       label: t('admin.eventEditor.salesChapterTickets'),
       value: t('admin.eventEditor.salesChapterTicketsCount', { count: activeTicketTypeCount }),
-      hasError: ticketsEnabled && activeTicketTypeCount === 0,
+      needsSetup: ticketsEnabled && activeTicketTypeCount === 0,
     },
     {
       id: 'payment',
@@ -484,7 +484,7 @@ export default function AdminEventWorkspace({
               aria-selected={selected}
               className={`admin-event-workspace__chapter${selected ? ' is-active' : ''}${
                 chapter.hasError ? ' has-error' : ''
-              }`}
+              }${chapter.needsSetup ? ' needs-setup' : ''}`}
               onClick={() => onSelect(chapter.id)}
             >
               <strong>{chapter.label}</strong>
@@ -528,7 +528,7 @@ export default function AdminEventWorkspace({
         tabIndex={selected ? 0 : -1}
         className={`admin-event-workspace__nav-item${selected ? ' is-active' : ''}${
           tab.hasError ? ' has-error' : ''
-        }${expanded ? ' is-expanded' : ''}`}
+        }${tab.needsSetup ? ' needs-setup' : ''}${expanded ? ' is-expanded' : ''}`}
         onClick={() => handleSelectTab(tab)}
       >
         {tab.icon ? (
@@ -568,7 +568,7 @@ export default function AdminEventWorkspace({
                 type="button"
                 className={`admin-event-workspace__nav-subitem${
                   chapterSelected ? ' is-active' : ''
-                }${chapter.hasError ? ' has-error' : ''}`}
+                }${chapter.hasError ? ' has-error' : ''}${chapter.needsSetup ? ' needs-setup' : ''}`}
                 aria-current={chapterSelected ? 'true' : undefined}
                 onClick={() => onSelectChapter?.(event, 'sales', chapter.id)}
               >

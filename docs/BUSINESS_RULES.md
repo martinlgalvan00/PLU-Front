@@ -329,6 +329,12 @@ La regla de consumo también pertenece al tipo: puede ser **un ingreso total**
 en cualquiera de sus jornadas o **un ingreso por jornada asignada**. En ambos
 casos se conserva la misma credencial QR; no se emite un QR distinto por fecha.
 
+Un tipo puede emitir **varias credenciales por compra** (Espectador + ENTRENADOR):
+son una sola entrada, agrupada por `bundle_id`. En un pase de 1 día a elección,
+el primer ingreso de **cualquiera** de los QRs fija el día de **todos**; ese día
+cada QR entra una vez en su puesto y al día siguiente no entra ninguno. Elegir o
+cambiar el día mueve el juego entero. Ver [`TICKET_MULTI_QR.md`](./TICKET_MULTI_QR.md).
+
 Ver el pase y entrar por la puerta son dos relojes. Cada evento define
 `ticket_reveal_lead_minutes` (24 horas por defecto, 0 para mostrar el QR al
 acreditar). El comprador ve el QR y el código de puerta recién en
@@ -435,6 +441,53 @@ Reglas:
   el módulo.
 - Si una matriz personalizada deja de coincidir con un rol base, no se emite un
   token Supabase privilegiado que pueda eludir la autorización de Express.
+
+## Entrenadores y entrada en calor
+
+Un atleta inscripto ingresa con su propia credencial (QR de afiliado) a la
+puerta todos los días del torneo. La **entrada en calor** (zona
+`athletes_coaches`) depende de quién entrena a quién, y eso sale de **dos
+fuentes** (`20271204100000_competitor_coach_warmup`):
+
+1. **Lo que declara el atleta.** A todo atleta con cuenta que no respondió le
+   aparece un aviso en Mi cuenta (y un punto en la campana): "¿Quién es tu
+   entrenador/a?". Responde ahí mismo, buscando una persona de la base, con un
+   nombre escrito a mano o con "Me entreno solo/a". En el perfil el campo es
+   obligatorio. Una línea con ícono de información avisa que **se valida en el
+   pesaje de cada torneo**. Lo declarado **no habilita nada por sí solo**.
+
+   **Torneos que lo piden al inscribirse** (p. ej. Virtus): desde el panel del
+   evento (control de venta → "Entrenador en la inscripción" → "Pedir
+   entrenador", columna `events.registration_asks_coach`) la inscripción
+   muestra la sección "Tu entrenador/a" antes del pago, prellenada con lo que
+   ya declaró. Sin respuesta (persona, nombre de 2+ letras o "Me entreno
+   solo/a") el servidor no crea la orden (`422 COACH_REQUIRED`), también en
+   el combo afiliación + inscripción. La respuesta se guarda en el perfil: es
+   la misma fuente 1, no un dato aparte de la inscripción.
+2. **Lo que valida el staff en el pesaje.** En Inscripciones → Pesaje, junto
+   al peso, la pregunta "¿Quién es tu entrenador actual?" es obligatoria:
+   hasta 3 personas o "Sin entrenador". Se busca en **toda la base** (no sólo
+   inscriptos), sin importar tildes ni mayúsculas, por cualquier palabra del
+   nombre y por parecido ("emma" encuentra "Emanuel"). Primero aparecen quienes
+   más atletas nombran como entrenador. Lo declarado se propone con un toque
+   ("Confirmar"). Cada respuesta queda en auditoría junto a lo declarado.
+
+Quién entra a la entrada en calor:
+
+- **Compite hoy** (su día de la grilla es hoy, hora de Argentina): entra.
+- **Fue validado en el pesaje de este torneo como entrenador de alguien
+  confirmado que compite hoy**, y además está inscripto en el torneo: entra con
+  su misma credencial. Si se inscribe después de la validación, también.
+  Un entrenador validado que **no** está inscripto queda registrado, pero no
+  tiene credencial del torneo para entrar.
+- **Sin día asignado** en la grilla: se admite (no hay dato para negar).
+- Si no, no abre la zona ("Hoy no compite ni entrena a nadie que compita
+  hoy"). La puerta general no cambia.
+
+El ingreso a la entrada en calor es **uno por día y aparte del de la puerta**
+(clave `warmup:event_day:AAAA-MM-DD`). La zona sale de la cuenta del escáner,
+nunca del request. Sin conexión, la puerta no decide la entrada en calor de un
+competidor: pide conexión. El buscador nunca devuelve DNI, mail ni teléfono.
 
 ## Cobros: borrar una orden que no se cobró
 

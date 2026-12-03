@@ -21,6 +21,7 @@ import {
 } from '../lib/offlineCheckinDb.js'
 import { lookupCheckinCredentials } from '../services/ticketApi.js'
 import { credentialOpensZone } from '../services/securityZoneService.js'
+import { WARMUP_ZONE_SCOPE } from '../lib/warmupAccess.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
 import {
@@ -204,7 +205,16 @@ function buildOfflineScanResult(found, zoneScope) {
     status: entry.status,
     checkedInAt: alreadyUsed ? 'offline' : null,
   })
-  const outcome = status === 'usada' ? 'already_used' : status === 'pagada' ? 'ready' : 'not_ready'
+  // La lista offline sabe del ingreso a la PUERTA, no de la entrada en calor
+  // ni de a quién entrena cada uno: en calor, sin señal no se decide.
+  const warmupOffline = zoneScope === WARMUP_ZONE_SCOPE && (status === 'pagada' || status === 'usada')
+  const outcome = warmupOffline
+    ? 'needs_online'
+    : status === 'usada'
+      ? 'already_used'
+      : status === 'pagada'
+        ? 'ready'
+        : 'not_ready'
   return {
     kind: 'registration',
     outcome,
@@ -932,6 +942,21 @@ export function useCheckInWorkspace({
   async function admitFromList(row) {
     if (row.type === 'atleta') {
       if (!offlineSync.isOnline) {
+        // La entrada en calor depende de quién compite hoy y a quién entrena:
+        // eso lo sabe el servidor, no la lista offline. Sin señal no se deja pasar.
+        if (zoneScope === WARMUP_ZONE_SCOPE) {
+          playCheckinFeedback('needs_online', feedbackPrefs)
+          setScanResult({
+            kind: 'registration',
+            outcome: 'needs_online',
+            offline: true,
+            canCheckIn: false,
+            registrationId: row.registrationId,
+            status: row.status,
+            row,
+          })
+          return
+        }
         await queueAdmission(row)
         return
       }
@@ -963,7 +988,9 @@ export function useCheckInWorkspace({
               ? 'not_found'
               : result?.outcome === 'forbidden'
                 ? 'not_ready'
-                : null
+                : result?.outcome === 'wrong_zone'
+                  ? 'wrong_zone'
+                  : null
         if (rejected) {
           playCheckinFeedback(rejected, feedbackPrefs)
           setScanResult({

@@ -530,6 +530,19 @@
   flex: none;
 }
 
+/* Ventana de venta: abre y cierra comparten fila; el tope va debajo. Sin
+   alinear arriba, el campo con texto de ayuda estiraba la fila y dejaba los
+   inputs de fecha a distinta altura. */
+.admin-event-form__section--sales .admin-event-form__grid--ticket-window {
+  align-items: start;
+}
+
+/* Un número de horas no necesita todo el ancho del panel. */
+.admin-event-form__section--sales #event-ticket-reveal-lead,
+.admin-event-form__section--sales #event-ticket-capacity {
+  max-inline-size: 11rem;
+}
+
 /* ---- Responsive ---- */
 
 @media (max-width: 720px) {

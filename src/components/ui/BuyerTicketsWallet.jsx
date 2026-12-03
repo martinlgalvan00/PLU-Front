@@ -3,6 +3,7 @@ import '../../styles/components/buyer-tickets-wallet.css'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Lock, Printer } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
+import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
 import TicketSealedCard from './TicketSealedCard.jsx'
 import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
@@ -17,12 +18,13 @@ import {
   compactAccessDaysLabel,
   describeBuyerTicketDays,
 } from '../../lib/buyerTicketDays.js'
+import { ticketKindLabel, ticketSwitcherLabels } from '../../lib/buyerTicketLabels.js'
 import { ticketTypeNameParts } from '../../lib/eventPricing.js'
+import { describeBuyerBundle } from '../../lib/ticketBundle.js'
 import { groupCredentialsByBundle } from '../../lib/ticketCredentials.js'
 import { formatTicketRevealShort } from '../../lib/ticketReveal.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
 import { TICKET_ACCESS_POLICY_MODE } from '../../lib/ticketValidityPolicy.js'
-import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../../lib/ticketValidity.js'
 import {
   buildCardFilename,
   downloadCard,
@@ -55,18 +57,6 @@ function displayEventDate(ticket, event, locale) {
   if (pretty) return pretty
   const iso = candidates[0]
   return iso ? formatPromoDeadline(iso, locale) : ''
-}
-
-function kindLabel(ticket, multi) {
-  if (multi && ticket.credentialLabel) return ticket.credentialLabel
-  return ticket.ticketTypeName || ticket.credentialLabel || ''
-}
-
-function validityCopy(status, t) {
-  if (status === TICKET_VALIDITY_STATUS.UPCOMING) return t('pages.tickets.wallet.statusUpcoming')
-  if (status === TICKET_VALIDITY_STATUS.VALID) return t('pages.tickets.wallet.statusValid')
-  if (status === TICKET_VALIDITY_STATUS.EXPIRED) return t('pages.tickets.wallet.statusExpired')
-  return ''
 }
 
 /**
@@ -118,8 +108,22 @@ export default function BuyerTicketsWallet({
     (bundles.find((bundle) => bundle.credentials.some((item) => item.id === selected?.id))
       ?.credentials.length ?? 0) > 1
   const selectedAccess = selected
-    ? ticketTypeNameParts(kindLabel(selected, selectedMulti), locale)
+    ? ticketTypeNameParts(ticketKindLabel(selected, selectedMulti), locale)
     : { title: '', note: '' }
+  // Los QRs de la misma compra son UNA entrada: qué día vale y qué pasó con
+  // cada uno se dice una vez para el juego, no QR por QR.
+  const selectedBundle = describeBuyerBundle(
+    bundles.find((bundle) => bundle.credentials.some((item) => item.id === selected?.id))?.credentials,
+  )
+
+  // Qué puerta o zona abre esta credencial. Con una sola entrada común es
+  // obvio (la puerta) y no se dice; con varias, o una zona propia, sí.
+  const selectedScopes = selected?.credentialScopes ?? []
+  const selectedZones =
+    selectedScopes.length > 0 &&
+    (selectedMulti || selectedScopes.some((scope) => scope !== 'gate_tickets'))
+      ? zoneScopeList(selectedScopes, t)
+      : ''
 
   const holderState = selected
     ? selected.credentialState || holderCredentialState(selected)
@@ -142,9 +146,11 @@ export default function BuyerTicketsWallet({
     : ''
   const firstEntryHint =
     qrLive &&
+    !selectedBundle &&
     selected?.validityMode === TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY &&
     !selected?.accessActivatedAt
 
+  const switcherLabels = ticketSwitcherLabels(visibleTickets, { locale })
   const selectedIndex = Math.max(
     0,
     visibleTickets.findIndex((ticket) => ticket.id === selected?.id),
@@ -157,6 +163,12 @@ export default function BuyerTicketsWallet({
   }, [selectedIndex])
   // El subrayado del titular activo se desliza hasta el nuevo en vez de saltar.
   useActiveIndicator(switcherRef, selected?.id ?? null, '[aria-pressed="true"]')
+  // Con el teclado (flechas) la pestaña elegida puede quedar fuera de vista.
+  useEffect(() => {
+    switcherRef.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [selected?.id])
 
   // Tras mover el día la lista se vuelve a leer: se fija la entrada que se
   // estaba mirando para que el pase no salte a otra.
@@ -255,6 +267,11 @@ export default function BuyerTicketsWallet({
         {selectedAccess.note ? (
           <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
         ) : null}
+        {selectedZones ? (
+          <p className="buyer-tickets-wallet__zones">
+            {t('pages.tickets.credentialOpens', { zones: selectedZones })}
+          </p>
+        ) : null}
         <dl className="buyer-tickets-wallet__facts">
           {showHolder ? (
             <div>
@@ -278,7 +295,12 @@ export default function BuyerTicketsWallet({
   }
 
   const dayControl = selected ? (
-    <TicketDayChange key={selected.id} ticket={selected} onChangeDay={changeDay} />
+    <TicketDayChange
+      key={selected.id}
+      ticket={selected}
+      onChangeDay={changeDay}
+      credentialCount={selectedBundle?.size ?? 1}
+    />
   ) : null
 
   return (
@@ -327,7 +349,10 @@ export default function BuyerTicketsWallet({
               aria-pressed={ticket.id === selected?.id}
               onClick={() => setPickedId(ticket.id)}
             >
-              {ticket.attendeeName}
+              <span>{switcherLabels.get(ticket.id)?.primary ?? ticket.attendeeName}</span>
+              {switcherLabels.get(ticket.id)?.secondary ? (
+                <small>{switcherLabels.get(ticket.id).secondary}</small>
+              ) : null}
             </button>
           ))}
         </div>
@@ -349,6 +374,8 @@ export default function BuyerTicketsWallet({
               </p>
             </header>
           ) : null}
+          {/* Es igual para toda la compra: una vez arriba, no en cada fila. */}
+          <p className="buyer-tickets-wallet__order-status">{t('pages.tickets.qrHeldTicket')}</p>
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''
@@ -365,24 +392,17 @@ export default function BuyerTicketsWallet({
                 <ul className="buyer-tickets-wallet__list">
                   {bundle.credentials.map((ticket) => {
                     const days = daysById.get(ticket.id)
-                    const active = selected?.id === ticket.id
-                    const typeName = ticketTypeNameParts(kindLabel(ticket, multi), locale)
+                    const typeName = ticketTypeNameParts(ticketKindLabel(ticket, multi), locale)
                     const dayLabel = compactAccessDaysLabel(days, locale)
-                    const statusLabel = qrReady
-                      ? validityCopy(ticketValidityStatus(ticket), t)
-                      : t('pages.tickets.qrHeldTicket')
                     const scopes = ticket.credentialScopes ?? []
                     const showZones =
                       scopes.length > 0 &&
                       (multi || scopes.some((scope) => scope !== 'gate_tickets'))
                     return (
                       <li key={ticket.id}>
-                        <button
-                          type="button"
-                          className={`buyer-tickets-wallet__row${active ? ' is-active' : ''}`}
-                          aria-pressed={active}
-                          onClick={() => setPickedId(ticket.id)}
-                        >
+                        {/* Sin acreditar no hay pase que abrir: la fila informa, no es
+                            un botón que parezca hacer algo. */}
+                        <div className="buyer-tickets-wallet__row">
                           <span className="buyer-tickets-wallet__row-main">
                             <strong>{ticket.attendeeName}</strong>
                             {typeName.title ? (
@@ -402,9 +422,6 @@ export default function BuyerTicketsWallet({
                                 .join(' · ')}
                             </span>
                           ) : null}
-                          {statusLabel ? (
-                            <span className="buyer-tickets-wallet__row-status">{statusLabel}</span>
-                          ) : null}
                           {showZones ? (
                             <span className="buyer-tickets-wallet__row-meta">
                               {t('pages.tickets.credentialOpens', {
@@ -412,7 +429,7 @@ export default function BuyerTicketsWallet({
                               })}
                             </span>
                           ) : null}
-                        </button>
+                        </div>
                       </li>
                     )
                   })}
@@ -442,6 +459,7 @@ export default function BuyerTicketsWallet({
           <div className="buyer-tickets-wallet__sheet">
             <div className="buyer-tickets-wallet__sheet-main">
               {renderIdentity({ showHolder: true })}
+              <TicketBundleSummary bundle={selectedBundle} />
               {dayControl}
             </div>
           </div>
@@ -475,6 +493,7 @@ export default function BuyerTicketsWallet({
                 live
                 interactive={false}
                 attendeeName={selected.attendeeName}
+                credentialLabel={selectedMulti ? selectedAccess.title : ''}
                 date={displayEventDate(selected, event, locale)}
                 dayPassLabel={selectedDays?.label ?? ''}
                 eventSlug={selected.eventSlug || event?.slug || ''}
@@ -497,6 +516,7 @@ export default function BuyerTicketsWallet({
           <div className="buyer-tickets-wallet__sheet">
             <div className="buyer-tickets-wallet__sheet-main">
               {renderIdentity({ showHolder: !qrLive })}
+              <TicketBundleSummary bundle={selectedBundle} />
               {dayControl}
               {/* "Un solo QR para estas jornadas" es de un pase que entra todos
                   esos días. El de 1 día a elección entra uno solo: decirlo ahí

@@ -52,7 +52,6 @@
 }
 
 .buyer-tickets-wallet__filter:focus-visible,
-.buyer-tickets-wallet__row:focus-visible,
 .buyer-tickets-wallet__text:focus-visible,
 .buyer-tickets-wallet__chip:focus-visible {
   outline: 2px solid var(--wallet-accent);
@@ -97,6 +96,35 @@
   display: none;
 }
 
+/* Si hay más entradas fuera de vista, el borde derecho se desvanece: sin barra de
+   scroll, una pestaña cortada a medias era la única señal. Sin desborde no hay
+   rango de scroll y el degradé no existe. */
+@property --wallet-fade {
+  inherits: false;
+  initial-value: 0px;
+  syntax: '<length>';
+}
+
+@keyframes buyer-wallet-fade {
+  from,
+  90% {
+    --wallet-fade: 28px;
+  }
+
+  to {
+    --wallet-fade: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .buyer-tickets-wallet__switcher {
+    animation: buyer-wallet-fade linear both;
+    animation-timeline: scroll(self inline);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--wallet-fade)), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--wallet-fade)), transparent);
+  }
+}
+
 .buyer-tickets-wallet__chip {
   background: transparent;
   border: 0;
@@ -117,6 +145,21 @@
 
 .buyer-tickets-wallet__chip:hover {
   color: var(--color-text-secondary);
+}
+
+/* Titular arriba y, sólo cuando hace falta distinguir, el tipo debajo. */
+.buyer-tickets-wallet__chip {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+  text-align: left;
+}
+
+.buyer-tickets-wallet__chip small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 .buyer-tickets-wallet__chip[aria-pressed='true'] {
@@ -166,7 +209,6 @@
   border: 0;
   border-bottom: 1px solid var(--color-border-subtle);
   color: inherit;
-  cursor: pointer;
   display: grid;
   font: inherit;
   gap: 4px;
@@ -177,9 +219,12 @@
   width: 100%;
 }
 
-.buyer-tickets-wallet__row.is-active {
-  box-shadow: inset 2px 0 0 var(--wallet-accent);
-  padding-left: 12px;
+.buyer-tickets-wallet__order-status {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin: 0;
 }
 
 .buyer-tickets-wallet__row-main {
@@ -352,6 +397,14 @@
   letter-spacing: -0.02em;
   line-height: 1.15;
   margin: 0;
+}
+
+/* Qué puerta o zona abre esta credencial. */
+.buyer-tickets-wallet__zones {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 2px 0 0;
 }
 
 .buyer-tickets-wallet__facts {

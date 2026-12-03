@@ -697,12 +697,18 @@ button.admin-shell__account:hover,
   color: var(--admin-muted);
   display: flex;
   gap: 8px;
-  padding: 7px 14px;
-  transition: border-color var(--motion-fast, 160ms) var(--ease-standard, ease);
+  /* El alto lo da el input (36px), no el padding del contenedor: así toda la
+     píldora es zona de clic y el campo mide lo que se ve (antes 22px de alto). */
+  padding: 0 14px;
+  transition:
+    border-color var(--motion-fast, 160ms) var(--ease-standard, ease),
+    box-shadow var(--motion-fast, 160ms) var(--ease-standard, ease);
 }
 
 .admin-global-search__field:focus-within {
-  border-color: color-mix(in srgb, var(--admin-brand) 45%, transparent);
+  border-color: color-mix(in srgb, var(--admin-brand) 70%, transparent);
+  /* El input no dibuja outline: el foco se marca en la píldora con un anillo. */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--admin-brand) 28%, transparent);
 }
 
 .admin-global-search__field input {
@@ -712,6 +718,7 @@ button.admin-shell__account:hover,
   flex: 1;
   font-family: inherit;
   font-size: 13px;
+  min-height: 36px;
   min-width: 0;
   outline: none;
 }

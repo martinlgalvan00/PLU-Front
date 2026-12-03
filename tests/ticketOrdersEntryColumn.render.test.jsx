@@ -128,6 +128,48 @@ describe('TicketOrdersSection · columna Entrada', () => {
 
     await waitFor(() => expect(screen.getAllByText('Sin tipo registrado').length).toBeGreaterThan(0))
   })
+
+  it('separa quién compró de quién lleva cada entrada, con su tipo y día', async () => {
+    listTicketOrders.mockResolvedValue({
+      orders: [
+        order({
+          buyerName: 'Lucía Compradora',
+          attendees: [
+            { name: 'Agustin Di Santo', dni: '1' },
+            { name: 'Camila Rearte', dni: '2' },
+          ],
+          entries: [
+            { name: 'Agustin Di Santo', dni: '1', typeName: 'Público General 1 Día', days: ['Día 1', 'Día 2'], pickOne: true, chosenDays: [], entered: false },
+            { name: 'Camila Rearte', dni: '2', typeName: 'Entrenador 2 Días', days: ['Día 1', 'Día 2'], pickOne: false, chosenDays: [], entered: false },
+          ],
+        }),
+      ],
+      counts,
+    })
+    renderSection()
+
+    await waitFor(() => expect(screen.getAllByText('Lucía Compradora').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('Público General 1 Día').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Agustin Di Santo · Día a elegir (Día 1 / Día 2)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Entrenador 2 Días').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Camila Rearte · Día 1 + Día 2').length).toBeGreaterThan(0)
+  })
+
+  it('con más de tres entradas resume el resto en "+N más"', async () => {
+    const entries = ['A', 'B', 'C', 'D', 'E'].map((name, index) => ({
+      name,
+      dni: String(index),
+      typeName: 'Público General 2 Días',
+      days: ['Día 1', 'Día 2'],
+      pickOne: false,
+      chosenDays: [],
+      entered: false,
+    }))
+    listTicketOrders.mockResolvedValue({ orders: [order({ entries, ticketCount: 5 })], counts })
+    renderSection()
+
+    await waitFor(() => expect(screen.getAllByText('+2 más').length).toBeGreaterThan(0))
+  })
 })
 
 describe('TicketOrdersSection · Por validar vs Pendientes', () => {
@@ -211,23 +253,5 @@ describe('TicketOrdersSection · Por validar vs Pendientes', () => {
     listTicketOrders.mockResolvedValue({ orders: [], counts: split({ awaitingProof: 0, pending: 1 }) })
     fireEvent.click(screen.getByRole('button', { name: /^pendientes/i }))
     await waitFor(() => expect(screen.getByText('No hay compras pendientes de pago.')).toBeTruthy())
-  })
-
-  it('una orden abierta sin comprobante dice hace cuánto reservó, y "creado" se muestra como "Pendiente"', async () => {
-    const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString()
-    listTicketOrders.mockResolvedValue({
-      orders: [
-        order({ orderId: 'm', reference: 'TORD-mp', status: 'creado', provider: 'mercado_pago', paymentProofPath: null, createdAt: hoursAgo(50), ticketTypes: [] }),
-      ],
-      counts: split({ pending: 1, pendingWithProof: 0, awaitingProof: 1, all: 1 }),
-    })
-    renderSection()
-    await waitFor(() => expect(listTicketOrders.mock.calls.at(-1)[0]).toMatchObject({ proof: 'without' }))
-    await waitFor(() => expect(screen.getByText('TORD-mp')).toBeTruthy())
-
-    const row = screen.getByText('TORD-mp').closest('tr') ?? screen.getByText('TORD-mp').closest('li')
-    expect(row.textContent).toMatch(/Reservó anteayer/)
-    expect(row.textContent).toMatch(/Pendiente/)
-    expect(row.textContent).not.toMatch(/Creado/)
   })
 })

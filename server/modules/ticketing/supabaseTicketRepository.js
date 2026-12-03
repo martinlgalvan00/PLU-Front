@@ -146,7 +146,14 @@ const BUYER_TICKET_DAYS =
 const BUYER_TICKET_CORE =
   'id, order_id, bundle_id, ticket_code, qr_token, attendee_name, status, credential_label, credential_scopes, is_primary_credential, addons'
 
+// Los ingresos de CADA credencial: en un pase de 1 día con dos QRs, el primer
+// ingreso fija el día de las dos (20271203100000), pero sólo la que entró está
+// "usada". Sin esto la billetera escondía el QR de entrenador el mismo día en
+// que el de espectador entraba, justo cuando todavía tenía que mostrarlo.
+const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate)'
+
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, attendee_dni, valid_from, valid_until, ${BUYER_TICKET_DAYS}`,
@@ -392,12 +399,56 @@ export function summarizeOrderTicketTypes(tickets) {
   })
 }
 
+/**
+ * Quién lleva qué: una fila por persona y tipo de entrada. `summarizeOrderTicketTypes`
+ * agrega por tipo ("2× Público General") y pierde de quién es cada una; Finanzas
+ * necesita las dos lecturas para validar un comprobante: cuánto se cobró (por
+ * tipo) y a nombre de quién quedó cada entrada (por persona).
+ *
+ * Un tipo con dos credenciales (Espectador + ENTRENADOR) deja dos filas de
+ * `tickets` para la misma persona: es una sola entrada.
+ */
+export function summarizeOrderEntries(tickets) {
+  const entries = new Map()
+  for (const ticket of tickets ?? []) {
+    const typeName = String(ticket?.ticket_types?.name ?? '').trim()
+    const name = String(ticket?.attendee_name ?? '').trim()
+    const dni = String(ticket?.attendee_dni ?? '').trim()
+    if (!typeName && !name) continue
+    const key = `${dni || name.toLowerCase() || `fila-${entries.size}`}|${typeName}`
+    if (!entries.has(key)) {
+      entries.set(key, {
+        name,
+        dni,
+        typeName,
+        days: typeEventDays(ticket.ticket_types),
+        pickOne: ticket.qr_validity_mode === 'first_entry_day',
+        chosen: new Set(),
+        entered: false,
+      })
+    }
+    const entry = entries.get(key)
+    if (ticket.chosen_event_day_id) entry.chosen.add(ticket.chosen_event_day_id)
+    if (ticket.access_activated_at) entry.entered = true
+  }
+  return [...entries.values()].map((entry) => ({
+    name: entry.name,
+    dni: entry.dni,
+    typeName: entry.typeName,
+    days: entry.days.map((day) => day.label),
+    pickOne: entry.pickOne,
+    chosenDays: entry.days.filter((day) => entry.chosen.has(day.id)).map((day) => day.label),
+    entered: entry.entered,
+  }))
+}
+
 function mapTicketOrderRow(order) {
   return {
     order,
     event: order.event,
     ticketCount: order.tickets?.length ?? 0,
     ticketTypes: summarizeOrderTicketTypes(order.tickets),
+    entries: summarizeOrderEntries(order.tickets),
     attendees: (order.tickets ?? []).map((ticket) => ({
       name: ticket.attendee_name,
       dni: ticket.attendee_dni,
@@ -904,12 +955,32 @@ export function createSupabaseTicketRepository(client) {
       if (!registration) throw new HttpError(404, 'Inscripcion no encontrada.')
       return registration.event_id
     },
-    checkInRegistration: (registrationId, gate, actor) =>
-      rpc(
-        'staff_check_in_registration',
-        { p_registration_id: registrationId, p_gate: gate, p_actor: actor },
-        'No se pudo registrar el ingreso.',
-      ),
+    /**
+     * `zoneScope` sale de la cuenta que escanea. En la entrada en calor
+     * (`athletes_coaches`) el ingreso es aparte del de la puerta y lo habilita
+     * competir hoy o entrenar a alguien que compite hoy (20271204100000).
+     */
+    checkInRegistration: async (registrationId, gate, actor, zoneScope = null) => {
+      const args = { p_registration_id: registrationId, p_gate: gate, p_actor: actor }
+      if (!zoneScope) return rpc('staff_check_in_registration', args, 'No se pudo registrar el ingreso.')
+      const result = await client.rpc('staff_check_in_registration', { ...args, p_zone_scope: zoneScope })
+      // Base sin 20271204100000: la puerta de competidores no puede caerse por
+      // un despliegue adelantado. Vuelve al ingreso de siempre (sin zona).
+      if (result.error && isMissingRelation(result.error)) {
+        return rpc('staff_check_in_registration', args, 'No se pudo registrar el ingreso.')
+      }
+      return assertSupabaseResult(result, 'No se pudo registrar el ingreso.')
+    },
+    /** Si hoy entra a la entrada en calor, por qué, y a quién entrena. Sólo staff. */
+    registrationWarmupAccess: async (registrationId) => {
+      const result = await client.rpc('staff_registration_warmup_access', {
+        p_registration_id: registrationId,
+      })
+      // Sin la migración no hay dato: la tarjeta no muestra el bloque y la RPC
+      // de ingreso decide como antes.
+      if (result.error && isMissingRelation(result.error)) return null
+      return assertSupabaseResult(result, 'No se pudo leer el acceso a la entrada en calor.')
+    },
     redeemAddon: (qrToken, addonId, actor) =>
       rpc(
         'staff_redeem_ticket_addon',

@@ -6518,6 +6518,14 @@
   opacity: 0.55;
 }
 
+/* Táctil: el cierre mide 36px en escritorio; con el dedo necesita 44px. */
+@media (pointer: coarse), (max-width: 720px) {
+  .payment-validation-dialog__dismiss {
+    height: 44px;
+    width: 44px;
+  }
+}
+
 /* Traza del cobro: estado → qué hacer → hechos → recorrido. */
 .payment-trace__panel {
   max-width: 780px;
@@ -20815,4 +20823,23 @@ button.action-queue__proof:focus-visible {
   background: var(--admin-status-danger-bg, transparent);
   border-left-color: var(--admin-status-danger, var(--color-brand-red));
   color: var(--admin-status-danger, var(--admin-ink, var(--color-text-primary)));
+}
+
+/* Juego de QRs de una misma entrada (Espectador + ENTRENADOR). Ocupa la fila
+   entera: es lo que explica por qué un QR nunca escaneado sale vencido (su par
+   ya entró otro día), y se tiene que poder leer de un vistazo. */
+.admin-checkin-result__meta .admin-checkin-result__bundle {
+  flex-basis: 100%;
+}
+
+.admin-checkin-result__bundle ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-checkin-result__bundle li:last-child:not(:first-child) {
+  color: var(--color-text-muted);
 }

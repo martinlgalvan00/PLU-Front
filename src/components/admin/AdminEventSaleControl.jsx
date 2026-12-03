@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarClock, Flag, LockKeyhole, Unlock } from 'lucide-react'
+import { CalendarClock, Dumbbell, Flag, LockKeyhole, Unlock } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { resolveEventPublishConfirmChecks } from '../../lib/eventPublishChecks.js'
@@ -50,6 +50,10 @@ function previousFor(event, patch) {
   for (const key of Object.keys(patch)) {
     if (key === 'ticketsEnabled') {
       previous.ticketsEnabled = event?.pricing?.ticketsEnabled === true
+      continue
+    }
+    if (key === 'registrationAsksCoach') {
+      previous.registrationAsksCoach = event?.registrationAsksCoach === true
       continue
     }
     previous[key] = event?.[key] ?? (key.startsWith('registration') ? null : undefined)
@@ -192,6 +196,9 @@ export default function AdminEventSaleControl({
   const ticketsOn = event.pricing?.ticketsEnabled === true
   const ticketsEnded = event.status === 'finalizado'
   const platformTicketsOff = sale.platform?.ticketEnabled === false
+  const asksCoach = event.registrationAsksCoach === true
+  // Sin la migración en la base el interruptor no tiene dónde guardarse.
+  const asksCoachAvailable = event.registrationAsksCoachAvailable === true || asksCoach
 
   return (
     <section
@@ -397,6 +404,36 @@ export default function AdminEventSaleControl({
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {/* Requisito de la inscripción, no de la venta: va después de sus acciones. */}
+      {editable && asksCoachAvailable && sale.state !== 'ended' ? (
+        <div className={`admin-event-sale__tickets${asksCoach ? ' is-on' : ''}`}>
+          <p className="admin-event-sale__eyebrow">{text('coachTitle')}</p>
+          <p className="admin-event-sale__state">
+            <span className="admin-event-sale__dot" aria-hidden />
+            <strong>{asksCoach ? text('coachOn') : text('coachOff')}</strong>
+          </p>
+          <p className="admin-event-sale__detail">
+            {asksCoach ? text('coachDetailOn') : text('coachDetailOff')}
+          </p>
+          <div className="admin-event-sale__actions">
+            <button
+              type="button"
+              className={`admin-event-sale__btn${asksCoach ? '' : ' admin-event-sale__btn--primary'}`}
+              disabled={busy}
+              onClick={() =>
+                void apply(
+                  { registrationAsksCoach: !asksCoach },
+                  asksCoach ? text('coachOffToast') : text('coachOnToast'),
+                )
+              }
+            >
+              <Dumbbell size={14} aria-hidden />
+              {asksCoach ? text('coachDisable') : text('coachEnable')}
+            </button>
+          </div>
+        </div>
       ) : null}
     </section>
   )

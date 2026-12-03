@@ -95,6 +95,7 @@ import {
   setRegistrationPublicVisibility as setRegistrationPublicVisibilityRequest,
   saveMembershipFile as saveMembershipFileRequest,
   updateAthleteProfile as updateAthleteProfileRequest,
+  saveMyCoach as saveMyCoachRequest,
   sendAthleteProfileNotice as sendAthleteProfileNoticeRequest,
   sendAthleteProfileNoticesBulk as sendAthleteProfileNoticesBulkRequest,
   markAthleteProfileNoticeRead as markAthleteProfileNoticeReadRequest,
@@ -1736,6 +1737,7 @@ export function useAppData() {
                 }
               : { accessCode: options.registrationAccessCode }),
             discountCode: options.discountCode,
+            coach: options.coach,
           })
         // El Payment Brick de inscripción se inicializa con amount. Crear una
         // preference de Checkout Pro escribe provider_preference_id y bloquea
@@ -1746,6 +1748,23 @@ export function useAppData() {
           eventSlug: selectedEvent.slug,
         }
         setRegistrations((current) => [enrichedRegistration, ...current])
+        // El servidor guardó en el perfil el entrenador que vino con la
+        // inscripción: el aviso de Mi cuenta deja de pedirlo sin recargar.
+        if (options.coach) {
+          setAthletes((current) =>
+            current.map((item) =>
+              item.id === athlete.id
+                ? {
+                    ...item,
+                    coachAthleteId: options.coach.athleteId ?? null,
+                    coachName: options.coach.name ?? '',
+                    coachSelfCoached: options.coach.selfCoached === true,
+                    coachAnsweredAt: item.coachAnsweredAt ?? new Date().toISOString(),
+                  }
+                : item,
+            ),
+          )
+        }
         // El cupo público de ese evento acaba de cambiar: la landing y el
         // dossier de Pitbull lo repintan sin esperar el próximo tick de
         // polling. El número sigue saliendo del servidor, no de acá.
@@ -2455,16 +2474,22 @@ export function useAppData() {
         return { outcome: 'forbidden' }
       }
       try {
-        const { registration } = await checkInRegistrationRequest(registrationId, gate)
-        setRegistrations((current) =>
-          current.map((item) =>
-            item.id === registration.id ? { ...item, checkedInAt: registration.checkedInAt } : item,
-          ),
-        )
+        const { registration, checkIn } = await checkInRegistrationRequest(registrationId, gate)
+        // El ingreso a la entrada en calor es aparte: no es "ingresó al predio".
+        if (!String(checkIn?.accessWindowKey ?? '').startsWith('warmup:')) {
+          setRegistrations((current) =>
+            current.map((item) =>
+              item.id === registration.id ? { ...item, checkedInAt: registration.checkedInAt } : item,
+            ),
+          )
+        }
         return { outcome: 'ok', registration }
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
-          return { outcome: error.body?.alreadyUsed ? 'already_used' : 'not_paid' }
+          if (error.body?.alreadyUsed) return { outcome: 'already_used' }
+          // Hoy no le toca la entrada en calor (no compite ni entrena a quien compite).
+          if (error.body?.code === 'PLU16') return { outcome: 'wrong_zone' }
+          return { outcome: 'not_paid' }
         }
         if (error instanceof ApiError && error.status === 404) {
           return { outcome: 'not_found' }
@@ -3769,6 +3794,20 @@ export function useAppData() {
     }
   }, [])
 
+  // "¿Quién es tu entrenador/a?" desde el aviso de Mi cuenta.
+  const saveMyCoachAction = useCallback(async (athleteId, coach) => {
+    try {
+      const fields = await saveMyCoachRequest(coach)
+      setAthletes((current) =>
+        current.map((item) => (item.id === athleteId ? { ...item, ...fields } : item)),
+      )
+      return { coach: fields }
+    } catch (error) {
+      if (error instanceof ApiError) return { error: error.message }
+      return { error: 'No se pudo guardar. Intentá de nuevo.' }
+    }
+  }, [])
+
   const updateAthletePhotoAction = useCallback(async (athleteId, file) => {
     try {
       const { storagePath } = await uploadAthletePhoto(athleteId, file)
@@ -4120,6 +4159,7 @@ export function useAppData() {
             requiresMembership: changes.requiresMembership ?? event.requiresMembership,
             capacityProgressPublic:
               changes.capacityProgressPublic ?? event.capacityProgressPublic,
+            registrationAsksCoach: changes.registrationAsksCoach ?? event.registrationAsksCoach,
             registrationOpensAt:
               changes.registrationOpensAt !== undefined
                 ? changes.registrationOpensAt
@@ -4806,6 +4846,7 @@ export function useAppData() {
     bulkSetRegistrationStatusAction,
     notifyRegistrationsAction,
     previewRegistrationNotificationAction,
+    saveMyCoachAction,
     submitTicketPurchase,
     uploadTicketPaymentProofAction,
     approveTicketPurchase,

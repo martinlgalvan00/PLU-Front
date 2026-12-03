@@ -7,7 +7,7 @@ import { isPitbullClassicEvent } from '../../lib/eventNavigation.js'
 import { resolveComboDeal, resolveEventPricing } from '../../lib/eventPricing.js'
 import { money } from '../../lib/format.js'
 import { isMembershipCurrent } from '../../services/membershipService.js'
-import { ACCOUNT_MEMBERSHIP_TAB } from '../../lib/navigation.js'
+import { ACCOUNT_MEMBERSHIP_TAB, revealAccountStep } from '../../lib/navigation.js'
 import { isProfileComplete } from '../../lib/athleteProfile.js'
 import {
   documentPackGate,
@@ -110,6 +110,7 @@ export default function UpcomingEventsSection({
     setIncompleteWarningEvent(null)
     setDocumentsWarningEvent(null)
     onNavigateSection?.(ACCOUNT_MEMBERSHIP_TAB)
+    revealAccountStep('[data-account-documents]')
   }
 
   // Labels legibles de los campos requeridos faltantes

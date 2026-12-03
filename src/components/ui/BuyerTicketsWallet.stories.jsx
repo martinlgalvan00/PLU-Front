@@ -32,3 +32,189 @@ export const Pendiente = {
     tickets: [ticket],
   },
 }
+
+const pitbull = {
+  title: 'Pitbull Classic 2026',
+  slug: 'pitbull-classic-2026',
+  date: '12 de diciembre',
+  venue: 'Maximal Strength Club',
+}
+
+const day1 = [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }]
+
+function live(id, overrides = {}) {
+  return {
+    id,
+    attendeeName: 'Agustin Di Santo',
+    attendeeDni: '30111222',
+    ticketCode: `TCK-${id}`,
+    gateCode: 'K7M-2QD',
+    qrToken: `00000000-0000-4000-8000-00000000000${id.length}`,
+    credentialState: 'live',
+    status: 'pagada',
+    eventSlug: pitbull.slug,
+    eventTitle: pitbull.title,
+    accessDays: day1,
+    bundleId: id,
+    isPrimaryCredential: true,
+    ticketTypeName: 'PÚBLICO GENERAL 1 DÍA',
+    credentialScopes: ['gate_tickets'],
+    ...overrides,
+  }
+}
+
+const coachPair = [
+  live('coach-1', {
+    ticketTypeName: 'ENTRENADOR 1 DÍA',
+    credentialLabel: 'ENTRENADOR',
+    credentialScopes: ['athletes_coaches'],
+    bundleId: 'bundle-coach',
+  }),
+  live('coach-2', {
+    ticketTypeName: 'ENTRENADOR 1 DÍA',
+    credentialLabel: 'Espectador',
+    credentialScopes: ['gate_tickets'],
+    bundleId: 'bundle-coach',
+    isPrimaryCredential: false,
+    qrToken: '00000000-0000-4000-8000-000000000099',
+    gateCode: 'P4R-9XT',
+  }),
+]
+
+/** Entrenador: una compra, dos credenciales de la misma persona. */
+export const EntrenadorDosCredenciales = {
+  args: { orderStatus: 'aprobado', event: pitbull, tickets: coachPair },
+}
+
+/** Entrenador y, en la misma cuenta, el espectador de otra persona. */
+export const EntrenadorMasEspectador = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [...coachPair, live('spec-1', { attendeeName: 'Camila Rearte', attendeeDni: '33444555' })],
+  },
+}
+
+/** Compra sin acreditar con el par del entrenador y un espectador. */
+export const PendienteEntrenadorMasEspectador = {
+  args: {
+    orderStatus: 'pendiente',
+    event: pitbull,
+    tickets: [
+      ...coachPair.map((item) => ({ ...item, qrToken: null, gateCode: null, credentialState: null })),
+      { ...live('spec-1', { attendeeName: 'Camila Rearte', attendeeDni: '33444555' }), qrToken: null, gateCode: null, credentialState: null },
+    ],
+  },
+}
+
+/** Entrada ya usada en la puerta. */
+export const EntradaUsada = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [live('used-1', { credentialState: 'used', qrToken: null, gateCode: null })],
+  },
+}
+
+/** Pase todavía sellado: se habilita antes del evento. */
+export const PaseSellado = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('sealed-1', {
+        credentialState: null,
+        qrToken: null,
+        gateCode: null,
+        passSealed: true,
+        revealAt: '2026-12-10T15:00:00.000Z',
+        validFrom: '2026-12-11T15:00:00.000Z',
+      }),
+    ],
+  },
+}
+
+/* ── Pase de 1 día con 2 QRs (Espectador + ENTRENADOR) ─────────────────────
+   Una compra, dos QRs, UNA entrada: el primer ingreso con cualquiera fija el
+   día de los dos (20271203100000). */
+
+const twoDays = [
+  { id: 'day-1', label: 'Día 1', date: '2026-12-12', dayIndex: 0 },
+  { id: 'day-2', label: 'Día 2', date: '2026-12-13', dayIndex: 1 },
+]
+
+function coachDayPass(overrides = {}) {
+  const shared = {
+    ticketTypeName: 'ENTRENADOR 1 DÍA',
+    bundleId: 'bundle-coach-day',
+    validityMode: 'first_entry_day',
+    accessDays: twoDays,
+    ...overrides.shared,
+  }
+  return [
+    live('coach-day-1', {
+      ...shared,
+      credentialLabel: 'Espectador',
+      credentialScopes: ['gate_tickets'],
+      ...overrides.spectator,
+    }),
+    live('coach-day-2', {
+      ...shared,
+      credentialLabel: 'ENTRENADOR',
+      credentialScopes: ['athletes_coaches'],
+      isPrimaryCredential: false,
+      qrToken: '00000000-0000-4000-8000-000000000098',
+      gateCode: 'P4R-9XT',
+      ...overrides.coach,
+    }),
+  ]
+}
+
+/** Sin elegir ni usar: un solo día, el primer ingreso lo fija para los dos. */
+export const EntrenadorUnDiaAElegir = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    onChangeDay: async () => {},
+    tickets: coachDayPass({
+      shared: {
+        dayChange: {
+          state: 'open',
+          deadline: '2026-12-05',
+          options: twoDays.map(({ id, label, date, dayIndex }) => ({ id, label, date, dayIndex })),
+        },
+      },
+    }),
+  },
+}
+
+// "Hoy" de verdad: el estado depende del reloj, como en la billetera real.
+const enteredToday = new Date(Date.now() - 60 * 60_000).toISOString()
+
+/**
+ * Entró con el de espectador hace una hora: el de ENTRENADOR sigue vivo hoy
+ * (todavía tiene que mostrarlo en la entrada en calor).
+ */
+export const EntrenadorDiaFijadoHoy = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: coachDayPass({
+      shared: { accessActivatedAt: enteredToday },
+      spectator: { credentialState: 'used', checkedInAt: enteredToday, qrToken: null },
+      coach: { credentialState: 'live' },
+    }),
+  },
+}
+
+/** El día fijado ya pasó: los dos vencidos, aunque el de ENTRENADOR nunca entró. */
+export const EntrenadorDiaPasado = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: coachDayPass({
+      shared: { accessActivatedAt: '2026-11-28T18:02:00.000Z', credentialState: 'expired', qrToken: null },
+      spectator: { checkedInAt: '2026-11-28T18:02:00.000Z' },
+    }),
+  },
+}

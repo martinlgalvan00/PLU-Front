@@ -31,6 +31,7 @@ import {
 } from '../lib/eventPricing.js'
 import { resolvePublicTicketOffer, ticketOfferCopyKey } from '../lib/ticketSalesState.js'
 import { resendTicketOrderByBuyer } from '../services/ticketApi.js'
+import { ticketOrderAwaitingPayment } from '../services/ticketPassWatch.js'
 import { useAccountTickets } from '../hooks/useAccountTickets.js'
 import AccountTicketWallets from '../components/ui/AccountTicketWallets.jsx'
 import { env } from '../config/env.js'
@@ -187,6 +188,11 @@ export default function TicketsPage({
   const recoveredOrder = createdOrder?.type === 'tickets' ? createdOrder : null
   const checkoutOwnsTickets = Boolean(ticketSalesOpen && visibleCreatedOrder)
   const holdingPass = visibleCreatedOrder?.status === 'aprobado'
+  // Compra creada que todavía espera el pago: el encabezado deja de invitar a
+  // reservar y habla de la compra en curso.
+  const trackingOrder = Boolean(
+    checkoutOwnsTickets && !holdingPass && ticketOrderAwaitingPayment(visibleCreatedOrder?.status),
+  )
   const pageOrder = checkoutOwnsTickets ? null : recoveredOrder
   const pageTickets =
     pageOrder?.tickets?.length
@@ -199,7 +205,7 @@ export default function TicketsPage({
       ? pricing.ticketTypes
       : []
   const accountRefs = new Set(
-    accountTickets.wallets.map((wallet) => wallet.order?.reference).filter(Boolean),
+    accountTickets.wallets.flatMap((wallet) => wallet.references ?? []),
   )
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
 
@@ -447,16 +453,20 @@ export default function TicketsPage({
               <span className="tickets-page__eyebrow">
                 {holdingPass
                   ? t('pages.ticketsPage.myTicketsEyebrow')
-                  : ticketSalesOpen
-                    ? t('pages.ticketsPage.checkoutEyebrow')
-                    : t('pages.ticketsPage.salesPausedEyebrow')}
+                  : trackingOrder
+                    ? t('pages.ticketsPage.orderEyebrow')
+                    : ticketSalesOpen
+                      ? t('pages.ticketsPage.checkoutEyebrow')
+                      : t('pages.ticketsPage.salesPausedEyebrow')}
               </span>
               <h2 id="tickets-checkout-title">
                 {holdingPass
                   ? t('pages.ticketsPage.myTicketsTitle')
-                  : ticketSalesOpen
-                    ? t('pages.ticketsPage.checkoutTitle')
-                    : ticketClosedTitle}
+                  : trackingOrder
+                    ? t('pages.ticketsPage.orderTitle')
+                    : ticketSalesOpen
+                      ? t('pages.ticketsPage.checkoutTitle')
+                      : ticketClosedTitle}
               </h2>
               <p className="tickets-page__checkout-lead">
                 {holdingPass
@@ -465,9 +475,11 @@ export default function TicketsPage({
                         ? 'pages.ticketsPage.myTicketsLeadSignedIn'
                         : 'pages.ticketsPage.myTicketsLead',
                     )
-                  : ticketSalesOpen
-                    ? t('pages.ticketsPage.checkoutLead')
-                    : ticketClosedLead}
+                  : trackingOrder
+                    ? t('pages.ticketsPage.orderLead')
+                    : ticketSalesOpen
+                      ? t('pages.ticketsPage.checkoutLead')
+                      : ticketClosedLead}
               </p>
             </div>
             <div className="tickets-page__checkout-meta">

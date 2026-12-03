@@ -74,7 +74,12 @@ export default function MembershipFileSection({ athlete, onSave }) {
   const show = (key) => asked.includes(key)
 
   return (
-    <section className="account-data-group account-membership-file" aria-labelledby="account-membership-file-title">
+    <section
+      className="account-data-group account-membership-file"
+      aria-labelledby="account-membership-file-title"
+      data-account-membership-file
+      tabIndex={-1}
+    >
       <div className="account-data-group__header">
         <div className="account-data-group__meta">
           <p className="account-data-group__label">{t('account.membershipFile.eyebrow')}</p>

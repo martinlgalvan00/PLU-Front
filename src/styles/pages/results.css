@@ -430,7 +430,8 @@
 
 .results-badge--published {
   background: rgba(61, 154, 98, 0.1);
-  color: #3d9a62;
+  /* Texto con el token semántico (AA en ambos temas); el punto conserva el verde vivo. */
+  color: var(--color-success-text, #3d9a62);
 }
 
 .results-badge--published::before {
@@ -439,7 +440,7 @@
 
 .results-badge--pending {
   background: rgba(242, 183, 5, 0.1);
-  color: var(--color-brand-gold);
+  color: var(--color-warning-text, var(--color-brand-gold));
 }
 
 .results-badge--pending::before {
@@ -2772,7 +2773,7 @@
 }
 
 [data-theme='light'] .results-page--premium .results-archive-row__month {
-  color: var(--color-brand-celeste);
+  color: var(--institution-blue, var(--color-brand-celeste));
 }
 
 [data-theme='light'] .results-page--premium .results-archive-row__action--active {

@@ -103,9 +103,13 @@ import {
   correctOfficialWeightClass,
   correctRegistrationWeightClass,
   correctRegistrationsWeightClass,
+  listRegistrationCoaches,
   recordRegistrationWeighIn,
+  searchEventCoachCandidates,
   setEventRosterFrozen,
+  setRegistrationCoaches,
 } from '../../services/athleteApi.js'
+import WeighInCoachesPicker from '../../components/admin/WeighInCoachesPicker.jsx'
 import {
   loadLiftersExportStudioOptions,
   saveLiftersExportStudioOptions,
@@ -348,6 +352,60 @@ export default function RegistrationsSection({
   const [rosterError, setRosterError] = useState('')
   const [classEditError, setClassEditError] = useState('')
   const [savingClass, setSavingClass] = useState(false)
+  // "¿Quién es tu entrenador actual?" en el pesaje: lo guardado, lo declarado
+  // en el perfil y lo que se está respondiendo. La respuesta es obligatoria
+  // ("Sin entrenador" también cuenta), salvo que no se haya podido leer.
+  const [coachState, setCoachState] = useState({
+    status: 'idle',
+    saved: [],
+    confirmedAt: null,
+    suggestion: null,
+  })
+  const [coachAnswer, setCoachAnswer] = useState({ coaches: [], none: false })
+  const [coachError, setCoachError] = useState('')
+
+  const weighInRegistration =
+    classEdit && classEditMode === 'weigh-in'
+      ? (registrations.find((item) => item.id === classEdit.id) ?? null)
+      : null
+  const weighInEventId = weighInRegistration?.eventId ?? null
+  const weighInRegistrationId = weighInRegistration?.id ?? null
+
+  useEffect(() => {
+    if (!weighInEventId || !weighInRegistrationId) return undefined
+    let alive = true
+    setCoachState({ status: 'loading', saved: [], confirmedAt: null, suggestion: null })
+    setCoachAnswer({ coaches: [], none: false })
+    setCoachError('')
+    listRegistrationCoaches(weighInEventId)
+      .then(({ links, suggestions }) => {
+        if (!alive) return
+        const saved = links
+          .filter((link) => link.registrationId === weighInRegistrationId)
+          .map((link) => ({
+            athleteId: link.coachAthleteId,
+            name: link.coachName,
+            gym: link.coachGym,
+            registrationId: link.coachRegistrationId,
+          }))
+        const suggestion =
+          suggestions.find((item) => item.registrationId === weighInRegistrationId) ?? null
+        const confirmedAt = suggestion?.coachesConfirmedAt ?? null
+        setCoachState({ status: 'ready', saved, confirmedAt, suggestion })
+        setCoachAnswer({ coaches: saved, none: Boolean(confirmedAt) && saved.length === 0 })
+      })
+      .catch(() => {
+        if (alive) setCoachState({ status: 'error', saved: [], confirmedAt: null, suggestion: null })
+      })
+    return () => {
+      alive = false
+    }
+  }, [weighInEventId, weighInRegistrationId])
+
+  const searchWeighInCoaches = useCallback(
+    (query) => searchEventCoachCandidates(weighInEventId, weighInRegistrationId, query),
+    [weighInEventId, weighInRegistrationId],
+  )
 
   const updateLiftersStudio = useCallback((patch) => {
     setLiftersStudio((prev) => {
@@ -2135,10 +2193,38 @@ export default function RegistrationsSection({
                   setClassEditError('')
                   try {
                     if (classEditMode === 'weigh-in') {
+                      const coachReady = coachState.status === 'ready'
+                      if (coachReady && !coachAnswer.none && coachAnswer.coaches.length === 0) {
+                        setCoachError(t('admin.weighInCoaches.required'))
+                        return
+                      }
                       await recordRegistrationWeighIn(
                         classEdit.id,
                         classEditValue === '' ? null : Number(String(classEditValue).replace(',', '.')),
                       )
+                      const answerIds = coachAnswer.none
+                        ? []
+                        : coachAnswer.coaches.map((coach) => coach.athleteId)
+                      const savedIds = coachState.saved.map((coach) => coach.athleteId)
+                      // Se guarda si cambió o si la pregunta nunca se respondió
+                      // (confirmar lo mismo que ya estaba también es validar).
+                      const coachesToSave =
+                        coachReady &&
+                        (!coachState.confirmedAt ||
+                          answerIds.length !== savedIds.length ||
+                          answerIds.some((id) => !savedIds.includes(id)))
+                      if (coachesToSave) {
+                        try {
+                          await setRegistrationCoaches(classEdit.id, answerIds, 'weigh_in')
+                        } catch (coachError) {
+                          // El peso ya quedó: no se pierde por un problema con los entrenadores.
+                          await onRefreshAthleteData?.()
+                          setClassEditError(
+                            t('admin.weighInCoaches.saveError', { message: coachError?.message ?? '' }),
+                          )
+                          return
+                        }
+                      }
                     } else if (classEditMode === 'official') {
                       await correctOfficialWeightClass(classEdit.id, classEditValue)
                     } else {
@@ -2166,15 +2252,35 @@ export default function RegistrationsSection({
                   {classEdit.meet.bodyweight ? `${classEdit.meet.bodyweight} kg` : '—'}
                 </p>
                 {classEditMode === 'weigh-in' ? (
-                  <label className="admin-lifters-export__field">
-                    <span>{t('admin.liftersExport.weighInLabel')}</span>
-                    <input
-                      inputMode="decimal"
-                      value={classEditValue}
-                      onChange={(event) => setClassEditValue(event.target.value)}
-                      required
-                    />
-                  </label>
+                  <>
+                    <label className="admin-lifters-export__field">
+                      <span>{t('admin.liftersExport.weighInLabel')}</span>
+                      <input
+                        inputMode="decimal"
+                        value={classEditValue}
+                        onChange={(event) => setClassEditValue(event.target.value)}
+                        required
+                      />
+                    </label>
+                    {coachState.status === 'error' ? (
+                      <p className="weighin-coaches__help" role="status">
+                        {t('admin.weighInCoaches.loadError')}
+                      </p>
+                    ) : (
+                      <WeighInCoachesPicker
+                        value={coachAnswer}
+                        onChange={(next) => {
+                          setCoachAnswer(next)
+                          if (coachError) setCoachError('')
+                        }}
+                        onSearch={searchWeighInCoaches}
+                        suggestion={coachState.suggestion}
+                        error={coachError}
+                        loading={coachState.status === 'loading'}
+                        disabled={savingClass || coachState.status !== 'ready'}
+                      />
+                    )}
+                  </>
                 ) : (
                 <label className="admin-lifters-export__field">
                   <span>

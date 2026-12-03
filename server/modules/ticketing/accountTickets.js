@@ -1,5 +1,9 @@
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
-import { holderCredentialState, holderMayShowQr } from '../../../src/lib/ticketHolderState.js'
+import {
+  credentialEntryAt,
+  holderCredentialState,
+  holderMayShowQr,
+} from '../../../src/lib/ticketHolderState.js'
 import { resolveTicketDayChange } from '../../../src/lib/ticketDayChange.js'
 import { resolveTicketRevealLeadMinutes, ticketRevealState } from '../../../src/lib/ticketReveal.js'
 import { readAthleteSession, ATHLETE_SESSION_COOKIE_NAME } from '../../services/athleteSessionService.js'
@@ -86,6 +90,8 @@ export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
     credential_state: credentialState,
     qr_validity_mode: ticket.qr_validity_mode ?? ticket.validityMode ?? null,
     access_activated_at: ticket.access_activated_at ?? ticket.accessActivatedAt ?? null,
+    // Cuándo entró ESTA credencial (no el juego): null si no entró o no se sabe.
+    checked_in_at: paid ? credentialEntryAt(ticket) || null : null,
     pass_sealed: Boolean(paid && reveal.sealed),
     reveal_at: paid ? reveal.revealAt : null,
     attendee_name: ticket.attendee_name ?? ticket.attendeeName ?? null,

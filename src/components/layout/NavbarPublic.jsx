@@ -542,6 +542,9 @@ export default function NavbarPublic({
   profileNotice = null,
   profileNoticeUnread = false,
   onReadProfileNotice,
+  // "¿Quién es tu entrenador/a?" sin responder: suma un punto a la campana
+  // hasta que la responda (no se marca como leída: se resuelve respondiendo).
+  coachQuestionPending = false,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dropdown, setDropdown] = useState(null)
@@ -808,6 +811,7 @@ export default function NavbarPublic({
     }
     void onReadProfileNotice(profileNotice.id)
   }, [dropdown, profileNotice, onReadProfileNotice])
+  const noticeDot = profileNoticeUnread || coachQuestionPending
 
   const overHero = ['home', 'pitbull', 'tickets'].includes(activeView)
 
@@ -981,14 +985,14 @@ export default function NavbarPublic({
                 aria-expanded={dropdown === 'notices'}
                 aria-haspopup="dialog"
                 aria-label={
-                  profileNoticeUnread
+                  noticeDot
                     ? `${t('nav.notices')}. ${t('nav.profileNoticeUnread')}`
                     : t('nav.notices')
                 }
                 onClick={toggleNoticeMenu}
               >
                 <Bell size={16} strokeWidth={1.75} aria-hidden />
-                {profileNoticeUnread ? (
+                {noticeDot ? (
                   <span className="plu-global-nav__notice-dot" aria-hidden />
                 ) : null}
               </button>
@@ -1044,14 +1048,14 @@ export default function NavbarPublic({
                   aria-expanded={dropdown === 'notices'}
                   aria-haspopup="dialog"
                   aria-label={
-                    profileNoticeUnread
+                    noticeDot
                       ? `${t('nav.notices')}. ${t('nav.profileNoticeUnread')}`
                       : t('nav.notices')
                   }
                   onClick={toggleNoticeMenu}
                 >
                   <Bell size={15} strokeWidth={1.75} aria-hidden />
-                  {profileNoticeUnread ? (
+                  {noticeDot ? (
                     <span className="plu-global-nav__notice-dot" aria-hidden />
                   ) : null}
                 </button>
@@ -1252,9 +1256,27 @@ export default function NavbarPublic({
                 </div>
               </div>
               <div className="plu-notice-menu__body">
+                {coachQuestionPending ? (
+                  <div className="plu-notice-menu__item">
+                    <h2 id="plu-notice-menu-title" className="plu-notice-menu__title">
+                      {t('account.coachQuestion.title')}
+                    </h2>
+                    <p className="plu-notice-menu__lead">{t('account.personalData.coachVerify')}</p>
+                    <button
+                      type="button"
+                      className="plu-notice-menu__action"
+                      onClick={() => go('profile')}
+                    >
+                      {t('account.coachQuestion.navAction')}
+                    </button>
+                  </div>
+                ) : null}
                 {profileNotice ? (
                   <>
-                    <h2 id="plu-notice-menu-title" className="plu-notice-menu__title">
+                    <h2
+                      id={coachQuestionPending ? undefined : 'plu-notice-menu-title'}
+                      className="plu-notice-menu__title"
+                    >
                       {t('account.profileNotice.title')}
                     </h2>
                     <p className="plu-notice-menu__lead">
@@ -1273,7 +1295,7 @@ export default function NavbarPublic({
                       {t('account.profileNotice.action')}
                     </button>
                   </>
-                ) : (
+                ) : coachQuestionPending ? null : (
                   <>
                     <h2 id="plu-notice-menu-title" className="plu-notice-menu__title">
                       {t('nav.noticesEmptyTitle')}

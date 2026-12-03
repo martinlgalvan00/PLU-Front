@@ -16,9 +16,29 @@ function activatedAtOf(ticket) {
 }
 
 /**
+ * Si ESTA credencial registró un ingreso. `null` cuando la lectura no trajo
+ * los ingresos (payload viejo): ahí se conserva la regla anterior.
+ */
+export function credentialEntryAt(ticket) {
+  const direct = ticket?.checked_in_at ?? ticket?.checkedInAt
+  if (direct) return direct
+  const rows = ticket?.check_ins ?? ticket?.checkIns
+  if (!Array.isArray(rows)) return null
+  const times = rows
+    .map((row) => row?.scanned_at ?? row?.scannedAt)
+    .filter(Boolean)
+    .sort()
+  return times[0] ?? ''
+}
+
+/**
  * Qué ve el dueño de la credencial.
  * Un día trabado y todavía vigente es "ya la usaste": el QR no se vuelve a mostrar.
  * El día siguiente, aunque no hayan pasado 24 horas, es "credencial vencida".
+ *
+ * Con dos QRs en la misma compra (Espectador + ENTRENADOR) el primer ingreso
+ * de cualquiera fija el día de los dos, pero "usada" es sólo la que entró: la
+ * otra sigue viva ese día, porque todavía tiene que mostrarse en su puesto.
  */
 export function holderCredentialState(ticket, now = new Date()) {
   const clock = now instanceof Date ? now : new Date(now)
@@ -29,7 +49,10 @@ export function holderCredentialState(ticket, now = new Date()) {
     const window = firstEntryDayWindow(activatedAt)
     if (!window) return HOLDER_CREDENTIAL_STATE.LIVE
     if (clock.getTime() >= window.validUntil.getTime()) return HOLDER_CREDENTIAL_STATE.EXPIRED
-    return HOLDER_CREDENTIAL_STATE.USED
+    // '' = se leyeron los ingresos y esta credencial no tiene ninguno.
+    return credentialEntryAt(ticket) === ''
+      ? HOLDER_CREDENTIAL_STATE.LIVE
+      : HOLDER_CREDENTIAL_STATE.USED
   }
 
   const temporal = ticketValidityStatus(

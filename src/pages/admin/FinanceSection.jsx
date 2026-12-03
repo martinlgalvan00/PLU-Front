@@ -788,7 +788,7 @@ export default function FinanceSection({ canEdit = false }) {
       <div className="admin-finance__summary">
         <header className="admin-finance__header">
           <div className="admin-finance__intro">
-            <h2 id="admin-finance-title">{t('admin.ledger.title')}</h2>
+            <h1 id="admin-finance-title">{t('admin.ledger.title')}</h1>
           </div>
           <div className="admin-finance__header-actions">
             <AdminReadOnlyTag hint={!canEdit ? t('admin.sections.finance.readOnlyHint') : null} />

@@ -154,7 +154,9 @@
 .admin-pricing__btn--primary {
   background: var(--color-brand-action);
   border-color: transparent;
-  color: var(--color-text-on-light, #12151c);
+  /* `--color-text-on-light` es blanco en el tema oscuro (1.8:1 sobre el amarillo);
+     el par del fondo de acción es `--color-brand-action-text`. */
+  color: var(--color-brand-action-text, #12151c);
   font-weight: 700;
 }
 

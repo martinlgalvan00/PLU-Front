@@ -1,6 +1,7 @@
 import '../../styles/components/ticket-checkout-flow.css'
 import { ArrowRight, Check, ShieldCheck } from 'lucide-react'
 import { TICKET_CHECKOUT_STEPS } from '../../services/ticketCheckoutProgress.js'
+import { ticketOrderProgress } from '../../services/ticketOrderProgress.js'
 import { money } from '../../lib/format.js'
 
 /**
@@ -53,6 +54,43 @@ export function TicketCheckoutSteps({ step, onStepChange, t }) {
             </li>
           )
         })}
+      </ol>
+    </nav>
+  )
+}
+
+const ORDER_STEP_LABEL_KEY = {
+  created: 'pages.tickets.flow.orderStepCreated',
+  pay: 'pages.tickets.flow.orderStepPay',
+  proof: 'pages.tickets.flow.orderStepProof',
+  review: 'pages.tickets.flow.orderStepReview',
+  ready: 'pages.tickets.flow.orderStepReady',
+}
+
+/**
+ * En qué etapa está una compra ya creada y todavía sin QR. Misma pieza visual
+ * que los pasos del checkout, pero sólo informa: ninguna etapa es un botón.
+ */
+export function TicketOrderProgress({ order, proofUploaded = false, t }) {
+  const progress = ticketOrderProgress(order, { proofUploaded })
+  if (!progress) return null
+
+  return (
+    <nav
+      className="ticket-flow-steps ticket-flow-steps--order"
+      aria-label={t('pages.tickets.flow.orderRailAria')}
+    >
+      <ol>
+        {progress.steps.map((step, index) => (
+          <li key={step.key} className="ticket-flow-steps__step" data-state={step.state}>
+            <span aria-current={step.state === 'current' ? 'step' : undefined}>
+              <span className="ticket-flow-steps__mark" aria-hidden>
+                {step.state === 'done' ? <Check size={12} strokeWidth={3} /> : index + 1}
+              </span>
+              <span className="ticket-flow-steps__label">{t(ORDER_STEP_LABEL_KEY[step.key])}</span>
+            </span>
+          </li>
+        ))}
       </ol>
     </nav>
   )

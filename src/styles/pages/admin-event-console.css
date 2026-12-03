@@ -1196,24 +1196,22 @@
   padding-bottom: 8px;
 }
 
-/* En la cabecera lateral: una sola fila que scrollea. No apila capítulos. */
+/* En la cabecera lateral las acciones se apilan: el carril mide ~200px y tres
+   botones suman ~510px. Antes iban en una fila con scroll horizontal y sin
+   barra, y "Ocultar del sitio" y "Cambiar fecha" quedaban fuera de vista, sin
+   nada que avisara que existían. */
 .admin-event-workspace__sidebar-head .admin-event-bar {
   align-self: stretch;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   margin: 2px 0 0;
   max-width: 100%;
-  overflow-x: auto;
   padding: 0;
-  scrollbar-width: none;
   width: 100%;
 }
 
-.admin-event-workspace__sidebar-head .admin-event-bar::-webkit-scrollbar {
-  display: none;
-}
-
 .admin-event-workspace__sidebar-head .admin-event-bar__btn {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 /* Sin capítulos, la tira es el centro de la barra: pin, copiar y borrar
@@ -3207,6 +3205,17 @@
   color: var(--admin-status-danger);
 }
 
+/* Falta configurar algo (p. ej. ningún tipo de entrada activo): aviso, no error. */
+.admin-event-workspace__chapter.needs-setup,
+.admin-event-workspace__chapter.needs-setup em {
+  color: var(--admin-status-warning);
+}
+
+[data-theme='light'] .admin-event-workspace__chapter.needs-setup,
+[data-theme='light'] .admin-event-workspace__chapter.needs-setup em {
+  color: var(--color-warning-text, #92400e);
+}
+
 .admin-event-workspace__chapter:hover:not(.is-active) {
   color: var(--admin-ink, var(--color-text-primary));
 }
@@ -3509,4 +3518,32 @@
 .admin-shell .admin-event-workspace--sidebar .admin-event-editor--accordion .admin-event-form__actions {
   bottom: 0;
   position: sticky;
+}
+
+/* Excepción mobile al contrato de arriba: el workspace entero es una página que
+   scrollea. Con "un solo scrollport: el tabpanel", la cabecera del evento
+   (~290px) y las pestañas (~190px) quedaban fijas y el formulario scrolleaba en
+   una ventana de ~300px de 844 (el 37%): en un celular casi no se veía
+   contenido. Acá cabecera, pestañas y formulario scrollean juntos; la barra de
+   guardado sigue pegada abajo (sticky respecto de este scroller). Va después
+   del contrato porque tiene la misma especificidad y gana el que viene último.
+   `flex: 1 0 auto` conserva que un formulario corto estire hasta abajo para que
+   la barra no flote a mitad de pantalla. */
+@media (max-width: 719px) {
+  .admin-shell .admin-event-workspace--sidebar {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .admin-shell .admin-event-workspace--sidebar .admin-event-workspace__panel {
+    flex: 1 0 auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .admin-shell .admin-event-workspace--sidebar .admin-event-workspace__body {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
 }

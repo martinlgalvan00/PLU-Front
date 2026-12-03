@@ -11,6 +11,7 @@ import {
   ACCOUNT_OFFER_TAB,
   ACCOUNT_TAB_IDS,
   DEFAULT_ACCOUNT_TAB,
+  revealAccountStep,
 } from '../lib/navigation.js'
 import { isRegistrationAdmitted } from '../lib/status.js'
 import { isPaymentActionable } from '../lib/paymentProgress.js'
@@ -23,6 +24,8 @@ import EmailVerificationBanner from '../components/ui/EmailVerificationBanner.js
 import GateMembershipBanner from '../components/ui/GateMembershipBanner.jsx'
 import ProfileIncompleteNoticeBanner from '../components/ui/ProfileIncompleteNoticeBanner.jsx'
 import DocumentsPendingBanner from '../components/ui/DocumentsPendingBanner.jsx'
+import CoachQuestionBanner from '../components/ui/CoachQuestionBanner.jsx'
+import { isCoachQuestionPending } from '../lib/athleteCoach.js'
 import AccountNav from './profile/AccountNav.jsx'
 import ProfileHero from './profile/ProfileHero.jsx'
 import QrCredentialSection from './profile/QrCredentialSection.jsx'
@@ -34,7 +37,7 @@ import PaymentsSection from './profile/PaymentsSection.jsx'
 import PersonalDataSection from './profile/PersonalDataSection.jsx'
 import SecretBundleSection from './profile/SecretBundleSection.jsx'
 import SecuritySection from './profile/SecuritySection.jsx'
-import { fetchOfferUnlocks } from '../services/athleteApi.js'
+import { fetchOfferUnlocks, searchCoachCandidates } from '../services/athleteApi.js'
 
 /** Posición Y en documento (layout), sin el clamp visual de `position: sticky`. */
 function getDocumentOffsetTop(el) {
@@ -80,6 +83,7 @@ export default function AthleteProfilePage({
   onRemovePhoto,
   onReadProfileNotice,
   onDismissProfileNotice,
+  onSaveCoach,
   payments = [],
   registrations,
   session,
@@ -165,7 +169,7 @@ export default function AthleteProfilePage({
   )
   const navAttentionIds = [
     paymentsNeedAttention ? 'account-payments' : null,
-    profileNeedsAttention ? 'account-personal-data' : null,
+    profileNeedsAttention || isCoachQuestionPending(athlete) ? 'account-personal-data' : null,
     affiliationStep === 'file' || affiliationStep === 'documents' ? ACCOUNT_MEMBERSHIP_TAB : null,
   ].filter(Boolean)
   const availableEvents = (events.length ? events : UPCOMING_EVENTS).filter(
@@ -519,6 +523,11 @@ export default function AthleteProfilePage({
 
         <div className="account-main">
           <EmailVerificationBanner athlete={athlete} />
+          <CoachQuestionBanner
+            athlete={athlete}
+            onSave={onSaveCoach}
+            onSearch={searchCoachCandidates}
+          />
           {affiliationStep == null ? (
             <ProfileIncompleteNoticeBanner
               athlete={athlete}
@@ -531,14 +540,20 @@ export default function AthleteProfilePage({
             <DocumentsPendingBanner
               athlete={athlete}
               step="file"
-              onComplete={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
+              onComplete={() => {
+                openTab(ACCOUNT_MEMBERSHIP_TAB)
+                revealAccountStep('[data-account-membership-file]')
+              }}
             />
           ) : null}
           {affiliationStep === 'documents' ? (
             <DocumentsPendingBanner
               athlete={athlete}
               membershipCurrent={Boolean(membership)}
-              onComplete={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
+              onComplete={() => {
+                openTab(ACCOUNT_MEMBERSHIP_TAB)
+                revealAccountStep('[data-account-documents]')
+              }}
             />
           ) : null}
           {affiliationStep == null ? (

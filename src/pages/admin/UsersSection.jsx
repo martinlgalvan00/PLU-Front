@@ -809,6 +809,7 @@ export default function UsersSection({
 
   return (
     <section className="admin-users" aria-label={t('admin.sections.users.title')}>
+      <h1 className="visually-hidden">{t('admin.sections.users.title')}</h1>
       <div className="admin-users__toolbar">
         <div className="admin-users__toolbar-filters">
           {!isGloballyEmpty ? (
