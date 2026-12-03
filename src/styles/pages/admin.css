@@ -15993,6 +15993,91 @@ button.action-queue__proof:focus-visible {
   }
 }
 
+/* Plantillas de tipo de entrada: atajos que precargan días, acceso y
+   credenciales. Una superficie abierta (borde + fondo suave), sin cards
+   anidadas; los chips reusan la lengua de los de jornadas. */
+.admin-ticket-types__templates {
+  background: var(--admin-surface-muted, transparent);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: var(--border-radius-sm, 6px);
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.admin-ticket-types__templates-head {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.admin-ticket-types__templates-head small {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.admin-ticket-types__templates-group {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-ticket-types__templates-label {
+  color: var(--admin-text-secondary, var(--color-text-muted));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-ticket-types__templates-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-ticket-types__template-chip {
+  background: var(--admin-control-bg, transparent);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  color: var(--admin-ink, var(--color-text-primary));
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  min-height: 32px;
+  padding: 6px 14px;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-ticket-types__template-chip:hover {
+  background: color-mix(in srgb, var(--admin-brand) 10%, transparent);
+  border-color: color-mix(in srgb, var(--admin-brand) 55%, transparent);
+}
+
+.admin-ticket-types__template-chip:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--admin-brand));
+  outline-offset: 2px;
+}
+
+.admin-ticket-types__template-chip--blank {
+  border-style: dashed;
+  color: var(--admin-text-secondary, var(--color-text-muted));
+  justify-self: start;
+}
+
+@media (pointer: coarse) {
+  .admin-ticket-types__template-chip {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-ticket-types__template-chip {
+    transition: none;
+  }
+}
+
 /* Nota al pie de la grilla: ocupa las tres columnas, así ninguna fila crece por
    una aclaración y las celdas vecinas no quedan con un hueco al costado. */
 .admin-ticket-types__grid-note {

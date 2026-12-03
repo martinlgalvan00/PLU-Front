@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ChevronRight, HelpCircle, Plus, Tag, Trash2 } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import DateTimeLocalInput from '../ui/DateTimeLocalInput.jsx'
@@ -8,6 +8,13 @@ import {
   defaultTicketCredential,
   isDefaultSpectatorCredentials,
 } from '../../lib/ticketCredentials.js'
+import {
+  TICKET_TEMPLATE_AUDIENCE,
+  TICKET_TEMPLATE_SCOPE,
+  availableTicketTemplates,
+  buildTicketTypeFromTemplate,
+  emptyTicketType,
+} from '../../lib/ticketTypeTemplates.js'
 import { openEventChannelsFor } from '../../lib/eventPaymentChannels.js'
 import { resolveTicketTypeChannels } from '../../lib/ticketTypePaymentChannels.js'
 import { optionalTicketChannelPrice, paidAddonsMissingWise } from '../../lib/ticketTypePrices.js'
@@ -30,37 +37,6 @@ const OTHER_TICKET_VALIDITY_MODES = Object.freeze(
 import AdminEventDaysEditor from './AdminEventDaysEditor.jsx'
 import AdminTicketCredentialsEditor from './AdminTicketCredentialsEditor.jsx'
 import AdminTicketTypeChannels from './AdminTicketTypeChannels.jsx'
-
-function createEmptyTicketType(index) {
-  return {
-    name: '',
-    description: '',
-    price: 0,
-    // Vacío: sin precio manual propio, transferencia y efectivo cobran igual
-    // que Mercado Pago (comportamiento de siempre). Poner 0 sería inválido.
-    manualPrice: '',
-    // Vacío: sin USD propio el checkout convierte el precio en pesos, que es
-    // el comportamiento de siempre. Poner 0 sería un precio inválido.
-    wisePrice: '',
-    // Vacías: hereda la ventana del evento.
-    salesOpensAt: '',
-    salesClosesAt: '',
-    validityMode: TICKET_ACCESS_POLICY_MODE.EVENT_DAYS,
-    validityDurationMinutes: null,
-    accessUsageMode: TICKET_ACCESS_USAGE_MODE.ONCE_TOTAL,
-    quota: null,
-    sortOrder: index,
-    active: true,
-    dayIndexes: [],
-    includedAddonIds: [],
-    // Null: hereda los medios de cobro del evento, que es lo que hacían todas
-    // las entradas antes de que el tipo pudiera tener los suyos.
-    paymentChannels: null,
-    // Un tipo nuevo arranca emitiendo la credencial de siempre: sin ninguna
-    // vendería una entrada que no abre nada.
-    credentials: [defaultTicketCredential()],
-  }
-}
 
 const QR_DURATION_UNITS = [
   { value: 'minutes', multiplier: 1 },
@@ -308,6 +284,99 @@ function firstTicketTypeWithError(errors) {
   return found
 }
 
+function templateChipLabel(t, template) {
+  if (template.scope === TICKET_TEMPLATE_SCOPE.CHOICE) {
+    return t('admin.eventEditor.supabase.ticketTemplateChipChoice')
+  }
+  if (template.scope === TICKET_TEMPLATE_SCOPE.DAY) {
+    return t('admin.eventEditor.supabase.ticketTemplateChipDay', { day: template.dayLabel })
+  }
+  return template.dayCount > 1
+    ? t('admin.eventEditor.supabase.ticketTemplateChipAll', { count: template.dayCount })
+    : t('admin.eventEditor.supabase.ticketTemplateChipAllOne')
+}
+
+/** Nombre y descripción que se precargan: la persona los ajusta, no los inventa. */
+function templateCopy(t, template) {
+  const audience = t(
+    template.audience === TICKET_TEMPLATE_AUDIENCE.COACH
+      ? 'admin.eventEditor.supabase.ticketTemplateAudienceCoach'
+      : 'admin.eventEditor.supabase.ticketTemplateAudienceGeneral',
+  )
+  const key = 'admin.eventEditor.supabase.ticketTemplate'
+  let name
+  let description
+  if (template.scope === TICKET_TEMPLATE_SCOPE.CHOICE) {
+    name = t(`${key}NameChoice`, { audience })
+    description = t(`${key}DescChoice`)
+  } else if (template.scope === TICKET_TEMPLATE_SCOPE.DAY) {
+    name = t(`${key}NameDay`, { audience, day: template.dayLabel })
+    description = t(`${key}DescDay`, { day: template.dayLabel })
+  } else if (template.dayCount > 1) {
+    name = t(`${key}NameAll`, { audience, count: template.dayCount })
+    description = t(`${key}DescAll`, { count: template.dayCount })
+  } else {
+    name = t(`${key}NameAllOne`, { audience })
+    description = t(`${key}DescAllOne`)
+  }
+  if (template.audience === TICKET_TEMPLATE_AUDIENCE.COACH) {
+    description = `${description} ${t(`${key}DescCoach`)}`
+  }
+  return { name, description }
+}
+
+/**
+ * Atajos para no armar cada tipo desde cero: público y entrenador, un día a
+ * elección, todos los días o uno solo. Precargan días, acceso y credenciales;
+ * queda el precio. "En blanco" conserva el camino de siempre.
+ */
+function TicketTemplatePicker({ onBlank, onPick, templates, t }) {
+  const groups = [
+    [TICKET_TEMPLATE_AUDIENCE.GENERAL, 'admin.eventEditor.supabase.ticketTemplateGroupGeneral'],
+    [TICKET_TEMPLATE_AUDIENCE.COACH, 'admin.eventEditor.supabase.ticketTemplateGroupCoach'],
+  ]
+  return (
+    <div
+      className="admin-ticket-types__templates"
+      role="group"
+      aria-label={t('admin.eventEditor.supabase.ticketTemplatesTitle')}
+    >
+      <p className="admin-ticket-types__templates-head">
+        <strong>{t('admin.eventEditor.supabase.ticketTemplatesTitle')}</strong>
+        <small>{t('admin.eventEditor.supabase.ticketTemplatesHint')}</small>
+      </p>
+      {groups.map(([audience, labelKey]) => {
+        const items = templates.filter((template) => template.audience === audience)
+        if (items.length === 0) return null
+        return (
+          <div key={audience} className="admin-ticket-types__templates-group">
+            <span className="admin-ticket-types__templates-label">{t(labelKey)}</span>
+            <div className="admin-ticket-types__templates-chips">
+              {items.map((template) => (
+                <button
+                  key={`${template.scope}-${template.dayIndex ?? 'x'}`}
+                  type="button"
+                  className="admin-ticket-types__template-chip"
+                  onClick={() => onPick(template)}
+                >
+                  {templateChipLabel(t, template)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+      <button
+        type="button"
+        className="admin-ticket-types__template-chip admin-ticket-types__template-chip--blank"
+        onClick={onBlank}
+      >
+        {t('admin.eventEditor.supabase.ticketTemplateBlank')}
+      </button>
+    </div>
+  )
+}
+
 function TicketTypeFold({ hint, open, title, children }) {
   return (
     <details className="admin-ticket-types__fold" open={open}>
@@ -386,7 +455,12 @@ export default function AdminTicketTypesEditor({
 }) {
   const { locale, t } = useI18n()
   const [selected, setSelected] = useState(0)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [durationUnit, setDurationUnit] = useState('hours')
+  // Tras agregar, el foco va al precio (con plantilla) o al nombre (en blanco):
+  // es lo único que falta completar.
+  const pendingFocus = useRef(null)
+  const templates = useMemo(() => availableTicketTemplates(eventDays), [eventDays])
 
   const errorIndex = firstTicketTypeWithError(errors)
   // Un tipo con error tiene que estar en pantalla: el foco al primer campo
@@ -418,10 +492,35 @@ export default function AdminTicketTypesEditor({
     return flags
   }, [errors])
 
-  function addTicketType() {
-    onChangeTicketTypes([...ticketTypes, createEmptyTicketType(ticketTypes.length)])
-    setSelected(ticketTypes.length)
+  function addTicketType(template = null) {
+    const position = ticketTypes.length
+    const fromTemplate = template
+      ? buildTicketTypeFromTemplate(template, {
+          eventDays,
+          index: position,
+          copy: templateCopy(t, template),
+        })
+      : null
+    onChangeTicketTypes([...ticketTypes, fromTemplate ?? emptyTicketType(position)])
+    setSelected(position)
+    setPickerOpen(false)
+    pendingFocus.current = { position, field: fromTemplate ? 'price' : 'name' }
   }
+
+  /** Con plantillas disponibles "Agregar" abre el selector; sin días, agrega en blanco. */
+  function handleAddClick() {
+    if (templates.length === 0) addTicketType()
+    else setPickerOpen((open) => !open)
+  }
+
+  useEffect(() => {
+    const pending = pendingFocus.current
+    if (!pending || ticketTypes.length <= pending.position) return
+    pendingFocus.current = null
+    document
+      .querySelector(`[data-field="ticketTypes.${pending.position}.${pending.field}"]`)
+      ?.focus()
+  }, [ticketTypes.length, selected])
 
   function removeTicketType(target) {
     onChangeTicketTypes(ticketTypes.filter((_, i) => i !== target))
@@ -493,6 +592,22 @@ export default function AdminTicketTypesEditor({
   const currentValidityPreview = ticketTypeValidityPreviewCopy(t, currentValidity)
   const currentValidityUsage = ticketTypeValidityUsageCopy(t, currentValidity)
   const addonsWithoutWise = useMemo(() => paidAddonsMissingWise(addonsCatalog), [addonsCatalog])
+  const otherManual = optionalTicketChannelPrice(current?.manualPrice)
+  const otherWise = optionalTicketChannelPrice(current?.wisePrice)
+  const otherPricesHint = [
+    t('admin.eventEditor.supabase.ticketTypeRowManual', {
+      amount:
+        otherManual != null
+          ? money(otherManual, locale)
+          : t('admin.eventEditor.supabase.ticketTypeRowManualSame'),
+    }),
+    t('admin.eventEditor.supabase.ticketTypeRowWise', {
+      amount:
+        otherWise != null
+          ? money(otherWise, locale, 'USD')
+          : t('admin.eventEditor.supabase.ticketTypeRowWiseCalculated'),
+    }),
+  ].join(' · ')
 
   return (
     <>
@@ -530,7 +645,8 @@ export default function AdminTicketTypesEditor({
             <Button
               className="btn--small btn--ghost admin-ticket-types__add"
               type="button"
-              onClick={addTicketType}
+              aria-expanded={templates.length > 0 ? pickerOpen : undefined}
+              onClick={handleAddClick}
             >
               <Plus size={14} aria-hidden />
               {t('admin.eventEditor.supabase.ticketTypeAdd')}
@@ -551,13 +667,22 @@ export default function AdminTicketTypesEditor({
           </div>
         ) : null}
 
+        {canEdit && templates.length > 0 && (pickerOpen || ticketTypes.length === 0) ? (
+          <TicketTemplatePicker
+            templates={templates}
+            t={t}
+            onPick={addTicketType}
+            onBlank={() => addTicketType()}
+          />
+        ) : null}
+
         {ticketTypes.length === 0 ? (
           <div className="admin-ticket-types__need-days">
             <p className="admin-ticket-types__empty">
               {t('admin.eventEditor.supabase.ticketTypesEmpty')}
             </p>
-            {canEdit ? (
-              <Button className="btn--small btn--ghost" type="button" onClick={addTicketType}>
+            {canEdit && templates.length === 0 ? (
+              <Button className="btn--small btn--ghost" type="button" onClick={() => addTicketType()}>
                 <Plus size={14} aria-hidden />
                 {t('admin.eventEditor.supabase.ticketTypeAdd')}
               </Button>
@@ -750,77 +875,86 @@ export default function AdminTicketTypesEditor({
                         </small>
                       ) : null}
                     </label>
-                    <label className="admin-event-form__field">
-                      <span>{t('admin.eventEditor.supabase.ticketTypeManualPrice')}</span>
-                      <span className="admin-event-form__rate-card-input">
-                        <input
-                          disabled={!canEdit}
-                          min={1}
-                          max={10000000}
-                          step={1}
-                          type="number"
-                          value={current.manualPrice ?? ''}
-                          name={`ticketTypes.${index}.manualPrice`}
-                          data-field={`ticketTypes.${index}.manualPrice`}
-                          aria-invalid={Boolean(errorFor('manualPrice'))}
-                          onChange={(event) =>
-                            patchTicketType(index, {
-                              manualPrice:
-                                event.target.value === '' ? '' : Number(event.target.value),
-                            })
-                          }
-                          placeholder={t(
-                            'admin.eventEditor.supabase.ticketTypeManualPricePlaceholder',
-                          )}
-                        />
-                        <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
-                      </span>
-                      {errorFor('manualPrice') ? (
-                        <small className="admin-event-form__error" role="alert">
-                          {errorFor('manualPrice')}
-                        </small>
-                      ) : (
-                        <small className="admin-event-form__field-hint">
-                          {t('admin.eventEditor.supabase.ticketTypeManualPriceHint')}
-                        </small>
-                      )}
-                    </label>
-                    <label className="admin-event-form__field">
-                      <span>{t('admin.eventEditor.supabase.ticketTypeWisePrice')}</span>
-                      <span className="admin-event-form__rate-card-input">
-                        <input
-                          disabled={!canEdit}
-                          min={1}
-                          max={100000}
-                          step={1}
-                          type="number"
-                          value={current.wisePrice ?? ''}
-                          name={`ticketTypes.${index}.wisePrice`}
-                          data-field={`ticketTypes.${index}.wisePrice`}
-                          aria-invalid={Boolean(errorFor('wisePrice'))}
-                          onChange={(event) =>
-                            patchTicketType(index, {
-                              wisePrice:
-                                event.target.value === '' ? '' : Number(event.target.value),
-                            })
-                          }
-                          placeholder={t(
-                            'admin.eventEditor.supabase.ticketTypeWisePricePlaceholder',
-                          )}
-                        />
-                        <span aria-hidden>USD</span>
-                      </span>
-                      {errorFor('wisePrice') ? (
-                        <small className="admin-event-form__error" role="alert">
-                          {errorFor('wisePrice')}
-                        </small>
-                      ) : (
-                        <small className="admin-event-form__field-hint">
-                          {t('admin.eventEditor.supabase.ticketTypeWisePriceHint')}
-                        </small>
-                      )}
-                    </label>
                   </div>
+                  <TicketTypeFold
+                    key={`other-prices-${index}`}
+                    open={Boolean(errorFor('manualPrice') || errorFor('wisePrice')) || undefined}
+                    title={t('admin.eventEditor.supabase.ticketTypeOtherPrices')}
+                    hint={otherPricesHint}
+                  >
+                    <div className="admin-ticket-types__prices-grid">
+                      <label className="admin-event-form__field">
+                        <span>{t('admin.eventEditor.supabase.ticketTypeManualPrice')}</span>
+                        <span className="admin-event-form__rate-card-input">
+                          <input
+                            disabled={!canEdit}
+                            min={1}
+                            max={10000000}
+                            step={1}
+                            type="number"
+                            value={current.manualPrice ?? ''}
+                            name={`ticketTypes.${index}.manualPrice`}
+                            data-field={`ticketTypes.${index}.manualPrice`}
+                            aria-invalid={Boolean(errorFor('manualPrice'))}
+                            onChange={(event) =>
+                              patchTicketType(index, {
+                                manualPrice:
+                                  event.target.value === '' ? '' : Number(event.target.value),
+                              })
+                            }
+                            placeholder={t(
+                              'admin.eventEditor.supabase.ticketTypeManualPricePlaceholder',
+                            )}
+                          />
+                          <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
+                        </span>
+                        {errorFor('manualPrice') ? (
+                          <small className="admin-event-form__error" role="alert">
+                            {errorFor('manualPrice')}
+                          </small>
+                        ) : (
+                          <small className="admin-event-form__field-hint">
+                            {t('admin.eventEditor.supabase.ticketTypeManualPriceHint')}
+                          </small>
+                        )}
+                      </label>
+                      <label className="admin-event-form__field">
+                        <span>{t('admin.eventEditor.supabase.ticketTypeWisePrice')}</span>
+                        <span className="admin-event-form__rate-card-input">
+                          <input
+                            disabled={!canEdit}
+                            min={1}
+                            max={100000}
+                            step={1}
+                            type="number"
+                            value={current.wisePrice ?? ''}
+                            name={`ticketTypes.${index}.wisePrice`}
+                            data-field={`ticketTypes.${index}.wisePrice`}
+                            aria-invalid={Boolean(errorFor('wisePrice'))}
+                            onChange={(event) =>
+                              patchTicketType(index, {
+                                wisePrice:
+                                  event.target.value === '' ? '' : Number(event.target.value),
+                              })
+                            }
+                            placeholder={t(
+                              'admin.eventEditor.supabase.ticketTypeWisePricePlaceholder',
+                            )}
+                          />
+                          <span aria-hidden>USD</span>
+                        </span>
+                        {errorFor('wisePrice') ? (
+                          <small className="admin-event-form__error" role="alert">
+                            {errorFor('wisePrice')}
+                          </small>
+                        ) : (
+                          <small className="admin-event-form__field-hint">
+                            {t('admin.eventEditor.supabase.ticketTypeWisePriceHint')}
+                          </small>
+                        )}
+                      </label>
+                    </div>
+                  </TicketTypeFold>
                   {addonsWithoutWise.length > 0 ? (
                     <p className="admin-ticket-types__wise-note" role="status">
                       {t('admin.eventEditor.supabase.ticketTypeWiseAddonsMissing')}

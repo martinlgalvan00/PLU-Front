@@ -233,3 +233,90 @@ describe('AdminTicketTypesEditor', () => {
     expect(screen.getByText('Mercado Pago')).toBeTruthy()
   })
 })
+
+function TemplateHarness({ days, initial = [] }) {
+  const [types, setTypes] = useState(initial)
+  return (
+    <I18nProvider>
+      <AdminTicketTypesEditor
+        canEdit
+        eventDays={days}
+        onChangeTicketTypes={setTypes}
+        ticketTypes={types}
+      />
+      <output data-testid="tpl-state">{JSON.stringify(types)}</output>
+    </I18nProvider>
+  )
+}
+
+const TWO_DAYS = [
+  { dayIndex: 0, label: 'Día 1', date: '2026-12-12' },
+  { dayIndex: 1, label: 'Día 2', date: '2026-12-13' },
+]
+
+describe('AdminTicketTypesEditor · plantillas', () => {
+  it('sin tipos ofrece las plantillas y crea uno con días, acceso y credenciales precargados', () => {
+    render(<TemplateHarness days={TWO_DAYS} />)
+
+    const group = screen.getByRole('group', { name: /armar desde una plantilla/i })
+    expect(group).toBeTruthy()
+    // Hay un chip "1 día a elección" para público y otro para entrenador.
+    fireEvent.click(screen.getAllByRole('button', { name: '1 día a elección' })[1])
+
+    const [type] = JSON.parse(screen.getByTestId('tpl-state').textContent)
+    expect(type).toMatchObject({
+      name: 'Entrenador 1 Día',
+      price: 0,
+      validityMode: 'first_entry_day',
+      dayIndexes: [0, 1],
+      accessUsageMode: 'once_total',
+    })
+    expect(type.credentials).toHaveLength(2)
+    // Con el tipo creado el selector se cierra y el foco queda en el precio.
+    expect(screen.queryByRole('group', { name: /armar desde una plantilla/i })).toBeNull()
+    expect(document.activeElement?.getAttribute('data-field')).toBe('ticketTypes.0.price')
+  })
+
+  it('"En blanco" agrega un tipo vacío y deja el foco en el nombre', () => {
+    render(<TemplateHarness days={TWO_DAYS} />)
+    fireEvent.click(screen.getByRole('button', { name: 'En blanco' }))
+
+    const [type] = JSON.parse(screen.getByTestId('tpl-state').textContent)
+    expect(type).toMatchObject({ name: '', dayIndexes: [], validityMode: 'event_days' })
+    expect(document.activeElement?.getAttribute('data-field')).toBe('ticketTypes.0.name')
+  })
+
+  it('con tipos cargados, "Agregar" abre y cierra el selector sin crear nada', () => {
+    render(
+      <TemplateHarness days={TWO_DAYS} initial={[{ name: 'Existente', price: 1000, dayIndexes: [0] }]} />,
+    )
+    const add = screen.getByRole('button', { name: /agregar tipo de entrada/i })
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('group', { name: /armar desde una plantilla/i })).toBeTruthy()
+    expect(JSON.parse(screen.getByTestId('tpl-state').textContent)).toHaveLength(1)
+    fireEvent.click(add)
+    expect(screen.queryByRole('group', { name: /armar desde una plantilla/i })).toBeNull()
+  })
+
+  it('sin jornadas no hay plantillas: agregar crea el tipo en blanco directo', () => {
+    render(<TemplateHarness days={[]} initial={[{ name: 'Existente', price: 1000, dayIndexes: [] }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /agregar tipo de entrada/i }))
+    expect(JSON.parse(screen.getByTestId('tpl-state').textContent)).toHaveLength(2)
+    expect(screen.queryByRole('group', { name: /armar desde una plantilla/i })).toBeNull()
+  })
+
+  it('los precios de transferencia y USD quedan plegados, con su valor en el resumen', () => {
+    render(
+      <TemplateHarness
+        days={TWO_DAYS}
+        initial={[{ name: 'Pase', price: 24000, manualPrice: 22000, dayIndexes: [0, 1] }]}
+      />,
+    )
+    const fold = screen.getByText('Transferencia y USD').closest('details')
+    expect(fold).toBeTruthy()
+    expect(fold.hasAttribute('open')).toBe(false)
+    expect(fold.textContent).toMatch(/22\.000/)
+  })
+})
