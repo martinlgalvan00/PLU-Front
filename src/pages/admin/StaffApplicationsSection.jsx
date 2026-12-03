@@ -322,7 +322,7 @@ export default function StaffApplicationsSection({ canEdit = false }) {
     <section className="admin-staff-applications">
       <header className="admin-staff-applications__header">
         <div className="admin-staff-applications__title">
-          <h2>{t('admin.staffApplications.title')}</h2>
+          <h1>{t('admin.staffApplications.title')}</h1>
           <p>{t('admin.staffApplications.lead')}</p>
         </div>
         <StaffApplicationShare />

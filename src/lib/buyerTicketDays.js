@@ -115,11 +115,42 @@ export function describeBuyerTicketDays(ticket, { locale = 'es', catalogTypes = 
       : fromWindow.length
         ? 'window'
         : 'none'
+  // Pase de 1 día a elección: las jornadas son alternativas ("Día 1 o Día 2"),
+  // no un pase de varios días. Con el día ya fijado por un ingreso (de este QR
+  // o de su par en la misma compra), vale sólo ese día.
+  const pickOne = validityModeOf(ticket) === 'first_entry_day'
+  const lockedDay = pickOne ? lockedDayOf(ticket) : null
+  const lockedDays = lockedDay ? days.filter((day) => day.date === lockedDay) : []
+  const shown = lockedDays.length ? lockedDays : days
+  const alternatives = pickOne && shown.length > 1
   return {
     source,
-    days,
-    label: days.map((day) => formatAccessDayLabel(day, locale)).filter(Boolean).join(' · '),
+    days: shown,
+    pickOne: alternatives,
+    // Cada alternativa no se parte ("Día 1 · sáb, 12 dic"): el renglón corta en la "o".
+    label: shown
+      .map((day) => formatAccessDayLabel(day, locale))
+      .filter(Boolean)
+      .map((text) => (alternatives ? text.replace(/ /g, ' ') : text))
+      .join(alternatives ? orSeparator(locale) : ' · '),
   }
+}
+
+function validityModeOf(ticket) {
+  return ticket?.validityMode ?? ticket?.qr_validity_mode ?? ticket?.qrValidityMode ?? null
+}
+
+/** Fecha (Argentina) del día fijado por el primer ingreso, o null. */
+function lockedDayOf(ticket) {
+  const activatedAt = ticket?.accessActivatedAt ?? ticket?.access_activated_at ?? null
+  if (!activatedAt) return null
+  const date = new Date(activatedAt)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat('en-CA', { timeZone: ARGENTINA_TZ }).format(date)
+}
+
+function orSeparator(locale) {
+  return locale === 'en' ? ' or ' : ' o '
 }
 
 /**
@@ -133,7 +164,7 @@ export function compactAccessDaysLabel(described, locale = 'es') {
   return days
     .map((day) => (day.date ? formatAccessDayDate(day.date, locale) : String(day.label ?? '').trim()))
     .filter(Boolean)
-    .join(' · ')
+    .join(described?.pickOne ? orSeparator(locale) : ' · ')
 }
 
 export function formatAccessDayLabel(day, locale = 'es') {

@@ -59,4 +59,48 @@ describe('POST /api/tickets/checkin/preview', () => {
       await server.close()
     }
   })
+
+  it('el juego de QRs viaja a la puerta pero no a la verificación pública', async () => {
+    const bundle = {
+      size: 2,
+      lockedDay: '2026-12-12',
+      firstEntry: { label: 'Espectador', gate: 'Tribuna', at: '2026-12-12T18:02:00.000Z' },
+      credentials: [
+        { label: 'Espectador', current: false, lastEntryAt: '2026-12-12T18:02:00.000Z', lastEntryGate: 'Tribuna' },
+        { label: 'ENTRENADOR', current: true, lastEntryAt: null, lastEntryGate: null },
+      ],
+    }
+    const verify = vi.fn(async (qrToken) => ({
+      ticket: { id: 't1', qr_token: qrToken, event_id: EVENT_ID, status: 'pagada' },
+      event: { id: EVENT_ID, slug: 'pitbull' },
+      checkIn: null,
+      bundle,
+    }))
+    const staff = await buildStaffUser({ email: 'puerta2@plu.test' })
+    const app = createApp({
+      prisma: createPrismaDouble([staff]),
+      supabaseAdmin: null,
+      ticketRepository: { findQrTokenByGateCode: vi.fn(async () => null), verify },
+      env: { ...process.env, NODE_ENV: 'test' },
+    })
+    const server = listen(app)
+    try {
+      const { cookie } = await loginStaff(server.url, { email: 'puerta2@plu.test' })
+      const door = await fetch(`${server.url}/api/tickets/checkin/preview`, {
+        method: 'POST',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ code: QR }),
+      })
+      expect(door.status).toBe(200)
+      expect((await door.json()).ticket.bundle).toEqual(bundle)
+
+      const publicVerify = await fetch(`${server.url}/api/tickets/verify/${QR}`)
+      expect(publicVerify.status).toBe(200)
+      const publicBody = await publicVerify.json()
+      expect(publicBody.ticket.ticket.qr_token).toBe(QR)
+      expect(publicBody.ticket).not.toHaveProperty('bundle')
+    } finally {
+      await server.close()
+    }
+  })
 })

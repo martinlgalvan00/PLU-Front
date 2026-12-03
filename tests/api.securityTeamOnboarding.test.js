@@ -1,0 +1,469 @@
+import { describe, expect, it } from 'vitest'
+import { createApp } from '../server/app.js'
+import { hashPassword } from '../server/services/passwordService.js'
+
+/**
+ * Alta de equipo de Seguridad dentro de un evento, de punta a punta:
+ * quien administra carga las cuentas, cada persona entra con SU link/código y
+ * queda dentro de SU evento. Corre contra dobles en memoria (sin Supabase real).
+ *
+ * Importante para quien da de alta: la clave temporal NO sirve en el login
+ * general (responde `event_scope_mismatch`); la puerta se abre con el link o el
+ * código personal que devuelve el alta.
+ */
+
+const SECRET = 'test-secret-equipo-seguridad-plu'
+const ENV = { AUTH_SECRET: SECRET, APP_URL: 'http://localhost:5173' }
+const ADMIN_PASSWORD = 'clave-admin-123'
+const SLUG = 'pitbull-classic-2026'
+
+function listen(app) {
+  const server = app.listen(0)
+  const { port } = server.address()
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  }
+}
+
+function headers(cookie) {
+  return {
+    Origin: 'http://localhost:5173',
+    'Content-Type': 'application/json',
+    'X-PLU-Request': 'browser',
+    ...(cookie ? { Cookie: cookie } : {}),
+  }
+}
+
+function createPrismaDouble(users) {
+  const sessions = []
+  let sequence = users.length
+  return {
+    users,
+    accessRole: {
+      findUnique: async ({ where }) =>
+        where.key === 'seguridad_plu_arg' ? { key: 'seguridad_plu_arg', active: true } : null,
+    },
+    user: {
+      findUnique: async ({ where }) => {
+        if (where.email) return users.find((user) => user.email === where.email) ?? null
+        return users.find((user) => user.id === where.id) ?? null
+      },
+      findFirst: async ({ where } = {}) =>
+        users.find((user) => {
+          if (where?.eventId && user.eventId !== where.eventId) return false
+          if (where?.eventSlug && user.eventSlug !== where.eventSlug) return false
+          if (where?.role && user.role !== where.role) return false
+          if (where?.securityAccessCode && user.securityAccessCode !== where.securityAccessCode) {
+            return false
+          }
+          return true
+        }) ?? null,
+      findMany: async ({ where } = {}) => {
+        if (where?.email?.in) return users.filter((user) => where.email.in.includes(user.email))
+        if (where?.eventId) {
+          return users.filter(
+            (user) => user.eventId === where.eventId && user.role === 'seguridad_plu_arg',
+          )
+        }
+        return users
+      },
+      create: async ({ data }) => {
+        sequence += 1
+        const user = {
+          id: `usr-created-${sequence}`,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          role: data.role,
+          status: data.status,
+          eventId: data.eventId,
+          eventSlug: data.eventSlug,
+          profile: data.profile?.create ?? null,
+        }
+        users.push(user)
+        return user
+      },
+      update: async ({ where, data }) => {
+        const user = users.find((item) => item.id === where.id)
+        const { accessRole: _accessRole, profile, ...plain } = data
+        Object.assign(user, plain)
+        if (profile?.upsert) {
+          user.profile = user.profile
+            ? { ...user.profile, ...profile.upsert.update }
+            : { ...profile.upsert.create }
+        }
+        return user
+      },
+      updateMany: async ({ where, data }) => {
+        const matches = users.filter(
+          (user) =>
+            (!where?.eventId || user.eventId === where.eventId) &&
+            (!where?.role || user.role === where.role),
+        )
+        matches.forEach((user) => Object.assign(user, data))
+        return { count: matches.length }
+      },
+    },
+    session: {
+      create: async ({ data }) => {
+        const session = { id: `ses-${sessions.length + 1}`, ...data }
+        sessions.push(session)
+        return session
+      },
+      findUnique: async ({ where }) => {
+        const session = sessions.find((item) => item.tokenHash === where.tokenHash)
+        if (!session) return null
+        return { ...session, user: users.find((user) => user.id === session.userId) }
+      },
+      updateMany: async () => ({ count: 0 }),
+    },
+  }
+}
+
+function eventDouble({ endsAt = '2099-12-16T22:00:00.000Z' } = {}) {
+  return {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { id: 'evt-1', slug: SLUG, title: 'Pitbull Classic', ends_at: endsAt },
+            error: null,
+          }),
+        }),
+      }),
+      insert: async () => ({ error: null }),
+    }),
+  }
+}
+
+async function buildAdmin() {
+  return {
+    id: 'usr-admin',
+    email: 'admin@pluarg.test',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    role: 'admin_maximal',
+    status: 'active',
+    profile: { firstName: 'Admin', lastName: 'Max' },
+    eventId: null,
+    event: null,
+  }
+}
+
+async function login(url, email, password) {
+  const response = await fetch(`${url}/api/auth/login`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ email, password }),
+  })
+  return { response, cookie: response.headers.get('set-cookie')?.split(';')[0] }
+}
+
+async function setup({ users = [], endsAt } = {}) {
+  const admin = await buildAdmin()
+  const prisma = createPrismaDouble([admin, ...users])
+  const target = listen(createApp({ prisma, supabaseAdmin: eventDouble({ endsAt }), env: ENV }))
+  const { cookie } = await login(target.url, admin.email, ADMIN_PASSWORD)
+  const bulk = (payload) =>
+    fetch(`${target.url}/api/auth/security-users/bulk`, {
+      method: 'POST',
+      headers: headers(cookie),
+      body: JSON.stringify({ eventId: 'evt-1', sendEmail: false, ...payload }),
+    })
+  const enterWithCode = (code, eventSlug = SLUG) =>
+    fetch(`${target.url}/api/auth/security-gate`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ code, eventSlug }),
+    })
+  return { admin, prisma, target, cookie, bulk, enterWithCode }
+}
+
+const codeOf = (item) => new URL(item.accessUrl).searchParams.get('c')
+
+describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
+  it('cada persona dada de alta entra con su propio link y queda dentro de su evento', async () => {
+    const { target, bulk, enterWithCode } = await setup()
+    try {
+      const response = await bulk({
+        users: [
+          { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+          { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+          { name: 'Puerta Tres', email: 'puerta3@pluarg.test' },
+        ],
+      })
+      const body = await response.json()
+      expect(response.status).toBe(201)
+      expect(body.created).toHaveLength(3)
+
+      // Cada link lleva un código distinto: nadie entra como otra persona.
+      const codes = body.created.map(codeOf)
+      expect(new Set(codes).size).toBe(3)
+
+      for (const item of body.created) {
+        const entered = await enterWithCode(codeOf(item))
+        const session = await entered.json()
+        expect(entered.status).toBe(200)
+        expect(entered.headers.get('set-cookie')).toContain('HttpOnly')
+        expect(session.user).toMatchObject({
+          email: item.user.email,
+          role: 'seguridad_plu_arg',
+          eventSlug: SLUG,
+        })
+
+        // La sesión que se abre es usable: /me responde con la misma cuenta.
+        const cookie = entered.headers.get('set-cookie').split(';')[0]
+        const me = await fetch(`${target.url}/api/auth/me`, { headers: headers(cookie) })
+        expect(me.status).toBe(200)
+        expect((await me.json()).user).toMatchObject({ email: item.user.email })
+      }
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('el link sólo abre la puerta de SU evento', async () => {
+    const { target, bulk, enterWithCode } = await setup()
+    try {
+      const body = await (
+        await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
+      ).json()
+      const code = codeOf(body.created[0])
+
+      expect((await enterWithCode(code, 'otro-evento-2026')).status).toBe(401)
+      expect((await enterWithCode(code)).status).toBe(200)
+      // Un código inventado tampoco entra.
+      expect((await enterWithCode('ZZZ-ZZZ')).status).toBe(401)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('la clave temporal no abre el login general: el aviso dice a qué puerta ir', async () => {
+    const { target, bulk } = await setup()
+    try {
+      const body = await (
+        await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
+      ).json()
+      const [item] = body.created
+      expect(item.tempPassword).toBeTruthy()
+
+      const { response, cookie } = await login(target.url, item.user.email, item.tempPassword)
+      const refusal = await response.json()
+      expect(response.status).toBe(401)
+      expect(refusal).toMatchObject({ code: 'event_scope_mismatch', eventSlug: SLUG })
+      expect(cookie).toBeUndefined()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('el email se guarda en minúsculas aunque lo carguen con mayúsculas y espacios', async () => {
+    const { target, prisma, bulk } = await setup()
+    try {
+      const response = await bulk({
+        users: [{ name: 'Puerta Uno', email: '  Puerta1@PLUARG.test ' }],
+      })
+      const body = await response.json()
+      expect(response.status).toBe(201)
+      expect(body.created[0].user.email).toBe('puerta1@pluarg.test')
+      expect(prisma.users.some((user) => user.email === 'puerta1@pluarg.test')).toBe(true)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('reenviar el mismo lote (el primer intento "no cargó") no duplica ni rompe los links', async () => {
+    const { target, prisma, bulk, enterWithCode } = await setup()
+    try {
+      const payload = { users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] }
+      const first = await (await bulk(payload)).json()
+      const second = await (await bulk(payload)).json()
+
+      expect(second.created).toHaveLength(1)
+      expect(second.created[0].reused).toBe(true)
+      expect(second.skipped).toEqual([])
+      expect(prisma.users.filter((user) => user.email === 'puerta1@pluarg.test')).toHaveLength(1)
+
+      // El link que ya se había mandado sigue sirviendo.
+      expect(codeOf(second.created[0])).toBe(codeOf(first.created[0]))
+      expect((await enterWithCode(codeOf(first.created[0]))).status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('volver a dar de alta una cuenta una por una tampoco cambia el link que ya tenía', async () => {
+    const { target, cookie, enterWithCode } = await setup()
+    try {
+      const single = () =>
+        fetch(`${target.url}/api/auth/security-users`, {
+          method: 'POST',
+          headers: headers(cookie),
+          body: JSON.stringify({
+            eventId: 'evt-1',
+            name: 'Puerta Uno',
+            email: 'puerta1@pluarg.test',
+            sendEmail: false,
+          }),
+        }).then((response) => response.json())
+
+      const first = await single()
+      const second = await single()
+
+      expect(second.reused).toBe(true)
+      expect(second.accessCode).toBe(first.accessCode)
+      expect((await enterWithCode(first.accessCode)).status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('un lote mezclado da de alta lo válido y explica por qué omitió el resto', async () => {
+    const athlete = {
+      id: 'usr-athlete',
+      email: 'atleta@pluarg.test',
+      passwordHash: await hashPassword('x'),
+      role: 'atleta',
+      status: 'active',
+      profile: { firstName: 'Ata', lastName: 'Leta' },
+      eventId: null,
+    }
+    const otherEventGuard = {
+      id: 'usr-other',
+      email: 'otro@pluarg.test',
+      passwordHash: await hashPassword('x'),
+      role: 'seguridad_plu_arg',
+      status: 'active',
+      profile: { firstName: 'Otro', lastName: 'Evento' },
+      eventId: 'evt-2',
+      eventSlug: 'otro-evento-2026',
+    }
+    const { target, bulk } = await setup({ users: [athlete, otherEventGuard] })
+    try {
+      const response = await bulk({
+        users: [
+          { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+          { name: 'Ata Leta', email: 'atleta@pluarg.test' },
+          { name: 'Otro Evento', email: 'otro@pluarg.test' },
+        ],
+      })
+      const body = await response.json()
+
+      expect(response.status).toBe(201)
+      expect(body.created.map((item) => item.user.email)).toEqual(['puerta1@pluarg.test'])
+      expect(body.skipped).toEqual(
+        expect.arrayContaining([
+          { email: 'atleta@pluarg.test', reason: 'exists' },
+          { email: 'otro@pluarg.test', reason: 'other_event' },
+        ]),
+      )
+      expect(body.skipped).toHaveLength(2)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('un correo repetido dentro del lote se rechaza entero, antes de crear nada', async () => {
+    const { target, prisma, bulk } = await setup()
+    try {
+      const response = await bulk({
+        users: [
+          { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+          { name: 'Puerta Uno Bis', email: 'PUERTA1@pluarg.test' },
+        ],
+      })
+      expect(response.status).toBe(400)
+      expect(prisma.users.some((user) => user.email === 'puerta1@pluarg.test')).toBe(false)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('rechaza más de 50 cuentas por lote y nombres demasiado cortos', async () => {
+    const { target, bulk } = await setup()
+    try {
+      const tooMany = Array.from({ length: 51 }, (_, index) => ({
+        name: `Persona ${index}`,
+        email: `persona${index}@pluarg.test`,
+      }))
+      expect((await bulk({ users: tooMany })).status).toBe(400)
+      expect((await bulk({ users: [{ name: 'Al', email: 'al@pluarg.test' }] })).status).toBe(400)
+      expect((await bulk({ users: [{ name: 'Sin Correo', email: 'no-es-correo' }] })).status).toBe(
+        400,
+      )
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('no se pueden dar de alta cuentas en un evento que ya terminó', async () => {
+    const { target, prisma, bulk } = await setup({ endsAt: '2020-01-01T00:00:00.000Z' })
+    try {
+      const response = await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
+      expect(response.status).toBe(400)
+      expect(prisma.users.some((user) => user.email === 'puerta1@pluarg.test')).toBe(false)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('sin sesión no se da de alta a nadie, y la puerta no se da de alta a sí misma', async () => {
+    const { target, bulk, enterWithCode } = await setup()
+    try {
+      const created = await (
+        await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
+      ).json()
+      const guardSession = await enterWithCode(codeOf(created.created[0]))
+      const guardCookie = guardSession.headers.get('set-cookie').split(';')[0]
+
+      const payload = JSON.stringify({
+        eventId: 'evt-1',
+        users: [{ name: 'Intruso Uno', email: 'intruso@pluarg.test' }],
+      })
+      const anonymous = await fetch(`${target.url}/api/auth/security-users/bulk`, {
+        method: 'POST',
+        headers: headers(),
+        body: payload,
+      })
+      const asGuard = await fetch(`${target.url}/api/auth/security-users/bulk`, {
+        method: 'POST',
+        headers: headers(guardCookie),
+        body: payload,
+      })
+
+      expect(anonymous.status).toBe(401)
+      expect(asGuard.status).toBe(403)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('la baja masiva corta el ingreso de todo el equipo del evento', async () => {
+    const { target, cookie, bulk, enterWithCode } = await setup()
+    try {
+      const created = await (
+        await bulk({
+          users: [
+            { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+            { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+          ],
+        })
+      ).json()
+      const codes = created.created.map(codeOf)
+      expect((await enterWithCode(codes[0])).status).toBe(200)
+
+      const off = await fetch(`${target.url}/api/auth/security-users/deactivate-all`, {
+        method: 'POST',
+        headers: headers(cookie),
+        body: JSON.stringify({ eventId: 'evt-1' }),
+      })
+      expect(off.status).toBe(200)
+
+      for (const code of codes) {
+        expect((await enterWithCode(code)).status).toBe(401)
+      }
+    } finally {
+      await target.close()
+    }
+  })
+})

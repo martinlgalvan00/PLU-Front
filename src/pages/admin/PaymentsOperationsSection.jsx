@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Search, X } from 'lucide-react'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import PaymentExpiryPanel from '../../components/admin/PaymentExpiryPanel.jsx'
@@ -9,6 +9,7 @@ import { useAdminTour } from '../../providers/AdminTourProvider.jsx'
 import { getPaymentsTourSteps } from '../../lib/adminTourSteps.js'
 import { money } from '../../lib/format.js'
 import { fetchPlatformFeatureToggles } from '../../services/platformSettingsAdminService.js'
+import { summarizePendingTicketOrders } from '../../services/ticketOrdersSummary.js'
 import AthletePaymentOrdersSection from './AthletePaymentOrdersSection.jsx'
 import TicketOrdersSection from './TicketOrdersSection.jsx'
 import PaymentOrderSearch from '../../components/admin/PaymentOrderSearch.jsx'
@@ -137,10 +138,25 @@ export default function PaymentsOperationsSection({
     window.requestAnimationFrame(() => scrollToId('admin-ticket-orders'))
   }
 
-  const ticketsPending = pendingTicketOrders?.length ?? 0
-
   const athletesPending =
     athleteSummary.loading && athleteSummary.pending == null ? null : (athleteSummary.pending ?? 0)
+
+  // El encabezado cuenta lo de la cola que se está mirando: antes siempre era el
+  // de atletas y en Entradas decía "0 por validar" con órdenes esperando abajo.
+  const ticketsSummary = useMemo(
+    () => summarizePendingTicketOrders(pendingTicketOrders),
+    [pendingTicketOrders],
+  )
+  // "Por validar" son las que ya mandaron comprobante; las que todavía no pagaron
+  // se ven en el chip "Pendientes" y no cuentan como trabajo de Finanzas.
+  const ticketsPending = ticketsSummary.toValidate
+  const onTickets = activeTab === 'tickets'
+  const pulsePending = onTickets ? ticketsPending : athletesPending
+  const pulseAmount = onTickets
+    ? ticketsSummary.amount == null
+      ? null
+      : money(ticketsSummary.amount, locale, ticketsSummary.currency ?? undefined)
+    : money(athleteSummary.openAmount ?? 0, locale)
 
   const tabOptions = [
     [
@@ -177,13 +193,13 @@ export default function PaymentsOperationsSection({
             <div className="admin-payments-ops-pulse-group">
               <p
                 className={`admin-payments-ops-pulse${
-                  (athletesPending ?? 0) > 0 ? ' admin-payments-ops-pulse--warning' : ''
+                  (pulsePending ?? 0) > 0 ? ' admin-payments-ops-pulse--warning' : ''
                 }`}
                 aria-label={t('admin.paymentOperations.opsStripAria')}
               >
                 <span className="admin-payments-ops-pulse__stat">
                   <strong className="admin-payments-ops-pulse__value">
-                    {athletesPending == null ? '—' : athletesPending}
+                    {pulsePending == null ? '—' : pulsePending}
                   </strong>
                   <span className="admin-payments-ops-pulse__label">
                     {t('admin.paymentOperations.pulseLabel')}
@@ -191,7 +207,7 @@ export default function PaymentsOperationsSection({
                 </span>
                 <span className="admin-payments-ops-pulse__stat">
                   <strong className="admin-payments-ops-pulse__value admin-payments-ops-pulse__value--amount">
-                    {money(athleteSummary.openAmount ?? 0, locale)}
+                    {pulseAmount ?? '—'}
                   </strong>
                   <span className="admin-payments-ops-pulse__label">
                     {t('admin.paymentOperations.pulseAmountCaption')}

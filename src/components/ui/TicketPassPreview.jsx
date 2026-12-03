@@ -33,6 +33,7 @@ function buildPreviewCode(seed) {
  */
 export default function TicketPassPreview({
   attendeeName = '',
+  credentialLabel = '',
   date = '',
   dayPassLabel = '',
   eventSlug = '',
@@ -182,6 +183,12 @@ export default function TicketPassPreview({
                 <div>
                   <dt>{t('pages.tickets.day')}</dt>
                   <dd>{dayPassLabel}</dd>
+                </div>
+              ) : null}
+              {credentialLabel ? (
+                <div>
+                  <dt>{t('pages.tickets.wallet.credential')}</dt>
+                  <dd>{credentialLabel}</dd>
                 </div>
               ) : null}
             </dl>

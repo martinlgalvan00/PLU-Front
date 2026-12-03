@@ -1,6 +1,7 @@
+import { normalizeWarmupAccess } from '../lib/warmupAccess.js'
 import { chunkProfileNoticeAthleteIds } from '../../shared/profileNotice.js'
 import { callRpc } from '../lib/rpcErrors.js'
-import { apiDelete, apiGet, apiGetMeta, apiPatch, apiPost, apiRequest } from '../lib/api.js'
+import { apiDelete, apiGet, apiGetMeta, apiPatch, apiPost, apiPut, apiRequest } from '../lib/api.js'
 import { toCamelSchedule } from '../lib/eventSchedule.js'
 import { describePaymentConcept } from '../lib/paymentConcept.js'
 import { derivePaymentProgress } from '../lib/paymentProgress.js'
@@ -25,7 +26,7 @@ function numericKg(value) {
   return Number.isFinite(total) ? total : null
 }
 
-function toCamelAthlete(row) {
+export function toCamelAthlete(row) {
   if (!row) return row
   return {
     id: row.id,
@@ -55,6 +56,16 @@ function toCamelAthlete(row) {
     emergencyContactName: row.emergency_contact_name ?? row.emergencyContactName ?? '',
     emergencyContactPhone: row.emergency_contact_phone ?? row.emergencyContactPhone ?? '',
     instagramHandle: row.instagram_handle ?? row.instagramHandle ?? '',
+    // "Entrenador/a" del perfil: persona de la base (id) o texto libre (sólo nombre).
+    coachAthleteId: row.coach_athlete_id ?? row.coachAthleteId ?? null,
+    coachName: row.coach_name ?? row.coachName ?? '',
+    coachSelfCoached: Boolean(row.coach_self_coached ?? row.coachSelfCoached ?? false),
+    coachAnsweredAt: row.coach_answered_at ?? row.coachAnsweredAt ?? null,
+    // La base ya tiene la pregunta (20271204100000). Sin la columna, no se pide:
+    // guardar fallaría y el aviso no se podría cerrar.
+    coachQuestionEnabled:
+      Object.prototype.hasOwnProperty.call(row, 'coach_answered_at') ||
+      Boolean(row.coachQuestionEnabled),
     status: row.status,
     createdAt: row.created_at ?? row.createdAt ?? null,
     updatedAt: row.updated_at ?? row.updatedAt ?? null,
@@ -198,6 +209,7 @@ function toCamelRegistrationEntry({ registration, event, checkIn, schedule }) {
   return {
     id: registration.id,
     athleteId: registration.athlete_id,
+    eventId: event?.id ?? registration.event_id ?? registration.eventId ?? null,
     event: event?.title ?? registration.event_title,
     eventSlug: event?.slug ?? registration.event_slug,
     // La fecha del evento ya viajaba en la proyección y se descartaba acá, así
@@ -646,6 +658,21 @@ export async function updateAthleteProfile(_athleteId, updates) {
   return { athlete: toCamelAthlete(row) }
 }
 
+/**
+ * Guarda sólo "¿Quién es tu entrenador/a?" (el aviso de Mi cuenta).
+ * `coach` = `{ athleteId, name, selfCoached }`. Devuelve los campos en camelCase
+ * para mezclarlos en el atleta en memoria.
+ */
+export async function saveMyCoach(coach) {
+  const { coach: row } = await apiPut('/api/athletes/me/coach', coach)
+  return {
+    coachAthleteId: row?.coach_athlete_id ?? null,
+    coachName: row?.coach_name ?? '',
+    coachSelfCoached: Boolean(row?.coach_self_coached),
+    coachAnsweredAt: row?.coach_answered_at ?? null,
+  }
+}
+
 export async function sendAthleteProfileNotice(athleteId, message) {
   const result = await apiPost(
     `/api/athletes/admin/${encodeURIComponent(athleteId)}/profile-notices`,
@@ -778,6 +805,7 @@ export async function createCompetitionRegistration({
   idempotencyKey = crypto.randomUUID(),
   discountCode,
   accessCode,
+  coach,
 }) {
   const result = await apiPost('/api/athletes/me/registrations', {
     eventSlug,
@@ -795,6 +823,8 @@ export async function createCompetitionRegistration({
     idempotencyKey,
     discountCode: discountCode || undefined,
     accessCode: accessCode || undefined,
+    // Sólo en torneos que piden el entrenador: se guarda en el perfil.
+    coach: coach || undefined,
   })
   return {
     order: toCamelPaymentOrder(result.order),
@@ -1005,6 +1035,7 @@ export async function createCompetitionRegistrationCombo({
   registrationAccessCode,
   comboAccessCode,
   discountCode,
+  coach,
 }) {
   const result = await apiPost('/api/athletes/me/registration-combos', {
     eventSlug,
@@ -1024,6 +1055,7 @@ export async function createCompetitionRegistrationCombo({
     membershipAccessCode: membershipAccessCode || undefined,
     registrationAccessCode: registrationAccessCode || undefined,
     comboAccessCode: comboAccessCode || undefined,
+    coach: coach || undefined,
   })
   return {
     order: toCamelPaymentOrder(result.order),
@@ -1211,6 +1243,8 @@ function toCredentialResult(result, eventSlug) {
           checkIn: result.registration.check_in ?? null,
         })
       : null,
+    // Entrada en calor: sólo la trae la credencial de staff (dice a quién entrena).
+    warmup: normalizeWarmupAccess(result.registration?.warmup),
     // Inscripciones vigentes del atleta. Se usan cuando el QR se escanea sin
     // `?evento=`: antes ese caso no devolvía ninguna y la puerta se quedaba
     // sin acción posible.
@@ -1549,7 +1583,11 @@ export async function checkInRegistration(registrationId, gate) {
   const result = await apiPost(`/api/tickets/registrations/${registrationId}/checkin`, { gate })
   return {
     registration: toCamelRegistrationEntry({ registration: result.registration }),
-    checkIn: { id: result.checkIn?.id, scannedAt: result.checkIn?.scanned_at },
+    checkIn: {
+      id: result.checkIn?.id,
+      scannedAt: result.checkIn?.scanned_at,
+      accessWindowKey: result.checkIn?.access_window_key ?? null,
+    },
   }
 }
 
@@ -1573,4 +1611,87 @@ export async function sendEventCredentials(eventSlug, { dryRun = false, resend =
     dryRun,
     resend,
   })
+}
+
+function toCoachCandidate(row) {
+  return {
+    id: row.id,
+    fullName: row.fullName ?? row.full_name ?? '',
+    gym: row.gym ?? null,
+    city: row.city ?? null,
+    coachedCount: Number(row.coachedCount ?? row.coached_count ?? 0),
+    // Sólo en el buscador del pesaje: su inscripción en el torneo, si la tiene.
+    registrationId: row.registrationId ?? row.registration_id ?? null,
+  }
+}
+
+/**
+ * "Entrenador/a" del perfil: personas de la base por nombre (mínimo 3 letras;
+ * tolera tildes y apodos, y sube a quienes más atletas nombran).
+ */
+export async function searchCoachCandidates(query) {
+  const term = String(query ?? '').trim()
+  if (term.length < 3) return []
+  const result = await apiGet(`/api/athletes/me/coach-search?q=${encodeURIComponent(term)}`)
+  return Array.isArray(result?.results) ? result.results.map(toCoachCandidate) : []
+}
+
+/** Buscador del pesaje: personas de la base, con su inscripción en el torneo si la tienen. */
+export async function searchEventCoachCandidates(eventId, registrationId, query) {
+  const term = String(query ?? '').trim()
+  if (!eventId || term.length < 3) return []
+  const params = new URLSearchParams({ q: term })
+  if (registrationId) params.set('registrationId', registrationId)
+  const result = await apiGet(
+    `/api/athletes/admin/events/${encodeURIComponent(eventId)}/coach-search?${params}`,
+  )
+  return Array.isArray(result?.results) ? result.results.map(toCoachCandidate) : []
+}
+
+function toCamelRegistrationCoach(row) {
+  return {
+    registrationId: row.registration_id ?? row.registrationId,
+    coachAthleteId: row.coach_athlete_id ?? row.coachAthleteId ?? null,
+    coachName: row.coach_name ?? row.coachName ?? '',
+    coachGym: row.coach_gym ?? row.coachGym ?? null,
+    // Inscripción del entrenador en este torneo: si existe, su credencial abre calor.
+    coachRegistrationId: row.coach_registration_id ?? row.coachRegistrationId ?? null,
+    source: row.source ?? null,
+    createdBy: row.created_by ?? row.createdBy ?? null,
+    createdAt: row.created_at ?? row.createdAt ?? null,
+  }
+}
+
+/**
+ * Entrenadores validados en el pesaje para los competidores de un evento, y lo
+ * que cada uno declaró en su perfil (se propone, pero no habilita nada).
+ */
+export async function listRegistrationCoaches(eventId) {
+  const result = await apiGet(
+    `/api/athletes/admin/events/${encodeURIComponent(eventId)}/registration-coaches`,
+  )
+  return {
+    links: (result?.coaches ?? []).map(toCamelRegistrationCoach),
+    suggestions: (result?.suggestions ?? []).map((row) => ({
+      registrationId: row.registration_id ?? row.registrationId,
+      coachName: row.coach_name ?? row.coachName ?? '',
+      coachAthleteId: row.coach_athlete_id ?? row.coachAthleteId ?? null,
+      coachLinked: Boolean(row.coach_linked ?? row.coachLinked ?? false),
+      coachSelfCoached: Boolean(row.coach_self_coached ?? row.coachSelfCoached ?? false),
+      coachRegistrationId: row.coach_registration_id ?? row.coachRegistrationId ?? null,
+      coachesConfirmedAt: row.coaches_confirmed_at ?? row.coachesConfirmedAt ?? null,
+    })),
+  }
+}
+
+/**
+ * Responde en el pesaje quién entrena a un competidor: hasta 3 personas de la
+ * base. Lista vacía = "sin entrenador" (también queda como respondida).
+ */
+export async function setRegistrationCoaches(registrationId, coachAthleteIds, source = 'weigh_in') {
+  const result = await apiPut(
+    `/api/athletes/admin/registrations/${encodeURIComponent(registrationId)}/coaches`,
+    { coachAthleteIds, source },
+  )
+  return (result?.coaches ?? []).map(toCamelRegistrationCoach)
 }

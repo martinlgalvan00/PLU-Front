@@ -171,7 +171,9 @@ describe('BuyerTicketsWallet', () => {
       ],
     })
 
-    const row = screen.getByRole('button', { name: /Camila Rearte/ })
+    // Sin acreditar la fila informa: no es un botón que parezca abrir algo.
+    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    const row = screen.getByText('Camila Rearte').closest('li')
     expect(row.textContent).toContain('Público General 2 Días')
     expect(row.textContent).not.toContain('Incluye el ingreso')
     expect(row.textContent).not.toContain('Día 1')

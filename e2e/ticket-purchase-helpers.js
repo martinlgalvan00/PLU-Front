@@ -661,8 +661,12 @@ export async function assertPassesOnConfirmation(page, { labels } = {}) {
       expect(ticket, `la fila ${name} / ${type} no está en la orden en curso`).toBeTruthy()
       used.add(ticket.id)
       shownTickets.push(ticket)
-      await expect(row).toContainText(/se habilita cuando se acredite el pago/i)
     }
+    // Sin acreditar, el aviso va una sola vez para toda la compra (arriba de
+    // las filas), no repetido en cada una.
+    await expect(confirmation.locator('.buyer-tickets-wallet__order-status')).toContainText(
+      /se habilita cuando se acredite el pago/i,
+    )
     await expect(confirmation.locator('.ticket-pass-preview')).toHaveCount(0)
     await expect(confirmation.getByRole('button', { name: /ver mi entrada/i })).toHaveCount(0)
     if (labels?.length) {
@@ -699,7 +703,9 @@ export async function assertTransferPanelVisible(page) {
   const confirmation = page.locator('.ticket-purchase--confirmation')
   await expect(confirmation.locator('.ticket-purchase__transfer-panel')).toBeVisible()
   await expect(confirmation.locator('.ticket-purchase__manual-note')).toBeVisible()
-  await expect(confirmation).toContainText(/habilita cuando Administración aprueba/i)
+  // El estado del QR lo dice la línea de progreso de la orden (Creada →
+  // Comprobante → Validación → QR listo) y una frase de qué falta.
+  await expect(confirmation).toContainText(/cuando acreditemos la transferencia o el efectivo/i)
   const transferData = confirmation.locator('.ticket-purchase__transfer-data')
   await expect(transferData).toBeVisible()
   await expect(transferData).toContainText(/alias/i)
@@ -814,7 +820,8 @@ export const OVERSIZED_JPEG = Buffer.concat([MINIMAL_JPEG, Buffer.alloc(2 * 1024
 export async function assertCustomerConfirmation(page, { eventTitle, name, dni, amount }) {
   const confirmation = page.locator('.ticket-purchase--confirmation')
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
-  await expect(confirmation.getByRole('heading', { name: new RegExp(eventTitle, 'i') })).toBeVisible()
+  // Exacto: la billetera también tiene "Tus entradas para <evento>".
+  await expect(confirmation.getByRole('heading', { name: eventTitle, exact: true })).toBeVisible()
   await expect(confirmation).toContainText(/pendiente/i)
   await expect(confirmation).toContainText('Tu QR todavía no abre la puerta')
   await expect(confirmation).toContainText(/se habilita cuando se acredite el pago/i)

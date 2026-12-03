@@ -6,10 +6,11 @@ import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.js
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
+import Pill from '../../components/ui/Pill.jsx'
 import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
-import { money } from '../../lib/format.js'
+import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { AdminTableActions, AdminTableActionsEmpty } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
@@ -27,7 +28,11 @@ import { PROOF_TRASHABLE_STATUSES } from '../../services/paymentValidationServic
 
 const OPEN_TICKET_STATUSES = ['creado', 'pendiente']
 
+// "Por validar" (`toValidate`) y "Pendientes" (`pending`) parten las órdenes
+// abiertas según tengan o no comprobante: lo primero es trabajo de Finanzas, lo
+// segundo es esperar que el comprador pague.
 const STATUS_FILTERS = [
+  ['toValidate', 'admin.ticketOrders.filterToValidate'],
   ['pending', 'admin.ticketOrders.filterPending'],
   ['aprobado', 'admin.ticketOrders.filterApproved'],
   ['rechazado', 'admin.ticketOrders.filterRejected'],
@@ -36,6 +41,8 @@ const STATUS_FILTERS = [
 ]
 
 const DB_STATUSES_BY_FILTER = Object.freeze({
+  // `toValidate` no filtra por estado: pide las abiertas y las retenidas con
+  // comprobante (ver `includeHeldProof`).
   pending: OPEN_TICKET_STATUSES,
   aprobado: ['aprobado'],
   rechazado: ['rechazado'],
@@ -60,8 +67,46 @@ function formatUploadedAt(value, locale) {
   })
 }
 
+/** Entradas que se ven en la celda antes de "+N más" (el resto va en el title). */
+const ENTRY_LINES_VISIBLE = 3
+
 function attendeeVisibleName(line) {
   return String(line ?? '').replace(/\s+\([^)]*\)\s*$/, '').trim()
+}
+
+/**
+ * Etiqueta de cantidad bajo el monto. `ticketCount` cuenta credenciales (QR), no
+ * entradas ni cobros: una entrada de entrenador emite dos QR y antes se leía "×2"
+ * como si fueran dos pagos. Las entradas son las personas distintas de la orden.
+ */
+function ticketCountLabel(row, t) {
+  const qr = row.ticketCount
+  const entries = row.entryCount > 0 ? Math.min(row.entryCount, qr) : qr
+  if (qr <= 1) return null
+  if (entries === qr) return { text: t('admin.ticketOrders.entriesCount', { count: qr }) }
+  return {
+    text:
+      entries === 1
+        ? t('admin.ticketOrders.entryWithQr', { qr })
+        : t('admin.ticketOrders.entriesWithQr', { count: entries, qr }),
+    title: t('admin.ticketOrders.qrTooltip', { qr }),
+  }
+}
+
+/**
+ * Qué día cubre un tipo de entrada de la orden. Las de 1 día se eligen: con día
+ * elegido se dice cuál; sin elegir, "a elegir" con las opciones. Las demás
+ * cubren todas las jornadas del tipo ("Día 1 + Día 2").
+ */
+function ticketTypeDaysText(type, t) {
+  const days = type.days ?? []
+  if (!days.length) return ''
+  if (!type.pickOne) return days.join(' + ')
+  const chosen = type.chosenDays ?? []
+  const base = chosen.length
+    ? t('admin.ticketOrders.dayChosen', { day: chosen.join(' + ') })
+    : t('admin.ticketOrders.dayToChoose', { days: days.join(' / ') })
+  return type.entered ? `${base} · ${t('admin.ticketOrders.dayEntered')}` : base
 }
 
 function ticketAttendeeLines(order, t) {
@@ -142,7 +187,7 @@ export default function TicketOrdersSection({
 }) {
   const { locale, t } = useI18n()
   const [orders, setOrders] = useState(pendingTicketOrders)
-  const [status, setStatus] = useState('pending')
+  const [status, setStatus] = useState('toValidate')
   const [channel, setChannel] = useState('all')
   const [eventSlug, setEventSlug] = useState(eventSlugFilter || 'all')
   const [loading, setLoading] = useState(true)
@@ -185,14 +230,20 @@ export default function TicketOrdersSection({
         const result = await listTicketOrders({
           limit: 200,
           statuses:
-            statusFilterKey === 'pending'
+            statusFilterKey === 'toValidate'
               ? undefined
               : (DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined),
+          proof:
+            statusFilterKey === 'toValidate'
+              ? 'with'
+              : statusFilterKey === 'pending'
+                ? 'without'
+                : undefined,
           channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
           eventSlug:
             eventSlugKey && eventSlugKey !== 'all' ? eventSlugKey : undefined,
-          sort: statusFilterKey === 'pending' ? 'aging' : 'recent',
-          includeHeldProof: statusFilterKey === 'pending',
+          sort: statusFilterKey === 'toValidate' || statusFilterKey === 'pending' ? 'aging' : 'recent',
+          includeHeldProof: statusFilterKey === 'toValidate',
           excludeHeldProof: statusFilterKey === 'cancelado',
           withCounts: needsCounts,
         })
@@ -220,12 +271,15 @@ export default function TicketOrdersSection({
 
   useEffect(() => {
     if (statusTouchedRef.current || !serverCounts) return
-    if (status !== 'pending') return
-    const queueSize = (serverCounts.pending ?? 0) + (serverCounts.heldProof ?? 0)
+    if (status !== 'toValidate') return
+    const queueSize =
+      (serverCounts.pendingWithProof ?? serverCounts.pending ?? 0) + (serverCounts.heldProof ?? 0)
     if (queueSize > 0) return
     if ((serverCounts.all ?? 0) === 0) return
     setLoading(true)
-    setStatus('all')
+    // Sin nada que validar pero con compras esperando el pago, se muestran
+    // ésas; si no hay ni eso, el historial completo.
+    setStatus((serverCounts.awaitingProof ?? 0) > 0 ? 'pending' : 'all')
   }, [serverCounts, status])
 
   const statusRef = useRef(status)
@@ -263,8 +317,11 @@ export default function TicketOrdersSection({
         order.paymentProofPath &&
         !order.rejectedAt,
     ).length
+    const openOrders = orders.filter((order) => OPEN_TICKET_STATUSES.includes(order.status))
     const base = serverCounts ?? {
-      pending: orders.filter((order) => OPEN_TICKET_STATUSES.includes(order.status)).length,
+      pending: openOrders.length,
+      pendingWithProof: openOrders.filter((order) => order.paymentProofPath).length,
+      awaitingProof: openOrders.filter((order) => !order.paymentProofPath).length,
       heldProof: heldOnPage,
       aprobado: orders.filter((order) => order.status === 'aprobado').length,
       rechazado: orders.filter((order) => order.status === 'rechazado').length,
@@ -279,7 +336,10 @@ export default function TicketOrdersSection({
     return {
       ...base,
       heldProof,
-      queue: (base.pending ?? 0) + heldProof,
+      // Por validar: abiertas con comprobante + retenidas con comprobante.
+      // (Un servidor sin los contadores nuevos cuenta todas las abiertas acá.)
+      queue: (base.pendingWithProof ?? base.pending ?? 0) + heldProof,
+      awaiting: base.awaitingProof ?? 0,
     }
   }, [orders, serverCounts])
 
@@ -315,6 +375,29 @@ export default function TicketOrdersSection({
           attendeeLines,
           buyerEmail: order.buyerEmail,
           ticketCount: order.ticketCount,
+          buyer: String(order.buyerName ?? '').trim(),
+          // Una fila por persona: el tipo que lleva y el día que cubre.
+          entryLines: (order.entries ?? [])
+            .filter((entry) => entry.typeName || entry.name)
+            .map((entry) => ({
+              key: `${entry.dni || entry.name}|${entry.typeName}`,
+              type: entry.typeName,
+              holder: entry.name,
+              days: ticketTypeDaysText(entry, t),
+            })),
+          ticketTypeLines: (order.ticketTypes ?? []).map((type) => ({
+            name: type.count > 1 ? `${type.count}× ${type.name}` : type.name,
+            days: ticketTypeDaysText(type, t),
+          })),
+          ticketType: (order.ticketTypes ?? []).map((type) => type.name).join(' · '),
+          ticketTypeLabel: (order.ticketTypes ?? [])
+            .map((type) => (type.count > 1 ? `${type.count}× ${type.name}` : type.name))
+            .join(' · '),
+          entryCount: new Set(
+            (order.attendees ?? [])
+              .map((item) => String(item.dni ?? '').trim() || String(item.name ?? '').trim().toLowerCase())
+              .filter(Boolean),
+          ).size,
           amount: money(order.amount, locale, order.currency),
           channel: channelLabel(order, t),
           cashAtPitbull: order.manualPaymentChannel === 'cash_pitbull',
@@ -329,6 +412,9 @@ export default function TicketOrdersSection({
                 ? '—'
                 : t('admin.ticketOrders.proofMissing'),
           proofUploadedAt: formatUploadedAt(order.paymentProofUploadedAt, locale),
+          // Hace cuánto reservó: la cola de Pendientes se ordena por antigüedad y
+          // sin este dato no se ve por qué una orden está arriba de otra.
+          reservedAgo: formatRelativeTime(order.createdAt, locale),
           status: order.status,
           rejectedAt: order.rejectedAt ?? null,
           paymentProofPath: order.paymentProofPath,
@@ -355,11 +441,23 @@ export default function TicketOrdersSection({
     const normalized = query.trim().toLowerCase()
     if (!normalized) return scoped
     return scoped.filter((row) =>
-      [row.reference, row.event, row.attendees, row.buyerEmail].some((field) =>
+      [
+        row.reference,
+        row.event,
+        row.ticketTypeLabel,
+        ...row.ticketTypeLines.map((line) => line.days),
+        row.attendees,
+        row.buyer,
+        ...row.entryLines.map((line) => line.type),
+        row.buyerEmail,
+      ].some((field) =>
         field?.toLowerCase().includes(normalized),
       ),
     )
   }, [allRows, eventSlug, query])
+
+  const showEventColumn =
+    new Set(allRows.map((row) => row.eventSlug || row.event || '')).size > 1
 
   async function handleApprove(orderId, { overrideReason } = {}) {
     if (!canEdit) return
@@ -523,16 +621,16 @@ export default function TicketOrdersSection({
     setManualSaleOpen(true)
   }
 
+  const otherNarrowing =
+    channel !== 'all' || (eventSlug !== 'all' && Boolean(eventSlug)) || Boolean(query.trim())
   const narrowingFilters =
-    channel !== 'all' ||
-    (eventSlug !== 'all' && Boolean(eventSlug)) ||
-    Boolean(query.trim()) ||
-    (status !== 'pending' && status !== 'all')
+    otherNarrowing || (status !== 'toValidate' && status !== 'pending' && status !== 'all')
   const openingCatalog =
     !statusTouchedRef.current &&
-    status === 'pending' &&
+    status === 'toValidate' &&
     serverCounts != null &&
-    (serverCounts.pending ?? 0) === 0 &&
+    (serverCounts.pendingWithProof ?? serverCounts.pending ?? 0) === 0 &&
+    (serverCounts.heldProof ?? 0) === 0 &&
     (serverCounts.all ?? 0) > 0
   const showInitialSkeleton = (loading && rows.length === 0) || openingCatalog
   const queueEmpty = !showInitialSkeleton && !loadError && rows.length === 0
@@ -562,6 +660,15 @@ export default function TicketOrdersSection({
             setChannel('all')
             setEventSlug('all')
           }}
+        />
+      )
+    }
+    if (status === 'pending') {
+      return (
+        <AdminEmptyState
+          icon={Ticket}
+          title={t('admin.ticketOrders.emptyPending')}
+          lead={t('admin.ticketOrders.emptyPendingHint')}
         />
       )
     }
@@ -749,7 +856,11 @@ export default function TicketOrdersSection({
             options={STATUS_FILTERS.map(([value, key]) => [
               value,
               t(key),
-              value === 'pending' ? (counts.queue ?? 0) : (counts[value] ?? 0),
+              value === 'toValidate'
+                ? (counts.queue ?? 0)
+                : value === 'pending'
+                  ? (counts.awaiting ?? 0)
+                  : (counts[value] ?? 0),
             ])}
           />
           <AdminFilterSelect
@@ -773,8 +884,11 @@ export default function TicketOrdersSection({
         </div>
       </div>
 
-      {status === 'pending' && rows.some((row) => row.status === 'cancelado') ? (
+      {status === 'toValidate' && rows.some((row) => row.status === 'cancelado') ? (
         <p className="admin-orders-block__lead">{t('admin.ticketOrders.heldProofNote')}</p>
+      ) : null}
+      {status === 'pending' && rows.length > 0 ? (
+        <p className="admin-orders-block__lead">{t('admin.ticketOrders.pendingNote')}</p>
       ) : null}
 
       {actionError && <p className="form-submit-error">{actionError}</p>}
@@ -797,11 +911,13 @@ export default function TicketOrdersSection({
               // Comprador y referencia son un solo dato: la referencia tenía
               // columna propia, siempre oculta en mobile y repetida en cada fila.
               key: 'attendees',
-              label: t('admin.columns.attendee'),
+              label: t('admin.ticketOrders.buyerColumn'),
               mobile: 'primary',
               sortable: true,
               render: (row) => {
-                const extra = Math.max(0, row.attendeeLines.length - 1)
+                // Quien pagó. Sin nombre de comprador (órdenes viejas) queda el
+                // primer asistente, como antes.
+                const extra = row.buyer ? 0 : Math.max(0, row.attendeeLines.length - 1)
                 return (
                   <div className="admin-orders-block__stack">
                     <span
@@ -810,7 +926,7 @@ export default function TicketOrdersSection({
                       aria-label={row.attendees}
                     >
                       <span className="admin-orders-block__concept-name">
-                        {attendeeVisibleName(row.attendeeLines[0])}
+                        {row.buyer || attendeeVisibleName(row.attendeeLines[0])}
                       </span>
                       {extra > 0 ? (
                         <span className="admin-orders-block__more">
@@ -823,12 +939,77 @@ export default function TicketOrdersSection({
                 )
               },
             },
+            // Con todas las órdenes del mismo evento la columna repite el mismo
+            // nombre en cada fila y empuja Estado y Acción fuera de la pantalla.
+            ...(showEventColumn
+              ? [
+                  {
+                    key: 'event',
+                    label: t('admin.columns.event'),
+                    mobile: 'default',
+                    width: 160,
+                    sortable: true,
+                  },
+                ]
+              : []),
             {
-              key: 'event',
-              label: t('admin.columns.event'),
+              // Qué compró y para qué día: sin eso Finanzas no sabe contra qué
+              // precio validar el comprobante ni qué jornada paga.
+              key: 'ticketType',
+              label: t('admin.ticketOrders.entryColumn'),
               mobile: 'default',
-              width: 200,
+              width: 250,
               sortable: true,
+              render: (row) =>
+                row.entryLines.length ? (
+                  <ul className="admin-orders-block__entries">
+                    {row.entryLines.slice(0, ENTRY_LINES_VISIBLE).map((line) => (
+                      <li key={line.key} className="admin-orders-block__entry">
+                        <span className="admin-orders-block__entry-type" title={line.type}>
+                          {line.type || t('admin.ticketOrders.entryUnknown')}
+                        </span>
+                        <span
+                          className="admin-orders-block__entry-who"
+                          title={[line.holder, line.days].filter(Boolean).join(' · ')}
+                        >
+                          {[line.holder, line.days].filter(Boolean).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                    {row.entryLines.length > ENTRY_LINES_VISIBLE ? (
+                      <li
+                        className="admin-orders-block__entry-more"
+                        title={row.entryLines
+                          .slice(ENTRY_LINES_VISIBLE)
+                          .map((line) => [line.type, line.holder].filter(Boolean).join(' · '))
+                          .join(' / ')}
+                      >
+                        {t('admin.ticketOrders.entryMore', {
+                          count: row.entryLines.length - ENTRY_LINES_VISIBLE,
+                        })}
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : row.ticketTypeLines.length ? (
+                  <div className="admin-orders-block__stack">
+                    {row.ticketTypeLines.map((line) => (
+                      <div key={line.name} className="admin-orders-block__stack">
+                        <span className="admin-orders-block__concept-name" title={line.name}>
+                          {line.name}
+                        </span>
+                        {line.days ? (
+                          <span className="admin-orders-block__order-date" title={line.days}>
+                            {line.days}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="admin-orders-block__order-date">
+                    {t('admin.ticketOrders.entryUnknown')}
+                  </span>
+                ),
             },
             {
               key: 'channel',
@@ -847,14 +1028,19 @@ export default function TicketOrdersSection({
               align: 'end',
               width: 116,
               sortable: true,
-              render: (row) => (
-                <div className="admin-orders-block__stack admin-orders-block__stack--end">
-                  <span className="admin-orders-block__amount-badge">{row.amount}</span>
-                  {row.ticketCount > 1 ? (
-                    <span className="admin-orders-block__order-date">×{row.ticketCount}</span>
-                  ) : null}
-                </div>
-              ),
+              render: (row) => {
+                const count = ticketCountLabel(row, t)
+                return (
+                  <div className="admin-orders-block__stack admin-orders-block__stack--end">
+                    <span className="admin-orders-block__amount-badge">{row.amount}</span>
+                    {count ? (
+                      <span className="admin-orders-block__order-date" title={count.title}>
+                        {count.text}
+                      </span>
+                    ) : null}
+                  </div>
+                )
+              },
             },
             {
               // Estado del comprobante y fecha de carga juntos.
@@ -865,6 +1051,8 @@ export default function TicketOrdersSection({
               sortable: true,
               render: (row) => {
                 const hasProof = Boolean(row.paymentProofPath)
+                const showReserved =
+                  !hasProof && OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.reservedAgo)
                 return (
                   <div className="admin-orders-block__stack">
                     {hasProof ? (
@@ -876,9 +1064,14 @@ export default function TicketOrdersSection({
                         <Paperclip size={13} aria-hidden />
                         {row.proofStatus}
                       </button>
-                    ) : (
+                    ) : showReserved && row.proofStatus === '—' ? null : (
                       <span className="admin-orders-block__proof-note">{row.proofStatus}</span>
                     )}
+                    {showReserved ? (
+                      <span className="admin-orders-block__order-date">
+                        {t('admin.ticketOrders.reservedAgo', { when: row.reservedAgo })}
+                      </span>
+                    ) : null}
                     {hasProof && row.proofUploadedAt ? (
                       <span className="admin-orders-block__order-date">{row.proofUploadedAt}</span>
                     ) : null}
@@ -901,9 +1094,20 @@ export default function TicketOrdersSection({
                     : row.status === 'cancelado'
                       ? row.cancellationReason
                       : null
+                // Abierta con comprobante: la acción es de Finanzas ("Por validar").
+                // Abierta sin él: falta que pague ("Pendiente").
+                const awaitingReview =
+                  OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.paymentProofPath)
                 return (
                   <div className="admin-orders-block__stack">
-                    <StatusBadge value={row.status} />
+                    {awaitingReview ? (
+                      <Pill tone="info">{t('admin.ticketOrders.statusToValidate')}</Pill>
+                    ) : (
+                      // "Creado" (Mercado Pago, checkout abierto) y "Pendiente"
+                      // (transferencia reservada) son lo mismo para quien cobra:
+                      // esperan el pago. Un solo nombre en la lista.
+                      <StatusBadge value={row.status === 'creado' ? 'pendiente' : row.status} />
+                    )}
                     {reason ? (
                       <span className="admin-orders-block__status-reason" title={reason}>
                         {reason}

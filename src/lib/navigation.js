@@ -40,6 +40,50 @@ export function scrollWindowTo(top) {
   root.style.scrollBehavior = previous
 }
 
+/**
+ * Lleva a quien tocó un aviso de la cuenta ("Subir documentos") al bloque que
+ * resuelve ese aviso. Cambiar de ficha no alcanza: el bloque queda más abajo,
+ * monta después de la transición, y si ya se estaba en esa ficha el clic no
+ * hacía nada visible. Espera a que el destino exista, hace scroll hasta él y le
+ * da foco; si nunca aparece, sube al principio de la cuenta para que el clic
+ * tenga respuesta en vez de quedar mudo.
+ */
+export function revealAccountStep(selector, { timeoutMs = 1800 } = {}) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
+  const behavior = reduceMotion ? 'auto' : 'smooth'
+  const started = performance.now()
+  const lastMatch = () => {
+    const nodes = document.querySelectorAll(selector)
+    return nodes.length ? nodes[nodes.length - 1] : null
+  }
+  const settle = (node) => {
+    // La entrada de la ficha desplaza el panel unos píxeles: se verifica una
+    // vez más cuando termina y se corrige si quedó corto.
+    window.setTimeout(() => {
+      const top = node.getBoundingClientRect().top
+      if (top < 0 || top > window.innerHeight * 0.5) {
+        node.scrollIntoView({ behavior: 'auto', block: 'start' })
+      }
+    }, 450)
+  }
+  const tick = () => {
+    const node = lastMatch()
+    if (node) {
+      node.scrollIntoView({ behavior, block: 'start' })
+      node.focus?.({ preventScroll: true })
+      settle(node)
+      return
+    }
+    if (performance.now() - started < timeoutMs) {
+      window.requestAnimationFrame(tick)
+      return
+    }
+    document.querySelector('.account-main')?.scrollIntoView({ behavior, block: 'start' })
+  }
+  window.requestAnimationFrame(tick)
+}
+
 const ATHLETE_DESTINATIONS = new Set(['profile', 'membership', 'competition'])
 
 export const DEFAULT_ACCOUNT_TAB = 'account-qr'

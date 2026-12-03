@@ -9,6 +9,8 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { checkinTypeLabel } from '../../services/checkinScanService.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityTiming } from '../../lib/ticketValidity.js'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
+import { bundleSiblings, formatBundleDay } from '../../lib/ticketBundle.js'
+import { describeWarmupAccess } from '../../lib/warmupAccess.js'
 
 // Decisiones que se leen de pie. El resto (sesión, cola, servidor) es un aviso
 // y no tiene que ocupar el mismo cuerpo tipográfico.
@@ -257,6 +259,60 @@ export default function CheckInScanResult({
             <div>
               <dt>{t('admin.eventEditor.supabase.ticketTypeDescription')}</dt>
               <dd>{scanResult.row.ticketTypeDescription}</dd>
+            </div>
+          ) : null}
+          {/* Las dos credenciales de una compra de entrenador son UNA entrada:
+              escaneando una, seguridad ve qué pasó con la otra y qué día quedó
+              fijado. Es lo que explica un "vencido" en el QR que nunca se
+              escaneó: su par ya entró otro día. */}
+          {scanResult.kind === 'ticket' && scanResult.row.bundle ? (
+            <div className="admin-checkin-result__bundle">
+              <dt>{t('admin.checkin.bundle.title', { count: scanResult.row.bundle.size })}</dt>
+              <dd>
+                <ul>
+                  {bundleSiblings(scanResult.row.bundle).map((item, index) => (
+                    <li key={`${item.label}-${index}`}>
+                      {item.lastEntryAt
+                        ? t('admin.checkin.bundle.entered', {
+                            label: item.label,
+                            time: `${validityFormatter.format(new Date(item.lastEntryAt))}${
+                              item.lastEntryGate ? ` · ${item.lastEntryGate}` : ''
+                            }`,
+                          })
+                        : t('admin.checkin.bundle.notEntered', { label: item.label })}
+                    </li>
+                  ))}
+                  {scanResult.row.bundle.lockedDay ? (
+                    <li>
+                      {scanResult.row.bundle.firstEntry?.label
+                        ? t('admin.checkin.bundle.lockedDay', {
+                            day: formatBundleDay(scanResult.row.bundle.lockedDay, locale),
+                            label: scanResult.row.bundle.firstEntry.label,
+                          })
+                        : t('admin.checkin.bundle.lockedDayPlain', {
+                            day: formatBundleDay(scanResult.row.bundle.lockedDay, locale),
+                          })}
+                    </li>
+                  ) : scanResult.row.validityMode === 'first_entry_day' ? (
+                    <li>{t('admin.checkin.bundle.locksOnEntry', { count: scanResult.row.bundle.size })}</li>
+                  ) : null}
+                </ul>
+              </dd>
+            </div>
+          ) : null}
+          {/* Competidor que también entrena: por qué entra (o no) hoy a la
+              entrada en calor y a quién entrena. En otro puesto aparece sólo
+              si entrena a alguien. */}
+          {isAthleteScan && scanResult.row?.warmup ? (
+            <div className="admin-checkin-result__bundle admin-checkin-result__warmup">
+              <dt>{t('admin.checkin.warmup.title')}</dt>
+              <dd>
+                <ul>
+                  {describeWarmupAccess(scanResult.row.warmup, t, locale).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </dd>
             </div>
           ) : null}
           {isAthleteScan && scanResult.row?.meta ? (

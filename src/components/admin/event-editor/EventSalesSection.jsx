@@ -1343,34 +1343,8 @@ export default function EventSalesSection({
               {/* La ventana de venta queda al mismo nivel que la de
                         inscripción: son las dos palancas de cierre del evento y
                         antes esta vivía dos <details> más adentro. */}
+              {/* La ventana (abre / cierra) primero y en una fila; el tope, debajo. */}
               <div className="admin-event-form__grid admin-event-form__grid--ticket-window">
-                <FormField
-                  htmlFor="event-ticket-capacity"
-                  label={t('admin.eventEditor.ticketCapacity')}
-                  error={err('ticketCapacity')}
-                >
-                  <input
-                    id="event-ticket-capacity"
-                    name="ticketCapacity"
-                    data-field="ticketCapacity"
-                    min={0}
-                    max={5000}
-                    type="number"
-                    value={draft.ticketCapacity ?? ''}
-                    aria-invalid={Boolean(err('ticketCapacity'))}
-                    placeholder={t('admin.eventEditor.ticketCapacityPlaceholder')}
-                    onChange={(event) =>
-                      patchDraft({
-                        ...draft,
-                        ticketCapacity: event.target.value === '' ? '' : event.target.value,
-                      })
-                    }
-                    disabled={!canEdit}
-                  />
-                  <small className="admin-event-form__field-hint">
-                    {t('admin.eventEditor.ticketCapacityHint')}
-                  </small>
-                </FormField>
                 <FormField
                   htmlFor="event-ticket-opens"
                   label={t('admin.eventEditor.supabase.ticketSalesOpensAt')}
@@ -1404,6 +1378,33 @@ export default function EventSalesSection({
                     }
                     disabled={!canEdit}
                   />
+                </FormField>
+                <FormField
+                  htmlFor="event-ticket-capacity"
+                  label={t('admin.eventEditor.ticketCapacity')}
+                  error={err('ticketCapacity')}
+                >
+                  <input
+                    id="event-ticket-capacity"
+                    name="ticketCapacity"
+                    data-field="ticketCapacity"
+                    min={0}
+                    max={5000}
+                    type="number"
+                    value={draft.ticketCapacity ?? ''}
+                    aria-invalid={Boolean(err('ticketCapacity'))}
+                    placeholder={t('admin.eventEditor.ticketCapacityPlaceholder')}
+                    onChange={(event) =>
+                      patchDraft({
+                        ...draft,
+                        ticketCapacity: event.target.value === '' ? '' : event.target.value,
+                      })
+                    }
+                    disabled={!canEdit}
+                  />
+                  <small className="admin-event-form__field-hint">
+                    {t('admin.eventEditor.ticketCapacityHint')}
+                  </small>
                 </FormField>
               </div>
 

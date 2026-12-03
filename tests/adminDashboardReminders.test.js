@@ -54,11 +54,35 @@ describe('buildDashboardReminders', () => {
     expect(manual).toMatchObject({ severity: 'urgent', count: 2, section: 'payments' })
   })
 
+  it('una orden que todavía espera el pago del comprador no es un recordatorio', () => {
+    const reminders = buildDashboardReminders(
+      baseSnapshot({
+        pendingTicketOrders: [{ orderId: 't1' }, { orderId: 't2', paymentProofPath: '' }],
+      }),
+    )
+
+    expect(reminders.items.find((item) => item.id === 'ticket_orders')).toBeUndefined()
+  })
+
+  it('cuenta sólo las órdenes que ya mandaron comprobante', () => {
+    const reminders = buildDashboardReminders(
+      baseSnapshot({
+        pendingTicketOrders: [
+          { orderId: 't1', paymentProofPath: 'tickets/t1.png' },
+          { orderId: 't2' },
+          { orderId: 't3', paymentProofPath: 'tickets/t3.png' },
+        ],
+      }),
+    )
+
+    expect(reminders.items.find((item) => item.id === 'ticket_orders')).toMatchObject({ count: 2 })
+  })
+
   it('avisa inscripciones observadas y órdenes de entradas por separado', () => {
     const reminders = buildDashboardReminders(
       baseSnapshot({
         registrations: [{ id: 'r1', status: 'observada' }],
-        pendingTicketOrders: [{ orderId: 't1' }],
+        pendingTicketOrders: [{ orderId: 't1', paymentProofPath: 'tickets/t1.png' }],
       }),
     )
 
@@ -198,7 +222,7 @@ describe('buildDashboardReminders', () => {
     const overview = buildDashboardOverview(
       baseSnapshot({
         athletes: [],
-        pendingTicketOrders: [{ orderId: 't1' }],
+        pendingTicketOrders: [{ orderId: 't1', paymentProofPath: 'tickets/t1.png' }],
       }),
     )
 

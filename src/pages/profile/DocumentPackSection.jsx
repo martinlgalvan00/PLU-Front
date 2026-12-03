@@ -337,6 +337,8 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
     <section
       className={`account-data-group account-documents${variantClass}`}
       aria-labelledby={titleId}
+      data-account-documents
+      tabIndex={-1}
     >
       <div className="account-data-group__header">
         <div className="account-data-group__meta">

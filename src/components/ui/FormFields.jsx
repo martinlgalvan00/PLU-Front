@@ -12,6 +12,8 @@ export function Field({
   ...props
 }) {
   const errorId = `${props.name}-error`
+  // El control va dentro del <label>: sin esto su nombre incluiría el texto del error.
+  const labelId = useId()
   const fieldClass = [
     'field',
     className,
@@ -24,13 +26,21 @@ export function Field({
     .join(' ')
   return (
     <label className={fieldClass}>
-      {!hideLabel ? <span className="field__label">{label}</span> : null}
+      {!hideLabel ? (
+        <span className="field__label" id={labelId}>
+          {label}
+        </span>
+      ) : null}
       <span className="field__control-shell">
         {Icon ? <Icon size={16} className="field__icon" aria-hidden /> : null}
         <input
           {...props}
           aria-label={hideLabel ? label : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-labelledby={hideLabel ? undefined : labelId}
+          aria-describedby={
+            [error ? errorId : null, props['aria-describedby']].filter(Boolean).join(' ') ||
+            undefined
+          }
           aria-invalid={Boolean(error)}
         />
         {trailing}
@@ -157,6 +167,8 @@ export function DateField({
   ...props
 }) {
   const errorId = `${props.name}-error`
+  // El control va dentro del <label>: sin esto su nombre incluiría el texto del error.
+  const labelId = useId()
   const fieldClass = [
     'field',
     'field--date',
@@ -172,7 +184,11 @@ export function DateField({
 
   return (
     <label className={fieldClass}>
-      {!hideLabel ? <span className="field__label">{label}</span> : null}
+      {!hideLabel ? (
+        <span className="field__label" id={labelId}>
+          {label}
+        </span>
+      ) : null}
       <span className={`field__date${empty ? ' is-empty' : ''}`.trim()}>
         {Icon ? <Icon size={16} className="field__icon" aria-hidden /> : null}
         <input
@@ -181,6 +197,7 @@ export function DateField({
           min={min}
           max={resolvedMax}
           aria-label={hideLabel ? label : undefined}
+          aria-labelledby={hideLabel ? undefined : labelId}
           aria-describedby={error ? errorId : undefined}
           aria-invalid={Boolean(error)}
         />
@@ -196,6 +213,8 @@ export function DateField({
 
 export function Select({ className = '', error, hideLabel = false, icon: Icon, label, options, ...props }) {
   const errorId = `${props.name}-error`
+  // El control va dentro del <label>: sin esto su nombre incluiría el texto del error.
+  const labelId = useId()
   const fieldClass = [
     'field',
     'field--select',
@@ -210,12 +229,17 @@ export function Select({ className = '', error, hideLabel = false, icon: Icon, l
 
   return (
     <label className={fieldClass}>
-      {!hideLabel ? <span className="field__label">{label}</span> : null}
+      {!hideLabel ? (
+        <span className="field__label" id={labelId}>
+          {label}
+        </span>
+      ) : null}
       <span className={`field__select${emptySelected ? ' is-empty' : ''}`.trim()}>
         {Icon ? <Icon size={16} className="field__icon" aria-hidden /> : null}
         <select
           {...props}
           aria-label={hideLabel ? label : undefined}
+          aria-labelledby={hideLabel ? undefined : labelId}
           aria-describedby={error ? errorId : undefined}
           aria-invalid={Boolean(error)}
         >

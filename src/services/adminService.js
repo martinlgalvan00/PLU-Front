@@ -3,6 +3,7 @@ import { money } from '../lib/format.js'
 import { findGatePendingRegistrations } from '../lib/gateAccess.js'
 import { getEventConsistencyWarnings } from './eventAdminService.js'
 import { isExpiringSoon } from './membershipService.js'
+import { summarizePendingTicketOrders } from './ticketOrdersSummary.js'
 
 const PENDING_PAYMENT_STATUSES = ['pendiente_pago', 'pendiente', 'validacion_manual', 'creado']
 const QUEUE_TYPE_ORDER = [
@@ -263,7 +264,7 @@ export function getAdminNavBadges({
   return {
     payments:
       payments.filter((payment) => PENDING_PAYMENT_STATUSES.includes(payment.status)).length +
-      pendingTicketOrders.length,
+      summarizePendingTicketOrders(pendingTicketOrders).toValidate,
     registrations:
       registrations.filter((registration) =>
         ['pendiente_pago', 'observada'].includes(registration.status),
@@ -342,12 +343,16 @@ export function buildDashboardReminders({
     })
   }
 
-  if (pendingTicketOrders.length > 0) {
+  // Sólo las que ya mandaron comprobante: es el trabajo de Finanzas, y el mismo
+  // criterio del encabezado de Cobros y de la pestaña. Las que esperan el pago
+  // del comprador no son una tarea pendiente de nadie del staff.
+  const ticketOrdersToValidate = summarizePendingTicketOrders(pendingTicketOrders).toValidate
+  if (ticketOrdersToValidate > 0) {
     items.push({
       id: 'ticket_orders',
       kind: 'ticket_orders',
       severity: 'warning',
-      count: pendingTicketOrders.length,
+      count: ticketOrdersToValidate,
       section: 'payments',
     })
   }

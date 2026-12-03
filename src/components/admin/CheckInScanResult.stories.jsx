@@ -161,6 +161,88 @@ export const Vencida = {
   },
 }
 
+/**
+ * Pase de 1 día con 2 QRs: el sábado entró sólo el de espectador. El domingo
+ * el de ENTRENADOR —nunca escaneado— sale vencido, y la tarjeta explica por
+ * qué: su par ya fijó el día.
+ */
+export const EntrenadorParYaEntro = {
+  args: {
+    ...base,
+    scanPersonName: 'Coach Gómez',
+    scanPersonDoc: '28999111',
+    scanTicketPaid: true,
+    scanVerdict: { Icon: XCircle, tone: 'danger' },
+    scanResult: {
+      kind: 'ticket',
+      outcome: 'expired',
+      canCheckIn: false,
+      status: 'pagada',
+      row: {
+        id: 'tkt-5',
+        type: 'espectador',
+        name: 'Coach Gómez',
+        document: '28999111',
+        ticketTypeName: 'Entrenador 1 día',
+        credentialLabel: 'ENTRENADOR',
+        credentialScopes: ['athletes_coaches'],
+        status: 'pagada',
+        addons: [],
+        validityMode: 'first_entry_day',
+        validFrom: '2026-11-28T03:00:00.000Z',
+        validUntil: '2026-11-29T03:00:00.000Z',
+        bundle: {
+          size: 2,
+          lockedDay: '2026-11-28',
+          firstEntry: { label: 'Espectador', gate: 'Tribuna', at: '2026-11-28T18:02:00.000Z' },
+          credentials: [
+            { label: 'Espectador', current: false, lastEntryAt: '2026-11-28T18:02:00.000Z', lastEntryGate: 'Tribuna' },
+            { label: 'ENTRENADOR', current: true, lastEntryAt: null, lastEntryGate: null },
+          ],
+        },
+      },
+    },
+  },
+}
+
+/** Primer ingreso del juego: avisa que fija el día de los dos QRs. */
+export const EntrenadorPrimerIngreso = {
+  args: {
+    ...base,
+    scanPersonName: 'Coach Gómez',
+    scanPersonDoc: '28999111',
+    scanTicketPaid: true,
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
+    scanResult: {
+      kind: 'ticket',
+      outcome: 'ready',
+      canCheckIn: true,
+      status: 'pagada',
+      row: {
+        id: 'tkt-6',
+        type: 'espectador',
+        name: 'Coach Gómez',
+        document: '28999111',
+        ticketTypeName: 'Entrenador 1 día',
+        credentialLabel: 'Espectador',
+        credentialScopes: ['gate_tickets'],
+        status: 'pagada',
+        addons: [],
+        validityMode: 'first_entry_day',
+        bundle: {
+          size: 2,
+          lockedDay: null,
+          firstEntry: null,
+          credentials: [
+            { label: 'Espectador', current: true, lastEntryAt: null, lastEntryGate: null },
+            { label: 'ENTRENADOR', current: false, lastEntryAt: null, lastEntryGate: null },
+          ],
+        },
+      },
+    },
+  },
+}
+
 /** Todavía no vigente: el QR es de un día posterior al de hoy. */
 export const TodaviaNoVigente = {
   args: {
@@ -223,6 +305,76 @@ export const Atleta = {
         membershipStatus: 'activa',
         memberCode: 'PLU-ARG-2026-014',
         schedule: null,
+      },
+    },
+  },
+}
+
+/* ── Competidor que también entrena (20271204100000) ─────────────────────── */
+
+const competitorRow = {
+  id: 'reg-2',
+  registrationId: 'reg-2',
+  type: 'atleta',
+  name: 'Marco Entrenador',
+  document: '30999201',
+  status: 'pagada',
+  membershipStatus: 'activa',
+  memberCode: 'PLU-ARG-2026-031',
+  meta: 'Raw · Open',
+  schedule: { dayId: 'day-2', dayIndex: 1, dayLabel: 'Día 2', dayDate: '2026-12-13', sessionName: 'Tanda 3' },
+}
+
+/** En la entrada en calor: hoy no compite, pero entrena a Lola, que sí. Entra. */
+export const CompetidorEntrenaHoy = {
+  args: {
+    ...base,
+    scanPersonName: 'Marco Entrenador',
+    scanPersonDoc: '30999201',
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
+    scanResult: {
+      kind: 'registration',
+      outcome: 'ready',
+      canCheckIn: true,
+      status: 'pagada',
+      row: {
+        ...competitorRow,
+        warmup: {
+          allowed: true,
+          reason: 'coach',
+          competesDay: '2026-12-13',
+          coaching: [
+            { registrationId: 'r1', name: 'Lola Atleta', day: '2026-12-12', today: true },
+            { registrationId: 'r2', name: 'Pedro Gómez', day: '2026-12-13', today: false },
+          ],
+          checkedInAt: null,
+        },
+      },
+    },
+  },
+}
+
+/** En la entrada en calor: hoy no compite ni entrena a nadie que compita. No abre. */
+export const CompetidorNoLeToca = {
+  args: {
+    ...base,
+    scanPersonName: 'Marco Entrenador',
+    scanPersonDoc: '30999201',
+    scanVerdict: { Icon: AlertTriangle, tone: 'warning' },
+    scanResult: {
+      kind: 'registration',
+      outcome: 'wrong_zone',
+      canCheckIn: false,
+      status: 'pagada',
+      row: {
+        ...competitorRow,
+        warmup: {
+          allowed: false,
+          reason: 'not_today',
+          competesDay: '2026-12-13',
+          coaching: [{ registrationId: 'r2', name: 'Pedro Gómez', day: '2026-12-13', today: false }],
+          checkedInAt: null,
+        },
       },
     },
   },

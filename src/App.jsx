@@ -13,6 +13,7 @@ import { useAppData } from './hooks/useAppData.js'
 import { useScheduleClock } from './hooks/useScheduleClock.js'
 import { withPublicEventStatus } from './lib/publicRegistrationPhase.js'
 import { readCredentialParams } from './lib/credentialQr.js'
+import { isCoachQuestionPending } from './lib/athleteCoach.js'
 import {
   clearEventPageRoute,
   matchEventPageRoute,
@@ -1359,6 +1360,7 @@ export default function App() {
             onRemovePhoto={app.removeAthletePhotoAction}
             onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
             onDismissProfileNotice={app.dismissAthleteProfileNoticeAction}
+            onSaveCoach={app.saveMyCoachAction}
             payments={app.payments}
             registrations={app.registrations}
             session={app.session}
@@ -1462,6 +1464,7 @@ export default function App() {
         sessionPending={app.sessionPending}
         profileNotice={athleteVisibleNotice(app)}
         profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        coachQuestionPending={isCoachQuestionPending(currentAthleteRecord(app))}
         onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
       />
       <PageTransition
@@ -1529,6 +1532,7 @@ function PrivateLayout({
         session={app.session}
         profileNotice={athleteVisibleNotice(app)}
         profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        coachQuestionPending={isCoachQuestionPending(currentAthleteRecord(app))}
         onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
       />
       <PageTransition

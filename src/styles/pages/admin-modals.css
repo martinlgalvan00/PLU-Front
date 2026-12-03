@@ -441,3 +441,137 @@
     --admin-glass-highlight: transparent;
   }
 }
+
+/* =========================================================
+   Pulido común de los diálogos del panel
+   =========================================================
+   Cuatro familias (status, delete, expense, venta manual) con la misma
+   maquinaria y detalles que se habían ido separando. Todo en tinta del
+   panel: --color-brand-celeste es tinta bajo data-surface="admin". */
+
+/* Radios y checks nativos: el azul del navegador rompía el monocromo. */
+.admin-status-dialog input[type='radio'],
+.admin-status-dialog input[type='checkbox'],
+.admin-user-delete-dialog input[type='radio'],
+.admin-user-delete-dialog input[type='checkbox'],
+.admin-manual-ticket-sale__panel input[type='radio'],
+.admin-manual-ticket-sale__panel input[type='checkbox'],
+.admin-expense-dialog__panel input[type='radio'],
+.admin-expense-dialog__panel input[type='checkbox'] {
+  accent-color: var(--color-brand-celeste);
+}
+
+/* Opción elegida con foco: un solo filete de 2px, no borde + anillo separado
+   (se leía como doble marco, sobre todo al abrir con el primer radio enfocado). */
+.admin-status-dialog__option:has(input:focus-visible),
+.admin-manual-ticket-sale__channel:has(input:focus-visible) {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: -1px;
+}
+
+.admin-manual-ticket-sale__channel {
+  transition:
+    border-color var(--motion-fast, 140ms) var(--ease-out, ease),
+    background-color var(--motion-fast, 140ms) var(--ease-out, ease);
+}
+
+.admin-manual-ticket-sale__channel:hover {
+  border-color: color-mix(in srgb, var(--color-brand-celeste) 40%, var(--color-border-subtle));
+}
+
+.admin-manual-ticket-sale__channel.is-selected {
+  background: color-mix(in srgb, var(--color-brand-celeste) 6%, transparent);
+  box-shadow: none;
+}
+
+/* Misma entrada que el resto: venta manual y egreso aparecían de golpe. */
+.admin-manual-ticket-sale__panel,
+.admin-expense-dialog__panel {
+  animation: admin-status-dialog-enter var(--motion-base) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-manual-ticket-sale__panel,
+  .admin-expense-dialog__panel {
+    animation: none;
+  }
+}
+
+/* Venta manual: formulario largo. El pie queda a la vista (la acción principal
+   no se pierde al scrollear) y las secciones respiran antes de su título. */
+.admin-manual-ticket-sale__panel {
+  --dialog-pad: clamp(var(--space-lg), 3.5vw, calc(var(--space-lg) + var(--space-sm)));
+  padding-bottom: 0;
+}
+
+.admin-manual-ticket-sale__actions {
+  background: var(--admin-surface-raised, var(--color-bg-elevated));
+  border-top: 1px solid var(--color-border-subtle);
+  bottom: 0;
+  margin-inline: calc(var(--dialog-pad) * -1);
+  padding: 14px var(--dialog-pad);
+  position: sticky;
+  z-index: 1;
+}
+
+.admin-manual-ticket-sale__attendee-grid {
+  align-items: start;
+}
+
+.admin-manual-ticket-sale__buyer,
+.admin-manual-ticket-sale__channels {
+  margin-top: 6px;
+}
+
+.admin-manual-ticket-sale__buyer legend,
+.admin-manual-ticket-sale__channels legend {
+  margin-bottom: 8px;
+}
+
+.admin-manual-ticket-sale__channels {
+  gap: 10px;
+}
+
+/* Diálogos de estado: con el tope de alto el panel scrollea y "Guardar" quedaba
+   fuera de vista hasta llegar al final. Pie fijo y algo más de alto útil.
+   La importación de planilla trae su propio pie (admin-sheet-import.css). */
+.admin-status-dialog__panel:not(.admin-sheet-import__panel) {
+  --dialog-pad: clamp(18px, 3vw, 24px);
+  max-height: min(88dvh, 720px);
+  padding-bottom: 0;
+}
+
+.admin-status-dialog__panel:not(.admin-sheet-import__panel) > .admin-status-dialog__actions {
+  background: var(--color-bg-elevated);
+  border-top: 1px solid var(--color-border-subtle);
+  bottom: 0;
+  margin-inline: calc(var(--dialog-pad) * -1);
+  padding: 14px var(--dialog-pad);
+  position: sticky;
+  z-index: 1;
+}
+
+/* Foco de botones dentro de los diálogos: tinta, un solo filete. El anillo
+   dorado con halo de 4px es de la marca pública; en el panel el dorado es solo
+   la acción principal y el foco inicial cae a menudo sobre "Cancelar". */
+.admin-status-dialog .btn:focus-visible,
+.admin-user-delete-dialog .btn:focus-visible,
+.admin-expense-dialog__panel .btn:focus-visible,
+.admin-manual-ticket-sale__panel .btn:focus-visible,
+.payment-validation-dialog .btn:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+@media (max-width: 540px) {
+  .admin-user-delete-dialog__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .admin-user-delete-dialog__actions .btn {
+    width: 100%;
+  }
+}

@@ -59,7 +59,7 @@ import { getStatusMeta, isRegistrationAdmitted, normalizeStatus } from '../lib/s
 import { hasCurrentMembership, isMembershipCurrent } from '../services/membershipService.js'
 import { getEventComboAvailability } from '../services/comboOfferService.js'
 import { documentPackGate, documentsBlockCheckout, isDocumentPackComplete } from '../lib/athleteDocuments.js'
-import { ACCOUNT_MEMBERSHIP_TAB } from '../lib/navigation.js'
+import { ACCOUNT_MEMBERSHIP_TAB, revealAccountStep } from '../lib/navigation.js'
 import DocumentPackSection from './profile/DocumentPackSection.jsx'
 import { eventHasSubmissionLanding } from '../lib/eventLanding.js'
 import { env } from '../config/env.js'
@@ -77,7 +77,14 @@ import {
   previewDiscountCode,
   verifyAthleteEmailCode,
   fetchGyms,
+  searchCoachCandidates,
 } from '../services/athleteApi.js'
+import CoachField from '../components/ui/CoachField.jsx'
+import {
+  coachAnswerFromAthlete,
+  coachAnswerPayload,
+  isCoachAnswerComplete,
+} from '../lib/athleteCoach.js'
 import { shouldTrySecretOfferFallback } from '../services/secretOfferRedemptionService.js'
 import {
   buildCompetitionCreatedOrder,
@@ -766,6 +773,28 @@ export default function RegisterPage({
     ['membership', 'competition'].includes(flow),
   )
   const [accessRequirementsError, setAccessRequirementsError] = useState('')
+  // "¿Quién es tu entrenador/a?" en torneos que lo piden (p. ej. Virtus). Arranca
+  // con lo que el atleta ya declaró en su perfil; se guarda con la inscripción.
+  const [coachAnswer, setCoachAnswer] = useState(() => coachAnswerFromAthlete(athlete))
+  const coachTouchedRef = useRef(false)
+  // El servidor también puede pedirlo (COACH_REQUIRED) si el torneo lo activó
+  // después de que se abrió esta pantalla.
+  const [coachForced, setCoachForced] = useState(false)
+  const asksCoach =
+    flow === 'competition' && (accessRequirements.asksCoach === true || coachForced)
+  const athleteCoachKey = [
+    athlete?.id,
+    athlete?.coachAthleteId,
+    athlete?.coachName,
+    athlete?.coachSelfCoached,
+  ].join('|')
+  // La ficha del atleta puede llegar después del primer render: hasta que lo
+  // toque, el campo sigue lo que dice el perfil.
+  useEffect(() => {
+    if (coachTouchedRef.current) return
+    setCoachAnswer(coachAnswerFromAthlete(athlete))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [athleteCoachKey])
   const [membershipAccessCode, setMembershipAccessCode] = useState('')
   const [registrationAccessCode, setRegistrationAccessCode] = useState('')
   const [accessUnlocked, setAccessUnlocked] = useState(false)
@@ -2424,6 +2453,10 @@ export default function RegisterPage({
       setMembershipPaymentInProgress(Boolean(result.resumeMembershipPayment))
       setEmailBlocked(result.code === 'EMAIL_NOT_VERIFIED')
       setDocumentsBlocked(result.code === 'ATHLETE_DOCUMENTS_INCOMPLETE')
+      if (result.code === 'COACH_REQUIRED') {
+        setCoachForced(true)
+        setErrors((current) => ({ ...current, coach: t('pages.register.coachRequired') }))
+      }
       setResendState('idle')
       return
     }
@@ -2447,6 +2480,28 @@ export default function RegisterPage({
     // flow === 'profile': sin navegación automática. `visibleOrder` pasa a
     // reflejar la cuenta recién creada y la pantalla de bienvenida
     // (RegisterProfileWelcome) es la que dispara el paso a 'profile'.
+  }
+
+  /** Torneo que pide el entrenador: sin respuesta no se crea la orden. */
+  function withCoachValidation(validation) {
+    if (!asksCoach || committedCompetitionRegistration || isCoachAnswerComplete(coachAnswer)) {
+      return validation
+    }
+    const message = t('pages.register.coachRequired')
+    const errors = { ...(validation.errors ?? {}), coach: message }
+    return {
+      ...validation,
+      success: false,
+      errors,
+      error: validation.success ? message : validation.error,
+    }
+  }
+
+  /** Lo que viaja con la orden: sólo si el torneo lo pide. */
+  function coachForOrder() {
+    return asksCoach && isCoachAnswerComplete(coachAnswer)
+      ? coachAnswerPayload(coachAnswer)
+      : undefined
   }
 
   async function submit(eventObject) {
@@ -2481,12 +2536,13 @@ export default function RegisterPage({
     submissionInFlightRef.current = true
     if (flow === 'profile') setProfileSubmitAttempted(true)
 
-    const validation =
+    const validation = withCoachValidation(
       flow === 'profile'
         ? validateAthleteForm(form, t)
         : flow === 'competition'
           ? validateCompetitionForm(form, t, competitionValidationContext)
-          : validateMembershipForm(form, t)
+          : validateMembershipForm(form, t),
+    )
 
     if (!validation.success) {
       setErrors(validation.errors)
@@ -2587,6 +2643,7 @@ export default function RegisterPage({
         // Las categorías que se ven marcadas, no `form.categories`: en un evento
         // común queda en su default y mandaba otra categoría que la elegida.
         categories: selectedRegistrationCategories,
+        coach: coachForOrder(),
       })
     } catch (error) {
       result = { error: error?.message ?? t('common.errorMessage') }
@@ -2623,6 +2680,13 @@ export default function RegisterPage({
       setAccessGateOpen(true)
       return
     }
+    const coachCheck = withCoachValidation({ success: true, errors: {} })
+    if (!coachCheck.success) {
+      setErrors((current) => ({ ...current, ...coachCheck.errors }))
+      setSubmitError(coachCheck.error)
+      focusFirstError(coachCheck.errors)
+      return
+    }
     submissionInFlightRef.current = true
     onUpdateForm({ target: { name: 'paymentMethod', value: 'manual_link' } })
     setSubmitError('')
@@ -2646,6 +2710,7 @@ export default function RegisterPage({
         // Las categorías que se ven marcadas, no `form.categories`: en un evento
         // común queda en su default y mandaba otra categoría que la elegida.
         categories: selectedRegistrationCategories,
+        coach: coachForOrder(),
       })
     } catch (error) {
       result = { error: error?.message ?? t('common.errorMessage') }
@@ -3543,6 +3608,38 @@ export default function RegisterPage({
         </div>
           </div>
         </FormSection>
+        {asksCoach && !committedCompetitionRegistration ? (
+          <FormSection
+            title={t('pages.register.coachTitle')}
+            description={t('pages.register.coachDesc')}
+          >
+            <div className="register-competition-fields__group register-competition-coach">
+              <CoachField
+                label={t('account.personalData.coach')}
+                name="coach"
+                placeholder={t('account.personalData.coachPlaceholder')}
+                linkedNote={t('account.personalData.coachLinked')}
+                verifyNote={t('account.personalData.coachVerify')}
+                selfCoachedLabel={t('account.personalData.coachSelf')}
+                coachedLabel={(count) =>
+                  count === 1
+                    ? t('account.personalData.coachCoachedOne')
+                    : t('account.personalData.coachCoachedMany', { count })
+                }
+                error={errors.coach}
+                value={coachAnswer}
+                onSearch={searchCoachCandidates}
+                onChange={(next) => {
+                  coachTouchedRef.current = true
+                  setCoachAnswer(next)
+                  if (errors.coach) {
+                    setErrors(({ coach: _coach, ...rest }) => rest)
+                  }
+                }}
+              />
+            </div>
+          </FormSection>
+        ) : null}
       </div>
     </>
   )
@@ -4030,7 +4127,11 @@ export default function RegisterPage({
                     <button
                       type="button"
                       className="register-eligibility-note__action"
-                      onClick={() => onNavigate('profile', { tab: ACCOUNT_MEMBERSHIP_TAB })}
+                      onClick={() => {
+                        onNavigate('profile', { tab: ACCOUNT_MEMBERSHIP_TAB })
+                        // Otra página: la cuenta tarda más en montar que un cambio de ficha.
+                        revealAccountStep('[data-account-documents]', { timeoutMs: 4000 })
+                      }}
                     >
                       {t('pages.register.documentsIncompleteAction')}
                     </button>

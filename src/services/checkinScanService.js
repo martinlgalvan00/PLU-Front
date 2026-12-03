@@ -1,6 +1,7 @@
 import { applyAthleteCheckinGate } from '../lib/athleteCredential.js'
 import { ApiError } from '../lib/api.js'
 import { credentialOpensZone } from './securityZoneService.js'
+import { WARMUP_ZONE_SCOPE, warmupAdmits } from '../lib/warmupAccess.js'
 import { getMembershipByCodeOrToken, getStaffMembershipCredential } from './athleteApi.js'
 import { memberCodeLookupCandidates } from '../../shared/spokenMemberCode.js'
 import { resolveTicketDoorCredential } from '../lib/ticketGateCode.js'
@@ -52,7 +53,7 @@ export function scheduleDayIndexes(schedule) {
   return typeof schedule?.dayIndex === 'number' ? [schedule.dayIndex] : 'all'
 }
 
-function buildAthleteRow(registration, athlete, membership) {
+function buildAthleteRow(registration, athlete, membership, warmup = null) {
   return {
     id: `reg-${registration.id}`,
     registrationId: registration.id,
@@ -68,6 +69,8 @@ function buildAthleteRow(registration, athlete, membership) {
     checkedInAt: registration.checkedInAt,
     membershipStatus: membership?.status ?? null,
     memberCode: membership?.memberCode ?? null,
+    // Entrada en calor (sólo staff): si hoy compite, a quién entrena y si entra.
+    warmup,
   }
 }
 
@@ -143,7 +146,9 @@ export function applyTicketZoneOutcome(resolved, zoneScope) {
 
 export function canAdmitCheckinRow(row, { canCheckIn = false, zoneScope = null } = {}) {
   if (!canCheckIn || row?.status !== 'pagada') return false
-  if (row.type === 'atleta') return true
+  // Competidor: la puerta todos los días; la entrada en calor, el día que
+  // compite o entrena a alguien que compite (lo repite staff_check_in_registration).
+  if (row.type === 'atleta') return warmupAdmits(row.warmup, zoneScope)
   const validity = ticketValidityStatus(row)
   if (validity === TICKET_VALIDITY_STATUS.UPCOMING || validity === TICKET_VALIDITY_STATUS.EXPIRED) {
     return false
@@ -176,7 +181,7 @@ async function resolveOneRegistrationScan({ code, eventSlug }, ctx) {
   const slug = defaultEventSlug || eventSlug
 
   try {
-    const { athlete, membership, registration } = await readCredential(code, slug, staff)
+    const { athlete, membership, registration, warmup } = await readCredential(code, slug, staff)
     // La afiliación dejó de ser condición para que la credencial exista: un
     // atleta inscripto y pagado a un evento con `requires_membership = false`
     // no tiene fila en `memberships`, y exigirla acá lo hacía rebotar en la
@@ -194,8 +199,16 @@ async function resolveOneRegistrationScan({ code, eventSlug }, ctx) {
       }
     }
 
-    const row = buildAthleteRow(registration, athlete, membership)
-    const outcome = checkinOutcomeFromStatus(row.status)
+    // En la entrada en calor la tarjeta siempre explica el motivo; en otro
+    // puesto, sólo si entrena a alguien (para que quede a la vista).
+    const showWarmup =
+      warmup && (ctx.zoneScope === WARMUP_ZONE_SCOPE || warmup.coaching.length > 0) ? warmup : null
+    const row = buildAthleteRow(registration, athlete, membership, showWarmup)
+    const statusOutcome = checkinOutcomeFromStatus(row.status)
+    // Pagado y vigente, pero hoy no le toca la entrada en calor: es "no abre
+    // esta zona", el mismo veredicto que la RPC devuelve con PLU16.
+    const outcome =
+      statusOutcome === 'ready' && !warmupAdmits(warmup, ctx.zoneScope) ? 'wrong_zone' : statusOutcome
 
     return {
       kind: 'registration',
@@ -232,9 +245,11 @@ export async function resolveTicketScan(rawCode, { zoneScope, staff = false } = 
   try {
     let qrToken
     let ticket
+    let bundle = null
     if (staff) {
       const preview = await previewTicketScan(rawCode)
       ticket = preview.ticket
+      bundle = preview.bundle ?? null
       qrToken = ticket?.qrToken ?? null
     } else {
       qrToken = await resolveTicketDoorCredential(rawCode, resolveTicketGateCode)
@@ -264,7 +279,8 @@ export async function resolveTicketScan(rawCode, { zoneScope, staff = false } = 
         qrToken,
         status,
         validity,
-        row: buildTicketRow(mapped),
+        // Juego de QRs de la misma entrada: sólo lo trae el preview de staff.
+        row: { ...buildTicketRow(mapped), bundle },
       },
       zoneScope,
     )

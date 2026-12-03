@@ -22,7 +22,11 @@ import { Field, Select } from './FormFields.jsx'
 import StatusPill from './StatusPill.jsx'
 import TicketTypeOptions from './TicketTypeOptions.jsx'
 import MercadoPagoEmbeddedCheckout from './MercadoPagoEmbeddedCheckout.jsx'
-import { TicketCheckoutSteps, TicketOrderSummary } from './TicketCheckoutFlow.jsx'
+import {
+  TicketCheckoutSteps,
+  TicketOrderProgress,
+  TicketOrderSummary,
+} from './TicketCheckoutFlow.jsx'
 import { TICKET_CHECKOUT_STEPS } from '../../services/ticketCheckoutProgress.js'
 import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
@@ -174,14 +178,18 @@ function TicketAttendeeCard({
   }
 
   return (
-    <fieldset className={`ticket-purchase__attendee-card${hasError ? ' has-error' : ''}`}>
-      <legend className="ticket-purchase__attendee-card-head">
-        <span className="ticket-purchase__attendee-label">
+    <div
+      className={`ticket-purchase__attendee-card${hasError ? ' has-error' : ''}`}
+      role="group"
+      aria-labelledby={`attendee-${index}-heading`}
+    >
+      <div className="ticket-purchase__attendee-card-head">
+        <span className="ticket-purchase__attendee-label" id={`attendee-${index}-heading`}>
           {t('pages.tickets.attendee', { index: index + 1 })}
         </span>
         {typeLabel ? <span className="ticket-purchase__attendee-type">{typeLabel}</span> : null}
         <span className="ticket-purchase__attendee-price">{money(rowPrice, locale)}</span>
-      </legend>
+      </div>
 
       <div className="ticket-purchase__attendee-fields">
         <Field
@@ -222,7 +230,7 @@ function TicketAttendeeCard({
         t={t}
         ticketTypes={pricing.ticketTypes}
       />
-    </fieldset>
+    </div>
   )
 }
 
@@ -949,6 +957,48 @@ export default function TicketPurchaseSection({
       />
     ) : null
 
+    // Con la compra aprobada se ofrece guardar la cuenta al toque; mientras se
+    // espera el pago, lo que hay que hacer ahora (pagar, subir el comprobante)
+    // va primero y la cuenta queda después.
+    const accountLink = (
+      <>
+        {editorial && account && onOpenMyTickets ? (
+          <div className="ticket-purchase__account-link">
+            <p>
+              {visibleOrder.status === 'aprobado'
+                ? t('pages.tickets.account.savedMine')
+                : t('pages.tickets.account.pendingMine')}
+            </p>
+            <button
+              type="button"
+              className="ticket-purchase__account-cta"
+              onClick={onOpenMyTickets}
+            >
+              <TicketIcon size={15} aria-hidden />
+              {t('pages.tickets.account.viewMine')}
+            </button>
+          </div>
+        ) : null}
+
+        {editorial && !account && onCreateAccount ? (
+          <div className="ticket-purchase__account-link">
+            <p>
+              <strong>{t('pages.tickets.account.guestTitle')}</strong>{' '}
+              {t('pages.tickets.account.guestLead')}
+            </p>
+            <button
+              type="button"
+              className="ticket-purchase__account-cta"
+              onClick={onCreateAccount}
+            >
+              <UserRound size={15} aria-hidden />
+              {t('pages.tickets.account.guestCta')}
+            </button>
+          </div>
+        ) : null}
+      </>
+    )
+
     return (
       <div className="ticket-purchase ticket-purchase--confirmation ticket-purchase--confirmation-editorial">
         {visibleOrder.status === 'aprobado' ? wallet : null}
@@ -994,6 +1044,8 @@ export default function TicketPurchaseSection({
           </div>
         )}
 
+        <TicketOrderProgress order={visibleOrder} proofUploaded={proofUploaded} t={t} />
+
         {awaitingPayment ? (
           <p className="ticket-purchase__confirmation-lead">
             {isManualTicketPayment(visibleOrder.paymentMethod)
@@ -1004,40 +1056,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
 
-        {editorial && account && onOpenMyTickets ? (
-          <div className="ticket-purchase__account-link">
-            <p>
-              {visibleOrder.status === 'aprobado'
-                ? t('pages.tickets.account.savedMine')
-                : t('pages.tickets.account.pendingMine')}
-            </p>
-            <button
-              type="button"
-              className="ticket-purchase__account-cta"
-              onClick={onOpenMyTickets}
-            >
-              <TicketIcon size={15} aria-hidden />
-              {t('pages.tickets.account.viewMine')}
-            </button>
-          </div>
-        ) : null}
-
-        {editorial && !account && onCreateAccount ? (
-          <div className="ticket-purchase__account-link">
-            <p>
-              <strong>{t('pages.tickets.account.guestTitle')}</strong>{' '}
-              {t('pages.tickets.account.guestLead')}
-            </p>
-            <button
-              type="button"
-              className="ticket-purchase__account-cta"
-              onClick={onCreateAccount}
-            >
-              <UserRound size={15} aria-hidden />
-              {t('pages.tickets.account.guestCta')}
-            </button>
-          </div>
-        ) : null}
+        {awaitingPayment ? null : accountLink}
 
         {editorial && visibleOrder.status === 'aprobado' ? (
           <a
@@ -1070,11 +1089,8 @@ export default function TicketPurchaseSection({
                 ? t('pages.tickets.cashNote')
                 : t('pages.tickets.manualNote')}
             </p>
-            {/* La demora de 48 h es de la validación de un comprobante; el
-                efectivo se acredita en caja en el momento. */}
-            {visibleOrder.manualPaymentChannel === 'cash_pitbull' ? null : (
-              <p className="ticket-purchase__payment-note">{t('pages.tickets.transferQrDelay')}</p>
-            )}
+            {/* El plazo de 24 h y la validación de hasta 48 h ya los dice manualNote:
+                repetirlos en otro párrafo era el mismo aviso tres veces. */}
             {/* Lugar del efectivo: lo carga el panel por evento; sin eso, la
                 sede. Nunca un lugar fijo. Con dirección, horario y Cómo llegar. */}
             {visibleOrder.manualPaymentChannel === 'cash_pitbull' ? (
@@ -1249,6 +1265,8 @@ export default function TicketPurchaseSection({
             )}
           </div>
         ) : null}
+
+        {awaitingPayment ? accountLink : null}
 
         {awaitingPayment ? wallet : null}
       </div>

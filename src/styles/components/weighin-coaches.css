@@ -1,0 +1,239 @@
+/*
+ * Entrenadores en el diálogo de pesaje (WeighInCoachesPicker). Mismo idioma
+ * que el resto del diálogo: rótulo chico, controles de 40px, sin card propia.
+ * Los elegidos son chips con su "quitar"; el acento celeste es sólo foco.
+ */
+.weighin-coaches {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  min-width: 0;
+  padding: 12px 0 0;
+}
+
+.weighin-coaches__legend {
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0;
+}
+
+.weighin-coaches__help,
+.weighin-coaches__suggestion {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 52ch;
+}
+
+.weighin-coaches__suggestion {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.weighin-coaches__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.weighin-coaches__chip {
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill, 999px);
+  color: var(--color-text-primary);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+}
+
+.weighin-coaches__remove,
+.weighin-coaches__suggest-add,
+.weighin-coaches__result {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.weighin-coaches__remove {
+  align-items: center;
+  border-radius: 50%;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.weighin-coaches__suggest-add {
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill, 999px);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+.weighin-coaches__field {
+  color: var(--admin-muted, var(--color-text-muted));
+  display: grid;
+  font-size: 0.75rem;
+  gap: 0.25rem;
+}
+
+.weighin-coaches__field input {
+  background: var(--color-surface, var(--color-bg));
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  width: 100%;
+}
+
+.weighin-coaches__results {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 4px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 0;
+}
+
+.weighin-coaches__result {
+  align-items: baseline;
+  border-radius: 6px;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  min-height: 44px;
+  padding: 8px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.weighin-coaches__gym,
+.weighin-coaches__empty {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 0.75rem;
+}
+
+.weighin-coaches__empty {
+  padding: 8px 10px;
+}
+
+.weighin-coaches__result:hover,
+.weighin-coaches__remove:hover,
+.weighin-coaches__suggest-add:hover {
+  background: var(--color-bg-muted, rgba(127, 127, 127, 0.1));
+}
+
+.weighin-coaches__remove:focus-visible,
+.weighin-coaches__suggest-add:focus-visible,
+.weighin-coaches__result:focus-visible,
+.weighin-coaches__field input:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+.weighin-coaches__suggest-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* La lista tiene scroll propio: el foco va hacia adentro para no recortarse. */
+.weighin-coaches__result:focus-visible {
+  outline-offset: -2px;
+}
+
+/* v2: el entrenador es cualquier persona de la base. Cada chip y cada resultado
+   dice si está inscripto en el torneo (= su credencial abre calor). */
+.weighin-coaches__chip {
+  min-height: 40px;
+}
+
+.weighin-coaches__chip-copy,
+.weighin-coaches__result-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.weighin-coaches__chip-copy {
+  padding: 4px 0;
+}
+
+.weighin-coaches__chip-status {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.weighin-coaches__chip-status.is-registered {
+  color: var(--color-success-text);
+}
+
+.weighin-coaches__result {
+  align-items: center;
+}
+
+.weighin-coaches__result-copy {
+  flex: 1 1 auto;
+}
+
+.weighin-coaches__result-add {
+  color: var(--admin-muted, var(--color-text-muted));
+  flex-shrink: 0;
+}
+
+.weighin-coaches__none {
+  align-items: center;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  gap: 8px;
+  justify-self: start;
+  min-height: 44px;
+}
+
+.weighin-coaches__none input {
+  accent-color: var(--color-brand-celeste);
+  height: 16px;
+  margin: 0;
+  width: 16px;
+}
+
+.weighin-coaches__error {
+  color: var(--color-danger-text, #d93a35);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* Dos líneas (nombre + estado): radio de tarjeta, no de píldora. */
+.weighin-coaches__chip {
+  border-radius: var(--border-radius-md, 10px);
+  padding-left: 10px;
+}

@@ -1,5 +1,6 @@
 import { apiGet, apiPost, apiRequest } from '../lib/api.js'
 import { normalizeAccessDays } from '../lib/buyerTicketDays.js'
+import { normalizeTicketBundle } from '../lib/ticketBundle.js'
 
 /**
  * ticketApi.js — PLU ARG
@@ -70,6 +71,9 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     credentialState: row.credential_state ?? row.credentialState ?? null,
     validityMode: row.qr_validity_mode ?? row.validityMode ?? null,
     accessActivatedAt: row.access_activated_at ?? row.accessActivatedAt ?? null,
+    // Ingreso de ESTA credencial (Mis entradas). En un juego de 2 QRs el día
+    // puede estar fijado por la otra sin que esta haya entrado.
+    checkedInAt: row.checked_in_at ?? row.checkedInAt ?? null,
     passSealed: row.pass_sealed === true || row.passSealed === true,
     revealAt: row.reveal_at ?? row.revealAt ?? null,
     // Vinculada a la cuenta sólo por DNI (que nadie verifica): se ve, pero el
@@ -372,6 +376,8 @@ export function mapTicketOrderRow(row) {
     eventTitle: event.title,
     ticketCount: row.ticketCount ?? row.ticket_count ?? 0,
     attendees: row.attendees ?? [],
+    ticketTypes: row.ticketTypes ?? [],
+    entries: row.entries ?? [],
   }
 }
 
@@ -399,6 +405,7 @@ export async function listTicketOrders(filters = {}) {
   if (filters.withCounts) params.set('withCounts', 'true')
   if (filters.includeHeldProof) params.set('includeHeldProof', 'true')
   if (filters.excludeHeldProof) params.set('excludeHeldProof', 'true')
+  if (filters.proof) params.set('proof', filters.proof)
   const search = params.toString()
   const { orders, counts } = await apiGet(`/api/tickets/orders${search ? `?${search}` : ''}`)
   return { orders: (orders ?? []).map(mapTicketOrderRow), counts: counts ?? null }
@@ -425,6 +432,9 @@ export async function previewTicketScan(code) {
   const { ticket: result } = await apiPost('/api/tickets/checkin/preview', { code })
   return {
     ticket: toCamelTicket(result.ticket, { event: result.event, checkIn: result.checkIn }),
+    // El juego de QRs de la misma entrada (Espectador + ENTRENADOR): qué día
+    // quedó fijado y si el otro ya entró. Null en una entrada de un solo QR.
+    bundle: normalizeTicketBundle(result.bundle),
   }
 }
 
@@ -645,7 +655,7 @@ export function mapApiTicket(apiTicket, purchaseEvent) {
     validityStatus: apiTicket.validityStatus ?? null,
     accessUsageMode: apiTicket.accessUsageMode ?? 'once_total',
     accessWindowKey: apiTicket.accessWindowKey ?? 'once_total',
-    checkedInAt: apiTicket.checkIn?.scannedAt ?? null,
+    checkedInAt: apiTicket.checkIn?.scannedAt ?? apiTicket.checkedInAt ?? null,
     checkedInGate: apiTicket.checkIn?.gate ?? null,
     eventSlug: purchaseEvent?.slug ?? apiTicket.event?.slug ?? apiTicket.eventSlug,
     eventTitle: purchaseEvent?.title ?? apiTicket.event?.title,

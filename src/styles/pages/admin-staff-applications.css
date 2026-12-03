@@ -21,7 +21,7 @@
   padding-bottom: 14px;
 }
 
-.admin-staff-applications__header h2 {
+.admin-staff-applications__header :is(h1, h2) {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
   font-size: clamp(22px, 3vw, 28px);

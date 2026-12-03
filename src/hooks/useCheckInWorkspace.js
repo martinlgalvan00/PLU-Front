@@ -21,6 +21,7 @@ import {
 } from '../lib/offlineCheckinDb.js'
 import { lookupCheckinCredentials } from '../services/ticketApi.js'
 import { credentialOpensZone } from '../services/securityZoneService.js'
+import { WARMUP_ZONE_SCOPE } from '../lib/warmupAccess.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
 import {
@@ -204,7 +205,16 @@ function buildOfflineScanResult(found, zoneScope) {
     status: entry.status,
     checkedInAt: alreadyUsed ? 'offline' : null,
   })
-  const outcome = status === 'usada' ? 'already_used' : status === 'pagada' ? 'ready' : 'not_ready'
+  // La lista offline sabe del ingreso a la PUERTA, no de la entrada en calor
+  // ni de a quién entrena cada uno: en calor, sin señal no se decide.
+  const warmupOffline = zoneScope === WARMUP_ZONE_SCOPE && (status === 'pagada' || status === 'usada')
+  const outcome = warmupOffline
+    ? 'needs_online'
+    : status === 'usada'
+      ? 'already_used'
+      : status === 'pagada'
+        ? 'ready'
+        : 'not_ready'
   return {
     kind: 'registration',
     outcome,
@@ -929,9 +939,33 @@ export function useCheckInWorkspace({
     }
   }
 
+  /**
+   * La entrada en calor de un competidor depende de quién compite hoy y a quién
+   * entrena: eso lo decide el servidor, nunca la lista offline ni la cola. Sin
+   * respuesta del servidor (sin señal, o con señal pero el pedido caído) no se
+   * deja pasar: encolarlo lo daba por admitido y recién al sincronizar llegaba
+   * el PLU16.
+   */
+  function blockWarmupWithoutServer(row, registrationId = row?.registrationId) {
+    playCheckinFeedback('needs_online', feedbackPrefs)
+    setScanResult({
+      kind: 'registration',
+      outcome: 'needs_online',
+      offline: true,
+      canCheckIn: false,
+      registrationId,
+      status: row?.status,
+      row,
+    })
+  }
+
   async function admitFromList(row) {
     if (row.type === 'atleta') {
       if (!offlineSync.isOnline) {
+        if (zoneScope === WARMUP_ZONE_SCOPE) {
+          blockWarmupWithoutServer(row)
+          return
+        }
         await queueAdmission(row)
         return
       }
@@ -963,7 +997,9 @@ export function useCheckInWorkspace({
               ? 'not_found'
               : result?.outcome === 'forbidden'
                 ? 'not_ready'
-                : null
+                : result?.outcome === 'wrong_zone'
+                  ? 'wrong_zone'
+                  : null
         if (rejected) {
           playCheckinFeedback(rejected, feedbackPrefs)
           setScanResult({
@@ -977,6 +1013,10 @@ export function useCheckInWorkspace({
         }
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {
+          if (zoneScope === WARMUP_ZONE_SCOPE) {
+            blockWarmupWithoutServer(row)
+            return
+          }
           await queueAdmission(row)
           return
         }
@@ -1097,6 +1137,14 @@ export function useCheckInWorkspace({
     } catch (error) {
       console.error('checkin:', error)
       const hasTarget = Boolean(scanResult.qrToken || scanResult.registrationId)
+      if (
+        isRetryableCheckinFailure(error) &&
+        scanResult.kind === 'registration' &&
+        zoneScope === WARMUP_ZONE_SCOPE
+      ) {
+        blockWarmupWithoutServer(scanResult.row, scanResult.registrationId)
+        return
+      }
       // Con `navigator.onLine` en true pero el pedido caído (señal de un solo
       // palito, 5xx, 429) el guardia quedaba con "inválido" y la persona sin
       // entrar. Se encola igual: si el servidor sí lo registró, la

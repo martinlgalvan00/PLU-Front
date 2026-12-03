@@ -1202,3 +1202,99 @@
   margin: 2px 0 0;
   padding-left: 18px;
 }
+
+/* "Entrenador/a" del perfil (CoachField): sugerencias con equipo y ciudad. */
+.coach-field__option {
+  display: grid;
+  gap: 2px;
+}
+
+.coach-field__option.is-active {
+  background: var(--color-bg-muted, rgba(255, 255, 255, 0.06));
+}
+
+.coach-field__meta {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Ícono "vinculado" dentro del input, a la derecha, en cualquier formulario
+   (en el registro el input ocupa todo el ancho y el ícono saltaba de línea). */
+.coach-field .field__control-shell {
+  position: relative;
+}
+
+.coach-field .field--has-trailing input {
+  padding-right: 40px;
+}
+
+.coach-field__linked-icon {
+  color: var(--color-brand-celeste);
+  pointer-events: none;
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.coach-field__hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
+/* "Me entreno solo/a": respuesta válida, con target táctil completo. */
+.coach-field__self {
+  align-items: center;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  gap: 8px;
+  min-height: 44px;
+}
+
+/* `.field__error` es absoluto (cuelga ~20px bajo el input): sin este margen
+   pisaba la fila de "Me entreno solo/a". */
+.coach-field > .field.is-invalid {
+  margin-bottom: 20px;
+}
+
+/* Selector reforzado: el registro estiliza todo `.register-card input` como
+   campo de texto (ancho completo, 48px de alto, borde inferior) y le ganaba
+   al checkbox. */
+.coach-field .coach-field__self input[type='checkbox'] {
+  accent-color: var(--color-brand-celeste);
+  background: none;
+  block-size: 16px;
+  border: 0;
+  box-shadow: none;
+  flex: 0 0 16px;
+  height: 16px;
+  inline-size: 16px;
+  margin: 0;
+  min-height: 16px;
+  min-width: 16px;
+  padding: 0;
+  width: 16px;
+}
+
+/* "Lo validamos en el pesaje": ícono de información + una línea, siempre visible. */
+.coach-field__verify {
+  align-items: flex-start;
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.coach-field__verify svg {
+  color: var(--color-brand-celeste);
+  flex-shrink: 0;
+  margin-top: 2px;
+}

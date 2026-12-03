@@ -65,13 +65,23 @@
   border: 0;
   color: var(--color-text-muted);
   display: inline-flex;
-  flex: none;
+  /* Puede achicarse: si el nombre no entra, se recorta (ver el label) en vez
+     de salirse del paso y pisar la marca siguiente. */
+  flex: 0 1 auto;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   gap: 8px;
   min-height: 44px;
+  min-width: 0;
   padding: 0;
+}
+
+.ticket-flow-steps__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ticket-flow-steps__step > button {
@@ -136,6 +146,28 @@
 
   .ticket-flow-steps__step[data-state='current'] {
     flex-grow: 2;
+  }
+}
+
+/* El seguimiento de la compra tiene hasta cuatro etapas dentro de una columna
+   angosta: en cuanto falta aire, sólo la etapa actual dice su nombre. */
+@media (max-width: 640px) {
+  .ticket-flow-steps--order .ticket-flow-steps__step:not([data-state='current']) .ticket-flow-steps__label {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  /* Las otras tres etapas son sólo número y filete (~42px): la actual se
+     queda con el resto para que su nombre entre entero ("Comprobante",
+     "Validación"), también con métricas de fuente algo más anchas. */
+  .ticket-flow-steps--order .ticket-flow-steps__step[data-state='current'] {
+    flex-grow: 4;
   }
 }
 
@@ -214,6 +246,13 @@
   margin: 0;
 }
 
+/* `.form-grid` (3 columnas) se declara después de `--compact` y le gana: tres
+   campos en ~480px truncaban placeholders. Se reparten según el espacio real. */
+.ticket-purchase--wizard .ticket-purchase__buyer .form-grid {
+  gap: 14px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
 .ticket-purchase--wizard .ticket-purchase__buyer legend,
 .ticket-purchase--wizard .ticket-purchase__attendees-head h3 {
   color: var(--color-text-primary);
@@ -258,18 +297,15 @@
   border-color: color-mix(in srgb, var(--color-danger-text) 55%, transparent);
 }
 
+/* Cabecera de la entrada: grupo con nombre accesible (role=group). Antes era
+   una <legend> flotada para sacarla del borde del fieldset, y con el ancho
+   100% la cantidad se salía de la tarjeta. */
 .ticket-purchase__attendee-card-head {
   align-items: baseline;
   display: flex;
-  float: left;
   gap: 10px;
+  min-width: 0;
   padding: 0;
-  width: 100%;
-}
-
-/* `float` saca a la legend del borde del fieldset; esto la devuelve al flujo. */
-.ticket-purchase__attendee-card-head + * {
-  clear: both;
 }
 
 .ticket-purchase--wizard .ticket-purchase__attendee-label {
@@ -386,6 +422,18 @@
   .ticket-purchase__attendee-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Errores de campo del wizard. La regla global los saca del flujo (absolute +
+   una sola línea con "…") para no mover grillas densas; acá los campos tienen
+   aire y eso hacía que el mensaje pisara el label de abajo y se cortara
+   ("ahí te llega la ent…"). En el wizard ocupan su lugar y se leen enteros. */
+.ticket-purchase--wizard .field__error {
+  overflow: visible;
+  padding-top: 0;
+  position: static;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 /* ── Resumen ─────────────────────────────────── */
@@ -541,8 +589,8 @@
     border-radius: 0;
     bottom: 0;
     box-shadow: 0 -12px 32px -24px rgba(0, 0, 0, 0.45);
-    margin-inline: calc(-1 * clamp(20px, 5vw, 72px));
-    padding: 12px clamp(20px, 5vw, 72px) calc(12px + env(safe-area-inset-bottom, 0px));
+    margin-inline: calc(-1 * var(--ticket-panel-pad-x, 16px));
+    padding: 12px var(--ticket-panel-pad-x, 16px) calc(12px + env(safe-area-inset-bottom, 0px));
     position: sticky;
     z-index: 20;
   }
@@ -579,6 +627,15 @@
     min-width: 0;
     padding-inline: 22px;
     width: auto;
+  }
+}
+
+/* Con la barra fija abajo, el botón de ayuda flotante (esquina inferior derecha)
+   tapaba "Continuar". Se reserva el alto de la barra, igual que hace la portada
+   con su CTA fijo (`--sticky-cta-clearance`, ver help-dock.css). */
+@media (max-width: 1023px) {
+  body:has(.ticket-purchase--wizard) .help-dock {
+    --sticky-cta-clearance: 84px;
   }
 }
 
@@ -681,4 +738,79 @@
   .ticket-purchase__account-cta {
     transition: none;
   }
+}
+
+/* =========================================================
+   Pulido por ancho (barrido 320 → 1920)
+   =========================================================
+   Medido en render: sin desborde horizontal en ningún ancho; lo que fallaba
+   era la barra fija del resumen a 320px, los campos de 38px (bajo el mínimo
+   táctil y con letra de 13px, que iOS amplía al enfocar) y el tipo de
+   entrada cortado con "…" en el paso de datos. */
+
+/* Barra fija: el total conserva su ancho y el botón se queda con el resto.
+   Con la etiqueta larga ("Continuar al pago") la columna del total se
+   comprimía a cero y el botón le pasaba por encima. */
+@media (max-width: 479px) {
+  .ticket-flow-summary__bar {
+    gap: 12px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ticket-purchase--wizard .ticket-flow-summary__action {
+    padding-inline: 14px;
+    width: 100%;
+  }
+}
+
+/* Campos del checkout: 44px y 16px de letra en pantallas táctiles/angostas. */
+@media (max-width: 767px), (pointer: coarse) {
+  form.ticket-purchase--wizard .field input,
+  form.ticket-purchase--wizard .field--select select,
+  form.ticket-purchase--wizard .ticket-purchase__payment select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+
+/* Pasos ya hechos son botones para volver: en angosto sólo se ve el número y
+   el botón medía 24px de ancho. */
+@media (max-width: 480px) {
+  .ticket-flow-steps__step > button {
+    justify-content: center;
+    min-width: 44px;
+  }
+}
+
+/* Tipo de entrada del encabezado de cada persona: en angosto se parte en dos
+   líneas en vez de cortarse. */
+@media (max-width: 420px) {
+  .ticket-purchase__attendee-type {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+}
+
+/* 320–359px: el botón del resumen conserva la etiqueta en una línea sin la flecha. */
+@media (max-width: 359px) {
+  .ticket-purchase--wizard .ticket-flow-summary__action {
+    font-size: 14px;
+    gap: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  .ticket-purchase--wizard .ticket-flow-summary__action svg {
+    display: none;
+  }
+}
+
+/* Zona de comprobante: el título se parte en vez de cortarse con "…". */
+.ticket-purchase__proof-dropzone-copy strong {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }

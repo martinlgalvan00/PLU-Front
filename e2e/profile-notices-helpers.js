@@ -61,6 +61,11 @@ export async function insertIncompleteAthlete(admin, { run, suffix }) {
       province: 'Buenos Aires',
       city: 'CABA',
       email_verified_at: new Date().toISOString(),
+      // "¿Quién es tu entrenador/a?" ya respondida (20271204100000): si no, la
+      // campana sigue con ese aviso después de leer el de datos pendientes, que
+      // es lo único que mide este spec.
+      coach_self_coached: true,
+      coach_answered_at: new Date().toISOString(),
     })
     .select('id, full_name, email')
     .single()

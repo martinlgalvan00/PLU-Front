@@ -104,7 +104,12 @@ export default function PluUsaSection({ athletes, memberships, registrations, on
       ]}
       totalCount={memberships.length}
       onQueryChange={setQuery}
-      beforeShell={<p className="admin-plu-usa__note">{t('admin.sections.pluUsa.recordsNote')}</p>}
+      beforeShell={
+        <>
+          <h1 className="visually-hidden">{t('admin.sections.pluUsa.title')}</h1>
+          <p className="admin-plu-usa__note">{t('admin.sections.pluUsa.recordsNote')}</p>
+        </>
+      }
     >
       <AdminDataTable
         variant="admin"

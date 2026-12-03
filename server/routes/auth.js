@@ -265,7 +265,10 @@ export function createAuthRoutes({
         },
         include: { profile: true },
       })
-      return { user: serializeUser(updated), tempPassword: null, event, reused: true }
+      // `record` es la fila tal cual: trae el código de acceso que la cuenta ya
+      // tenía. `serializeUser` lo descarta, y sin verlo `ensureSecurityAccess`
+      // emite uno nuevo y el link que ya se había mandado deja de servir.
+      return { user: serializeUser(updated), record: updated, tempPassword: null, event, reused: true }
     }
 
     const tempPassword = generateTempPassword()
@@ -285,7 +288,7 @@ export function createAuthRoutes({
       include: { profile: true },
     })
 
-    return { user: serializeUser(created), tempPassword, event, reused: false }
+    return { user: serializeUser(created), record: created, tempPassword, event, reused: false }
   }
 
   // Envío best-effort de credenciales: nunca corta el flujo de alta. Devuelve
@@ -1019,7 +1022,7 @@ export function createAuthRoutes({
           )
         }
 
-        const { user, tempPassword, reused } = await provisionSecurityUser(prisma, {
+        const { user, record, tempPassword, reused } = await provisionSecurityUser(prisma, {
           name,
           email,
           event,
@@ -1042,7 +1045,7 @@ export function createAuthRoutes({
           },
           req,
         )
-        const access = await createPersonalAccess(user, event, req)
+        const access = await createPersonalAccess(record, event, req)
         const emailed = sendEmail
           ? await dispatchAccessEmail({ user, event, accessUrl: access.url })
           : false
@@ -1120,7 +1123,7 @@ export function createAuthRoutes({
           if (result.status === 'fulfilled') {
             // En serie: dos códigos del mismo evento no pueden elegirse a la vez
             // y chocar antes de que el primero quede guardado.
-            const access = await createPersonalAccess(result.value.user, event, req)
+            const access = await createPersonalAccess(result.value.record, event, req)
             created.push({
               user: result.value.user,
               tempPassword: result.value.tempPassword,

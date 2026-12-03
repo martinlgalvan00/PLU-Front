@@ -6,6 +6,8 @@ export async function fetchRegistrationAccessRequirements({ eventSlug } = {}) {
   return {
     membership: result?.membership === true,
     registration: result?.registration === true,
+    // El torneo pide "¿Quién es tu entrenador/a?" antes de crear la orden.
+    asksCoach: result?.asksCoach === true,
     membershipEnabled: result?.membershipEnabled !== false,
     registrationEnabled: result?.registrationEnabled !== false,
     // Mercado Pago es el único canal disponible hasta una habilitación

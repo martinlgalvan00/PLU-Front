@@ -459,6 +459,10 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
   width: fit-content;
+  /* Era un enlace de 20px de alto: bajo el mínimo de 24 (WCAG 2.5.8). */
+  align-items: center;
+  display: inline-flex;
+  min-height: 28px;
 }
 
 .contact-page .contact-form__mailto:hover {

@@ -170,8 +170,12 @@ export function pickCompetitorCheckInToday(checkIns, at = new Date()) {
   if (!key) return null
   const byKey = rows.find((row) => (row?.access_window_key ?? row?.accessWindowKey) === key)
   if (byKey) return byKey
+  // Sólo un ingreso SIN clave de día (legado) se ubica por la hora. Uno con
+  // otra clave (`warmup:event_day:…`, la entrada en calor) no es el de la puerta.
   return (
     rows.find((row) => {
+      const rowKey = row?.access_window_key ?? row?.accessWindowKey ?? null
+      if (rowKey && rowKey !== 'once_total') return false
       const scanned = row?.scanned_at ?? row?.scannedAt
       return scanned && competitorAccessWindowKey(scanned) === key
     }) ?? null

@@ -1249,9 +1249,24 @@
 
 @media (max-width: 1024px) {
   .admin-shell .admin-list-shell__eyebrow,
-  .admin-shell .admin-list-shell__subtitle,
-  .admin-shell .admin-list-shell__title {
+  .admin-shell .admin-list-shell__subtitle {
     display: none !important;
+  }
+
+  /* El título vive en la barra superior, pero la sección tiene que conservar su
+     h1 para el lector de pantalla: se oculta a la vista, no del árbol. */
+  .admin-shell .admin-list-shell__title {
+    border: 0 !important;
+    clip: rect(0 0 0 0) !important;
+    clip-path: inset(50%) !important;
+    display: block !important;
+    height: 1px !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    position: absolute !important;
+    white-space: nowrap !important;
+    width: 1px !important;
   }
 
   .admin-shell
