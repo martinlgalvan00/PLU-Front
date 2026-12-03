@@ -372,6 +372,7 @@ export function mapTicketOrderRow(row) {
     eventTitle: event.title,
     ticketCount: row.ticketCount ?? row.ticket_count ?? 0,
     attendees: row.attendees ?? [],
+    ticketTypes: row.ticketTypes ?? [],
   }
 }
 

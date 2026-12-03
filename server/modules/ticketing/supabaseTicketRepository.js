@@ -80,7 +80,7 @@ const TICKET_ORDER_BASE_COLUMNS = `
   provider, manual_payment_channel, status, reference, payment_proof_path,
   payment_proof_uploaded_at, rejected_at, created_at, updated_at,
   event:events(slug,title),
-  tickets(attendee_name,attendee_dni)
+  tickets(attendee_name,attendee_dni,ticket_types(name))
 `
 // Trazabilidad de cancelación/reactivación (20261210100000). Va aparte para
 // poder leer sin ella si la API se despliega antes que la migración: una
@@ -312,11 +312,33 @@ async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
     })
 }
 
+/**
+ * Qué compró la orden: tipo de entrada y cuántas personas lo llevan. Un tipo
+ * que emite varias credenciales (puerta + entrada en calor) genera varias
+ * filas de `tickets` para la misma persona, así que se cuentan asistentes
+ * distintos y no filas.
+ */
+export function summarizeOrderTicketTypes(tickets) {
+  const byType = new Map()
+  for (const ticket of tickets ?? []) {
+    const name = String(ticket?.ticket_types?.name ?? '').trim()
+    if (!name) continue
+    const person =
+      String(ticket.attendee_dni ?? '').trim() ||
+      String(ticket.attendee_name ?? '').trim().toLowerCase() ||
+      `fila-${byType.size}`
+    if (!byType.has(name)) byType.set(name, new Set())
+    byType.get(name).add(person)
+  }
+  return [...byType.entries()].map(([name, people]) => ({ name, count: people.size }))
+}
+
 function mapTicketOrderRow(order) {
   return {
     order,
     event: order.event,
     ticketCount: order.tickets?.length ?? 0,
+    ticketTypes: summarizeOrderTicketTypes(order.tickets),
     attendees: (order.tickets ?? []).map((ticket) => ({
       name: ticket.attendee_name,
       dni: ticket.attendee_dni,

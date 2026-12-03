@@ -334,6 +334,9 @@ export default function TicketOrdersSection({
           attendeeLines,
           buyerEmail: order.buyerEmail,
           ticketCount: order.ticketCount,
+          ticketTypeLabel: (order.ticketTypes ?? [])
+            .map((type) => (type.count > 1 ? `${type.count}× ${type.name}` : type.name))
+            .join(' · '),
           entryCount: new Set(
             (order.attendees ?? [])
               .map((item) => String(item.dni ?? '').trim() || String(item.name ?? '').trim().toLowerCase())
@@ -379,7 +382,7 @@ export default function TicketOrdersSection({
     const normalized = query.trim().toLowerCase()
     if (!normalized) return scoped
     return scoped.filter((row) =>
-      [row.reference, row.event, row.attendees, row.buyerEmail].some((field) =>
+      [row.reference, row.event, row.ticketTypeLabel, row.attendees, row.buyerEmail].some((field) =>
         field?.toLowerCase().includes(normalized),
       ),
     )
@@ -848,11 +851,23 @@ export default function TicketOrdersSection({
               },
             },
             {
+              // Evento y, debajo, qué tipo de entrada compró: sin eso Finanzas no
+              // sabe contra qué precio validar el comprobante.
               key: 'event',
               label: t('admin.columns.event'),
               mobile: 'default',
               width: 200,
               sortable: true,
+              render: (row) => (
+                <div className="admin-orders-block__stack">
+                  <span>{row.event}</span>
+                  {row.ticketTypeLabel ? (
+                    <span className="admin-orders-block__order-date" title={row.ticketTypeLabel}>
+                      {row.ticketTypeLabel}
+                    </span>
+                  ) : null}
+                </div>
+              ),
             },
             {
               key: 'channel',
