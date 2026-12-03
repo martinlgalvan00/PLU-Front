@@ -436,6 +436,7 @@ export function createSupabaseTicketRepository(client) {
       limit = 200,
       includeHeldProof = false,
       excludeHeldProof = false,
+      proof = null,
     } = {},
     { lifecycle = true } = {},
   ) {
@@ -453,6 +454,11 @@ export function createSupabaseTicketRepository(client) {
     } else if (Array.isArray(statuses) && statuses.length > 0) {
       builder = builder.in('status', statuses)
     }
+
+    // Con comprobante = ya mandó el archivo (Finanzas lo revisa); sin él = la
+    // compra está reservada y falta que pague.
+    if (proof === 'with') builder = builder.not('payment_proof_path', 'is', null)
+    else if (proof === 'without') builder = builder.is('payment_proof_path', null)
 
     // El canal sólo tiene sentido para `manual`: fijarlo sin fijar el
     // proveedor dejaría pasar filas de Mercado Pago con el campo en null.
@@ -1059,9 +1065,21 @@ export function createSupabaseTicketRepository(client) {
             : result,
         )
 
-      const [pendingRes, approvedRes, rejectedRes, cancelledRes, heldProofRes, totalRes, pendingAmounts] =
+      const [
+        pendingRes,
+        pendingWithProofRes,
+        awaitingProofRes,
+        approvedRes,
+        rejectedRes,
+        cancelledRes,
+        heldProofRes,
+        totalRes,
+        pendingAmounts,
+      ] =
         await Promise.all([
           scoped().in('status', OPEN_TICKET_ORDER_STATUSES),
+          scoped().in('status', OPEN_TICKET_ORDER_STATUSES).not('payment_proof_path', 'is', null),
+          scoped().in('status', OPEN_TICKET_ORDER_STATUSES).is('payment_proof_path', null),
           scoped().eq('status', 'aprobado'),
           scoped().eq('status', 'rechazado'),
           scoped().eq('status', 'cancelado'),
@@ -1072,6 +1090,8 @@ export function createSupabaseTicketRepository(client) {
 
       for (const response of [
         pendingRes,
+        pendingWithProofRes,
+        awaitingProofRes,
         approvedRes,
         rejectedRes,
         cancelledRes,
@@ -1088,6 +1108,10 @@ export function createSupabaseTicketRepository(client) {
       const heldProof = heldProofRes.count ?? 0
       return {
         pending: pendingRes.count ?? 0,
+        // Abiertas con comprobante (a validar) y abiertas sin él (a la espera
+        // de que paguen). Juntas dan `pending`.
+        pendingWithProof: pendingWithProofRes.count ?? 0,
+        awaitingProof: awaitingProofRes.count ?? 0,
         heldProof,
         aprobado: approvedRes.count ?? 0,
         rechazado: rejectedRes.count ?? 0,

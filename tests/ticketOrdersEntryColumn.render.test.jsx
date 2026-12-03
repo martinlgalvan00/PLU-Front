@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
@@ -127,5 +127,89 @@ describe('TicketOrdersSection · columna Entrada', () => {
     renderSection()
 
     await waitFor(() => expect(screen.getAllByText('Sin tipo registrado').length).toBeGreaterThan(0))
+  })
+})
+
+describe('TicketOrdersSection · Por validar vs Pendientes', () => {
+  const split = (overrides = {}) => ({
+    pending: 3,
+    pendingWithProof: 1,
+    awaitingProof: 2,
+    heldProof: 0,
+    aprobado: 5,
+    rechazado: 0,
+    cancelado: 0,
+    all: 8,
+    ...overrides,
+  })
+
+  it('Por validar pide sólo las que tienen comprobante y Pendientes sólo las que no', async () => {
+    listTicketOrders.mockResolvedValue({
+      orders: [order({ paymentProofPath: 'proofs/a.png', ticketTypes: [] })],
+      counts: split(),
+    })
+    renderSection()
+    await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(1))
+    const [first] = listTicketOrders.mock.calls[0]
+    expect(first).toMatchObject({ proof: 'with', includeHeldProof: true, sort: 'aging' })
+    expect(first.statuses).toBeUndefined()
+
+    listTicketOrders.mockResolvedValue({
+      orders: [order({ ticketTypes: [] })],
+      counts: split(),
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^pendientes/i }))
+    await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(2))
+    const [second] = listTicketOrders.mock.calls[1]
+    expect(second).toMatchObject({ proof: 'without', sort: 'aging', includeHeldProof: false })
+    expect(second.statuses).toEqual(['creado', 'pendiente'])
+  })
+
+  it('cada chip muestra su propio contador', async () => {
+    listTicketOrders.mockResolvedValue({ orders: [order({ ticketTypes: [] })], counts: split() })
+    renderSection()
+    await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(1))
+
+    // El contador va aria-hidden: se lee del texto del botón, no del nombre accesible.
+    expect(screen.getByRole('button', { name: /^por validar/i }).textContent).toBe('Por validar1')
+    expect(screen.getByRole('button', { name: /^pendientes/i }).textContent).toBe('Pendientes2')
+  })
+
+  it('una orden abierta con comprobante dice "Por validar"; sin comprobante, "Pendiente"', async () => {
+    listTicketOrders.mockResolvedValue({
+      orders: [
+        order({ orderId: 'a', reference: 'TORD-con', paymentProofPath: 'proofs/a.png', ticketTypes: [] }),
+        order({ orderId: 'b', reference: 'TORD-sin', paymentProofPath: null, ticketTypes: [] }),
+      ],
+      counts: split({ all: 2 }),
+    })
+    renderSection()
+    await waitFor(() => expect(screen.getByText('TORD-con')).toBeTruthy())
+
+    const rowOf = (ref) => screen.getByText(ref).closest('tr') ?? screen.getByText(ref).closest('li')
+    expect(rowOf('TORD-con').textContent).toMatch(/Por validar/)
+    expect(rowOf('TORD-sin').textContent).toMatch(/Pendiente/)
+    expect(rowOf('TORD-sin').textContent).not.toMatch(/Por validar/)
+  })
+
+  it('sin nada por validar pero con compras esperando el pago, abre en Pendientes', async () => {
+    listTicketOrders.mockResolvedValue({
+      orders: [order({ ticketTypes: [] })],
+      counts: split({ pending: 2, pendingWithProof: 0, awaitingProof: 2, all: 7 }),
+    })
+    renderSection()
+
+    await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(2))
+    expect(listTicketOrders.mock.calls[1][0]).toMatchObject({ proof: 'without' })
+  })
+
+  it('Pendientes vacío explica qué mostraría en vez de un vacío genérico', async () => {
+    listTicketOrders.mockResolvedValue({ orders: [order({ paymentProofPath: 'p.png', ticketTypes: [] })], counts: split() })
+    renderSection()
+    await waitFor(() => expect(listTicketOrders).toHaveBeenCalledTimes(1))
+
+    listTicketOrders.mockResolvedValue({ orders: [], counts: split({ awaitingProof: 0, pending: 1 }) })
+    fireEvent.click(screen.getByRole('button', { name: /^pendientes/i }))
+    await waitFor(() => expect(screen.getByText('No hay compras pendientes de pago.')).toBeTruthy())
   })
 })

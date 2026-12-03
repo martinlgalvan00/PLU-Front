@@ -466,6 +466,11 @@ const ticketOrdersQuerySchema = z.object({
   includeHeldProof: booleanQueryParam.default(false),
   /** El chip Canceladas no vuelve a listar las que ya están en la cola. */
   excludeHeldProof: booleanQueryParam.default(false),
+  /**
+   * Con o sin comprobante cargado. "Por validar" son las que ya lo mandaron;
+   * "Pendientes", las que reservaron y todavía no pagaron.
+   */
+  proof: z.enum(['with', 'without']).optional(),
 })
 
 /**

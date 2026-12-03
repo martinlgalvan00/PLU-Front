@@ -4152,7 +4152,14 @@ export default {
     eyebrow: 'Entradas',
     openQueueCaptionOne: '1 orden por habilitar',
     openQueueCaptionMany: '{{count}} órdenes por habilitar',
-    filterPending: 'Por validar',
+    // Por validar = ya mandaron el comprobante. Pendientes = reservaron y
+    // todavía no pagaron. Entre las dos están todas las órdenes abiertas.
+    filterToValidate: 'Por validar',
+    filterPending: 'Pendientes',
+    statusToValidate: 'Por validar',
+    pendingNote: 'Reservaron la entrada y todavía no mandaron el comprobante.',
+    emptyPending: 'No hay compras pendientes de pago.',
+    emptyPendingHint: 'Las que reservan y todavía no pagan aparecen acá.',
     filterApproved: 'Aprobadas',
     filterRejected: 'Rechazadas',
     filterCancelled: 'Canceladas',

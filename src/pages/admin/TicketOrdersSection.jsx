@@ -6,6 +6,7 @@ import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.js
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
+import Pill from '../../components/ui/Pill.jsx'
 import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
@@ -27,7 +28,11 @@ import { PROOF_TRASHABLE_STATUSES } from '../../services/paymentValidationServic
 
 const OPEN_TICKET_STATUSES = ['creado', 'pendiente']
 
+// "Por validar" (`toValidate`) y "Pendientes" (`pending`) parten las órdenes
+// abiertas según tengan o no comprobante: lo primero es trabajo de Finanzas, lo
+// segundo es esperar que el comprador pague.
 const STATUS_FILTERS = [
+  ['toValidate', 'admin.ticketOrders.filterToValidate'],
   ['pending', 'admin.ticketOrders.filterPending'],
   ['aprobado', 'admin.ticketOrders.filterApproved'],
   ['rechazado', 'admin.ticketOrders.filterRejected'],
@@ -36,6 +41,8 @@ const STATUS_FILTERS = [
 ]
 
 const DB_STATUSES_BY_FILTER = Object.freeze({
+  // `toValidate` no filtra por estado: pide las abiertas y las retenidas con
+  // comprobante (ver `includeHeldProof`).
   pending: OPEN_TICKET_STATUSES,
   aprobado: ['aprobado'],
   rechazado: ['rechazado'],
@@ -177,7 +184,7 @@ export default function TicketOrdersSection({
 }) {
   const { locale, t } = useI18n()
   const [orders, setOrders] = useState(pendingTicketOrders)
-  const [status, setStatus] = useState('pending')
+  const [status, setStatus] = useState('toValidate')
   const [channel, setChannel] = useState('all')
   const [eventSlug, setEventSlug] = useState(eventSlugFilter || 'all')
   const [loading, setLoading] = useState(true)
@@ -220,14 +227,20 @@ export default function TicketOrdersSection({
         const result = await listTicketOrders({
           limit: 200,
           statuses:
-            statusFilterKey === 'pending'
+            statusFilterKey === 'toValidate'
               ? undefined
               : (DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined),
+          proof:
+            statusFilterKey === 'toValidate'
+              ? 'with'
+              : statusFilterKey === 'pending'
+                ? 'without'
+                : undefined,
           channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
           eventSlug:
             eventSlugKey && eventSlugKey !== 'all' ? eventSlugKey : undefined,
-          sort: statusFilterKey === 'pending' ? 'aging' : 'recent',
-          includeHeldProof: statusFilterKey === 'pending',
+          sort: statusFilterKey === 'toValidate' || statusFilterKey === 'pending' ? 'aging' : 'recent',
+          includeHeldProof: statusFilterKey === 'toValidate',
           excludeHeldProof: statusFilterKey === 'cancelado',
           withCounts: needsCounts,
         })
@@ -255,12 +268,15 @@ export default function TicketOrdersSection({
 
   useEffect(() => {
     if (statusTouchedRef.current || !serverCounts) return
-    if (status !== 'pending') return
-    const queueSize = (serverCounts.pending ?? 0) + (serverCounts.heldProof ?? 0)
+    if (status !== 'toValidate') return
+    const queueSize =
+      (serverCounts.pendingWithProof ?? serverCounts.pending ?? 0) + (serverCounts.heldProof ?? 0)
     if (queueSize > 0) return
     if ((serverCounts.all ?? 0) === 0) return
     setLoading(true)
-    setStatus('all')
+    // Sin nada que validar pero con compras esperando el pago, se muestran
+    // ésas; si no hay ni eso, el historial completo.
+    setStatus((serverCounts.awaitingProof ?? 0) > 0 ? 'pending' : 'all')
   }, [serverCounts, status])
 
   const statusRef = useRef(status)
@@ -298,8 +314,11 @@ export default function TicketOrdersSection({
         order.paymentProofPath &&
         !order.rejectedAt,
     ).length
+    const openOrders = orders.filter((order) => OPEN_TICKET_STATUSES.includes(order.status))
     const base = serverCounts ?? {
-      pending: orders.filter((order) => OPEN_TICKET_STATUSES.includes(order.status)).length,
+      pending: openOrders.length,
+      pendingWithProof: openOrders.filter((order) => order.paymentProofPath).length,
+      awaitingProof: openOrders.filter((order) => !order.paymentProofPath).length,
       heldProof: heldOnPage,
       aprobado: orders.filter((order) => order.status === 'aprobado').length,
       rechazado: orders.filter((order) => order.status === 'rechazado').length,
@@ -314,7 +333,10 @@ export default function TicketOrdersSection({
     return {
       ...base,
       heldProof,
-      queue: (base.pending ?? 0) + heldProof,
+      // Por validar: abiertas con comprobante + retenidas con comprobante.
+      // (Un servidor sin los contadores nuevos cuenta todas las abiertas acá.)
+      queue: (base.pendingWithProof ?? base.pending ?? 0) + heldProof,
+      awaiting: base.awaitingProof ?? 0,
     }
   }, [orders, serverCounts])
 
@@ -578,16 +600,16 @@ export default function TicketOrdersSection({
     setManualSaleOpen(true)
   }
 
+  const otherNarrowing =
+    channel !== 'all' || (eventSlug !== 'all' && Boolean(eventSlug)) || Boolean(query.trim())
   const narrowingFilters =
-    channel !== 'all' ||
-    (eventSlug !== 'all' && Boolean(eventSlug)) ||
-    Boolean(query.trim()) ||
-    (status !== 'pending' && status !== 'all')
+    otherNarrowing || (status !== 'toValidate' && status !== 'pending' && status !== 'all')
   const openingCatalog =
     !statusTouchedRef.current &&
-    status === 'pending' &&
+    status === 'toValidate' &&
     serverCounts != null &&
-    (serverCounts.pending ?? 0) === 0 &&
+    (serverCounts.pendingWithProof ?? serverCounts.pending ?? 0) === 0 &&
+    (serverCounts.heldProof ?? 0) === 0 &&
     (serverCounts.all ?? 0) > 0
   const showInitialSkeleton = (loading && rows.length === 0) || openingCatalog
   const queueEmpty = !showInitialSkeleton && !loadError && rows.length === 0
@@ -617,6 +639,15 @@ export default function TicketOrdersSection({
             setChannel('all')
             setEventSlug('all')
           }}
+        />
+      )
+    }
+    if (status === 'pending') {
+      return (
+        <AdminEmptyState
+          icon={Ticket}
+          title={t('admin.ticketOrders.emptyPending')}
+          lead={t('admin.ticketOrders.emptyPendingHint')}
         />
       )
     }
@@ -804,7 +835,11 @@ export default function TicketOrdersSection({
             options={STATUS_FILTERS.map(([value, key]) => [
               value,
               t(key),
-              value === 'pending' ? (counts.queue ?? 0) : (counts[value] ?? 0),
+              value === 'toValidate'
+                ? (counts.queue ?? 0)
+                : value === 'pending'
+                  ? (counts.awaiting ?? 0)
+                  : (counts[value] ?? 0),
             ])}
           />
           <AdminFilterSelect
@@ -828,8 +863,11 @@ export default function TicketOrdersSection({
         </div>
       </div>
 
-      {status === 'pending' && rows.some((row) => row.status === 'cancelado') ? (
+      {status === 'toValidate' && rows.some((row) => row.status === 'cancelado') ? (
         <p className="admin-orders-block__lead">{t('admin.ticketOrders.heldProofNote')}</p>
+      ) : null}
+      {status === 'pending' && rows.length > 0 ? (
+        <p className="admin-orders-block__lead">{t('admin.ticketOrders.pendingNote')}</p>
       ) : null}
 
       {actionError && <p className="form-submit-error">{actionError}</p>}
@@ -991,9 +1029,17 @@ export default function TicketOrdersSection({
                     : row.status === 'cancelado'
                       ? row.cancellationReason
                       : null
+                // Abierta con comprobante: la acción es de Finanzas ("Por validar").
+                // Abierta sin él: falta que pague ("Pendiente").
+                const awaitingReview =
+                  OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.paymentProofPath)
                 return (
                   <div className="admin-orders-block__stack">
-                    <StatusBadge value={row.status} />
+                    {awaitingReview ? (
+                      <Pill tone="info">{t('admin.ticketOrders.statusToValidate')}</Pill>
+                    ) : (
+                      <StatusBadge value={row.status} />
+                    )}
                     {reason ? (
                       <span className="admin-orders-block__status-reason" title={reason}>
                         {reason}

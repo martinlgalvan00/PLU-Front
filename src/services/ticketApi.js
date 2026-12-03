@@ -400,6 +400,7 @@ export async function listTicketOrders(filters = {}) {
   if (filters.withCounts) params.set('withCounts', 'true')
   if (filters.includeHeldProof) params.set('includeHeldProof', 'true')
   if (filters.excludeHeldProof) params.set('excludeHeldProof', 'true')
+  if (filters.proof) params.set('proof', filters.proof)
   const search = params.toString()
   const { orders, counts } = await apiGet(`/api/tickets/orders${search ? `?${search}` : ''}`)
   return { orders: (orders ?? []).map(mapTicketOrderRow), counts: counts ?? null }
