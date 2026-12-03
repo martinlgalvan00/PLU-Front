@@ -7,6 +7,7 @@ import { money } from '../../lib/format.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { drawerBackdropTransition, drawerTransition } from '../../motion/variants.ts'
 import { submitContactMessage } from '../../services/contactService.js'
+import DialogFocusScope from './DialogFocusScope.jsx'
 
 function formatCourseDate(value, locale) {
   if (!value) return ''
@@ -339,20 +340,6 @@ export default function ShopProductDrawer({
 }) {
   const { reducedMotion } = useMotionConfig()
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose?.()
-    }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, onClose])
-
   return createPortal(
     <AnimatePresence>
       {open && product ? (
@@ -368,7 +355,7 @@ export default function ShopProductDrawer({
             variants={drawerBackdropTransition}
           />
           <m.aside
-            className="shop-drawer"
+            className={`shop-drawer${product.imageUrls?.length ? '' : ' shop-drawer--no-gallery'}`}
             role="dialog"
             aria-modal="true"
             aria-label={product.title}
@@ -377,15 +364,17 @@ export default function ShopProductDrawer({
             exit="exit"
             variants={drawerTransition}
           >
-            <DrawerBody
-              key={product.id}
-              locale={locale}
-              onAddToCart={onAddToCart}
-              onClose={onClose}
-              onViewOrder={onViewOrder}
-              product={product}
-              t={t}
-            />
+            <DialogFocusScope onClose={onClose}>
+              <DrawerBody
+                key={product.id}
+                locale={locale}
+                onAddToCart={onAddToCart}
+                onClose={onClose}
+                onViewOrder={onViewOrder}
+                product={product}
+                t={t}
+              />
+            </DialogFocusScope>
           </m.aside>
         </>
       ) : null}
