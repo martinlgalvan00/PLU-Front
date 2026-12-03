@@ -7,6 +7,7 @@ import { auditLabels } from '../../i18n/adminHelpers.js'
 import es from '../../i18n/locales/esFull.js'
 import { translate } from '../../i18n/translate.js'
 import { fetchAuditEventContext, residualMetadata } from '../../services/auditService.js'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * AuditEventDialog — PLU ARG
@@ -139,6 +140,10 @@ export default function AuditEventDialog({ eventId, onClose }) {
     panelRef.current?.querySelector('button')?.focus()
 
     function handleKeyDown(event) {
+      if (event.key === 'Tab') {
+        trapTab(event, panelRef.current)
+        return
+      }
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()

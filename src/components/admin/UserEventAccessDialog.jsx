@@ -4,6 +4,7 @@ import { CalendarCheck } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import '../../styles/pages/admin-event-access.css'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * Eventos que puede gestionar una cuenta de rol Organizador.
@@ -51,19 +52,7 @@ export default function UserEventAccessDialog({
         dialogStateRef.current.onCancel()
         return
       }
-      if (event.key !== 'Tab') return
-      const focusable =
-        panelRef.current?.querySelectorAll('button:not(:disabled), input:not(:disabled)') ?? []
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTab(event, panelRef.current)
     }
 
     document.addEventListener('keydown', handleKeyDown)

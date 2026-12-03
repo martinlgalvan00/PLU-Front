@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * Confirmación de borrado definitivo del panel admin (usuarios de staff,
@@ -51,20 +52,7 @@ export default function AdminDeleteConfirmDialog({
         return
       }
 
-      if (event.key !== 'Tab') return
-      const focusable =
-        panelRef.current?.querySelectorAll('button:not(:disabled), input:not(:disabled)') ?? []
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTab(event, panelRef.current)
     }
 
     document.addEventListener('keydown', handleKeyDown)

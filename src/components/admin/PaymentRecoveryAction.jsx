@@ -9,6 +9,7 @@ import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { money } from '../../lib/format.js'
 import { buildPaymentValidationItem, canForceSettleOrder } from '../../services/paymentValidationService.js'
 import { revalidatePaymentOrder } from '../../services/paymentService.js'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * PaymentRecoveryAction — PLU ARG
@@ -205,21 +206,7 @@ function PaymentLookupDialog({
         stateRef.current.onClose?.()
         return
       }
-      if (event.key !== 'Tab') return
-      const focusable =
-        panelRef.current?.querySelectorAll(
-          'button:not(:disabled), input:not(:disabled)',
-        ) ?? []
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTab(event, panelRef.current)
     }
 
     document.addEventListener('keydown', handleKeyDown)
