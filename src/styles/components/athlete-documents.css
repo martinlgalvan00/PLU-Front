@@ -342,3 +342,9 @@ button.account-documents__preview-link {
 [data-account-membership-file]:focus {
   outline: none;
 }
+
+/* Tema claro: el dorado de relleno como texto da 1.8:1; la acción "Subir" es la
+   que el atleta necesita ver para completar el legajo. */
+[data-theme='light'] .account-documents__action {
+  color: var(--color-brand-gold-ink);
+}
