@@ -83,6 +83,22 @@ function ticketCountLabel(row, t) {
   }
 }
 
+/**
+ * Qué día cubre un tipo de entrada de la orden. Las de 1 día se eligen: con día
+ * elegido se dice cuál; sin elegir, "a elegir" con las opciones. Las demás
+ * cubren todas las jornadas del tipo ("Día 1 + Día 2").
+ */
+function ticketTypeDaysText(type, t) {
+  const days = type.days ?? []
+  if (!days.length) return ''
+  if (!type.pickOne) return days.join(' + ')
+  const chosen = type.chosenDays ?? []
+  const base = chosen.length
+    ? t('admin.ticketOrders.dayChosen', { day: chosen.join(' + ') })
+    : t('admin.ticketOrders.dayToChoose', { days: days.join(' / ') })
+  return type.entered ? `${base} · ${t('admin.ticketOrders.dayEntered')}` : base
+}
+
 function ticketAttendeeLines(order, t) {
   const seen = new Set()
   const people = []
@@ -334,6 +350,10 @@ export default function TicketOrdersSection({
           attendeeLines,
           buyerEmail: order.buyerEmail,
           ticketCount: order.ticketCount,
+          ticketTypeLines: (order.ticketTypes ?? []).map((type) => ({
+            name: type.count > 1 ? `${type.count}× ${type.name}` : type.name,
+            days: ticketTypeDaysText(type, t),
+          })),
           ticketTypeLabel: (order.ticketTypes ?? [])
             .map((type) => (type.count > 1 ? `${type.count}× ${type.name}` : type.name))
             .join(' · '),
@@ -382,7 +402,14 @@ export default function TicketOrdersSection({
     const normalized = query.trim().toLowerCase()
     if (!normalized) return scoped
     return scoped.filter((row) =>
-      [row.reference, row.event, row.ticketTypeLabel, row.attendees, row.buyerEmail].some((field) =>
+      [
+        row.reference,
+        row.event,
+        row.ticketTypeLabel,
+        ...row.ticketTypeLines.map((line) => line.days),
+        row.attendees,
+        row.buyerEmail,
+      ].some((field) =>
         field?.toLowerCase().includes(normalized),
       ),
     )
@@ -861,11 +888,15 @@ export default function TicketOrdersSection({
               render: (row) => (
                 <div className="admin-orders-block__stack">
                   <span>{row.event}</span>
-                  {row.ticketTypeLabel ? (
-                    <span className="admin-orders-block__order-date" title={row.ticketTypeLabel}>
-                      {row.ticketTypeLabel}
+                  {row.ticketTypeLines.map((line) => (
+                    <span
+                      key={line.name}
+                      className="admin-orders-block__order-date"
+                      title={[line.name, line.days].filter(Boolean).join(' · ')}
+                    >
+                      {[line.name, line.days].filter(Boolean).join(' · ')}
                     </span>
-                  ) : null}
+                  ))}
                 </div>
               ),
             },

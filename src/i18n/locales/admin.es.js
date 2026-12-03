@@ -4106,6 +4106,11 @@ export default {
     tickets: 'Entradas',
     // Un comprobante cubre toda la orden. Algunas entradas emiten más de un QR
     // (p. ej. puerta + entrada en calor): se dice, para no leerlo como cobro doble.
+    // Día que cubre la entrada. Las de 1 día se eligen: hasta que el comprador
+    // (o la puerta) lo fija, vale cualquiera de las jornadas del tipo.
+    dayChosen: '{{day}} · elegido',
+    dayToChoose: 'Día a elegir ({{days}})',
+    dayEntered: 'ya ingresó',
     entriesCount: '{{count}} entradas',
     entryWithQr: '1 entrada · {{qr}} QR',
     entriesWithQr: '{{count}} entradas · {{qr}} QR',

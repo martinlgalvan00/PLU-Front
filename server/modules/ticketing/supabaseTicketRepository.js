@@ -72,6 +72,14 @@ function assertQrTokenShape(qrToken) {
 }
 
 const ORDER_ACCESS_SELECT = 'id,provider'
+// Qué día cubre cada entrada: jornadas del tipo, la que eligió el comprador
+// (20271201100000) y si ya ingresó (20271110120000). Va aparte para poder leer
+// sin esas columnas si la API se despliega antes que sus migraciones: Finanzas
+// no puede quedarse sin la lista de cobros por un dato de contexto.
+const TICKETS_EMBED_BASIC = 'tickets(attendee_name,attendee_dni,ticket_types(name))'
+const TICKETS_EMBED_WITH_DAYS =
+  'tickets(attendee_name,attendee_dni,chosen_event_day_id,access_activated_at,qr_validity_mode,ticket_types(name,ticket_type_days(event_days(id,label,date,day_index))))'
+const withTicketDays = (columns) => columns.replace(TICKETS_EMBED_BASIC, TICKETS_EMBED_WITH_DAYS)
 // Misma proyección para la cola de pendientes y para el historial completo:
 // las dos pantallas arman la misma fila (orden + evento + asistentes), solo
 // cambia el filtro de estado/proveedor con el que se consulta.
@@ -80,7 +88,7 @@ const TICKET_ORDER_BASE_COLUMNS = `
   provider, manual_payment_channel, status, reference, payment_proof_path,
   payment_proof_uploaded_at, rejected_at, created_at, updated_at,
   event:events(slug,title),
-  tickets(attendee_name,attendee_dni,ticket_types(name))
+  ${TICKETS_EMBED_BASIC}
 `
 // Trazabilidad de cancelación/reactivación (20261210100000). Va aparte para
 // poder leer sin ella si la API se despliega antes que la migración: una
@@ -152,6 +160,16 @@ function buyerReadCanRetry(error) {
   if (isMissingSchemaColumn(error) || isMissingRelation(error)) return true
   const message = String(error.message ?? '')
   return error.code === 'PGRST201' || /could not embed|more than one relationship/i.test(message)
+}
+
+/**
+ * Lee órdenes con el detalle de días de cada entrada; si la base todavía no
+ * tiene alguna de esas columnas/relaciones, repite con la proyección de siempre.
+ */
+async function readOrdersWithDays(columns, run) {
+  const enriched = await run(withTicketDays(columns))
+  if (!enriched?.error || !buyerReadCanRetry(enriched.error)) return enriched
+  return run(columns)
 }
 
 async function readWithFallback(attempts, fallback) {
@@ -312,11 +330,30 @@ async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
     })
 }
 
+/** Jornadas del tipo (embed `ticket_type_days -> event_days`), en orden. */
+function typeEventDays(ticketType) {
+  const days = []
+  for (const link of Array.isArray(ticketType?.ticket_type_days) ? ticketType.ticket_type_days : []) {
+    const embedded = link?.event_days
+    for (const day of Array.isArray(embedded) ? embedded : embedded ? [embedded] : []) {
+      const label = String(day?.label ?? '').trim()
+      if (!label) continue
+      days.push({ id: day.id ?? null, label, date: day.date ?? null, dayIndex: day.day_index ?? null })
+    }
+  }
+  return days.sort((a, b) => (a.dayIndex ?? 0) - (b.dayIndex ?? 0))
+}
+
 /**
- * Qué compró la orden: tipo de entrada y cuántas personas lo llevan. Un tipo
- * que emite varias credenciales (puerta + entrada en calor) genera varias
- * filas de `tickets` para la misma persona, así que se cuentan asistentes
- * distintos y no filas.
+ * Qué compró la orden: tipo de entrada, cuántas personas lo llevan y qué día
+ * cubre. Un tipo que emite varias credenciales (puerta + entrada en calor)
+ * genera varias filas de `tickets` para la misma persona, así que se cuentan
+ * asistentes distintos y no filas.
+ *
+ * Días: un pase `first_entry_day` es de UN día a elección (`chosenDay` si ya
+ * lo eligió, `pickOne` mientras no); el resto cubre todas las jornadas del tipo.
+ * Sin las columnas de días (base sin migrar) `days` queda vacío y el panel
+ * muestra sólo el tipo.
  */
 export function summarizeOrderTicketTypes(tickets) {
   const byType = new Map()
@@ -327,10 +364,32 @@ export function summarizeOrderTicketTypes(tickets) {
       String(ticket.attendee_dni ?? '').trim() ||
       String(ticket.attendee_name ?? '').trim().toLowerCase() ||
       `fila-${byType.size}`
-    if (!byType.has(name)) byType.set(name, new Set())
-    byType.get(name).add(person)
+    if (!byType.has(name)) {
+      byType.set(name, {
+        name,
+        people: new Set(),
+        days: typeEventDays(ticket.ticket_types),
+        pickOne: ticket.qr_validity_mode === 'first_entry_day',
+        chosen: new Set(),
+        entered: false,
+      })
+    }
+    const group = byType.get(name)
+    group.people.add(person)
+    if (ticket.chosen_event_day_id) group.chosen.add(ticket.chosen_event_day_id)
+    if (ticket.access_activated_at) group.entered = true
   }
-  return [...byType.entries()].map(([name, people]) => ({ name, count: people.size }))
+  return [...byType.values()].map((group) => {
+    const chosenDays = group.days.filter((day) => group.chosen.has(day.id))
+    return {
+      name: group.name,
+      count: group.people.size,
+      days: group.days.map((day) => day.label),
+      pickOne: group.pickOne,
+      chosenDays: chosenDays.map((day) => day.label),
+      entered: group.entered,
+    }
+  })
 }
 
 function mapTicketOrderRow(order) {
@@ -915,12 +974,14 @@ export function createSupabaseTicketRepository(client) {
     },
     async listPending() {
       const rows = assertSupabaseResult(
-        await client
-          .from('ticket_orders')
-          .select(PENDING_MANUAL_ORDER_SELECT)
-          .eq('provider', 'manual')
-          .in('status', OPEN_TICKET_ORDER_STATUSES)
-          .order('created_at', { ascending: false }),
+        await readOrdersWithDays(PENDING_MANUAL_ORDER_SELECT, (columns) =>
+          client
+            .from('ticket_orders')
+            .select(columns)
+            .eq('provider', 'manual')
+            .in('status', OPEN_TICKET_ORDER_STATUSES)
+            .order('created_at', { ascending: false }),
+        ),
         'No se pudieron listar las ordenes pendientes.',
       )
       return rows.map(mapTicketOrderRow)
@@ -936,23 +997,29 @@ export function createSupabaseTicketRepository(client) {
     /** Órdenes de entradas de UN evento (panel de cobros del organizador). */
     async listOrdersForEvent(eventId, { limit = 200 } = {}) {
       const rows = assertSupabaseResult(
-        await client
-          .from('ticket_orders')
-          .select(TICKET_ORDER_SELECT)
-          .eq('event_id', eventId)
-          .order('created_at', { ascending: false })
-          .limit(limit),
+        await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
+          client
+            .from('ticket_orders')
+            .select(columns)
+            .eq('event_id', eventId)
+            .order('created_at', { ascending: false })
+            .limit(limit),
+        ),
         'No se pudieron listar las ordenes de entradas del evento.',
       )
       return rows.map(mapTicketOrderRow)
     },
     async listOrders(filters = {}) {
-      let result = await queryOrders(TICKET_ORDER_SELECT, filters, { lifecycle: true })
+      let result = await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
+        queryOrders(columns, filters, { lifecycle: true }),
+      )
       // API desplegada antes que la migración de trazabilidad: se lee con la
       // proyección y los filtros de siempre en vez de dejar a Finanzas sin
       // la lista de cobros.
       if (result.error && isMissingSchemaColumn(result.error)) {
-        result = await queryOrders(TICKET_ORDER_BASE_COLUMNS, filters, { lifecycle: false })
+        result = await readOrdersWithDays(TICKET_ORDER_BASE_COLUMNS, (columns) =>
+          queryOrders(columns, filters, { lifecycle: false }),
+        )
       }
       const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
       return rows.map(mapTicketOrderRow)
