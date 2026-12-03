@@ -340,6 +340,13 @@
 
 :is(.account-payment-modal--transfer, .bundle-section__settle)
   .account-transfer-notes
+  textarea::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+:is(.account-payment-modal--transfer, .bundle-section__settle)
+  .account-transfer-notes
   textarea:focus-visible {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;

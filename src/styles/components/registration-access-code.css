@@ -170,6 +170,13 @@
   width: 100%;
 }
 
+/* Sin esta regla el placeholder caía al gris por defecto del navegador
+   (#757575), que no acompaña el tema y quedaba en 4.0:1. */
+.registration-access-gate__form input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
 .registration-access-gate__form input:focus-visible {
   border-color: var(--color-brand-celeste);
   outline: 2px solid color-mix(in srgb, var(--color-brand-celeste) 38%, transparent);
