@@ -4097,6 +4097,7 @@ export default {
     filterPending: 'Pending',
     statusToValidate: 'To validate',
     pendingNote: "They reserved the ticket and haven't sent the receipt yet.",
+    reservedAgo: 'Reserved {{when}}',
     emptyPending: 'No purchases are waiting for payment.',
     emptyPendingHint: 'Purchases that are reserved but not paid yet show up here.',
     filterApproved: 'Approved',

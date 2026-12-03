@@ -10,7 +10,7 @@ import Pill from '../../components/ui/Pill.jsx'
 import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
-import { money } from '../../lib/format.js'
+import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { AdminTableActions, AdminTableActionsEmpty } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
@@ -399,6 +399,9 @@ export default function TicketOrdersSection({
                 ? '—'
                 : t('admin.ticketOrders.proofMissing'),
           proofUploadedAt: formatUploadedAt(order.paymentProofUploadedAt, locale),
+          // Hace cuánto reservó: la cola de Pendientes se ordena por antigüedad y
+          // sin este dato no se ve por qué una orden está arriba de otra.
+          reservedAgo: formatRelativeTime(order.createdAt, locale),
           status: order.status,
           rejectedAt: order.rejectedAt ?? null,
           paymentProofPath: order.paymentProofPath,
@@ -993,6 +996,8 @@ export default function TicketOrdersSection({
               sortable: true,
               render: (row) => {
                 const hasProof = Boolean(row.paymentProofPath)
+                const showReserved =
+                  !hasProof && OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.reservedAgo)
                 return (
                   <div className="admin-orders-block__stack">
                     {hasProof ? (
@@ -1004,9 +1009,14 @@ export default function TicketOrdersSection({
                         <Paperclip size={13} aria-hidden />
                         {row.proofStatus}
                       </button>
-                    ) : (
+                    ) : showReserved && row.proofStatus === '—' ? null : (
                       <span className="admin-orders-block__proof-note">{row.proofStatus}</span>
                     )}
+                    {showReserved ? (
+                      <span className="admin-orders-block__order-date">
+                        {t('admin.ticketOrders.reservedAgo', { when: row.reservedAgo })}
+                      </span>
+                    ) : null}
                     {hasProof && row.proofUploadedAt ? (
                       <span className="admin-orders-block__order-date">{row.proofUploadedAt}</span>
                     ) : null}
@@ -1038,7 +1048,10 @@ export default function TicketOrdersSection({
                     {awaitingReview ? (
                       <Pill tone="info">{t('admin.ticketOrders.statusToValidate')}</Pill>
                     ) : (
-                      <StatusBadge value={row.status} />
+                      // "Creado" (Mercado Pago, checkout abierto) y "Pendiente"
+                      // (transferencia reservada) son lo mismo para quien cobra:
+                      // esperan el pago. Un solo nombre en la lista.
+                      <StatusBadge value={row.status === 'creado' ? 'pendiente' : row.status} />
                     )}
                     {reason ? (
                       <span className="admin-orders-block__status-reason" title={reason}>

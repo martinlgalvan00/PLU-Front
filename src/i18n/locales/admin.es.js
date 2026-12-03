@@ -4158,6 +4158,7 @@ export default {
     filterPending: 'Pendientes',
     statusToValidate: 'Por validar',
     pendingNote: 'Reservaron la entrada y todavía no mandaron el comprobante.',
+    reservedAgo: 'Reservó {{when}}',
     emptyPending: 'No hay compras pendientes de pago.',
     emptyPendingHint: 'Las que reservan y todavía no pagan aparecen acá.',
     filterApproved: 'Aprobadas',

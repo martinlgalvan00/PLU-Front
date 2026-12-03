@@ -212,4 +212,22 @@ describe('TicketOrdersSection · Por validar vs Pendientes', () => {
     fireEvent.click(screen.getByRole('button', { name: /^pendientes/i }))
     await waitFor(() => expect(screen.getByText('No hay compras pendientes de pago.')).toBeTruthy())
   })
+
+  it('una orden abierta sin comprobante dice hace cuánto reservó, y "creado" se muestra como "Pendiente"', async () => {
+    const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString()
+    listTicketOrders.mockResolvedValue({
+      orders: [
+        order({ orderId: 'm', reference: 'TORD-mp', status: 'creado', provider: 'mercado_pago', paymentProofPath: null, createdAt: hoursAgo(50), ticketTypes: [] }),
+      ],
+      counts: split({ pending: 1, pendingWithProof: 0, awaitingProof: 1, all: 1 }),
+    })
+    renderSection()
+    await waitFor(() => expect(listTicketOrders.mock.calls.at(-1)[0]).toMatchObject({ proof: 'without' }))
+    await waitFor(() => expect(screen.getByText('TORD-mp')).toBeTruthy())
+
+    const row = screen.getByText('TORD-mp').closest('tr') ?? screen.getByText('TORD-mp').closest('li')
+    expect(row.textContent).toMatch(/Reservó anteayer/)
+    expect(row.textContent).toMatch(/Pendiente/)
+    expect(row.textContent).not.toMatch(/Creado/)
+  })
 })
