@@ -4104,6 +4104,12 @@ export default {
     clearSearch: 'Limpiar búsqueda',
     viewApproved: 'Ver quién compró',
     tickets: 'Entradas',
+    // Un comprobante cubre toda la orden. Algunas entradas emiten más de un QR
+    // (p. ej. puerta + entrada en calor): se dice, para no leerlo como cobro doble.
+    entriesCount: '{{count}} entradas',
+    entryWithQr: '1 entrada · {{qr}} QR',
+    entriesWithQr: '{{count}} entradas · {{qr}} QR',
+    qrTooltip: 'Una sola compra y un solo comprobante; emite {{qr}} credenciales.',
     proof: 'Comprobante',
     proofReceived: 'Recibido',
     proofMissing: 'Sin adjuntar',

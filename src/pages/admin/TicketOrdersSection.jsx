@@ -64,6 +64,25 @@ function attendeeVisibleName(line) {
   return String(line ?? '').replace(/\s+\([^)]*\)\s*$/, '').trim()
 }
 
+/**
+ * Etiqueta de cantidad bajo el monto. `ticketCount` cuenta credenciales (QR), no
+ * entradas ni cobros: una entrada de entrenador emite dos QR y antes se leía "×2"
+ * como si fueran dos pagos. Las entradas son las personas distintas de la orden.
+ */
+function ticketCountLabel(row, t) {
+  const qr = row.ticketCount
+  const entries = row.entryCount > 0 ? Math.min(row.entryCount, qr) : qr
+  if (qr <= 1) return null
+  if (entries === qr) return { text: t('admin.ticketOrders.entriesCount', { count: qr }) }
+  return {
+    text:
+      entries === 1
+        ? t('admin.ticketOrders.entryWithQr', { qr })
+        : t('admin.ticketOrders.entriesWithQr', { count: entries, qr }),
+    title: t('admin.ticketOrders.qrTooltip', { qr }),
+  }
+}
+
 function ticketAttendeeLines(order, t) {
   const seen = new Set()
   const people = []
@@ -315,6 +334,11 @@ export default function TicketOrdersSection({
           attendeeLines,
           buyerEmail: order.buyerEmail,
           ticketCount: order.ticketCount,
+          entryCount: new Set(
+            (order.attendees ?? [])
+              .map((item) => String(item.dni ?? '').trim() || String(item.name ?? '').trim().toLowerCase())
+              .filter(Boolean),
+          ).size,
           amount: money(order.amount, locale, order.currency),
           channel: channelLabel(order, t),
           cashAtPitbull: order.manualPaymentChannel === 'cash_pitbull',
@@ -847,14 +871,19 @@ export default function TicketOrdersSection({
               align: 'end',
               width: 116,
               sortable: true,
-              render: (row) => (
-                <div className="admin-orders-block__stack admin-orders-block__stack--end">
-                  <span className="admin-orders-block__amount-badge">{row.amount}</span>
-                  {row.ticketCount > 1 ? (
-                    <span className="admin-orders-block__order-date">×{row.ticketCount}</span>
-                  ) : null}
-                </div>
-              ),
+              render: (row) => {
+                const count = ticketCountLabel(row, t)
+                return (
+                  <div className="admin-orders-block__stack admin-orders-block__stack--end">
+                    <span className="admin-orders-block__amount-badge">{row.amount}</span>
+                    {count ? (
+                      <span className="admin-orders-block__order-date" title={count.title}>
+                        {count.text}
+                      </span>
+                    ) : null}
+                  </div>
+                )
+              },
             },
             {
               // Estado del comprobante y fecha de carga juntos.
