@@ -99,4 +99,20 @@ describe('WeighInCoachesPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: /Coach a/ }))
     expect(screen.getByRole('searchbox')).toBeTruthy()
   })
+  it('borrado el texto, una búsqueda lenta no vuelve a pintar resultados viejos', async () => {
+    let resolveFirst
+    const onSearch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      .mockImplementation(() => new Promise(() => {}))
+    renderPicker({ onSearch })
+    await typeAndWait('emma')
+    await typeAndWait('em')
+    await act(async () => {
+      resolveFirst([EMA])
+    })
+    await typeAndWait('emi')
+    expect(onSearch).toHaveBeenLastCalledWith('emi')
+    expect(screen.queryByText('Emanuel Castelli')).toBeNull()
+  })
 })

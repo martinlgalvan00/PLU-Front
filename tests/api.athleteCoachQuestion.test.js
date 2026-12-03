@@ -128,3 +128,57 @@ describe('PUT /api/athletes/me/coach', () => {
     }
   })
 })
+
+describe('PATCH /api/athletes/me con entrenador', () => {
+  const PROFILE = {
+    email: 'atleta@example.test',
+    phone: '1122334455',
+    city: 'CABA',
+    province: 'Buenos Aires',
+    division: 'Open',
+    category: 'Raw',
+    estimatedWeight: 90,
+  }
+
+  it('si la base rechaza el entrenador, no guarda el resto del perfil', async () => {
+    const { HttpError } = await import('../server/lib/errors.js')
+    const setCoach = vi.fn().mockRejectedValue(new HttpError(400, 'No podés elegirte a vos.'))
+    const update = vi.fn().mockResolvedValue({ id: ATHLETE_ID })
+    const target = appWith({ setCoach, update })
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me`, {
+        method: 'PATCH',
+        headers: athleteHeaders,
+        body: JSON.stringify({ ...PROFILE, coach: { athleteId: ATHLETE_ID } }),
+      })
+      expect(response.status).toBe(400)
+      expect(setCoach).toHaveBeenCalledTimes(1)
+      expect(update).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('con un entrenador válido guarda los dos y devuelve la respuesta', async () => {
+    const setCoach = vi.fn().mockResolvedValue({
+      coach_athlete_id: COACH_ID,
+      coach_name: 'Emanuel Castelli',
+      coach_self_coached: false,
+      coach_answered_at: '2026-12-03T15:00:00.000Z',
+    })
+    const update = vi.fn().mockResolvedValue({ id: ATHLETE_ID })
+    const target = appWith({ setCoach, update })
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me`, {
+        method: 'PATCH',
+        headers: athleteHeaders,
+        body: JSON.stringify({ ...PROFILE, coach: { athleteId: COACH_ID } }),
+      })
+      expect(response.status).toBe(200)
+      expect(update).toHaveBeenCalledTimes(1)
+      expect((await response.json()).athlete.coach_name).toBe('Emanuel Castelli')
+    } finally {
+      await target.close()
+    }
+  })
+})

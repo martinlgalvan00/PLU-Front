@@ -1,4 +1,4 @@
--- Entrenadores y entrada en calor (20271204100000) contra las RPC reales. Corre
+-- Entrenadores y entrada en calor (20271204100000, 20271206100000) contra las RPC reales. Corre
 -- dentro de una transacción y hace rollback.
 --
 --   docker cp supabase/tests/competitor_coach_warmup_flow.sql supabase_db_PLU-Front:/tmp/t.sql
@@ -31,6 +31,7 @@ declare
   r_ugo uuid;
   r_ext uuid;
   r_ema uuid;
+  v_homonym uuid;
   v_result jsonb;
   v_failed boolean;
 begin
@@ -311,7 +312,36 @@ begin
     raise exception '19: sugerencia por nombre escrito: %', v_result;
   end if;
 
-  raise notice 'competitor_coach_warmup_flow: 19 escenarios OK';
+  -- 20. Comodines de LIKE (20271206100000): "%%%" y "___" no traen a todos.
+  if jsonb_array_length(public.athlete_coach_search(v_lola, '%%%', 8)) <> 0
+     or jsonb_array_length(public.athlete_coach_search(v_lola, '___', 8)) <> 0 then
+    raise exception '20: los comodines se buscan literal: %', public.athlete_coach_search(v_lola, '%%%', 8);
+  end if;
+
+  -- 21. Homónimos: con dos "Marco Entrenador" no se propone a ninguno.
+  insert into public.athletes (full_name, email, document_id) values
+    ('Marco Entrenador', 'coach-warmup-marco2@example.test', '30999208') returning id into v_homonym;
+  v_result := public.staff_event_coach_suggestions(v_event.id);
+  if exists (
+    select 1 from jsonb_array_elements(v_result) s
+    where s ->> 'registration_id' = r_lola::text and s ->> 'coach_athlete_id' is not null
+  ) then
+    raise exception '21: con homónimos no se elige a uno: %', v_result;
+  end if;
+
+  -- 22. "Inscripto" es sólo con la inscripción confirmada (la única que abre calor).
+  update public.event_registrations set status = 'pagada' where id = r_ema;
+  v_result := public.staff_event_coach_search(v_event.id, r_nina, 'emanuel');
+  if v_result -> 0 ->> 'registration_id' is not null then
+    raise exception '22: pagada sin confirmar no figura como inscripto: %', v_result;
+  end if;
+  update public.event_registrations set status = 'confirmada' where id = r_ema;
+  v_result := public.staff_event_coach_search(v_event.id, r_nina, 'emanuel');
+  if v_result -> 0 ->> 'registration_id' <> r_ema::text then
+    raise exception '22: confirmada sí figura: %', v_result;
+  end if;
+
+  raise notice 'competitor_coach_warmup_flow: 22 escenarios OK';
 end;
 $flow$;
 

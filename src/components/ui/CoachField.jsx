@@ -46,6 +46,9 @@ export default function CoachField({
   useEffect(() => {
     const term = query.trim()
     if (!open || linked || selfCoached || term.length < MIN_QUERY || !onSearch) {
+      // Invalida la búsqueda en vuelo: borrado el texto, una respuesta lenta
+      // no vuelve a pintar resultados.
+      requestRef.current += 1
       setResults([])
       return undefined
     }

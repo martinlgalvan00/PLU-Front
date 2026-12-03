@@ -2038,9 +2038,16 @@ export function createAthleteRoutes({
           }
         }
       }
+      // El entrenador va PRIMERO: es lo único que la base puede rechazar por su
+      // cuenta (nombre de una letra, elegirse a sí mismo, persona inexistente).
+      // Guardado después, un rechazo devolvía error con el resto del perfil ya
+      // guardado. Así, si falla, no cambió nada.
+      const coach =
+        req.validatedBody.coach !== undefined && typeof repo().setCoach === 'function'
+          ? await repo().setCoach(auth.athleteId, req.validatedBody.coach)
+          : undefined
       const row = await repo().update(auth.athleteId, req.validatedBody)
-      if (req.validatedBody.coach !== undefined && typeof repo().setCoach === 'function') {
-        const coach = await repo().setCoach(auth.athleteId, req.validatedBody.coach)
+      if (coach !== undefined) {
         row.coach_athlete_id = coach?.coach_athlete_id ?? null
         row.coach_name = coach?.coach_name ?? null
         row.coach_self_coached = coach?.coach_self_coached ?? false

@@ -45,6 +45,9 @@ export default function WeighInCoachesPicker({
 
   useEffect(() => {
     if (term.length < MIN_QUERY || !onSearch || none) {
+      // Invalida la búsqueda en vuelo: borrado el texto, una respuesta lenta
+      // no vuelve a pintar resultados.
+      requestRef.current += 1
       setResults([])
       setSearching(false)
       return undefined

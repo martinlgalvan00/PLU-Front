@@ -469,20 +469,29 @@ fuentes** (`20271204100000_competitor_coach_warmup`):
    hasta 3 personas o "Sin entrenador". Se busca en **toda la base** (no sólo
    inscriptos), sin importar tildes ni mayúsculas, por cualquier palabra del
    nombre y por parecido ("emma" encuentra "Emanuel"). Primero aparecen quienes
-   más atletas nombran como entrenador. Lo declarado se propone con un toque
-   ("Confirmar"). Cada respuesta queda en auditoría junto a lo declarado.
+   más atletas nombran como entrenador. `%` y `_` se buscan como texto, no
+   como comodines. Lo declarado se propone con un toque ("Confirmar"); si lo
+   escribió a mano, se propone la persona con ese nombre sólo si hay **una
+   sola** (con homónimos, el staff la busca). "Inscripción confirmada" junto a
+   cada entrenador quiere decir exactamente eso: una inscripción pendiente o
+   pagada sin confirmar no abre la entrada en calor y no se muestra así.
+   Guardar el pesaje espera a que carguen los entrenadores. Cada respuesta
+   queda en auditoría junto a lo declarado.
 
 Quién entra a la entrada en calor:
 
 - **Compite hoy** (su día de la grilla es hoy, hora de Argentina): entra.
 - **Fue validado en el pesaje de este torneo como entrenador de alguien
-  confirmado que compite hoy**, y además está inscripto en el torneo: entra con
+  confirmado que compite hoy**, y además tiene su inscripción **confirmada** en el torneo: entra con
   su misma credencial. Si se inscribe después de la validación, también.
   Un entrenador validado que **no** está inscripto queda registrado, pero no
   tiene credencial del torneo para entrar.
 - **Sin día asignado** en la grilla: se admite (no hay dato para negar).
 - Si no, no abre la zona ("Hoy no compite ni entrena a nadie que compita
   hoy"). La puerta general no cambia.
+- Sin respuesta del servidor (sin señal, o con señal pero el pedido caído) la
+  entrada en calor **pide conexión**: no se encola un ingreso que después el
+  servidor podría rechazar. La puerta general sí encola.
 
 El ingreso a la entrada en calor es **uno por día y aparte del de la puerta**
 (clave `warmup:event_day:AAAA-MM-DD`). La zona sale de la cuenta del escáner,
