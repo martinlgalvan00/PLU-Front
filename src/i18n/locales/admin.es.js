@@ -4108,6 +4108,8 @@ export default {
     // (p. ej. puerta + entrada en calor): se dice, para no leerlo como cobro doble.
     // Día que cubre la entrada. Las de 1 día se eligen: hasta que el comprador
     // (o la puerta) lo fija, vale cualquiera de las jornadas del tipo.
+    entryColumn: 'Entrada',
+    entryUnknown: 'Sin tipo registrado',
     dayChosen: '{{day}} · elegido',
     dayToChoose: 'Día a elegir ({{days}})',
     dayEntered: 'ya ingresó',

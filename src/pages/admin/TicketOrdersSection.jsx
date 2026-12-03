@@ -354,6 +354,7 @@ export default function TicketOrdersSection({
             name: type.count > 1 ? `${type.count}× ${type.name}` : type.name,
             days: ticketTypeDaysText(type, t),
           })),
+          ticketType: (order.ticketTypes ?? []).map((type) => type.name).join(' · '),
           ticketTypeLabel: (order.ticketTypes ?? [])
             .map((type) => (type.count > 1 ? `${type.count}× ${type.name}` : type.name))
             .join(' · '),
@@ -878,27 +879,41 @@ export default function TicketOrdersSection({
               },
             },
             {
-              // Evento y, debajo, qué tipo de entrada compró: sin eso Finanzas no
-              // sabe contra qué precio validar el comprobante.
               key: 'event',
               label: t('admin.columns.event'),
               mobile: 'default',
-              width: 200,
+              width: 160,
               sortable: true,
-              render: (row) => (
-                <div className="admin-orders-block__stack">
-                  <span>{row.event}</span>
-                  {row.ticketTypeLines.map((line) => (
-                    <span
-                      key={line.name}
-                      className="admin-orders-block__order-date"
-                      title={[line.name, line.days].filter(Boolean).join(' · ')}
-                    >
-                      {[line.name, line.days].filter(Boolean).join(' · ')}
-                    </span>
-                  ))}
-                </div>
-              ),
+            },
+            {
+              // Qué compró y para qué día: sin eso Finanzas no sabe contra qué
+              // precio validar el comprobante ni qué jornada paga.
+              key: 'ticketType',
+              label: t('admin.ticketOrders.entryColumn'),
+              mobile: 'default',
+              width: 210,
+              sortable: true,
+              render: (row) =>
+                row.ticketTypeLines.length ? (
+                  <div className="admin-orders-block__stack">
+                    {row.ticketTypeLines.map((line) => (
+                      <div key={line.name} className="admin-orders-block__stack">
+                        <span className="admin-orders-block__concept-name" title={line.name}>
+                          {line.name}
+                        </span>
+                        {line.days ? (
+                          <span className="admin-orders-block__order-date" title={line.days}>
+                            {line.days}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="admin-orders-block__order-date">
+                    {t('admin.ticketOrders.entryUnknown')}
+                  </span>
+                ),
             },
             {
               key: 'channel',

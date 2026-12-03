@@ -4049,6 +4049,8 @@ export default {
     clearSearch: 'Clear search',
     viewApproved: 'See who bought',
     tickets: 'Tickets',
+    entryColumn: 'Ticket',
+    entryUnknown: 'Type not recorded',
     dayChosen: '{{day}} · chosen',
     dayToChoose: 'Day to choose ({{days}})',
     dayEntered: 'already entered',
