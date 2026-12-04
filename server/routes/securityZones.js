@@ -29,7 +29,7 @@ export const ZONE_SCOPES = ['gate_tickets', 'athletes_only', 'athletes_coaches',
 export const ZONE_PRESET = [
   { name: 'Puerta principal', scope: 'gate_tickets', sortOrder: 0 },
   { name: 'Pesaje', scope: 'athletes_only', sortOrder: 1 },
-  { name: 'Calentamiento', scope: 'athletes_coaches', sortOrder: 2 },
+  { name: 'Entrada en calor', scope: 'athletes_coaches', sortOrder: 2 },
   { name: 'Plataforma', scope: 'staff_only', sortOrder: 3 },
 ]
 
@@ -230,6 +230,7 @@ export function createSecurityZoneRoutes({ getPrisma }) {
           select: { name: true },
         })
         const taken = new Set(current.map((zone) => zone.name.toLowerCase()))
+        if (taken.has('calentamiento')) taken.add('entrada en calor')
         const missing = ZONE_PRESET.filter((zone) => !taken.has(zone.name.toLowerCase()))
 
         if (missing.length) {

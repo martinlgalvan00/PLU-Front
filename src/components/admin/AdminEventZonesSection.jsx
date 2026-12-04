@@ -188,7 +188,9 @@ export default function AdminEventZonesSection({
   async function handleSendZoneAccess(zone) {
     if (!onCreateAccessLink || !zone.members.length) return
     await run(async () => {
-      await Promise.all(zone.members.map((member) => onCreateAccessLink(member.id, true)))
+      await Promise.all(
+        zone.members.map((member) => onCreateAccessLink(member.id, { sendEmail: true })),
+      )
       return null
     }, 'admin.eventZones.accessSent')
   }

@@ -1191,6 +1191,7 @@ export default {
     submit: 'Enter security',
     demoHint: 'Demo: user demo · password 123',
     errorInvalid: 'Wrong email, password, or event.',
+    errorExpired: 'Your temporary access expired. Ask the organizer to resend it.',
     errorOtherDoor: 'This account belongs to another event door.',
     errorEventMismatch: 'This account does not have access to this event.',
     tokenLoadingTitle: 'Validating your credential',

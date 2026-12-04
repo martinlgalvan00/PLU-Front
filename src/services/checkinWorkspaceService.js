@@ -65,6 +65,8 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
     category: entry.category ?? null,
     division: entry.division ?? null,
     status: entry.status,
+    // La lista del servidor ya filtró la afiliación antes de incluir esta fila.
+    requiresMembership: false,
     checkedInAt: competitorCheckInCountsToday(entry.checkedInAt, entry.accessWindowKey)
       ? entry.checkedInAt
       : entry.checkedInLocally
@@ -147,13 +149,14 @@ export function buildCheckinRows({
   eventSlug,
   ticketTypes = [],
 }) {
+  const athletesById = new Map(athletes.map((athlete) => [athlete.id, athlete]))
   const athleteRows = registrations
     .filter(
       (registration) =>
         registration.status !== 'cancelada' && belongsToEvent(registration, eventSlug),
     )
     .map((registration) => {
-      const athlete = athletes.find((item) => item.id === registration.athleteId)
+      const athlete = athletesById.get(registration.athleteId)
       return {
         id: `reg-${registration.id}`,
         registrationId: registration.id,

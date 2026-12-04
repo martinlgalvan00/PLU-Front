@@ -75,10 +75,10 @@ export const EMAIL_CATALOG = Object.freeze({
   security_access: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_SECURITY_ACCESS',
-    subject: 'Tu acceso de control en puerta · PLU ARG',
+    subject: 'Bienvenido al sector de seguridad · PLU ARG',
     entityType: 'security_user',
     requiredParams: ['email'],
-    sensitiveParams: ['gateUrl', 'tempPassword'],
+    sensitiveParams: ['gateUrl', 'tempPassword', 'accessCode'],
     optOutAllowed: false,
     critical: true,
   },

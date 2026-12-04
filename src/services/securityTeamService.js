@@ -1,27 +1,37 @@
 export const SECURITY_TEAM_MAX = 50
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/
+const EMAIL_TOKEN_RE = /[^\s,;<>()"']+@[^\s,;<>()"']+\.[^\s,;<>()"']+/g
 
 export function createSecurityTeamMember(id, values = {}) {
   return {
     id,
     name: values.name ?? '',
     email: values.email ?? '',
+    zoneId: values.zoneId ?? '',
   }
 }
 
-function deriveNameFromEmail(email) {
-  const localPart = email.split('@')[0] ?? ''
-  return localPart
+export function deriveNameFromEmail(email) {
+  const localPart = String(email ?? '').split('@')[0] ?? ''
+  const words = localPart
     .replace(/[._-]+/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
     .trim()
+  if (words.length >= 3) return words
+  return words ? `Personal ${words}` : 'Personal Seguridad'
 }
 
 export function normalizeSecurityTeamMember(member) {
-  const email = member.email.trim().toLowerCase()
-  const name = member.name.trim() || deriveNameFromEmail(email)
-  return { name, email }
+  const email = String(member.email ?? '').trim().toLowerCase()
+  const explicitName = String(member.name ?? '').trim()
+  const name = explicitName || deriveNameFromEmail(email)
+  const zoneId = member.zoneId ? String(member.zoneId).trim() : ''
+  return {
+    name,
+    email,
+    ...(zoneId ? { zoneId } : {}),
+  }
 }
 
 export function validateSecurityTeamMembers(members) {
@@ -32,8 +42,9 @@ export function validateSecurityTeamMembers(members) {
   normalized.forEach((member, index) => {
     const row = members[index]
     const rowErrors = {}
+    const explicitName = String(row.name ?? '').trim()
 
-    if (member.name.length < 3) rowErrors.name = 'name'
+    if (explicitName && explicitName.length < 3) rowErrors.name = 'name'
     if (!EMAIL_RE.test(member.email)) rowErrors.email = 'email'
     if (EMAIL_RE.test(member.email) && seenEmails.has(member.email)) rowErrors.email = 'duplicate'
     if (EMAIL_RE.test(member.email)) seenEmails.add(member.email)
@@ -53,27 +64,39 @@ export function parseSecurityTeamImport(raw) {
   const members = []
   const invalid = []
 
-  raw
+  String(raw ?? '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
     .forEach((line, index) => {
-      const parts = line
-        .split(/[\t,;]/)
-        .map((part) => part.trim())
-        .filter(Boolean)
-      const emailPart = parts.find((part) => EMAIL_RE.test(part.toLowerCase()))
-      const email = emailPart?.toLowerCase() ?? ''
+      const emailMatches = [...line.matchAll(EMAIL_TOKEN_RE)]
+        .map((match) => match[0].toLowerCase())
+        .filter((candidate) => EMAIL_RE.test(candidate))
 
-      if (!email) {
+      if (emailMatches.length === 0) {
         invalid.push({ line: index + 1, value: line })
         return
       }
 
+      if (emailMatches.length > 1) {
+        emailMatches.forEach((email) => {
+          if (seen.has(email)) return
+          seen.add(email)
+          members.push(normalizeSecurityTeamMember({ name: '', email }))
+        })
+        return
+      }
+
+      const email = emailMatches[0]
       if (seen.has(email)) return
       seen.add(email)
 
-      const namePart = parts.find((part) => part !== emailPart) ?? ''
+      const parts = line
+        .split(/[\t,;]/)
+        .map((part) => part.replace(/<[^>]*>/g, '').trim())
+        .filter(Boolean)
+      const namePart =
+        parts.find((part) => !EMAIL_RE.test(part.toLowerCase()) && part.toLowerCase() !== email) ?? ''
       members.push(normalizeSecurityTeamMember({ name: namePart, email }))
     })
 
@@ -104,9 +127,12 @@ export function countUnassignedActive(users = []) {
 export function formatSecurityAccessList(created) {
   return created
     .map((item) => {
-      const access = item.accessUrl || item.tempPassword || ''
-      const code = item.accessCode || ''
-      return [item.user.name + ' · ' + item.user.email, code, access].filter(Boolean).join('\n')
+      const access = item.accessUrl || ''
+      const code = item.accessCode ? `Código: ${item.accessCode}` : ''
+      const password = item.tempPassword ? `Clave temporal: ${item.tempPassword}` : ''
+      return [item.user.name + ' · ' + item.user.email, password, code, access]
+        .filter(Boolean)
+        .join('\n')
     })
     .join('\n\n')
 }

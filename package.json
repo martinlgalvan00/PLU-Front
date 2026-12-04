@@ -93,6 +93,7 @@
     "helmet": "^8.2.0",
     "html2canvas": "^1.4.1",
     "idb-keyval": "^6.3.0",
+    "jspdf": "^4.2.1",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.22.0",
     "maplibre-gl": "^6.1.0",

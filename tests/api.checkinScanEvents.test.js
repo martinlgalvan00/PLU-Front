@@ -232,6 +232,30 @@ describe('POST /api/tickets/checkin/scan-events', () => {
 })
 
 describe('GET /api/tickets/checkin/scan-report/:eventSlug', () => {
+  it('la administración de Seguridad consulta únicamente el seguimiento de sus eventos', async () => {
+    const eventSlug = 'pitbull-classic-2026'
+    readSessionFromRequest.mockResolvedValue(staffSession({
+      eventScoped: true,
+      eventAccess: [{ eventId: EVENT_ID, eventSlug }],
+      permissions: ['admin.checkin.execute', 'admin.checkin.audit'],
+    }))
+    const scanReport = vi.fn(async () => ({
+      summary: { total: 1 },
+      recent: [{ actorLabel: 'Ana Torres · ana@plu.test', evidence: 'server' }],
+    }))
+    const server = listen(buildApp({ ticketRepository: { scanReport } }))
+    try {
+      const foreign = await fetch(`${server.url}/api/tickets/checkin/scan-report/otro-evento`)
+      expect(foreign.status).toBe(403)
+      const own = await fetch(`${server.url}/api/tickets/checkin/scan-report/${eventSlug}`)
+      expect(own.status).toBe(200)
+      expect((await own.json()).recent[0].actorLabel).toBe('Ana Torres · ana@plu.test')
+      expect(scanReport).toHaveBeenCalledTimes(1)
+    } finally {
+      server.close()
+    }
+  })
+
   it('exige admin.audit.read, no alcanza con admin.checkin.execute', async () => {
     readSessionFromRequest.mockResolvedValue(staffSession())
     const app = buildApp()
@@ -268,4 +292,34 @@ describe('GET /api/tickets/checkin/scan-report/:eventSlug', () => {
       server.close()
     }
   })
+})
+
+it('confirma en la bitácora el ingreso de un atleta junto con el puesto y la cuenta', async () => {
+  readSessionFromRequest.mockResolvedValue(staffSession({
+    name: 'Ana Torres',
+    securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+  }))
+  const { client, upserts } = supabaseWriteSpy()
+  const server = listen(buildApp({
+    supabaseAdmin: client,
+    ticketRepository: {
+      getRegistrationEventId: async () => EVENT_ID,
+      checkInRegistration: async () => ({ checkIn: { id: 'check-1' } }),
+    },
+  }))
+  const registrationId = 'b2222222-2222-4222-8222-222222222222'
+  try {
+    const response = await post(server, `/api/tickets/registrations/${registrationId}/checkin`, {})
+    expect(response.status).toBe(200)
+    expect(upserts[0].rows[0]).toMatchObject({
+      event_id: EVENT_ID,
+      registration_id: registrationId,
+      gate: 'Entrada en calor',
+      actor_label: 'Ana Torres · staff@plu.test',
+      outcome: 'checked_in',
+      evidence: 'server',
+    })
+  } finally {
+    server.close()
+  }
 })

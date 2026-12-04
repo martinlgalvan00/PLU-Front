@@ -89,6 +89,14 @@ export default function StaffInvitationNotice({ info, locale, onDismiss, t }) {
             </dd>
           </div>
         ) : null}
+        {info.accessCode ? (
+          <div>
+            <dt>{t('admin.eventEditor.security.credentialCodeLabel')}</dt>
+            <dd>
+              <code>{info.accessCode}</code>
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       {info.invitationUrl ? (
@@ -136,14 +144,17 @@ export default function StaffInvitationNotice({ info, locale, onDismiss, t }) {
       ) : null}
 
       <p className="admin-users__credential-note">
-        {isSecurity
-          ? t('admin.users.tempPasswordWarn')
-          : info.emailed
-            ? t('admin.users.credentialEmailed', { email: info.email })
-            : info.emailRequested
-              ? t('admin.users.credentialNotEmailed')
+        {info.emailed
+          ? t('admin.users.credentialEmailed', { email: info.email })
+          : info.emailRequested
+            ? t('admin.users.credentialNotEmailed')
+            : isSecurity
+              ? t('admin.users.tempPasswordWarn')
               : null}
       </p>
+      {isSecurity && info.emailed && info.password ? (
+        <p className="admin-users__credential-note">{t('admin.users.tempPasswordWarn')}</p>
+      ) : null}
       {info.invitationUrl ? (
         <p className="admin-users__credential-note">
           {info.open
