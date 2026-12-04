@@ -912,8 +912,9 @@
 .account-empty__action {
   background: transparent;
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-brand-celeste) 45%, transparent);
-  color: var(--color-brand-celeste);
+  border-bottom: 1px solid color-mix(in srgb, var(--institution-blue, var(--color-brand-celeste)) 45%, transparent);
+  /* El celeste 400 sobre blanco da 2.1:1; `--institution-blue` cambia por tema. */
+  color: var(--institution-blue, var(--color-brand-celeste));
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
@@ -2065,7 +2066,7 @@
   align-items: center;
   background: transparent;
   border: 0;
-  color: var(--color-brand-celeste);
+  color: var(--institution-blue, var(--color-brand-celeste));
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -5107,7 +5108,7 @@
   border: 1px solid rgba(242, 183, 5, 0.3);
   border-radius: 99px;
   color: var(--color-brand-gold);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   margin-left: auto;
@@ -5167,7 +5168,7 @@
 .account-qr__issue .account-empty__action {
   background: transparent;
   border: 0;
-  color: var(--color-brand-celeste);
+  color: var(--institution-blue, var(--color-brand-celeste));
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
@@ -5911,4 +5912,25 @@ a.account-qr__share {
 
 .account-coach-question__row .account-verify__otp-submit {
   flex-shrink: 0;
+}
+
+/* ── Tema claro: texto dorado con el tono ink ─────────────────────────────
+   El dorado de marca (#f2b705) es relleno: como texto sobre blanco da 1.8:1
+   (AA pide 4.5). `--color-brand-gold-ink` es el par pensado para tipografía.
+   Se acumula en un solo bloque en vez de tocar cada regla; en oscuro no aplica
+   porque ahí el dorado sí contrasta. */
+[data-theme='light'] .account-membership__status-line--pending .account-membership-status__label,
+[data-theme='light'] .account-membership-status--pending .account-membership-status__value,
+[data-theme='light'] .account-combo-offer__copy span,
+[data-theme='light'] .account-combo-offer__prices div:nth-child(2) dd,
+[data-theme='light'] .account-transfer-receipt__total strong,
+[data-theme='light'] .account-data-group__pending-note,
+[data-theme='light'] .account-data-group__required-note,
+[data-theme='light'] .account-inline-alert__action,
+[data-theme='light'] .account-events-list__cta.is-profile-incomplete {
+  color: var(--color-brand-gold-ink);
+}
+
+[data-theme='light'] .account-inline-alert__action {
+  border-color: color-mix(in srgb, var(--color-brand-gold-ink) 48%, transparent);
 }

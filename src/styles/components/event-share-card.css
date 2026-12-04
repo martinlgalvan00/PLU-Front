@@ -1062,6 +1062,21 @@
   min-height: 44px;
 }
 
+/* El panel es oscuro en los dos temas (`#121316`), pero `.btn--outline` toma el
+   texto y el borde del tema: en claro "Cerrar" quedaba casi negro sobre negro
+   (1.04:1). Se fija al contexto oscuro del panel. */
+.card-modal__actions .btn--outline {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.card-modal__actions .btn--outline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
 .card-modal__feedback {
   flex-shrink: 0;
   margin: 0;

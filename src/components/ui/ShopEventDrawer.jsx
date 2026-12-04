@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
 import { ArrowRight, CalendarDays, MapPin, X } from 'lucide-react'
@@ -17,6 +16,7 @@ import {
   staggerItem,
 } from '../../motion/variants.ts'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
+import DialogFocusScope from './DialogFocusScope.jsx'
 
 /**
  * Vista rápida de un evento de la Tienda: entradas + merch en un panel
@@ -51,23 +51,6 @@ export default function ShopEventDrawer({
           ? t('pages.shop.ticketsAvailable')
           : t('pages.shop.fromPrice', { amount: money(fromPrice, locale) })
 
-  useEffect(() => {
-    if (!open) return undefined
-
-    function handleKeyDown(keyEvent) {
-      if (keyEvent.key === 'Escape') onClose?.()
-    }
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open, onClose])
-
   return createPortal(
     <AnimatePresence>
       {open && event ? (
@@ -92,152 +75,154 @@ export default function ShopEventDrawer({
             exit="exit"
             variants={drawerTransition}
           >
-            <header className="shop-event-drawer__head">
-              <div className="shop-event-drawer__head-copy">
-                <div className="shop-event-drawer__eyebrow-row">
-                  <span className="shop-event-drawer__eyebrow">
-                    {t('pages.shop.drawerEyebrow')}
-                  </span>
-                  <StatusPill value={event.status} />
+            <DialogFocusScope onClose={onClose}>
+              <header className="shop-event-drawer__head">
+                <div className="shop-event-drawer__head-copy">
+                  <div className="shop-event-drawer__eyebrow-row">
+                    <span className="shop-event-drawer__eyebrow">
+                      {t('pages.shop.drawerEyebrow')}
+                    </span>
+                    <StatusPill value={event.status} />
+                  </div>
+                  <h2 className="shop-event-drawer__title">{event.title}</h2>
+                  <p className="shop-event-drawer__meta">
+                    <span className="shop-event-drawer__meta-item">
+                      <CalendarDays size={13} aria-hidden />
+                      {event.date}
+                    </span>
+                    <span className="shop-event-drawer__meta-sep" aria-hidden>
+                      ·
+                    </span>
+                    <span className="shop-event-drawer__meta-item">
+                      <MapPin size={13} aria-hidden />
+                      {event.venue}
+                    </span>
+                  </p>
                 </div>
-                <h2 className="shop-event-drawer__title">{event.title}</h2>
-                <p className="shop-event-drawer__meta">
-                  <span className="shop-event-drawer__meta-item">
-                    <CalendarDays size={13} aria-hidden />
-                    {event.date}
-                  </span>
-                  <span className="shop-event-drawer__meta-sep" aria-hidden>
-                    ·
-                  </span>
-                  <span className="shop-event-drawer__meta-item">
-                    <MapPin size={13} aria-hidden />
-                    {event.venue}
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                className="shop-event-drawer__close"
-                aria-label={t('pages.shop.drawerClose')}
-                onClick={onClose}
+                <button
+                  type="button"
+                  className="shop-event-drawer__close"
+                  aria-label={t('pages.shop.drawerClose')}
+                  onClick={onClose}
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              </header>
+
+              <m.div
+                className="shop-event-drawer__body"
+                {...(reducedMotion
+                  ? {}
+                  : { initial: 'hidden', animate: 'visible', variants: staggerContainer })}
               >
-                <X size={18} aria-hidden />
-              </button>
-            </header>
+                <m.section
+                  className="shop-event-drawer__block shop-event-drawer__block--tickets"
+                  aria-labelledby="shop-drawer-tickets-title"
+                  {...(reducedMotion ? {} : { variants: staggerItem })}
+                >
+                  <div className="shop-event-drawer__section-head">
+                    <h3 id="shop-drawer-tickets-title" className="shop-event-drawer__block-title">
+                      {t('pages.shop.drawerTicketsHeading')}
+                    </h3>
+                    {canBuy && fromPrice != null ? (
+                      <p className="shop-event-drawer__from">
+                        <span>{t('pages.shop.fromPriceCaption')}</span>
+                        <strong>{money(fromPrice, locale)}</strong>
+                      </p>
+                    ) : (
+                      <p className="shop-event-drawer__price shop-event-drawer__price--status">
+                        {priceLabel}
+                      </p>
+                    )}
+                  </div>
 
-            <m.div
-              className="shop-event-drawer__body"
-              {...(reducedMotion
-                ? {}
-                : { initial: 'hidden', animate: 'visible', variants: staggerContainer })}
-            >
-              <m.section
-                className="shop-event-drawer__block shop-event-drawer__block--tickets"
-                aria-labelledby="shop-drawer-tickets-title"
-                {...(reducedMotion ? {} : { variants: staggerItem })}
-              >
-                <div className="shop-event-drawer__section-head">
-                  <h3 id="shop-drawer-tickets-title" className="shop-event-drawer__block-title">
-                    {t('pages.shop.drawerTicketsHeading')}
-                  </h3>
-                  {canBuy && fromPrice != null ? (
-                    <p className="shop-event-drawer__from">
-                      <span>{t('pages.shop.fromPriceCaption')}</span>
-                      <strong>{money(fromPrice, locale)}</strong>
-                    </p>
-                  ) : (
-                    <p className="shop-event-drawer__price shop-event-drawer__price--status">
-                      {priceLabel}
-                    </p>
-                  )}
-                </div>
+                  {salesOpen ? (
+                    <TicketAvailabilityBadge
+                      remaining={remaining}
+                      className="shop-event-drawer__availability"
+                    />
+                  ) : null}
 
-                {salesOpen ? (
-                  <TicketAvailabilityBadge
-                    remaining={remaining}
-                    className="shop-event-drawer__availability"
-                  />
-                ) : null}
-
-                {/* "Desde $X" no distingue una entrada de espectador de una de
+                  {/* "Desde $X" no distingue una entrada de espectador de una de
                     entrenador, que es justo lo que se viene a mirar acá. Los
                     tipos se dibujan con la misma pieza que el checkout. */}
+                  {canBuy ? (
+                    <TicketTypeOptions
+                      className="shop-event-drawer__types"
+                      locale={locale}
+                      showAddons={false}
+                      t={t}
+                      ticketTypes={pricing.ticketTypes}
+                    />
+                  ) : (
+                    <div className="shop-event-drawer__cta-wrap">
+                      <button
+                        type="button"
+                        className="btn shop-event-drawer__cta shop-event-drawer__cta--editorial"
+                        onClick={() => onViewEvent(event)}
+                      >
+                        <span>{t('pages.shop.featuredViewDetail')}</span>
+                        <ArrowRight size={16} aria-hidden />
+                      </button>
+                      <p className="shop-event-drawer__cta-hint">
+                        {!checkoutOpen
+                          ? t('pages.shop.checkoutSoonNote')
+                          : offer.status === 'blocked'
+                            ? t(ticketOfferCopyKey(offer))
+                            : t('pages.shop.salesClosed')}
+                      </p>
+                      {!checkoutOpen && (
+                        <div className="shop-event-drawer__interest">
+                          <LaunchInterestForm source="shop_drawer" eventSlug={event.slug} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </m.section>
+
+                <m.section
+                  className="shop-event-drawer__block shop-event-drawer__block--merch"
+                  aria-labelledby="shop-drawer-merch-title"
+                  {...(reducedMotion ? {} : { variants: staggerItem })}
+                >
+                  <div className="shop-event-drawer__merch-head">
+                    <h3 id="shop-drawer-merch-title" className="shop-event-drawer__block-title">
+                      {t('pages.shop.merchTitle')}
+                    </h3>
+                    <span className="shop-event-drawer__soon">{t('pages.shop.merchSoon')}</span>
+                  </div>
+                  <p className="shop-event-drawer__text">{t('pages.shop.merchText')}</p>
+                </m.section>
+              </m.div>
+
+              <footer
+                className={`shop-event-drawer__foot${canBuy ? ' shop-event-drawer__foot--buy' : ''}`}
+              >
                 {canBuy ? (
-                  <TicketTypeOptions
-                    className="shop-event-drawer__types"
-                    locale={locale}
-                    showAddons={false}
-                    t={t}
-                    ticketTypes={pricing.ticketTypes}
-                  />
-                ) : (
                   <div className="shop-event-drawer__cta-wrap">
                     <button
                       type="button"
-                      className="btn shop-event-drawer__cta shop-event-drawer__cta--editorial"
-                      onClick={() => onViewEvent(event)}
+                      className="btn shop-event-drawer__cta"
+                      onClick={() => onBuyTickets(event)}
                     >
-                      <span>{t('pages.shop.featuredViewDetail')}</span>
+                      <span>{t('pages.shop.buyTickets')}</span>
                       <ArrowRight size={16} aria-hidden />
                     </button>
                     <p className="shop-event-drawer__cta-hint">
-                      {!checkoutOpen
-                        ? t('pages.shop.checkoutSoonNote')
-                        : offer.status === 'blocked'
-                          ? t(ticketOfferCopyKey(offer))
-                          : t('pages.shop.salesClosed')}
+                      {t('pages.shop.drawerTicketsHint')}
                     </p>
-                    {!checkoutOpen && (
-                      <div className="shop-event-drawer__interest">
-                        <LaunchInterestForm source="shop_drawer" eventSlug={event.slug} />
-                      </div>
-                    )}
                   </div>
-                )}
-              </m.section>
-
-              <m.section
-                className="shop-event-drawer__block shop-event-drawer__block--merch"
-                aria-labelledby="shop-drawer-merch-title"
-                {...(reducedMotion ? {} : { variants: staggerItem })}
-              >
-                <div className="shop-event-drawer__merch-head">
-                  <h3 id="shop-drawer-merch-title" className="shop-event-drawer__block-title">
-                    {t('pages.shop.merchTitle')}
-                  </h3>
-                  <span className="shop-event-drawer__soon">{t('pages.shop.merchSoon')}</span>
-                </div>
-                <p className="shop-event-drawer__text">{t('pages.shop.merchText')}</p>
-              </m.section>
-            </m.div>
-
-            <footer
-              className={`shop-event-drawer__foot${canBuy ? ' shop-event-drawer__foot--buy' : ''}`}
-            >
-              {canBuy ? (
-                <div className="shop-event-drawer__cta-wrap">
-                  <button
-                    type="button"
-                    className="btn shop-event-drawer__cta"
-                    onClick={() => onBuyTickets(event)}
-                  >
-                    <span>{t('pages.shop.buyTickets')}</span>
-                    <ArrowRight size={16} aria-hidden />
-                  </button>
-                  <p className="shop-event-drawer__cta-hint">
-                    {t('pages.shop.drawerTicketsHint')}
-                  </p>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                className="shop-event-drawer__view-link"
-                onClick={() => onViewEvent(event)}
-              >
-                {t('pages.shop.drawerViewEvent')}
-                <ArrowRight size={15} aria-hidden />
-              </button>
-            </footer>
+                ) : null}
+                <button
+                  type="button"
+                  className="shop-event-drawer__view-link"
+                  onClick={() => onViewEvent(event)}
+                >
+                  {t('pages.shop.drawerViewEvent')}
+                  <ArrowRight size={15} aria-hidden />
+                </button>
+              </footer>
+            </DialogFocusScope>
           </m.aside>
         </>
       ) : null}

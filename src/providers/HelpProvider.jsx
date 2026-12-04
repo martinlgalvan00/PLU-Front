@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 const HelpContext = createContext(null)
 
@@ -17,20 +17,44 @@ const HelpContext = createContext(null)
 export function HelpProvider({ children }) {
   const [open, setOpen] = useState(false)
   const [origin, setOrigin] = useState(null)
+  // Quién pidió la ayuda, tomado en el momento del pedido. El diálogo no puede
+  // averiguarlo solo: en mobile el lanzador queda `visibility: hidden` mientras
+  // el panel está abierto, el navegador le saca el foco antes de que el diálogo
+  // monte, y al cerrar el foco caía en <body>.
+  const openerRef = useRef(null)
 
-  const openHelp = useCallback((nextOrigin = 'dock') => {
-    setOrigin(nextOrigin)
-    setOpen(true)
+  const rememberOpener = useCallback(() => {
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    openerRef.current = active && active !== document.body ? active : null
   }, [])
+
+  useEffect(() => {
+    if (open || !openerRef.current) return
+    openerRef.current.focus?.()
+    openerRef.current = null
+  }, [open])
+
+  const openHelp = useCallback(
+    (nextOrigin = 'dock') => {
+      rememberOpener()
+      setOrigin(nextOrigin)
+      setOpen(true)
+    },
+    [rememberOpener],
+  )
 
   const closeHelp = useCallback(() => {
     setOpen(false)
   }, [])
 
-  const toggleHelp = useCallback((nextOrigin = 'dock') => {
-    setOrigin(nextOrigin)
-    setOpen((current) => !current)
-  }, [])
+  const toggleHelp = useCallback(
+    (nextOrigin = 'dock') => {
+      rememberOpener()
+      setOrigin(nextOrigin)
+      setOpen((current) => !current)
+    },
+    [rememberOpener],
+  )
 
   const value = useMemo(
     () => ({ open, origin, openHelp, closeHelp, toggleHelp }),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
 import { ArrowLeft, ArrowRight, Minus, Plus, X } from 'lucide-react'
@@ -13,6 +13,7 @@ import {
   startShopPayment,
 } from '../../services/shopOrderService.js'
 import ShopOrderPanel from './ShopOrderPanel.jsx'
+import DialogFocusScope from './DialogFocusScope.jsx'
 
 function formatCourseDate(value, locale) {
   const date = new Date(value)
@@ -291,7 +292,6 @@ export default function ShopCartDrawer({
 }) {
   const { reducedMotion } = useMotionConfig()
   const titleId = useId()
-  const panelRef = useRef(null)
   const [view, setView] = useState('cart') // cart | details | order
   const [order, setOrder] = useState(null) // { id, accessToken, initialOrder?, returnedPaymentId? }
 
@@ -308,21 +308,6 @@ export default function ShopCartDrawer({
     setView('order')
     onOrderRequestHandled?.()
   }, [open, orderRequest, onOrderRequestHandled])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose?.()
-    }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onKeyDown)
-    panelRef.current?.focus()
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, onClose])
 
   const startOver = useCallback(() => {
     setOrder(null)
@@ -344,8 +329,6 @@ export default function ShopCartDrawer({
             variants={drawerBackdropTransition}
           />
           <m.aside
-            ref={panelRef}
-            tabIndex={-1}
             className="shop-bag"
             role="dialog"
             aria-modal="true"
@@ -355,57 +338,64 @@ export default function ShopCartDrawer({
             exit="exit"
             variants={drawerTransition}
           >
-            <header className="shop-bag__head">
-              {view === 'details' ? (
+            <DialogFocusScope onClose={onClose}>
+              <header className="shop-bag__head">
+                {view === 'details' ? (
+                  <button
+                    type="button"
+                    className="shop-bag__back"
+                    aria-label={t('pages.shop.checkout.back')}
+                    onClick={() => setView('cart')}
+                  >
+                    <ArrowLeft size={16} aria-hidden />
+                  </button>
+                ) : null}
+                <h2 id={titleId}>{t(`pages.shop.checkout.${TITLES[view]}`)}</h2>
                 <button
                   type="button"
-                  className="shop-bag__back"
-                  aria-label={t('pages.shop.checkout.back')}
-                  onClick={() => setView('cart')}
+                  className="shop-drawer__close"
+                  aria-label={t('pages.shop.checkout.close')}
+                  onClick={onClose}
                 >
-                  <ArrowLeft size={16} aria-hidden />
+                  <X size={18} aria-hidden />
                 </button>
-              ) : null}
-              <h2 id={titleId}>{t(`pages.shop.checkout.${TITLES[view]}`)}</h2>
-              <button
-                type="button"
-                className="shop-drawer__close"
-                aria-label={t('pages.shop.checkout.close')}
-                onClick={onClose}
-              >
-                <X size={18} aria-hidden />
-              </button>
-            </header>
+              </header>
 
-            <div className="shop-bag__body">
-              {view === 'cart' ? (
-                <CartView cart={cart} locale={locale} t={t} onContinue={() => setView('details')} />
-              ) : null}
-              {view === 'details' ? (
-                <DetailsView
-                  cart={cart}
-                  locale={locale}
-                  t={t}
-                  onBack={() => setView('cart')}
-                  onCreated={({ order: created, accessToken }) => {
-                    setOrder({ id: created.id, accessToken, initialOrder: created })
-                    setView('order')
-                  }}
-                />
-              ) : null}
-              {view === 'order' && order ? (
-                <ShopOrderPanel
-                  key={order.id}
-                  accessToken={order.accessToken}
-                  initialOrder={order.initialOrder ?? null}
-                  locale={locale}
-                  orderId={order.id}
-                  returnedPaymentId={order.returnedPaymentId ?? null}
-                  t={t}
-                  onNewOrder={startOver}
-                />
-              ) : null}
-            </div>
+              <div className="shop-bag__body">
+                {view === 'cart' ? (
+                  <CartView
+                    cart={cart}
+                    locale={locale}
+                    t={t}
+                    onContinue={() => setView('details')}
+                  />
+                ) : null}
+                {view === 'details' ? (
+                  <DetailsView
+                    cart={cart}
+                    locale={locale}
+                    t={t}
+                    onBack={() => setView('cart')}
+                    onCreated={({ order: created, accessToken }) => {
+                      setOrder({ id: created.id, accessToken, initialOrder: created })
+                      setView('order')
+                    }}
+                  />
+                ) : null}
+                {view === 'order' && order ? (
+                  <ShopOrderPanel
+                    key={order.id}
+                    accessToken={order.accessToken}
+                    initialOrder={order.initialOrder ?? null}
+                    locale={locale}
+                    orderId={order.id}
+                    returnedPaymentId={order.returnedPaymentId ?? null}
+                    t={t}
+                    onNewOrder={startOver}
+                  />
+                ) : null}
+              </div>
+            </DialogFocusScope>
           </m.aside>
         </>
       ) : null}

@@ -203,8 +203,11 @@
 }
 
 .results-toolbar__search:focus-within {
-  border-color: rgba(116, 172, 223, 0.4);
-  box-shadow: 0 0 0 3px rgba(116, 172, 223, 0.1);
+  border-color: var(--institution-blue, var(--color-brand-celeste));
+  /* El halo de 10% no llegaba a 3:1 contra el fondo: el campo no mostraba foco.
+     El input tiene `outline: none`, así que el indicador vive en el contenedor. */
+  outline: 2px solid var(--institution-blue, var(--color-brand-celeste));
+  outline-offset: 2px;
 }
 
 .results-toolbar__search input {

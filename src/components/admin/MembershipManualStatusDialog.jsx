@@ -4,6 +4,7 @@ import { BadgeCheck, Ban } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { MANUAL_OVERRIDE_CHANNELS } from '../../lib/constants.js'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * MembershipManualStatusDialog — PLU ARG
@@ -79,21 +80,7 @@ export default function MembershipManualStatusDialog({
         dialogStateRef.current.onCancel()
         return
       }
-      if (event.key !== 'Tab') return
-      const focusable =
-        panelRef.current?.querySelectorAll(
-          'button:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
-        ) ?? []
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTab(event, panelRef.current)
     }
 
     document.addEventListener('keydown', handleKeyDown)

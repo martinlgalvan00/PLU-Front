@@ -1213,6 +1213,13 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   }
 
+  /* Sin fotos no hay segunda columna: el panel de 58rem quedaba con la mitad
+     derecha vacía. Se angosta a la medida del contenido. */
+  .shop-drawer--no-gallery {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 32rem);
+  }
+
   .shop-drawer__close {
     grid-column: 1 / -1;
   }

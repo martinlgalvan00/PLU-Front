@@ -10,6 +10,7 @@ import {
   PROOF_OVERRIDE_REASON_MIN_LENGTH,
   isProofOverrideReasonValid,
 } from '../../services/paymentValidationService.js'
+import { trapTab } from './useAdminModal.js'
 
 function splitAttendeeLine(line) {
   const text = String(line ?? '').trim()
@@ -116,21 +117,7 @@ export default function PaymentValidationDialog({
         return
       }
 
-      if (event.key !== 'Tab') return
-      const focusable = panelRef.current?.querySelectorAll(
-        'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
-      )
-      if (!focusable?.length) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTab(event, panelRef.current)
     }
 
     document.addEventListener('keydown', handleKeyDown, true)

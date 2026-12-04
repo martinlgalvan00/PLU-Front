@@ -2170,7 +2170,12 @@
 .team-paths__apply:hover,
 .team-paths__apply:focus-visible {
   color: color-mix(in srgb, var(--institution-text) 80%, var(--institution-gold));
-  outline: none;
+}
+
+/* Antes `outline: none` y solo cambiaba el color: sin indicador de foco. */
+.team-paths__apply:focus-visible {
+  outline: 2px solid var(--institution-blue, var(--color-brand-celeste));
+  outline-offset: 4px;
 }
 
 .team-paths__apply svg {
@@ -2289,7 +2294,11 @@
 .team-close__secondary:hover,
 .team-close__secondary:focus-visible {
   color: var(--institution-text);
-  outline: none;
+}
+
+.team-close__secondary:focus-visible {
+  outline: 2px solid var(--institution-blue, var(--color-brand-celeste));
+  outline-offset: 4px;
 }
 
 .team-close__secondary svg {

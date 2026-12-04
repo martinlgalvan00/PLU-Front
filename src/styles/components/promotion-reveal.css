@@ -56,7 +56,7 @@
   --reveal-grain-a: rgba(255, 255, 255, 0.03);
   --reveal-grain-b: rgba(255, 255, 255, 0.01);
   --reveal-ink: color-mix(in oklab, var(--plu-gold-400) 88%, #fff);
-  --reveal-label: color-mix(in oklab, #fff 38%, transparent);
+  --reveal-label: color-mix(in oklab, #fff 50%, transparent); /* 5.3:1 sobre la cara oscura (era 38% ≈ 3.5:1) */
   --reveal-copy: color-mix(in oklab, #fff 92%, transparent);
   --reveal-body: color-mix(in oklab, #fff 62%, transparent);
   --reveal-rule: rgba(255, 255, 255, 0.08);
@@ -93,7 +93,7 @@
   --reveal-grain-a: rgba(15, 17, 23, 0.02);
   --reveal-grain-b: rgba(15, 17, 23, 0.012);
   --reveal-ink: #8a5f08;
-  --reveal-label: rgba(13, 14, 18, 0.45);
+  --reveal-label: rgba(13, 14, 18, 0.6); /* ≈5:1 sobre la cara clara (era 0.45 ≈ 3.1:1) */
   --reveal-copy: #0f1117;
   --reveal-body: rgba(13, 14, 18, 0.66);
   --reveal-rule: rgba(15, 17, 23, 0.1);

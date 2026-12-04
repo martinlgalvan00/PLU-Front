@@ -5,6 +5,7 @@ import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getPaymentOrderAudit } from '../../services/paymentService.js'
 import { operatorFailureMessage } from '../../lib/auditPresentation.js'
+import { trapTab } from './useAdminModal.js'
 
 /**
  * PaymentTraceDialog — PLU ARG
@@ -201,6 +202,10 @@ export default function PaymentTraceDialog({ orderId, onClose }) {
     panelRef.current?.querySelector('button')?.focus()
 
     function handleKeyDown(event) {
+      if (event.key === 'Tab') {
+        trapTab(event, panelRef.current)
+        return
+      }
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
