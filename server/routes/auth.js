@@ -183,6 +183,14 @@ export function createAuthRoutes({
   ).replace(/\/$/, '')
   const accessLinkSecret = env?.AUTH_SECRET ?? process.env.AUTH_SECRET
 
+  // Ventana de protección contra el doble clic en "Reenviar por email". Sin
+  // rotar, el link es el mismo y la clave de idempotencia (derivada del token)
+  // también: el despachador devolvía el estado del envío anterior (`sent`) y la
+  // ruta lo contaba como enviado sin mandar nada. Cada ventana es un envío
+  // nuevo; dentro de la misma, un segundo clic no repite el mail.
+  const SECURITY_RESEND_WINDOW_MS = 2 * 60 * 1000
+  const resendWindow = () => Math.floor(Date.now() / SECURITY_RESEND_WINDOW_MS)
+
   function resolveAppUrl(req) {
     if (configuredAppUrl) return configuredAppUrl
     const origin = req?.get?.('origin') ?? ''
@@ -1343,7 +1351,7 @@ export function createAuthRoutes({
               user: serializeUser(user),
               event,
               accessUrl: access.url,
-              idempotencyKey: `email:security-access-link:${user.id}:${createHash('sha256').update(access.token).digest('hex').slice(0, 24)}`,
+              idempotencyKey: `email:security-access-link:${user.id}:${createHash('sha256').update(access.token).digest('hex').slice(0, 24)}:${resendWindow()}`,
             })
           : false
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { hashPassword } from '../server/services/passwordService.js'
 
@@ -158,10 +158,49 @@ async function login(url, email, password) {
   return { response, cookie: response.headers.get('set-cookie')?.split(';')[0] }
 }
 
-async function setup({ users = [], endsAt } = {}) {
+// Bandeja de salida en memoria: sin ella el aviso corre en modo degradado, sin
+// idempotencia, y no se puede probar el reenvío.
+function mailDouble() {
+  const rows = new Map()
+  const send = vi.fn().mockResolvedValue({ messageId: 'm-1' })
+  return {
+    send,
+    brevo: { configured: true, send },
+    notificationRepository: {
+      async beginEmail(input) {
+        if (rows.has(input.idempotencyKey)) {
+          return { emailLog: rows.get(input.idempotencyKey), created: false }
+        }
+        const row = { id: `log-${rows.size + 1}`, status: 'processing', attempts_count: 1 }
+        rows.set(input.idempotencyKey, row)
+        return { emailLog: row, created: true }
+      },
+      async completeEmail(id, patch) {
+        const row = [...rows.values()].find((candidate) => candidate.id === id)
+        row.status = patch.status
+        return row
+      },
+      async reopenFailedEmail() {
+        return null
+      },
+      async findSuppression() {
+        return null
+      },
+    },
+  }
+}
+
+async function setup({ users = [], endsAt, mail = null } = {}) {
   const admin = await buildAdmin()
   const prisma = createPrismaDouble([admin, ...users])
-  const target = listen(createApp({ prisma, supabaseAdmin: eventDouble({ endsAt }), env: ENV }))
+  const target = listen(
+    createApp({
+      prisma,
+      supabaseAdmin: eventDouble({ endsAt }),
+      env: ENV,
+      ...(mail ? { brevo: mail.brevo, notificationRepository: mail.notificationRepository } : {}),
+    }),
+  )
   const { cookie } = await login(target.url, admin.email, ADMIN_PASSWORD)
   const bulk = (payload) =>
     fetch(`${target.url}/api/auth/security-users/bulk`, {
@@ -463,6 +502,52 @@ describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
         expect((await enterWithCode(code)).status).toBe(401)
       }
     } finally {
+      await target.close()
+    }
+  })
+})
+
+describe('reenvío del link de Seguridad por email', () => {
+  it('cada reenvío manda un mail de verdad; el doble clic no lo repite', async () => {
+    const mail = mailDouble()
+    const { target, cookie, bulk } = await setup({ mail })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date())
+    try {
+      const created = (
+        await (await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })).json()
+      ).created[0]
+      const resend = (body = {}) =>
+        fetch(`${target.url}/api/auth/security-users/${created.user.id}/access-link`, {
+          method: 'POST',
+          headers: headers(cookie),
+          body: JSON.stringify({ sendEmail: true, ...body }),
+        }).then((response) => response.json())
+
+      // Primer reenvío: sale el mail.
+      expect((await resend()).emailed).toBe(true)
+      expect(mail.send).toHaveBeenCalledTimes(1)
+
+      // Doble clic en la misma ventana: no se duplica.
+      expect((await resend()).emailed).toBe(true)
+      expect(mail.send).toHaveBeenCalledTimes(1)
+
+      // Pasada la ventana, con el mismo link, "Reenviar" vuelve a mandar. Antes
+      // decía "enviado" sin mandar nada.
+      vi.setSystemTime(new Date(Date.now() + 3 * 60 * 1000))
+      const again = await resend()
+      expect(again.emailed).toBe(true)
+      expect(mail.send).toHaveBeenCalledTimes(2)
+      expect(
+        mail.send.mock.calls[1][0].params.gateUrl ?? JSON.stringify(mail.send.mock.calls[1][0]),
+      ).toContain(again.code)
+
+      // Rotar cambia el link: sale otro mail enseguida, sin esperar la ventana.
+      const rotated = await resend({ rotate: true })
+      expect(rotated.code).not.toBe(again.code)
+      expect(mail.send).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
       await target.close()
     }
   })
