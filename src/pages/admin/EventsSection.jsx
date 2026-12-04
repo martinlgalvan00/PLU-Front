@@ -2039,6 +2039,7 @@ export default function EventsSection({
               <div className="admin-event-workspace__security-stack">
                 {teamAccess ? (
                   <AdminEventSecurityBoard
+                    key={selectedEvent.id}
                     eventId={selectedEvent.id}
                     onListSecurityUsers={onListSecurityUsers}
                     onListZones={onListSecurityZones}
@@ -2067,6 +2068,7 @@ export default function EventsSection({
                           eventId={selectedEvent.id}
                           eventSlug={selectedEvent.slug}
                           eventEndsAt={selectedEvent.endsAt}
+                          eventTitle={selectedEvent.title}
                           onCreateSecurityUser={onCreateSecurityUser}
                           onCreateSecurityUsersBulk={onCreateSecurityUsersBulk}
                           onCreateSecurityAccessLink={onCreateSecurityAccessLink}
@@ -2084,21 +2086,35 @@ export default function EventsSection({
                 ) : null}
                 {canViewScanReport ? (
                   <AdminEventScanReportSection
-                    canManageAccessOverride={canEdit}
+                    key={selectedEvent.id}
+                    canManageAccessOverride={canEdit || canSetTicketWindow}
                     eventSlug={selectedEvent.slug}
                     onGetReport={onGetEventScanReport}
                     onSetTicketAccessOverride={onSetTicketAccessOverride}
                   />
                 ) : null}
                 {canManageUsers && onCreateUser ? (
-                  <AdminEventOrganizersSection
-                    canManage={canManageUsers}
-                    eventId={selectedEvent.id}
-                    eventTitle={selectedEvent.title}
-                    onCreateOrganizer={onCreateUser}
-                    onSetEventAccess={onSetEventAccess}
-                    users={users}
-                  />
+                  <>
+                    <AdminEventOrganizersSection
+                      key={`security-admin-${selectedEvent.id}`}
+                      role="coordinador_seguridad"
+                      canManage
+                      eventId={selectedEvent.id}
+                      eventTitle={selectedEvent.title}
+                      onCreateOrganizer={onCreateUser}
+                      onSetEventAccess={onSetEventAccess}
+                      users={users}
+                    />
+                    <AdminEventOrganizersSection
+                      key={`organizer-${selectedEvent.id}`}
+                      canManage
+                      eventId={selectedEvent.id}
+                      eventTitle={selectedEvent.title}
+                      onCreateOrganizer={onCreateUser}
+                      onSetEventAccess={onSetEventAccess}
+                      users={users}
+                    />
+                  </>
                 ) : null}
               </div>
             ) : null

@@ -808,7 +808,10 @@ export default function App() {
     underConstructionEvents,
   ])
 
-  async function reauthenticateKeepingQueue() {
+  async function reauthenticateKeepingQueue(eventSlug) {
+    if (typeof eventSlug === 'string' && eventSlug && !matchSecurityGateRoute()) {
+      window.history.pushState({}, '', buildSecurityGatePath(eventSlug))
+    }
     await app.logout({ notify: false, preserveOfflineQueue: true })
   }
 
@@ -839,6 +842,7 @@ export default function App() {
     return (
       <Suspense fallback={<PageLoadFallback />}>
         <SecurityGatePage
+          key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
@@ -856,6 +860,7 @@ export default function App() {
           onRejectTicketOrder={app.rejectTicketPurchase}
           registrations={app.registrations}
           session={app.session}
+          sessionPending={app.sessionPending}
           tickets={app.tickets}
         />
       </Suspense>
@@ -939,6 +944,7 @@ export default function App() {
       return (
         <Suspense fallback={<PageLoadFallback />}>
           <CheckInAppPage
+            key={checkinEvent?.slug}
             athletes={app.athletes}
             canCheckIn={canCheckIn(app.session)}
             canEnableTickets={canEnableTicketOrders(app.session)}

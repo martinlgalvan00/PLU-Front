@@ -607,6 +607,11 @@ export function createTicketRoutes({
   // `admin.audit.read` (ver permissions.js), así que en la práctica esto es
   // "admin global"; se documenta para no sorprender el día que exista una.
   const scanAuditGuard = requirePermission('admin.audit.read', { prisma })
+  const scanReportGuard = requirePermission(['admin.audit.read', 'admin.checkin.audit'], { prisma }, {
+    mode: 'any',
+    eventScoped: true,
+    scopedPermissions: ['admin.checkin.audit'],
+  })
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
   const financeWriteGuard = requirePermission('admin.payments.approve', { prisma })
   // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
@@ -646,6 +651,10 @@ export function createTicketRoutes({
     { mode: 'any', eventScoped: true },
   )
   const actor = (req) => `${req.auth.user.id}:${req.auth.user.email}`
+  const scanActor = (req) => {
+    const { name, email } = req.auth.user
+    return name && email && name !== email ? `${name} · ${email}` : actor(req)
+  }
   const mailer = brevo ?? createBrevoAdapter({ env })
   const appUrl = (resolveDeploymentAppUrl(env) || env.VITE_APP_URL || '').replace(/\/$/, '')
 
@@ -2091,7 +2100,7 @@ export function createTicketRoutes({
 
         const gate = req.auth?.user?.securityZone?.name || null
         const zoneScope = await scannerZoneScope(req)
-        const actorLabel = actor(req)
+        const actorLabel = scanActor(req)
 
         const resolvedTickets = await Promise.all(
           attempts.map((attempt) =>
@@ -2126,7 +2135,9 @@ export function createTicketRoutes({
           }
         })
 
-        await recordScanEvents(getSupabaseAdmin?.(), rows)
+        if (!(await recordScanEvents(getSupabaseAdmin?.(), rows))) {
+          throw new HttpError(503, 'No se pudo guardar el seguimiento de escaneos.')
+        }
         res.status(202).json({ accepted: rows.length })
       } catch (error) {
         next(error)
@@ -2336,6 +2347,7 @@ export function createTicketRoutes({
 
   router.post('/checkin/:qrToken', ...doorGuard, staffLimiter, async (req, res, next) => {
     let ticket
+    let authorizedEventId
     let qrToken = req.params.qrToken
     const gate = resolveGateLabel(req)
     const zoneScopeResult = scannerZoneScope(req).then(
@@ -2358,6 +2370,7 @@ export function createTicketRoutes({
       ticket = await loadTicketBeforeCheckIn(repo(), qrToken)
       const eventId = verifiedTicketEventId(ticket)
       assertEventScope(req, eventId)
+      authorizedEventId = eventId
       const ticketStatus = ticket?.ticket?.status
       if (force && ticketStatus && ticketStatus !== 'pagada') {
         throw new HttpError(409, 'Esta entrada no tiene el pago acreditado.', { code: 'PLU05' })
@@ -2370,10 +2383,9 @@ export function createTicketRoutes({
       const result = force
         ? await ticketRepository.checkInForce(qrToken, gate, actor(req), zoneScope, force, forceReason)
         : await ticketRepository.checkIn(qrToken, gate, actor(req), zoneScope)
-      // Autoritativo: el servidor observó el ingreso. No bloquea la
-      // respuesta -- un rastro de puerta perdido no puede volver a fallar
-      // un check-in que ya se acreditó.
-      void recordScanEvent(getSupabaseAdmin?.(), {
+      // Esperar la escritura antes de devolver la respuesta evita que la
+      // función serverless se cierre con el asiento todavía en vuelo.
+      await recordScanEvent(getSupabaseAdmin?.(), {
         eventId,
         outcome: 'checked_in',
         kind: 'ticket',
@@ -2382,7 +2394,7 @@ export function createTicketRoutes({
         qrToken,
         gate,
         zoneScope,
-        actorLabel: actor(req),
+        actorLabel: scanActor(req),
         metadata: {
           ...ticketScanValidityMetadata(ticket),
           ...(force ? { override: { force, reason: forceReason } } : {}),
@@ -2394,17 +2406,16 @@ export function createTicketRoutes({
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      const eventId = verifiedTicketEventId(ticket)
-      if (eventId) {
-        void recordScanEvent(getSupabaseAdmin?.(), {
-          eventId,
+      if (authorizedEventId) {
+        await recordScanEvent(getSupabaseAdmin?.(), {
+          eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
           kind: 'ticket',
           evidence: 'server',
           ticketId: ticket?.ticket?.id ?? null,
           qrToken,
           gate,
-          actorLabel: actor(req),
+          actorLabel: scanActor(req),
           errorCode: error?.details?.code ?? null,
           metadata: ticketScanValidityMetadata(ticket),
         })
@@ -2432,40 +2443,56 @@ export function createTicketRoutes({
     ...doorGuard,
     staffLimiter,
     async (req, res, next) => {
+      const registrationId = req.params.registrationId
+      const gate = resolveGateLabel(req)
+      let authorizedEventId
+      let zoneScope
       try {
         // Las inscripciones operativas viven en Supabase. Consultar Prisma aca
         // mezclaba dos fuentes de verdad y bloqueaba a los guardias acotados a
         // un evento porque la tabla Prisma de eventos es solamente legacy.
         const ticketRepository = repo()
-        const eventId = await ticketRepository.getRegistrationEventId(req.params.registrationId)
+        const eventId = await ticketRepository.getRegistrationEventId(registrationId)
         assertEventScope(req, eventId)
-        res.json(
-          await ticketRepository.checkInRegistration(
-            req.params.registrationId,
-            resolveGateLabel(req),
-            actor(req),
-            await scannerZoneScope(req),
-          ),
-        )
+        authorizedEventId = eventId
+        zoneScope = await scannerZoneScope(req)
+        const result = await ticketRepository.checkInRegistration(registrationId, gate, actor(req), zoneScope)
+        await recordScanEvent(getSupabaseAdmin?.(), {
+          eventId, registrationId, gate, zoneScope, kind: 'registration',
+          outcome: 'checked_in', evidence: 'server', actorLabel: scanActor(req),
+        })
+        res.json(result)
       } catch (error) {
+        if (authorizedEventId) {
+          await recordScanEvent(getSupabaseAdmin?.(), {
+            eventId: authorizedEventId, registrationId, gate, zoneScope,
+            kind: 'registration', outcome: scanOutcomeFromError(error),
+            evidence: 'server', actorLabel: scanActor(req), errorCode: error?.details?.code ?? null,
+          })
+        }
         next(error)
       }
     },
   )
 
-  /**
-   * Informe de errores de escaneo para el panel de detección del evento.
-   * Guardado por `admin.audit.read`, no `admin.checkin.execute`: es análisis
-   * para quien administra el evento, no una operación de puerta.
-   */
+  /** Seguimiento de escaneos para la administración del evento. */
   router.get(
     '/checkin/scan-report/:eventSlug',
-    ...scanAuditGuard,
+    ...scanReportGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
         assertEventSlugScope(req, req.params.eventSlug)
         const { from, until, limit } = req.query
+        if ((from || until) && (
+          typeof from !== 'string' || typeof until !== 'string' || !(Date.parse(from) < Date.parse(until))
+        )) {
+          throw new HttpError(400, 'Elegí un rango válido para el seguimiento de escaneos.')
+        }
+        if (limit && (!Number.isSafeInteger(Number(limit)) || Number(limit) < 1)) {
+          throw new HttpError(400, 'El límite de escaneos debe ser un entero positivo.')
+        }
+        res.set('Cache-Control', 'private, no-store')
         res.json(
           await repo().scanReport(req.params.eventSlug, {
             from: from ? String(from) : null,

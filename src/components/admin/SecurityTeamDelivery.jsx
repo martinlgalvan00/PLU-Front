@@ -69,16 +69,44 @@ export default function SecurityTeamDelivery({ result, onOpenCredential, onClose
           <li key={item.user.id}>
             <div className="security-team-delivery__identity">
               <strong>{item.user.name}</strong>
-              <span>{item.user.email}</span>
+              <span>
+                {item.user.email}
+                {item.user.securityZone?.name ? ` · ${item.user.securityZone.name}` : ''}
+              </span>
               {item.emailed && (
                 <small>
                   <MailCheck size={12} aria-hidden />
                   {t('admin.eventEditor.security.emailSent')}
                 </small>
               )}
+              {result.sendEmail && item.accessUrl && !item.emailed && (
+                <small>
+                  <TriangleAlert size={12} aria-hidden />
+                  {t('admin.eventEditor.security.emailNotSent')}
+                </small>
+              )}
             </div>
             {item.accessUrl ? (
               <div className="security-team-delivery__access">
+                {item.tempPassword ? (
+                  <p className="security-team-delivery__password">
+                    <span>{t('admin.users.tempPasswordLabel')}</span>
+                    <code>{item.tempPassword}</code>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(`${item.user.id}:pwd`, item.tempPassword)}
+                    >
+                      {copied === `${item.user.id}:pwd` ? (
+                        <Check size={13} aria-hidden />
+                      ) : (
+                        <Copy size={13} aria-hidden />
+                      )}
+                      {copied === `${item.user.id}:pwd`
+                        ? t('admin.eventEditor.security.copied')
+                        : t('admin.eventEditor.security.copyPassword')}
+                    </button>
+                  </p>
+                ) : null}
                 {item.accessCode ? (
                   <p className="security-team-delivery__code">
                     <span>{t('admin.eventEditor.security.credentialCodeLabel')}</span>

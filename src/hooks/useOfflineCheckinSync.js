@@ -21,7 +21,7 @@ import { syncPendingScanEvents } from '../services/checkinTelemetry.js'
  * (CheckInSection.jsx). Sincroniza al entrar, al reconectar y cada ~25s
  * mientras haya pendientes, sin bloquear la fila de entrada al evento.
  */
-export function useOfflineCheckinSync(eventSlug) {
+export function useOfflineCheckinSync(eventSlug, enabled = true) {
   const [isOnline, setIsOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
@@ -31,79 +31,84 @@ export function useOfflineCheckinSync(eventSlug) {
   const [queueLog, setQueueLog] = useState([])
   const [syncing, setSyncing] = useState(false)
   const [lastSyncedAt, setLastSyncedAt] = useState(null)
+  const [syncRevision, setSyncRevision] = useState(0)
   const [lastDownloadedAt, setLastDownloadedAt] = useState(null)
   // 'auth' = la sesión del puesto venció con ingresos todavía en la cola.
   const [syncIssue, setSyncIssue] = useState(null)
-  const syncingRef = useRef(false)
+  const syncTaskRef = useRef(null)
 
   const refreshCounts = useCallback(async () => {
-    const [pending, conflicts, log] = await Promise.all([
-      listPending(),
-      listResolvedConflicts(),
-      listDoorSyncStatus(),
-    ])
-    setPendingCount(pending.filter((item) => item.status !== 'exhausted').length)
-    setFailedCount(pending.filter((item) => item.status === 'exhausted').length)
-    setConflictCount(conflicts.length)
-    setQueueLog(log)
-  }, [])
+    if (!enabled || !eventSlug) return
+    try {
+      const [conflicts, log] = await Promise.all([
+        listResolvedConflicts(eventSlug),
+        listDoorSyncStatus(eventSlug),
+      ])
+      setPendingCount(log.filter((item) => item.status === 'pending').length)
+      setFailedCount(log.filter((item) => item.status === 'exhausted').length)
+      setConflictCount(conflicts.length)
+      setQueueLog(log)
+    } catch {
+      setSyncIssue('storage')
+    }
+  }, [enabled, eventSlug])
 
   const noteSnapshot = useCallback((downloadedAt) => {
     if (downloadedAt) setLastDownloadedAt(downloadedAt)
   }, [])
 
-  const syncNow = useCallback(async () => {
-    if (syncingRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) return
-    // Sin cola no hay red: el intervalo y el montaje no tienen que marcar
-    // "sincronizando" ni pegarle al servidor para no hacer nada.
-    try {
-      const pending = await listPending()
-      const waiting = pending.some((item) => item.status !== 'exhausted')
-      const scans = eventSlug ? await listPendingScanEvents() : []
-      const hasScans = scans.some((item) => item.eventSlug === eventSlug)
-      if (!waiting && !hasScans) return
-    } catch {
-      // Si la foto local no se lee, se intenta igual: peor es dejar la cola quieta.
-    }
-    syncingRef.current = true
-    setSyncing(true)
-    try {
-      const results = await syncPendingCheckins()
-      setSyncIssue(results.some((item) => item.outcome === 'auth') ? 'auth' : null)
-      // Best-effort y aparte del check-in real: si la telemetría falla, no
-      // puede tumbar la sincronización de ingresos que sí importan.
-      if (eventSlug) await syncPendingScanEvents(eventSlug).catch(() => {})
-      setLastSyncedAt(new Date().toISOString())
-    } finally {
-      syncingRef.current = false
-      setSyncing(false)
-      await refreshCounts()
-    }
-  }, [eventSlug, refreshCounts])
+  const syncNow = useCallback(() => {
+    if (!enabled || !eventSlug || !navigator.onLine) return Promise.resolve()
+    if (syncTaskRef.current) return syncTaskRef.current
+
+    const task = (async () => {
+      try {
+        const [pending, scans] = await Promise.all([listPending(eventSlug), listPendingScanEvents()])
+        const waiting = pending.some((item) => item.status !== 'exhausted')
+        const hasScans = scans.some((item) => item.eventSlug === eventSlug)
+        if (!waiting && !hasScans) return
+
+        setSyncing(true)
+        const results = waiting ? await syncPendingCheckins({ eventSlug }) : []
+        const needsLogin = results.some((item) => item.outcome === 'auth')
+        if (needsLogin) setSyncIssue('auth')
+        else if (results.length) setSyncIssue(null)
+        if (results.some((item) => item.outcome === 'ok' || item.outcome === 'conflict')) {
+          setLastSyncedAt(new Date().toISOString())
+          setSyncRevision((value) => value + 1)
+        }
+        if (hasScans && !needsLogin) await syncPendingScanEvents(eventSlug).catch(() => {})
+      } catch {
+        setSyncIssue('storage')
+      } finally {
+        setSyncing(false)
+        await refreshCounts()
+      }
+    })().finally(() => {
+      syncTaskRef.current = null
+    })
+    syncTaskRef.current = task
+    return task
+  }, [enabled, eventSlug, refreshCounts])
 
   const downloadAllowlist = useCallback(async () => {
-    if (!eventSlug) return null
+    if (!enabled || !eventSlug) return null
     const data = await downloadAllowlistRequest(eventSlug)
     if (data?.downloadedAt) setLastDownloadedAt(data.downloadedAt)
     return data
-  }, [eventSlug])
+  }, [enabled, eventSlug])
 
   const continueExhausted = useCallback(async () => {
-    const reopened = await reopenExhaustedCheckins()
+    if (!enabled || !eventSlug) return
+    const reopened = await reopenExhaustedCheckins(eventSlug)
     if (reopened > 0) await syncNow()
     else await refreshCounts()
-  }, [refreshCounts, syncNow])
+  }, [enabled, eventSlug, refreshCounts, syncNow])
 
   const reloadAndSync = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return null
-    let data = null
-    try {
-      data = await downloadAllowlist()
-    } catch {
-      data = null
-    }
     await syncNow()
-    return data
+    return downloadAllowlist()
   }, [downloadAllowlist, syncNow])
 
   useEffect(() => {
@@ -119,7 +124,7 @@ export function useOfflineCheckinSync(eventSlug) {
   }, [refreshCounts, syncNow])
 
   useEffect(() => {
-    if (!eventSlug) return undefined
+    if (!enabled || !eventSlug) return undefined
     let live = true
     getAllowlist(eventSlug)
       .then((data) => {
@@ -129,12 +134,12 @@ export function useOfflineCheckinSync(eventSlug) {
     return () => {
       live = false
     }
-  }, [eventSlug])
+  }, [enabled, eventSlug])
 
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true)
-      syncNow()
+      void reloadAndSync().catch(() => {})
     }
     function handleOffline() {
       setIsOnline(false)
@@ -146,7 +151,7 @@ export function useOfflineCheckinSync(eventSlug) {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [syncNow])
+  }, [reloadAndSync])
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -164,6 +169,7 @@ export function useOfflineCheckinSync(eventSlug) {
     syncing,
     syncIssue,
     lastSyncedAt,
+    syncRevision,
     lastDownloadedAt,
     syncNow,
     continueExhausted,

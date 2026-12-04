@@ -551,4 +551,60 @@ describe('reenvío del link de Seguridad por email', () => {
       await target.close()
     }
   })
+
+  it('da de alta solo con email, envía bienvenida con credenciales temporales y deja iniciar sesión directo', async () => {
+    const mail = mailDouble()
+    const { target, cookie } = await setup({ mail })
+    try {
+      const response = await fetch(`${target.url}/api/auth/security-users`, {
+        method: 'POST',
+        headers: headers(cookie),
+        body: JSON.stringify({
+          eventId: 'evt-1',
+          email: 'nuevo.guardia@pluarg.test',
+          sendEmail: true,
+        }),
+      })
+      const created = await response.json()
+
+      expect(response.status).toBe(201)
+      expect(created.emailed).toBe(true)
+      expect(created.user.name).toBe('Nuevo Guardia')
+      expect(created.tempPassword).toBeTruthy()
+      expect(mail.send).toHaveBeenCalledTimes(1)
+
+      const sentCall = mail.send.mock.calls[0][0]
+      expect(sentCall.subject).toBe('Bienvenido al sector de seguridad en Pitbull Classic')
+      expect(sentCall.params).toMatchObject({
+        email: 'nuevo.guardia@pluarg.test',
+        tempPassword: created.tempPassword,
+        hasPassword: true,
+        accessCode: created.accessCode,
+        eventTitle: 'Pitbull Classic',
+      })
+      expect(sentCall.htmlContent).toContain('Bienvenido al sector de seguridad en')
+      expect(sentCall.htmlContent).toContain(created.tempPassword)
+
+      // Ingresa sesión con esas credenciales temporales directo en el evento (sin bloqueo de cambio obligatorio).
+      const gateLogin = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          email: 'nuevo.guardia@pluarg.test',
+          password: created.tempPassword,
+          eventSlug: SLUG,
+        }),
+      })
+      const session = await gateLogin.json()
+      expect(gateLogin.status).toBe(200)
+      expect(session.user).toMatchObject({
+        email: 'nuevo.guardia@pluarg.test',
+        role: 'seguridad_plu_arg',
+        eventSlug: SLUG,
+        mustChangePassword: false,
+      })
+    } finally {
+      await target.close()
+    }
+  })
 })
