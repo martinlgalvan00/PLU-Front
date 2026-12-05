@@ -1686,6 +1686,7 @@ export default function MembershipPurchaseSection({
         currency={transferChannel === 'wise_transfer' ? 'USD' : 'ARS'}
         channel={transferChannel}
         orderId={transferOrderId}
+        reference={manualOrder?.reference ?? null}
         financingAllowed={manualOrder?.financingAllowed === true}
         manualPaymentDeclaredAt={manualOrder?.manualPaymentDeclaredAt ?? null}
         financedEntitlementsAt={manualOrder?.financedEntitlementsAt ?? null}

@@ -1399,6 +1399,8 @@ export default {
         'Se acreditó después de {{count}} intentos rechazados. Si te llegó un aviso de rechazo, quedó sin efecto.',
       mismatch:
         'Registramos tu pago y lo estamos terminando de acreditar. No hace falta que pagues de nuevo.',
+      proofMissing:
+        'Avisaste la transferencia sin comprobante. Podés sumarlo acá.',
       resolvedElsewhere: {
         membership:
           'Tu afiliación quedó activa igual: la habilitó la organización por otra vía. Este cobro no se llegó a pagar y no tenés que volver a pagarlo.',
@@ -2002,6 +2004,7 @@ export default {
       transferWiseAddress: 'Dirección Wise',
       transferAmount: 'Importe',
       transferReference: 'Referencia',
+      transferReferenceMeta: 'Escribila en el motivo de la transferencia',
       transferHint: 'Adjuntá el comprobante. Administración valida en hasta 48 horas.',
       transferVerifyTitle: 'Verificá alias y titular',
       transferVerifyWarning:
@@ -2018,7 +2021,7 @@ export default {
       proofUploading: 'Subiendo comprobante...',
       proofUploaded:
         'Recibimos tu comprobante. Administración lo valida en hasta 48 horas y te avisamos por email.',
-      proofHint: 'JPG, PNG, WEBP o PDF, hasta 5 MB. Sin comprobante la validación puede demorar.',
+      proofHint: 'JPG, PNG, WEBP o PDF, hasta 2 MB. Sin comprobante la validación puede demorar.',
       proofError: 'No se pudo subir el comprobante.',
       cardEyebrow: 'Compartí tu afiliación',
       cardTitle: 'Tu card de socio 2026',

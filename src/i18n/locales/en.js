@@ -1380,6 +1380,8 @@ export default {
       settledAfterAttempts_other:
         'It went through after {{count}} declined attempts. If you got a decline notice, disregard it.',
       mismatch: 'We have your payment and are finishing the credit. No need to pay again.',
+      proofMissing:
+        'You reported the transfer without a receipt. You can add it here.',
       resolvedElsewhere: {
         membership:
           'Your membership is active anyway: the organization granted it another way. This charge was never paid and you do not need to pay it again.',
@@ -1976,6 +1978,7 @@ export default {
       transferWiseAddress: 'Wise address',
       transferAmount: 'Amount',
       transferReference: 'Reference',
+      transferReferenceMeta: 'Add it to the transfer description',
       transferHint: 'Attach the receipt. Administration reviews it within up to 48 hours.',
       transferVerifyTitle: 'Check alias and account holder',
       transferVerifyWarning:
@@ -1992,7 +1995,7 @@ export default {
       proofUploading: 'Uploading receipt...',
       proofUploaded:
         'We got your receipt. Administration reviews it within up to 48 hours and we email you back.',
-      proofHint: 'JPG, PNG, WEBP or PDF, up to 5 MB. Without a receipt the review can take longer.',
+      proofHint: 'JPG, PNG, WEBP or PDF, up to 2 MB. Without a receipt the review can take longer.',
       proofError: 'Could not upload the receipt.',
       cardEyebrow: 'Share your membership',
       cardTitle: 'Your 2026 member card',

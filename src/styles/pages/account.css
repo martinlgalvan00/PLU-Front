@@ -5826,6 +5826,14 @@
   color: var(--color-text-secondary);
 }
 
+/* Transferencia avisada sin archivo: la nota y la subida van juntas, con el
+   mismo ancho de lectura que el resto de la fila. */
+.account-payment__proof {
+  display: grid;
+  gap: 6px;
+  max-width: 62ch;
+}
+
 /* Motivo de un cobro rechazado/vencido: el mismo texto que el resto de la
    fila, pero con el ícono de estado real (rojo, no decorativo) para que el
    ojo lo encuentre sin tener que leer el pill de arriba. */
