@@ -634,6 +634,9 @@ export async function listMyTickets() {
       order: item.order,
       ticket: toCamelTicket(item.ticket),
     })),
+    // Compras cerradas, sin entradas ni QR: solo para avisar una vez en la
+    // cuenta. Un servidor que todavía las manda dentro de `orders` no la trae.
+    closedOrders: Array.isArray(result.closedOrders) ? result.closedOrders : [],
   }
 }
 

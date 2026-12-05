@@ -21,6 +21,8 @@ import { resolveCredentialCode } from '../../lib/credentialQr.js'
 import { isRegistrationAdmitted } from '../../lib/status.js'
 import { getEventComboAvailability } from '../../services/comboOfferService.js'
 import FinancedDebtNotice from '../../components/ui/FinancedDebtNotice.jsx'
+import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
+import { closedRegistrations } from '../../lib/cancelledPurchases.js'
 
 function eventRequiresMembership(event) {
   return event?.requiresMembership === true || event?.requires_membership === true
@@ -151,6 +153,7 @@ export default function UpcomingEventsSection({
   }
 
   const credentialCode = resolveCredentialCode({ athlete, membership, latestMembership })
+  const cancelledRegistrations = closedRegistrations(athleteRegistrations)
 
   return (
     <section id="account-events" className="account-section account-section--events">
@@ -163,6 +166,8 @@ export default function UpcomingEventsSection({
           <h2>{t('account.events.title')}</h2>
         </div>
       </div>
+
+      <CancelledPurchasesNotice items={cancelledRegistrations} concept="registration" />
 
       {/* Banner global de perfil incompleto (aparece cuando se toca inscribirse sin perfil completo) */}
       {incompleteWarningEvent && (

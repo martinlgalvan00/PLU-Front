@@ -1847,6 +1847,23 @@ export default {
       documentsIncompleteBody: 'Para inscribirte necesitás: {{fields}}',
       documentsIncompleteAction: 'Subir documentos',
     },
+    cancelled: {
+      ticket: {
+        cancelled: 'Se canceló tu compra de entradas para {{event}}.',
+        refunded: 'Se reembolsó tu compra de entradas para {{event}}.',
+        rejected: 'No se acreditó el pago de tus entradas para {{event}}.',
+      },
+      registration: {
+        cancelled: 'Se canceló tu inscripción a {{event}}.',
+        refunded: 'Se reembolsó tu inscripción a {{event}}.',
+        rejected: 'No se acreditó el pago de tu inscripción a {{event}}.',
+      },
+      ticketHint: 'Esas entradas ya no valen en la puerta y dejaron de aparecer en esta lista.',
+      registrationHint:
+        'Ese cupo ya no vale en la puerta. Si querés competir, podés volver a inscribirte.',
+      unknownEvent: 'un evento',
+      dismiss: 'Cerrar aviso',
+    },
     history: {
       eyebrow: 'Actividad',
       title: 'Historial',

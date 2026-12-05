@@ -1826,6 +1826,23 @@ export default {
       documentsIncompleteBody: 'To register you need: {{fields}}',
       documentsIncompleteAction: 'Upload documents',
     },
+    cancelled: {
+      ticket: {
+        cancelled: 'Your ticket purchase for {{event}} was cancelled.',
+        refunded: 'Your ticket purchase for {{event}} was refunded.',
+        rejected: 'The payment for your {{event}} tickets did not go through.',
+      },
+      registration: {
+        cancelled: 'Your registration for {{event}} was cancelled.',
+        refunded: 'Your registration for {{event}} was refunded.',
+        rejected: 'The payment for your {{event}} registration did not go through.',
+      },
+      ticketHint: 'Those tickets are no longer valid at the door and no longer show in this list.',
+      registrationHint:
+        'That spot is no longer valid at the door. If you want to compete, you can register again.',
+      unknownEvent: 'an event',
+      dismiss: 'Dismiss notice',
+    },
     history: {
       eyebrow: 'Activity',
       title: 'History',

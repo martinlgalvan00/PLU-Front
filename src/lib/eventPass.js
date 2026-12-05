@@ -1,6 +1,7 @@
 import { getDaysUntilEvent } from './eventNavigation.js'
 import { resolveRequiresMembership } from './gateAccess.js'
 import { isGateAccessReady, isRegistrationAdmitted } from './status.js'
+import { isDeadRegistration } from './athleteEventStatus.js'
 
 /**
  * Pase de un atleta para UN evento: lo que va a decir la puerta al escanear su
@@ -39,6 +40,9 @@ export function describeEventPass(
   { membershipCurrent = false, events, now = new Date() } = {},
 ) {
   if (!registration?.status) return null
+  // Antes que el ingreso: una inscripción cancelada después de entrar no se
+  // muestra como "ingresó" (la cuenta no muestra lo cancelado).
+  if (isDeadRegistration(registration)) return null
   if (registration.checkedInAt) return { state: 'checked_in', registration }
   if (eventEnded(registration, now)) return null
 
