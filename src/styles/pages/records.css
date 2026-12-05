@@ -1,9 +1,5 @@
 /* ── Records page — padrón federativo ─── */
 
-.records-page--soon .records-page__hero.plu-page-hero {
-  padding-block: clamp(36px, 5vw, 56px) clamp(20px, 3vw, 32px);
-}
-
 .records-page--soon .records-page__hero .plu-page-hero__copy {
   max-width: min(36rem, 100%);
 }

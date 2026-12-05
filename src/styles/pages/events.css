@@ -931,19 +931,6 @@
   padding: clamp(10px, 1.6vw, 18px) var(--events-shell-pad) clamp(48px, 7vw, 72px);
 }
 
-/* Hero Eventos: m�s compacto y editorial en notebook */
-.events-page--plu-ref .events-page__hero.plu-page-hero {
-  padding-bottom: clamp(16px, 2.4vw, 28px);
-}
-
-[data-theme='light'] .events-page--plu-ref .events-page__hero.plu-page-hero {
-  background: var(--color-bg-primary);
-}
-
-[data-theme='light'] .events-page--plu-ref .events-page__hero .plu-page-hero__title {
-  color: var(--color-text-primary);
-}
-
 .events-page--plu-ref .events-page__hero .plu-page-hero__breadcrumb {
   margin-bottom: clamp(16px, 2.4vw, 28px);
 }
@@ -983,10 +970,6 @@
 }
 
 @media (max-width: 900px) {
-  .events-page--plu-ref .events-page__hero.plu-page-hero {
-    padding-bottom: 28px;
-  }
-
   .events-page--plu-ref .events-page__hero .plu-page-hero__breadcrumb {
     margin-bottom: 14px;
   }

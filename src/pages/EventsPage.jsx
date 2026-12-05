@@ -794,6 +794,7 @@ export default function EventsPage({
   return (
     <main className="page page--design page--plu-ref events-page--design events-page--plu-ref events-page--list-first">
       <PluPageHero
+        material="sleeve"
         align="start"
         className="events-page__hero"
         breadcrumbLabel={t('pages.events.heroBreadcrumb')}

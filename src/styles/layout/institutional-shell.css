@@ -2684,13 +2684,15 @@ html.plu-drawer-open body {
 
 .institutional-hero h1 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4.2vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
+  /* Titular display en Barlow, como las portadas (Argentine Strength). */
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
-  max-width: 13ch;
+  max-width: 14ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -4158,9 +4160,8 @@ html.plu-drawer-open body {
   }
 
   .institutional-hero h1 {
-    font-size: clamp(32px, 10vw, 42px);
-    letter-spacing: -0.045em;
-    max-width: 13ch;
+    font-size: clamp(40px, 12vw, 56px);
+    max-width: 14ch;
   }
 
   .institutional-hero--solo h1 {

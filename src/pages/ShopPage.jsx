@@ -483,6 +483,7 @@ export default function ShopPage({ events = [], onNavigate }) {
   return (
     <main className="page page--design page--plu-ref shop-page shop-page--luxe">
       <PluPageHero
+        material="midnight"
         className="shop-page__hero"
         breadcrumbLabel={t('pages.shop.heroBreadcrumb')}
         chapter={t('pages.shop.heroChapter')}

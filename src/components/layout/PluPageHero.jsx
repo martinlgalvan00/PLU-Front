@@ -13,6 +13,9 @@ export default function PluPageHero({
   children,
   className = '',
   description,
+  // Material de ambiente (backgrounds.css): con él, la portada es una banda
+  // oscura a sangre con titular display. Cada página elige el suyo.
+  material = null,
   onHome,
   title,
   variant = 'index',
@@ -21,8 +24,11 @@ export default function PluPageHero({
   const { reducedMotion } = useMotionConfig()
   const alignClass = align === 'start' ? ' plu-page-hero--start' : ''
   const asideClass = aside ? ' plu-page-hero--with-aside' : ' plu-page-hero--solo'
+  const materialClass = material
+    ? ` plu-page-hero--banded surface-dark-island bg-surface bg-surface--${material}`
+    : ''
   const rootClass =
-    `plu-page-hero plu-page-hero--${variant} plu-page-hero--motion${alignClass}${asideClass} ${className}`.trim()
+    `plu-page-hero plu-page-hero--${variant} plu-page-hero--motion${alignClass}${asideClass}${materialClass} ${className}`.trim()
 
   const Root = reducedMotion ? 'header' : m.header
   const Breadcrumb = reducedMotion ? 'nav' : m.nav
