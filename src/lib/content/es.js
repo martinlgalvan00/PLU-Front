@@ -878,6 +878,16 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerVenue: 'Sede',
     countdown: 'Faltan {days} días',
   },
+  soon: {
+    title: 'Próximamente.',
+    lead: 'Estamos preparando la próxima edición. Fechas, sede y clasificación se anuncian por los canales oficiales de PLU Argentina.',
+  },
+  anthem: {
+    title: 'Himno Nacional Argentino',
+    credit: 'Versión instrumental · U.S. Navy Band',
+    play: 'Escuchar',
+    pause: 'Pausar',
+  },
   manifesto: {
     eyebrow: 'El Nacional',
     title: 'Cada levantamiento cuenta una historia.',

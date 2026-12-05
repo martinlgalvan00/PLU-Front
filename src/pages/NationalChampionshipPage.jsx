@@ -2,10 +2,12 @@ import '../styles/pages/national.css'
 import { useMemo, useRef } from 'react'
 import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react'
 import { m, useScroll, useSpring } from 'motion/react'
+import anthemSrc from '../assets/audio/himno-nacional-argentino.mp3'
 import mapAvif from '../assets/atmosphere/map-1280.avif'
 import mapAvif720 from '../assets/atmosphere/map-720.avif'
 import mapWebp from '../assets/atmosphere/map-1280.webp'
 import mapWebp720 from '../assets/atmosphere/map-720.webp'
+import AnthemPlayer from '../components/ui/AnthemPlayer.jsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
@@ -86,6 +88,44 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
   const titleProps = reducedMotion ? {} : { variants: heroStagger }
   const lineProps = reducedMotion ? {} : { variants: heroTitleLine }
   const itemProps = reducedMotion ? {} : { variants: heroSequenceItem }
+  const anthemCopy = {
+    title: copy.anthem.title,
+    credit: copy.anthem.credit,
+    playLabel: copy.anthem.play,
+    pauseLabel: copy.anthem.pause,
+  }
+
+  // Edición sin publicar: solo la portada, con el himno y su pausa a la vista.
+  if (edition?.comingSoon) {
+    return (
+      <main className="national-page national-page--soon">
+        <header className="national-hero national-soon surface-dark-island bg-surface bg-surface--silk bg-surface--grain">
+          <div className="national-hero__inner">
+            <Copy className="national-hero__copy" {...copyProps}>
+              <Item className="national-hero__eyebrow" {...itemProps}>
+                PLU Argentina · {fill(copy.meta.edition, { year: edition.year })}
+              </Item>
+              <span className="national-rule national-hero__rule" aria-hidden />
+              <Title className="national-hero__title" {...titleProps}>
+                <Line className="national-hero__title-lead" {...lineProps}>
+                  {copy.hero.titleLead}
+                </Line>{' '}
+                <Line className="national-hero__title-accent" {...lineProps}>
+                  {copy.soon.title}
+                </Line>
+              </Title>
+              <Item className="national-hero__lead national-soon__lead" {...itemProps}>
+                {copy.soon.lead}
+              </Item>
+              <Actions className="national-soon__anthem" {...itemProps}>
+                <AnthemPlayer src={anthemSrc} {...anthemCopy} />
+              </Actions>
+            </Copy>
+          </div>
+        </header>
+      </main>
+    )
+  }
 
   function primaryHeroAction() {
     if (canRegister) {
@@ -182,6 +222,11 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                 {copy.hero.ctaRulebook}
                 <ArrowRight size={14} aria-hidden />
               </button>
+            </Actions>
+            {/* El himno acompaña la edición publicada: discreto para no
+                disputarle la portada a la acción principal. */}
+            <Actions className="national-hero__anthem" {...itemProps}>
+              <AnthemPlayer src={anthemSrc} quiet {...anthemCopy} />
             </Actions>
           </Copy>
 

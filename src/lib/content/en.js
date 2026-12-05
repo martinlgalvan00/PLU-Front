@@ -855,6 +855,16 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerVenue: 'Venue',
     countdown: '{days} days to go',
   },
+  soon: {
+    title: 'Coming soon.',
+    lead: "We're preparing the next edition. Dates, venue and qualification will be announced through PLU Argentina's official channels.",
+  },
+  anthem: {
+    title: 'Argentine National Anthem',
+    credit: 'Instrumental · U.S. Navy Band',
+    play: 'Play',
+    pause: 'Pause',
+  },
   manifesto: {
     eyebrow: 'The National',
     title: 'Every lift tells a story.',
