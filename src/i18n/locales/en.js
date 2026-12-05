@@ -44,6 +44,11 @@ export default {
         title: 'Classification standards | PLU Argentina',
         description: 'Classification criteria by division and lookup over published sheets.',
       },
+      national: {
+        title: 'National Championship | PLU Argentina',
+        description:
+          'PLU Argentina National Championship: qualifying through Minimum Totals, Prime Time by DOTS ranking and official data for each edition.',
+      },
       pitbull: {
         title: 'Pitbull Classic | PLU Argentina',
         description: 'PLU Argentina flagship meet: dossier, registration and tickets.',
@@ -458,6 +463,8 @@ export default {
     sponsorsHint: 'Official season partners',
     standards: 'Standards',
     standardsHint: 'Classification requirements by category',
+    national: 'National Championship',
+    nationalHint: 'Qualifying, Prime Time and current edition',
     moreCompetition: 'Competition',
     moreInstitution: 'Institutional',
     moreMenuLabel: 'More from PLU',

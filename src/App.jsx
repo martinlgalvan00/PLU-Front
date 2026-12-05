@@ -217,6 +217,7 @@ function isMercadoPagoLinkResultRoute() {
     /^\/admin\/mercado-pago\/vinculacion\/?$/.test(window.location.pathname)
   )
 }
+const NationalChampionshipPage = lazyWithRetry(() => import('./pages/NationalChampionshipPage.jsx'))
 const StandardsPage = lazyWithRetry(() => import('./pages/StandardsPage.jsx'))
 const TeamPage = lazyWithRetry(() => import('./pages/TeamPage.jsx'))
 const TicketsPage = lazyWithRetry(() => import('./pages/TicketsPage.jsx'))
@@ -240,6 +241,7 @@ const PUBLIC_VIEWS = {
   team: TeamPage,
   sponsors: SponsorsPage,
   standards: StandardsPage,
+  national: NationalChampionshipPage,
   staffApplication: StaffApplicationPage,
   register: RegisterPage,
   login: LoginPage,

@@ -1,0 +1,894 @@
+/* ═══════════════════════════════════════════════════════════════════
+   national.css — Campeonato Nacional (/competencias/nacional)
+   Familia Showcase: portada cinematográfica, recorrido, Prime Time,
+   datos oficiales. Tokens y fondos del sistema (backgrounds.css); acá
+   solo composición. Se carga con la ruta (lazy).
+   ═══════════════════════════════════════════════════════════════════ */
+
+.national-page {
+  --national-inset: var(--institution-gutter);
+  --national-max: var(--max-width-content);
+
+  background: var(--color-page-canvas);
+  color: var(--color-text-primary);
+}
+
+.national-eyebrow {
+  color: var(--color-text-muted);
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  letter-spacing: var(--type-eyebrow-tracking);
+  margin: 0 0 14px;
+  text-transform: uppercase;
+}
+
+.national-heading {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
+  margin: 0;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.national-lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.1vw, 17px);
+  line-height: 1.65;
+  margin: 16px 0 0;
+  max-width: 56ch;
+}
+
+/* ── Portada ─────────────────────────────────────────────────────── */
+.national-hero {
+  margin-top: calc(-1 * var(--header-height));
+  min-height: min(100svh, 980px);
+}
+
+.national-hero__inner {
+  align-content: end;
+  box-sizing: border-box;
+  display: grid;
+  gap: clamp(36px, 6vh, 64px);
+  margin: 0 auto;
+  max-width: var(--national-max);
+  min-height: inherit;
+  padding: calc(var(--header-height) + clamp(48px, 10vh, 120px)) var(--national-inset)
+    clamp(40px, 7vh, 72px);
+}
+
+.national-hero__copy {
+  display: grid;
+  justify-items: start;
+  max-width: 58rem;
+}
+
+.national-hero__eyebrow {
+  color: var(--color-text-muted);
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  letter-spacing: var(--type-eyebrow-tracking);
+  margin: 0 0 16px;
+  text-transform: uppercase;
+}
+
+.national-hero__rule {
+  margin-bottom: clamp(20px, 3vh, 28px);
+}
+
+.national-hero__title {
+  display: grid;
+  font-family: var(--font-headline);
+  font-weight: var(--font-headline-weight);
+  gap: 0.18em;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.national-hero__title-lead {
+  color: var(--color-text-secondary);
+  display: block;
+  font-size: clamp(18px, 2vw, 26px);
+  font-weight: 500;
+  letter-spacing: 0.24em;
+}
+
+.national-hero__title-accent {
+  background: linear-gradient(
+    100deg,
+    var(--plu-ice-white) 0%,
+    var(--plu-glacier) 46%,
+    var(--plu-argentina-sky) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: block;
+  font-size: var(--type-display-xl);
+  font-weight: 700;
+  padding-block: 0.02em 0.06em;
+  -webkit-text-fill-color: transparent;
+}
+
+.national-hero__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(16px, 1.3vw, 19px);
+  letter-spacing: -0.01em;
+  margin: clamp(18px, 2.6vh, 26px) 0 0;
+}
+
+.national-hero__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  margin-top: clamp(28px, 4vh, 40px);
+}
+
+.national-hero__cta,
+.national-closing__cta {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  min-height: 52px;
+  padding-inline: 28px;
+  text-transform: uppercase;
+}
+
+.national-hero__link {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  transition:
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.national-hero__link:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+
+.national-hero__link:focus-visible,
+.national-road__action:focus-visible,
+.national-info__row button:focus-visible,
+.national-info__row a:focus-visible,
+.national-info__source a:focus-visible,
+.national-history__list button:focus-visible {
+  border-radius: 2px;
+  outline: var(--institution-focus-width) solid var(--institution-focus);
+  outline-offset: var(--institution-focus-offset);
+}
+
+/* Ledger: datos de la edición, una regla fina por dato. */
+.national-hero__ledger {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.national-hero__ledger > div {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 6px;
+  padding: 16px 16px 16px 0;
+}
+
+.national-hero__ledger dt {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.national-hero__ledger dd {
+  align-items: center;
+  color: var(--color-text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-headline);
+  font-size: clamp(18px, 1.8vw, 26px);
+  font-weight: 600;
+  gap: 4px 8px;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.national-hero__ledger dd.is-pending,
+.national-info__row dd.is-pending {
+  color: var(--color-text-muted);
+}
+
+.national-hero__status-dot {
+  background: var(--color-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+  height: 7px;
+  width: 7px;
+}
+
+.national-hero__countdown {
+  color: var(--color-accent);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+@media (min-width: 900px) {
+  .national-hero__ledger {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .national-hero__ledger > div {
+    border-bottom: 0;
+    border-right: 1px solid var(--color-border-subtle);
+    padding: 20px 24px 4px 0;
+  }
+
+  .national-hero__ledger > div + div {
+    padding-left: 24px;
+  }
+
+  .national-hero__ledger > div:last-child {
+    border-right: 0;
+  }
+}
+
+/* ── Manifiesto ──────────────────────────────────────────────────── */
+.national-manifesto {
+  padding-block: clamp(72px, 11vw, 140px);
+}
+
+.national-manifesto__inner {
+  align-items: center;
+  display: grid;
+  gap: clamp(40px, 6vw, 88px);
+  margin: 0 auto;
+  max-width: var(--national-max);
+  padding-inline: var(--national-inset);
+}
+
+.national-manifesto__text {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.15vw, 17.5px);
+  line-height: 1.75;
+  margin: 18px 0 0;
+  max-width: 58ch;
+}
+
+.national-manifesto__quote {
+  border-left: 2px solid var(--color-accent);
+  margin: clamp(28px, 4vw, 40px) 0 0;
+  max-width: 34ch;
+  padding-left: clamp(18px, 2vw, 24px);
+}
+
+.national-manifesto__quote p {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 500;
+  line-height: 1.12;
+  margin: 0;
+}
+
+/* El mapa es material de ambiente (red de puntos sobre el país): nunca se
+   presenta como mapa de sedes. */
+.national-manifesto__map {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.national-manifesto__map-img,
+.national-manifesto__map-img img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+[data-theme='light'] .national-manifesto__map {
+  box-shadow: var(--elevation-lg);
+}
+
+@media (min-width: 900px) {
+  .national-manifesto__inner {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+}
+
+/* ── Road to Nationals ───────────────────────────────────────────── */
+.national-road {
+  background: var(--color-bg-secondary);
+  border-block: 1px solid var(--color-border-subtle);
+  padding-block: clamp(72px, 10vw, 128px);
+}
+
+.national-road__inner {
+  display: grid;
+  gap: clamp(40px, 6vw, 72px);
+  margin: 0 auto;
+  max-width: var(--national-max);
+  padding-inline: var(--national-inset);
+}
+
+.national-road__track {
+  --road-index-size: 48px;
+
+  position: relative;
+}
+
+.national-road__rail,
+.national-road__progress {
+  bottom: 28px;
+  left: calc(var(--road-index-size) / 2);
+  position: absolute;
+  top: 28px;
+  width: 1px;
+}
+
+.national-road__rail {
+  background: var(--color-border);
+}
+
+.national-road__progress {
+  background: var(--gradient-national);
+  transform-origin: top center;
+  width: 2px;
+  margin-left: -0.5px;
+}
+
+[data-theme='light'] .national-road__progress {
+  background: linear-gradient(180deg, var(--plu-national-blue), var(--plu-argentina-sky));
+}
+
+.national-road__steps {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.national-road__step {
+  display: grid;
+  gap: clamp(16px, 2.4vw, 32px);
+  grid-template-columns: var(--road-index-size) minmax(0, 1fr);
+  padding-block: clamp(20px, 3vw, 32px);
+  position: relative;
+}
+
+.national-road__index {
+  align-items: center;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  color: var(--color-text-primary);
+  display: inline-flex;
+  font-family: var(--font-headline);
+  font-size: 18px;
+  font-weight: 600;
+  height: var(--road-index-size);
+  justify-content: center;
+  position: relative;
+  width: var(--road-index-size);
+  z-index: 1;
+}
+
+.national-road__step:last-child .national-road__index {
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.national-road__body {
+  border-bottom: 1px solid var(--color-border-subtle);
+  max-width: 64ch;
+  padding-bottom: clamp(20px, 3vw, 32px);
+}
+
+.national-road__step:last-child .national-road__body {
+  border-bottom: 0;
+}
+
+.national-road__title {
+  color: var(--color-text-primary);
+  font-size: clamp(17px, 1.4vw, 20px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 10px 0 0;
+}
+
+.national-road__text {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.65;
+  margin: 10px 0 0;
+}
+
+.national-road__action {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 6px;
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0;
+}
+
+@media (min-width: 900px) {
+  .national-road__inner {
+    align-items: start;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .national-road__head {
+    position: sticky;
+    top: calc(var(--header-height) + 40px);
+  }
+
+  .national-road__track {
+    --road-index-size: 56px;
+  }
+}
+
+/* ── Prime Time ──────────────────────────────────────────────────── */
+.national-prime {
+  padding-block: clamp(80px, 12vw, 160px);
+}
+
+/* El knurl es textura, no protagonista: un velo lo baja detrás del texto
+   y lo deja respirar solo en el borde. */
+.national-prime::after {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(5, 7, 10, 0.55) 0%,
+      rgba(5, 7, 10, 0.2) 38%,
+      rgba(5, 7, 10, 0.82) 62%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(5, 7, 10, 0.5),
+      transparent 30%,
+      transparent 70%,
+      rgba(5, 7, 10, 0.6)
+    );
+}
+
+@media (max-width: 899px) {
+  .national-prime::after {
+    background: linear-gradient(180deg, rgba(5, 7, 10, 0.5) 0%, rgba(5, 7, 10, 0.86) 45%);
+  }
+}
+
+.national-prime__inner {
+  display: grid;
+  gap: clamp(40px, 6vw, 72px);
+  margin: 0 auto;
+  max-width: var(--national-max);
+  padding-inline: var(--national-inset);
+}
+
+.national-prime__title {
+  background: linear-gradient(
+    115deg,
+    var(--plu-titanium) 0%,
+    var(--plu-platinum) 22%,
+    var(--plu-ice-white) 32%,
+    var(--plu-platinum) 42%,
+    var(--plu-titanium) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 0.9;
+  margin: 0;
+  padding-block: 0.04em;
+  text-transform: uppercase;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Reflejo metálico atado a la entrada del título en pantalla (mejora
+   progresiva: sin soporte de view timelines queda estático). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .national-prime__title {
+      animation: national-steel-sheen linear both;
+      animation-range: entry 10% cover 45%;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes national-steel-sheen {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+.national-prime__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(16px, 1.3vw, 19px);
+  line-height: 1.6;
+  margin: 18px 0 0;
+  max-width: 44ch;
+}
+
+.national-prime__facts {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.national-prime__fact {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 8px;
+  padding: 22px 0;
+}
+
+.national-prime__fact h3 {
+  color: var(--color-accent);
+  font-family: var(--font-headline);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.national-prime__fact p {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 46ch;
+}
+
+@media (min-width: 900px) {
+  .national-prime__inner {
+    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* ── Información oficial ─────────────────────────────────────────── */
+.national-info,
+.national-history,
+.national-faq {
+  padding-block: clamp(64px, 9vw, 112px);
+}
+
+.national-info__inner {
+  margin: 0 auto;
+  max-width: var(--national-max);
+  padding-inline: var(--national-inset);
+}
+
+.national-info__table {
+  border-top: 1px solid var(--color-border-strong);
+  display: grid;
+  margin: clamp(32px, 4vw, 48px) 0 0;
+}
+
+.national-info__row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 4px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px 0;
+}
+
+.national-info__row dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.national-info__row dd {
+  color: var(--color-text-primary);
+  font-size: 15.5px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.national-info__row a,
+.national-info__row button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: none;
+}
+
+.national-info__source {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 20px 0 0;
+}
+
+.national-info__source a {
+  color: var(--color-accent-ink);
+}
+
+@media (min-width: 760px) {
+  .national-info__row {
+    grid-template-columns: minmax(200px, 0.4fr) minmax(0, 1fr);
+  }
+}
+
+.national-history {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.national-history__list {
+  display: grid;
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+}
+
+.national-history__list li {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 0;
+}
+
+.national-history__year {
+  font-family: var(--font-headline);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.national-history__list button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.national-faq {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.national-faq .national-heading {
+  margin-bottom: clamp(24px, 3vw, 36px);
+}
+
+/* Variante `ref` del acordeón: sus estilos viven acotados a cada página. */
+.national-faq .faq-accordion--ref {
+  border-top: 1px solid var(--color-border-strong);
+  display: grid;
+  max-width: 64rem;
+}
+
+.national-faq .faq-accordion--ref .faq-item {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.national-faq .faq-accordion--ref .faq-item__heading {
+  margin: 0;
+}
+
+.national-faq .faq-accordion--ref .faq-item__trigger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-family: var(--font-family);
+  font-size: clamp(15px, 1.2vw, 17px);
+  font-weight: 500;
+  gap: clamp(14px, 2vw, 28px);
+  margin: 0;
+  min-height: 64px;
+  padding: 18px 0;
+  text-align: left;
+  width: 100%;
+}
+
+.national-faq .faq-accordion--ref .faq-item__trigger:hover {
+  color: var(--color-accent-ink);
+}
+
+.national-faq .faq-accordion--ref .faq-item__trigger:focus-visible {
+  outline: var(--institution-focus-width) solid var(--institution-focus);
+  outline-offset: var(--institution-focus-offset);
+}
+
+.national-faq .faq-accordion--ref .faq-item__index {
+  color: var(--color-text-muted);
+  flex: none;
+  font-family: var(--font-headline);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.75rem;
+}
+
+.national-faq .faq-accordion--ref .faq-item__question {
+  flex: 1;
+  line-height: 1.4;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.national-faq .faq-accordion--ref .faq-item__icon-ref {
+  flex: none;
+  height: 16px;
+  position: relative;
+  width: 16px;
+}
+
+.national-faq .faq-accordion--ref .faq-item__icon-ref-bar {
+  background: currentColor;
+  height: 1.5px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 7px;
+}
+
+.national-faq .faq-accordion--ref .faq-item__icon-ref-bar--vert {
+  transform: rotate(90deg);
+  transition: transform var(--motion-base) var(--ease-premium);
+}
+
+.national-faq .faq-accordion--ref .faq-item--open .faq-item__icon-ref-bar--vert {
+  transform: rotate(0deg);
+}
+
+.national-faq .faq-accordion--ref .faq-item__panel p {
+  border-top: 0;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 0;
+  max-width: 62ch;
+  padding: 0 0 22px calc(1.75rem + clamp(14px, 2vw, 28px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .national-faq .faq-accordion--ref .faq-item__icon-ref-bar--vert {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* ── Cierre ──────────────────────────────────────────────────────── */
+.national-closing {
+  padding-block: clamp(88px, 12vw, 160px);
+  text-align: left;
+}
+
+.national-closing__inner {
+  margin: 0 auto;
+  max-width: var(--national-max);
+  padding-inline: var(--national-inset);
+}
+
+.national-closing__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  line-height: 0.96;
+  margin: 0;
+  max-width: 16ch;
+  text-transform: uppercase;
+}
+
+.national-closing__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.15vw, 17.5px);
+  line-height: 1.65;
+  margin: 20px 0 0;
+  max-width: 54ch;
+}
+
+.national-closing__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  margin-top: 32px;
+}
+
+.national-closing__signature {
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  margin: clamp(48px, 7vw, 80px) 0 0;
+  padding-top: 20px;
+}
+
+.national-closing__signature strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .national-hero__title-accent {
+    font-size: clamp(3rem, 15vw, 4.4rem);
+  }
+
+  .national-hero__actions,
+  .national-closing__actions {
+    align-items: stretch;
+    flex-direction: column;
+    justify-self: stretch;
+  }
+
+  .national-hero__cta,
+  .national-closing__cta {
+    width: 100%;
+  }
+
+  .national-hero__link {
+    align-self: flex-start;
+  }
+}

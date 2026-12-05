@@ -13,6 +13,7 @@ import {
   ListChecks,
   LogOut,
   Mail,
+  Medal,
   Scale,
   ShoppingBag,
   Target,
@@ -51,6 +52,7 @@ const NAV_ICON = {
   help: CircleHelp,
   mail: Mail,
   member: IdCard,
+  national: Medal,
   resources: FolderOpen,
   results: ListChecks,
   records: Scale,
@@ -174,6 +176,15 @@ function buildCompetitionNavItems(navEvents, { activeView, activeEventSlug, loca
     destination: { view: 'events', options: {} },
   }
 
+  const national = {
+    key: 'national',
+    icon: NAV_ICON.national,
+    label: t('nav.national'),
+    hint: t('nav.nationalHint'),
+    active: activeView === 'national',
+    destination: { view: 'national', options: {} },
+  }
+
   const eventItems = navEvents.map((event, index) => {
     const destination = getFeaturedEventDestination(event)
     const slug = destination.options?.eventSlug
@@ -191,8 +202,11 @@ function buildCompetitionNavItems(navEvents, { activeView, activeEventSlug, loca
     }
   })
 
-  return [calendar, ...eventItems]
+  return [calendar, national, ...eventItems]
 }
+
+/** Calendario y Nacional son accesos fijos; el resto son eventos puntuales. */
+const FIXED_COMPETITION_KEYS = new Set(['events', 'national'])
 
 function SharedActiveIndicator() {
   const { reducedMotion } = useMotionConfig()
@@ -877,19 +891,23 @@ export default function NavbarPublic({
                       }
                       variant="competition"
                     >
-                      {competitionItems.slice(0, 1).map((navItem) => (
-                        <NavDropdownItem
-                          key={navItem.key}
-                          active={navItem.active}
-                          description={navItem.hint}
-                          icon={navItem.icon}
-                          label={navItem.label}
-                          tone={navItem.featured ? 'featured' : 'default'}
-                          onClick={() => navigateNavItem(navItem)}
-                        />
-                      ))}
+                      {competitionItems
+                        .filter((navItem) => FIXED_COMPETITION_KEYS.has(navItem.key))
+                        .map((navItem) => (
+                          <NavDropdownItem
+                            key={navItem.key}
+                            active={navItem.active}
+                            description={navItem.hint}
+                            icon={navItem.icon}
+                            label={navItem.label}
+                            tone={navItem.featured ? 'featured' : 'default'}
+                            onClick={() => navigateNavItem(navItem)}
+                          />
+                        ))}
                       <CompetitionEventList
-                        items={competitionItems.slice(1)}
+                        items={competitionItems.filter(
+                          (navItem) => !FIXED_COMPETITION_KEYS.has(navItem.key),
+                        )}
                         onSelect={navigateNavItem}
                         t={t}
                       />
@@ -1424,20 +1442,23 @@ export default function NavbarPublic({
                     <nav className="plu-drawer__nav" aria-label={t('nav.mobileMenu')}>
                       <div className="plu-drawer__nav-primary">
                         <div className="plu-drawer__program">
-                          {competitionItems
-                            .filter((item) => item.key !== 'events')
-                            .map((item, index) => (
-                              <DrawerRow
-                                key={item.key}
-                                feature
-                                active={item.active}
-                                delay={MOTION_STAGGER.stepFast * (index + 1)}
-                                description={item.hint}
-                                onClick={() => navigateNavItem(item)}
-                              >
-                                {item.label}
-                              </DrawerRow>
-                            ))}
+                          {[
+                            ...competitionItems.filter(
+                              (item) => !FIXED_COMPETITION_KEYS.has(item.key),
+                            ),
+                            ...competitionItems.filter((item) => item.key === 'national'),
+                          ].map((item, index) => (
+                            <DrawerRow
+                              key={item.key}
+                              feature
+                              active={item.active}
+                              delay={MOTION_STAGGER.stepFast * (index + 1)}
+                              description={item.hint}
+                              onClick={() => navigateNavItem(item)}
+                            >
+                              {item.label}
+                            </DrawerRow>
+                          ))}
                         </div>
                         <div className="plu-drawer__index">
                           <DrawerRow

@@ -44,6 +44,11 @@ export default {
         title: 'Estándares de clasificación | PLU Argentina',
         description: 'Criterios de clasificación por división y lookup sobre planillas publicadas.',
       },
+      national: {
+        title: 'Campeonato Nacional | PLU Argentina',
+        description:
+          'Campeonato Nacional PLU Argentina: cómo clasificar por Totales Mínimos, Prime Time por ranking DOTS y datos oficiales de cada edición.',
+      },
       pitbull: {
         title: 'Pitbull Classic | PLU Argentina',
         description: 'Meet insignia de PLU Argentina: dossier, inscripción y entradas.',
@@ -474,6 +479,8 @@ export default {
     sponsorsHint: 'Partners oficiales de la temporada',
     standards: 'Estándares',
     standardsHint: 'Clasificación y requisitos por categoría',
+    national: 'Campeonato Nacional',
+    nationalHint: 'Clasificación, Prime Time y edición vigente',
     moreCompetition: 'Competencia',
     moreInstitution: 'Institucional',
     moreMenuLabel: 'Más de PLU',

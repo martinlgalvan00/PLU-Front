@@ -29,6 +29,7 @@ function competitionFooterItems(navEvents) {
     { key: 'shop' },
     { key: 'results' },
     { key: 'records' },
+    { key: 'national' },
     { key: 'standards' },
   ]
 }
