@@ -1775,7 +1775,8 @@ export default {
       title: 'My tickets',
       lead: 'Purchases made with this account, and tickets that are in your name.',
       loading: 'Looking up your tickets…',
-      error: 'We could not load your tickets. Try again in a moment.',
+      error: 'We could not load your tickets.',
+      retry: 'Try again',
       emptyTitle: 'No tickets yet',
       emptyLead:
         'When you buy with this account, or a ticket is in your name, it shows up here with its QR and a door code if the scan fails.',

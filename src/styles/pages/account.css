@@ -804,15 +804,18 @@
       0 10px 28px rgba(0, 0, 0, 0.14);
   }
 
+  /* La mitad del fade es sólida: el chevron se apoya sobre fondo limpio y la
+     etiqueta cortada de la próxima ficha se desvanece detrás, sin leerse a
+     medias ("rial", "Po"). */
   .account-nav__viewport::before,
   .account-nav__viewport::after {
-    width: 52px;
+    width: 56px;
   }
 
   .account-nav__viewport::before {
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
       transparent
     );
     border-radius: 16px 0 0 16px;
@@ -821,7 +824,7 @@
   .account-nav__viewport::after {
     background: linear-gradient(
       270deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
       transparent
     );
     border-radius: 0 16px 16px 0;
@@ -2310,7 +2313,11 @@
   font: inherit;
   gap: 5px;
   margin-left: auto;
-  padding: 3px;
+  /* 44px de objetivo táctil sin agrandar el aviso: el margen negativo
+     devuelve al flujo lo que suma el alto mínimo. */
+  margin-block: -10px;
+  min-height: 44px;
+  padding: 0 6px;
 }
 
 .account-plan-options:disabled label,

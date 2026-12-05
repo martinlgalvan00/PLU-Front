@@ -26,6 +26,16 @@ function eventRequiresMembership(event) {
   return event?.requiresMembership === true || event?.requires_membership === true
 }
 
+/** "12 dic": son próximos torneos, el año sobra y en la columna partía la fecha en dos líneas. */
+function formatEventDay(dateISO, locale) {
+  const date = new Date(`${dateISO}T12:00:00`)
+  if (Number.isNaN(date.getTime())) return ''
+  return date
+    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', { day: '2-digit', month: 'short' })
+    .replace('.', '')
+    .replace('-', ' ')
+}
+
 export default function UpcomingEventsSection({
   availableEvents,
   athleteRegistrations,
@@ -227,7 +237,12 @@ export default function UpcomingEventsSection({
                 key={event.slug}
                 className={`account-events-list__row${showingWarningForThis ? ' is-warning-active' : ''}`}
               >
-                <time dateTime={event.dateISO}>{event.date}</time>
+                {/* El catálogo público trae sólo `dateISO` (`event.date` lo arma el
+                    mapper del panel): sin formatearla acá, la columna de fecha
+                    quedaba vacía para el atleta. */}
+                <time dateTime={event.dateISO}>
+                  {event.dateISO ? formatEventDay(event.dateISO, locale) : event.date}
+                </time>
                 <div className="account-events-list__body">
                   {isPitbull ? (
                     <>

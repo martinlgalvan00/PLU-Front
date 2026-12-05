@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
@@ -129,10 +130,17 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
           {t('account.tickets.loading')}
         </p>
       ) : null}
+      {/* Mismo aviso que el de planes en Afiliación: el error trae su salida
+          en vez de pedir que se vuelva "en un momento". */}
       {accountTickets.status === 'error' ? (
-        <p className="account-empty__lead" role="alert">
-          {t('account.tickets.error')}
-        </p>
+        <div className="account-plan-feedback account-plan-feedback--error" role="alert">
+          <AlertCircle size={16} aria-hidden />
+          <span>{t('account.tickets.error')}</span>
+          <button type="button" onClick={accountTickets.reload}>
+            <RefreshCw size={14} aria-hidden />
+            {t('account.tickets.retry')}
+          </button>
+        </div>
       ) : null}
       {accountTickets.status === 'idle' ||
       (accountTickets.status === 'ready' && accountTickets.wallets.length === 0) ? (

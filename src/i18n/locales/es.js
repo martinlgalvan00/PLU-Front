@@ -1796,7 +1796,8 @@ export default {
       title: 'Mis tickets',
       lead: 'Las compras hechas con esta cuenta, y las entradas que están a tu nombre.',
       loading: 'Buscando tus entradas…',
-      error: 'No pudimos cargar tus entradas. Probá de nuevo en un momento.',
+      error: 'No pudimos cargar tus entradas.',
+      retry: 'Reintentar',
       emptyTitle: 'Todavía no hay entradas',
       emptyLead:
         'Cuando compres con esta cuenta, o cuando una entrada esté a tu nombre, va a aparecer acá con su QR y un código de puerta por si no se puede escanear.',
