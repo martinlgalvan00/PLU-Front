@@ -505,11 +505,10 @@ export default function AthleteProfilePage({
               membership={membership}
               latestMembership={storedMembership}
               athleteRegistrations={athleteRegistrations}
-              events={events}
-              focusEventSlug={credentialEventSlug}
               nextEvent={nextEvent}
               onNavigateSection={openTab}
               session={session}
+              credentialOpen={resolvedTab === 'account-qr'}
             />
           </Reveal>
           <AccountNav

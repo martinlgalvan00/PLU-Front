@@ -1550,7 +1550,9 @@ function PrivateLayout({
       <Footer
         onNavigate={navigate}
         navEvents={navEvents}
-        checkoutFocus={view === 'competition'}
+        // Área logueada: "Afiliarme ahora" le habla a quien todavía no tiene
+        // cuenta, y adentro compite con la próxima acción del atleta.
+        checkoutFocus
       />
       <HelpLayer
         event={helpEvent}

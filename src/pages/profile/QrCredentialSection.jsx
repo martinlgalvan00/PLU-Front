@@ -214,7 +214,12 @@ export default function QrCredentialSection({
     issueSealRef.current = !hasCelebrated(credentialIssueKey)
   }
 
-  const showIssueSeal = hasCredential && Boolean(qrSrc) && issueSealRef.current === true
+  // Cupo reservado con la afiliación sin acreditar: la persona todavía no
+  // entra (la acción es pagar), así que no hay trámite cerrado que sellar. El
+  // festejo queda para cuando la afiliación se acredita (ritual de fusión).
+  const doorBlocked = showDual && !gateReady
+  const showIssueSeal =
+    hasCredential && Boolean(qrSrc) && issueSealRef.current === true && !doorBlocked
 
   const validUntil = membership?.expirationDate
     ? formatShortDate(membership.expirationDate, locale)
@@ -346,7 +351,7 @@ export default function QrCredentialSection({
                   {view3dButton}
                 </div>
                 <aside
-                  className="account-qr__aside"
+                  className={`account-qr__aside${doorBlocked ? ' account-qr__aside--blocked' : ''}`}
                   aria-label={t('account.qr.membershipPassTitle')}
                 >
                   {doorAction}

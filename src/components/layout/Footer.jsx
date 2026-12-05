@@ -44,9 +44,9 @@ function FooterLink({ item, onNavigate, t }) {
 }
 
 /**
- * `checkoutFocus`: durante el alta o la inscripción se omite el bloque
- * "Empezá tu recorrido · Afiliarme ahora" — otra acción principal compitiendo
- * con el pago que la persona vino a completar.
+ * `checkoutFocus`: durante el alta, la inscripción y en toda el área logueada
+ * se omite el bloque "Empezá tu recorrido · Afiliarme ahora" — otra acción
+ * principal compitiendo con la que la persona vino a completar.
  */
 export default function Footer({ onNavigate, navEvents = [], checkoutFocus = false }) {
   const { t } = useI18n()

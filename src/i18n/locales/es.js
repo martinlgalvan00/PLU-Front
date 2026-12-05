@@ -1574,6 +1574,12 @@ export default {
         'Tu ficha está creada. El QR se activa cuando te afiliás o confirmás un meet.',
       nextEvent: 'Próximo evento',
       editData: 'Editar mis datos',
+      standingLabel: 'Afiliación',
+      standing_active: 'Activa',
+      standing_pending: 'Pendiente de pago',
+      standing_none: 'Sin afiliación vigente',
+      standingUntil: 'Vence el {{date}}',
+      viewCredential: 'Ver mi credencial',
     },
     qr: {
       eyebrow: 'Credencial',
@@ -1585,7 +1591,8 @@ export default {
       leadDual:
         'Un solo QR para la puerta. La afiliación, cuando la actives, queda en esta misma credencial.',
       dualReadyNote: 'Podés ingresar a este meet. La afiliación todavía no está vigente.',
-      dualPendingNote: 'La inscripción está. La afiliación se activa cuando se acredite el pago.',
+      dualPendingNote:
+        'Tu cupo está reservado. Para entrar el día del torneo falta que se acredite el pago de la afiliación.',
       dualReservedNote: 'El cupo está reservado. La afiliación todavía no está vigente.',
       leadUnified: 'Tu credencial unificada de PLU ARG. Un solo QR para afiliación e ingreso.',
       imageAlt: 'Código QR de tu credencial',

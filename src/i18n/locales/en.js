@@ -1556,6 +1556,12 @@ export default {
         'Your profile is ready. The QR turns on when you affiliate or a meet registration is confirmed.',
       nextEvent: 'Next event',
       editData: 'Edit my data',
+      standingLabel: 'Membership',
+      standing_active: 'Active',
+      standing_pending: 'Payment pending',
+      standing_none: 'No current membership',
+      standingUntil: 'Expires {{date}}',
+      viewCredential: 'View my credential',
     },
     qr: {
       eyebrow: 'Credential',
@@ -1567,7 +1573,8 @@ export default {
       leadDual:
         'One QR for the gate. When you activate membership, it lives on this same credential.',
       dualReadyNote: 'You can enter this meet. Membership is not active yet.',
-      dualPendingNote: 'Registration is in. Membership activates when the payment clears.',
+      dualPendingNote:
+        'Your spot is reserved. To get in on meet day, your membership payment still has to clear.',
       dualReservedNote: 'Your spot is reserved. Membership is not active yet.',
       leadUnified: 'Your unified PLU ARG credential. One QR for membership and gate access.',
       imageAlt: 'QR code for your credential',

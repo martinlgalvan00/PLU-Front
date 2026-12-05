@@ -24,8 +24,8 @@
 .account-hero {
   background:
     linear-gradient(165deg, rgba(255, 255, 255, 0.025) 0%, transparent 36%),
-    linear-gradient(165deg, #14161b 0%, #0f1014 52%, #0c0d11 100%);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+    linear-gradient(165deg, #0f1724 0%, #0a0f17 52%, #07090d 100%);
+  border: 1px solid rgba(185, 227, 250, 0.1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 16px 40px rgba(0, 0, 0, 0.18);
@@ -37,7 +37,7 @@
 }
 
 .account-hero::after {
-  background: var(--plu-gradient-stripe, linear-gradient(90deg, #1f5f9e 0 50%, #f2b705 50% 100%));
+  background: var(--gradient-national);
   content: '';
   height: 2px;
   inset: 0 0 auto 0;
@@ -67,7 +67,7 @@
 }
 
 .account-hero__eyebrow {
-  color: color-mix(in srgb, var(--plu-gold-400, #f5c518) 55%, rgba(255, 255, 255, 0.42));
+  color: rgba(255, 255, 255, 0.58);
   display: block;
   font-size: 10px;
   font-weight: 600;
@@ -186,6 +186,140 @@
   transform: scale(0.98);
 }
 
+/* Estado de la afiliación: la línea que decide qué puede hacer la persona. */
+.account-hero__standing {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 14px;
+}
+
+.account-hero__standing-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.account-hero__standing-label {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.account-hero__standing-value {
+  align-items: center;
+  color: #fff;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.account-hero__standing-dot {
+  border-radius: 50%;
+  flex: none;
+  height: 7px;
+  width: 7px;
+}
+
+.account-hero__standing--none .account-hero__standing-dot {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.account-hero__standing--active .account-hero__standing-dot {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+}
+
+.account-hero__standing--pending .account-hero__standing-dot {
+  background: var(--color-warning-text);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning-text) 18%, transparent);
+}
+
+.account-hero__standing-until {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.account-hero__credential-link {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+}
+
+.account-hero__credential-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.account-hero__credential-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 3px;
+}
+
+[data-theme='light'] .account-hero__standing {
+  border-top-color: rgba(16, 30, 48, 0.08);
+}
+
+[data-theme='light'] .account-hero__standing-label,
+[data-theme='light'] .account-hero__standing-until {
+  color: var(--color-text-muted);
+}
+
+[data-theme='light'] .account-hero__standing-value {
+  color: var(--color-text-primary);
+}
+
+[data-theme='light'] .account-hero__standing--none .account-hero__standing-dot {
+  background: rgba(16, 30, 48, 0.3);
+}
+
+/* Cupo reservado con la afiliación sin acreditar: pagar es la acción
+   principal y mostrar el QR en la puerta pasa a segundo plano, porque todavía
+   no habilita el ingreso. La fila "Habilitación" de CredentialStanding (la
+   segunda) afirmaba "Habilitada para la puerta" y contradecía a la nota de
+   arriba: se oculta en este estado. */
+.account-qr__aside--blocked .account-qr__door {
+  background: transparent;
+  color: var(--wallet-accent);
+}
+
+.account-qr__aside--blocked .account-qr__standing dl > div:nth-child(2) {
+  display: none;
+}
+
+.account-luxe .account-qr__aside--blocked .account-primary-action {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+  justify-content: center;
+  min-height: 48px;
+  width: 100%;
+}
+
+.account-luxe .account-qr__aside--blocked .account-primary-action:hover:not(:disabled) {
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
+}
+
 .account-cards {
   display: grid;
   gap: 20px;
@@ -193,10 +327,6 @@
   margin: 0 auto;
   max-width: 960px;
   padding: clamp(40px, 6vw, 56px) clamp(20px, 5vw, 64px);
-}
-
-.account-hero .account-credential {
-  max-width: 400px;
 }
 
 [data-theme='light'] .account-hero {
@@ -215,7 +345,7 @@
 }
 
 [data-theme='light'] .account-hero__eyebrow {
-  color: color-mix(in srgb, var(--plu-gold-500, #f2b705) 40%, rgba(15, 17, 23, 0.48));
+  color: var(--color-text-muted);
 }
 
 [data-theme='light'] .account-hero__role {
@@ -3324,7 +3454,20 @@
 .account-verify--gate {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 48%),
-    color-mix(in srgb, var(--color-warning-bg, #3a2f12) 55%, var(--color-bg-surface) 45%);
+    color-mix(in srgb, var(--color-accent) 6%, var(--color-bg-surface));
+}
+
+/* Es la próxima acción de toda la cuenta: botón lleno, no un link más. */
+.account-verify--gate .account-verify__action {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.account-verify--gate .account-verify__action:hover {
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
 }
 
 .account-verify--gate::before {
@@ -3965,9 +4108,9 @@
 
 [data-theme='light'] .account-verify {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(250, 248, 242, 0.9) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(245, 250, 255, 0.9) 100%),
     var(--color-bg-surface);
-  border-color: rgba(15, 17, 23, 0.08);
+  border-color: rgba(16, 30, 48, 0.08);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 6px 16px rgba(15, 17, 23, 0.05);
@@ -3981,6 +4124,23 @@
   background: #fff;
   border-color: color-mix(in srgb, var(--color-brand-gold) 50%, rgba(15, 17, 23, 0.16));
   color: #15171c;
+}
+
+[data-theme='light'] .account-verify--gate {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, transparent 60%),
+    color-mix(in srgb, var(--color-accent) 5%, var(--color-bg-surface));
+}
+
+[data-theme='light'] .account-verify--gate .account-verify__action {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+[data-theme='light'] .account-verify--gate .account-verify__action:hover {
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
 }
 
 .account-verify--email {
@@ -5350,14 +5510,6 @@
     grid-template-columns: 1fr;
   }
 
-  .account-hero .account-credential {
-    /* margin-inline: 0 es necesario: los márgenes auto del componente
-       ganan sobre justify-self y la dejarían centrada en el hero. */
-    justify-self: start;
-    margin-inline: 0;
-    max-width: 440px;
-  }
-
   .account-nav {
     margin: 20px 0 0 0;
     padding: 0;
@@ -5414,6 +5566,14 @@
     margin: 0;
     max-width: none;
     padding: 0;
+  }
+
+  /* En el tablero los avisos viven dentro de la columna: mismo ancho que el
+     panel que tienen debajo. */
+  .account-main > .account-verify {
+    margin-inline: 0;
+    max-width: none;
+    width: 100%;
   }
 }
 

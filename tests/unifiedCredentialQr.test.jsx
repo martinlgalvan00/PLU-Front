@@ -311,7 +311,9 @@ describe('QR único por atleta', () => {
 
     expect(await screen.findByTestId('credential-status')).toBeTruthy()
     expect(
-      screen.getByText('La inscripción está. La afiliación se activa cuando se acredite el pago.'),
+      screen.getByText(
+        'Tu cupo está reservado. Para entrar el día del torneo falta que se acredite el pago de la afiliación.',
+      ),
     ).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Pitbull Classic 2026' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pagar afiliación' })).toBeTruthy()
