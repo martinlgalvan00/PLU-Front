@@ -132,6 +132,22 @@ Curvas: `--ease-premium` `cubic-bezier(.22,1,.36,1)` y `--ease-exit` `cubic-bezi
 - **Resto del sitio público**: migración del oro al acento en ~40 hojas. Admin, check-in,
   resultados, récords, Pitbull y credencial conservan el oro como distinción.
 
+## Recorrido del atleta
+
+- **Cuenta**: credencial y Mis tickets en la paleta Argentine Strength (`luxe-palette.css`); el
+  modo puerta conserva champagne. La barra lateral muestra el estado de la afiliación, no una
+  segunda credencial. Con cupo reservado y afiliación sin acreditar, la credencial no dice
+  "Habilitada" y la acción principal es pagar (regla confirmada por el usuario).
+- **Checkout**: el medio de pago se elige solo en "Cómo pagás"; el resumen lo repite como dato o,
+  con varios medios, como lista de precios. En la orden abierta, "Ver datos de transferencia" es la
+  única acción principal.
+- **Afiliación**: titulares de sección en Barlow; numeración solo en "Cómo funciona".
+- **Login y Gracias**: el panel fotográfico usa acento fijo celeste; Gracias usa tokens del tema.
+
+Pendiente: en el sitio público en claro, `--color-brand-celeste` resuelve al celeste de marca
+(~2:1 sobre ice white) y se usa como color de texto en cientos de reglas. Los enlaces del checkout
+ya usan el acento; el arreglo global (redefinir el token en claro) necesita una pasada propia.
+
 ## Campeonato Nacional
 
 - Página lazy `src/pages/NationalChampionshipPage.jsx` con CSS propio
