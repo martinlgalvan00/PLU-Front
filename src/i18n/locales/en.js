@@ -1566,6 +1566,13 @@ export default {
       standing_none: 'No current membership',
       standingUntil: 'Expires {{date}}',
       viewCredential: 'View my credential',
+      nextMeet: 'Next meet',
+      nextMeetUnit_one: 'day',
+      nextMeetUnit_other: 'days',
+      nextMeetToday: 'Today',
+      nextMeetAria_one: '{{event}}, {{date}}. {{count}} day to go. View my meets',
+      nextMeetAria_other: '{{event}}, {{date}}. {{count}} days to go. View my meets',
+      nextMeetAriaToday: '{{event}}, {{date}}. It is today. View my meets',
     },
     qr: {
       eyebrow: 'Credential',

@@ -1584,6 +1584,13 @@ export default {
       standing_none: 'Sin afiliación vigente',
       standingUntil: 'Vence el {{date}}',
       viewCredential: 'Ver mi credencial',
+      nextMeet: 'Próximo torneo',
+      nextMeetUnit_one: 'día',
+      nextMeetUnit_other: 'días',
+      nextMeetToday: 'Hoy',
+      nextMeetAria_one: '{{event}}, {{date}}. Falta {{count}} día. Ver mis torneos',
+      nextMeetAria_other: '{{event}}, {{date}}. Faltan {{count}} días. Ver mis torneos',
+      nextMeetAriaToday: '{{event}}, {{date}}. Es hoy. Ver mis torneos',
     },
     qr: {
       eyebrow: 'Credencial',

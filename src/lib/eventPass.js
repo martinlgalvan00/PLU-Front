@@ -1,3 +1,4 @@
+import { getDaysUntilEvent } from './eventNavigation.js'
 import { resolveRequiresMembership } from './gateAccess.js'
 import { isGateAccessReady, isRegistrationAdmitted } from './status.js'
 
@@ -66,4 +67,45 @@ export function listEventPasses(registrations = [], options = {}) {
     .map((registration) => describeEventPass(registration, options))
     .filter(Boolean)
     .sort((a, b) => used(a) - used(b) || startsAt(a) - startsAt(b))
+}
+
+function findPassEvent(registration, events = []) {
+  return (
+    events.find(
+      (event) =>
+        (registration.eventId && event.id === registration.eventId) ||
+        (registration.eventSlug && event.slug === registration.eventSlug),
+    ) ?? null
+  )
+}
+
+/**
+ * Próximo torneo del atleta para la cuenta: el pase vigente más cercano que
+ * todavía no usó, con los días que faltan. Si el evento ya empezó y el pase
+ * sigue vivo (torneo de dos jornadas), es hoy. Sin fecha cargada no hay cuenta
+ * regresiva: devuelve null antes que inventar una.
+ */
+export function resolveNextMeet(
+  registrations = [],
+  { events = [], membershipCurrent = false, now = new Date() } = {},
+) {
+  const passes = listEventPasses(registrations, { events, membershipCurrent, now })
+  for (const pass of passes) {
+    if (pass.state === 'checked_in') continue
+    const registration = pass.registration
+    const event = findPassEvent(registration, events)
+    const startsAt =
+      registration.eventStartsAt ?? event?.startsAt ?? event?.dateISO ?? event?.startDate ?? null
+    const time = Date.parse(String(startsAt).includes('T') ? startsAt : `${startsAt}T12:00:00`)
+    if (!Number.isFinite(time)) continue
+    const days = getDaysUntilEvent({ startsAt }, now) ?? 0
+    return {
+      title: registration.event ?? event?.title ?? null,
+      eventSlug: registration.eventSlug ?? event?.slug ?? null,
+      startsAt,
+      days,
+      state: pass.state,
+    }
+  }
+  return null
 }

@@ -1,4 +1,4 @@
-import { Pencil, AlertCircle, QrCode } from 'lucide-react'
+import { Pencil, AlertCircle, QrCode, ChevronRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatShortDate } from '../../lib/format.js'
 import { isProfileComplete } from '../../lib/athleteProfile.js'
@@ -14,6 +14,54 @@ function membershipStanding(membership, latestMembership) {
   return 'none'
 }
 
+function formatMeetDate(value, locale) {
+  const date = new Date(String(value).includes('T') ? value : `${value}T12:00:00`)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
+
+/**
+ * Próximo torneo con su cuenta regresiva en días: la pregunta que la persona
+ * abre la cuenta a contestar. Estático (sin reloj que corre): los días no
+ * cambian mientras la pantalla está abierta. Lleva a Torneos, donde está el
+ * detalle de la inscripción.
+ */
+function NextMeet({ meet, onOpen }) {
+  const { locale, t } = useI18n()
+  const today = meet.days === 0
+  const date = formatMeetDate(meet.startsAt, locale)
+  const plural = meet.days === 1 ? 'one' : 'other'
+  const label = today
+    ? t('account.hero.nextMeetAriaToday', { event: meet.title, date })
+    : t(`account.hero.nextMeetAria_${plural}`, { event: meet.title, date, count: meet.days })
+
+  return (
+    <button type="button" className="account-hero__next" aria-label={label} onClick={onOpen}>
+      <span className="account-hero__next-copy">
+        <span className="account-hero__next-label">{t('account.hero.nextMeet')}</span>
+        <span className="account-hero__next-title">{meet.title}</span>
+        {date ? <span className="account-hero__next-date">{date}</span> : null}
+      </span>
+      <span className="account-hero__next-count" aria-hidden>
+        {today ? (
+          <span className="account-hero__next-number">{t('account.hero.nextMeetToday')}</span>
+        ) : (
+          <>
+            <span className="account-hero__next-number">{meet.days}</span>
+            <span className="account-hero__next-unit">
+              {t(`account.hero.nextMeetUnit_${plural}`)}
+            </span>
+          </>
+        )}
+      </span>
+      <ChevronRight className="account-hero__next-chevron" size={18} strokeWidth={1.75} aria-hidden />
+    </button>
+  )
+}
+
 /**
  * Identidad del atleta en la cuenta. La credencial vive en su pestaña (la que
  * abre por defecto): repetirla acá duplicaba el objeto y, en mobile, empujaba
@@ -25,6 +73,7 @@ export default function ProfileHero({
   latestMembership = null,
   athleteRegistrations,
   nextEvent,
+  nextMeet = null,
   onNavigateSection,
   session = null,
   credentialOpen = false,
@@ -45,7 +94,7 @@ export default function ProfileHero({
   const validUntil = membership?.expirationDate ? formatShortDate(membership.expirationDate) : null
 
   return (
-    <section className="account-hero">
+    <section className="account-hero surface-dark-island">
       <div className="account-hero__inner">
         <div className="account-hero__identity-col">
           <div className="account-hero__copy">
@@ -67,7 +116,7 @@ export default function ProfileHero({
                     { count: registrationCount },
                   )}
                 </span>
-                {nextEvent?.title ? (
+                {nextEvent?.title && !nextMeet ? (
                   <>
                     <span className="account-hero__meta-sep" aria-hidden>
                       ·
@@ -110,6 +159,10 @@ export default function ProfileHero({
             ) : null}
           </button>
         </div>
+
+        {nextMeet?.title ? (
+          <NextMeet meet={nextMeet} onOpen={() => onNavigateSection('account-events')} />
+        ) : null}
 
         <div className={`account-hero__standing account-hero__standing--${standing}`}>
           <p className="account-hero__standing-row">
