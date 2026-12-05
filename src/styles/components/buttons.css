@@ -204,7 +204,7 @@
 .export-btn:focus-visible {
   outline: 2px solid var(--color-brand-gold);
   outline-offset: 3px;
-  box-shadow: 0 0 0 4px var(--plu-gold-alpha-22);
+  box-shadow: 0 0 0 4px var(--color-accent-border);
 }
 
 /* =============================================

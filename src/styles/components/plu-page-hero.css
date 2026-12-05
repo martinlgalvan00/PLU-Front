@@ -117,7 +117,7 @@
 }
 
 [data-theme='dark'] .plu-page-hero__chapter {
-  color: color-mix(in srgb, var(--plu-gold-500) 70%, transparent);
+  color: color-mix(in srgb, var(--color-accent) 70%, transparent);
   text-shadow: none;
 }
 

@@ -514,7 +514,7 @@
 }
 
 .rulebook-doc-panel__version {
-  color: color-mix(in oklab, var(--plu-gold-500) 55%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent) 55%, var(--color-text-primary));
   font-family: var(--font-display);
   font-size: clamp(2.4rem, 5.5vw, 3.75rem);
   font-variant-numeric: tabular-nums;
@@ -633,7 +633,7 @@
     0 1px 0 rgba(255, 255, 255, 0.1) inset,
     0 4px 14px color-mix(in srgb, var(--color-brand-gold) 18%, transparent);
   --switch-option-fg: var(--color-text-muted);
-  --switch-option-active-fg: var(--plu-gold-400, #f5c518);
+  --switch-option-active-fg: var(--color-accent-hover, #f5c518);
   background: var(--switch-track-bg);
   border: 1px solid var(--switch-track-border);
   border-radius: var(--border-radius-pill);
@@ -671,10 +671,10 @@
 
 .rulebook-doc-panel__view-btn {
   align-items: center;
-  background: color-mix(in oklab, var(--plu-gold-500) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 52%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 52%, transparent);
   border-radius: 2px;
-  color: color-mix(in oklab, var(--plu-gold-300) 72%, #fff);
+  color: color-mix(in oklab, var(--plu-blue-200) 72%, #fff);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
@@ -692,13 +692,13 @@
 }
 
 .rulebook-doc-panel__view-btn:hover {
-  background: color-mix(in oklab, var(--plu-gold-500) 22%, transparent);
-  border-color: color-mix(in oklab, var(--plu-gold-500) 78%, transparent);
-  color: var(--plu-gold-300);
+  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 78%, transparent);
+  color: var(--plu-blue-200);
 }
 
 .rulebook-doc-panel__view-btn:focus-visible {
-  outline: 2px solid var(--plu-gold-500);
+  outline: 2px solid var(--color-accent);
   outline-offset: 3px;
 }
 
@@ -1030,7 +1030,7 @@
 .rulebook-download-strip::before {
   background: var(
     --rulebook-accent-stripe,
-    linear-gradient(90deg, rgba(242, 183, 5, 0.72), rgba(116, 172, 223, 0.55))
+    linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 72%, transparent), rgba(116, 172, 223, 0.55))
   );
   content: '';
   height: 1px;
@@ -1069,10 +1069,10 @@
 }
 
 .rulebook-download-strip__badge {
-  background: var(--rulebook-badge-bg, rgba(242, 183, 5, 0.12));
-  border: 1px solid var(--rulebook-badge-border, rgba(242, 183, 5, 0.22));
+  background: var(--rulebook-badge-bg, color-mix(in srgb, var(--color-accent) 12%, transparent));
+  border: 1px solid var(--rulebook-badge-border, color-mix(in srgb, var(--color-accent) 22%, transparent));
   border-radius: var(--border-radius-pill);
-  color: var(--rulebook-badge-fg, var(--plu-gold-400));
+  color: var(--rulebook-badge-fg, var(--color-accent-hover));
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1269,7 +1269,7 @@
 }
 
 .rulebook-summary__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 48%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent) 48%, var(--color-text-primary));
   font-family: var(--font-display);
   font-size: clamp(1.45rem, 2.8vw, 2rem);
   font-variant-numeric: tabular-nums;
@@ -1338,19 +1338,19 @@
 }
 
 [data-theme='light'] .rulebook-doc-panel__version {
-  color: color-mix(in oklab, var(--plu-gold-600) 58%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 58%, var(--color-text-primary));
 }
 
 [data-theme='light'] .rulebook-doc-panel__view-btn {
-  background: color-mix(in oklab, var(--plu-gold-500) 12%, #fff);
-  border-color: color-mix(in oklab, var(--plu-gold-600) 48%, transparent);
-  color: color-mix(in oklab, var(--plu-gold-700, #8a6a1a) 70%, #1a1208);
+  background: color-mix(in oklab, var(--color-accent) 12%, #fff);
+  border-color: color-mix(in oklab, var(--color-accent-ink) 48%, transparent);
+  color: color-mix(in oklab, var(undefined, #8a6a1a) 70%, #1a1208);
 }
 
 [data-theme='light'] .rulebook-doc-panel__view-btn:hover {
-  background: color-mix(in oklab, var(--plu-gold-500) 20%, #fff);
-  border-color: color-mix(in oklab, var(--plu-gold-600) 72%, transparent);
-  color: color-mix(in oklab, var(--plu-gold-800, #6b5214) 68%, #1a1208);
+  background: color-mix(in oklab, var(--color-accent) 20%, #fff);
+  border-color: color-mix(in oklab, var(--color-accent-ink) 72%, transparent);
+  color: color-mix(in oklab, var(undefined, #6b5214) 68%, #1a1208);
 }
 
 [data-theme='light'] .rulebook-icon-action {
@@ -1358,11 +1358,11 @@
 }
 
 [data-theme='light'] .rulebook-summary__index {
-  color: color-mix(in oklab, var(--plu-gold-600) 62%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 62%, var(--color-text-primary));
 }
 
 [data-theme='light'] .rulebook-summary__card:hover .rulebook-summary__index {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .rulebook-summary__card:hover .rulebook-summary__body h3 {
@@ -1395,7 +1395,7 @@
 }
 
 .rulebook-framework-card h3 {
-  color: var(--rulebook-modality-title, var(--plu-gold-400));
+  color: var(--rulebook-modality-title, var(--color-accent-hover));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1561,7 +1561,7 @@
 }
 
 .rulebook-section__index {
-  color: var(--rulebook-index-fg, rgba(242, 183, 5, 0.82));
+  color: var(--rulebook-index-fg, color-mix(in srgb, var(--color-accent) 82%, transparent));
   font-family: var(--font-display);
   font-size: clamp(20px, 2.8vw, 24px);
   font-variant-numeric: tabular-nums;
@@ -1734,7 +1734,7 @@
 }
 
 .rulebook-modality-card__title {
-  color: var(--rulebook-modality-title, var(--plu-gold-400));
+  color: var(--rulebook-modality-title, var(--color-accent-hover));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1839,15 +1839,15 @@
   --rulebook-nav-active-border: rgba(116, 172, 223, 0.28);
   --rulebook-nav-active-fg: #fff;
   --rulebook-section-divider: rgba(255, 255, 255, 0.06);
-  --rulebook-index-fg: rgba(242, 183, 5, 0.88);
+  --rulebook-index-fg: color-mix(in srgb, var(--color-accent) 88%, transparent);
   --rulebook-chip-bg: rgba(255, 255, 255, 0.03);
   --rulebook-chip-border: rgba(255, 255, 255, 0.07);
   --rulebook-modality-bg: rgba(255, 255, 255, 0.02);
   --rulebook-modality-border: rgba(255, 255, 255, 0.06);
   --rulebook-download-icon-bg: rgba(116, 172, 223, 0.08);
   --rulebook-download-icon-border: rgba(116, 172, 223, 0.16);
-  --rulebook-badge-bg: rgba(242, 183, 5, 0.1);
-  --rulebook-badge-border: rgba(242, 183, 5, 0.2);
+  --rulebook-badge-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --rulebook-badge-border: color-mix(in srgb, var(--color-accent) 20%, transparent);
   --rulebook-icon-bg: rgba(255, 255, 255, 0.03);
   --rulebook-icon-border: rgba(255, 255, 255, 0.08);
   --rulebook-viewer-bg: rgba(8, 10, 14, 0.82);
@@ -1882,8 +1882,8 @@
   --rulebook-modality-border: rgba(15, 17, 23, 0.08);
   --rulebook-download-icon-bg: rgba(26, 107, 176, 0.08);
   --rulebook-download-icon-border: rgba(26, 107, 176, 0.14);
-  --rulebook-badge-bg: rgba(169, 121, 15, 0.1);
-  --rulebook-badge-border: rgba(169, 121, 15, 0.18);
+  --rulebook-badge-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --rulebook-badge-border: color-mix(in srgb, var(--color-accent) 18%, transparent);
   --rulebook-badge-fg: #8a7340;
   --rulebook-modality-title: #8a7340;
   --rulebook-icon-bg: rgba(15, 17, 23, 0.03);

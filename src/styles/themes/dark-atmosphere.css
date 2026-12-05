@@ -143,7 +143,7 @@
     );
     --theme-atmosphere-wash-gold: radial-gradient(
       ellipse 74% 44% at 50% 100%,
-      color-mix(in srgb, var(--plu-gold-500) 4%, transparent),
+      color-mix(in srgb, var(--color-accent) 4%, transparent),
       transparent 58%
     );
   }

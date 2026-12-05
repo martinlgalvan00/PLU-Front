@@ -266,7 +266,7 @@
 }
 
 .pitbull-spotlight__home-date .event-date-plate__month {
-  color: color-mix(in oklab, var(--plu-gold-400) 78%, #fff);
+  color: color-mix(in oklab, var(--color-accent-hover) 78%, #fff);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;

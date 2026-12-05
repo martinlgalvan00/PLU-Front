@@ -205,17 +205,17 @@
   --members-benefit-icon-border: rgba(116, 172, 223, 0.18);
   --members-req-bg: rgba(255, 255, 255, 0.03);
   --members-req-border: rgba(255, 255, 255, 0.08);
-  --members-req-border-hover: rgba(242, 183, 5, 0.24);
-  --members-req-index-fg: var(--plu-gold-400);
-  --members-req-icon-bg: rgba(242, 183, 5, 0.1);
-  --members-req-icon-border: rgba(242, 183, 5, 0.2);
-  --members-req-icon-fg: var(--plu-gold-400);
+  --members-req-border-hover: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  --members-req-index-fg: var(--color-accent-hover);
+  --members-req-icon-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --members-req-icon-border: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  --members-req-icon-fg: var(--color-accent-hover);
   --members-cta-bg:
     linear-gradient(145deg, rgba(255, 255, 255, 0.04) 0%, transparent 42%), var(--plu-cool-850);
   --members-cta-border: rgba(255, 255, 255, 0.1);
   --members-cta-shadow: 0 20px 48px rgba(0, 0, 0, 0.28);
   --members-cta-divider: rgba(255, 255, 255, 0.1);
-  --members-cta-eyebrow: rgba(242, 183, 5, 0.72);
+  --members-cta-eyebrow: color-mix(in srgb, var(--color-accent) 72%, transparent);
   --members-cta-price: #fff;
   --members-cta-price-meta: rgba(255, 255, 255, 0.52);
   --members-cta-hint: rgba(255, 255, 255, 0.38);
@@ -501,7 +501,7 @@
 }
 
 .members-hero-rail--luxury .members-hero-rail__cta--primary {
-  background: linear-gradient(135deg, var(--plu-gold-500), var(--plu-gold-600));
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-ink));
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset;
   color: #14181f;
@@ -509,11 +509,11 @@
 }
 
 .members-hero-rail--luxury .members-hero-rail__cta--primary:hover {
-  background: linear-gradient(135deg, var(--plu-gold-400), var(--plu-gold-500));
+  background: linear-gradient(135deg, var(--color-accent-hover), var(--color-accent));
   border-color: rgba(0, 0, 0, 0.12);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.22) inset,
-    0 8px 20px rgba(242, 183, 5, 0.2);
+    0 8px 20px color-mix(in srgb, var(--color-accent) 20%, transparent);
   color: #14181f;
   transform: translateY(-1px);
 }
@@ -762,7 +762,7 @@
 }
 
 .members-hero-rail__credential-code {
-  color: var(--members-req-index-fg, rgba(242, 183, 5, 0.82));
+  color: var(--members-req-index-fg, color-mix(in srgb, var(--color-accent) 82%, transparent));
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
@@ -1251,9 +1251,9 @@
 
 [data-theme='light'] .members-page--premium .membership-grid--editorial .membership-card--gold {
   background:
-    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(242, 183, 5, 0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in srgb, var(--color-accent) 8%, transparent) 0%, transparent 60%),
     rgba(255, 255, 255, 0.92);
-  border-color: rgba(242, 183, 5, 0.2);
+  border-color: color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 [data-theme='light'] .members-page--premium .membership-grid--editorial .membership-card--red {
@@ -1283,9 +1283,9 @@
   .members-page--premium
   .membership-grid--editorial
   .membership-card--gold:hover {
-  border-color: rgba(242, 183, 5, 0.38);
+  border-color: color-mix(in srgb, var(--color-accent) 38%, transparent);
   box-shadow:
-    0 10px 32px rgba(242, 183, 5, 0.12),
+    0 10px 32px color-mix(in srgb, var(--color-accent) 12%, transparent),
     0 1px 0 rgba(255, 255, 255, 0.95) inset;
 }
 
@@ -1317,7 +1317,7 @@
   .members-page--premium
   .membership-card--gold
   .membership-card__feature::before {
-  background: rgba(169, 121, 15, 0.72);
+  background: color-mix(in srgb, var(--color-accent) 72%, transparent);
   box-shadow: none;
 }
 
@@ -1405,7 +1405,7 @@
 }
 
 .members-intro__index {
-  color: var(--members-req-index-fg, rgba(242, 183, 5, 0.72));
+  color: var(--members-req-index-fg, color-mix(in srgb, var(--color-accent) 72%, transparent));
   font-family: var(--font-display);
   font-size: clamp(11px, 1.4vw, 13px);
   font-variant-numeric: tabular-nums;
@@ -1465,7 +1465,7 @@
 }
 
 .members-benefit-list--luxury .members-benefit-list__index {
-  color: var(--members-req-index-fg, var(--plu-gold-400));
+  color: var(--members-req-index-fg, var(--color-accent-hover));
   font-family: var(--font-display);
   font-size: clamp(13px, 1.8vw, 16px);
   font-variant-numeric: tabular-nums;
@@ -1598,7 +1598,7 @@
 
 .members-requirements__index {
   align-self: start;
-  color: var(--members-req-index-fg, rgba(242, 183, 5, 0.72));
+  color: var(--members-req-index-fg, color-mix(in srgb, var(--color-accent) 72%, transparent));
   font-family: var(--font-display);
   font-size: clamp(18px, 2.4vw, 24px);
   font-variant-numeric: tabular-nums;
@@ -1911,7 +1911,7 @@
 .members-validity-card {
   align-content: start;
   background: transparent;
-  border-left: 2px solid rgba(242, 183, 5, 0.35);
+  border-left: 2px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
   display: grid;
   gap: 8px;
   padding: 4px 0 4px 22px;
@@ -1976,7 +1976,7 @@
 
 .members-institutional__index {
   align-self: start;
-  color: var(--members-req-index-fg, rgba(242, 183, 5, 0.72));
+  color: var(--members-req-index-fg, color-mix(in srgb, var(--color-accent) 72%, transparent));
   font-family: var(--font-display);
   font-size: clamp(18px, 2.4vw, 24px);
   font-variant-numeric: tabular-nums;
@@ -2051,7 +2051,7 @@
 }
 
 .members-cta-band__btn.btn {
-  background: linear-gradient(135deg, var(--plu-gold-500), var(--plu-gold-600));
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-ink));
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset;
   color: #14181f;
@@ -2059,7 +2059,7 @@
 }
 
 .members-cta-band__btn.btn:hover {
-  background: linear-gradient(135deg, var(--plu-gold-400), var(--plu-gold-500));
+  background: linear-gradient(135deg, var(--color-accent-hover), var(--color-accent));
   color: #14181f;
   transform: translateY(-1px);
 }
@@ -2071,7 +2071,7 @@
 }
 
 [data-theme='light'] .members-hero-rail--luxury .members-hero-rail__cta--primary {
-  background: linear-gradient(135deg, var(--plu-gold-500), var(--plu-gold-600));
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-ink));
   border-color: rgba(0, 0, 0, 0.1);
   color: #14181f;
 }
@@ -2090,7 +2090,7 @@
 }
 
 .members-process--timeline::before {
-  background: linear-gradient(90deg, rgba(116, 172, 223, 0.35), rgba(242, 183, 5, 0.35));
+  background: linear-gradient(90deg, rgba(116, 172, 223, 0.35), color-mix(in srgb, var(--color-accent) 35%, transparent));
   content: '';
   height: 1px;
   left: 8%;
@@ -2427,16 +2427,16 @@
   --members-benefit-icon-border: rgba(116, 172, 223, 0.16);
   --members-req-bg: rgba(15, 17, 23, 0.02);
   --members-req-border: rgba(15, 17, 23, 0.08);
-  --members-req-border-hover: rgba(242, 183, 5, 0.35);
-  --members-req-index-fg: var(--plu-gold-600);
-  --members-req-icon-bg: rgba(242, 183, 5, 0.1);
-  --members-req-icon-border: rgba(242, 183, 5, 0.22);
-  --members-req-icon-fg: var(--plu-gold-600);
+  --members-req-border-hover: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --members-req-index-fg: var(--color-accent-ink);
+  --members-req-icon-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --members-req-icon-border: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --members-req-icon-fg: var(--color-accent-ink);
   --members-cta-bg: linear-gradient(145deg, #fff 0%, #f6f5f2 100%);
   --members-cta-border: rgba(15, 17, 23, 0.08);
   --members-cta-shadow: 0 14px 36px rgba(15, 17, 23, 0.08);
   --members-cta-divider: rgba(15, 17, 23, 0.08);
-  --members-cta-eyebrow: var(--plu-gold-600);
+  --members-cta-eyebrow: var(--color-accent-ink);
   --members-cta-price: var(--plu-ink-900);
   --members-cta-price-meta: rgba(15, 17, 23, 0.48);
   --members-cta-hint: rgba(15, 17, 23, 0.4);
@@ -3002,16 +3002,16 @@
 /* Gold — plan Juvenil */
 .members-page--premium .membership-card--gold .membership-card__cta,
 .members-page--premium .membership-card--gold .membership-card__link {
-  background: rgba(242, 183, 5, 0.1);
-  border: 1px solid rgba(242, 183, 5, 0.28);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
   color: var(--color-brand-gold);
 }
 
 .members-page--premium .membership-card--gold .membership-card__cta:hover,
 .members-page--premium .membership-card--gold .membership-card__link:hover {
-  background: rgba(242, 183, 5, 0.16);
-  border-color: rgba(242, 183, 5, 0.42);
-  box-shadow: 0 8px 22px rgba(242, 183, 5, 0.14);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 42%, transparent);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--color-accent) 14%, transparent);
   color: var(--color-brand-gold);
   transform: translateY(-1px);
 }
@@ -3019,11 +3019,11 @@
 /* Amarillo — Combo Pitbull Classic (plan destacado) */
 .members-page--premium .membership-card--featured .membership-card__cta,
 .members-page--premium .membership-card--featured .membership-card__link {
-  background: linear-gradient(135deg, var(--plu-gold-500), var(--plu-gold-600));
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-ink));
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.2) inset,
-    0 8px 24px rgba(242, 183, 5, 0.24);
+    0 8px 24px color-mix(in srgb, var(--color-accent) 24%, transparent);
   color: #14181f;
 }
 
@@ -3031,7 +3031,7 @@
 .members-page--premium .membership-card--featured .membership-card__link:hover {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.24) inset,
-    0 12px 30px rgba(242, 183, 5, 0.32);
+    0 12px 30px color-mix(in srgb, var(--color-accent) 32%, transparent);
   color: #14181f;
   transform: translateY(-1px);
 }
@@ -3054,17 +3054,17 @@
 
 [data-theme='light'] .members-page--premium .membership-card--gold .membership-card__cta,
 [data-theme='light'] .members-page--premium .membership-card--gold .membership-card__link {
-  background: rgba(242, 183, 5, 0.1);
-  border-color: rgba(169, 121, 15, 0.32);
-  color: var(--plu-gold-600, #8a7c45);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
+  color: var(--color-accent-ink, #8a7c45);
 }
 
 [data-theme='light'] .members-page--premium .membership-card--gold .membership-card__cta:hover,
 [data-theme='light'] .members-page--premium .membership-card--gold .membership-card__link:hover {
-  background: rgba(242, 183, 5, 0.16);
-  border-color: rgba(169, 121, 15, 0.48);
-  box-shadow: 0 6px 18px rgba(242, 183, 5, 0.15);
-  color: var(--plu-gold-600, #8a7c45);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 48%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--color-accent) 15%, transparent);
+  color: var(--color-accent-ink, #8a7c45);
 }
 
 /* ── Human / editorial sobrio (menos SaaS) ─── */
@@ -3204,14 +3204,14 @@
 }
 
 .members-page--human .membership-card--featured .membership-card__cta {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: none;
-  color: #14181f;
+  color: var(--color-brand-action-text);
 }
 
 .members-page--human .membership-card--featured .membership-card__cta:hover {
-  background: var(--plu-gold-600);
+  background: var(--color-accent-ink);
   box-shadow: none;
   transform: none;
 }
@@ -3553,11 +3553,11 @@
 }
 
 [data-theme='dark'] .members-plu-hero__chapter {
-  color: color-mix(in srgb, var(--plu-gold-500) 72%, transparent);
+  color: color-mix(in srgb, var(--color-accent) 72%, transparent);
 }
 
 [data-theme='dark'] .members-plu-hero__chapter-dot {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
 }
 
 [data-theme='light'] .members-plu-hero__title-line--accent {
@@ -3595,7 +3595,7 @@
   .members-plu-hero__showcase::before {
     background: radial-gradient(
       55% 60% at 50% 40%,
-      color-mix(in oklab, var(--plu-gold-500) 22%, transparent) 0%,
+      color-mix(in oklab, var(--color-accent) 22%, transparent) 0%,
       transparent 72%
     );
     content: '';
@@ -3897,13 +3897,13 @@
 }
 
 .members-plu-plans__auto-renew-switch:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--plu-gold-500) 70%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--color-accent) 70%, transparent);
   outline-offset: 3px;
 }
 
 .members-plu-plans__auto-renew-switch[aria-checked='true']::before {
-  background: color-mix(in oklab, var(--plu-gold-500) 78%, transparent);
-  border-color: color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 78%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
 .members-plu-plans__auto-renew-thumb {
@@ -4613,7 +4613,7 @@
 }
 
 .members-plu-block--faq .faq-accordion--ref .faq-item__index {
-  color: color-mix(in oklab, var(--color-text-muted) 78%, var(--plu-gold-500));
+  color: color-mix(in oklab, var(--color-text-muted) 78%, var(--color-accent));
   font-family: var(--font-display);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -4973,7 +4973,7 @@
 }
 
 .members-benefits__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 70%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 70%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
   font-variant-numeric: tabular-nums;
@@ -5000,10 +5000,10 @@
 
 .members-benefits__icon {
   align-items: center;
-  background: color-mix(in oklab, var(--plu-gold-500) 8%, transparent);
-  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 20%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 20%, transparent);
   border-radius: 50%;
-  color: color-mix(in oklab, var(--plu-gold-500) 86%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 86%, var(--color-text-muted));
   display: inline-flex;
   flex: none;
   height: 36px;
@@ -5071,17 +5071,17 @@
   }
 
   .members-benefits__row:hover .members-benefits__index {
-    color: color-mix(in oklab, var(--plu-gold-500) 94%, var(--color-text-muted));
+    color: color-mix(in oklab, var(--color-accent) 94%, var(--color-text-muted));
   }
 
   .members-benefits__row:hover .members-benefits__icon {
-    background: color-mix(in oklab, var(--plu-gold-500) 14%, transparent);
-    border-color: color-mix(in oklab, var(--plu-gold-500) 36%, transparent);
+    background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+    border-color: color-mix(in oklab, var(--color-accent) 36%, transparent);
     color: var(--color-brand-gold);
   }
 
   .members-benefits__row:hover .members-benefits__label {
-    color: color-mix(in oklab, var(--plu-gold-500) 12%, var(--color-text-primary));
+    color: color-mix(in oklab, var(--color-accent) 12%, var(--color-text-primary));
   }
 
   .members-benefits__row:hover .members-benefits__rule {
@@ -5154,13 +5154,13 @@
 }
 
 [data-theme='light'] .members-benefits__index {
-  color: color-mix(in oklab, var(--plu-gold-600) 68%, #1a2230);
+  color: color-mix(in oklab, var(--color-accent-ink) 68%, #1a2230);
 }
 
 [data-theme='light'] .members-benefits__icon {
-  background: color-mix(in oklab, var(--plu-gold-500) 8%, #fff);
-  border-color: color-mix(in oklab, var(--plu-gold-600) 24%, transparent);
-  color: color-mix(in oklab, var(--plu-gold-600) 78%, #1a2230);
+  background: color-mix(in oklab, var(--color-accent) 8%, #fff);
+  border-color: color-mix(in oklab, var(--color-accent-ink) 24%, transparent);
+  color: color-mix(in oklab, var(--color-accent-ink) 78%, #1a2230);
 }
 
 [data-theme='light'] .members-benefits__row,
@@ -5537,7 +5537,7 @@
 }
 
 .members-plu-stepper__timeline-item:last-child .members-plu-stepper__node-dot {
-  border-color: color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
   color: var(--color-brand-gold);
 }
 
@@ -5814,7 +5814,7 @@
 }
 
 .members-req__step-index {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -5908,7 +5908,7 @@
 }
 
 .members-req__card-index {
-  color: color-mix(in oklab, var(--plu-gold-500) 80%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 80%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -6070,7 +6070,7 @@
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in oklab, var(--plu-gold-500) 6%, transparent) var(--mx, 20%),
+    color-mix(in oklab, var(--color-accent) 6%, transparent) var(--mx, 20%),
     transparent
   );
   content: '';
@@ -6096,7 +6096,7 @@
 }
 
 .members-req__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 58%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 58%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
@@ -6109,10 +6109,10 @@
 
 .members-req__icon {
   align-items: center;
-  background: color-mix(in oklab, var(--plu-gold-500) 6%, transparent);
-  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 22%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 6%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 22%, transparent);
   border-radius: 50%;
-  color: color-mix(in oklab, var(--plu-gold-500) 86%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 86%, var(--color-text-muted));
   display: inline-flex;
   flex: none;
   height: 36px;
@@ -6155,7 +6155,7 @@
 @media (hover: hover) and (pointer: fine) {
   .members-req__plate:hover {
     background: color-mix(in oklab, var(--color-text-primary) 3.5%, transparent);
-    border-color: color-mix(in oklab, var(--plu-gold-500) 28%, var(--color-border-subtle));
+    border-color: color-mix(in oklab, var(--color-accent) 28%, var(--color-border-subtle));
   }
 
   .members-req__plate:hover::before {
@@ -6168,17 +6168,17 @@
   }
 
   .members-req__plate:hover .members-req__icon {
-    background: color-mix(in oklab, var(--plu-gold-500) 12%, transparent);
-    border-color: color-mix(in oklab, var(--plu-gold-500) 42%, transparent);
+    background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+    border-color: color-mix(in oklab, var(--color-accent) 42%, transparent);
     transform: scale(1.04);
   }
 
   .members-req__plate:hover .members-req__index {
-    color: color-mix(in oklab, var(--plu-gold-500) 88%, var(--color-text-muted));
+    color: color-mix(in oklab, var(--color-accent) 88%, var(--color-text-muted));
   }
 
   .members-req__plate:hover .members-req__label {
-    color: color-mix(in oklab, var(--plu-gold-500) 12%, var(--color-text-primary));
+    color: color-mix(in oklab, var(--color-accent) 12%, var(--color-text-primary));
   }
 }
 
@@ -6222,10 +6222,10 @@
 
 .members-req-validity__icon {
   align-items: center;
-  background: color-mix(in oklab, var(--plu-gold-500) 10%, transparent);
-  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 26%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 26%, transparent);
   border-radius: 50%;
-  color: color-mix(in oklab, var(--plu-gold-500) 88%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 88%, var(--color-text-muted));
   display: inline-flex;
   flex: none;
   height: 40px;
@@ -6234,7 +6234,7 @@
 }
 
 .members-req-validity__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 700;
@@ -6284,7 +6284,7 @@
 }
 
 .members-req-validity__note-mark {
-  background: color-mix(in oklab, var(--plu-gold-500) 72%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 72%, transparent);
   border-radius: 99px;
   flex: none;
   height: 2px;
@@ -6327,22 +6327,22 @@
 }
 
 [data-theme='light'] .members-req__icon {
-  background: color-mix(in oklab, var(--plu-gold-500) 8%, transparent);
-  border-color: color-mix(in oklab, var(--plu-gold-500) 36%, transparent);
-  color: color-mix(in oklab, var(--plu-gold-600) 70%, #1a2230);
+  background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 36%, transparent);
+  color: color-mix(in oklab, var(--color-accent-ink) 70%, #1a2230);
 }
 
 [data-theme='light'] .members-req__index {
-  color: color-mix(in oklab, var(--plu-gold-600) 55%, #4a5568);
+  color: color-mix(in oklab, var(--color-accent-ink) 55%, #4a5568);
 }
 
 [data-theme='light'] .members-req-validity__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-600) 70%, #4a5568);
+  color: color-mix(in oklab, var(--color-accent-ink) 70%, #4a5568);
 }
 
 [data-theme='light'] .members-req-validity__icon {
-  border-color: color-mix(in oklab, var(--plu-gold-500) 38%, transparent);
-  color: color-mix(in oklab, var(--plu-gold-600) 72%, #1a2230);
+  border-color: color-mix(in oklab, var(--color-accent) 38%, transparent);
+  color: color-mix(in oklab, var(--color-accent-ink) 72%, #1a2230);
 }
 
 [data-theme='light'] .members-req__plate {
@@ -6353,7 +6353,7 @@
 @media (hover: hover) and (pointer: fine) {
   [data-theme='light'] .members-req__plate:hover {
     background: rgba(15, 17, 23, 0.02);
-    border-color: color-mix(in oklab, var(--plu-gold-600) 28%, rgba(15, 17, 23, 0.12));
+    border-color: color-mix(in oklab, var(--color-accent-ink) 28%, rgba(15, 17, 23, 0.12));
   }
 }
 

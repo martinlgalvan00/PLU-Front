@@ -189,7 +189,7 @@
 }
 
 .institutional-closing__kicker {
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.18em;

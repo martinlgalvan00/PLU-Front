@@ -446,7 +446,7 @@
 }
 
 .members-guide__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: clamp(1.25rem, 2.2vw, 1.55rem);
   font-variant-numeric: tabular-nums;
@@ -527,7 +527,7 @@
 }
 
 .members-flow::before {
-  background: color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 55%, transparent);
   content: '';
   height: calc(100% - 8px);
   left: 0.85ch;
@@ -555,7 +555,7 @@
 }
 
 .members-flow__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: clamp(1.25rem, 2.2vw, 1.55rem);
   font-variant-numeric: tabular-nums;

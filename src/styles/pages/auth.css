@@ -238,7 +238,7 @@
 .login-field__control:focus-within {
   background: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
   border-color: var(--color-brand-gold);
-  box-shadow: 0 0 0 3px var(--plu-gold-alpha-12);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .login-field__icon {
@@ -478,7 +478,7 @@
   align-items: center;
   background: none;
   border: 0;
-  color: var(--plu-gold-500, var(--color-brand-gold));
+  color: var(--color-accent, var(--color-brand-gold));
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
@@ -490,13 +490,13 @@
   padding: 0;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 35%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 35%, transparent);
   text-underline-offset: 3px;
 }
 
 .login-howto__action:hover {
-  color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 88%, white);
-  text-decoration-color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 55%, transparent);
+  color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 88%, white);
+  text-decoration-color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 55%, transparent);
 }
 
 .login-page__footer {
@@ -661,7 +661,7 @@ body:not(:has(.app-shell)) .auth-layout {
   --auth-visual-ink: #f3f5f8;
   --auth-visual-ink-muted: color-mix(in srgb, var(--auth-visual-ink) 76%, transparent);
   --auth-visual-ink-faint: color-mix(in srgb, var(--auth-visual-ink) 50%, transparent);
-  --auth-visual-gold: var(--plu-gold-400);
+  --auth-visual-gold: var(--color-accent-hover);
   --auth-visual-shade: var(--plu-cool-950, #0a0c10);
   display: none;
 }
@@ -1102,7 +1102,7 @@ body:not(:has(.app-shell)) .auth-layout {
   background:
     radial-gradient(
       ellipse 60% 80% at 20% 40%,
-      color-mix(in srgb, var(--plu-gold-500) 8%, transparent),
+      color-mix(in srgb, var(--color-accent) 8%, transparent),
       transparent 70%
     ),
     radial-gradient(
@@ -1181,7 +1181,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass__logo {
-  color: var(--plu-gold-500);
+  color: var(--color-accent);
 }
 
 .auth-immersive-glass__copy {
@@ -1204,7 +1204,7 @@ body:not(:has(.app-shell)) .auth-layout {
 
 /* El oro de marca no llega a AA en texto chico sobre canvas claro. */
 [data-theme='light'] .auth-immersive-glass__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-600) 68%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 68%, var(--color-text-primary));
 }
 
 .auth-immersive-glass__title {
@@ -1426,13 +1426,13 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__forgot:hover {
-  color: var(--plu-gold-500, var(--color-brand-gold));
-  text-decoration-color: color-mix(in oklab, var(--plu-gold-500) 50%, transparent);
+  color: var(--color-accent, var(--color-brand-gold));
+  text-decoration-color: color-mix(in oklab, var(--color-accent) 50%, transparent);
 }
 
 [data-theme='light'] .auth-immersive-glass .login-field__forgot:hover {
-  color: var(--plu-gold-600, var(--color-brand-gold));
-  text-decoration-color: color-mix(in oklab, var(--plu-gold-600) 45%, transparent);
+  color: var(--color-accent-ink, var(--color-brand-gold));
+  text-decoration-color: color-mix(in oklab, var(--color-accent-ink) 45%, transparent);
 }
 
 /* Una sola superficie editorial: línea inferior que se dibuja en oro al
@@ -1449,7 +1449,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__control::after {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   bottom: -1px;
   content: '';
   height: 1.5px;
@@ -1500,7 +1500,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__control:focus-within .login-field__icon {
-  color: var(--plu-gold-500);
+  color: var(--color-accent);
 }
 
 .auth-immersive-glass .login-field__toggle {
@@ -1542,7 +1542,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 [data-theme='light'] .auth-immersive-glass .login-field__hint {
-  color: color-mix(in oklab, var(--plu-gold-600) 68%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 68%, var(--color-text-primary));
 }
 
 .auth-immersive-glass .login-field__hint svg {
@@ -1617,12 +1617,12 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-remember__input:hover ~ .login-remember__box {
-  border-color: color-mix(in oklab, var(--plu-gold-500) 55%, var(--color-text-primary) 22%);
+  border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-text-primary) 22%);
 }
 
 .auth-immersive-glass .login-remember__input:checked ~ .login-remember__box {
-  background: var(--plu-gold-500);
-  border-color: var(--plu-gold-500);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .auth-immersive-glass .login-remember__input:checked ~ .login-remember__box svg {
@@ -1684,7 +1684,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout--login .login-form__footer .login-join__link {
-  color: var(--plu-gold-500, var(--color-brand-gold));
+  color: var(--color-accent, var(--color-brand-gold));
   font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 650;
@@ -1697,13 +1697,13 @@ body:not(:has(.app-shell)) .auth-layout {
 .auth-layout--login .login-form__footer .login-join__link:hover {
   color: color-mix(
     in oklab,
-    var(--plu-gold-400, var(--color-brand-gold)) 70%,
+    var(--color-accent-hover, var(--color-brand-gold)) 70%,
     var(--color-text-primary)
   );
 }
 
 [data-theme='light'] .auth-layout--login .login-form__footer .login-join__link {
-  color: var(--plu-gold-600, var(--color-brand-gold));
+  color: var(--color-accent-ink, var(--color-brand-gold));
 }
 
 [data-theme='light'] .auth-layout--login .login-form__footer .login-join__link:hover {

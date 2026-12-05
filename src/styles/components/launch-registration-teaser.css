@@ -55,7 +55,7 @@
 .launch-teaser__index {
   color: color-mix(
     in oklab,
-    var(--plu-gold-500, var(--color-brand-gold)) 82%,
+    var(--color-accent, var(--color-brand-gold)) 82%,
     var(--color-text-muted)
   );
   font-family: var(--font-display);
@@ -1386,7 +1386,7 @@
 [data-theme='light'] .launch-teaser--hero.launch-teaser--inauguration .launch-teaser__event,
 [data-theme='light'] .launch-teaser--hero.launch-teaser--armed .launch-teaser__event,
 [data-theme='light'] .launch-teaser--hero.launch-teaser--live-clock .launch-teaser__event {
-  color: color-mix(in srgb, var(--plu-gold-600) 78%, var(--plu-ink-900));
+  color: color-mix(in srgb, var(--color-accent-ink) 78%, var(--plu-ink-900));
 }
 
 [data-theme='light'] .launch-teaser--hero.launch-teaser--inauguration .launch-teaser__countdown-label {

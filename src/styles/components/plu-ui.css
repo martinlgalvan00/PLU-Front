@@ -466,7 +466,7 @@
 }
 
 .membership-card--gold .membership-card__stripe {
-  background: linear-gradient(90deg, var(--color-brand-gold) 0%, rgba(242, 183, 5, 0.25) 100%);
+  background: linear-gradient(90deg, var(--color-brand-gold) 0%, color-mix(in srgb, var(--color-accent) 25%, transparent) 100%);
 }
 
 .membership-card--red .membership-card__stripe {
@@ -490,15 +490,15 @@
 
 .membership-card--gold {
   background:
-    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(242, 183, 5, 0.07) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in srgb, var(--color-accent) 7%, transparent) 0%, transparent 60%),
     rgba(255, 255, 255, 0.025);
-  border-color: rgba(242, 183, 5, 0.18);
+  border-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
 }
 
 .membership-card--gold:hover {
-  border-color: rgba(242, 183, 5, 0.32);
+  border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
   box-shadow:
-    0 12px 40px rgba(242, 183, 5, 0.1),
+    0 12px 40px color-mix(in srgb, var(--color-accent) 10%, transparent),
     0 1px 0 rgba(255, 255, 255, 0.06) inset;
 }
 
@@ -511,15 +511,15 @@
 
 .membership-card--featured {
   background:
-    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(242, 183, 5, 0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 90% 70% at 0% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0%, transparent 60%),
     rgba(255, 255, 255, 0.03);
-  border-color: rgba(242, 183, 5, 0.3);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
 .membership-card--featured:hover {
-  border-color: rgba(242, 183, 5, 0.45);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
   box-shadow:
-    0 16px 44px rgba(242, 183, 5, 0.14),
+    0 16px 44px color-mix(in srgb, var(--color-accent) 14%, transparent),
     0 1px 0 rgba(255, 255, 255, 0.06) inset;
 }
 
@@ -549,10 +549,10 @@
 /* ── Badge ──────────────────────────────── */
 .membership-card__badge {
   align-items: center;
-  background: rgba(169, 121, 15, 0.14);
-  border: 1px solid rgba(169, 121, 15, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-radius: var(--border-radius-pill);
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
   display: inline-flex;
   font-size: 8.5px;
   font-weight: 700;
@@ -564,7 +564,7 @@
 }
 
 .membership-card__badge::before {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   border-radius: 50%;
   content: '';
   flex: none;
@@ -604,11 +604,11 @@
 }
 
 .membership-card--featured .membership-card__amount {
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
 }
 
 [data-theme='light'] .membership-card--featured .membership-card__amount {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 .membership-card__period {
@@ -618,8 +618,8 @@
 }
 
 .membership-card__save {
-  background: rgba(242, 183, 5, 0.12);
-  border: 1px solid rgba(242, 183, 5, 0.26);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 26%, transparent);
   border-radius: var(--border-radius-pill);
   color: var(--color-brand-gold);
   font-size: 9px;
@@ -689,7 +689,7 @@
 }
 
 .membership-card--gold .membership-card__feature::before {
-  background: rgba(242, 183, 5, 0.72);
+  background: color-mix(in srgb, var(--color-accent) 72%, transparent);
 }
 
 .membership-card--red .membership-card__feature::before {
@@ -808,7 +808,7 @@
 .event-card--featured {
   border-radius: var(--border-radius-xl);
   border-left-width: 3px;
-  border-left-color: var(--plu-gold-500);
+  border-left-color: var(--color-accent);
 }
 
 .event-card--featured:hover {
@@ -842,7 +842,7 @@
   border-top-color: var(--plu-success-400);
 }
 .event-card__date-block[data-tone='warning'] {
-  border-top-color: var(--plu-gold-400);
+  border-top-color: var(--color-accent-hover);
 }
 .event-card__date-block[data-tone='danger'] {
   border-top-color: var(--plu-red-300);
@@ -897,7 +897,7 @@
   color: var(--plu-success-400);
 }
 .event-card__status[data-tone='warning'] {
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
 }
 .event-card__status[data-tone='danger'] {
   color: var(--plu-red-300);
@@ -1678,7 +1678,7 @@
 
 .event-calendar__today-btn:hover {
   background: var(--calendar-hover);
-  border-color: color-mix(in oklab, var(--plu-gold-500) 40%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
   color: var(--color-text-primary);
 }
 
@@ -1827,8 +1827,8 @@
 }
 
 .event-calendar__cell--selected {
-  background: color-mix(in oklab, var(--plu-gold-500) 12%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
 .event-calendar__chips {
@@ -2045,7 +2045,7 @@
 
 [data-theme='light'] .cta-section__inner::before {
   background:
-    radial-gradient(ellipse 80% 80% at 20% 50%, rgba(242, 183, 5, 0.1) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 80% at 20% 50%, color-mix(in srgb, var(--color-accent) 10%, transparent) 0%, transparent 60%),
     radial-gradient(ellipse 60% 70% at 80% 50%, rgba(31, 95, 158, 0.09) 0%, transparent 55%);
 }
 

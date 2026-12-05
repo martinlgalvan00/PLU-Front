@@ -1,14 +1,42 @@
 /**
- * PLU ARG — Paleta base (design-reference / Claude Design)
+ * PLU ARG — Paleta base "Argentine Strength" (rediseño premium, dic 2026)
  * Usá los alias semánticos (--color-*) en componentes; estos son los primitivos.
  *
- * Paleta institucional confirmada por PLU USA (negro, azul, blanco, amarillo,
- * del logo oficial): negro/neutros fríos como base, azul y amarillo para
- * títulos/CTAs/acentos, blanco para contraste. El rojo queda reservado
- * EXCLUSIVAMENTE a estados de error/peligro reales (validación de formularios,
- * badges de alerta, check-in fallido) — nunca como acento decorativo de marca.
+ * Base: obsidiana y carbón con matiz atlántico, azul nacional, celeste
+ * Argentina y blanco. El amarillo del logo deja de ser CTA: queda como
+ * DISTINCIÓN (récords, podio, membresía/credencial) vía --color-brand-distinction.
+ * Decisión del dueño del proyecto (05/12/2026); el logo oficial no se toca.
+ * El rojo queda reservado EXCLUSIVAMENTE a estados de error/peligro reales.
+ * Ver docs/design/ARGENTINE_STRENGTH.md.
  */
 :root {
+  /* ── Signature ───────────────────────────────── */
+  --plu-obsidian: #05070a;
+  --plu-carbon: #0c1118;
+  --plu-midnight: #101e30;
+  --plu-atlantic: #102c49;
+  --plu-national-blue: #194f91;
+  --plu-argentina-sky: #75bfea;
+  --plu-glacier: #b9e3fa;
+  --plu-ice-white: #f5faff;
+  --plu-steel: #52667d;
+  --plu-titanium: #a8b7c8;
+  --plu-platinum: #dce7f0;
+  --plu-pure-white: #ffffff;
+
+  /* ── Escala azul (50 → 950) ──────────────────── */
+  --plu-blue-50: #f2f9ff;
+  --plu-blue-100: #e4f3fc;
+  --plu-blue-200: #b9e3fa;
+  --plu-blue-300: #99d2f2;
+  --plu-blue-400: #75bfea;
+  --plu-blue-500: #489fd8;
+  --plu-blue-600: #287ebd;
+  --plu-blue-700: #194f91;
+  --plu-blue-800: #173c68;
+  --plu-blue-900: #102c49;
+  --plu-blue-950: #0a1728;
+
   /* ── Rojo — solo estados de error/peligro reales, nunca decorativo ── */
   --plu-red-600: #b80500;
   --plu-red-500: #e10600;
@@ -20,25 +48,25 @@
   --plu-red-alpha-30: rgba(225, 6, 0, 0.3);
   --plu-red-alpha-45: rgba(225, 6, 0, 0.45);
 
-  /* ── Azul PLU (institucional, del logo) ───────────
-     600 = acción sólida (botones/CTA, suficiente contraste con blanco);
-     500/400/300 = tinte Argentina, ya usado en toda la UI. ── */
-  --plu-celeste-600: #1f5f9e;
-  --plu-celeste-500: #5a96cc;
-  --plu-celeste-400: #74acdf;
-  --plu-celeste-300: #9ec5eb;
-  --plu-celeste-oklch: oklch(78% 0.06 230);
-  --plu-celeste-alpha-18: oklch(78% 0.06 230 / 0.18);
-  --plu-celeste-alpha-26: rgba(116, 172, 223, 0.26);
-  --plu-celeste-alpha-35: rgba(116, 172, 223, 0.35);
-  --plu-celeste-600-alpha-30: rgba(31, 95, 158, 0.3);
+  /* ── Celeste (nombre histórico de la escala de identidad) ──
+     600 = azul nacional (acción sólida en claro, 8.6:1 con blanco);
+     400 = celeste Argentina (acción en oscuro, identidad, foco). ── */
+  --plu-celeste-600: var(--plu-blue-700);
+  --plu-celeste-500: var(--plu-blue-500);
+  --plu-celeste-400: var(--plu-blue-400);
+  --plu-celeste-300: var(--plu-blue-300);
+  --plu-celeste-oklch: oklch(77% 0.1 235);
+  --plu-celeste-alpha-18: rgba(117, 191, 234, 0.18);
+  --plu-celeste-alpha-26: rgba(117, 191, 234, 0.26);
+  --plu-celeste-alpha-35: rgba(117, 191, 234, 0.35);
+  --plu-celeste-600-alpha-30: rgba(25, 79, 145, 0.3);
 
-  /* ── Amarillo PLU (acento del logo, no dorado apagado) ── */
+  /* ── Oro PLU (amarillo del logo) — solo distinción ── */
   --plu-gold-600: #a9790f;
   --plu-gold-500: #f2b705;
   --plu-gold-400: #ffd23f;
   --plu-gold-300: #ffe8a3;
-  /* Texto: el 400/500 es relleno de botón. En tipografía ese amarillo queda fluorescente. */
+  /* Texto: el 400/500 es relleno. En tipografía ese amarillo queda fluorescente. */
   --plu-gold-ink: oklch(46% 0.09 78);
   --plu-gold-ink-on-dark: oklch(80% 0.07 78);
   --plu-gold-oklch: oklch(80% 0.16 85);
@@ -47,45 +75,97 @@
   --plu-gold-alpha-22: rgba(242, 183, 5, 0.28);
   --plu-gold-alpha-35: rgba(242, 183, 5, 0.4);
 
-  /* ── Neutros cálidos (páginas claras) ─────────── */
-  --plu-warm-50: #f7f6f3;
-  --plu-warm-100: #f0efec;
-  --plu-warm-200: #e8e6e1;
-  --plu-warm-oklch-98: oklch(98% 0.003 80);
-  --plu-warm-oklch-95: oklch(95% 0.004 80);
+  /* ── Papel del tema claro: frío (Ice White / Platinum) ── */
+  --plu-paper-50: var(--plu-ice-white);
+  --plu-paper-100: #eaf3fb;
+  --plu-paper-200: var(--plu-platinum);
+  /* Alias legado: el papel era cálido. Se conservan los nombres para no
+     reescribir 90 usos; el valor ahora es el papel frío. */
+  --plu-warm-50: var(--plu-paper-50);
+  --plu-warm-100: var(--plu-paper-100);
+  --plu-warm-200: var(--plu-paper-200);
+  --plu-warm-oklch-98: oklch(98.2% 0.006 240);
+  --plu-warm-oklch-95: oklch(95.6% 0.01 240);
 
-  /* ── Neutros fríos (UI oscura) ────────────────── */
-  --plu-cool-950: #0a0b0d;
-  --plu-cool-900: #121316;
-  --plu-cool-850: #141518;
-  --plu-cool-800: #181a1f;
-  --plu-cool-750: #1e2026;
-  --plu-cool-700: #252830;
-  --plu-cool-oklch-8: oklch(8% 0.006 260);
-  --plu-cool-oklch-10: oklch(10% 0.006 260);
-  --plu-cool-oklch-13: oklch(13% 0.006 260);
+  /* ── Neutros fríos (UI oscura) — obsidiana con matiz atlántico ── */
+  --plu-cool-950: var(--plu-obsidian);
+  --plu-cool-900: #090d13;
+  --plu-cool-850: #0b1017;
+  --plu-cool-800: var(--plu-carbon);
+  --plu-cool-750: #111926;
+  --plu-cool-700: #17222f;
+  --plu-cool-oklch-8: oklch(9.5% 0.01 250);
+  --plu-cool-oklch-10: oklch(12% 0.012 250);
+  --plu-cool-oklch-13: oklch(15% 0.02 250);
 
   /* ── Texto ────────────────────────────────────── */
-  --plu-ink-900: #1a1c22;
-  --plu-ink-800: #2e323c;
-  --plu-ink-700: #3d424d;
-  --plu-ink-500: #6b6f7a;
-  --plu-ink-400: oklch(58% 0.006 260);
+  --plu-ink-900: var(--plu-midnight);
+  --plu-ink-800: #1c2b3e;
+  --plu-ink-700: #2c3d52;
+  --plu-ink-500: var(--plu-steel);
+  --plu-ink-400: oklch(60% 0.03 245);
   --plu-ink-inverse: #ffffff;
 
   /* ── Estado ───────────────────────────────────── */
-  --plu-success-600: #2d7a4a;
-  --plu-success-500: #3d9a62;
-  --plu-success-400: #8fd4a8;
-  --plu-success-bg: oklch(96% 0.02 150);
+  --plu-success-600: #1f7a4c;
+  --plu-success-500: #2f9a64;
+  --plu-success-400: #34d399;
+  --plu-success-bg: oklch(96% 0.03 160);
   --plu-warning-500: #b45309;
+  --plu-warning-400: #fbbf24;
   --plu-danger-500: #991b1b;
+  --plu-danger-400: #f87171;
 
-  /* ── Gradientes de marca — azul → amarillo, sin rojo ──
-     El logo no tiene rojo; el rojo queda reservado a estados de
-     alerta/error reales (--plu-danger-500), no a identidad visual. ── */
-  --plu-gradient-stripe: linear-gradient(90deg, var(--plu-celeste-600), var(--plu-gold-oklch) 100%);
-  --plu-gradient-brand-bar: linear-gradient(180deg, var(--plu-celeste-600), var(--plu-gold-oklch));
+  /* ── Gradientes de marca (ver docs: Gradient Design System) ──
+     Usar con restricción: una firma por bloque, nunca fondo genérico. ── */
+  --plu-gradient-argentine-signature: linear-gradient(
+    90deg,
+    var(--plu-national-blue),
+    var(--plu-argentina-sky) 55%,
+    var(--plu-ice-white)
+  );
+  --plu-gradient-midnight-championship: linear-gradient(
+    180deg,
+    var(--plu-obsidian) 0%,
+    var(--plu-midnight) 62%,
+    var(--plu-atlantic) 100%
+  );
+  --plu-gradient-titanium-steel: linear-gradient(
+    115deg,
+    var(--plu-carbon) 0%,
+    var(--plu-steel) 38%,
+    var(--plu-platinum) 50%,
+    var(--plu-steel) 64%,
+    var(--plu-carbon) 100%
+  );
+  --plu-gradient-glacier-white: linear-gradient(
+    180deg,
+    var(--plu-pure-white) 0%,
+    var(--plu-ice-white) 60%,
+    color-mix(in srgb, var(--plu-glacier) 55%, var(--plu-ice-white)) 100%
+  );
+  --plu-gradient-atlantic-blue: linear-gradient(
+    135deg,
+    var(--plu-blue-950) 0%,
+    var(--plu-national-blue) 60%,
+    var(--plu-blue-500) 100%
+  );
+  /* Celeste-blanco-celeste: la línea nacional. Firma de 2–3px, no relleno. */
+  --plu-gradient-national-silk: linear-gradient(
+    90deg,
+    var(--plu-argentina-sky) 0 33.333%,
+    var(--plu-pure-white) 33.333% 66.666%,
+    var(--plu-argentina-sky) 66.666% 100%
+  );
+
+  /* Nombres históricos, ahora en la familia azul. */
+  --plu-gradient-stripe: var(--plu-gradient-national-silk);
+  --plu-gradient-brand-bar: linear-gradient(
+    180deg,
+    var(--plu-argentina-sky),
+    var(--plu-pure-white) 50%,
+    var(--plu-argentina-sky)
+  );
   --plu-gradient-hero-dark: linear-gradient(
     200deg,
     var(--plu-cool-oklch-13),
@@ -93,31 +173,35 @@
   );
   --plu-gradient-brand-horizontal: linear-gradient(
     90deg,
-    var(--plu-celeste-600),
-    var(--plu-gold-500)
+    var(--plu-national-blue),
+    var(--plu-argentina-sky)
   );
   --plu-gradient-brand-diagonal: linear-gradient(
     135deg,
-    var(--plu-celeste-600) 0%,
-    var(--plu-gold-500) 100%
+    var(--plu-national-blue) 0%,
+    var(--plu-argentina-sky) 100%
   );
 
-  /* ── Alias semánticos de marca ────────────────── */
+  /* ── Alias semánticos de marca ──────────────────
+     Acento (--color-accent*) y acción se definen por tema en themes/*.css.
+     --color-brand-gold* es alias LEGADO del acento (886 usos): ya no es
+     amarillo. Para oro real usá --color-brand-distinction*. ── */
   --color-brand-red: var(--plu-red-500);
   --color-brand-red-hover: var(--plu-red-400);
-  --color-brand-gold: var(--plu-gold-500);
-  --color-brand-gold-light: var(--plu-gold-400);
-  --color-brand-gold-dark: var(--plu-gold-600);
-  --color-brand-gold-ink: var(--plu-gold-ink);
+  --color-brand-gold: var(--color-accent);
+  --color-brand-gold-light: var(--color-accent-hover);
+  --color-brand-gold-dark: var(--color-accent-strong);
+  --color-brand-gold-ink: var(--color-accent-ink);
   --color-brand-celeste: var(--plu-celeste-400);
   --color-brand-celeste-dim: var(--plu-celeste-alpha-18);
   --color-brand-celeste-glow: var(--plu-celeste-alpha-35);
 
-  /* ── CTA primario: oro PLU (sin azul institucional) ── */
-  --color-brand-action: var(--plu-gold-500);
-  --color-brand-action-hover: var(--plu-gold-400);
-  --color-brand-action-text: #14181f;
+  /* Oro real: récords, podio, membresía. Uno por bloque como máximo. */
+  --color-brand-distinction: var(--plu-gold-500);
+  --color-brand-distinction-light: var(--plu-gold-400);
+  --color-brand-distinction-ink: var(--plu-gold-ink);
 
   --gradient-brand: var(--plu-gradient-brand-horizontal);
   --gradient-brand-diag: var(--plu-gradient-brand-diagonal);
+  --gradient-national: var(--plu-gradient-national-silk);
 }
