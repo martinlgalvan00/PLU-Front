@@ -90,11 +90,12 @@
 .launch-hero__title {
   margin: 0;
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(2.25rem, 5.2vw, 4rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 0.98;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  text-transform: uppercase;
   text-wrap: balance;
 }
 

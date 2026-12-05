@@ -67,7 +67,6 @@ export const HOME_COMMUNITY = {
   description: 'Affiliate venues and members competing on the official PLU Argentina calendar.',
   cta: 'View community',
   recentLabel: 'Recent members',
-  emptyRecentLabel: 'No active public members yet.',
   loadingRecentLabel: 'Loading recent members…',
   liveLabel: 'Live',
   visualCaption: 'Community gallery · coming soon',

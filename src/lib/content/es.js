@@ -69,7 +69,6 @@ export const HOME_COMMUNITY = {
     'Sedes adheridas y afiliados que compiten en el calendario oficial de PLU Argentina.',
   cta: 'Ver comunidad',
   recentLabel: 'Afiliados recientes',
-  emptyRecentLabel: 'Todavía no hay afiliados activos publicados.',
   loadingRecentLabel: 'Cargando afiliados recientes…',
   liveLabel: 'En vivo',
   visualCaption: 'Galería de la comunidad · próximamente',
