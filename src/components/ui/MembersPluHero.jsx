@@ -13,11 +13,7 @@ import {
 } from '../../lib/credentialQr.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { MOTION_STAGGER_BY_TIER } from '../../motion/tokens.ts'
-import {
-  heroProofItem,
-  heroSequenceItem,
-  heroTitleLine,
-} from '../../motion/variants.ts'
+import { heroProofItem, heroSequenceItem, heroTitleLine } from '../../motion/variants.ts'
 
 function scrollToId(id) {
   const target = document.getElementById(id)
@@ -94,6 +90,7 @@ export default function MembersPluHero({
             <span className="members-plu-hero__chapter-dot" aria-hidden />
             {t('pages.members.heroChapter')}
           </Chapter>
+          <span className="national-rule members-plu-hero__rule" aria-hidden />
           <Title className="members-plu-hero__title" {...titleProps}>
             <TitleLine className="members-plu-hero__title-line" {...titleLineProps}>
               {t('pages.members.heroTitleLead')}
@@ -133,9 +130,7 @@ export default function MembersPluHero({
 
           <Account
             className="members-plu-hero__account"
-            aria-label={
-              isLoggedInAthlete ? undefined : t('pages.members.existingMember')
-            }
+            aria-label={isLoggedInAthlete ? undefined : t('pages.members.existingMember')}
             {...itemProps}
           >
             {isLoggedInAthlete ? (
@@ -166,27 +161,30 @@ export default function MembersPluHero({
           </Account>
         </Main>
 
-        <Showcase className="members-plu-hero__showcase" {...showcaseProps}>
-          <CredentialCard
-            className="members-plu-hero__card-tilt"
-            eyebrow={t('pages.members.credentialAthleteLabel')}
-            name={MEMBERSHIP_CREDENTIAL_SAMPLE.athlete}
-            code={MEMBERSHIP_CREDENTIAL_SAMPLE.affiliateCode}
-            codeLabel={t('pages.members.credentialCodeLabel')}
-            season={MEMBERSHIP_CREDENTIAL_SAMPLE.season}
-            status={MEMBERSHIP_CREDENTIAL_SAMPLE.status}
-            qrSrc={credentialQrSrc}
-            qrAlt={t('pages.members.credentialQrAlt')}
-            qrCaption={t('pages.members.credentialQrCaption')}
-            flipToBackLabel={t('pages.members.credentialFlipToBack')}
-            flipToFrontLabel={t('pages.members.credentialFlipToFront')}
-            flipAriaLabel={t('pages.members.credentialFlipAria', {
-              name: MEMBERSHIP_CREDENTIAL_SAMPLE.athlete,
-            })}
-            maxTilt={3.5}
-          />
-          <p className="members-cred__caption">{t('pages.members.credentialPreviewNote')}</p>
-        </Showcase>
+        {/* Panel visual: oscuro en ambos temas, la bandera como material. */}
+        <div className="members-plu-hero__visual surface-dark-island bg-surface bg-surface--flag bg-surface--grain">
+          <Showcase className="members-plu-hero__showcase" {...showcaseProps}>
+            <CredentialCard
+              className="members-plu-hero__card-tilt"
+              eyebrow={t('pages.members.credentialAthleteLabel')}
+              name={MEMBERSHIP_CREDENTIAL_SAMPLE.athlete}
+              code={MEMBERSHIP_CREDENTIAL_SAMPLE.affiliateCode}
+              codeLabel={t('pages.members.credentialCodeLabel')}
+              season={MEMBERSHIP_CREDENTIAL_SAMPLE.season}
+              status={MEMBERSHIP_CREDENTIAL_SAMPLE.status}
+              qrSrc={credentialQrSrc}
+              qrAlt={t('pages.members.credentialQrAlt')}
+              qrCaption={t('pages.members.credentialQrCaption')}
+              flipToBackLabel={t('pages.members.credentialFlipToBack')}
+              flipToFrontLabel={t('pages.members.credentialFlipToFront')}
+              flipAriaLabel={t('pages.members.credentialFlipAria', {
+                name: MEMBERSHIP_CREDENTIAL_SAMPLE.athlete,
+              })}
+              maxTilt={3.5}
+            />
+            <p className="members-cred__caption">{t('pages.members.credentialPreviewNote')}</p>
+          </Showcase>
+        </div>
       </div>
     </header>
   )

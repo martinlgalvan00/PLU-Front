@@ -745,13 +745,6 @@
   letter-spacing: -0.025em;
 }
 
-@media (max-width: 759px) {
-  .members-plu-hero__showcase {
-    justify-self: center;
-    max-width: 360px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .members-flow__link,
   .members-plu-hero__secondary {

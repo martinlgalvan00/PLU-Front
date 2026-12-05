@@ -3373,52 +3373,80 @@
   padding-top: 0;
 }
 
+/* ── Hero de afiliación · composición editorial dividida ─────────────────
+   Izquierda: panel funcional (título, condición, una acción). Derecha: panel
+   visual cinematográfico, oscuro en ambos temas (.surface-dark-island) con la
+   bandera en seda y la credencial real en vista previa. Reemplaza las capas
+   de overrides por tema que tenía esta portada. */
 .members-plu-hero {
   margin-top: calc(-1 * var(--header-height));
-  padding: calc(var(--header-height) + clamp(18px, 2.6vw, 32px)) 0 clamp(16px, 2.4vw, 28px);
+  padding: 0;
   text-align: left;
 }
 
-@media (max-width: 900px) {
-  .members-plu-hero {
-    padding: calc(var(--header-height) + 18px) 0 20px;
-  }
+.members-plu-hero__grid {
+  --members-hero-inset: max(
+    var(--institution-gutter),
+    calc((100vw - var(--max-width-content)) / 2 + var(--institution-gutter))
+  );
+
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+  min-height: min(100svh, 940px);
+  text-align: left;
+  width: 100%;
 }
 
-/* Chapter editorial: masthead, no pill SaaS */
+.members-plu-hero__main {
+  align-content: center;
+  display: grid;
+  gap: 0;
+  justify-items: start;
+  max-width: none;
+  padding: calc(var(--header-height) + clamp(28px, 6vh, 64px)) var(--institution-gutter)
+    clamp(40px, 6vh, 64px);
+}
+
 .members-plu-hero__chapter {
   align-items: center;
-  color: var(--color-brand-celeste);
+  color: var(--color-text-muted);
   display: inline-flex;
-  font-size: 10px;
-  font-weight: 700;
-  gap: 8px;
-  letter-spacing: 0.18em;
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  gap: 10px;
+  letter-spacing: var(--type-eyebrow-tracking);
   line-height: 1.2;
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   text-transform: uppercase;
   width: fit-content;
 }
 
 .members-plu-hero__chapter-dot {
-  background: var(--color-brand-celeste);
+  background: var(--color-accent);
   border-radius: 50%;
   flex: none;
   height: 5px;
   width: 5px;
 }
 
+.members-plu-hero__rule {
+  margin: 0 0 clamp(18px, 2.4vw, 26px);
+}
+
 .members-plu-hero__title {
+  color: var(--color-text-primary);
   display: flex;
   flex-direction: column;
-  font-family: var(--font-display);
-  font-size: clamp(28px, 4.2vw, 46px);
-  font-weight: 700;
-  gap: 0.02em;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  gap: 0;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
-  text-transform: none;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -3427,37 +3455,17 @@
 }
 
 .members-plu-hero__title-line--accent {
-  color: var(--home-hero-title-accent-fg, var(--color-brand-celeste));
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  color: var(--color-accent-ink);
+  font-weight: 700;
 }
 
 .members-plu-hero__desc {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: clamp(15px, 1.15vw, 17px);
   line-height: 1.65;
-  margin: 18px 0 0;
-  max-width: 40ch;
+  margin: clamp(18px, 2.2vw, 24px) 0 0;
+  max-width: 42ch;
   text-wrap: pretty;
-}
-
-.members-plu-hero__grid {
-  box-sizing: border-box;
-  display: grid;
-  gap: clamp(28px, 4.5vw, 48px);
-  grid-template-columns: 1fr;
-  margin: 0 auto;
-  max-width: var(--max-width-content);
-  padding-inline: var(--institution-gutter);
-  text-align: left;
-  width: 100%;
-}
-
-.members-plu-hero__main {
-  display: grid;
-  gap: 0;
-  justify-items: start;
-  max-width: 36rem;
 }
 
 .members-plu-hero__cta-row {
@@ -3466,35 +3474,41 @@
   flex-wrap: wrap;
   gap: 16px 32px;
   justify-content: flex-start;
-  margin-top: clamp(28px, 3.5vw, 36px);
+  margin-top: clamp(28px, 3.5vw, 40px);
 }
 
 .members-plu-hero__buy {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 14px 20px;
+  gap: 14px 22px;
 }
 
 .members-plu-hero__cta-row .btn {
-  min-height: 50px;
-  min-width: 13.5rem;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  min-height: 52px;
+  min-width: 14rem;
+  text-transform: uppercase;
 }
 
 .members-plu-hero__price {
   align-items: baseline;
+  border-left: 1px solid var(--color-border);
   display: grid;
-  gap: 3px;
+  gap: 4px;
   margin: 0;
+  padding-left: 18px;
 }
 
 .members-plu-hero__price-amount {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(20px, 1.6vw, 24px);
+  font-family: var(--font-headline);
+  font-size: clamp(26px, 2.2vw, 32px);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: -0.045em;
+  font-weight: 600;
+  letter-spacing: 0;
   line-height: 1;
 }
 
@@ -3520,7 +3534,7 @@
   gap: 6px;
   min-height: 44px;
   padding: 0;
-  transition: color var(--motion-fast, 0.16s) var(--ease-out, ease);
+  transition: color var(--motion-fast) var(--ease-standard);
 }
 
 .members-plu-hero__secondary:hover {
@@ -3529,120 +3543,105 @@
 
 .members-plu-hero__secondary:focus-visible {
   border-radius: var(--border-radius-sm);
-  outline: 2px solid var(--color-brand-celeste);
+  outline: 2px solid var(--institution-focus);
   outline-offset: 4px;
 }
 
-@media (min-width: 760px) {
-  .members-plu-hero__grid {
-    align-items: center;
-    grid-template-columns: minmax(0, 1.1fr) minmax(260px, 320px);
-  }
-
-  .members-plu-hero__desc {
-    max-width: 42ch;
-  }
+/* Panel visual: material + credencial. La bandera entra con un reveal
+   one-shot (ver .bg-surface--flag en backgrounds.css). */
+.members-plu-hero__visual {
+  align-items: center;
+  display: grid;
+  justify-items: center;
+  min-height: clamp(460px, 62vh, 560px);
+  overflow: hidden;
+  padding: clamp(40px, 6vw, 72px) var(--institution-gutter);
 }
-
-/* Monitores grandes: la credencial gana presencia en vez de quedar chica
-   contra una columna de texto que se estira con --max-width-content. */
-@media (min-width: 1440px) {
-  .members-plu-hero__grid {
-    grid-template-columns: minmax(0, 1.05fr) minmax(320px, 400px);
-  }
-}
-
-[data-theme='dark'] .members-plu-hero__chapter {
-  color: color-mix(in srgb, var(--color-accent) 72%, transparent);
-}
-
-[data-theme='dark'] .members-plu-hero__chapter-dot {
-  background: var(--color-accent);
-}
-
-[data-theme='light'] .members-plu-hero__title-line--accent {
-  color: var(--plu-celeste-700);
-}
-
-[data-theme='light'] .members-plu-hero__chapter {
-  color: var(--plu-celeste-700);
-}
-
-[data-theme='light'] .members-plu-hero__chapter-dot {
-  background: var(--plu-celeste-700);
-}
-
-/* ── Credencial — showcase 3D interactivo (producto) ── */
 
 .members-plu-hero__showcase {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   justify-items: stretch;
+  max-width: 400px;
   position: relative;
   width: 100%;
 }
 
+.members-plu-hero__visual-caption {
+  bottom: clamp(18px, 3vh, 28px);
+  color: color-mix(in srgb, var(--plu-titanium) 88%, transparent);
+  font-size: 10px;
+  font-weight: 600;
+  left: var(--institution-gutter);
+  letter-spacing: 0.2em;
+  margin: 0;
+  position: absolute;
+  text-transform: uppercase;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .members-plu-hero__card-tilt .credential-card-tilt {
-    filter: drop-shadow(0 28px 48px rgba(0, 0, 0, 0.38));
-    transition: filter var(--motion-base, 240ms) var(--ease-out);
+    filter: drop-shadow(0 32px 56px rgba(0, 0, 0, 0.55));
+    transition: filter var(--motion-base) var(--ease-premium);
   }
 
   .members-plu-hero__card-tilt .credential-card-tilt[data-tilt-active='1'] {
-    filter: drop-shadow(0 36px 56px rgba(0, 0, 0, 0.48));
-  }
-
-  .members-plu-hero__showcase::before {
-    background: radial-gradient(
-      55% 60% at 50% 40%,
-      color-mix(in oklab, var(--color-accent) 22%, transparent) 0%,
-      transparent 72%
-    );
-    content: '';
-    inset: -8% -4% -18%;
-    opacity: 0.45;
-    pointer-events: none;
-    position: absolute;
-    transition: opacity var(--motion-base, 240ms) var(--ease-out);
-    z-index: 0;
-  }
-
-  .members-plu-hero__showcase:has(.credential-card-tilt[data-tilt-active='1'])::before {
-    opacity: 0.72;
-  }
-
-  .members-plu-hero__card-tilt,
-  .members-cred__caption {
-    position: relative;
-    z-index: 1;
+    filter: drop-shadow(0 40px 64px rgba(0, 0, 0, 0.62));
   }
 }
 
+.members-plu-hero__card-tilt,
 .members-cred__caption {
-  color: color-mix(in oklab, var(--color-text-muted) 82%, transparent);
-  font-family: var(--font-display);
+  position: relative;
+  z-index: 1;
+}
+
+.members-cred__caption {
+  color: color-mix(in srgb, var(--plu-titanium) 90%, transparent);
   font-size: 10px;
   font-weight: 500;
+  justify-self: center;
   letter-spacing: 0.08em;
   line-height: 1.35;
   margin: 0;
   max-width: 28ch;
   text-align: center;
   text-transform: uppercase;
-  justify-self: center;
 }
 
-/* Light theme — caption */
-[data-theme='light'] .members-cred__caption {
-  color: var(--color-text-muted);
+@media (min-width: 900px) {
+  .members-plu-hero__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .members-plu-hero__main {
+    padding-left: var(--members-hero-inset);
+    padding-right: clamp(32px, 4vw, 64px);
+  }
+
+  .members-plu-hero__visual {
+    min-height: 100%;
+    padding-top: calc(var(--header-height) + clamp(24px, 4vh, 48px));
+  }
 }
 
-[data-theme='light'] .members-plu-hero__card-tilt .credential-card-tilt {
-  filter: drop-shadow(0 22px 40px rgba(15, 17, 23, 0.16));
+@media (min-width: 1440px) {
+  .members-plu-hero__grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
 }
 
-[data-theme='light'] .members-plu-hero__card-tilt .credential-card-tilt[data-tilt-active='1'] {
-  filter: drop-shadow(0 28px 48px rgba(15, 17, 23, 0.22));
+@media (max-width: 639px) {
+  .members-plu-hero__title {
+    font-size: clamp(2.4rem, 11.6vw, 3.2rem);
+  }
+}
+
+@media (max-width: 899px) {
+  .members-plu-hero__showcase {
+    justify-self: center;
+    max-width: 360px;
+  }
 }
 
 .members-plu-note__eyebrow {
@@ -4451,12 +4450,6 @@
 [data-theme='light'] .members-plu-plans__auto-renew-thumb {
   background: var(--color-bg-primary);
   box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text-primary) 16%, transparent);
-}
-
-@media (max-width: 719px) {
-  .members-plu-hero__title {
-    font-size: clamp(28px, 9vw, 40px);
-  }
 }
 
 /* ── PLU ref — body blocks (benefits, steps, requirements) ─ */
