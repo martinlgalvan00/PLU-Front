@@ -1344,13 +1344,13 @@
 [data-theme='light'] .rulebook-doc-panel__view-btn {
   background: color-mix(in oklab, var(--color-accent) 12%, #fff);
   border-color: color-mix(in oklab, var(--color-accent-ink) 48%, transparent);
-  color: color-mix(in oklab, var(undefined, #8a6a1a) 70%, #1a1208);
+  color: var(--plu-blue-800);
 }
 
 [data-theme='light'] .rulebook-doc-panel__view-btn:hover {
   background: color-mix(in oklab, var(--color-accent) 20%, #fff);
   border-color: color-mix(in oklab, var(--color-accent-ink) 72%, transparent);
-  color: color-mix(in oklab, var(undefined, #6b5214) 68%, #1a1208);
+  color: var(--plu-blue-900);
 }
 
 [data-theme='light'] .rulebook-icon-action {
