@@ -1,5 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
+import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
 import AnalyticsTracker from './components/layout/AnalyticsTracker.jsx'
 import DocumentMetaSync from './components/layout/DocumentMetaSync.jsx'
@@ -1489,6 +1490,13 @@ export default function App() {
           checkoutFocus={view === 'thanks'}
         />
       )}
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
+      />
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
           de pantalla, así que sigue estando donde la persona lo dejó. */}
       <HelpLayer
@@ -1558,6 +1566,13 @@ function PrivateLayout({
         // Área logueada: "Afiliarme ahora" le habla a quien todavía no tiene
         // cuenta, y adentro compite con la próxima acción del atleta.
         checkoutFocus
+      />
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
       />
       <HelpLayer
         event={helpEvent}
