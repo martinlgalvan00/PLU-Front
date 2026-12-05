@@ -514,6 +514,10 @@ function RegisterCompetitionAside({
 }) {
   const pending = t('pages.register.competitionSummaryPending')
   const picks = competitionPicksLabel(form, t)
+  // El medio se elige en el formulario ("Cómo pagás"). Acá queda como dato; con
+  // varios medios, la lista conserva lo que cuesta cada uno, que el formulario no
+  // muestra.
+  const selectedMethod = paymentMethods.find((method) => method.value === paymentMethod)
 
   return (
     <aside className="register-competition-aside" aria-label={t('pages.register.competitionTitle')}>
@@ -527,24 +531,33 @@ function RegisterCompetitionAside({
         <p className={`register-competition-ticket__picks${picks ? '' : ' is-pending'}`.trim()}>
           {picks || pending}
         </p>
-        {paymentMethods.length ? (
-          <fieldset className="register-competition-ticket__methods" aria-hidden="true">
-            <legend>{t('pages.register.paymentMethod')}</legend>
-            <div className="register-competition-ticket__methods-list">
+        {paymentMethods.length > 1 ? (
+          <div className="register-competition-ticket__methods">
+            <p className="register-competition-ticket__methods-title">
+              {t('pages.register.paymentMethod')}
+            </p>
+            <dl>
               {paymentMethods.map((method) => (
                 <div
                   key={method.value}
-                  className={`plu-checkout__pill${paymentMethod === method.value ? ' is-selected' : ''}${method.disabled ? ' is-disabled' : ''}`}
-                  aria-current={paymentMethod === method.value ? 'true' : undefined}
+                  className={[
+                    paymentMethod === method.value ? 'is-selected' : '',
+                    method.disabled ? 'is-disabled' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined}
                 >
-                  {method.priceLabel ? (
-                    <strong className="plu-checkout__pill-price">{method.priceLabel}</strong>
-                  ) : null}
-                  <span className="plu-checkout__pill-label">{method.label}</span>
+                  <dt>{method.label}</dt>
+                  {method.priceLabel ? <dd>{method.priceLabel}</dd> : null}
                 </div>
               ))}
-            </div>
-          </fieldset>
+            </dl>
+          </div>
+        ) : selectedMethod ? (
+          <p className="register-competition-ticket__method">
+            <span>{t('pages.register.paymentMethod')}</span>
+            <strong>{selectedMethod.label}</strong>
+          </p>
         ) : null}
         {breakdown?.length ? (
           <dl className="register-competition-ticket__breakdown">
@@ -3982,16 +3995,22 @@ export default function RegisterPage({
                       <ArrowLeft size={15} aria-hidden />
                       {t('pages.register.changePaymentMethod')}
                     </button>
-                    <button
-                      type="button"
-                      className="register-topbar__link register-settle__alt"
-                      onClick={() => {
-                        setTransferOrderId(visibleOrder?.paymentId ?? visibleOrder?.id ?? null)
-                        setTransferOpen(true)
-                      }}
-                    >
-                      {t('pages.register.transferOpen')}
-                    </button>
+                    {/* En la inscripción, "Ver datos de transferencia" es la acción
+                        principal de la tarjeta del resumen: repetirla acá dejaba
+                        tres acciones del mismo peso. La afiliación no tiene esa
+                        tarjeta y la conserva. */}
+                    {flow === 'competition' ? null : (
+                      <button
+                        type="button"
+                        className="register-topbar__link register-settle__alt"
+                        onClick={() => {
+                          setTransferOrderId(visibleOrder?.paymentId ?? visibleOrder?.id ?? null)
+                          setTransferOpen(true)
+                        }}
+                      >
+                        {t('pages.register.transferOpen')}
+                      </button>
+                    )}
                     {cancelOrderControl}
                   </div>
                 </div>

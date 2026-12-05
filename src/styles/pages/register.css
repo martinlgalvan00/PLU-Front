@@ -90,6 +90,16 @@
   color: var(--color-brand-celeste);
 }
 
+/* En claro, el celeste público no llega a AA sobre ice white: el enlace usa el
+   acento (azul nacional). "Cancelar esta orden" conserva su tono atenuado. */
+[data-theme='light'] .register-topbar__link:not(.register-settle__cancel) {
+  color: var(--color-accent);
+}
+
+[data-theme='light'] .register-topbar__link:not(.register-settle__cancel):hover {
+  color: var(--color-text-primary);
+}
+
 .register-aside {
   display: flex;
   flex-direction: column;
@@ -2590,6 +2600,9 @@
 }
 
 .register-card {
+  /* Columna con piso 0: sin esto, el contenido más ancho (chips, selects) estira
+     la tarjeta más allá de la pantalla en mobile y `overflow: hidden` lo recorta. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--register-card-bg, rgba(24, 26, 31, 0.94));
   border: 1px solid var(--register-card-border, rgba(255, 255, 255, 0.1));
   border-radius: 20px;
@@ -3169,6 +3182,19 @@
   overflow-wrap: anywhere;
   white-space: normal;
   width: 100%;
+}
+
+/* "Ver datos de transferencia" es la acción principal de la orden abierta. */
+.register-status--settle .register-status__manual-actions .card-trigger-btn {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.register-status--settle .register-status__manual-actions .card-trigger-btn:hover {
+  background: color-mix(in srgb, var(--color-brand-action) 88%, var(--color-text-primary));
+  border-color: color-mix(in srgb, var(--color-brand-action) 88%, var(--color-text-primary));
+  color: var(--color-brand-action-text);
 }
 
 .access-grid {
@@ -4657,44 +4683,72 @@
   color: color-mix(in srgb, var(--color-text-muted) 78%, transparent);
 }
 
-.register-competition-ticket__methods {
-  border: 0;
-  display: grid;
-  gap: 8px;
+.register-competition-ticket__method {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
   margin: 8px 0 0;
-  min-inline-size: 0;
-  padding: 0;
 }
 
-.register-competition-ticket__methods legend {
+.register-competition-ticket__method span {
   color: var(--color-text-muted);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  padding: 0;
   text-transform: uppercase;
 }
 
-.register-competition-ticket__methods-list {
+.register-competition-ticket__method strong {
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Varios medios: lista de precios, no botonera (se elige en el formulario). */
+.register-competition-ticket__methods {
   display: grid;
   gap: 6px;
+  margin: 8px 0 0;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill {
-  cursor: default;
-  max-width: none;
-  min-height: 36px;
-  padding: 0 10px;
-  pointer-events: none;
+.register-competition-ticket__methods-title {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill.is-selected {
-  background: color-mix(in srgb, var(--color-brand-gold) 5%, transparent);
-  border-color: color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+.register-competition-ticket__methods dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill.is-selected .plu-checkout__pill-price {
-  color: var(--color-text-secondary);
+.register-competition-ticket__methods dl > div {
+  align-items: baseline;
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.register-competition-ticket__methods dd {
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.register-competition-ticket__methods dl > .is-selected {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.register-competition-ticket__methods dl > .is-disabled {
+  text-decoration: line-through;
 }
 
 .register-competition-ticket__breakdown {
@@ -4771,6 +4825,7 @@
 .register-competition-form {
   display: grid;
   gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .register-profile-readiness {
