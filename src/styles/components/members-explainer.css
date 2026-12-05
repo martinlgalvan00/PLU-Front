@@ -335,6 +335,9 @@
 
 .members-steps__inline-scene {
   grid-column: 1 / -1;
+  /* Ancho completo en todos los pasos: con el contenido corto del primero, la
+     escena se encogía y su rótulo chocaba con el contador. */
+  justify-self: stretch;
   margin-top: 14px;
 }
 

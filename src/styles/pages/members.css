@@ -3745,12 +3745,7 @@
 }
 
 .members-plu-plans .members-plu-plans__head .members-plu-block__title {
-  font-size: clamp(1.85rem, 4.2vw, 2.65rem);
-  font-weight: 550;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
   max-width: 14ch;
-  text-transform: none;
   text-wrap: balance;
 }
 
@@ -4507,12 +4502,6 @@
   width: 2px;
 }
 
-.members-plu-block--faq .members-plu-block__title {
-  font-size: clamp(1.45rem, 3vw, 2rem);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  text-transform: none;
-}
 
 .members-plu-block--faq .faq-accordion--ref {
   border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
@@ -4581,7 +4570,8 @@
   cursor: pointer;
   display: grid;
   gap: 12px 16px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Pregunta e ícono: la página no numera las preguntas. */
+  grid-template-columns: minmax(0, 1fr) auto;
   min-height: 52px;
   padding: 16px 8px 16px 14px;
   position: relative;
@@ -4732,12 +4722,13 @@
   max-width: 52ch;
 }
 
+/* Titulares de sección en Barlow Condensed, como la portada (Argentine Strength). */
 .members-plu-block__title {
-  font-family: var(--font-display);
-  font-size: clamp(20px, 3vw, 28px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
   text-transform: uppercase;
 }
@@ -4866,7 +4857,7 @@
 .members-block-head::before {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--color-brand-gold) 88%, transparent) 0%,
+    color-mix(in srgb, var(--color-accent) 88%, transparent) 0%,
     color-mix(in srgb, var(--color-text-primary) 18%, transparent) 100%
   );
   bottom: 12%;
@@ -4878,22 +4869,25 @@
 }
 
 .members-block-head__eyebrow {
-  color: color-mix(in srgb, var(--color-brand-gold) 78%, transparent);
+  color: var(--color-accent);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--type-eyebrow);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--type-eyebrow-tracking);
+  line-height: 1.2;
   margin: 0;
+  text-transform: uppercase;
 }
 
 .members-block-head__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.2vw, 2.35rem);
-  font-weight: 700;
-  letter-spacing: -0.036em;
-  line-height: 1.08;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -4903,14 +4897,6 @@
   line-height: 1.5;
   margin: 0;
   max-width: 42ch;
-}
-
-[data-theme='light'] .members-block-head::before {
-  background: linear-gradient(180deg, rgba(160, 128, 48, 0.9) 0%, rgba(15, 17, 23, 0.28) 100%);
-}
-
-[data-theme='light'] .members-block-head__eyebrow {
-  color: #8a6d28;
 }
 
 /* Beneficios — ledger editorial abierto (manifiesto, sin cards) */
@@ -5789,10 +5775,9 @@
 
 .members-req__timeline-item {
   border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  column-gap: clamp(16px, 2.4vw, 24px);
   cursor: pointer;
   display: grid;
-  grid-template-columns: 2.4ch minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   padding-block: clamp(18px, 2.6vw, 24px);
   position: relative;
 }
@@ -5804,16 +5789,6 @@
 
 .members-req__timeline-item:last-child {
   border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-}
-
-.members-req__step-index {
-  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding-top: 5px;
 }
 
 .members-req__step-body {
@@ -5897,16 +5872,7 @@
 .members-req__card-head {
   align-items: start;
   display: flex;
-  justify-content: space-between;
-}
-
-.members-req__card-index {
-  color: color-mix(in oklab, var(--color-accent) 80%, var(--color-text-muted));
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  justify-content: flex-end;
 }
 
 .members-req__card-icon {
@@ -5978,15 +5944,14 @@
     align-content: center;
   }
 
-  .members-req__step-index,
-  .members-req__step-body {
-    opacity: 0.38;
-    transition: opacity var(--motion-base) var(--ease-out);
+  /* El paso activo se distingue por el título; el texto queda legible en todos
+     (antes se atenuaba con opacidad y caía por debajo de AA). */
+  .members-req__step-title {
+    transition: color var(--motion-base) var(--ease-out);
   }
 
-  .members-req__timeline-item.is-active .members-req__step-index,
-  .members-req__timeline-item.is-active .members-req__step-body {
-    opacity: 1;
+  .members-req__timeline-item:not(.is-active) .members-req__step-title {
+    color: var(--color-text-secondary);
   }
 }
 
@@ -5994,8 +5959,7 @@
   .members-req__stack,
   .members-req__card,
   .members-req__card > *,
-  .members-req__step-index,
-  .members-req__step-body {
+  .members-req__step-title {
     transition: none;
   }
 }
@@ -6492,13 +6456,6 @@
     max-width: none;
   }
 
-  .members-plu-block__title {
-    font-size: clamp(18px, 5.5vw, 22px);
-  }
-
-  .members-plu-plans .members-plu-plans__head .members-plu-block__title {
-    font-size: clamp(1.65rem, 8vw, 2rem);
-  }
 }
 
 @media (max-width: 759px) {

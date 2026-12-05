@@ -489,9 +489,6 @@ export default function MembersPage({
           />
           <FlowList className="members-flow" {...railListProps}>
             <RailItem className="members-flow__door" {...railItemProps}>
-              <span className="members-flow__index" aria-hidden>
-                01
-              </span>
               <h3 className="members-flow__title">
                 {canOpenFeaturedEvent ? featuredEvent.title : t('pages.members.flowCalendarTitle')}
               </h3>
@@ -508,9 +505,6 @@ export default function MembersPage({
               </button>
             </RailItem>
             <RailItem className="members-flow__door" {...railItemProps}>
-              <span className="members-flow__index" aria-hidden>
-                02
-              </span>
               <h3 className="members-flow__title">{t('pages.members.flowShopTitle')}</h3>
               <p className="members-flow__text">{t('pages.shop.heroDesc')}</p>
               <button
@@ -534,7 +528,7 @@ export default function MembersPage({
           <header className="members-plu-block__head members-plu-block__head--faq">
             <h2 className="members-plu-block__title">{t('pages.members.faqTitle')}</h2>
           </header>
-          <FAQAccordion items={MEMBERSHIP_FAQ} variant="ref" numbered />
+          <FAQAccordion items={MEMBERSHIP_FAQ} variant="ref" />
           <p className="members-plu-faq__note">
             <span className="members-plu-note__eyebrow">{MEMBERSHIP_INSTITUTIONAL.eyebrow}</span>
             {MEMBERSHIP_INSTITUTIONAL.text}

@@ -396,12 +396,13 @@
 
 .members-guide__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 4.2vw, 2.65rem);
-  font-weight: 550;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -545,7 +546,7 @@
   column-gap: clamp(16px, 2.4vw, 28px);
   display: grid;
   gap: 10px;
-  grid-template-columns: 3ch minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   padding: clamp(28px, 3.5vw, 36px) 0;
 }
@@ -554,24 +555,12 @@
   border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
 }
 
-.members-flow__index {
-  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
-  font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  grid-column: 1;
-  grid-row: 1;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
 .members-flow__title {
   color: var(--color-text-primary);
   font-family: var(--font-display);
   font-size: clamp(1.35rem, 2.6vw, 1.75rem);
   font-weight: 550;
-  grid-column: 2;
+  grid-column: 1;
   letter-spacing: -0.04em;
   line-height: 1.1;
   margin: 0;
@@ -581,7 +570,7 @@
 .members-flow__text {
   color: var(--color-text-muted);
   font-size: 14.5px;
-  grid-column: 2;
+  grid-column: 1;
   line-height: 1.6;
   margin: 0;
   max-width: 36ch;
@@ -598,7 +587,7 @@
   font-size: 14px;
   font-weight: 600;
   gap: 8px;
-  grid-column: 2;
+  grid-column: 1;
   margin-top: 4px;
   min-height: 44px;
   padding: 0;
@@ -658,12 +647,12 @@
 @container members-page-body (min-width: 720px) {
   .members-flow__door {
     align-items: center;
-    grid-template-columns: 3ch minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .members-flow__link {
     align-self: center;
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1 / span 2;
     margin-top: 0;
   }
@@ -708,13 +697,6 @@
 .members-page--plu-ref .members-plu-block__head--faq::before {
   content: none;
   display: none;
-}
-
-.members-page--plu-ref .members-plu-block--faq .members-plu-block__title {
-  font-size: clamp(1.85rem, 4.2vw, 2.65rem);
-  font-weight: 550;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
 }
 
 .members-page--plu-ref .members-plu-block--faq .faq-accordion--ref .faq-item {
