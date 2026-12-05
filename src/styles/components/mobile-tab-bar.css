@@ -170,7 +170,10 @@
 
 /* El botón de ayuda flota sobre la barra; el área segura ya la paga la barra. */
 :root[data-tab-bar='on'] .help-dock {
-  bottom: calc(var(--space-md) + var(--tab-bar-clearance) + var(--sticky-cta-clearance, 0px));
+  bottom: calc(
+    var(--space-md) + var(--tab-bar-clearance) + var(--sticky-cta-clearance, 0px) +
+      var(--cookie-clearance, 0px)
+  );
 }
 
 /* El CTA fijo de la portada se apoya encima de la barra, no detrás. */
@@ -183,13 +186,27 @@
   bottom: var(--tab-bar-clearance);
 }
 
-/* Duplicados que la barra vuelve redundantes en el mismo viewport:
-   - la tira de accesos al pie del hero de la portada quedaba apilada justo
-     encima de la barra, con los mismos destinos;
-   - "Acceder" del navbar repite el tab de cuenta. El botón de cuenta logueada
-     se queda: abre el menú de perfil (avisos, cerrar sesión). */
-:root[data-tab-bar='on'] .home-quick-band--dock,
-:root[data-tab-bar='on'] .plu-global-nav__mobile-login:not(.plu-global-nav__mobile-login--account),
-:root[data-tab-bar='on'] .plu-global-nav__mobile-login:not(.plu-global-nav__mobile-login--account) + .plu-global-nav__mobile-divider {
+/* Con la barra abajo, el navbar de arriba sobra: "Más" abre su mismo menú
+   (secciones, avisos, cuenta, idioma y tema). Sin navbar, las portadas que
+   reservaban su alto (--header-height) arrancan pegadas al área segura. El
+   skip link queda: vive fuera del <header>. */
+:root[data-tab-bar='on'] {
+  --header-height: calc(env(safe-area-inset-top, 0px) + 8px);
+  --header-height-scrolled: env(safe-area-inset-top, 0px);
+}
+
+:root[data-tab-bar='on'] .site-header {
+  display: none;
+}
+
+/* El contenedor queda montado y sin alto: adentro vive el skip link (fijo). */
+:root[data-tab-bar='on'] .site-header-shell {
+  height: 0;
+  min-height: 0;
+}
+
+/* La tira de accesos al pie del hero de la portada repetía los destinos de
+   la barra, apilada justo encima. */
+:root[data-tab-bar='on'] .home-quick-band--dock {
   display: none;
 }

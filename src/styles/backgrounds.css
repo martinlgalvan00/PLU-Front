@@ -4,8 +4,10 @@
  * Fondos reutilizables por capas. Reglas (ver docs/design/ARGENTINE_STRENGTH.md):
  * - Un fondo atmosférico por sección. Las pantallas funcionales (formularios,
  *   panel, tablas) no llevan fondo de material: solo canvas.
- * - Las texturas son material de ambiente (seda, knurling, manga, mapa), nunca
- *   fotos de atletas. Las fotos de atletas son siempre oficiales de PLU/Maximal.
+ * - Las texturas son material de ambiente (seda, knurling, manga, mapa,
+ *   magnesio). La única foto con persona es el peso muerto en B/N, aprobada
+ *   por el usuario solo como ambiente (anónima, sin presentarla como atleta de
+ *   PLU). Las fotos de atletas identificables son siempre oficiales de PLU/Maximal.
  * - Nada anima en loop. La seda hace una deriva one-shot al entrar y se
  *   detiene; con reduced motion queda quieta.
  *
@@ -204,6 +206,83 @@
       30% 50% / cover no-repeat;
 }
 
+/* Magnesio: nube de polvo azul sobre negro. Estática (es una foto, no
+   partículas animadas). El scrim deja la zona de lectura a la izquierda y la
+   nube respira a la derecha; en mobile el scrim baja desde arriba. */
+.bg-surface--chalk::before {
+  animation: plu-media-reveal 1.4s var(--ease-premium) both;
+  background:
+    linear-gradient(
+      90deg,
+      var(--plu-obsidian) 0%,
+      color-mix(in srgb, var(--plu-obsidian) 72%, transparent) 38%,
+      color-mix(in srgb, var(--plu-obsidian) 20%, transparent) 100%
+    ),
+    image-set(
+        url('../assets/atmosphere/chalk-1600.avif') type('image/avif'),
+        url('../assets/atmosphere/chalk-1600.webp') type('image/webp')
+      )
+      70% 40% / cover no-repeat;
+}
+
+@media (max-width: 899px) {
+  .bg-surface--chalk::before {
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--plu-obsidian) 30%, transparent) 0%,
+        var(--plu-obsidian) 88%
+      ),
+      image-set(
+          url('../assets/atmosphere/chalk-960.avif') type('image/avif'),
+          url('../assets/atmosphere/chalk-960.webp') type('image/webp')
+        )
+        70% 30% / cover no-repeat;
+  }
+}
+
+/* Peso muerto: foto de ambiente en B/N (atleta anónimo, no es de PLU). Va
+   como fondo decorativo, nunca como <img> con alt ni con texto que lo
+   presente como atleta de la federación. Viraje atlántico con
+   background-blend-mode: la capa de color tiñe solo la foto de abajo. */
+.bg-surface--deadlift::before {
+  animation: plu-media-reveal 1.4s var(--ease-premium) both;
+  background:
+    linear-gradient(
+      90deg,
+      var(--plu-obsidian) 0%,
+      color-mix(in srgb, var(--plu-obsidian) 86%, transparent) 30%,
+      color-mix(in srgb, var(--plu-obsidian) 40%, transparent) 54%,
+      color-mix(in srgb, var(--plu-obsidian) 8%, transparent) 80%
+    ),
+    linear-gradient(120deg, var(--plu-midnight), var(--plu-atlantic)),
+    image-set(
+        url('../assets/atmosphere/deadlift-1440.avif') type('image/avif'),
+        url('../assets/atmosphere/deadlift-1440.webp') type('image/webp')
+      )
+      72% 40% / cover no-repeat;
+  background-blend-mode: normal, color, normal;
+}
+
+@media (max-width: 899px) {
+  .bg-surface--deadlift::before {
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--plu-obsidian) 25%, transparent) 0%,
+        color-mix(in srgb, var(--plu-obsidian) 70%, transparent) 46%,
+        var(--plu-obsidian) 80%
+      ),
+      linear-gradient(120deg, var(--plu-midnight), var(--plu-atlantic)),
+      image-set(
+          url('../assets/atmosphere/deadlift-800.avif') type('image/avif'),
+          url('../assets/atmosphere/deadlift-800.webp') type('image/webp')
+        )
+        50% 0% / cover no-repeat;
+    background-blend-mode: normal, color, normal;
+  }
+}
+
 /* Grano cinematográfico: estático, ~5%. Se combina con un fondo, no solo. */
 .bg-surface--grain::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -282,7 +361,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bg-surface--silk::before,
-  .bg-surface--flag::before {
+  .bg-surface--flag::before,
+  .bg-surface--chalk::before,
+  .bg-surface--deadlift::before {
     animation: none;
   }
 }

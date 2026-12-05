@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight, LogIn, LogOut, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   consumeSignedInFlag,
@@ -7,7 +7,6 @@ import {
   SIGNED_OUT_EVENT,
   SIGNED_IN_EVENT,
 } from '../../lib/sessionNotice.js'
-import PluGlassMark from './PluGlassMark.jsx'
 
 const DISMISS_MS = 8000
 const TICK_MS = 250
@@ -17,7 +16,7 @@ const MIN_RESUME_MS = 800
  * Toast compacto de sesión. El flag vive en sessionStorage para sobrevivir el
  * cambio de layout privado → público; el evento cubre el logout sin remount.
  *
- * Emblema PLU, eyebrow + mensaje con la acción opcional debajo, y cierre.
+ * Ícono de estado, eyebrow + mensaje con la acción opcional debajo, y cierre.
  * El filete inferior marca la cuenta regresiva; DISMISS_MS viaja a CSS.
  */
 export default function SessionNotice({ onNavigate }) {
@@ -159,7 +158,9 @@ export default function SessionNotice({ onNavigate }) {
       >
         <span className="session-notice__timer" aria-hidden />
         <div className="session-notice__body">
-          <PluGlassMark className="session-notice__mark" size={40} />
+          <span className="session-notice__icon" aria-hidden>
+            {isLogin ? <LogIn size={18} strokeWidth={1.8} /> : <LogOut size={18} strokeWidth={1.8} />}
+          </span>
           <div className="session-notice__copy">
             <p className="session-notice__eyebrow">
               {t(isLogin ? 'nav.loginEyebrow' : 'nav.logoutEyebrow')}

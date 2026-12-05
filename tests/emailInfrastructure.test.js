@@ -247,8 +247,9 @@ describe('plantillas HTML de fallback', () => {
     )
     expect(htmlContent).toContain(`src="${EMAIL_PUBLIC_ASSET_BASE_URL}${EMAIL_LOGO_PATH}"`)
     expect(htmlContent).toContain('alt="PLU Argentina"')
+    // Banda de marca grafito (fondo del emblema) con el titular en blanco dentro del h1.
     expect(htmlContent).toContain('background-color:#1a1c22')
-    expect(htmlContent).toMatch(/color:#1a1c22[^>]*>Restablecé tu contraseña</)
+    expect(htmlContent).toMatch(/<h1[^>]*color:#ffffff[^>]*>Restablecé tu contraseña<\/h1>/)
     expect(htmlContent).toMatch(/letter-spacing:0\.18em[^>]*>PLU Argentina</)
   })
 
@@ -260,7 +261,7 @@ describe('plantillas HTML de fallback', () => {
     expect(htmlContent).toContain(`src="${EMAIL_PUBLIC_ASSET_BASE_URL}${EMAIL_LOGO_PATH}"`)
     expect(htmlContent).toContain('alt="PLU Argentina"')
     expect(htmlContent).toMatch(/letter-spacing:0\.18em[^>]*>PLU Argentina</)
-    expect(htmlContent).toMatch(/color:#1a1c22[^>]*>Te damos la bienvenida</)
+    expect(htmlContent).toMatch(/<h1[^>]*color:#ffffff[^>]*>Tu cuenta está lista<\/h1>/)
     expect(htmlContent).toContain("font-family:'Poppins'")
   })
 
@@ -271,7 +272,7 @@ describe('plantillas HTML de fallback', () => {
       amount: 1000,
       reference: 'REF-1',
     })
-    expect(htmlContent).toContain('border-bottom:1px solid #e4e3df')
+    expect(htmlContent).toContain('border-bottom:1px solid #dce7f0')
     expect(htmlContent).not.toContain('background-color:#f7f6f3;border:1px solid')
   })
 
@@ -313,10 +314,11 @@ describe('plantillas HTML de fallback', () => {
         verificationUrl: 'https://plu.example/?verificar=token',
         verificationCode: '482913',
       },
-      { subject: 'Bienvenido a PLU ARG: confirma tu correo' },
+      { subject: 'Confirmá tu correo para activar tu cuenta · PLU ARG' },
     )
-    expect(subject).toBe('Bienvenido a PLU ARG: confirma tu correo')
-    expect(htmlContent).toContain('Te damos la bienvenida a PLU Argentina')
+    expect(subject).toBe('Confirmá tu correo para activar tu cuenta · PLU ARG')
+    expect(htmlContent).toMatch(/<h1[^>]*>Confirmá tu correo<\/h1>/)
+    expect(htmlContent).toContain('te damos la bienvenida a PLU Argentina')
     expect(htmlContent).toContain('Confirmar correo')
     expect(htmlContent).toContain('482913')
     expect(htmlContent).toContain('Si el botón no abre, ingresá este código en Mi cuenta.')
@@ -503,7 +505,7 @@ describe('dispatcher de emails', () => {
     const payload = send.mock.calls[0][0]
     expect(payload.templateId).toBeUndefined()
     expect(payload.htmlContent).toContain('PLU Argentina')
-    expect(payload.subject).toBe('Te damos la bienvenida a PLU Argentina')
+    expect(payload.subject).toBe('Tu cuenta en PLU Argentina está lista')
   })
 
   it('usa la credencial en memoria pero la redacta del outbox persistido', async () => {

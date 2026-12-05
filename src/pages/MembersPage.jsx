@@ -3,7 +3,7 @@ import '../styles/pages/members.css'
 import '../styles/layout/design-page-notebook.css'
 import '../styles/pages/members-sections.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, RefreshCw } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, CircleAlert, RefreshCw } from 'lucide-react'
 import { m } from 'motion/react'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
 import FeatureComingSoon from '../components/ui/FeatureComingSoon.jsx'
@@ -351,8 +351,10 @@ export default function MembersPage({
                     actionIcon={plansError ? RefreshCw : undefined}
                     actionLabel={plansError ? t('pages.members.plansRetry') : undefined}
                     className="members-plans-feedback members-plans-feedback--notice"
-                    eyebrow={t('pages.members.plansComingSoonEyebrow')}
-                    icon={CalendarClock}
+                    eyebrow={
+                      plansError ? undefined : t('pages.members.plansComingSoonEyebrow')
+                    }
+                    icon={plansError ? CircleAlert : CalendarClock}
                     lead={
                       plansError
                         ? t('pages.members.plansLoadErrorLead')
@@ -382,8 +384,9 @@ export default function MembersPage({
                   </span>
                 </p>
                 {validityNotes.map((note) => (
-                  <p key={note} className="members-plu-offer__term">
-                    <span className="members-plu-offer__terms-text">{note}</span>
+                  <p key={note.label} className="members-plu-offer__term">
+                    <span className="members-plu-offer__terms-label">{note.label}</span>
+                    <span className="members-plu-offer__terms-text">{note.text}</span>
                   </p>
                 ))}
               </div>
@@ -495,13 +498,17 @@ export default function MembersPage({
               <p className="members-flow__text">{t('pages.members.flowEventLead')}</p>
               <button
                 type="button"
-                className="members-flow__link motion-icon-shift"
+                className="members-flow__link"
                 onClick={goToEvent}
               >
-                {canOpenFeaturedEvent
-                  ? t('pages.members.flowEventCta')
-                  : t('pages.members.flowCalendarCta')}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
+                <span>
+                  {canOpenFeaturedEvent
+                    ? t('pages.members.flowEventCta')
+                    : t('pages.members.flowCalendarCta')}
+                </span>
+                <span className="members-flow__arrow" aria-hidden>
+                  <ArrowRight size={18} />
+                </span>
               </button>
             </RailItem>
             <RailItem className="members-flow__door" {...railItemProps}>
@@ -509,11 +516,13 @@ export default function MembersPage({
               <p className="members-flow__text">{t('pages.shop.heroDesc')}</p>
               <button
                 type="button"
-                className="members-flow__link motion-icon-shift"
+                className="members-flow__link"
                 onClick={() => onNavigate?.('shop')}
               >
-                {t('pages.members.flowShopCta')}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
+                <span>{t('pages.members.flowShopCta')}</span>
+                <span className="members-flow__arrow" aria-hidden>
+                  <ArrowRight size={18} />
+                </span>
               </button>
             </RailItem>
           </FlowList>

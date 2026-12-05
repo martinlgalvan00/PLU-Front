@@ -4752,17 +4752,16 @@
   width: 100%;
 }
 
-/* Misma columna editorial que el launch gate / combo: sin card flotante. */
+/* El aviso ocupa el lugar del precio, sin reglas propias: la del encabezado
+   y la de las condiciones ya lo enmarcan (antes se apilaban tres líneas). */
 .members-plans-feedback--notice {
   background: transparent;
   border: 0;
-  border-block: 1px solid
-    color-mix(in srgb, var(--color-brand-gold) 22%, var(--color-border-subtle));
   border-radius: 0;
   box-shadow: none;
   margin-inline: 0;
   max-width: var(--members-plans-col-max, min(100%, 42rem));
-  padding: clamp(14px, 2.2vw, 20px) 0;
+  padding: 0;
 }
 
 .members-plans-feedback__icon {
@@ -4816,8 +4815,8 @@
   font: inherit;
   font-weight: 600;
   gap: 6px;
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 6px 16px;
 }
 
 .members-plans-feedback button:hover {
@@ -4830,11 +4829,6 @@
   outline-offset: 2px;
 }
 
-[data-theme='light'] .members-plans-feedback--notice {
-  background: transparent;
-  border-block-color: color-mix(in srgb, var(--color-brand-gold) 28%, var(--color-border-subtle));
-  box-shadow: none;
-}
 
 .members-plu-block--benefits {
   overflow: visible;

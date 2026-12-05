@@ -20,7 +20,8 @@
   --help-dock-bg-hover: color-mix(in srgb, var(--color-text-primary) 6%, var(--color-bg-surface));
   --help-dock-ink: var(--color-text-primary);
   bottom: calc(
-    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px)
+    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px) +
+      var(--cookie-clearance, 0px)
   );
   inset-block-start: auto;
   inset-inline-end: calc(var(--space-lg) + env(safe-area-inset-right, 0px));
@@ -666,7 +667,8 @@
 
   .help-dock {
     bottom: calc(
-      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px)
+      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px) +
+        var(--cookie-clearance, 0px)
     );
     inset-inline-end: calc(var(--space-md) + env(safe-area-inset-right, 0px));
     right: calc(var(--space-md) + env(safe-area-inset-right, 0px));

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Variantes AVIF/WebP de las texturas de ambiente (seda argentina, knurling,
- * manga de barra, mapa, bandera). Parte de los masters `*-master.jpg` de
- * src/assets/atmosphere/ y no recompone nada: solo reduce peso y formato.
- * Son material de ambiente, nunca fotos de atletas (ver docs/design/).
+ * manga de barra, mapa, bandera, magnesio) y de la foto editorial del peso
+ * muerto. Parte de los masters `*-master.jpg` de src/assets/atmosphere/ y no
+ * recompone nada: solo reduce peso y formato (ver docs/design/).
  *
  * Uso: node scripts/generate-atmosphere-images.mjs
  */
@@ -21,6 +21,8 @@ const SOURCES = [
   { name: 'sleeve', widths: [720, 1280] },
   { name: 'map', widths: [720, 1280] },
   { name: 'flag', widths: [960, 1600] },
+  { name: 'chalk', widths: [960, 1600] },
+  { name: 'deadlift', widths: [800, 1440] },
 ]
 
 async function run() {
