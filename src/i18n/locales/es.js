@@ -2800,10 +2800,6 @@ export default {
           title: 'Normalización',
           text: 'Procesados por Maximal o PLU ARG, compatibles con LiftingCast y OpenPowerlifting.',
         },
-        export: {
-          title: 'Exportación',
-          text: 'Consulta en pantalla y descarga CSV/XLSX por evento publicado.',
-        },
         pluUsa: {
           title: 'PLU USA',
           text: 'Archivo oficial disponible para auditoría y exportación consolidada.',

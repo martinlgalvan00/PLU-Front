@@ -20,7 +20,9 @@ import {
   sortResultsArchive,
 } from '../services/resultsService.js'
 
-const ABOUT_NOTES = ['normalization', 'export', 'pluUsa']
+// Sin nota de "Exportación": prometía descargar CSV/XLSX por evento y el sitio
+// público no ofrece ninguna descarga de resultados.
+const ABOUT_NOTES = ['normalization', 'pluUsa']
 
 export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const { locale, t } = useI18n()
