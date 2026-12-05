@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/layout/admin-shell.css'
 import '../styles/pages/admin.css'
 import '../styles/pages/admin-institutional.css'
@@ -36,6 +36,7 @@ import {
   canOverrideCheckIn,
 } from '../lib/roles.js'
 import { findUnreconciledApprovedPayments } from '../services/paymentReconciliationService.js'
+import { searchPaymentOrders } from '../services/paymentService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 
 const AthleteDetailSection = lazyWithRetry(() => import('./admin/AthleteDetailSection.jsx'))
@@ -216,6 +217,9 @@ export default function AdminPage({
   const [peopleTab, setPeopleTab] = useState('athletes')
   const [paymentEventScope, setPaymentEventScope] = useState('')
   const [paymentFocusId, setPaymentFocusId] = useState(null)
+  // Pago elegido en el buscador global (Ctrl K): Pagos lo abre igual que si
+  // se hubiera elegido en su propio buscador cruzado.
+  const [paymentSearchSelection, setPaymentSearchSelection] = useState(null)
   // Rol con el que se abre Usuarios cuando se llega desde «Ver usuarios» en Roles.
   const [usersRoleFilter, setUsersRoleFilter] = useState(null)
   // Evento cuya puerta se está operando. Se fija al entrar desde la consola de
@@ -240,6 +244,23 @@ export default function AdminPage({
       }),
     [enrichedMemberships, registrations, payments, athletes],
   )
+  // Ctrl K busca también por código de afiliado: el código vive en la
+  // afiliación, no en el atleta, así que se cuelga acá una sola vez.
+  const searchableAthletes = useMemo(() => {
+    const codesByAthlete = new Map()
+    for (const membership of enrichedMemberships ?? []) {
+      if (!membership?.memberCode || !membership.athleteId) continue
+      const codes = codesByAthlete.get(membership.athleteId) ?? []
+      codes.push(membership.memberCode)
+      codesByAthlete.set(membership.athleteId, codes)
+    }
+    if (codesByAthlete.size === 0) return athletes
+    return athletes.map((athlete) =>
+      codesByAthlete.has(athlete.id)
+        ? { ...athlete, memberCodes: codesByAthlete.get(athlete.id) }
+        : athlete,
+    )
+  }, [athletes, enrichedMemberships])
   // Puerta activa: la elegida desde Eventos, o el primer evento que todavía no
   // terminó. Sin resolverlo, la sección tomaba el slug por defecto y podía
   // estar acreditando gente de otro evento.
@@ -303,6 +324,19 @@ export default function AdminPage({
       return
     }
     clearAdminEventRoute()
+  }
+
+  const canSearchPayments =
+    hasPermission(authorization, 'admin.payments.read') && allowedSections.includes('payments')
+
+  const searchPaymentsForShell = useCallback(async (term) => {
+    const { results } = await searchPaymentOrders(term, { limit: 5 })
+    return results ?? []
+  }, [])
+
+  function handleSelectPaymentResult(result) {
+    handleSectionChange('payments')
+    setPaymentSearchSelection({ ...result, selectedAt: Date.now() })
   }
 
   function handleSectionChange(nextSection, focusId = null) {
@@ -540,6 +574,7 @@ export default function AdminPage({
           loadError={adminEventsError}
           canEdit={hasPermission(authorization, 'admin.events.write')}
           canReadResults={hasPermission(authorization, 'admin.results.read')}
+          canViewEventClosing={hasPermission(authorization, 'admin.payments.read')}
           canWriteResults={hasPermission(authorization, 'admin.results.write')}
           canManageUsers={canManageUsers}
           canManageEventTeam={canManageEventTeam(authorization)}
@@ -657,6 +692,7 @@ export default function AdminPage({
         <PaymentsOperationsSection
           canEdit={hasPermission(authorization, 'admin.payments.approve')}
           highlightOrderId={paymentFocusId}
+          searchSelection={paymentSearchSelection}
           ticketOrderEventScope={paymentEventScope}
           pendingTicketOrders={pendingTicketOrders}
           isLoading={pendingTicketOrdersLoading}
@@ -820,10 +856,12 @@ export default function AdminPage({
       allowedSections={allowedSections}
       onOpenAccount={onRequestEmailChange ? () => setAccountOpen(true) : undefined}
       restrictedNav={isPluUsaPartner ? 'pluUsa' : isCheckinOnly ? 'checkin' : false}
-      athletes={athletes}
+      athletes={searchableAthletes}
       events={adminEvents}
       onSelectAthlete={handleSelectAthlete}
       onSelectEvent={handleManageEventRegistrations}
+      onSearchPayments={canSearchPayments ? searchPaymentsForShell : undefined}
+      onSelectPayment={canSearchPayments ? handleSelectPaymentResult : undefined}
     >
       {accountOpen ? (
         <AccountDialog

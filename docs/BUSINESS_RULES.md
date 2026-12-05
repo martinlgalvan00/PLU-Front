@@ -525,6 +525,50 @@ combo); las de entradas y tienda no.
 - Alta, edición y baja de un asiento manual van por RPC `security definer` y
   quedan en `domain_audit_logs` (`finance.expense_*` / `finance.income_*`).
   Requieren `admin.payments.approve`; la lectura, `admin.payments.read`.
+- Los días se cortan en **hora argentina** (UTC−3): un pago del 31 a las
+  22:00 es del 31. El listado se lee paginado completo (no se queda en las
+  primeras 1000 filas de PostgREST).
+- **Monedas separadas**: el saldo, los totales y el desglose son en pesos;
+  lo cobrado en otra moneda se muestra aparte y nunca se suma a los pesos.
+- Los montos son **brutos**: no descuentan comisiones de Mercado Pago.
+- Un **reembolso** (pago en `reembolsado`) es un egreso fechado cuando se
+  reembolsó (`updated_at`); el ingreso original queda en su período.
+- La **tienda** suma como ingreso las órdenes `aprobado`, por `approved_at`.
+- Las **entradas aprobadas por el staff** (transferencia, efectivo, Wise) no
+  dejan fila en `ticket_payments`: entran al libro por el monto de la orden,
+  fechadas por su `ticket_order.approved` en `domain_audit_logs`. Cuentan solo
+  si la orden sigue aprobada, cobró algo, no es invitación y no tiene ya un
+  pago registrado. Una orden aprobada y después cancelada sale del libro.
+- Cada cobro lleva su evento (inscripción, entrada o asiento imputado). El
+  **cierre por evento** junta participación (inscripciones y entradas por
+  estado), cobros, reembolsos, gastos por rubro y resultado, por moneda. Un
+  combo (afiliación + inscripción) se cuenta entero en el evento: la orden es
+  una sola y no se parte.
+- Los rubros son texto libre normalizado (espacios); el panel sugiere los ya
+  usados en cualquier período.
+
+### Recuento en Cobros y Entradas
+
+- Período (días en hora argentina sobre la **creación** de la orden), evento
+  y concepto viajan a la base junto con estado y canal. Los totales
+  (`withTotals`) suman el **filtro entero**, por estado y moneda, no las 200
+  filas que se listan; la exportación (`all`) usa el mismo filtro sin ese
+  tope (máximo 20.000 filas).
+
+### Búsqueda e historial en el panel
+
+- **Ctrl K** encuentra atletas también por código de afiliado (de cualquier
+  año cargado en el panel) y busca pagos (atleta y entradas) en el servidor,
+  desde 3 letras, solo para quien tiene `admin.payments.read` y la sección
+  Pagos habilitada. Elegir un pago abre Pagos con esa orden.
+- **Ficha del atleta, pestaña Pagos:** acreditado, por acreditar y
+  reembolsado por moneda, de todas sus órdenes (lo suma la base con
+  `athleteId`). La tabla sale del snapshot del panel, que trae las 500
+  órdenes más recientes de la organización; si el atleta tiene más, la ficha
+  lo dice.
+- **Auditoría:** filtro de período (días en hora argentina sobre
+  `created_at`) y exportación CSV del filtro vigente, paginada por cursor
+  (hasta 5.000 entradas).
 
 ## Auditoría
 

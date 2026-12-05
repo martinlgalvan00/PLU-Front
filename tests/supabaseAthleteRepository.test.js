@@ -254,6 +254,87 @@ describe('supabase athlete repository admin snapshot', () => {
     ])
   })
 
+  it('recuento de Cobros: fechas en hora argentina, evento por inscripción, totales y exportación paginada', async () => {
+    const calls = []
+    const rows = Array.from({ length: 1500 }, (_, index) => ({
+      id: `o-${index}`,
+      status: index < 1000 ? 'aprobado' : 'pendiente',
+      amount: 100,
+      currency: index % 2 === 0 ? 'ARS' : 'USD',
+      event_registrations: [{ event_id: 'ev-1' }],
+    }))
+    const client = {
+      from: (table) => {
+        expect(table).toBe('athlete_payment_orders')
+        const applied = { select: '', filters: [], range: null }
+        calls.push(applied)
+        const query = {
+          select: (columns) => {
+            applied.select = columns
+            return query
+          },
+          eq: (column, value) => {
+            applied.filters.push(['eq', column, value])
+            return query
+          },
+          gte: (column, value) => {
+            applied.filters.push(['gte', column, value])
+            return query
+          },
+          lte: (column, value) => {
+            applied.filters.push(['lte', column, value])
+            return query
+          },
+          in: () => query,
+          not: () => query,
+          order: () => query,
+          limit: () => query,
+          range: (start, end) => {
+            applied.range = [start, end]
+            return query
+          },
+          then: (resolve, reject) => {
+            const [start, end] = applied.range ?? [0, 99]
+            return Promise.resolve({ data: rows.slice(start, end + 1), error: null }).then(
+              resolve,
+              reject,
+            )
+          },
+        }
+        return query
+      },
+    }
+    const repository = createSupabaseAthleteRepository(client)
+    const filters = { from: '2026-11-01', to: '2026-11-30', eventId: 'ev-1' }
+
+    const totals = await repository.paymentOrderTotals(filters)
+    expect(totals.count).toBe(1500)
+    expect(totals.amounts).toEqual({ ARS: 75000, USD: 75000 })
+    expect(totals.byStatus.aprobado.count).toBe(1000)
+    expect(totals.byStatus.pendiente.count).toBe(500)
+    // Día argentino completo (UTC−3) y evento por la inscripción unida.
+    expect(calls[0].filters).toContainEqual(['gte', 'created_at', '2026-11-01T00:00:00-03:00'])
+    expect(calls[0].filters).toContainEqual(['lte', 'created_at', '2026-11-30T23:59:59.999-03:00'])
+    expect(calls[0].filters).toContainEqual(['eq', 'event_registrations.event_id', 'ev-1'])
+    expect(calls[0].select).toContain('event_registrations!inner(event_id)')
+
+    calls.length = 0
+    const exported = await repository.listPaymentOrders({ ...filters, all: true })
+    expect(exported).toHaveLength(1500)
+    expect(calls.map((call) => call.range)).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ])
+    // La unión es para filtrar: no viaja al panel.
+    expect(exported[0]).not.toHaveProperty('event_registrations')
+
+    // Ficha del atleta: sus totales por la base, sin unir inscripciones.
+    calls.length = 0
+    await repository.paymentOrderTotals({ athleteId: 'ath-1' })
+    expect(calls[0].filters).toContainEqual(['eq', 'athlete_id', 'ath-1'])
+    expect(calls[0].select).not.toContain('event_registrations')
+  })
+
   it('arma una revision estable del scope para ETag', async () => {
     const client = {
       from: () => {

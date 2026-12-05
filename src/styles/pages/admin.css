@@ -392,6 +392,170 @@
   width: min(100%, 560px);
 }
 
+/* Cierre de un evento: participación y caja en una lectura. Flujo con reglas
+   finas, sin cards anidadas; el resultado es la única línea con peso. */
+.event-closing-dialog {
+  width: min(100%, 620px);
+}
+
+.event-closing-dialog__head {
+  align-items: start;
+  display: flex;
+  gap: var(--space-md);
+  justify-content: space-between;
+}
+
+.event-closing-dialog__head h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 2px 0 0;
+}
+
+.event-closing-dialog__eyebrow {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.event-closing-dialog__dismiss {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-md);
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.event-closing-dialog__dismiss:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.event-closing {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-md);
+}
+
+.event-closing__status {
+  align-items: center;
+  color: var(--admin-muted, var(--color-text-secondary));
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.event-closing__block {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  padding-top: var(--space-sm);
+}
+
+.event-closing__heading {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+}
+
+.event-closing__counts {
+  display: grid;
+  gap: var(--space-md) var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.event-closing__counts dl,
+.event-closing__ledger {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.event-closing__headline {
+  align-items: baseline;
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.event-closing__headline dt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.event-closing__figure {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.event-closing__line {
+  align-items: baseline;
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  padding-block: 3px;
+}
+
+.event-closing__line dt {
+  color: var(--admin-muted, var(--color-text-secondary));
+}
+
+.event-closing__line dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  margin: 0;
+  white-space: nowrap;
+}
+
+.event-closing__line--total {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.event-closing__line--total dt,
+.event-closing__line--result dt {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.event-closing__line--result {
+  border-top: 1px solid var(--admin-ink, var(--color-text-primary));
+  font-size: 15px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.event-closing__line--result.is-negative dd {
+  color: var(--color-danger-text);
+}
+
+.event-closing__muted {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 12.5px;
+  font-weight: 400;
+  margin: 0;
+}
+
+.event-closing__note {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .admin-expense-dialog__head {
   align-items: start;
   display: grid;
@@ -12844,6 +13008,44 @@ button.action-queue__proof:focus-visible {
   overflow: hidden;
 }
 
+/* Haberes del atleta: una franja de cifras sobre la tabla de pagos, misma
+   superficie que el panel (sin caja dentro de caja). */
+.athlete-money-summary {
+  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  padding: 14px 16px 12px;
+}
+
+.athlete-money-summary__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.athlete-money-summary__item {
+  display: grid;
+  gap: 2px;
+}
+
+.athlete-money-summary__item dt {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+}
+
+.athlete-money-summary__item dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+.athlete-money-summary__note {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+
 .athlete-detail__panel .data-table--admin,
 .athlete-detail__panel .data-table-cards--admin {
   background: transparent;
@@ -20842,4 +21044,17 @@ button.action-queue__proof:focus-visible {
 
 .admin-checkin-result__bundle li:last-child:not(:first-child) {
   color: var(--color-text-muted);
+}
+
+.admin-event-workspace__closing {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.admin-event-workspace__closing-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: 0;
 }

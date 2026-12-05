@@ -482,6 +482,12 @@ const ticketOrdersQuerySchema = z.object({
    * "Pendientes", las que reservaron y todavía no pagaron.
    */
   proof: z.enum(['with', 'without']).optional(),
+  // Recuento: días (hora argentina) sobre la creación de la orden.
+  // `withTotals` suma el filtro entero; `all` lo exporta sin el tope.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  withTotals: booleanQueryParam.default(false),
+  all: booleanQueryParam.default(false),
 })
 
 /**
@@ -1349,7 +1355,10 @@ export function createTicketRoutes({
     try {
       const parsed = ticketOrdersQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Filtros de órdenes inválidos.')
-      const { withCounts, eventSlug, ...filters } = parsed.data
+      const { withCounts, withTotals, eventSlug, ...filters } = parsed.data
+      if (filters.from && filters.to && filters.from > filters.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       let eventId = null
       if (eventSlug) {
         assertEventSlugScope(req, eventSlug)
@@ -1362,11 +1371,16 @@ export function createTicketRoutes({
       // Los contadores solo viajan si se piden: la tabla se relee en cada
       // cambio de chip y los cinco `count` no cambian por eso.
       const listFilters = { ...filters, eventId }
-      const [orders, counts] = await Promise.all([
+      const [orders, counts, totals] = await Promise.all([
         repo().listOrders(listFilters),
         withCounts ? repo().orderCounts({ eventId }) : Promise.resolve(null),
+        withTotals && repo().orderTotals ? repo().orderTotals(listFilters) : Promise.resolve(null),
       ])
-      res.json(counts ? { orders, counts } : { orders })
+      res.json({
+        orders,
+        ...(counts ? { counts } : {}),
+        ...(totals ? { totals } : {}),
+      })
     } catch (error) {
       next(error)
     }
@@ -1374,9 +1388,9 @@ export function createTicketRoutes({
   /**
    * KPIs de ventas de entradas para el tab "Análisis" de Pagos: cuántas se
    * vendieron, recaudado por canal/moneda, cupo restante y tendencia diaria.
-   * A diferencia del Libro de caja (`GET /api/finance`, sólo Mercado Pago vía
-   * `ticket_payments`), acá entra todo lo manual también -- da distinto a
-   * propósito.
+   * El Libro de caja (`GET /api/finance`) cuenta lo cobrado por fecha de
+   * acreditación y deja afuera invitaciones y órdenes canceladas; acá se mira
+   * la venta del evento, así que los números pueden no coincidir.
    */
   router.get(
     '/sales-summary/:eventSlug',

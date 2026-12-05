@@ -12,6 +12,8 @@ import {
 } from '../../lib/supabaseRpc.js'
 import { forgetAthleteSessionCache } from '../../services/athleteSessionService.js'
 import { trashFilesOfOrders } from '../payments/paymentProofTrash.js'
+import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
+import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 
 const PHOTO_BUCKET = 'athlete-photos'
 const PAYMENT_PROOF_BUCKET = 'athlete-payment-proofs'
@@ -101,6 +103,59 @@ const PAYMENT_ORDER_LIST_COLUMNS = [
   'created_at',
   'athlete:athletes(id, full_name, document_id, email)',
 ].join(', ')
+
+/**
+ * Filtrar por evento necesita unir la inscripción de la orden: `!inner` deja
+ * solo las órdenes con una inscripción en ese evento. Sin evento no se une
+ * nada (una afiliación no tiene inscripción).
+ */
+function paymentOrderColumns(columns, { eventId } = {}) {
+  return eventId ? `${columns}, event_registrations!inner(event_id)` : columns
+}
+
+function stripEventJoin(row) {
+  if (!row || !('event_registrations' in row)) return row
+  const { event_registrations: _join, ...rest } = row
+  return rest
+}
+
+/**
+ * Filtros de la bandeja de Cobros, compartidos por el listado, los totales y
+ * la exportación para que los tres cuenten exactamente lo mismo. Las fechas
+ * son días en hora argentina sobre la creación de la orden.
+ */
+function applyPaymentOrderFilters(
+  query,
+  { status, statuses, method, concept, channel, financed, from, to, eventId, athleteId } = {},
+) {
+  let next = query
+  // Ficha del atleta: sus totales salen de la base, no de las 500 órdenes más
+  // recientes de toda la organización que trae el snapshot del panel.
+  if (athleteId) next = next.eq('athlete_id', athleteId)
+  if (status) next = next.eq('status', status)
+  // `statuses` filtra en la base lo que el panel filtraba en el navegador:
+  // la vista "pendientes" son dos estados, y traerse las 200 para descartar
+  // las aprobadas era transferencia pura.
+  else if (Array.isArray(statuses) && statuses.length > 0) next = next.in('status', statuses)
+  // El canal manual sólo existe en órdenes `manual_link`: filtrar por él
+  // sin fijar el método dejaría pasar filas con canal null de Mercado Pago
+  // y el chip mostraría "efectivo" mezclado con pagos de tarjeta.
+  if (channel) {
+    next = next.eq('method', 'manual_link').eq('manual_payment_channel', channel)
+  } else if (method) {
+    next = next.eq('method', method)
+  }
+  if (concept) next = next.eq('concept', concept)
+  // Combo financiado: derechos ya otorgados con la deuda todavía abierta.
+  // Es la única vista donde el club tiene plata comprometida sin cobrar.
+  if (financed === true) {
+    next = next.eq('financing_allowed', true).not('financed_entitlements_at', 'is', null)
+  }
+  if (from) next = next.gte('created_at', argentinaDayStart(from))
+  if (to) next = next.lte('created_at', argentinaDayEnd(to))
+  if (eventId) next = next.eq('event_registrations.event_id', eventId)
+  return next
+}
 
 export function createSupabaseAthleteRepository(
   client,
@@ -1555,64 +1610,70 @@ export function createSupabaseAthleteRepository(
       )
     },
 
-    async listPaymentOrders({
-      status,
-      statuses,
-      method,
-      concept,
-      channel,
-      financed,
-      sort = 'recent',
-      limit = 100,
-    } = {}) {
-      let query = client
-        .from('athlete_payment_orders')
-        // Lista explícita en lugar de `*`: la bandeja pide hasta 200 filas y
-        // `*` arrastraba el idempotency key, la organización y las marcas de
-        // preferencia de Mercado Pago, que esta pantalla no usa.
-        .select(PAYMENT_ORDER_LIST_COLUMNS)
-        .eq('organization_id', organizationId)
+    async listPaymentOrders(filters = {}) {
+      const { sort = 'recent', limit = 100, all = false } = filters
+      const build = () => {
+        let query = client
+          .from('athlete_payment_orders')
+          // Lista explícita en lugar de `*`: la bandeja pide hasta 200 filas y
+          // `*` arrastraba el idempotency key, la organización y las marcas de
+          // preferencia de Mercado Pago, que esta pantalla no usa.
+          .select(paymentOrderColumns(PAYMENT_ORDER_LIST_COLUMNS, filters))
+          .eq('organization_id', organizationId)
 
-      // El orden por defecto conserva la cronología inversa de siempre; los
-      // otros dos son órdenes de trabajo. En PostgREST el segundo criterio
-      // desempata, y `nullsFirst: false` manda lo sin-declarar al final en
-      // `aging` y lo sin-plazo al final en `financing_due`.
-      if (sort === 'aging') {
-        query = query
-          .order('manual_payment_declared_at', { ascending: true, nullsFirst: false })
-          .order('created_at', { ascending: false })
-      } else if (sort === 'financing_due') {
-        query = query
-          .order('financed_payment_due_at', { ascending: true, nullsFirst: false })
-          .order('created_at', { ascending: false })
-      } else {
-        query = query.order('created_at', { ascending: false })
-      }
-      query = query.limit(limit)
-
-      if (status) query = query.eq('status', status)
-      // `statuses` filtra en la base lo que el panel filtraba en el navegador:
-      // la vista "pendientes" son dos estados, y traerse las 200 para descartar
-      // las aprobadas era transferencia pura.
-      else if (Array.isArray(statuses) && statuses.length > 0) query = query.in('status', statuses)
-      // El canal manual sólo existe en órdenes `manual_link`: filtrar por él
-      // sin fijar el método dejaría pasar filas con canal null de Mercado Pago
-      // y el chip mostraría "efectivo" mezclado con pagos de tarjeta.
-      if (channel) {
-        query = query.eq('method', 'manual_link').eq('manual_payment_channel', channel)
-      } else if (method) {
-        query = query.eq('method', method)
-      }
-      if (concept) query = query.eq('concept', concept)
-      // Combo financiado: derechos ya otorgados con la deuda todavía abierta.
-      // Es la única vista donde el club tiene plata comprometida sin cobrar.
-      if (financed === true) {
-        query = query.eq('financing_allowed', true).not('financed_entitlements_at', 'is', null)
+        // El orden por defecto conserva la cronología inversa de siempre; los
+        // otros dos son órdenes de trabajo. En PostgREST el segundo criterio
+        // desempata, y `nullsFirst: false` manda lo sin-declarar al final en
+        // `aging` y lo sin-plazo al final en `financing_due`.
+        if (sort === 'aging') {
+          query = query
+            .order('manual_payment_declared_at', { ascending: true, nullsFirst: false })
+            .order('created_at', { ascending: false })
+        } else if (sort === 'financing_due') {
+          query = query
+            .order('financed_payment_due_at', { ascending: true, nullsFirst: false })
+            .order('created_at', { ascending: false })
+        } else {
+          query = query.order('created_at', { ascending: false })
+        }
+        // Desempate estable: la exportación pagina y no puede repetir ni saltear filas.
+        query = query.order('id', { ascending: true })
+        return applyPaymentOrderFilters(query, filters)
       }
 
+      // Exportación: el filtro completo, paginado, sin el tope de la bandeja.
+      if (all) {
+        const result = await fetchAllRows(build)
+        const rows = assertSupabaseResult(result, 'No se pudieron leer las órdenes de pago.')
+        return rows.slice(0, ORDER_EXPORT_MAX).map(stripEventJoin)
+      }
       // Mismo patrón que auditoría: el builder de PostgREST hay que awaitedarlo
       // antes de assertSupabaseResult, si no `data` queda undefined.
-      return assertSupabaseResult(await query, 'No se pudieron leer las órdenes de pago.')
+      const rows = assertSupabaseResult(
+        await build().limit(limit),
+        'No se pudieron leer las órdenes de pago.',
+      )
+      return rows.map(stripEventJoin)
+    },
+
+    /**
+     * Totales del filtro completo de la bandeja (no de las 200 filas que se
+     * listan): cuántas órdenes y cuánta plata, por estado y por moneda.
+     */
+    async paymentOrderTotals(filters = {}) {
+      const result = await fetchAllRows(() =>
+        applyPaymentOrderFilters(
+          client
+            .from('athlete_payment_orders')
+            .select(paymentOrderColumns('id, status, amount, currency', filters))
+            .eq('organization_id', organizationId)
+            .order('id', { ascending: true }),
+          filters,
+        ),
+      )
+      return summarizeOrderTotals(
+        assertSupabaseResult(result, 'No se pudieron sumar las órdenes de pago.'),
+      )
     },
 
     /**

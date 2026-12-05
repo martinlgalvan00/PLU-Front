@@ -689,6 +689,13 @@ button.admin-shell__account:hover,
   color: var(--admin-muted, var(--color-text-muted));
 }
 
+/* Pagos: mismo trato que eventos, con el tono de marca del panel para que el
+   grupo se distinga sin sumar otro acento. */
+.admin-global-search__avatar--payment {
+  background: color-mix(in srgb, var(--admin-brand, var(--color-brand-celeste)) 14%, transparent);
+  color: var(--admin-brand, var(--color-brand-celeste));
+}
+
 .admin-global-search__field {
   align-items: center;
   background: var(--admin-control-bg);
