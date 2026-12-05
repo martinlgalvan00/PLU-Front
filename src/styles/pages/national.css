@@ -112,6 +112,7 @@
   font-size: var(--type-display-xl);
   font-weight: 700;
   padding-block: 0.02em 0.06em;
+  text-wrap: balance;
   -webkit-text-fill-color: transparent;
 }
 
