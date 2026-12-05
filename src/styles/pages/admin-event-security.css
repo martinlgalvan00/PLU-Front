@@ -475,7 +475,8 @@
 }
 
 .security-team-delivery__list > li {
-  align-items: center;
+  /* Arriba: centrado, el nombre flotaba a media altura del bloque de accesos. */
+  align-items: flex-start;
   border-top: 1px solid var(--admin-hairline);
   display: flex;
   flex-wrap: wrap;
@@ -494,6 +495,56 @@
 .security-team-delivery__identity span {
   color: var(--admin-muted);
   font-size: 12.5px;
+}
+
+.security-team-delivery__access {
+  align-items: center;
+  column-gap: 12px;
+  display: grid;
+  flex: 0 1 36rem;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  min-width: 0;
+  row-gap: 6px;
+}
+
+/* El <p> agrupa etiqueta, valor y botón para el lector de pantalla; la grilla
+   los alinea entre filas sin tocar el marcado. */
+.security-team-delivery__access > .security-team-delivery__password,
+.security-team-delivery__access > .security-team-delivery__code {
+  display: contents;
+}
+
+.security-team-delivery__access > code {
+  color: var(--admin-text-secondary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  grid-column: 1 / -1;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.security-team-delivery__access > div {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  grid-column: 1 / -1;
+}
+
+.security-team-delivery__access > div > a {
+  align-items: center;
+  color: var(--admin-ink);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+
+.security-team-delivery__access > div > a:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
 }
 
 .security-team-delivery__fallback {
@@ -593,8 +644,16 @@
   border-top: 1px solid var(--admin-hairline);
   display: grid;
   gap: 12px 20px;
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto auto;
-  padding: 14px 0;
+  /* Cada fila es su propia grilla: con columnas `auto`, una persona dada de
+     baja (una sola acción) corría la zona y la pastilla respecto de las
+     activas. Anchos fijos para pastilla y acciones = columnas alineadas. */
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) 11rem calc(3 * 40px + 2 * 4px);
+  padding: 12px 0;
+}
+
+.admin-event-security__item > .pill,
+.admin-event-security__item > [class*='pill'] {
+  justify-self: start;
 }
 
 .admin-event-security__zone {
@@ -635,6 +694,13 @@
   flex-wrap: wrap;
   gap: 4px;
   justify-content: flex-end;
+}
+
+/* Objetivo real de dedo: venían de 23-32 px. */
+.admin-event-security__item-actions .admin-icon-btn {
+  border-radius: 999px;
+  height: 40px;
+  min-width: 40px;
 }
 
 /* Acciones de fila: contorno fino; la baja se tiñe de rojo solo al pasar. */
@@ -873,7 +939,7 @@
 
 @media (max-width: 960px) {
   .admin-event-security__item {
-    grid-template-columns: minmax(0, 1fr) 180px 96px 88px;
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 160px) 11rem calc(3 * 40px + 2 * 4px);
   }
 }
 
@@ -886,6 +952,15 @@
   .security-team-builder__row label:nth-of-type(2),
   .security-team-builder__row label:nth-of-type(3) {
     grid-column: 2 / -1;
+  }
+
+  /* Quitar va en la fila del email: si caía abajo quedaba sola en una fila y
+     el email perdía ancho. */
+  .security-team-builder__remove {
+    grid-column: 3;
+    grid-row: 1;
+    height: 44px;
+    width: 44px;
   }
 
   .security-team-builder__delivery {
@@ -901,23 +976,61 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  /* Dos renglones por persona: nombre + acciones, y zona + pastilla. Con la
+     pastilla al lado del nombre se cortaba en "Lucía Fer…"; con las acciones
+     en un renglón propio cada persona ocupaba tres. */
+  .admin-event-security__item > .data-table__identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .admin-event-security__item > .pill,
   .admin-event-security__item > [class*='pill'] {
+    grid-column: 2;
+    grid-row: 2;
     justify-self: end;
   }
 
-  .admin-event-security__zone {
-    grid-column: 1;
+  .admin-event-security__list-actions {
+    margin-left: 0;
+    width: 100%;
   }
 
-  .admin-event-security__zone-select {
+  .admin-event-security__list-actions .security-pdf-action .btn {
+    width: auto;
+  }
+
+  .security-team-delivery__access {
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .security-team-delivery__access > p > span {
     grid-column: 1 / -1;
-    min-height: 44px;
+  }
+
+  .admin-event-security__zone,
+  .admin-event-security__zone-select {
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .admin-event-security__item-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
+    flex-wrap: nowrap;
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* En teléfono la inicial no suma (la pastilla ya dice si entra) y sus 48 px
+   son los que le faltaban al nombre al lado de las acciones. */
+@media (max-width: 479px) {
+  .admin-event-security__item {
+    column-gap: 12px;
+  }
+
+  .admin-event-security__item .data-table__avatar {
+    display: none;
   }
 }
 
@@ -925,6 +1038,11 @@
   .admin-event-security__toggle,
   .security-team-builder__tools button {
     min-height: 44px;
+  }
+
+  .admin-event-security__item-actions .admin-icon-btn {
+    height: 44px;
+    min-width: 44px;
   }
 }
 

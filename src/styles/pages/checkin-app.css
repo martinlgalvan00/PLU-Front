@@ -214,6 +214,13 @@
   color: var(--color-warning, var(--plu-gold-400));
 }
 
+/* El amarillo de "Sin habilitar"/"Sin pagar" sobre blanco no llegaba a AA:
+   en claro va el dorado tinta (el mismo tono, con contraste). */
+[data-theme='light'] .checkin-app__metric--warning strong,
+[data-theme='light'] .checkin-app__metric--unpaid strong {
+  color: var(--color-brand-gold-ink, var(--plu-gold-600));
+}
+
 .checkin-app__tabs {
   -webkit-overflow-scrolling: touch;
   display: flex;
@@ -385,6 +392,27 @@
   min-height: 44px;
 }
 
+/* En la lista, estado offline + herramientas van debajo del título y dentro
+   del margen de la superficie, no pegados al borde. */
+.checkin-app__list > .checkin-app__scan-bar {
+  gap: 10px;
+  margin: 0;
+  padding: 0 14px;
+}
+
+.checkin-app__list > .checkin-app__scan-bar > .checkin-app__list-exports {
+  align-items: center;
+  padding: 0;
+}
+
+/* Escanear es una herramienta más de la fila, no la acción principal: el
+   dorado queda para "Registrar ingreso". Abierto se marca como pestaña. */
+.checkin-app__scan-toggle.is-active {
+  background: var(--admin-brand-soft);
+  border-color: var(--admin-brand-border);
+  color: var(--admin-ink);
+}
+
 .checkin-app__list-toolbar {
   background: var(--admin-surface);
   border-bottom: 1px solid var(--admin-hairline);
@@ -524,6 +552,51 @@
   box-shadow: none;
 }
 
+/* Una persona = un renglón: nombre y estado a la izquierda, la acción a la
+   derecha al alcance del pulgar. Vale en teléfono y en tablet vertical (las
+   tarjetas salen por el ancho de la lista, no de la ventana). */
+.checkin-app__list .data-table-card--admin {
+  align-items: center;
+  column-gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 12px;
+  row-gap: 4px;
+}
+
+.checkin-app__list .data-table-card--admin > .data-table-card__top {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  grid-column: 1;
+}
+
+.checkin-app__list .data-table-card--admin .data-table-card__badges,
+.checkin-app__list .data-table-card--admin .data-table-card__badge {
+  align-items: flex-start;
+  justify-items: start;
+}
+
+.checkin-app__list .data-table-card--admin > .data-table-card__meta {
+  grid-column: 1;
+}
+
+.checkin-app__list .data-table-card--admin > .data-table-card__footer {
+  border: 0;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  padding: 0;
+}
+
+.checkin-app__list .data-table-card--admin .checkin-app__admit-btn {
+  width: auto;
+}
+
+/* Ya adentro: la pastilla lo dice; un segundo "Ingresó" sobraba. */
+.checkin-app__list .data-table-card--admin .checkin-app__admitted {
+  display: none;
+}
+
 .checkin-app__list .ant-table-wrapper,
 .checkin-app__list .ant-spin-nested-loading,
 .checkin-app__list .ant-spin-container {
@@ -619,9 +692,16 @@
 }
 
 @media (max-width: 760px) {
+  /* En el teléfono solo queda fijo el header. Con métricas y pestañas también
+     fijas (≈196 px) más la barra de búsqueda, la lista tenía menos de media
+     pantalla para mostrar personas. */
   .checkin-app {
     --checkin-app-header-height: 58px;
-    --checkin-app-ops-offset: 196px;
+    --checkin-app-ops-offset: 0px;
+  }
+
+  .checkin-app__ops {
+    position: static;
   }
 
   .checkin-app__top {
@@ -639,21 +719,14 @@
     padding-inline: 12px;
   }
 
-  .checkin-app__metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .checkin-app__metrics .checkin-app__metric:nth-child(2n) {
-    border-right: 0;
-  }
-
-  .checkin-app__metrics .checkin-app__metric:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--admin-hairline);
-  }
-
+  /* Las cuatro cifras en un renglón: en 2×2 ocupaban 128 px. */
   .checkin-app__metrics .checkin-app__metric {
-    min-height: 64px;
-    padding: 10px 12px;
+    min-height: 56px;
+    padding: 8px 10px;
+  }
+
+  .checkin-app__metrics .checkin-app__metric small {
+    font-size: 10.5px;
   }
 
   .checkin-app__tabs {
@@ -773,6 +846,42 @@
     min-height: 44px;
     padding-inline: 8px;
   }
+
+  .checkin-app__list > .checkin-app__scan-bar {
+    padding-inline: 10px;
+  }
+
+  .checkin-app__list-exports .btn {
+    width: auto;
+  }
+}
+
+/* Filtros en un solo renglón que se desliza (teléfono y tablet vertical):
+   envueltos ocupaban hasta cuatro renglones dentro de una barra fija. */
+@media (max-width: 899px) {
+  .checkin-app__filters {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .checkin-app__filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .checkin-app__filters .admin-filter-group {
+    align-items: center;
+    display: flex;
+    flex: none;
+    gap: 8px;
+    width: auto;
+  }
+
+  .checkin-app__filters .admin-filter-chips {
+    flex-wrap: nowrap;
+  }
 }
 
 @media (max-width: 480px) {
@@ -820,12 +929,12 @@
   }
 
   .checkin-app__metrics .checkin-app__metric {
-    min-height: 60px;
-    padding: 8px 10px;
+    min-height: 52px;
+    padding: 7px 8px;
   }
 
   .checkin-app__metrics .checkin-app__metric strong {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .checkin-app__exit {
@@ -839,6 +948,36 @@
 
   .checkin-app .segmented-switch--checkin .segmented-switch__label--short {
     display: inline;
+  }
+
+  /* Escanear, PDF y Excel en tres columnas con el ícono arriba: en fila
+     se partían en tres renglones de 52 px antes de llegar a la búsqueda. */
+  .checkin-app__list > .checkin-app__scan-bar > .checkin-app__list-exports {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .checkin-app__list-exports .security-pdf-action {
+    display: grid;
+  }
+
+  .checkin-app__list-exports .btn {
+    flex-direction: column;
+    font-size: 11.5px;
+    gap: 3px;
+    line-height: 1.2;
+    padding: 6px 4px;
+    text-align: center;
+    white-space: normal;
+    width: 100%;
+  }
+
+  /* El número de socio en un renglón: partido ("PLU-ARG-2026-" / "112") no
+     se puede dictar de un vistazo. */
+  .checkin-app .admin-checkin-result__human-code strong {
+    font-size: 26px;
+    letter-spacing: 0.08em;
   }
 }
 
@@ -925,6 +1064,24 @@
   min-height: 40px;
   min-width: 0;
   text-transform: none;
+}
+
+/* Pestañas QR/Código con objetivo táctil real en el teléfono. */
+@media (pointer: coarse) {
+  .checkin-app .segmented-switch--checkin .segmented-switch__option {
+    min-height: 44px;
+  }
+}
+
+/* El PDF de la lista va en la columna lateral, junto al estado offline. */
+.checkin-app__aside-export {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.checkin-app__aside-export .security-pdf-action,
+.checkin-app__aside-export .security-pdf-action .btn {
+  width: 100%;
 }
 
 .checkin-app .segmented-switch--checkin .segmented-switch__label {
@@ -1066,12 +1223,48 @@
   display: none;
 }
 
+/* Vacío alcanza con una frase: la segunda repetía lo mismo. */
 .checkin-app .admin-checkin-history--empty .admin-checkin-history__hint {
-  color: var(--admin-ink-muted);
-  display: block;
-  font-size: 12px;
-  line-height: 1.4;
-  margin: 4px 0 0;
+  display: none;
+}
+
+/* Cámara sin permiso: la tarjeta se ajusta al mensaje (cuadrada recortaba el
+   ícono por arriba) y la salida, escribir el código, es la acción principal
+   del estado en vez de un link chico. */
+.checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__viewport--error {
+  aspect-ratio: auto;
+  max-height: none;
+  min-height: 0;
+}
+
+.checkin-app .admin-checkin-scanner__camera-fallback {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 13.5px;
+  gap: 10px;
+  max-width: 34ch;
+}
+
+.checkin-app .admin-checkin-scanner__fallback-link {
+  align-items: center;
+  color: var(--admin-ink);
+  display: inline-flex;
+  font-size: 13px;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.checkin-app .admin-checkin-scanner__fallback-link:last-child {
+  background: var(--color-brand-action);
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  font-weight: 700;
+  padding: 0 20px;
+  text-decoration: none;
+}
+
+.checkin-app .admin-checkin-scanner__fallback-link:last-child:hover {
+  background: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
 }
 
 /* El veredicto es la pieza. Una regla del color del estado, el texto a escala

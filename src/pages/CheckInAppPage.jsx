@@ -375,23 +375,6 @@ export default function CheckInAppPage({
       </div>
 
       <main className="checkin-app__main">
-        {canCheckIn && eventSlug && (
-          <div className="checkin-app__event-actions">
-            <SecurityPdfButton
-              kind="entry"
-              disabled={!hasLocalList && !workspace.allRows.length}
-              options={{
-                rows: workspace.allRows,
-                eventDays,
-                eventSlug,
-                eventTitle,
-                snapshot: workspace.offlineSync.isOnline ? null : workspace.offlineSync.lastDownloadedAt,
-                offline: !workspace.offlineSync.isOnline,
-                pendingCount: workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
-              }}
-            />
-          </div>
-        )}
         {tab === 'scan' ? (
           <div
             className={`checkin-app__scan-layout${
@@ -434,6 +417,29 @@ export default function CheckInAppPage({
             <aside className="checkin-app__scan-aside">
               {queueIsWork ? null : offlineStatus}
 
+              {/* El PDF es el respaldo en papel de la lista offline: va junto
+                  al estado offline, no suelto al final de la columna. */}
+              {canCheckIn && eventSlug && (
+                <div className="checkin-app__aside-export">
+                  <SecurityPdfButton
+                    kind="entry"
+                    disabled={!hasLocalList && !workspace.allRows.length}
+                    options={{
+                      rows: workspace.allRows,
+                      eventDays,
+                      eventSlug,
+                      eventTitle,
+                      snapshot: workspace.offlineSync.isOnline
+                        ? null
+                        : workspace.offlineSync.lastDownloadedAt,
+                      offline: !workspace.offlineSync.isOnline,
+                      pendingCount:
+                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                    }}
+                  />
+                </div>
+              )}
+
               <AdminCheckinScanHistory
                 items={workspace.scanHistory.map((item) => ({
                   ...item,
@@ -449,19 +455,77 @@ export default function CheckInAppPage({
           </div>
         ) : (
           <section className="checkin-app__list" aria-labelledby="checkin-list-title">
+            {/* Primero dónde estoy (título y cuántas personas), después las
+                herramientas en una sola fila y recién ahí la búsqueda. Antes
+                el título quedaba debajo del estado offline y de un botón
+                dorado suelto que competía con "Registrar ingreso". */}
+            <header className="checkin-app__list-head">
+              <div>
+                <h1 id="checkin-list-title">{listTitle}</h1>
+                <p>
+                  {tab === 'tickets'
+                    ? t('admin.checkinApp.ticketsLead')
+                    : t('admin.checkinApp.listLead')}
+                </p>
+              </div>
+              <span className="checkin-app__result-count">
+                {t(
+                  workspace.rows.length === 1
+                    ? 'admin.checkinApp.visiblePerson'
+                    : 'admin.checkinApp.visiblePeople',
+                  { count: workspace.rows.length },
+                )}
+              </span>
+            </header>
+
             <div className="checkin-app__scan-bar">
               {offlineStatus}
-              <button
-                type="button"
-                className="btn btn--small checkin-app__scan-toggle"
-                aria-expanded={listScannerOpen}
-                onClick={() => setListScannerOpen((open) => !open)}
-              >
-                <ScanLine size={15} aria-hidden />
-                {listScannerOpen
-                  ? t('admin.checkinApp.hideScanOnList')
-                  : t('admin.checkinApp.scanOnList')}
-              </button>
+              <div className="checkin-app__list-exports">
+                <button
+                  type="button"
+                  className={`btn btn--ghost btn--small checkin-app__scan-toggle${
+                    listScannerOpen ? ' is-active' : ''
+                  }`}
+                  aria-expanded={listScannerOpen}
+                  onClick={() => setListScannerOpen((open) => !open)}
+                >
+                  <ScanLine size={15} aria-hidden />
+                  {listScannerOpen
+                    ? t('admin.checkinApp.hideScanOnList')
+                    : t('admin.checkinApp.scanOnList')}
+                </button>
+                {canCheckIn && eventSlug ? (
+                  <>
+                    <SecurityPdfButton
+                      kind="entry"
+                      disabled={!hasLocalList && !workspace.allRows.length}
+                      options={{
+                        rows: workspace.allRows,
+                        eventDays,
+                        eventSlug,
+                        eventTitle,
+                        snapshot: workspace.offlineSync.isOnline
+                          ? null
+                          : workspace.offlineSync.lastDownloadedAt,
+                        offline: !workspace.offlineSync.isOnline,
+                        pendingCount:
+                          workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--small"
+                      disabled={!workspace.allRows.length}
+                      onClick={() =>
+                        downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })
+                      }
+                    >
+                      <Download size={16} aria-hidden />
+                      {t('admin.securityPdf.excel')}
+                    </button>
+                  </>
+                ) : null}
+              </div>
               {workspace.scanResult ? scanResultPanel : null}
               {listScannerOpen ? (
                 <AdminQrScanner
@@ -499,39 +563,6 @@ export default function CheckInAppPage({
                 ))}
               </div>
             ) : null}
-
-            <header className="checkin-app__list-head">
-              <div>
-                <h1 id="checkin-list-title">{listTitle}</h1>
-                <p>
-                  {tab === 'tickets'
-                    ? t('admin.checkinApp.ticketsLead')
-                    : t('admin.checkinApp.listLead')}
-                </p>
-              </div>
-              <span className="checkin-app__result-count">
-                {t(
-                  workspace.rows.length === 1
-                    ? 'admin.checkinApp.visiblePerson'
-                    : 'admin.checkinApp.visiblePeople',
-                  { count: workspace.rows.length },
-                )}
-              </span>
-            </header>
-
-            {canCheckIn && eventSlug && (
-              <div className="checkin-app__list-exports">
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--small"
-                  disabled={!workspace.allRows.length}
-                  onClick={() => downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })}
-                >
-                  <Download size={16} aria-hidden />
-                  {t('admin.securityPdf.excel')}
-                </button>
-              </div>
-            )}
 
             <div className="checkin-app__list-toolbar">
               <label className="checkin-app__search">
@@ -635,7 +666,7 @@ export default function CheckInAppPage({
                   label: t('admin.columns.category'),
                   className: 'data-table__column--clip',
                   mobile: 'hidden',
-                  width: 180,
+                  width: 160,
                   render: (row) => <DoorClip>{row.meta}</DoorClip>,
                 },
                 {
@@ -678,7 +709,8 @@ export default function CheckInAppPage({
                   label: t('admin.columns.status'),
                   mobile: 'badge',
                   mobileLabel: '',
-                  width: 108,
+                  // "Pendiente de pago" entero: a 108 px se cortaba.
+                  width: 140,
                   render: (row) => <StatusBadge value={row.status} />,
                 },
                 {
