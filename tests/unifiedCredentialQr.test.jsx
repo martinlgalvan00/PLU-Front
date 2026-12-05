@@ -20,8 +20,10 @@ vi.mock('../src/components/ui/CredentialCard.jsx', () => ({
   default: ({ status }) => <div data-testid="credential-status">{status}</div>,
 }))
 
-vi.mock('../src/components/ui/CardPreviewModal.jsx', () => ({
-  default: ({ cardData }) => <div data-testid="share-card-variant">{cardData?.variant}</div>,
+vi.mock('../src/components/ui/ShareStoryModal.jsx', () => ({
+  default: ({ designs }) => (
+    <div data-testid="share-story-designs">{designs.map((design) => design.id).join(',')}</div>
+  ),
 }))
 
 const { buildAthleteCredentialUrl, generateCredentialQr } = await import(
@@ -73,7 +75,8 @@ describe('QR único por atleta', () => {
     expect((await screen.findByTestId('credential-status')).textContent).toBe(
       'Afiliación + inscripción activas',
     )
-    expect(screen.getByTestId('share-card-variant').textContent).toBe('unified')
+    // Afiliación vigente + inscripción: la pieza del evento y la de PLU.
+    expect(screen.getByTestId('share-story-designs').textContent).toBe('event,plu')
     expect(screen.getByText('Afiliación activa')).toBeTruthy()
     // La inscripción ya no es una línea suelta: es el bloque con lo que ve seguridad
     // (evento, división, categoría, peso, día y tanda) y la acción para mostrarlo.

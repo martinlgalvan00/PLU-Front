@@ -434,34 +434,28 @@
     position: absolute;
     white-space: nowrap;
   }
-}
 
-/* Cupo reservado con la afiliación sin acreditar: pagar es la acción
-   principal y mostrar el QR en la puerta pasa a segundo plano, porque todavía
-   no habilita el ingreso. La fila "Habilitación" de CredentialStanding (la
-   segunda) afirmaba "Habilitada para la puerta" y contradecía a la nota de
-   arriba: se oculta en este estado. */
-.account-qr__aside--blocked .account-qr__door {
-  background: transparent;
-  color: var(--wallet-accent);
-}
+  /* Cabecera compacta: nombre, próximo torneo y estado de la afiliación. El
+     resumen (inscripciones, socio desde) y la fecha de vencimiento ya están
+     en la credencial y en sus fichas; acá empujaban todo una pantalla abajo. */
+  .account-page--design .account-hero {
+    padding-block: 18px 20px;
+  }
 
-.account-qr__aside--blocked .account-qr__standing dl > div:nth-child(2) {
-  display: none;
-}
+  .account-hero__name,
+  .account-hero h1 {
+    font-size: clamp(30px, 9vw, 38px);
+    margin-top: 4px;
+  }
 
-.account-luxe .account-qr__aside--blocked .account-primary-action {
-  background: var(--color-brand-action);
-  border-color: var(--color-brand-action);
-  color: var(--color-brand-action-text);
-  justify-content: center;
-  min-height: 48px;
-  width: 100%;
-}
+  .account-hero__meta,
+  .account-hero__standing-until {
+    display: none;
+  }
 
-.account-luxe .account-qr__aside--blocked .account-primary-action:hover:not(:disabled) {
-  background: var(--color-brand-action-hover);
-  border-color: var(--color-brand-action-hover);
+  .account-hero__standing {
+    padding-top: 10px;
+  }
 }
 
 .account-cards {
@@ -508,17 +502,13 @@
 }
 
 @media (max-width: 520px) {
-  .account-page--design .account-hero {
-    padding-block: 22px 26px;
-  }
-
   .account-hero__identity-col {
     gap: 10px;
   }
 
+  /* Tamaño y aire: los fija el bloque compacto de <=640px. */
   .account-hero__name,
   .account-hero h1 {
-    font-size: clamp(36px, 11vw, 46px);
     max-width: none;
     overflow-wrap: anywhere;
   }
