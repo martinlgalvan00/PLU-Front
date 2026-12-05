@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Clock, Download, Lock, ScanLine, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import CardPreviewModal from '../../components/ui/CardPreviewModal.jsx'
+import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
 import ConfirmationSeal from '../../components/ui/ConfirmationSeal.jsx'
 import CompetitorFacts from '../../components/ui/CompetitorFacts.jsx'
 import CredentialCard from '../../components/ui/CredentialCard.jsx'
@@ -18,6 +18,14 @@ import { hasPlayedCredentialMerge } from '../../lib/credentialMerge.js'
 import { describeAthleteCredential } from '../../lib/athleteCredential.js'
 import { listEventPasses } from '../../lib/eventPass.js'
 import { computeFinancingRemaining, formatFinancingCountdown } from '../../lib/financingCountdown.js'
+import { competitorFacts } from '../../lib/doorPass.js'
+import {
+  credentialImageFilename,
+  renderCredentialImage,
+} from '../../services/credentialImageService.js'
+import { downloadCard } from '../../services/eventCardService.js'
+import { formatStoryDateRange, storyCardFilename } from '../../services/storyCardService.js'
+import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 import { spokenMemberCode } from '../../../shared/spokenMemberCode.js'
 
@@ -108,6 +116,50 @@ function CredentialStanding({
   )
 }
 
+/**
+ * Lo que se hace con la credencial, pegado a la tarjeta: mostrarla en la
+ * puerta (principal), guardarla en el teléfono (secundaria) y, como enlace,
+ * compartirla en redes o verla en 3D.
+ */
+function CredentialActions({ downloadState, onDoor, onDownload, onShare, qrReady, t, view3d }) {
+  const busy = downloadState === 'busy'
+  return (
+    <div className="account-qr__actions">
+      <button type="button" className="account-qr__door" onClick={onDoor}>
+        <ScanLine size={18} aria-hidden />
+        {t('account.qr.door.action')}
+      </button>
+      <button
+        type="button"
+        className="account-qr__download"
+        onClick={onDownload}
+        disabled={!qrReady || busy}
+        aria-busy={busy || undefined}
+      >
+        <Download size={17} aria-hidden />
+        {busy ? t('account.qr.downloadBusy') : t('account.qr.download')}
+      </button>
+      <p
+        className={`account-qr__actions-hint${downloadState === 'error' ? ' account-qr__actions-hint--error' : ''}`}
+        role="status"
+      >
+        {downloadState === 'error' ? t('account.qr.downloadError') : t('account.qr.downloadHint')}
+      </p>
+      {onShare || view3d ? (
+        <div className="account-qr__links">
+          {onShare ? (
+            <button type="button" className="account-qr__link" onClick={onShare}>
+              <Share2 size={15} aria-hidden />
+              {t('account.qr.shareAction')}
+            </button>
+          ) : null}
+          {view3d}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export default function QrCredentialSection({
   athlete,
   membership,
@@ -122,10 +174,10 @@ export default function QrCredentialSection({
   const { t, locale } = useI18n()
   const [modalOpen, setModalOpen] = useState(false)
   const [doorOpen, setDoorOpen] = useState(false)
-  const [cardInitialFormat, setCardInitialFormat] = useState('square')
   const [mergeDone, setMergeDone] = useState(false)
   const [can3d] = useState(supportsCredential3D)
   const [view3dOpen, setView3dOpen] = useState(false)
+  const [downloadState, setDownloadState] = useState('idle')
   // La decisión de mostrar el acuse de emisión se toma una sola vez, cuando el
   // código existe: la ráfaga marca la clave al dispararse, así que releer
   // `hasCelebrated` en cada render haría desaparecer el sello a mitad del
@@ -167,7 +219,6 @@ export default function QrCredentialSection({
   const waitingPayment = passes.some(
     (pass) => pass.state === 'payment_pending' || pass.state === 'observed',
   )
-  const qrFileName = `credencial-plu-${memberCode ?? 'atleta'}.png`
   const showDual = hasCredential && Boolean(primaryMeet) && !membershipCurrent
   const dualNote =
     membershipForPass?.status === 'pendiente_pago'
@@ -239,30 +290,128 @@ export default function QrCredentialSection({
     markCelebrated(credentialIssueKey)
   }, [credentialIssueKey, shouldPlayMerge])
 
-  const cardData = hasCredential
-    ? {
-        athleteName: athlete.fullName,
-        athleteCode: memberCode,
-        athletePhotoUrl: athlete.photoUrl,
-        qrCode: credentialCode,
-        membershipExpiration: validUntil,
-        variant:
-          membershipCurrent && primaryMeet ? 'unified' : membershipCurrent ? 'membership' : 'event',
-        eventSlug: primaryMeet?.eventSlug ?? 'afiliacion',
-        eventTitle: primaryMeet?.event,
-      }
-    : null
+  // Piezas para historias: públicas, sin QR ni número de socio. La del evento
+  // usa los datos reales de la inscripción y del calendario; la de PLU, solo
+  // con la afiliación vigente.
+  const storyDesigns = useMemo(() => {
+    if (!hasCredential) return []
+    const athleteName = athlete?.fullName ?? ''
+    const season = t('shareStory.season', { year: credentialSeasonYear })
+    const brand = {
+      brandTop: t('shareStory.brandTop'),
+      brandBottom: t('shareStory.brandBottom'),
+      season,
+      footerLeft: t('shareStory.footerLeft'),
+      footerRight: t('shareStory.footerRight'),
+    }
+    const designs = []
+    if (primaryMeet?.event) {
+      // Mismo respaldo que la página: sin catálogo de la API, el calendario local.
+      const catalog = events.length ? events : UPCOMING_EVENTS
+      const event = catalog.find(
+        (item) =>
+          (primaryMeet.eventId && item.id === primaryMeet.eventId) ||
+          (primaryMeet.eventSlug && item.slug === primaryMeet.eventSlug),
+      )
+      const facts = competitorFacts(primaryMeet, { locale })
+      const place = [event?.venue, event?.location].filter(Boolean).join(' · ')
+      designs.push({
+        id: 'event',
+        label: t('shareStory.eventLabel', { event: primaryMeet.event }),
+        caption: t('shareStory.eventCaption'),
+        filename: storyCardFilename('event', athleteName, primaryMeet.eventSlug),
+        shareText: t('cardModal.shareTextDefault', { event: primaryMeet.event }),
+        data: {
+          kind: 'event',
+          athleteName,
+          event: {
+            title: primaryMeet.event,
+            dateLine: formatStoryDateRange(
+              event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO,
+              event?.endsAt,
+              locale,
+            ),
+            place,
+            detail: [facts?.division, ...(facts?.categories ?? [])].filter(Boolean).join(' · '),
+          },
+          labels: { ...brand, eyebrow: t('shareStory.eventEyebrow') },
+        },
+      })
+    }
+    if (membershipCurrent) {
+      designs.push({
+        id: 'plu',
+        label: t('shareStory.pluLabel'),
+        caption: t('shareStory.pluCaption'),
+        filename: storyCardFilename('plu', athleteName),
+        shareText: t('cardModal.shareTextMembership'),
+        data: {
+          kind: 'plu',
+          athleteName,
+          labels: {
+            ...brand,
+            eyebrow: t('shareStory.pluEyebrow'),
+            headlineTop: t('shareStory.pluHeadlineTop'),
+            headlineBottom: t('shareStory.pluHeadlineBottom'),
+            detail: validUntil ? t('account.qr.validUntil', { date: validUntil }) : '',
+          },
+        },
+      })
+    }
+    return designs
+  }, [
+    athlete?.fullName,
+    credentialSeasonYear,
+    events,
+    hasCredential,
+    locale,
+    membershipCurrent,
+    primaryMeet,
+    t,
+    validUntil,
+  ])
 
   const spokenCode = memberCode ? spokenMemberCode(memberCode, locale) : null
-  const doorAction = (
-    <div className="account-qr__door-wrap">
-      <button type="button" className="account-qr__door" onClick={() => setDoorOpen(true)}>
-        <ScanLine size={18} aria-hidden />
-        {t('account.qr.door.action')}
-      </button>
-      <p className="account-qr__door-hint">{t('account.qr.door.hint')}</p>
-    </div>
-  )
+  // La imagen para el teléfono: lo mismo que el modo puerta, sin red.
+  async function downloadCredential() {
+    if (!qrSrc || downloadState === 'busy') return
+    setDownloadState('busy')
+    try {
+      const meetFacts = competitorFacts(primaryMeet, { locale })
+      const facts = [
+        primaryMeet?.event ? { label: t('account.qr.imageEvent'), value: primaryMeet.event } : null,
+        meetFacts?.division
+          ? { label: t('account.qr.door.facts.division'), value: meetFacts.division }
+          : null,
+        meetFacts?.categories?.length
+          ? { label: t('account.qr.door.facts.category'), value: meetFacts.categories.join(' · ') }
+          : null,
+        validUntil ? { label: t('account.credential.expiration'), value: validUntil } : null,
+      ].filter(Boolean)
+      const blob = await renderCredentialImage({
+        name: athlete.fullName,
+        code: displayCode ?? memberCode ?? '',
+        qrSrc,
+        spoken: spokenCode,
+        facts,
+        labels: {
+          org: t('account.qr.imageOrg'),
+          title: t('account.qr.imageTitle'),
+          codeLabel: t('account.qr.cardCodeLabel'),
+          spokenLabel: t('account.qr.verifyLabel'),
+          footer: t('account.qr.imageFooter'),
+        },
+      })
+      downloadCard(blob, credentialImageFilename(memberCode ?? displayCode))
+      setDownloadState('idle')
+    } catch {
+      setDownloadState('error')
+    }
+  }
+
+  function openShare() {
+    setModalOpen(true)
+  }
   // Lo que ve seguridad de la inscripción en foco: la misma lista del modo puerta.
   const competition = primaryMeet ? (
     <section className="account-qr__competition" aria-label={t('account.qr.door.competitionTitle')}>
@@ -290,7 +439,7 @@ export default function QrCredentialSection({
   )
   const view3dButton =
     can3d && qrSrc ? (
-      <button className="account-qr__view3d" type="button" onClick={() => setView3dOpen(true)}>
+      <button className="account-qr__link" type="button" onClick={() => setView3dOpen(true)}>
         <Box aria-hidden size={15} strokeWidth={1.8} />
         {t('account.qr.view3d')}
       </button>
@@ -348,13 +497,20 @@ export default function QrCredentialSection({
               <div className="account-qr account-qr--split account-qr--with-credential">
                 <div className="account-qr__credential-col" aria-busy={qrBusy || undefined}>
                   {credentialCard}
-                  {view3dButton}
+                  <CredentialActions
+                    downloadState={downloadState}
+                    onDoor={() => setDoorOpen(true)}
+                    onDownload={downloadCredential}
+                    onShare={storyDesigns.length > 0 ? openShare : null}
+                    qrReady={Boolean(qrSrc)}
+                    t={t}
+                    view3d={view3dButton}
+                  />
                 </div>
                 <aside
                   className={`account-qr__aside${doorBlocked ? ' account-qr__aside--blocked' : ''}`}
                   aria-label={t('account.qr.membershipPassTitle')}
                 >
-                  {doorAction}
                   <h3 className="account-qr__aside-title">
                     {primaryMeet?.event ?? t('account.qr.meetPassMeta')}
                   </h3>
@@ -384,11 +540,18 @@ export default function QrCredentialSection({
               <div className="account-qr account-qr--split account-qr--with-credential">
                 <div className="account-qr__credential-col" aria-busy={qrBusy || undefined}>
                   {credentialCard}
-                  {view3dButton}
+                  <CredentialActions
+                    downloadState={downloadState}
+                    onDoor={() => setDoorOpen(true)}
+                    onDownload={downloadCredential}
+                    onShare={storyDesigns.length > 0 ? openShare : null}
+                    qrReady={Boolean(qrSrc)}
+                    t={t}
+                    view3d={view3dButton}
+                  />
                 </div>
 
                 <div className="account-qr__preview-col">
-                  {doorAction}
                   {competition}
                   <CredentialStanding
                     createdAt={athlete?.createdAt}
@@ -421,30 +584,6 @@ export default function QrCredentialSection({
                   {qrFailed ? (
                     <p className="account-qr__error">{t('account.qr.generateError')}</p>
                   ) : null}
-                  <button
-                    type="button"
-                    className="account-primary-action"
-                    onClick={() => {
-                      const prefersStory =
-                        typeof window !== 'undefined' &&
-                        window.matchMedia('(max-width: 720px)').matches
-                      setCardInitialFormat(prefersStory ? 'story' : 'square')
-                      setModalOpen(true)
-                    }}
-                  >
-                    <Share2 size={15} aria-hidden />
-                    {t('account.qr.shareAction')}
-                  </button>
-                  <p className="account-qr__share-hint">{t('account.qr.shareHint')}</p>
-                  {qrSrc ? (
-                    <>
-                      <a className="account-qr__share" download={qrFileName} href={qrSrc}>
-                        <Download size={15} aria-hidden />
-                        {t('account.qr.saveQr')}
-                      </a>
-                      <p className="account-qr__share-hint">{t('account.qr.saveQrHint')}</p>
-                    </>
-                  ) : null}
                 </div>
               </div>
             )}
@@ -467,14 +606,14 @@ export default function QrCredentialSection({
               />
             ) : null}
 
-            {!showDual && (
-              <CardPreviewModal
+            {storyDesigns.length > 0 ? (
+              <ShareStoryModal
                 open={modalOpen}
                 onClose={() => setModalOpen(false)}
-                cardData={cardData}
-                initialFormat={cardInitialFormat}
+                designs={storyDesigns}
+                photoUrl={athlete?.photoUrl ?? null}
               />
-            )}
+            ) : null}
 
             <CredentialDoorPass
               open={doorOpen}
