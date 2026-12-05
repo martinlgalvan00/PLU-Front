@@ -44,7 +44,7 @@ export default {
     menuReplay: 'Ver este recorrido',
     menuModeLabel: 'Mostrar automáticamente',
     mode: {
-      once: 'Una vez (recomendado)',
+      once: 'Una vez por cuenta (recomendado)',
       always: 'Siempre',
       off: 'Nunca',
     },

@@ -42,7 +42,7 @@ export default {
     menuReplay: 'View this tour',
     menuModeLabel: 'Auto-show',
     mode: {
-      once: 'Once (recommended)',
+      once: 'Once per account (recommended)',
       always: 'Always',
       off: 'Never',
     },

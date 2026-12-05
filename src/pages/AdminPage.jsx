@@ -37,6 +37,7 @@ import {
 } from '../lib/roles.js'
 import { findUnreconciledApprovedPayments } from '../services/paymentReconciliationService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import { preloadUiFlags } from '../services/uiFlagsService.js'
 
 const AthleteDetailSection = lazyWithRetry(() => import('./admin/AthleteDetailSection.jsx'))
 const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'))
@@ -263,6 +264,12 @@ export default function AdminPage({
     () => unreconciledPayments.filter((entry) => entry.missingRegistration),
     [unreconciledPayments],
   )
+
+  // Las marcas de recorridos de la cuenta, antes de que la primera sección
+  // pida su tour: así decide sin esperar a la red.
+  useEffect(() => {
+    preloadUiFlags('staff')
+  }, [])
 
   const previousWorkspaceSlugRef = useRef(adminEventWorkspaceSlug)
   useEffect(() => {
