@@ -70,8 +70,30 @@ export default function CookieConsent() {
         <div className="cookie-consent__intro">
           <PluGlassMark className="cookie-consent__mark" size={40} />
           <div className="cookie-consent__copy">
-            <p className="cookie-consent__title">{t('cookies.title')}</p>
+            <h2 className="cookie-consent__title">{t('cookies.title')}</h2>
             <p className="cookie-consent__lead">{t('cookies.lead')}</p>
+            {/* El detalle de las dos categorías reales, a pedido: la banda
+                sigue siendo de un gesto para quien no lo necesita. */}
+            <details className="cookie-consent__details">
+              <summary className="cookie-consent__summary">{t('cookies.details')}</summary>
+              <dl className="cookie-consent__categories">
+                <div className="cookie-consent__category">
+                  <dt>
+                    {t('cookies.necessaryTitle')}
+                    <span className="cookie-consent__state">{t('cookies.necessaryState')}</span>
+                  </dt>
+                  <dd>{t('cookies.necessaryBody')}</dd>
+                </div>
+                <div className="cookie-consent__category">
+                  <dt>
+                    {t('cookies.analyticsTitle')}
+                    <span className="cookie-consent__state">{t('cookies.analyticsState')}</span>
+                  </dt>
+                  <dd>{t('cookies.analyticsBody')}</dd>
+                </div>
+              </dl>
+              <p className="cookie-consent__note">{t('cookies.changeLater')}</p>
+            </details>
           </div>
         </div>
 
