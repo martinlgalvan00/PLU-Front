@@ -110,6 +110,10 @@ const PERSISTED_CANCELLATION_CODES = Object.freeze({
   superseded_by_new_order: 'superseded_by_new_order',
   resolved_off_platform: 'resolved_off_platform',
   closed_before_expiry: 'closed_before_expiry',
+  // Revisión de transferencias (20271212100000): para la persona son la misma
+  // salida que un rechazo de Finanzas, con el motivo escrito por quien revisó.
+  proof_flagged_fraudulent: 'staff_rejected',
+  approval_revoked_by_staff: 'staff_rejected',
 })
 
 /**

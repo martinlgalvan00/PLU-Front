@@ -3437,14 +3437,14 @@ export function useAppData() {
   }, [setSession])
 
   const handleApprovePayment = useCallback(
-    async (paymentId, { overrideReason } = {}) => {
+    async (paymentId, { overrideReason, checklist } = {}) => {
       if (!hasPermission(session, 'admin.payments.approve')) {
         return { error: 'Sin permisos para aprobar pagos.' }
       }
       try {
         const { order, membership, registration } = await approveAthletePaymentOrderRequest(
           paymentId,
-          { overrideReason },
+          { overrideReason, checklist },
         )
         setPayments((c) =>
           c.map((p) =>

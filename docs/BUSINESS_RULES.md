@@ -514,6 +514,46 @@ después se borra. Queda `payment_order.deleted` en la auditoría con quién, po
 y una foto de la orden. Hoy cubre las órdenes de atleta (afiliación, inscripción,
 combo); las de entradas y tienda no.
 
+## Cobros: revisar una transferencia (cancelar, comprobante falso, anular)
+
+Migración `20271212100000_transfer_review_actions`. Tres acciones sobre órdenes
+`manual_link` de atleta, todas con motivo obligatorio (3–500 caracteres), RPC
+`security definer` solo para `service_role`, auditoría en `domain_audit_logs`,
+traza en `operational_event_logs` y aviso al atleta por el mismo email de rechazo:
+
+- **Cancelar** (`staff_cancel_athlete_payment_order`, `admin.payments.approve`
+  con alcance de evento): solo `creado`, `pendiente` o `validacion_manual`
+  (`PLU31`) y sin intento de pasarela en vuelo (`PLU34`). Queda `cancelado` con
+  `cancelled_by_staff`; cupón devuelto e inscripción cancelada, y se revocan los
+  derechos de un combo financiado.
+- **Marcar comprobante falso** (`staff_flag_athlete_payment_proof`, mismo
+  permiso): solo `pendiente`/`validacion_manual` con archivo (`PLU31`/`PLU32`).
+  Queda `cancelado` con `proof_flagged_fraudulent`, sin reintento sobre esa orden.
+- **Anular una aprobación** (`staff_revoke_athlete_payment_approval`,
+  `admin.payments.approve` **de toda la organización**, nunca de un organizador):
+  solo `aprobado`. Corta con `PLU35` si la orden tiene movimientos en el libro
+  de pagos (`athlete_payments`) y con `PLU36` si el torneo de una inscripción
+  confirmada ya empezó: eso se corrige desde la inscripción. Cancela la
+  inscripción y la afiliación que habilitó (no las de una renovación por
+  `membership_order_targets`), devuelve al atleta a `registrado` si no le queda
+  otra afiliación activa, y **no devuelve el código de descuento**. Puede marcar
+  el comprobante como falso en el mismo paso.
+
+**Huella del comprobante.** Al registrar un archivo se guarda su SHA-256 en
+`payment_proof_files.content_sha256`; las subidas anteriores se calculan la
+primera vez que alguien abre la revisión. El panel avisa si el mismo archivo
+aparece en otra orden (de atleta, entradas o tienda) y si alguna ya estaba
+marcada como falsa. Avisa, no bloquea: la decisión es de Finanzas.
+
+**Checklist.** Aprobar una transferencia con archivo desde Cobros exige tildar
+monto, cuenta destino y fecha; viaja como `reviewChecklist` en la traza. La
+cuenta que se muestra es la configurada **hoy** para el cobro (perfil, evento o
+variables de entorno), no una foto del momento de la orden.
+
+**Orden de deploy:** migración antes que el código. Sin la migración, las rutas
+nuevas devuelven 500 (`PGRST202`); la subida del comprobante sigue funcionando
+porque la huella falla sin cortar el registro.
+
 ## Libro de caja
 
 - Los ingresos de cobros de atletas y de entradas salen **solo** del ledger de

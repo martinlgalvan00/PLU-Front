@@ -628,6 +628,13 @@
   padding: 0;
 }
 
+/* Cierre por fraude o anulación: sigue siendo texto, pero en el tono de
+   peligro, porque es lo que hay que ver al pasar por la fila. */
+.admin-orders-block__tag--danger {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
 .admin-orders-block__due.status-pill--warning {
   color: var(--admin-status-warning);
 }

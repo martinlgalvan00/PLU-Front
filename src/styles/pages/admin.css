@@ -7382,6 +7382,250 @@
   margin-top: calc(var(--space-sm) * -0.5);
 }
 
+/* Revisión de transferencias: lo que se compara contra el comprobante. Va
+   como flujo abierto con reglas finas (no cards) para no competir con la vista
+   previa; el único bloque con fondo es la alerta, que sí tiene que frenar. */
+.payment-review {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: grid;
+  font-size: 12.5px;
+  gap: var(--space-sm);
+  padding-top: 10px;
+}
+
+.payment-review__status {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.payment-review__heading {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  margin: var(--space-xs, 6px) 0 0;
+  text-transform: uppercase;
+}
+
+.payment-review__alert {
+  align-items: flex-start;
+  background: var(--color-danger-bg);
+  border-left: 2px solid var(--color-danger-text);
+  border-radius: var(--border-radius-sm);
+  color: var(--color-danger-text);
+  display: flex;
+  gap: var(--space-sm);
+  line-height: 1.45;
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+/* Antecedentes de la persona: avisan, no acusan. Tono de advertencia; el rojo
+   queda para el archivo repetido y el cierre por fraude de esta orden. */
+.payment-review__alert--warning {
+  background: var(--color-warning-bg);
+  border-left-color: var(--color-warning-text);
+  color: var(--color-warning-text);
+}
+
+.payment-review__alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.payment-review__alert p {
+  margin: 2px 0 0;
+}
+
+.payment-review__list {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: var(--space-xs, 6px) 0 0;
+  padding: 0;
+}
+
+.payment-review__list li {
+  display: grid;
+  gap: 1px;
+}
+
+.payment-review__alert .payment-review__list li > span:first-child {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-weight: 600;
+}
+
+.payment-review__facts {
+  display: grid;
+  gap: 6px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.payment-review__facts > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.payment-review__facts dt {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.payment-review__facts dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.payment-review__wide {
+  grid-column: 1 / -1;
+}
+
+.payment-review__strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-review__mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.payment-review__muted {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  margin: 0;
+}
+
+.payment-review__counts {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.payment-review__recent summary {
+  color: var(--admin-brand, var(--color-brand-celeste));
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+  padding-block: 6px;
+}
+
+.payment-review__recent summary:focus-visible {
+  border-radius: var(--border-radius-sm);
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__checklist {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-md) 0 0;
+}
+
+.payment-validation-dialog__checklist legend {
+  color: var(--color-text-primary);
+  float: left;
+  font-size: 12.5px;
+  font-weight: 650;
+  margin-bottom: 2px;
+  padding: 0;
+  width: 100%;
+}
+
+.payment-validation-dialog__check {
+  align-items: center;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-sm);
+  line-height: 1.35;
+  min-height: 36px;
+}
+
+.payment-validation-dialog__check input {
+  accent-color: var(--color-brand-gold);
+  flex: none;
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+.payment-validation-dialog__check input:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__more {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-md);
+}
+
+.payment-validation-dialog__more-label {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.payment-validation-dialog__more-action {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-light);
+  text-underline-offset: 3px;
+}
+
+.payment-validation-dialog__more-action--danger {
+  color: var(--color-danger-text);
+}
+
+.payment-validation-dialog__more-action:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.payment-validation-dialog__more-action:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__more-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (pointer: coarse) {
+  .payment-validation-dialog__check,
+  .payment-validation-dialog__more-action,
+  .payment-review__recent summary {
+    min-height: 44px;
+  }
+}
+
 .payment-validation-dialog__actions .btn--danger,
 .admin-status-dialog__actions .btn--danger {
   background: transparent;

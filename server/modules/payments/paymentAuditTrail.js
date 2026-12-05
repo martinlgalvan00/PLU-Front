@@ -50,6 +50,11 @@ export const PAYMENT_TRAIL_ACTIONS = {
   // asienta como evento y no como falla, porque no hay nada que revisar.
   webhookDiscarded: 'payment.webhook_discarded',
   manualRejection: 'payment.manual_rejection',
+  // Revisión de transferencias (20271212100000): cancelar una orden abierta,
+  // marcar el comprobante como falso y anular una aprobación manual.
+  manualCancellation: 'payment.manual_cancellation',
+  proofFlagged: 'payment.proof_flagged',
+  approvalRevoked: 'payment.manual_approval_revoked',
   forceSettled: 'payment.force_settled',
   reconciled: 'payment.reconciled',
   // Revalidacion contra el proveedor: releer que dice Mercado Pago de una orden
