@@ -44,7 +44,8 @@ function FooterLink({ item, onNavigate, t }) {
 }
 
 /**
- * `checkoutFocus`: durante el alta, la inscripción y en toda el área logueada
+ * `checkoutFocus`: durante el alta, la inscripción, en toda el área logueada y
+ * en Gracias (recién pagó)
  * se omite el bloque "Empezá tu recorrido · Afiliarme ahora" — otra acción
  * principal compitiendo con la que la persona vino a completar.
  */

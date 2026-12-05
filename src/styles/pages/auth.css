@@ -661,7 +661,9 @@ body:not(:has(.app-shell)) .auth-layout {
   --auth-visual-ink: #f3f5f8;
   --auth-visual-ink-muted: color-mix(in srgb, var(--auth-visual-ink) 76%, transparent);
   --auth-visual-ink-faint: color-mix(in srgb, var(--auth-visual-ink) 50%, transparent);
-  --auth-visual-gold: var(--color-accent-hover);
+  /* Acento fijo como la tinta: el acento del tema es azul nacional en claro y
+     sobre la foto oscura no se lee. */
+  --auth-visual-accent: var(--plu-argentina-sky);
   --auth-visual-shade: var(--plu-cool-950, #0a0c10);
   display: none;
 }
@@ -760,7 +762,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout__kicker::before {
-  background: var(--auth-visual-gold);
+  background: var(--auth-visual-accent);
   block-size: 1px;
   content: '';
   flex: none;
@@ -783,7 +785,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout__slogan-line {
-  color: var(--auth-visual-gold);
+  color: var(--auth-visual-accent);
   display: block;
 }
 

@@ -1482,7 +1482,12 @@ export default function App() {
         </PageErrorBoundary>
       </PageTransition>
       {!['login', 'register'].includes(view) && (
-        <Footer onNavigate={navigate} navEvents={navEvents} />
+        <Footer
+          onNavigate={navigate}
+          navEvents={navEvents}
+          // Recién pagó: "Empezá tu recorrido · Afiliarme ahora" no es su siguiente paso.
+          checkoutFocus={view === 'thanks'}
+        />
       )}
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
           de pantalla, así que sigue estando donde la persona lo dejó. */}
