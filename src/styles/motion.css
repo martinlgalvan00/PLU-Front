@@ -597,3 +597,13 @@
     transition-duration: var(--motion-instant);
   }
 }
+
+/* ── Respuesta táctil (mobile tipo app) ──
+   En pantallas sin hover, las tarjetas que navegan se hunden apenas al
+   presionarlas. Ya tienen transición de transform; el hover no aplica. */
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .event-card:active,
+  .result-card:active {
+    transform: scale(0.98);
+  }
+}

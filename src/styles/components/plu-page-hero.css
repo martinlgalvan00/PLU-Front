@@ -329,6 +329,30 @@
   max-width: 46ch;
 }
 
+/* Entrada one-shot de la banda: el material llega con un leve acercamiento
+   (la seda ya trae su deriva) y la regla nacional se dibuja de izquierda a
+   derecha. Nada en loop; quieto con reduced motion o tier bajo. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-tier='low']) .plu-page-hero--banded:not(.bg-surface--silk)::before {
+    animation: plu-media-reveal 1.4s var(--ease-premium) both;
+  }
+
+  :root:not([data-motion-tier='low']) .plu-page-hero.plu-page-hero--banded::after {
+    animation: plu-band-rule 900ms var(--ease-premium) 250ms both;
+    transform-origin: left center;
+  }
+}
+
+@keyframes plu-band-rule {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
 @media (max-width: 900px) {
   .plu-page-hero.plu-page-hero--banded {
     padding: calc(var(--header-height) + 28px) var(--institution-gutter) 36px;

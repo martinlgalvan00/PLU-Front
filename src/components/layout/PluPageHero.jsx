@@ -3,7 +3,7 @@ import { m } from 'motion/react'
 
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
-import { heroSequenceItem, heroStaggerContainer } from '../../motion/variants.ts'
+import { heroBandTitle, heroSequenceItem, heroStaggerContainer } from '../../motion/variants.ts'
 
 export default function PluPageHero({
   align = 'center',
@@ -38,6 +38,7 @@ export default function PluPageHero({
   const Extra = reducedMotion ? 'div' : m.div
   const Aside = reducedMotion ? 'aside' : m.aside
   const itemProps = reducedMotion ? {} : { variants: heroSequenceItem }
+  const titleProps = reducedMotion ? {} : { variants: material ? heroBandTitle : heroSequenceItem }
   const rootProps = reducedMotion
     ? {}
     : { initial: 'hidden', animate: 'visible', variants: heroStaggerContainer }
@@ -58,7 +59,7 @@ export default function PluPageHero({
               {chapter}
             </Chapter>
           ) : null}
-          <Title className="plu-page-hero__title" {...itemProps}>
+          <Title className="plu-page-hero__title" {...titleProps}>
             {title}
           </Title>
           {description ? (
