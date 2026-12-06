@@ -76,6 +76,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/:qrToken',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
+  'GET /api/tickets/checkin/scan-report/:eventSlug',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',

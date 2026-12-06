@@ -122,6 +122,23 @@ describe('allowlist offline de inscripciones', () => {
     expect(byCompact?.entry.attendeeName).toBe('Ana')
   })
 
+  it('conserva los ingresos simultáneos y separa la bitácora por evento', async () => {
+    const first = db.enqueueCheckin({ eventSlug: 'pitbull', kind: 'ticket', qrToken: 'qr-1' })
+    await Promise.resolve()
+    const second = db.enqueueCheckin({ eventSlug: 'otro', kind: 'ticket', qrToken: 'qr-2' })
+    const [a, b] = await Promise.all([first, second])
+
+    expect(await db.listPending()).toHaveLength(2)
+    expect(await db.listDoorSyncStatus('pitbull')).toEqual([
+      expect.objectContaining({ localId: a.localId, status: 'pending' }),
+    ])
+    await db.noteSyncJournal({ ...b, status: 'synced' })
+    await db.removePending(b.localId)
+    expect(await db.listDoorSyncStatus('otro')).toEqual([
+      expect.objectContaining({ localId: b.localId, status: 'synced' }),
+    ])
+  })
+
   it('anota el QR en la bitácora y, al enviarlo, queda como registrado', async () => {
     const entry = await db.enqueueCheckin({
       eventSlug: 'pitbull',

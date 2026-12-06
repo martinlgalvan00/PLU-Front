@@ -69,8 +69,13 @@ function createPrismaDouble(users) {
       },
       update: async ({ where, data }) => {
         const user = users.find((item) => item.id === where.id)
-        const { accessRole: _accessRole, profile, ...plainData } = data
+        const { accessRole: _accessRole, profile, securityAccessVersion, ...plainData } = data
         Object.assign(user, plainData)
+        if (securityAccessVersion !== undefined) {
+          user.securityAccessVersion = typeof securityAccessVersion === 'number'
+            ? securityAccessVersion
+            : (user.securityAccessVersion ?? 0) + securityAccessVersion.increment
+        }
         if (profile?.upsert) {
           user.profile = user.profile
             ? { ...user.profile, ...profile.upsert.update }
@@ -90,7 +95,15 @@ function createPrismaDouble(users) {
         if (!session) return null
         return { ...session, user: users.find((user) => user.id === session.userId) }
       },
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async ({ where, data }) => {
+        const matching = sessions.filter((session) =>
+          (!where.userId || where.userId === session.userId) &&
+          (!where.tokenHash || where.tokenHash === session.tokenHash) &&
+          !session.revokedAt,
+        )
+        matching.forEach((session) => Object.assign(session, data))
+        return { count: matching.length }
+      },
     },
   }
 }
@@ -152,7 +165,7 @@ function createSupabaseEventDouble() {
               id: 'evt-1',
               slug: 'pitbull-classic-2026',
               title: 'Pitbull Classic',
-              ends_at: '2026-12-16T22:00:00.000Z',
+              ends_at: '2099-12-16T22:00:00.000Z',
             },
             error: null,
           }),
@@ -275,7 +288,11 @@ describe('access-link (generación de credencial)', () => {
   it('un admin genera un link con token que después sirve para entrar', async () => {
     const admin = await buildAdmin()
     const guard = await buildGuard()
-    const target = listen(createApp({ prisma: createPrismaDouble([admin, guard]), env: ENV }))
+    const target = listen(createApp({
+      prisma: createPrismaDouble([admin, guard]),
+      supabaseAdmin: createSupabaseEventDouble(),
+      env: ENV,
+    }))
 
     try {
       const cookie = await loginAdmin(target.url, admin)
@@ -303,6 +320,7 @@ describe('access-link (generación de credencial)', () => {
         body: JSON.stringify({ token: link.token }),
       })
       expect(gateResponse.status).toBe(200)
+      expect((await gateResponse.json()).supabaseAuth).toBeNull()
 
       const byCode = await fetch(`${target.url}/api/auth/security-gate`, {
         method: 'POST',
@@ -318,7 +336,11 @@ describe('access-link (generación de credencial)', () => {
   it('repite la misma credencial hasta que se regenera, y ahí invalida la anterior', async () => {
     const admin = await buildAdmin()
     const guard = await buildGuard()
-    const target = listen(createApp({ prisma: createPrismaDouble([admin, guard]), env: ENV }))
+    const target = listen(createApp({
+      prisma: createPrismaDouble([admin, guard]),
+      supabaseAdmin: createSupabaseEventDouble(),
+      env: ENV,
+    }))
 
     try {
       const cookie = await loginAdmin(target.url, admin)
@@ -359,6 +381,49 @@ describe('access-link (generación de credencial)', () => {
       expect(staleCode.status).toBe(401)
       expect(staleToken.status).toBe(401)
       expect(freshCode.status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('dar de baja revoca la sesión y el código aunque después se reactive la cuenta', async () => {
+    const admin = await buildAdmin()
+    const guard = await buildGuard()
+    const target = listen(createApp({
+      prisma: createPrismaDouble([admin, guard]),
+      supabaseAdmin: createSupabaseEventDouble(),
+      env: ENV,
+    }))
+
+    try {
+      const adminCookie = await loginAdmin(target.url, admin)
+      const manage = (suffix, method, body) =>
+        fetch(`${target.url}/api/auth/security-users/${guard.id}/${suffix}`, {
+          method,
+          headers: authHeaders(adminCookie),
+          body: JSON.stringify(body),
+        })
+      const enter = (code) => fetch(`${target.url}/api/auth/security-gate`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ code, eventSlug: guard.eventSlug }),
+      })
+      const original = await (await manage('access-link', 'POST', {})).json()
+      const session = await enter(original.code)
+      expect(session.status).toBe(200)
+      const headers = authHeaders(session.headers.get('set-cookie').split(';')[0])
+      const readSession = () => fetch(`${target.url}/api/auth/me`, { headers })
+      expect((await (await readSession()).json()).user?.id).toBe(guard.id)
+
+      expect((await manage('status', 'PATCH', { status: 'disabled' })).status).toBe(200)
+      expect((await (await readSession()).json()).user).toBeNull()
+      expect((await manage('access-link', 'POST', {})).status).toBe(409)
+      expect((await manage('status', 'PATCH', { status: 'active' })).status).toBe(200)
+      expect((await (await readSession()).json()).user).toBeNull()
+      expect((await enter(original.code)).status).toBe(401)
+
+      const reissued = await (await manage('access-link', 'POST', {})).json()
+      expect((await enter(reissued.code)).status).toBe(200)
     } finally {
       await target.close()
     }

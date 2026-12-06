@@ -422,7 +422,7 @@ Reglas:
   desde el workspace del evento). Al ingresar, la cuenta entra a un shell
   exclusivo (sin menú global del admin). La API vuelve a validar el alcance con
   `eventScope`. El lote de cambio de rol no admite Organizador.
-- El rol de sistema **Coordinador de seguridad** (`coordinador_seguridad`)
+- El rol de sistema **Administrador de Seguridad** (`coordinador_seguridad`)
   también es por evento, con `baseRole` `operador_plu_arg` para no mezclarse
   con las cuentas de puerta. Puede leer sus eventos, armar el equipo y las
   zonas, ver quién compró y el QR, escanear, habilitar o rechazar una orden
@@ -437,6 +437,32 @@ Reglas:
   fuera de vigencia o de zona (`admin.checkin.override`), con motivo. Ese
   ingreso queda en la telemetría y en la auditoría como excepción. No
   reescribe la vigencia ni la zona de la credencial, y no cobra el resto.
+- El alta de puerta se hace en **Eventos → Seguridad → Equipo de puerta**,
+  de a una persona o en lotes de hasta 50, en base al email (nombre y puesto
+  opcionales). Cada cuenta recibe por mail su acceso temporal ("Bienvenido al
+  sector de seguridad en <evento>") con usuario, contraseña temporal, código de
+  puerta y enlace directo para iniciar sesión y empezar a operar. Si falla el
+  correo, el panel permite compartir las credenciales y el link. Dar de baja
+  revoca las sesiones y el código. Reactivar permite emitir una credencial nueva
+  mientras el evento sigue abierto.
+- **Puerta** y **Entrada en calor** son puestos asignables del equipo de
+  Seguridad. El seguimiento de escaneos muestra la cuenta, el puesto,
+  el momento, el resultado y el origen a la administración autorizada del
+  evento (`admin.checkin.audit`) o del panel general.
+- **Lista completa en PDF** exporta las filas del evento disponibles en
+  Control de acceso, sin aplicar la búsqueda ni los filtros. Incluye
+  solamente los últimos cuatro caracteres del documento. **Equipo en PDF**
+  incluye las cuentas, puestos y estados del evento. Ambos archivos
+  excluyen credenciales y códigos. Guardar la lista sin conexión es una
+  acción independiente de las exportaciones.
+- El PDF de ingreso está disponible desde el escáner, las listas y el
+  modo molinete para el personal con acceso al evento. El archivo avisa
+  si quedan ingresos en la cola local.
+- Cada puesto sincroniza únicamente los pendientes del evento que abrió.
+  Al recuperar conexión, envía la cola y refresca la lista. Si vence la
+  sesión, conserva los ingresos para reanudar después de iniciar sesión.
+  Un ingreso offline de un competidor que se intenta sincronizar en otra
+  jornada queda para revisión, sin registrarse como ingreso de ese día.
 - Toda ruta sensible valida permisos en Express aunque la navegación no muestre
   el módulo.
 - Si una matriz personalizada deja de coincidir con un rol base, no se emite un

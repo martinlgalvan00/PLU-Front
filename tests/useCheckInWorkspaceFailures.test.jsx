@@ -303,6 +303,29 @@ describe('admitir un ingreso con la conexión caída', () => {
 describe('entrada en calor: sin respuesta del servidor no se deja pasar', () => {
   const WARMUP_ZONE = { name: 'Calor', scope: 'athletes_coaches' }
 
+  it('vuelve a exigir conexión si la red se pierde entre la lectura y la confirmación', async () => {
+    resolveCredentialScan.mockResolvedValue({
+      kind: 'registration',
+      outcome: 'ready',
+      canCheckIn: true,
+      registrationId: 'reg-1',
+      status: 'pagada',
+      row: { id: 'reg-1', type: 'atleta', registrationId: 'reg-1', status: 'pagada' },
+    })
+    const onCheckInRegistration = vi.fn()
+    const { result, rerender } = setup({ onCheckInRegistration, securityZone: WARMUP_ZONE })
+    await act(async () => result.current.handleScan('PLU-1'))
+    expect(result.current.scanResult.canCheckIn).toBe(true)
+
+    online = false
+    rerender()
+    await act(async () => result.current.handleScanCheckIn())
+
+    expect(result.current.scanResult.outcome).toBe('needs_online')
+    expect(onCheckInRegistration).not.toHaveBeenCalled()
+    expect(enqueueCheckin).not.toHaveBeenCalled()
+  })
+
   it('desde la lista: con señal pero el pedido caído, no encola al competidor', async () => {
     const onCheckInRegistration = vi.fn().mockRejectedValue(apiError(0))
     const { result } = setup({ onCheckInRegistration, securityZone: WARMUP_ZONE })

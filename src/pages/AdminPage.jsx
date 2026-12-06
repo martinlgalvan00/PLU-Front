@@ -774,6 +774,7 @@ export default function AdminPage({
     if (section === 'checkin') {
       return (
         <CheckInSection
+          key={checkinEvent?.slug}
           athletes={athletes}
           canCheckIn={canCheckIn}
           canEnableTickets={canEnableTicketOrders(authorization)}

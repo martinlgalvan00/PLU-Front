@@ -366,6 +366,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+.checkin-app__event-actions,
+.checkin-app__list-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  padding: 4px 14px;
+}
+
+.checkin-app__event-actions {
+  justify-content: end;
+  padding-inline: 0;
+}
+
+.checkin-app__event-actions .btn,
+.checkin-app__list-exports .btn {
+  min-height: 44px;
+}
+
 .checkin-app__list-toolbar {
   background: var(--admin-surface);
   border-bottom: 1px solid var(--admin-hairline);

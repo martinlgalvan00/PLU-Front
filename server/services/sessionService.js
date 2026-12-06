@@ -217,10 +217,8 @@ export async function readSession({ prisma, token, now = new Date() }) {
   if (!token) return null
 
   const tokenHash = hashToken(token)
-  // La resolución de la sesión es idéntica request a request mientras nada la
-  // revoque, y revocar pasa siempre por `revokeSession`/`revokeSessionsForUser`,
-  // que purgan esta caché. Ver server/lib/sessionCache.js para por qué es
-  // seguro cachear una decisión de autorización acá.
+  // La caché se invalida al revocar sesiones. Las cuentas de puerta se
+  // resuelven desde la base para que el puesto y el estado estén al día.
   const cached = staffSessionCache.get(tokenHash, now.getTime())
   if (cached) return cached
 
@@ -252,7 +250,8 @@ export async function readSession({ prisma, token, now = new Date() }) {
   // Los eventos asignados se leen SOLO para cuentas de rol por evento: el resto del
   // staff no toca la tabla (y funciona aunque la migración todavía no esté aplicada).
   const staffUser = session.user
-  if (isEventScopedRole(staffUser.accessRole ?? staffUser.accessRole?.key ?? staffUser.role)) {
+  const eventScoped = isEventScopedRole(staffUser.accessRole ?? staffUser.role)
+  if (eventScoped) {
     staffUser.eventAccess =
       typeof prisma.userEventAccess?.findMany === 'function'
         ? await prisma.userEventAccess.findMany({
@@ -268,7 +267,11 @@ export async function readSession({ prisma, token, now = new Date() }) {
   }
   // Sólo el resultado positivo: una cookie revocada tiene que volver a
   // consultarse en vez de quedar clavada en "no" por lo que dure el TTL.
-  staffSessionCache.set(tokenHash, resolved, { ownerKey: session.userId, now: now.getTime() })
+  // Las puertas operan en varias instancias. Una baja o un cambio de puesto
+  // tiene que verse también desde otra instancia en el próximo pedido.
+  if (!eventScoped && staffUser.role !== 'seguridad_plu_arg') {
+    staffSessionCache.set(tokenHash, resolved, { ownerKey: session.userId, now: now.getTime() })
+  }
   return resolved
 }
 
