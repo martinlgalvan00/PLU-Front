@@ -221,6 +221,29 @@ export function canChangePaymentMethod(progress) {
   )
 }
 
+const PROOF_CHANNELS = new Set(['bank_transfer', 'wise_transfer'])
+
+/**
+ * ¿Se le puede sumar el comprobante a una transferencia ya avisada?
+ *
+ * "Ya transferí" sin archivo deja la orden en validación manual, y la fila
+ * quedaba en "En revisión" sin forma de adjuntar nada: Finanzas validaba sin
+ * evidencia. La RPC (`register_athlete_payment_proof`) acepta el comprobante
+ * en `pendiente` y `validacion_manual` mientras la orden no venza; acá se
+ * repite esa misma condición para no ofrecer un botón que el servidor rechaza.
+ *
+ * @param {{ progress?: object, method?: string, status?: string, expiresAt?: string|null }} payment
+ */
+export function canAttachTransferProof(payment, now = Date.now()) {
+  const progress = payment?.progress
+  if (!progress || progress.resolvedElsewhere || progress.state !== 'en_revision') return false
+  if (!PROOF_CHANNELS.has(progress.channel)) return false
+  if (payment.method !== 'manual_link' || payment.status !== 'validacion_manual') return false
+  if (hasProof(payment)) return false
+  const expiresAt = payment.expiresAt ? Date.parse(payment.expiresAt) : Number.NaN
+  return !(Number.isFinite(expiresAt) && expiresAt < now)
+}
+
 /**
  * Estado real de un cobro, con su historial de intentos.
  *

@@ -61,7 +61,7 @@ function JourneyPass({ targetRef, activeIndex, still, t }) {
   const { tier } = useMotionConfig()
   const maxTilt = TILT_MAX_DEG * MOTION_TIER_SCALE[tier]
   const rotateY = useTransform(scrollYProgress, [0, 1], [maxTilt, -maxTilt])
-  const depth = !still && hasFinePointer()
+  const depth = !still && tier !== 'low' && hasFinePointer()
   const plateRef = useRef(null)
   const previewUrl = useRef(buildCredentialUrl({ code: HOME_PREVIEW_CREDENTIAL_CODE }))
   const [qrSrc, setQrSrc] = useState(() => peekCredentialQr(previewUrl.current) ?? '')
@@ -151,13 +151,15 @@ function JourneyPass({ targetRef, activeIndex, still, t }) {
  * derecho. El texto nunca se atenúa; lo que cambia es el riel, el marcador y la
  * credencial. Solo transform / opacity, sin loops.
  *
- * Reduced motion / tier low / mobile: lista de capítulos con riel; sin
- * rotación. En reduced motion y tier low la credencial queda en su estado final.
+ * Mobile: lista de capítulos con riel. Tier low: sin rotación. Reduced motion:
+ * la credencial queda en su estado final.
  */
 export default function HomeAthleteJourney({ onNavigate }) {
   const { t } = useI18n()
-  const { reducedMotion, tier } = useMotionConfig()
-  const still = reducedMotion || tier === 'low'
+  const { reducedMotion } = useMotionConfig()
+  // El paso activo sale de un IntersectionObserver: barato en cualquier
+  // equipo. Solo "reducir movimiento" deja la credencial en su estado final.
+  const still = reducedMotion
   const wide = useMinWidth(STAGE_MIN_WIDTH)
   const listRef = useRef(null)
   const { activeIndex, bind } = useStepBand(CHAPTERS.length, { enabled: !still })

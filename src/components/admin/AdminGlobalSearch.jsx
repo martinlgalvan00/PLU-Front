@@ -1,14 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, Receipt, Search } from 'lucide-react'
+import { ArrowRight, CalendarDays, LayoutGrid, Search } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 
 const MAX_RESULTS = 8
 const MIN_QUERY_LENGTH = 2
-/** Pagos: búsqueda en el servidor, desde 3 letras y con pausa al tipear. */
-const PAYMENT_MIN_QUERY_LENGTH = 3
-const PAYMENT_DEBOUNCE_MS = 300
-const MAX_PAYMENT_RESULTS = 5
+const MAX_SECTION_RESULTS = 3
 
 function normalize(value) {
   return (value ?? '')
@@ -53,13 +50,16 @@ function initialsOf(fullName) {
 }
 
 /**
- * Buscador global del panel: salta a la ficha 360° de un atleta o a las
+ * Buscador global del panel: salta a una sección del panel (solo las que el
+ * rol ve, las pasa AdminShell), a la ficha 360° de un atleta o a las
  * inscripciones de un evento. Complementa -- no reemplaza -- los filtros
  * propios de cada tabla (ver `AdminSavedViews`).
  */
 export default function AdminGlobalSearch({
   athletes = [],
   events = [],
+  sections = [],
+  onSelectSection,
   onSelectAthlete,
   onSelectEvent,
   onFreeTextSubmit,
@@ -93,16 +93,18 @@ export default function AdminGlobalSearch({
     const normalizedQuery = normalize(query)
     if (normalizedQuery.length < MIN_QUERY_LENGTH) return []
 
+    // Las secciones van primero: son pocas y llevar a una es lo más frecuente.
+    const sectionHits = sections
+      .filter((section) => normalize(section.label).includes(normalizedQuery))
+      .slice(0, MAX_SECTION_RESULTS)
+      .map((section) => ({ kind: 'section', section }))
+
     const athleteHits = athletes
       .filter((athlete) => matchesAthlete(athlete, normalizedQuery))
-      .slice(0, MAX_RESULTS)
-      .map((athlete) => ({
-        kind: 'athlete',
-        athlete,
-        memberCode: matchingMemberCode(athlete, normalizedQuery),
-      }))
+      .slice(0, MAX_RESULTS - sectionHits.length)
+      .map((athlete) => ({ kind: 'athlete', athlete }))
 
-    const remaining = Math.max(0, MAX_RESULTS - athleteHits.length)
+    const remaining = Math.max(0, MAX_RESULTS - sectionHits.length - athleteHits.length)
     const eventHits =
       remaining === 0
         ? []
@@ -111,32 +113,8 @@ export default function AdminGlobalSearch({
             .slice(0, remaining)
             .map((event) => ({ kind: 'event', event }))
 
-    const paymentResults = paymentHits.map((payment) => ({ kind: 'payment', payment }))
-    return [...athleteHits, ...eventHits, ...paymentResults]
-  }, [athletes, events, paymentHits, query])
-
-  useEffect(() => {
-    const term = query.trim()
-    const request = ++paymentRequestRef.current
-    if (!onSearchPayments || term.length < PAYMENT_MIN_QUERY_LENGTH) {
-      setPaymentHits([])
-      setPaymentsLoading(false)
-      return undefined
-    }
-    setPaymentsLoading(true)
-    const timer = window.setTimeout(async () => {
-      try {
-        const rows = await onSearchPayments(term)
-        if (request !== paymentRequestRef.current) return
-        setPaymentHits((Array.isArray(rows) ? rows : []).slice(0, MAX_PAYMENT_RESULTS))
-      } catch {
-        if (request === paymentRequestRef.current) setPaymentHits([])
-      } finally {
-        if (request === paymentRequestRef.current) setPaymentsLoading(false)
-      }
-    }, PAYMENT_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [onSearchPayments, query])
+    return [...sectionHits, ...athleteHits, ...eventHits]
+  }, [athletes, events, sections, query])
 
   useEffect(() => {
     setHighlightIndex(-1)
@@ -176,6 +154,11 @@ export default function AdminGlobalSearch({
     clearQuery()
   }
 
+  function selectSection(section) {
+    onSelectSection?.(section.key)
+    clearQuery()
+  }
+
   function selectEvent(event) {
     onSelectEvent?.(event)
     clearQuery()
@@ -195,8 +178,8 @@ export default function AdminGlobalSearch({
 
   function activateResult(result) {
     if (!result) return
-    if (result.kind === 'athlete') selectAthlete(result.athlete)
-    else if (result.kind === 'payment') selectPayment(result.payment)
+    if (result.kind === 'section') selectSection(result.section)
+    else if (result.kind === 'athlete') selectAthlete(result.athlete)
     else selectEvent(result.event)
   }
 
@@ -294,6 +277,33 @@ export default function AdminGlobalSearch({
             </li>
           ) : (
             results.map((result, index) => {
+              if (result.kind === 'section') {
+                const { section } = result
+                return (
+                  <li
+                    key={`section-${section.key}`}
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    aria-selected={highlightIndex === index}
+                    className={`admin-global-search__option${highlightIndex === index ? ' is-highlighted' : ''}`}
+                    onMouseEnter={() => setHighlightIndex(index)}
+                  >
+                    <button type="button" onClick={() => selectSection(section)}>
+                      <span className="admin-global-search__avatar admin-global-search__avatar--section" aria-hidden>
+                        <LayoutGrid size={14} />
+                      </span>
+                      <span className="admin-global-search__option-copy">
+                        <span className="admin-global-search__option-name">{section.label}</span>
+                      </span>
+                      <span className="admin-global-search__option-hint">
+                        {t('admin.search.sectionHint')}
+                        <ArrowRight size={13} aria-hidden />
+                      </span>
+                    </button>
+                  </li>
+                )
+              }
+
               if (result.kind === 'athlete') {
                 const { athlete } = result
                 return (

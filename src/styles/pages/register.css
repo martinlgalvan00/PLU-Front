@@ -24,7 +24,7 @@
       var(--register-page-glow, rgba(116, 172, 223, 0.1)),
       transparent 44%
     ),
-    radial-gradient(circle at 90% 92%, rgba(242, 183, 5, 0.06), transparent 42%);
+    radial-gradient(circle at 90% 92%, color-mix(in srgb, var(--color-accent) 6%, transparent), transparent 42%);
   content: '';
   inset: 0;
   pointer-events: none;
@@ -88,6 +88,16 @@
 
 .register-topbar__link {
   color: var(--color-brand-celeste);
+}
+
+/* En claro, el celeste público no llega a AA sobre ice white: el enlace usa el
+   acento (azul nacional). "Cancelar esta orden" conserva su tono atenuado. */
+[data-theme='light'] .register-topbar__link:not(.register-settle__cancel) {
+  color: var(--color-accent);
+}
+
+[data-theme='light'] .register-topbar__link:not(.register-settle__cancel):hover {
+  color: var(--color-text-primary);
 }
 
 .register-aside {
@@ -309,12 +319,12 @@
 }
 
 .register-progress__segment--complete {
-  border-left-color: var(--plu-gold-500);
+  border-left-color: var(--color-accent);
 }
 
 .register-progress__segment--active {
-  background: color-mix(in srgb, var(--plu-gold-500) 5%, transparent);
-  border-left-color: var(--plu-gold-500);
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+  border-left-color: var(--color-accent);
 }
 
 .register-progress__segment-mark {
@@ -340,16 +350,16 @@
 }
 
 .register-progress__segment--complete .register-progress__segment-mark {
-  background: var(--plu-gold-500);
-  border-color: var(--plu-gold-500);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-page-canvas);
 }
 
 .register-progress__segment--active .register-progress__segment-mark {
-  background: color-mix(in srgb, var(--plu-gold-500) 15%, transparent);
-  border-color: var(--plu-gold-500);
-  color: var(--plu-gold-500);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--plu-gold-500) 10%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 
 .register-progress__segment-label {
@@ -526,7 +536,7 @@
   background:
     radial-gradient(
       ellipse 60% 80% at 20% 40%,
-      color-mix(in srgb, var(--plu-gold-500) 8%, transparent),
+      color-mix(in srgb, var(--color-accent) 8%, transparent),
       transparent 70%
     ),
     radial-gradient(
@@ -711,7 +721,7 @@
 .register-page--profile .register-intro::before {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--plu-gold-500) 80%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent) 80%, transparent) 0%,
     transparent 88%
   );
   bottom: 8%;
@@ -723,7 +733,7 @@
 }
 
 .register-page--profile .register-intro__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   display: block;
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -799,9 +809,9 @@
 .register-page--profile .register-progress--compact .register-progress__bar span {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--plu-gold-500) 55%, transparent) 0%,
-    var(--plu-gold-500) 72%,
-    var(--plu-gold-400) 100%
+    color-mix(in srgb, var(--color-accent) 55%, transparent) 0%,
+    var(--color-accent) 72%,
+    var(--color-accent-hover) 100%
   );
   display: block;
   height: 100%;
@@ -847,8 +857,8 @@
 .register-page--profile .register-progress__segment::after {
   background: linear-gradient(
     90deg,
-    var(--plu-gold-500) 0%,
-    color-mix(in srgb, var(--plu-gold-500) 35%, transparent) 100%
+    var(--color-accent) 0%,
+    color-mix(in srgb, var(--color-accent) 35%, transparent) 100%
   );
   bottom: 0;
   content: '';
@@ -887,7 +897,7 @@
 }
 
 .register-page--profile .register-progress__segment--complete::after {
-  background: color-mix(in srgb, var(--plu-gold-500) 55%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
 .register-page--profile .register-progress__segment-mark {
@@ -1015,7 +1025,7 @@
 .register-page--profile .register-card .form-section-block__step {
   background: transparent;
   border: none;
-  color: color-mix(in oklab, var(--plu-gold-500) 82%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
@@ -1093,7 +1103,7 @@
 }
 
 .register-page--profile .register-card .field:focus-within .field__label {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
 }
 
 .register-page--profile .register-card .field input,
@@ -1403,13 +1413,13 @@
 [data-theme='light'] .register-page--profile .register-intro::before {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--plu-gold-600) 75%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent-ink) 75%, transparent) 0%,
     transparent 88%
   );
 }
 
 [data-theme='light'] .register-page--profile .register-intro__eyebrow {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--profile .register-intro__title {
@@ -1467,7 +1477,7 @@
 }
 
 [data-theme='light'] .register-page--profile .register-card .form-section-block__step {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--profile .register-card .form-section-block__title {
@@ -1479,7 +1489,7 @@
 }
 
 [data-theme='light'] .register-page--profile .register-card .field:focus-within .field__label {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--profile .register-card .field input,
@@ -1515,8 +1525,8 @@
   .register-card
   .field--choice
   .field__choice.is-active {
-  border-bottom-color: color-mix(in srgb, var(--plu-gold-600) 72%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--plu-gold-600) 45%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-accent-ink) 72%, transparent);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 45%, transparent);
 }
 
 [data-theme='light'] .register-page--profile .register-card .field--choice .field__choice-text {
@@ -1554,8 +1564,8 @@
 [data-theme='light'] .register-page--profile .register-card .field input:focus,
 [data-theme='light'] .register-page--profile .register-card .field select:focus {
   background: transparent;
-  border-color: color-mix(in srgb, var(--plu-gold-600) 65%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--plu-gold-600) 42%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
 }
 
 [data-theme='light'] .register-page--profile .register-card .field select option {
@@ -2590,6 +2600,9 @@
 }
 
 .register-card {
+  /* Columna con piso 0: sin esto, el contenido más ancho (chips, selects) estira
+     la tarjeta más allá de la pantalla en mobile y `overflow: hidden` lo recorta. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--register-card-bg, rgba(24, 26, 31, 0.94));
   border: 1px solid var(--register-card-border, rgba(255, 255, 255, 0.1));
   border-radius: 20px;
@@ -2841,7 +2854,7 @@
 
 .register-verify {
   background: color-mix(in srgb, var(--color-warning-bg, #3a2a12) 72%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-warning-text, #f2b705) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text, var(--color-accent)) 28%, transparent);
   border-radius: 12px;
   display: grid;
   gap: 8px;
@@ -3169,6 +3182,19 @@
   overflow-wrap: anywhere;
   white-space: normal;
   width: 100%;
+}
+
+/* "Ver datos de transferencia" es la acción principal de la orden abierta. */
+.register-status--settle .register-status__manual-actions .card-trigger-btn {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.register-status--settle .register-status__manual-actions .card-trigger-btn:hover {
+  background: color-mix(in srgb, var(--color-brand-action) 88%, var(--color-text-primary));
+  border-color: color-mix(in srgb, var(--color-brand-action) 88%, var(--color-text-primary));
+  color: var(--color-brand-action-text);
 }
 
 .access-grid {
@@ -3555,7 +3581,7 @@
 
 [data-theme='light'] .register-card__submit {
   box-shadow:
-    0 10px 24px var(--plu-gold-alpha-22),
+    0 10px 24px var(--color-accent-border),
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
@@ -3564,7 +3590,7 @@
    ============================================= */
 
 .register-page--membership.register-page--premium .register-intro__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   display: block;
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -3590,7 +3616,7 @@
 .register-page--membership .register-intro--membership::before {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--plu-gold-500) 80%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent) 80%, transparent) 0%,
     transparent 88%
   );
   border-radius: 0;
@@ -4049,7 +4075,7 @@
 [data-theme='light'] .register-page--membership .register-intro__eyebrow {
   background: none;
   border: 0;
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--membership .register-intro--membership .register-intro__title,
@@ -4070,7 +4096,7 @@
 
 [data-theme='light'] .register-membership-ticket__total strong,
 [data-theme='light'] .register-page--membership .register-card__total strong {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 /* ── Confirmación de trámite (post-order) ───────────────────────────
@@ -4341,7 +4367,7 @@
 }
 
 .register-confirmation__cta--primary:hover {
-  background: var(--plu-gold-400);
+  background: var(--color-accent-hover);
   transform: translateY(-1px);
 }
 
@@ -4433,7 +4459,7 @@
 }
 
 .register-profile-welcome__step-n {
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   font-family: var(--font-mono, 'JetBrains Mono', 'Courier New', monospace);
   font-size: 11px;
   font-weight: 600;
@@ -4469,7 +4495,7 @@
   background:
     radial-gradient(
       ellipse 58% 72% at 18% 36%,
-      color-mix(in srgb, var(--plu-gold-500) 7%, transparent),
+      color-mix(in srgb, var(--color-accent) 7%, transparent),
       transparent 70%
     ),
     radial-gradient(
@@ -4524,7 +4550,7 @@
 .register-page--competition .register-intro--competition::before {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--plu-gold-500) 80%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent) 80%, transparent) 0%,
     transparent 88%
   );
   bottom: 12%;
@@ -4543,7 +4569,7 @@
   background: none;
   border: 0;
   border-radius: 0;
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   display: block;
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -4657,44 +4683,72 @@
   color: color-mix(in srgb, var(--color-text-muted) 78%, transparent);
 }
 
-.register-competition-ticket__methods {
-  border: 0;
-  display: grid;
-  gap: 8px;
+.register-competition-ticket__method {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
   margin: 8px 0 0;
-  min-inline-size: 0;
-  padding: 0;
 }
 
-.register-competition-ticket__methods legend {
+.register-competition-ticket__method span {
   color: var(--color-text-muted);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  padding: 0;
   text-transform: uppercase;
 }
 
-.register-competition-ticket__methods-list {
+.register-competition-ticket__method strong {
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Varios medios: lista de precios, no botonera (se elige en el formulario). */
+.register-competition-ticket__methods {
   display: grid;
   gap: 6px;
+  margin: 8px 0 0;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill {
-  cursor: default;
-  max-width: none;
-  min-height: 36px;
-  padding: 0 10px;
-  pointer-events: none;
+.register-competition-ticket__methods-title {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill.is-selected {
-  background: color-mix(in srgb, var(--color-brand-gold) 5%, transparent);
-  border-color: color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+.register-competition-ticket__methods dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
 }
 
-.register-competition-ticket__methods-list .plu-checkout__pill.is-selected .plu-checkout__pill-price {
-  color: var(--color-text-secondary);
+.register-competition-ticket__methods dl > div {
+  align-items: baseline;
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.register-competition-ticket__methods dd {
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.register-competition-ticket__methods dl > .is-selected {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.register-competition-ticket__methods dl > .is-disabled {
+  text-decoration: line-through;
 }
 
 .register-competition-ticket__breakdown {
@@ -4771,6 +4825,7 @@
 .register-competition-form {
   display: grid;
   gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .register-profile-readiness {
@@ -5047,7 +5102,7 @@
 }
 
 .register-competition-commitment {
-  border-left: 2px solid var(--plu-gold-500);
+  border-left: 2px solid var(--color-accent);
   color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.5;
@@ -5104,7 +5159,7 @@
 .register-page--competition .register-card .form-section-block__step {
   background: transparent;
   border: none;
-  color: color-mix(in oklab, var(--plu-gold-500) 82%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
@@ -5169,7 +5224,7 @@
 
 .register-page--competition .register-card .field:focus-within .field__label,
 .register-page--competition .register-card .field:focus-within legend.field__label {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
 }
 
 .register-page--competition .register-competition-choice .field__choices {
@@ -5224,7 +5279,7 @@
 
 .register-page--competition .register-competition-choice .field__choice:focus-within {
   border-color: var(--color-brand-gold);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--plu-gold-500) 16%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 16%, transparent);
 }
 
 /* Peso y clase son un solo dato: el número propone la categoría. Arrancan en
@@ -5666,7 +5721,7 @@
 
 .register-checkout .register-checkout__lines-save span,
 .register-checkout .register-checkout__lines-save span:last-child {
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
 }
 
 .register-checkout__package {
@@ -5976,13 +6031,13 @@
 [data-theme='light'] .register-page--competition .register-intro--competition::before {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--plu-gold-600) 75%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent-ink) 75%, transparent) 0%,
     transparent 88%
   );
 }
 
 [data-theme='light'] .register-page--competition .register-intro__eyebrow {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-intro__title,
@@ -5992,7 +6047,7 @@
 }
 
 [data-theme='light'] .register-competition-ticket__package {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-intro__desc {
@@ -6009,11 +6064,11 @@
   .register-page--competition
   .register-intro__meta--competition
   span:nth-of-type(1) {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-competition-ticket__total strong {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-card .form-section-block__header,
@@ -6022,7 +6077,7 @@
 }
 
 [data-theme='light'] .register-page--competition .register-card .form-section-block__step {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-card .form-section-block__title {
@@ -6040,7 +6095,7 @@
   .register-card
   .field:focus-within
   legend.field__label {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-competition-choice .field__choice {
@@ -6052,7 +6107,7 @@
   .register-competition-choice
   .field__choice.is-active {
   background: transparent;
-  border-color: var(--plu-gold-600);
+  border-color: var(--color-accent-ink);
 }
 
 [data-theme='light']
@@ -6060,7 +6115,7 @@
   .register-competition-choice
   .field__choice.is-active
   .field__choice-text {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-page--competition .register-card .field input {
@@ -6071,8 +6126,8 @@
 
 [data-theme='light'] .register-page--competition .register-card .field input:focus {
   background: transparent;
-  border-bottom-color: color-mix(in srgb, var(--plu-gold-600) 65%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--plu-gold-600) 42%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
 }
 
 [data-theme='light'] .register-page--competition .register-card .field.register-competition-weight-class select {
@@ -6083,8 +6138,8 @@
 
 [data-theme='light'] .register-page--competition .register-card .field.register-competition-weight-class select:focus {
   background: transparent;
-  border-bottom-color: color-mix(in srgb, var(--plu-gold-600) 65%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--plu-gold-600) 42%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
 }
 
 [data-theme='light'] .register-page--competition .register-card__submit--competition {
@@ -6100,12 +6155,12 @@
 }
 
 [data-theme='light'] .register-eligibility-note__action:hover {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-checkout .register-checkout__lines-save span,
 [data-theme='light'] .register-checkout .register-checkout__lines-save span:last-child {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-combo-choice__options label,
@@ -6118,7 +6173,7 @@
 
 [data-theme='light'] .register-checkout__options label.is-selected,
 [data-theme='light'] .register-combo-choice__options label.is-selected {
-  box-shadow: inset 2px 0 0 var(--plu-gold-600);
+  box-shadow: inset 2px 0 0 var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-combo-choice legend {
@@ -6142,7 +6197,7 @@
 }
 
 [data-theme='light'] .register-verify__resend:hover:not(:disabled) {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-verify__otp input {
@@ -6156,7 +6211,7 @@
 }
 
 [data-theme='light'] .register-checkout__options--pills label.is-selected {
-  border-color: var(--plu-gold-600);
+  border-color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .register-checkout .register-checkout__method-label,
@@ -6169,7 +6224,7 @@
   .register-combo-choice__options
   label.is-selected
   .register-combo-choice__price {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 @media (max-width: 900px) {
@@ -6347,7 +6402,7 @@
 }
 
 .register-page--competition .plu-checkout__offer.is-selected {
-  background: color-mix(in srgb, var(--plu-gold-500) 6%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
   border-left-color: var(--color-brand-gold);
 }
 
@@ -6357,7 +6412,7 @@
 }
 
 [data-theme='light'] .register-page--competition .plu-checkout__offer.is-selected {
-  border-left-color: var(--plu-gold-600);
+  border-left-color: var(--color-accent-ink);
 }
 
 /* Con el aside sticky a la vista, el total de la barra de cobro es el que
@@ -6374,11 +6429,11 @@
 
 .register-live-credential {
   background: linear-gradient(135deg, rgba(20, 22, 28, 0.92) 0%, rgba(14, 16, 20, 0.96) 100%);
-  border: 1px solid rgba(242, 183, 5, 0.25);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
   border-radius: 14px;
   box-shadow:
     0 16px 36px -8px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(242, 183, 5, 0.08);
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 8%, transparent);
   color: #f7f7f5;
   display: flex;
   flex-direction: column;
@@ -6395,7 +6450,7 @@
 [data-theme='light'] .register-live-credential {
   box-shadow:
     0 14px 28px -16px rgba(15, 17, 23, 0.28),
-    0 0 0 1px rgba(242, 183, 5, 0.12);
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 
 .register-live-credential__header {
@@ -6412,8 +6467,8 @@
 }
 
 .register-live-credential__badge {
-  background: rgba(242, 183, 5, 0.12);
-  border: 1px solid rgba(242, 183, 5, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-radius: 99px;
   color: var(--color-brand-gold);
   font-size: 9px;
@@ -6430,8 +6485,8 @@
 
 .register-live-credential__avatar {
   align-items: center;
-  background: rgba(242, 183, 5, 0.12);
-  border: 1px solid rgba(242, 183, 5, 0.28);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
   border-radius: 50%;
   color: var(--color-brand-gold);
   display: flex;
@@ -6641,7 +6696,7 @@
 [data-theme='light'] .field--has-icon:focus-within .field__icon {
   color: color-mix(
     in oklab,
-    var(--plu-gold-500, var(--color-brand-gold)) 55%,
+    var(--color-accent, var(--color-brand-gold)) 55%,
     rgba(15, 17, 23, 0.55)
   );
 }

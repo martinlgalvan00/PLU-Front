@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { walletsFromMine } from '../src/hooks/useAccountTickets.js'
@@ -130,6 +130,20 @@ describe('ficha Mis tickets de la cuenta', () => {
       </I18nProvider>,
     )
 
+    expect(await screen.findByText('Camila Rearte')).toBeTruthy()
+  })
+
+  it('si la carga falla, ofrece reintentar en el mismo aviso', async () => {
+    // Rechazo con objeto plano: un Error real hace fallar el test aunque se capture.
+    listMyTickets.mockRejectedValueOnce({ message: 'offline' }).mockResolvedValue(mineWithTicket())
+    render(
+      <I18nProvider>
+        <AccountTicketsSection session={session} />
+      </I18nProvider>,
+    )
+
+    expect(await screen.findByText('No pudimos cargar tus entradas.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('Camila Rearte')).toBeTruthy()
   })
 })

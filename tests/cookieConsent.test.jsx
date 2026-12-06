@@ -110,4 +110,28 @@ describe('CookieConsent', () => {
     // Cerrar no cambia la decisión anterior.
     expect(getConsent()).toEqual({ necessary: true, analytics: false })
   })
+  it('mientras está abierta publica su alto para que la ayuda no la tape', async () => {
+    const originalResizeObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(callback) {
+        this.callback = callback
+      }
+      observe() {
+        this.callback([])
+      }
+      disconnect() {}
+    }
+    try {
+      renderConsent()
+      expect(document.documentElement.style.getPropertyValue('--cookie-clearance')).toMatch(/px$/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Solo necesarias' }))
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Preferencias de cookies' })).toBe(null),
+      )
+      expect(document.documentElement.style.getPropertyValue('--cookie-clearance')).toBe('')
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver
+    }
+  })
 })

@@ -44,7 +44,7 @@ export default {
     menuReplay: 'Ver este recorrido',
     menuModeLabel: 'Mostrar automáticamente',
     mode: {
-      once: 'Una vez (recomendado)',
+      once: 'Una vez por cuenta (recomendado)',
       always: 'Siempre',
       off: 'Nunca',
     },
@@ -631,8 +631,7 @@ export default {
     dashboard: 'Buscar atleta, DNI o evento',
     submit: 'Buscar en inscripciones',
     users: 'Buscar por nombre o email',
-    global: 'Buscar atleta, DNI, socio, evento…',
-    globalWithPayments: 'Buscar atleta, DNI, evento o pago…',
+    global: 'Buscar sección, atleta o evento…',
     globalAria: 'Buscador global de atletas',
     globalEmpty: 'Sin coincidencias',
     globalHint: 'Ver ficha',
@@ -646,6 +645,7 @@ export default {
       ticket: 'Entrada',
     },
     eventFallback: 'Evento',
+    sectionHint: 'Ir a la sección',
   },
   savedViews: {
     caption: 'Vistas guardadas',
@@ -7501,5 +7501,26 @@ export default {
     landingBodyConnected: 'Ya podés cerrar esta ventana: la cuenta aparece en el panel lista para elegir en cada evento.',
     landingClose: 'Cerrar ventana',
     landingBack: 'Volver al panel',
+  },
+  // Personalizar del panel: preferencias de vista guardadas en este navegador.
+  // No cambian permisos ni datos.
+  prefs: {
+    open: 'Personalizar',
+    title: 'Personalizar el panel',
+    hint: 'Se guarda en este navegador. No cambia lo que podés ver ni hacer.',
+    sidebar: 'Barra lateral',
+    sidebarExpanded: 'Completa',
+    sidebarCollapsed: 'Íconos',
+    sidebarHidden: 'Oculta',
+    density: 'Densidad de tablas',
+    densityAuto: 'Automática',
+    densityComfortable: 'Cómoda',
+    densityHint: 'Automática deja cada tabla como fue pensada; las otras dos aplican a todas.',
+    densityCompact: 'Compacta',
+    pinned: 'Secciones fijadas',
+    pinnedHint: 'Quedan primeras en la barra, hasta {{max}}.',
+    pinnedFull: 'Llegaste al máximo de {{max}}. Sacá una para fijar otra.',
+    pinnedGroup: 'Fijadas',
+    reset: 'Restablecer',
   },
 }

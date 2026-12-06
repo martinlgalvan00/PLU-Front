@@ -330,7 +330,7 @@
 
 .ticket-purchase--editorial .ticket-purchase__submit--primary {
   align-items: center;
-  background: var(--color-brand-action, var(--plu-gold-500));
+  background: var(--color-brand-action, var(--color-accent));
   border: none;
   border-radius: 999px;
   color: var(--color-brand-action-text, #14181f);
@@ -353,7 +353,7 @@
 }
 
 .ticket-purchase--editorial .ticket-purchase__submit--primary:hover {
-  background: color-mix(in oklab, var(--plu-gold-500) 88%, #fff);
+  background: color-mix(in oklab, var(--color-accent) 88%, #fff);
   box-shadow: none;
   color: var(--color-brand-action-text, #14181f);
   gap: 8px;
@@ -367,7 +367,7 @@
 }
 
 .ticket-purchase--editorial .ticket-purchase__submit--primary:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--color-accent) 55%, transparent);
   outline-offset: 3px;
 }
 
@@ -1009,11 +1009,11 @@
 }
 
 .ticket-purchase__addon-redeem {
-  color: rgba(242, 183, 5, 0.92);
+  color: color-mix(in srgb, var(--color-accent) 92%, transparent);
 }
 
 .ticket-purchase__ticket-benefits {
-  color: rgba(242, 183, 5, 0.92);
+  color: color-mix(in srgb, var(--color-accent) 92%, transparent);
   display: block;
   font-size: 12px;
   margin-top: 4px;

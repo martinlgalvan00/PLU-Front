@@ -103,3 +103,34 @@ describe('PersonalDataSection — división', () => {
     expect(payload.category).toBe('Raw')
   })
 })
+
+describe('PersonalDataSection — Guardar', () => {
+  const saved = { ...athlete, division: 'Junior' }
+
+  it('sin cambios no ofrece guardar; al editar, sí', () => {
+    renderSection({ athlete: saved })
+    const save = screen.getByRole('button', { name: 'Guardar cambios' })
+    expect(save.disabled).toBe(true)
+
+    fireEvent.change(document.querySelector('input[name="phone"]'), {
+      target: { value: '1155550000' },
+    })
+    expect(save.disabled).toBe(false)
+  })
+
+  it('después de guardar vuelve a quedar sin cambios', async () => {
+    renderSection({ athlete: saved })
+    const save = screen.getByRole('button', { name: 'Guardar cambios' })
+    fireEvent.change(document.querySelector('input[name="phone"]'), {
+      target: { value: '1155550000' },
+    })
+    fireEvent.click(save)
+
+    await waitFor(() => expect(save.disabled).toBe(true))
+  })
+
+  it('la división completada por edad cuenta como cambio y se puede guardar', () => {
+    renderSection()
+    expect(screen.getByRole('button', { name: 'Guardar cambios' }).disabled).toBe(false)
+  })
+})

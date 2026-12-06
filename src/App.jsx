@@ -1,5 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
+import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
 import AnalyticsTracker from './components/layout/AnalyticsTracker.jsx'
 import DocumentMetaSync from './components/layout/DocumentMetaSync.jsx'
@@ -217,6 +218,7 @@ function isMercadoPagoLinkResultRoute() {
     /^\/admin\/mercado-pago\/vinculacion\/?$/.test(window.location.pathname)
   )
 }
+const NationalChampionshipPage = lazyWithRetry(() => import('./pages/NationalChampionshipPage.jsx'))
 const StandardsPage = lazyWithRetry(() => import('./pages/StandardsPage.jsx'))
 const TeamPage = lazyWithRetry(() => import('./pages/TeamPage.jsx'))
 const TicketsPage = lazyWithRetry(() => import('./pages/TicketsPage.jsx'))
@@ -240,6 +242,7 @@ const PUBLIC_VIEWS = {
   team: TeamPage,
   sponsors: SponsorsPage,
   standards: StandardsPage,
+  national: NationalChampionshipPage,
   staffApplication: StaffApplicationPage,
   register: RegisterPage,
   login: LoginPage,
@@ -1486,8 +1489,20 @@ export default function App() {
         </PageErrorBoundary>
       </PageTransition>
       {!['login', 'register'].includes(view) && (
-        <Footer onNavigate={navigate} navEvents={navEvents} />
+        <Footer
+          onNavigate={navigate}
+          navEvents={navEvents}
+          // Recién pagó: "Empezá tu recorrido · Afiliarme ahora" no es su siguiente paso.
+          checkoutFocus={view === 'thanks'}
+        />
       )}
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
+      />
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
           de pantalla, así que sigue estando donde la persona lo dejó. */}
       <HelpLayer
@@ -1554,7 +1569,16 @@ function PrivateLayout({
       <Footer
         onNavigate={navigate}
         navEvents={navEvents}
-        checkoutFocus={view === 'competition'}
+        // Área logueada: "Afiliarme ahora" le habla a quien todavía no tiene
+        // cuenta, y adentro compite con la próxima acción del atleta.
+        checkoutFocus
+      />
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
       />
       <HelpLayer
         event={helpEvent}

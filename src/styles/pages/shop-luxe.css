@@ -509,7 +509,7 @@
 
 .shop-card__badge--gold {
   background: var(--color-brand-gold);
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
 }
 
 .shop-card__badge--muted {
@@ -1173,7 +1173,7 @@
   align-items: center;
   background: var(--color-brand-gold);
   border-radius: 50%;
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
   display: inline-grid;
   height: 30px;
   place-items: center;

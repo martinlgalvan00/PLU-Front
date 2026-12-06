@@ -186,8 +186,8 @@
   }
 }
 
-/* Condiciones del plan: cada dato en su columna, separadas por filetes.
-   Lo que importa para decidir (vigencia) va primero; el resto son notas. */
+/* Condiciones del plan: cada dato en su columna con su rótulo, separadas por
+   filetes. Lo que importa para decidir (vigencia) va primero y más ancho. */
 .members-plu-offer__terms {
   border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
   color: var(--color-text-secondary);
@@ -203,6 +203,9 @@
 }
 
 .members-plu-offer__term {
+  /* start: con la columna más alta, las otras no reparten el sobrante entre
+     rótulo y texto (el texto quedaba más abajo que el de Vigencia). */
+  align-content: start;
   display: grid;
   gap: 6px;
   margin: 0;
@@ -396,12 +399,13 @@
 
 .members-guide__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 4.2vw, 2.65rem);
-  font-weight: 550;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -446,7 +450,7 @@
 }
 
 .members-guide__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
   font-family: var(--font-display);
   font-size: clamp(1.25rem, 2.2vw, 1.55rem);
   font-variant-numeric: tabular-nums;
@@ -515,76 +519,53 @@
   }
 }
 
-/* Salidas: capítulos numerados, no puertas-card. */
+/* Qué sigue: salidas a lo ancho, sin cards. La fila entera es el destino
+   (el botón se estira con ::after); titular display y flecha en un cuadro
+   que se llena con la acción al pasar. */
 .members-flow {
+  --members-flow-rule: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+  border-top: 1px solid var(--members-flow-rule);
   display: grid;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
-  position: relative;
-}
-
-.members-flow::before {
-  background: color-mix(in oklab, var(--plu-gold-500) 55%, transparent);
-  content: '';
-  height: calc(100% - 8px);
-  left: 0.85ch;
-  pointer-events: none;
-  position: absolute;
-  top: 4px;
-  transform: scaleY(0);
-  transform-origin: top center;
-  width: 1px;
 }
 
 .members-flow__door {
-  align-content: start;
-  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  column-gap: clamp(16px, 2.4vw, 28px);
+  align-items: center;
+  border-bottom: 1px solid var(--members-flow-rule);
   display: grid;
-  gap: 10px;
-  grid-template-columns: 3ch minmax(0, 1fr);
-  justify-items: start;
-  padding: clamp(28px, 3.5vw, 36px) 0;
-}
-
-.members-flow__door:last-child {
-  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-}
-
-.members-flow__index {
-  color: color-mix(in oklab, var(--plu-gold-500) 72%, var(--color-text-muted));
-  font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  grid-column: 1;
-  grid-row: 1;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  gap: 10px clamp(20px, 3vw, 40px);
+  grid-template-areas:
+    'title'
+    'text'
+    'link';
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: clamp(24px, 3.2vw, 40px);
+  position: relative;
 }
 
 .members-flow__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
-  font-weight: 550;
-  grid-column: 2;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
+  font-family: var(--font-headline);
+  font-size: clamp(24px, 2.6vw, 36px);
+  font-weight: var(--font-headline-weight);
+  grid-area: title;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
+  transition: color var(--motion-fast, 0.16s) var(--ease-out, ease);
 }
 
 .members-flow__text {
   color: var(--color-text-muted);
   font-size: 14.5px;
-  grid-column: 2;
+  grid-area: text;
   line-height: 1.6;
   margin: 0;
-  max-width: 36ch;
+  max-width: 40ch;
 }
 
 .members-flow__link {
@@ -595,76 +576,101 @@
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  gap: 8px;
-  grid-column: 2;
-  margin-top: 4px;
-  min-height: 44px;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 14px;
+  grid-area: link;
+  justify-self: start;
+  letter-spacing: 0.12em;
+  margin-top: 6px;
+  min-height: 48px;
   padding: 0;
-  transition:
-    color var(--motion-fast, 0.16s) var(--ease-out, ease),
-    transform var(--motion-fast, 0.16s) var(--ease-out, ease);
+  text-transform: uppercase;
 }
 
-.members-flow__link:hover {
-  color: var(--color-brand-gold);
-}
-
-.members-flow__link:active {
-  transform: scale(0.97);
+/* Toda la fila clickeable: el ::after cubre el <li> y lleva el foco. */
+.members-flow__link::after {
+  content: '';
+  inset: 0;
+  position: absolute;
 }
 
 .members-flow__link:focus-visible {
-  border-radius: var(--border-radius-sm);
+  outline: none;
+}
+
+.members-flow__link:focus-visible::after {
   outline: 2px solid var(--color-brand-celeste);
-  outline-offset: 4px;
+  outline-offset: -2px;
 }
 
-@keyframes members-flow-spine {
-  from {
-    transform: scaleY(0);
+.members-flow__arrow {
+  align-items: center;
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 28%, transparent);
+  border-radius: 2px;
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  transition:
+    background-color var(--motion-fast, 0.16s) var(--ease-out, ease),
+    border-color var(--motion-fast, 0.16s) var(--ease-out, ease),
+    color var(--motion-fast, 0.16s) var(--ease-out, ease);
+  width: 48px;
+}
+
+.members-flow__arrow svg {
+  transition: transform var(--motion-fast, 0.16s) var(--ease-out, ease);
+}
+
+@media (hover: hover) {
+  .members-flow__door:hover .members-flow__title {
+    color: var(--color-brand-action);
   }
 
-  to {
-    transform: scaleY(1);
+  .members-flow__door:hover .members-flow__arrow {
+    background: var(--color-brand-action);
+    border-color: var(--color-brand-action);
+    color: var(--color-brand-action-text);
+  }
+
+  .members-flow__door:hover .members-flow__arrow svg {
+    transform: translateX(3px);
   }
 }
 
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    [data-motion-tier]:not([data-motion-tier='low']) .members-flow::before {
-      animation: members-flow-spine linear both;
-      animation-range: entry 10% cover 45%;
-      animation-timeline: view();
-    }
-  }
+.members-flow__door:active .members-flow__arrow {
+  transform: scale(0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .members-flow::before {
-    transform: none;
-  }
-
-  .members-flow__link {
+  .members-flow__title,
+  .members-flow__arrow,
+  .members-flow__arrow svg {
     transition: none;
   }
 
-  .members-flow__link:active {
+  .members-flow__door:hover .members-flow__arrow svg,
+  .members-flow__door:active .members-flow__arrow {
     transform: none;
   }
 }
 
+/* Desde 720px: titular, texto y acción en una sola línea de lectura. */
 @container members-page-body (min-width: 720px) {
+  /* Subgrid: las columnas de texto y acción quedan alineadas entre filas
+     aunque cada CTA tenga otro largo. */
+  .members-flow {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) auto;
+  }
+
   .members-flow__door {
-    align-items: center;
-    grid-template-columns: 3ch minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
+    grid-template-areas: 'title text link';
+    grid-template-columns: subgrid;
   }
 
   .members-flow__link {
-    align-self: center;
-    grid-column: 3;
-    grid-row: 1 / span 2;
+    justify-self: end;
     margin-top: 0;
   }
 }
@@ -710,13 +716,6 @@
   display: none;
 }
 
-.members-page--plu-ref .members-plu-block--faq .members-plu-block__title {
-  font-size: clamp(1.85rem, 4.2vw, 2.65rem);
-  font-weight: 550;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
-}
-
 .members-page--plu-ref .members-plu-block--faq .faq-accordion--ref .faq-item {
   border-left: 0;
   transition: background var(--motion-fast, 0.16s) var(--ease-out, ease);
@@ -743,13 +742,6 @@
   font-size: clamp(1rem, 1.6vw, 1.15rem);
   font-weight: 550;
   letter-spacing: -0.025em;
-}
-
-@media (max-width: 759px) {
-  .members-plu-hero__showcase {
-    justify-self: center;
-    max-width: 360px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

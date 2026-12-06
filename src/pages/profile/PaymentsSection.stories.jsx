@@ -59,6 +59,21 @@ const TRANSFERENCIA_EN_REVISION = pago({
   },
 })
 
+// "Ya transferí" sin archivo: la fila ofrece sumar el comprobante ahí mismo.
+// `method` y `status` van también arriba, como los arma athleteApi.
+const TRANSFERENCIA_SIN_COMPROBANTE = pago({
+  id: 'orden-sin-comprobante',
+  concept: 'Inscripción Pitbull Classic',
+  conceptDetail: 'Open · Raw',
+  conceptType: 'registration',
+  amount: 120000,
+  reference: 'MORD-5d20aa71',
+  createdAt: '2026-08-21T11:40:00.000Z',
+  method: 'manual_link',
+  status: 'validacion_manual',
+  order: { status: 'validacion_manual', method: 'manual_link', manualPaymentChannel: 'bank_transfer' },
+})
+
 const RECHAZADO = pago({
   id: 'orden-rechazada',
   concept: 'Inscripción Pitbull Classic',
@@ -168,6 +183,11 @@ export const AcreditadoTrasRechazo = {
 /** Transferencia con comprobante subido, esperando la revisión de Finanzas. */
 export const TransferenciaEnRevision = {
   args: { payments: [TRANSFERENCIA_EN_REVISION] },
+}
+
+/** Avisó la transferencia sin comprobante: puede sumarlo sin volver al checkout. */
+export const TransferenciaSinComprobante = {
+  args: { payments: [TRANSFERENCIA_SIN_COMPROBANTE] },
 }
 
 /** Rechazo real: el motivo se explica en castellano y se ofrece salida. */

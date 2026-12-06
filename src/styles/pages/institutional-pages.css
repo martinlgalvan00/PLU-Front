@@ -677,14 +677,14 @@
   align-items: center;
   border: 1px solid var(--institution-on-strong-border);
   border-radius: 8px;
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
   display: flex;
   height: 38px;
   justify-content: center;
   width: 38px;
 }
 .community-venue-note__head .institutional-kicker {
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
   margin: 0;
 }
 .community-venue-note h3 {
@@ -1132,7 +1132,7 @@
 .rulebook-page--institutional .rulebook-doc-panel__version {
   color: color-mix(
     in oklab,
-    var(--institution-gold, var(--plu-gold-600)) 55%,
+    var(--institution-gold, var(--color-accent-ink)) 55%,
     var(--institution-text)
   );
 }
@@ -1245,7 +1245,7 @@
 .rulebook-page--institutional .rulebook-summary__index {
   color: color-mix(
     in oklab,
-    var(--institution-gold, var(--plu-gold-600)) 58%,
+    var(--institution-gold, var(--color-accent-ink)) 58%,
     var(--institution-text)
   );
   font-family: var(--font-display);
@@ -1311,7 +1311,7 @@
 }
 
 .rulebook-index__head svg {
-  color: var(--plu-gold-400);
+  color: var(--color-accent-hover);
 }
 .rulebook-index ol {
   list-style: none;

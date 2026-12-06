@@ -1092,3 +1092,200 @@ button.admin-shell__account:hover,
     flex-direction: row;
   }
 }
+
+/* ---- Personalizar (preferencias de vista) ----
+   El popover se monta fuera del shell (portal de antd): todo sale de los
+   tokens --admin-*, que viven en :root. Una sola superficie con hairline,
+   sin sombra apilada ni tarjetas internas: filas separadas por reglas. */
+
+.admin-prefs-popover .ant-popover-inner {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 10px;
+  box-shadow: var(--admin-shadow-soft);
+  padding: 0;
+}
+
+.admin-prefs {
+  color: var(--admin-ink);
+  display: grid;
+  max-height: min(calc(100dvh - 88px), 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: min(320px, calc(100vw - 24px));
+}
+
+.admin-prefs__head,
+.admin-prefs__row {
+  border-bottom: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.admin-prefs__title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-prefs__hint {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.admin-prefs__label {
+  color: var(--admin-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Segmented de antd: el thumb por defecto (blanco sobre gris claro) casi no se
+   distingue en light. Acá la opción elegida usa el mismo "seleccionado" que la
+   barra lateral, con borde de marca, en los dos temas. */
+.admin-prefs .ant-segmented {
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline);
+  color: var(--admin-text-secondary);
+  padding: 2px;
+}
+
+.admin-prefs .ant-segmented-item-selected,
+.admin-prefs .ant-segmented-thumb {
+  background: var(--admin-selected);
+  box-shadow: inset 0 0 0 1px var(--admin-brand-border);
+  color: var(--admin-brand);
+}
+
+.admin-prefs .ant-segmented-item:hover:not(.ant-segmented-item-selected) {
+  color: var(--admin-ink);
+}
+
+.admin-prefs .ant-segmented-item-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-prefs__pins {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-prefs__pin {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: 13px;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: start;
+  transition:
+    background var(--motion-fast, 160ms) var(--ease-out),
+    color var(--motion-fast, 160ms) var(--ease-out);
+  width: 100%;
+}
+
+.admin-prefs__pin:hover:not(:disabled) {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-prefs__pin:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+.admin-prefs__pin-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sin fijar: el pin queda apenas insinuado. Fijada: fondo seleccionado y pin
+   en el color de marca; el estado también va en aria-pressed. */
+.admin-prefs__pin-mark {
+  color: var(--admin-disabled);
+}
+
+.admin-prefs__pin[aria-pressed='true'] {
+  background: var(--admin-selected);
+  color: var(--admin-ink);
+}
+
+.admin-prefs__pin[aria-pressed='true'] .admin-prefs__pin-mark {
+  color: var(--admin-brand);
+  fill: currentColor;
+}
+
+.admin-prefs__pin:disabled {
+  color: var(--admin-disabled);
+  cursor: not-allowed;
+}
+
+.admin-prefs__reset {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--admin-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  justify-self: start;
+  margin: 6px 8px 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.admin-prefs__reset:hover {
+  color: var(--admin-ink);
+}
+
+.admin-prefs__reset:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .admin-prefs__pin {
+    min-height: 44px;
+  }
+
+  .admin-prefs__reset {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-prefs__pin {
+    transition: none;
+  }
+}
+
+.admin-global-search__avatar--section {
+  background: var(--admin-brand-soft);
+  color: var(--admin-brand);
+}
+
+/* El contenido recibe foco solo desde "Saltar al contenido": sin anillo
+   alrededor de toda el área (el foco visible sigue en cada control). */
+.admin-shell__content:focus {
+  outline: none;
+}

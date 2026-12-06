@@ -72,6 +72,17 @@ import { membershipFileStatus } from '../../../shared/membershipFile.js'
 import { channelOpen } from '../../lib/paymentChannels.js'
 import '../../styles/components/code-band.css'
 
+/**
+ * El mensaje del servidor sirve cuando lo escribió para la persona; el
+ * `Error 401` que arma la capa de API cuando no vino ninguno es un código, no
+ * una explicación, y el atleta no tiene qué hacer con él.
+ */
+function userFacingMessage(error, fallback) {
+  const message = error?.message
+  if (!message || /^Error \d{3}$/.test(message)) return fallback
+  return message
+}
+
 function scrollStepIntoView(node) {
   if (typeof node?.scrollIntoView !== 'function') return
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
@@ -443,7 +454,7 @@ export default function MembershipPurchaseSection({
         setPlansState('ready')
       } catch (error) {
         if (signal?.aborted) return
-        setPlansError(error?.message ?? t('account.membership.planLoadError'))
+        setPlansError(userFacingMessage(error, t('account.membership.planLoadError')))
         setPlansState('error')
       }
     },
@@ -832,7 +843,7 @@ export default function MembershipPurchaseSection({
       setCheckoutMessage(t('account.membership.checkoutUnavailable'))
       setCheckoutIsError(true)
     } catch (error) {
-      setCheckoutMessage(error?.message ?? t('account.membership.checkoutUnavailable'))
+      setCheckoutMessage(userFacingMessage(error, t('account.membership.checkoutUnavailable')))
       setCheckoutIsError(true)
     } finally {
       setSubmitting(false)
@@ -1675,6 +1686,7 @@ export default function MembershipPurchaseSection({
         currency={transferChannel === 'wise_transfer' ? 'USD' : 'ARS'}
         channel={transferChannel}
         orderId={transferOrderId}
+        reference={manualOrder?.reference ?? null}
         financingAllowed={manualOrder?.financingAllowed === true}
         manualPaymentDeclaredAt={manualOrder?.manualPaymentDeclaredAt ?? null}
         financedEntitlementsAt={manualOrder?.financedEntitlementsAt ?? null}

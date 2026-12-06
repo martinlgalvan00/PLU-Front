@@ -24,6 +24,7 @@ import { createFinanceRoutes } from './routes/finance.js'
 import { createPaymentProofRoutes } from './routes/paymentProofs.js'
 import { createCommunityRoutes } from './routes/community.js'
 import { createLaunchInterestRoutes } from './routes/launchInterest.js'
+import { createUiFlagsRoutes } from './routes/uiFlags.js'
 import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
 import { createShopOrderRoutes } from './routes/shopOrders.js'
@@ -274,6 +275,16 @@ export function createApp(deps = {}) {
     createCommunityRoutes({
       getSupabaseAdmin: resolveSupabaseAdmin,
       communityRepository: deps.communityRepository,
+    }),
+  )
+  // Recorridos guiados ya mostrados a cada cuenta (una sola vez por cuenta).
+  app.use(
+    '/api/ui-flags',
+    createUiFlagsRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+      uiFlagsRepository: deps.uiFlagsRepository,
+      resolveUiFlagsAccount: deps.resolveUiFlagsAccount,
     }),
   )
   app.use(

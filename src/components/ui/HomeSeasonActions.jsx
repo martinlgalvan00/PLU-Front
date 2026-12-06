@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
+import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
@@ -148,7 +149,16 @@ function PageLink({ label, ariaLabel, onClick, motionProps = null }) {
   )
 }
 
-function LaneBody({ dateParts, copy, title, venue, location, metaExtra = null, lineMotion }) {
+function LaneBody({
+  dateParts,
+  copy,
+  title,
+  venue,
+  location,
+  countText = null,
+  metaExtra = null,
+  lineMotion,
+}) {
   const at = (slot, clip = false) => lineMotion?.(slot, clip) ?? null
   return (
     <span className="home-season-actions__body">
@@ -165,6 +175,11 @@ function LaneBody({ dateParts, copy, title, venue, location, metaExtra = null, l
           {title}
         </RevealLine>
         <LanePlace venue={venue} location={location} motionProps={at(2)} />
+        {countText ? (
+          <RevealLine className="home-season-actions__count" motionProps={at(3)}>
+            {countText}
+          </RevealLine>
+        ) : null}
         <span className="home-season-actions__meta">
           <RevealLine className="home-season-actions__status" motionProps={at(3)}>
             {copy.status}
@@ -183,6 +198,8 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
     event?.title ??
     (kind === 'tickets' ? t('hero.seasonTicketsFallback') : t('hero.seasonRegisterFallback'))
   const copy = laneCopy(kind, title, t)
+  // Cuánto falta es el dato que hace actuar: va entre la sede y el estado.
+  const countText = useMeetCountdown(event)
   const footMotion = lineMotion?.(4) ?? null
   const body = (
     <LaneBody
@@ -191,6 +208,7 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
       title={title}
       venue={event?.venue}
       location={event?.location}
+      countText={countText}
       lineMotion={lineMotion}
       metaExtra={
         kind === 'registration' ? (

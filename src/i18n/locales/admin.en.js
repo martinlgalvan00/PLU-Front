@@ -42,7 +42,7 @@ export default {
     menuReplay: 'View this tour',
     menuModeLabel: 'Auto-show',
     mode: {
-      once: 'Once (recommended)',
+      once: 'Once per account (recommended)',
       always: 'Always',
       off: 'Never',
     },
@@ -628,8 +628,7 @@ export default {
     dashboard: 'Search athlete, ID or event',
     submit: 'Search registrations',
     users: 'Search by name or email',
-    global: 'Search athlete, ID, member, event…',
-    globalWithPayments: 'Search athlete, ID, event or payment…',
+    global: 'Search section, athlete or event…',
     globalAria: 'Global athlete search',
     globalEmpty: 'No matches',
     globalHint: 'Open profile',
@@ -643,6 +642,7 @@ export default {
       ticket: 'Ticket',
     },
     eventFallback: 'Event',
+    sectionHint: 'Go to section',
   },
   savedViews: {
     caption: 'Saved views',
@@ -7358,5 +7358,26 @@ export default {
     landingBodyConnected: 'You can close this window: the account shows up in the panel, ready to pick for each event.',
     landingClose: 'Close window',
     landingBack: 'Back to the panel',
+  },
+  // Panel personalization: view preferences stored in this browser.
+  // They do not change permissions or data.
+  prefs: {
+    open: 'Customize',
+    title: 'Customize the panel',
+    hint: 'Saved in this browser. It does not change what you can see or do.',
+    sidebar: 'Sidebar',
+    sidebarExpanded: 'Full',
+    sidebarCollapsed: 'Icons',
+    sidebarHidden: 'Hidden',
+    density: 'Table density',
+    densityAuto: 'Automatic',
+    densityComfortable: 'Comfortable',
+    densityHint: 'Automatic keeps each table as designed; the other two apply to all of them.',
+    densityCompact: 'Compact',
+    pinned: 'Pinned sections',
+    pinnedHint: 'They go first in the sidebar, up to {{max}}.',
+    pinnedFull: 'You reached the limit of {{max}}. Unpin one to pin another.',
+    pinnedGroup: 'Pinned',
+    reset: 'Reset',
   },
 }
