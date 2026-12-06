@@ -1241,8 +1241,11 @@
   opacity: 0.1;
 }
 
+/* Un solo borde izquierdo para kicker, título, bajada y botones: sin la barra
+   vertical, que corría el texto y lo desalineaba del CTA. */
 .hero--statement .hero__editorial {
   gap: clamp(12px, 1.8vh, 18px);
+  padding-left: 0;
 }
 
 .hero--statement .hero__kicker {
@@ -1275,6 +1278,8 @@
   gap: 0;
   letter-spacing: var(--font-headline-tracking);
   line-height: var(--font-headline-leading);
+  /* Corte fijo en tres líneas: en una sola, "Powerlifting United" invade la foto. */
+  max-width: 12ch;
   text-transform: uppercase;
 }
 
@@ -1323,10 +1328,20 @@
   color: var(--hero-ink-soft);
 }
 
+/* Subrayado completo y tenue en reposo (al 35% parecía cortado); el hover
+   solo lo intensifica. */
+.hero--statement .hero__events-link::after {
+  opacity: 0.4;
+  transform: none;
+}
+
+.hero--statement .hero__events-link:hover::after,
+.hero--statement .hero__events-link:focus-visible::after {
+  opacity: 1;
+}
+
 .hero--statement .hero__editorial::before {
-  background: var(--home-hero-editorial-rule);
-  opacity: 0.9;
-  width: 2px;
+  content: none;
 }
 
 /* La ficha del meet es la pieza 3D del primer viewport: el contenedor del
@@ -1340,11 +1355,12 @@
   border-radius: 2px;
 }
 
+/* Sin filete sobre los botones: el aire separa la bajada de la acción. */
 .hero--statement .hero__actions {
-  border-top-color: color-mix(in oklab, var(--home-hero-metrics-border) 70%, transparent);
+  border-top: 0;
   gap: 0;
   max-width: 36rem;
-  padding-top: clamp(18px, 2.4vh, 24px);
+  padding-top: clamp(22px, 3.2vh, 34px);
 }
 
 .hero--statement .hero__cta--primary {
@@ -1415,11 +1431,6 @@
 
   .hero--statement .hero__editorial {
     gap: 12px;
-    padding-left: 0;
-  }
-
-  .hero--statement .hero__editorial::before {
-    content: none;
   }
 
   .hero--statement .hero__title--design {
