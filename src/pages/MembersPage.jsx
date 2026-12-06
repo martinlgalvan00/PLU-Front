@@ -372,24 +372,23 @@ export default function MembersPage({
                 ) : null}
               </div>
 
-              {/* Condiciones del plan: cada dato en su columna en vez de un párrafo
-                  corrido separado por puntos. */}
-              <div className="members-plu-offer__terms">
-                <p className="members-plu-offer__term">
-                  <span className="members-plu-offer__terms-label">
+              {/* Condiciones del plan: rótulo y dato en filas, debajo de la acción. */}
+              <dl className="members-plu-offer__terms">
+                <div className="members-plu-offer__term">
+                  <dt className="members-plu-offer__terms-label">
                     {t('pages.members.validityTitle')}
-                  </span>
-                  <span className="members-plu-offer__terms-text">
+                  </dt>
+                  <dd className="members-plu-offer__terms-text">
                     {t('pages.members.validityText')}
-                  </span>
-                </p>
+                  </dd>
+                </div>
                 {validityNotes.map((note) => (
-                  <p key={note.label} className="members-plu-offer__term">
-                    <span className="members-plu-offer__terms-label">{note.label}</span>
-                    <span className="members-plu-offer__terms-text">{note.text}</span>
-                  </p>
+                  <div key={note.label} className="members-plu-offer__term">
+                    <dt className="members-plu-offer__terms-label">{note.label}</dt>
+                    <dd className="members-plu-offer__terms-text">{note.text}</dd>
+                  </div>
                 ))}
-              </div>
+              </dl>
             </div>
 
             <div className="members-plu-offer__includes">
@@ -402,14 +401,12 @@ export default function MembersPage({
                 {...railListProps}
               >
                 {MEMBERSHIP_BENEFITS.map((benefit) => (
-                  <RailItem
-                    key={benefit.id}
-                    className="members-plu-offer__item"
-                    aria-label={`${benefit.title}. ${benefit.text}`}
-                    {...railItemProps}
-                  >
-                    <Check size={15} strokeWidth={2} aria-hidden className="members-plu-offer__check" />
-                    <span className="members-plu-offer__item-title">{benefit.title}</span>
+                  <RailItem key={benefit.id} className="members-plu-offer__item" {...railItemProps}>
+                    <Check size={16} strokeWidth={2} aria-hidden className="members-plu-offer__check" />
+                    <span className="members-plu-offer__item-copy">
+                      <span className="members-plu-offer__item-title">{benefit.title}</span>
+                      <span className="members-plu-offer__item-text">{benefit.text}</span>
+                    </span>
                   </RailItem>
                 ))}
               </ReqList>

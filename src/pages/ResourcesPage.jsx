@@ -5,7 +5,6 @@ import {
   BookOpen,
   CircleHelp,
   Download,
-  FileText,
   Mail,
   UsersRound,
 } from 'lucide-react'
@@ -70,11 +69,6 @@ export default function ResourcesPage({ onNavigate }) {
       <div className="institutional-page__inner resources-page__inner">
         <Reveal variant="fade">
           <section className="resource-feature" aria-labelledby="resource-rulebook-title">
-            <div className="resource-feature__rail" aria-hidden>
-              <span>DOC</span>
-              <i />
-              <span>26.1</span>
-            </div>
             <div className="resource-feature__copy">
               <p className="institutional-kicker">{t('pages.resources.featuredEyebrow')}</p>
               <h2 id="resource-rulebook-title">{t('pages.resources.featuredTitle')}</h2>
@@ -115,17 +109,16 @@ export default function ResourcesPage({ onNavigate }) {
                 ) : null}
               </div>
             </div>
+            {/* Portada del documento: decorativa, los datos ya están en el texto. */}
             <div className="resource-feature__document" aria-hidden>
-              <div className="resource-feature__document-spine" />
-              <FileText size={30} strokeWidth={1.4} />
-              <span>POWERLIFTING UNITED</span>
-              <strong>{t('pages.resources.documentCover')}</strong>
-              <small>VERSION {rulebook.manifest.version}</small>
-              <div className="resource-feature__document-lines">
-                <i />
-                <i />
-                <i />
-              </div>
+              <span className="resource-feature__document-org">Powerlifting United</span>
+              <strong className="resource-feature__document-title">
+                {t('pages.resources.documentCover')}
+              </strong>
+              <span className="resource-feature__document-foot">
+                <span>v{rulebook.manifest.version}</span>
+                <span>ES / EN</span>
+              </span>
             </div>
           </section>
         </Reveal>

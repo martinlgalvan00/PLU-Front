@@ -2807,13 +2807,17 @@ html.plu-drawer-open body {
     transform var(--motion-fast) var(--ease-out);
 }
 
+/* Acción principal con los tokens de acción: en light el fondo es azul
+   nacional y el texto blanco (antes quedaba texto oscuro sobre azul marino). */
 .institutional-button--primary {
-  background: var(--institution-gold);
-  border-color: var(--institution-gold);
-  color: #111419;
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
 }
 
 .institutional-button--primary:hover {
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
   transform: translateY(-1px);
 }
 
