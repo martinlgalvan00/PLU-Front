@@ -199,12 +199,13 @@ export function formatArs(amount) {
   }).format(numeric)
 }
 
-export function formatDate(value) {
+export function formatDate(value, { withTime = false } = {}) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value)
   return new Intl.DateTimeFormat('es-AR', {
     dateStyle: 'long',
+    ...(withTime ? { timeStyle: 'short' } : {}),
     timeZone: 'America/Argentina/Buenos_Aires',
   }).format(date)
 }
@@ -587,21 +588,57 @@ const BODIES = {
     ].join(''),
   }),
 
-  security_access: (p) => ({
-    title: 'Acceso de control en puerta',
-    preheader: `Acceso para ${p.eventTitle || 'el evento'}.`,
-    body: [
-      paragraph(`${greeting(p.name)} te habilitamos el acceso al control de puerta.`),
-      dataPanel([
-        ['Evento', p.eventTitle],
-        ['Usuario', p.email],
-        ...(p.hasPassword && p.tempPassword ? [['Contraseña temporal', p.tempPassword]] : []),
-      ]),
-      button(p.gateUrl, 'Abrir control'),
-      fallbackLink(p.gateUrl),
-      p.hasPassword ? noticePanel('Cambiá la contraseña temporal la primera vez que entres.') : '',
-    ].join(''),
-  }),
+  security_access: (p) => {
+    const title = p.eventTitle
+      ? `Bienvenido al sector de seguridad en ${p.eventTitle}`
+      : 'Bienvenido al sector de seguridad'
+    const credentialBlock =
+      p.hasPassword && p.tempPassword
+        ? credentialPanel({
+            label: 'Contraseña temporal',
+            value: p.tempPassword,
+            meta: { label: 'Usuario / Email', value: p.email },
+            caption: p.accessCode
+              ? `También podés ingresar con el código de puerta: <strong>${escapeHtml(p.accessCode)}</strong>`
+              : 'Usá este email y esta contraseña para iniciar sesión en tu puesto.',
+          })
+        : p.accessCode
+          ? credentialPanel({
+              label: 'Código de puerta',
+              value: p.accessCode,
+              meta: { label: 'Usuario / Email', value: p.email },
+              caption: 'Ingresalo en el acceso del evento o entrá directo con el botón de abajo.',
+            })
+          : dataPanel([['Usuario / Email', p.email]])
+
+    return {
+      title,
+      preheader: `Tu acceso temporal para ${p.eventTitle || 'el evento'}. Iniciá sesión con tus credenciales para empezar.`,
+      body: [
+        paragraph(
+          `${greeting(p.name)} bienvenido al sector de seguridad${
+            p.eventTitle ? ` en <strong>${escapeHtml(p.eventTitle)}</strong>` : ''
+          }. Ya tenés habilitado tu acceso temporal para empezar a operar.`,
+        ),
+        dataPanel([
+          ['Evento', p.eventTitle],
+          ['Puesto asignado', p.zoneName],
+          ['Vence (hora argentina)', formatDate(p.expiresAt, { withTime: true })],
+        ]),
+        credentialBlock,
+        button(p.gateUrl, 'Ingresar al sector de seguridad'),
+        fallbackLink(p.gateUrl),
+        p.loginUrl && p.loginUrl !== p.gateUrl
+          ? paragraph(`<a href="${escapeHtml(safeUrl(p.loginUrl))}">Ingresar con la contraseña o el código</a>`, { muted: true })
+          : '',
+        noticePanel(
+          `Este acceso es temporal y exclusivo para ${
+            p.eventTitle ? escapeHtml(p.eventTitle) : 'este evento'
+          }: se desactiva automáticamente cuando finaliza.`,
+        ),
+      ].join(''),
+    }
+  },
 
   staff_invitation: (p) => ({
     title: 'Activá tu acceso al panel',

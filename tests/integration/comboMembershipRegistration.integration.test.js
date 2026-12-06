@@ -438,6 +438,21 @@ describe('combo afiliacion + inscripcion contra Supabase', () => {
       ]),
     )
 
+    // La credencial de competidor abre solo en las fechas del torneo
+    // (event_competitor_door_window). El torneo del fixture es en una semana:
+    // se le carga un día con la fecha de hoy en Argentina, como en la puerta.
+    const todayInArgentina = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+    }).format(new Date())
+    const doorDay = await admin.from('event_days').insert({
+      organization_id: competition.organization_id,
+      event_id: competition.id,
+      day_index: 1,
+      label: 'Día 1',
+      date: todayInArgentina,
+    })
+    if (doorDay.error) throw new Error(doorDay.error.message)
+
     const checkIn = await admin.rpc('staff_check_in_registration', {
       p_registration_id: credentialAtGate.data.registration.id,
       p_gate: 'combo-integration-gate',

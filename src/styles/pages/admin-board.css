@@ -1906,6 +1906,114 @@
   color: var(--color-text-muted);
 }
 
+/* Importar cronograma (Excel): archivo, resumen, rondas y nombres a revisar. */
+.admin-board__import-file {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.admin-board__import-file label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.admin-board__import-file input[type='file'] {
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--color-text-secondary, var(--color-text-muted));
+}
+
+.admin-board__import-body {
+  display: grid;
+  gap: var(--space-sm);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-board__import-totals {
+  margin: 0;
+}
+
+.admin-board__import-rounds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 4px var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.admin-board__import-rounds li {
+  display: grid;
+  gap: 2px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.admin-board__import-rounds span,
+.admin-board__import-name span,
+.admin-board__import-details li span {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-board__import-review {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-board__import-review li {
+  display: grid;
+  gap: 6px;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.admin-board__import-review li.is-duplicate select {
+  border-color: var(--color-danger-text);
+}
+
+.admin-board__import-name {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.admin-board__import-review select {
+  width: 100%;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.admin-board__import-details summary {
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--color-text-primary);
+}
+
+.admin-board__import-details ul {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-xs) 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+@media (min-width: 720px) {
+  .admin-board__import-review li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: var(--space-sm);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-board__lane-edit {
     transition: none;

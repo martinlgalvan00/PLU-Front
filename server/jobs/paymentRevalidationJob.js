@@ -4,6 +4,7 @@ import { createPaymentNotificationService } from '../modules/notifications/payme
 import { createSupabaseNotificationRepository } from '../modules/notifications/supabaseNotificationRepository.js'
 import { createPaymentAuditTrail } from '../modules/payments/paymentAuditTrail.js'
 import { createPaymentProviderAdapter } from '../modules/payments/createPaymentProviderAdapter.js'
+import { createMercadoPagoResolverForOrders } from '../modules/payments/mercadoPagoProfileRuntime.js'
 import {
   PAYMENT_REVALIDATION_JOB_INTERVAL_MS,
   isPaymentRevalidationJobEnabled,
@@ -34,12 +35,16 @@ export async function runPaymentRevalidationJob({ client, env = process.env } = 
     revalidatePaymentOrders({
       repository,
       mercadoPago,
+      mercadoPagoForOrder: createMercadoPagoResolverForOrders(client, env),
       notifyPaymentApplied,
       auditTrail: createPaymentAuditTrail({ client }),
       apply: true,
       actor: 'job:payment-revalidation',
       sinceDays: Number(env.PAYMENT_REVALIDATION_SINCE_DAYS) || 3,
-      limit: Number(env.PAYMENT_REVALIDATION_BATCH_SIZE) || 25,
+      // Por tabla y empezando por las más nuevas: en un día de venta cada
+      // checkout abandonado es un `cancelado`, y con 25 la orden pagada que
+      // perdió el webhook quedaba fuera del lote.
+      limit: Number(env.PAYMENT_REVALIDATION_BATCH_SIZE) || 100,
     }),
   )
 }

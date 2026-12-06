@@ -187,4 +187,30 @@ describe('walletsFromMine', () => {
     // La compra sin acreditar no comparte bloque: no tiene QR.
     expect(wallets[1].references).toEqual(['TORD-4'])
   })
+
+  it('no muestra compras cerradas ni entradas anuladas', () => {
+    const base = mineWithTicket().orders[0]
+    const closed = ['cancelado', 'reembolsado', 'rechazado'].map((status, index) => ({
+      ...base,
+      order: { ...base.order, reference: `TORD-C${index}`, status },
+      tickets: [{ ...base.tickets[0], id: `tk-c${index}`, status: 'cancelada' }],
+    }))
+    const withVoided = {
+      ...base,
+      tickets: [base.tickets[0], { ...base.tickets[0], id: 'tk-void', status: 'cancelada' }],
+    }
+    const wallets = walletsFromMine({
+      orders: [withVoided, ...closed],
+      attendeeTickets: [
+        {
+          role: 'attendee',
+          order: { status: 'cancelado', reference: 'TORD-9', eventTitle: 'Otro' },
+          ticket: { id: 'tk-9', attendeeName: 'Otra', status: 'cancelada' },
+        },
+      ],
+    })
+
+    expect(wallets).toHaveLength(1)
+    expect(wallets[0].tickets.map((ticket) => ticket.id)).toEqual(['tk-1'])
+  })
 })

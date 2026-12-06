@@ -295,6 +295,127 @@ html[data-surface='admin'] body {
   min-width: 0;
 }
 
+/* ── Submenús (Personas, Cobros, Shop) ─────────────────────────────────
+   El padre se dibuja igual que un ítem; los hijos cuelgan de una guía
+   vertical y el activo la marca con un tramo de marca. */
+.admin-shell__scroll-menu .ant-menu-submenu-title {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--admin-text-secondary);
+  display: flex;
+  height: 36px;
+  line-height: 36px;
+  margin: 1px 0;
+  padding-inline: 12px 10px !important;
+  width: 100%;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title:hover {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title .ant-menu-item-icon {
+  color: var(--admin-muted);
+  min-width: 17px;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-selected > .ant-menu-submenu-title,
+.admin-shell__scroll-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .ant-menu-item-icon {
+  color: var(--admin-ink);
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title .admin-shell__menu-label {
+  flex: 1 1 auto;
+  margin-inline: 12px 22px;
+  min-width: 0;
+  width: auto;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-arrow {
+  color: var(--admin-muted);
+  inset-inline-end: 12px;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+.admin-shell__scroll-menu.ant-menu-root .ant-menu-sub.ant-menu-inline {
+  background: transparent;
+  margin: 2px 0 6px 20px;
+  padding-left: 0;
+  position: relative;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub.ant-menu-inline::before {
+  background: var(--admin-hairline);
+  bottom: 4px;
+  content: '';
+  left: 0;
+  position: absolute;
+  top: 4px;
+  width: 1px;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item {
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+  height: 32px;
+  line-height: 32px;
+  margin: 0;
+  padding-inline: 16px 10px !important;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item-selected {
+  background: transparent;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item-selected::before {
+  bottom: 6px;
+  top: 6px;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item:hover {
+  background: var(--admin-sidebar-hover);
+}
+
+.admin-shell__submenu-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rail colapsado: los hijos salen en un flotante con la piel del panel. */
+.admin-shell__submenu-popup .ant-menu.ant-menu-sub {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  box-shadow: var(--admin-elevation-2, 0 12px 32px rgba(0, 0, 0, 0.24));
+  min-width: 180px;
+  padding: 6px;
+}
+
+.admin-shell__submenu-popup .ant-menu-item {
+  border-radius: 8px;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  height: 34px;
+  line-height: 34px;
+  margin: 0;
+}
+
+.admin-shell__submenu-popup .ant-menu-item:hover,
+.admin-shell__submenu-popup .ant-menu-item-selected {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-shell__submenu-popup .ant-menu-item-selected {
+  font-weight: 600;
+}
+
 .admin-shell__icon {
   display: inline-flex;
   line-height: 0;
@@ -687,6 +808,13 @@ button.admin-shell__account:hover,
 .admin-global-search__avatar--event {
   background: color-mix(in srgb, var(--admin-muted, var(--color-text-muted)) 18%, transparent);
   color: var(--admin-muted, var(--color-text-muted));
+}
+
+/* Pagos: mismo trato que eventos, con el tono de marca del panel para que el
+   grupo se distinga sin sumar otro acento. */
+.admin-global-search__avatar--payment {
+  background: color-mix(in srgb, var(--admin-brand, var(--color-brand-celeste)) 14%, transparent);
+  color: var(--admin-brand, var(--color-brand-celeste));
 }
 
 .admin-global-search__field {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
 import { HttpError } from '../lib/errors.js'
 import { logger } from '../lib/logger.js'
-import { validateBody } from '../lib/validate.js'
+import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import {
   checkoutLimiter,
@@ -23,7 +23,9 @@ import {
   resolvePaymentsProvider,
 } from '../modules/payments/createPaymentProviderAdapter.js'
 import {
+  assertPaymentCollectedBy,
   createMercadoPagoAdapterForProfileId,
+  expectedOrderCollectorId,
   getPaymentAcrossMercadoPagoAccounts,
   listMercadoPagoWebhookSecrets,
   pickWebhookCredentials,
@@ -94,7 +96,14 @@ const proofUploadSchema = accessSchema.extend({
     .max(2 * 1024 * 1024),
 })
 
-const proofSchema = accessSchema.extend({ proofPath: z.string().trim().min(3).max(300) })
+const proofSchema = accessSchema.extend({
+  proofPath: z
+    .string()
+    .trim()
+    .min(3)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+})
 
 const reconcileSchema = accessSchema.extend({
   paymentId: z.union([z.string(), z.number()]).optional(),
@@ -295,6 +304,10 @@ export function createShopOrderRoutes(deps = {}) {
   /** Acredita (o no) lo que respondió la API de Mercado Pago, tras validarlo. */
   async function applyProviderPayment(order, payment) {
     assertShopPaymentMatchesOrder(payment, order)
+    assertPaymentCollectedBy(
+      payment,
+      await expectedOrderCollectorId(client(), order.mercadoPagoProfileId ?? null, env),
+    )
     const result = await repo().applyMercadoPagoPayment({
       orderId: order.id,
       paymentId: payment.id,
@@ -550,6 +563,11 @@ export function createShopOrderRoutes(deps = {}) {
           // nunca se va a procesar (p. ej. merchant_order).
           res.status(200).json({ received: true, ignored: true })
           return
+        }
+        // La IPN no lleva firma: el id que trae va a la URL de la API de MP con
+        // nuestro token, así que solo pasa con la forma de un id de pago.
+        if (isIpn && !/^\d{1,20}$/.test(String(resourceId))) {
+          throw new HttpError(400, 'Identificador de IPN invalido.')
         }
 
         let payment

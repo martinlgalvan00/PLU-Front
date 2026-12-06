@@ -85,6 +85,39 @@ const NAV_BADGE_ALIASES = { people: 'registrations' }
 // evento (Eventos → Consola → Check-in), no como sección de navegación propia.
 const HIDDEN_NAV_KEYS = new Set(['results', 'exports', 'checkin'])
 const PINNED_NAV_KEY = 'dashboard'
+/**
+ * Secciones con submenú en la barra: tocar el padre lo despliega y cada hijo
+ * abre su vista (`padre:vista`), en lugar de una fila de pestañas adentro de
+ * la página. En Personas los hijos son además permisos propios
+ * (`allowedSections`), así que se filtran uno por uno.
+ */
+const NAV_CHILDREN = {
+  people: [
+    ['athletes', 'admin.nav.athletes'],
+    ['memberships', 'admin.nav.memberships'],
+    ['registrations', 'admin.nav.registrations'],
+  ],
+  payments: [
+    ['athletes', 'admin.nav.paymentsAthletes'],
+    ['tickets', 'admin.nav.paymentsTickets'],
+    ['settings', 'admin.nav.paymentsSettings'],
+  ],
+  shop: [
+    ['catalog', 'admin.nav.shopCatalog'],
+    ['orders', 'admin.nav.shopOrders'],
+    ['settings', 'admin.nav.shopSettings'],
+  ],
+}
+const CHILDREN_ARE_PERMISSIONS = new Set(['people'])
+
+function navChildrenFor(key, allowedSections) {
+  const children = NAV_CHILDREN[key]
+  if (!children) return null
+  if (!CHILDREN_ARE_PERMISSIONS.has(key) || !allowedSections?.length) return children
+  const allowed = children.filter(([sub]) => allowedSections.includes(sub))
+  // Con un solo hijo permitido el submenú no suma nada: queda el ítem solo.
+  return allowed.length > 1 ? allowed : null
+}
 const SIDEBAR_MODE_STORAGE_KEY = 'plu-admin-sidebar-mode'
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'plu-admin-sidebar-collapsed'
 const SIDEBAR_MODES = ['expanded', 'collapsed', 'hidden']
@@ -126,13 +159,23 @@ function splitPinnedNav(groups, favoriteKeys = []) {
   return { pinnedItem, scrollGroups }
 }
 
-function toMenuItem([key, labelKey, iconName], navBadges, t) {
+function toMenuItem([key, labelKey, iconName], navBadges, t, allowedSections) {
   const Icon = ICONS[iconName]
   const badgeCount = Number(navBadges[key] ?? navBadges[NAV_BADGE_ALIASES[key]]) || 0
   const isAlert = ALERT_BADGE_KEYS.has(key)
+  const children = navChildrenFor(key, allowedSections)
 
   return {
     key,
+    ...(children
+      ? {
+          popupClassName: 'admin-shell__submenu-popup',
+          children: children.map(([sub, childLabelKey]) => ({
+            key: `${key}:${sub}`,
+            label: <span className="admin-shell__submenu-text">{t(childLabelKey)}</span>,
+          })),
+        }
+      : {}),
     title: t(labelKey),
     // En el rail colapsado no entra el número: el ícono lleva un punto y el
     // contador completo queda para la barra expandida.
@@ -209,6 +252,8 @@ function nextSidebarMode(mode) {
 
 export default function AdminShell({
   activeSection,
+  // Vista dentro de la sección (`payments:tickets`) cuando tiene submenú.
+  activeNavKey = null,
   onSectionChange,
   onExit,
   navBadges = {},
@@ -221,6 +266,8 @@ export default function AdminShell({
   events = [],
   onSelectAthlete,
   onSelectEvent,
+  onSearchPayments,
+  onSelectPayment,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -297,6 +344,19 @@ export default function AdminShell({
   const sidebarHidden = sidebarMode === 'hidden'
   const isPhoneViewport = useMatchMedia(PHONE_DRAWER_MQ)
   const showLabels = !collapsed || isPhoneViewport
+  const selectedNavKey = activeNavKey ?? activeSection
+  // El submenú de la sección activa arranca abierto y se abre solo al llegar
+  // a ella desde otro lado (un atajo del resumen, la consola de un evento).
+  const [openNavKeys, setOpenNavKeys] = useState(() =>
+    NAV_CHILDREN[activeSection] ? [activeSection] : [],
+  )
+  useEffect(() => {
+    if (!NAV_CHILDREN[activeSection]) return
+    setOpenNavKeys((keys) => (keys.includes(activeSection) ? keys : [...keys, activeSection]))
+  }, [activeSection])
+  // En el rail los submenús salen como flotante; controlarlos ahí los dejaría
+  // abiertos encima del contenido.
+  const openKeysProps = showLabels ? { openKeys: openNavKeys, onOpenChange: setOpenNavKeys } : {}
 
   const navGroups = useMemo(() => {
     let groups
@@ -345,8 +405,8 @@ export default function AdminShell({
   )
 
   const pinnedMenuItems = useMemo(
-    () => (pinnedItem ? [toMenuItem(pinnedItem, navBadges, t)] : []),
-    [pinnedItem, navBadges, t],
+    () => (pinnedItem ? [toMenuItem(pinnedItem, navBadges, t, allowedSections)] : []),
+    [pinnedItem, navBadges, t, allowedSections],
   )
 
   const menuItems = useMemo(() => {
@@ -354,9 +414,9 @@ export default function AdminShell({
       type: 'group',
       label: t(group.labelKey),
       key: group.labelKey,
-      children: group.items.map((item) => toMenuItem(item, navBadges, t)),
+      children: group.items.map((item) => toMenuItem(item, navBadges, t, allowedSections)),
     }))
-  }, [scrollGroups, navBadges, t])
+  }, [scrollGroups, navBadges, t, allowedSections])
 
   const canSearchAthletes =
     typeof onSelectAthlete === 'function' &&
@@ -368,6 +428,12 @@ export default function AdminShell({
     )
     return match?.[1] ? t(match[1]) : t('admin.shell.defaultSection')
   }, [activeSection, t])
+
+  const activeChildLabel = useMemo(() => {
+    const [parent, sub] = String(selectedNavKey).split(':')
+    const child = sub ? NAV_CHILDREN[parent]?.find(([key]) => key === sub) : null
+    return child ? t(child[1]) : null
+  }, [selectedNavKey, t])
 
   // El ícono muestra a dónde lleva el próximo click: expandido → rail →
   // oculto → expandido. Vive en la barra superior (no flotando sobre el borde
@@ -536,7 +602,7 @@ export default function AdminShell({
               className="admin-shell__pin-menu"
               mode="inline"
               inlineCollapsed={!showLabels}
-              selectedKeys={[activeSection]}
+              selectedKeys={[selectedNavKey]}
               items={pinnedMenuItems}
               onClick={({ key }) => handleSectionChange(key)}
             />
@@ -547,7 +613,8 @@ export default function AdminShell({
             className="admin-shell__scroll-menu"
             mode="inline"
             inlineCollapsed={!showLabels}
-            selectedKeys={[activeSection]}
+            selectedKeys={[selectedNavKey]}
+            {...openKeysProps}
             items={menuItems}
             onClick={({ key }) => handleSectionChange(key)}
           />
@@ -651,9 +718,18 @@ export default function AdminShell({
                   <li className="admin-shell__breadcrumb-item">
                     {t('admin.shell.breadcrumbRoot')}
                   </li>
-                  <li className="admin-shell__breadcrumb-item" aria-current="page">
-                    {activeLabel}
-                  </li>
+                  {activeChildLabel ? (
+                    <>
+                      <li className="admin-shell__breadcrumb-item">{activeLabel}</li>
+                      <li className="admin-shell__breadcrumb-item" aria-current="page">
+                        {activeChildLabel}
+                      </li>
+                    </>
+                  ) : (
+                    <li className="admin-shell__breadcrumb-item" aria-current="page">
+                      {activeLabel}
+                    </li>
+                  )}
                 </ol>
               </nav>
             </div>
@@ -668,6 +744,8 @@ export default function AdminShell({
                 events={canSearchAthletes ? events : []}
                 onSelectAthlete={canSearchAthletes ? onSelectAthlete : undefined}
                 onSelectEvent={canSearchAthletes ? onSelectEvent : undefined}
+                onSearchPayments={onSearchPayments}
+                onSelectPayment={onSelectPayment}
               />
             </div>
           ) : null}

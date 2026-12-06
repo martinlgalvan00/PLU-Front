@@ -183,4 +183,14 @@ describe('serializeCsv', () => {
   it('sin filas → null', () => {
     expect(serializeCsv([])).toBeNull()
   })
+
+  it('un nombre que arranca como fórmula sale como texto; teléfonos y números no se tocan', () => {
+    const csv = serializeCsv([
+      { nombre: '=HYPERLINK("http://x","Ver")', gimnasio: '@SUM(A1)', telefono: '+54 11 5555-1234', delta: '-5' },
+    ])
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"",""Ver"")"`)
+    expect(csv).toContain(`"'@SUM(A1)"`)
+    expect(csv).toContain('"+54 11 5555-1234"')
+    expect(csv).toContain('"-5"')
+  })
 })

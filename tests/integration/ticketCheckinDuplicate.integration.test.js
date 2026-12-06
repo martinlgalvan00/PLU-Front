@@ -41,9 +41,9 @@ describe('check-in de tickets rechaza un segundo escaneo (unique constraint real
   })
 
   it('primer check-in ok (200), segundo rechazado con 409/PLU06', async () => {
-    // Rol seguridad_plu_arg -- el mismo rol que usa el staff de la puerta
-    // en un evento real (ver src/lib/constants.js checkinOnly).
-    const staffUser = await buildStaffUser({ role: 'seguridad_plu_arg' })
+    // Escáner del panel con una cuenta global. Las cuentas de Seguridad usan
+    // el Puesto (/checkin/station), cubierto en securityEventScope.
+    const staffUser = await buildStaffUser({ role: 'admin_plu_arg' })
     const prisma = createPrismaDouble([staffUser])
     const target = listen(createApp({ supabaseAdmin, prisma }))
 
@@ -94,7 +94,15 @@ describe('check-in de tickets rechaza un segundo escaneo (unique constraint real
       expect(order.status).toBe(201)
       createdOrderIds.push(orderBody.order.id)
       createdTicketIds.push(orderBody.tickets[0].id)
-      const qrToken = orderBody.tickets[0].qr_token
+      // La orden recién creada no expone el QR (sale por el pase, que respeta
+      // el revelado): el test lo lee de la base, como lo haría el pase.
+      const { data: issued, error: issuedError } = await supabaseAdmin
+        .from('tickets')
+        .select('qr_token')
+        .eq('id', orderBody.tickets[0].id)
+        .single()
+      expect(issuedError).toBeNull()
+      const qrToken = issued.qr_token
 
       // Salteamos el flujo de comprobante/aprobación y la vigencia futura del
       // QR (el evento arranca en 7 días para que el POST de la orden no dé

@@ -25,6 +25,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatRecordCount } from '../../i18n/adminHelpers.js'
 import { isEventScopedRole } from '../../lib/permissions.js'
 import { getRoleLabel } from '../../lib/roles.js'
+import { securityUserEmailSchema } from '../../lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvitationRoute.js'
 import {
   indexAthletesByEmail,
@@ -297,22 +298,21 @@ export default function UsersSection({
     event.preventDefault()
     const name = draft.name.trim()
     const email = draft.email.trim().toLowerCase()
-    // Seguridad es nominal (credencial de puerta). El resto puede ser una
-    // invitación abierta: sin email, la persona completa sus datos al abrir el
-    // enlace. Con email hace falta también el nombre; con nombre, un nombre real.
-    const needsIdentity = isSecurityRole || Boolean(email)
-    if ((needsIdentity || name) && name.length < 3) {
+    // Seguridad se da de alta en base al email (el nombre es opcional y se deriva
+    // del mail si se deja vacío). El resto puede ser una invitación abierta.
+    const needsName = Boolean(email) && !isSecurityRole
+    if ((needsName || name) && name.length < 3) {
       setFieldErrors({ name: true })
       setFormError(t('admin.users.errorName'))
       return
     }
-    if ((isSecurityRole || email) && !/^\S+@\S+\.\S+$/.test(email)) {
+    if (isSecurityRole ? !securityUserEmailSchema.safeParse(email).success : email && !/^\S+@\S+\.\S+$/.test(email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmail'))
       return
     }
     // Mismo chequeo que hace el servidor, pero antes de ir y volver.
-    if (email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
+    if (!isSecurityRole && email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmailTaken'))
       return
@@ -353,13 +353,27 @@ export default function UsersSection({
         return
       }
 
-      const { user, tempPassword: password } = await onCreateSecurityUser(draft)
-      setTempPassword({ email: user.email, password, emailed: false, mode: 'security' })
+      const { user, tempPassword: password, emailed, emailStatus, accessUrl, accessCode, expiresAt } =
+        await onCreateSecurityUser(draft)
+      setTempPassword({
+        name: user?.name ?? name,
+        email: user?.email ?? email,
+        password,
+        emailed: Boolean(emailed),
+        emailStatus,
+        emailRequested: Boolean(draft.sendEmail),
+        invitationUrl: accessUrl ?? null,
+        accessCode: accessCode ?? null,
+        expiresAt: expiresAt ?? null,
+        mode: 'security',
+      })
       setDraft(EMPTY_DRAFT)
       setIsCreating(false)
     } catch (error) {
       setFormError(
-        error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
+        isSecurityRole && [409, 410].includes(error?.status)
+          ? error.message
+          : error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
       )
     } finally {
       setIsSubmitting(false)

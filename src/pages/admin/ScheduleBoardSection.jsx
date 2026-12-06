@@ -19,6 +19,7 @@ import {
   Clock,
   Pencil,
   Plus,
+  FileSpreadsheet,
   Sparkles,
   Trash2,
   UserCheck,
@@ -30,6 +31,7 @@ import PlatformBar from '../../components/admin/board/PlatformBar.jsx'
 import SessionEditForm from '../../components/admin/board/SessionEditForm.jsx'
 import PublicSchedulePreview from '../../components/admin/board/PublicSchedulePreview.jsx'
 import PublishToggle from '../../components/admin/board/PublishToggle.jsx'
+import ScheduleImportDialog from '../../components/admin/board/ScheduleImportDialog.jsx'
 import PoolToolbar from '../../components/admin/board/PoolToolbar.jsx'
 import Button from '../../components/ui/Button.jsx'
 import SegmentedSwitch from '../../components/ui/SegmentedSwitch.jsx'
@@ -236,6 +238,7 @@ export default function ScheduleBoardSection({
   const [poolView, setPoolView] = useState('list')
   const [planOpen, setPlanOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   // Foto para deshacer el último reparto o movimiento; se descarta si cambia la estructura.
   const [undoToken, setUndoToken] = useState(null)
 
@@ -282,6 +285,7 @@ export default function ScheduleBoardSection({
     setPoolFilters({ ...EMPTY_POOL_FILTERS })
     setPlanOpen(false)
     setPreviewOpen(false)
+    setImportOpen(false)
     setUndoToken(null)
   }, [eventSlug])
 
@@ -531,6 +535,16 @@ export default function ScheduleBoardSection({
     )
   }
 
+  // Cronograma importado: mismo camino que un reparto (tablados, tandas, lotes y deshacer).
+  async function handleImportApply(plan, extras) {
+    const result = await applyPlan(plan, extras)
+    if (!result) return
+    setSelected(new Set())
+    setImportOpen(false)
+    setUndoToken(result.undo)
+    setNotice(t('admin.board.importApplied', { count: result.updated }))
+  }
+
   async function handleUndo() {
     const token = undoToken
     if (!token) return
@@ -689,6 +703,16 @@ export default function ScheduleBoardSection({
             value={schedulePublic}
           />
 
+          {importOpen ? (
+            <ScheduleImportDialog
+              board={board}
+              busy={busy}
+              onApply={handleImportApply}
+              onClose={() => setImportOpen(false)}
+              t={t}
+            />
+          ) : null}
+
           {previewOpen ? (
             <PublicSchedulePreview
               board={board}
@@ -724,6 +748,19 @@ export default function ScheduleBoardSection({
               >
                 <Sparkles size={15} aria-hidden />
                 {t('admin.board.planOpen')}
+              </Button>
+            ) : null}
+
+            {canEdit && canStructure && days.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="btn--small"
+                onClick={() => setImportOpen(true)}
+                disabled={busy}
+              >
+                <FileSpreadsheet size={15} aria-hidden />
+                {t('admin.board.importOpen')}
               </Button>
             ) : null}
 

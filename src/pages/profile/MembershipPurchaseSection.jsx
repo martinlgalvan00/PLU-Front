@@ -85,6 +85,17 @@ function userFacingMessage(error, fallback) {
   return message
 }
 
+/**
+ * El mensaje del servidor sirve cuando lo escribió para la persona; el
+ * `Error 401` que arma la capa de API cuando no vino ninguno es un código, no
+ * una explicación, y el atleta no tiene qué hacer con él.
+ */
+function userFacingMessage(error, fallback) {
+  const message = error?.message
+  if (!message || /^Error \d{3}$/.test(message)) return fallback
+  return message
+}
+
 function scrollStepIntoView(node) {
   if (typeof node?.scrollIntoView !== 'function') return
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
@@ -1064,9 +1075,6 @@ export default function MembershipPurchaseSection({
         <header className="account-membership__header">
           <div className="account-membership__intro">
             <div className="account-section__heading">
-              <div className="account-section__icon account-section__icon--gold">
-                <ShieldCheck size={21} />
-              </div>
               <div>
                 <span>{t('account.membership.eyebrow')}</span>
                 <h2>{t('account.membership.titleActive')}</h2>

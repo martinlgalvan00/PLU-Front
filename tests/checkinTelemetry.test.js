@@ -176,4 +176,23 @@ describe('checkinTelemetry', () => {
     )
     expect(clearScanEvents).toHaveBeenCalledWith(['c1'])
   })
+
+  it('si la cola guardada falla otra vez, no se vuelve a guardar: no se duplica', async () => {
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    const { ApiError } = await import('../src/lib/api.js')
+    reportScanTelemetry.mockRejectedValue(new ApiError('sin red', { status: 0 }))
+    const { listPendingScanEvents, clearScanEvents, enqueueScanEvent } = await import(
+      '../src/lib/offlineCheckinDb.js'
+    )
+    listPendingScanEvents.mockResolvedValue([
+      { eventSlug: 'evt-a', clientId: 'c1', outcome: 'expired', kind: 'ticket', scannedAt: '2026-01-01T00:00:00Z' },
+    ])
+    const { syncPendingScanEvents } = await import('../src/services/checkinTelemetry.js')
+
+    await syncPendingScanEvents('evt-a')
+
+    expect(reportScanTelemetry).toHaveBeenCalledTimes(1)
+    expect(enqueueScanEvent).not.toHaveBeenCalled()
+    expect(clearScanEvents).not.toHaveBeenCalled()
+  })
 })

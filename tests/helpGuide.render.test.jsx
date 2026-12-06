@@ -320,6 +320,24 @@ describe('HelpPanel', () => {
     expect(screen.getByRole('button', { name: /ver mi credencial/i })).toBeTruthy()
   })
 
+  it('con el trámite completo explica el día del torneo; antes, no', () => {
+    const complete = resolveAthleteJourney({
+      session: ATHLETE_SESSION,
+      memberships: [CURRENT_MEMBERSHIP],
+      registrations: [PAID_REGISTRATION],
+      event: EVENT,
+      now: NOW,
+    })
+    renderPanel(complete)
+    expect(screen.getByRole('heading', { name: 'El día del torneo' })).toBeTruthy()
+    expect(screen.getByText(/Mostrar en la puerta/)).toBeTruthy()
+    expect(screen.getByText(/puede no haber señal/)).toBeTruthy()
+    cleanup()
+
+    renderPanel(resolveAthleteJourney({ session: null, event: EVENT, now: NOW }))
+    expect(screen.queryByRole('heading', { name: 'El día del torneo' })).toBeNull()
+  })
+
   it('dice en qué pantalla estás', () => {
     const journey = resolveAthleteJourney({ session: null, event: EVENT, now: NOW })
     renderPanel(journey, { view: 'register' })

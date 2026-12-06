@@ -4,6 +4,8 @@ import {
   addCustomBlock,
   CORE_BLOCK_TYPES,
   CUSTOM_BLOCK_TYPES,
+  customBlockFileKeys,
+  fileUrlKey,
   imageUrlKey,
   isCoreBlockType,
   LANDING_BLOCK_LIMITS,
@@ -117,7 +119,9 @@ export default function BlocksEditor({
       onChangeBlocks(
         patchBlockProps(latest, block.id, {
           [pathKey]: uploaded.path,
-          [imageUrlKey(pathKey)]: uploaded.url ?? '',
+          [customBlockFileKeys(block.type).includes(pathKey)
+            ? fileUrlKey(pathKey)
+            : imageUrlKey(pathKey)]: uploaded.url ?? '',
         }),
       )
     }

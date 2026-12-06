@@ -36,11 +36,28 @@ export const LANDING_BLOCK_LIMITS = Object.freeze({
   alt: 140,
   caption: 200,
   path: 200,
+  /** Ruta de un PDF en event-media (documento descargable). */
+  file: 200,
   video: 300,
+  /** Nombre de un sponsor. */
+  name: 80,
+  /** Pregunta y respuesta de la lista de preguntas frecuentes. */
+  question: 120,
+  answer: 400,
   /** Fotos de una galería y logos de sponsors (`path1`…). */
   galleryImages: 6,
   sponsorLogos: 8,
+  faqItems: 10,
 })
+
+/** Redes del torneo, en el orden en que se muestran. Cada una es un link https. */
+export const LANDING_SOCIAL_KEYS = Object.freeze([
+  'instagram',
+  'youtube',
+  'tiktok',
+  'facebook',
+  'website',
+])
 
 /**
  * Bloques integrados, en el orden con el que se arma una landing nueva.
@@ -89,7 +106,14 @@ export const CORE_BLOCK_TYPES = Object.freeze({
 
 /** `path1`…`pathN`: las fotos de una galería o los logos de sponsors. */
 function numberedPaths(count) {
-  return Object.fromEntries(Array.from({ length: count }, (_, index) => [`path${index + 1}`, 'path']))
+  return numbered('path', count, 'path')
+}
+
+/** `${prefix}1`…`${prefix}N`, todas con el mismo tope. */
+function numbered(prefix, count, limitKey) {
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [`${prefix}${index + 1}`, limitKey]),
+  )
 }
 
 /**
@@ -100,12 +124,36 @@ export const CUSTOM_BLOCK_TYPES = Object.freeze({
   text: { eyebrow: 'eyebrow', title: 'title', body: 'body' },
   image: { path: 'path', alt: 'alt', caption: 'caption' },
   cta: { title: 'title', body: 'body', label: 'label', href: 'href' },
-  gallery: { title: 'title', caption: 'caption', ...numberedPaths(6) },
-  sponsors: { title: 'title', ...numberedPaths(8) },
+  // Cada foto con su descripción (texto alternativo y pie en la vista ampliada).
+  gallery: { title: 'title', caption: 'caption', ...numberedPaths(6), ...numbered('alt', 6, 'alt') },
+  // Cada logo con el nombre del sponsor y, si tiene, el link a su sitio.
+  sponsors: {
+    title: 'title',
+    ...numberedPaths(8),
+    ...numbered('name', 8, 'name'),
+    ...numbered('link', 8, 'href'),
+  },
   video: { title: 'title', body: 'body', video: 'video' },
   map: { title: 'title', body: 'body', href: 'href' },
   // Cómo pagar: el contenido sale del evento (medios abiertos, lugar del efectivo).
   payments: { title: 'title', body: 'body' },
+  // Redes del torneo: links https a Instagram, YouTube, TikTok, Facebook o la web.
+  social: {
+    title: 'title',
+    ...Object.fromEntries(LANDING_SOCIAL_KEYS.map((key) => [key, 'href'])),
+  },
+  // Documento descargable (el reglamento, por ejemplo): un PDF en event-media.
+  document: { title: 'title', body: 'body', label: 'label', file: 'file' },
+  // Preguntas frecuentes de largo libre: hasta 10 pares.
+  faqs: {
+    title: 'title',
+    ...Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [
+        [`q${index + 1}`, 'question'],
+        [`a${index + 1}`, 'answer'],
+      ]).flat(),
+    ),
+  },
 })
 
 /** Claves de imagen de un bloque propio (`path`, `path1`…), en orden. */
@@ -120,6 +168,29 @@ export function customBlockImageKeys(type) {
 /** La URL derivada de cada imagen: `path` → `url`, `path3` → `url3`. */
 export function imageUrlKey(pathKey) {
   return pathKey.replace(/^path/, 'url')
+}
+
+/** Claves de archivo (PDF) de un bloque propio: hoy sólo `file` del documento. */
+export function customBlockFileKeys(type) {
+  const props = CUSTOM_BLOCK_TYPES[type]
+  if (!props) return []
+  return Object.entries(props)
+    .filter(([, limitKey]) => limitKey === 'file')
+    .map(([key]) => key)
+}
+
+/** La URL derivada de un archivo: `file` → `fileUrl`. */
+export function fileUrlKey(fileKey) {
+  return `${fileKey}Url`
+}
+
+/** Claves que llevan un link (`href`, `link3`, `instagram`…). */
+export function customBlockLinkKeys(type) {
+  const props = CUSTOM_BLOCK_TYPES[type]
+  if (!props) return []
+  return Object.entries(props)
+    .filter(([, limitKey]) => limitKey === 'href')
+    .map(([key]) => key)
 }
 
 export const CORE_BLOCK_ORDER = Object.freeze(Object.keys(CORE_BLOCK_TYPES))
@@ -197,6 +268,20 @@ export function landingMapHref({ href, body } = {}) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 }
 
+/** Ruta de un PDF subido a event-media: misma regla que una imagen, terminada en `.pdf`. */
+export function isSafeLandingFilePath(path) {
+  const value = String(path ?? '').trim()
+  if (!value) return true
+  return isSafeLandingImagePath(value) && /\.pdf$/i.test(value)
+}
+
+/** Link de una red: sólo `https://` (una red nunca es una ruta interna). */
+export function isSafeLandingSocialHref(href) {
+  const value = String(href ?? '').trim()
+  if (!value) return true
+  return value.length <= LANDING_BLOCK_LIMITS.href && /^https:\/\/[^\s]+$/i.test(value)
+}
+
 export function isSafeLandingImagePath(path) {
   const value = String(path ?? '').trim()
   if (!value) return true
@@ -223,6 +308,12 @@ function normalizeCustomProps(type, raw) {
     const urlKey = imageUrlKey(pathKey)
     const url = source[urlKey]
     if (props[pathKey] && typeof url === 'string' && /^https:\/\//i.test(url)) props[urlKey] = url
+  }
+  for (const fileKey of customBlockFileKeys(type)) {
+    if (!isSafeLandingFilePath(props[fileKey])) props[fileKey] = ''
+    const urlKey = fileUrlKey(fileKey)
+    const url = source[urlKey]
+    if (props[fileKey] && typeof url === 'string' && /^https:\/\//i.test(url)) props[urlKey] = url
   }
   return props
 }
@@ -308,8 +399,13 @@ export function layoutPayloadForMerge(layout, { templateId = 'builder' } = {}) {
           String(block.props[key] ?? '').trim(),
         ]),
       )
-      if ('href' in props && !isSafeLandingHref(props.href)) props.href = ''
+      for (const linkKey of customBlockLinkKeys(block.type)) {
+        const safe =
+          block.type === 'social' ? isSafeLandingSocialHref : isSafeLandingHref
+        if (!safe(props[linkKey])) props[linkKey] = ''
+      }
       if ('video' in props && !isSafeLandingVideoUrl(props.video)) props.video = ''
+      if ('file' in props && !isSafeLandingFilePath(props.file)) props.file = ''
       return { id: block.id, type: block.type, visible: block.visible, props }
     }),
     palette: normalized.palette,
@@ -326,7 +422,9 @@ export function layoutPayloadForMerge(layout, { templateId = 'builder' } = {}) {
 export function withLandingBlockImageUrls(rules, resolveUrl) {
   const blocks = rules?.landing?.layout?.blocks
   const hasImage = (block) =>
-    customBlockImageKeys(block?.type).some((pathKey) => block.props?.[pathKey])
+    [...customBlockImageKeys(block?.type), ...customBlockFileKeys(block?.type)].some(
+      (pathKey) => block.props?.[pathKey],
+    )
   if (!Array.isArray(blocks) || !blocks.some(hasImage)) return rules
   return {
     ...rules,
@@ -339,6 +437,9 @@ export function withLandingBlockImageUrls(rules, resolveUrl) {
           const props = { ...block.props }
           for (const pathKey of customBlockImageKeys(block.type)) {
             if (props[pathKey]) props[imageUrlKey(pathKey)] = resolveUrl(props[pathKey])
+          }
+          for (const fileKey of customBlockFileKeys(block.type)) {
+            if (props[fileKey]) props[fileUrlKey(fileKey)] = resolveUrl(props[fileKey])
           }
           return { ...block, props }
         }),

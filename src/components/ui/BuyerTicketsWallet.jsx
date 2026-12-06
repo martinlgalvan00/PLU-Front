@@ -510,7 +510,7 @@ export default function BuyerTicketsWallet({
                 eventSlug={selected.eventSlug || event?.slug || ''}
                 eventTitle={selected.eventTitle || event?.title || ''}
                 displayCode={selected.gateCode || selected.ticketCode || ''}
-                qrCode={selected.qrToken}
+                qrCode={selected.signedCredential ?? selected.qrToken}
                 venue={selected.eventVenue || event?.venue || ''}
               />
             </div>

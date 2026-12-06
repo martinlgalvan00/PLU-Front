@@ -232,6 +232,30 @@ describe('POST /api/tickets/checkin/scan-events', () => {
 })
 
 describe('GET /api/tickets/checkin/scan-report/:eventSlug', () => {
+  it('la administración de Seguridad consulta únicamente el seguimiento de sus eventos', async () => {
+    const eventSlug = 'pitbull-classic-2026'
+    readSessionFromRequest.mockResolvedValue(staffSession({
+      eventScoped: true,
+      eventAccess: [{ eventId: EVENT_ID, eventSlug }],
+      permissions: ['admin.checkin.execute', 'admin.checkin.audit'],
+    }))
+    const scanReport = vi.fn(async () => ({
+      summary: { total: 1 },
+      recent: [{ actorLabel: 'Ana Torres · ana@plu.test', evidence: 'server' }],
+    }))
+    const server = listen(buildApp({ ticketRepository: { scanReport } }))
+    try {
+      const foreign = await fetch(`${server.url}/api/tickets/checkin/scan-report/otro-evento`)
+      expect(foreign.status).toBe(403)
+      const own = await fetch(`${server.url}/api/tickets/checkin/scan-report/${eventSlug}`)
+      expect(own.status).toBe(200)
+      expect((await own.json()).recent[0].actorLabel).toBe('Ana Torres · ana@plu.test')
+      expect(scanReport).toHaveBeenCalledTimes(1)
+    } finally {
+      server.close()
+    }
+  })
+
   it('exige admin.audit.read, no alcanza con admin.checkin.execute', async () => {
     readSessionFromRequest.mockResolvedValue(staffSession())
     const app = buildApp()
@@ -268,4 +292,94 @@ describe('GET /api/tickets/checkin/scan-report/:eventSlug', () => {
       server.close()
     }
   })
+})
+
+describe('GET /api/tickets/checkin/command-center/:eventSlug', () => {
+  const eventSlug = 'pitbull-classic-2026'
+
+  it('la administración de Seguridad ve solo el operativo de sus eventos', async () => {
+    readSessionFromRequest.mockResolvedValue(staffSession({
+      eventScoped: true,
+      eventAccess: [{ eventId: EVENT_ID, eventSlug }],
+      permissions: ['admin.checkin.execute', 'admin.checkin.audit'],
+    }))
+    const commandCenter = vi.fn(async () => ({ people: { spectatorsInToday: 4 } }))
+    const server = listen(buildApp({ ticketRepository: { commandCenter } }))
+    try {
+      const foreign = await fetch(`${server.url}/api/tickets/checkin/command-center/otro-evento`)
+      expect(foreign.status).toBe(403)
+      const own = await fetch(`${server.url}/api/tickets/checkin/command-center/${eventSlug}`)
+      expect(own.status).toBe(200)
+      expect(own.headers.get('cache-control')).toContain('no-store')
+      expect((await own.json()).people.spectatorsInToday).toBe(4)
+      expect(commandCenter).toHaveBeenCalledWith(eventSlug, { rateMinutes: null })
+    } finally {
+      server.close()
+    }
+  })
+
+  it('el operador de puerta no lo ve: no alcanza con admin.checkin.execute', async () => {
+    readSessionFromRequest.mockResolvedValue(staffSession())
+    const commandCenter = vi.fn()
+    const server = listen(buildApp({ ticketRepository: { commandCenter } }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/command-center/${eventSlug}`)
+      expect(response.status).toBe(403)
+      expect(commandCenter).not.toHaveBeenCalled()
+    } finally {
+      server.close()
+    }
+  })
+
+  it('rechaza un ritmo fuera de rango y avisa si falta la migración', async () => {
+    readSessionFromRequest.mockResolvedValue(
+      staffSession({ permissions: ['admin.checkin.execute', 'admin.audit.read'] }),
+    )
+    const { HttpError } = await import('../server/lib/errors.js')
+    const commandCenter = vi.fn(async () => {
+      throw new HttpError(503, 'Could not find the function', { code: 'PGRST202' })
+    })
+    const server = listen(buildApp({ ticketRepository: { commandCenter } }))
+    try {
+      const bad = await fetch(
+        `${server.url}/api/tickets/checkin/command-center/${eventSlug}?rateMinutes=9999`,
+      )
+      expect(bad.status).toBe(400)
+      const missing = await fetch(`${server.url}/api/tickets/checkin/command-center/${eventSlug}`)
+      expect(missing.status).toBe(503)
+      expect((await missing.json()).code).toBe('command_center_unavailable')
+    } finally {
+      server.close()
+    }
+  })
+})
+
+it('confirma en la bitácora el ingreso de un atleta junto con el puesto y la cuenta', async () => {
+  readSessionFromRequest.mockResolvedValue(staffSession({
+    name: 'Ana Torres',
+    securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+  }))
+  const { client, upserts } = supabaseWriteSpy()
+  const server = listen(buildApp({
+    supabaseAdmin: client,
+    ticketRepository: {
+      getRegistrationEventId: async () => EVENT_ID,
+      checkInRegistration: async () => ({ checkIn: { id: 'check-1' } }),
+    },
+  }))
+  const registrationId = 'b2222222-2222-4222-8222-222222222222'
+  try {
+    const response = await post(server, `/api/tickets/registrations/${registrationId}/checkin`, {})
+    expect(response.status).toBe(200)
+    expect(upserts[0].rows[0]).toMatchObject({
+      event_id: EVENT_ID,
+      registration_id: registrationId,
+      gate: 'Entrada en calor',
+      actor_label: 'Ana Torres · staff@plu.test',
+      outcome: 'checked_in',
+      evidence: 'server',
+    })
+  } finally {
+    server.close()
+  }
 })

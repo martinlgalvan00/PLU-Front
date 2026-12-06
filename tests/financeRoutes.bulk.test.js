@@ -44,7 +44,11 @@ function fakeSupabase({ rpc = async () => ({ data: {}, error: null }), tables = 
       gte: () => chain,
       lte: () => chain,
       eq: () => chain,
+      in: () => chain,
+      not: () => chain,
+      limit: () => chain,
       order: () => chain,
+      range: () => chain,
       then: (resolve) => resolve(result),
     }
     return chain

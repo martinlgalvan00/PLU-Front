@@ -67,6 +67,9 @@ const STATUS_BY_CODE = {
   // el libro de pagos o suscripciones y se conserva. Conflicto con salida, no
   // indisponibilidad.
   PLU35: 409,
+  // Anular una aprobación de una inscripción cuyo torneo ya empezó
+  // (20271212100000): se corrige desde la inscripción, no desde el cobro.
+  PLU36: 409,
   // Analítica / defensa: input inválido. Varias RPCs levantan estos códigos
   // con `errcode = '22023'` (Postgres) y el mensaje `PLU9x · …`; sin mapeo
   // caían al 503 y el tracker pintaba "servicio no disponible" en consola.
