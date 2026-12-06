@@ -6,8 +6,6 @@
  * cualquier hosting está sin depender de reglas de rewrite/SPA fallback del server.
  */
 
-import { BRAND } from './brand.js'
-
 /** Misma vista previa en la credencial de afiliación y en el pase del recorrido, para reusar el PNG. */
 export const HOME_PREVIEW_CREDENTIAL_CODE = 'PREV-HOME-MEMBER'
 
@@ -188,7 +186,9 @@ function loadQrSeal() {
   if (sealPromise) return sealPromise
   if (typeof document === 'undefined') return Promise.reject(new Error('qr-seal'))
 
-  sealPromise = new Promise((resolve, reject) => {
+  // La marca se carga recién acá: el servidor importa este módulo para leer
+  // escaneos (parseCredentialScan) y Node no puede cargar los PNG de brand.js.
+  sealPromise = import('./brand.js').then(({ BRAND }) => new Promise((resolve, reject) => {
     const image = new Image()
     image.decoding = 'async'
     image.onload = () => {
@@ -212,7 +212,7 @@ function loadQrSeal() {
     }
     image.onerror = () => reject(new Error('qr-seal'))
     image.src = BRAND.qrLogoUrl
-  }).catch((error) => {
+  })).catch((error) => {
     sealPromise = null
     throw error
   })
