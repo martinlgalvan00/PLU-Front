@@ -27,6 +27,8 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   findInAllowlist: (...args) => findInAllowlist(...args),
   getAllowlist: vi.fn(async () => null),
   downloadAllowlist: vi.fn(async (_eventSlug, data) => data),
+  findLocalAdmission: vi.fn(async () => false),
+  purgeDoorAllowlists: vi.fn(async () => {}),
 }))
 vi.mock('../src/services/checkinTelemetry.js', () => ({
   reportScanAttempt: (...args) => reportScanAttempt(...args),
@@ -381,5 +383,76 @@ describe('entrada en calor: sin respuesta del servidor no se deja pasar', () => 
     })
 
     expect(enqueueCheckin).toHaveBeenCalled()
+  })
+})
+
+describe('puerta: tope de espera, cola local y teléfono sin espacio', () => {
+  const READY_TICKET = {
+    kind: 'ticket',
+    outcome: 'ready',
+    canCheckIn: true,
+    qrToken: 'qr-1',
+    status: 'pagada',
+  }
+
+  it('un registro que agota los 4 s no se repite: se guarda en el teléfono', async () => {
+    resolveCredentialScan.mockResolvedValue(READY_TICKET)
+    const onCheckInTicket = vi.fn().mockRejectedValue(apiError(0, { timeoutMs: 4_000 }))
+    const { result } = setup({ onCheckInTicket })
+
+    await act(async () => {
+      await result.current.handleScan('qr-1')
+    })
+    await act(async () => {
+      await result.current.handleScanCheckIn()
+    })
+
+    expect(onCheckInTicket).toHaveBeenCalledTimes(1)
+    expect(onCheckInTicket).toHaveBeenCalledWith(
+      'qr-1',
+      expect.objectContaining({ timeoutMs: 4_000 }),
+    )
+    expect(enqueueCheckin).toHaveBeenCalledWith(expect.objectContaining({ qrToken: 'qr-1' }))
+    expect(result.current.scanResult.outcome).toBe('queued_offline')
+  })
+
+  it('con señal, un QR que ya quedó en la cola de este teléfono no vuelve a "habilitado"', async () => {
+    const offlineDb = await import('../src/lib/offlineCheckinDb.js')
+    offlineDb.findLocalAdmission.mockResolvedValueOnce(true)
+    resolveCredentialScan.mockResolvedValue(READY_TICKET)
+    const { result } = setup()
+
+    await act(async () => {
+      await result.current.handleScan('qr-1')
+    })
+
+    expect(offlineDb.findLocalAdmission).toHaveBeenCalledWith(
+      'pitbull-classic-2026',
+      expect.objectContaining({ kind: 'ticket', qrToken: 'qr-1' }),
+    )
+    expect(result.current.scanResult).toMatchObject({
+      outcome: 'already_used',
+      canCheckIn: false,
+      localPending: true,
+    })
+  })
+
+  it('si el teléfono no puede guardar el ingreso, no lo da por registrado', async () => {
+    online = false
+    resolveCredentialScan.mockRejectedValue(apiError(0))
+    findInAllowlist.mockResolvedValue(ALLOWLIST_TICKET)
+    enqueueCheckin.mockRejectedValue(new Error('QuotaExceededError'))
+    const { result } = setup()
+
+    await act(async () => {
+      await result.current.handleScan('qr-1')
+    })
+    await act(async () => {
+      await result.current.handleScanCheckIn()
+    })
+
+    expect(result.current.scanResult.outcome).toBe('storage_failed')
+    expect(result.current.scanResult.canCheckIn).toBe(false)
+    expect(playCheckinFeedback).toHaveBeenCalledWith('storage_failed', expect.anything())
   })
 })

@@ -104,7 +104,7 @@ describe('GET /api/tickets/orders', () => {
   })
 
   it('bloquea a un rol sin admin.payments.read', async () => {
-    const { target, cookie } = await setup({ role: 'seguridad_plu_arg' })
+    const { target, cookie } = await setup({ role: 'viewer_plu_usa' })
 
     try {
       const response = await fetch(`${target.url}/api/tickets/orders`, {

@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Compass,
+  Lock,
   MapPin,
   MessageCircle,
   Type,
@@ -128,6 +129,7 @@ function HelpPanelBody({
   const { assist, toggleAssist } = useAssist()
   const panelRef = usePaymentModal(onClose)
   const { next } = journey
+  const doneCount = journey.steps.filter((step) => step.state === DONE).length
 
   // Ya estamos en la pantalla del próximo paso: navegar de nuevo no cambiaría
   // nada, así que la acción principal pasa a ser el recorrido guiado, que sí
@@ -197,6 +199,18 @@ function HelpPanelBody({
           <h2 className="help-panel__title" id="help-panel-title">
             {t(journey.complete ? 'help.titleComplete' : 'help.title')}
           </h2>
+          {/* El avance de un vistazo: un tramo por paso, con el mismo color que
+              su marcador. El conteo va escrito para no depender del color. */}
+          <p className="help-panel__progress">
+            <span className="help-panel__progress-track" aria-hidden>
+              {journey.steps.map((step) => (
+                <span key={step.id} className={`help-panel__progress-seg is-${step.state}`} />
+              ))}
+            </span>
+            <span className="help-panel__progress-label">
+              {t('help.progress', { done: doneCount, total: journey.steps.length })}
+            </span>
+          </p>
           {/* El lead sigue describiendo el diálogo, pero no ocupa un tercer
               renglón: el título ya dice de qué se trata. */}
           <p className="help-panel__lead" id="help-panel-lead">
@@ -268,6 +282,10 @@ function HelpPanelBody({
                     <p className="help-panel__step-head">
                       <span className="help-panel__step-title">{stepTitle(step, journey, t)}</span>
                       <span className="help-panel__step-state">
+                        {/* Candado: "todavía no" se ve antes de leerlo. */}
+                        {step.state === BLOCKED ? (
+                          <Lock size={11} strokeWidth={2.5} aria-hidden />
+                        ) : null}
                         {t(STATE_LABEL_KEY[step.state])}
                       </span>
                     </p>

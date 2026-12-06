@@ -172,8 +172,7 @@ const OrganizerAppPage = lazyWithRetry(async () => {
 const SecurityGatePage = lazyWithRetry(async () => {
   const [{ default: Page }] = await Promise.all([
     import('./pages/SecurityGatePage.jsx'),
-    // La puerta monta CheckInAppPage directo: sin esto el scanner muestra
-    // claves crudas (admin.checkin.*), porque esos textos no van en el bundle público.
+    // Los textos del escáner también se usan en la puerta dedicada.
     loadAdminMessagesForStoredLocale(),
   ])
   return { default: Page }
@@ -840,7 +839,10 @@ export default function App() {
     )
   }
 
-  const securityRoute = matchSecurityGateRoute()
+  const securityRoute = matchSecurityGateRoute() ??
+    (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
+      ? { eventSlug: app.session.eventSlug }
+      : null)
   if (securityRoute) {
     return (
       <Suspense fallback={<PageLoadFallback />}>
@@ -859,6 +861,7 @@ export default function App() {
           onLoginWithToken={app.loginWithGateToken}
           onReauthenticate={reauthenticateKeepingQueue}
           onRedeemTicketAddon={app.redeemTicketAddonAction}
+          onRefreshRegistrations={app.refreshAthleteData}
           onRefreshTickets={app.refreshTickets}
           onRejectTicketOrder={app.rejectTicketPurchase}
           registrations={app.registrations}
@@ -962,6 +965,7 @@ export default function App() {
             onExit={() => navigate('home')}
             onReauthenticate={reauthenticateKeepingQueue}
             onRedeemTicketAddon={app.redeemTicketAddonAction}
+            onRefreshRegistrations={app.refreshAthleteData}
             onRefreshTickets={app.refreshTickets}
             onRejectTicketOrder={app.rejectTicketPurchase}
             registrations={app.registrations}

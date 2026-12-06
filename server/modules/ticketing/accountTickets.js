@@ -10,6 +10,41 @@ import { readAthleteSession, ATHLETE_SESSION_COOKIE_NAME } from '../../services/
 import { readSessionFromRequest } from '../../services/sessionService.js'
 
 /**
+ * Compras cerradas: el cron venció la reserva, el staff la canceló, Mercado
+ * Pago la reembolsó o se rechazó el pago. No tienen QR ni acción posible, así
+ * que viajan aparte (`closedOrders`), sin entradas, y la cuenta decide cómo
+ * avisarlas. Leídas junto con las vigentes ocupaban el tope de lectura: quien
+ * reintentó el checkout varias veces acumulaba reservas vencidas que empujaban
+ * afuera las compras buenas.
+ */
+export const CLOSED_ACCOUNT_ORDER_STATUSES = Object.freeze(['cancelado', 'reembolsado', 'rechazado'])
+const CLOSED_ORDER_STATUS_SET = new Set(CLOSED_ACCOUNT_ORDER_STATUSES)
+/** Filtro de PostgREST para `.in('status', ...)` / `.not('status', 'in', ...)`. */
+export const CLOSED_ACCOUNT_ORDER_FILTER = `(${CLOSED_ACCOUNT_ORDER_STATUSES.join(',')})`
+const PAID_TICKET_STATUS = 'pagada'
+
+export function accountOrderClosed(order) {
+  return CLOSED_ORDER_STATUS_SET.has(order?.status)
+}
+
+/**
+ * Una compra cerrada en `closedOrders`: lo justo para avisar qué pasó, sin
+ * entradas, QR ni datos del comprador. `closedAt` es la cancelación del staff,
+ * el rechazo o, para lo que venció el cron (no deja marca propia), la última
+ * actualización de la orden.
+ */
+export function presentClosedOrder(order) {
+  return {
+    reference: order?.reference ?? null,
+    status: order?.status ?? null,
+    eventTitle: order?.event?.title ?? order?.eventTitle ?? null,
+    eventSlug: order?.event?.slug ?? order?.eventSlug ?? null,
+    eventStartsAt: order?.event?.starts_at ?? order?.eventStartsAt ?? null,
+    closedAt: order?.cancelled_at ?? order?.rejected_at ?? order?.updated_at ?? null,
+  }
+}
+
+/**
  * Misma regla que la columna generada `tickets.attendee_document_key`:
  * mayúsculas, sólo letras y números. `12.345.678` y `12345678` coinciden.
  */
@@ -77,7 +112,10 @@ function presentTicketDays(ticket, paid, now) {
 
 export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
   const reveal = paid ? ticketRevealState(ticket, leadMinutes, now) : { sealed: false, revealAt: null }
-  const visible = paid && !reveal.sealed
+  // La orden acreditada no alcanza: la credencial viaja sólo con la entrada
+  // `pagada`. Una revocada sola, o una lectura a mitad de un cambio de
+  // estado, no se lleva su QR ni su código.
+  const visible = paid && !reveal.sealed && ticket?.status === PAID_TICKET_STATUS
   const credentialState = visible ? holderCredentialState(ticket, now) : null
   const showQr = visible && holderMayShowQr(credentialState)
   return {
@@ -131,9 +169,24 @@ function lockHolderCredential(ticket) {
   }
 }
 
-export function serializeAccountTickets({ buyerOrders = [], attendeeTickets = [] } = {}) {
+export function serializeAccountTickets({
+  buyerOrders = [],
+  attendeeTickets = [],
+  closedOrders = [],
+} = {}) {
+  // La consulta ya las separa; esto cubre una orden que se cerró entre la
+  // lectura y la respuesta, o una lectura de respaldo.
+  const open = buyerOrders.filter(({ order }) => !accountOrderClosed(order))
+  const closedSeen = new Set()
+  const closed = [...closedOrders, ...buyerOrders.filter(({ order }) => accountOrderClosed(order)).map(({ order }) => order)]
+    .filter((order) => {
+      const key = order?.id ?? order?.reference
+      if (!key || closedSeen.has(key)) return false
+      closedSeen.add(key)
+      return true
+    })
   return {
-    orders: buyerOrders.map(({ order, tickets }) => {
+    orders: open.map(({ order, tickets }) => {
       const paid = order?.status === 'aprobado'
       const leadMinutes = resolveTicketRevealLeadMinutes(order?.event ?? order)
       return {
@@ -142,6 +195,7 @@ export function serializeAccountTickets({ buyerOrders = [], attendeeTickets = []
         tickets: (tickets ?? []).map((ticket) => presentTicket(ticket, paid, leadMinutes)),
       }
     }),
+    closedOrders: closed.map(presentClosedOrder),
     attendeeTickets: attendeeTickets.map(({ order, ticket }) => {
       const paid = order?.status === 'aprobado'
       const leadMinutes = resolveTicketRevealLeadMinutes(order?.event ?? order)
@@ -199,7 +253,7 @@ export async function resolveTicketAccount({ req, prisma, supabase }) {
 
   if (!prisma) return null
   const staff = await readSessionFromRequest({ prisma, req })
-  if (!staff?.user?.id) return null
+  if (!staff?.user?.id || staff.user.role === 'seguridad_plu_arg') return null
   return {
     kind: 'staff',
     id: staff.user.id,

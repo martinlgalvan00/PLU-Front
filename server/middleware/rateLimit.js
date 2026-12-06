@@ -52,6 +52,20 @@ function clientKey(req) {
 }
 
 /**
+ * Clave por cuenta para lo que corre DETRÁS de un guard de staff (`req.auth`
+ * ya resuelto). El día del evento todos los puestos salen por el NAT del wifi
+ * del estadio: contado por IP, un solo balde se repartía entre todos los
+ * teléfonos de la puerta y el panel, y en la hora pico el 429 le llegaba a la
+ * vez a todos los puestos. Por cuenta, cada guardia tiene su propio cupo; la
+ * defensa contra una cuenta comprometida o un bucle sigue entera. Sin sesión
+ * (ruta pública o guard que no corrió) cae a la IP de siempre.
+ */
+function accountOrClientKey(req) {
+  const staffId = req.auth?.user?.id
+  return staffId ? `staff:${staffId}` : clientKey(req)
+}
+
+/**
  * @param {string} name Prefijo del balde compartido. Separa los presets entre sí
  *   en la tabla: sin esto, una IP que agota el límite de analítica se llevaría
  *   puesto también su cupo de login.
@@ -72,13 +86,18 @@ function isAuthRateLimitSkipped() {
   )
 }
 
-function buildLimiter(windowMs, limit, message, { name, mode = 'sampled', skipInTest = false } = {}) {
+function buildLimiter(
+  windowMs,
+  limit,
+  message,
+  { name, mode = 'sampled', skipInTest = false, perAccount = false } = {},
+) {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: clientKey,
+    keyGenerator: perAccount ? accountOrClientKey : clientKey,
     message: { error: message },
     store: name ? createSharedStore({ name, mode }) : undefined,
     // La suite entra decenas de veces desde la misma IP. El cupo de producción
@@ -94,6 +113,24 @@ export const authLimiter = buildLimiter(
   20,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
   { name: 'auth', mode: 'strict', skipInTest: true },
+)
+
+/**
+ * Ingreso del equipo de Seguridad por su link (`POST /auth/security-gate`).
+ * Balde propio y más amplio que `authLimiter`: el día del evento entra todo el
+ * equipo (hasta 50 cuentas, `SECURITY_USERS_BULK_MAX`) desde el wifi del
+ * estadio, con una sola IP de salida. Con los 20 del login de staff, a partir
+ * del intento 21 la gente quedaba afuera con un link válido.
+ *
+ * El freno contra adivinar sigue: el código tiene 31^6 (~887 millones)
+ * combinaciones y un evento tiene a lo sumo 50 vigentes, así que 120 intentos
+ * por IP cada 15 minutos no dan una probabilidad práctica de acertar uno.
+ */
+export const securityGateLimiter = buildLimiter(
+  15 * 60 * 1000,
+  120,
+  'Demasiados intentos. Proba de nuevo en unos minutos.',
+  { name: 'security-gate', mode: 'strict', skipInTest: true },
 )
 
 /**
@@ -326,14 +363,16 @@ export const scanTelemetryLimiter = buildLimiter(
   60 * 1000,
   120,
   'Demasiados reportes de escaneo. Proba de nuevo en un momento.',
-  { name: 'scan-telemetry', mode: 'sampled' },
+  { name: 'scan-telemetry', mode: 'sampled', perAccount: true },
 )
 
 /**
  * Lookup del código hablado XXX-XXX. No comparte balde con el resto del
  * panel: una cuenta que pruebe códigos no tiene que dejar sin cupo al escaneo
  * de QR, y el QR no tiene que poder esconder una ráfaga contra este alias.
- * El freno por cuenta (doorCodeAttempts) corta antes que este techo de IP.
+ * El freno por cuenta (doorCodeAttempts) corta antes que este techo, que
+ * también es por cuenta: por IP, todos los puestos del wifi del estadio
+ * compartían 90 búsquedas por minuto en la hora pico.
  * La búsqueda por DNI o número de entrada (`POST /checkin/lookup`) usa este
  * mismo balde: todo lo que se tipea en la puerta comparte un presupuesto.
  */
@@ -341,19 +380,19 @@ export const doorCodeLookupLimiter = buildLimiter(
   60 * 1000,
   90,
   'Demasiados códigos de puerta. Esperá un momento y reintentá.',
-  { name: 'door-code', mode: 'sampled' },
+  { name: 'door-code', mode: 'sampled', perAccount: true },
 )
 
 // Todo lo staff-only: ya protegido por rol (requireRole), este límite es
 // defensa en profundidad ante una cuenta comprometida o un script/bug de
 // polling descontrolado en el panel admin, no control de abuso primario --
-// de ahí el volumen alto. Calibrado con margen para escaneo de check-in en
-// puerta: varios dispositivos detrás del mismo NAT de wifi del venue,
-// escaneando a su cooldown máximo (~27/min c/u, ver SCAN_COOLDOWN_MS en
-// AdminQrScanner.jsx), no deberían acercarse a este límite.
+// de ahí el volumen alto. Cuenta por cuenta de staff (`perAccount`): un puesto
+// escaneando a su cooldown máximo (~27/min, ver SCAN_COOLDOWN_MS en
+// AdminQrScanner.jsx) con vista previa, ingreso y foto queda lejos del techo,
+// y los demás puestos detrás del mismo NAT del estadio no le restan cupo.
 export const staffLimiter = buildLimiter(
   5 * 60 * 1000,
   900,
   'Demasiadas solicitudes. Proba de nuevo en unos minutos.',
-  { name: 'staff', mode: 'sampled' },
+  { name: 'staff', mode: 'sampled', perAccount: true },
 )

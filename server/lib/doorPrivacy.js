@@ -1,0 +1,109 @@
+import { createHash } from 'node:crypto'
+import {
+  DOOR_PRIVACY_VERSION,
+  doorDocumentLast4,
+  doorPrivacySalt,
+  normalizeDoorDocument,
+  normalizeDoorToken,
+} from '../../shared/doorPrivacy.js'
+import { competitorAccessWindowKey } from '../../src/lib/ticketValidityPolicy.js'
+import { HttpError } from './errors.js'
+
+/**
+ * Misma huella que `hashDoorValue` de shared/doorPrivacy.js (SHA-256 hex de
+ * `sal:valor`), pero sincrónica: la lista de un torneo grande son miles de
+ * filas y en el servidor no hace falta pagar una promesa por cada una.
+ */
+function doorHash(salt, normalized) {
+  if (!normalized) return null
+  return createHash('sha256').update(`${salt}:${normalized}`, 'utf8').digest('hex')
+}
+
+/**
+ * Lista offline para el teléfono de la puerta: los tokens de atleta (de la
+ * persona, valen en todos los torneos) y los documentos viajan como huellas
+ * con sal del evento. Los tokens de entrada siguen en claro porque son del
+ * evento y la cola offline los necesita para sincronizar.
+ */
+export function protectCheckinAllowlist(allowlist, eventSlug) {
+  const salt = doorPrivacySalt(eventSlug)
+  const tickets = (allowlist?.tickets ?? []).map(({ attendeeDni, ...row }) => ({
+    ...row,
+    attendeeDocumentHash: doorHash(salt, normalizeDoorDocument(attendeeDni)),
+    attendeeDocumentLast4: doorDocumentLast4(attendeeDni),
+  }))
+  const registrations = (allowlist?.registrations ?? []).map(
+    ({ credentialToken, qrToken, athleteDocument, ...row }) => ({
+      ...row,
+      credentialHash: doorHash(salt, normalizeDoorToken(credentialToken)),
+      qrHash: doorHash(salt, normalizeDoorToken(qrToken)),
+      documentHash: doorHash(salt, normalizeDoorDocument(athleteDocument)),
+      documentLast4: doorDocumentLast4(athleteDocument),
+    }),
+  )
+  return { tickets, registrations, privacy: { version: DOOR_PRIVACY_VERSION, salt } }
+}
+
+/** Entra en el ETag: un cambio de forma obliga a los puestos a bajarla de nuevo. */
+export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1`
+
+/**
+ * La puerta coteja documento, nacimiento y foto sólo de quien tiene
+ * inscripción en el evento que está acreditando. Sin ese vínculo, una cuenta
+ * de puerta podría recorrer números de socio y leer el padrón entero.
+ */
+export function limitCredentialIdentity(credential) {
+  if (!credential?.athlete || credential.registration) return credential
+  const { document_id: _document, birth_date: _birth, photo_path: _photo, ...athlete } =
+    credential.athlete
+  return { ...credential, athlete }
+}
+
+/**
+ * Un ingreso offline se acredita el día que se sincroniza. Si el escaneo fue
+ * otra jornada, acreditarlo consumiría el ingreso de hoy: queda para revisión.
+ * El cliente ya aplica esta regla; acá la repite el servidor para que un
+ * cliente viejo o modificado no la pueda saltear.
+ */
+export function assertOfflineScanSameDay(offlineScannedAt, now = new Date()) {
+  if (typeof offlineScannedAt !== 'string' || offlineScannedAt.length > 40) return
+  const scannedAt = new Date(offlineScannedAt)
+  if (Number.isNaN(scannedAt.getTime())) return
+  if (competitorAccessWindowKey(scannedAt) === competitorAccessWindowKey(now)) return
+  throw new HttpError(409, 'Este ingreso sin conexión es de otra jornada: queda para revisión.', {
+    code: 'PLU17',
+  })
+}
+
+/**
+ * Quién y cuándo registró el ingreso que choca (PLU06). Si fue esta misma
+ * cuenta, el puesto sabe que es su propio ingreso cuya respuesta se perdió
+ * y no le dice al titular que su QR ya se usó. Nunca rompe la respuesta: si
+ * la lectura falla, el conflicto sale igual, sin el detalle.
+ */
+export async function describeExistingCheckIn(
+  client,
+  { ticketId = null, registrationId = null, warmup = false, userId = null },
+) {
+  if (!client?.from || (!ticketId && !registrationId)) return null
+  try {
+    let query = client.from('check_ins').select('scanned_at, gate, scanned_by_label')
+    query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
+    if (registrationId && !ticketId) {
+      query = warmup
+        ? query.like('access_window_key', 'warmup:%')
+        : query.not('access_window_key', 'like', 'warmup:%')
+    }
+    const { data, error } = await query.order('scanned_at', { ascending: false }).limit(1)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    const row = data[0]
+    const label = String(row.scanned_by_label ?? '')
+    return {
+      at: row.scanned_at ?? null,
+      gate: row.gate ?? null,
+      byCurrentAccount: Boolean(userId) && label.startsWith(`${userId}:`),
+    }
+  } catch {
+    return null
+  }
+}

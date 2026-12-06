@@ -311,7 +311,7 @@ describe('plantillas HTML de fallback', () => {
       tempPassword: 'Tmp-9988aabb',
       hasPassword: true,
       accessCode: 'AB2-K4M',
-      gateUrl: 'https://plu.example/evento/pitbull-classic-2026/seguridad?c=AB2-K4M',
+      gateUrl: 'https://plu.example/evento/pitbull-classic-2026/seguridad#c=AB2-K4M',
     })
     expect(rendered.subject).toBe('Bienvenido al sector de seguridad en Pitbull Classic')
     expect(rendered.htmlContent).toContain('Bienvenido al sector de seguridad en')

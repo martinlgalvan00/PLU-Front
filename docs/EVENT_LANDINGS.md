@@ -33,7 +33,13 @@ Modelo puro: `src/lib/eventLandingLayout.js` (los colores, en `eventLandingPalet
 - **Integrados** (uno por tipo, id = tipo): `hero` (siempre primero y visible), `facts`, `countdown`,
   `experience`, `categories`, `schedule`, `weighIns`, `location`, `tickets`, `livestream`,
   `calendar`, `faq`, `materials`. Leen datos del evento o de `slots`. No se borran, se ocultan.
-- **Propios** (varios): `text`, `image`, `cta`. Contenido en `props`.
+- **Propios** (varios): `text`, `image`, `cta`, `gallery` (hasta 6 fotos, cada una con su
+  descripción `altN`; se amplían en un visor con flechas y Escape), `sponsors` (hasta 8 logos con
+  nombre `nameN` y link opcional `linkN`), `video`, `map`, `payments` (título y bajada; el
+  contenido sale del evento), `social` (Instagram, YouTube, TikTok, Facebook y web: sólo
+  `https://`), `document` (un PDF de hasta 5 MB en `event-media`, p. ej. el reglamento) y `faqs`
+  (hasta 10 preguntas desplegables). Contenido en `props`; un bloque sin contenido no se dibuja.
+  Cada tipo guarda sólo sus claves: la RPC descarta las de otro tipo (`v_type_keys`).
 
 Un bloque integrado con módulo público (`surfaceKey`: grilla, FAQ, lugar…) se oculta también en
 `publicSurface`, en el mismo cambio (`patchDraftLandingBlocks`): lo que no se muestra tampoco se
@@ -53,7 +59,19 @@ consulta ni se expone.
 - Links de bloques: `https://` o ruta interna (`/…`). `isSafeLandingHref` se aplica en el panel
   (marca el error), en el servidor (`layoutPayloadForMerge`, RPC) y al renderizar.
 - Imágenes: solo rutas del bucket público `event-media`; la URL se resuelve al leer
-  (`withLandingBlockImageUrls`) y no se guarda.
+  (`withLandingBlockImageUrls`) y no se guarda. El PDF del bloque `document` igual (`file` →
+  `fileUrl`): la subida firmada (`POST /api/events/:slug/document/upload-url`) sólo acepta
+  `application/pdf` hasta 5 MB, y la RPC exige una ruta segura terminada en `.pdf`.
+- Redes: sólo `https://` (nunca una ruta interna).
+
+## Tarjeta para compartir
+
+Los bots de vista previa (WhatsApp, Facebook/Instagram, X, Telegram, Slack, LinkedIn, Discord…)
+no ejecutan JavaScript. `vercel.json` manda sólo a esos user-agents de `/evento/:slug` a
+`server/routes/eventShare.js`, que responde un HTML mínimo con `og:*`/`twitter:*`: título, la
+bajada (o la descripción, o fecha y sede) y la imagen (portada de la landing → logo → emblema del
+sitio). Todo se escapa; un evento sin publicar da la tarjeta genérica. Las personas siguen en la
+SPA.
 - Colores: hex estricto. El panel avisa si el acento o el botón no se distinguen del fondo (WCAG).
 
 ## Persistencia
@@ -67,7 +85,13 @@ consulta ni se expone.
 
 Despliegue escalonado: si una RPC no existe todavía, el guardado cae a escritura directa
 (o avisa) en vez de fallar. **Aplicar** `20261229100000_event_landing_layout.sql` antes de usar el
-Constructor en producción.
+Constructor en producción. La versión vigente de la RPC es
+`20271218100000_event_landing_sponsors_social_docs.sql` (redes, documento, más preguntas, nombre y
+link de sponsors, descripción por foto; además habilita `application/pdf` en `event-media`):
+**sin aplicar**, requiere OK. Va antes del deploy del código o junto con él: el código desplegado
+no manda las claves nuevas, así que aplicarla primero es seguro; al revés, con la base vieja,
+guardar una landing con un bloque nuevo falla ("tipo de bloque inválido") y el nombre/link de
+sponsors o la descripción de fotos se descartan.
 
 Cuidado: el paso 1 descarta `publicVisible`, `phase` y `layout`, y no acepta `builder` (por eso el
 store le manda `meet`/`editorial` y recién el paso 2 fija la plantilla). Nunca llamar a

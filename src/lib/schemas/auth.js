@@ -103,9 +103,11 @@ const optionalSecurityName = z.preprocess(
   z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.').optional(),
 )
 
+export const securityUserEmailSchema = z.string().trim().toLowerCase().email('Ingresá un correo válido.')
+
 export const createSecurityUserSchema = z.object({
   name: optionalSecurityName,
-  email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
+  email: securityUserEmailSchema,
   eventId: z.string().trim().min(1, 'Elegí un evento.'),
   zoneId: z.string().trim().min(1).nullable().optional(),
   sendEmail: z.boolean().optional().default(false),
@@ -118,7 +120,7 @@ export const SECURITY_USERS_BULK_MAX = 50
 
 const bulkEntrySchema = z.object({
   name: optionalSecurityName,
-  email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
+  email: securityUserEmailSchema,
   zoneId: z.string().trim().min(1).nullable().optional(),
 })
 

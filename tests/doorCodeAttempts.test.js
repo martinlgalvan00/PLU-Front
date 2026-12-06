@@ -23,4 +23,15 @@ describe('freno del código de puerta', () => {
     guard.record('puesto', true)
     expect(guard.record('puesto', false).ok).toBe(true)
   })
+
+  it('intercalar un acierto cada tantos fallos no evita la traba', () => {
+    const guard = createDoorCodeAttemptGuard({ now: () => 1_000, maxFailures: 4, windowMs: 60_000 })
+    const results = []
+    for (let round = 0; round < 3; round += 1) {
+      results.push(guard.record('puesto', false).ok, guard.record('puesto', false).ok)
+      guard.record('puesto', true)
+    }
+    expect(results).toContain(false)
+    expect(guard.check('puesto').ok).toBe(false)
+  })
 })

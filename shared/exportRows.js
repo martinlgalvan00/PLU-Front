@@ -154,11 +154,24 @@ export function buildPluUsaExportRows(athletes, memberships, registrations) {
   })
 }
 
+/**
+ * Excel y Sheets ejecutan como fórmula la celda de un CSV que empieza con
+ * = + - @ (o tab/CR). Nombres, gimnasios y notas los escribe el atleta: uno
+ * llamado `=HYPERLINK(...)` terminaba como link activo en la planilla del
+ * admin. El apóstrofo inicial la deja como texto. Teléfonos y números con signo
+ * (+54 11…, -5) pasan intactos: sin letras no hay fórmula que ejecutar.
+ */
+export function neutralizeCsvFormula(value) {
+  const text = String(value ?? '')
+  if (!/^[=+\-@\t\r]/.test(text) || /^[+-][\d\s().,-]*$/.test(text)) return text
+  return `'${text}`
+}
+
 export function serializeCsv(rows, { bom = true } = {}) {
   if (!rows?.length) return null
 
   const headers = Object.keys(rows[0])
-  const escape = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`
+  const escape = (value) => `"${neutralizeCsvFormula(value).replaceAll('"', '""')}"`
   const csv = [
     headers.join(','),
     ...rows.map((row) => headers.map((key) => escape(row[key])).join(',')),

@@ -35,6 +35,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/events/upsert',
   'POST /api/events/:eventSlug/logo/upload-url',
   'POST /api/events/:eventSlug/hero/upload-url',
+  'POST /api/events/:eventSlug/document/upload-url',
   'PATCH /api/events/:eventSlug/logo',
   'GET /api/events/:eventSlug/schedule',
   'POST /api/events/:eventSlug/sessions',
@@ -70,6 +71,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Puerta: el coordinador es cuenta por evento y estas rutas vuelven a
   // filtrar el evento en el handler. Quien no tiene check-in sigue en 403.
   'GET /api/tickets/credentials/:code',
+  // Foto del competidor: mismo guard y assertEventSlugScope que la credencial
+  // (tests/api.doorAthleteProfile.test.js: otro evento → 403).
+  'GET /api/tickets/credentials/:code/portrait',
   'GET /api/tickets/allowlist/:eventSlug',
   'POST /api/tickets/checkin/scan-events',
   'POST /api/tickets/checkin/trail',

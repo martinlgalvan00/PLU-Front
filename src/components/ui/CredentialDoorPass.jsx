@@ -12,7 +12,6 @@ import {
   doorPassTone,
   initialDoorPassIndex,
 } from '../../lib/doorPass.js'
-import { formatScheduleDate } from '../../lib/eventSchedule.js'
 
 const TONE_ICON = {
   [DOOR_PASS_TONE.READY]: ShieldCheck,
@@ -78,8 +77,13 @@ function DoorPassBody({
   // "Competidor" sólo cuando la inscripción ya está habilitada: con el pago
   // pendiente o en revisión es una inscripción, no un competidor acreditado.
   const cleared = tone === DOOR_PASS_TONE.READY || tone === DOOR_PASS_TONE.USED
-  // Lo esencial en una línea, a la vista sin desplazarse: división · categoría · peso.
-  const facts = registration ? competitorFacts(registration, { locale }) : null
+  // Lo esencial a la vista sin desplazarse: división · categoría · peso, y cuándo compite.
+  const facts = registration
+    ? competitorFacts(registration, {
+        locale,
+        labels: { weighIn: t('account.qr.door.weighIn'), starts: t('account.qr.door.starts') },
+      })
+    : null
   const summary = facts
     ? [facts.division, facts.categories.join(' + '), facts.weightClass?.label]
         .filter(Boolean)
@@ -92,7 +96,6 @@ function DoorPassBody({
         timeZone: 'America/Argentina/Buenos_Aires',
       }).format(new Date(registration.eventStartsAt))
     : ''
-  const dayLabel = registration?.schedule ? formatScheduleDate(registration.schedule, locale) : ''
   const verdict = pass ? t(`account.qr.passState.${pass.state}`) : t('account.qr.door.verdictMember')
 
   return (
@@ -159,6 +162,13 @@ function DoorPassBody({
             <p className="door-pass__name">{athlete?.fullName}</p>
             {memberCode ? <p className="door-pass__member">{memberCode}</p> : null}
             {summary ? <p className="door-pass__summary">{summary}</p> : null}
+            {facts ? (
+              <p className="door-pass__when">
+                <span>{t('account.qr.door.facts.schedule')}</span>
+                <strong>{facts.schedule || t('account.qr.door.scheduleTbd')}</strong>
+                {facts.sessionDetail ? <small>{facts.sessionDetail}</small> : null}
+              </p>
+            ) : null}
           </div>
         </section>
 
@@ -185,9 +195,10 @@ function DoorPassBody({
               <div className="door-pass__event">
                 <span>{t('account.qr.door.facts.event')}</span>
                 <strong>{registration.event}</strong>
-                {dayLabel || eventDate ? <small>{dayLabel || eventDate}</small> : null}
+                {/* Con día asignado la fecha ya va en "Día y tanda", junto al nombre. */}
+                {!facts?.schedule && eventDate ? <small>{eventDate}</small> : null}
               </div>
-              <CompetitorFacts registration={registration} />
+              <CompetitorFacts registration={registration} omit={['schedule']} />
             </>
           ) : null}
 

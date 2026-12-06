@@ -518,6 +518,12 @@
   padding-top: var(--space-lg);
 }
 
+/* Vista Configuración: el primer bloque abre la página, sin regla arriba. */
+.admin-payments-operations__expiry--lead {
+  border-top: 0;
+  padding-top: 0;
+}
+
 /* ---- Responsive ---- */
 
 @media (max-width: 899px) {

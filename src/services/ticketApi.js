@@ -144,6 +144,7 @@ function toCamelOrder(row) {
     cancelledFromStatus: row.cancelled_from_status ?? row.cancelledFromStatus ?? null,
     reinstatedAt: row.reinstated_at ?? row.reinstatedAt ?? null,
     courtesyLabel: row.courtesy_label ?? row.courtesyLabel ?? null,
+    needsRefund: Boolean(row.needs_refund ?? row.needsRefund),
     paymentProofPath: row.payment_proof_path?.trim?.() || row.payment_proof_path || null,
     paymentProofUploadedAt: row.payment_proof_uploaded_at,
     createdAt: row.created_at,
@@ -440,8 +441,12 @@ export async function resolveTicketGateCode(code) {
  * Puerta con sesión: token o código dictado en un solo viaje. Misma lectura
  * que `verify`, sin acreditar el ingreso.
  */
-export async function previewTicketScan(code) {
-  const { ticket: result } = await apiPost('/api/tickets/checkin/preview', { code })
+export async function previewTicketScan(code, eventSlug, { timeoutMs } = {}) {
+  const { ticket: result } = await apiPost(
+    '/api/tickets/checkin/preview',
+    { code, eventSlug },
+    timeoutMs ? { timeoutMs } : {},
+  )
   return {
     ticket: toCamelTicket(result.ticket, { event: result.event, checkIn: result.checkIn }),
     // El juego de QRs de la misma entrada (Espectador + ENTRENADOR): qué día
@@ -520,11 +525,26 @@ export async function setTicketAccessOverride(ticketId, { enabled, validFrom = n
   return { ticket: toCamelTicket(result.ticket) }
 }
 
-export async function checkInTicket(qrToken, gate, { force, reason } = {}) {
-  const result = await apiPost(`/api/tickets/checkin/${qrToken}`, {
-    gate,
-    ...(force ? { force, reason } : {}),
-  })
+/**
+ * `offlineScannedAt`: hora (del teléfono) en que se escaneó un ingreso que
+ * quedó en la cola offline. El servidor deja para revisión (PLU17) uno de
+ * otra jornada en vez de quemar el ingreso de hoy.
+ */
+export async function checkInTicket(
+  qrToken,
+  gate,
+  { force, reason, eventSlug, offlineScannedAt, timeoutMs } = {},
+) {
+  const result = await apiPost(
+    `/api/tickets/checkin/${qrToken}`,
+    {
+      gate,
+      eventSlug,
+      ...(force ? { force, reason } : {}),
+      ...(offlineScannedAt ? { offlineScannedAt } : {}),
+    },
+    timeoutMs ? { timeoutMs } : {},
+  )
   return { ticket: toCamelTicket(result.ticket), checkIn: toCamelCheckIn(result.checkIn) }
 }
 
@@ -584,11 +604,11 @@ export async function lookupTicketOrder(reference, email, { openKey } = {}) {
  * document, label, status }`). `code` es el token que hubiera traído el QR; la
  * validación real sigue por el flujo de escaneo.
  */
-export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = {}) {
+export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = {}, { timeoutMs } = {}) {
   const body = { eventSlug }
   if (ticketCode) body.ticketCode = ticketCode
   if (dni) body.dni = dni
-  const { matches } = await apiPost('/api/tickets/checkin/lookup', body)
+  const { matches } = await apiPost('/api/tickets/checkin/lookup', body, timeoutMs ? { timeoutMs } : {})
   return Array.isArray(matches) ? matches : []
 }
 

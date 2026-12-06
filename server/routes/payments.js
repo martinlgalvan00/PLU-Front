@@ -21,6 +21,7 @@ import {
 } from '../modules/payments/createPaymentProviderAdapter.js'
 import {
   createMercadoPagoAdapterForProfileId,
+  createMercadoPagoResolverForOrders,
   listMercadoPagoWebhookSecrets,
   resolveMercadoPagoNotificationCredentials,
   resolveMercadoPagoPublicKeyForProfileId,
@@ -305,7 +306,12 @@ export function createPaymentRoutes(deps = {}) {
     else if (client) {
       result.notifyPaymentApplied = createPaymentNotificationService({
         repository: deps.notificationRepository ?? createSupabaseNotificationRepository(client),
-        brevo: deps.brevo ?? createBrevoAdapter({ env }),
+        // Este aviso se espera dentro de la respuesta del pago (checkout
+        // embebido, retorno, webhook). Con los 3 intentos de 10 s por defecto,
+        // Brevo degradado superaba los 30 s del front: la tarjeta quedaba
+        // cobrada y la persona veía un error. Acá va un solo intento corto; si
+        // falla queda en la cola persistida y lo reintenta emailDispatchJob.
+        brevo: deps.brevo ?? createBrevoAdapter({ env: requestScopedBrevoEnv(env) }),
         env,
       })
     }
@@ -316,6 +322,17 @@ export function createPaymentRoutes(deps = {}) {
   // `pin`: abrir el cobro (preferencia o pago embebido) fija la cuenta en la
   // orden; el retorno y los reintentos de esa orden usan esa misma cuenta
   // aunque el staff cambie la del evento en el medio.
+  // Los barridos manuales (Revalidar, Recuperar) buscan cada orden en la cuenta
+  // que la cobró, igual que los jobs. Con un adapter inyectado (tests) no aplica.
+  function ordersAccountResolver() {
+    if (deps.mercadoPago) return {}
+    return { mercadoPagoForOrder: createMercadoPagoResolverForOrders(resolveSupabaseAdmin(), env) }
+  }
+
+  function requestScopedBrevoEnv(baseEnv) {
+    return { ...baseEnv, BREVO_TIMEOUT_MS: '6000', BREVO_MAX_ATTEMPTS: '1' }
+  }
+
   async function servicesForOrder(order, { notifications = false, pin = false } = {}) {
     const base = services({ notifications })
     if (deps.mercadoPago) return base
@@ -866,6 +883,7 @@ export function createPaymentRoutes(deps = {}) {
       try {
         const result = await revalidatePaymentOrders({
           ...services({ notifications: true }),
+          ...ordersAccountResolver(),
           ...req.validatedBody,
           actor: `${req.auth.user.id}:${req.auth.user.email}`,
         })
@@ -910,6 +928,7 @@ export function createPaymentRoutes(deps = {}) {
       try {
         const result = await recoverPaymentOperations({
           ...services({ notifications: true }),
+          ...ordersAccountResolver(),
           eventLimit: 50,
           reconciliationLimit: 50,
         })

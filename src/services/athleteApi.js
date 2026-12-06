@@ -1,4 +1,6 @@
 import { normalizeWarmupAccess } from '../lib/warmupAccess.js'
+import { normalizeCredentialCoaches, normalizeDoorWindow } from '../lib/athleteDoorProfile.js'
+import { publishAthleteSnapshotInvalidation } from './liveSyncService.js'
 import { chunkProfileNoticeAthleteIds } from '../../shared/profileNotice.js'
 import { callRpc } from '../lib/rpcErrors.js'
 import { apiDelete, apiGet, apiGetMeta, apiPatch, apiPost, apiPut, apiRequest } from '../lib/api.js'
@@ -448,6 +450,16 @@ const EMPTY_ATHLETE_SESSION = {
   payments: [],
 }
 
+const LIVE_SYNC_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Clave del tópico en vivo de la cuenta (`account-sync:<clave>`). Sólo llega en
+ * el snapshot propio; cualquier otra forma se ignora y queda el sondeo.
+ */
+export function readLiveSyncKey(value) {
+  return typeof value === 'string' && LIVE_SYNC_KEY_PATTERN.test(value) ? value.toLowerCase() : null
+}
+
 /** Snapshot público de UN atleta (perfil propio, sin sesión de Supabase Auth). */
 export async function fetchAthleteSnapshot({ etag = null } = {}) {
   const { data: result, etag: nextEtag, notModified } = await apiGetMeta('/api/athletes/session', {
@@ -472,6 +484,7 @@ export async function fetchAthleteSnapshot({ etag = null } = {}) {
     memberships: mapped.memberships,
     registrations: mapped.registrations,
     payments: mapped.payments,
+    liveSyncKey: readLiveSyncKey(result.athlete?.live_sync_key),
     etag: nextEtag,
     notModified: false,
   }
@@ -1305,6 +1318,10 @@ function toCredentialResult(result, eventSlug) {
       : null,
     // Entrada en calor: sólo la trae la credencial de staff (dice a quién entrena).
     warmup: normalizeWarmupAccess(result.registration?.warmup),
+    // Quién entrena al competidor: también sólo por la vía de staff.
+    coaches: normalizeCredentialCoaches(result.registration?.coaches),
+    // Fechas en que la credencial abre la puerta (días del torneo): vía staff.
+    doorWindow: normalizeDoorWindow(result.registration?.door_window),
     // Inscripciones vigentes del atleta. Se usan cuando el QR se escanea sin
     // `?evento=`: antes ese caso no devolvía ninguna y la puerta se quedaba
     // sin acción posible.
@@ -1329,29 +1346,32 @@ function toCredentialResult(result, eventSlug) {
  * correlativo, así que devolver cualquiera de los dos permitía cosecharlos
  * iterando códigos desde la home.
  *
- * La foto (si el QR era un token y el atleta tiene `photo_path`) se firma en
- * un endpoint Express rate-limited; si falla, la credencial igual se muestra
- * con iniciales.
+ * Tampoco trae DNI, nacimiento ni foto: el token viaja en el QR, y el QR
+ * termina en capturas e historias. Quien coteja identidad es la puerta, por
+ * `getStaffMembershipCredential`. Sólo acepta el token (el número de socio es
+ * correlativo).
  */
 export async function getMembershipByCodeOrToken(code, eventSlug) {
   const result = await callRpc('get_membership_by_code_or_token', {
     p_code: code,
     p_event_slug: eventSlug ?? null,
   })
-  const mapped = toCredentialResult(result, eventSlug)
+  return toCredentialResult(result, eventSlug)
+}
 
-  if (mapped.athlete?.photoPath && !mapped.athlete.photoUrl) {
-    try {
-      const { photoUrl } = await apiGet(
-        `/api/athletes/public/credential-photo?code=${encodeURIComponent(code)}`,
-      )
-      if (photoUrl) mapped.athlete.photoUrl = photoUrl
-    } catch {
-      // La verificación de puerta no depende de la foto.
-    }
+/**
+ * El atleta regenera su QR. El anterior (y el QR legado de sus afiliaciones)
+ * deja de abrir la credencial y la puerta. Avisa a esta pestaña y a las demás
+ * para que la card y Mi QR relean el snapshot en el acto: el QR viejo ya no
+ * sirve y no puede quedar en pantalla hasta el próximo sondeo.
+ */
+export async function rotateMyCredential() {
+  const { credentialToken } = await apiPost('/api/athletes/me/credential/rotate', {})
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('plu:credential-rotated'))
   }
-
-  return mapped
+  publishAthleteSnapshotInvalidation()
+  return credentialToken ?? null
 }
 
 /**
@@ -1359,9 +1379,10 @@ export async function getMembershipByCodeOrToken(code, eventSlug) {
  * API con sesión de staff (`admin.checkin.execute` + alcance de evento) en vez
  * de por la RPC pública.
  */
-export async function getStaffMembershipCredential(code, eventSlug) {
+export async function getStaffMembershipCredential(code, eventSlug, { timeoutMs } = {}) {
   const query = eventSlug ? `?eventSlug=${encodeURIComponent(eventSlug)}` : ''
-  const result = await apiGet(`/api/tickets/credentials/${encodeURIComponent(code)}${query}`)
+  const path = `/api/tickets/credentials/${encodeURIComponent(code)}${query}`
+  const result = timeoutMs ? await apiRequest(path, { timeoutMs }) : await apiGet(path)
   return toCredentialResult(result, eventSlug)
 }
 
@@ -1649,8 +1670,21 @@ export async function registerAthletePhoto(_athleteId, photoPath) {
   return { athlete: toCamelAthlete(row) }
 }
 
-export async function checkInRegistration(registrationId, gate) {
-  const result = await apiPost(`/api/tickets/registrations/${registrationId}/checkin`, { gate })
+/**
+ * `offlineScannedAt` sólo viaja cuando la cola sincroniza un ingreso sin
+ * conexión: el servidor rechaza con PLU17 el de otra jornada. `timeoutMs`
+ * aborta el pedido de verdad (la puerta no espera 30 s con gente en fila).
+ */
+export async function checkInRegistration(
+  registrationId,
+  gate,
+  { eventSlug, offlineScannedAt = null, timeoutMs } = {},
+) {
+  const result = await apiPost(
+    `/api/tickets/registrations/${registrationId}/checkin`,
+    { gate, eventSlug, ...(offlineScannedAt ? { offlineScannedAt } : {}) },
+    timeoutMs ? { timeoutMs } : {},
+  )
   return {
     registration: toCamelRegistrationEntry({ registration: result.registration }),
     checkIn: {

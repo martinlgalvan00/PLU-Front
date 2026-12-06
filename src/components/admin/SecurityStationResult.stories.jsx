@@ -1,0 +1,128 @@
+import { CheckCircle2, CircleAlert, ScanLine } from 'lucide-react'
+import { expect, within } from 'storybook/test'
+import '../../styles/pages/admin.css'
+import '../../styles/pages/checkin-app.css'
+import SecurityStationResult from './SecurityStationResult.jsx'
+
+/**
+ * Resultado del puesto de Seguridad. Personas ficticias: el retrato es un
+ * dibujo neutro, nunca una foto real.
+ */
+const PORTRAIT =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88"><rect width="88" height="88" fill="#3a3f4b"/><circle cx="44" cy="34" r="16" fill="#9aa1ad"/><rect x="18" y="56" width="52" height="30" rx="15" fill="#9aa1ad"/></svg>',
+  )
+
+export default {
+  title: 'Admin/Seguridad/Resultado del puesto',
+  component: SecurityStationResult,
+  parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story) => (
+      <div className="checkin-app checkin-app--station">
+        <main className="checkin-app__station">
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
+  args: { status: 'ready', label: 'Listo para escanear', Icon: ScanLine, scanId: 0 },
+}
+
+export const Listo = {}
+
+/** Competidor que hoy compite: pasa y entra a la entrada en calor. */
+export const CompetidorCompiteHoy = {
+  args: {
+    status: 'checked_in',
+    label: 'Ingreso registrado correctamente',
+    Icon: CheckCircle2,
+    scanId: 1,
+    person: {
+      kind: 'athlete',
+      name: 'Martina Rivas',
+      detail: 'Raw · Open',
+      credential: null,
+      warmup: { allowed: true, reason: 'competes' },
+      portraitUrl: PORTRAIT,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent('Ingreso registrado')
+    await expect(canvas.getByText('Martina Rivas')).toBeInTheDocument()
+    await expect(canvas.getByText(/Sí · compite hoy/)).toBeInTheDocument()
+    await expect(canvas.getByRole('img', { name: /Martina Rivas/ })).toBeInTheDocument()
+  },
+}
+
+/** Ya entró: dice cuándo y por qué puerta, para la discusión en la fila. */
+export const CompetidorYaIngreso = {
+  args: {
+    status: 'already_used',
+    label: 'Ya ingresó',
+    Icon: CircleAlert,
+    scanId: 2,
+    person: {
+      kind: 'athlete',
+      name: 'Nicolás Aguirre',
+      detail: 'Raw With Wraps · Junior',
+      credential: null,
+      warmup: { allowed: false, reason: 'not_today' },
+      portraitUrl: null,
+    },
+    previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/No · hoy no compite ni entrena/)).toBeInTheDocument()
+    await expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument()
+  },
+}
+
+/** Entrenador con credencial de calentamiento. */
+export const Entrenador = {
+  args: {
+    status: 'checked_in',
+    label: 'Ingreso registrado correctamente',
+    Icon: CheckCircle2,
+    scanId: 3,
+    person: {
+      kind: 'ticket',
+      name: 'Coach Gómez',
+      credential: 'ENTRENADOR',
+      detail: 'Entrenadores',
+      warmup: { allowed: true, reason: 'credential' },
+      portraitUrl: null,
+    },
+  },
+}
+
+/** Espectador en el puesto de la entrada en calor: no abre esta zona. */
+export const EspectadorZonaIncorrecta = {
+  args: {
+    status: 'wrong_zone',
+    label: 'Esta credencial no abre esta zona',
+    Icon: CircleAlert,
+    scanId: 4,
+    person: {
+      kind: 'ticket',
+      name: 'Juana Pérez',
+      credential: 'Entrada general',
+      detail: 'Público general',
+      warmup: { allowed: false, reason: 'not_included' },
+      portraitUrl: null,
+    },
+  },
+}
+
+/** Sin datos (credencial inexistente u otro evento): sólo el veredicto. */
+export const NoEncontrada = {
+  args: {
+    status: 'not_found',
+    label: 'Credencial no encontrada',
+    Icon: CircleAlert,
+    scanId: 5,
+  },
+}

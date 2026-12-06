@@ -14,7 +14,6 @@ import {
   mapDraftToPreviewEvent,
   mapPublishedEventRow,
   mapSupabaseEventRow,
-  PUBLISHED_EVENTS_SELECT,
   removeAdminEvent,
   withEventStart,
 } from '../src/services/eventAdminService.js'
@@ -667,11 +666,4 @@ describe('catálogo de tipos de entrada: precios por canal', () => {
     })
   })
 
-  it('el fallback público pide las columnas de precio y ventana del tipo', () => {
-    expect(PUBLISHED_EVENTS_SELECT).toContain('wise_price')
-    expect(PUBLISHED_EVENTS_SELECT).toContain('manual_price')
-    expect(PUBLISHED_EVENTS_SELECT).toContain('sales_opens_at')
-    expect(PUBLISHED_EVENTS_SELECT).toContain('sales_closes_at')
-    expect(PUBLISHED_EVENTS_SELECT).toContain('payment_channels')
-  })
 })

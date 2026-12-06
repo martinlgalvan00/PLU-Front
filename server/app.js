@@ -29,6 +29,7 @@ import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
 import { createShopOrderRoutes } from './routes/shopOrders.js'
 import { createInternalJobRoutes } from './routes/internalJobs.js'
+import { createEventShareRoutes } from './routes/eventShare.js'
 import { errorHandler, notFoundHandler } from './lib/errors.js'
 import { getPrisma } from './lib/prisma.js'
 import { corsOrigin, requireTrustedMutation } from './lib/security.js'
@@ -322,6 +323,14 @@ export function createApp(deps = {}) {
     '/api/contact',
     createContactRoutes({
       brevo: deps.brevo,
+      env: deps.env ?? process.env,
+    }),
+  )
+  // Tarjeta para compartir /evento/:slug: sólo llegan los bots de vista previa
+  // (rewrite por user-agent en vercel.json).
+  app.use(
+    createEventShareRoutes({
+      getSupabaseAdmin: resolveSupabaseAdmin,
       env: deps.env ?? process.env,
     }),
   )

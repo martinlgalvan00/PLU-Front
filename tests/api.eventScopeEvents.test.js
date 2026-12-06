@@ -328,6 +328,25 @@ describe('organizador: logo, horario y tandas', () => {
       expect(heroAjeno.status).toBe(403)
       expect(heroAjeno.body.code).toBe('event_not_assigned')
 
+      // El PDF de la landing (reglamento) sigue la misma regla que el hero.
+      const docPropio = await call(ctx, 'POST', `/api/events/${A.slug}/document/upload-url`, {
+        contentType: 'application/pdf',
+        size: 2048,
+      })
+      expect(docPropio.status, JSON.stringify(docPropio.body)).toBe(200)
+      expect(docPropio.body.path).toMatch(/\/doc-\d+\.pdf$/)
+      const docAjeno = await call(ctx, 'POST', `/api/events/${B.slug}/document/upload-url`, {
+        contentType: 'application/pdf',
+        size: 2048,
+      })
+      expect(docAjeno.status).toBe(403)
+      expect(docAjeno.body.code).toBe('event_not_assigned')
+      const docImagen = await call(ctx, 'POST', `/api/events/${A.slug}/document/upload-url`, {
+        contentType: 'image/png',
+        size: 2048,
+      })
+      expect(docImagen.status).toBe(400)
+
       expect((await call(ctx, 'GET', `/api/events/${A.slug}/schedule`)).status).toBe(200)
       const horarioAjeno = await call(ctx, 'GET', `/api/events/${B.slug}/schedule`)
       expect(horarioAjeno.status).toBe(403)

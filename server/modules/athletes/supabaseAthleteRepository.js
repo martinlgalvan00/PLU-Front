@@ -3,10 +3,12 @@ import { EXPORT_ROW_LIMIT, normalizeExportDate } from '../../../shared/exportRow
 import { memberCodeLookupCandidates } from '../../../shared/spokenMemberCode.js'
 import { HttpError } from '../../lib/errors.js'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
+import { isSafeStorageObjectPath } from '../../lib/validate.js'
 import { authenticatedPortraitUrl } from '../../lib/publicPortraitUrl.js'
 import { forgetPortraitCache } from '../../lib/portraitBinaryCache.js'
 import {
   assertSupabaseResult,
+  isMissingRelation,
   isMissingSchemaColumn,
   requireSupabaseClient,
 } from '../../lib/supabaseRpc.js'
@@ -440,6 +442,20 @@ export function createSupabaseAthleteRepository(
      * tabla). Sirve para ETag/304 en el poll de /session sin bajar el JSON.
      */
     async snapshotRevision(athleteId) {
+      // Una sola consulta que cubre todo lo que muestra el snapshot, ingreso
+      // por puerta, evento y tanda incluidos (20271209100000). Sin la
+      // migración se cae al cálculo de abajo, que no los mira.
+      const revision = await client.rpc('get_athlete_snapshot_revision', {
+        p_athlete_id: athleteId,
+        p_organization_id: organizationId,
+      })
+      if (!revision.error) {
+        return typeof revision.data === 'string' ? revision.data : `missing:${athleteId}`
+      }
+      if (!isMissingRelation(revision.error)) {
+        assertSupabaseResult(revision, 'No se pudo leer la versión del perfil.')
+      }
+
       const athlete = assertSupabaseResult(
         await client
           .from('athletes')
@@ -2088,12 +2104,15 @@ export function createSupabaseAthleteRepository(
         'No se pudo corregir la inscripción.',
       ),
 
-    rotateAthleteCredentialToken: (athleteId, actor) =>
+    // `actorType` sólo viaja cuando no es staff: así la rotación del panel no
+    // depende de que la base ya tenga la firma de 3 argumentos.
+    rotateAthleteCredentialToken: (athleteId, actor, actorType = null) =>
       rpc(
         'staff_rotate_athlete_credential_token',
         {
           p_athlete_id: athleteId,
           p_actor: actor,
+          ...(actorType ? { p_actor_type: actorType } : {}),
         },
         'No se pudo rotar la credencial del atleta.',
       ),
@@ -2123,33 +2142,6 @@ export function createSupabaseAthleteRepository(
         }
       }
       throw lastError
-    },
-
-    /**
-     * Path de foto para verificación QR (sin firmar Storage).
-     * La RPC solo incluye `photo_path` cuando el código era un token.
-     */
-    async resolveCredentialPhotoPath(code) {
-      const result = await rpc(
-        'get_membership_by_code_or_token',
-        { p_code: code, p_event_slug: null },
-        'No se pudo leer la credencial.',
-      )
-      const photoPath = result?.athlete?.photo_path
-      if (!photoPath) return { photoPath: null }
-      return { photoPath: String(photoPath) }
-    },
-
-    /**
-     * URL estable del proxy público de credencial. Evita signed URLs de
-     * un solo uso que re-disparan egress en cada escaneo/refresh.
-     */
-    async signCredentialPhoto(code) {
-      const resolved = await this.resolveCredentialPhotoPath(code)
-      if (!resolved.photoPath) return { photoUrl: null }
-      return {
-        photoUrl: `/api/athletes/public/credential-portrait?code=${encodeURIComponent(code)}`,
-      }
     },
 
     async registerPhoto(athleteId, photoPath) {
@@ -3044,14 +3036,20 @@ export function createSupabaseAthleteRepository(
   }
 }
 
+// El prefijo solo no alcanza: `<atleta>/../<otro>/foto.jpg` también empieza
+// con la carpeta del atleta.
 export function assertAthleteOwnsPath(athleteId, path) {
-  if (!path || !String(path).startsWith(`${athleteId}/`)) {
+  if (!path || !String(path).startsWith(`${athleteId}/`) || !isSafeStorageObjectPath(path)) {
     throw new HttpError(400, 'Ruta de foto invalida.')
   }
 }
 
 export function assertAthleteOwnsDocumentPath(athleteId, kind, path) {
-  if (!path || !String(path).startsWith(`${athleteId}/${kind}/`)) {
+  if (
+    !path ||
+    !String(path).startsWith(`${athleteId}/${kind}/`) ||
+    !isSafeStorageObjectPath(path)
+  ) {
     throw new HttpError(400, 'Ruta de documento inválida.')
   }
 }

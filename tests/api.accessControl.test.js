@@ -353,6 +353,46 @@ describe('RBAC jerárquico (/api/access-control/roles)', () => {
   })
 })
 
+describe('nadie concede lo que no tiene', () => {
+  it('un Administrador no arma un rol con el borrado reservado a Super Admin', async () => {
+    const state = createPrismaDouble({ actorRole: 'admin_plu_arg' })
+    const target = listen(createApp({ prisma: state.prisma, env: ENV }))
+
+    try {
+      const cookie = await login(target.url, state)
+      const created = await createRole(target.url, cookie, {
+        name: 'Limpieza',
+        permissionKeys: ['admin.athletes.read', 'admin.athletes.delete'],
+      })
+      expect(created.status).toBe(403)
+
+      const edited = await updatePermissions(target.url, cookie, 'plu_arg', [
+        'admin.events.read',
+        'admin.events.delete',
+      ])
+      expect(edited.status).toBe(403)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('Super Admin sí puede conceder el borrado', async () => {
+    const state = createPrismaDouble({ actorRole: 'admin_maximal' })
+    const target = listen(createApp({ prisma: state.prisma, env: ENV }))
+
+    try {
+      const cookie = await login(target.url, state)
+      const created = await createRole(target.url, cookie, {
+        name: 'Limpieza',
+        permissionKeys: ['admin.athletes.read', 'admin.athletes.delete'],
+      })
+      expect(created.status).toBe(201)
+    } finally {
+      await target.close()
+    }
+  })
+})
+
 describe('caché de sesiones frente a cambios de rol', () => {
   beforeEach(() => resetSessionCaches())
 

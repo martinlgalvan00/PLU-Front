@@ -199,7 +199,9 @@ describe('QR único por atleta', () => {
     expect(screen.queryByText(/Te quedan/i)).toBeNull()
   })
 
-  it('usa el mismo payload en la tarjeta del torneo y reserva el evento para tickets', async () => {
+  it('la tarjeta para redes del atleta no lleva su QR; la de una entrada sí, con el evento', async () => {
+    // La pieza se publica en historias: el token del atleta abre su credencial
+    // y la puerta de todos sus torneos, así que no puede ir impreso ahí.
     const athleteCard = render(
       <I18nProvider>
         <EventShareCard
@@ -213,11 +215,11 @@ describe('QR único por atleta', () => {
       </I18nProvider>,
     )
 
-    await waitFor(() => expect(generateCredentialQr).toHaveBeenCalledTimes(1))
-    const athleteUrl = new URL(generateCredentialQr.mock.calls[0][0])
-    expect(athleteUrl.searchParams.get('credencial')).toBe('credential-token-1')
-    expect(athleteUrl.searchParams.has('evento')).toBe(false)
-    expect(athleteUrl.searchParams.has('tipo')).toBe(false)
+    await waitFor(() =>
+      expect(athleteCard.container.querySelector('[data-capture-ready="1"]')).not.toBeNull(),
+    )
+    expect(generateCredentialQr).not.toHaveBeenCalled()
+    expect(athleteCard.container.querySelector('.share-card__qr-img')).toBeNull()
 
     athleteCard.unmount()
     vi.clearAllMocks()

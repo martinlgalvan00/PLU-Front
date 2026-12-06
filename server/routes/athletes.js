@@ -13,7 +13,7 @@ import {
 import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
 import { etagMatches, PRIVATE_REVALIDATE_CACHE, weakEtagFromParts } from '../lib/http.js'
 import { AUTH_PORTRAIT_CACHE_CONTROL, isSafeStoragePhotoPath } from '../lib/publicPortraitUrl.js'
-import { PUBLIC_PORTRAIT_CACHE_CONTROL, sendPortraitBinary } from '../lib/portraitBinaryCache.js'
+import { sendPortraitBinary } from '../lib/portraitBinaryCache.js'
 import { touchProofAccessed } from '../modules/payments/paymentProofRetention.js'
 import { resolveEventRegistrationOpensAt } from '../lib/registrationSchedule.js'
 import { promotionCodeAllowsChannel } from '../../shared/promotionPaymentChannels.js'
@@ -30,7 +30,7 @@ async function resolveScopedRegistrationOpensAt(env, supabase, eventSlug) {
   if (resolvePaidCheckoutOverride(env) !== null) return null
   return resolveEventRegistrationOpensAt(supabase, { eventSlug })
 }
-import { validateBody } from '../lib/validate.js'
+import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { REGISTRATION_IMPORT_BATCH_SIZE } from '../../shared/registrationSheet.js'
 import { runRegistrationSheetImport } from '../services/registrationSheetImport.js'
 import { requirePermission } from '../middleware/auth.js'
@@ -573,7 +573,12 @@ const proofUploadSchema = z.object({
     .max(2 * 1024 * 1024),
 })
 const proofSchema = z.object({
-  proofPath: z.string().trim().min(3).max(300),
+  proofPath: z
+    .string()
+    .trim()
+    .min(3)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
   notes: z.string().trim().max(300).optional(),
 })
 const staffApplicationUploadSchema = z.object({
@@ -600,7 +605,12 @@ const documentUploadSchema = z.object({
 })
 const registerDocumentSchema = z.object({
   kind: documentKindSchema,
-  storagePath: z.string().trim().min(8).max(300),
+  storagePath: z
+    .string()
+    .trim()
+    .min(8)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de documento inválida.'),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
   sizeBytes: z.number().int().positive().max(ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES),
   originalName: z.string().trim().max(120).optional(),
@@ -854,11 +864,13 @@ function athleteExistsError(availability) {
   return new HttpError(409, message, { code: 'ATHLETE_EXISTS', fields })
 }
 
-/** La UI manda `?v=` con la fecha de carga. Esa URL no cambia hasta el reemplazo. */
-function athleteDocumentCacheControl(req) {
-  return String(req.query?.v ?? '').trim()
-    ? 'private, max-age=86400, immutable'
-    : 'private, max-age=300, stale-while-revalidate=60'
+/**
+ * DNI y apto médico: nada en la caché de disco del navegador. En una PC
+ * compartida del staff, `max-age=86400` dejaba el documento un día entero al
+ * alcance de quien usara la máquina después, aun con la sesión cerrada.
+ */
+function athleteDocumentCacheControl() {
+  return 'private, no-store'
 }
 
 export function createAthleteRoutes({
@@ -1025,6 +1037,14 @@ export function createAthleteRoutes({
   )
   const exportGuard = requirePermission(
     ['admin.exports.admin', 'admin.exports.plu_usa'],
+    { prisma },
+    { mode: 'any' },
+  )
+  // DNI y apto médico: solo quien ve la ficha del atleta o revisa afiliaciones,
+  // que son las dos pantallas que los muestran. El adminGuard general también
+  // deja pasar tablero y pagos, que no tienen por qué ver un documento.
+  const documentsGuard = requirePermission(
+    ['admin.athletes.read', 'admin.memberships.read'],
     { prisma },
     { mode: 'any' },
   )
@@ -1730,20 +1750,6 @@ export function createAthleteRoutes({
     }
   })
 
-  /**
-   * URL estable del retrato para verificación QR (JSON). El binario lo sirve
-   * `/public/credential-portrait` con ETag/LRU — sin signed URL de Storage.
-   */
-  router.get('/public/credential-photo', publicReadLimiter, async (req, res, next) => {
-    try {
-      const code = String(req.query.code ?? '').trim()
-      if (!code) throw new HttpError(400, 'Falta el código de credencial.')
-      res.json(await repo().signCredentialPhoto(code))
-    } catch (error) {
-      next(error)
-    }
-  })
-
   // Público: el link llega por email y se abre sin sesión iniciada.
   router.post(
     '/verify-email',
@@ -1786,6 +1792,28 @@ export function createAthleteRoutes({
         })
       }
       res.json({ ok: true, alreadyVerified: false })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * El atleta regenera su QR: el anterior (y el QR legado de sus afiliaciones)
+   * deja de abrir la credencial y la puerta. Para cuando compartió una captura
+   * o perdió el teléfono; queda en la auditoría como acción del atleta.
+   */
+  router.post('/me/credential/rotate', athleteWriteLimiter, async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const result = await repo().rotateAthleteCredentialToken(
+        auth.athleteId,
+        `athlete:${auth.athleteId}`,
+        'athlete',
+      )
+      const credentialToken = result?.athlete?.credential_token ?? null
+      if (!credentialToken) throw new HttpError(502, 'No se pudo regenerar el QR.')
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ credentialToken })
     } catch (error) {
       next(error)
     }
@@ -3114,6 +3142,14 @@ export function createAthleteRoutes({
     async (req, res, next) => {
       try {
         const auth = await athlete(req)
+        // La RPC guarda las rutas tal cual: sin esto, un postulante podía
+        // adjuntar como propio el certificado de antecedentes de otro.
+        assertAthleteOwnsDocumentPath(auth.athleteId, 'photo', req.validatedBody.photoPath)
+        assertAthleteOwnsDocumentPath(
+          auth.athleteId,
+          'certificate',
+          req.validatedBody.backgroundCheckPath,
+        )
         res.json(await repo().submitStaffApplication(auth.athleteId, req.validatedBody))
       } catch (error) {
         next(error)
@@ -3229,7 +3265,7 @@ export function createAthleteRoutes({
         client: supabase,
         path,
         bucket: 'athlete-documents',
-        cacheControl: athleteDocumentCacheControl(req),
+        cacheControl: athleteDocumentCacheControl(),
       })
     } catch (error) {
       next(error)
@@ -3249,7 +3285,12 @@ export function createAthleteRoutes({
       }
 
       const staff = await readSessionFromRequest({ prisma, req })
-      const staffAllowed = staff?.user && hasPermission(staff.user, 'admin.athletes.read')
+      // Mismo criterio que requireAuth: con la contraseña temporal sin cambiar,
+      // la cuenta del panel todavía no opera.
+      const staffAllowed =
+        staff?.user &&
+        !staff.user.mustChangePassword &&
+        hasPermission(staff.user, 'admin.athletes.read')
       if (!staffAllowed) {
         const athleteAuth = await readAthleteSession({
           client: client(),
@@ -3278,38 +3319,6 @@ export function createAthleteRoutes({
         client: supabase,
         path,
         cacheControl: AUTH_PORTRAIT_CACHE_CONTROL,
-      })
-    } catch (error) {
-      next(error)
-    }
-  })
-
-  /**
-   * Retrato de verificación QR (público). URL estable por código: el browser
-   * cachea; ya no se firma Storage ni se manda el binario por URL de un solo uso.
-   */
-  router.get('/public/credential-portrait', publicReadLimiter, async (req, res, next) => {
-    try {
-      const code = String(req.query.code ?? '').trim()
-      if (!code) throw new HttpError(400, 'Falta el código de credencial.')
-
-      const supabase = getSupabaseAdmin?.()
-      if (!supabase) {
-        throw new HttpError(503, 'Supabase no está configurado en el servidor.')
-      }
-
-      const resolved = await repo().resolveCredentialPhotoPath(code)
-      if (!resolved?.photoPath) {
-        res.status(404).end()
-        return
-      }
-
-      await sendPortraitBinary({
-        req,
-        res,
-        client: supabase,
-        path: resolved.photoPath,
-        cacheControl: PUBLIC_PORTRAIT_CACHE_CONTROL,
       })
     } catch (error) {
       next(error)
@@ -5291,7 +5300,7 @@ export function createAthleteRoutes({
 
   router.get(
     '/admin/:athleteId/documents',
-    ...adminGuard,
+    ...documentsGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
@@ -5309,7 +5318,7 @@ export function createAthleteRoutes({
   )
   router.get(
     '/admin/:athleteId/documents/:kind',
-    ...adminGuard,
+    ...documentsGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
@@ -5326,7 +5335,7 @@ export function createAthleteRoutes({
           client: supabase,
           path,
           bucket: 'athlete-documents',
-          cacheControl: athleteDocumentCacheControl(req),
+          cacheControl: athleteDocumentCacheControl(),
         })
       } catch (error) {
         next(error)

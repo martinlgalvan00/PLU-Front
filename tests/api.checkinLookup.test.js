@@ -26,7 +26,7 @@ const MATCH = {
   status: 'pagada',
 }
 
-async function withApp(run, { role = 'seguridad_plu_arg', repository = {} } = {}) {
+async function withApp(run, { role = 'admin_maximal', repository = {} } = {}) {
   const staff = await buildStaffUser({ role, email: `${role}@lookup.test` })
   const repo = {
     resolveEventIdBySlug: vi.fn().mockResolvedValue(EVENT_ID),
@@ -59,7 +59,7 @@ async function withApp(run, { role = 'seguridad_plu_arg', repository = {} } = {}
 }
 
 describe('POST /api/tickets/checkin/lookup', () => {
-  it('seguridad busca por número de entrada dentro de su evento', async () => {
+  it('el staff autorizado busca por número de entrada dentro del evento', async () => {
     await withApp(async ({ post, repo }) => {
       const response = await post('/api/tickets/checkin/lookup', {
         eventSlug: 'pitbull-classic-2026',

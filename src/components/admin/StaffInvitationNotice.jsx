@@ -1,33 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, MessageCircle, X } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import { securityAccessEmailStatus } from '../../services/securityTeamService.js'
 import '../../styles/pages/admin-users.css'
 
-function formatExpiry(value, locale) {
+function formatExpiry(value, locale, isSecurity) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
     day: 'numeric',
     month: 'long',
+    ...(isSecurity ? { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' } : {}),
   }).format(date)
 }
 
 // Resultado de un alta o de una invitación reemitida. El enlace es la pieza
 // principal: se copia con un toque o se manda directo por WhatsApp. El mail es
-// un canal más, no el único. Las cuentas de seguridad siguen mostrando su clave
-// temporal (no tienen enlace). Lo usan Usuarios y la ficha del atleta, por eso
-// el estado de "copiado" vive acá y no en quien lo monta.
+// un canal más. El acceso de Seguridad también puede incluir código y clave.
 export default function StaffInvitationNotice({ info, locale, onDismiss, t }) {
   const linkRef = useRef(null)
   const resetTimer = useRef(null)
   const [copyState, setCopyState] = useState('idle')
   const isSecurity = info.mode === 'security'
-  const expiry = info.expiresAt ? formatExpiry(info.expiresAt, locale) : ''
+  const expiry = info.expiresAt ? formatExpiry(info.expiresAt, locale, isSecurity) : ''
+  const shareKey = isSecurity ? 'admin.eventEditor.security.shareInvitation'
+    : info.open ? 'admin.users.whatsappMessageOpen' : 'admin.users.whatsappMessage'
   const whatsappHref = info.invitationUrl
     ? `https://wa.me/?text=${encodeURIComponent(
-        info.open
-          ? t('admin.users.whatsappMessageOpen', { url: info.invitationUrl })
-          : t('admin.users.whatsappMessage', { name: info.name ?? '', url: info.invitationUrl }),
+        t(shareKey, { name: info.name ?? '', url: info.invitationUrl }),
       )}`
     : null
 
@@ -52,7 +52,7 @@ export default function StaffInvitationNotice({ info, locale, onDismiss, t }) {
       <div className="admin-users__credential-head">
         <p className="admin-users__credential-title">
           {isSecurity
-            ? t('admin.users.tempPasswordTitle')
+            ? t('admin.eventEditor.security.deliveryDoneTitleOne')
             : info.mode === 'reset'
               ? t('admin.users.resetTitle')
               : info.open
@@ -144,20 +144,22 @@ export default function StaffInvitationNotice({ info, locale, onDismiss, t }) {
       ) : null}
 
       <p className="admin-users__credential-note">
-        {info.emailed
+        {isSecurity && info.emailRequested
+          ? t(`admin.eventEditor.security.deliveryEmail.${securityAccessEmailStatus(info)}`)
+          : info.emailed
           ? t('admin.users.credentialEmailed', { email: info.email })
           : info.emailRequested
             ? t('admin.users.credentialNotEmailed')
-            : isSecurity
-              ? t('admin.users.tempPasswordWarn')
-              : null}
+            : null}
       </p>
-      {isSecurity && info.emailed && info.password ? (
+      {isSecurity && info.password ? (
         <p className="admin-users__credential-note">{t('admin.users.tempPasswordWarn')}</p>
       ) : null}
       {info.invitationUrl ? (
         <p className="admin-users__credential-note">
-          {info.open
+          {isSecurity
+            ? t('admin.eventEditor.security.invitationLinkNote')
+            : info.open
             ? t('admin.users.linkNoteOpen')
             : t('admin.users.linkNote', { email: info.email })}
           {expiry ? ` ${t('admin.users.linkExpires', { date: expiry })}` : ''}

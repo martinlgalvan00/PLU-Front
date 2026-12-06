@@ -25,6 +25,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatRecordCount } from '../../i18n/adminHelpers.js'
 import { isEventScopedRole } from '../../lib/permissions.js'
 import { getRoleLabel } from '../../lib/roles.js'
+import { securityUserEmailSchema } from '../../lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvitationRoute.js'
 import {
   indexAthletesByEmail,
@@ -305,13 +306,13 @@ export default function UsersSection({
       setFormError(t('admin.users.errorName'))
       return
     }
-    if ((isSecurityRole || email) && !/^\S+@\S+\.\S+$/.test(email)) {
+    if (isSecurityRole ? !securityUserEmailSchema.safeParse(email).success : email && !/^\S+@\S+\.\S+$/.test(email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmail'))
       return
     }
     // Mismo chequeo que hace el servidor, pero antes de ir y volver.
-    if (email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
+    if (!isSecurityRole && email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmailTaken'))
       return
@@ -352,13 +353,14 @@ export default function UsersSection({
         return
       }
 
-      const { user, tempPassword: password, emailed, accessUrl, accessCode, expiresAt } =
+      const { user, tempPassword: password, emailed, emailStatus, accessUrl, accessCode, expiresAt } =
         await onCreateSecurityUser(draft)
       setTempPassword({
         name: user?.name ?? name,
         email: user?.email ?? email,
         password,
         emailed: Boolean(emailed),
+        emailStatus,
         emailRequested: Boolean(draft.sendEmail),
         invitationUrl: accessUrl ?? null,
         accessCode: accessCode ?? null,
@@ -369,7 +371,9 @@ export default function UsersSection({
       setIsCreating(false)
     } catch (error) {
       setFormError(
-        error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
+        isSecurityRole && [409, 410].includes(error?.status)
+          ? error.message
+          : error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
       )
     } finally {
       setIsSubmitting(false)

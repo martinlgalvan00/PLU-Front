@@ -493,6 +493,7 @@ export default function TicketOrdersSection({
           // "Acreditar" (cron) y "Volver a aceptar" (staff).
           cancelledAt: order.cancelledAt ?? null,
           cancelledFromStatus: order.cancelledFromStatus ?? null,
+          needsRefund: Boolean(order.needsRefund),
         }
       }),
     [locale, orders, t],
@@ -1202,6 +1203,9 @@ export default function TicketOrdersSection({
                       <span className="admin-orders-block__status-reason" title={reason}>
                         {reason}
                       </span>
+                    ) : null}
+                    {row.needsRefund ? (
+                      <Pill tone="danger">{t('admin.ticketOrders.needsRefund')}</Pill>
                     ) : null}
                   </div>
                 )

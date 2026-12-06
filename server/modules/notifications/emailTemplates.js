@@ -199,12 +199,13 @@ export function formatArs(amount) {
   }).format(numeric)
 }
 
-export function formatDate(value) {
+export function formatDate(value, { withTime = false } = {}) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value)
   return new Intl.DateTimeFormat('es-AR', {
     dateStyle: 'long',
+    ...(withTime ? { timeStyle: 'short' } : {}),
     timeZone: 'America/Argentina/Buenos_Aires',
   }).format(date)
 }
@@ -612,7 +613,7 @@ const BODIES = {
 
     return {
       title,
-      preheader: `Tu acceso temporal para ${p.eventTitle || 'el evento'}. Ingresá sesión con tus credenciales para empezar.`,
+      preheader: `Tu acceso temporal para ${p.eventTitle || 'el evento'}. Iniciá sesión con tus credenciales para empezar.`,
       body: [
         paragraph(
           `${greeting(p.name)} bienvenido al sector de seguridad${
@@ -622,11 +623,14 @@ const BODIES = {
         dataPanel([
           ['Evento', p.eventTitle],
           ['Puesto asignado', p.zoneName],
-          ['Vigencia temporal', p.expiresAt ? formatDate(p.expiresAt) : ''],
+          ['Vence (hora argentina)', formatDate(p.expiresAt, { withTime: true })],
         ]),
         credentialBlock,
         button(p.gateUrl, 'Ingresar al sector de seguridad'),
         fallbackLink(p.gateUrl),
+        p.loginUrl && p.loginUrl !== p.gateUrl
+          ? paragraph(`<a href="${escapeHtml(safeUrl(p.loginUrl))}">Ingresar con la contraseña o el código</a>`, { muted: true })
+          : '',
         noticePanel(
           `Este acceso es temporal y exclusivo para ${
             p.eventTitle ? escapeHtml(p.eventTitle) : 'este evento'

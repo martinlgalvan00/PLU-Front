@@ -19,6 +19,8 @@ describe('ticketWindowForCheckIn', () => {
       status: null,
       valid_from: '2026-12-01T00:00:00.000Z',
       valid_until: '2026-12-02T00:00:00.000Z',
+      access_usage_mode: null,
+      event_slug: null,
     })
   })
 
@@ -36,7 +38,19 @@ describe('ticketWindowForCheckIn', () => {
       status: null,
       valid_from: '2026-11-03T12:00:00.000Z',
       valid_until: '2026-11-04T12:00:00.000Z',
+      access_usage_mode: null,
+      event_slug: null,
     })
+  })
+
+  it('trae el modo de uso del tipo y el slug del evento (freno PLU17 y alcance sin otra lectura)', () => {
+    const located = ticketWindowForCheckIn({
+      ...row,
+      ticket_types: { access_usage_mode: 'once_per_event_day' },
+      events: { slug: 'torneo-a' },
+    })
+    expect(located.access_usage_mode).toBe('once_per_event_day')
+    expect(located.event_slug).toBe('torneo-a')
   })
 
   it('no inventa una excepción si falta una punta de la ventana', () => {

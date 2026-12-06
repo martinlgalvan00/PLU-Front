@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { Router } from 'express'
 import {
   acceptStaffInvitationSchema,
@@ -40,10 +39,14 @@ import {
   readStaffInvitationSubject,
   verifyStaffInvitationToken,
 } from '../services/staffInvitationToken.js'
-import { requireSupabaseEvent } from '../services/securityEventService.js'
+import {
+  assertSecurityEventOpen,
+  requireOpenSecurityEvent,
+  requireSupabaseEvent,
+} from '../services/securityEventService.js'
 import { validateBody } from '../lib/validate.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
-import { authLimiter, staffLimiter } from '../middleware/rateLimit.js'
+import { authLimiter, securityGateLimiter, staffLimiter } from '../middleware/rateLimit.js'
 import { passwordHashShedder } from '../middleware/loadShedder.js'
 import {
   assertIdentityNotLocked,
@@ -59,7 +62,7 @@ import {
   verifyPassword,
 } from '../services/passwordService.js'
 import { ensureSupabaseSessionToken } from '../services/supabaseAuthBridge.js'
-import { ACCESS_ROLE_INCLUDE } from '../services/accessControlService.js'
+import { ACCESS_ROLE_INCLUDE, permissionKeysFromAccessRole } from '../services/accessControlService.js'
 import { assertEventAccess, isEventScoped } from '../lib/eventScope.js'
 import {
   createSession,
@@ -71,16 +74,18 @@ import {
   serializeUser,
   SESSION_COOKIE_NAME,
 } from '../services/sessionService.js'
-import { ensureAthleteForStaff } from '../services/staffAthleteBridge.js'
+import { athleteEmailExists, ensureAthleteForStaff } from '../services/staffAthleteBridge.js'
 import {
   ATHLETE_SESSION_COOKIE_NAME,
   createAthleteSession,
   getAthleteSessionCookieOptions,
 } from '../services/athleteSessionService.js'
-import { staffSessionCache } from '../lib/sessionCache.js'
 import { logger } from '../lib/logger.js'
+import { mapWithConcurrency } from '../lib/concurrency.js'
 
 const invalidCredentials = () => new HttpError(401, 'Credenciales invalidas.')
+// Altas simultáneas del equipo de Seguridad en un lote (ver /security-users/bulk).
+const SECURITY_PROVISION_CONCURRENCY = 4
 
 function splitName(name) {
   const [firstName, ...rest] = name.trim().split(/\s+/)
@@ -153,13 +158,6 @@ export function createAuthRoutes({
   // de vida); aca solo inyectamos el cliente admin.
   const resolveEvent = (eventId) => requireSupabaseEvent(getSupabaseAdmin?.(), eventId)
 
-  // Rechaza dar de alta seguridad para un evento que ya termino: esas cuentas
-  // no podrian operar y el job de ciclo de vida las purgaria de inmediato.
-  function assertEventOpen(event) {
-    if (event.endsAt && new Date(event.endsAt).getTime() < Date.now()) {
-      throw new HttpError(400, 'El evento ya finalizo.')
-    }
-  }
   // `brevo` y `notificationRepository` solo se inyectan desde los tests. En
   // producción llegaban undefined, con lo cual el aviso de acceso caía al
   // camino en memoria: no se enviaba ni quedaba registrado, y el alta se
@@ -208,14 +206,14 @@ export function createAuthRoutes({
     return /^https?:\/\//i.test(origin) ? origin.replace(/\/$/, '') : ''
   }
 
-  function createPersonalAccess(user, event, req, requestedExpiresAt = null, { rotate = false } = {}) {
+  function createPersonalAccess(user, event, req, requestedExpiresAt = null, options = {}) {
     return ensureSecurityAccess({
       prisma: getPrisma(),
       user,
       event,
       appUrl: resolveAppUrl(req),
       requestedExpiresAt,
-      rotate,
+      ...options,
       secret: accessLinkSecret,
     })
   }
@@ -225,12 +223,20 @@ export function createAuthRoutes({
       const rotate = Boolean(readStoredSecurityAccess(record)?.expired)
       const access = await createPersonalAccess(record, event, req, null, {
         rotate,
+      }).catch(async (error) => {
+        if (error?.details?.code !== 'security_access_changed') throw error
+        const current = await getPrisma().user.findUnique({ where: { id: record.id } })
+        if (current?.status === 'active' && current.eventId === event.id && isStoredAccessCurrent(current)) {
+          return createPersonalAccess(current, event, req)
+        }
+        throw error
       })
       if (rotate) await revokeSessionsForUser({ prisma: getPrisma(), userId: record.id })
       return {
         accessUrl: access.url,
         accessCode: access.code,
         expiresAt: access.expiresAt.toISOString(),
+        accessVersion: access.version,
       }
     } catch (error) {
       logger.warn('security.access_issue_failed', { userId: record.id, eventId: event.id, code: error.code })
@@ -274,14 +280,37 @@ export function createAuthRoutes({
   async function requireSecurityAccessRole(prisma) {
     const role = await prisma.accessRole.findUnique({
       where: { key: 'seguridad_plu_arg' },
-      select: { key: true, active: true },
+      include: ACCESS_ROLE_INCLUDE,
     })
-    if (!role?.active) {
+    if (!role?.active || permissionKeysFromAccessRole(role)?.includes('admin.checkin.execute') === false) {
       throw new HttpError(
-        503,
-        'El rol de Seguridad no está inicializado. Ejecutá las migraciones y el seed.',
+        409,
+        'El rol de Seguridad necesita el permiso de registrar ingresos para habilitar cuentas.',
+        { code: 'security_role_unavailable' },
       )
     }
+  }
+
+  function assertStationLoginAllowed(user) {
+    if (user.accessRole?.active === false || !serializeUser(user).permissions.includes('admin.checkin.execute')) {
+      throw new HttpError(403, 'Esta cuenta no tiene habilitado el ingreso al puesto.', {
+        code: 'security_role_unavailable',
+      })
+    }
+  }
+
+  /**
+   * Vigencia de la sesión de un puesto: hasta que venza su acceso de puerta o
+   * cierre el evento, lo que llegue antes. Sin acceso guardado (login por un
+   * link viejo) queda null y la sesión cae a las 8 h renovables de siempre.
+   */
+  function securityStationLifetimeMs(user, closesAt, now = Date.now()) {
+    const limits = [readStoredSecurityAccess(user)?.expiresAt, closesAt]
+      .map((value) => (value ? new Date(value).getTime() : Number.NaN))
+      .filter((value) => Number.isFinite(value))
+    if (!limits.length) return null
+    const remaining = Math.min(...limits) - now
+    return remaining > 0 ? remaining : null
   }
 
   function canReuseSecurityUser(req, user, eventId) {
@@ -314,18 +343,31 @@ export function createAuthRoutes({
     const { firstName, lastName } = splitName(resolvedName)
 
     if (existing) {
-      if (existing.status !== 'active' || existing.eventId !== event.id) {
+      // Reactivarla o traerla de otro evento es darle un acceso nuevo: sale
+      // con contraseña temporal propia, igual que un alta, y la vieja deja de
+      // servir. Volver a cargar una cuenta activa del mismo evento (el lote que
+      // "no cargó") no la toca: el mail que ya salió sigue siendo válido.
+      const reactivated = existing.status !== 'active' || existing.eventId !== event.id
+      const reissuedPassword = reactivated ? generateTempPassword() : null
+      if (reactivated) {
         await revokeSessionsForUser({ prisma, userId: existing.id })
       }
       const shouldUpdateProfile = explicitName.length > 0 || !existing.profile
       const updated = await prisma.user.update({
-        where: { id: existing.id, role: 'seguridad_plu_arg', eventId: existing.eventId },
+        where: { id: existing.id, role: 'seguridad_plu_arg', eventId: existing.eventId, status: existing.status },
         data: {
           status: 'active',
           eventId: event.id,
           eventSlug: event.slug,
           ...(zoneId ? { securityZone: { connect: { id: zoneId } } } : {}),
-          ...(existing.eventId !== event.id ? revokedSecurityCredential : {}),
+          ...(reissuedPassword
+            ? {
+                ...revokedSecurityCredential,
+                passwordHash: await hashPassword(reissuedPassword),
+                mustChangePassword: false,
+                passwordExpiresAt: null,
+              }
+            : {}),
           accessRole: { connect: { key: 'seguridad_plu_arg' } },
           ...(shouldUpdateProfile
             ? {
@@ -343,42 +385,76 @@ export function createAuthRoutes({
       // `record` es la fila tal cual: trae el código de acceso que la cuenta ya
       // tenía. `serializeUser` lo descarta, y sin verlo `ensureSecurityAccess`
       // emite uno nuevo y el link que ya se había mandado deja de servir.
-      return { user: serializeUser(updated), record: updated, tempPassword: null, event, reused: true }
+      return {
+        user: serializeUser(updated),
+        record: updated,
+        tempPassword: reissuedPassword,
+        reused: true,
+      }
     }
 
     const tempPassword = generateTempPassword()
     const passwordHash = await hashPassword(tempPassword)
 
-    const created = await prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        role: 'seguridad_plu_arg',
-        accessRole: { connect: { key: 'seguridad_plu_arg' } },
-        status: 'active',
-        eventId: event.id,
-        eventSlug: event.slug,
-        ...(zoneId ? { securityZone: { connect: { id: zoneId } } } : {}),
-        profile: { create: { firstName, lastName } },
-      },
-      include: securityUserInclude,
-    })
-
-    return { user: serializeUser(created), record: created, tempPassword, event, reused: false }
+    try {
+      const created = await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          role: 'seguridad_plu_arg',
+          accessRole: { connect: { key: 'seguridad_plu_arg' } },
+          status: 'active',
+          eventId: event.id,
+          eventSlug: event.slug,
+          ...(zoneId ? { securityZone: { connect: { id: zoneId } } } : {}),
+          profile: { create: { firstName, lastName } },
+        },
+        include: securityUserInclude,
+      })
+      return { user: serializeUser(created), record: created, tempPassword, reused: false }
+    } catch (error) {
+      if (error.code !== 'P2002') throw error
+      const current = await prisma.user.findUnique({ where: { email }, include: securityUserInclude })
+      if (current?.role === 'seguridad_plu_arg' && current.eventId === event.id && current.status === 'active') {
+        return { user: serializeUser(current), record: current, tempPassword: null, reused: true }
+      }
+      throw new HttpError(409, 'La cuenta cambió durante el alta. Volvé a revisar el equipo.', {
+        code: current?.role === 'seguridad_plu_arg' && current.eventId !== event.id ? 'other_event' : 'exists',
+      })
+    }
   }
 
-  // Envío best-effort de credenciales: nunca corta el flujo de alta. Devuelve
-  // true solo si Brevo confirmó el envío (status 'sent'); si no está
-  // configurado o falla, el caller igual muestra las credenciales en pantalla.
-  async function dispatchAccessEmail(payload) {
+  // El alta y la credencial se guardan antes de intentar el envío.
+  async function dispatchAccessEmail(sendEmail, payload) {
+    if (!sendEmail) return { emailed: false, emailStatus: 'not_requested' }
+    if (!payload.accessUrl) return { emailed: false, emailStatus: 'missing_access' }
+    if (!/^https?:\/\//i.test(payload.accessUrl)) return { emailed: false, emailStatus: 'unavailable' }
     try {
       const result = await notifySecurityAccess(payload)
-      // El dispatcher expone el estado arriba de todo; `emailLog` es null
-      // cuando se corre sin repositorio.
-      return result?.status === 'sent' || result?.emailLog?.status === 'sent'
+      const status = result?.status ?? result?.emailLog?.status
+      if (status === 'sent' || status === 'delivered') {
+        const emailStatus = status === 'delivered' ? 'delivered' : result.created === false ? 'recent' : 'accepted'
+        return { emailed: true, emailStatus }
+      }
+      const emailStatus = {
+        bounced: 'blocked',
+        suppressed: 'blocked',
+        skipped: 'unavailable',
+        processing: 'processing',
+        retrying: 'processing',
+        duplicate: 'processing',
+      }[status] ?? 'failed'
+      return { emailed: false, emailStatus }
     } catch {
-      return false
+      return { emailed: false, emailStatus: 'failed' }
     }
+  }
+
+  const emailConcurrency = Math.max(1, Number(process.env.EMAIL_BROADCAST_CONCURRENCY) || 8)
+
+  function welcomeEmailKey(userId, version) {
+    const first = `email:security-access:${userId}`
+    return version > 1 ? `${first}:${version}` : first
   }
 
   // Vista previa de la invitación: le dice a quien abre el enlace para quién es
@@ -463,6 +539,7 @@ export function createAuthRoutes({
           : null
         const canAccept =
           payload?.uid === user?.id &&
+          user?.role !== 'seguridad_plu_arg' &&
           user.mustChangePassword === true &&
           ['active', 'invited'].includes(user.status) &&
           !isTempPasswordExpired(user)
@@ -496,7 +573,14 @@ export function createAuthRoutes({
             })
           }
           // Mensaje genérico a propósito: no confirma qué emails ya tienen cuenta.
-          const emailTaken = await prisma.user.findUnique({ where: { email } })
+          // Tampoco el de un atleta: el email de una invitación abierta lo tipea
+          // quien abre el enlace, sin confirmarlo, y el puente staff → atleta
+          // (/athlete-session) une por email. Quien ya es atleta entra al staff
+          // con una invitación nominal, que llega a su casilla.
+          const emailTaken =
+            (await prisma.user.findUnique({ where: { email } })) ||
+            // Sin Supabase el puente tampoco abre (503): no hay nada que cruzar.
+            (Boolean(auditClient()) && (await athleteEmailExists(auditClient(), email)))
           if (emailTaken) {
             throw new HttpError(409, 'No pudimos usar ese email. Probá con otro.', {
               code: 'staff_invitation_email_unavailable',
@@ -671,6 +755,27 @@ export function createAuthRoutes({
           return
         }
 
+        if (user.role === 'seguridad_plu_arg') {
+          res.set('Cache-Control', 'no-store')
+          assertStationLoginAllowed(user)
+          await requireOpenSecurityEvent(getSupabaseAdmin?.(), user, eventSlug)
+        }
+
+        // La contraseña de puerta comparte el vencimiento del acceso personal.
+        if (
+          user.role === 'seguridad_plu_arg' &&
+          user.securityAccessExpiresAt &&
+          !isStoredAccessCurrent(user)
+        ) {
+          await recordFailedLogin(req, email, 'security_access_expired')
+          next(
+            new HttpError(401, 'Tu acceso de puerta venció. Pedile al administrador uno nuevo.', {
+              code: 'security_access_expired',
+            }),
+          )
+          return
+        }
+
         // Credencial correcta: se limpia el contador de fallos. El nivel de la
         // escalera no se resetea (ver `clear_identity_failures` en la migración):
         // acertar una vez después de un bloqueo largo es justo lo que consigue
@@ -721,6 +826,23 @@ export function createAuthRoutes({
     try {
       const prisma = getPrisma()
       const result = await readSessionFromRequest({ prisma, req })
+      res.set('Cache-Control', 'no-store')
+      if (result?.user.role === 'seguridad_plu_arg') {
+        try {
+          await requireOpenSecurityEvent(getSupabaseAdmin?.(), result.user)
+        } catch (error) {
+          // Una caída de Supabase no es "evento cerrado": el puesto tiene que
+          // poder restaurar la sesión (y seguir offline). El cierre lo vuelve
+          // a exigir /checkin/station, la única ruta que opera esta cuenta.
+          if (error.status >= 500 || !error.status) {
+            logger.warn('auth.me_security_event_unverified', { err: error })
+            res.json({ user: result.user })
+            return
+          }
+          res.json({ user: null })
+          return
+        }
+      }
       res.json({ user: result?.user ?? null })
     } catch (error) {
       next(error)
@@ -961,6 +1083,7 @@ export function createAuthRoutes({
 
         const token = createStaffEmailChangeToken({
           userId: current.id,
+          previousEmail: current.email,
           email,
           secret: accessLinkSecret,
         })
@@ -1012,6 +1135,11 @@ export function createAuthRoutes({
         // Idempotente: reabrir el link ya usado no es un error.
         if (user.email === payload.eml) {
           res.json({ email: user.email, alreadyApplied: true })
+          return
+        }
+        // La cuenta cambió de email después de este pedido: el link quedó viejo.
+        if (user.email.toLowerCase() !== payload.frm) {
+          next(new HttpError(400, 'El enlace es inválido o venció.'))
           return
         }
 
@@ -1074,6 +1202,7 @@ export function createAuthRoutes({
     staffLimiter,
     validateBody(createSecurityUserSchema),
     async (req, res, next) => {
+      res.set('Cache-Control', 'no-store')
       try {
         const prisma = getPrisma()
         const { name, email, eventId, zoneId = null, sendEmail } = req.validatedBody
@@ -1082,7 +1211,7 @@ export function createAuthRoutes({
         // uno inexistente (403 igual en los dos casos).
         assertEventAccess(req, { eventId })
         const event = await resolveEvent(eventId)
-        assertEventOpen(event)
+        assertSecurityEventOpen(event)
         await requireSecurityAccessRole(prisma)
         const zone = await resolveSecurityZoneForEvent(prisma, event.id, zoneId)
 
@@ -1106,7 +1235,7 @@ export function createAuthRoutes({
           existing,
           zoneId: zone?.id ?? null,
         })
-        await recordIdentity(
+        if (tempPassword) await recordIdentity(
           {
             action: reused ? 'account.reactivated' : 'account.created',
             entityType: 'staff_user',
@@ -1124,25 +1253,17 @@ export function createAuthRoutes({
           },
           req,
         )
-        const access = await prepareNewAccess(record, event, req)
+        const { accessVersion, ...access } = await prepareNewAccess(record, event, req)
         const zoneName = zone?.name ?? record.securityZone?.name ?? null
-        const emailed =
-          sendEmail && access.accessUrl
-            ? await dispatchAccessEmail({
-                user,
-                tempPassword,
-                accessCode: access.accessCode,
-                expiresAt: access.expiresAt,
-                zoneName,
-                event,
-                accessUrl: access.accessUrl,
-              })
-            : false
+        const delivery = await dispatchAccessEmail(sendEmail, {
+          user, tempPassword, zoneName, event, ...access,
+          idempotencyKey: welcomeEmailKey(user.id, accessVersion),
+        })
 
         res.status(201).json({
           user,
           tempPassword,
-          emailed,
+          ...delivery,
           ...access,
           reused,
         })
@@ -1161,6 +1282,7 @@ export function createAuthRoutes({
     staffLimiter,
     validateBody(createSecurityUsersBulkSchema),
     async (req, res, next) => {
+      res.set('Cache-Control', 'no-store')
       try {
         const prisma = getPrisma()
         const { eventId, users, zoneId = null, sendEmail } = req.validatedBody
@@ -1169,7 +1291,7 @@ export function createAuthRoutes({
         // uno inexistente (403 igual en los dos casos).
         assertEventAccess(req, { eventId })
         const event = await resolveEvent(eventId)
-        assertEventOpen(event)
+        assertSecurityEventOpen(event)
         await requireSecurityAccessRole(prisma)
 
         const requestedZoneIds = [
@@ -1212,35 +1334,43 @@ export function createAuthRoutes({
                 : 'exists',
           }))
 
-        // Altas en paralelo, cada una independiente (partial success).
-        const settled = await Promise.allSettled(
-          toCreate.map((entry) => provisionSecurityUser(prisma, { ...entry, event })),
+        // Altas en paralelo pero acotadas, cada una independiente (partial
+        // success). En Vercel Prisma tiene UNA conexión (connection_limit=1,
+        // pool_timeout=15): 50 altas a la vez hacían fila en esa conexión y las
+        // últimas podían vencer por pool_timeout y quedar como "error" con el
+        // mail sin salir. De a SECURITY_PROVISION_CONCURRENCY, el hash de la
+        // contraseña de una se superpone con la escritura de otra.
+        const settled = await mapWithConcurrency(
+          toCreate,
+          SECURITY_PROVISION_CONCURRENCY,
+          async (entry) => {
+            const member = await provisionSecurityUser(prisma, { ...entry, event })
+            return { ...member, ...await prepareNewAccess(member.record, event, req) }
+          },
         )
 
         const created = []
         for (let index = 0; index < settled.length; index += 1) {
           const result = settled[index]
           if (result.status === 'fulfilled') {
-            const access = await prepareNewAccess(result.value.record, event, req)
+            const { record, ...member } = result.value
             const entryZone = toCreate[index].zoneId ? zoneById.get(toCreate[index].zoneId) : null
             created.push({
-              user: result.value.user,
-              tempPassword: result.value.tempPassword,
-              zoneName: entryZone?.name ?? result.value.record.securityZone?.name ?? null,
-              ...access,
-              emailed: false,
-              reused: result.value.reused,
+              ...member,
+              zoneName: entryZone?.name ?? record.securityZone?.name ?? null,
             })
             continue
           }
-          const reason = result.reason?.code === 'P2002' ? 'exists' : 'error'
+          const code = result.reason?.details?.code
+          const reason = code === 'exists' || code === 'other_event' ? code : 'error'
           skipped.push({ email: toCreate[index].email, reason })
         }
 
-        // Envío de credenciales best-effort, en paralelo, recién después de
-        // crear todas las cuentas.
-        await Promise.all(
-          created.map((item) =>
+        // Auditoría de las altas, acotada por la misma conexión única.
+        await mapWithConcurrency(
+          created.filter((item) => item.tempPassword),
+          SECURITY_PROVISION_CONCURRENCY,
+          (item) =>
             recordIdentity(
               {
                 action: item.reused ? 'account.reactivated' : 'account.created',
@@ -1259,33 +1389,28 @@ export function createAuthRoutes({
               },
               req,
             ),
-          ),
         )
 
-        if (sendEmail && created.length) {
-          const emailResults = await Promise.allSettled(
-            created.map((item) =>
-              item.accessUrl &&
-              dispatchAccessEmail({
-                user: item.user,
-                tempPassword: item.tempPassword,
-                accessCode: item.accessCode,
-                expiresAt: item.expiresAt,
-                zoneName: item.zoneName,
-                event,
-                accessUrl: item.accessUrl,
-              }),
-            ),
-          )
-          emailResults.forEach((result, index) => {
-            created[index].emailed = result.status === 'fulfilled' && result.value === true
-          })
-        }
-
-        res.status(201).json({
-          created: created.map(({ zoneName: _zoneName, ...item }) => item),
-          skipped,
-        })
+        // Envío de credenciales best-effort, recién después de crear todas las
+        // cuentas. Mails de a EMAIL_BROADCAST_CONCURRENCY, como los avisos masivos: sin
+        // tope, 50 envíos juntos se acercan al 429 de Brevo y cada reintento
+        // alarga el request. dispatchAccessEmail nunca rechaza.
+        const deliveries = await mapWithConcurrency(
+          created,
+          emailConcurrency,
+          ({ zoneName, accessVersion, ...item }) =>
+            dispatchAccessEmail(sendEmail, {
+              ...item, zoneName, event,
+              idempotencyKey: welcomeEmailKey(item.user.id, accessVersion),
+            }),
+        )
+        const createdWithDelivery = created.map(({ zoneName: _zoneName, accessVersion: _version, ...item }, index) => ({
+          ...item,
+          ...(deliveries[index].status === 'fulfilled'
+            ? deliveries[index].value
+            : { emailed: false, emailStatus: 'failed' }),
+        }))
+        res.status(201).json({ created: createdWithDelivery, skipped })
       } catch (error) {
         next(error)
       }
@@ -1316,7 +1441,6 @@ export function createAuthRoutes({
         // Revocar también las sesiones persistidas impide que reaparezcan
         // cuando el equipo se vuelve a activar.
         if (result.count > 0) {
-          staffSessionCache.clear()
           await prisma.session.updateMany({
             where: {
               user: { role: 'seguridad_plu_arg', eventId: req.validatedBody.eventId, status: 'disabled' },
@@ -1387,7 +1511,7 @@ export function createAuthRoutes({
 
         const { status } = req.validatedBody
         if (status === 'active') {
-          assertEventOpen(await resolveEvent(target.eventId))
+          assertSecurityEventOpen(await resolveEvent(target.eventId))
           if (target.status !== status) await revokeSessionsForUser({ prisma, userId: target.id })
         }
         const updated = await prisma.user.update({
@@ -1433,13 +1557,16 @@ export function createAuthRoutes({
           throw new HttpError(404, 'Usuario de seguridad no encontrado.')
         }
         assertEventAccess(req, { eventId: user.eventId })
+        if (user.status !== 'active') throw new HttpError(409, 'La cuenta de seguridad está desactivada.')
+        const closesAt = assertSecurityEventOpen(await resolveEvent(user.eventId))
         const stored = readStoredSecurityAccess(user, { appUrl: resolveAppUrl(req) })
         if (!stored) throw new HttpError(404, 'No hay una credencial vigente.')
+        const expiresAt = closesAt && closesAt < stored.expiresAt ? closesAt : stored.expiresAt
         res.set('Cache-Control', 'private, no-store')
         res.json({
           url: stored.url,
           code: stored.code,
-          expiresAt: stored.expiresAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
           expired: stored.expired,
         })
       } catch (error) {
@@ -1456,6 +1583,7 @@ export function createAuthRoutes({
     staffLimiter,
     validateBody(createSecurityAccessLinkSchema),
     async (req, res, next) => {
+      res.set('Cache-Control', 'no-store')
       try {
         const prisma = getPrisma()
         const user = await prisma.user.findUnique({
@@ -1472,24 +1600,20 @@ export function createAuthRoutes({
         }
 
         const event = await resolveEvent(user.eventId)
-        assertEventOpen(event)
-        const access = await createPersonalAccess(user, event, req, req.validatedBody.expiresAt, {
-          rotate: Boolean(req.validatedBody.rotate),
+        assertSecurityEventOpen(event)
+        const { sendEmail, resetPassword, rotate, expiresAt } = req.validatedBody
+        const replaceAccess = rotate || resetPassword
+        const renewExpired = sendEmail && Boolean(readStoredSecurityAccess(user)?.expired)
+        const tempPassword = resetPassword ? generateTempPassword() : null
+        const access = await createPersonalAccess(user, event, req, expiresAt, {
+          rotate: replaceAccess || renewExpired,
+          passwordHash: tempPassword ? await hashPassword(tempPassword) : null,
         })
 
-        let tempPassword = null
-        if (req.validatedBody.resetPassword) {
-          tempPassword = generateTempPassword()
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { passwordHash: await hashPassword(tempPassword) },
-          })
-        }
-
-        if (req.validatedBody.rotate || req.validatedBody.resetPassword) {
+        if (replaceAccess) {
           await revokeSessionsForUser({ prisma, userId: user.id })
         }
-        if (req.validatedBody.rotate) {
+        if (replaceAccess || renewExpired) {
           await recordIdentity({
             action: 'security.access_rotated',
             entityType: 'staff_user',
@@ -1497,33 +1621,27 @@ export function createAuthRoutes({
             actorType: 'staff',
             actorId: req.auth.user.id,
             status: 'succeeded',
-            metadata: { eventId: user.eventId },
+            metadata: { eventId: user.eventId, passwordReset: resetPassword },
           }, req)
         }
 
-        const emailed =
-          req.validatedBody.sendEmail && !access.expired
-            ? await dispatchAccessEmail({
-                user: serializeUser(user),
-                tempPassword,
-                accessCode: access.code,
-                expiresAt: access.expiresAt.toISOString(),
-                zoneName: user.securityZone?.name ?? null,
-                event,
-                accessUrl: access.url,
-                idempotencyKey: `email:security-access-link:${user.id}:${createHash('sha256')
-                  .update(access.token + (tempPassword ?? ''))
-                  .digest('hex')
-                  .slice(0, 24)}:${resendWindow()}`,
-              })
-            : false
+        const delivery = await dispatchAccessEmail(sendEmail, {
+          user: serializeUser(user),
+          tempPassword,
+          accessCode: access.code,
+          expiresAt: access.expiresAt.toISOString(),
+          zoneName: user.securityZone?.name ?? null,
+          event,
+          accessUrl: access.expired ? null : access.url,
+          idempotencyKey: `email:security-access-link:${user.id}:v${access.version}:${resendWindow()}`,
+        })
 
         res.json({
           url: access.url,
           code: access.code,
           token: access.token,
           expiresAt: access.expiresAt.toISOString(),
-          emailed,
+          ...delivery,
           ...(tempPassword ? { tempPassword } : {}),
         })
       } catch (error) {
@@ -1537,9 +1655,10 @@ export function createAuthRoutes({
   // asignado) para que dar de baja la cuenta invalide la credencial al toque.
   router.post(
     '/security-gate',
-    authLimiter,
+    securityGateLimiter,
     validateBody(securityGateSchema),
     async (req, res, next) => {
+      res.set('Cache-Control', 'no-store')
       try {
         const prisma = getPrisma()
         const { token, code, eventSlug } = req.validatedBody
@@ -1592,31 +1711,51 @@ export function createAuthRoutes({
           }
         }
 
-        const session = await createSession({ prisma, userId: user.id, req })
-        await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
-
+        assertStationLoginAllowed(user)
+        const { closesAt } = await requireOpenSecurityEvent(getSupabaseAdmin?.(), user)
+        // El puesto opera 24/7 mientras dure el evento: la sesión vive lo que
+        // su acceso de puerta (que vence con el evento), no 8 h, y la cookie
+        // persiste. Antes, reiniciar el navegador o una noche con la pantalla
+        // apagada dejaba la puerta deslogueada a la mañana. Cortar el acceso
+        // (baja, reemisión, fin del evento) sigue revocando al instante.
+        const stationLifetimeMs = securityStationLifetimeMs(user, closesAt)
+        const session = await createSession({
+          prisma,
+          userId: user.id,
+          req,
+          durationMs: stationLifetimeMs,
+        })
         const serialized = serializeUser(user)
 
-        await recordIdentity(
-          {
-            action: 'auth.login_succeeded',
-            entityType: 'staff_user',
-            entityId: user.id,
-            actorType: 'staff',
-            actorId: user.id,
-            status: 'succeeded',
-            severity: 'success',
-            metadata: {
-              method: 'security_gate',
-              roleKey: serialized.roleKey,
-              eventId: user.eventId,
+        // Las dos escrituras no dependen entre sí: en paralelo, el guardia que
+        // abrió el link entra una ida y vuelta antes.
+        await Promise.all([
+          prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+          recordIdentity(
+            {
+              action: 'auth.login_succeeded',
+              entityType: 'staff_user',
+              entityId: user.id,
+              actorType: 'staff',
+              actorId: user.id,
+              status: 'succeeded',
+              severity: 'success',
+              metadata: {
+                method: 'security_gate',
+                roleKey: serialized.roleKey,
+                eventId: user.eventId,
+              },
             },
-          },
-          req,
-        )
+            req,
+          ),
+        ])
 
         res
-          .cookie(SESSION_COOKIE_NAME, session.token, getSessionCookieOptions())
+          .cookie(
+            SESSION_COOKIE_NAME,
+            session.token,
+            getSessionCookieOptions(process.env, { maxAgeMs: stationLifetimeMs }),
+          )
           .json({ user: serialized, supabaseAuth: null })
       } catch (error) {
         next(error)

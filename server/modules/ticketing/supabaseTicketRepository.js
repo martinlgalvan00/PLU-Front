@@ -9,7 +9,11 @@ import {
 } from '../../lib/supabaseRpc.js'
 import { PROOF_BUCKET } from '../../lib/supabaseAdmin.js'
 import { aggregateCapacity, aggregateRevenue, bucketByDay } from './ticketSalesAggregation.js'
-import { legacyEmailClaim } from './accountTickets.js'
+import {
+  CLOSED_ACCOUNT_ORDER_FILTER,
+  CLOSED_ACCOUNT_ORDER_STATUSES,
+  legacyEmailClaim,
+} from './accountTickets.js'
 import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 
@@ -44,6 +48,10 @@ export function ticketWindowForCheckIn(row) {
     status: row.status ?? null,
     valid_from: override ? row.access_override_valid_from : (row.valid_from ?? null),
     valid_until: override ? row.access_override_valid_until : (row.valid_until ?? null),
+    // Sin esto el freno PLU17 (pase por jornada sincronizado otro día) nunca
+    // corría del lado del servidor: dependía solo del cliente.
+    access_usage_mode: row.ticket_types?.access_usage_mode ?? null,
+    event_slug: row.events?.slug ?? null,
   }
 }
 
@@ -60,6 +68,11 @@ function resolveOrderAccessToken(data) {
   if (provided.length >= 32) return provided
   if (data.staffActor) return staffTicketAccessToken(data.idempotencyKey)
   return randomBytes(32).toString('base64url')
+}
+
+/** Choque con `ticket_orders_idempotency_key_uidx`: otra llamada con la misma clave ganó. */
+function isIdempotencyKeyCollision(error) {
+  return error?.details?.code === '23505' && /idempotency_key/.test(String(error.details.raw ?? ''))
 }
 
 // El QR lleva un UUID (el código de puerta se traduce antes). Cualquier otra
@@ -97,7 +110,7 @@ const TICKET_ORDER_BASE_COLUMNS = `
 // columna faltante no puede dejar a Finanzas sin la lista de cobros.
 const TICKET_ORDER_LIFECYCLE_COLUMNS = `
   rejection_reason, cancellation_reason, cancelled_at,
-  cancelled_from_status, reinstated_at, courtesy_label
+  cancelled_from_status, reinstated_at, courtesy_label, needs_refund
 `
 const TICKET_ORDER_SELECT = `${TICKET_ORDER_BASE_COLUMNS}, ${TICKET_ORDER_LIFECYCLE_COLUMNS}`
 const PENDING_MANUAL_ORDER_SELECT = TICKET_ORDER_BASE_COLUMNS
@@ -272,6 +285,7 @@ async function loadOrdersForAccount(client, account) {
           .from('ticket_orders')
           .select(columns)
           .eq(column, account.id)
+          .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
           .order('created_at', { ascending: false })
           .limit(ACCOUNT_ORDER_LIMIT),
     ),
@@ -288,12 +302,49 @@ async function loadOrdersForAccount(client, account) {
           .is('buyer_athlete_id', null)
           .is('buyer_staff_user_id', null)
           .ilike('buyer_email', email)
+          .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
           .order('created_at', { ascending: false })
           .limit(ACCOUNT_ORDER_LIMIT),
     ),
     'No se pudieron leer las compras anteriores de la cuenta.',
   )
   return mergeOrders([owned ?? [], legacy ?? []])
+}
+
+const ACCOUNT_CLOSED_ORDER_LIMIT = 20
+const CLOSED_ORDER_SELECTS = [
+  'id, status, reference, cancelled_at, rejected_at, updated_at, event:events(title, slug, starts_at)',
+  // Base sin las columnas de cancelación (20271124100000).
+  'id, status, reference, rejected_at, updated_at, event:events(title, slug, starts_at)',
+]
+
+/**
+ * Compras cerradas de la cuenta, con su propio tope y sin entradas: la cuenta
+ * sólo necesita saber que existieron para avisarlo. Mismo dueño que las
+ * vigentes (columna de la cuenta o mail verificado en órdenes huérfanas).
+ */
+async function loadClosedOrdersForAccount(client, account) {
+  const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+  const read = (scope) =>
+    readAccountRows(
+      CLOSED_ORDER_SELECTS.map(
+        (columns) => () =>
+          scope(client.from('ticket_orders').select(columns))
+            .in('status', CLOSED_ACCOUNT_ORDER_STATUSES)
+            .order('updated_at', { ascending: false })
+            .limit(ACCOUNT_CLOSED_ORDER_LIMIT),
+      ),
+      'No se pudieron leer las compras cerradas de la cuenta.',
+    )
+  const owned = await read((query) => query.eq(column, account.id))
+  const email = legacyEmailClaim(account)
+  if (!email) return owned ?? []
+  const legacy = await read((query) =>
+    query.is('buyer_athlete_id', null).is('buyer_staff_user_id', null).ilike('buyer_email', email),
+  )
+  return mergeOrders([owned ?? [], legacy ?? []])
+    .sort((left, right) => String(right.updated_at ?? '').localeCompare(String(left.updated_at ?? '')))
+    .slice(0, ACCOUNT_CLOSED_ORDER_LIMIT)
 }
 
 async function loadTicketsForOrders(client, orderIds) {
@@ -521,7 +572,8 @@ export function createSupabaseTicketRepository(client) {
     else if (channel) builder = builder.eq('provider', 'manual').eq('manual_payment_channel', channel)
 
     if (query) {
-      const like = `%${query.trim()}%`
+      // Coma, paréntesis y asterisco son sintaxis del filtro de PostgREST.
+      const like = `%${query.replace(/[,()*]/g, '').trim()}%`
       builder = builder.or(
         `reference.ilike.${like},buyer_name.ilike.${like},buyer_email.ilike.${like}`,
       )
@@ -560,7 +612,7 @@ export function createSupabaseTicketRepository(client) {
   return {
     async createOrder(data) {
       const accessToken = resolveOrderAccessToken(data)
-      const result = await rpc(
+      const create = () => rpc(
         'create_ticket_order_v3',
         {
           p_event_slug: data.eventSlug,
@@ -581,6 +633,18 @@ export function createSupabaseTicketRepository(client) {
         },
         'No se pudo crear la orden de entradas.',
       )
+      let result
+      try {
+        result = await create()
+      } catch (error) {
+        // Dos envíos simultáneos de la misma compra (doble clic + reintento
+        // del cliente): los dos pasan la búsqueda por clave antes de que el
+        // primero confirme y el segundo choca con el índice único. Para ese
+        // momento la orden ya está confirmada, así que una segunda llamada la
+        // encuentra y la devuelve como `duplicate` (con el chequeo del token).
+        if (!isIdempotencyKeyCollision(error)) throw error
+        result = await create()
+      }
       return { ...result, orderAccessToken: accessToken }
     },
     /**
@@ -633,12 +697,11 @@ export function createSupabaseTicketRepository(client) {
         order,
         tickets: byOrder.get(order.id) ?? [],
       }))
-      const attendeeTickets = await loadAttendeeTickets(
-        client,
-        account.documentKeys,
-        new Set(orderIds),
-      )
-      return { buyerOrders, attendeeTickets }
+      const [attendeeTickets, closedOrders] = await Promise.all([
+        loadAttendeeTickets(client, account.documentKeys, new Set(orderIds)),
+        loadClosedOrdersForAccount(client, account),
+      ])
+      return { buyerOrders, attendeeTickets, closedOrders }
     },
     /**
      * Medios de cobro propios de los tipos que entran en una compra. Se lee
@@ -801,7 +864,7 @@ export function createSupabaseTicketRepository(client) {
       const result = await client
         .from('tickets')
         .select(
-          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until',
+          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until, ticket_types(access_usage_mode), events(slug)',
         )
         .eq('qr_token', qrToken)
         .maybeSingle()
@@ -968,6 +1031,11 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo registrar la excepción de ingreso.',
       ),
     async getRegistrationEventId(registrationId) {
+      // Un id roto daba 22P02 → 503, y la puerta lo reintentaba para siempre
+      // como si fuera una caída. Es "no encontrada".
+      if (!QR_TOKEN_RE.test(String(registrationId ?? ''))) {
+        throw new HttpError(404, 'Inscripcion no encontrada.')
+      }
       const registration = assertSupabaseResult(
         await client
           .from('event_registrations')
@@ -979,6 +1047,19 @@ export function createSupabaseTicketRepository(client) {
       if (!registration) throw new HttpError(404, 'Inscripcion no encontrada.')
       return registration.event_id
     },
+    /** Evento y foto de una inscripción: la foto que coteja el puesto de Seguridad. */
+    async registrationPortrait(registrationId) {
+      const registration = assertSupabaseResult(
+        await client
+          .from('event_registrations')
+          .select('event_id, athlete:athletes(photo_path)')
+          .eq('id', registrationId)
+          .maybeSingle(),
+        'No se pudo leer la foto de la inscripcion.',
+      )
+      if (!registration) return null
+      return { eventId: registration.event_id, photoPath: registration.athlete?.photo_path ?? null }
+    },
     /**
      * `zoneScope` sale de la cuenta que escanea. En la entrada en calor
      * (`athletes_coaches`) el ingreso es aparte del de la puerta y lo habilita
@@ -988,9 +1069,9 @@ export function createSupabaseTicketRepository(client) {
       const args = { p_registration_id: registrationId, p_gate: gate, p_actor: actor }
       if (!zoneScope) return rpc('staff_check_in_registration', args, 'No se pudo registrar el ingreso.')
       const result = await client.rpc('staff_check_in_registration', { ...args, p_zone_scope: zoneScope })
-      // Base sin 20271204100000: la puerta de competidores no puede caerse por
-      // un despliegue adelantado. Vuelve al ingreso de siempre (sin zona).
-      if (result.error && isMissingRelation(result.error)) {
+      // En calor, la RPC con zona es obligatoria: la anterior escribiría un
+      // ingreso de puerta sin verificar el derecho de acceso al calentamiento.
+      if (zoneScope !== 'athletes_coaches' && result.error && isMissingRelation(result.error)) {
         return rpc('staff_check_in_registration', args, 'No se pudo registrar el ingreso.')
       }
       return assertSupabaseResult(result, 'No se pudo registrar el ingreso.')
@@ -1004,6 +1085,75 @@ export function createSupabaseTicketRepository(client) {
       // de ingreso decide como antes.
       if (result.error && isMissingRelation(result.error)) return null
       return assertSupabaseResult(result, 'No se pudo leer el acceso a la entrada en calor.')
+    },
+    /**
+     * Fechas en que la credencial del competidor abre la puerta (días del
+     * torneo, hora de Argentina). La barrera es `staff_check_in_registration`;
+     * esto es para que la puerta lo diga antes de tocar "Registrar". Sin la
+     * migración devuelve null y la tarjeta sigue como antes.
+     */
+    registrationDoorWindow: async (registrationId) => {
+      const result = await client.rpc('staff_registration_door_window', {
+        p_registration_id: registrationId,
+      })
+      if (result.error && isMissingRelation(result.error)) return null
+      return assertSupabaseResult(result, 'No se pudieron leer las fechas del torneo.')
+    },
+    /**
+     * Quién entrena a este competidor, para la tarjeta de la puerta (sólo
+     * staff). Dos fuentes: lo que validó el staff en el pesaje de ESTE torneo
+     * (`event_registration_coaches`) y lo que el atleta declaró en su perfil
+     * (`athletes.coach_*`). Sin las tablas o columnas devuelve null y la
+     * tarjeta no muestra el dato.
+     */
+    registrationCoaches: async (registrationId) => {
+      const isMissing = (error) =>
+        error && (isMissingRelation(error) || isMissingSchemaColumn(error) || error.code === '42P01')
+      const registration = await client
+        .from('event_registrations')
+        .select('athlete_id')
+        .eq('id', registrationId)
+        .maybeSingle()
+      if (isMissing(registration.error)) return null
+      const athleteId = assertSupabaseResult(registration, 'No se pudo leer la inscripción.')
+        ?.athlete_id
+      if (!athleteId) return null
+
+      const links = await client
+        .from('event_registration_coaches')
+        .select('coach_athlete_id')
+        .eq('registration_id', registrationId)
+      if (isMissing(links.error)) return null
+      const validatedIds = (assertSupabaseResult(links, 'No se pudo leer el entrenador.') ?? [])
+        .map((row) => row.coach_athlete_id)
+        .filter(Boolean)
+
+      const profile = await client
+        .from('athletes')
+        .select('coach_athlete_id, coach_name, coach_self_coached')
+        .eq('id', athleteId)
+        .maybeSingle()
+      if (isMissing(profile.error)) return null
+      const declared = assertSupabaseResult(profile, 'No se pudo leer el entrenador.') ?? {}
+
+      const ids = [...new Set([...validatedIds, declared.coach_athlete_id].filter(Boolean))]
+      const names = new Map()
+      if (ids.length > 0) {
+        const people = assertSupabaseResult(
+          await client.from('athletes').select('id, full_name').in('id', ids),
+          'No se pudo leer el entrenador.',
+        )
+        for (const person of people ?? []) names.set(person.id, person.full_name)
+      }
+
+      const declaredName = declared.coach_athlete_id
+        ? (names.get(declared.coach_athlete_id) ?? null)
+        : (declared.coach_name ?? null)
+      return {
+        validated: validatedIds.map((id) => names.get(id)).filter(Boolean),
+        declared: declaredName,
+        self_coached: Boolean(declared.coach_self_coached),
+      }
     },
     redeemAddon: (qrToken, addonId, actor) =>
       rpc(

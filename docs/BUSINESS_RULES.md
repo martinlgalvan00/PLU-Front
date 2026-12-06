@@ -311,6 +311,18 @@ evento debe devolver la inscripción de ese torneo y ambos derechos tienen que
 habilitar el check-in cuando el evento exige afiliación. Un ticket de público
 general no comparte este token y mantiene su QR opaco ligado al evento.
 
+El QR identifica; no habilita ni muestra datos. La consulta pública que abre
+el QR (sin sesión) devuelve nombre, afiliación e inscripciones, y nunca DNI,
+fecha de nacimiento, foto ni el puesto de un ingreso. Sólo acepta el token: con
+un número de socio responde "no encontrada", porque es correlativo y permitía
+recorrer el padrón. Quien coteja identidad es la puerta, por la vía de staff, y
+sólo de quien tiene inscripción en el evento del puesto. La tarjeta para redes
+de un atleta no lleva QR. Si el QR se filtró, el atleta lo regenera desde Mi QR
+("Regenerar QR", `POST /api/athletes/me/credential/rotate`): el token anterior
+y el QR legado de sus afiliaciones dejan de abrir la credencial y la puerta, y
+la rotación queda en la auditoría como acción del atleta. La vigencia de la
+afiliación se cuenta en días de Argentina (`plu_private.argentina_today()`).
+
 Cada tipo de entrada puede definir un título comercial y una descripción breve,
 pero un tipo activo y pago sólo se vende si tiene al menos una jornada asignada.
 El QR es una credencial unívoca que identifica la entrada: no contiene ni es
@@ -377,12 +389,12 @@ API y panel.
 | 1         | Super Admin   | Acceso total y protegido; supervisa toda la jerarquía                          |
 | 2         | Administrador | Acceso total y protegido; administra PLU y Seguridad                           |
 | 3         | PLU           | Representación de la federación; lectura operativa y exportación institucional |
-| 4         | Seguridad     | Eventos y check-in; su alcance puede ampliarse sin delegar administración      |
+| 4         | Seguridad     | Escáner en vivo del evento y puesto asignados                                      |
 
 Reglas:
 
-- Cualquier cuenta de staff activa (Super Admin, Administrador, PLU, Seguridad
-  o rol personalizado) puede operar también como atleta con el mismo email:
+- Super Admin, Administrador, PLU y los roles personalizados de staff pueden
+  operar también como atleta con el mismo email:
   `POST /api/auth/athlete-session` crea o reclama el perfil en `athletes`, emite
   `plu_athlete_session` y **no** revoca `plu_session`. Así el staff puede
   afiliarse e inscribirse sin una segunda cuenta. El cobro sigue las mismas
@@ -432,33 +444,53 @@ Reglas:
   administra usuarios globales. Las cuentas que da de alta siguen siendo
   `seguridad_plu_arg` atadas a ese evento. El lote de cambio de rol tampoco
   lo admite.
-- La puerta (`seguridad_plu_arg`) escanea, habilita esas mismas órdenes de
-  entradas y puede forzar **este** ingreso de una entrada ya paga que está
-  fuera de vigencia o de zona (`admin.checkin.override`), con motivo. Ese
-  ingreso queda en la telemetría y en la auditoría como excepción. No
-  reescribe la vigencia ni la zona de la credencial, y no cobra el resto.
+- La puerta (`seguridad_plu_arg`) registra el ingreso al escanear un QR con
+  token o al ingresar el código corto de la entrada. La API responde con el
+  veredicto y la hora del servidor. El puesto requiere conexión y opera sin
+  padrones, búsqueda por DNI, historial de personas ni exportaciones.
+  La coordinación del evento gestiona las órdenes y las excepciones de ingreso.
 - El alta de puerta se hace en **Eventos → Seguridad → Equipo de puerta**,
   de a una persona o en lotes de hasta 50, en base al email (nombre y puesto
-  opcionales). Cada cuenta recibe por mail su acceso temporal ("Bienvenido al
-  sector de seguridad en <evento>") con usuario, contraseña temporal, código de
-  puerta y enlace directo para iniciar sesión y empezar a operar. Si falla el
-  correo, el panel permite compartir las credenciales y el link. Dar de baja
-  revoca las sesiones y el código. Reactivar permite emitir una credencial nueva
-  mientras el evento sigue abierto.
+  opcionales). Se puede pegar una lista de correos y revisar las filas antes
+  de confirmar. Al elegir el envío por email, la bienvenida incluye usuario,
+  contraseña temporal, código de puerta y enlace directo al puesto.
+  El panel distingue el correo aceptado por el proveedor de la entrega
+  confirmada. Si el envío falla, la cuenta queda creada y se puede copiar el
+  acceso o reenviarlo desde su fila.
+- Reenviar comparte el enlace y el código. Si el código venció y el evento
+  sigue abierto, genera uno vigente. La acción explícita **Reemplazar código y
+  contraseña** crea credenciales nuevas y revoca las sesiones anteriores.
+  Dar de baja también revoca el acceso. Si la invitación se abre con otra
+  sesión en el navegador, el puesto pide confirmación antes de cambiar de
+  cuenta.
+- Los accesos de puerta vencen a las 00:00 de Argentina posteriores a la última
+  jornada de `event_days`. Si el evento no tiene jornadas fechadas, se usa el
+  día de `ends_at` o de `starts_at`. Un evento sin fechas conserva la baja
+  manual. El cierre bloquea el login y corta los escaneos de sesiones abiertas
+  sin depender del barrido de cuentas.
 - **Puerta** y **Entrada en calor** son puestos asignables del equipo de
   Seguridad. El seguimiento de escaneos muestra la cuenta, el puesto,
   el momento, el resultado y el origen a la administración autorizada del
   evento (`admin.checkin.audit`) o del panel general.
-- **Lista completa en PDF** exporta las filas del evento disponibles en
-  Control de acceso, sin aplicar la búsqueda ni los filtros. Incluye
+- **Lista completa en PDF**, para staff autorizado, exporta las filas del
+  evento disponibles en Control de acceso, sin aplicar la búsqueda ni los filtros. Incluye
   solamente los últimos cuatro caracteres del documento. **Equipo en PDF**
   incluye las cuentas, puestos y estados del evento. Ambos archivos
   excluyen credenciales y códigos. Guardar la lista sin conexión es una
   acción independiente de las exportaciones.
-- El PDF de ingreso está disponible desde el escáner, las listas y el
-  modo molinete para el personal con acceso al evento. El archivo avisa
-  si quedan ingresos en la cola local.
-- Cada puesto sincroniza únicamente los pendientes del evento que abrió.
+- La lista sin conexión del panel de staff no lleva tokens de atleta ni documentos en claro:
+  viajan como huellas SHA-256 con sal del evento (`shared/doorPrivacy.js`) y
+  el puesto compara contra la huella de lo que lee o tipea; del documento se
+  muestran los últimos cuatro caracteres. Los tokens de entradas siguen en
+  claro porque son del evento y la cola los necesita para sincronizar. La
+  huella de un DNI es ofuscación, no secreto: lo que protege la lista es que
+  se borra al perder la sesión y vence sola.
+- Un ingreso sin conexión que se sincroniza otra jornada lo rechaza también
+  el servidor (`PLU17`, `offlineScannedAt`) y queda para revisión.
+- El escáner de Seguridad muestra «Ya ingresó» ante un ingreso previo
+  (`PLU06`). El panel autorizado puede consultar la hora y el puesto.
+- El PDF de ingreso del panel avisa si quedan ingresos en la cola local.
+- Cada puesto de staff con acceso a la lista sincroniza únicamente los pendientes del evento que abrió.
   Al recuperar conexión, envía la cola y refresca la lista. Si vence la
   sesión, conserva los ingresos para reanudar después de iniciar sesión.
   Un ingreso offline de un competidor que se intenta sincronizar en otra
@@ -676,6 +708,23 @@ tiene afiliación vigente carga el DNI en el perfil, sin volver a pagar.
 Quien ya está inscripto y tiene código de credencial abre esa misma credencial desde el torneo: el botón nombra el evento y Mi QR muestra esa inscripción. Sin código, la fila no abre una credencial vacía. El QR de la persona se lee igual si el lector devuelve la URL, el token pelado, mayúsculas o un espacio de más. La puerta busca ese token en el evento que está acreditando, no en un evento viejo que haya quedado en el enlace. Un competidor
 entra cada día del torneo, una sola vez por día calendario de Argentina; el
 día en que levanta no le cierra el otro.
+
+La credencial del competidor abre la puerta **sólo en las fechas del torneo**
+(`20271208100000_competitor_door_window`): desde las 00:00 del primer día de
+`event_days` —o del día del pesaje más temprano, si una tanda pesa la víspera—
+hasta el comienzo del día posterior al último, exclusivo como en las entradas.
+Sin días con fecha se usan `events.starts_at` / `ends_at`; sin ninguna fecha no
+se restringe. `staff_check_in_registration` rechaza con `PLU14` (todavía no) y
+`PLU15` (ya terminó); la credencial de staff trae la ventana (`door_window`)
+para que la puerta lo diga antes de tocar "Registrar" ("El torneo arranca el
+12 dic"). Un ingreso sin conexión fuera de fecha lo rechaza el servidor al
+sincronizar y queda para revisión.
+
+Al escanear una entrada de público la puerta dice el tipo (Espectador,
+Entrenador…) y cuántos ingresos da: "Un solo ingreso" o "Un ingreso por
+jornada", con "todavía no lo usó" / "ya lo usó" (o "hoy…" en las de una por
+jornada). Sale de `access_usage_mode` y del ingreso de la ventana vigente que
+ya trae `get_ticket_by_qr_token`.
 
 Los pagos de Mercado Pago se acreditan únicamente por webhook firmado o por
 conciliación server-side. Finanzas puede aprobar solamente métodos manuales.

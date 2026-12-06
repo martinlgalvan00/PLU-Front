@@ -30,6 +30,7 @@ import AdminEventScanReportSection from '../../components/admin/AdminEventScanRe
 import AdminEventOrganizersSection from '../../components/admin/AdminEventOrganizersSection.jsx'
 import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBoard.jsx'
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
+import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
 import AdminEventStructureEditor from '../../components/admin/AdminEventStructureEditor.jsx'
 import AdminEventZonesSection from '../../components/admin/AdminEventZonesSection.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
@@ -2041,6 +2042,11 @@ export default function EventsSection({
           securitySection={
             teamAccess || canManageUsers ? (
               <div className="admin-event-workspace__security-stack">
+                {/* Padrón con DNI: solo staff con lectura de inscripciones, nunca
+                    el organizador por evento (el servidor lo cierra igual). */}
+                {showRegistrations && !eventScoped ? (
+                  <DoorRosterDownload eventSlug={selectedEvent.slug} />
+                ) : null}
                 {teamAccess ? (
                   <AdminEventSecurityBoard
                     key={selectedEvent.id}
@@ -2072,6 +2078,8 @@ export default function EventsSection({
                           eventId={selectedEvent.id}
                           eventSlug={selectedEvent.slug}
                           eventEndsAt={selectedEvent.endsAt}
+                          eventStartsAt={selectedEvent.startsAt}
+                          eventDays={selectedEvent.eventDays}
                           eventTitle={selectedEvent.title}
                           onCreateSecurityUser={onCreateSecurityUser}
                           onCreateSecurityUsersBulk={onCreateSecurityUsersBulk}

@@ -6,6 +6,7 @@ import {
   describePaymentConcept,
   paymentConceptInputFromOrder,
 } from '../../../src/lib/paymentConcept.js'
+import { expectedOrderCollectorId } from './mercadoPagoProfileRuntime.js'
 import { mapMercadoPagoStatus } from './paymentWorkflow.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
 
@@ -140,6 +141,10 @@ export function createSupabasePaymentRepository(
 
   return {
     getOrder,
+
+    /** Cuenta de MP que tiene que haber cobrado esta orden (ver assertPaymentCollectedBy). */
+    expectedCollectorId: (order) =>
+      expectedOrderCollectorId(client, order?.mercadoPagoProfileId ?? null),
 
     /**
      * Fija la cuenta de MP de la orden la primera vez que se abre el cobro.
@@ -391,7 +396,10 @@ export function createSupabasePaymentRepository(
      * preguntaba a MP. Una orden pendiente pero todavía en ventana no entra: el
      * atleta puede estar pagando en este momento.
      */
-    async listOrdersWithoutLocalPayment(limit = 20, { sinceHours = 6 } = {}) {
+    // La ventana tiene que cubrir el tiempo entre dos corridas: en Vercel el
+    // cron de recuperación es diario (vercel.json), y con 6 h las órdenes que
+    // vencían entre 6 y 24 h antes de la corrida no se barrían nunca.
+    async listOrdersWithoutLocalPayment(limit = 20, { sinceHours = 26 } = {}) {
       const since = new Date(Date.now() - sinceHours * 3_600_000).toISOString()
       const nowIso = new Date().toISOString()
       const candidates =
@@ -837,7 +845,10 @@ export function createSupabasePaymentRepository(
      * busca primero el atleta y despues se filtra la orden por esos ids.
      */
     async searchOrders(query, { limit = 15 } = {}) {
-      const term = String(query ?? '').trim()
+      // El término entra en un `or(...ilike...)` de PostgREST: la coma, el
+      // paréntesis y el asterisco son sintaxis del filtro. Sin quitarlos se
+      // podían sumar condiciones sobre columnas que el panel no muestra.
+      const term = String(query ?? '').replace(/[,()*]/g, '').trim()
       if (!term) return { athleteOrders: [], ticketOrders: [] }
       const like = `%${term}%`
 

@@ -216,6 +216,9 @@ export default function AdminPage({
   // las normaliza a section='people' + la pestaña correspondiente.
   const PEOPLE_TABS = ['athletes', 'memberships', 'registrations']
   const [peopleTab, setPeopleTab] = useState('athletes')
+  // Vista de Cobros y de Shop: la elige el submenú de la barra lateral.
+  const [paymentsTab, setPaymentsTab] = useState('athletes')
+  const [shopTab, setShopTab] = useState('catalog')
   const [paymentEventScope, setPaymentEventScope] = useState('')
   const [paymentFocusId, setPaymentFocusId] = useState(null)
   // Pago elegido en el buscador global (Ctrl K): Pagos lo abre igual que si
@@ -346,8 +349,19 @@ export default function AdminPage({
     setPaymentSearchSelection({ ...result, selectedAt: Date.now() })
   }
 
-  function handleSectionChange(nextSection, focusId = null) {
+  function handleSectionChange(navKey, focusId = null) {
+    // Un hijo del submenú llega como `padre:vista`. En Personas la vista es
+    // la clave de permiso de siempre ('registrations'), así que sigue el
+    // camino de los deep links viejos.
+    const [parentSection, subView] = String(navKey).split(':')
+    if (subView && parentSection === 'people') {
+      handleSectionChange(subView, focusId)
+      return
+    }
+    const nextSection = parentSection
     if (!allowedSections.includes(nextSection)) return
+    if (subView && nextSection === 'payments') setPaymentsTab(subView)
+    if (subView && nextSection === 'shop') setShopTab(subView)
     // Deep links viejos (Dashboard, EventsSection) todavía piden 'athletes' /
     // 'memberships' / 'registrations' directamente -- se resuelven a la
     // pestaña correspondiente de 'people' en vez de tocar cada llamador.
@@ -484,7 +498,12 @@ export default function AdminPage({
         : (peopleTabs[0]?.id ?? 'athletes')
 
       return (
-        <PeopleSection activeTab={activePeopleTab} onTabChange={setPeopleTab} tabs={peopleTabs}>
+        <PeopleSection
+          activeTab={activePeopleTab}
+          onTabChange={setPeopleTab}
+          tabs={peopleTabs}
+          navDriven
+        >
           {activePeopleTab === 'athletes' && (
             <AthletesSection
               athletes={athletes}
@@ -698,6 +717,8 @@ export default function AdminPage({
       return (
         <PaymentsOperationsSection
           canEdit={hasPermission(authorization, 'admin.payments.approve')}
+          activeTab={paymentsTab}
+          onTabChange={setPaymentsTab}
           highlightOrderId={paymentFocusId}
           searchSelection={paymentSearchSelection}
           ticketOrderEventScope={paymentEventScope}
@@ -769,7 +790,11 @@ export default function AdminPage({
 
     if (section === 'shop') {
       return (
-        <ShopSection canEdit={hasPermission(authorization, 'admin.shop.write')} events={adminEvents} />
+        <ShopSection
+          canEdit={hasPermission(authorization, 'admin.shop.write')}
+          events={adminEvents}
+          activeTab={shopTab}
+        />
       )
     }
 
@@ -835,6 +860,7 @@ export default function AdminPage({
           onCheckInTicket={onCheckInTicket}
           onReauthenticate={onReauthenticate}
           onRedeemTicketAddon={onRedeemTicketAddon}
+          onRefreshRegistrations={onRefreshAthleteData}
           onRefreshTickets={onRefreshTickets}
           onRejectPayment={onRejectPayment}
           onRejectTicketOrder={onRejectTicketOrder}
@@ -853,9 +879,21 @@ export default function AdminPage({
     return null
   }
 
+  const allowedPeopleTabs = PEOPLE_TABS.filter((tab) => allowedSections.includes(tab))
+  const navPeopleTab = allowedPeopleTabs.includes(peopleTab) ? peopleTab : allowedPeopleTabs[0]
+  const activeNavKey =
+    section === 'people' && allowedPeopleTabs.length > 1
+      ? `people:${navPeopleTab}`
+      : section === 'payments'
+        ? `payments:${paymentsTab}`
+        : section === 'shop'
+          ? `shop:${shopTab}`
+          : section
+
   return (
     <AdminShell
       activeSection={section}
+      activeNavKey={activeNavKey}
       onSectionChange={handleSectionChange}
       onExit={onExit}
       navBadges={adminNavBadges}

@@ -186,7 +186,9 @@ describe('allowlist offline de inscripciones', () => {
     await db.markCheckedInLocally('pitbull', { qrToken: 'qr-1' })
 
     expect(memory.get('allowlist:pitbull')).toBe(stored)
-    expect(memory.get('local-admits:pitbull').tickets).toEqual(['qr-1'])
+    expect(memory.get('local-admits:pitbull').tickets).toEqual([
+      { qrToken: 'qr-1', windowKey: 'once_total' },
+    ])
     expect((await db.findInAllowlist('pitbull', 'qr-1'))?.entry.checkedInLocally).toBe(true)
   })
 

@@ -65,7 +65,7 @@ Alta de un email nuevo: se declara **solo** en `emailCatalog.js` y se le agrega 
 | `welcome` | Legacy (ya no se dispara en el alta; se mantiene el template) | no |
 | `email_verification` | Registro + `POST /api/athletes/me/resend-verification` | no (crítico) |
 | `password_reset` | `POST /api/athletes/forgot-password` | no (crítico) |
-| `security_access` | Alta de cuenta de seguridad | no (crítico) |
+| `security_access` | Alta y reenvío del acceso del equipo de Seguridad | no (crítico) |
 | `staff_invitation` | Alta o reenvío de acceso al panel | no (crítico) |
 | `staff_email_change` | Solicitud de cambio de email del staff | no (crítico) |
 | `staff_email_changed` | Aviso a la casilla anterior | no (crítico) |

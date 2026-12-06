@@ -8,6 +8,7 @@ import CredentialCard from '../../components/ui/CredentialCard.jsx'
 import CredentialDoorPass from '../../components/ui/CredentialDoorPass.jsx'
 import CredentialMergeRitual from '../../components/ui/CredentialMergeRitual.jsx'
 import EventPassList from './EventPassList.jsx'
+import CredentialRotateControl from './CredentialRotateControl.jsx'
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/credential-door-pass.css'
 import { supportsCredential3D } from '../../components/ui/credential3d/supportsCredential3D.js'
@@ -111,6 +112,60 @@ function CredentialStanding({
   )
 }
 
+/** El respaldo de la puerta: el código para dictar si el QR no se lee. */
+function VerifyCode({ locale, memberCode, t }) {
+  if (!memberCode) return null
+  const spoken = spokenMemberCode(memberCode, locale)
+  return (
+    <p className="account-qr__verify account-qr__verify--inline">
+      <span>{t('account.qr.verifyLabel')}</span>
+      <strong>{spoken ? spoken.display : memberCode}</strong>
+      <small>
+        {spoken
+          ? t('account.qr.verifyHint', { words: spoken.utterance })
+          : t('account.qr.verifyFallback')}
+      </small>
+    </p>
+  )
+}
+
+/**
+ * Estado de la credencial ya emitida, en un solo renglón de datos: afiliación
+ * (con su vigencia) e ingresos. La habilitación por evento no va acá: la dice
+ * "Tus accesos", renglón por renglón.
+ */
+function CredentialLedger({ locale, membershipCurrent, scans, t, validUntil }) {
+  const lastScan = scans[0] ?? null
+  const lastScanLabel = lastScan?.checkedInAt ? formatShortStamp(lastScan.checkedInAt, locale) : ''
+  return (
+    <dl className="account-qr__ledger">
+      <div>
+        <dt>{t('account.qr.scanPreviewMembership')}</dt>
+        <dd>
+          {membershipCurrent
+            ? t('account.membershipActive')
+            : t('account.qr.scanPreviewNoMembership')}
+          {membershipCurrent && validUntil ? (
+            <small>{t('account.qr.validUntil', { date: validUntil })}</small>
+          ) : null}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('account.qr.standingScans')}</dt>
+        <dd>
+          {scans.length === 0
+            ? t('account.qr.standingNoScans')
+            : t(`account.qr.standingScansValue_${scans.length === 1 ? 'one' : 'other'}`, {
+                count: scans.length,
+                event: lastScan?.event ?? '',
+                date: lastScanLabel,
+              })}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
 export default function QrCredentialSection({
   athlete,
   membership,
@@ -169,6 +224,9 @@ export default function QrCredentialSection({
   const waitingPayment = passes.some(
     (pass) => pass.state === 'payment_pending' || pass.state === 'observed',
   )
+  // Afiliado sin torneo: el QR no existe todavía, y el paso que falta es
+  // inscribirse, no afiliarse.
+  const memberWithoutMeet = membershipCurrent && !waitingPayment
   const qrFileName = `credencial-plu-${memberCode ?? 'atleta'}.png`
   const showDual = hasCredential && Boolean(primaryMeet) && !membershipCurrent
   const dualNote =
@@ -318,6 +376,9 @@ export default function QrCredentialSection({
   ])
 
   const spokenCode = memberCode ? spokenMemberCode(memberCode, locale) : null
+  // Con la credencial de meet sin afiliación el token no se imprime: sólo el número de socio.
+  const verifyCode = showDual ? (memberCode ?? '') : (memberCode ?? displayCode ?? '')
+  // La puerta, con su respaldo: el QR a pantalla completa y el código para dictar.
   const doorAction = (
     <div className="account-qr__door-wrap">
       <button type="button" className="account-qr__door" onClick={() => setDoorOpen(true)}>
@@ -325,6 +386,7 @@ export default function QrCredentialSection({
         {t('account.qr.door.action')}
       </button>
       <p className="account-qr__door-hint">{t('account.qr.door.hint')}</p>
+      <VerifyCode locale={locale} memberCode={verifyCode} t={t} />
     </div>
   )
   // Las piezas para historias son públicas (sin QR): también con la afiliación pendiente.
@@ -342,12 +404,14 @@ export default function QrCredentialSection({
   function openShare() {
     setModalOpen(true)
   }
-  // Lo que ve seguridad de la inscripción en foco: la misma lista del modo puerta.
+  // Lo que ve seguridad de la inscripción en foco: la misma lista del modo puerta,
+  // más lo que suma el escaneo (la ficha de identidad que no viaja en la cuenta).
   const competition = primaryMeet ? (
     <section className="account-qr__competition" aria-label={t('account.qr.door.competitionTitle')}>
       <p className="account-qr__competition-title">{t('account.qr.door.previewTitle')}</p>
       <p className="account-qr__competition-event">{primaryMeet.event}</p>
       <CompetitorFacts registration={primaryMeet} />
+      <p className="account-qr__competition-note">{t('account.qr.door.previewIdentity')}</p>
     </section>
   ) : null
 
@@ -438,14 +502,12 @@ export default function QrCredentialSection({
                     {primaryMeet?.event ?? t('account.qr.meetPassMeta')}
                   </h3>
                   <p className="account-qr__aside-note">{dualNote}</p>
-                  <CredentialStanding
-                    createdAt={athlete?.createdAt}
-                    hasCredential
+                  <CredentialLedger
                     locale={locale}
-                    memberCode={memberCode ?? ''}
+                    membershipCurrent={membershipCurrent}
                     scans={scans}
                     t={t}
-                    waitingPayment={false}
+                    validUntil={validUntil}
                   />
                   {qrFailed ? (
                     <p className="account-qr__error">{t('account.qr.generateError')}</p>
@@ -457,6 +519,7 @@ export default function QrCredentialSection({
                   >
                     {t('pages.register.membershipRequiredAction')}
                   </button>
+                  <CredentialRotateControl />
                 </aside>
               </div>
             ) : (
@@ -469,34 +532,13 @@ export default function QrCredentialSection({
                 <div className="account-qr__preview-col">
                   {doorAction}
                   {competition}
-                  <CredentialStanding
-                    createdAt={athlete?.createdAt}
-                    hasCredential
+                  <CredentialLedger
                     locale={locale}
-                    memberCode={memberCode ?? displayCode ?? ''}
+                    membershipCurrent={membershipCurrent}
                     scans={scans}
                     t={t}
-                    waitingPayment={false}
+                    validUntil={validUntil}
                   />
-                  {competition ? null : (
-                    <p className="account-qr__aside-note">{t('account.qr.scanPreviewCaption')}</p>
-                  )}
-                  <dl className="account-qr__facts">
-                    <div>
-                      <dt>{t('account.qr.scanPreviewMembership')}</dt>
-                      <dd>
-                        {membershipCurrent
-                          ? t('account.membershipActive')
-                          : t('account.qr.scanPreviewNoMembership')}
-                      </dd>
-                    </div>
-                    {membershipCurrent && validUntil ? (
-                      <div>
-                        <dt>{t('account.credential.expiration')}</dt>
-                        <dd>{validUntil}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
                   {qrFailed ? (
                     <p className="account-qr__error">{t('account.qr.generateError')}</p>
                   ) : null}
@@ -510,6 +552,7 @@ export default function QrCredentialSection({
                       <p className="account-qr__share-hint">{t('account.qr.saveQrHint')}</p>
                     </>
                   ) : null}
+                  <CredentialRotateControl />
                 </div>
               </div>
             )}
@@ -606,28 +649,50 @@ export default function QrCredentialSection({
               ) : (
                 <div className="account-qr__plate-identity">
                   <p className="account-qr__plate-name">{athlete?.fullName}</p>
-                  <p className="account-qr__plate-status">{t('account.qr.emptyStatus')}</p>
+                  <p className="account-qr__plate-status">
+                    {memberWithoutMeet ? t('account.membershipActive') : t('account.qr.emptyStatus')}
+                  </p>
                 </div>
               )}
             </div>
           </div>
           <div className="account-qr__issue">
             <h3 className="account-qr__issue-title">
-              {waitingPayment ? t('account.qr.pendingTitle') : t('account.qr.emptyTitle')}
+              {waitingPayment
+                ? t('account.qr.pendingTitle')
+                : memberWithoutMeet
+                  ? t('account.qr.noMeetTitle')
+                  : t('account.qr.emptyTitle')}
             </h3>
             <p className="account-qr__issue-lead">
-              {waitingPayment ? t('account.qr.pendingLead') : t('account.qr.empty')}
+              {waitingPayment
+                ? t('account.qr.pendingLead')
+                : memberWithoutMeet
+                  ? t('account.qr.noMeetLead')
+                  : t('account.qr.empty')}
             </p>
-            <button
-              type="button"
-              className="account-primary-action"
-              onClick={() =>
-                onNavigateSection(waitingPayment ? 'account-payments' : 'account-membership')
-              }
-            >
-              {waitingPayment ? t('account.qr.pendingAction') : t('account.qr.emptyAction')}
-            </button>
-            {onNavigate ? (
+            {memberWithoutMeet ? (
+              onNavigate ? (
+                <button
+                  type="button"
+                  className="account-primary-action"
+                  onClick={() => onNavigate('events')}
+                >
+                  {t('account.qr.emptyCalendarAction')}
+                </button>
+              ) : null
+            ) : (
+              <button
+                type="button"
+                className="account-primary-action"
+                onClick={() =>
+                  onNavigateSection(waitingPayment ? 'account-payments' : 'account-membership')
+                }
+              >
+                {waitingPayment ? t('account.qr.pendingAction') : t('account.qr.emptyAction')}
+              </button>
+            )}
+            {onNavigate && !memberWithoutMeet ? (
               <button
                 type="button"
                 className="account-empty__action"
