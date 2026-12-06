@@ -139,19 +139,6 @@
    Ficha "Oferta exclusiva" de Mi cuenta
    --------------------------------------------------------------------------- */
 
-/* `.account-section__icon--gold` está declarado en account.css ANTES de la base
-   `.account-section__icon`, así que el celeste de la base lo pisa (misma
-   especificidad, gana la última). No se reordena la hoja compartida acá: eso
-   cambiaría también el icono de Historial, que está fuera de este alcance. Se
-   resuelve con el id de la ficha, el mismo recurso que ya usa `#account-events`.
-   Sin esto la ficha tenía DOS acentos compitiendo: el celeste del icono y el
-   oro del precio. */
-#account-offer .account-section__icon {
-  background: color-mix(in srgb, var(--offer-gold) 16%, transparent);
-  border-color: color-mix(in srgb, var(--offer-gold) 32%, transparent);
-  color: var(--offer-gold);
-}
-
 /* Sin cap propio: lo que se limita es la prosa (medida de lectura), no el
    desglose. Un ancho único dejaba el contenido apretado en el tercio izquierdo
    de una tarjeta bastante más ancha, con el total lejos del borde y la fila

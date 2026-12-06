@@ -207,6 +207,27 @@ export const publicReadLimiter = buildLimiter(
   { name: 'public-read', mode: 'sampled', skipInTest: true },
 )
 
+// Verificación pública de documentos oficiales (/verificar/:código). Un
+// verificador honesto consulta de a uno; el código tiene 80 bits, así que este
+// balde propio es el segundo freno contra quien quiera probar códigos, y no le
+// resta cupo al catálogo público.
+export const documentVerifyLimiter = buildLimiter(
+  10 * 60 * 1000,
+  60,
+  'Demasiadas verificaciones. Esperá unos minutos y reintentá.',
+  { name: 'document-verify', mode: 'sampled', skipInTest: true },
+)
+
+// Exportaciones de participantes: cada pedido es una foto entera del evento
+// (miles de filas). Un balde chico evita que una pestaña con doble clic o un
+// script compita con la puerta por la base el día del torneo.
+export const eventExportLimiter = buildLimiter(
+  10 * 60 * 1000,
+  30,
+  'Demasiadas exportaciones seguidas. Esperá unos minutos y reintentá.',
+  { name: 'event-export', skipInTest: true },
+)
+
 // Checkout: preferencias de pago, checkout embebido, suscripciones.
 export const checkoutLimiter = buildLimiter(
   15 * 60 * 1000,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, ArrowRight, Trophy } from 'lucide-react'
+import { AlertTriangle, ArrowRight } from 'lucide-react'
 import PitbullBrandMark from '../../components/ui/PitbullBrandMark.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { EVENT_STATUS } from '../../lib/events.js'
@@ -158,9 +158,6 @@ export default function UpcomingEventsSection({
   return (
     <section id="account-events" className="account-section account-section--events">
       <div className="account-section__heading">
-        <div className="account-section__icon account-section__icon--gold" aria-hidden>
-          <Trophy size={21} strokeWidth={1.75} />
-        </div>
         <div>
           <span>{t('account.events.eyebrow')}</span>
           <h2>{t('account.events.title')}</h2>

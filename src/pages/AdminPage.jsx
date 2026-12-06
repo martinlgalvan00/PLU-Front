@@ -608,6 +608,7 @@ export default function AdminPage({
           canViewScanReport={canViewScanReport}
           canValidatePayments={hasPermission(authorization, 'admin.payments.approve')}
           canSetRegistrationStatus={hasPermission(authorization, 'admin.registrations.write')}
+          canExportParticipants={hasPermission(authorization, 'admin.exports.admin')}
           users={users}
           onCreateUser={onCreateUser}
           onSetEventAccess={onSetUserEventAccess}

@@ -1021,9 +1021,6 @@ export default function MembershipPurchaseSection({
         <header className="account-membership__header">
           <div className="account-membership__intro">
             <div className="account-section__heading">
-              <div className="account-section__icon account-section__icon--gold">
-                <ShieldCheck size={21} />
-              </div>
               <div>
                 <span>{t('account.membership.eyebrow')}</span>
                 <h2>{t('account.membership.titleActive')}</h2>

@@ -93,9 +93,13 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
     documentId: offlineDocumentLabel(entry),
   }))
   const tickets = (allowlist?.tickets ?? []).map((entry) => ({
-    id: entry.qrToken ?? entry.ticketCode,
+    // Lista v2: sin token. La fila se identifica y se sincroniza por id; la
+    // huella es su identidad en las marcas locales del teléfono.
+    id: entry.ticketId ?? entry.qrToken ?? entry.qrHash ?? entry.ticketCode,
     eventSlug,
-    qrToken: entry.qrToken,
+    qrToken: entry.qrToken ?? null,
+    qrHash: entry.qrHash ?? null,
+    ticketId: entry.ticketId ?? null,
     ticketCode: entry.ticketCode,
     attendeeName: entry.attendeeName,
     attendeeDni: offlineDocumentLabel(entry),
@@ -201,7 +205,9 @@ export function buildCheckinRows({
     .map((ticket) => ({
       id: `tkt-${ticket.id}`,
       ticketCode: ticket.ticketCode,
-      qrToken: ticket.qrToken,
+      qrToken: ticket.qrToken ?? null,
+      qrHash: ticket.qrHash ?? null,
+      ticketId: ticket.ticketId ?? null,
       type: 'espectador',
       name: ticket.attendeeName,
       document: ticket.attendeeDni,

@@ -244,6 +244,60 @@ describe('puesto de Seguridad en vivo', () => {
     }
   })
 
+  it('arma la persona con la lectura que ubicó la entrada, sin un verify aparte', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const locateTicketForCheckIn = vi.fn(async () => ({
+      id: 'ticket-1',
+      event_id: EVENT_ID,
+      holder: {
+        attendee_name: 'Persona Ficticia',
+        credential_label: 'Entrada general',
+        credential_scopes: ['gate_tickets'],
+        ticket_type_name: 'General',
+      },
+    }))
+    const verify = vi.fn()
+    const telemetry = []
+    const base = supabaseDouble(null, openEvent)
+    const supabase = {
+      from: (table) =>
+        table === 'checkin_scan_events'
+          ? {
+              upsert: (rows) => {
+                telemetry.push(...[rows].flat())
+                return { select: async () => ({ data: [], error: null }) }
+              },
+              insert: async (rows) => {
+                telemetry.push(...[rows].flat())
+                return { data: null, error: null }
+              },
+            }
+          : base.from(table),
+    }
+    const server = listen(appWith({ locateTicketForCheckIn, verify }, { supabase }))
+    try {
+      const response = await scan(server, QR_TOKEN)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({
+        outcome: 'checked_in',
+        person: { kind: 'ticket', name: 'Persona Ficticia', detail: 'General', warmup: { allowed: false } },
+      })
+      expect(verify).not.toHaveBeenCalled()
+      expect(response.headers.get('server-timing')).toMatch(
+        /^event;dur=[\d.]+, locate;dur=[\d.]+, checkin;dur=[\d.]+, finish;dur=[\d.]+$/,
+      )
+      expect(telemetry).toHaveLength(1)
+      expect(JSON.stringify(telemetry)).not.toContain('Persona Ficticia')
+
+      // Otra cuenta u otro evento: ni una lectura de la credencial antes del 403.
+      locateTicketForCheckIn.mockClear()
+      expect((await scan(server, QR_TOKEN, 'torneo-b')).status).toBe(403)
+      expect(locateTicketForCheckIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
   it('bloquea listados, búsqueda por DNI y credenciales de otros eventos', async () => {
     readSessionFromRequest.mockResolvedValue(doorSession({
       role: 'seguridad_plu_arg', permissions: ['admin.checkin.execute', 'admin.events.read'],
@@ -326,10 +380,12 @@ describe('lista offline de la puerta', () => {
       expect(text).not.toContain(ATHLETE_TOKEN)
       expect(text).not.toContain('28999111')
       expect(text).not.toContain('30123456')
+      expect(text).not.toContain(QR_TOKEN)
+      expect(text).not.toContain('K4M-7QP')
       const body = JSON.parse(text)
-      expect(body.privacy).toMatchObject({ version: 1 })
+      expect(body.privacy).toMatchObject({ version: 2 })
       expect(body.registrations[0].credentialHash).toMatch(/^[0-9a-f]{64}$/)
-      expect(body.tickets[0].qrToken).toBe(QR_TOKEN)
+      expect(body.tickets[0].qrHash).toMatch(/^[0-9a-f]{64}$/)
       expect(typeof body.serverNow).toBe('string')
       // Las fechas del torneo, para negar sin señal a un competidor fuera de ellas.
       expect(body.competitorDoorWindow).toEqual({ valid_from: 'a', valid_until: 'b' })

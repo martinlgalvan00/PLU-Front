@@ -25,6 +25,9 @@ import { createPaymentProofRoutes } from './routes/paymentProofs.js'
 import { createCommunityRoutes } from './routes/community.js'
 import { createLaunchInterestRoutes } from './routes/launchInterest.js'
 import { createUiFlagsRoutes } from './routes/uiFlags.js'
+import { createDocumentRoutes } from './routes/documents.js'
+import { createExportRoutes } from './routes/exports.js'
+import { createTicketCredentialRoutes } from './routes/ticketCredentials.js'
 import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
 import { createShopOrderRoutes } from './routes/shopOrders.js'
@@ -214,6 +217,7 @@ export function createApp(deps = {}) {
       notificationRepository: deps.notificationRepository,
       env: deps.env ?? process.env,
       brevo: deps.brevo,
+      ticketSigningKeys: deps.ticketSigningKeys,
     }),
   )
   app.use(
@@ -286,6 +290,35 @@ export function createApp(deps = {}) {
       getSupabaseAdmin: resolveSupabaseAdmin,
       uiFlagsRepository: deps.uiFlagsRepository,
       resolveUiFlagsAccount: deps.resolveUiFlagsAccount,
+    }),
+  )
+  // Documentos oficiales verificables: certificados, constancias y listados.
+  app.use(
+    '/api/documents',
+    createDocumentRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+      documentRepository: deps.documentRepository,
+      signer: deps.documentSigner,
+      requireAthlete: deps.requireDocumentAthlete,
+      env: deps.env,
+    }),
+  )
+  // Credenciales firmadas de entradas: claves públicas para la puerta y reemisión.
+  app.use(
+    '/api/ticket-credentials',
+    createTicketCredentialRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+      keys: deps.ticketSigningKeys,
+    }),
+  )
+  // Exportaciones de participantes: instantánea consistente por descarga.
+  app.use(
+    '/api/exports',
+    createExportRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
     }),
   )
   app.use(

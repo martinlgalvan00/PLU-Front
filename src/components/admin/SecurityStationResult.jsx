@@ -22,6 +22,7 @@ export default function SecurityStationResult({
   previous = null,
   scanId = 0,
   clearMs = 0,
+  note = '',
 }) {
   const { t, locale } = useI18n()
   const name = person?.name ?? t('securityGate.station.unnamed')
@@ -44,6 +45,8 @@ export default function SecurityStationResult({
         <Icon className="station-result__icon" size={34} aria-hidden />
         <strong>{label}</strong>
       </div>
+      {/* Sin señal: contra qué lista se validó y que falta confirmarlo. */}
+      {note && <p className="station-result__note">{note}</p>}
       {clearMs > 0 && (
         <span
           className="station-result__timer"

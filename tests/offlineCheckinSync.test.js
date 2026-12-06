@@ -28,9 +28,11 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
 }))
 
 const checkInTicket = vi.fn()
+const checkInTicketById = vi.fn()
 const checkInRegistration = vi.fn()
 vi.mock('../src/services/ticketApi.js', () => ({
   checkInTicket: (...args) => checkInTicket(...args),
+  checkInTicketById: (...args) => checkInTicketById(...args),
 }))
 vi.mock('../src/services/athleteApi.js', () => ({
   checkInRegistration: (...args) => checkInRegistration(...args),
@@ -52,11 +54,49 @@ beforeEach(() => {
   pending.length = 0
   conflicts.length = 0
   checkInTicket.mockReset()
+  checkInTicketById.mockReset()
   checkInRegistration.mockReset()
   noteSyncJournal.mockClear()
 })
 
 describe('syncPendingCheckins', () => {
+  it('una fila de la lista v2 (sin token) se sincroniza por id, nunca con la huella', async () => {
+    pending.push({
+      localId: 'v2',
+      eventSlug: 'pitbull',
+      kind: 'ticket',
+      qrToken: null,
+      ticketId: 'tkt-1',
+      ticketKey: 'huella',
+      gate: 'Puerta 1',
+    })
+    checkInTicketById.mockResolvedValue({})
+    await syncPendingCheckins({ eventSlug: 'pitbull' })
+    expect(checkInTicket).not.toHaveBeenCalled()
+    expect(checkInTicketById).toHaveBeenCalledWith(
+      'tkt-1',
+      'Puerta 1',
+      expect.objectContaining({ eventSlug: 'pitbull' }),
+    )
+    expect(pending).toEqual([])
+  })
+
+  it('dos filas v2 sin token de entradas distintas se envían las dos', async () => {
+    const row = (localId, ticketId) => ({
+      localId,
+      eventSlug: 'pitbull',
+      kind: 'ticket',
+      qrToken: null,
+      ticketId,
+      ticketKey: `huella-${ticketId}`,
+      gate: 'Puerta 1',
+    })
+    pending.push(row('a', 'tkt-a'), row('b', 'tkt-b'))
+    checkInTicketById.mockResolvedValue({})
+    await syncPendingCheckins({ eventSlug: 'pitbull' })
+    expect(checkInTicketById.mock.calls.map((call) => call[0]).sort()).toEqual(['tkt-a', 'tkt-b'])
+  })
+
   it('drena solo el evento abierto y comparte el envío entre dos sincronizaciones concurrentes', async () => {
     pending.push(
       { ...ticketEntry('otro'), eventSlug: 'otro-evento' },
@@ -405,5 +445,21 @@ describe('syncPendingCheckins', () => {
     })
 
     expect(result.outcome).toBe('ok')
+  })
+})
+
+describe('syncPendingCheckins con el transporte del puesto de Seguridad', () => {
+  it('usa las rutas del puesto y deja en la cola las excepciones del panel', async () => {
+    pending.push(
+      { ...ticketEntry('t-1'), eventSlug: 'torneo-a' },
+      { ...ticketEntry('t-2'), eventSlug: 'torneo-a', force: 'validity', reason: 'motivo largo' },
+    )
+    const api = { ticket: vi.fn(async () => ({})), registration: vi.fn() }
+    const results = await syncPendingCheckins({ eventSlug: 'torneo-a', api, skipForced: true })
+    expect(api.ticket).toHaveBeenCalledOnce()
+    expect(api.ticket.mock.calls[0][0]).toMatchObject({ localId: 't-1' })
+    expect(checkInTicket).not.toHaveBeenCalled()
+    expect(results).toEqual([expect.objectContaining({ localId: 't-1', outcome: 'ok' })])
+    expect(pending.map((entry) => entry.localId)).toEqual(['t-2'])
   })
 })

@@ -14,7 +14,11 @@
  * Corre igual en Node (servidor) y en el navegador (puesto): usa WebCrypto.
  */
 
-export const DOOR_PRIVACY_VERSION = 1
+/**
+ * v1: tokens de atleta y documentos como huellas; entradas en claro.
+ * v2: también las entradas como huella (`qrHash`) y sin código dictado.
+ */
+export const DOOR_PRIVACY_VERSION = 2
 
 /** Sal por evento: la misma huella no sirve para cruzar listas de torneos. */
 export function doorPrivacySalt(eventSlug) {

@@ -1,3 +1,8 @@
+import {
+  looksLikeSignedTicketCredential,
+  normalizeSignedCredentialText,
+} from '../../shared/ticketCredential.js'
+
 /**
  * credentialQr.js — PLU ARG
  *
@@ -18,6 +23,10 @@ export const HOME_PREVIEW_CREDENTIAL_CODE = 'PREV-HOME-MEMBER'
  * @returns {string}
  */
 export function buildCredentialUrl({ code, eventSlug, type }) {
+  // Una entrada firmada (PT1) va al QR tal cual, sin URL: el texto entra
+  // entero en el modo alfanumérico del QR (más chico) y no depende del dominio
+  // en el que se generó. Evento y tipo ya van firmados adentro.
+  if (looksLikeSignedTicketCredential(code)) return normalizeSignedCredentialText(code)
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://plu-arg.com'
   const url = new URL(origin)
   url.searchParams.set('credencial', code)
@@ -494,6 +503,12 @@ export function readCredentialParams() {
 export function parseCredentialScan(raw) {
   const value = cleanScanText(raw)
   if (!value) return null
+
+  // QR firmado (PT1): siempre es una entrada y va entero al servidor, que
+  // verifica la firma. Nunca se reinterpreta como token, URL ni código.
+  if (looksLikeSignedTicketCredential(value)) {
+    return { code: normalizeSignedCredentialText(value), eventSlug: null, type: 'ticket', signed: true }
+  }
 
   const fromUrl = credentialParamsFromUrl(value)
   if (fromUrl) return fromUrl

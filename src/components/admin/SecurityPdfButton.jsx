@@ -1,20 +1,54 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { FileDown } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { loadSecurityPdf } from '../../services/checkinExport.js'
+import { generateCredentialQr } from '../../lib/credentialQr.js'
+import { registerContingencyList } from '../../services/officialDocumentService.js'
+import '../../styles/components/security-pdf-action.css'
 
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+
+/**
+ * Descarga del PDF de seguridad. Con `kind="entry"` es el listado oficial de
+ * contingencia: se puede partir por rango de iniciales (un listado activo
+ * por puesto) y se registra en el servidor antes de imprimir, para que lleve
+ * número, versión y código de verificación. Sin señal sale igual, como LOCAL.
+ */
 export default function SecurityPdfButton({ kind, options, disabled = false }) {
   const { locale, t } = useI18n()
+  const fromId = useId()
+  const toId = useId()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [from, setFrom] = useState('A')
+  const [to, setTo] = useState('Z')
+  const entry = kind !== 'team'
+  const partition = entry && (from !== 'A' || to !== 'Z') ? { from, to } : null
 
   async function download() {
     setBusy(true)
     setFailed(false)
+    setNotice('')
     try {
       const pdf = await loadSecurityPdf()
-      const save = kind === 'team' ? pdf.downloadSecurityRosterPdf : pdf.downloadCheckinListPdf
-      save({ ...options, locale, t })
+      if (!entry) {
+        pdf.downloadSecurityRosterPdf({ ...options, locale, t })
+        return
+      }
+      const listMeta = await pdf.downloadCheckinListPdf({
+        ...options,
+        partition,
+        locale,
+        t,
+        registerList: registerContingencyList,
+        makeQr: (url) => Promise.resolve(generateCredentialQr(url)),
+      })
+      setNotice(
+        listMeta?.registered
+          ? t('admin.securityPdf.listRegistered', { reference: listMeta.reference })
+          : t('admin.securityPdf.listLocalNotice', { reference: listMeta?.reference ?? '' }),
+      )
     } catch {
       setFailed(true)
     } finally {
@@ -24,15 +58,38 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
 
   return (
     <div className="security-pdf-action">
+      {entry ? (
+        <fieldset className="security-pdf-action__range">
+          <legend>{t('admin.securityPdf.rangeLegend')}</legend>
+          <label htmlFor={fromId}>{t('admin.securityPdf.rangeFrom')}</label>
+          <select id={fromId} value={from} onChange={(event) => setFrom(event.target.value)}>
+            {LETTERS.map((letter) => (
+              <option key={letter} value={letter} disabled={letter > to}>
+                {letter}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={toId}>{t('admin.securityPdf.rangeTo')}</label>
+          <select id={toId} value={to} onChange={(event) => setTo(event.target.value)}>
+            {LETTERS.map((letter) => (
+              <option key={letter} value={letter} disabled={letter < from}>
+                {letter}
+              </option>
+            ))}
+          </select>
+        </fieldset>
+      ) : null}
       <button
         type="button"
         className="btn btn--ghost btn--small"
         onClick={download}
         disabled={disabled || busy}
+        aria-busy={busy || undefined}
       >
         <FileDown size={16} aria-hidden />
         {t(busy ? 'admin.securityPdf.downloading' : `admin.securityPdf.${kind}Button`)}
       </button>
+      {notice ? <small role="status">{notice}</small> : null}
       {failed && <small role="alert">{t('admin.securityPdf.error')}</small>}
     </div>
   )

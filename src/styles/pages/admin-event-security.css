@@ -1274,3 +1274,227 @@
 .admin-event-security.admin-door-roster {
   gap: var(--space-sm);
 }
+
+/* ---- Operativo en vivo (Command Center) ---- */
+
+.admin-command-center__live {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.admin-command-center__live .status-pill svg {
+  flex: none;
+}
+
+.admin-command-center__kpis {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.admin-command-center__note {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.admin-command-center__grid {
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+  .admin-command-center__grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.admin-command-center__rate {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-command-center__rate figcaption,
+.admin-command-center__gates h4,
+.admin-command-center__stations h4 {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-command-center__bars {
+  align-items: end;
+  border-bottom: 1px solid var(--admin-hairline-strong);
+  display: flex;
+  gap: 2px;
+  height: 96px;
+}
+
+.admin-command-center__bars > span {
+  background: var(--color-brand-celeste);
+  border-radius: 2px 2px 0 0;
+  flex: 1 1 0;
+  /* Un minuto sin ingresos deja una marca mínima para que se lea el hueco. */
+  height: max(2px, calc(var(--bar, 0) * 100%));
+  min-width: 2px;
+}
+
+.admin-command-center__gates {
+  display: grid;
+  gap: var(--space-sm);
+  align-content: start;
+}
+
+.admin-command-center__gates ul {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-command-center__gates li {
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.admin-command-center__gates li strong {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-command-center__stations {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.admin-command-center__stations table {
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 36rem;
+  width: 100%;
+}
+
+.admin-command-center__stations th,
+.admin-command-center__stations td {
+  border-top: 1px solid var(--admin-hairline);
+  padding: 8px 10px 8px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-command-center__stations thead th {
+  border-top: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-command-center__stations tbody th {
+  color: var(--admin-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-command-center__stations td {
+  color: var(--admin-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Digitalizar planilla en papel ---- */
+
+.admin-paper-digitization__form {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 40rem;
+}
+
+.admin-paper-digitization__lines {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-paper-digitization__lines label {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-paper-digitization__lines textarea {
+  background: var(--admin-control-bg);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  color: var(--admin-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 9rem;
+  padding: 10px 12px;
+  resize: vertical;
+  width: 100%;
+}
+
+.admin-paper-digitization__lines textarea:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-paper-digitization__lines small {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+}
+
+.admin-paper-digitization__form > .btn {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.admin-paper-digitization__result {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.admin-paper-digitization__result p {
+  color: var(--admin-ink);
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-paper-digitization__result ul {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-paper-digitization__result li {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 6px 10px;
+  padding: 8px 0;
+}
+
+.admin-paper-digitization__result code {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 8.5rem;
+}
+
+.admin-paper-digitization__result li > span:last-child:not(.status-pill) {
+  color: var(--admin-text-secondary);
+}

@@ -54,3 +54,46 @@ describe('resolveStationReplay: la respuesta perdida no deja afuera al titular',
     expect(resolveStationReplay(notReady, pending, CODE, NOW)).toBe(notReady)
   })
 })
+
+describe('escaneo en duda guardado: sobrevive a recargar la pestaña', () => {
+  const SLUG = 'pitbull-classic-2026'
+
+  it('reconoce el mismo código dentro de la ventana y no guarda el código en claro', async () => {
+    const { rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 5000)
+    const stored = sessionStorage.getItem(`plu:station-pending:${SLUG}`)
+    expect(stored).not.toContain(CODE)
+
+    const pending = await recallStationPending(SLUG, CODE, NOW)
+    expect(pending).toEqual({ code: CODE, at: NOW - 5000 })
+    expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW)).toMatchObject({
+      outcome: 'checked_in',
+    })
+  })
+
+  it('otro código o una duda vencida no se reconocen', async () => {
+    const { rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 5000)
+    expect(await recallStationPending(SLUG, 'XYZ-QRS', NOW)).toBeNull()
+    expect(await recallStationPending(SLUG, CODE, NOW + STATION_REPLAY_WINDOW_MS)).toBeNull()
+    // La vencida se borra al leerla.
+    expect(sessionStorage.getItem(`plu:station-pending:${SLUG}`)).toBeNull()
+  })
+
+  it('cada evento guarda su propia duda', async () => {
+    const { forgetStationPending, rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 1000)
+    expect(await recallStationPending('otro-evento', CODE, NOW)).toBeNull()
+    forgetStationPending(SLUG)
+    expect(await recallStationPending(SLUG, CODE, NOW)).toBeNull()
+  })
+})

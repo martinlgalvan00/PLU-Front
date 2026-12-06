@@ -21,7 +21,7 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath } from '../lib/securityGateRoute.js'
+import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
@@ -287,6 +287,11 @@ function SecurityGateLogin({
   const [submitError, setSubmitError] = useState('')
   // Cuenta de puerta de OTRO evento: la puerta a la que corresponde.
   const [otherDoorSlug, setOtherDoorSlug] = useState('')
+  // El código entra solo al completarse. Se recuerda el último que se mandó
+  // así, para no reintentar en bucle un código que el servidor rechazó; al
+  // borrar un carácter se olvida y el mismo código se puede volver a mandar.
+  const autoSentCodeRef = useRef('')
+  const submittingRef = useRef(false)
 
   const eventTitle = event?.title ?? null
   const eventMeta = [event?.venue, event?.location, event?.date].filter(Boolean).join(' · ')
@@ -347,6 +352,8 @@ function SecurityGateLogin({
       setSubmitError(t('securityGate.tokenError'))
       return
     }
+    if (submittingRef.current) return
+    submittingRef.current = true
     setDoorCode(normalized)
     setSubmitError('')
     setIsSubmitting(true)
@@ -355,7 +362,38 @@ function SecurityGateLogin({
     } catch (error) {
       setSubmitError(t(gateLoginMessage(error, 'securityGate.tokenError')))
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
+    }
+  }
+
+  function autoSubmitDoorCode(code) {
+    if (autoSentCodeRef.current === code) return
+    autoSentCodeRef.current = code
+    void submitDoorCode(code)
+  }
+
+  function handleDoorCodeChange(value) {
+    const link = parseSecurityGateLink(value, normalizeGateCode)
+    if (link) {
+      if (link.eventSlug && link.eventSlug !== eventSlug) {
+        // Enlace de otra puerta: se abre esa. La ruta se arma acá; nunca se
+        // navega a la URL pegada tal cual.
+        window.location.assign(`${buildSecurityGatePath(link.eventSlug)}#c=${encodeURIComponent(link.code)}`)
+        return
+      }
+      setDoorCode(link.code)
+      autoSubmitDoorCode(link.code)
+      return
+    }
+    const next = formatManualScanInput(value)
+    setDoorCode(next)
+    const complete = normalizeGateCode(next)
+    if (complete) {
+      autoSubmitDoorCode(complete)
+    } else {
+      autoSentCodeRef.current = ''
+      if (submitError) setSubmitError('')
     }
   }
 
@@ -499,25 +537,32 @@ function SecurityGateLogin({
                     </>
                   ) : (
                     <label className="login-field security-gate__code-field">
-                      <span className="login-field__label">{t('securityGate.doorCodeLabel')}</span>
+                      <span id="security-gate-code-label" className="login-field__label">
+                        {t('securityGate.doorCodeLabel')}
+                      </span>
                       <span className="login-field__control">
                         <input
                           type="text"
                           name="doorCode"
                           className="security-gate__code-input"
                           value={doorCode}
-                          onChange={(formEvent) => setDoorCode(formatManualScanInput(formEvent.target.value))}
+                          onChange={(formEvent) => handleDoorCodeChange(formEvent.target.value)}
                           placeholder="AB2-K4M"
                           autoComplete="off"
                           autoCapitalize="characters"
                           autoFocus
                           spellCheck={false}
                           inputMode="text"
-                          disabled={isSubmitting}
+                          readOnly={isSubmitting}
+                          aria-busy={isSubmitting}
+                          aria-labelledby="security-gate-code-label"
+                          aria-describedby="security-gate-code-hint"
                           required
                         />
                       </span>
-                      <small className="login-form__hint">{t('securityGate.doorCodeHint')}</small>
+                      <small id="security-gate-code-hint" className="login-form__hint">
+                        {t('securityGate.doorCodeHint')}
+                      </small>
                     </label>
                   )}
 

@@ -41,15 +41,11 @@ function QrSectionHeading({ title, eyebrow }) {
   )
 }
 
-function CredentialStanding({
-  createdAt,
-  hasCredential,
-  locale,
-  memberCode,
-  scans,
-  t,
-  waitingPayment,
-}) {
+/**
+ * La ficha sin QR. Tampoco muestra el código para dictar: es el respaldo del
+ * QR en la puerta, y sin torneo la puerta no deja pasar.
+ */
+function CredentialStanding({ createdAt, hasCredential, locale, scans, t, waitingPayment }) {
   const createdLabel = createdAt ? formatShortStamp(createdAt, locale) : ''
   const lastScan = scans[0] ?? null
   const lastScanLabel = lastScan?.checkedInAt
@@ -60,25 +56,10 @@ function CredentialStanding({
     : waitingPayment
       ? t('account.qr.standingWaitingPayment')
       : t('account.qr.standingDisabled')
-  const spoken = memberCode ? spokenMemberCode(memberCode, locale) : null
 
   return (
     <div className="account-qr__standing">
-      {spoken ? (
-        <p className="account-qr__verify">
-          <span>{t('account.qr.verifyLabel')}</span>
-          <strong>{spoken.display}</strong>
-          <small>{t('account.qr.verifyHint', { words: spoken.utterance })}</small>
-        </p>
-      ) : memberCode ? (
-        <p className="account-qr__verify">
-          <span>{t('account.qr.verifyLabel')}</span>
-          <strong>{memberCode}</strong>
-          <small>{t('account.qr.verifyFallback')}</small>
-        </p>
-      ) : (
-        <p className="account-qr__verify-pending">{t('account.qr.verifyPending')}</p>
-      )}
+      <p className="account-qr__verify-pending">{t('account.qr.verifyPending')}</p>
       <dl>
         <div>
           <dt>{t('account.qr.standingAlta')}</dt>
@@ -625,7 +606,7 @@ export default function QrCredentialSection({
         <>
         <div className="account-qr account-qr--locked">
           <div
-            className={`account-qr__plate${waitingPayment ? '' : ' account-qr__plate--draft'}`}
+            className={`account-qr__plate${waitingPayment || memberWithoutMeet ? '' : ' account-qr__plate--draft'}`}
             aria-hidden="true"
           >
             <span className="account-qr__plate-stripe" />
@@ -635,7 +616,7 @@ export default function QrCredentialSection({
             <div className="account-qr__plate-body">
               <header className="account-qr__plate-head">
                 <span className="account-qr__plate-mark">PLU</span>
-                {waitingPayment ? (
+                {waitingPayment || memberWithoutMeet ? (
                   <span className="account-qr__plate-sub">Argentina</span>
                 ) : (
                   <span className="account-qr__plate-badge">{t('account.qr.emptyPlateBadge')}</span>
@@ -706,7 +687,6 @@ export default function QrCredentialSection({
             createdAt={athlete?.createdAt}
             hasCredential={false}
             locale={locale}
-            memberCode={memberCode ?? ''}
             scans={scans}
             t={t}
             waitingPayment={waitingPayment}

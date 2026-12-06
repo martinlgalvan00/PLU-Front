@@ -157,6 +157,11 @@
   [data-outcome='uncertain'],
   [data-outcome='rate_limited'],
   [data-outcome='offline'],
+  [data-outcome='offline_ready'],
+  [data-outcome='degraded_ready'],
+  [data-outcome='offline_not_found'],
+  [data-outcome='offline_door_code'],
+  [data-outcome='offline_no_list'],
   [data-outcome='unavailable']
 ) {
   --station-tone: var(--admin-status-warning);
@@ -164,6 +169,22 @@
 
 .station-result[data-outcome='checked_in'] {
   --station-tone: var(--admin-status-success);
+}
+
+/* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
+   vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
+.station-result[data-outcome='queued_offline'] {
+  --station-tone: var(--admin-status-success);
+  border-style: dashed;
+  border-width: 2px;
+}
+
+.station-result__note {
+  border-bottom: 1px solid var(--admin-hairline);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  padding: 10px 18px;
 }
 
 .station-result:not([data-outcome='ready'], [data-outcome='loading']) {
@@ -417,6 +438,15 @@
   position: absolute;
   white-space: nowrap;
   width: 1px;
+}
+
+/* Estado de la cola sin señal: texto, no un color suelto. */
+.checkin-app__station-sync {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  text-align: center;
 }
 
 .checkin-app__station-gate {

@@ -60,8 +60,38 @@ export default {
   ],
 }
 
-/** Afiliación activa y credencial recién emitida: el momento con festejo. */
-export const CredencialEmitida = {}
+/**
+ * Inscripción confirmada y QR recién emitido: el momento con festejo. El QR
+ * nace con el torneo, no con la afiliación.
+ */
+export const CredencialEmitida = {
+  args: {
+    membership: null,
+    registrations: [
+      {
+        id: 'reg-story-emitida',
+        event: 'Pitbull Classic 2026',
+        eventSlug: 'pitbull-classic-2026',
+        status: 'confirmada',
+        requiresMembership: false,
+      },
+    ],
+  },
+}
+
+/**
+ * Afiliación activa sin ningún torneo: no hay QR que mostrar. La sección dice
+ * que llega con la inscripción y lleva al calendario.
+ */
+export const AfiliadoSinTorneo = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Tu QR llega con tu torneo' }),
+    ).toBeInTheDocument()
+    await expect(canvas.queryByRole('img', { name: 'Código QR de tu credencial' })).toBeNull()
+  },
+}
 
 /**
  * Afiliación activa e inscripción confirmada, con el acuse ya visto en una

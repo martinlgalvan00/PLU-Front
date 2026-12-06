@@ -6,6 +6,8 @@ import {
 } from '../../../src/lib/ticketHolderState.js'
 import { resolveTicketDayChange } from '../../../src/lib/ticketDayChange.js'
 import { resolveTicketRevealLeadMinutes, ticketRevealState } from '../../../src/lib/ticketReveal.js'
+import { issueTicketCredential } from '../ticketCredentials/ticketCredentialService.js'
+import { getTicketSigningKeys } from '../ticketCredentials/ticketSigningKeys.js'
 import { readAthleteSession, ATHLETE_SESSION_COOKIE_NAME } from '../../services/athleteSessionService.js'
 import { readSessionFromRequest } from '../../services/sessionService.js'
 
@@ -110,7 +112,7 @@ function presentTicketDays(ticket, paid, now) {
   }
 }
 
-export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
+export function presentTicket(ticket, paid, leadMinutes, now = new Date(), signingKeys = getTicketSigningKeys()) {
   const reveal = paid ? ticketRevealState(ticket, leadMinutes, now) : { sealed: false, revealAt: null }
   // La orden acreditada no alcanza: la credencial viaja sólo con la entrada
   // `pagada`. Una revocada sola, o una lectura a mitad de un cambio de
@@ -118,7 +120,12 @@ export function presentTicket(ticket, paid, leadMinutes, now = new Date()) {
   const visible = paid && !reveal.sealed && ticket?.status === PAID_TICKET_STATUS
   const credentialState = visible ? holderCredentialState(ticket, now) : null
   const showQr = visible && holderMayShowQr(credentialState)
+  // QR firmado (PT1): sólo donde ya viaja el QR viejo, y sólo si hay clave de
+  // emisión. Sin clave, sin migración o si falla, la entrada sigue con el de
+  // siempre. Los dos resuelven a la misma entrada y al mismo ingreso.
+  const signedCredential = showQr ? issueTicketCredential(signingKeys, ticket) : null
   return {
+    ...(signedCredential ? { signed_credential: signedCredential } : {}),
     id: ticket.id,
     order_id: ticket.order_id ?? ticket.orderId ?? null,
     bundle_id: ticket.bundle_id ?? ticket.bundleId ?? null,
@@ -163,6 +170,7 @@ function lockHolderCredential(ticket) {
   return {
     ...ticket,
     qr_token: null,
+    signed_credential: undefined,
     gate_code: null,
     qr_locked: true,
     day_change: { state: 'unsupported', deadline: null, options: [] },
