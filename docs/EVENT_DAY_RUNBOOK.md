@@ -19,8 +19,10 @@ los hallazgos y los límites conocidos. Antes del torneo hay que pasar el
 3. **Abrir cada puesto en su teléfono con conexión** antes de que abra la
    puerta, para que el reloj del puesto se ajuste al del servidor
    (`doorClock`).
-4. **Si se va a usar el scanner del panel en modo offline**, sincronizar la
-   lista lo más tarde posible y volver a sincronizar después de cualquier
+4. **Lista sin señal:** el puesto de seguridad la baja solo con conexión
+   (dejarlo abierto con señal antes de abrir la puerta). Si se va a usar el
+   scanner del panel en modo offline, sincronizar la lista lo más tarde
+   posible. En los dos casos, volver a abrir con señal después de cualquier
    cancelación de último momento (ver §3, "Lo que el offline no ve").
 5. **Teléfonos cargados**, con batería externa por puesto. Tener al menos un
    teléfono de repuesto con una cuenta de puerta de reserva ya creada.
@@ -67,6 +69,21 @@ puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
 
 ### Qué sigue funcionando
 
+- **Puesto de seguridad**, con la lista que bajó solo mientras tenía señal
+  (se renueva cada minuto; la hora de la lista se ve en la línea de estado):
+  - sin señal, o con señal pero el servidor sin responder, valida contra la
+    lista del teléfono con las mismas reglas que el scanner del panel;
+  - un ingreso válido sale **"Pasa · guardado sin señal"** (borde punteado,
+    reloj, "Validado con la lista de las HH:MM"): la persona pasa, pero el
+    ingreso todavía no está confirmado en el servidor;
+  - "No está en la lista del teléfono" o "Sin lista guardada" **no es
+    fraude**: no pasa y se deriva a la mesa;
+  - los ingresos quedan en una cola que sobrevive a cerrar la app y se envían
+    solos al volver la señal ("Enviando N ingresos…");
+  - al salir del puesto, o si vence la sesión o cierra el evento, la lista se
+    borra del teléfono. La cola no: se envía la próxima vez que se abra el
+    puesto. **No salir del puesto con ingresos pendientes y sin señal**: el
+    diálogo de salida lo avisa.
 - **Scanner del panel**, con la lista offline sincronizada:
   - admite contra la lista local;
   - guarda los ingresos en una cola (IndexedDB) que sobrevive a cerrar la
@@ -79,10 +96,15 @@ puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
 
 ### Qué no funciona
 
-- **El puesto de seguridad no tiene lista offline.** Sin red, cada escaneo
-  termina en "incierto". Si la red no vuelve en pocos minutos, pasar a un
-  teléfono con el scanner del panel y la lista sincronizada, o a control
-  manual con la lista impresa.
+- **Un puesto que nunca tuvo señal** no tiene lista: muestra "Sin conexión y
+  sin lista guardada" y no escanea. Pasar a otro teléfono que sí la tenga o a
+  la lista impresa (ver "Corte largo" más abajo).
+- **Foto del competidor y entrada en calor:** sin servidor no se muestran. La
+  credencial del calentamiento (zona de atletas y entrenadores) se confirma
+  con internet: sin señal, ese puesto deriva a la mesa.
+- Si el puesto quedó en "incierto" y se recarga la página, el reintento del
+  mismo código en los 2 minutos siguientes igual se reconoce como "ingresó"
+  (la duda queda guardada en esa pestaña).
 
 ### Lo que el offline no ve (limitaciones conocidas)
 
@@ -95,9 +117,33 @@ puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
 - **Un teléfono que muere antes de sincronizar** se lleva sus ingresos
   pendientes. Si vuelve a encender, la cola sigue ahí; si se perdió, esos
   ingresos no existen en el servidor.
-- **El "ingresó" después de un reintento** vive en memoria: si se recarga la
-  página, el reintento muestra "ya usada" con hora y puerta. Si la hora es de
-  hace instantes y la puerta es la propia, la persona ya está registrada.
+- **El "ingresó" después de un reintento** sobrevive a recargar la pestaña
+  durante 2 minutos, pero no a cerrar el navegador. Pasado eso, el reintento
+  muestra "ya usada" con hora y puerta: si la hora es de hace instantes y la
+  puerta es la propia, la persona ya está registrada.
+
+### Corte largo: particiones y papel
+
+Dos puestos sin señal no se ven entre sí: la misma entrada puede entrar en los
+dos. Lo único que lo evita es que no puedan recibir la misma entrada.
+
+1. **Si la red no vuelve en 5 minutos, el responsable de puerta parte la fila**
+   en rangos disjuntos (por ejemplo, apellidos A–M y N–Z) y asigna un rango por
+   puesto. Cada operador deriva al puesto que corresponde a quien no es de su
+   rango. No se atiende "por las dudas" a alguien de otro rango.
+2. **Papel:** un único listado activo por rango (`LST-…-AM-v1`, `LST-…-NZ-v1`).
+   Si se reimprime, la versión vieja se retira físicamente: dos copias activas
+   del mismo rango son dos puertas que no se ven.
+3. En el listado se marca casillero, hora, iniciales y, si hace falta,
+   observación. Lo que no cierra (no figura, está marcado, nombre distinto) va
+   a la hoja de incidencias y al supervisor; no se resuelve en la fila.
+4. **Digitalizar el mismo día**, desde el panel del evento → "Digitalizar
+   planilla en papel": número de listado y una línea por fila marcada
+   (`TCK-00012 14:05 JP`). Una fila de otro día queda a revisión y no cuenta
+   como ingreso. El ingreso queda con la hora anotada en el papel, no con la
+   de la carga, así que escribila bien: es la que ve el historial.
+5. Revisar los **conflictos** que devuelve la carga (ya había ingresado con el
+   QR): no se pisan; se anotan como incidencia.
 
 ---
 

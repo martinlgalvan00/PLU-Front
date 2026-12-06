@@ -1,5 +1,8 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { supabaseSignedTicketLoader } from '../ticketCredentials/ticketCredentialService.js'
 import { HttpError } from '../../lib/errors.js'
+import { accredit as accreditWithIdempotency } from '../checkin/accreditationEngine.js'
+import { resolveTicketOrderSecret } from '../../lib/ticketOrderSecret.js'
 import {
   assertSupabaseResult,
   isMissingRelation,
@@ -22,10 +25,9 @@ const hash = (value) => createHash('sha256').update(value).digest('hex')
 // rechaza la clave de idempotencia ("ya pertenece a otra solicitud") y una
 // venta en efectivo queda creada pero sin acreditar: el QR no sirve en la
 // puerta. La misma clave tiene que producir el mismo token en cualquier
-// instancia. El secreto de entorno permite rotarlo; sin él, el pepper fijo
-// mantiene el acuerdo entre procesos.
-const STAFF_TICKET_TOKEN_PEPPER =
-  process.env.TICKET_ORDER_TOKEN_SECRET || 'plu-staff-ticket-order-v1'
+// instancia: el secreto sale de `resolveTicketOrderSecret`, igual en todas.
+// Nunca una cadena del repo en producción: con ella, quien conociera la clave
+// de idempotencia derivaba el token de acceso de la orden.
 
 /**
  * Ventana que usa el pre-chequeo de Node antes de `staff_check_in_ticket`.
@@ -55,12 +57,31 @@ export function ticketWindowForCheckIn(row) {
   }
 }
 
+/**
+ * Lo que el puesto de Seguridad muestra para cotejar con la persona. Sale de
+ * la misma lectura que ubica la entrada: antes el puesto llamaba además al
+ * verify completo (otra RPC por escaneo) sólo para estos cuatro campos.
+ */
+export function ticketHolderForStation(row) {
+  if (!row) return null
+  return {
+    attendee_name: row.attendee_name ?? null,
+    credential_label: row.credential_label ?? 'Entrada general',
+    credential_scopes: Array.isArray(row.credential_scopes) ? row.credential_scopes : ['gate_tickets'],
+    ticket_type_name: row.ticket_types?.name ?? null,
+  }
+}
+
 export function staffTicketAccessToken(idempotencyKey) {
   const key = String(idempotencyKey ?? '')
   if (key.length < 16) {
     throw new Error('Falta una clave de idempotencia valida.')
   }
-  return createHmac('sha256', STAFF_TICKET_TOKEN_PEPPER).update(key).digest('base64url')
+  const secret = resolveTicketOrderSecret()
+  if (!secret) {
+    throw new HttpError(503, 'Falta la clave de órdenes de entradas en el servidor.')
+  }
+  return createHmac('sha256', secret).update(key).digest('base64url')
 }
 
 function resolveOrderAccessToken(data) {
@@ -167,7 +188,13 @@ const BUYER_TICKET_CORE =
 // que el de espectador entraba, justo cuando todavía tenía que mostrarlo.
 const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate)'
 
+// Lo que necesita la credencial firmada (QR PT1). Va en una variante propia y
+// primera: si la migración 20280101100000 todavía no corrió, la lectura cae a
+// las de siempre y la entrada sale con su QR viejo, sin firma.
+const BUYER_TICKET_SIGNING = 'event_id, created_at, credential_generation'
+
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, ${BUYER_TICKET_DAYS}`,
@@ -726,6 +753,8 @@ export function createSupabaseTicketRepository(client) {
       assertQrTokenShape(qrToken)
       return rpc('get_ticket_by_qr_token', { p_qr_token: qrToken }, 'No se pudo verificar la entrada.')
     },
+    /** Fila mínima para resolver un QR firmado (PT1): id, evento, qr_token y generación. */
+    findTicketForSignedCredential: supabaseSignedTicketLoader(client),
     async findQrTokenByGateCode(gateCode) {
       const result = await client
         .from('tickets')
@@ -734,6 +763,17 @@ export function createSupabaseTicketRepository(client) {
         .maybeSingle()
       if (result.error && isMissingSchemaColumn(result.error)) return null
       const row = assertSupabaseResult(result, 'No se pudo resolver el código de puerta.')
+      return row?.qr_token ?? null
+    },
+    /**
+     * Token de una entrada por su id, para sincronizar un ingreso que el
+     * panel encoló sin señal desde la lista v2 (que no trae tokens). Lo usa
+     * sólo esa ruta de staff: ningún escaneo resuelve ids.
+     */
+    async findQrTokenByTicketId(ticketId) {
+      if (!QR_TOKEN_RE.test(String(ticketId ?? ''))) return null
+      const result = await client.from('tickets').select('qr_token').eq('id', ticketId).maybeSingle()
+      const row = assertSupabaseResult(result, 'No se pudo ubicar la entrada.')
       return row?.qr_token ?? null
     },
     availability: (eventSlug) =>
@@ -864,13 +904,14 @@ export function createSupabaseTicketRepository(client) {
       const result = await client
         .from('tickets')
         .select(
-          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until, ticket_types(access_usage_mode), events(slug)',
+          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until, attendee_name, credential_label, credential_scopes, ticket_types(name, access_usage_mode), events(slug)',
         )
         .eq('qr_token', qrToken)
         .maybeSingle()
       if (result.error && isInvalidUuid(result.error)) return null
       const row = assertSupabaseResult(result, 'No se pudo resolver la entrada.')
-      return ticketWindowForCheckIn(row)
+      const located = ticketWindowForCheckIn(row)
+      return located ? { ...located, holder: ticketHolderForStation(row) } : null
     },
     /**
      * Ídem para el ticket: un dispositivo de puerta reporta el código que
@@ -999,6 +1040,24 @@ export function createSupabaseTicketRepository(client) {
         'staff_get_event_scan_error_report',
         { p_event_slug: eventSlug, p_from: from ?? null, p_until: until ?? null, p_limit: limit ?? null },
         'No se pudo leer el informe de escaneos.',
+      ),
+    /**
+     * Pasa a la hora anotada en la planilla un ingreso recién digitalizado.
+     * La RPC sólo acepta filas "Planilla …" de hace menos de 5 minutos y una
+     * hora anterior de la misma jornada; si no, devuelve false.
+     */
+    setPaperCheckInTime: (checkInId, markedAt) =>
+      rpc(
+        'staff_set_paper_check_in_time',
+        { p_check_in_id: checkInId, p_marked_at: markedAt },
+        'No se pudo registrar la hora de la planilla.',
+      ),
+    /** Foto en vivo del operativo: personas, intentos, ritmo y puestos. */
+    commandCenter: (eventSlug, { rateMinutes } = {}) =>
+      rpc(
+        'staff_get_event_command_center',
+        { p_event_slug: eventSlug, p_rate_minutes: rateMinutes ?? null },
+        'No se pudo leer el tablero del operativo.',
       ),
     /**
      * `zoneScope` es el alcance de la zona de quien escanea. Con él, la RPC
@@ -1650,6 +1709,15 @@ export function createSupabaseTicketRepository(client) {
       )
       if (!order?.payment_proof_path) throw new HttpError(404, 'La orden no tiene comprobante.')
       return order.payment_proof_path
+    },
+
+    /**
+     * Motor de acreditación (fase 03): staff_accredit con clave de
+     * idempotencia. Devuelve un veredicto; no tira por fallas técnicas (ver
+     * server/modules/checkin/accreditationEngine.js).
+     */
+    accredit(input) {
+      return accreditWithIdempotency(client, input)
     },
   }
 }

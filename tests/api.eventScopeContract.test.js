@@ -86,6 +86,12 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
   'GET /api/tickets/checkin/scan-report/:eventSlug',
+  // Command Center: mismo guard y mismo assertEventSlugScope que el informe
+  // (tests/api.checkinScanEvents.test.js).
+  'GET /api/tickets/checkin/command-center/:eventSlug',
+  // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
+  // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
+  'POST /api/tickets/checkin/paper',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',

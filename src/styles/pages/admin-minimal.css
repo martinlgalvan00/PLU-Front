@@ -5497,6 +5497,22 @@
   opacity: 0.55;
 }
 
+/* Un valor de dos renglones (concepto + código, medio + comprobante) es un
+   bloque: el punto entre bloques quedaba al principio del renglón cuando la
+   card hace wrap. Entre bloques separa el aire del gap. */
+.admin-shell
+  .data-table-card--admin.data-table-card--compact
+  .data-table-card__meta-value:has(> div)
+  > .data-table-card__meta-sep {
+  display: none;
+}
+
+.admin-shell
+  .data-table-card--admin.data-table-card--compact
+  .data-table-card__meta--inline:has(.data-table-card__meta-value > div) {
+  column-gap: 18px;
+}
+
 .admin-shell .data-table-card--admin.data-table-card--compact .data-table-card__meta-value {
   font-size: 12px;
   font-variant-numeric: tabular-nums;

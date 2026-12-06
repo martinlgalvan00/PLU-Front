@@ -2,7 +2,7 @@ import { createStore, del, get, keys, set } from 'idb-keyval'
 import { memberCodeLookupCandidates, spokenMemberCode } from '../../shared/spokenMemberCode.js'
 import { hashDoorDocument, hashDoorToken } from '../../shared/doorPrivacy.js'
 import { normalizeDoorWindow } from './athleteDoorProfile.js'
-import { credentialLookupKeys } from './credentialQr.js'
+import { credentialLookupKeys, parseCredentialScan } from './credentialQr.js'
 import { CHECKIN_SYNC } from './checkinSyncConfig.js'
 import { doorDate, doorNow } from './doorClock.js'
 import { offlineDocumentLabel } from './offlineDocument.js'
@@ -74,6 +74,34 @@ function memoDoorHash(kind, salt, value) {
   return hit
 }
 
+/**
+ * Identidad local de una entrada de la lista. La lista v2 no trae el token
+ * (`qrHash` en su lugar, sin código dictado): una lista robada no deja clonar
+ * QRs. La v1 todavía trae el token en claro.
+ */
+function itemTicketKey(item) {
+  return item?.qrHash ?? item?.qrToken ?? null
+}
+
+/** ¿La lista guardada trae las entradas como huella? */
+function hashesTickets(allowlist) {
+  return Boolean(allowlist?.privacy?.salt) && Number(allowlist.privacy.version ?? 1) >= 2
+}
+
+/**
+ * La misma identidad, a partir de lo que tiene quien llama: la huella de una
+ * fila de la lista o el token de un escaneo. Con lista v2 el token se pasa a
+ * huella con la sal del evento; con la v1 queda el token.
+ */
+async function ticketLocalKey(eventSlug, { qrToken = null, qrHash = null } = {}) {
+  if (qrHash) return qrHash
+  const canonical = qrToken ? credentialLookupKeys(qrToken).at(-1) : null
+  if (!canonical) return null
+  const allowlist = allowlistMemory.get(eventSlug) ?? (await getAllowlist(eventSlug))
+  if (!hashesTickets(allowlist)) return canonical
+  return (await memoDoorHash('token', allowlist.privacy.salt, canonical)) ?? null
+}
+
 function forgetAllowlist(eventSlug) {
   if (eventSlug) allowlistMemory.delete(eventSlug)
   else allowlistMemory.clear()
@@ -94,16 +122,17 @@ export function ticketLocalWindowKey(entry, now = doorDate()) {
   return competitorAccessWindowKey(now) ?? 'once_total'
 }
 
-/** Ingresos de entradas guardados en el teléfono. Los viejos eran sólo el QR, sin día. */
+/**
+ * Ingresos de entradas guardados en el teléfono, por identidad local
+ * (`itemTicketKey`). Los viejos eran sólo el QR, sin día, o `{ qrToken }`.
+ */
 function ticketAdmits(admits) {
   return (admits?.tickets ?? [])
-    .map((item) =>
-      typeof item === 'string'
-        ? { qrToken: item, windowKey: null }
-        : item && typeof item === 'object' && item.qrToken
-          ? { qrToken: item.qrToken, windowKey: item.windowKey ?? null }
-          : null,
-    )
+    .map((item) => {
+      if (typeof item === 'string') return { key: item, windowKey: null }
+      const key = item && typeof item === 'object' ? (item.key ?? item.qrToken ?? null) : null
+      return key ? { key, windowKey: item.windowKey ?? null } : null
+    })
     .filter(Boolean)
 }
 
@@ -121,17 +150,17 @@ function ticketAdmitIndex(admits) {
   if (cached && cached.size === list.length) return cached.index
   const index = new Map()
   for (const item of ticketAdmits(admits)) {
-    const days = index.get(item.qrToken) ?? new Set()
+    const days = index.get(item.key) ?? new Set()
     days.add(item.windowKey)
-    index.set(item.qrToken, days)
+    index.set(item.key, days)
   }
   ticketAdmitIndexes.set(list, { size: list.length, index })
   return index
 }
 
-function hasTicketAdmit(admits, qrToken, windowKey) {
-  if (!qrToken) return false
-  const days = ticketAdmitIndex(admits)?.get(qrToken)
+function hasTicketAdmit(admits, ticketKey, windowKey) {
+  if (!ticketKey) return false
+  const days = ticketAdmitIndex(admits)?.get(ticketKey)
   // Una marca vieja sin día (null) bloquea cualquier jornada.
   return Boolean(days && (days.has(null) || days.has(windowKey)))
 }
@@ -186,12 +215,12 @@ function refreshCompetitorDay(allowlist, now = doorDate()) {
 
 function applyLocalAdmits(allowlist, admits, now = doorDate()) {
   if (!allowlist || !admits) return
-  const tickets = new Set(ticketAdmits(admits).map((item) => item.qrToken))
+  const tickets = new Set(ticketAdmits(admits).map((item) => item.key))
   const registrations = todayRegistrationIds(admits.registrations, now)
   const today = competitorAccessWindowKey(now)
   for (const item of allowlist.tickets ?? []) {
     const windowKey = ticketLocalWindowKey(item, now)
-    if (!item.checkedInAt && hasTicketAdmit(admits, item.qrToken, windowKey)) {
+    if (!item.checkedInAt && hasTicketAdmit(admits, itemTicketKey(item), windowKey)) {
       item.checkedInLocally = true
       item.localWindowKey = windowKey
     }
@@ -215,7 +244,8 @@ function targetKey(entry) {
   // Una entrada de una sola vez conserva la llave de siempre; la de un pase
   // por jornadas lleva el día, así el pendiente de ayer no se come el de hoy.
   const window = entry.windowKey && entry.windowKey !== 'once_total' ? `:${entry.windowKey}` : ''
-  return `${entry.eventSlug}:t:${entry.qrToken}${window}`
+  // Las encoladas antes de la lista v2 no tienen `ticketKey`: su token.
+  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}`
 }
 
 function rememberMemberCode(map, memberCode, item) {
@@ -252,9 +282,12 @@ function readOpaqueToken(map, code) {
 
 function buildAllowlistIndex(allowlist) {
   const ticketsByQr = new Map()
+  const ticketsByHash = new Map()
   const ticketsByCode = new Map()
   for (const item of allowlist.tickets ?? []) {
+    // Lista v1: token y código dictado en claro. v2: sólo la huella.
     indexOpaqueToken(ticketsByQr, item.qrToken, item)
+    if (item.qrHash) ticketsByHash.set(item.qrHash, item)
     const code = (item.ticketCode ?? '').toLowerCase()
     if (code) ticketsByCode.set(code, item)
     indexGateCode(ticketsByCode, item)
@@ -277,6 +310,7 @@ function buildAllowlistIndex(allowlist) {
     etag: allowlist.etag ?? null,
     revision: allowlist.revision ?? 0,
     ticketsByQr,
+    ticketsByHash,
     ticketsByCode,
     registrationsByCredential,
     registrationsByQr,
@@ -389,15 +423,17 @@ function mergeLocalAdmissions(nextItems, previousItems, idOf, admittedIds) {
 function mergeTicketAdmissions(nextItems, previousItems, admits, now) {
   const previous = new Map()
   for (const item of previousItems ?? []) {
-    if (item?.checkedInLocally && item.qrToken) previous.set(item.qrToken, item.localWindowKey ?? null)
+    const key = itemTicketKey(item)
+    if (item?.checkedInLocally && key) previous.set(key, item.localWindowKey ?? null)
   }
   return (nextItems ?? []).map((item) => {
+    const key = itemTicketKey(item)
     const windowKey = ticketLocalWindowKey(item, now)
-    const previousKey = previous.get(item.qrToken)
+    const previousKey = previous.get(key)
     const local =
-      hasTicketAdmit(admits, item.qrToken, windowKey) ||
-      (previous.has(item.qrToken) && (previousKey == null || previousKey === windowKey))
-    const keep = Boolean(item.qrToken) && local && !item.checkedInAt
+      hasTicketAdmit(admits, key, windowKey) ||
+      (previous.has(key) && (previousKey == null || previousKey === windowKey))
+    const keep = Boolean(key) && local && !item.checkedInAt
     return keep
       ? { ...item, checkedInLocally: true, localWindowKey: windowKey }
       : { ...item, checkedInLocally: false }
@@ -559,6 +595,22 @@ export async function findInAllowlist(eventSlug, code) {
     (gate ? index.ticketsByCode.get(gate.toLowerCase()) : undefined)
   if (ticket) return { kind: 'ticket', entry: ticket }
 
+  // Huella de lo escaneado, una sola vez para entradas y credenciales. El
+  // puesto pasa el texto crudo de la cámara (puede ser el link del QR): se
+  // hashea el token que trae, no la URL.
+  const salt = allowlist.privacy?.salt
+  const canonical = credentialLookupKeys(parseCredentialScan(code)?.code ?? code).at(-1)
+  const scannedHash =
+    salt && canonical && (index.ticketsByHash.size > 0 || index.registrationsByHash.size > 0)
+      ? await memoDoorHash('token', salt, canonical)
+      : null
+
+  // Lista v2: la entrada se encuentra por huella. El token canónico de lo
+  // escaneado viaja con ella: la cola sincroniza con eso, no con el texto
+  // crudo (un link entero no es un token y la sincronización lo rechaza).
+  const hashedTicket = scannedHash ? index.ticketsByHash.get(scannedHash) : undefined
+  if (hashedTicket) return { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } }
+
   // `credentialToken` es el QR del perfil (uno por persona); `qrToken`, la
   // credencial impresa de la membresía, que se sigue aceptando. La lista
   // nueva trae sólo sus huellas: se compara la huella de lo escaneado.
@@ -566,11 +618,8 @@ export async function findInAllowlist(eventSlug, code) {
     readOpaqueToken(index.registrationsByCredential, code) ??
     readOpaqueToken(index.registrationsByQr, code) ??
     null
-  const salt = allowlist.privacy?.salt
-  if (!registration && salt && index.registrationsByHash.size > 0) {
-    const canonical = credentialLookupKeys(code).at(-1)
-    const hash = canonical ? await memoDoorHash('token', salt, canonical) : null
-    registration = (hash && index.registrationsByHash.get(hash)) || null
+  if (!registration && scannedHash) {
+    registration = index.registrationsByHash.get(scannedHash) || null
   }
   if (!registration) {
     for (const key of memberKeys) {
@@ -651,13 +700,20 @@ export async function findMatchesInAllowlist(
  * offline -- evita que ESTE dispositivo deje pasar dos veces el mismo QR
  * antes de poder sincronizar contra el servidor.
  */
-export function markCheckedInLocally(eventSlug, { qrToken, registrationId, windowKey = null } = {}) {
-  return withStoreWrite(() =>
-    recordLocalAdmission(eventSlug, { qrToken, registrationId, ticketWindowKey: windowKey }),
+export function markCheckedInLocally(
+  eventSlug,
+  { qrToken = null, qrHash = null, registrationId, windowKey = null } = {},
+) {
+  return withStoreWrite(async () =>
+    recordLocalAdmission(eventSlug, {
+      ticketKey: await ticketLocalKey(eventSlug, { qrToken, qrHash }),
+      registrationId,
+      ticketWindowKey: windowKey,
+    }),
   )
 }
 
-async function recordLocalAdmission(eventSlug, { qrToken, registrationId, ticketWindowKey = null }) {
+async function recordLocalAdmission(eventSlug, { ticketKey: localKey, registrationId, ticketWindowKey = null }) {
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {
     tickets: [],
     registrations: [],
@@ -667,12 +723,12 @@ async function recordLocalAdmission(eventSlug, { qrToken, registrationId, ticket
   // Inscripciones por id: un atleta sin membresía no tiene `qrToken`, y
   // comparar `null === null` marcaba como ingresados a todos los que tampoco.
   // Entradas: el QR con el día que consumió.
-  const ticketKey = ticketWindowKey ?? 'once_total'
+  const ticketWindow = ticketWindowKey ?? 'once_total'
   if (
-    qrToken &&
-    !ticketAdmits(admits).some((item) => item.qrToken === qrToken && item.windowKey === ticketKey)
+    localKey &&
+    !ticketAdmits(admits).some((item) => item.key === localKey && item.windowKey === ticketWindow)
   ) {
-    admits.tickets.push({ qrToken, windowKey: ticketKey })
+    admits.tickets.push({ key: localKey, windowKey: ticketWindow })
   }
   const windowKey = competitorAccessWindowKey(doorDate())
   const alreadyAdmitted = (admits.registrations ?? []).some(
@@ -783,7 +839,15 @@ function forcedEntry(force, reason) {
 export function enqueueCheckin({
   eventSlug,
   kind,
-  qrToken,
+  qrToken = null,
+  // Lista v2: la fila no trae token. La huella es su identidad local y el id
+  // es con lo que se sincroniza (nunca se escanea).
+  qrHash = null,
+  ticketId = null,
+  // QR firmado (PT1) escaneado contra la lista v2: con eso sincroniza el
+  // puesto (el servidor lo verifica). Equivale al token: no sale del teléfono
+  // más que hacia la API.
+  signedCredential = null,
   registrationId,
   gate,
   label,
@@ -793,6 +857,17 @@ export function enqueueCheckin({
   accessUsageMode = null,
   accessWindowKey = null,
 }) {
+  // Una entrada se sincroniza con su token (escaneada) o con su id (fila de la
+  // lista v2). Sin ninguno de los dos no hay con qué acreditarla después:
+  // mejor no dejarla pasar como "en cola" (el veredicto ya pide señal). Va
+  // antes de abrir el almacén para no confundirse con un fallo de guardado.
+  if (kind === 'ticket' && !qrToken && !ticketId) {
+    return Promise.reject(
+      Object.assign(new Error('Esta entrada necesita señal para registrarse.'), {
+        code: 'ticket_not_syncable',
+      }),
+    )
+  }
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
   // Hora corregida con la del servidor: viaja como `offlineScannedAt` y el
@@ -804,7 +879,8 @@ export function enqueueCheckin({
     kind === 'registration'
       ? competitorAccessWindowKey(now)
       : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
-  const key = targetKey({ eventSlug, kind, qrToken, registrationId, queuedAt, windowKey })
+  const ticketKey = kind === 'ticket' ? await ticketLocalKey(eventSlug, { qrToken, qrHash }) : null
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey })
   const exception = forcedEntry(force, reason)
   const existing = queue.find((item) => targetKey(item) === key)
   if (existing) {
@@ -828,9 +904,10 @@ export function enqueueCheckin({
     eventSlug,
     kind,
     qrToken,
+    ...(kind === 'ticket' ? { ticketId, ticketKey, ...(signedCredential ? { signedCredential } : {}) } : {}),
     registrationId,
     gate: gate ?? null,
-    label: doorSyncLabel({ label, qrToken, registrationId }),
+    label: doorSyncLabel({ label, qrToken: qrToken ?? ticketId, registrationId }),
     deviceId: getDeviceId(),
     queuedAt,
     windowKey,
@@ -841,7 +918,7 @@ export function enqueueCheckin({
   }
   await setPendingQueue([...queue, entry])
   await recordLocalAdmission(eventSlug, {
-    qrToken,
+    ticketKey,
     registrationId,
     ticketWindowKey: kind === 'registration' ? null : windowKey,
   })
@@ -857,37 +934,51 @@ export function enqueueCheckin({
  */
 export async function findLocalAdmission(
   eventSlug,
-  { kind, qrToken = null, registrationId = null, accessUsageMode = null, accessWindowKey = null } = {},
+  {
+    kind,
+    qrToken = null,
+    qrHash = null,
+    registrationId = null,
+    accessUsageMode = null,
+    accessWindowKey = null,
+  } = {},
 ) {
-  if (!eventSlug || (!qrToken && !registrationId)) return false
+  if (!eventSlug || (!qrToken && !qrHash && !registrationId)) return false
   const now = doorDate()
   const windowKey =
     kind === 'registration'
       ? competitorAccessWindowKey(now)
       : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
-  const key = targetKey({ eventSlug, kind, qrToken, registrationId, windowKey })
+  const ticketKey = kind === 'registration' ? null : await ticketLocalKey(eventSlug, { qrToken, qrHash })
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, windowKey })
   const queue = await getPendingQueue()
   if (queue.some((item) => item.eventSlug === eventSlug && targetKey(item) === key)) return true
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {}
   if (kind === 'registration') {
     return todayRegistrationIds(admits.registrations, now).has(registrationId)
   }
-  return hasTicketAdmit(admits, qrToken, windowKey)
+  return hasTicketAdmit(admits, ticketKey, windowKey)
 }
 
 /**
  * El servidor rechazó el ingreso offline (o lo dejó para revisión): la marca
  * local deja de bloquear la credencial en este puesto.
  */
-export function forgetLocalAdmission(eventSlug, { qrToken = null, registrationId = null, windowKey = null } = {}) {
+export function forgetLocalAdmission(
+  eventSlug,
+  { qrToken = null, ticketKey = null, registrationId = null, windowKey = null } = {},
+) {
   return withStoreWrite(async () => {
+    // La cola guarda su `ticketKey`; lo viejo, sólo el token.
+    const localKey = ticketKey ?? (qrToken ? await ticketLocalKey(eventSlug, { qrToken }) : null)
     const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? null
     if (admits) {
       const next = {
         tickets: (admits.tickets ?? []).filter((item) => {
-          const token = typeof item === 'string' ? item : item?.qrToken
+          const stored = typeof item === 'string' ? item : (item?.key ?? item?.qrToken)
           const key = typeof item === 'string' ? null : (item?.windowKey ?? null)
-          return !(qrToken && token === qrToken && (!windowKey || key == null || key === windowKey))
+          const sameTicket = Boolean(stored) && (stored === localKey || stored === qrToken)
+          return !(sameTicket && (!windowKey || key == null || key === windowKey))
         }),
         registrations: (admits.registrations ?? []).filter(
           (item) =>
@@ -898,7 +989,11 @@ export function forgetLocalAdmission(eventSlug, { qrToken = null, registrationId
     }
     const allowlist = allowlistMemory.get(eventSlug)
     if (!allowlist) return
-    for (const item of [...(allowlist.tickets ?? []), ...(allowlist.registrations ?? [])]) {
+    for (const item of allowlist.tickets ?? []) {
+      const key = itemTicketKey(item)
+      if (key && (key === localKey || key === qrToken)) item.checkedInLocally = false
+    }
+    for (const item of allowlist.registrations ?? []) {
       const match =
         (qrToken && item.qrToken === qrToken) || (registrationId && item.registrationId === registrationId)
       if (match) item.checkedInLocally = false

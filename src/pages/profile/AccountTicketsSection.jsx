@@ -3,6 +3,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
+import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
 import { meRequest } from '../../lib/api.js'
 import { hasPermission } from '../../lib/permissions.js'
 import { eventsAcceptingGuests } from '../../services/guestListService.js'
@@ -125,6 +126,7 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         </div>
       </div>
       <p className="account-section__lead">{t('account.tickets.lead')}</p>
+      <CancelledPurchasesNotice items={accountTickets.closed} concept="ticket" />
       {accountTickets.status === 'loading' ? (
         <p className="account-empty__lead" role="status">
           {t('account.tickets.loading')}

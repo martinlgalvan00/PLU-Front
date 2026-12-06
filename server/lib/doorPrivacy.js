@@ -20,18 +20,27 @@ function doorHash(salt, normalized) {
 }
 
 /**
- * Lista offline para el teléfono de la puerta: los tokens de atleta (de la
- * persona, valen en todos los torneos) y los documentos viajan como huellas
- * con sal del evento. Los tokens de entrada siguen en claro porque son del
- * evento y la cola offline los necesita para sincronizar.
+ * Lista offline para el teléfono de la puerta. Nada de lo que viaja sirve
+ * para entrar:
+ * - Tokens de atleta y de entrada: huella SHA-256 con sal del evento. Son
+ *   UUID v4 (122 bits): la huella no se invierte, y el puesto compara contra
+ *   la huella de lo que escaneó.
+ * - Código dictado de la entrada: no viaja. Son ~8,9e8 valores y su huella se
+ *   recorre en minutos. Sin señal, el puesto busca por nombre o DNI.
+ * - Documentos: huella (ofuscación, no secreto) y últimos cuatro.
+ * Lo encolado sin token (búsqueda por DNI) se sincroniza por `ticketId`, que
+ * no abre la puerta: ninguna ruta de escaneo lo acepta como credencial.
  */
 export function protectCheckinAllowlist(allowlist, eventSlug) {
   const salt = doorPrivacySalt(eventSlug)
-  const tickets = (allowlist?.tickets ?? []).map(({ attendeeDni, ...row }) => ({
-    ...row,
-    attendeeDocumentHash: doorHash(salt, normalizeDoorDocument(attendeeDni)),
-    attendeeDocumentLast4: doorDocumentLast4(attendeeDni),
-  }))
+  const tickets = (allowlist?.tickets ?? []).map(
+    ({ attendeeDni, qrToken, gateCode: _gateCode, ...row }) => ({
+      ...row,
+      qrHash: doorHash(salt, normalizeDoorToken(qrToken)),
+      attendeeDocumentHash: doorHash(salt, normalizeDoorDocument(attendeeDni)),
+      attendeeDocumentLast4: doorDocumentLast4(attendeeDni),
+    }),
+  )
   const registrations = (allowlist?.registrations ?? []).map(
     ({ credentialToken, qrToken, athleteDocument, ...row }) => ({
       ...row,

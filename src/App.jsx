@@ -40,6 +40,7 @@ import {
   readStaffEmailChangeToken,
 } from './lib/staffEmailChangeRoute.js'
 import { clearStaffInvitationToken, readStaffInvitationToken } from './lib/staffInvitationRoute.js'
+import { readVerifyDocumentRoute } from './services/officialDocumentService.js'
 import { previewStaffInvitationRequest } from './lib/api.js'
 import EmailVerificationNotice from './components/ui/EmailVerificationNotice.jsx'
 import SessionNotice from './components/ui/SessionNotice.jsx'
@@ -181,6 +182,7 @@ const HomePage = lazyWithRetry(() => import('./pages/HomePage.jsx'))
 const AthleteProfilePage = lazyWithRetry(() => import('./pages/AthleteProfilePage.jsx'))
 const CommunityPage = lazyWithRetry(() => import('./pages/CommunityPage.jsx'))
 const CredentialPage = lazyWithRetry(() => import('./pages/CredentialPage.jsx'))
+const VerifyDocumentPage = lazyWithRetry(() => import('./pages/VerifyDocumentPage.jsx'))
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage.jsx'))
 const EventsPage = lazyWithRetry(() => import('./pages/EventsPage.jsx'))
 const FAQPage = lazyWithRetry(() => import('./pages/FAQPage.jsx'))
@@ -925,6 +927,16 @@ export default function App() {
             setView('home')
           }}
         />
+      </Suspense>
+    )
+  }
+
+  // Verificación pública de documentos oficiales (destino del QR impreso).
+  const verifyDocument = readVerifyDocumentRoute()
+  if (verifyDocument) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <VerifyDocumentPage code={verifyDocument.code} />
       </Suspense>
     )
   }

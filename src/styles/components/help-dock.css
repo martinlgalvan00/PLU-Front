@@ -986,3 +986,19 @@
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 3px;
 }
+
+/* ── El día del torneo ───────────────────────── */
+
+.help-panel__tips {
+  color: var(--color-text-secondary);
+  display: grid;
+  font-size: 13px;
+  gap: var(--space-sm);
+  line-height: 1.5;
+  margin: 0;
+  padding-inline-start: 1.1em;
+}
+
+.help-panel__tips li::marker {
+  color: var(--color-text-muted);
+}

@@ -42,6 +42,12 @@ export function errorHandler(err, req, res, _next) {
   if (err.details?.checkIn && typeof err.details.checkIn === 'object') {
     body.checkIn = err.details.checkIn
   }
+  // Veredicto canónico del motor de acreditación (sin PII, ver
+  // accreditationEngine.publicVerdict): el cliente distingue un rechazo de
+  // negocio de una falla técnica que se reintenta con la misma clave.
+  if (err.details?.accreditation && typeof err.details.accreditation === 'object') {
+    body.accreditation = err.details.accreditation
+  }
   // Opciones válidas cuando el pedido eligió una división que no corresponde.
   if (Array.isArray(err.details?.allowed)) body.allowed = err.details.allowed
   // Campos concretos del conflicto (ej. email/documento ya usados en el alta).

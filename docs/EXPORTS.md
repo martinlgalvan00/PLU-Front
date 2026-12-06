@@ -96,6 +96,83 @@ registration_status, payment_status
 
 Demo mode sigue armando el CSV en cliente desde el estado en memoria.
 
+## Participantes de un evento (§16 acreditación)
+
+Panel **Exportar participantes** en la pestaña Inscripciones del evento. Permiso
+`admin.exports.admin`; el rol por evento y la cuenta de puerta no lo ven y el
+servidor les responde 403.
+
+```
+GET /api/exports/events/:slug/:dataset?format=preview|csv|xlsx|pdf|print
+```
+
+| Juego de datos | Qué trae |
+|---|---|
+| `participants` | Una fila por persona: competidores (inscripciones) y público (entradas; un juego de varias credenciales cuenta una vez), con primer ingreso, puerta y cantidad de ingresos |
+| `records` | Cada ingreso confirmado (`check_ins`) con hora, puerta y operador |
+| `incidents` | Incidencias de la puerta (`checkin_incidents`) |
+| `sync_conflicts` | Ingresos que un puesto sin señal subió y el servidor rechazó (`checkin_scan_events` offline no admitidos). Mismo criterio que `rejectedOffline` del Command Center: sin las filas de planilla de papel |
+| `paper_rejections` | Filas de una planilla de papel que el servidor rechazó al digitalizarla (`device_id` `paper:<listado>`): un error de tipeo no es un conflicto de la puerta, pero el supervisor lo revisa |
+
+**Instantánea consistente.** Todo sale de `staff_get_event_export_snapshot`
+(migración `20271231100000`), una función `stable`: todas sus sentencias leen
+la misma foto aunque se esté escaneando en la puerta. `cutoff` es ese
+instante y va impreso en cada archivo ("datos al …"). Tope 20 000 filas por
+foto; si se corta, `truncated` y la UI lo avisa.
+
+**Una consulta por descarga.** Recortes, filtros (categoría, acceso, rango
+alfabético con la misma regla que el listado de contingencia, búsqueda sin
+tildes), orden y columnas se aplican en el navegador sobre la foto. Al
+descargar se pide una foto nueva con `format`, así la auditoría
+(`event.participants_exported`: dataset, formato, filas, corte) dice qué
+salió. Sin auditoría no se entregan datos. Limitador propio
+(`eventExportLimiter`, 30 cada 10 min) además de `staffLimiter`; respuesta
+`no-store`, sin URLs públicas ni archivos guardados en el servidor.
+
+**Recortes de participantes:** todos, competidores habilitados (`confirmada`),
+competidores pendientes (`borrador`, `pendiente_pago`, `observada`), entradas
+emitidas, válidas (`pagada`) y canceladas, acreditados (con ingreso) y no
+acreditados (habilitados sin ingreso). No hay "entradas revocadas": el
+modelo de entradas no tiene ese estado (una entrada anulada queda
+`cancelada`).
+
+**Formatos:** CSV (BOM, `neutralizeCsvFormula`), Excel `.xlsx`
+(`write-excel-file`, todo como texto), PDF A4 apaisado
+(`createExportTablePdf`: encabezado repetido, "uso interno", N / M, banda por
+categoría si se ordena por categoría) y vista de impresión (iframe del mismo
+origen armado con DOM, encabezado de tabla repetido, filas sin cortar).
+Medido: PDF de 5 000 filas en ~0,3 s; la foto de 10 000 personas en ~140 ms y
+3,2 MB.
+
+**Vigencia del QR** (columna marcada por defecto, solo para entradas): responde
+"si compro un QR de un día, ¿para qué días vale?". La base manda la regla del
+tipo de entrada (`qr_validity_mode`, días de `ticket_type_days`,
+`access_usage_mode`, duración o ventana), el día elegido de la fila
+(`chosen_event_day_id`) y la excepción de acceso si staff la cargó;
+`qrValidityLabel` arma la frase con la misma regla que la puerta
+(`resolveTicketAccessUsageMode`). Ejemplos: "Solo sáb 12/12"; "sáb 12/12 y dom
+13/12 · un ingreso por jornada"; "sáb 12/12 y dom 13/12 · un solo ingreso en
+total"; "Un solo día a elección: sáb 12/12 o dom 13/12" (y, una vez que entró,
+"dom 13/12 (el día en que entró)"); "12 h desde el pago"; "Excepción de acceso:
+del … al …". La foto de 10 000 personas con esta columna: ~205 ms en local.
+Test: `tests/qrValidityLabel.test.js`.
+
+**Datos personales:** nombre y últimos 4 dígitos del documento
+(`***1222`). Nunca el documento completo, el token del QR ni el código de
+puerta (lo verifica la propia migración). El operador se reduce en la base
+(`plu_private.export_actor_label`): `scanned_by_label`/`actor_label` guardan
+`<userId>:<email>` o `Nombre · email`, y al archivo sale el nombre o la parte
+local del email, nunca el id ni el email completo. En los ingresos cargados
+desde una planilla, la puerta dice `Planilla <listado>`, el operador es la
+cuenta que digitalizó y las iniciales anotadas en el papel van en su propia
+columna (`metadata.paper.operator` del intento). Para cotejar identidad con DNI
+completo está el padrón de puerta (`door-roster`).
+
+Piezas: `server/routes/exports.js`, `src/services/participantsExport.js`,
+`src/components/admin/AdminEventExports.jsx`. Tests:
+`tests/api.exports.test.js`, `tests/participantsExport.test.js`,
+`tests/adminEventExports.render.test.jsx`.
+
 ## Target (follow-up)
 
 - Registrar cada export en tabla `Export` (auditoría).

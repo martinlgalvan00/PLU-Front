@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, ScanLine } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock, ScanLine } from 'lucide-react'
 import { expect, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/checkin-app.css'
@@ -124,5 +124,42 @@ export const NoEncontrada = {
     label: 'Credencial no encontrada',
     Icon: CircleAlert,
     scanId: 5,
+  },
+}
+
+/**
+ * Sin señal (modo C): pasa, pero no es un ingreso confirmado. Borde punteado,
+ * reloj en vez de tilde y la nota de contra qué lista se validó.
+ */
+export const GuardadoSinSenal = {
+  args: {
+    status: 'queued_offline',
+    label: 'Pasa · guardado sin señal',
+    Icon: Clock,
+    scanId: 6,
+    note: 'Validado con la lista de las 10:05. Se confirma cuando vuelva internet.',
+    person: {
+      kind: 'ticket',
+      name: 'Lucía Ferraro',
+      credential: 'GENERAL',
+      detail: 'Entrada general',
+      warmup: null,
+      portraitUrl: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent('Pasa · guardado sin señal')
+    await expect(canvas.getByText(/Se confirma cuando vuelva internet/)).toBeInTheDocument()
+  },
+}
+
+/** Sin señal y fuera de la lista del teléfono: no pasa, pero no se lo trata de fraude. */
+export const FueraDeLaListaSinSenal = {
+  args: {
+    status: 'offline_not_found',
+    label: 'No está en la lista del teléfono. No pasa: derivá a la mesa.',
+    Icon: CircleAlert,
+    scanId: 7,
   },
 }

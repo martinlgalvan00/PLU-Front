@@ -1,0 +1,86 @@
+/* CancelledPurchasesNotice — una línea por compra cerrada, una sola vez.
+   Informativo, no error: sin rojo (el rojo es para peligro real). Una regla
+   a la izquierda y el texto secundario; el cierre es el único control. */
+
+.cancelled-notice {
+  align-items: start;
+  animation: cancelled-notice-in 240ms var(--ease-out) both;
+  border-left: 2px solid var(--color-border-strong);
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-top: 18px;
+  max-width: 62ch;
+  padding: 2px 0 2px 14px;
+}
+
+.cancelled-notice__icon {
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.cancelled-notice__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cancelled-notice__list {
+  color: var(--color-text-primary);
+  display: grid;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 2px;
+  line-height: 1.45;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cancelled-notice__hint {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.cancelled-notice__close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  margin: -12px -12px 0 0;
+  transition: color var(--motion-fast) var(--ease-out);
+  width: 44px;
+}
+
+.cancelled-notice__close:hover {
+  color: var(--color-text-primary);
+}
+
+.cancelled-notice__close:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: -4px;
+}
+
+@keyframes cancelled-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cancelled-notice {
+    animation: none;
+  }
+
+  .cancelled-notice__close {
+    transition: none;
+  }
+}

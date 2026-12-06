@@ -67,6 +67,9 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     id: row.id,
     ticketCode: row.ticket_code,
     qrToken: row.qr_token ?? null,
+    // QR firmado (PT1), si el servidor lo emitió. Convive con qrToken: los dos
+    // abren la misma entrada y comparten el ingreso único.
+    ...(row.signed_credential ? { signedCredential: row.signed_credential } : {}),
     gateCode: row.gate_code ?? row.gateCode ?? null,
     credentialState: row.credential_state ?? row.credentialState ?? null,
     validityMode: row.qr_validity_mode ?? row.validityMode ?? null,
@@ -526,6 +529,19 @@ export async function setTicketAccessOverride(ticketId, { enabled, validFrom = n
 }
 
 /**
+ * Opciones de un pedido de ingreso. Con `idempotencyKey` (la misma en cada
+ * reintento) el servidor acredita por el motor transaccional: si la respuesta
+ * anterior se perdió, devuelve ese mismo ingreso en vez de "ya usada"
+ * (docs/ACCREDITATION_ENGINE.md).
+ */
+export function checkinRequestOptions({ timeoutMs, idempotencyKey } = {}) {
+  return {
+    ...(timeoutMs ? { timeoutMs } : {}),
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  }
+}
+
+/**
  * `offlineScannedAt`: hora (del teléfono) en que se escaneó un ingreso que
  * quedó en la cola offline. El servidor deja para revisión (PLU17) uno de
  * otra jornada en vez de quemar el ingreso de hoy.
@@ -533,7 +549,7 @@ export async function setTicketAccessOverride(ticketId, { enabled, validFrom = n
 export async function checkInTicket(
   qrToken,
   gate,
-  { force, reason, eventSlug, offlineScannedAt, timeoutMs } = {},
+  { force, reason, eventSlug, offlineScannedAt, timeoutMs, idempotencyKey } = {},
 ) {
   const result = await apiPost(
     `/api/tickets/checkin/${qrToken}`,
@@ -543,7 +559,25 @@ export async function checkInTicket(
       ...(force ? { force, reason } : {}),
       ...(offlineScannedAt ? { offlineScannedAt } : {}),
     },
-    timeoutMs ? { timeoutMs } : {},
+    checkinRequestOptions({ timeoutMs, idempotencyKey }),
+  )
+  return { ticket: toCamelTicket(result.ticket), checkIn: toCamelCheckIn(result.checkIn) }
+}
+
+/**
+ * Ingreso de una fila de la lista offline v2, que no trae el token del QR.
+ * Mismas reglas que `checkInTicket` (pago, vigencia, zona, uso único); sin
+ * ingreso forzado. Sólo para filas: un escaneo siempre manda el token.
+ */
+export async function checkInTicketById(
+  ticketId,
+  gate,
+  { eventSlug, offlineScannedAt, timeoutMs, idempotencyKey } = {},
+) {
+  const result = await apiPost(
+    `/api/tickets/checkin/by-ticket/${encodeURIComponent(ticketId)}`,
+    { gate, eventSlug, ...(offlineScannedAt ? { offlineScannedAt } : {}) },
+    checkinRequestOptions({ timeoutMs, idempotencyKey }),
   )
   return { ticket: toCamelTicket(result.ticket), checkIn: toCamelCheckIn(result.checkIn) }
 }
@@ -565,6 +599,16 @@ export async function getEventScanReport(eventSlug, { from, until, limit } = {})
   if (limit) params.set('limit', String(limit))
   const query = params.toString()
   return apiGet(`/api/tickets/checkin/scan-report/${eventSlug}${query ? `?${query}` : ''}`)
+}
+
+/** Digitaliza filas marcadas de una planilla de contingencia (máx. 50). */
+export async function digitizePaperSheet({ eventSlug, listReference, entries }) {
+  return apiPost('/api/tickets/checkin/paper', { eventSlug, listReference, entries })
+}
+
+/** Foto en vivo del operativo de un evento (Command Center). */
+export async function getEventCommandCenter(eventSlug) {
+  return apiGet(`/api/tickets/checkin/command-center/${encodeURIComponent(eventSlug)}`)
 }
 
 /**
@@ -634,6 +678,9 @@ export async function listMyTickets() {
       order: item.order,
       ticket: toCamelTicket(item.ticket),
     })),
+    // Compras cerradas, sin entradas ni QR: solo para avisar una vez en la
+    // cuenta. Un servidor que todavía las manda dentro de `orders` no la trae.
+    closedOrders: Array.isArray(result.closedOrders) ? result.closedOrders : [],
   }
 }
 

@@ -300,6 +300,21 @@ function HelpPanelBody({
             </ol>
           </section>
 
+          {/* Con el trámite completo, lo que falta saber es el día del torneo:
+              dónde está el QR y qué hacer si la puerta no lo lee. */}
+          {journey.complete ? (
+            <section className="help-panel__section" aria-labelledby="help-panel-event-day">
+              <h3 className="help-panel__section-title" id="help-panel-event-day">
+                {t('help.eventDay.title')}
+              </h3>
+              <ul className="help-panel__tips">
+                {['open', 'early', 'brightness', 'document'].map((key) => (
+                  <li key={key}>{t(`help.eventDay.${key}`)}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section className="help-panel__section" aria-labelledby="help-panel-shortcuts">
             <h3 className="help-panel__section-title" id="help-panel-shortcuts">
               {t('help.shortcutsTitle')}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createApp } from '../server/app.js'
 import {
   ACCESS_ROLE_TEMPLATES,
@@ -6,7 +6,6 @@ import {
   PERMISSION_CATALOG,
   ROLE_HIERARCHY,
 } from '../src/lib/permissions.js'
-import { resetSessionCaches } from '../server/lib/sessionCache.js'
 import { hashPassword } from '../server/services/passwordService.js'
 import { hashToken } from '../server/services/sessionService.js'
 
@@ -393,12 +392,7 @@ describe('nadie concede lo que no tiene', () => {
   })
 })
 
-describe('caché de sesiones frente a cambios de rol', () => {
-  beforeEach(() => resetSessionCaches())
-
-  // Un usuario PLU con sesión viva. Comparte el objeto del rol con la base
-  // falsa, igual que una relación: lo que el admin edite lo ve su próxima
-  // lectura de la base, pero no la caché.
+describe('vigencia de permisos y sesiones de staff', () => {
   function addPluUser(state) {
     const accessRole = state.roles.find(({ key }) => key === 'plu_arg')
     state.users.push({
@@ -425,7 +419,7 @@ describe('caché de sesiones frente a cambios de rol', () => {
   const readSummary = (url, cookie) =>
     fetch(`${url}/api/launch-interest/summary`, { headers: headers(cookie) })
 
-  it('un recorte de la matriz rige en el próximo request, no cuando vence el TTL', async () => {
+  it('un recorte de la matriz rige en el próximo request', async () => {
     const state = createPrismaDouble()
     const pluCookie = addPluUser(state)
     const target = listen(
@@ -438,7 +432,6 @@ describe('caché de sesiones frente a cambios de rol', () => {
 
     try {
       const adminCookie = await login(target.url, state)
-      // Calienta la caché: PLU lee el Dashboard.
       expect((await readSummary(target.url, pluCookie)).status).toBe(200)
 
       const cut = await updatePermissions(target.url, adminCookie, 'plu_arg', [
@@ -447,6 +440,26 @@ describe('caché de sesiones frente a cambios de rol', () => {
       expect(cut.status).toBe(200)
 
       expect((await readSummary(target.url, pluCookie)).status).toBe(403)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('respeta una revocacion persistida por otra instancia', async () => {
+    const state = createPrismaDouble()
+    const pluCookie = addPluUser(state)
+    const target = listen(
+      createApp({
+        prisma: state.prisma,
+        env: ENV,
+        launchInterestRepository: { getSummary: async () => ({ total: 1 }) },
+      }),
+    )
+
+    try {
+      expect((await readSummary(target.url, pluCookie)).status).toBe(200)
+      state.sessions.find(({ id }) => id === 'ses-plu').revokedAt = new Date()
+      expect((await readSummary(target.url, pluCookie)).status).toBe(401)
     } finally {
       await target.close()
     }

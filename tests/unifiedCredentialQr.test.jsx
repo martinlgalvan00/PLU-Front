@@ -182,6 +182,25 @@ describe('QR único por atleta', () => {
             fullName: 'Ana Torres',
             credentialToken: 'credential-token-1',
           }}
+          membership={null}
+          registrations={[
+            { id: 'reg-1', status: 'confirmada', eventSlug: 'meet-a', event: 'Meet A', requiresMembership: false },
+          ]}
+          onNavigateSection={vi.fn()}
+        />
+      </I18nProvider>,
+    )
+
+    expect(await screen.findByTestId('credential-status')).toBeTruthy()
+    expect(screen.queryByText(/Te quedan/i)).toBeNull()
+  })
+
+  it('con la afiliación activa pero sin torneo no hay QR: el paso que falta es inscribirse', () => {
+    const onNavigate = vi.fn()
+    render(
+      <I18nProvider>
+        <QrCredentialSection
+          athlete={{ id: 'athlete-1', fullName: 'Ana Torres', credentialToken: 'credential-token-1' }}
           membership={{
             id: 'membership-1',
             status: 'activa',
@@ -191,12 +210,17 @@ describe('QR único por atleta', () => {
           }}
           registrations={[]}
           onNavigateSection={vi.fn()}
+          onNavigate={onNavigate}
         />
       </I18nProvider>,
     )
 
-    expect(await screen.findByTestId('credential-status')).toBeTruthy()
-    expect(screen.queryByText(/Te quedan/i)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Tu QR llega con tu torneo' })).toBeTruthy()
+    expect(screen.queryByTestId('credential-status')).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Código QR de tu credencial' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Afiliarme a PLU ARG' })).toBeNull()
+    screen.getByRole('button', { name: 'Ver calendario de meets' }).click()
+    expect(onNavigate).toHaveBeenCalledWith('events')
   })
 
   it('la tarjeta para redes del atleta no lleva su QR; la de una entrada sí, con el evento', async () => {
@@ -260,10 +284,10 @@ describe('QR único por atleta', () => {
     expect(screen.getByRole('heading', { name: 'Tu ficha ya está' })).toBeTruthy()
     expect(
       screen.getByText(
-        'El QR se activa cuando te afiliás o cuando se confirma una inscripción.',
+        'Tu QR aparece cuando tengas una inscripción confirmada en un torneo. Muchos torneos piden la afiliación vigente.',
       ),
     ).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Afiliarme para generar mi credencial' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Afiliarme a PLU ARG' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ver calendario de meets' })).toBeTruthy()
     expect(screen.queryByTestId('credential-status')).toBeNull()
   })

@@ -83,23 +83,25 @@ describe('Campeonato Nacional · Próximamente', () => {
       this.__playing = false
       this.dispatchEvent(new Event('pause'))
     })
-    return { play, pause }
+    // La bandera de la portada también es un <video> que corre: acá cuenta el himno.
+    const anthemPlays = () => play.mock.contexts.filter((el) => el.tagName === 'AUDIO').length
+    return { play, pause, anthemPlays }
   }
 
   it('muestra solo la portada y el himno suena con la pausa a la vista', () => {
     edition.comingSoon = true
-    const { play } = stubAudio()
+    const { anthemPlays } = stubAudio()
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Próximamente/)
     expect(screen.queryByRole('list', { name: /El camino al Nacional/i })).toBeNull()
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(anthemPlays()).toBe(1)
     expect(screen.getByRole('button', { name: /Pausar/i })).toBeTruthy()
   })
 
   it('pausar se respeta: no vuelve a sonar solo en la misma sesión', () => {
     edition.comingSoon = true
-    const { play, pause } = stubAudio()
+    const { play, pause, anthemPlays } = stubAudio()
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: /Pausar/i }))
@@ -109,16 +111,16 @@ describe('Campeonato Nacional · Próximamente', () => {
     cleanup()
     play.mockClear()
     renderPage()
-    expect(play).not.toHaveBeenCalled()
+    expect(anthemPlays()).toBe(0)
     expect(screen.getByRole('button', { name: /Escuchar/i })).toBeTruthy()
   })
 
   it('con la edición publicada el himno sigue en la portada de la página completa', () => {
-    const { play } = stubAudio()
+    const { anthemPlays } = stubAudio()
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/La fuerza de un país/i)
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(anthemPlays()).toBe(1)
     expect(screen.getByRole('button', { name: /^Pausar$/i })).toBeTruthy()
   })
 

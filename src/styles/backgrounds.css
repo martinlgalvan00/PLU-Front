@@ -9,7 +9,9 @@
  *   por el usuario solo como ambiente (anónima, sin presentarla como atleta de
  *   PLU). Las fotos de atletas identificables son siempre oficiales de PLU/Maximal.
  * - Nada anima en loop. La seda hace una deriva one-shot al entrar y se
- *   detiene; con reduced motion queda quieta.
+ *   detiene; con reduced motion queda quieta. Excepciones pedidas por el
+ *   usuario: el magnesio del footer (ChalkField) y la bandera flameando de la
+ *   portada del Nacional (NationalFlagVideo, en pages/national.css).
  *
  * Uso: <section class="bg-surface bg-surface--silk"> … </section>
  *      Contenido por encima: los pseudo-elementos quedan en z-index 0.

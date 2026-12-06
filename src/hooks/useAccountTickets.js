@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { changeTicketDay, mapApiTicket, listMyTickets } from '../services/ticketApi.js'
 import { isDemoSession } from '../services/demoAthleteSeed.js'
+import {
+  closedTicketPurchases,
+  isCancelledTicket,
+  isClosedTicketOrder,
+} from '../lib/cancelledPurchases.js'
 
 function purchaseEvent(order) {
   return {
@@ -21,10 +26,17 @@ function purchaseEvent(order) {
  * pendiente no se mezcla con una acreditada. Las entradas mantienen el orden en
  * que llegan (compras más nuevas primero) y la billetera suma las referencias
  * de todas las compras que junta.
+ *
+ * Lo cerrado no se muestra: una compra cancelada, reembolsada o con el pago
+ * rechazado no arma billetera, y una entrada anulada sale de la suya (ver
+ * src/lib/cancelledPurchases.js; el aviso de una línea va aparte).
  */
 export function walletsFromMine(mine) {
   const wallets = new Map()
   function add(order, apiTickets, fallbackKey) {
+    if (isClosedTicketOrder(order)) return
+    const liveTickets = apiTickets.filter((ticket) => !isCancelledTicket(ticket))
+    if (!liveTickets.length) return
     const event = purchaseEvent(order)
     const status = order?.status ?? 'sin-estado'
     const key = `event-${event.slug ?? order?.reference ?? fallbackKey}-${status}`
@@ -38,7 +50,7 @@ export function walletsFromMine(mine) {
     if (order?.reference && !wallet.references.includes(order.reference)) {
       wallet.references.push(order.reference)
     }
-    for (const apiTicket of apiTickets) wallet.tickets.push(mapApiTicket(apiTicket, event))
+    for (const apiTicket of liveTickets) wallet.tickets.push(mapApiTicket(apiTicket, event))
     wallets.set(key, wallet)
   }
 
@@ -51,28 +63,40 @@ export function walletsFromMine(mine) {
 
 export function useAccountTickets(session) {
   const enabled = Boolean(session) && !isDemoSession(session)
-  const [state, setState] = useState({ status: enabled ? 'loading' : 'idle', wallets: [] })
+  const [state, setState] = useState({
+    status: enabled ? 'loading' : 'idle',
+    wallets: [],
+    closed: [],
+  })
   // Volver a leer después de generar una entrada desde esta misma pantalla.
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((value) => value + 1), [])
 
   useEffect(() => {
     if (!enabled) {
-      setState({ status: 'idle', wallets: [] })
+      setState({ status: 'idle', wallets: [], closed: [] })
       return undefined
     }
     let cancelled = false
     // Una recarga (version > 0) deja la lista que ya se ve hasta que llegue la
     // nueva: vaciarla hacía parpadear "Mis tickets" y perder el scroll.
     setState((current) =>
-      version > 0 && current.status === 'ready' ? current : { status: 'loading', wallets: [] },
+      version > 0 && current.status === 'ready'
+        ? current
+        : { status: 'loading', wallets: [], closed: [] },
     )
     listMyTickets()
       .then((mine) => {
-        if (!cancelled) setState({ status: 'ready', wallets: walletsFromMine(mine) })
+        if (!cancelled) {
+          setState({
+            status: 'ready',
+            wallets: walletsFromMine(mine),
+            closed: closedTicketPurchases(mine),
+          })
+        }
       })
       .catch(() => {
-        if (!cancelled) setState({ status: 'error', wallets: [] })
+        if (!cancelled) setState({ status: 'error', wallets: [], closed: [] })
       })
     return () => {
       cancelled = true

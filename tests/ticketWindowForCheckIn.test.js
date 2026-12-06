@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ticketWindowForCheckIn } from '../server/modules/ticketing/supabaseTicketRepository.js'
+import { ticketHolderForStation, ticketWindowForCheckIn } from '../server/modules/ticketing/supabaseTicketRepository.js'
 
 const row = {
   id: 'ticket-1',
@@ -62,5 +62,17 @@ describe('ticketWindowForCheckIn', () => {
         access_override_valid_until: null,
       }).valid_from,
     ).toBe('2026-12-01T00:00:00.000Z')
+  })
+})
+
+describe('ticketHolderForStation', () => {
+  it('usa los mismos valores por defecto que el verify', () => {
+    expect(ticketHolderForStation({ attendee_name: 'Ana', ticket_types: { name: 'General' } })).toEqual({
+      attendee_name: 'Ana',
+      credential_label: 'Entrada general',
+      credential_scopes: ['gate_tickets'],
+      ticket_type_name: 'General',
+    })
+    expect(ticketHolderForStation(null)).toBeNull()
   })
 })

@@ -26,11 +26,15 @@ import AdminEventRegistrationsPanel, {
   buildEventRegistrationStatusCounts,
 } from '../../components/admin/AdminEventRegistrationsPanel.jsx'
 import AdminEventQuickCreate from '../../components/admin/AdminEventQuickCreate.jsx'
+import AdminEventCommandCenter from '../../components/admin/AdminEventCommandCenter.jsx'
+import AdminPaperDigitization from '../../components/admin/AdminPaperDigitization.jsx'
 import AdminEventScanReportSection from '../../components/admin/AdminEventScanReportSection.jsx'
 import AdminEventOrganizersSection from '../../components/admin/AdminEventOrganizersSection.jsx'
 import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBoard.jsx'
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
 import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
+import AdminEventDocuments from '../../components/admin/AdminEventDocuments.jsx'
+import AdminEventExports from '../../components/admin/AdminEventExports.jsx'
 import AdminEventStructureEditor from '../../components/admin/AdminEventStructureEditor.jsx'
 import AdminEventZonesSection from '../../components/admin/AdminEventZonesSection.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
@@ -447,6 +451,8 @@ export default function EventsSection({
   registrations = [],
   /** Organizer sin `registrations.read`: no monta la pestaña. Staff: true. */
   showRegistrations = true,
+  // Exportar participantes (instantánea auditada): `admin.exports.admin`.
+  canExportParticipants = false,
   onPresetSecurityZones,
   onRefresh,
   onRefreshAthleteData,
@@ -2017,22 +2023,28 @@ export default function EventsSection({
           registrationsAttention={selectedRegistrationCounts.pendiente_pago || null}
           registrationsSection={
             showRegistrations ? (
-              <AdminEventRegistrationsPanel
-                athletes={athletes}
-                // El envío masivo es de staff general: la ruta no admite
-                // cuentas por evento.
-                canSendCredentials={canSetRegistrationStatus && !eventScoped}
-                canSetStatus={canSetRegistrationStatus}
-                event={selectedEvent}
-                gatePendingIds={gatePendingIds}
-                onOpenFullList={
-                  onManageRegistrations ? () => onManageRegistrations(selectedEvent) : undefined
-                }
-                onRefreshRegistrations={onRefreshAthleteData}
-                onSetRegistrationStatus={onSetRegistrationStatus}
-                payments={paymentsSource.payments}
-                registrations={registrations}
-              />
+              <>
+                <AdminEventRegistrationsPanel
+                  athletes={athletes}
+                  // El envío masivo es de staff general: la ruta no admite
+                  // cuentas por evento.
+                  canSendCredentials={canSetRegistrationStatus && !eventScoped}
+                  canSetStatus={canSetRegistrationStatus}
+                  event={selectedEvent}
+                  gatePendingIds={gatePendingIds}
+                  onOpenFullList={
+                    onManageRegistrations ? () => onManageRegistrations(selectedEvent) : undefined
+                  }
+                  onRefreshRegistrations={onRefreshAthleteData}
+                  onSetRegistrationStatus={onSetRegistrationStatus}
+                  payments={paymentsSource.payments}
+                  registrations={registrations}
+                />
+                {/* El servidor niega la ruta al rol por evento: acá ni se ofrece. */}
+                {canExportParticipants && !eventScoped ? (
+                  <AdminEventExports key={selectedEvent.slug} eventSlug={selectedEvent.slug} />
+                ) : null}
+              </>
             ) : null
           }
           previewDraft={
@@ -2046,6 +2058,10 @@ export default function EventsSection({
                     el organizador por evento (el servidor lo cierra igual). */}
                 {showRegistrations && !eventScoped ? (
                   <DoorRosterDownload eventSlug={selectedEvent.slug} />
+                ) : null}
+                {/* Certificados y listados emitidos: mismo permiso que el padrón. */}
+                {showRegistrations && !eventScoped ? (
+                  <AdminEventDocuments key={selectedEvent.slug} eventSlug={selectedEvent.slug} />
                 ) : null}
                 {teamAccess ? (
                   <AdminEventSecurityBoard
@@ -2095,6 +2111,12 @@ export default function EventsSection({
                       </>
                     )}
                   </AdminEventSecurityBoard>
+                ) : null}
+                {canViewScanReport ? (
+                  <AdminEventCommandCenter key={`command-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
+                ) : null}
+                {canViewScanReport ? (
+                  <AdminPaperDigitization key={`paper-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
                 ) : null}
                 {canViewScanReport ? (
                   <AdminEventScanReportSection

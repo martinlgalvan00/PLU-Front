@@ -66,6 +66,11 @@ describe('huellas de la lista offline', () => {
 
     expect(serialized).not.toContain(TOKEN)
     expect(serialized).not.toContain(MEMBERSHIP_QR)
+    // v2: tampoco el QR de la entrada ni su código dictado.
+    expect(serialized).not.toContain(RAW_ALLOWLIST.tickets[0].qrToken)
+    expect(serialized).not.toContain('K4M-7QP')
+    expect(protectedList.tickets[0]).not.toHaveProperty('qrToken')
+    expect(protectedList.tickets[0]).not.toHaveProperty('gateCode')
     expect(serialized).not.toContain('28999111')
     expect(serialized).not.toContain('30.123.456')
     expect(protectedList.registrations[0]).not.toHaveProperty('credentialToken')
@@ -73,15 +78,22 @@ describe('huellas de la lista offline', () => {
     expect(protectedList.tickets[0]).not.toHaveProperty('attendeeDni')
     expect(protectedList.registrations[0].documentLast4).toBe('9111')
     expect(protectedList.tickets[0].attendeeDocumentLast4).toBe('3456')
-    expect(protectedList.privacy).toEqual({ version: 1, salt: doorPrivacySalt('pitbull-classic-2026') })
+    expect(protectedList.privacy).toEqual({ version: 2, salt: doorPrivacySalt('pitbull-classic-2026') })
   })
 
-  it('conserva lo que la cola offline necesita para sincronizar', () => {
-    const protectedList = protectCheckinAllowlist(RAW_ALLOWLIST, 'pitbull-classic-2026')
+  it('conserva lo que la cola offline necesita para sincronizar', async () => {
+    const protectedList = protectCheckinAllowlist(
+      { ...RAW_ALLOWLIST, tickets: [{ ...RAW_ALLOWLIST.tickets[0], ticketId: 'tkt-1' }] },
+      'pitbull-classic-2026',
+    )
+    // La entrada se reconoce por la huella del QR y se sincroniza por id.
     expect(protectedList.tickets[0]).toMatchObject({
-      qrToken: RAW_ALLOWLIST.tickets[0].qrToken,
-      gateCode: 'K4M-7QP',
+      ticketId: 'tkt-1',
       ticketCode: 'TK-1',
+      qrHash: await hashDoorToken(
+        doorPrivacySalt('pitbull-classic-2026'),
+        RAW_ALLOWLIST.tickets[0].qrToken.toUpperCase(),
+      ),
     })
     expect(protectedList.registrations[0]).toMatchObject({
       registrationId: 'reg-1',

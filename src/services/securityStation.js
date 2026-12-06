@@ -1,5 +1,10 @@
-import { apiRequest } from '../lib/api.js'
+import { apiGetMeta, apiRequest } from '../lib/api.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import { enqueueCheckin, findInAllowlist, getAllowlist } from '../lib/offlineCheckinDb.js'
+import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
+import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
+import { buildOfflineScanResult } from './offlineScanVerdict.js'
+import { acceptStationManifest, judgeSignedTicketOffline } from './stationSignedOffline.js'
 
 export function loadSecurityStation(eventSlug) {
   return apiRequest(`/api/tickets/checkin/station/${encodeURIComponent(eventSlug)}`, {
@@ -90,6 +95,205 @@ export function resolveStationReplay(result, pending, code, nowMs = Date.now()) 
   return { ...admitted, outcome: 'checked_in', replayed: true }
 }
 
+const PENDING_KEY = (eventSlug) => `plu:station-pending:${eventSlug}`
+
+async function codeFingerprint(code) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(code)))
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Guarda el escaneo en duda para que sobreviva a recargar la pestaña: sin
+ * esto, recargar justo después de un "incierto" volvía a mostrar "ya usada"
+ * en rojo a quien sí había entrado. Se guarda la huella del código, no el
+ * código (es una credencial al portador), y solo dentro de la pestaña.
+ */
+export async function rememberStationPending(eventSlug, code, at = Date.now()) {
+  try {
+    const fp = await codeFingerprint(code)
+    sessionStorage.setItem(PENDING_KEY(eventSlug), JSON.stringify({ fp, at }))
+  } catch {
+    // Sin almacenamiento la duda vive solo en memoria, como antes.
+  }
+}
+
+/** El escaneo en duda guardado, si es el mismo código y sigue en ventana. */
+export async function recallStationPending(eventSlug, code, nowMs = Date.now()) {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY(eventSlug))
+    if (!raw) return null
+    const stored = JSON.parse(raw)
+    if (!Number.isFinite(stored?.at) || nowMs - stored.at > STATION_REPLAY_WINDOW_MS) {
+      sessionStorage.removeItem(PENDING_KEY(eventSlug))
+      return null
+    }
+    return stored.fp === (await codeFingerprint(code)) ? { code, at: stored.at } : null
+  } catch {
+    return null
+  }
+}
+
+export function forgetStationPending(eventSlug) {
+  try {
+    sessionStorage.removeItem(PENDING_KEY(eventSlug))
+  } catch {
+    // nada que limpiar
+  }
+}
+
 export function stationPortraitUrl(token) {
   return `/api/tickets/checkin/station/portrait?t=${encodeURIComponent(token)}`
+}
+
+/**
+ * Lista sin señal del puesto (modo C). Misma forma que la del escáner del
+ * panel, por la ruta que acepta la cuenta de Seguridad de este evento.
+ */
+export async function loadStationAllowlist(eventSlug, { etag = null } = {}) {
+  const result = await apiGetMeta(
+    `/api/tickets/checkin/station/${encodeURIComponent(eventSlug)}/allowlist`,
+    { etag },
+  )
+  // Lista nueva: se verifica su firma antes de guardarla. Sólo decide si un
+  // QR firmado (PT1) se puede juzgar sin señal; los QR de siempre no cambian.
+  if (!result.notModified && result.data) await acceptStationManifest(eventSlug, result.data)
+  return { notModified: result.notModified, etag: result.etag, data: result.data }
+}
+
+function syncStationCheckin(entry, { eventSlug, offlineScannedAt, timeoutMs }) {
+  return apiRequest('/api/tickets/checkin/station/sync', {
+    method: 'POST',
+    body: JSON.stringify({
+      eventSlug,
+      kind: entry.kind,
+      qrToken: entry.kind === 'ticket' ? entry.qrToken : null,
+      // Lista v2 + QR firmado: el teléfono no tiene el token; el servidor
+      // verifica el PT1 y lo resuelve.
+      ...(entry.kind === 'ticket' && !entry.qrToken && entry.signedCredential
+        ? { signedCredential: entry.signedCredential }
+        : {}),
+      registrationId: entry.kind === 'registration' ? entry.registrationId : null,
+      offlineScannedAt,
+      deviceId: entry.deviceId ?? undefined,
+      clientId: entry.localId ?? undefined,
+    }),
+    timeoutMs,
+  })
+}
+
+/** Transporte de la cola offline para el puesto (ver syncPendingCheckins). */
+export const STATION_SYNC_API = Object.freeze({
+  ticket: syncStationCheckin,
+  registration: syncStationCheckin,
+})
+
+/** Lo que el puesto muestra de la lista local: sin foto ni entrada en calor (los decide el servidor). */
+function offlinePerson(found) {
+  const entry = found?.entry ?? {}
+  if (found?.kind === 'registration') {
+    return {
+      kind: 'athlete',
+      name: text(entry.athleteName),
+      credential: null,
+      detail: text([entry.category, entry.division].filter(Boolean).join(' · ')),
+      warmup: null,
+      portraitUrl: null,
+    }
+  }
+  return {
+    kind: 'ticket',
+    name: text(entry.attendeeName),
+    credential: text(entry.credentialLabel),
+    detail: text(entry.ticketTypeName),
+    warmup: null,
+    portraitUrl: null,
+  }
+}
+
+/** Un ingreso que el servidor ya conocía al bajar la lista (no los de este teléfono). */
+function offlinePrevious(found) {
+  const at = found?.entry?.checkedInAt
+  return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? { at, gate: null } : null
+}
+
+/**
+ * Escaneo sin señal en el puesto. Valida contra la lista descargada con la
+ * misma regla que el escáner del panel (buildOfflineScanResult) y, si está
+ * habilitado, lo deja en la cola persistente antes de decir "pasa". Lo que
+ * devuelve nunca es un ingreso confirmado:
+ * - `queued_offline`: guardado en este teléfono; se confirma al sincronizar.
+ * - `already_used` con `local`: ya pasó por este teléfono o figuraba en la lista.
+ * - `offline_not_found` / `offline_no_list`: derivar a la mesa; no es fraude.
+ * - `offline_door_code`: código dictado sin señal; escanear el QR o derivar.
+ * - `offline_credential_invalid`: QR firmado (PT1) con firma inválida o
+ *   reemplazado (ver stationSignedOffline.js); no pasa.
+ * - `storage_failed`: el teléfono no pudo guardarlo; no pasa.
+ * La sincronización decide; dos puestos sin señal no se ven entre sí.
+ */
+export async function scanStationOffline({ eventSlug, code, zoneScope = null, gate = null }) {
+  const allowlist = await getAllowlist(eventSlug).catch(() => null)
+  if (!allowlist) return { outcome: 'offline_no_list', person: null, previous: null, listAt: null }
+  const listAt = allowlist.downloadedAt ?? null
+  // QR firmado (PT1): se cruza por el ticketId firmado, nunca por texto. Una
+  // firma inválida no cae a la búsqueda de siempre.
+  let signedCredential = null
+  let found
+  if (looksLikeSignedTicketCredential(code)) {
+    const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist).catch(() => ({
+      outcome: 'offline_not_found',
+    }))
+    if (judged.outcome) return { outcome: judged.outcome, person: null, previous: null, listAt }
+    found = judged.found
+    signedCredential = judged.signedCredential
+  } else {
+    found = await findInAllowlist(eventSlug, code)
+  }
+  if (!found) {
+    // La lista del teléfono ya no trae los códigos dictados: sin señal no se
+    // pueden validar. No es "no está en la lista": hay que escanear el QR.
+    const doorCode = prepareCheckinScan(code).kind === 'door'
+    return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
+  }
+  const person = offlinePerson(found)
+  const verdict = buildOfflineScanResult(found, zoneScope)
+  if (verdict.outcome !== 'ready') {
+    return {
+      outcome: verdict.outcome,
+      person,
+      previous: verdict.outcome === 'already_used' ? offlinePrevious(found) : null,
+      local: true,
+      listAt,
+    }
+  }
+  const row = verdict.row ?? {}
+  const ticket = verdict.kind === 'ticket'
+  // Lista v2: el número impreso (TCK-…) encuentra la fila, pero sin el QR no
+  // hay token con qué sincronizar desde el puesto. Se pide el QR, como el
+  // código dictado.
+  if (ticket && !row.qrToken && !signedCredential) {
+    return { outcome: 'offline_door_code', person: null, previous: null, listAt }
+  }
+  let queued
+  try {
+    queued = await enqueueCheckin({
+      eventSlug,
+      kind: ticket ? 'ticket' : 'registration',
+      qrToken: ticket ? (row.qrToken ?? null) : null,
+      ...(ticket && signedCredential
+        ? { signedCredential, qrHash: row.qrHash ?? null, ticketId: row.ticketId ?? null }
+        : {}),
+      registrationId: ticket ? null : (row.registrationId ?? null),
+      gate,
+      label: row.ticketCode || null,
+      ...(ticket
+        ? { accessUsageMode: row.accessUsageMode ?? null, accessWindowKey: row.accessWindowKey ?? null }
+        : {}),
+    })
+  } catch {
+    return { outcome: 'storage_failed', person, previous: null, listAt }
+  }
+  if (queued?.duplicate) {
+    return { outcome: 'already_used', person, previous: null, local: true, listAt }
+  }
+  return { outcome: 'queued_offline', person, previous: null, listAt }
 }

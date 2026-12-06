@@ -1,21 +1,21 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { resolveTicketOrderSecret } from '../../lib/ticketOrderSecret.js'
 
 /**
  * Clave para el botón "Ver mi QR" del mail. No es el token del QR: firma la
  * referencia con el secreto del servidor. Quien tiene el mail ya tiene el PNG,
  * así que el enlace abre la misma entrada sin pedir el mail otra vez.
  * Sin la clave, la recuperación sigue siendo referencia + mail.
+ * El secreto sale de `resolveTicketOrderSecret`: nunca de una cadena del repo
+ * en producción. Sin secreto no se firma ni se acepta ningún enlace.
  */
-const OPEN_LINK_PEPPER =
-  process.env.TICKET_ORDER_TOKEN_SECRET || 'plu-staff-ticket-order-v1'
-
-export function signTicketOpenKey(reference, secret = OPEN_LINK_PEPPER) {
+export function signTicketOpenKey(reference, secret = resolveTicketOrderSecret()) {
   const value = String(reference ?? '').trim()
   if (!value || !secret) return null
   return createHmac('sha256', secret).update(`ticket-open:${value}`).digest('base64url')
 }
 
-export function ticketOpenKeyMatches(reference, key, secret = OPEN_LINK_PEPPER) {
+export function ticketOpenKeyMatches(reference, key, secret = resolveTicketOrderSecret()) {
   const expected = signTicketOpenKey(reference, secret)
   const given = String(key ?? '')
   if (!expected || !given) return false

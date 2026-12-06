@@ -1678,12 +1678,15 @@ export async function registerAthletePhoto(_athleteId, photoPath) {
 export async function checkInRegistration(
   registrationId,
   gate,
-  { eventSlug, offlineScannedAt = null, timeoutMs } = {},
+  { eventSlug, offlineScannedAt = null, timeoutMs, idempotencyKey } = {},
 ) {
   const result = await apiPost(
     `/api/tickets/registrations/${registrationId}/checkin`,
     { gate, eventSlug, ...(offlineScannedAt ? { offlineScannedAt } : {}) },
-    timeoutMs ? { timeoutMs } : {},
+    {
+      ...(timeoutMs ? { timeoutMs } : {}),
+      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    },
   )
   return {
     registration: toCamelRegistrationEntry({ registration: result.registration }),
