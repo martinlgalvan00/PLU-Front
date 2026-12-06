@@ -212,18 +212,6 @@ export const heroTitleLine: Variants = {
   },
 }
 
-/* Titular de la banda (PluPageHero con material): barrido de arriba abajo
-   mientras sube. One-shot; con reduced motion PluPageHero no anima. */
-export const heroBandTitle: Variants = {
-  hidden: { opacity: 0, y: MOTION_DISTANCE.md, clipPath: 'inset(0 0 100% 0)' },
-  visible: {
-    opacity: 1,
-    y: 0,
-    clipPath: 'inset(0 0 0% 0)',
-    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
-  },
-}
-
 export const heroStaggerContainer: Variants = {
   hidden: {},
   visible: {

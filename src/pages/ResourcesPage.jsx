@@ -46,6 +46,7 @@ export default function ResourcesPage({ onNavigate }) {
   return (
     <main className="institutional-page resources-page">
       <InstitutionalPageHero
+        material="flag"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -61,7 +62,6 @@ export default function ResourcesPage({ onNavigate }) {
         breadcrumb={t('pages.resources.heroBreadcrumb')}
         description={t('pages.resources.heroDesc')}
         eyebrow={t('pages.resources.heroEyebrow')}
-        index="R / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.resources.heroTitle')}
       />
@@ -126,7 +126,7 @@ export default function ResourcesPage({ onNavigate }) {
         <section className="resource-path" aria-labelledby="resource-path-title">
           <Reveal variant="fade">
             <header className="institutional-section-head">
-              <p className="institutional-kicker">02 / {t('pages.resources.pathEyebrow')}</p>
+              <p className="institutional-kicker">{t('pages.resources.pathEyebrow')}</p>
               <div>
                 <h2 id="resource-path-title">{t('pages.resources.pathTitle')}</h2>
                 <p>{t('pages.resources.pathDesc')}</p>
@@ -153,7 +153,7 @@ export default function ResourcesPage({ onNavigate }) {
 
         <Reveal as="section" variant="fade" className="resource-support" aria-labelledby="resource-support-title">
           <header className="institutional-section-head institutional-section-head--compact">
-            <p className="institutional-kicker">03 / {t('pages.resources.supportEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.resources.supportEyebrow')}</p>
             <div>
               <h2 id="resource-support-title">{t('pages.resources.supportTitle')}</h2>
               <p>{t('pages.resources.supportDesc')}</p>

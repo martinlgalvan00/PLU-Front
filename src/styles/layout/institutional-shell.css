@@ -678,7 +678,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 .plu-nav-menu__label,
 .plu-resources-menu__group > p {
   color: var(--institution-text-muted);
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;
@@ -795,7 +795,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-competition-menu__head > p {
   color: var(--institution-text-muted);
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;
@@ -834,7 +834,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-nav-menu__copy small {
   color: var(--institution-text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 400;
   hyphens: none;
   line-height: 1.4;
@@ -2002,7 +2002,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__cta-copy small {
   color: var(--institution-gold);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.18em;
   line-height: 1.2;
@@ -2165,7 +2165,7 @@ html.plu-drawer-open body {
 .plu-drawer__program .plu-drawer__row--feature .plu-drawer__row-copy small {
   color: var(--color-brand-gold-ink);
   font-family: var(--font-family);
-  font-size: 10.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.1em;
   opacity: 0.75;
@@ -2424,7 +2424,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__account-hint {
   color: color-mix(in srgb, var(--institution-gold) 78%, var(--institution-text-muted));
-  font-size: 9.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 550;
   letter-spacing: 0.1em;
   line-height: 1.2;
@@ -2658,6 +2658,11 @@ html.plu-drawer-open body {
   text-transform: uppercase;
 }
 
+/* Piso de lectura: el kicker de sección usa el tamaño de eyebrow del sistema. */
+.institutional-kicker {
+  font-size: var(--type-eyebrow);
+}
+
 .institutional-hero__eyebrow span {
   color: inherit;
   font-variant-numeric: tabular-nums;
@@ -2771,12 +2776,16 @@ html.plu-drawer-open body {
   margin: 2px 0 0;
 }
 
+/* Título de sección: la misma voz display que las portadas (Barlow). */
 .institutional-section-head h2 {
   color: var(--institution-text);
-  font-size: clamp(25px, 3vw, 38px);
-  font-weight: 720;
-  letter-spacing: -0.04em;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -2890,7 +2899,7 @@ html.plu-drawer-open body {
 
 .institutional-footer__chapter {
   color: var(--footer-heading, var(--institution-text-muted));
-  font-size: 9.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
   line-height: 1.4;
@@ -4153,10 +4162,6 @@ body:has(.national-page) .institutional-footer__cta {
     grid-template-columns: 1fr;
   }
 
-  .institutional-section-head h2 {
-    font-size: 26px;
-  }
-
   .institutional-footer__inner {
     padding-inline: var(--institution-gutter);
   }
@@ -4436,7 +4441,7 @@ body:has(.national-page) .institutional-footer__cta {
 
 .plu-profile-menu__eyebrow {
   color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-text-muted));
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;

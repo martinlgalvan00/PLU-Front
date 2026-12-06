@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarClock,
+  Check,
   ImageDown,
   KeyRound,
   LoaderCircle,
@@ -71,6 +72,7 @@ import MembershipFileSection from './MembershipFileSection.jsx'
 import { membershipFileStatus } from '../../../shared/membershipFile.js'
 import { channelOpen } from '../../lib/paymentChannels.js'
 import '../../styles/components/code-band.css'
+import '../../styles/components/membership-flow.css'
 
 /**
  * El mensaje del servidor sirve cuando lo escribió para la persona; el
@@ -91,6 +93,42 @@ function scrollStepIntoView(node) {
   } catch {
     // El aviso queda en el paso aunque el entorno no pueda desplazar.
   }
+}
+
+const MEMBERSHIP_STEPS = ['file', 'documents', 'payment', 'credential']
+
+/**
+ * Dónde está la persona en la afiliación: ficha → documentos → pago →
+ * credencial. Es la misma secuencia que ya imponen las compuertas de abajo
+ * (`showFileGate`, `showDocumentsGate`, `showPurchaseCheckout`); esto solo la
+ * hace visible para que se sepa cuánto falta.
+ */
+function MembershipSteps({ current, t }) {
+  return (
+    <ol className="membership-steps" aria-label={t('account.membership.steps.aria')}>
+      {MEMBERSHIP_STEPS.map((key, index) => {
+        const state = index < current ? 'done' : index === current ? 'current' : 'next'
+        return (
+          <li
+            key={key}
+            className="membership-steps__item"
+            data-state={state}
+            aria-current={state === 'current' ? 'step' : undefined}
+          >
+            <span className="membership-steps__mark" aria-hidden>
+              {state === 'done' ? <Check size={13} strokeWidth={2.5} /> : index + 1}
+            </span>
+            <span className="membership-steps__label">
+              {t(`account.membership.steps.${key}`)}
+              {state === 'done' ? (
+                <span className="visually-hidden"> {t('account.membership.steps.done')}</span>
+              ) : null}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
 
 export default function MembershipPurchaseSection({
@@ -903,6 +941,10 @@ export default function MembershipPurchaseSection({
     setCheckoutMessage(t('account.membership.cancelledMessage'))
   }
 
+  // Paso visible del recorrido. Con la transferencia en revisión el pago ya se
+  // hizo y espera a Finanzas: el paso actual sigue siendo el pago.
+  const membershipStep = transferUnderReview ? 2 : fileBlocked ? 0 : documentsBlocked ? 1 : 2
+
   let statusTone = 'pending'
   let statusLabel = t('account.membership.statusPending')
   let statusValue = t('account.membership.statusNoPayment')
@@ -999,6 +1041,7 @@ export default function MembershipPurchaseSection({
                   ? t('account.membership.lead')
                   : t('account.membership.leadCheckoutSoon')}
             </p>
+            <MembershipSteps current={membershipStep} t={t} />
             {!transferUnderReview && statusTone !== 'pending' && statusNext ? (
               <p className="account-membership__banner-next">{statusNext}</p>
             ) : null}

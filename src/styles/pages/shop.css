@@ -21,32 +21,6 @@
   width: 100%;
 }
 
-/* Índice, no portada: el título de tienda no hereda la escala showcase
-   de PluPageHero. El override vive bajo .shop-page para no achicar
-   Eventos, Récords ni el resto. */
-.shop-page.page--plu-ref .shop-page__hero .plu-page-hero__breadcrumb {
-  margin-bottom: clamp(12px, 1.6vw, 18px);
-}
-
-.shop-page.page--plu-ref .shop-page__hero .plu-page-hero__desc {
-  margin-top: 12px;
-  max-width: 48ch;
-}
-
-@supports (container-type: inline-size) {
-  @container plu-page-hero (max-width: 900px) {
-    .shop-page.page--plu-ref .shop-page__hero .plu-page-hero__breadcrumb {
-      margin-bottom: 12px;
-    }
-
-    .shop-page.page--plu-ref .shop-page__hero .plu-page-hero__desc {
-      font-size: 14.5px;
-      line-height: 1.55;
-      margin-top: 10px;
-    }
-  }
-}
-
 /* —— Dock sticky de categorías (visual: plu-tab-rail) —— */
 
 /* —— Catálogo del departamento activo —— */
