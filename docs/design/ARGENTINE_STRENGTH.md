@@ -110,6 +110,18 @@ Capas por pseudo-elementos (`.bg-surface` + variante), siempre detrás del conte
 El presupuesto es un efecto atmosférico por sección. Con `prefers-reduced-motion`, la seda
 y la bandera quedan quietas.
 
+**Portada del Nacional: la bandera flameando (`NationalFlagVideo`).** Excepción pedida por el
+usuario a "nada anima en loop", solo en esta portada (próximamente y completa), en lugar de
+la seda. Es un video propio, no un stock: la bandera oficial (SVG de dominio público) en seda
+sobre `--plu-obsidian`, renderizada con three.js cuadro por cuadro en un loop de 8 s sin
+salto (`scripts/national-flag/render-national-flag.mjs`). Dos cortes: 16:9 con la bandera a
+la derecha y 9:16 con la bandera arriba (hasta proporción cuadrada); en vertical ocupa solo
+la fila libre arriba del texto y, si mide menos de 150 px, no se muestra. Primero se pinta el
+cuadro quieto (AVIF/WebP); el video lo reemplaza cuando ya corre. Con reducir movimiento,
+ahorro de datos o reproducción automática bloqueada queda el cuadro quieto; se pausa fuera de
+pantalla y con la pestaña oculta. No se usan clips de bancos de imágenes: tienen licencia
+por uso y la vista previa lleva marca de agua.
+
 ## Motion
 
 Tokens en `variables.css` y `src/motion/tokens.ts`, siempre en sincronía:
