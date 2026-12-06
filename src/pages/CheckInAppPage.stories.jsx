@@ -115,6 +115,14 @@ export default {
 
 export const Scanner = {}
 
+export const Kiosk = {
+  args: { kiosk: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: /lista completa en PDF/i })).toBeEnabled()
+  },
+}
+
 export const DayOne = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

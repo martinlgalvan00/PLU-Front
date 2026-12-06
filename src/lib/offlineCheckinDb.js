@@ -108,8 +108,11 @@ function applyLocalAdmits(allowlist, admits, now = new Date()) {
 }
 
 function targetKey(entry) {
-  if (entry?.kind === 'registration') return `r:${entry.registrationId ?? ''}`
-  return `t:${entry?.qrToken ?? ''}`
+  if (entry.kind === 'registration') {
+    const day = competitorAccessWindowKey(new Date(entry.queuedAt))
+    return `${entry.eventSlug}:r:${entry.registrationId}:${day}`
+  }
+  return `${entry.eventSlug}:t:${entry.qrToken}`
 }
 
 function rememberMemberCode(map, memberCode, item) {
@@ -433,7 +436,10 @@ export async function findMatchesInAllowlist(
  * antes de poder sincronizar contra el servidor.
  */
 export function markCheckedInLocally(eventSlug, { qrToken, registrationId } = {}) {
-  return withStoreWrite(async () => {
+  return withStoreWrite(() => recordLocalAdmission(eventSlug, { qrToken, registrationId }))
+}
+
+async function recordLocalAdmission(eventSlug, { qrToken, registrationId }) {
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {
     tickets: [],
     registrations: [],
@@ -454,7 +460,6 @@ export function markCheckedInLocally(eventSlug, { qrToken, registrationId } = {}
 
   const allowlist = allowlistMemory.get(eventSlug) ?? (await getAllowlist(eventSlug))
   applyLocalAdmits(allowlist, admits)
-  })
 }
 
 async function getPendingQueue() {
@@ -468,17 +473,10 @@ async function setPendingQueue(queue) {
 // IndexedDB cede el hilo entre el get y el set. Sin esta cola, dos ingresos
 // a la vez leen la misma foto y el último write pisa al otro.
 let storeWrite = Promise.resolve()
-let storeWriteDepth = 0
-
 function withStoreWrite(task) {
-  if (storeWriteDepth > 0) return task()
-  const run = storeWrite.then(async () => {
-    storeWriteDepth += 1
-    try {
-      return await task()
-    } finally {
-      storeWriteDepth -= 1
-    }
+  const run = storeWrite.then(() => {
+    const locks = globalThis.navigator?.locks
+    return locks ? locks.request('plu-checkin-store', task) : task()
   })
   storeWrite = run.then(
     () => {},
@@ -507,7 +505,8 @@ export function enqueueCheckin({
 }) {
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
-  const key = targetKey({ kind, qrToken, registrationId })
+  const queuedAt = new Date().toISOString()
+  const key = targetKey({ eventSlug, kind, qrToken, registrationId, queuedAt })
   const exception = forcedEntry(force, reason)
   const existing = queue.find((item) => targetKey(item) === key)
   if (existing) {
@@ -532,25 +531,29 @@ export function enqueueCheckin({
     gate: gate ?? null,
     label: doorSyncLabel({ label, qrToken, registrationId }),
     deviceId: getDeviceId(),
-    queuedAt: new Date().toISOString(),
+    queuedAt,
     attemptCount: 0,
     nextAttemptAt: null,
     status: 'pending',
     ...(exception ?? {}),
   }
   await setPendingQueue([...queue, entry])
-  await markCheckedInLocally(eventSlug, { qrToken, registrationId })
-  await noteSyncJournal({ ...entry, status: 'pending' })
+  await recordLocalAdmission(eventSlug, { qrToken, registrationId })
+  await recordSyncJournal({ ...entry, status: 'pending' })
   return entry
   })
 }
 
 /** Bitácora del puesto: qué QR quedó en el teléfono y en qué terminó. */
 export function noteSyncJournal(entry) {
-  return withStoreWrite(async () => {
+  return withStoreWrite(() => recordSyncJournal(entry))
+}
+
+async function recordSyncJournal(entry) {
   const journal = (await get(JOURNAL_KEY, store)) ?? []
   const next = {
     localId: entry.localId,
+    eventSlug: entry.eventSlug,
     label: doorSyncLabel(entry),
     gate: entry.gate ?? null,
     status: entry.status,
@@ -562,7 +565,6 @@ export function noteSyncJournal(entry) {
     [next, ...journal.filter((item) => item.localId !== next.localId)].slice(0, JOURNAL_MAX),
     store,
   )
-  })
 }
 
 export async function listSyncJournal() {
@@ -573,8 +575,8 @@ export async function listSyncJournal() {
  * Lo que el puesto puede mirar. La cola manda mientras el ingreso no salió:
  * al sincronizar, queda la bitácora (registrado, ya ingresado, rechazado).
  */
-export async function listDoorSyncStatus() {
-  const [pending, journal] = await Promise.all([getPendingQueue(), listSyncJournal()])
+export async function listDoorSyncStatus(eventSlug) {
+  const [pending, journal] = await Promise.all([listPending(eventSlug), listSyncJournal()])
   const pendingIds = new Set(pending.map((item) => item.localId))
   const open = pending.map((item) => ({
     localId: item.localId,
@@ -583,7 +585,9 @@ export async function listDoorSyncStatus() {
     status: item.status === 'exhausted' ? 'exhausted' : 'pending',
     at: item.queuedAt,
   }))
-  const closed = journal.filter((item) => !pendingIds.has(item.localId))
+  const closed = journal.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && !pendingIds.has(item.localId),
+  )
   return [...open, ...closed]
 }
 
@@ -597,17 +601,18 @@ export function updatePending(localId, patch) {
   })
 }
 
-export async function listPending() {
-  return getPendingQueue()
+export async function listPending(eventSlug) {
+  const queue = await getPendingQueue()
+  return eventSlug ? queue.filter((item) => item.eventSlug === eventSlug) : queue
 }
 
 /** Vuelve a dejar en cola los ingresos que ya fallaron tres veces. */
-export function reopenExhaustedCheckins() {
+export function reopenExhaustedCheckins(eventSlug) {
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
   let reopened = 0
   const next = queue.map((item) => {
-    if (item.status !== 'exhausted') return item
+    if (item.status !== 'exhausted' || (eventSlug && item.eventSlug !== eventSlug)) return item
     reopened += 1
     return { ...item, status: 'pending', attemptCount: 0, nextAttemptAt: null }
   })
@@ -623,8 +628,9 @@ export function removePending(localId) {
   })
 }
 
-export async function listResolvedConflicts() {
-  return (await get(CONFLICTS_KEY, store)) ?? []
+export async function listResolvedConflicts(eventSlug) {
+  const conflicts = (await get(CONFLICTS_KEY, store)) ?? []
+  return eventSlug ? conflicts.filter((item) => item.eventSlug === eventSlug) : conflicts
 }
 
 /** Log corto de auditoría: check-ins offline que perdieron la carrera contra otro dispositivo. */
@@ -633,7 +639,9 @@ export function addResolvedConflict(entry) {
   const conflicts = await listResolvedConflicts()
   await set(
     CONFLICTS_KEY,
-    [{ ...entry, resolvedAt: new Date().toISOString() }, ...conflicts].slice(0, 50),
+    [{ ...entry, resolvedAt: new Date().toISOString() }, ...conflicts.filter(
+      (item) => item.localId !== entry.localId,
+    )].slice(0, 50),
     store,
   )
   })

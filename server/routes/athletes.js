@@ -764,6 +764,20 @@ const paymentOrdersQuerySchema = z.object({
     .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
     .optional()
     .default(false),
+  // Recuento: días (hora argentina) sobre la creación de la orden y evento de
+  // la inscripción. `withTotals` suma el filtro completo; `all` lo exporta.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  eventId: z.string().uuid().optional(),
+  athleteId: z.string().uuid().optional(),
+  withTotals: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
+  all: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
 })
 /**
  * Filtros/paginación opcionales del snapshot admin. Sin query params el
@@ -3954,14 +3968,24 @@ export function createAthleteRoutes({
     try {
       const parsed = paymentOrdersQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Filtros de pago inválidos.')
-      const { withCounts, ...filters } = parsed.data
+      const { withCounts, withTotals, ...filters } = parsed.data
+      if (filters.from && filters.to && filters.from > filters.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       // Los contadores viajan sólo si se piden: el listado se relee en cada
       // aprobación y los cuatro `count` de la bandeja no cambian por eso.
-      const [orders, counts] = await Promise.all([
+      const [orders, counts, totals] = await Promise.all([
         repo().listPaymentOrders(filters),
         withCounts ? repo().paymentOrderCounts() : Promise.resolve(null),
+        withTotals && repo().paymentOrderTotals
+          ? repo().paymentOrderTotals(filters)
+          : Promise.resolve(null),
       ])
-      res.json(counts ? { orders, counts } : { orders })
+      res.json({
+        orders,
+        ...(counts ? { counts } : {}),
+        ...(totals ? { totals } : {}),
+      })
     } catch (error) {
       next(error)
     }

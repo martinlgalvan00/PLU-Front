@@ -3013,13 +3013,13 @@ export function useAppData() {
   )
 
   const createSecurityUserAction = useCallback(async (draft) => {
-    const { user, tempPassword, emailed, accessUrl, expiresAt } =
+    const { user, tempPassword, emailed, accessUrl, accessCode, expiresAt, accessError } =
       await createSecurityUserRequest(draft)
     setUsers((current) => [
       { id: user.id, name: user.name, email: user.email, role: user.role },
       ...current.filter((item) => item.id !== user.id),
     ])
-    return { user, tempPassword, emailed, accessUrl, expiresAt }
+    return { user, tempPassword, emailed, accessUrl, accessCode, expiresAt, accessError }
   }, [])
 
   const createSecurityUsersBulkAction = useCallback(async (draft) => {
@@ -3141,13 +3141,11 @@ export function useAppData() {
     return zones
   }, [])
 
-  // Login passwordless de puerta: la credencial (token firmado) crea una
-  // sesión real igual que loginRequest, incluyendo el puente de Supabase Auth.
+  // El acceso de puerta mantiene el alcance de evento en la sesión de Express.
   const loginWithGateToken = useCallback(
     async (credential) => {
-      const { user, supabaseAuth } = await securityGateRequest(credential)
+      const { user } = await securityGateRequest(credential)
       setSession(user)
-      await establishSupabaseSession(supabaseAuth)
       return user
     },
     [setSession],

@@ -72,6 +72,7 @@ export default function SecurityGatePage({
   onRejectTicketOrder,
   registrations,
   session,
+  sessionPending = false,
   tickets,
 }) {
   const { t } = useI18n()
@@ -80,35 +81,40 @@ export default function SecurityGatePage({
 
   // Credencial de acceso: si la URL trae ?acceso=<token>, intentamos entrar
   // sin contraseña. 'idle' | 'loading' | 'error'.
-  const [tokenPhase, setTokenPhase] = useState(() => {
-    const credential = readGateCredential()
-    return credential.token || credential.code ? 'loading' : 'idle'
-  })
+  const [credential] = useState(readGateCredential)
+  const [tokenPhase, setTokenPhase] = useState(credential.token || credential.code ? 'loading' : 'idle')
   const attemptedRef = useRef(false)
 
   useEffect(() => {
-    if (attemptedRef.current || isAuthorized) return
-    const credential = readGateCredential()
+    if (credential.token || credential.code) stripGateCredentialFromUrl()
+  }, [credential])
+
+  useEffect(() => {
+    if (sessionPending || attemptedRef.current) return
+    if (isAuthorized) {
+      setTokenPhase('idle')
+      return
+    }
     if ((!credential.token && !credential.code) || !onLoginWithToken) {
       setTokenPhase('idle')
       return
     }
     attemptedRef.current = true
-    stripGateCredentialFromUrl()
     const login = () =>
       credential.code
         ? onLoginWithToken({ code: credential.code, eventSlug })
-        : onLoginWithToken(credential.token)
+        : onLoginWithToken({ token: credential.token, eventSlug })
     runDoorAttempts(login)
       .then(() => {
         // El éxito re-renderiza con session activa (isAuthorized) y monta el scanner.
       })
       .catch(() => setTokenPhase('error'))
-  }, [eventSlug, isAuthorized, onLoginWithToken])
+  }, [credential, eventSlug, isAuthorized, onLoginWithToken, sessionPending])
 
-  if (isAuthorized) {
+  if (isAuthorized && !sessionPending) {
     return (
       <CheckInAppPage
+        key={eventSlug}
         kiosk={new URLSearchParams(window.location.search).get('puesto') === 'molinete'}
         athletes={athletes}
         canCheckIn={canCheckIn(session)}
@@ -134,7 +140,7 @@ export default function SecurityGatePage({
     )
   }
 
-  if (tokenPhase === 'loading') {
+  if (sessionPending || tokenPhase === 'loading') {
     return (
       <main className="page login-page--design login-page--gate">
         <div className="login-shell login-shell--gate">
@@ -203,19 +209,39 @@ function SecurityGateLogin({
     formEvent.preventDefault()
     setSubmitError('')
     setOtherDoorSlug('')
-    setIsSubmitting(true)
 
-    try {
-      if (doorCode.trim()) {
+    if (doorCode.trim()) {
+      setIsSubmitting(true)
+      try {
         await submitDoorCode(doorCode)
-        return
+      } finally {
+        setIsSubmitting(false)
       }
-      await onLogin({ email, password, eventSlug })
+      return
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!normalizedEmail) {
+      setSubmitError(t('login.errorEmailRequired'))
+      return
+    }
+    if (!password) {
+      setSubmitError(t('login.errorPasswordRequired'))
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      await onLogin({ email: normalizedEmail, password, eventSlug })
     } catch (error) {
       const target = error?.body?.code === 'event_scope_mismatch' ? error.body.eventSlug : ''
       if (target && target !== eventSlug) {
         setOtherDoorSlug(target)
         setSubmitError(t('securityGate.errorOtherDoor'))
+        return
+      }
+      if (error?.body?.code === 'temp_password_expired') {
+        setSubmitError(t('securityGate.errorExpired'))
         return
       }
       setSubmitError(t('securityGate.errorInvalid'))
@@ -365,12 +391,13 @@ function SecurityGateLogin({
               <span className="login-field__label">{t('login.email')}</span>
               <span className="login-field__control">
                 <input
-                  type="text"
+                  type="email"
+                  inputMode="email"
                   name="email"
                   value={email}
                   onChange={(formEvent) => setEmail(formEvent.target.value)}
                   placeholder={t('login.emailPlaceholder')}
-                  autoComplete="username"
+                  autoComplete="email"
                   required={!doorCode.trim()}
                 />
               </span>

@@ -395,6 +395,8 @@ export async function fetchAuditEntries(filters = {}) {
     'search',
     'before',
     'beforeId',
+    'from',
+    'to',
   ]) {
     if (filters[key]) params.set(key, filters[key])
   }

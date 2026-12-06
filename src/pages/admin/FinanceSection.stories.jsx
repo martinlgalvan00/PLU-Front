@@ -118,8 +118,56 @@ function totalsFor(rows) {
   return { ...totals, balance: totals.income - totals.expense }
 }
 
+const EVENT = { id: 'event-pitbull', title: 'Pitbull Classic 2026', slug: 'pitbull-classic-2026' }
+
+/** Cierre del evento que abre el desglose "Resultado por evento". */
+const CLOSING = {
+  event: EVENT,
+  registrations: { total: 64, byStatus: { confirmada: 52, pendiente_pago: 9, cancelada: 3 } },
+  tickets: { total: 180, byStatus: { pagada: 171, cancelada: 9 } },
+  money: {
+    ARS: {
+      registrations: 4_420_000,
+      tickets: 1_350_000,
+      manualIncome: 150_000,
+      refunds: 85_000,
+      expenses: 1_120_000,
+      income: 5_920_000,
+      outflow: 1_205_000,
+      result: 4_715_000,
+    },
+  },
+  expensesByCategory: [
+    { category: 'Sede', currency: 'ARS', amount: 800_000, count: 1 },
+    { category: 'Jueces', currency: 'ARS', amount: 270_000, count: 3 },
+    { category: 'Premios', currency: 'ARS', amount: 50_000, count: 2 },
+  ],
+  combos: 6,
+}
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 function withReport(rows) {
   const totals = totalsFor(rows)
+  // Las filas de cobro de la historia son del evento: alimentan el desglose.
+  const eventRows = rows.filter((row) => !row.manual)
+  const byEvent = rows.length
+    ? [
+        { eventId: EVENT.id, title: EVENT.title, ...totalsFor(eventRows), count: eventRows.length },
+        { eventId: null, title: null, ...totalsFor(rows.filter((row) => row.manual)) },
+      ]
+    : []
+  const byMonth = rows.length
+    ? [
+        { month: '2026-07', income: 380_000, expense: 120_000, balance: 260_000, count: 9 },
+        { month: '2026-08', ...totals, count: rows.length },
+      ]
+    : []
   return (Story) => {
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
@@ -135,12 +183,31 @@ function withReport(rows) {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      if (url.includes('/api/finance')) {
-        return new Response(JSON.stringify({ rows, totals }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
+      if (url.includes('/api/finance/categories')) {
+        return json({
+          categories: [
+            { kind: 'expense', category: 'Sede', count: 4 },
+            { kind: 'expense', category: 'Jueces', count: 9 },
+          ],
         })
       }
+      if (url.includes('/api/finance/events/')) return json(CLOSING)
+      if (url.includes('/api/finance')) {
+        return json({
+          rows,
+          totals,
+          totalsByCurrency: rows.length ? { ARS: totals, USD: { income: 120, expense: 0, balance: 120 } } : {},
+          baseCurrency: 'ARS',
+          byMonth,
+          byEvent,
+          eventTitles: { [EVENT.id]: EVENT.title },
+          previous: rows.length
+            ? { from: '2026-07-01', to: '2026-07-31', totals: { income: 380_000, expense: 120_000, balance: 260_000 } }
+            : null,
+          warnings: [],
+        })
+      }
+      if (/\/api\/events(\?|$)/.test(url)) return json({ events: [] })
       return original ? original(input, init) : new Response('{}', { status: 200 })
     }
     return <Story />

@@ -37,6 +37,7 @@ function scrollToId(id) {
 export default function PaymentsOperationsSection({
   canEdit,
   highlightOrderId = null,
+  searchSelection = null,
   ticketOrderEventScope = '',
   pendingTicketOrders,
   isLoading: manualLoading,
@@ -137,6 +138,12 @@ export default function PaymentsOperationsSection({
     setSearchTicketQuery(result.reference ?? '')
     window.requestAnimationFrame(() => scrollToId('admin-ticket-orders'))
   }
+
+  // Elegido en el buscador global del panel: mismo destino que el cruzado.
+  useEffect(() => {
+    if (searchSelection) handleSelectSearchResult(searchSelection)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando llega una elección nueva
+  }, [searchSelection])
 
   const athletesPending =
     athleteSummary.loading && athleteSummary.pending == null ? null : (athleteSummary.pending ?? 0)

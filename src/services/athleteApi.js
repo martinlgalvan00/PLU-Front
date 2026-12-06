@@ -368,6 +368,7 @@ export function mapAthleteData({ athletes, athlete, memberships, registrations, 
       // para retomar el checkout del torneo correcto sin reparsear el título.
       eventSlug: registration?.eventSlug ?? null,
       amount: order.amount,
+      currency: order.currency ?? 'ARS',
       method: order.method,
       manualPaymentChannel: normalizedOrder.manualPaymentChannel,
       status: order.status,
@@ -1390,8 +1391,17 @@ export async function listAthletePaymentOrders(filters = {}) {
   if (filters.financed) params.set('financed', 'true')
   if (filters.limit) params.set('limit', String(filters.limit))
   if (filters.withCounts) params.set('withCounts', 'true')
+  // Recuento: días en hora argentina sobre la creación de la orden y evento
+  // de la inscripción. `withTotals` suma el filtro entero en la base; `all`
+  // lo trae completo (paginado del lado del servidor) para exportar.
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  if (filters.eventId) params.set('eventId', filters.eventId)
+  if (filters.athleteId) params.set('athleteId', filters.athleteId)
+  if (filters.withTotals) params.set('withTotals', 'true')
+  if (filters.all) params.set('all', 'true')
   const query = params.toString()
-  const { orders, counts } = await apiGet(
+  const { orders, counts, totals } = await apiGet(
     `/api/athletes/admin/payment-orders${query ? `?${query}` : ''}`,
   )
 
@@ -1410,6 +1420,7 @@ export async function listAthletePaymentOrders(filters = {}) {
         : null,
     })),
     counts: counts ?? null,
+    totals: totals ?? null,
   }
 }
 

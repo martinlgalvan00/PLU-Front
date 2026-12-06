@@ -5,6 +5,8 @@ import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmD
 import { PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
+import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
+import AdminOrderTotals from '../../components/admin/AdminOrderTotals.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
 import {
@@ -136,6 +138,17 @@ function formatShortDateTime(value, locale) {
   })
 }
 
+/** Fecha completa para la planilla, en hora argentina como el resto del recuento. */
+function formatExportDateTime(value, locale) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString(locale === 'en' ? 'en-US' : 'es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+}
+
 /**
  * A cuántos días de calendario está el vencimiento del plazo de financiamiento.
  *
@@ -218,6 +231,14 @@ export default function AthletePaymentOrdersSection({
   const [revalidation, setRevalidation] = useState(null)
   const [serverCounts, setServerCounts] = useState(null)
   const [query, setQuery] = useState('')
+  // Recuento: período de creación, evento y concepto viajan a la base, igual
+  // que estado y canal; los totales suman el filtro entero, no la página.
+  const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
+  const [eventId, setEventId] = useState('all')
+  const [concept, setConcept] = useState('all')
+  const [totals, setTotals] = useState(null)
+  const [events, setEvents] = useState([])
+  const [exporting, setExporting] = useState(false)
   // URL estable del proxy: no se precargan binarios al listar (egress).
   // El comprobante se pide recién al abrir el diálogo de validación.
   const [proofUrls, setProofUrls] = useState({})
@@ -233,8 +254,45 @@ export default function AthletePaymentOrdersSection({
     return url
   }, [proofUrls])
 
+  const recount = useMemo(
+    () => ({
+      from: period.from || undefined,
+      to: period.to || undefined,
+      eventId: eventId === 'all' ? undefined : eventId,
+      concept: concept === 'all' ? undefined : concept,
+    }),
+    [concept, eventId, period.from, period.to],
+  )
+
+  // Eventos para el filtro. Si la lista no se puede leer, el filtro no se
+  // muestra: el resto de la bandeja no depende de ella.
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminEvents()
+      .then((list) => {
+        if (!cancelled) setEvents(Array.isArray(list) ? list : [])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const buildFilters = useCallback(
+    (statusFilterKey, channelFilterKey, recountFilters) => ({
+      statuses: DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined,
+      financed: statusFilterKey === 'financed' ? true : undefined,
+      // El canal viaja a la consulta: traer los dos canales y descartar
+      // en el navegador era transferencia que nadie miraba.
+      channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
+      sort: SORT_BY_STATUS_FILTER[statusFilterKey] ?? 'recent',
+      ...recountFilters,
+    }),
+    [],
+  )
+
   const load = useCallback(
-    async (statusFilterKey, channelFilterKey = 'all') => {
+    async (statusFilterKey, channelFilterKey = 'all', recountFilters = {}) => {
       // El esqueleto es solo para la primera carga: cambiar de chip o releer
       // despues de aprobar deja las filas en pantalla, para no hacer
       // parpadear la tabla que el operador esta mirando.
@@ -242,18 +300,15 @@ export default function AthletePaymentOrdersSection({
       setError('')
       try {
         const result = await listAthletePaymentOrders({
+          ...buildFilters(statusFilterKey, channelFilterKey, recountFilters),
           limit: 200,
-          statuses: DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined,
-          financed: statusFilterKey === 'financed' ? true : undefined,
-          // El canal viaja a la consulta: traer los dos canales y descartar
-          // en el navegador era transferencia que nadie miraba.
-          channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
-          sort: SORT_BY_STATUS_FILTER[statusFilterKey] ?? 'recent',
           withCounts: true,
+          withTotals: true,
         })
         loadedRef.current = true
         setOrders(result.orders)
         if (result.counts) setServerCounts(result.counts)
+        setTotals(result.totals ?? null)
         setProofUrls({})
       } catch (loadError) {
         setError(loadError?.message ?? t('admin.athletePayments.loadError'))
@@ -261,12 +316,12 @@ export default function AthletePaymentOrdersSection({
         setLoading(false)
       }
     },
-    [t],
+    [buildFilters, t],
   )
 
   useEffect(() => {
-    void load(status, channel)
-  }, [load, status, channel])
+    void load(status, channel, recount)
+  }, [load, status, channel, recount])
 
   // El pedido externo de refresco no puede depender de `status`/`channel`: ese
   // cambio ya dispara su propia lectura arriba, y tenerlos en las
@@ -275,10 +330,45 @@ export default function AthletePaymentOrdersSection({
   statusRef.current = status
   const channelRef = useRef(channel)
   channelRef.current = channel
+  const recountRef = useRef(recount)
+  recountRef.current = recount
   useEffect(() => {
     if (refreshKey === 0) return
-    void load(statusRef.current, channelRef.current)
+    void load(statusRef.current, channelRef.current, recountRef.current)
   }, [load, refreshKey])
+
+  async function exportOrders() {
+    setExporting(true)
+    try {
+      const { orders: all } = await listAthletePaymentOrders({
+        ...buildFilters(status, channel, recount),
+        all: true,
+      })
+      if (all.length === 0) {
+        notifyError(t('admin.athletePayments.recount.exportEmpty'))
+        return
+      }
+      const col = (key) => t(`admin.athletePayments.recount.${key}`)
+      const body = all.map((order) => ({
+        [col('colCreated')]: order.createdAt ? formatExportDateTime(order.createdAt, locale) : '',
+        [col('colAthlete')]: order.athlete?.fullName ?? '',
+        [col('colDocument')]: order.athlete?.documentId ?? '',
+        [col('colEmail')]: order.athlete?.email ?? '',
+        [col('colConcept')]: order.conceptLabel ?? order.concept,
+        [col('colMethod')]: paymentMethodLabel(order, t),
+        [col('colStatus')]: t(`status.${order.status}`),
+        [col('colAmount')]: Number(order.amount) || 0,
+        [col('colCurrency')]: order.currency ?? 'ARS',
+        [col('colReference')]: order.reference ?? '',
+      }))
+      const stamp = [recount.from, recount.to].filter(Boolean).join('_') || 'todo'
+      createSpreadsheet(`cobros-${stamp}.xls`, body, col('sheetName'))
+    } catch {
+      notifyError(t('admin.athletePayments.recount.exportError'))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   useEffect(() => {
     if (statusFilter?.status == null) return
@@ -391,7 +481,7 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       notifySuccess(t('admin.toasts.paymentApproved'))
       return true
@@ -416,7 +506,7 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       return true
     } finally {
@@ -466,7 +556,7 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       notifySuccess(t('admin.toasts.paymentRejected'))
       return true
@@ -555,7 +645,7 @@ export default function AthletePaymentOrdersSection({
       await deleteAthletePaymentOrder(deleteTarget.id, t('admin.athletePayments.delete.reason'))
       notifySuccess(t('admin.toasts.orderDeleted'))
       setDeleteTarget(null)
-      await load(status, channel)
+      await load(status, channel, recount)
     } catch (deleteFail) {
       setDeleteError(deleteFail?.message ?? t('admin.athletePayments.loadError'))
     } finally {
@@ -566,7 +656,7 @@ export default function AthletePaymentOrdersSection({
   async function trashProof(row) {
     await trashOrderProof({ source: 'athlete', orderId: row.paymentId })
     setReviewRow(null)
-    await load(status, channel)
+    await load(status, channel, recount)
     notifySuccess(t('admin.toasts.proofTrashed'))
   }
 
@@ -631,13 +721,55 @@ export default function AthletePaymentOrdersSection({
             options={CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])}
           />
         </div>
+        <div className="admin-orders-block__toolbar-recount">
+          <AdminFilterDateRange
+            id="athlete-orders-period"
+            label={t('admin.athletePayments.recount.periodLabel')}
+            value={period}
+            onChange={setPeriod}
+          />
+          <AdminFilterSelect
+            id="athlete-orders-concept"
+            ariaLabel={t('admin.athletePayments.recount.conceptLabel')}
+            value={concept}
+            onChange={setConcept}
+            defaultValue="all"
+            options={CONCEPT_FILTERS.map(([value, key]) => [value, t(key)])}
+          />
+          {events.length > 0 ? (
+            <AdminFilterSelect
+              id="athlete-orders-event"
+              ariaLabel={t('admin.athletePayments.recount.eventLabel')}
+              value={eventId}
+              onChange={setEventId}
+              defaultValue="all"
+              options={[
+                ['all', t('admin.athletePayments.recount.eventAll')],
+                ...events.map((event) => [event.id, event.title]),
+              ]}
+            />
+          ) : null}
+          <button
+            type="button"
+            className="admin-orders-block__export"
+            onClick={() => void exportOrders()}
+            disabled={exporting || loading}
+          >
+            <Download size={15} aria-hidden />
+            {exporting
+              ? t('admin.athletePayments.recount.exporting')
+              : t('admin.athletePayments.recount.export')}
+          </button>
+        </div>
       </div>
+
+      <AdminOrderTotals totals={totals} />
 
       {error ? (
         <ErrorState
           title={t('admin.athletePayments.loadErrorTitle')}
           message={error}
-          onRetry={() => void load(status, channel)}
+          onRetry={() => void load(status, channel, recount)}
         />
       ) : null}
 

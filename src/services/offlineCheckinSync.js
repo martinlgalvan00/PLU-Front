@@ -1,4 +1,5 @@
 import { CHECKIN_SYNC, nextRetryDelayMs } from '../lib/checkinSyncConfig.js'
+import { competitorAccessWindowKey } from '../lib/ticketValidityPolicy.js'
 import {
   addResolvedConflict,
   downloadAllowlist as saveAllowlist,
@@ -33,6 +34,7 @@ function asAllowlistResponse(result) {
 }
 
 const allowlistDownloads = new Map()
+const checkinDrains = new Map()
 
 async function downloadAllowlistOnce(eventSlug) {
   const cached = await getAllowlist(eventSlug)
@@ -94,6 +96,17 @@ async function scheduleRetry(entry, failure, now) {
 }
 
 async function syncEntry(entry, now) {
+  const queuedAt = Date.parse(entry.queuedAt)
+  if (
+    entry.kind === 'registration' &&
+    Number.isFinite(queuedAt) &&
+    competitorAccessWindowKey(new Date(queuedAt)) !== competitorAccessWindowKey(new Date(now))
+  ) {
+    return closeEntry(entry, 'rejected', 'previous_day')
+  }
+
+  let outcome = 'ok'
+  let reason = null
   try {
     if (entry.kind === 'ticket') {
       const reason = typeof entry.reason === 'string' ? entry.reason.trim() : ''
@@ -107,50 +120,36 @@ async function syncEntry(entry, now) {
     } else {
       await checkInRegistration(entry.registrationId, entry.gate)
     }
-    await removePending(entry.localId)
-    await noteSyncJournal({ ...entry, status: 'synced' })
-    return { localId: entry.localId, outcome: 'ok' }
   } catch (error) {
     const failure = classifyCheckinFailure(error)
-
-    // Entrada de otro evento admitida sin red: tampoco se arregla reintentando.
-    // Va a la misma lista de revisión que cualquier rechazo, con su motivo.
-    if (failure === 'other_event') {
-      await removePending(entry.localId)
-      await addResolvedConflict({ ...entry, reason: 'event_scope' })
-      await noteSyncJournal({ ...entry, status: 'rejected', reason: 'event_scope' })
-      return { localId: entry.localId, outcome: 'rejected', reason: 'event_scope' }
+    switch (failure) {
+      case 'other_event':
+        outcome = 'rejected'
+        reason = 'event_scope'
+        break
+      case 'rejected':
+        outcome = isAlreadyAdmittedConflict(error) ? 'conflict' : 'rejected'
+        reason = error?.body?.code ?? null
+        break
+      case 'not_found':
+        outcome = 'not_found'
+        break
+      case 'auth':
+        return { localId: entry.localId, outcome: 'auth' }
+      default:
+        return scheduleRetry(entry, failure, now)
     }
-
-    if (failure === 'rejected') {
-      await removePending(entry.localId)
-      // Sólo PLU06 es la carrera entre dos dispositivos ("ya ingresó"). Un
-      // vencido, no vigente, zona incorrecta o sin pago también llega como 409,
-      // pero acá la persona ya pasó por la puerta con un veredicto local: se
-      // guarda con su motivo para que Administración lo revise, no se descarta
-      // como si nada.
-      const reason = error?.body?.code ?? null
-      const status = isAlreadyAdmittedConflict(error) ? 'conflict' : 'rejected'
-      await addResolvedConflict({ ...entry, reason })
-      await noteSyncJournal({ ...entry, status, reason })
-      return {
-        localId: entry.localId,
-        outcome: status,
-        reason,
-      }
-    }
-    if (failure === 'not_found') {
-      await removePending(entry.localId)
-      await noteSyncJournal({ ...entry, status: 'not_found' })
-      return { localId: entry.localId, outcome: 'not_found' }
-    }
-    // Sesión vencida o sin permiso: reintentar no lo arregla y el operador
-    // tiene que saberlo. Queda en la cola, sin consumir intentos.
-    if (failure === 'auth') return { localId: entry.localId, outcome: 'auth' }
-
-    // Red caída, 429, 5xx u otro fallo transitorio: backoff y tope.
-    return scheduleRetry(entry, failure, now)
   }
+  return closeEntry(entry, outcome, reason)
+}
+
+async function closeEntry(entry, outcome, reason = null) {
+  if (outcome === 'conflict' || outcome === 'rejected') {
+    await addResolvedConflict({ ...entry, reason })
+  }
+  await noteSyncJournal({ ...entry, status: outcome === 'ok' ? 'synced' : outcome, reason })
+  await removePending(entry.localId)
+  return { localId: entry.localId, outcome, reason }
 }
 
 /**
@@ -159,11 +158,12 @@ async function syncEntry(entry, now) {
  * Con la sesión vencida no se arrancan más: el resto recibiría lo mismo.
  * Lo que ya está en vuelo puede terminar.
  */
-export async function syncPendingCheckins({
+async function drainCheckins({
+  eventSlug,
   now = Date.now(),
   concurrency = CHECKIN_SYNC.concurrency,
 } = {}) {
-  const queue = await listPending()
+  const queue = await listPending(eventSlug)
   const due = []
   const seen = new Set()
   for (const entry of queue) {
@@ -194,4 +194,17 @@ export async function syncPendingCheckins({
   const width = Math.max(1, Math.min(concurrency, due.length))
   await Promise.all(Array.from({ length: width }, () => worker()))
   return results
+}
+
+export function syncPendingCheckins(options = {}) {
+  const { eventSlug } = options
+  const current = checkinDrains.get(eventSlug)
+  if (current) return current
+  const locks = globalThis.navigator?.locks
+  const task = (locks
+    ? locks.request(`plu-checkin-sync:${eventSlug ?? ''}`, () => drainCheckins(options))
+    : drainCheckins(options)
+  ).finally(() => checkinDrains.delete(eventSlug))
+  checkinDrains.set(eventSlug, task)
+  return task
 }

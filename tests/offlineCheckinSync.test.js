@@ -12,7 +12,9 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   }),
   noteSyncJournal,
   downloadAllowlist: vi.fn(),
-  listPending: vi.fn(async () => [...pending]),
+  listPending: vi.fn(async (eventSlug) =>
+    pending.filter((entry) => !eventSlug || entry.eventSlug === eventSlug),
+  ),
   removePending: vi.fn(async (localId) => {
     const index = pending.findIndex((item) => item.localId === localId)
     if (index >= 0) pending.splice(index, 1)
@@ -52,6 +54,39 @@ beforeEach(() => {
 })
 
 describe('syncPendingCheckins', () => {
+  it('drena solo el evento abierto y comparte el envío entre dos sincronizaciones concurrentes', async () => {
+    pending.push(
+      { ...ticketEntry('otro'), eventSlug: 'otro-evento' },
+      { ...ticketEntry('este'), eventSlug: 'pitbull' },
+    )
+    checkInTicket.mockResolvedValue({})
+    const [first, second] = await Promise.all([
+      syncPendingCheckins({ eventSlug: 'pitbull' }),
+      syncPendingCheckins({ eventSlug: 'pitbull' }),
+    ])
+    expect(first).toEqual(second)
+    expect(checkInTicket).toHaveBeenCalledTimes(1)
+    expect(checkInTicket).toHaveBeenCalledWith('qr-este', 'Puerta 1', {})
+    expect(pending.map((item) => item.localId)).toEqual(['otro'])
+  })
+
+  it('deja para revisión el ingreso de una jornada anterior sin enviarlo como ingreso de hoy', async () => {
+    pending.push({
+      localId: 'ayer',
+      eventSlug: 'pitbull',
+      kind: 'registration',
+      registrationId: 'reg-1',
+      queuedAt: '2026-10-28T23:00:00-03:00',
+    })
+    const [result] = await syncPendingCheckins({
+      eventSlug: 'pitbull',
+      now: Date.parse('2026-10-29T09:00:00-03:00'),
+    })
+    expect(result).toMatchObject({ outcome: 'rejected', reason: 'previous_day' })
+    expect(conflicts).toEqual([expect.objectContaining({ eventSlug: 'pitbull', localId: 'ayer' })])
+    expect(checkInRegistration).not.toHaveBeenCalled()
+  })
+
   it('sincroniza en orden FIFO y vacía la cola', async () => {
     pending.push(ticketEntry('a'), ticketEntry('b'))
     checkInTicket.mockResolvedValue({})

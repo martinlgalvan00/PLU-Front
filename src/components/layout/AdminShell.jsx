@@ -182,6 +182,8 @@ export default function AdminShell({
   events = [],
   onSelectAthlete,
   onSelectEvent,
+  onSearchPayments,
+  onSelectPayment,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -491,6 +493,8 @@ export default function AdminShell({
                 events={events}
                 onSelectAthlete={onSelectAthlete}
                 onSelectEvent={onSelectEvent}
+                onSearchPayments={onSearchPayments}
+                onSelectPayment={onSelectPayment}
               />
             </div>
           ) : null}

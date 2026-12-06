@@ -320,7 +320,9 @@ describe('EventsSection — página del evento', () => {
   })
 
   it('en Zonas no monta el editor del evento', async () => {
-    renderEvents()
+    renderEvents({
+      adminEvents: [{ ...EVENT, endsAt: new Date(Date.now() + 86_400_000).toISOString() }],
+    })
     const panel = workspace()
     openTab(panel, /zonas y seguridad/i)
 

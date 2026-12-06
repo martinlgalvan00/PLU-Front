@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 export default function SecurityTeamBuilder({
   members,
   errors,
+  zones = [],
   sendEmail,
   submitting,
   onAdd,
@@ -19,6 +20,7 @@ export default function SecurityTeamBuilder({
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState('')
   const [importError, setImportError] = useState('')
+  const hasZones = zones.length > 0
 
   function handleImport() {
     const result = onImport(importText)
@@ -50,22 +52,15 @@ export default function SecurityTeamBuilder({
         {members.map((member, index) => {
           const rowErrors = errors[member.id] ?? {}
           return (
-            <div className="security-team-builder__row" key={member.id}>
+            <div
+              className={`security-team-builder__row${
+                hasZones ? ' security-team-builder__row--with-zone' : ''
+              }`}
+              key={member.id}
+            >
               <span className="security-team-builder__index" aria-hidden>
                 {index + 1}
               </span>
-              <label>
-                <span>{t('admin.users.name')}</span>
-                <input
-                  name={`security-name-${member.id}`}
-                  value={member.name}
-                  onChange={(event) => onChange(member.id, 'name', event.target.value)}
-                  placeholder={t('admin.users.namePlaceholder')}
-                  autoComplete="off"
-                  aria-invalid={Boolean(rowErrors.name)}
-                />
-                {rowErrors.name && <small>{t('admin.users.errorName')}</small>}
-              </label>
               <label>
                 <span>{t('admin.users.email')}</span>
                 <input
@@ -85,6 +80,35 @@ export default function SecurityTeamBuilder({
                   </small>
                 )}
               </label>
+              <label>
+                <span>{t('admin.eventEditor.security.nameOptionalLabel')}</span>
+                <input
+                  name={`security-name-${member.id}`}
+                  value={member.name}
+                  onChange={(event) => onChange(member.id, 'name', event.target.value)}
+                  placeholder={t('admin.eventEditor.security.nameOptionalPlaceholder')}
+                  autoComplete="off"
+                  aria-invalid={Boolean(rowErrors.name)}
+                />
+                {rowErrors.name && <small>{t('admin.users.errorName')}</small>}
+              </label>
+              {hasZones && (
+                <label>
+                  <span>{t('admin.eventEditor.security.zoneOptionalLabel')}</span>
+                  <select
+                    name={`security-zone-${member.id}`}
+                    value={member.zoneId ?? ''}
+                    onChange={(event) => onChange(member.id, 'zoneId', event.target.value)}
+                  >
+                    <option value="">{t('admin.eventEditor.security.rosterNoZone')}</option>
+                    {zones.map((zone) => (
+                      <option key={zone.id} value={zone.id}>
+                        {zone.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 className="security-team-builder__remove"

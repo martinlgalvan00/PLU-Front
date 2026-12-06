@@ -326,7 +326,7 @@ export function useCheckInWorkspace({
   const [redeemError, setRedeemError] = useState('')
   const [allowlistSources, setAllowlistSources] = useState(null)
   const [localAdmittedIds, setLocalAdmittedIds] = useState(() => new Set())
-  const offlineSync = useOfflineCheckinSync(eventSlug)
+  const offlineSync = useOfflineCheckinSync(eventSlug, canCheckIn)
   const noteSnapshot = offlineSync.noteSnapshot
   const pullAllowlist = offlineSync.downloadAllowlist
   const drainAndPull = offlineSync.reloadAndSync
@@ -334,6 +334,16 @@ export function useCheckInWorkspace({
   const admissionBaselineSlug = useRef(null)
   const admissionPullGen = useRef(0)
   const zoneScope = securityZone?.scope ?? null
+  const liveRegistrations = useMemo(
+    () => (registrations ?? []).filter((row) => !eventSlug || row.eventSlug === eventSlug),
+    [eventSlug, registrations],
+  )
+  const liveTickets = useMemo(
+    () => (tickets ?? []).filter((row) => !eventSlug || row.eventSlug === eventSlug),
+    [eventSlug, tickets],
+  )
+  const hasLiveRegistrations = liveRegistrations.length > 0 && (athletes?.length ?? 0) > 0
+  const hasLiveList = hasLiveRegistrations || liveTickets.length > 0
 
   function persistFeedbackPrefs(next) {
     setFeedbackPrefs(next)
@@ -362,7 +372,7 @@ export function useCheckInWorkspace({
   }, [eventSlug, onRefreshTickets])
 
   useEffect(() => {
-    if ((registrations?.length ?? 0) > 0 || !eventSlug) return undefined
+    if (hasLiveRegistrations || !eventSlug) return undefined
     let live = true
 
     async function hydrate() {
@@ -393,7 +403,7 @@ export function useCheckInWorkspace({
     return () => {
       live = false
     }
-  }, [eventSlug, noteSnapshot, registrations])
+  }, [eventSlug, hasLiveRegistrations, noteSnapshot])
 
   const applyAllowlist = useCallback(
     (saved) => {
@@ -404,12 +414,27 @@ export function useCheckInWorkspace({
     [eventSlug, noteSnapshot],
   )
 
+  useEffect(() => {
+    if (!offlineSync.lastDownloadedAt || !canCheckIn) return undefined
+    let active = true
+    void getAllowlist(eventSlug).then((saved) => {
+      if (active) applyAllowlist(saved)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [applyAllowlist, canCheckIn, eventSlug, offlineSync.lastDownloadedAt])
+
   const reloadAndSync = useCallback(async () => {
     if (!drainAndPull) return null
     const saved = await drainAndPull()
     applyAllowlist(saved)
     return saved
   }, [applyAllowlist, drainAndPull])
+
+  const downloadWorkspaceAllowlist = useCallback(async () => {
+    const saved = await pullAllowlist()
+    applyAllowlist(saved)
+    return saved
+  }, [applyAllowlist, pullAllowlist])
 
   // Única puerta de entrada a "releer entradas + foto de ingresos". Un ingreso
   // propio y su eco en vivo (`tickets-changed`, ~400 ms después) caen en la
@@ -427,6 +452,17 @@ export function useCheckInWorkspace({
         .catch(() => {})
     }, 400)
   }, [applyAllowlist, eventSlug, onRefreshTickets, pullAllowlist])
+
+  useEffect(() => {
+    if (offlineSync.syncRevision > 0) refreshLiveCheckins()
+  }, [offlineSync.syncRevision, refreshLiveCheckins])
+
+  useEffect(() => {
+    if (!canCheckIn || !eventSlug || !onRefreshTickets) return undefined
+    const refreshTickets = () => onRefreshTickets(eventSlug)
+    window.addEventListener('online', refreshTickets)
+    return () => window.removeEventListener('online', refreshTickets)
+  }, [canCheckIn, eventSlug, onRefreshTickets])
 
   // Con varias puertas abiertas los contadores sólo se movían con los ingresos
   // de ESTE equipo. Cada tanto se piden de nuevo las entradas y la foto de
@@ -448,7 +484,6 @@ export function useCheckInWorkspace({
   )
 
   useEffect(() => {
-    const hasLiveList = (registrations?.length ?? 0) > 0 || (tickets?.length ?? 0) > 0
     if (!eventSlug || !hasLiveList || admissionBaselineSlug.current === eventSlug) return
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     admissionBaselineSlug.current = eventSlug
@@ -462,7 +497,7 @@ export function useCheckInWorkspace({
       .catch(() => {
         if (admissionPullGen.current === generation) admissionBaselineSlug.current = null
       })
-  }, [applyAllowlist, eventSlug, pullAllowlist, registrations?.length, tickets?.length])
+  }, [applyAllowlist, eventSlug, hasLiveList, pullAllowlist])
 
   useEffect(() => {
     if (!eventSlug || !isSupabaseConfigured) return undefined
@@ -501,13 +536,13 @@ export function useCheckInWorkspace({
   const allRows = useMemo(() => {
     const rows = applyServerAdmissions(
       buildCheckinRows({
-        athletes: athletes?.length ? athletes : (allowlistSources?.athletes ?? []),
+        athletes: hasLiveRegistrations ? athletes : (allowlistSources?.athletes ?? []),
         memberships,
         payments,
-        registrations: registrations?.length
-          ? registrations
+        registrations: hasLiveRegistrations
+          ? liveRegistrations
           : (allowlistSources?.registrations ?? []),
-        tickets: tickets?.length ? tickets : (allowlistSources?.tickets ?? []),
+        tickets: liveTickets.length ? liveTickets : (allowlistSources?.tickets ?? []),
         eventSlug,
         ticketTypes,
       }),
@@ -521,12 +556,13 @@ export function useCheckInWorkspace({
     allowlistSources,
     athletes,
     eventSlug,
+    hasLiveRegistrations,
+    liveRegistrations,
+    liveTickets,
     memberships,
     localAdmittedIds,
     payments,
-    registrations,
     ticketTypes,
-    tickets,
   ])
 
   useEffect(() => {
@@ -919,7 +955,7 @@ export function useCheckInWorkspace({
       qrToken: row.type === 'atleta' ? null : (row.qrToken ?? null),
       registrationId: row.type === 'atleta' ? row.registrationId : null,
       gate: securityZone?.name ?? null,
-      label: row.ticketCode || row.name || null,
+      label: row.ticketCode || null,
     })
     rememberAdmitted(row.id)
     scanSettledRef.current = true
@@ -1185,7 +1221,7 @@ export function useCheckInWorkspace({
       qrToken: scanResult.kind === 'ticket' ? scanResult.qrToken : null,
       registrationId: scanResult.kind === 'registration' ? scanResult.registrationId : null,
       gate: securityZone?.name ?? null,
-      label: scanResult.row?.ticketCode || scanResult.row?.name || null,
+      label: scanResult.row?.ticketCode || null,
       force,
       reason,
     })
@@ -1230,6 +1266,14 @@ export function useCheckInWorkspace({
   async function runScanCheckIn() {
     const liveDoorTicket = scanResult.ticket ?? scanResult.row
     if (
+      scanResult.kind === 'registration' &&
+      zoneScope === WARMUP_ZONE_SCOPE &&
+      (scanResult.offline || !offlineSync.isOnline)
+    ) {
+      blockWarmupWithoutServer(scanResult.row, scanResult.registrationId)
+      return
+    }
+    if (
       (scanResult.offline || !offlineSync.isOnline) &&
       (scanResult.outcome === 'needs_online' || ticketRequiresLiveDoor(liveDoorTicket))
     ) {
@@ -1272,10 +1316,20 @@ export function useCheckInWorkspace({
 
     if (scanResult.kind === 'registration') {
       const result = await runDoorAttempts(() => onCheckInRegistration(scanResult.registrationId))
-      if (result?.outcome === 'ok') {
-        playCheckinFeedback('checkin_ok', feedbackPrefs)
+      if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
+        const outcome = result.outcome === 'ok' ? 'checked_in' : 'already_used'
+        playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
-        setScanResult({ ...scanResult, outcome: 'checked_in', canCheckIn: false, status: 'usada' })
+        setScanResult({ ...scanResult, outcome, canCheckIn: false, status: 'usada' })
+        refreshLiveCheckins()
+        return
+      }
+      const rejected = CHECKIN_REJECTION_UI_OUTCOME[result?.outcome] ??
+        (result?.outcome === 'not_found' ? 'not_found' : null) ??
+        (result?.outcome === 'forbidden' ? 'not_ready' : null)
+      if (rejected) {
+        playCheckinFeedback(rejected, feedbackPrefs)
+        setScanResult({ ...scanResult, outcome: rejected, canCheckIn: false })
       }
     }
   }
@@ -1424,6 +1478,7 @@ export function useCheckInWorkspace({
     activeHistoryId,
     addonReport,
     allRows,
+    downloadWorkspaceAllowlist,
     canAdmitRow: (row) => canAdmitCheckinRow(row, { canCheckIn, zoneScope }),
     canCheckIn,
     checkinStatus,

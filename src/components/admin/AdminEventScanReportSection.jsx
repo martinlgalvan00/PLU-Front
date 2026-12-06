@@ -5,9 +5,11 @@ import AdminDataTable from './AdminDataTable.jsx'
 import AdminEmptyState from './AdminEmptyState.jsx'
 import AnalyticsStatTile from './AnalyticsStatTile.jsx'
 import Button from '../ui/Button.jsx'
+import { Field } from '../ui/FormFields.jsx'
 import Pill from '../ui/Pill.jsx'
 import TicketAccessOverrideDialog from './TicketAccessOverrideDialog.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import '../../styles/pages/admin-event-security.css'
 
 /**
  * Outcomes donde el QR existe pero el reloj o la zona lo rechazaron: son los
@@ -52,6 +54,8 @@ export default function AdminEventScanReportSection({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [range, setRange] = useState(null)
+  const [rangeError, setRangeError] = useState(false)
   const [overrideTarget, setOverrideTarget] = useState(null)
   const [overrideBusy, setOverrideBusy] = useState(false)
   const [overrideError, setOverrideError] = useState('')
@@ -62,7 +66,8 @@ export default function AdminEventScanReportSection({
 
     setLoading(true)
     setError(null)
-    onGetReport(eventSlug)
+    const request = range ? onGetReport(eventSlug, { ...range, limit: 200 }) : onGetReport(eventSlug)
+    request
       .then((data) => {
         if (active) setReport(data)
       })
@@ -76,11 +81,12 @@ export default function AdminEventScanReportSection({
     return () => {
       active = false
     }
-  }, [eventSlug, onGetReport, reloadKey])
+  }, [eventSlug, onGetReport, range, reloadKey])
 
   const dateTimeFormatter = new Intl.DateTimeFormat(locale, {
     dateStyle: 'short',
     timeStyle: 'short',
+    timeZone: 'America/Argentina/Buenos_Aires',
   })
 
   const canOfferOverride = canManageAccessOverride && Boolean(onSetTicketAccessOverride)
@@ -104,6 +110,17 @@ export default function AdminEventScanReportSection({
   const summary = report?.summary ?? null
   const hasActivity = Boolean(summary?.total)
 
+  function handleRange(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const from = Date.parse(`${fields.get('from')}:00-03:00`)
+    const until = Date.parse(`${fields.get('until')}:00-03:00`)
+    setRangeError(!(from < until))
+    if (from < until) {
+      setRange({ from: new Date(from).toISOString(), until: new Date(until).toISOString() })
+    }
+  }
+
   return (
     <section
       className="admin-event-security admin-event-scan-report"
@@ -118,7 +135,32 @@ export default function AdminEventScanReportSection({
             {t('admin.eventEditor.security.scanReport.lead')}
           </p>
         </div>
+        <Button type="button" variant="outline" className="btn--small" disabled={loading}
+          onClick={() => setReloadKey((current) => current + 1)}>
+          {t('admin.eventEditor.security.scanReport.refresh')}
+        </Button>
       </header>
+
+      <form className="admin-event-scan-report__filter" onSubmit={handleRange}>
+        <Field name="from" type="datetime-local" label={t('admin.eventEditor.security.scanReport.from')} />
+        <Field name="until" type="datetime-local" label={t('admin.eventEditor.security.scanReport.until')} />
+        <Button type="submit" variant="outline" className="btn--small">
+          {t('admin.eventEditor.security.scanReport.filter')}
+        </Button>
+        {range && (
+          <Button type="reset" variant="ghost" className="btn--small" onClick={() => {
+            setRange(null)
+            setRangeError(false)
+          }}>
+            {t('admin.eventEditor.security.scanReport.reset')}
+          </Button>
+        )}
+      </form>
+      {rangeError && (
+        <p role="alert" className="admin-users__form-error">
+          {t('admin.eventEditor.security.scanReport.rangeError')}
+        </p>
+      )}
 
       {error && (
         <AdminApiConnectionNotice
@@ -223,7 +265,8 @@ export default function AdminEventScanReportSection({
                 key: 'credential',
                 label: t('admin.eventEditor.security.scanReport.columnCredential'),
                 mobile: 'default',
-                render: (row) => row.credentialLabel || row.ticketTypeName || row.ticketCode || '—',
+                render: (row) => [row.credentialLabel || row.ticketTypeName, row.ticketCode]
+                  .filter(Boolean).join(' · ') || (row.kind === 'registration' ? t('admin.checkin.athlete') : '—'),
               },
               {
                 key: 'gate',
@@ -232,12 +275,21 @@ export default function AdminEventScanReportSection({
                 render: (row) => row.gate || '—',
               },
               {
+                key: 'actorLabel',
+                label: t('admin.eventEditor.security.scanReport.columnOperator'),
+                mobile: 'default',
+                mobileMeta: 'labeled',
+                render: (row) => row.actorLabel?.replace(/^[^:\s]+:(?=[^\s]+@)/, '') || '—',
+              },
+              {
                 key: 'evidence',
                 label: t('admin.eventEditor.security.scanReport.columnEvidence'),
                 mobile: 'default',
                 render: (row) => (
                   <Pill tone={row.evidence === 'server' ? 'info' : 'neutral'}>
-                    {t(`admin.eventEditor.security.scanReport.evidence.${row.evidence}`)}
+                    {t(`admin.eventEditor.security.scanReport.evidence.${
+                      row.offline && row.evidence === 'operator' ? 'offline' : row.evidence
+                    }`)}
                   </Pill>
                 ),
               },
