@@ -7,6 +7,8 @@ import { AppConfigProvider } from '../../providers/AppConfigProvider.jsx'
 import '../../styles/layout/admin-shell.css'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
+// La sección vive dentro de Pagos, que es quien trae esta hoja en la app.
+import '../../styles/pages/admin-payments.css'
 
 /**
  * Cola de cobros de atletas (Pagos › Atletas). El service está mockeado
@@ -173,13 +175,27 @@ function countsFor(orders) {
   }
 }
 
+/** Totales del filtro como los arma la base: por estado y por moneda. */
+function totalsFor(orders) {
+  const totals = { count: 0, amounts: {}, byStatus: {} }
+  for (const order of orders) {
+    const currency = order.currency ?? 'ARS'
+    totals.count += 1
+    totals.amounts[currency] = (totals.amounts[currency] ?? 0) + (order.amount ?? 0)
+    const bucket = (totals.byStatus[order.status] ??= { count: 0, amounts: {} })
+    bucket.count += 1
+    bucket.amounts[currency] = (bucket.amounts[currency] ?? 0) + (order.amount ?? 0)
+  }
+  return totals
+}
+
 function withOrders(orders) {
   return (Story) => {
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       if (url.includes('/api/athletes/admin/payment-orders')) {
-        return new Response(JSON.stringify({ orders, counts: countsFor(orders) }), {
+        return new Response(JSON.stringify({ orders, counts: countsFor(orders), totals: totalsFor(orders) }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })

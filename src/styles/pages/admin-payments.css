@@ -288,6 +288,73 @@
   order: 3;
 }
 
+/* Recuento: período, concepto, evento y exportación en su propia línea,
+   debajo de los estados. Los totales suman el filtro entero. */
+.admin-orders-block__toolbar-recount {
+  align-items: center;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  order: 4;
+}
+
+.admin-orders-block__export {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.admin-orders-block__export:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.admin-orders-block__export:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-orders-block__export:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.admin-orders-block__totals {
+  align-items: baseline;
+  border-top: 1px solid var(--admin-hairline);
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+}
+
+.admin-orders-block__totals strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .admin-orders-block__export {
+    margin-left: 0;
+  }
+}
+
 /* Ventas de entradas: búsqueda y alta arriba; estado, canal y evento abajo.
    El número de la cola sigue en el encabezado. No se suma otro contador. */
 .admin-orders-block--tickets .admin-orders-block__toolbar {

@@ -3,16 +3,37 @@ import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
 import { requirePermission } from '../middleware/auth.js'
 import { staffLimiter } from '../middleware/rateLimit.js'
+import { loadEventClosing } from '../modules/finance/eventClosing.js'
+import {
+  LEDGER_BASE_CURRENCY,
+  filterLedgerRows,
+  isMissingSchema,
+  loadEventTitles,
+  loadLedgerRows,
+  normalizeCategory,
+  previousRange,
+  sortLedgerRows,
+  summarizeLedger,
+} from '../modules/finance/ledgerReport.js'
 
 const entrySchema = z.object({
   occurredOn: z.string().date(),
-  category: z.string().trim().min(2).max(80),
+  // Misma grafía para el mismo rubro: "Logística  " y "Logística" agrupan juntos.
+  category: z.string().transform(normalizeCategory).pipe(z.string().min(2).max(80)),
   description: z.string().trim().min(3).max(500),
   amount: z.coerce.number().int().positive().max(100000000),
   eventId: z.string().uuid().nullable().optional(),
   receiptPath: z.string().trim().max(500).optional(),
 })
 const entryIdSchema = z.string().uuid()
+const periodSchema = z
+  .object({
+    from: z.string().date().default('2000-01-01'),
+    to: z.string().date().default('2100-01-01'),
+    query: z.string().max(120).optional(),
+    compare: z.enum(['previous']).optional(),
+  })
+  .refine((value) => value.from <= value.to, { message: 'El período está invertido.' })
 
 /** Tope de la carga por lote (pegado desde una planilla). */
 const BULK_MAX_ENTRIES = 200
@@ -34,52 +55,11 @@ const ENTRY_KINDS = {
   incomes: { table: 'financial_incomes', rpc: 'financial_income', kind: 'income', label: 'ingreso' },
 }
 
-/** Categorías humanas para conceptos de cobro de atletas. */
-const ATHLETE_INCOME_CATEGORY = {
-  membership: 'Afiliación',
-  registration: 'Inscripción',
-  combo: 'Afiliación + inscripción',
-}
-
-const ATHLETE_CONCEPT_KEYS = new Set(['membership', 'registration', 'combo'])
-
-function cleanText(value) {
-  const text = String(value ?? '').trim()
-  return text || null
-}
-
-function athleteIncomeCategory(concept) {
-  const key = cleanText(concept)
-  if (!key) return 'Cobro'
-  return ATHLETE_INCOME_CATEGORY[key] ?? key
-}
-
-/** Clave estable para filtrar en FE sin acoplar a labels i18n. */
-function athleteConceptKey(concept) {
-  const key = cleanText(concept)
-  if (key && ATHLETE_CONCEPT_KEYS.has(key)) return key
-  return 'other'
-}
-
-function incomeDescription(category, party) {
-  const name = cleanText(party)
-  return name ? `${category} — ${name}` : category
-}
-
 /** Traduce los errores de la RPC (PLU01/PLU02) al status HTTP correcto. */
 function rpcHttpError(error, entry) {
   const article = entry.kind === 'expense' ? 'El egreso' : 'El ingreso'
   if (error?.message?.includes('PLU02')) return new HttpError(404, `${article} no existe.`)
   return new Error(error?.message ?? `Error al operar el ${entry.label}.`)
-}
-
-/**
- * Tabla o función de ingresos manuales ausente (migración
- * `20261201100000_financial_incomes` sin aplicar). El libro sigue sirviendo
- * cobros y egresos; cargar un ingreso responde un 424 que dice qué falta.
- */
-function isMissingSchema(error) {
-  return ['PGRST205', 'PGRST202', '42P01', '42883'].includes(error?.code)
 }
 
 // 424 y no 5xx: el `errorHandler` global reemplaza el mensaje de cualquier 5xx
@@ -89,25 +69,6 @@ function missingSchemaError() {
     424,
     'Los ingresos manuales todavía no están habilitados: falta aplicar la migración financial_incomes.',
   )
-}
-
-/** Fila del libro para un asiento manual (egreso o ingreso cargado a mano). */
-function manualRow(entry, x) {
-  return {
-    id: x.id,
-    kind: entry.kind,
-    manual: true,
-    occurredOn: x.occurred_on,
-    category: x.category,
-    conceptKey: entry.kind === 'expense' ? 'expense' : 'manual_income',
-    description: x.description,
-    amount: x.amount,
-    currency: x.currency,
-    eventId: x.event_id,
-    receiptPath: x.receipt_path,
-    party: null,
-    reference: null,
-  }
 }
 
 export function createFinanceRoutes({ getPrisma, getSupabaseAdmin }) {
@@ -120,113 +81,99 @@ export function createFinanceRoutes({ getPrisma, getSupabaseAdmin }) {
     if (!value) throw new HttpError(503, 'Supabase Admin no está configurado.')
     return value
   }
+  /**
+   * Libro del período. `totals` es la moneda base (pesos); `totalsByCurrency`
+   * trae cada moneda por separado. `byMonth` y `byEvent` son el resultado en
+   * pesos. Con `compare=previous` suma `previous`: los totales del período
+   * anterior del mismo largo, con la misma búsqueda.
+   */
   router.get('/', ...read, staffLimiter, async (req, res, next) => {
     try {
-      const from = String(req.query.from ?? '2000-01-01')
-      const to = String(req.query.to ?? '2100-01-01')
-      const term = String(req.query.query ?? '')
-        .trim()
-        .toLowerCase()
-      const manualColumns =
-        'id,occurred_on,category,description,amount,currency,event_id,receipt_path,created_at'
-      const [expenses, manualIncomes, athletePayments, ticketPayments] = await Promise.all([
-        client()
-          .from(ENTRY_KINDS.expenses.table)
-          .select(manualColumns)
-          .gte('occurred_on', from)
-          .lte('occurred_on', to)
-          .order('occurred_on', { ascending: false }),
-        client()
-          .from(ENTRY_KINDS.incomes.table)
-          .select(manualColumns)
-          .gte('occurred_on', from)
-          .lte('occurred_on', to)
-          .order('occurred_on', { ascending: false }),
-        client()
-          .from('athlete_payments')
-          .select(
-            'id,amount,currency,confirmed_at,order_id,athlete_payment_orders!inner(concept,reference,athlete:athletes(full_name))',
-          )
-          .eq('status', 'aprobado')
-          .gte('confirmed_at', from)
-          .lte('confirmed_at', `${to}T23:59:59Z`),
-        client()
-          .from('ticket_payments')
-          .select(
-            'id,amount,currency,confirmed_at,order_id,ticket_orders!inner(reference,buyer_name)',
-          )
-          .eq('status', 'aprobado')
-          .gte('confirmed_at', from)
-          .lte('confirmed_at', `${to}T23:59:59Z`),
-      ])
-      const incomesMissing = isMissingSchema(manualIncomes.error)
-      if (incomesMissing) console.warn('[finance] financial_incomes no existe: libro sin ingresos manuales.')
-      if (
-        expenses.error ||
-        (manualIncomes.error && !incomesMissing) ||
-        athletePayments.error ||
-        ticketPayments.error
+      const period = periodSchema.safeParse(req.query)
+      if (!period.success) throw new HttpError(400, 'Período inválido.')
+      const { from, to, query, compare } = period.data
+      const ledger = await loadLedgerRows(client(), { from, to })
+      for (const warning of ledger.warnings) {
+        console.warn(`[finance] fuente ${warning} ausente: el libro sigue sin ella.`)
+      }
+      const rows = sortLedgerRows(filterLedgerRows(ledger.rows, query))
+      const eventTitles = await loadEventTitles(client(), rows)
+      const summary = summarizeLedger(rows, eventTitles)
+
+      let previous = null
+      if (compare === 'previous' && from > '2000-01-01') {
+        const range = previousRange(from, to)
+        const prior = await loadLedgerRows(client(), range)
+        const priorSummary = summarizeLedger(filterLedgerRows(prior.rows, query))
+        previous = { ...range, totals: priorSummary.totals }
+      }
+
+      res.json({
+        rows,
+        totals: summary.totals,
+        totalsByCurrency: summary.totalsByCurrency,
+        baseCurrency: LEDGER_BASE_CURRENCY,
+        byMonth: summary.byMonth,
+        byEvent: summary.byEvent,
+        eventTitles,
+        previous,
+        warnings: ledger.warnings,
+      })
+    } catch (e) {
+      next(e)
+    }
+  })
+
+  /**
+   * Rubros ya usados en asientos manuales, de cualquier período: alimentan las
+   * sugerencias al cargar. Se agrupan sin distinguir mayúsculas y se devuelve
+   * la grafía más usada de cada uno.
+   */
+  router.get('/categories', ...read, staffLimiter, async (_req, res, next) => {
+    try {
+      const reads = await Promise.all(
+        ['financial_expenses', 'financial_incomes'].map((table) =>
+          client().from(table).select('category').limit(5000),
+        ),
       )
-        throw new Error(
-          expenses.error?.message ||
-            manualIncomes.error?.message ||
-            athletePayments.error?.message ||
-            ticketPayments.error?.message,
-        )
-
-      const athleteIncome = (athletePayments.data ?? []).map((x) => {
-        const order = x.athlete_payment_orders
-        const party = cleanText(order?.athlete?.full_name)
-        const category = athleteIncomeCategory(order?.concept)
-        return {
-          id: `income-${x.id}`,
-          kind: 'income',
-          occurredOn: x.confirmed_at,
-          category,
-          conceptKey: athleteConceptKey(order?.concept),
-          description: incomeDescription(category, party),
-          amount: x.amount,
-          currency: x.currency,
-          reference: order?.reference ?? null,
-          party,
+      const counts = new Map()
+      reads.forEach((result, index) => {
+        if (result.error) {
+          if (index === 1 && isMissingSchema(result.error)) return
+          throw new Error(result.error.message)
+        }
+        const kind = index === 0 ? 'expense' : 'income'
+        for (const { category } of result.data ?? []) {
+          const label = normalizeCategory(category)
+          if (!label) continue
+          const key = `${kind}:${label.toLocaleLowerCase('es')}`
+          const entry = counts.get(key) ?? { kind, spellings: new Map(), count: 0 }
+          entry.count += 1
+          entry.spellings.set(label, (entry.spellings.get(label) ?? 0) + 1)
+          counts.set(key, entry)
         }
       })
+      const categories = [...counts.values()]
+        .map((entry) => ({
+          kind: entry.kind,
+          category: [...entry.spellings].sort((a, b) => b[1] - a[1])[0][0],
+          count: entry.count,
+        }))
+        .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'es'))
+      res.json({ categories })
+    } catch (e) {
+      next(e)
+    }
+  })
 
-      const ticketIncome = (ticketPayments.data ?? []).map((x) => {
-        const order = x.ticket_orders
-        const party = cleanText(order?.buyer_name)
-        const category = 'Entrada'
-        return {
-          id: `income-${x.id}`,
-          kind: 'income',
-          occurredOn: x.confirmed_at,
-          category,
-          conceptKey: 'ticket',
-          description: incomeDescription(category, party),
-          amount: x.amount,
-          currency: x.currency,
-          reference: order?.reference ?? null,
-          party,
-        }
-      })
-
-      const outgoings = (expenses.data ?? []).map((x) => manualRow(ENTRY_KINDS.expenses, x))
-      const manualIncome = (manualIncomes.data ?? []).map((x) => manualRow(ENTRY_KINDS.incomes, x))
-
-      const rows = [...athleteIncome, ...ticketIncome, ...manualIncome, ...outgoings]
-        .filter(
-          (x) =>
-            !term ||
-            `${x.category} ${x.description} ${x.reference ?? ''} ${x.party ?? ''}`
-              .toLowerCase()
-              .includes(term),
-        )
-        .sort((a, b) => String(b.occurredOn).localeCompare(String(a.occurredOn)))
-      const totals = rows.reduce((a, x) => ({ ...a, [x.kind]: a[x.kind] + Number(x.amount) }), {
-        income: 0,
-        expense: 0,
-      })
-      res.json({ rows, totals: { ...totals, balance: totals.income - totals.expense } })
+  /** Cierre de un evento: participación, cobros, egresos y resultado. */
+  router.get('/events/:eventId/closing', ...read, staffLimiter, async (req, res, next) => {
+    try {
+      const id = entryIdSchema.safeParse(req.params.eventId)
+      if (!id.success) throw new HttpError(400, 'Evento inválido.')
+      const closing = await loadEventClosing(client(), id.data)
+      if (!closing) throw new HttpError(404, 'El evento no existe.')
+      res.json(closing)
     } catch (e) {
       next(e)
     }

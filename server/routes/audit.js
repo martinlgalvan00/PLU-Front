@@ -68,6 +68,9 @@ const listQuerySchema = z.object({
     .regex(/^[\w-]+$/)
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(100),
+  // Período en días de hora argentina, como el libro de caja.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
 })
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -88,6 +91,9 @@ export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository }) {
     try {
       const parsed = listQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Parámetros de auditoría inválidos.')
+      if (parsed.data.from && parsed.data.to && parsed.data.from > parsed.data.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       const entries = await repo().list(parsed.data)
       const isFullPage = entries.length === parsed.data.limit
       res.json({
