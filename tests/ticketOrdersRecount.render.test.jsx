@@ -105,6 +105,12 @@ describe('Entradas: recuento', () => {
   it('exporta el filtro completo a una planilla', async () => {
     renderSection()
     await screen.findByLabelText('Totales del filtro')
+    // La cola vacía se ensancha sola a "Todas" y recarga (sort 'recent'). El
+    // botón se desactiva durante esa carga: si se clickea antes de que arranque,
+    // el clic puede caer con el botón ya desactivado y no exportar nada.
+    await waitFor(() =>
+      expect(listTicketOrders).toHaveBeenCalledWith(expect.objectContaining({ sort: 'recent' })),
+    )
     const button = screen.getByRole('button', { name: 'Exportar Excel' })
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
