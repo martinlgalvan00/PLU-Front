@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight, CalendarDays, MapPin, ShoppingBag } from 'lucide-react'
+import { ArrowRight, MapPin, ShoppingBag } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import LaunchInterestForm from '../components/ui/LaunchInterestForm.jsx'
 import ShopComingSoon from '../components/ui/ShopComingSoon.jsx'
@@ -9,7 +9,6 @@ import ShopEventDrawer from '../components/ui/ShopEventDrawer.jsx'
 import ShopProductCard from '../components/ui/ShopProductCard.jsx'
 import ShopProductDrawer from '../components/ui/ShopProductDrawer.jsx'
 import ShopTabs from '../components/ui/ShopTabs.jsx'
-import StatusPill from '../components/ui/StatusPill.jsx'
 import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.jsx'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { useShopCart } from '../hooks/useShopCart.js'
@@ -27,6 +26,7 @@ import {
   ticketPricingFromEvent,
 } from '../lib/eventPricing.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
+import { canBuyEventTickets } from '../lib/eventPublicActions.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../lib/featureAvailability.js'
 import { money } from '../lib/format.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
@@ -94,6 +94,13 @@ function shopEventDateParts(event, locale) {
   }
 }
 
+/** Fecha del destacado: rango del mismo mes, mes y año. */
+function shopFeatureDateParts(event, locale) {
+  const parts = shopEventDateParts(event, locale)
+  const year = /^(\d{4})-/.exec(String(event?.dateISO ?? ''))?.[1] ?? ''
+  return parts?.day ? { ...parts, year } : parts
+}
+
 const panelVariants = {
   hidden: { opacity: 0, y: 14 },
   visible: {
@@ -114,8 +121,10 @@ const rowVariants = {
 }
 
 /**
- * Evento destacado, sin foto de fondo: título liviano a la izquierda y, a la
- * derecha, lo que hace falta para decidir (precio, cupo, acción).
+ * Evento destacado: una sola ficha con la fecha a escala, el nombre, la sede y
+ * los tipos de entrada, y a la derecha lo que hace falta para decidir (precio,
+ * cupo, acción). Sin la píldora de inscripción: en la tienda lo que importa es
+ * la venta de entradas, y "Cerrado" al lado de "Comprar" se contradecía.
  */
 function ShopFeatured({
   event,
@@ -132,26 +141,38 @@ function ShopFeatured({
   const salesOpen = offer.status === 'open'
   const remaining = useTicketAvailability(salesOpen ? event.slug : null)
   const canBuy = salesOpen && remaining !== 0
+  const dateParts = shopFeatureDateParts(event, locale)
+  const place = [event.venue, event.location].filter(Boolean).join(' · ')
 
   return (
     <section className="shop-feature" aria-labelledby="shop-feature-title">
-      <p className="shop-eyebrow">{t('pages.shop.featuredEyebrow')}</p>
-      <div className="shop-feature__grid">
+      <div className="shop-feature__card">
+        {dateParts?.day ? (
+          <p className="shop-feature__date">
+            <span className="shop-feature__day">{dateParts.day}</span>
+            <span className="shop-feature__month">{dateParts.month}</span>
+            {dateParts.year ? <span className="shop-feature__year">{dateParts.year}</span> : null}
+          </p>
+        ) : null}
+
         <div className="shop-feature__copy">
+          <p className="shop-eyebrow">{t('pages.shop.featuredEyebrow')}</p>
           <h2 id="shop-feature-title" className="shop-feature__title">
             {event.title}
           </h2>
-          <p className="shop-feature__meta">
-            <span>
-              <CalendarDays size={14} aria-hidden />
-              {event.date}
-            </span>
-            <span>
+          {place ? (
+            <p className="shop-feature__meta">
               <MapPin size={14} aria-hidden />
-              {event.venue}
-            </span>
-            <StatusPill value={event.status} />
-          </p>
+              {place}
+            </p>
+          ) : null}
+          {salesOpen && pricing.ticketTypes.length > 0 ? (
+            <ul className="shop-feature__types">
+              {pricing.ticketTypes.map((type) => (
+                <li key={type.id}>{shortTicketTypeName(type.name, locale)}</li>
+              ))}
+            </ul>
+          ) : null}
         </div>
 
         <div className="shop-feature__buy">
@@ -175,11 +196,9 @@ function ShopFeatured({
             </>
           )}
 
-          <div
-            className={`shop-feature__actions${canBuy ? '' : ' shop-feature__actions--quiet'}`}
-          >
+          <div className={`shop-feature__actions${canBuy ? '' : ' shop-feature__actions--quiet'}`}>
             {canBuy ? (
-              <button type="button" className="shop-cta" onClick={onBuyTickets}>
+              <button type="button" className="shop-cta fx-shimmer" onClick={onBuyTickets}>
                 <span>{t('pages.shop.buyTickets')}</span>
                 <ArrowRight size={15} aria-hidden />
               </button>
@@ -242,7 +261,6 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
         <span className="shop-row__main">
           <span className="shop-row__head">
             <span className="shop-row__title">{event.title}</span>
-            <StatusPill value={event.status} />
           </span>
           <span className="shop-row__meta">{event.venue}</span>
           {salesOpen && pricing.ticketTypes.length > 1 ? (
@@ -271,7 +289,7 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
           <span className="shop-row__price">
             {shopTicketPriceLabel(checkoutOpen, offer, fromPrice, locale, t)}
           </span>
-          <span className="shop-row__hint">
+          <span className={`shop-row__hint${checkoutOpen && canBuy ? ' shop-row__hint--buy' : ''}`}>
             {checkoutOpen && canBuy
               ? t('pages.shop.buyTickets')
               : checkoutOpen
@@ -380,7 +398,12 @@ export default function ShopPage({ events = [], onNavigate }) {
   const [detailEvent, setDetailEvent] = useState(null)
   const [detailProduct, setDetailProduct] = useState(null)
   const checkoutOpen = isFeatureEnabled(FEATURE_KEYS.paidCheckout)
-  const featuredEvent = getFeaturedEvent(events)
+  // En la tienda el destacado es el próximo evento que vende entradas; si
+  // ninguno vende, el destacado del calendario. Antes destacaba un meet sin
+  // venta ("Venta cerrada") y dejaba abajo el que sí tenía entradas.
+  const featuredEvent =
+    getUpcomingEventsByDate(events).find((event) => canBuyEventTickets(event)) ??
+    getFeaturedEvent(events)
   const groups = useMemo(() => groupShopProductsByTab(products), [products])
   const shopEvents = getUpcomingEventsByDate(events).filter(
     (event) => (event.slug ?? event.id) !== (featuredEvent?.slug ?? featuredEvent?.id),

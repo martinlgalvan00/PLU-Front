@@ -156,7 +156,6 @@ function LaneBody({
   venue,
   location,
   countText = null,
-  metaExtra = null,
   lineMotion,
 }) {
   const at = (slot, clip = false) => lineMotion?.(slot, clip) ?? null
@@ -180,12 +179,9 @@ function LaneBody({
             {countText}
           </RevealLine>
         ) : null}
-        <span className="home-season-actions__meta">
-          <RevealLine className="home-season-actions__status" motionProps={at(3)}>
-            {copy.status}
-          </RevealLine>
-          {metaExtra}
-        </span>
+        <RevealLine className="home-season-actions__status" motionProps={at(3)}>
+          {copy.status}
+        </RevealLine>
       </span>
     </span>
   )
@@ -210,23 +206,13 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
       location={event?.location}
       countText={countText}
       lineMotion={lineMotion}
-      metaExtra={
-        kind === 'registration' ? (
-          <PageLink
-            label={t('hero.seasonRegisterPage')}
-            ariaLabel={t('hero.seasonRegisterPageAria', { event: title })}
-            motionProps={lineMotion?.(3) ?? null}
-            onClick={(clickEvent) => onActivate?.(action, clickEvent, 'page')}
-          />
-        ) : null
-      }
     />
   )
 
-  // Inscripción abierta: dos destinos. "Página oficial" queda junto al estado;
-  // "Inscribirme" cierra el carril. La venta no espera a la landing.
+  // Inscripción abierta: dos destinos en el mismo pie. "Página oficial" es el
+  // enlace secundario; "Inscribirme" es el botón. La venta no espera a la landing.
   if (kind === 'registration') {
-    const Foot = footMotion ? m.button : 'button'
+    const Foot = footMotion ? m.div : 'div'
     return (
       <div
         className="home-season-actions__lane home-season-actions__lane--registration home-season-actions__lane--split"
@@ -234,14 +220,20 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
         aria-label={title}
       >
         {body}
-        <Foot
-          type="button"
-          className="home-season-actions__foot home-season-actions__register"
-          aria-label={copy.aria}
-          onClick={(clickEvent) => onActivate?.(action, clickEvent, 'register')}
-          {...(footMotion ?? {})}
-        >
-          <LaneCue cue={copy.cue} />
+        <Foot className="home-season-actions__foot" {...(footMotion ?? {})}>
+          <PageLink
+            label={t('hero.seasonRegisterPage')}
+            ariaLabel={t('hero.seasonRegisterPageAria', { event: title })}
+            onClick={(clickEvent) => onActivate?.(action, clickEvent, 'page')}
+          />
+          <button
+            type="button"
+            className="home-season-actions__register"
+            aria-label={copy.aria}
+            onClick={(clickEvent) => onActivate?.(action, clickEvent, 'register')}
+          >
+            <LaneCue cue={copy.cue} />
+          </button>
         </Foot>
       </div>
     )

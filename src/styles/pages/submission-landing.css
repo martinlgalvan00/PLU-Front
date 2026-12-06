@@ -764,3 +764,105 @@ a.submission-landing__cta {
     animation: none;
   }
 }
+
+/* ---- Escenario oscuro (portada sin foto propia) ----------------------------
+   Mismo lenguaje que la página en preparación: obsidiana a sangre en los dos
+   temas, nombre en el display de vidriera, sello grande y la acción en
+   celeste. Un solo efecto atmosférico, quieto, detrás del sello. */
+.submission-landing__hero[data-hero='stage'] {
+  --color-text: var(--plu-pure-white, #fff);
+  --color-text-primary: var(--plu-pure-white, #fff);
+  --color-text-secondary: rgba(255, 255, 255, 0.74);
+  --color-border: rgba(255, 255, 255, 0.14);
+  --color-border-subtle: rgba(255, 255, 255, 0.2);
+  --event-accent: var(--plu-argentina-sky);
+  --event-action: var(--plu-argentina-sky);
+  --event-action-hover: var(--plu-blue-300);
+  --event-action-text: var(--plu-obsidian);
+  background:
+    radial-gradient(
+      60% 70% at 78% 46%,
+      color-mix(in srgb, var(--plu-argentina-sky) 16%, transparent),
+      transparent 70%
+    ),
+    var(--plu-obsidian, #07080b);
+  color: var(--color-text-primary);
+  color-scheme: dark;
+}
+
+.submission-landing__hero[data-hero='stage']::after {
+  background: linear-gradient(
+    90deg,
+    var(--plu-argentina-sky) 0 33.33%,
+    var(--plu-pure-white, #fff) 33.33% 66.66%,
+    var(--plu-argentina-sky) 66.66% 100%
+  );
+  bottom: 0;
+  content: '';
+  height: 3px;
+  left: 0;
+  opacity: 0.9;
+  position: absolute;
+  right: 0;
+}
+
+.submission-landing__identity h1 {
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.88;
+  max-width: 9ch;
+  text-transform: uppercase;
+}
+
+.submission-landing__hero[data-hero='stage'] .submission-landing__emblem::before {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--plu-argentina-sky) 22%, transparent),
+    transparent
+  );
+  content: '';
+  inset: -18%;
+  pointer-events: none;
+  position: absolute;
+}
+
+.submission-landing__hero[data-hero='stage'] .submission-landing__emblem-logo {
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.8);
+  height: 84%;
+  width: 84%;
+}
+
+.submission-landing__band dd {
+  font-size: clamp(17px, 1.5vw, 20px);
+}
+
+/* Botón principal: el mismo dibujo que "Afiliarme" en todo el sitio. */
+.submission-landing__cta {
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 color-mix(in oklab, #fff 26%, transparent) inset,
+    0 10px 28px -10px color-mix(in srgb, var(--event-action) 60%, transparent);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  min-height: 54px;
+  padding: 0 28px 0 30px;
+  text-transform: uppercase;
+}
+
+.submission-landing__cta:hover {
+  box-shadow:
+    0 1px 0 color-mix(in oklab, #fff 30%, transparent) inset,
+    0 14px 34px -10px color-mix(in srgb, var(--event-action) 75%, transparent);
+}
+
+.submission-landing__story h2,
+.submission-landing__copy h2 {
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.95;
+  text-transform: uppercase;
+}

@@ -250,7 +250,7 @@ export default function SubmissionLandingPage({
               ) : null}
               {registrationOpen ? (
                 <button
-                  className="submission-landing__cta"
+                  className="submission-landing__cta fx-shimmer"
                   type="button"
                   onClick={openRegistration}
                 >
@@ -288,7 +288,7 @@ export default function SubmissionLandingPage({
                   <div className="submission-landing__progress-actions">
                     <a
                       className={
-                        registrationOpen ? 'submission-landing__form' : 'submission-landing__cta'
+                        registrationOpen ? 'submission-landing__form' : 'submission-landing__cta fx-shimmer'
                       }
                       href={externalForm.url}
                       rel="noopener noreferrer"
@@ -392,7 +392,7 @@ export default function SubmissionLandingPage({
               ) : null}
             </dl>
           ) : null}
-          <button className="submission-landing__cta" type="button" onClick={openRegistration}>
+          <button className="submission-landing__cta fx-shimmer" type="button" onClick={openRegistration}>
             <CtaContent>
               {registrationOpen ? landing.slots.ctaLabel || copy.register : copy.calendar}
             </CtaContent>
