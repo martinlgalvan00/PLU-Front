@@ -260,6 +260,9 @@ async function renderBrandedQr(url) {
       image: seal,
       imageOptions: {
         crossOrigin: 'anonymous',
+        // El sello ya es un data: URL. Con saveAsBlob la librería lo vuelve a
+        // pedir por XHR, y el CSP (connect-src sin data:) bloquea esa lectura.
+        saveAsBlob: false,
         hideBackgroundDots: true,
         imageSize: 0.2,
         margin: 8,
