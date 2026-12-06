@@ -649,6 +649,24 @@ const forceSettlePaymentSchema = z.object({
 // transferencia/Wise sin evidencia de archivo. La RPC vuelve a exigir ≥ 8.
 const approvePaymentSchema = z.object({
   overrideReason: z.string().trim().min(8).max(500).optional(),
+  // Lo que la persona tildó antes de aprobar (monto, destinatario, fecha). Es
+  // opcional en la API —el efectivo y el override no lo usan— y queda en la
+  // bitácora con quién aprobó; solo se aceptan tildes en true.
+  checklist: z
+    .object({
+      amount: z.literal(true),
+      recipient: z.literal(true),
+      date: z.literal(true),
+    })
+    .strict()
+    .optional(),
+})
+// Revisión de transferencias (20271212100000). Cancelar y marcar falso usan el
+// mismo motivo que un rechazo; anular suma la opción de marcar el comprobante.
+const staffOrderReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+const revokeApprovalSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+  flagProof: z.boolean().optional(),
 })
 const registrationStatusSchema = z.object({
   status: z.enum(['confirmada', 'observada', 'cancelada']),
@@ -743,6 +761,20 @@ const paymentOrdersQuerySchema = z.object({
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(100),
   withCounts: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
+  // Recuento: días (hora argentina) sobre la creación de la orden y evento de
+  // la inscripción. `withTotals` suma el filtro completo; `all` lo exporta.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  eventId: z.string().uuid().optional(),
+  athleteId: z.string().uuid().optional(),
+  withTotals: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
+  all: z
     .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
     .optional()
     .default(false),
@@ -3022,14 +3054,17 @@ export function createAthleteRoutes({
         const auth = await athlete(req)
         const orderId = z.string().uuid().safeParse(req.params.orderId)
         if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
-        res.json(
-          await repo().registerPaymentProof(
-            auth.athleteId,
-            orderId.data,
-            req.validatedBody.proofPath,
-            req.validatedBody.notes,
-          ),
+        const registered = await repo().registerPaymentProof(
+          auth.athleteId,
+          orderId.data,
+          req.validatedBody.proofPath,
+          req.validatedBody.notes,
         )
+        // Huella del archivo para avisar si el mismo comprobante aparece en otra
+        // orden. Recién después de que la RPC validó que la ruta es de esta
+        // orden; best-effort, nunca frena el registro (no lanza).
+        await repo().fingerprintPaymentProof?.(req.validatedBody.proofPath, { logger })
+        res.json(registered)
       } catch (error) {
         next(error)
       }
@@ -3745,6 +3780,185 @@ export function createAthleteRoutes({
     },
   )
   /**
+   * Revisión de transferencias (20271212100000): las tres salidas que le
+   * faltaban a Finanzas además de aprobar y rechazar. Comparten forma —orden
+   * en el alcance del operador, RPC con guardas propias, bitácora de pagos y
+   * aviso al atleta con el motivo— y difieren en la RPC y en quién puede:
+   * cancelar y marcar falso van con el permiso de rechazar (un organizador lo
+   * hace sobre SUS eventos); anular una aprobación saca derechos ya otorgados y
+   * queda, como acreditar a mano, para Finanzas de toda la organización.
+   *
+   * El aviso reusa el mail de pago rechazado con el motivo escrito: para la
+   * persona es la misma noticia (no se acreditó) y la plantilla vive en un
+   * archivo compartido con otros cambios en curso.
+   */
+  function staffOrderAction({ stage, trailAction, severity, perform, validationToggle = false }) {
+    return async (req, res, next) => {
+      const orderId = z.string().uuid().safeParse(req.params.orderId)
+      try {
+        if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
+        await assertAthleteOrderInScope(req, getSupabaseAdmin?.(), orderId.data)
+        if (validationToggle) await assertOrderValidationEnabled(orderId.data)
+        const result = await perform(orderId.data, req.validatedBody, actorLabel(req))
+        if (!result?.duplicate) {
+          await paymentTrail().record({
+            action: trailAction,
+            entityType: 'athlete_payment_order',
+            entityId: orderId.data,
+            status: result?.order?.status ?? 'cancelado',
+            severity,
+            metadata: {
+              stage,
+              method: result?.order?.method ?? 'manual_link',
+              actor: actorLabel(req),
+              reason: req.validatedBody.reason,
+              flagProof: req.validatedBody.flagProof === true,
+              registrationsCancelled: result?.registrationsCancelled ?? 0,
+              membershipsCancelled: result?.membershipsCancelled ?? 0,
+              athleteDowngraded: result?.athleteDowngraded === true,
+            },
+          })
+          // Best-effort: la orden ya quedó cerrada, un fallo de email no lo revierte.
+          await notifyManualRejection(result?.order, req.validatedBody.reason).catch((error) =>
+            logger.warn(`payment.${stage}_email_failed`, { orderId: orderId.data, err: error }),
+          )
+        }
+        res.json(result)
+      } catch (error) {
+        await paymentTrail().recordFailure({
+          stage,
+          entityType: 'athlete_payment_order',
+          entityId: orderId.success ? orderId.data : String(req.params.orderId),
+          error,
+          metadata: { actor: req.auth?.user?.email ?? null },
+        })
+        next(error)
+      }
+    }
+  }
+
+  router.post(
+    '/admin/payment-orders/:orderId/cancel',
+    ...scopedFinanceGuard,
+    staffLimiter,
+    validateBody(staffOrderReasonSchema),
+    staffOrderAction({
+      stage: 'manual_cancellation',
+      trailAction: PAYMENT_TRAIL_ACTIONS.manualCancellation,
+      severity: 'warning',
+      perform: (orderId, body, actor) => repo().cancelPaymentOrderByStaff(orderId, body.reason, actor),
+    }),
+  )
+  router.post(
+    '/admin/payment-orders/:orderId/flag-proof',
+    ...scopedFinanceGuard,
+    staffLimiter,
+    validateBody(staffOrderReasonSchema),
+    staffOrderAction({
+      stage: 'proof_flagged',
+      trailAction: PAYMENT_TRAIL_ACTIONS.proofFlagged,
+      severity: 'warning',
+      // Es una decisión de validación de comprobantes: respeta el interruptor
+      // que apaga esa validación, igual que aprobar y rechazar.
+      validationToggle: true,
+      perform: (orderId, body, actor) => repo().flagPaymentProof(orderId, body.reason, actor),
+    }),
+  )
+  router.post(
+    '/admin/payment-orders/:orderId/revoke-approval',
+    ...financeGuard,
+    staffLimiter,
+    validateBody(revokeApprovalSchema),
+    staffOrderAction({
+      stage: 'approval_revoked',
+      trailAction: PAYMENT_TRAIL_ACTIONS.approvalRevoked,
+      severity: 'warning',
+      perform: (orderId, body, actor) =>
+        repo().revokePaymentApproval(
+          orderId,
+          { reason: body.reason, flagProof: body.flagProof === true },
+          actor,
+        ),
+    }),
+  )
+
+  /**
+   * Todo lo que hace falta al lado del comprobante para decidir: lo que la
+   * orden esperaba (monto, referencia, plazos, la cuenta que cobra), los otros
+   * archivos con la misma huella y el historial de transferencias de la
+   * persona. Se pide al abrir el diálogo, no en la bandeja.
+   *
+   * La cuenta se resuelve HOY con la misma regla que el checkout (perfil
+   * vinculado > columnas del evento > plataforma): la orden no guarda una foto
+   * de la cuenta, así que si cambió desde entonces lo dice la pantalla.
+   */
+  router.get(
+    '/admin/payment-orders/:orderId/review',
+    ...scopedFinanceReadGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = z.string().uuid().safeParse(req.params.orderId)
+        if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
+        const supabase = getSupabaseAdmin?.()
+        await assertAthleteOrderInScope(req, supabase, orderId.data)
+
+        let context = await repo().paymentReviewContext(orderId.data)
+        // Órdenes subidas antes de que existiera la huella: se calcula al
+        // revisarlas por primera vez y se relee para traer los repetidos.
+        if (context?.proof?.path && !context.proof.sha256) {
+          const fingerprint = await repo().fingerprintPaymentProof?.(context.proof.path, { logger })
+          if (fingerprint) context = await repo().paymentReviewContext(orderId.data)
+        }
+
+        const channel = context?.order?.manualPaymentChannel ?? 'bank_transfer'
+        let account = null
+        if (channel !== 'cash_pitbull') {
+          const event = context?.event ?? null
+          let bankProfile = null
+          if (event?.bankTransferProfileId && supabase) {
+            bankProfile = await createSupabasePaymentProfileRepository(supabase)
+              .findById(event.bankTransferProfileId)
+              .catch(() => null)
+          }
+          account = resolveBankTransferDetails(
+            event
+              ? {
+                  bank_transfer_alias: event.bankTransferAlias,
+                  bank_transfer_cbu: event.bankTransferCbu,
+                  bank_transfer_holder: event.bankTransferHolder,
+                }
+              : null,
+            env,
+            bankProfile,
+          )
+        }
+
+        res.json({
+          order: context?.order ?? null,
+          athlete: context?.athlete ?? null,
+          event: context?.event
+            ? {
+                id: context.event.id,
+                title: context.event.title,
+                slug: context.event.slug,
+                startsAt: context.event.startsAt,
+              }
+            : null,
+          proof: context?.proof
+            ? { sha256: context.proof.sha256 ?? null, bytes: context.proof.bytes ?? null }
+            : null,
+          duplicates: Array.isArray(context?.duplicates) ? context.duplicates : [],
+          history: context?.history ?? { counts: {}, recent: [] },
+          account,
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
    * Bandeja de órdenes de atleta. Antes la única forma de llegar a una orden
    * de afiliación pendiente era entrar atleta por atleta desde el padrón, y el
    * acceso directo del dashboard llevaba a una sección que ni siquiera las
@@ -3754,14 +3968,24 @@ export function createAthleteRoutes({
     try {
       const parsed = paymentOrdersQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Filtros de pago inválidos.')
-      const { withCounts, ...filters } = parsed.data
+      const { withCounts, withTotals, ...filters } = parsed.data
+      if (filters.from && filters.to && filters.from > filters.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       // Los contadores viajan sólo si se piden: el listado se relee en cada
       // aprobación y los cuatro `count` de la bandeja no cambian por eso.
-      const [orders, counts] = await Promise.all([
+      const [orders, counts, totals] = await Promise.all([
         repo().listPaymentOrders(filters),
         withCounts ? repo().paymentOrderCounts() : Promise.resolve(null),
+        withTotals && repo().paymentOrderTotals
+          ? repo().paymentOrderTotals(filters)
+          : Promise.resolve(null),
       ])
-      res.json(counts ? { orders, counts } : { orders })
+      res.json({
+        orders,
+        ...(counts ? { counts } : {}),
+        ...(totals ? { totals } : {}),
+      })
     } catch (error) {
       next(error)
     }
@@ -3935,6 +4159,7 @@ export function createAthleteRoutes({
         await assertAthleteOrderInScope(req, getSupabaseAdmin?.(), orderId.data)
         await assertOrderValidationEnabled(orderId.data)
         const overrideReason = req.validatedBody?.overrideReason ?? null
+        const checklist = req.validatedBody?.checklist ?? null
         const result = await repo().approvePayment(orderId.data, actorLabel(req), {
           overrideReason,
         })
@@ -3953,6 +4178,7 @@ export function createAthleteRoutes({
             amount: result?.order?.amount ?? null,
             overrideWithoutProof: Boolean(overrideReason),
             overrideReason: overrideReason || null,
+            reviewChecklist: checklist,
           },
         })
         // Best-effort: el pago ya quedó acreditado, un fallo de email no lo revierte.

@@ -214,12 +214,23 @@ export function acceptStaffInvitationRequest({ token, password, name, email }) {
   })
 }
 
-export function createSecurityUserRequest({ name, email, eventId, sendEmail = false }) {
-  return apiPost('/api/auth/security-users', { name, email, eventId, sendEmail })
+export function createSecurityUserRequest({ name, email, eventId, zoneId, sendEmail = false }) {
+  return apiPost('/api/auth/security-users', {
+    ...(name ? { name } : {}),
+    email,
+    eventId,
+    ...(zoneId ? { zoneId } : {}),
+    sendEmail,
+  })
 }
 
-export function createSecurityUsersBulkRequest({ eventId, users, sendEmail = false }) {
-  return apiPost('/api/auth/security-users/bulk', { eventId, users, sendEmail })
+export function createSecurityUsersBulkRequest({ eventId, users, zoneId, sendEmail = false }) {
+  return apiPost('/api/auth/security-users/bulk', {
+    eventId,
+    users,
+    ...(zoneId ? { zoneId } : {}),
+    sendEmail,
+  })
 }
 
 export function deactivateAllSecurityUsersRequest(eventId) {
@@ -232,11 +243,12 @@ export function getSecurityAccessLinkRequest(userId) {
 
 export function createSecurityAccessLinkRequest(
   userId,
-  { sendEmail = false, expiresAt, rotate = false } = {},
+  { sendEmail = false, expiresAt, rotate = false, resetPassword = false } = {},
 ) {
   return apiPost(`/api/auth/security-users/${encodeURIComponent(userId)}/access-link`, {
     sendEmail,
     rotate,
+    resetPassword,
     ...(expiresAt ? { expiresAt } : {}),
   })
 }

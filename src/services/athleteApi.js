@@ -368,6 +368,7 @@ export function mapAthleteData({ athletes, athlete, memberships, registrations, 
       // para retomar el checkout del torneo correcto sin reparsear el título.
       eventSlug: registration?.eventSlug ?? null,
       amount: order.amount,
+      currency: order.currency ?? 'ARS',
       method: order.method,
       manualPaymentChannel: normalizedOrder.manualPaymentChannel,
       status: order.status,
@@ -1082,9 +1083,10 @@ export async function createCompetitionRegistrationCombo({
   }
 }
 
-export async function approveAthletePaymentOrder(orderId, { overrideReason } = {}) {
+export async function approveAthletePaymentOrder(orderId, { overrideReason, checklist } = {}) {
   const result = await apiPost(`/api/athletes/admin/payment-orders/${orderId}/approve`, {
     ...(overrideReason ? { overrideReason } : {}),
+    ...(checklist ? { checklist } : {}),
   })
   return {
     order: toCamelPaymentOrder(result.order),
@@ -1098,6 +1100,64 @@ export async function approveAthletePaymentOrder(orderId, { overrideReason } = {
 export async function rejectAthletePaymentOrder(orderId, reason) {
   const result = await apiPost(`/api/athletes/admin/payment-orders/${orderId}/reject`, { reason })
   return { order: toCamelPaymentOrder(result.order) }
+}
+
+/**
+ * Revisión de transferencias (20271212100000). Las tres devuelven la orden
+ * cerrada y cuánto de lo que habilitaba se dio de baja.
+ */
+function toReviewActionResult(result) {
+  return {
+    order: toCamelPaymentOrder(result?.order),
+    duplicate: result?.duplicate === true,
+    registrationsCancelled: Number(result?.registrationsCancelled) || 0,
+    membershipsCancelled: Number(result?.membershipsCancelled) || 0,
+    athleteDowngraded: result?.athleteDowngraded === true,
+  }
+}
+
+/** Cierra una orden abierta (sin reintento sobre esa orden). */
+export async function cancelAthletePaymentOrderAsStaff(orderId, reason) {
+  return toReviewActionResult(
+    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/cancel`, { reason }),
+  )
+}
+
+/** Marca el comprobante de una orden en revisión como falso y la cierra. */
+export async function flagAthletePaymentProof(orderId, reason) {
+  return toReviewActionResult(
+    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/flag-proof`, { reason }),
+  )
+}
+
+/** Anula una aprobación manual; revierte la afiliación/inscripción que habilitó. */
+export async function revokeAthletePaymentApproval(orderId, { reason, flagProof = false }) {
+  return toReviewActionResult(
+    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/revoke-approval`, {
+      reason,
+      ...(flagProof ? { flagProof: true } : {}),
+    }),
+  )
+}
+
+/**
+ * Lo que hace falta al lado del comprobante para decidir: lo esperado, la
+ * cuenta que cobra, los archivos repetidos y el historial de la persona.
+ */
+export async function getAthletePaymentReviewContext(orderId) {
+  const context = await apiGet(`/api/athletes/admin/payment-orders/${orderId}/review`)
+  return {
+    order: context?.order ?? null,
+    athlete: context?.athlete ?? null,
+    event: context?.event ?? null,
+    proof: context?.proof ?? null,
+    duplicates: Array.isArray(context?.duplicates) ? context.duplicates : [],
+    history: {
+      counts: context?.history?.counts ?? {},
+      recent: Array.isArray(context?.history?.recent) ? context.history.recent : [],
+    },
+    account: context?.account ?? null,
+  }
 }
 
 /**
@@ -1331,8 +1391,17 @@ export async function listAthletePaymentOrders(filters = {}) {
   if (filters.financed) params.set('financed', 'true')
   if (filters.limit) params.set('limit', String(filters.limit))
   if (filters.withCounts) params.set('withCounts', 'true')
+  // Recuento: días en hora argentina sobre la creación de la orden y evento
+  // de la inscripción. `withTotals` suma el filtro entero en la base; `all`
+  // lo trae completo (paginado del lado del servidor) para exportar.
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  if (filters.eventId) params.set('eventId', filters.eventId)
+  if (filters.athleteId) params.set('athleteId', filters.athleteId)
+  if (filters.withTotals) params.set('withTotals', 'true')
+  if (filters.all) params.set('all', 'true')
   const query = params.toString()
-  const { orders, counts } = await apiGet(
+  const { orders, counts, totals } = await apiGet(
     `/api/athletes/admin/payment-orders${query ? `?${query}` : ''}`,
   )
 
@@ -1351,6 +1420,7 @@ export async function listAthletePaymentOrders(filters = {}) {
         : null,
     })),
     counts: counts ?? null,
+    totals: totals ?? null,
   }
 }
 

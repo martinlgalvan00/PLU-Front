@@ -302,6 +302,26 @@ describe('plantillas HTML de fallback', () => {
     expect(htmlContent).not.toContain('src="http://localhost:5173/brand/')
   })
 
+  it('renderiza bienvenida y credenciales temporales para seguridad de evento', () => {
+    const rendered = renderEmail('security_access', {
+      name: 'Juan',
+      email: 'juan@plu.test',
+      eventTitle: 'Pitbull Classic',
+      zoneName: 'Puerta principal',
+      tempPassword: 'Tmp-9988aabb',
+      hasPassword: true,
+      accessCode: 'AB2-K4M',
+      gateUrl: 'https://plu.example/evento/pitbull-classic-2026/seguridad?c=AB2-K4M',
+    })
+    expect(rendered.subject).toBe('Bienvenido al sector de seguridad en Pitbull Classic')
+    expect(rendered.htmlContent).toContain('Bienvenido al sector de seguridad en')
+    expect(rendered.htmlContent).toContain('Pitbull Classic')
+    expect(rendered.htmlContent).toContain('Puerta principal')
+    expect(rendered.htmlContent).toContain('Tmp-9988aabb')
+    expect(rendered.htmlContent).toContain('AB2-K4M')
+    expect(rendered.textContent).toContain('juan@plu.test')
+  })
+
   it('sin APP_URL usa el logo publico oficial', () => {
     expect(buildEmailLogoUrl('', null)).toBe(`${EMAIL_PUBLIC_ASSET_BASE_URL}${EMAIL_LOGO_PATH}`)
   })

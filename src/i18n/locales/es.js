@@ -1226,6 +1226,7 @@ export default {
     submit: 'Entrar a seguridad',
     demoHint: 'Demo: usuario demo · contraseña 123',
     errorInvalid: 'Email, contraseña o evento incorrectos.',
+    errorExpired: 'Tu acceso temporal venció. Pedile al organizador que te lo reenvíe.',
     errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',
     tokenLoadingTitle: 'Validando tu credencial',

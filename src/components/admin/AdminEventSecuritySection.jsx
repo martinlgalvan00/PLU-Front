@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, QrCode, Shield, ShieldOff, UserPlus } from 'lucide-react'
+import { Mail, Plus, QrCode, Shield, ShieldOff, UserPlus } from 'lucide-react'
 import Pill from '../ui/Pill.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import { AdminIdentityCell } from './AdminTableCells.jsx'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import SecurityCredentialModal from './SecurityCredentialModal.jsx'
+import SecurityPdfButton from './SecurityPdfButton.jsx'
 import SecurityTeamBuilder from './SecurityTeamBuilder.jsx'
 import SecurityTeamDelivery from './SecurityTeamDelivery.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -25,6 +26,8 @@ import '../../styles/pages/admin-event-security.css'
 export default function AdminEventSecuritySection({
   canManageUsers,
   eventId,
+  eventSlug,
+  eventTitle,
   eventEndsAt,
   onCreateSecurityUser,
   onCreateSecurityUsersBulk,
@@ -65,7 +68,9 @@ export default function AdminEventSecuritySection({
   const [teamResult, setTeamResult] = useState(null)
 
   const [operationError, setOperationError] = useState('')
+  const [operationNotice, setOperationNotice] = useState('')
   const [pendingStatusId, setPendingStatusId] = useState(null)
+  const [sendingEmailId, setSendingEmailId] = useState(null)
   const [confirmingDeactivateAll, setConfirmingDeactivateAll] = useState(false)
   const [deactivatingAll, setDeactivatingAll] = useState(false)
   const [credentialUser, setCredentialUser] = useState(null)
@@ -190,6 +195,7 @@ export default function AdminEventSecuritySection({
       return {
         ...item,
         accessUrl: credential.value.url,
+        accessCode: credential.value.code,
         expiresAt: credential.value.expiresAt,
         emailed: credential.value.emailed,
       }
@@ -208,8 +214,9 @@ export default function AdminEventSecuritySection({
     try {
       let result
       if (validation.members.length === 1) {
+        const [onlyMember] = validation.members
         const created = await onCreateSecurityUser({
-          ...validation.members[0],
+          ...onlyMember,
           eventId,
           sendEmail,
         })
@@ -228,7 +235,7 @@ export default function AdminEventSecuritySection({
         ...createdUsers,
         ...current.filter((user) => !createdUsers.some((created) => created.id === user.id)),
       ])
-      setTeamResult({ created: createdWithAccess, skipped: result.skipped })
+      setTeamResult({ created: createdWithAccess, skipped: result.skipped, sendEmail })
       setMembers([nextMember()])
       setMemberErrors({})
       setBuilderOpen(false)
@@ -248,6 +255,7 @@ export default function AdminEventSecuritySection({
       const updated = await onUpdateSecurityUserStatus(user.id, nextStatus)
       setUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)))
       onTeamChange?.()
+      if (nextStatus === 'active' && onCreateSecurityAccessLink) setCredentialUser(updated)
     } catch {
       setOperationError(t('admin.eventEditor.security.errorStatus'))
     } finally {
@@ -282,6 +290,28 @@ export default function AdminEventSecuritySection({
     }
   }
 
+  async function handleResendEmail(user) {
+    if (!onCreateSecurityAccessLink) return
+    setSendingEmailId(user.id)
+    setOperationError('')
+    setOperationNotice('')
+    try {
+      const { emailed } = await onCreateSecurityAccessLink(user.id, {
+        sendEmail: true,
+        resetPassword: true,
+      })
+      if (emailed) {
+        setOperationNotice(t('admin.eventEditor.security.resendSuccess', { email: user.email }))
+      } else {
+        setOperationError(t('admin.eventEditor.security.credentialEmailError'))
+      }
+    } catch {
+      setOperationError(t('admin.eventEditor.security.credentialEmailError'))
+    } finally {
+      setSendingEmailId(null)
+    }
+  }
+
   async function handleDeactivateAll() {
     setDeactivatingAll(true)
     setOperationError('')
@@ -297,7 +327,7 @@ export default function AdminEventSecuritySection({
     }
   }
 
-  const canAddPeople = canManageUsers && !loadError && !teamResult
+  const canAddPeople = canManageUsers && !eventEnded && !loadError && !teamResult
   // Sin equipo todavía el alta ES el estado vacío: se muestra abierta. Con
   // equipo cargado el listado va primero y el alta se despliega a pedido.
   const builderVisible = canAddPeople && (builderOpen || (!loading && users.length === 0))
@@ -351,6 +381,7 @@ export default function AdminEventSecuritySection({
         <SecurityTeamBuilder
           members={members}
           errors={memberErrors}
+          zones={zones}
           sendEmail={sendEmail}
           submitting={teamSubmitting}
           onAdd={handleAddMember}
@@ -377,6 +408,11 @@ export default function AdminEventSecuritySection({
           </p>
         ))}
 
+      {operationNotice && (
+        <p className="admin-event-security__notice" role="status">
+          {operationNotice}
+        </p>
+      )}
       {operationError && (
         <p className="admin-users__form-error" role="alert">
           {operationError}
@@ -406,9 +442,14 @@ export default function AdminEventSecuritySection({
                 {t('admin.eventEditor.security.unassignedCount', { count: unassignedActive })}
               </span>
             ) : null}
-            {canManageUsers && activeCount > 0 && (
-              <div className="admin-event-security__list-actions">
-                {confirmingDeactivateAll ? (
+            <div className="admin-event-security__list-actions">
+              <SecurityPdfButton
+                kind="team"
+                disabled={Boolean(pendingStatusId || deactivatingAll || assigningId || teamSubmitting)}
+                options={{ users: roster, eventSlug, eventTitle }}
+              />
+              {canManageUsers && activeCount > 0 && onDeactivateAllSecurityUsers && (
+                confirmingDeactivateAll ? (
                   <>
                     <span className="admin-event-security__confirm-copy">
                       {t('admin.eventEditor.security.deactivateAllConfirm', {
@@ -442,9 +483,9 @@ export default function AdminEventSecuritySection({
                     <ShieldOff size={13} aria-hidden />
                     {t('admin.eventEditor.security.deactivateAll')}
                   </button>
-                )}
-              </div>
-            )}
+                )
+              )}
+            </div>
           </div>
 
           <ul className="admin-event-security__list">
@@ -487,12 +528,20 @@ export default function AdminEventSecuritySection({
                   </Pill>
                   {canManageUsers && (
                     <div className="admin-event-security__item-actions">
-                      {active && onCreateSecurityAccessLink && (
-                        <AdminIconButton
-                          icon={QrCode}
-                          label={t('admin.eventEditor.security.credentialFor', { name: user.name })}
-                          onClick={() => setCredentialUser(user)}
-                        />
+                      {active && !eventEnded && onCreateSecurityAccessLink && (
+                        <>
+                          <AdminIconButton
+                            icon={Mail}
+                            label={t('admin.eventEditor.security.resendFor', { name: user.name })}
+                            disabled={sendingEmailId === user.id || Boolean(pendingStatusId) || deactivatingAll}
+                            onClick={() => void handleResendEmail(user)}
+                          />
+                          <AdminIconButton
+                            icon={QrCode}
+                            label={t('admin.eventEditor.security.credentialFor', { name: user.name })}
+                            onClick={() => setCredentialUser(user)}
+                          />
+                        </>
                       )}
                       <AdminIconButton
                         icon={active ? ShieldOff : Shield}
@@ -502,7 +551,7 @@ export default function AdminEventSecuritySection({
                             : 'admin.eventEditor.security.activateFor',
                           { name: user.name },
                         )}
-                        disabled={pendingStatusId === user.id}
+                        disabled={(!active && eventEnded) || Boolean(pendingStatusId) || deactivatingAll}
                         onClick={() => handleToggleStatus(user)}
                       />
                     </div>

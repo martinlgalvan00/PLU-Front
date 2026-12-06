@@ -35,7 +35,9 @@ export default function AdminOfflineSyncStatus({
 }) {
   const { t } = useI18n()
   const [downloading, setDownloading] = useState(false)
+  const [downloadFailed, setDownloadFailed] = useState(false)
   const [reloading, setReloading] = useState(false)
+  const [reloadFailed, setReloadFailed] = useState(false)
   const [showConflicts, setShowConflicts] = useState(false)
   const [showQueue, setShowQueue] = useState(pendingCount > 0)
   const queueOpen = workList || showQueue
@@ -49,8 +51,11 @@ export default function AdminOfflineSyncStatus({
 
   async function handleDownload() {
     setDownloading(true)
+    setDownloadFailed(false)
     try {
       await downloadAllowlist()
+    } catch {
+      setDownloadFailed(true)
     } finally {
       setDownloading(false)
     }
@@ -59,8 +64,11 @@ export default function AdminOfflineSyncStatus({
   async function handleReloadAndSync() {
     if (!onReloadAndSync || !isOnline) return
     setReloading(true)
+    setReloadFailed(false)
     try {
       await onReloadAndSync()
+    } catch {
+      setReloadFailed(true)
     } finally {
       setReloading(false)
     }
@@ -151,7 +159,7 @@ export default function AdminOfflineSyncStatus({
             type="button"
             className={`btn btn--small${needsDownload ? '' : ' btn--ghost'}`}
             onClick={handleDownload}
-            disabled={downloading}
+            disabled={downloading || !isOnline}
           >
             <Download size={14} aria-hidden />
             {downloading
@@ -162,6 +170,16 @@ export default function AdminOfflineSyncStatus({
           </button>
         </div>
       </div>
+
+      {(downloadFailed || reloadFailed || syncIssue === 'storage') && (
+        <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning" role="alert">
+          {t(syncIssue === 'storage'
+            ? 'admin.checkin.offline.storageFailed'
+            : reloadFailed
+              ? 'admin.checkin.offline.reloadFailed'
+              : 'admin.checkin.offline.downloadFailed')}
+        </p>
+      )}
 
       {!isOnline && !needsDownload ? (
         <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning" role="status">
@@ -198,7 +216,8 @@ export default function AdminOfflineSyncStatus({
         <ul className="admin-offline-sync-status__queue">
           {queueLog.map((item) => {
             const when = formatTime(item.at)
-            const detail = [item.gate, when].filter(Boolean).join(' · ')
+            const reason = item.reason === 'previous_day' ? t('admin.checkin.offline.previousDay') : null
+            const detail = [item.gate, when, reason].filter(Boolean).join(' · ')
             return (
               <li key={item.localId} className="admin-offline-sync-status__queue-item">
                 <span className="admin-offline-sync-status__queue-label">{item.label}</span>

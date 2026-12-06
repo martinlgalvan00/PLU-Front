@@ -164,3 +164,83 @@ export const ConfirmarBajaDelComprobante = {
     await expect(await canvas.findByRole('button', { name: 'Sí, mover' })).toBeTruthy()
   },
 }
+
+const REVIEW_CONTEXT = {
+  order: {
+    id: 'payment-2',
+    amount: 45000,
+    currency: 'ARS',
+    createdAt: '2026-08-27T10:00:00.000Z',
+    expiresAt: '2026-08-30T10:00:00.000Z',
+  },
+  event: { id: 'event-1', title: 'Pitbull Classic 2026' },
+  duplicates: [
+    {
+      source: 'athlete',
+      orderId: 'payment-0',
+      status: 'cancelado',
+      athleteName: 'Otra Persona',
+      sameAthlete: false,
+      flagged: true,
+      uploadedAt: '2026-08-12T18:30:00.000Z',
+    },
+  ],
+  history: {
+    counts: { approved: 2, rejected: 1, cancelled: 0, flagged: 1, revoked: 0, open: 0 },
+    recent: [
+      {
+        id: 'payment-0',
+        status: 'cancelado',
+        amount: 45000,
+        createdAt: '2026-08-12T18:00:00.000Z',
+        reason: 'Captura editada',
+        flagged: true,
+        revoked: false,
+      },
+    ],
+  },
+  account: { alias: 'plu.pitbull', cbu: '0000003100000000000001', holder: 'PLU ARG' },
+}
+
+/**
+ * Transferencia con análisis: el mismo archivo ya apareció en otra orden, lo
+ * esperado queda al lado del comprobante y aprobar exige el checklist.
+ */
+export const ValidacionConAnalisis = {
+  args: {
+    item: { ...PAYMENT_WITH_PROOF, status: 'validacion_manual' },
+    mode: 'validate',
+    onCancel: () => {},
+    onConfirm: () => {},
+    onReject: () => {},
+    onCancelOrder: () => {},
+    onFlagProof: () => {},
+    loadReviewContext: async () => REVIEW_CONTEXT,
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await body.findByText('Este mismo archivo ya se subió en otra orden')
+    const approve = body.getByRole('button', { name: 'Confirmar validación' })
+    await expect(approve).toBeDisabled()
+    await userEvent.click(body.getByLabelText('El monto del comprobante coincide con el esperado'))
+    await userEvent.click(body.getByLabelText('La cuenta destino es la de este cobro'))
+    await userEvent.click(body.getByLabelText('La fecha es posterior a la creación de la orden'))
+    await expect(approve).toBeEnabled()
+  },
+}
+
+/** Orden aprobada en lectura: se puede anular la aprobación con motivo. */
+export const AnularAprobacion = {
+  args: {
+    item: { ...PAYMENT_WITH_PROOF, status: 'aprobado' },
+    mode: 'view',
+    onCancel: () => {},
+    onRevokeApproval: () => {},
+    loadReviewContext: async () => ({ ...REVIEW_CONTEXT, duplicates: [] }),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(body.getByRole('button', { name: 'Anular aprobación' }))
+    await expect(body.getByLabelText('Motivo de la anulación')).toBeInTheDocument()
+  },
+}

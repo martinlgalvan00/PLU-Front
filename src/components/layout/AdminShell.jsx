@@ -221,6 +221,8 @@ export default function AdminShell({
   events = [],
   onSelectAthlete,
   onSelectEvent,
+  onSearchPayments,
+  onSelectPayment,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)

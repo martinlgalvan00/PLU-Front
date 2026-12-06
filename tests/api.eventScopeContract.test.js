@@ -52,6 +52,11 @@ const ORGANIZER_ALLOWED = new Set([
   'GET /api/tickets/orders/:orderId/proof',
   'POST /api/athletes/admin/payment-orders/:orderId/approve',
   'POST /api/athletes/admin/payment-orders/:orderId/reject',
+  // Revisión de transferencias (20271212100000): mismas reglas que rechazar.
+  // Anular una aprobación NO está acá: es solo de Finanzas de la organización.
+  'POST /api/athletes/admin/payment-orders/:orderId/cancel',
+  'POST /api/athletes/admin/payment-orders/:orderId/flag-proof',
+  'GET /api/athletes/admin/payment-orders/:orderId/review',
   'GET /api/athletes/admin/payment-orders/:orderId/proof-url',
   'GET /api/athletes/admin/payment-orders/:orderId/proof',
   // Lo que arma un evento (tests/api.eventScopeCatalog.test.js): catálogo de cuentas
@@ -76,6 +81,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/:qrToken',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
+  'GET /api/tickets/checkin/scan-report/:eventSlug',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',

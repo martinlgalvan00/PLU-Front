@@ -94,7 +94,9 @@ registrar ingresos o canjear adicionales.
 
 El token Supabase del staff sólo se emite cuando la matriz coincide exactamente
 con una plantilla base conocida; las matrices modificadas y los roles
-personalizados operan exclusivamente por la API Express.
+personalizados operan exclusivamente por la API Express. Los accesos
+personales de puerta por evento también pasan por Express, que relee sus
+sesiones para aplicar bajas y cambios de zona entre instancias.
 
 ## Runtime y entornos
 

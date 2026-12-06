@@ -64,6 +64,8 @@ describe('GET /api/tickets/orders', () => {
         eventId: null,
         includeHeldProof: false,
         excludeHeldProof: false,
+        // Exportación apagada: el listado conserva su tope.
+        all: false,
       })
       expect(tickets.orderCounts).not.toHaveBeenCalled()
     } finally {

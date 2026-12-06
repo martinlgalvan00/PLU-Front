@@ -98,10 +98,16 @@ export const confirmEmailChangeSchema = z.object({
   token: z.string().trim().min(10, 'Enlace inválido.'),
 })
 
+const optionalSecurityName = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.').optional(),
+)
+
 export const createSecurityUserSchema = z.object({
-  name: z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.'),
+  name: optionalSecurityName,
   email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
   eventId: z.string().trim().min(1, 'Elegí un evento.'),
+  zoneId: z.string().trim().min(1).nullable().optional(),
   sendEmail: z.boolean().optional().default(false),
 })
 
@@ -111,12 +117,14 @@ export const createSecurityUserSchema = z.object({
 export const SECURITY_USERS_BULK_MAX = 50
 
 const bulkEntrySchema = z.object({
-  name: z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.'),
+  name: optionalSecurityName,
   email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
+  zoneId: z.string().trim().min(1).nullable().optional(),
 })
 
 export const createSecurityUsersBulkSchema = z.object({
   eventId: z.string().trim().min(1, 'Elegí un evento.'),
+  zoneId: z.string().trim().min(1).nullable().optional(),
   sendEmail: z.boolean().optional().default(false),
   users: z
     .array(bulkEntrySchema)
@@ -154,6 +162,7 @@ export const deactivateAllSecurityUsersSchema = z.object({
 export const createSecurityAccessLinkSchema = z.object({
   sendEmail: z.boolean().optional().default(false),
   rotate: z.boolean().optional().default(false),
+  resetPassword: z.boolean().optional().default(false),
   expiresAt: z
     .string()
     .trim()

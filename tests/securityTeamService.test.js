@@ -73,6 +73,34 @@ describe('securityTeamService', () => {
     expect(text).toContain('Juan López · juan@empresa.com\nhttps://plu.test/acceso/juan')
   })
 
+  it('permite alta solo con email (deriva nombre) y mantiene error si el nombre explícito es muy corto', () => {
+    const emailOnly = validateSecurityTeamMembers([
+      createSecurityTeamMember('1', { email: 'ab@empresa.com' }),
+      createSecurityTeamMember('2', { name: '', email: 'maria.lopez@empresa.com', zoneId: 'z-1' }),
+    ])
+    expect(emailOnly.isValid).toBe(true)
+    expect(emailOnly.members).toEqual([
+      { name: 'Personal Ab', email: 'ab@empresa.com' },
+      { name: 'Maria Lopez', email: 'maria.lopez@empresa.com', zoneId: 'z-1' },
+    ])
+
+    const shortName = validateSecurityTeamMembers([
+      createSecurityTeamMember('1', { name: 'Al', email: 'al@empresa.com' }),
+    ])
+    expect(shortName.isValid).toBe(false)
+    expect(shortName.errors['1'].name).toBe('name')
+  })
+
+  it('importa múltiples emails separados por coma en una misma línea', () => {
+    const result = parseSecurityTeamImport('uno@empresa.com, dos@empresa.com; tres@empresa.com')
+    expect(result.invalid).toEqual([])
+    expect(result.members.map((m) => m.email)).toEqual([
+      'uno@empresa.com',
+      'dos@empresa.com',
+      'tres@empresa.com',
+    ])
+  })
+
   it('pone primero a quien está activo y todavía no tiene puesto', () => {
     const roster = orderSecurityRoster([
       { name: 'Zoe', status: 'active', securityZoneId: 'zone-1' },

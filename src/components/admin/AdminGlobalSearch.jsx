@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CalendarDays, LayoutGrid, Search } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { money } from '../../lib/format.js'
 
 const MAX_RESULTS = 8
 const MIN_QUERY_LENGTH = 2
@@ -15,13 +16,20 @@ function normalize(value) {
     .replace(/[\u0300-\u036f]/g, '')
 }
 
+/** Código de afiliado que coincide con la búsqueda, si lo hay. */
+function matchingMemberCode(athlete, normalizedQuery) {
+  const codes = Array.isArray(athlete.memberCodes) ? athlete.memberCodes : []
+  return codes.find((code) => normalize(code).includes(normalizedQuery)) ?? null
+}
+
 function matchesAthlete(athlete, normalizedQuery) {
   const documentId = String(athlete.documentId ?? '')
   return (
     normalize(athlete.fullName).includes(normalizedQuery) ||
     documentId.includes(normalizedQuery) ||
     normalize(athlete.email).includes(normalizedQuery) ||
-    normalize(athlete.gym).includes(normalizedQuery)
+    normalize(athlete.gym).includes(normalizedQuery) ||
+    Boolean(matchingMemberCode(athlete, normalizedQuery))
   )
 }
 
@@ -55,12 +63,19 @@ export default function AdminGlobalSearch({
   onSelectAthlete,
   onSelectEvent,
   onFreeTextSubmit,
+  onSearchPayments,
+  onSelectPayment,
   variant = 'header',
   placeholder,
   'data-tour': dataTour,
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
+  // Pagos (afiliaciones, inscripciones y entradas) por nombre, DNI, email o
+  // referencia: no están en memoria, los busca el servidor.
+  const [paymentHits, setPaymentHits] = useState([])
+  const [paymentsLoading, setPaymentsLoading] = useState(false)
+  const paymentRequestRef = useRef(0)
   const [open, setOpen] = useState(false)
   const [highlightIndex, setHighlightIndex] = useState(-1)
   const rootRef = useRef(null)
@@ -68,7 +83,10 @@ export default function AdminGlobalSearch({
   const listboxId = useId()
   const isToolbar = variant === 'toolbar'
   const resolvedPlaceholder =
-    placeholder ?? (isToolbar ? t('admin.search.dashboard') : t('admin.search.global'))
+    placeholder ??
+    (isToolbar
+      ? t('admin.search.dashboard')
+      : t(onSearchPayments ? 'admin.search.globalWithPayments' : 'admin.search.global'))
   const tourAttr = dataTour ?? (isToolbar ? 'dashboard-search' : 'admin-global-search')
 
   const results = useMemo(() => {
@@ -143,6 +161,11 @@ export default function AdminGlobalSearch({
 
   function selectEvent(event) {
     onSelectEvent?.(event)
+    clearQuery()
+  }
+
+  function selectPayment(payment) {
+    onSelectPayment?.(payment)
     clearQuery()
   }
 
@@ -250,7 +273,7 @@ export default function AdminGlobalSearch({
         <ul id={listboxId} role="listbox" className="admin-global-search__panel">
           {results.length === 0 ? (
             <li className="admin-global-search__empty" role="presentation">
-              {t('admin.search.globalEmpty')}
+              {paymentsLoading ? t('admin.search.paymentsLoading') : t('admin.search.globalEmpty')}
             </li>
           ) : (
             results.map((result, index) => {
@@ -299,11 +322,54 @@ export default function AdminGlobalSearch({
                       <span className="admin-global-search__option-copy">
                         <span className="admin-global-search__option-name">{athlete.fullName}</span>
                         <span className="admin-global-search__option-sub">
-                          {athlete.gym || athlete.documentId || athlete.email}
+                          {result.memberCode ||
+                            athlete.gym ||
+                            athlete.documentId ||
+                            athlete.email}
                         </span>
                       </span>
                       <span className="admin-global-search__option-hint">
                         {t('admin.search.globalHint')}
+                        <ArrowRight size={13} aria-hidden />
+                      </span>
+                    </button>
+                  </li>
+                )
+              }
+
+              if (result.kind === 'payment') {
+                const { payment } = result
+                const concept = t(`admin.search.paymentConcept.${payment.concept}`)
+                return (
+                  <li
+                    key={`payment-${payment.kind}-${payment.id}`}
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    aria-selected={highlightIndex === index}
+                    className={`admin-global-search__option${highlightIndex === index ? ' is-highlighted' : ''}`}
+                    onMouseEnter={() => setHighlightIndex(index)}
+                  >
+                    <button type="button" onClick={() => selectPayment(payment)}>
+                      <span className="admin-global-search__avatar admin-global-search__avatar--payment" aria-hidden>
+                        <Receipt size={14} />
+                      </span>
+                      <span className="admin-global-search__option-copy">
+                        <span className="admin-global-search__option-name">
+                          {payment.personName || payment.reference}
+                        </span>
+                        <span className="admin-global-search__option-sub">
+                          {[
+                            concept,
+                            money(payment.amount, locale, payment.currency ?? 'ARS'),
+                            t(`status.${payment.status}`),
+                            payment.reference,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      <span className="admin-global-search__option-hint">
+                        {t('admin.search.paymentHint')}
                         <ArrowRight size={13} aria-hidden />
                       </span>
                     </button>

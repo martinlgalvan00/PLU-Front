@@ -4,6 +4,7 @@ import '../styles/pages/checkin-app.css'
 import {
   CalendarDays,
   CheckCircle2,
+  Download,
   LogOut,
   ScanLine,
   Search,
@@ -16,6 +17,7 @@ import AdminFilterChipGroup from '../components/admin/AdminFilterChipGroup.jsx'
 import AdminOfflineSyncStatus from '../components/admin/AdminOfflineSyncStatus.jsx'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInScanResult from '../components/admin/CheckInScanResult.jsx'
+import SecurityPdfButton from '../components/admin/SecurityPdfButton.jsx'
 import { AdminIdentityCell } from '../components/admin/AdminTableCells.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import LanguageToggle from '../components/ui/LanguageToggle.jsx'
@@ -23,7 +25,7 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useCheckInWorkspace } from '../hooks/useCheckInWorkspace.js'
 import { loadAdminMessagesForStoredLocale } from '../i18n/adminMessages.js'
 import { formatDocumentWithKind } from '../lib/format.js'
-import { downloadCheckinListExcel } from '../services/checkinExport.js'
+import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel } from '../services/checkinScanService.js'
 import {
   formatCheckinRowDay,
@@ -220,24 +222,24 @@ export default function CheckInAppPage({
     event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
   }
 
-  const handleDownloadAllowlist = useCallback(async () => {
-    await workspace.offlineSync.downloadAllowlist()
-    downloadCheckinListExcel({
-      rows: workspace.allRows,
-      eventDays,
-      eventSlug,
-      t,
-    })
-  }, [eventDays, eventSlug, t, workspace.allRows, workspace.offlineSync])
-
   const queueIsWork =
-    !workspace.offlineSync.isOnline || workspace.offlineSync.pendingCount > 0
+    !workspace.offlineSync.isOnline ||
+    workspace.offlineSync.pendingCount > 0 ||
+    workspace.offlineSync.failedCount > 0 ||
+    Boolean(workspace.offlineSync.syncIssue)
+
+  const hasLocalList = Boolean(workspace.offlineSync.lastDownloadedAt)
+  useEffect(() => {
+    if (canCheckIn && hasLocalList && workspace.offlineSync.isOnline) {
+      void loadSecurityPdf().catch(() => {})
+    }
+  }, [canCheckIn, hasLocalList, workspace.offlineSync.isOnline])
 
   const offlineStatus = (
     <AdminOfflineSyncStatus
       compact
       conflictCount={workspace.offlineSync.conflictCount}
-      downloadAllowlist={handleDownloadAllowlist}
+      downloadAllowlist={workspace.downloadWorkspaceAllowlist}
       failedCount={workspace.offlineSync.failedCount}
       isOnline={workspace.offlineSync.isOnline}
       lastDownloadedAt={workspace.offlineSync.lastDownloadedAt}
@@ -245,7 +247,7 @@ export default function CheckInAppPage({
       onReloadAndSync={workspace.reloadAndSync}
       pendingCount={workspace.offlineSync.pendingCount}
       queueLog={workspace.offlineSync.queueLog}
-      onReauthenticate={onReauthenticate}
+      onReauthenticate={onReauthenticate ? () => onReauthenticate(eventSlug) : null}
       onRetryExhausted={workspace.offlineSync.continueExhausted}
       syncIssue={workspace.offlineSync.syncIssue}
       syncNow={workspace.offlineSync.syncNow}
@@ -373,6 +375,23 @@ export default function CheckInAppPage({
       </div>
 
       <main className="checkin-app__main">
+        {canCheckIn && eventSlug && (
+          <div className="checkin-app__event-actions">
+            <SecurityPdfButton
+              kind="entry"
+              disabled={!hasLocalList && !workspace.allRows.length}
+              options={{
+                rows: workspace.allRows,
+                eventDays,
+                eventSlug,
+                eventTitle,
+                snapshot: workspace.offlineSync.isOnline ? null : workspace.offlineSync.lastDownloadedAt,
+                offline: !workspace.offlineSync.isOnline,
+                pendingCount: workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+              }}
+            />
+          </div>
+        )}
         {tab === 'scan' ? (
           <div
             className={`checkin-app__scan-layout${
@@ -499,6 +518,20 @@ export default function CheckInAppPage({
                 )}
               </span>
             </header>
+
+            {canCheckIn && eventSlug && (
+              <div className="checkin-app__list-exports">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  disabled={!workspace.allRows.length}
+                  onClick={() => downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })}
+                >
+                  <Download size={16} aria-hidden />
+                  {t('admin.securityPdf.excel')}
+                </button>
+              </div>
+            )}
 
             <div className="checkin-app__list-toolbar">
               <label className="checkin-app__search">

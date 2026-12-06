@@ -297,11 +297,10 @@ export default function UsersSection({
     event.preventDefault()
     const name = draft.name.trim()
     const email = draft.email.trim().toLowerCase()
-    // Seguridad es nominal (credencial de puerta). El resto puede ser una
-    // invitación abierta: sin email, la persona completa sus datos al abrir el
-    // enlace. Con email hace falta también el nombre; con nombre, un nombre real.
-    const needsIdentity = isSecurityRole || Boolean(email)
-    if ((needsIdentity || name) && name.length < 3) {
+    // Seguridad se da de alta en base al email (el nombre es opcional y se deriva
+    // del mail si se deja vacío). El resto puede ser una invitación abierta.
+    const needsName = Boolean(email) && !isSecurityRole
+    if ((needsName || name) && name.length < 3) {
       setFieldErrors({ name: true })
       setFormError(t('admin.users.errorName'))
       return
@@ -353,8 +352,19 @@ export default function UsersSection({
         return
       }
 
-      const { user, tempPassword: password } = await onCreateSecurityUser(draft)
-      setTempPassword({ email: user.email, password, emailed: false, mode: 'security' })
+      const { user, tempPassword: password, emailed, accessUrl, accessCode, expiresAt } =
+        await onCreateSecurityUser(draft)
+      setTempPassword({
+        name: user?.name ?? name,
+        email: user?.email ?? email,
+        password,
+        emailed: Boolean(emailed),
+        emailRequested: Boolean(draft.sendEmail),
+        invitationUrl: accessUrl ?? null,
+        accessCode: accessCode ?? null,
+        expiresAt: expiresAt ?? null,
+        mode: 'security',
+      })
       setDraft(EMPTY_DRAFT)
       setIsCreating(false)
     } catch (error) {

@@ -151,7 +151,11 @@
   align-items: end;
   display: grid;
   gap: 12px 16px;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.3fr) 40px;
+  grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 1fr) 40px;
+}
+
+.security-team-builder__row--with-zone {
+  grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 1fr) minmax(140px, 0.9fr) 40px;
 }
 
 .security-team-builder__index {
@@ -176,6 +180,7 @@
 }
 
 .security-team-builder__row input,
+.security-team-builder__row select,
 .security-team-builder__import textarea {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
@@ -194,6 +199,7 @@
 }
 
 .security-team-builder__row input:focus-visible,
+.security-team-builder__row select:focus-visible,
 .security-team-builder__import textarea:focus-visible,
 .security-team-builder__tools button:focus-visible,
 .security-team-builder__remove:focus-visible,
@@ -244,7 +250,8 @@
   gap: 8px;
 }
 
-.security-team-delivery__code {
+.security-team-delivery__code,
+.security-team-delivery__password {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -252,7 +259,8 @@
   margin: 0;
 }
 
-.security-team-delivery__code span {
+.security-team-delivery__code span,
+.security-team-delivery__password span {
   color: var(--admin-muted);
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -265,12 +273,27 @@
   letter-spacing: 0.08em;
 }
 
+.security-team-delivery__password code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.admin-event-security__notice {
+  color: var(--admin-status-success);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
 .security-team-builder__tools button,
 .security-team-builder__import button,
 .security-team-delivery__head > button,
 .security-team-delivery__copy-all,
 .security-team-delivery__access button,
 .security-team-delivery__code button,
+.security-team-delivery__password button,
 .security-team-delivery__fallback button {
   align-items: center;
   background: transparent;
@@ -495,6 +518,24 @@
   min-width: 0;
 }
 
+.admin-event-scan-report__filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+}
+
+.admin-event-scan-report__filter > .field {
+  flex: 1 1 15rem;
+  min-width: min(100%, 14rem);
+  max-width: 20rem;
+  width: auto;
+}
+
+.admin-event-scan-report__filter > .btn {
+  min-height: 44px;
+}
+
 .admin-event-security__roster-head {
   align-items: center;
   display: flex;
@@ -529,6 +570,10 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   margin-left: auto;
+}
+
+.admin-event-security__list-actions .security-pdf-action .btn {
+  min-height: 44px;
 }
 
 .admin-event-security__confirm-copy {
@@ -833,13 +878,14 @@
 }
 
 @media (max-width: 720px) {
-  .security-team-builder__row {
+  .security-team-builder__row,
+  .security-team-builder__row--with-zone {
     grid-template-columns: 24px minmax(0, 1fr) 40px;
   }
 
-  .security-team-builder__row label:nth-of-type(2) {
+  .security-team-builder__row label:nth-of-type(2),
+  .security-team-builder__row label:nth-of-type(3) {
     grid-column: 2 / -1;
-    grid-row: 2;
   }
 
   .security-team-builder__delivery {

@@ -10,6 +10,8 @@ import {
 import { PROOF_BUCKET } from '../../lib/supabaseAdmin.js'
 import { aggregateCapacity, aggregateRevenue, bucketByDay } from './ticketSalesAggregation.js'
 import { legacyEmailClaim } from './accountTickets.js'
+import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
+import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -488,6 +490,8 @@ export function createSupabaseTicketRepository(client) {
       includeHeldProof = false,
       excludeHeldProof = false,
       proof = null,
+      from = null,
+      to = null,
     } = {},
     { lifecycle = true } = {},
   ) {
@@ -523,6 +527,10 @@ export function createSupabaseTicketRepository(client) {
       )
     }
 
+    // Recuento: días en hora argentina sobre la creación de la orden.
+    if (from) builder = builder.gte('created_at', argentinaDayStart(from))
+    if (to) builder = builder.lte('created_at', argentinaDayEnd(to))
+
     // "Antiguas primero" prioriza el comprobante que más tiempo lleva
     // esperando -- mismo argumento que `sort=aging` en afiliaciones.
     builder =
@@ -530,7 +538,23 @@ export function createSupabaseTicketRepository(client) {
         ? builder.order('created_at', { ascending: true })
         : builder.order('created_at', { ascending: false })
 
+    // Sin tope = lo pagina quien llama (exportación y totales); el id
+    // desempata para no repetir ni saltear filas entre páginas.
+    if (limit == null) return builder.order('id', { ascending: true })
     return builder.limit(limit)
+  }
+
+  /**
+   * Lee el filtro entero, paginado. Si la base todavía no tiene las columnas
+   * del ciclo de vida, repite con los filtros de siempre (como `listOrders`).
+   */
+  async function readAllOrders(columns, filters) {
+    const all = { ...filters, limit: null }
+    let result = await fetchAllRows(() => queryOrders(columns, all, { lifecycle: true }))
+    if (result.error && isMissingSchemaColumn(result.error)) {
+      result = await fetchAllRows(() => queryOrders(columns, all, { lifecycle: false }))
+    }
+    return result
   }
 
   return {
@@ -1087,6 +1111,16 @@ export function createSupabaseTicketRepository(client) {
       return rows.map(mapTicketOrderRow)
     },
     async listOrders(filters = {}) {
+      if (filters.all) {
+        let result = await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
+          readAllOrders(columns, filters),
+        )
+        if (result.error && isMissingSchemaColumn(result.error)) {
+          result = await readAllOrders(TICKET_ORDER_BASE_COLUMNS, filters)
+        }
+        const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
+        return rows.slice(0, ORDER_EXPORT_MAX).map(mapTicketOrderRow)
+      }
       let result = await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
         queryOrders(columns, filters, { lifecycle: true }),
       )
@@ -1100,6 +1134,13 @@ export function createSupabaseTicketRepository(client) {
       }
       const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
       return rows.map(mapTicketOrderRow)
+    },
+    /** Totales del filtro completo del historial, no de las 200 filas listadas. */
+    async orderTotals(filters = {}) {
+      const result = await readAllOrders('id,status,amount,currency', filters)
+      return summarizeOrderTotals(
+        assertSupabaseResult(result, 'No se pudieron sumar las ordenes de entradas.'),
+      )
     },
     /**
      * Contadores y monto pendiente para los chips de estado, calculados en la

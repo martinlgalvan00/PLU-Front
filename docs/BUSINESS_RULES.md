@@ -422,7 +422,7 @@ Reglas:
   desde el workspace del evento). Al ingresar, la cuenta entra a un shell
   exclusivo (sin menú global del admin). La API vuelve a validar el alcance con
   `eventScope`. El lote de cambio de rol no admite Organizador.
-- El rol de sistema **Coordinador de seguridad** (`coordinador_seguridad`)
+- El rol de sistema **Administrador de Seguridad** (`coordinador_seguridad`)
   también es por evento, con `baseRole` `operador_plu_arg` para no mezclarse
   con las cuentas de puerta. Puede leer sus eventos, armar el equipo y las
   zonas, ver quién compró y el QR, escanear, habilitar o rechazar una orden
@@ -437,6 +437,32 @@ Reglas:
   fuera de vigencia o de zona (`admin.checkin.override`), con motivo. Ese
   ingreso queda en la telemetría y en la auditoría como excepción. No
   reescribe la vigencia ni la zona de la credencial, y no cobra el resto.
+- El alta de puerta se hace en **Eventos → Seguridad → Equipo de puerta**,
+  de a una persona o en lotes de hasta 50, en base al email (nombre y puesto
+  opcionales). Cada cuenta recibe por mail su acceso temporal ("Bienvenido al
+  sector de seguridad en <evento>") con usuario, contraseña temporal, código de
+  puerta y enlace directo para iniciar sesión y empezar a operar. Si falla el
+  correo, el panel permite compartir las credenciales y el link. Dar de baja
+  revoca las sesiones y el código. Reactivar permite emitir una credencial nueva
+  mientras el evento sigue abierto.
+- **Puerta** y **Entrada en calor** son puestos asignables del equipo de
+  Seguridad. El seguimiento de escaneos muestra la cuenta, el puesto,
+  el momento, el resultado y el origen a la administración autorizada del
+  evento (`admin.checkin.audit`) o del panel general.
+- **Lista completa en PDF** exporta las filas del evento disponibles en
+  Control de acceso, sin aplicar la búsqueda ni los filtros. Incluye
+  solamente los últimos cuatro caracteres del documento. **Equipo en PDF**
+  incluye las cuentas, puestos y estados del evento. Ambos archivos
+  excluyen credenciales y códigos. Guardar la lista sin conexión es una
+  acción independiente de las exportaciones.
+- El PDF de ingreso está disponible desde el escáner, las listas y el
+  modo molinete para el personal con acceso al evento. El archivo avisa
+  si quedan ingresos en la cola local.
+- Cada puesto sincroniza únicamente los pendientes del evento que abrió.
+  Al recuperar conexión, envía la cola y refresca la lista. Si vence la
+  sesión, conserva los ingresos para reanudar después de iniciar sesión.
+  Un ingreso offline de un competidor que se intenta sincronizar en otra
+  jornada queda para revisión, sin registrarse como ingreso de ese día.
 - Toda ruta sensible valida permisos en Express aunque la navegación no muestre
   el módulo.
 - Si una matriz personalizada deja de coincidir con un rol base, no se emite un
@@ -514,6 +540,46 @@ después se borra. Queda `payment_order.deleted` en la auditoría con quién, po
 y una foto de la orden. Hoy cubre las órdenes de atleta (afiliación, inscripción,
 combo); las de entradas y tienda no.
 
+## Cobros: revisar una transferencia (cancelar, comprobante falso, anular)
+
+Migración `20271212100000_transfer_review_actions`. Tres acciones sobre órdenes
+`manual_link` de atleta, todas con motivo obligatorio (3–500 caracteres), RPC
+`security definer` solo para `service_role`, auditoría en `domain_audit_logs`,
+traza en `operational_event_logs` y aviso al atleta por el mismo email de rechazo:
+
+- **Cancelar** (`staff_cancel_athlete_payment_order`, `admin.payments.approve`
+  con alcance de evento): solo `creado`, `pendiente` o `validacion_manual`
+  (`PLU31`) y sin intento de pasarela en vuelo (`PLU34`). Queda `cancelado` con
+  `cancelled_by_staff`; cupón devuelto e inscripción cancelada, y se revocan los
+  derechos de un combo financiado.
+- **Marcar comprobante falso** (`staff_flag_athlete_payment_proof`, mismo
+  permiso): solo `pendiente`/`validacion_manual` con archivo (`PLU31`/`PLU32`).
+  Queda `cancelado` con `proof_flagged_fraudulent`, sin reintento sobre esa orden.
+- **Anular una aprobación** (`staff_revoke_athlete_payment_approval`,
+  `admin.payments.approve` **de toda la organización**, nunca de un organizador):
+  solo `aprobado`. Corta con `PLU35` si la orden tiene movimientos en el libro
+  de pagos (`athlete_payments`) y con `PLU36` si el torneo de una inscripción
+  confirmada ya empezó: eso se corrige desde la inscripción. Cancela la
+  inscripción y la afiliación que habilitó (no las de una renovación por
+  `membership_order_targets`), devuelve al atleta a `registrado` si no le queda
+  otra afiliación activa, y **no devuelve el código de descuento**. Puede marcar
+  el comprobante como falso en el mismo paso.
+
+**Huella del comprobante.** Al registrar un archivo se guarda su SHA-256 en
+`payment_proof_files.content_sha256`; las subidas anteriores se calculan la
+primera vez que alguien abre la revisión. El panel avisa si el mismo archivo
+aparece en otra orden (de atleta, entradas o tienda) y si alguna ya estaba
+marcada como falsa. Avisa, no bloquea: la decisión es de Finanzas.
+
+**Checklist.** Aprobar una transferencia con archivo desde Cobros exige tildar
+monto, cuenta destino y fecha; viaja como `reviewChecklist` en la traza. La
+cuenta que se muestra es la configurada **hoy** para el cobro (perfil, evento o
+variables de entorno), no una foto del momento de la orden.
+
+**Orden de deploy:** migración antes que el código. Sin la migración, las rutas
+nuevas devuelven 500 (`PGRST202`); la subida del comprobante sigue funcionando
+porque la huella falla sin cortar el registro.
+
 ## Libro de caja
 
 - Los ingresos de cobros de atletas y de entradas salen **solo** del ledger de
@@ -525,6 +591,50 @@ combo); las de entradas y tienda no.
 - Alta, edición y baja de un asiento manual van por RPC `security definer` y
   quedan en `domain_audit_logs` (`finance.expense_*` / `finance.income_*`).
   Requieren `admin.payments.approve`; la lectura, `admin.payments.read`.
+- Los días se cortan en **hora argentina** (UTC−3): un pago del 31 a las
+  22:00 es del 31. El listado se lee paginado completo (no se queda en las
+  primeras 1000 filas de PostgREST).
+- **Monedas separadas**: el saldo, los totales y el desglose son en pesos;
+  lo cobrado en otra moneda se muestra aparte y nunca se suma a los pesos.
+- Los montos son **brutos**: no descuentan comisiones de Mercado Pago.
+- Un **reembolso** (pago en `reembolsado`) es un egreso fechado cuando se
+  reembolsó (`updated_at`); el ingreso original queda en su período.
+- La **tienda** suma como ingreso las órdenes `aprobado`, por `approved_at`.
+- Las **entradas aprobadas por el staff** (transferencia, efectivo, Wise) no
+  dejan fila en `ticket_payments`: entran al libro por el monto de la orden,
+  fechadas por su `ticket_order.approved` en `domain_audit_logs`. Cuentan solo
+  si la orden sigue aprobada, cobró algo, no es invitación y no tiene ya un
+  pago registrado. Una orden aprobada y después cancelada sale del libro.
+- Cada cobro lleva su evento (inscripción, entrada o asiento imputado). El
+  **cierre por evento** junta participación (inscripciones y entradas por
+  estado), cobros, reembolsos, gastos por rubro y resultado, por moneda. Un
+  combo (afiliación + inscripción) se cuenta entero en el evento: la orden es
+  una sola y no se parte.
+- Los rubros son texto libre normalizado (espacios); el panel sugiere los ya
+  usados en cualquier período.
+
+### Recuento en Cobros y Entradas
+
+- Período (días en hora argentina sobre la **creación** de la orden), evento
+  y concepto viajan a la base junto con estado y canal. Los totales
+  (`withTotals`) suman el **filtro entero**, por estado y moneda, no las 200
+  filas que se listan; la exportación (`all`) usa el mismo filtro sin ese
+  tope (máximo 20.000 filas).
+
+### Búsqueda e historial en el panel
+
+- **Ctrl K** encuentra atletas también por código de afiliado (de cualquier
+  año cargado en el panel) y busca pagos (atleta y entradas) en el servidor,
+  desde 3 letras, solo para quien tiene `admin.payments.read` y la sección
+  Pagos habilitada. Elegir un pago abre Pagos con esa orden.
+- **Ficha del atleta, pestaña Pagos:** acreditado, por acreditar y
+  reembolsado por moneda, de todas sus órdenes (lo suma la base con
+  `athleteId`). La tabla sale del snapshot del panel, que trae las 500
+  órdenes más recientes de la organización; si el atleta tiene más, la ficha
+  lo dice.
+- **Auditoría:** filtro de período (días en hora argentina sobre
+  `created_at`) y exportación CSV del filtro vigente, paginada por cursor
+  (hasta 5.000 entradas).
 
 ## Auditoría
 

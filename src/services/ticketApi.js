@@ -406,9 +406,21 @@ export async function listTicketOrders(filters = {}) {
   if (filters.includeHeldProof) params.set('includeHeldProof', 'true')
   if (filters.excludeHeldProof) params.set('excludeHeldProof', 'true')
   if (filters.proof) params.set('proof', filters.proof)
+  // Recuento: período (días en hora argentina sobre la creación), totales del
+  // filtro entero y exportación sin el tope de 200.
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  if (filters.withTotals) params.set('withTotals', 'true')
+  if (filters.all) params.set('all', 'true')
   const search = params.toString()
-  const { orders, counts } = await apiGet(`/api/tickets/orders${search ? `?${search}` : ''}`)
-  return { orders: (orders ?? []).map(mapTicketOrderRow), counts: counts ?? null }
+  const { orders, counts, totals } = await apiGet(
+    `/api/tickets/orders${search ? `?${search}` : ''}`,
+  )
+  return {
+    orders: (orders ?? []).map(mapTicketOrderRow),
+    counts: counts ?? null,
+    totals: totals ?? null,
+  }
 }
 
 export async function getTicketPaymentProofUrl(orderId) {
