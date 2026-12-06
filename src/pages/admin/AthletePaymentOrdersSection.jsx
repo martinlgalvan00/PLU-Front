@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, Download, HandCoins, Paperclip, Route, ScanSearch, Trash2 } from 'lucide-react'
+import { BadgeCheck, HandCoins, Paperclip, Route, ScanSearch, Trash2, Undo2 } from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
 import { PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
@@ -24,10 +24,14 @@ import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { money } from '../../lib/format.js'
 import { formatRejectionActor } from '../../lib/paymentAudit.js'
 import { derivePaymentProgress } from '../../lib/paymentProgress.js'
-import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
-import { listAthletePaymentOrders } from '../../services/athleteApi.js'
-import { fetchAdminEvents } from '../../services/eventAdminService.js'
-import { createSpreadsheet } from '../../services/exportService.js'
+import {
+  cancelAthletePaymentOrderAsStaff,
+  flagAthletePaymentProof,
+  getAthletePaymentReviewContext,
+  listAthletePaymentOrders,
+  revokeAthletePaymentApproval,
+} from '../../services/athleteApi.js'
+import { publishAthleteSnapshotInvalidation } from '../../services/liveSyncService.js'
 import {
   OPEN_ORDER_STATUSES,
   PROOF_TRASHABLE_STATUSES,
@@ -183,19 +187,13 @@ function financingDueInfo(dueAt, t) {
   return { tone: 'info', label: t('admin.athletePayments.financingDueIn', { days }) }
 }
 
-const CONCEPT_FILTERS = [
-  ['all', 'admin.athletePayments.recount.conceptAll'],
-  ['membership', 'admin.athletePayments.recount.conceptMembership'],
-  ['registration', 'admin.athletePayments.recount.conceptRegistration'],
-  ['combo', 'admin.athletePayments.recount.conceptCombo'],
-]
+// Estados en los que la base acepta cada acción de revisión. Son las mismas
+// guardas de las RPC (20271212100000): acá solo deciden qué se ofrece.
+const STAFF_CANCELLABLE_STATUSES = Object.freeze(['creado', 'pendiente', 'validacion_manual'])
+const PROOF_FLAGGABLE_STATUSES = Object.freeze(['pendiente', 'validacion_manual'])
 
-/** Medio de cobro legible: el mismo criterio que la columna de la tabla. */
-function paymentMethodLabel(order, t) {
-  if (order.manualPaymentChannel === 'cash_pitbull') return t('formOptions.payment.cashPitbull')
-  if (order.manualPaymentChannel === 'wise_transfer') return t('formOptions.payment.wiseTransfer')
-  if (order.method === 'manual_link') return t('admin.athletePayments.methodTransfer')
-  return PAYMENT_METHODS[order.method]?.label ?? order.method
+function canRevokeApproval(row) {
+  return row?.method === 'manual_link' && row.status === 'aprobado'
 }
 
 const TOGGLE_KEY_BY_CODE = {
@@ -433,6 +431,7 @@ export default function AthletePaymentOrdersSection({
       cancelledBy: order.cancelledBy ?? null,
       cancellationReason: order.cancellationReason ?? null,
       cancelledAt: order.cancelledAt ?? null,
+      cancellationCode: order.cancellationCode ?? null,
       // Mismo agregado que ya arma la ficha del atleta (AthleteDetailSection):
       // el motivo de un rechazo o una cancelacion sale de un solo lugar, para
       // que las dos pantallas no cuenten historias distintas del mismo pago.
@@ -459,11 +458,11 @@ export default function AthletePaymentOrdersSection({
     })
   }, [orders, query, validationEnabled])
 
-  async function approve(orderId, { overrideReason } = {}) {
+  async function approve(orderId, { overrideReason, checklist } = {}) {
     setApprovingId(orderId)
     setError('')
     try {
-      const result = await onApprovePayment?.(orderId, { overrideReason })
+      const result = await onApprovePayment?.(orderId, { overrideReason, checklist })
       if (result?.error) {
         setError(result.error)
         notifyError(result.error)
@@ -566,6 +565,37 @@ export default function AthletePaymentOrdersSection({
     }
   }
 
+  /**
+   * Cancelar, marcar el comprobante falso o anular una aprobación. Las tres
+   * cierran la orden en la base (con sus guardas) y devuelven la fila cerrada;
+   * el error de una guarda (409) se muestra en el diálogo, que sigue abierto.
+   */
+  async function runReviewAction(orderId, perform, successKey) {
+    setApprovingId(orderId)
+    setError('')
+    try {
+      const result = await perform()
+      if (result?.order) {
+        setOrders((current) =>
+          current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
+        )
+      } else {
+        await load(status, channel)
+      }
+      // Afiliación o inscripción pudieron darse de baja: la cuenta del atleta
+      // tiene que releer su estado.
+      publishAthleteSnapshotInvalidation()
+      notifySuccess(t(successKey))
+      setReviewRow(null)
+    } catch (actionError) {
+      const message = actionError?.message ?? t('admin.athletePayments.loadError')
+      setError(message)
+      notifyError(message)
+    } finally {
+      setApprovingId(null)
+    }
+  }
+
   // Quién cerró la orden así, para rechazos y cancelaciones por igual. El
   // motivo (qué pasó) ya lo cuenta `PaymentStateCell`; esto agrega quién
   // decidió -- sin esto una orden cerrada por un operador y una cerrada por
@@ -600,6 +630,8 @@ export default function AthletePaymentOrdersSection({
       // Sólo una orden ya resuelta puede dar de baja su comprobante: mientras
       // espera decisión, el archivo es lo que Finanzas tiene que revisar.
       canTrashProof: canEdit && PROOF_TRASHABLE_STATUSES.includes(row.status),
+      manualOrder: row.method === 'manual_link',
+      hasProofFile: Boolean(row.paymentProofPath),
     })
   }
 
@@ -944,6 +976,15 @@ export default function AthletePaymentOrdersSection({
                         {dueInfo.label}
                       </span>
                     ) : null}
+                    {row.cancellationCode === 'proof_flagged_fraudulent' ? (
+                      <span className="admin-orders-block__tag admin-orders-block__tag--danger">
+                        {t('admin.athletePayments.proofFlaggedTag')}
+                      </span>
+                    ) : row.cancellationCode === 'approval_revoked_by_staff' ? (
+                      <span className="admin-orders-block__tag admin-orders-block__tag--danger">
+                        {t('admin.athletePayments.approvalRevokedTag')}
+                      </span>
+                    ) : null}
                     {row.manualPaymentDeclaredAt && row.financingAllowed && row.financedEntitlementsAt ? (
                       <span className="admin-orders-block__tag">
                         {t('admin.athletePayments.financedActive')}
@@ -1009,6 +1050,15 @@ export default function AthletePaymentOrdersSection({
                         label={t('admin.athletePayments.revalidate.action')}
                         onClick={() => void revalidate(row.id)}
                         variant="ghost"
+                      />
+                    ) : null}
+                    {canForceSettle && canRevokeApproval(row) ? (
+                      <AdminIconButton
+                        disabled={approvingId === row.id}
+                        icon={Undo2}
+                        label={t('admin.paymentReview.actions.revoke.open')}
+                        onClick={() => void openReview(row, 'view')}
+                        variant="danger"
                       />
                     ) : null}
                     {canEdit && canDeleteAthleteOrder(row) ? (
@@ -1080,6 +1130,44 @@ export default function AthletePaymentOrdersSection({
             })
           }}
           onTrashProof={reviewRow.canTrashProof ? () => trashProof(reviewRow) : undefined}
+          loadReviewContext={
+            reviewRow.manualOrder && reviewRow.mode !== 'settle'
+              ? () => getAthletePaymentReviewContext(reviewRow.paymentId)
+              : undefined
+          }
+          onCancelOrder={
+            canEdit && reviewRow.manualOrder && STAFF_CANCELLABLE_STATUSES.includes(reviewRow.status)
+              ? (reason) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => cancelAthletePaymentOrderAsStaff(reviewRow.paymentId, reason),
+                    'admin.toasts.orderCancelledByStaff',
+                  )
+              : undefined
+          }
+          onFlagProof={
+            canEdit &&
+            reviewRow.manualOrder &&
+            reviewRow.hasProofFile &&
+            PROOF_FLAGGABLE_STATUSES.includes(reviewRow.status)
+              ? (reason) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => flagAthletePaymentProof(reviewRow.paymentId, reason),
+                    'admin.toasts.proofFlagged',
+                  )
+              : undefined
+          }
+          onRevokeApproval={
+            canForceSettle && reviewRow.manualOrder && reviewRow.status === 'aprobado'
+              ? ({ reason, flagProof }) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => revokeAthletePaymentApproval(reviewRow.paymentId, { reason, flagProof }),
+                    'admin.toasts.approvalRevoked',
+                  )
+              : undefined
+          }
         />
       ) : null}
     </section>

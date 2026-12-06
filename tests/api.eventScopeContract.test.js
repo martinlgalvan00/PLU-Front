@@ -52,6 +52,11 @@ const ORGANIZER_ALLOWED = new Set([
   'GET /api/tickets/orders/:orderId/proof',
   'POST /api/athletes/admin/payment-orders/:orderId/approve',
   'POST /api/athletes/admin/payment-orders/:orderId/reject',
+  // Revisión de transferencias (20271212100000): mismas reglas que rechazar.
+  // Anular una aprobación NO está acá: es solo de Finanzas de la organización.
+  'POST /api/athletes/admin/payment-orders/:orderId/cancel',
+  'POST /api/athletes/admin/payment-orders/:orderId/flag-proof',
+  'GET /api/athletes/admin/payment-orders/:orderId/review',
   'GET /api/athletes/admin/payment-orders/:orderId/proof-url',
   'GET /api/athletes/admin/payment-orders/:orderId/proof',
   // Lo que arma un evento (tests/api.eventScopeCatalog.test.js): catálogo de cuentas

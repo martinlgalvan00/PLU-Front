@@ -33,6 +33,10 @@ const ACTION_TONES = {
   'payment_brick.error': 'danger',
   'payment.approved_manually': 'success',
   'payment.rejected_manually': 'danger',
+  // Revisión de transferencias (20271212100000).
+  'payment_order.cancelled_by_staff': 'warning',
+  'payment.proof_flagged_fraudulent': 'danger',
+  'payment.approval_revoked': 'danger',
   // El reloj del financiamiento corta igual que un rechazo, pero no es uno:
   // la fila tiene que poder distinguirse para explicarle al atleta que lo dio
   // de baja el plazo y no una persona (20260923100000).

@@ -12,8 +12,7 @@ import {
 } from '../../lib/supabaseRpc.js'
 import { forgetAthleteSessionCache } from '../../services/athleteSessionService.js'
 import { trashFilesOfOrders } from '../payments/paymentProofTrash.js'
-import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
-import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
+import { recordProofFingerprint } from '../payments/paymentProofFingerprint.js'
 
 const PHOTO_BUCKET = 'athlete-photos'
 const PAYMENT_PROOF_BUCKET = 'athlete-payment-proofs'
@@ -1564,6 +1563,44 @@ export function createSupabaseAthleteRepository(
         'No se pudo rechazar el pago.',
       )
     },
+
+    /**
+     * Revisión de transferencias (20271212100000). Las tres salidas que le
+     * faltaban a Finanzas además de aprobar y rechazar. Las guardas viven en la
+     * RPC y viajan con errcode propio (PLU31/32/34/35/36 → 409).
+     */
+    cancelPaymentOrderByStaff: (orderId, reason, actor) =>
+      rpc(
+        'staff_cancel_athlete_payment_order',
+        { p_order_id: orderId, p_actor: actor, p_reason: reason },
+        'No se pudo cancelar la orden.',
+      ),
+    flagPaymentProof: (orderId, reason, actor) =>
+      rpc(
+        'staff_flag_athlete_payment_proof',
+        { p_order_id: orderId, p_actor: actor, p_reason: reason },
+        'No se pudo marcar el comprobante.',
+      ),
+    revokePaymentApproval: (orderId, { reason, flagProof = false }, actor) =>
+      rpc(
+        'staff_revoke_athlete_payment_approval',
+        {
+          p_order_id: orderId,
+          p_actor: actor,
+          p_reason: reason,
+          p_flag_proof: flagProof === true,
+        },
+        'No se pudo anular la aprobación.',
+      ),
+    paymentReviewContext: (orderId) =>
+      rpc(
+        'staff_athlete_payment_review_context',
+        { p_order_id: orderId },
+        'No se pudo leer el contexto de la orden.',
+      ),
+    /** Huella del comprobante (best-effort, no lanza). Ver paymentProofFingerprint.js. */
+    fingerprintPaymentProof: (path, options) =>
+      recordProofFingerprint(client, { bucket: PAYMENT_PROOF_BUCKET, path }, options),
 
     /**
      * Órdenes de atleta (afiliación, inscripción, combo) para la bandeja de
