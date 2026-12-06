@@ -632,6 +632,7 @@ export default {
     submit: 'Buscar en inscripciones',
     users: 'Buscar por nombre o email',
     global: 'Buscar sección, atleta o evento…',
+    globalWithPayments: 'Buscar sección, atleta, evento o pago…',
     globalAria: 'Buscador global de atletas',
     globalEmpty: 'Sin coincidencias',
     globalHint: 'Ver ficha',

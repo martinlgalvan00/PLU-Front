@@ -670,6 +670,8 @@ export default function AdminShell({
                 events={canSearchAthletes ? events : []}
                 onSelectAthlete={canSearchAthletes ? onSelectAthlete : undefined}
                 onSelectEvent={canSearchAthletes ? onSelectEvent : undefined}
+                onSearchPayments={onSearchPayments}
+                onSelectPayment={onSelectPayment}
               />
             </div>
           ) : null}

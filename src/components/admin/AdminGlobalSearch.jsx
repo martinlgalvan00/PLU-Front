@@ -1,11 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, LayoutGrid, Search } from 'lucide-react'
+import { ArrowRight, CalendarDays, LayoutGrid, Receipt, Search } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 
 const MAX_RESULTS = 8
 const MIN_QUERY_LENGTH = 2
 const MAX_SECTION_RESULTS = 3
+/** Pagos: búsqueda en el servidor, desde 3 letras y con pausa al tipear. */
+const PAYMENT_MIN_QUERY_LENGTH = 3
+const PAYMENT_DEBOUNCE_MS = 300
+const MAX_PAYMENT_RESULTS = 5
 
 function normalize(value) {
   return (value ?? '')
@@ -102,7 +106,11 @@ export default function AdminGlobalSearch({
     const athleteHits = athletes
       .filter((athlete) => matchesAthlete(athlete, normalizedQuery))
       .slice(0, MAX_RESULTS - sectionHits.length)
-      .map((athlete) => ({ kind: 'athlete', athlete }))
+      .map((athlete) => ({
+        kind: 'athlete',
+        athlete,
+        memberCode: matchingMemberCode(athlete, normalizedQuery),
+      }))
 
     const remaining = Math.max(0, MAX_RESULTS - sectionHits.length - athleteHits.length)
     const eventHits =
@@ -113,8 +121,32 @@ export default function AdminGlobalSearch({
             .slice(0, remaining)
             .map((event) => ({ kind: 'event', event }))
 
-    return [...sectionHits, ...athleteHits, ...eventHits]
-  }, [athletes, events, sections, query])
+    const paymentResults = paymentHits.map((payment) => ({ kind: 'payment', payment }))
+    return [...sectionHits, ...athleteHits, ...eventHits, ...paymentResults]
+  }, [athletes, events, sections, paymentHits, query])
+
+  useEffect(() => {
+    const term = query.trim()
+    const request = ++paymentRequestRef.current
+    if (!onSearchPayments || term.length < PAYMENT_MIN_QUERY_LENGTH) {
+      setPaymentHits([])
+      setPaymentsLoading(false)
+      return undefined
+    }
+    setPaymentsLoading(true)
+    const timer = window.setTimeout(async () => {
+      try {
+        const rows = await onSearchPayments(term)
+        if (request !== paymentRequestRef.current) return
+        setPaymentHits((Array.isArray(rows) ? rows : []).slice(0, MAX_PAYMENT_RESULTS))
+      } catch {
+        if (request === paymentRequestRef.current) setPaymentHits([])
+      } finally {
+        if (request === paymentRequestRef.current) setPaymentsLoading(false)
+      }
+    }, PAYMENT_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [onSearchPayments, query])
 
   useEffect(() => {
     setHighlightIndex(-1)
@@ -180,6 +212,7 @@ export default function AdminGlobalSearch({
     if (!result) return
     if (result.kind === 'section') selectSection(result.section)
     else if (result.kind === 'athlete') selectAthlete(result.athlete)
+    else if (result.kind === 'payment') selectPayment(result.payment)
     else selectEvent(result.event)
   }
 

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, HandCoins, Paperclip, Route, ScanSearch, Trash2, Undo2 } from 'lucide-react'
+import {
+  BadgeCheck,
+  Download,
+  HandCoins,
+  Paperclip,
+  Route,
+  ScanSearch,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
 import { PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
@@ -21,6 +30,7 @@ import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { PAYMENT_METHODS } from '../../lib/constants.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
 import { money } from '../../lib/format.js'
 import { formatRejectionActor } from '../../lib/paymentAudit.js'
 import { derivePaymentProgress } from '../../lib/paymentProgress.js'
@@ -31,6 +41,8 @@ import {
   listAthletePaymentOrders,
   revokeAthletePaymentApproval,
 } from '../../services/athleteApi.js'
+import { fetchAdminEvents } from '../../services/eventAdminService.js'
+import { createSpreadsheet } from '../../services/exportService.js'
 import { publishAthleteSnapshotInvalidation } from '../../services/liveSyncService.js'
 import {
   OPEN_ORDER_STATUSES,
@@ -189,6 +201,21 @@ function financingDueInfo(dueAt, t) {
 
 // Estados en los que la base acepta cada acción de revisión. Son las mismas
 // guardas de las RPC (20271212100000): acá solo deciden qué se ofrece.
+const CONCEPT_FILTERS = [
+  ['all', 'admin.athletePayments.recount.conceptAll'],
+  ['membership', 'admin.athletePayments.recount.conceptMembership'],
+  ['registration', 'admin.athletePayments.recount.conceptRegistration'],
+  ['combo', 'admin.athletePayments.recount.conceptCombo'],
+]
+
+/** Medio de cobro legible: el mismo criterio que la columna de la tabla. */
+function paymentMethodLabel(order, t) {
+  if (order.manualPaymentChannel === 'cash_pitbull') return t('formOptions.payment.cashPitbull')
+  if (order.manualPaymentChannel === 'wise_transfer') return t('formOptions.payment.wiseTransfer')
+  if (order.method === 'manual_link') return t('admin.athletePayments.methodTransfer')
+  return PAYMENT_METHODS[order.method]?.label ?? order.method
+}
+
 const STAFF_CANCELLABLE_STATUSES = Object.freeze(['creado', 'pendiente', 'validacion_manual'])
 const PROOF_FLAGGABLE_STATUSES = Object.freeze(['pendiente', 'validacion_manual'])
 

@@ -629,6 +629,7 @@ export default {
     submit: 'Search registrations',
     users: 'Search by name or email',
     global: 'Search section, athlete or event…',
+    globalWithPayments: 'Search section, athlete, event or payment…',
     globalAria: 'Global athlete search',
     globalEmpty: 'No matches',
     globalHint: 'Open profile',
