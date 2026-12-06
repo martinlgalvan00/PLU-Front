@@ -116,8 +116,10 @@ async function createDoorPerson(page, person) {
   const delivery = page.locator('.security-team-delivery')
   await expect(delivery).toBeVisible({ timeout: 20_000 })
   await expect(delivery).toContainText(person.email)
-  await expect(delivery.locator('code')).toBeVisible()
-  const accessUrl = (await delivery.locator('code').innerText()).trim()
+  // Puede haber otro <code> con la clave temporal; el link es el de acceso.
+  const accessCode = delivery.locator('.security-team-delivery__access > code')
+  await expect(accessCode).toBeVisible()
+  const accessUrl = (await accessCode.innerText()).trim()
   return accessUrl
 }
 

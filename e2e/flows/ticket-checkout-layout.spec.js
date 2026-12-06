@@ -155,7 +155,17 @@ const intersects = (a, b) =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
 
+async function ensureMobileDrawerClosed(page) {
+  const close = page.getByRole('button', { name: /cerrar menú/i })
+  if (await close.isVisible().catch(() => false)) {
+    await close.click()
+  }
+  await expect(page.locator('#plu-mobile-drawer')).toHaveCount(0)
+}
+
 async function openCheckout(page, theme, viewport) {
+  // Sin motion el sticky/CTA no “baila” y Playwright no ve el botón inestable.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: viewport.width, height: viewport.height })
   await setup(page, theme)
   await page.goto(`/evento/entradas?evento=${SLUG}`)
@@ -168,6 +178,7 @@ async function openCheckout(page, theme, viewport) {
     timeout: 20_000,
   })
   await page.waitForLoadState('networkidle')
+  await ensureMobileDrawerClosed(page)
   const form = page.locator('form.ticket-purchase--wizard')
   await expect(form).toBeVisible({ timeout: 20_000 })
   await form.evaluate((node) => node.scrollIntoView({ block: 'start' }))
@@ -188,12 +199,16 @@ for (const theme of ['light', 'dark']) {
       const form = await openCheckout(page, theme, viewport)
       const action = page.locator('.ticket-flow-summary__action')
 
-      // Paso 1: sin elegir no avanza y avisa.
-      await action.click({ force: true })
+      // Paso 1: sin entradas el CTA queda deshabilitado. Un click forzado sobre
+      // ese botón en mobile/tablet le pegaba al menú (drawer abierto o navegación
+      // a Resultados) y el test moría esperando "Sumar".
+      await expect(action).toBeDisabled()
       await noHorizontalOverflow(page)
 
+      await ensureMobileDrawerClosed(page)
       await form.getByRole('button', { name: /^Sumar Público General 1 Día/ }).click()
       await form.getByRole('button', { name: /^Sumar Entrenador/ }).click()
+      await expect(action).toBeEnabled()
       await noHorizontalOverflow(page)
 
       // La columna del formulario nunca queda debajo del resumen (desktop).
