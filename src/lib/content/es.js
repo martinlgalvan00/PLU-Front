@@ -236,7 +236,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2847',
   season: 'Temporada 26/27',
   status: 'Afiliación activa',
@@ -545,7 +545,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2609',
 }
 

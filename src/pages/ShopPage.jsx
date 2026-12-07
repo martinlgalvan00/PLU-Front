@@ -9,6 +9,7 @@ import ShopEventDrawer from '../components/ui/ShopEventDrawer.jsx'
 import ShopProductCard from '../components/ui/ShopProductCard.jsx'
 import ShopProductDrawer from '../components/ui/ShopProductDrawer.jsx'
 import ShopTabs from '../components/ui/ShopTabs.jsx'
+import Pill from '../components/ui/Pill.jsx'
 import StatusPill from '../components/ui/StatusPill.jsx'
 import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.jsx'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
@@ -17,7 +18,7 @@ import { useShopProducts } from '../hooks/useShopProducts.js'
 import { usePublicTicketOffer, useTicketAvailability } from '../hooks/useTicketAvailability.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import {
-  getFeaturedEvent,
+  getShopFeaturedEvent,
   getFeaturedEventDestination,
   getUpcomingEventsByDate,
 } from '../lib/eventNavigation.js'
@@ -135,25 +136,37 @@ function ShopFeatured({
   const salesOpen = offer.status === 'open'
   const remaining = useTicketAvailability(salesOpen ? event.slug : null)
   const canBuy = salesOpen && remaining !== 0
+  const dateLabel = event.displayDate ?? event.date
 
   return (
     <section className="shop-ticket" aria-labelledby="shop-feature-title">
       <div className="shop-ticket__main">
         <p className="shop-ticket__kicker">
           <span>{t('pages.shop.featuredEyebrow')}</span>
-          <StatusPill value={event.status} />
+          {/* Es una entrada: con la venta abierta manda ese estado, no el de la
+              inscripción (un "Cerrado" rojo junto a "Comprar entradas"
+              contradecía la acción). Mismo criterio que EventCard. */}
+          {salesOpen ? (
+            <Pill tone="success">{t('pages.events.ticketsOnSaleStatus')}</Pill>
+          ) : (
+            <StatusPill value={event.status} />
+          )}
         </p>
         <h2 id="shop-feature-title" className="shop-ticket__title">
           {event.title}
         </h2>
         <dl className="shop-ticket__facts">
-          <div>
-            <dt>
-              <CalendarDays size={13} aria-hidden />
-              {t('pages.shop.ticketDateLabel')}
-            </dt>
-            <dd>{event.date}</dd>
-          </div>
+          {/* El catálogo trae `displayDate`; `date` puede venir vacío y dejaba
+              el rótulo FECHA solo. */}
+          {dateLabel ? (
+            <div>
+              <dt>
+                <CalendarDays size={13} aria-hidden />
+                {t('pages.shop.ticketDateLabel')}
+              </dt>
+              <dd>{dateLabel}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>
               <MapPin size={13} aria-hidden />
@@ -392,7 +405,7 @@ export default function ShopPage({ events = [], onNavigate }) {
   const [detailEvent, setDetailEvent] = useState(null)
   const [detailProduct, setDetailProduct] = useState(null)
   const checkoutOpen = isFeatureEnabled(FEATURE_KEYS.paidCheckout)
-  const featuredEvent = getFeaturedEvent(events)
+  const featuredEvent = getShopFeaturedEvent(events)
   const groups = useMemo(() => groupShopProductsByTab(products), [products])
   const shopEvents = getUpcomingEventsByDate(events).filter(
     (event) => (event.slug ?? event.id) !== (featuredEvent?.slug ?? featuredEvent?.id),

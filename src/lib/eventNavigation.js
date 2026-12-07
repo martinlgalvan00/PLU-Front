@@ -218,6 +218,19 @@ export function getFeaturedEvent(events = []) {
 }
 
 /**
+ * Destacado de la Tienda. La tienda vende entradas, así que lo primero es el
+ * próximo evento con venta de entradas abierta; recién sin ninguno se cae al
+ * destacado del staff. Con el criterio general, la tienda destacaba un meet
+ * marcado para inscripción con "venta cerrada" mientras otro vendía entradas.
+ */
+export function getShopFeaturedEvent(events = [], now = new Date()) {
+  return (
+    getUpcomingEventsByDate(events, now).find((event) => canBuyEventTickets(event)) ??
+    getFeaturedEvent(events)
+  )
+}
+
+/**
  * Hasta dos eventos vigentes para Competencia (navbar, drawer, footer).
  * Slot 1: destacado si sigue en el catálogo próximo; si no, el próximo por fecha.
  * Slot 2: el siguiente meet publico vigente por fecha.
@@ -318,9 +331,7 @@ export function getSeasonHomeActions(
 
   const ticketEvent =
     [getPitbullClassicEvent(catalog), ...catalog].find(
-      (event) =>
-        event &&
-        canBuyEventTickets(event, { config: { ticketSalesEnabled }, now }),
+      (event) => event && canBuyEventTickets(event, { config: { ticketSalesEnabled }, now }),
     ) ?? null
   if (ticketEvent) {
     actions.push({ kind: 'tickets', event: ticketEvent })
