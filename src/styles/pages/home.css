@@ -6081,6 +6081,31 @@
   .home-page .about-section__plate-item:hover .about-section__plate-title {
     transform: none;
   }
+
+  /* La cabecera usa la misma grilla de tres columnas que los pilares: el
+     manifiesto ocupa dos y la bajada arranca en el filo del pilar 03. Antes
+     era 1.8fr/1fr y la bajada flotaba sola a la derecha con un vacío en el
+     medio. */
+  .home-page .about-section__head {
+    column-gap: clamp(28px, 4vw, 56px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-page .about-section__intro {
+    grid-column: 1 / span 2;
+  }
+
+  .home-page .about-section__title {
+    font-size: var(--type-display-lg);
+    max-width: none;
+  }
+
+  .home-page .about-section__desc {
+    border-top: 1px solid color-mix(in srgb, var(--home-canvas-fg) 16%, transparent);
+    font-size: clamp(17px, 1.45vw, 20px);
+    line-height: 1.5;
+    padding-top: 18px;
+  }
 }
 
 /* Hero: cuánto falta para el meet, entre la sede y el estado. */
