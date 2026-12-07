@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import AdminEventTeamLive from '../src/components/admin/AdminEventTeamLive.jsx'
@@ -39,6 +39,7 @@ function mount(props = {}) {
         onListSecurityUsers={async () => users}
         onListZones={async () => zones}
         onAssignMember={async () => {}}
+        onLoadAccess={async () => ({ activity: [] })}
         {...props}
       />
     </I18nProvider>,
@@ -86,5 +87,121 @@ describe('AdminEventTeamLive', () => {
   it('sin equipo cargado explica cómo empezar', async () => {
     mount({ onListSecurityUsers: async () => [] })
     expect(await screen.findByText('Todavía no hay equipo')).toBeTruthy()
+  })
+})
+
+// El modal dibuja el QR con un import dinámico: en frío tarda más que el 1 s por defecto.
+const SLOW = { timeout: 6000 }
+
+describe('AdminEventTeamLive: acceso', () => {
+  const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  const chromeAndroid = 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile Safari/537.36'
+  const safariIos = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1'
+  const activity = [
+    {
+      userId: 'u1',
+      firstLoginAt: hoursAgo(30),
+      lastLoginAt: hoursAgo(1),
+      activeSessions: 6,
+      activeDevices: 3,
+      sessions: [
+        { startedAt: hoursAgo(1), expiresAt: hoursAgo(-20), active: true, userAgent: chromeAndroid },
+        { startedAt: hoursAgo(2), expiresAt: hoursAgo(-20), active: true, userAgent: safariIos },
+        { startedAt: hoursAgo(30), expiresAt: hoursAgo(5), active: false, userAgent: 'curl/8' },
+      ],
+    },
+    {
+      userId: 'u2',
+      firstLoginAt: null,
+      lastLoginAt: null,
+      activeSessions: 0,
+      activeDevices: 0,
+      sessions: [],
+    },
+  ]
+
+  it('muestra sesiones, dispositivos y último ingreso, y marca para revisar al que se pasa', async () => {
+    mount({ onLoadAccess: async () => ({ activity }) })
+    expect(await screen.findByText('6 sesiones abiertas')).toBeTruthy()
+    expect(screen.getByText('3 dispositivos')).toBeTruthy()
+    expect(screen.getByText('Revisar')).toBeTruthy()
+    expect(screen.getByText('Todavía no entró')).toBeTruthy()
+  })
+
+  it('detalla las últimas sesiones con el dispositivo reconocido y avisa que el conteo es una cota', async () => {
+    mount({ onLoadAccess: async () => ({ activity }) })
+    await screen.findByText('6 sesiones abiertas')
+    expect(screen.getByText('Chrome · Android')).toBeTruthy()
+    expect(screen.getByText('Safari · iOS')).toBeTruthy()
+    expect(screen.getByText('Dispositivo desconocido')).toBeTruthy()
+    expect(screen.getByText(/dos teléfonos iguales cuentan como uno/)).toBeTruthy()
+  })
+
+  it('sin lectura no inventa ceros: muestra un guion', async () => {
+    mount({
+      onLoadAccess: async () => {
+        throw new Error('sin red')
+      },
+    })
+    await screen.findByText('santi@plu.test')
+    expect(screen.queryByText('Revisar')).toBeNull()
+    expect(screen.queryByText('Todavía no entró')).toBeNull()
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+  })
+
+  it('sin permiso de gestión no pide ni muestra el acceso', async () => {
+    const onLoadAccess = vi.fn(async () => ({ activity }))
+    mount({ canManageUsers: false, onLoadAccess })
+    await screen.findByText('santi@plu.test')
+    expect(onLoadAccess).not.toHaveBeenCalled()
+    expect(screen.queryByText('Acceso')).toBeNull()
+  })
+
+  it('abre la credencial de la persona y pide confirmar antes de reemplazarla', async () => {
+    const credential = {
+      url: 'https://pluarg.test/evento/pitbull-test/seguridad#c=AB2-K4M',
+      code: 'AB2-K4M',
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    }
+    const onCreateSecurityAccessLink = vi.fn(async () => credential)
+    mount({ onLoadAccess: async () => ({ activity }), onCreateSecurityAccessLink })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Credencial de Santi Gómez' }))
+    await waitFor(() =>
+      expect(onCreateSecurityAccessLink).toHaveBeenCalledWith('u1', { read: true }),
+    )
+
+    const replace = await screen.findByRole('button', { name: 'Reemplazar código y contraseña' }, SLOW)
+    fireEvent.click(replace)
+
+    // Un toque no alcanza: avisa qué se corta y no reemplazó nada todavía.
+    expect(await screen.findByText(/Se cierran las sesiones abiertas de Santi Gómez/)).toBeTruthy()
+    expect(onCreateSecurityAccessLink).not.toHaveBeenCalledWith('u1', expect.objectContaining({ rotate: true }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, reemplazar y cerrar sesiones' }))
+    await waitFor(() =>
+      expect(onCreateSecurityAccessLink).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({ rotate: true }),
+      ),
+    )
+  })
+
+  it('cancelar la confirmación no reemplaza nada', async () => {
+    const credential = {
+      url: 'https://pluarg.test/evento/pitbull-test/seguridad#c=AB2-K4M',
+      code: 'AB2-K4M',
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    }
+    const onCreateSecurityAccessLink = vi.fn(async () => credential)
+    mount({ onLoadAccess: async () => ({ activity }), onCreateSecurityAccessLink })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Credencial de Santi Gómez' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reemplazar código y contraseña' }, SLOW))
+    const confirmation = await screen.findByRole('group', { name: 'Reemplazar código y contraseña' })
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByText(/Se cierran las sesiones abiertas/)).toBeNull()
+    expect(onCreateSecurityAccessLink).toHaveBeenCalledTimes(1)
   })
 })

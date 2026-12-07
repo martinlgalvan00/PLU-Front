@@ -39,8 +39,10 @@ El puesto sigue con la lista que bajó mientras tenía señal.
 
 Lo decide **solo el responsable de puerta**.
 
-1. **Parte la fila por apellido**: un rango por puesto (ej. A–M y N–Z). Cada
-   puesto atiende solo su rango. Quien no es de mi rango, va al otro puesto.
+1. **Parte la fila por la primera letra del nombre tal como figura en la
+   entrada** (ej. A–M y N–Z): un rango por puesto. Es el orden del listado
+   impreso: "Jorge Guillermo Galván" está en la **J**, no en la G. Cada puesto
+   atiende solo su rango. Quien no es de mi rango, va al otro puesto.
 2. Cada puesto usa **su listado impreso** (padrón o listado de entradas de su
    rango). Hay **una sola copia activa por rango**; si se reimprime, la vieja se
    retira.

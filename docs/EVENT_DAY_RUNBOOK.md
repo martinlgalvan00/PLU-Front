@@ -162,8 +162,10 @@ Dos puestos sin señal no se ven entre sí: la misma entrada puede entrar en los
 dos. Lo único que lo evita es que no puedan recibir la misma entrada.
 
 1. **Si la red no vuelve en 5 minutos, el responsable de puerta parte la fila**
-   en rangos disjuntos (por ejemplo, apellidos A–M y N–Z) y asigna un rango por
-   puesto. Cada operador deriva al puesto que corresponde a quien no es de su
+   en rangos disjuntos por la primera letra del nombre tal como figura en la
+   entrada (por ejemplo, A–M y N–Z), que es como ordena y corta el listado
+   impreso, y asigna un rango por puesto. No se parte por apellido: el listado
+   no lo separa del nombre. Cada operador deriva al puesto que corresponde a quien no es de su
    rango. No se atiende "por las dudas" a alguien de otro rango.
 2. **Papel:** un único listado activo por rango (`LST-…-AM-v1`, `LST-…-NZ-v1`).
    Si se reimprime, la versión vieja se retira físicamente: dos copias activas

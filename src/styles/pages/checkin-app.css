@@ -171,6 +171,12 @@
   --station-tone: var(--admin-status-success);
 }
 
+/* Identificado, esperando que Seguridad confirme: el color de la marca, ni
+   verde (todavía no pasa) ni rojo (no se rechazó). */
+.station-result[data-outcome='identified'] {
+  --station-tone: var(--admin-brand);
+}
+
 /* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
    vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
 .station-result[data-outcome='queued_offline'] {
@@ -412,6 +418,65 @@
   }
 
   .station-result__timer {
+    display: none;
+  }
+}
+
+/* ── Confirmación de Seguridad ─────────────────────────────────────────────
+   Pegada a la ficha: dos botones grandes, el de confirmar a todo el ancho
+   disponible. Se tocan con el pulgar y con guantes; nunca menos de 56px. */
+.station-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.station-confirm__actions {
+  display: grid;
+  gap: 10px;
+}
+
+/* En el teléfono, uno debajo del otro: "Confirmar ingreso" entra en una línea
+   y ningún pulgar toca el botón equivocado. Con más ancho, lado a lado. */
+@media (min-width: 560px) {
+  .station-confirm__actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.station-confirm__actions .btn {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+}
+
+.station-confirm .station-confirm__reject {
+  border-color: var(--admin-status-danger);
+  color: var(--admin-status-danger);
+  min-height: 52px;
+  padding-inline: 20px;
+}
+
+.station-confirm .station-confirm__reject:hover {
+  background: color-mix(in srgb, var(--admin-status-danger) 10%, transparent);
+}
+
+.station-confirm__hint {
+  color: var(--admin-muted);
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+}
+
+/* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
+.checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .station-confirm__hint {
     display: none;
   }
 }
@@ -2974,4 +3039,163 @@
 
 .checkin-app__aside-export .security-pdf-action__range {
   justify-content: center;
+}
+
+/* ── Tutorial del puesto ───────────────────────────────────────────────────
+   Reusa el reproductor de la puerta (.door-guide). El puesto se ensancha solo
+   mientras el tutorial está abierto; la cámara está apagada. */
+.checkin-app__station--guide {
+  max-width: 1120px;
+}
+
+.door-guide__reference--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.door-guide__reference--single .door-guide__results {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+/* Aviso de primera vez: una línea, sin competir con el "Listo". */
+.station-tutorial-hint {
+  align-items: center;
+  border: 1px dashed var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-tutorial-hint > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-tutorial-hint > span {
+  flex: 1 1 200px;
+}
+
+/* En el teléfono el encabezado no tiene lugar para el rótulo: queda el ícono. */
+@media (max-width: 479px) {
+  .station-tutorial-toggle > span {
+    display: none;
+  }
+}
+
+/* Cómo se ven las credenciales: la captura real y qué mirar, lado a lado. */
+.station-credentials {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+}
+
+.station-credentials h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.station-credentials__lead {
+  color: var(--admin-muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Mobile primero: una credencial debajo de la otra, la captura arriba. Con
+   más ancho, la captura al costado del texto; con lugar para las tres, lado a
+   lado. */
+.station-credentials__grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.station-credentials__item {
+  align-content: start;
+  align-items: start;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.station-credentials__item img {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: block;
+  height: auto;
+  max-width: 180px;
+  width: 100%;
+}
+
+.station-credentials__item figcaption {
+  display: grid;
+  gap: 10px;
+}
+
+.station-credentials__item h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.station-credentials__opens {
+  border-left: 3px solid var(--admin-hairline);
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 10px;
+}
+
+.station-credentials__opens dt {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.station-credentials__opens dd {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.station-credentials__item ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.station-credentials__item li {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (min-width: 600px) {
+  .station-credentials__item {
+    gap: 16px;
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .station-credentials__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .station-credentials__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station-credentials__item img {
+    max-width: 200px;
+  }
 }

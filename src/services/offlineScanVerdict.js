@@ -2,6 +2,7 @@ import { doorDate } from '../lib/doorClock.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
+import { WARMUP_ZONE_SCOPE, offlineWarmupAccess } from '../lib/warmupAccess.js'
 import {
   applyTicketZoneOutcome,
   athleteDoorWindowOutcome,
@@ -115,18 +116,23 @@ export function buildOfflineScanResult(found, zoneScope) {
     )
   }
 
+  // Entrada en calor: decide con el dato de la lista y cuenta su propio
+  // ingreso del día (ventana `warmup:`), no el de la puerta general.
+  const warmup = zoneScope === WARMUP_ZONE_SCOPE ? offlineWarmupAccess(entry.warmup, doorDate()) : null
+  const used = warmup ? Boolean(warmup.checkedInAt) || Boolean(entry.checkedInLocally) : alreadyUsed
   const status = registrationCheckinStatus({
     status: entry.status,
-    checkedInAt: alreadyUsed ? 'offline' : null,
+    checkedInAt: used ? 'offline' : null,
   })
   const doorWindow = found.doorWindow ?? null
   const outcome = athleteDoorWindowOutcome(
-    registrationZoneOutcome(status, zoneScope, null, { offline: true }),
+    registrationZoneOutcome(status, zoneScope, warmup, { offline: true }),
     doorWindow,
   )
   return {
     kind: 'registration',
     outcome,
+    warmup,
     offline: true,
     localList: true,
     canCheckIn: outcome === 'ready',

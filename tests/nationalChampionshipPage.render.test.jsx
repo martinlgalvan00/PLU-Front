@@ -208,4 +208,32 @@ describe('Campeonato Nacional', () => {
     fireEvent.click(toStandards)
     expect(onNavigate.mock.calls.map(([view]) => view)).toEqual(['members', 'standards'])
   })
+
+  it('Prime Time: dos filtros en orden y lo que cambia frente a lo que no', () => {
+    renderPage()
+
+    const gates = screen.getByRole('list', { name: 'Cómo se llega a Prime Time' })
+    const steps = within(gates).getAllByRole('listitem')
+    expect(steps).toHaveLength(2)
+    expect(steps[0].textContent).toMatch(/Clasificar al Nacional.*Totales Mínimos por categoría de peso/)
+    expect(steps[1].textContent).toMatch(/Entrar a Prime Time.*Ranking DOTS entre los clasificados Open/)
+    // El cupo no está publicado: no se inventa un número.
+    expect(steps[1].textContent).toMatch(/Cupo: A confirmar/)
+
+    expect(screen.getByRole('heading', { level: 3, name: 'No es una categoría diferente' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'No cambia' })).toBeTruthy()
+    expect(screen.getByText('Disputás tu título de Campeón Nacional.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Cambia' })).toBeTruthy()
+  })
+
+  it('el paso de Prime Time del camino lleva a su explicación, sin cambiar de página', () => {
+    const scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    const { onNavigate } = renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: /Cómo funciona/ }))
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0].id).toBe('prime-time')
+  })
 })

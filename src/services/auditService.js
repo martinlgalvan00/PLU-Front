@@ -1,4 +1,4 @@
-import { apiGet } from '../lib/api.js'
+import { apiGet, apiGetMeta } from '../lib/api.js'
 import { operatorFailureMessage, synthesizeAuditDiagnosis } from '../lib/auditPresentation.js'
 
 /**
@@ -442,4 +442,11 @@ export function relatedEntityIds({
     ...registrations.map((item) => item.id),
     ...payments.map((item) => item.id),
   ].filter(Boolean)
+}
+
+/** Sella lo pendiente y verifica el libro encadenado de punta a punta. */
+export async function verifyAuditLedger() {
+  // La cadena se recorre entera: puede tardar más que el timeout por defecto.
+  const { data } = await apiGetMeta('/api/audit/ledger/verify', { timeoutMs: 60_000 })
+  return data
 }

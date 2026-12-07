@@ -57,6 +57,9 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
   const [copied, setCopied] = useState('')
   const [emailState, setEmailState] = useState('idle')
   const [actionError, setActionError] = useState(false)
+  // Reemplazar corta las sesiones abiertas de la persona: con una credencial
+  // viva se pide confirmación, para que un toque de más no la desconecte.
+  const [confirmingReplace, setConfirmingReplace] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -129,8 +132,14 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
       }).format(new Date(state.expiresAt))
     : ''
 
+  function requestReplace() {
+    if (state.url) setConfirmingReplace(true)
+    else void handleRegenerate()
+  }
+
   async function handleRegenerate() {
     const previous = state
+    setConfirmingReplace(false)
     setActionError(false)
     setEmailState('idle')
     setState((current) => ({ ...current, status: 'loading' }))
@@ -294,12 +303,39 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
               <small>{t('admin.eventEditor.security.credentialExpiryHint')}</small>
             </label>
 
+            {confirmingReplace && (
+              <div
+                className="security-credential-modal__confirm"
+                role="group"
+                aria-label={t('admin.eventEditor.security.credentialRegenerate')}
+              >
+                <p>{t('admin.eventEditor.security.credentialReplaceWarn', { name: user.name })}</p>
+                <div className="security-credential-modal__actions">
+                  <button
+                    type="button"
+                    className="admin-event-security__toggle admin-event-security__toggle--danger"
+                    onClick={handleRegenerate}
+                    autoFocus
+                  >
+                    {t('admin.eventEditor.security.credentialReplaceConfirm')}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-event-security__toggle"
+                    onClick={() => setConfirmingReplace(false)}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="security-credential-modal__actions">
               <button
                 type="button"
                 className="admin-event-security__toggle admin-event-security__toggle--celeste"
-                onClick={handleRegenerate}
-                disabled={emailState === 'sending'}
+                onClick={requestReplace}
+                disabled={emailState === 'sending' || confirmingReplace}
               >
                 {t('admin.eventEditor.security.credentialRegenerate')}
               </button>

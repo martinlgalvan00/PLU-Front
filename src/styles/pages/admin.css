@@ -7023,6 +7023,71 @@
   justify-content: flex-end;
 }
 
+/* Traza de una orden de entradas: reusa el armazón de la traza de pagos y
+   suma los hallazgos y la tabla de entradas. */
+.ticket-trace__findings {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-trace__finding {
+  border-left: 3px solid var(--admin-status-info, var(--color-accent));
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 4px 0 4px 10px;
+}
+
+.ticket-trace__finding--success {
+  border-left-color: var(--admin-status-success, #2f855a);
+}
+
+.ticket-trace__finding--warning {
+  border-left-color: var(--admin-status-warning, #c9a227);
+}
+
+.ticket-trace__finding--danger {
+  border-left-color: var(--admin-status-danger, #c53030);
+}
+
+.ticket-trace__tickets {
+  overflow-x: auto;
+}
+
+.ticket-trace__table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.ticket-trace__table th {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ticket-trace__table th,
+.ticket-trace__table td {
+  border-bottom: 1px solid var(--admin-border, var(--color-border));
+  padding: 6px 8px 6px 0;
+  vertical-align: top;
+}
+
+.ticket-trace__num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-trace__table code {
+  white-space: nowrap;
+}
+
+.ticket-trace__muted {
+  color: var(--admin-muted, var(--color-text-muted));
+}
+
 @media (max-width: 720px) {
   .payment-trace__failure-meta div {
     grid-template-columns: minmax(0, 1fr);
@@ -17058,6 +17123,22 @@ button.action-queue__proof:focus-visible {
   justify-content: center;
 }
 
+.security-credential-modal__confirm {
+  background: color-mix(in srgb, var(--plu-red-500) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plu-red-500) 40%, transparent);
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.security-credential-modal__confirm p {
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .security-credential-modal__note {
   color: var(--color-text-muted);
   font-size: 13px;
@@ -21542,4 +21623,27 @@ button.action-queue__proof:focus-visible {
   font-weight: 650;
   letter-spacing: -0.015em;
   margin: 0;
+}
+
+.ticket-trace__integrity {
+  align-items: start;
+  color: var(--color-text-secondary);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+
+.ticket-trace__integrity svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ticket-trace__integrity--success svg {
+  color: var(--color-success-text);
+}
+
+.ticket-trace__integrity--danger {
+  color: var(--color-danger-text);
 }

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { LoaderCircle, Plus } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Plus } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 
 function todayIso() {
@@ -157,18 +157,21 @@ export default function LedgerEntryComposer({
       {events.length > 0 ? (
         <label className="ledger-composer__field ledger-composer__field--event">
           <span>{t('admin.ledger.event')}</span>
-          <select
-            value={form.eventId}
-            disabled={busy}
-            onChange={(event) => patch('eventId', event.target.value)}
-          >
-            <option value="">{t('admin.ledger.eventNone')}</option>
-            {events.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
+          <span className="ledger-composer__select">
+            <select
+              value={form.eventId}
+              disabled={busy}
+              onChange={(event) => patch('eventId', event.target.value)}
+            >
+              <option value="">{t('admin.ledger.eventNone')}</option>
+              {events.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="ledger-composer__select-icon" size={14} aria-hidden />
+          </span>
         </label>
       ) : null}
 

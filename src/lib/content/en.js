@@ -907,6 +907,7 @@ export const NATIONAL_CHAMPIONSHIP = {
         id: 'prime-time',
         title: 'Prime Time, for the highest level',
         text: 'Among qualified Open athletes, the best placed in the DOTS ranking compete in a special flight.',
+        action: { label: 'How it works', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
@@ -918,11 +919,37 @@ export const NATIONAL_CHAMPIONSHIP = {
   primeTime: {
     title: 'Prime Time',
     lead: 'Where performance makes the difference. More competition, more exposure, more level.',
-    facts: [
-      { label: 'Special flight', text: 'Brings together the highest-performing Open athletes among those already qualified for the National.' },
-      { label: 'DOTS ranking', text: 'To get there you have to finish among the best in the DOTS ranking.' },
-      { label: 'Not another class', text: 'Every athlete keeps competing in their weight class for the National Champion title. Only the stage changes.' },
+    what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
+    gatesLabel: 'How to reach Prime Time',
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filter 1',
+        title: 'Qualify for the National',
+        rule: 'Minimum Totals by weight class',
+        text: 'Your total is measured against the minimum for your class. Reaching it puts you in the National.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filter 2',
+        title: 'Make Prime Time',
+        rule: 'DOTS ranking among qualified Open athletes',
+        text: 'DOTS weighs your total against bodyweight, so performance can be compared across classes. The top of the ranking gets in.',
+      },
     ],
+    slots: 'Slots',
+    note: {
+      eyebrow: 'Important',
+      title: 'Not a different class',
+      keeps: {
+        label: 'Stays the same',
+        items: ['You compete in your weight class.', 'You fight for your National Champion title.'],
+      },
+      changes: {
+        label: 'Changes',
+        items: ['The session: you compete in a special flight reserved for the highest level.'],
+      },
+    },
   },
   info: {
     eyebrow: 'Official information',

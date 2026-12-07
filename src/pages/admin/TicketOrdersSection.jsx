@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, Ban, Download, Eye, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
+import { BadgeCheck, Ban, Download, Eye, History, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
+import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
 import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
@@ -15,13 +16,15 @@ import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
 import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
+import { isFilterActive } from '../../lib/adminFilterValue.js'
 import { createSpreadsheet } from '../../services/exportService.js'
-import { AdminTableActions, AdminTableActionsEmpty } from '../../components/admin/AdminTableCells.jsx'
+import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import PaymentValidationDialog from '../../components/admin/PaymentValidationDialog.jsx'
 import TicketReopenDialog from '../../components/admin/TicketReopenDialog.jsx'
 import ManualTicketSaleDialog from '../../components/admin/ManualTicketSaleDialog.jsx'
 import TicketOrderLifecycleDialog from '../../components/admin/TicketOrderLifecycleDialog.jsx'
+import TicketOrderTraceDialog from '../../components/admin/TicketOrderTraceDialog.jsx'
 import {
   cancelTicketOrder,
   listTicketOrders,
@@ -250,6 +253,7 @@ export default function TicketOrdersSection({
   const [manualSaleError, setManualSaleError] = useState('')
   // Cancelar / volver a aceptar: { mode: 'cancel' | 'reinstate', row }.
   const [lifecycle, setLifecycle] = useState(null)
+  const [traceOrderId, setTraceOrderId] = useState(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [lifecycleError, setLifecycleError] = useState('')
   const loadedRef = useRef(false)
@@ -691,8 +695,12 @@ export default function TicketOrdersSection({
     setManualSaleOpen(true)
   }
 
+  const periodActive = isFilterActive({ variant: 'dateRange', value: period })
   const otherNarrowing =
-    channel !== 'all' || (eventSlug !== 'all' && Boolean(eventSlug)) || Boolean(query.trim())
+    channel !== 'all' ||
+    (eventSlug !== 'all' && Boolean(eventSlug)) ||
+    periodActive ||
+    Boolean(query.trim())
   const narrowingFilters =
     otherNarrowing || (status !== 'toValidate' && status !== 'pending' && status !== 'all')
   const openingCatalog =
@@ -729,6 +737,7 @@ export default function TicketOrdersSection({
             setStatus('all')
             setChannel('all')
             setEventSlug('all')
+            setPeriod(EMPTY_DATE_RANGE)
           }}
         />
       )
@@ -800,7 +809,7 @@ export default function TicketOrdersSection({
     notifySuccess(t('admin.toasts.proofTrashed'))
   }
 
-  function renderTicketRowActions(row, { compact = false } = {}) {
+  function renderTicketRowActions(row) {
     const approving = approvingId === row.id
     // Un camino por caso: Validar la abierta, Acreditar la que venció el cron
     // con comprobante, Volver a aceptar lo que cerró una persona, Cancelar lo
@@ -813,9 +822,6 @@ export default function TicketOrdersSection({
       row.provider === 'manual' &&
       (OPEN_TICKET_STATUSES.includes(row.status) || row.status === 'aprobado')
     const viewProof = Boolean(row.paymentProofPath) && !validate
-    if (!validate && !settle && !reinstate && !cancel && !viewProof) {
-      return compact ? null : <AdminTableActionsEmpty />
-    }
 
     return (
       <AdminTableActions>
@@ -867,9 +873,50 @@ export default function TicketOrdersSection({
             variant="danger"
           />
         ) : null}
+        {/* La traza va siempre: es lectura y responde "¿qué pasó con esta compra?". */}
+        <AdminIconButton
+          icon={History}
+          label={t('admin.ticketOrders.traceAction')}
+          onClick={() => setTraceOrderId(row.id)}
+          variant="ghost"
+        />
       </AdminTableActions>
     )
   }
+
+  // Las mismas opciones alimentan los selectores y las etiquetas de criterios
+  // aplicados: así no pueden decir cosas distintas.
+  const channelOptions = CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])
+  const appliedFilters = [
+    {
+      id: 'ticket-orders-channel',
+      label: t('admin.ticketOrders.channelLabel'),
+      value: channel,
+      onChange: setChannel,
+      defaultValue: 'all',
+      options: channelOptions,
+    },
+    ...(eventFilterOptions.length > 1
+      ? [
+          {
+            id: 'ticket-orders-event',
+            label: t('admin.filters.event'),
+            value: eventSlug,
+            onChange: setEventSlug,
+            defaultValue: 'all',
+            options: eventFilterOptions,
+          },
+        ]
+      : []),
+    {
+      id: 'ticket-orders-period',
+      label: t('admin.ticketOrders.recount.periodLabel'),
+      variant: 'dateRange',
+      value: period,
+      onChange: setPeriod,
+      defaultValue: EMPTY_DATE_RANGE,
+    },
+  ]
 
   return (
     <section
@@ -939,7 +986,7 @@ export default function TicketOrdersSection({
             value={channel}
             onChange={setChannel}
             defaultValue="all"
-            options={CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])}
+            options={channelOptions}
           />
           {eventFilterOptions.length > 1 ? (
             <AdminFilterSelect
@@ -972,6 +1019,8 @@ export default function TicketOrdersSection({
           </button>
         </div>
       </div>
+
+      <AdminAppliedFilters filters={appliedFilters} query={query} onQueryChange={setQuery} />
 
       <AdminOrderTotals totals={totals} />
 
@@ -1218,7 +1267,7 @@ export default function TicketOrdersSection({
               width: 128,
               className: 'data-table__column--actions',
               render: (row) => renderTicketRowActions(row),
-              mobileRender: (row) => renderTicketRowActions(row, { compact: true }),
+              mobileRender: (row) => renderTicketRowActions(row),
             },
           ]}
           rows={rows}
@@ -1282,6 +1331,10 @@ export default function TicketOrdersSection({
           }}
           onConfirm={handleLifecycleConfirm}
         />
+      ) : null}
+
+      {traceOrderId ? (
+        <TicketOrderTraceDialog orderId={traceOrderId} onClose={() => setTraceOrderId(null)} />
       ) : null}
 
       {manualSaleOpen ? (

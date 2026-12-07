@@ -1017,6 +1017,16 @@ body:not(:has(.app-shell)) .auth-layout {
   .auth-layout--login .login-field__control {
     gap: 0;
   }
+
+  /* Anclado arriba, no centrado en el alto: centrado, el formulario subía
+     ~50px al aparecer un error (y ~100px al abrir «Olvidaste tu contraseña»)
+     porque la columna crece desde el medio. En mobile ya iba arriba. El
+     margen es proporcional a la altura para no cambiar la posición de reposo.
+     El doble selector iguala el peso de la variante `[data-theme='light']` de
+     la regla base, que si no le ganaba en claro. */
+  .auth-layout.auth-layout--login .auth-immersive-glass {
+    margin-block: clamp(0px, 8vh, 72px) auto;
+  }
 }
 
 @media (max-width: 599px) {
@@ -1876,6 +1886,28 @@ body:not(:has(.app-shell)) .auth-layout {
     margin-block: -13px;
     padding-block: 13px;
   }
+
+  /* «Recordarme» medía 16px de alto, «Afiliate» 29 y «Volver al sitio» 19:
+     toda la fila es zona de toque, con padding que se compensa en el margen
+     para que la maqueta no se mueva. */
+  .auth-immersive-glass .login-remember {
+    margin-block: -12px -14px;
+    min-height: 44px;
+  }
+
+  .auth-layout--login .login-form__footer .login-join__link {
+    display: inline-flex;
+    align-items: center;
+    margin-block: -8px;
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  .auth-layout .login-page__footer.auth-layout__footer button {
+    margin-block: -13px;
+    min-height: 44px;
+    padding-block: 13px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1936,8 +1968,24 @@ body:not(:has(.app-shell)) .auth-layout {
   margin-left: auto;
 }
 
+/* Anclado arriba y no centrado: al cambiar de modo (el código es un campo, la
+   cuenta son dos) o al aparecer un error, el titular no salta. */
 .auth-layout--security-gate .auth-immersive-page {
+  align-items: flex-start;
   padding-top: clamp(16px, 3vh, 32px);
+}
+
+@media (min-width: 600px) {
+  .auth-layout--security-gate .auth-immersive-page {
+    padding-top: clamp(72px, 15vh, 150px);
+  }
+}
+
+/* La tarjeta trae margen vertical automático (también en la regla del tema
+   claro), que la recentra igual: se anula con la misma especificidad. */
+.auth-layout--security-gate .auth-immersive-glass,
+[data-theme='light'] .auth-layout--security-gate .auth-immersive-glass {
+  margin-block: 0;
 }
 
 .security-gate__switch.segmented-switch {
@@ -1964,43 +2012,110 @@ body:not(:has(.app-shell)) .auth-layout {
   text-transform: none;
 }
 
-/* El código de puerta es la credencial: va como una pieza propia, con caja,
-   y no como la línea inferior de los campos de cuenta. Antes la regla
+/* Todos los campos de esta puerta van en caja (el código y la cuenta), para que
+   los dos modos se lean como la misma pieza y no como dos formularios. El código
+   es además la credencial: caja más alta y texto de 24 px. Antes la regla
    `.auth-immersive-glass .login-field__control input` le ganaba por
    especificidad y el código salía en texto común de 15 px. El foco lo marca
    la caja entera (anillo), no un segundo recuadro alrededor del input. */
-.auth-immersive-glass .security-gate__code-field .login-field__control {
+.auth-immersive-glass .security-gate__form .login-field__control {
   background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
   border-radius: 12px;
-  min-height: 64px;
-  padding: 0 16px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
   transition:
     border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
     box-shadow var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
-.auth-immersive-glass .security-gate__code-field .login-field__control::after {
+.auth-immersive-glass .security-gate__form .login-field__control::after {
   content: none;
 }
 
-.auth-immersive-glass .security-gate__code-field .login-field__control:hover:not(:focus-within) {
+.auth-immersive-glass .security-gate__form .login-field__control:hover:not(:focus-within) {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   border-color: color-mix(in srgb, var(--color-text-primary) 30%, transparent);
 }
 
-.auth-immersive-glass .security-gate__code-field .login-field__control:focus-within {
+.auth-immersive-glass .security-gate__form .login-field__control:focus-within {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   border-color: var(--color-accent);
   box-shadow: none;
 }
 
 /* El anillo institucional de foco va encima del borde de la caja: una sola
    línea de 2 px y no el borde más otro recuadro separado 4 px. */
-.auth-immersive-glass .security-gate__code-field .login-field__control:has(input:focus-visible) {
+.auth-immersive-glass .security-gate__form .login-field__control:has(input:focus-visible) {
   border-radius: 12px;
   outline-offset: -1px;
 }
 
-.auth-immersive-glass .security-gate__code-field .security-gate__code-input {
+.auth-immersive-glass .security-gate__form .login-field__control input {
+  min-height: 50px;
+  padding: 0;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control:has(.login-field__toggle) input {
+  padding-right: 34px;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__toggle {
+  right: 12px;
+}
+
+/* Error: la caja entera se marca (el texto de abajo solo lo explica) y se
+   sacude una vez. Es respuesta a un intento fallido, no decoración. */
+.auth-immersive-glass .security-gate__form .login-field.is-invalid .login-field__control {
+  background: color-mix(in srgb, var(--plu-red-500) 6%, transparent);
+  border-color: var(--plu-red-500);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .security-gate__code-field.is-invalid .login-field__control {
+    animation: security-gate-reject 360ms var(--ease-out, ease-out) 1;
+  }
+}
+
+@keyframes security-gate-reject {
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+/* Seis tramos bajo la caja: cuántos caracteres van de los 6 del código. */
+.security-gate__code-progress {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(6, 1fr);
+  margin-top: 8px;
+}
+
+.security-gate__code-progress i {
+  background: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  border-radius: 2px;
+  height: 3px;
+  transform-origin: left center;
+  transition:
+    background-color 160ms var(--ease-out, ease-out),
+    transform 160ms var(--ease-out, ease-out);
+}
+
+.security-gate__code-progress i.is-filled {
+  background: var(--color-accent);
+}
+
+.security-gate__code-field.is-invalid .security-gate__code-progress i {
+  background: var(--plu-red-500);
+}
+
+.auth-immersive-glass .security-gate__code-field .login-field__control {
+  min-height: 64px;
+}
+
+.auth-immersive-glass .security-gate__code-field input.security-gate__code-input {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 24px;
   font-variant-numeric: tabular-nums;
@@ -2058,5 +2173,27 @@ body:not(:has(.app-shell)) .auth-layout {
   .auth-layout--security-gate .auth-layout__visual {
     height: clamp(148px, 21vh, 184px);
     padding-top: 18px;
+  }
+
+  /* El cuerpo de las pantallas de acceso está fijado a 100dvh: la foto más la
+     tarjeta con un error superan el alto de un teléfono y el botón quedaba
+     inalcanzable. El panel pasa a ser el que scrollea, acotado al espacio que
+     deja la foto. */
+  .auth-layout--security-gate {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+
+  .auth-layout--security-gate .auth-layout__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .auth-layout--security-gate .auth-immersive-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 }

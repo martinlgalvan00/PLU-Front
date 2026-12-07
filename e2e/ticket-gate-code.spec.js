@@ -92,7 +92,7 @@ async function recoverPaidPass(page, { reference, email, gateCode, name }) {
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
   await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(gateCode)
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText(name)
-  await expect(confirmation.getByRole('button', { name: /descargar entrada/i })).toBeEnabled()
+  await expect(confirmation.getByRole('button', { name: /descargar imagen/i })).toBeEnabled()
   await expect(confirmation.getByRole('button', { name: /imprimir entrada/i })).toBeEnabled()
 }
 
@@ -117,7 +117,7 @@ test.describe('Código de puerta', () => {
     })
 
     const downloadPromise = page.waitForEvent('download', { timeout: 25_000 })
-    await page.getByRole('button', { name: /descargar entrada/i }).click()
+    await page.getByRole('button', { name: /descargar imagen/i }).click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/sol-puerta/i)
     expect(download.suggestedFilename()).toMatch(/png$/i)
