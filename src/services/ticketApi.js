@@ -687,6 +687,26 @@ export async function changeTicketDay(ticketId, eventDayId) {
   return apiPost(`/api/tickets/mine/${encodeURIComponent(ticketId)}/day`, { eventDayId })
 }
 
+/**
+ * Qué wallets tiene configuradas el servidor. Ante cualquier falla responde
+ * que ninguna: el botón no aparece en vez de aparecer roto.
+ */
+export async function getWalletConfig() {
+  try {
+    const result = await apiGet('/api/tickets/wallet/config')
+    return { google: Boolean(result?.google) }
+  } catch {
+    return { google: false }
+  }
+}
+
+/** URL firmada "Guardar en Google Wallet" de una entrada de la cuenta. */
+export async function getGoogleWalletUrl(ticketId) {
+  const result = await apiGet(`/api/tickets/mine/${encodeURIComponent(ticketId)}/wallet/google`)
+  if (!result?.url) throw new Error('No se pudo preparar el pase.')
+  return result.url
+}
+
 export async function listMyTickets() {
   const result = await apiGet('/api/tickets/mine')
   return {

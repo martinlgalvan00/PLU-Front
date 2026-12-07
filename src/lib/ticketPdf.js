@@ -63,11 +63,29 @@ export function ticketPdfFilename({ eventSlug = '', holders = [], code = '' } = 
   return `entradas-${event}.pdf`
 }
 
-/** Tamaño del título según su largo: una línea corta crece, una larga cabe. */
+/**
+ * Tamaño del título según su largo: una línea corta crece, una larga cabe en
+ * hasta tres renglones sin que la portada lo corte.
+ */
 export function pdfTitleSize(title) {
   const length = String(title ?? '').trim().length
   if (length <= 14) return 104
   if (length <= 22) return 88
   if (length <= 34) return 70
-  return 56
+  if (length <= 46) return 58
+  return 48
+}
+
+/**
+ * Microtexto de la banda de seguridad junto al troquel: el evento y el código
+ * de la entrada repetidos. Una fotocopia o un recorte lo vuelven ilegible; no
+ * reemplaza la validación de la puerta.
+ */
+export function pdfSecurityLine({ eventTitle = '', ticketCode = '', label = '' } = {}) {
+  const unit = [label, eventTitle, ticketCode]
+    .map((part) => String(part ?? '').trim().toUpperCase())
+    .filter(Boolean)
+    .join(' · ')
+  if (!unit) return ''
+  return Array.from({ length: 14 }, () => unit).join('   ·   ')
 }

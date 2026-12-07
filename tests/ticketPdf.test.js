@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isPdfExportable,
+  pdfSecurityLine,
   pdfTitleSize,
   ticketPdfFilename,
   ticketQrText,
@@ -73,5 +74,25 @@ describe('pdfTitleSize', () => {
     expect(pdfTitleSize('Pitbull Classic 2026')).toBeGreaterThan(
       pdfTitleSize('Campeonato Argentino de Powerlifting Equipado 2026 Mayores'),
     )
+  })
+})
+
+describe('pdfTitleSize con nombres largos', () => {
+  it('un nombre de más de 46 caracteres baja otro escalón y no se corta', () => {
+    const long = 'Campeonato Nacional de Powerlifting Equipado 2027'
+    expect(long.length).toBeGreaterThan(46)
+    expect(pdfTitleSize(long)).toBeLessThan(pdfTitleSize('Campeonato Nacional Equipado 2027'))
+  })
+})
+
+describe('pdfSecurityLine', () => {
+  it('repite rótulo, evento y código en mayúsculas', () => {
+    const line = pdfSecurityLine({ label: 'Entrada oficial', eventTitle: 'Pitbull Classic', ticketCode: 'TCK-1' })
+    expect(line.startsWith('ENTRADA OFICIAL · PITBULL CLASSIC · TCK-1')).toBe(true)
+    expect(line.split('TCK-1').length - 1).toBeGreaterThan(5)
+  })
+
+  it('sin datos no hay banda', () => {
+    expect(pdfSecurityLine({})).toBe('')
   })
 })
