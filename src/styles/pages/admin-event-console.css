@@ -2920,10 +2920,13 @@
   justify-content: space-between;
 }
 
+/* Protocolo de puerta: tres pasos en orden, numerados en un círculo y unidos
+   por una regla fina (el orden importa: sin zonas no hay equipo, sin equipo no
+   hay acceso). El nombre del paso va en tinta; la explicación, apagada. */
 .admin-event-workspace__door-protocol {
   counter-reset: door-step;
   display: grid;
-  gap: 6px 28px;
+  gap: 14px 32px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
   margin: 0;
@@ -2933,26 +2936,76 @@
 .admin-event-workspace__door-protocol li {
   color: var(--admin-muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   margin: 0;
-  padding-left: 1.6em;
+  padding-top: 34px;
   position: relative;
 }
 
+.admin-event-workspace__door-protocol li strong {
+  color: var(--admin-ink);
+  font-weight: 650;
+}
+
+/* Número: círculo con hairline; el primero, con el acento (por dónde empezar). */
 .admin-event-workspace__door-protocol li::before {
+  align-items: center;
+  background: var(--admin-canvas, transparent);
+  border: 1px solid var(--admin-hairline-strong, var(--admin-hairline));
+  border-radius: 50%;
+  box-sizing: border-box;
   color: var(--admin-ink);
   content: counter(door-step);
   counter-increment: door-step;
-  font-size: 12px;
+  display: flex;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+  height: 24px;
+  justify-content: center;
   left: 0;
   position: absolute;
+  top: 0;
+  width: 24px;
+  z-index: 1;
+}
+
+.admin-event-workspace__door-protocol li:first-child::before {
+  border-color: var(--admin-brand-border, var(--admin-brand));
+  color: var(--admin-brand);
+}
+
+/* La regla que une un paso con el siguiente, a la altura del centro del número. */
+.admin-event-workspace__door-protocol li:not(:last-child)::after {
+  background: var(--admin-hairline);
+  content: '';
+  height: 1px;
+  left: 32px;
+  position: absolute;
+  right: -24px;
+  top: 12px;
 }
 
 @media (max-width: 800px) {
+  /* Angosto: los pasos se apilan y la regla baja en vertical. */
   .admin-event-workspace__door-protocol {
+    gap: 16px;
     grid-template-columns: 1fr;
+  }
+
+  .admin-event-workspace__door-protocol li {
+    min-height: 24px;
+    padding-left: 38px;
+    padding-top: 2px;
+  }
+
+  .admin-event-workspace__door-protocol li:not(:last-child)::after {
+    bottom: -14px;
+    height: auto;
+    left: 12px;
+    right: auto;
+    top: 30px;
+    width: 1px;
   }
 }
 
@@ -3064,11 +3117,40 @@
   min-width: 0;
 }
 
+/* La tira es parte del lienzo, no una franja blanca encima: fondo del lienzo
+   (opaco, porque queda fija al scrollear), sin divisores entre pestañas y con
+   el indicador deslizante de los capítulos del evento. */
 .admin-event-security-chapters__tabs {
-  background: var(--admin-surface, var(--color-bg-surface));
+  background: var(--admin-canvas, var(--color-bg-surface));
   position: sticky;
   top: 0;
   z-index: 3;
+}
+
+/* Aire entre pestañas con margen, no con padding: el indicador mide la
+   pestaña y así subraya solo su texto. */
+.admin-event-security-chapters__tabs .admin-event-workspace__chapter,
+.admin-event-security-chapters__tabs .admin-event-workspace__chapter:last-child {
+  gap: 2px;
+  margin-right: 28px;
+  min-width: 0;
+  padding: 10px 0 12px;
+}
+
+.admin-event-security-chapters__tabs .admin-event-workspace__chapter + .admin-event-workspace__chapter {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.admin-event-security-chapters__tabs .admin-event-workspace__chapter em {
+  font-weight: 450;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+.admin-event-security-chapters__tabs .admin-event-workspace__chapter.is-active em {
+  color: var(--admin-muted);
+  opacity: 1;
 }
 
 .admin-event-security-chapters__panel {

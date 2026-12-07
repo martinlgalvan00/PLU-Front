@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 
 /**
  * La pestaña Seguridad de un evento, partida en capítulos: cada uno responde a
@@ -9,6 +10,9 @@ import { useEffect, useId, useRef, useState } from 'react'
  * Solo presenta: cada capítulo trae su contenido ya armado. Los que declaran
  * `keepAlive` quedan montados al salir (conservan formularios y lo cargado);
  * el resto se desmonta, así la consola en vivo no sigue consultando oculta.
+ *
+ * La pestaña activa se marca con el mismo indicador deslizante que los
+ * capítulos del evento: viaja con `transform` de una pestaña a otra.
  */
 export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
   const baseId = useId()
@@ -21,6 +25,8 @@ export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
   const activeId = chapters.some((chapter) => chapter.id === selected)
     ? selected
     : (chapters[0]?.id ?? null)
+
+  useActiveIndicator(listRef, activeId)
 
   // En pantallas angostas la tira scrollea: la pestaña elegida tiene que quedar a la vista.
   useEffect(() => {
@@ -65,6 +71,7 @@ export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
       >
+        <span className="admin-event-workspace__chapters-indicator" aria-hidden />
         {chapters.map((chapter) => {
           const isActive = chapter.id === activeId
           return (

@@ -397,6 +397,16 @@ const EDITOR_SECTIONS = new Set(['basics', 'sales', 'visibility'])
 /** Destino pendiente de `closeForm`: salir del workspace al listado. */
 const CONSOLE_BACK = '__back__'
 
+/**
+ * "Zonas. Definen qué lee cada puesto…" → ["Zonas.", "Definen qué…"]: la
+ * primera oración de cada paso del protocolo de puerta es su nombre y va
+ * destacada. Sin punto, el paso entero es el nombre.
+ */
+function splitProtocolStep(text) {
+  const cut = text.indexOf('. ')
+  return cut < 0 ? [text, ''] : [text.slice(0, cut + 1), text.slice(cut + 2)]
+}
+
 export default function EventsSection({
   adminEvents,
   /** Deep link `/admin/eventos/:slug`: abre el workspace de ese evento al entrar. */
@@ -2073,9 +2083,18 @@ export default function EventsSection({
                                 className="admin-event-workspace__door-protocol"
                                 aria-label={t('admin.eventConsole.doorProtocolLabel')}
                               >
-                                <li>{t('admin.eventConsole.doorProtocolZones')}</li>
-                                <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
-                                <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
+                                {[
+                                  'admin.eventConsole.doorProtocolZones',
+                                  'admin.eventConsole.doorProtocolTeam',
+                                  'admin.eventConsole.doorProtocolAccess',
+                                ].map((key) => {
+                                  const [lead, rest] = splitProtocolStep(t(key))
+                                  return (
+                                    <li key={key}>
+                                      <strong>{lead}</strong> {rest}
+                                    </li>
+                                  )
+                                })}
                               </ol>
                               <AdminEventSecurityBoard
                                 key={selectedEvent.id}
