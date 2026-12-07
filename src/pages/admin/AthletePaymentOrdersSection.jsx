@@ -764,21 +764,10 @@ export default function AthletePaymentOrdersSection({
           </span>
         </div>
       </header>
-      <div className="admin-orders-block__toolbar admin-orders-block__toolbar--athlete">
-        <div className="admin-orders-block__toolbar-primary">
-          <div className="admin-filter-group admin-filter-group--rail admin-filter-group--labeled admin-orders-block__search-row">
-            <span id="athlete-orders-search-label" className="admin-filter-group__label">
-              {t('admin.athletePayments.searchLabel')}
-            </span>
-            <AdminFilterSearch
-              labelledBy="athlete-orders-search-label"
-              placeholder={t('admin.athletePayments.searchPlaceholder')}
-              query={query}
-              onQueryChange={setQuery}
-            />
-          </div>
-        </div>
-        <div className="admin-orders-block__toolbar-facets">
+      {/* Dos bandas, igual que la cola de entradas: 1) en qué estado mirar y qué
+          hacer con la cola; 2) cómo recortarla. Lo aplicado se lee debajo. */}
+      <div className="admin-orders-block__toolbar admin-orders-block__queue-toolbar">
+        <div className="admin-orders-block__states">
           <AdminFilterChipGroup
             id="athlete-orders-status"
             label={t('admin.filters.status')}
@@ -791,6 +780,32 @@ export default function AthletePaymentOrdersSection({
             hideEmpty
             options={STATUS_FILTERS.map(([value, key]) => [value, t(key), counts[value] ?? 0])}
           />
+          <div className="admin-orders-block__queue-actions">
+            <button
+              type="button"
+              className="admin-orders-block__export"
+              onClick={() => void exportOrders()}
+              disabled={exporting || loading}
+            >
+              <Download size={15} aria-hidden />
+              {exporting
+                ? t('admin.athletePayments.recount.exporting')
+                : t('admin.athletePayments.recount.export')}
+            </button>
+          </div>
+        </div>
+        <div className="admin-orders-block__refine">
+          <div className="admin-orders-block__search-row">
+            <span id="athlete-orders-search-label" className="admin-filter-group__label">
+              {t('admin.athletePayments.searchLabel')}
+            </span>
+            <AdminFilterSearch
+              labelledBy="athlete-orders-search-label"
+              placeholder={t('admin.athletePayments.searchPlaceholder')}
+              query={query}
+              onQueryChange={setQuery}
+            />
+          </div>
           <AdminFilterSelect
             id="athlete-orders-channel"
             ariaLabel={t('admin.athletePayments.channelLabel')}
@@ -798,14 +813,6 @@ export default function AthletePaymentOrdersSection({
             onChange={setChannel}
             defaultValue="all"
             options={channelOptions}
-          />
-        </div>
-        <div className="admin-orders-block__toolbar-recount">
-          <AdminFilterDateRange
-            id="athlete-orders-period"
-            label={t('admin.athletePayments.recount.periodLabel')}
-            value={period}
-            onChange={setPeriod}
           />
           <AdminFilterSelect
             id="athlete-orders-concept"
@@ -825,17 +832,12 @@ export default function AthletePaymentOrdersSection({
               options={eventOptions}
             />
           ) : null}
-          <button
-            type="button"
-            className="admin-orders-block__export"
-            onClick={() => void exportOrders()}
-            disabled={exporting || loading}
-          >
-            <Download size={15} aria-hidden />
-            {exporting
-              ? t('admin.athletePayments.recount.exporting')
-              : t('admin.athletePayments.recount.export')}
-          </button>
+          <AdminFilterDateRange
+            id="athlete-orders-period"
+            label={t('admin.athletePayments.recount.periodLabel')}
+            value={period}
+            onChange={setPeriod}
+          />
         </div>
       </div>
 
