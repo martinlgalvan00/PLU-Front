@@ -1964,13 +1964,62 @@ body:not(:has(.app-shell)) .auth-layout {
   text-transform: none;
 }
 
-.security-gate__code-input {
+/* El código de puerta es la credencial: va como una pieza propia, con caja,
+   y no como la línea inferior de los campos de cuenta. Antes la regla
+   `.auth-immersive-glass .login-field__control input` le ganaba por
+   especificidad y el código salía en texto común de 15 px. El foco lo marca
+   la caja entera (anillo), no un segundo recuadro alrededor del input. */
+.auth-immersive-glass .security-gate__code-field .login-field__control {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  border-radius: 12px;
+  min-height: 64px;
+  padding: 0 16px;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    box-shadow var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.auth-immersive-glass .security-gate__code-field .login-field__control::after {
+  content: none;
+}
+
+.auth-immersive-glass .security-gate__code-field .login-field__control:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--color-text-primary) 30%, transparent);
+}
+
+.auth-immersive-glass .security-gate__code-field .login-field__control:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+/* El anillo institucional de foco va encima del borde de la caja: una sola
+   línea de 2 px y no el borde más otro recuadro separado 4 px. */
+.auth-immersive-glass .security-gate__code-field .login-field__control:has(input:focus-visible) {
+  border-radius: 12px;
+  outline-offset: -1px;
+}
+
+.auth-immersive-glass .security-gate__code-field .security-gate__code-input {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  min-height: 62px;
+  outline: none;
+  padding: 0;
+  text-align: center;
   text-transform: uppercase;
-  width: 0;
+}
+
+.auth-immersive-glass .security-gate__code-field .security-gate__code-input::placeholder {
+  color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  letter-spacing: 0.24em;
+}
+
+.auth-immersive-glass .security-gate__code-field .security-gate__code-input[readonly] {
+  color: var(--color-text-muted);
 }
 
 .security-gate__code-field .login-field__toggle[aria-pressed='true'] {
@@ -2000,8 +2049,10 @@ body:not(:has(.app-shell)) .auth-layout {
     padding-top: 12px;
   }
 
+  /* La banda de la foto ya lleva el membrete: un segundo logo arriba del
+     formulario era el mismo sello dos veces en 200 px. */
   .security-gate__topbar-brand {
-    display: inline-flex;
+    display: none;
   }
 
   .auth-layout--security-gate .auth-layout__visual {

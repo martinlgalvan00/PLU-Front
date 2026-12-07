@@ -201,3 +201,74 @@ export const SinRespuestaCodigoDictado = {
     await expect(canvas.queryByText('Lucía Ferraro')).not.toBeInTheDocument()
   },
 }
+
+/*
+ * Matriz puesto × credencial. La persona tiene la forma exacta que arma
+ * `stationPerson` en server/routes/tickets.js: el atleta trae categoría y
+ * división; una entrada trae su credencial (GENERAL, ENTRENADOR) y el tipo,
+ * y la entrada en calor sale del alcance de la credencial. El servidor manda
+ * la persona también en los rechazos, así quien escanea ve a quién rechazó.
+ */
+const ATHLETE = {
+  kind: 'athlete',
+  name: 'Martina Rivas',
+  detail: 'Raw · Open',
+  warmup: { allowed: true, reason: 'competes' },
+  portrait: null,
+}
+const SPECTATOR = {
+  kind: 'ticket',
+  name: 'Lucía Ferraro',
+  credential: 'GENERAL',
+  detail: 'Entrada general',
+  warmup: { allowed: false, reason: 'not_included' },
+  portrait: null,
+}
+const COACH = {
+  kind: 'ticket',
+  name: 'Coach Gómez',
+  credential: 'ENTRENADOR',
+  detail: 'Entrenadores',
+  warmup: { allowed: true, reason: 'credential' },
+  portrait: null,
+}
+
+function scanStory(zoneName, outcome, person, verdict, extra = {}) {
+  return {
+    args: { zoneName },
+    beforeEach: mockStation({ outcome, person, ...extra }),
+    play: async ({ canvasElement }) => {
+      const canvas = await scanByCode(canvasElement)
+      await waitFor(() => expect(canvas.getByText(person.name)).toBeInTheDocument())
+      await expect(canvas.getByRole('status')).toHaveTextContent(verdict)
+    },
+  }
+}
+
+/** Puerta principal: el atleta inscripto entra con su credencial. */
+export const PuertaAtleta = scanStory('Puerta principal', 'checked_in', ATHLETE, 'Ingreso registrado')
+
+/** Puerta principal: el espectador entra; la entrada en calor no la incluye. */
+export const PuertaEspectador = scanStory('Puerta principal', 'checked_in', SPECTATOR, 'Ingreso registrado')
+
+/** Puerta principal: el entrenador entra y su credencial abre la entrada en calor. */
+export const PuertaEntrenador = scanStory('Puerta principal', 'checked_in', COACH, 'Ingreso registrado')
+
+/** Entrada en calor: el entrenador con entrada paga pasa. */
+export const CalorEntrenador = scanStory('Entrada en calor', 'checked_in', COACH, 'Ingreso registrado')
+
+/** Entrada en calor: una entrada de público no abre esta zona. */
+export const CalorEspectadorRechazado = scanStory(
+  'Entrada en calor',
+  'wrong_zone',
+  SPECTATOR,
+  'no abre esta zona',
+)
+
+/** Entrada en calor: el atleta que hoy no compite ni entrena a nadie. */
+export const CalorAtletaOtroDia = scanStory(
+  'Entrada en calor',
+  'wrong_zone',
+  { ...ATHLETE, warmup: { allowed: false, reason: 'not_today' } },
+  'no abre esta zona',
+)
