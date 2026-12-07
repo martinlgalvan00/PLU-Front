@@ -85,6 +85,12 @@ export async function sealAuditLedger({ client, signer, limit = 5000 } = {}) {
   const result = { status: 'sealed', entries, seq: Number(head?.seq ?? 0), chainHash: head?.chain_hash ?? null }
   if (!entries) return result
   if (!signer?.available) return { ...result, signed: false }
+  // Una firma con la clave efímera de desarrollo (servidor local o preview
+  // apuntando a esta base) quedaría guardada para siempre —un punto de control
+  // firmado no se modifica— y ninguna otra instancia podría verificarla: el
+  // libro saldría "alterado" sin que nadie lo tocara. El sello queda sin firma
+  // y lo firma después un servidor con PLU_SIGNING_KEYS.
+  if (signer.ephemeral) return { ...result, signed: false, skipped: 'ephemeral_key' }
   try {
     const { token } = signer.sign(
       checkpointPayload({ seq: head.seq, chain_hash: head.chain_hash, entries }),
@@ -135,15 +141,32 @@ export async function verifyAuditLedger({ client, signer, maxRows = 500_000 } = 
     .limit(10_000)
   if (checkpoints.error) throw checkpoints.error
 
-  // Cada punto de control tiene que coincidir con la cadena y con su firma.
+  // Cada punto de control tiene que coincidir con la cadena y con su firma, y
+  // los puntos de control tienen que cubrir la cadena sin huecos: cada uno
+  // sella exactamente las filas siguientes al anterior. Si alguien borra un
+  // sello firmado del medio (para reescribir ese tramo y firmarlo de nuevo),
+  // el tramo deja de cuadrar.
   const hashBySeq = await checkpointHashes(client, (checkpoints.data ?? []).map((cp) => cp.seq))
   let signed = 0
   let unsigned = 0
+  let coveredThrough = 0
   for (const checkpoint of checkpoints.data ?? []) {
-    if (hashBySeq.get(Number(checkpoint.seq)) !== checkpoint.chain_hash) {
-      return { status: 'broken', verifiedThrough: prevSeq, break: { seq: Number(checkpoint.seq), reason: 'checkpoint_mismatch' } }
+    const seq = Number(checkpoint.seq)
+    if (seq - Number(checkpoint.entries) !== coveredThrough) {
+      return { status: 'broken', verifiedThrough: prevSeq, break: { seq, reason: 'checkpoint_gap' } }
+    }
+    coveredThrough = seq
+    if (hashBySeq.get(seq) !== checkpoint.chain_hash) {
+      return { status: 'broken', verifiedThrough: prevSeq, break: { seq, reason: 'checkpoint_mismatch' } }
     }
     if (!checkpoint.signature_token) {
+      unsigned += 1
+      continue
+    }
+    // Firmado con una clave de desarrollo (de otro proceso, o de éste): no
+    // prueba nada, pero tampoco es una alteración. Cuenta como sin firma —la UI
+    // no lo da por íntegro— en vez de "alterado".
+    if (isEphemeralToken(checkpoint.signature_token)) {
       unsigned += 1
       continue
     }
@@ -172,6 +195,11 @@ export async function verifyAuditLedger({ client, signer, maxRows = 500_000 } = 
   }
 }
 
+/** ¿El token ("v1.<kid>.<payload>.<firma>") lo firmó la clave efímera de desarrollo? */
+function isEphemeralToken(token) {
+  return String(token ?? '').split('.')[1] === 'dev-ephemeral'
+}
+
 async function checkpointHashes(client, seqs) {
   const map = new Map()
   for (let index = 0; index < seqs.length; index += 200) {
@@ -184,6 +212,56 @@ async function checkpointHashes(client, seqs) {
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+
+/**
+ * La fila viva contra la versión del libro, mirando sólo las columnas que el
+ * libro guardó: una columna agregada después por migración (con default) no
+ * puede volver "no coincide" a todos los ingresos históricos.
+ */
+function sameRecordedRow(recorded, live) {
+  if (!recorded || typeof recorded !== 'object' || !live || typeof live !== 'object') return false
+  return Object.keys(recorded).every((key) => sameValue(recorded[key], live[key]))
+}
+
+/** Columnas que difieren entre dos versiones de la misma fila. */
+function changedKeys(before, after) {
+  const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])
+  return [...keys].filter((key) => !sameValue(before?.[key], after?.[key]))
+}
+
+/**
+ * Columnas con `ON DELETE SET NULL` en cada fuente (migraciones 20260706030000
+ * y 20261125100000). Sólo esas pueden pasar a null por sí solas; vaciar
+ * cualquier otra es una edición.
+ */
+const SET_NULL_COLUMNS = {
+  check_in: new Set(['scanned_by_id']),
+  scan: new Set(['ticket_id', 'registration_id']),
+}
+
+const PAPER_GATE = /^planilla\b/i
+
+/**
+ * Updates que no son una edición del registro de puerta:
+ *  - la hora de una planilla de contingencia (`staff_set_paper_check_in_time`
+ *    cambia sólo `scanned_at` de un ingreso que YA era de puerta "Planilla …");
+ *  - el `ON DELETE SET NULL` de una fila referenciada que se borró (cuenta de
+ *    staff, entrada o inscripción): sólo esas columnas, y sólo hacia null.
+ */
+export function isBenignUpdate(before, after, source = 'check_in') {
+  const changed = changedKeys(before, after)
+  if (!changed.length) return true
+  if (
+    source === 'check_in' &&
+    changed.every((key) => key === 'scanned_at') &&
+    PAPER_GATE.test(String(before?.gate ?? '')) &&
+    PAPER_GATE.test(String(after?.gate ?? ''))
+  ) {
+    return true
+  }
+  const nullable = SET_NULL_COLUMNS[source] ?? new Set()
+  return changed.every((key) => nullable.has(key) && before?.[key] != null && after?.[key] == null)
+}
 
 /** Igualdad de valores JSON; las fechas se comparan por instante. */
 function sameValue(a, b) {
@@ -212,13 +290,27 @@ function sameValue(a, b) {
  *              con los triggers apagados).
  */
 export function compareWithLedger(liveRows, ledgerRows) {
-  const latest = new Map()
+  const versions = new Map()
   for (const entry of ledgerRows) {
     const key = `${entry.source}:${entry.source_id}`
-    const current = latest.get(key)
-    if (!current || Number(entry.id) > Number(current.id)) latest.set(key, entry)
+    if (!versions.has(key)) versions.set(key, [])
+    versions.get(key).push(entry)
   }
-  const result = { checked: 0, sealed: 0, pending: 0, edited: 0, mismatch: 0, missing: 0, issues: [] }
+  const latest = new Map()
+  for (const [key, list] of versions) {
+    list.sort((a, b) => Number(a.id) - Number(b.id))
+    latest.set(key, list.at(-1))
+  }
+  const parse = (entry) => {
+    try {
+      return JSON.parse(entry.body)
+    } catch {
+      return null
+    }
+  }
+  const result = {
+    checked: 0, sealed: 0, pending: 0, edited: 0, corrected: 0, mismatch: 0, missing: 0, issues: [],
+  }
   for (const { source, row } of liveRows) {
     result.checked += 1
     const entry = latest.get(`${source}:${row.id}`)
@@ -226,13 +318,9 @@ export function compareWithLedger(liveRows, ledgerRows) {
       result.missing += 1
       continue
     }
-    let body = null
-    try {
-      body = JSON.parse(entry.body)
-    } catch {
-      body = null
-    }
-    const intact = sha256Hex(entry.body) === entry.leaf_hash && entry.op !== 'delete' && body && sameValue(body.row, row)
+    const body = parse(entry)
+    const intact =
+      sha256Hex(entry.body) === entry.leaf_hash && entry.op !== 'delete' && body && sameRecordedRow(body.row, row)
     if (!intact) {
       result.mismatch += 1
       result.issues.push({ source, ticketId: row.ticket_id ?? null, at: row.scanned_at ?? null })
@@ -241,8 +329,22 @@ export function compareWithLedger(liveRows, ledgerRows) {
     if (entry.seq == null) result.pending += 1
     else result.sealed += 1
     if (entry.op === 'update') {
-      result.edited += 1
-      result.issues.push({ source, ticketId: row.ticket_id ?? null, at: row.scanned_at ?? null, edited: true })
+      // Cada update de la historia, contra su versión anterior: si todos son
+      // correcciones de sistema (hora de planilla, staff borrado) no es una
+      // edición del registro de puerta.
+      const history = versions.get(`${source}:${row.id}`) ?? []
+      const benign = history.every((version, index) => {
+        if (version.op !== 'update') return true
+        const before = index > 0 ? parse(history[index - 1])?.row : null
+        const after = parse(version)?.row
+        return Boolean(before && after) && isBenignUpdate(before, after, source)
+      })
+      if (benign) {
+        result.corrected += 1
+      } else {
+        result.edited += 1
+        result.issues.push({ source, ticketId: row.ticket_id ?? null, at: row.scanned_at ?? null, edited: true })
+      }
     }
   }
   return result
@@ -250,7 +352,9 @@ export function compareWithLedger(liveRows, ledgerRows) {
 
 /** Lee lo sellado de las filas dadas y lo compara. `null` sin libro. */
 export async function ledgerIntegrityFor(client, liveRows) {
-  if (!liveRows.length) return { checked: 0, sealed: 0, pending: 0, edited: 0, mismatch: 0, missing: 0, issues: [] }
+  if (!liveRows.length) {
+    return { checked: 0, sealed: 0, pending: 0, edited: 0, corrected: 0, mismatch: 0, missing: 0, issues: [] }
+  }
   const ledgerRows = []
   for (const source of ['check_in', 'scan']) {
     const ids = liveRows.filter((item) => item.source === source).map((item) => String(item.row.id))

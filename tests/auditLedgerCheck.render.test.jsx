@@ -20,6 +20,7 @@ describe('AuditLedgerCheck', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Verificar integridad' }))
     expect(await screen.findByText('Íntegro. Registros encadenados: 1200. Sellos firmados verificados: 3.')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.querySelector('.audit-ledger--success')).toBeTruthy()
   })
 
   it('alteración: alerta con el registro y el motivo', async () => {
@@ -41,6 +42,17 @@ describe('AuditLedgerCheck', () => {
     renderCheck(verify)
     fireEvent.click(screen.getByRole('button', { name: 'Verificar integridad' }))
     expect(await screen.findByText('Se firmó con una clave de desarrollo: no vale como prueba.')).toBeTruthy()
-    expect(screen.getByText('Sellos sin firma: 1. Falta configurar PLU_SIGNING_KEYS.')).toBeTruthy()
+    expect(screen.getByText(/^Sellos sin firma: 1\./)).toBeTruthy()
+    // Con sellos sin firma no se da por íntegro en verde.
+    expect(document.querySelector('.audit-ledger--success')).toBeNull()
+  })
+
+  it('sin ningún sello firmado no se pinta "íntegro" en verde', async () => {
+    const verify = vi.fn().mockResolvedValue({ status: 'ok', entries: 40, checkpoints: { signed: 0, unsigned: 0 }, pending: 40 })
+    renderCheck(verify)
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar integridad' }))
+    expect(await screen.findByText(/Todavía no hay sellos firmados/)).toBeTruthy()
+    expect(screen.getByText('Registros todavía sin sellar: 40.')).toBeTruthy()
+    expect(document.querySelector('.audit-ledger--success')).toBeNull()
   })
 })

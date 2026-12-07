@@ -16,6 +16,25 @@
 --   * borrar o editar un ingreso deja su propia fila (`op = delete/update`).
 --
 -- Las filas son inmutables: solo se completan los campos del sellado, una vez.
+--
+-- APLICAR FUERA DE LA JORNADA DE PUERTA. `create trigger` sobre check_ins,
+-- checkin_scan_events y domain_audit_logs toma SHARE ROW EXCLUSIVE hasta el
+-- final del archivo: si espera detrás de otra transacción, los ingresos
+-- (lock_timeout 3 s en staff_check_in_ticket) fallarían en cola. Con el
+-- lock_timeout de abajo la migración aborta sola en vez de bloquear la puerta;
+-- se reintenta en otro momento. Aplicar SOLO este archivo (no `db push`, que
+-- arrastra las migraciones de puerta pendientes).
+--
+-- EMERGENCIA: la captura corre en la misma transacción que el ingreso. Si el
+-- insert en audit_ledger fallara (permisos, cuota, disco), el ingreso también.
+-- Para cortar la captura sin tocar el libro:
+--   alter table public.check_ins disable trigger audit_ledger_check_ins;
+--   alter table public.checkin_scan_events disable trigger audit_ledger_scan_events;
+--   alter table public.domain_audit_logs disable trigger audit_ledger_domain_audit;
+-- (lo que entre con los triggers apagados aparece en la traza como "sin sello").
+
+-- local: vale sólo para esta migración (la CLI corre cada archivo en su transacción).
+set local lock_timeout = '2s';
 
 create extension if not exists pgcrypto;
 
@@ -147,8 +166,9 @@ begin
     'op', lower(tg_op),
     'row', v_row
   )::text;
-  -- Nunca castear algo que no sea un uuid: la captura no puede hacer fallar
-  -- el ingreso ni el asiento que la disparó.
+  -- Nunca castear algo que no sea un uuid: un event_id raro no puede hacer
+  -- fallar el ingreso ni el asiento que la disparó. (Un error del insert sí
+  -- lo haría: ver EMERGENCIA arriba.)
   if (v_row ->> 'event_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     v_event := (v_row ->> 'event_id')::uuid;
   end if;

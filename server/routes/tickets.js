@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
-import { hasEventScopeAccess, hasPermission } from '../../src/lib/permissions.js'
+import { hasEventScopeAccess, hasPermission, isEventScopedRole } from '../../src/lib/permissions.js'
 import { resolveTicketTypeChannels } from '../../src/lib/ticketTypePaymentChannels.js'
 import { ticketValidityTiming } from '../../src/lib/ticketValidity.js'
 import { resolveTicketRevealLeadMinutes } from '../../src/lib/ticketReveal.js'
@@ -1967,7 +1967,19 @@ export function createTicketRoutes({
       if (!client) throw new HttpError(503, 'No se pudo leer la traza de la orden.')
       const found = await fetchTicketOrderTrace(client, orderId)
       if (!found) throw new HttpError(404, 'Orden no encontrada.')
-      assertEventScope(req, found.eventId)
+      // `assertEventScope` exige `admin.checkin.execute`: un rol de Finanzas
+      // global (sin evento asignado) que ve la orden en la lista de Cobros
+      // recibía 403 al abrir su traza. Ese caso pasa; cualquier cuenta atada a
+      // uno o más eventos sigue con la regla de siempre.
+      const user = req.auth.user ?? {}
+      const globalFinance =
+        !req.eventScope &&
+        !hasPermission(user, 'admin.checkin.execute') &&
+        !user.eventScoped &&
+        !isEventScopedRole(user) &&
+        !user.eventId &&
+        !user.eventSlug
+      if (!globalFinance) assertEventScope(req, found.eventId)
       res.json({ trace: found.trace })
     } catch (error) {
       next(error)

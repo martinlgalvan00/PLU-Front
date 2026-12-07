@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { createDocumentSigner } from '../server/lib/documentSigning.js'
 import {
@@ -5,6 +6,8 @@ import {
   chainHashFor,
   checkpointPayload,
   compareWithLedger,
+  isBenignUpdate,
+  sealAuditLedger,
   sha256Hex,
   verifyAuditLedger,
   verifyLedgerRows,
@@ -57,6 +60,16 @@ describe('verifyLedgerRows', () => {
   })
 })
 
+/** Firmador con clave propia (como producción), no la efímera de desarrollo. */
+function keyedSigner(kid) {
+  const { privateKey } = generateKeyPairSync('ed25519')
+  const privatePem = privateKey.export({ format: 'pem', type: 'pkcs8' })
+  return createDocumentSigner({
+    NODE_ENV: 'production',
+    PLU_SIGNING_KEYS: JSON.stringify({ activeKid: kid, keys: { [kid]: { privatePem } } }),
+  })
+}
+
 function fakeClient({ rows, checkpoints }) {
   function query(table) {
     const state = { filters: [] }
@@ -88,8 +101,8 @@ function fakeClient({ rows, checkpoints }) {
 }
 
 describe('verifyAuditLedger', () => {
-  const signer = createDocumentSigner({ NODE_ENV: 'test' })
-  const otherSigner = createDocumentSigner({ NODE_ENV: 'test' })
+  const signer = keyedSigner('k2026a')
+  const otherSigner = keyedSigner('k2026a')
 
   it('cadena y punto de control firmados: ok', async () => {
     const rows = buildChain([scanBody('a'), scanBody('b')])
@@ -120,6 +133,46 @@ describe('verifyAuditLedger', () => {
   })
 })
 
+describe('auditoría de la fase 05: sellos', () => {
+  const signer = keyedSigner('k2026a')
+
+  it('con la clave efímera de desarrollo no firma (la firma quedaría para siempre)', async () => {
+    const calls = []
+    const client = {
+      rpc: async (name, args) => {
+        calls.push(name)
+        if (name === 'audit_ledger_seal') return { data: [{ seq: 3, chain_hash: 'a'.repeat(64), entries: 3 }], error: null }
+        return { data: true, error: null }
+      },
+    }
+    const ephemeral = createDocumentSigner({ NODE_ENV: 'development' })
+    expect(ephemeral.ephemeral).toBe(true)
+    const result = await sealAuditLedger({ client, signer: ephemeral })
+    expect(result).toMatchObject({ status: 'sealed', signed: false, skipped: 'ephemeral_key' })
+    expect(calls).toEqual(['audit_ledger_seal'])
+  })
+
+  it('un sello firmado borrado del medio deja un hueco entre puntos de control', async () => {
+    const rows = buildChain([scanBody('a'), scanBody('b'), scanBody('c')])
+    // Quedan sólo el sello de 1 fila (seq 1) y el de seq 3 que dice cubrir 1
+    // fila: la fila 2 quedó fuera de todo sello firmado.
+    const first = { seq: 1, chain_hash: rows[0].chain_hash, entries: 1 }
+    const last = { seq: 3, chain_hash: rows[2].chain_hash, entries: 1 }
+    for (const cp of [first, last]) cp.signature_token = signer.sign(checkpointPayload(cp)).token
+    const verdict = await verifyAuditLedger({ client: fakeClient({ rows, checkpoints: [first, last] }), signer })
+    expect(verdict).toMatchObject({ status: 'broken', break: { seq: 3, reason: 'checkpoint_gap' } })
+  })
+
+  it('un sello firmado con la clave de desarrollo no se informa como alteración', async () => {
+    const rows = buildChain([scanBody('a')])
+    const checkpoint = { seq: 1, chain_hash: rows[0].chain_hash, entries: 1 }
+    const ephemeral = createDocumentSigner({ NODE_ENV: 'development' })
+    checkpoint.signature_token = ephemeral.sign(checkpointPayload(checkpoint)).token
+    const verdict = await verifyAuditLedger({ client: fakeClient({ rows, checkpoints: [checkpoint] }), signer })
+    expect(verdict).toMatchObject({ status: 'ok', checkpoints: { signed: 0, unsigned: 1 } })
+  })
+})
+
 describe('compareWithLedger', () => {
   const live = { id: 'ci-1', ticket_id: 't1', gate: 'Puerta A', scanned_at: '2026-12-12T12:04:00.000Z' }
   const body = JSON.stringify({ v: 1, source: 'check_in', op: 'insert', row: { ...live, scanned_at: '2026-12-12T12:04:00+00:00' } })
@@ -145,6 +198,42 @@ describe('compareWithLedger', () => {
       edited: 1,
       mismatch: 0,
     })
+  })
+
+  it('una columna agregada después (con default) no vuelve "no coincide" lo histórico', () => {
+    const withNewColumn = { ...live, access_window_key: 'event_day:2026-12-12' }
+    expect(compareWithLedger([{ source: 'check_in', row: withNewColumn }], [entry])).toMatchObject({
+      sealed: 1,
+      mismatch: 0,
+    })
+  })
+
+  it('la hora de una planilla de contingencia es una corrección, no una edición', () => {
+    const paper = { ...live, gate: 'Planilla P-04' }
+    const insertBody = JSON.stringify({ v: 1, source: 'check_in', op: 'insert', row: paper })
+    const fixed = { ...paper, scanned_at: '2026-12-12T11:40:00.000Z' }
+    const updateBody = JSON.stringify({ v: 1, source: 'check_in', op: 'update', row: fixed })
+    const ledger = [
+      { ...entry, body: insertBody, leaf_hash: sha256Hex(insertBody) },
+      { ...entry, id: 2, op: 'update', body: updateBody, leaf_hash: sha256Hex(updateBody), seq: 6 },
+    ]
+    expect(compareWithLedger([{ source: 'check_in', row: fixed }], ledger)).toMatchObject({
+      sealed: 1,
+      corrected: 1,
+      edited: 0,
+    })
+  })
+
+  it('sólo las columnas con ON DELETE SET NULL pueden vaciarse sin ser edición', () => {
+    const row = { id: 'ci-1', ticket_id: 't1', scanned_by_id: 'u1', gate: 'Puerta A' }
+    expect(isBenignUpdate(row, { ...row, scanned_by_id: null }, 'check_in')).toBe(true)
+    // Vaciar el ticket de un ingreso para "despegarlo" de la entrada es editar.
+    expect(isBenignUpdate(row, { ...row, ticket_id: null }, 'check_in')).toBe(false)
+    expect(isBenignUpdate(row, { ...row, ticket_id: null }, 'scan')).toBe(true)
+    // Mover la hora de un ingreso escaneado (no de planilla) es editar.
+    expect(isBenignUpdate(row, { ...row, scanned_at: '2026-12-12T08:00:00Z' }, 'check_in')).toBe(false)
+    // Y pasar un escaneo a "Planilla" para moverle la hora, también.
+    expect(isBenignUpdate(row, { ...row, gate: 'Planilla 1', scanned_at: 'x' }, 'check_in')).toBe(false)
   })
 
   it('una fila que no está en el libro cuenta como faltante', () => {

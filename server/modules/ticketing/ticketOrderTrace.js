@@ -342,12 +342,17 @@ export async function fetchTicketOrderTrace(client, orderId) {
             .from('checkin_scan_events')
             .select('*')
             .in('ticket_id', ticketIds)
-            .order('scanned_at', { ascending: true })
+            // Los más recientes primero: si un QR copiado se escaneó cientos de
+            // veces, lo que importa son los últimos intentos, no los primeros.
+            .order('scanned_at', { ascending: false })
             .limit(SCAN_LIMIT)
         : none,
     ),
   ])
 
+  // Vuelven en orden cronológico para la línea de tiempo.
+  scans.rows = [...scans.rows].reverse()
+  const scansTruncated = scans.rows.length >= SCAN_LIMIT
   const trace = buildTicketOrderTrace({
     order,
     tickets: ticketsRead.rows,
@@ -357,9 +362,9 @@ export async function fetchTicketOrderTrace(client, orderId) {
     checkIns: checkIns.rows,
     scans: scans.rows,
   })
-  const partial = [ticketsRead, payments, orderAudits, ticketAudits, emails, checkIns, scans].some(
-    (read) => read.failed,
-  )
+  const partial =
+    scansTruncated ||
+    [ticketsRead, payments, orderAudits, ticketAudits, emails, checkIns, scans].some((read) => read.failed)
   // Las filas completas solo se usan acá, para cruzarlas con el libro; a la
   // traza llegan los campos que `buildTicketOrderTrace` elige.
   let integrity = null
