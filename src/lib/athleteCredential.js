@@ -1,5 +1,4 @@
 import { isRegistrationForEvent } from './athleteEventStatus.js'
-import { hasEventEnded } from './eventPass.js'
 import { resolveCredentialCode } from './credentialQr.js'
 import {
   getRegistrationGateLabelKey,
@@ -12,12 +11,9 @@ import { hasCurrentMembership, isMembershipCurrent } from '../services/membershi
 /**
  * Una sola lectura de la credencial de la persona.
  *
- * La card del inicio y Mi QR tienen que decir lo mismo. El QR existe solo si
- * la persona tiene un torneo: una inscripción confirmada en un evento que
- * todavía no terminó. La afiliación sola no lo genera, porque la puerta no
- * deja pasar a nadie sin inscripción y un QR sin torneo no sirve para nada
- * (y circula). El estado es el que va a ver la puerta. El código sale de
- * `resolveCredentialCode`.
+ * La card del inicio y Mi QR tienen que decir lo mismo: el QR existe si hay
+ * afiliación vigente o una inscripción confirmada, y el estado es el que va
+ * a ver la puerta. El código sale de `resolveCredentialCode`.
  */
 function focusedAdmittedRegistration(admitted, focusEventSlug, events) {
   if (!focusEventSlug || admitted.length === 0) return admitted[0] ?? null
@@ -36,15 +32,15 @@ export function describeAthleteCredential({
   registrations = [],
   events,
   focusEventSlug = null,
-  now = new Date(),
 } = {}) {
   const credentialCode = resolveCredentialCode({ athlete, membership, latestMembership })
   const membershipCurrent = isMembershipCurrent(membership)
-  const admittedRegistrations = (registrations ?? []).filter(
-    (item) => isRegistrationAdmitted(item.status) && !hasEventEnded(item, now),
+  const admittedRegistrations = (registrations ?? []).filter((item) =>
+    isRegistrationAdmitted(item.status),
   )
   const primaryMeet = focusedAdmittedRegistration(admittedRegistrations, focusEventSlug, events)
-  const hasCredential = Boolean(credentialCode) && admittedRegistrations.length > 0
+  const hasCredential =
+    Boolean(credentialCode) && (membershipCurrent || admittedRegistrations.length > 0)
   const meetRequiresMembership = primaryMeet
     ? resolveRequiresMembership(primaryMeet, events)
     : false
@@ -59,13 +55,11 @@ export function describeAthleteCredential({
     ? getRegistrationGateLabelKey(primaryMeet, { membershipCurrent, events })
     : null
 
-  // El chip habla de la persona aunque todavía no haya QR: un afiliado sin
-  // torneo sigue con la afiliación activa.
   let statusKey = 'account.membershipInactive'
-  if (membershipCurrent && primaryMeet) statusKey = 'account.qr.unifiedStatus'
-  else if (membershipCurrent) statusKey = 'account.membershipActive'
-  else if (gateLabelKey) statusKey = gateLabelKey
-  else if (primaryMeet) statusKey = 'account.qr.meetPassMeta'
+  if (hasCredential && membershipCurrent && primaryMeet) statusKey = 'account.qr.unifiedStatus'
+  else if (hasCredential && membershipCurrent) statusKey = 'account.membershipActive'
+  else if (hasCredential && gateLabelKey) statusKey = gateLabelKey
+  else if (hasCredential) statusKey = 'account.qr.meetPassMeta'
 
   return {
     credentialCode,
@@ -78,7 +72,7 @@ export function describeAthleteCredential({
     gateReady,
     gateLabelKey,
     statusKey,
-    statusReady: membershipCurrent || gateReady,
+    statusReady: hasCredential && (membershipCurrent || gateReady),
   }
 }
 

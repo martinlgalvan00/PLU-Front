@@ -8,13 +8,13 @@
 
 :root,
 [data-theme='dark'] {
-  --motif-line: color-mix(in oklab, var(--color-accent-hover) 62%, transparent);
+  --motif-line: color-mix(in oklab, var(--plu-gold-400) 62%, transparent);
   --motif-line-strong: rgba(255, 255, 255, 0.86);
   --motif-tick: rgba(255, 255, 255, 0.16);
   --motif-plate-ring: rgba(255, 255, 255, 0.5);
   --motif-light-off: rgba(255, 255, 255, 0.14);
-  --motif-light-on: var(--color-accent-hover);
-  --motif-light-on-glow: color-mix(in oklab, var(--color-accent-hover) 55%, transparent);
+  --motif-light-on: var(--plu-gold-400);
+  --motif-light-on-glow: color-mix(in oklab, var(--plu-gold-400) 55%, transparent);
   --motif-num-ink: rgba(255, 255, 255, 0.92);
 }
 
@@ -24,8 +24,8 @@
   --motif-tick: rgba(15, 17, 23, 0.16);
   --motif-plate-ring: rgba(15, 17, 23, 0.38);
   --motif-light-off: rgba(15, 17, 23, 0.14);
-  --motif-light-on: var(--color-accent-ink);
-  --motif-light-on-glow: color-mix(in oklab, var(--color-accent-ink) 45%, transparent);
+  --motif-light-on: var(--plu-gold-600);
+  --motif-light-on-glow: color-mix(in oklab, var(--plu-gold-600) 45%, transparent);
   --motif-num-ink: var(--plu-ink-900);
 }
 

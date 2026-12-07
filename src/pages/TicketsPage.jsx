@@ -209,12 +209,11 @@ export default function TicketsPage({
   )
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
 
-  // Precio "desde" de la portada: el tipo más barato del evento elegido.
-  const heroFromPrice = ticketSalesOpen ? cheapestTicketTypePrice(pricing) : null
-  // "Mis tickets" va arriba solo si hay algo que mostrar: con la sesión abierta
-  // (sus entradas) o con una compra recuperada. Si es solo el buscador, va
-  // después de la compra: quien llega a comprar no tiene que pasar por él.
-  const mineFirst = Boolean(session || pageOrder)
+  const heroMark =
+    String(selectedEvent?.title ?? '')
+      .trim()
+      .split(/\s+/)[0]
+      ?.toUpperCase() || t('pages.ticketsPage.heroWatermark')
 
   // `visibleCreatedOrder` matchea por evento seleccionado: si la entrada
   // recuperada es de otro evento en venta (dos eventos con venta simultánea),
@@ -259,60 +258,10 @@ export default function TicketsPage({
     onCreateAccount: () => onNavigate?.('register'),
   }
 
-  const mineSection = checkoutOwnsTickets ? null : (
-
-        <Reveal
-          as="section"
-          id="mis-tickets"
-          variant="fade"
-          className="tickets-page__my-tickets"
-          aria-labelledby="tickets-mine-title"
-        >
-          <div className="tickets-page__shell tickets-page__my-tickets-inner">
-            <header className="tickets-page__my-tickets-head">
-              <span className="tickets-page__eyebrow">{t('pages.ticketsPage.myTicketsEyebrow')}</span>
-              <h2 id="tickets-mine-title">{t('pages.ticketsPage.myTicketsTitle')}</h2>
-              <p>
-                {session
-                  ? t('pages.ticketsPage.myTicketsLeadSignedIn')
-                  : t('pages.ticketsPage.myTicketsLead')}
-              </p>
-            </header>
-            {session && accountTickets.status === 'loading' ? (
-              <p className="tickets-page__my-tickets-status" role="status">
-                {t('pages.ticketsPage.myTicketsLoading')}
-              </p>
-            ) : null}
-            {session && accountTickets.status === 'error' ? (
-              <p className="tickets-page__my-tickets-status" role="alert">
-                {t('pages.ticketsPage.myTicketsError')}
-              </p>
-            ) : null}
-            {session && accountTickets.status === 'ready' && accountTickets.wallets.length === 0 ? (
-              <p className="tickets-page__my-tickets-status">{t('pages.ticketsPage.myTicketsEmpty')}</p>
-            ) : null}
-            <AccountTicketWallets wallets={accountTickets.wallets} onChangeDay={accountTickets.changeDay} />
-            {pageOrder && !lookupAlreadyListed ? (
-              <BuyerTicketsWallet
-                catalogTypes={pageCatalog}
-                event={selectedEvent}
-                orderStatus={pageOrder.status}
-                tickets={pageTickets}
-              />
-            ) : (
-              <TicketOrderLookup
-                onLookup={handleLookupTicketOrder}
-                onResend={resendTicketOrderByBuyer}
-              />
-            )}
-          </div>
-        </Reveal>
-  )
-
   return (
     <main className={`tickets-page${holdingPass ? ' tickets-page--holding' : ''}`}>
       <HeroRoot
-        className={`tickets-page__hero${holdingPass ? '' : ' surface-dark-island'}${reducedMotion ? '' : ' tickets-page__hero--motion'}`}
+        className={`tickets-page__hero${reducedMotion ? '' : ' tickets-page__hero--motion'}`}
         aria-labelledby="tickets-page-title"
         {...heroRootProps}
       >
@@ -331,6 +280,26 @@ export default function TicketsPage({
           />
         </div>
         <div className="tickets-page__hero-atmosphere" aria-hidden />
+        {reducedMotion ? (
+          <p className="tickets-page__hero-watermark" aria-hidden>
+            {heroMark}
+          </p>
+        ) : (
+          <m.p
+            className="tickets-page__hero-watermark"
+            aria-hidden
+            variants={{
+              hidden: { y: 28, scale: 0.97 },
+              visible: {
+                y: 0,
+                scale: 1,
+                transition: { duration: 0.75, ease: [0.22, 1, 0.36, 1] },
+              },
+            }}
+          >
+            {heroMark}
+          </m.p>
+        )}
           </>
         )}
 
@@ -346,6 +315,8 @@ export default function TicketsPage({
             </button>
           </Item>
 
+          {holdingPass ? null : <Item {...itemProps} className="tickets-page__hero-stripe" aria-hidden />}
+
           <div className="tickets-page__hero-frame">
             <div className="tickets-page__hero-copy">
               {holdingPass ? (
@@ -354,6 +325,9 @@ export default function TicketsPage({
                 </h1>
               ) : (
                 <>
+              <Item {...itemProps}>
+                <p className="tickets-page__brand">{t('pages.ticketsPage.passBrand')}</p>
+              </Item>
               <Item {...itemProps}>
                 <p className="tickets-page__eyebrow">{t('pages.ticketsPage.eyebrow')}</p>
               </Item>
@@ -400,15 +374,14 @@ export default function TicketsPage({
 
               <Item {...itemProps}>
                 <div className="tickets-page__hero-actions">
-                  {heroFromPrice ? (
-                    <p className="tickets-page__hero-price">
-                      <span>{t('pages.ticketsPage.heroFrom')}</span>
-                      <strong>{money(heroFromPrice, locale)}</strong>
-                    </p>
-                  ) : null}
                   <a className="tickets-page__hero-link" href="#mis-tickets">
                     {t('pages.ticketsPage.heroMyTickets')}
                   </a>
+                  {ticketSalesOpen ? (
+                    <a className="tickets-page__hero-link" href="#pass-preview">
+                      {t('pages.ticketsPage.heroSeePass')}
+                    </a>
+                  ) : null}
                 </div>
               </Item>
                 </>
@@ -418,7 +391,54 @@ export default function TicketsPage({
         </div>
       </HeroRoot>
 
-      {mineFirst ? mineSection : null}
+      {checkoutOwnsTickets ? null : (
+        <Reveal
+          as="section"
+          id="mis-tickets"
+          variant="fade"
+          className="tickets-page__my-tickets"
+          aria-labelledby="tickets-mine-title"
+        >
+          <div className="tickets-page__shell tickets-page__my-tickets-inner">
+            <header className="tickets-page__my-tickets-head">
+              <span className="tickets-page__eyebrow">{t('pages.ticketsPage.myTicketsEyebrow')}</span>
+              <h2 id="tickets-mine-title">{t('pages.ticketsPage.myTicketsTitle')}</h2>
+              <p>
+                {session
+                  ? t('pages.ticketsPage.myTicketsLeadSignedIn')
+                  : t('pages.ticketsPage.myTicketsLead')}
+              </p>
+            </header>
+            {session && accountTickets.status === 'loading' ? (
+              <p className="tickets-page__my-tickets-status" role="status">
+                {t('pages.ticketsPage.myTicketsLoading')}
+              </p>
+            ) : null}
+            {session && accountTickets.status === 'error' ? (
+              <p className="tickets-page__my-tickets-status" role="alert">
+                {t('pages.ticketsPage.myTicketsError')}
+              </p>
+            ) : null}
+            {session && accountTickets.status === 'ready' && accountTickets.wallets.length === 0 ? (
+              <p className="tickets-page__my-tickets-status">{t('pages.ticketsPage.myTicketsEmpty')}</p>
+            ) : null}
+            <AccountTicketWallets wallets={accountTickets.wallets} onChangeDay={accountTickets.changeDay} />
+            {pageOrder && !lookupAlreadyListed ? (
+              <BuyerTicketsWallet
+                catalogTypes={pageCatalog}
+                event={selectedEvent}
+                orderStatus={pageOrder.status}
+                tickets={pageTickets}
+              />
+            ) : (
+              <TicketOrderLookup
+                onLookup={handleLookupTicketOrder}
+                onResend={resendTicketOrderByBuyer}
+              />
+            )}
+          </div>
+        </Reveal>
+      )}
 
       <Reveal
         as="section"
@@ -530,8 +550,6 @@ export default function TicketsPage({
           </div>
         </div>
       </Reveal>
-
-      {mineFirst ? null : mineSection}
 
       {holdingPass ? null : (
       <Reveal

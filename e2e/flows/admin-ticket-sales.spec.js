@@ -277,28 +277,8 @@ const horizontalOverflow = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
 async function openCobrosEntradas(page) {
-  // Las vistas de Cobros son un submenú de la barra (no pestañas). En mobile el
-  // menú es un drawer: hay que abrirlo y expandir "Cobros" antes de elegir la vista.
-  if ((page.viewportSize()?.width ?? 0) < 900) {
-    await page
-      .getByRole('button', { name: /panel lateral/i })
-      .first()
-      .click()
-  }
-  const entradas = page
-    .locator('.ant-menu-item')
-    .filter({ hasText: /^Entradas$/ })
-    .filter({ visible: true })
-    .first()
-  if (!(await entradas.isVisible())) {
-    await page
-      .locator('.ant-menu-submenu-title')
-      .filter({ hasText: /^Cobros/ })
-      .filter({ visible: true })
-      .first()
-      .click()
-  }
-  await entradas.click()
+  await goToSection(page, 'Cobros')
+  await page.getByRole('tab', { name: /^Entradas/ }).click()
   await expect(page.locator('.admin-orders-block--tickets').first()).toBeVisible()
 }
 

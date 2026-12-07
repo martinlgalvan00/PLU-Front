@@ -5,7 +5,6 @@ import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
 import { resolveLocalSupabase } from './local-supabase.js'
 import {
-  chooseAccountLogin,
   openSecurityGate,
   loginSecurityGate,
   assertGateZone,
@@ -71,7 +70,6 @@ test.describe('Puerta de seguridad — entradas', () => {
 
   test('una cuenta de otro evento no entra a esta puerta', async ({ page }) => {
     await openSecurityGate(page, fixture.pausedEventSlug)
-    await chooseAccountLogin(page)
     await page.locator('input[name="email"]').fill(fixture.gateEmail)
     await page.locator('input[name="password"]').fill(fixture.gatePassword)
     await page.getByRole('button', { name: /entrar a seguridad/i }).click()
@@ -116,9 +114,7 @@ test.describe('Puerta de seguridad — entradas', () => {
     await markGateEntry(page)
     await assertMarkEntryHidden(page)
 
-    // Misma forma que el primer escaneo: el token crudo a veces lo toma el
-    // intérprete de códigos cantados y sale "No se entendió el código de puerta".
-    await scanCredential(page, scanValue(pass.qr_token))
+    await scanCredential(page, pass.qr_token)
     await assertScanResult(page, { outcome: /ya ingresó/i, label: 'Entrada general' })
     await assertMarkEntryHidden(page)
     await assertScanHistory(page, { name: 'Mora General', label: 'Entrada general' })

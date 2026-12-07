@@ -2,12 +2,7 @@ import { ArrowRight, CircleAlert } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import Pill from '../../components/ui/Pill.jsx'
 import { money } from '../../lib/format.js'
-import {
-  canAttachTransferProof,
-  canChangePaymentMethod,
-  isPaymentActionable,
-} from '../../lib/paymentProgress.js'
-import TransferProofUpload from '../../components/ui/TransferProofUpload.jsx'
+import { canChangePaymentMethod, isPaymentActionable } from '../../lib/paymentProgress.js'
 
 /**
  * PaymentsSection — PLU ARG
@@ -259,16 +254,6 @@ export default function PaymentsSection({
                     <p className="account-payment__note account-payment__note--alert">
                       {t(`account.payments.resolvedElsewhere.${progress.outcome.kind}`)}
                     </p>
-                  ) : null}
-
-                  {/* Avisó la transferencia sin archivo: se le puede sumar acá
-                      mismo, sin volver al checkout. Es opcional (la orden ya
-                      está en revisión), por eso no cuenta como "necesita acción". */}
-                  {canAttachTransferProof(payment) ? (
-                    <div className="account-payment__proof">
-                      <p className="account-payment__note">{t('account.payments.proofMissing')}</p>
-                      <TransferProofUpload orderId={payment.id} />
-                    </div>
                   ) : null}
 
                   {showPrimary || showChangeMethod ? (

@@ -9,8 +9,11 @@ export const componentTheme = {
     borderRadius: brandTokens.borderRadiusBase,
     paddingInline: 24,
     fontWeight: 600,
-    // El color del botón principal depende del tema (celeste en dark, azul
-    // nacional en light): lo suma AppConfigProvider desde darkTheme/lightTheme.
+    // Única superficie con acento: la acción principal (oro PLU, texto oscuro).
+    colorPrimary: brandTokens.brandGold,
+    colorPrimaryHover: brandTokens.brandGoldLight,
+    colorPrimaryActive: brandTokens.brandGoldDark,
+    primaryColor: '#14181f',
   },
   Input: {
     controlHeight: 40,
@@ -42,8 +45,8 @@ export const componentTheme = {
     itemColor: 'var(--admin-text-secondary)',
     itemHoverBg: 'var(--admin-sidebar-hover)',
     itemHoverColor: 'var(--admin-ink)',
-    itemSelectedBg: 'var(--admin-selected)',
-    itemSelectedColor: 'var(--admin-brand)',
+    itemSelectedBg: 'var(--admin-row-hover)',
+    itemSelectedColor: 'var(--admin-ink)',
     groupTitleColor: 'var(--admin-muted)',
   },
   Layout: {

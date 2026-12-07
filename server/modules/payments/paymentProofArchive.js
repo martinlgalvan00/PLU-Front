@@ -1,4 +1,3 @@
-import { neutralizeCsvFormula } from '../../../shared/exportRows.js'
 import { createZip } from '../../lib/zipStore.js'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
 import { PROOF_SOURCES } from './paymentProofRetention.js'
@@ -68,7 +67,7 @@ export function proofFileName(order) {
 }
 
 function csvCell(value) {
-  const s = neutralizeCsvFormula(value)
+  const s = value == null ? '' : String(value)
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
@@ -178,7 +177,7 @@ async function mapLimit(items, limit, worker) {
  */
 export async function exportProofs(
   client,
-  { scope = 'pending', after = null, now = new Date(), markExported = true } = {},
+  { scope = 'pending', after = null, now = new Date() } = {},
 ) {
   const fetched = await Promise.all(
     PROOF_SOURCES.map(async (source) => {
@@ -249,7 +248,7 @@ export async function exportProofs(
   entries.push({ name: 'indice.csv', data: Buffer.from(index, 'utf8'), date: now })
 
   // Se marca como descargado únicamente lo que entró al ZIP.
-  for (const source of markExported ? PROOF_SOURCES : []) {
+  for (const source of PROOF_SOURCES) {
     const ids = included
       .filter(({ order }) => order.source === source.key)
       .map(({ order }) => order.id)

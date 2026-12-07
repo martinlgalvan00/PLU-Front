@@ -1,11 +1,6 @@
 /* =============================================
    TABLA DENSA (admin)
-   Modificador de AdminDataTable: `density="compact"` y `stickyHeader`. La
-   preferencia "Densidad de tablas" (Personalizar, `data-density` en el shell)
-   pisa la decisión de cada pantalla (por eso sus selectores suman
-   .ant-table-cell): "Compacta" aplica estas reglas a todas
-   las tablas y "Cómoda" (al final) las afloja en todas. "Automática" no
-   agrega nada.
+   Modificador de AdminDataTable: `density="compact"` y `stickyHeader`.
    Filas de planilla (~38px), texto de 13px y acciones de 32px. Solo aplica en
    modo tabla: en cards móviles estas clases no existen, así que celulares y
    tablets angostas no cambian.
@@ -16,15 +11,13 @@
    columna son de cada pantalla (por ejemplo `admin-ledger.css`).
    ============================================= */
 
-.admin-shell .admin-data-table--compact .ant-table-thead > tr > th,
-.admin-shell[data-density='compact'] .admin-data-table .ant-table-thead > tr > th.ant-table-cell {
+.admin-shell .admin-data-table--compact .ant-table-thead > tr > th {
   font-size: 10px;
   height: 34px;
   padding: 0 14px;
 }
 
-.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td,
-.admin-shell[data-density='compact'] .admin-data-table .ant-table-tbody > tr > td.ant-table-cell {
+.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td {
   font-size: 13px;
   height: 38px;
   letter-spacing: 0;
@@ -35,24 +28,20 @@
 /* Sin tinte en la columna ordenada (antd): en una planilla la banda de fondo
    se lee como una columna seleccionada. El indicador de orden ya está en el
    encabezado. */
-.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td.ant-table-column-sort,
-.admin-shell[data-density='compact'] .admin-data-table .ant-table-tbody > tr > td.ant-table-cell.ant-table-column-sort {
+.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td.ant-table-column-sort {
   background: transparent;
 }
 
-.admin-shell .admin-data-table--compact .ant-table-thead > tr > th.ant-table-column-sort,
-.admin-shell[data-density='compact'] .admin-data-table .ant-table-thead > tr > th.ant-table-cell.ant-table-column-sort {
+.admin-shell .admin-data-table--compact .ant-table-thead > tr > th.ant-table-column-sort {
   background: var(--admin-table-head);
 }
 
 /* Acciones de fila: 32px alcanza en desktop y mantiene la fila baja. */
-.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td:has(.admin-table-actions),
-.admin-shell[data-density='compact'] .admin-data-table .ant-table-tbody > tr > td.ant-table-cell:has(.admin-table-actions) {
+.admin-shell .admin-data-table--compact .ant-table-tbody > tr > td:has(.admin-table-actions) {
   padding-block: 3px;
 }
 
-.admin-shell .admin-data-table--compact .admin-table-actions .admin-icon-btn,
-.admin-shell[data-density='compact'] .admin-data-table .admin-table-actions .admin-icon-btn {
+.admin-shell .admin-data-table--compact .admin-table-actions .admin-icon-btn {
   height: 32px;
   min-height: 32px;
   min-width: 32px;
@@ -66,36 +55,6 @@
   z-index: 3;
 }
 
-.admin-shell .admin-data-table--sticky-head.admin-data-table--compact .ant-table-thead > tr > th,
-.admin-shell[data-density='compact'] .admin-data-table--sticky-head .ant-table-thead > tr > th.ant-table-cell {
+.admin-shell .admin-data-table--sticky-head.admin-data-table--compact .ant-table-thead > tr > th {
   background: var(--admin-table-head);
-}
-
-/* ---- Densidad "Cómoda" (preferencia del panel) ----
-   Filas de ~48px, texto de 14px y acciones de 36px, también en las tablas que
-   nacen compactas. La celda se nombra con su clase de antd (.ant-table-cell)
-   para ganarle, sin !important, a los ajustes propios de cada pantalla
-   (por ejemplo .admin-people-section .admin-data-table--fit td). */
-.admin-shell[data-density='comfortable'] .admin-data-table .ant-table-thead > tr > th.ant-table-cell {
-  font-size: 11px;
-  height: 42px;
-  padding: 0 16px;
-}
-
-.admin-shell[data-density='comfortable'] .admin-data-table .ant-table-tbody > tr > td.ant-table-cell {
-  font-size: 14px;
-  height: 48px;
-  line-height: 1.45;
-  padding: 12px 16px;
-}
-
-.admin-shell[data-density='comfortable'] .admin-data-table .ant-table-tbody > tr > td.ant-table-cell:has(.admin-table-actions) {
-  padding-block: 6px;
-}
-
-.admin-shell[data-density='comfortable'] .admin-data-table .admin-table-actions .admin-icon-btn {
-  height: 36px;
-  min-height: 36px;
-  min-width: 36px;
-  width: 36px;
 }

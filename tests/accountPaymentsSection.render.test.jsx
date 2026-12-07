@@ -29,34 +29,6 @@ function renderSection(payments, props = {}) {
 }
 
 describe('sección de pagos de la cuenta', () => {
-  it('una transferencia avisada sin archivo deja sumar el comprobante en la misma fila', () => {
-    const order = { status: 'validacion_manual', method: 'manual_link', manualPaymentChannel: 'bank_transfer' }
-    renderSection([pago(order, [], { method: 'manual_link', status: 'validacion_manual' })])
-
-    expect(screen.getByText(/avisaste la transferencia sin comprobante/i)).toBeTruthy()
-    expect(screen.getByLabelText(/adjuntar comprobante/i)).toBeTruthy()
-    expect(screen.getByText(/hasta 2 MB/)).toBeTruthy()
-  })
-
-  it('con el comprobante ya subido no vuelve a pedirlo', () => {
-    const order = {
-      status: 'validacion_manual',
-      method: 'manual_link',
-      manualPaymentChannel: 'bank_transfer',
-      paymentProofUploadedAt: '2026-08-21T10:00:00.000Z',
-    }
-    renderSection([
-      pago(order, [], {
-        method: 'manual_link',
-        status: 'validacion_manual',
-        paymentProofUploadedAt: order.paymentProofUploadedAt,
-      }),
-    ])
-
-    expect(screen.queryByText(/avisaste la transferencia sin comprobante/i)).toBeNull()
-    expect(screen.queryByLabelText(/adjuntar comprobante/i)).toBeNull()
-  })
-
   it('una afiliación acreditada tras un rechazo se muestra acreditada', () => {
     // El caso de producción: el rechazo posterior no puede ser el estado.
     renderSection([

@@ -109,14 +109,8 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
         for (const user of users.filter((item) => !where?.userId || item.id === where.userId)) {
           const grants = user.eventAccess ?? []
           const notIn = where?.eventId?.notIn
-          const exact = typeof where?.eventId === 'string' ? where.eventId : null
-          // `notIn`: se borra todo lo que NO está en la lista; un eventId exacto
-          // borra solo ese evento (baja del evento); sin filtro, todo.
-          const keep = notIn
-            ? grants.filter((grant) => notIn.includes(grant.eventId))
-            : exact
-              ? grants.filter((grant) => grant.eventId !== exact)
-              : []
+          // `notIn`: se borra todo lo que NO está en la lista; sin él, todo.
+          const keep = notIn ? grants.filter((grant) => notIn.includes(grant.eventId)) : []
           count += grants.length - keep.length
           user.eventAccess = keep
         }
@@ -226,19 +220,10 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
     },
     session: {
       create: async ({ data }) => {
-        const session = { id: `ses-${sessions.length + 1}`, createdAt: new Date(), ...data }
+        const session = { id: `ses-${sessions.length + 1}`, ...data }
         sessions.push(session)
         return session
       },
-      // Solo el filtro por dueño (evento y rol) que usa la actividad de acceso del equipo.
-      findMany: async ({ where } = {}) =>
-        sessions.filter((session) => {
-          const owner = users.find((user) => user.id === session.userId)
-          return (
-            (!where?.user?.eventId || owner?.eventId === where.user.eventId) &&
-            (!where?.user?.role || owner?.role === where.user.role)
-          )
-        }),
       findUnique: async ({ where }) => {
         const session = sessions.find((item) => item.tokenHash === where.tokenHash)
         if (!session) return null

@@ -281,22 +281,16 @@ export function useEventBoard(eventSlug, { enabled = true } = {}) {
           ...session,
           platformId: resolvePlatformId(session, latest.platforms),
         }))
-        // Tandas que ya existían con el mismo nombre (cronograma importado):
-        // se les actualiza horario y tablado. Deshacer no revierte esto.
-        const sessionUpdates = (plan.sessionUpdates ?? []).map((session) => ({
-          ...session,
-          ...(session.platform ? { platformId: resolvePlatformId(session, latest.platforms) } : {}),
-        }))
         const index = locationIndex(latest)
         const previous = plan.placements.map((placement) => [
           placement.registrationId,
           index.get(placement.registrationId) ?? { dayIndex: null, sessionId: null },
         ])
 
-        if (newSessions.length > 0 || sessionUpdates.length > 0) {
+        if (newSessions.length > 0) {
           await saveEventSessions(
             eventSlug,
-            sessionsPayloadFromBoard(latest.days, { extra: newSessions, updates: sessionUpdates }),
+            sessionsPayloadFromBoard(latest.days, { extra: newSessions }),
           )
           latest = await fetchEventBoard(eventSlug)
         }

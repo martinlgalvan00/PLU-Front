@@ -185,7 +185,7 @@ describe('reveal del canje', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Y sigue existiendo una sola vez, ahora en la banda.
     expect(screen.getAllByRole('button', { name: /Usar en Afiliación/i })).toHaveLength(1)
     // El detalle no se repite abajo: para eso está el reabrir.
@@ -200,7 +200,7 @@ describe('reveal del canje', () => {
     await openAndSubmit('combo-pitbull')
     await screen.findByRole('dialog')
     fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: /Ver el beneficio/i }))
 
@@ -218,7 +218,7 @@ describe('reveal del canje', () => {
     fireEvent.click(screen.getByRole('button', { name: /Usar en Afiliación/i }))
 
     expect(onNavigate).toHaveBeenCalledWith('profile', { tab: 'account-membership' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('un código rechazado no abre ninguna pieza', async () => {

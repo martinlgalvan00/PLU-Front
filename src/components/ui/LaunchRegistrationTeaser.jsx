@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Bell, Check, ChevronRight, Share2 } from 'lucide-react'
+import { Bell, Check, Share2 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getCountdownParts } from '../../lib/countdown.js'
@@ -12,7 +12,6 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER } from '../../motion/tokens.ts'
 import { registerLaunchInterest } from '../../services/launchInterestService.js'
 import '../../styles/components/launch-registration-teaser.css'
-import '../../styles/components/launch-hero.css'
 
 function resolveEventLabel(event) {
   const title = String(event?.title ?? '').trim()
@@ -20,6 +19,19 @@ function resolveEventLabel(event) {
   if (/^(test|demo|prueba|sample|tmp)\b/i.test(title)) return null
   if (title.length < 4) return null
   return title
+}
+
+function ArmedSlots() {
+  return (
+    <span className="launch-teaser__armed-digits" aria-hidden>
+      ––
+    </span>
+  )
+}
+
+function LaunchTeaserBoard({ enabled, children }) {
+  if (!enabled) return children
+  return <div className="launch-teaser__board">{children}</div>
 }
 
 function CountdownDigits({ value, reducedMotion }) {
@@ -59,10 +71,6 @@ function CountdownDigits({ value, reducedMotion }) {
  * Bloque de apertura de cobros/inscripciones: countdown tipográfico + captura de email.
  * Composición editorial de inauguración; sin cards.
  * Fuente de verdad del countdown: `event.registrationOpensAt` (admin).
- *
- * `hero` (Home) tiene composición propia (`launch-hero`): título y bajada a la
- * izquierda, estado + aviso a la derecha. Sin fecha confirmada no muestra un
- * reloj vacío: dice que la fecha está a confirmar.
  */
 export default function LaunchRegistrationTeaser({
   event,
@@ -90,7 +98,6 @@ export default function LaunchRegistrationTeaser({
   const { t, locale } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const emailInputId = useId()
-  const hintId = useId()
 
   const openAt = useMemo(() => resolveLaunchOpenAt({ targetDate, event }), [targetDate, event])
 
@@ -182,6 +189,8 @@ export default function LaunchRegistrationTeaser({
   const ContainerTag = reducedMotion ? 'div' : m.div
   const ItemTag = reducedMotion ? 'div' : m.div
   const RuleTag = reducedMotion ? 'div' : m.div
+  const TickerTag = reducedMotion ? 'div' : m.div
+  const UnitTag = reducedMotion ? 'div' : m.div
   const isCompact = variant === 'compact'
   const isHero = variant === 'hero'
   const isDossier = /\blaunch-teaser--dossier\b/.test(className)
@@ -231,213 +240,92 @@ export default function LaunchRegistrationTeaser({
       : t('launchTeaser.countdownPendingAria')
   // Precio estático en stage: solo si no hay ticker (el countdown gana siempre).
   const showStagePrice = Boolean(stage?.price) && !showTicker
+  const showArmedClock = isHero && !showTicker && !showStagePrice && !scheduleHeld
   const leadCopy = intro?.lead ?? (isCompact ? t('launchTeaser.leadCompact') : t('launchTeaser.lead'))
 
   const childVariants = reducedMotion
     ? undefined
     : {
-        hidden: { opacity: 0, y: 14 },
+        hidden: { opacity: 0, y: isHero ? 18 : 14 },
         show: {
           opacity: 1,
           y: 0,
           transition: {
-            duration: MOTION_DURATION.slow,
+            duration: isHero ? MOTION_DURATION.cinematic : MOTION_DURATION.slow,
             ease: MOTION_EASE.cinematic ?? MOTION_EASE.out,
           },
         },
       }
 
-  // Una sola entrada por sección: aparece una vez al entrar en pantalla.
-  const revealProps = reducedMotion
-    ? {}
-    : {
-        initial: 'hidden',
-        whileInView: 'show',
-        viewport: { once: true, amount: 0.22 },
-        variants: {
+  const copyVariants = reducedMotion
+    ? undefined
+    : isHero
+      ? {
           hidden: {},
           show: {
             transition: {
-              staggerChildren: isCompact ? MOTION_STAGGER.stepFast : MOTION_STAGGER.step,
-              delayChildren: MOTION_STAGGER.delayChildren,
+              staggerChildren: MOTION_STAGGER.step,
+              delayChildren: 0.04,
             },
+          },
+        }
+      : childVariants
+
+  const titleLineVariants = reducedMotion
+    ? undefined
+    : {
+        hidden: { opacity: 0, y: '0.72em' },
+        show: (index = 0) => ({
+          opacity: 1,
+          y: 0,
+          transition: {
+            duration: MOTION_DURATION.cinematic,
+            ease: MOTION_EASE.cinematic,
+            delay: index * 0.1,
+          },
+        }),
+      }
+
+  const tickerVariants = reducedMotion || !isHero
+    ? undefined
+    : {
+        hidden: {},
+        show: {
+          transition: {
+            staggerChildren: MOTION_STAGGER.stepFast,
+            delayChildren: 0.06,
           },
         },
       }
 
-  if (isHero) {
-    const pendingStatement = stage?.mark ?? (scheduleHeld ? statusCopy : t('launchTeaser.pendingDate'))
+  const unitVariants = reducedMotion || !isHero
+    ? undefined
+    : {
+        hidden: { opacity: 0, y: 12 },
+        show: {
+          opacity: 1,
+          y: 0,
+          transition: {
+            duration: MOTION_DURATION.slow,
+            ease: MOTION_EASE.cinematic,
+          },
+        },
+      }
 
-    return (
-      <ContainerTag
-        className={['launch-hero', showTicker ? 'launch-hero--scheduled' : '', className]
-          .filter(Boolean)
-          .join(' ')}
-        {...revealProps}
-      >
-        <ItemTag className="launch-hero__copy" variants={childVariants}>
-          <p className="launch-hero__eyebrow">
-            <span>{intro?.eyebrow ?? t('launchTeaser.badge')}</span>
-            {eventLabel && !intro ? (
-              <span className="launch-hero__eyebrow-event">
-                <span className="launch-hero__eyebrow-sep" aria-hidden>
-                  ·
-                </span>
-                {eventLabel}
-              </span>
-            ) : null}
-          </p>
-
-          <h2 className="launch-hero__title">
-            {intro ? (
-              intro.title
-            ) : (
-              <>
-                <span className="launch-hero__title-line">{t('launchTeaser.headlineLine1')}</span>{' '}
-                <span className="launch-hero__title-line launch-hero__title-line--accent">
-                  {t('launchTeaser.headlineLine2')}
-                </span>
-              </>
-            )}
-          </h2>
-
-          <p className="launch-hero__lead">{leadCopy}</p>
-        </ItemTag>
-
-        <ItemTag className="launch-hero__panel" variants={childVariants}>
-          {showTicker ? (
-            <div className="launch-hero__status" role="timer" aria-label={countdownAria}>
-              <div className="launch-hero__status-head">
-                <p className="launch-hero__status-label">{statusLabel}</p>
-                {showOpenMoment ? (
-                  <p className="launch-hero__when">
-                    {t('launchTeaser.opensOn', { date: openMoment.day, time: openMoment.time })}
-                  </p>
-                ) : null}
-              </div>
-              <div className="launch-hero__ticker" aria-hidden>
-                {units.map(({ value, label }) => (
-                  <div key={label} className="launch-hero__unit">
-                    <span className="launch-hero__value">
-                      <CountdownDigits value={value} reducedMotion={reducedMotion} />
-                    </span>
-                    <span className="launch-hero__unit-label">{label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="launch-hero__status" role="status">
-              <p className="launch-hero__status-label">{statusLabel}</p>
-              <p className="launch-hero__statement">
-                {showStagePrice ? stage.price : pendingStatement}
-              </p>
-            </div>
-          )}
-
-          <AnimatePresence mode="wait" initial={false}>
-            {isNotified ? (
-              <m.p
-                key="confirmed"
-                className="launch-hero__confirmed"
-                role="status"
-                initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
-                transition={{ duration: MOTION_DURATION.base, ease: MOTION_EASE.out }}
-              >
-                <Check size={18} aria-hidden />
-                <span>
-                  <strong>{t('launchTeaser.modalSuccessTitle')}</strong>
-                  <span>{t('launchTeaser.modalSuccessDesc')}</span>
-                </span>
-              </m.p>
-            ) : (
-              <m.form
-                key="form"
-                className="launch-hero__form"
-                onSubmit={handleNotifySubmit}
-                initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
-                transition={{ duration: MOTION_DURATION.base, ease: MOTION_EASE.out }}
-              >
-                <label htmlFor={emailInputId} className="launch-hero__label">
-                  {t('launchTeaser.notifyLabel')}
-                </label>
-                <div className="launch-hero__field">
-                  <input
-                    id={emailInputId}
-                    type="email"
-                    required
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder={t('launchTeaser.modalEmailPlaceholder')}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    aria-describedby={hintId}
-                    aria-invalid={submitError ? true : undefined}
-                    className="launch-hero__input"
-                  />
-                  <button type="submit" disabled={isSubmitting} className="launch-hero__submit">
-                    {isSubmitting ? (
-                      t('launchTeaser.modalSubmitting')
-                    ) : (
-                      <>
-                        <Bell size={16} aria-hidden />
-                        <span>{t('launchTeaser.notifySubmit')}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p id={hintId} className="launch-hero__hint">
-                  {t('launchTeaser.notifyHint')}
-                </p>
-              </m.form>
-            )}
-          </AnimatePresence>
-
-          {submitError ? (
-            <p className="launch-hero__error" role="alert">
-              {submitError}
-            </p>
-          ) : null}
-
-          {secondaryCta || !hideShare ? (
-            <div className="launch-hero__links">
-              {secondaryCta ? (
-                <button type="button" className="launch-hero__link" onClick={secondaryCta.onClick}>
-                  <span>{secondaryCta.label}</span>
-                  <ChevronRight size={15} aria-hidden />
-                </button>
-              ) : null}
-              {!hideShare ? (
-                <button
-                  type="button"
-                  className="launch-hero__link launch-hero__link--quiet"
-                  onClick={handleShare}
-                >
-                  <Share2 size={14} aria-hidden />
-                  <span aria-live="polite">
-                    {copied ? t('launchTeaser.copied') : t('launchTeaser.shareCta')}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </ItemTag>
-      </ContainerTag>
-    )
-  }
-
+  // Hero (Home) reusa la firma cinemática de HeroSection.jsx (mismo .motif-rule,
+  // misma duración/ease) para que la cortina de apertura se sienta continuación
+  // del hero principal, no un componente nuevo.
   const ruleVariants = reducedMotion
     ? undefined
     : {
-        hidden: { scaleX: 0, opacity: 0.4 },
+        hidden: { scaleX: 0, opacity: isHero ? 1 : 0.4 },
         show: {
           scaleX: 1,
           opacity: 1,
-          transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE.out },
+          transition: {
+            duration: isHero ? MOTION_DURATION.cinematic : MOTION_DURATION.slow,
+            ease: isHero ? MOTION_EASE.cinematic : MOTION_EASE.out,
+          },
         },
       }
 
@@ -448,23 +336,43 @@ export default function LaunchRegistrationTeaser({
         `launch-teaser--${variant}`,
         inauguration ? 'launch-teaser--inauguration' : '',
         showTicker ? 'launch-teaser--live-clock' : '',
+        showArmedClock ? 'launch-teaser--armed' : '',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
-      {...revealProps}
+      {...(reducedMotion
+        ? {}
+        : {
+            initial: 'hidden',
+            whileInView: 'show',
+            viewport: { once: true, amount: 0.22 },
+            variants: {
+              hidden: {},
+              show: {
+                transition: {
+                  staggerChildren: isCompact
+                    ? MOTION_STAGGER.stepFast
+                    : isHero
+                      ? 0.1
+                      : MOTION_STAGGER.step,
+                  delayChildren: isHero ? 0.12 : MOTION_STAGGER.delayChildren,
+                },
+              },
+            },
+          })}
     >
       <span className="launch-teaser__atmosphere" aria-hidden />
 
       <RuleTag
-        className="launch-teaser__rule"
+        className={`launch-teaser__rule${isHero ? ' motif-rule' : ''}`}
         aria-hidden
         style={{ transformOrigin: 'left center' }}
         variants={ruleVariants}
       />
 
       <div className="launch-teaser__layout">
-        <ItemTag className="launch-teaser__copy" variants={childVariants}>
+        <ItemTag className="launch-teaser__copy" variants={copyVariants}>
           <p className="launch-teaser__eyebrow">
             {indexLabel ? (
               <span className="launch-teaser__index-group" aria-hidden>
@@ -486,72 +394,125 @@ export default function LaunchRegistrationTeaser({
               ) : null}
 
               <h2 className="launch-teaser__title">
-                <span className="launch-teaser__title-line">{t('launchTeaser.headlineLine1')}</span>
-                <span className="launch-teaser__title-line launch-teaser__title-line--accent">
-                  {t('launchTeaser.headlineLine2')}
-                </span>
+                {isHero && !reducedMotion ? (
+                  <>
+                    <span className="launch-teaser__title-mask">
+                      <m.span
+                        className="launch-teaser__title-line"
+                        variants={titleLineVariants}
+                        custom={0}
+                      >
+                        {t('launchTeaser.headlineLine1')}
+                      </m.span>
+                    </span>
+                    <span className="launch-teaser__title-mask">
+                      <m.span
+                        className="launch-teaser__title-line launch-teaser__title-line--accent"
+                        variants={titleLineVariants}
+                        custom={1}
+                      >
+                        {t('launchTeaser.headlineLine2')}
+                      </m.span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="launch-teaser__title-line">{t('launchTeaser.headlineLine1')}</span>
+                    <span className="launch-teaser__title-line launch-teaser__title-line--accent">
+                      {t('launchTeaser.headlineLine2')}
+                    </span>
+                  </>
+                )}
               </h2>
             </>
           )}
 
-          <p className="launch-teaser__lead">{leadCopy}</p>
+          {isHero ? null : (
+            <p className="launch-teaser__lead">{leadCopy}</p>
+          )}
         </ItemTag>
 
         {showCountdownBlock ? (
           <ItemTag
             className="launch-teaser__countdown"
             role={showTicker ? 'timer' : 'status'}
+            aria-live="polite"
+            aria-atomic="true"
             aria-label={countdownAria}
             variants={childVariants}
           >
-            {showTicker ? (
-              <>
-                <div className="launch-teaser__board-head">
-                  <p className="launch-teaser__countdown-label">{statusLabel}</p>
-                  {showOpenMoment ? (
-                    <p className="launch-teaser__when">
-                      {t('launchTeaser.opensOn', { date: openMoment.day, time: openMoment.time })}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="launch-teaser__ticker">
-                  {units.map(({ value, label }, index) => (
-                    <div key={label} className="launch-teaser__unit">
-                      {index > 0 ? (
-                        <span className="launch-teaser__sep" aria-hidden>
-                          :
+            <LaunchTeaserBoard enabled={isHero}>
+              {showTicker || showArmedClock ? (
+                <>
+                  <div className="launch-teaser__board-head">
+                    <p className="launch-teaser__countdown-label">{statusLabel}</p>
+                    {showOpenMoment ? (
+                      <p className="launch-teaser__when">
+                        {t('launchTeaser.opensOn', { date: openMoment.day, time: openMoment.time })}
+                      </p>
+                    ) : null}
+                    {showArmedClock ? (
+                      <p className="launch-teaser__pending">{stage?.mark ?? statusCopy}</p>
+                    ) : null}
+                  </div>
+                  <TickerTag
+                    className={[
+                      'launch-teaser__ticker',
+                      showArmedClock ? 'launch-teaser__ticker--armed' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    variants={tickerVariants}
+                  >
+                    {units.map(({ value, label }, index) => (
+                      <UnitTag key={label} className="launch-teaser__unit" variants={unitVariants}>
+                        {index > 0 ? (
+                          <span className="launch-teaser__sep" aria-hidden>
+                            :
+                          </span>
+                        ) : null}
+                        <div className="launch-teaser__unit-body">
+                          <span className="launch-teaser__value" aria-hidden>
+                            {showArmedClock ? (
+                              <ArmedSlots />
+                            ) : (
+                              <CountdownDigits value={value} reducedMotion={reducedMotion} />
+                            )}
+                          </span>
+                          <span className="launch-teaser__unit-label">{label}</span>
+                        </div>
+                      </UnitTag>
+                    ))}
+                  </TickerTag>
+                </>
+              ) : (
+                <div className="launch-teaser__stage">
+                  {showStagePrice ? (
+                    <>
+                      <p className="launch-teaser__stage-mark">
+                        <span className="launch-teaser__stage-mark-text">
+                          {stage?.mark ?? t('launchTeaser.stageMark')}
                         </span>
+                      </p>
+                      <p className="launch-teaser__stage-price">{stage.price}</p>
+                    </>
+                  ) : (
+                    <>
+                      {isHero && statusLabel ? (
+                        <p className="launch-teaser__stage-label">{statusLabel}</p>
                       ) : null}
-                      <div className="launch-teaser__unit-body">
-                        <span className="launch-teaser__value" aria-hidden>
-                          <CountdownDigits value={value} reducedMotion={reducedMotion} />
-                        </span>
-                        <span className="launch-teaser__unit-label">{label}</span>
-                      </div>
-                    </div>
-                  ))}
+                      <p className="launch-teaser__pending">{stage?.mark ?? statusCopy}</p>
+                    </>
+                  )}
                 </div>
-              </>
-            ) : (
-              <div className="launch-teaser__stage">
-                {showStagePrice ? (
-                  <>
-                    <p className="launch-teaser__stage-mark">
-                      <span className="launch-teaser__stage-mark-text">
-                        {stage?.mark ?? t('launchTeaser.stageMark')}
-                      </span>
-                    </p>
-                    <p className="launch-teaser__stage-price">{stage.price}</p>
-                  </>
-                ) : (
-                  <p className="launch-teaser__pending">{stage?.mark ?? statusCopy}</p>
-                )}
-              </div>
-            )}
+              )}
+            </LaunchTeaserBoard>
           </ItemTag>
         ) : null}
 
         <ItemTag className="launch-teaser__actions" variants={childVariants}>
+          {isHero ? <p className="launch-teaser__lead">{leadCopy}</p> : null}
+
           <AnimatePresence mode="wait" initial={false}>
             {isNotified ? (
               <m.p
@@ -602,7 +563,10 @@ export default function LaunchRegistrationTeaser({
                   {isSubmitting ? (
                     t('launchTeaser.modalSubmitting')
                   ) : (
-                    <span>{t('launchTeaser.modalSubmit')}</span>
+                    <>
+                      {isHero ? <Bell size={15} aria-hidden /> : null}
+                      <span>{t('launchTeaser.modalSubmit')}</span>
+                    </>
                   )}
                 </button>
               </m.form>
@@ -637,6 +601,21 @@ export default function LaunchRegistrationTeaser({
             {secondaryCta ? (
               <button type="button" className="launch-teaser__link" onClick={secondaryCta.onClick}>
                 <span>{secondaryCta.label}</span>
+                {isHero ? (
+                  <svg
+                    aria-hidden
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                ) : null}
               </button>
             ) : null}
 

@@ -257,7 +257,7 @@
 .staff-application-form__section[data-state='done'] .staff-application-form__index {
   background: var(--color-brand-gold);
   border-color: var(--color-brand-gold);
-  color: var(--color-brand-action-text);
+  color: var(--plu-cool-950, #0b0d12);
 }
 
 .staff-application-form__section {

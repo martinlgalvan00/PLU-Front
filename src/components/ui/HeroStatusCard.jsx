@@ -1,8 +1,29 @@
+import { ArrowRight } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
+import { getEventCountdownHeadline, resolveEventStartsAt } from '../../lib/countdown.js'
 import { getStatusMeta } from '../../lib/status.js'
-import CueIcon from './CueIcon.jsx'
+
+const COUNT_REFRESH_MS = 60_000
+
+/** Titular "8 semanas" del meet; se recalcula cada minuto y alcanza para que
+ * pase solo a "6 días" y "5 horas" sin recargar. `null` si no hay fecha. */
+function useMeetHeadline(event) {
+  const startsAt = useMemo(() => resolveEventStartsAt(event), [event])
+  const [headline, setHeadline] = useState(() => getEventCountdownHeadline(startsAt))
+
+  useEffect(() => {
+    setHeadline(getEventCountdownHeadline(startsAt))
+    const id = window.setInterval(
+      () => setHeadline(getEventCountdownHeadline(startsAt)),
+      COUNT_REFRESH_MS,
+    )
+    return () => window.clearInterval(id)
+  }, [startsAt])
+
+  return headline
+}
 
 /**
  * Proof del hero — invitación al próximo meet.
@@ -28,7 +49,20 @@ export default function HeroStatusCard({
   const ticketsAria = t('hero.statusTicketsAria')
   const eventAria = t('hero.statusNextMeet')
   const cueLabel = ticketsAvailable ? t('hero.statusViewTickets') : t('hero.statusViewEvent')
-  const countText = useMeetCountdown(event)
+  const headline = useMeetHeadline(event)
+  const plural = headline?.value === 1 ? 'one' : 'other'
+  const countText = headline
+    ? [
+        t(`pages.pitbull.countdownIntroLead_${plural}`),
+        headline.value,
+        t(
+          `pages.pitbull.countdownIntro${headline.unit[0].toUpperCase()}${headline.unit.slice(1)}_${plural}`,
+        ),
+        t('pages.pitbull.countdownIntroTrail'),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : null
 
   return (
     <Tag
@@ -66,7 +100,7 @@ export default function HeroStatusCard({
               {isAction ? (
                 <span className="hero-meta__go" aria-hidden>
                   <span className="hero-meta__cue">{t('hero.statusViewEvent')}</span>
-                  <CueIcon size={12} />
+                  <ArrowRight size={14} className="hero-meta__arrow" />
                 </span>
               ) : null}
             </span>
@@ -80,7 +114,7 @@ export default function HeroStatusCard({
           {isAction ? (
             <span className="hero-meta__go" aria-hidden>
               <span className="hero-meta__cue">{cueLabel}</span>
-              <CueIcon size={12} />
+              <ArrowRight size={14} className="hero-meta__arrow" />
             </span>
           ) : null}
         </span>

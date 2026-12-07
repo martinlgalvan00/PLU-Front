@@ -162,7 +162,7 @@
 .filter-pills__item.is-active {
   background: var(--color-brand-action);
   box-shadow:
-    0 4px 14px var(--color-accent-border),
+    0 4px 14px var(--plu-gold-alpha-22),
     0 1px 0 rgba(255, 255, 255, 0.12) inset;
   color: var(--filter-pill-active-text, var(--color-brand-action-text));
 }
@@ -931,6 +931,19 @@
   padding: clamp(10px, 1.6vw, 18px) var(--events-shell-pad) clamp(48px, 7vw, 72px);
 }
 
+/* Hero Eventos: m�s compacto y editorial en notebook */
+.events-page--plu-ref .events-page__hero.plu-page-hero {
+  padding-bottom: clamp(16px, 2.4vw, 28px);
+}
+
+[data-theme='light'] .events-page--plu-ref .events-page__hero.plu-page-hero {
+  background: var(--color-bg-primary);
+}
+
+[data-theme='light'] .events-page--plu-ref .events-page__hero .plu-page-hero__title {
+  color: var(--color-text-primary);
+}
+
 .events-page--plu-ref .events-page__hero .plu-page-hero__breadcrumb {
   margin-bottom: clamp(16px, 2.4vw, 28px);
 }
@@ -970,6 +983,10 @@
 }
 
 @media (max-width: 900px) {
+  .events-page--plu-ref .events-page__hero.plu-page-hero {
+    padding-bottom: 28px;
+  }
+
   .events-page--plu-ref .events-page__hero .plu-page-hero__breadcrumb {
     margin-bottom: 14px;
   }
@@ -1078,7 +1095,7 @@
   .events-page__filters-shell.plu-tab-rail__shell
   .filter-pills__item:focus-visible {
   outline: 2px solid
-    color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 55%, transparent);
+    color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -1136,7 +1153,7 @@
 }
 
 .events-page--plu-ref .events-list--design .event-card::before {
-  background: var(--events-editorial-rule, var(--color-accent));
+  background: var(--events-editorial-rule, var(--plu-gold-500));
   border-radius: 99px;
   bottom: 22%;
   left: 0;
@@ -1210,8 +1227,8 @@
 .events-page--plu-ref .event-card__mark,
 .events-page--plu-ref .events-detail__mark {
   align-items: center;
-  background: color-mix(in oklab, var(--color-surface, #fff) 82%, var(--plu-blue-200, #d9aa3d));
-  border: 1px solid color-mix(in oklab, var(--color-accent-hover, #c69222) 38%, transparent);
+  background: color-mix(in oklab, var(--color-surface, #fff) 82%, var(--plu-gold-300, #d9aa3d));
+  border: 1px solid color-mix(in oklab, var(--plu-gold-400, #c69222) 38%, transparent);
   display: inline-flex;
   flex: 0 0 auto;
   justify-content: center;
@@ -1259,7 +1276,7 @@
 
 .events-page--plu-ref .event-card__status[data-tone='warning'],
 .events-page--plu-ref .event-card__status[data-tone='info'] {
-  color: color-mix(in oklab, var(--color-accent-hover, var(--color-brand-gold)) 72%, #fff);
+  color: color-mix(in oklab, var(--plu-gold-400, var(--color-brand-gold)) 72%, #fff);
 }
 
 .events-page--plu-ref .event-card__title {
@@ -1331,8 +1348,8 @@
 }
 
 .events-page--plu-ref .event-card__action--live {
-  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-accent) 36%, transparent);
+  background: color-mix(in oklab, var(--plu-gold-500) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 36%, transparent);
   border-radius: 1px;
   color: var(--color-text-primary);
   font-size: 11.5px;
@@ -1348,8 +1365,8 @@
 }
 
 .events-page--plu-ref .event-card__action--live:hover {
-  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
-  border-color: color-mix(in oklab, var(--color-accent) 52%, transparent);
+  background: color-mix(in oklab, var(--plu-gold-500) 22%, transparent);
+  border-color: color-mix(in oklab, var(--plu-gold-500) 52%, transparent);
 }
 
 /* Responsive por ancho de columna (no solo viewport):
@@ -1429,7 +1446,7 @@
 
 [data-theme='light'] .events-page--plu-ref .event-card__status[data-tone='warning'],
 [data-theme='light'] .events-page--plu-ref .event-card__status[data-tone='info'] {
-  color: color-mix(in oklab, var(--color-accent-ink, var(--color-accent-ink)) 78%, #111);
+  color: color-mix(in oklab, var(--plu-gold-600, #a9790f) 78%, #111);
 }
 
 /* Featured event card ? compacto */
@@ -1505,7 +1522,7 @@
 }
 
 .events-spotlight-card__status--warning {
-  border-color: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  border-color: rgba(242, 183, 5, 0.22);
   color: var(--color-brand-gold);
 }
 
@@ -1777,7 +1794,7 @@
 
 .events-page--plu-ref .events-detail__cta--secondary:hover:not(:disabled) {
   background: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
-  border-color: color-mix(in oklab, var(--color-accent) 42%, transparent);
+  border-color: color-mix(in oklab, var(--plu-gold-500) 42%, transparent);
   box-shadow: none;
 }
 
@@ -1924,7 +1941,7 @@
 
 [data-theme='light'] .events-page--plu-ref .events-detail__cta--secondary:hover:not(:disabled) {
   background: rgba(15, 17, 23, 0.04);
-  border-color: color-mix(in oklab, var(--color-accent-ink) 40%, transparent);
+  border-color: color-mix(in oklab, var(--plu-gold-600) 40%, transparent);
 }
 
 /* ???????????????????????????????????????????????????????
@@ -1989,7 +2006,7 @@
 }
 
 .events-list--design .event-card::before {
-  background: linear-gradient(180deg, var(--color-brand-celeste), var(--color-brand-gold, var(--color-accent)));
+  background: linear-gradient(180deg, var(--color-brand-celeste), var(--color-brand-gold, #f2b705));
   bottom: 0;
   content: '';
   left: 0;
@@ -2072,7 +2089,7 @@
   background: linear-gradient(
     90deg,
     var(--color-brand-celeste),
-    var(--color-brand-gold, var(--color-accent)),
+    var(--color-brand-gold, #f2b705),
     transparent
   );
   border: none;
@@ -2464,96 +2481,6 @@
   line-height: 1.45;
   margin: 0;
   max-width: 42ch;
-}
-
-/* Filtro sin resultados: una línea y un enlace, no una card con ícono.
-   Pisa el fondo/borde de card que traen design-phase2 y los temas. */
-.events-page--list-first .events-list__empty,
-[data-theme] .events-page--list-first .events-list__empty {
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 6%, transparent);
-  border-radius: 0;
-  box-shadow: none;
-  padding: 24px 0 28px;
-}
-
-.events-list__empty-link {
-  align-items: center;
-  background: none;
-  border: 0;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
-  text-underline-offset: 6px;
-}
-
-.events-list__empty-link:hover {
-  text-decoration-color: currentColor;
-}
-
-.events-list__empty-link:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
-}
-
-.events-page__loading {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  margin: 0;
-  padding: clamp(32px, 6vw, 56px) 0;
-}
-
-/* Catálogo vacío: reemplaza filtros en cero, la grilla de un mes vacío y el
-   panel de detalle vacío. Bloque editorial abierto, sin card. */
-.events-season-empty {
-  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
-  display: grid;
-  justify-items: start;
-  padding: clamp(40px, 7vw, 88px) 0 clamp(48px, 8vw, 96px);
-}
-
-.events-season-empty__icon {
-  color: var(--color-accent);
-  margin-bottom: 20px;
-}
-
-.events-season-empty__title {
-  color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: var(--type-display-sm);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: 1;
-  margin: 0;
-  max-width: 18ch;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
-
-.events-season-empty__lead {
-  color: var(--color-text-secondary);
-  font-size: clamp(15px, 1.1vw, 17px);
-  line-height: 1.6;
-  margin: 16px 0 0;
-  max-width: 52ch;
-}
-
-.events-season-empty__actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  margin-top: clamp(24px, 3vw, 32px);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -3308,7 +3235,7 @@
     90deg,
     var(--plu-celeste-500) 0%,
     rgba(255, 255, 255, 0.55) 48%,
-    var(--color-accent) 100%
+    var(--plu-gold-500) 100%
   );
   content: '';
   height: 1.5px;
@@ -3373,7 +3300,7 @@
     90deg,
     var(--plu-celeste-500) 0%,
     rgba(255, 255, 255, 0.4) 50%,
-    var(--color-accent) 100%
+    var(--plu-gold-500) 100%
   );
   content: '';
   height: 2px;
@@ -3711,8 +3638,8 @@
 }
 
 .events-page--list-first .events-calendar-board .event-calendar__chip--warning {
-  background: color-mix(in oklab, var(--color-accent) 20%, transparent);
-  color: var(--color-accent-hover);
+  background: color-mix(in oklab, var(--plu-gold-500) 20%, transparent);
+  color: var(--plu-gold-400);
 }
 
 .events-page--list-first .events-calendar-board .event-calendar__chip--neutral {
@@ -3733,8 +3660,8 @@
 }
 
 [data-theme='light'] .events-page--list-first .events-calendar-board .event-calendar__chip--warning {
-  background: color-mix(in oklab, var(--color-accent) 38%, transparent);
-  color: var(--color-accent-ink, var(--color-accent-ink));
+  background: color-mix(in oklab, var(--plu-gold-500) 38%, transparent);
+  color: var(--plu-gold-600, #a9790f);
 }
 
 [data-theme='light'] .events-page--list-first .events-calendar-board .event-calendar__chip--info {
@@ -3839,7 +3766,7 @@
   background: var(--plu-success-500);
 }
 .events-page--list-first .events-calendar-board .event-calendar__dot--warning {
-  background: var(--color-accent);
+  background: var(--plu-gold-500);
 }
 .events-page--list-first .events-calendar-board .event-calendar__dot--neutral {
   background: var(--color-brand-celeste);

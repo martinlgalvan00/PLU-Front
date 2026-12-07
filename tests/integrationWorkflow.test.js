@@ -270,29 +270,6 @@ describe('integration workflows', () => {
     expect(repository.applyPayment).not.toHaveBeenCalled()
   })
 
-  it('rechaza un pago cobrado en otra cuenta de Mercado Pago aunque referencia y monto coincidan', async () => {
-    const order = { id: 'order-collector-1', kind: 'athlete', amount: 50000, currency: 'ARS' }
-    const repository = {
-      applyPayment: vi.fn(),
-      expectedCollectorId: vi.fn(async () => '111'),
-    }
-    const payment = {
-      id: 'pay-c1',
-      external_reference: order.id,
-      transaction_amount: 50000,
-      currency_id: 'ARS',
-      status: 'approved',
-      collector_id: 222,
-    }
-
-    await expect(applyCanonicalPayment(payment, order, { repository })).rejects.toMatchObject({
-      status: 409,
-      details: { code: 'PAYMENT_COLLECTOR_MISMATCH' },
-    })
-    expect(repository.expectedCollectorId).toHaveBeenCalledWith(order)
-    expect(repository.applyPayment).not.toHaveBeenCalled()
-  })
-
   it('avisa al socio cuando un cobro recurrente es rechazado', async () => {
     const authorizedPayment = {
       id: 'auth-pay-1',

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
 /**
- * "Descargar imagen" tiene que guardar exactamente la misma pieza que se ve
+ * "Descargar entrada" tiene que guardar exactamente la misma pieza que se ve
  * en pantalla (el boarding-pass con el QR real), no un diseño distinto — por
  * eso rasteriza el nodo de TicketPassPreview con el mismo pipeline que ya usa
  * la card de inscripción (eventCardService + html2canvas), en vez de abrir
@@ -110,7 +110,7 @@ describe('descargar entrada', () => {
     generateEventCard.mockResolvedValue(blob)
 
     renderSection()
-    fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar entrada' }))
 
     await waitFor(() => expect(downloadCard).toHaveBeenCalledWith(blob, expect.any(String)))
     expect(generateEventCard).toHaveBeenCalledTimes(1)
@@ -158,7 +158,7 @@ describe('descargar entrada', () => {
     generateEventCard.mockRejectedValue(new Error('captura falló'))
 
     renderSection()
-    fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar entrada' }))
 
     await waitFor(() =>
       expect(screen.getByText('No pudimos generar la imagen. Probá de nuevo.')).toBeTruthy(),
@@ -166,6 +166,6 @@ describe('descargar entrada', () => {
     expect(downloadCard).not.toHaveBeenCalled()
     // La pantalla sigue viva: el pase y la descarga siguen ahí.
     expect(screen.getByTestId('ticket-pass-preview')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Descargar imagen' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Descargar entrada' })).toBeTruthy()
   })
 })

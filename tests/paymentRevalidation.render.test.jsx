@@ -101,8 +101,6 @@ describe('revalidación contra Mercado Pago en la caja de Finanzas', () => {
         // sólo tiene sentido en lo que está por validar).
         sort: 'recent',
         withCounts: true,
-        // Los totales del recuento suman el filtro entero en la base.
-        withTotals: true,
       }),
     )
     await screen.findAllByRole('button', { name: 'Más acciones' })

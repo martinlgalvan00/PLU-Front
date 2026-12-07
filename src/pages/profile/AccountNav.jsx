@@ -65,20 +65,6 @@ function scrollTabIntoRail(rail, tab, instant) {
 }
 
 /**
- * Con mouse, el foco llega en el mousedown: si la cinta se desplazara ahí, el
- * botón se correría antes del mouseup y el click caería en el contenedor, sin
- * cambiar de ficha. Al foco por teclado sí lo acompaña; el click acomoda la
- * cinta después, vía el efecto de `activeId`.
- */
-function focusedByKeyboard(node) {
-  try {
-    return node.matches(':focus-visible')
-  } catch {
-    return true
-  }
-}
-
-/**
  * Índice de la ficha: un panel a la vez (AthleteProfilePage).
  * En mobile es una cinta horizontal — el tab activo queda a la vista.
  *
@@ -183,10 +169,9 @@ export default function AccountNav({
                   aria-selected={isActive}
                   className={`account-nav__item${isActive ? ' is-active' : ''}`}
                   onClick={() => onChange(id)}
-                  onFocus={(event) => {
-                    if (!focusedByKeyboard(event.currentTarget)) return
+                  onFocus={() =>
                     scrollTabIntoRail(railRef.current, itemRefs.current.get(id), reducedMotion)
-                  }}
+                  }
                 >
                   {isActive ? (
                     <m.span

@@ -94,8 +94,6 @@ describe('TicketOrdersSection · cancelar y volver a aceptar', () => {
       }),
     ])
 
-    // El chip aparece cuando llegan los conteos: hideEmpty esconde lo vacío.
-    fireEvent.click(await screen.findByRole('button', { name: /^Aprobadas/ }))
     const manualRow = (await screen.findByText('TORD-abc123')).closest('tr')
     expect(within(manualRow).getByRole('button', { name: 'Cancelar orden' })).toBeTruthy()
 

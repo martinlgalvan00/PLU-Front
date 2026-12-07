@@ -25,23 +25,6 @@ const AUDITED_PREFIXES = ['/api/payments', '/api/athletes', '/api/tickets']
 // señal operativa en local.
 const QUIET_NOT_FOUND_PATHS = new Set(['/json/version', '/favicon.ico'])
 
-// Rutas cuyo path lleva un token al portador (el QR de una entrada o la
-// credencial de un atleta). El path entra en cada log del request y en el
-// `entrypoint`: con el token en claro, quien lee los logs puede abrir esa
-// credencial. Se reemplaza el segmento por `:token`.
-const BEARER_PATHS = [
-  /^(\/api\/tickets\/credentials\/)[^/]+/,
-  /^(\/api\/tickets\/(?:checkin|verify)\/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
-]
-
-export function loggablePath(path) {
-  const value = String(path ?? '')
-  for (const pattern of BEARER_PATHS) {
-    if (pattern.test(value)) return value.replace(pattern, '$1:token')
-  }
-  return value
-}
-
 function inboundRequestId(req) {
   const header = req.get?.('x-request-id')
   return SAFE_ID.test(String(header ?? '')) ? String(header) : newRequestId()
@@ -60,10 +43,9 @@ export function requestContext(req, res, next) {
   // Por donde entro la operacion. Un mismo cobro puede llegar por el checkout
   // del atleta, por el webhook de MP, por el job de recuperacion o por un
   // reintento manual del panel, y el diagnostico cambia segun cual sea.
-  const path = loggablePath(req.path)
-  const entrypoint = `http:${req.method} ${path}`
+  const entrypoint = `http:${req.method} ${req.path}`
 
-  runWithRequestContext({ requestId, entrypoint, method: req.method, path }, () => {
+  runWithRequestContext({ requestId, entrypoint, method: req.method, path: req.path }, () => {
     res.on('finish', () => {
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6
       const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'
@@ -72,7 +54,7 @@ export function requestContext(req, res, next) {
       logger[level]('http.request', {
         requestId,
         method: req.method,
-        path,
+        path: req.path,
         status: res.statusCode,
         durationMs: Math.round(durationMs),
       })

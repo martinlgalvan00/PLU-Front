@@ -98,7 +98,7 @@
 }
 
 [data-theme='light'] .plu-checkout__offer.is-unlocked::after {
-  border-color: var(--color-accent-ink);
+  border-color: var(--plu-gold-600);
 }
 
 @keyframes checkout-offer-unlock {
@@ -540,7 +540,7 @@
 [data-theme='light'] .plu-checkout__offer.is-selected,
 [data-theme='light'] .plu-checkout__pill.is-selected,
 [data-theme='light'] .plu-checkout__pill:focus-within {
-  border-color: var(--color-accent-ink);
+  border-color: var(--plu-gold-600);
 }
 
 [data-theme='light'] .plu-checkout__deadline,
@@ -548,11 +548,11 @@
 [data-theme='light'] .plu-checkout__pill-detail,
 [data-theme='light'] .plu-checkout__pill.is-selected .plu-checkout__pill-detail,
 [data-theme='light'] .plu-checkout__total strong {
-  color: var(--color-accent-ink);
+  color: var(--plu-gold-600);
 }
 
 [data-theme='light'] .plu-checkout__deadline {
-  border-color: color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
+  border-color: color-mix(in srgb, var(--plu-gold-600) 42%, transparent);
 }
 
 @media (max-width: 640px) {

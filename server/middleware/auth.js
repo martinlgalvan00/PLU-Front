@@ -19,18 +19,12 @@ export function requireAuth({
   prisma,
   allowPasswordChangePending = false,
   allowEventScoped = false,
-  allowSecurityStation = false,
 }) {
   return async (req, res, next) => {
     try {
       const result = await readSessionFromRequest({ prisma, req })
       if (!result) {
         next(new HttpError(401, 'No autenticado.'))
-        return
-      }
-
-      if (result.user.role === 'seguridad_plu_arg' && !allowSecurityStation) {
-        next(new HttpError(403, 'Esta cuenta solo puede operar el escáner de su evento.'))
         return
       }
 

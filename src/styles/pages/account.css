@@ -24,8 +24,8 @@
 .account-hero {
   background:
     linear-gradient(165deg, rgba(255, 255, 255, 0.025) 0%, transparent 36%),
-    linear-gradient(165deg, #0f1724 0%, #0a0f17 52%, #07090d 100%);
-  border: 1px solid rgba(185, 227, 250, 0.1);
+    linear-gradient(165deg, #14161b 0%, #0f1014 52%, #0c0d11 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 16px 40px rgba(0, 0, 0, 0.18);
@@ -37,7 +37,7 @@
 }
 
 .account-hero::after {
-  background: var(--gradient-national);
+  background: var(--plu-gradient-stripe, linear-gradient(90deg, #1f5f9e 0 50%, #f2b705 50% 100%));
   content: '';
   height: 2px;
   inset: 0 0 auto 0;
@@ -66,41 +66,8 @@
   min-width: 0;
 }
 
-/* Quién es: avatar chico + rol en una fila, sobre el nombre. */
-.account-hero__who {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-}
-
-.account-hero__avatar {
-  align-items: center;
-  background: linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1px rgba(185, 227, 250, 0.22),
-    0 0 0 4px rgba(185, 227, 250, 0.06);
-  color: var(--plu-ice-white, #f5f8fb);
-  display: inline-flex;
-  flex: none;
-  font-family: var(--font-headline);
-  font-size: 17px;
-  font-weight: var(--font-headline-weight);
-  height: 44px;
-  justify-content: center;
-  letter-spacing: 0.06em;
-  overflow: hidden;
-  width: 44px;
-}
-
-.account-hero__avatar img {
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
-}
-
 .account-hero__eyebrow {
-  color: rgba(255, 255, 255, 0.58);
+  color: color-mix(in srgb, var(--plu-gold-400, #f5c518) 55%, rgba(255, 255, 255, 0.42));
   display: block;
   font-size: 10px;
   font-weight: 600;
@@ -120,15 +87,13 @@
 .account-hero__name,
 .account-hero h1 {
   color: #fff;
-  font-family: var(--font-headline);
-  font-size: clamp(34px, 4.6vw, 48px);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: var(--font-headline-leading);
-  margin: 8px 0 0;
-  max-width: 14ch;
-  text-transform: uppercase;
-  text-wrap: balance;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4.2vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  margin: 6px 0 0;
+  max-width: 18ch;
 }
 
 /* Metadata tipográfica — una línea; el evento lleva el peso. */
@@ -221,282 +186,6 @@
   transform: scale(0.98);
 }
 
-/* Estado de la afiliación: la línea que decide qué puede hacer la persona. */
-.account-hero__standing {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding-top: 14px;
-}
-
-.account-hero__standing-row {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  justify-content: space-between;
-  margin: 0;
-}
-
-.account-hero__standing-label {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.account-hero__standing-value {
-  align-items: center;
-  color: #fff;
-  display: inline-flex;
-  font-size: 14px;
-  font-weight: 600;
-  gap: 8px;
-}
-
-.account-hero__standing-dot {
-  border-radius: 50%;
-  flex: none;
-  height: 7px;
-  width: 7px;
-}
-
-.account-hero__standing--none .account-hero__standing-dot {
-  background: rgba(255, 255, 255, 0.4);
-}
-
-.account-hero__standing--active .account-hero__standing-dot {
-  background: var(--color-accent);
-  box-shadow: 0 0 0 4px var(--color-accent-soft);
-}
-
-/* La cabecera es oscura en los dos temas: el ámbar de light (#92400e) no se
-   lee sobre obsidiana, así que va el del tema oscuro. */
-.account-hero__standing--pending .account-hero__standing-dot {
-  background: var(--plu-warning-400);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--plu-warning-400) 18%, transparent);
-}
-
-.account-hero__standing-until {
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 12.5px;
-  margin: 0;
-}
-
-.account-hero__credential-link {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--color-accent-ink);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  justify-self: start;
-  min-height: 44px;
-  padding: 0;
-}
-
-.account-hero__credential-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.account-hero__credential-link:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 3px;
-}
-
-/* Próximo torneo: título y fecha a la izquierda, días en display a la
-   derecha. Es un botón (lleva a Torneos), con la superficie de la isla. */
-.account-hero__next {
-  align-items: center;
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  border: 1px solid var(--color-accent-border);
-  border-radius: 14px;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  gap: 4px 16px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  min-height: 72px;
-  min-width: 0;
-  padding: 14px 12px 14px 16px;
-  text-align: left;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.account-hero__next:hover {
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
-}
-
-.account-hero__next:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
-}
-
-.account-hero__next:active {
-  transform: scale(0.985);
-}
-
-.account-hero__next-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.account-hero__next-label {
-  color: var(--color-accent);
-  font-size: var(--type-eyebrow);
-  font-weight: 600;
-  letter-spacing: var(--type-eyebrow-tracking);
-  text-transform: uppercase;
-}
-
-.account-hero__next-title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-hero__next-date {
-  color: var(--color-text-secondary);
-  font-size: 12.5px;
-}
-
-.account-hero__next-count {
-  align-items: baseline;
-  display: inline-flex;
-  gap: 5px;
-}
-
-.account-hero__next-number {
-  font-family: var(--font-headline);
-  font-size: 44px;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: 0.9;
-  text-transform: uppercase;
-}
-
-.account-hero__next-unit {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.account-hero__next-chevron {
-  color: var(--color-text-muted);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion-tier='low']) .account-hero__next-number {
-    animation: account-next-count 620ms var(--ease-premium) 200ms both;
-  }
-}
-
-@keyframes account-next-count {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Entre tablet y el layout con sidebar la cabecera tiene dos columnas: el
-   próximo torneo ocupa una fila entera debajo de las dos. */
-@media (min-width: 821px) and (max-width: 991px) {
-  .account-hero__next {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
-
-/* Sidebar de escritorio (280px): sin chevron y con el título en dos líneas
-   si hace falta, para que el nombre del torneo no se corte. */
-@media (min-width: 992px) {
-  .account-hero__next {
-    gap: 4px 12px;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 12px 14px;
-  }
-
-  .account-hero__next-title {
-    white-space: normal;
-  }
-
-  .account-hero__next-number {
-    font-size: 38px;
-  }
-
-  .account-hero__next-chevron {
-    display: none;
-  }
-}
-
-/* Mobile: la credencial es lo primero del inicio de la cuenta. El tab activo
-   ya dice "Credencial", así que el encabezado "Credencial · Mi QR" queda sólo
-   para lectores de pantalla y la tarjeta sube media pantalla. */
-@media (max-width: 640px) {
-  #account-qr > .account-section__heading {
-    block-size: 1px;
-    clip-path: inset(50%);
-    inline-size: 1px;
-    margin: 0;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-  }
-
-  /* El lead repite lo que la tarjeta ya dice ("un solo QR"): en mobile sale y
-     la credencial con "Mostrar en la puerta" sube otra media pantalla. */
-  #account-qr > .account-section__lead {
-    display: none;
-  }
-
-  /* Cabecera compacta: nombre, próximo torneo y estado de la afiliación. El
-     resumen (inscripciones, socio desde) y la fecha de vencimiento ya están
-     en la credencial y en sus fichas; acá empujaban todo una pantalla abajo. */
-  .account-page--design .account-hero {
-    padding-block: 18px 20px;
-  }
-
-  .account-hero__name,
-  .account-hero h1 {
-    font-size: clamp(30px, 9vw, 38px);
-    margin-top: 4px;
-  }
-
-  .account-hero__meta,
-  .account-hero__standing-until {
-    display: none;
-  }
-
-  .account-hero__standing {
-    padding-top: 10px;
-  }
-}
-
 .account-cards {
   display: grid;
   gap: 20px;
@@ -506,8 +195,70 @@
   padding: clamp(40px, 6vw, 56px) clamp(20px, 5vw, 64px);
 }
 
-/* Sin overrides de tema claro para la cabecera: es una isla oscura en los dos
-   temas (`surface-dark-island` en ProfileHero), como las portadas con banda. */
+.account-hero .account-credential {
+  max-width: 400px;
+}
+
+[data-theme='light'] .account-hero {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.7) 0%, transparent 40%),
+    linear-gradient(165deg, #ffffff 0%, #f7f8fa 52%, #f2f3f6 100%);
+  border-color: rgba(15, 17, 23, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 36px rgba(15, 17, 23, 0.06);
+}
+
+[data-theme='light'] .account-hero__name,
+[data-theme='light'] .account-hero h1 {
+  color: #15171c;
+}
+
+[data-theme='light'] .account-hero__eyebrow {
+  color: color-mix(in srgb, var(--plu-gold-500, #f2b705) 40%, rgba(15, 17, 23, 0.48));
+}
+
+[data-theme='light'] .account-hero__role {
+  color: rgba(15, 17, 23, 0.42);
+}
+
+[data-theme='light'] .account-hero__meta {
+  border-top-color: rgba(15, 17, 23, 0.08);
+  color: rgba(15, 17, 23, 0.48);
+}
+
+[data-theme='light'] .account-hero__meta-regs {
+  color: rgba(15, 17, 23, 0.48);
+}
+
+[data-theme='light'] .account-hero__meta-fresh {
+  color: rgba(15, 17, 23, 0.78);
+}
+
+[data-theme='light'] .account-hero__meta-sep {
+  color: rgba(15, 17, 23, 0.26);
+}
+
+[data-theme='light'] .account-hero__meta-event {
+  color: rgba(15, 17, 23, 0.84);
+}
+
+[data-theme='light'] .account-hero__meta-since {
+  color: rgba(15, 17, 23, 0.42);
+}
+
+[data-theme='light'] .account-hero__edit-link {
+  color: rgba(15, 17, 23, 0.55);
+}
+
+[data-theme='light'] .account-hero__edit-link svg {
+  color: color-mix(in srgb, var(--color-brand-gold) 65%, rgba(15, 17, 23, 0.45));
+}
+
+[data-theme='light'] .account-hero__edit-link:hover {
+  color: #15171c;
+  text-decoration-color: color-mix(in srgb, var(--color-brand-gold) 50%, transparent);
+}
 
 @media (max-width: 820px) {
   .account-hero {
@@ -541,13 +292,17 @@
 }
 
 @media (max-width: 520px) {
+  .account-page--design .account-hero {
+    padding-block: 22px 26px;
+  }
+
   .account-hero__identity-col {
     gap: 10px;
   }
 
-  /* Tamaño y aire: los fija el bloque compacto de <=640px. */
   .account-hero__name,
   .account-hero h1 {
+    font-size: clamp(26px, 7.5vw, 32px);
     max-width: none;
     overflow-wrap: anywhere;
   }
@@ -744,7 +499,7 @@
 }
 
 .account-nav__thumb {
-  background: var(--color-accent-ink);
+  background: var(--color-brand-gold);
   border: none;
   border-radius: 0;
   box-shadow: none;
@@ -775,7 +530,7 @@
 }
 
 .account-nav__item.is-active .account-nav__item-content svg {
-  color: var(--color-accent-ink);
+  color: var(--color-brand-gold);
 }
 
 /* Ficha con algo que resolver (hoy: un cobro rechazado en Pagos) — un punto
@@ -843,18 +598,15 @@
       0 10px 28px rgba(0, 0, 0, 0.14);
   }
 
-  /* La mitad del fade es sólida: el chevron se apoya sobre fondo limpio y la
-     etiqueta cortada de la próxima ficha se desvanece detrás, sin leerse a
-     medias ("rial", "Po"). */
   .account-nav__viewport::before,
   .account-nav__viewport::after {
-    width: 56px;
+    width: 52px;
   }
 
   .account-nav__viewport::before {
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
       transparent
     );
     border-radius: 16px 0 0 16px;
@@ -863,7 +615,7 @@
   .account-nav__viewport::after {
     background: linear-gradient(
       270deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
       transparent
     );
     border-radius: 0 16px 16px 0;
@@ -888,14 +640,14 @@
   }
 
   .account-nav__thumb {
-    background: var(--color-accent-soft);
+    background: color-mix(in srgb, var(--color-brand-gold) 22%, transparent);
     border-radius: 12px;
     height: auto;
     inset: 2px;
   }
 
   .account-nav__thumb::after {
-    background: var(--color-accent-ink);
+    background: var(--color-brand-gold);
     border-radius: 1px;
     bottom: 5px;
     content: '';
@@ -929,71 +681,7 @@
   }
 
   [data-theme='light'] .account-nav__thumb {
-    background: var(--color-accent-soft);
-  }
-}
-
-/* Teléfono: accesos grandes, tipo app — ícono arriba y label abajo. Sigue
-   siendo la misma cinta sticky (mismo tablist y mismo scroll horizontal), sólo
-   cambia la forma de cada ficha: más superficie táctil y el ícono como guía. */
-@media (max-width: 640px) {
-  .account-nav__inner {
-    gap: 0;
-    padding-inline: 22px;
-    scroll-padding-inline: 22px;
-  }
-
-  .account-nav__item-content {
-    flex-direction: column;
-    font-size: 11.5px;
-    gap: 5px;
-    justify-content: center;
-    min-height: 62px;
-    min-width: 72px;
-    padding: 6px 10px 9px;
-  }
-
-  .account-nav__item-icon svg {
-    height: 20px;
-    width: 20px;
-  }
-
-  .account-nav__thumb::after {
-    bottom: 3px;
-    left: 22px;
-    right: 22px;
-  }
-}
-
-/* Teléfono: accesos grandes, tipo app — ícono arriba y label abajo. Sigue
-   siendo la misma cinta sticky (mismo tablist y mismo scroll horizontal), sólo
-   cambia la forma de cada ficha: más superficie táctil y el ícono como guía. */
-@media (max-width: 640px) {
-  .account-nav__inner {
-    gap: 0;
-    padding-inline: 22px;
-    scroll-padding-inline: 22px;
-  }
-
-  .account-nav__item-content {
-    flex-direction: column;
-    font-size: 11.5px;
-    gap: 5px;
-    justify-content: center;
-    min-height: 62px;
-    min-width: 72px;
-    padding: 6px 10px 9px;
-  }
-
-  .account-nav__item-icon svg {
-    height: 20px;
-    width: 20px;
-  }
-
-  .account-nav__thumb::after {
-    bottom: 3px;
-    left: 22px;
-    right: 22px;
+    background: color-mix(in srgb, var(--color-brand-gold) 18%, #fff);
   }
 }
 
@@ -1068,33 +756,46 @@
   }
 }
 
-/* ── El panel de la cuenta ──────────────────────────────────────
-   Una sola hoja para todas las pestañas: misma superficie, mismo radio que la
-   ficha del atleta (16px) y el mismo encabezado. Antes convivían cuatro
-   tratamientos (tarjeta blanca, papel lino, lista sin superficie y un título
-   propio en Afiliación) y la cuenta se leía como pantallas sueltas.
-   Sin sombra que cambie al pasar el mouse: el panel no es clickeable. */
 .account-section {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 16px;
-  padding: clamp(24px, 3.4vw, 44px);
-  position: relative;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.05);
+  padding: clamp(24px, 4vw, 36px);
+  transition:
+    box-shadow var(--transition-base),
+    border-color var(--transition-base);
 }
 
-[data-theme='light'] .account-section {
-  box-shadow:
-    0 1px 2px rgba(16, 30, 48, 0.04),
-    0 18px 40px -28px rgba(16, 30, 48, 0.28);
+.account-section:hover {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.08);
 }
 
+.account-section--gold {
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.14);
+}
 
+.account-section--gold:hover {
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.18);
+}
+
+.account-section__icon--gold {
+  background: color-mix(in srgb, var(--color-brand-gold) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-gold) 34%, transparent);
+  color: var(--color-brand-gold-dark);
+}
+
+.account-section__icon--neutral {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
 
 .account-section__heading {
-  align-items: end;
+  align-items: center;
   display: grid;
   gap: 14px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto 1fr auto;
 }
 
 .account-section__heading--simple {
@@ -1112,28 +813,12 @@
   min-width: 0;
 }
 
-/* El rótulo de cada panel: una regla corta en el acento y el texto en
-   versalitas. Es la firma de las portadas del sitio, en chico. Las secciones
-   que no usan la clase lo traen como primer <span> del bloque de título. */
-.account-section__eyebrow,
-.account-section__heading > div > span:first-child:not(:only-child) {
-  align-items: center;
-  color: var(--color-accent-ink);
-  display: inline-flex;
-  font-size: var(--type-eyebrow);
+.account-section__eyebrow {
+  color: var(--color-text-muted);
+  font-size: 10px;
   font-weight: 600;
-  gap: 10px;
-  letter-spacing: var(--type-eyebrow-tracking);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-
-.account-section__eyebrow::before,
-.account-section__heading > div > span:first-child:not(:only-child)::before {
-  background: currentColor;
-  content: '';
-  flex: none;
-  height: 2px;
-  width: 18px;
 }
 
 .account-section__heading--personal h2 {
@@ -1144,8 +829,25 @@
   margin: 0;
 }
 
+.account-section__icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-brand-celeste) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-celeste) 24%, transparent);
+  border-radius: 8px;
+  color: var(--color-brand-celeste);
+  display: flex;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
 
+.account-section__icon--celeste {
+  background: color-mix(in srgb, var(--color-brand-celeste) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-celeste) 26%, transparent);
+  color: var(--color-brand-celeste);
+}
 
+.account-section__heading span,
 .account-payment-options legend,
 .account-plan-options legend,
 .account-history-list span {
@@ -1156,17 +858,11 @@
   text-transform: uppercase;
 }
 
-.account-section__heading h2,
-.account-membership__banner-copy h2 {
+.account-section__heading h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: var(--type-display-sm);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: var(--font-headline-leading);
-  margin: 10px 0 0;
-  text-transform: uppercase;
-  text-wrap: balance;
+  font-size: clamp(20px, 3vw, 25px);
+  font-weight: 600;
+  margin: 3px 0 0;
 }
 
 .account-section__price {
@@ -1184,7 +880,6 @@
 .account-section__empty {
   color: var(--color-text-secondary);
   margin: 18px 0;
-  max-width: 62ch;
 }
 
 .account-empty {
@@ -1354,6 +1049,11 @@
 }
 
 .account-membership__banner-copy h2 {
+  color: var(--color-text-primary);
+  font-size: clamp(24px, 3.4vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
   margin: 0;
 }
 
@@ -2071,27 +1771,25 @@
 
 .account-photo__ring-fill {
   fill: none;
-  stroke: var(--color-accent);
+  stroke: var(--color-brand-gold);
   stroke-linecap: round;
   stroke-width: 3;
   transition: stroke-dashoffset var(--motion-slow) var(--ease-out);
 }
 
 .account-photo__avatar {
-  background:
-    radial-gradient(120% 90% at 30% 15%, rgba(185, 227, 250, 0.16), transparent 60%),
-    linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
-  border: 1px solid rgba(185, 227, 250, 0.2);
+  background: linear-gradient(155deg, var(--plu-gold-400), var(--plu-gold-600));
+  border: 1px solid rgba(242, 183, 5, 0.35);
   border-radius: 50%;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
-  color: var(--plu-ice-white, #f5f8fb);
+  color: #141518;
   cursor: pointer;
   flex: none;
-  font-family: var(--font-headline);
-  font-size: 32px;
-  font-weight: var(--font-headline-weight);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
   height: 88px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   padding: 0;
   position: relative;
   transition:
@@ -2374,11 +2072,7 @@
   font: inherit;
   gap: 5px;
   margin-left: auto;
-  /* 44px de objetivo táctil sin agrandar el aviso: el margen negativo
-     devuelve al flujo lo que suma el alto mínimo. */
-  margin-block: -10px;
-  min-height: 44px;
-  padding: 0 6px;
+  padding: 3px;
 }
 
 .account-plan-options:disabled label,
@@ -2581,13 +2275,34 @@
   opacity: 0.55;
 }
 
-/* Próximos torneos: la lista editorial vive en la hoja, como el resto. */
-#account-events .account-section__heading {
-  border-bottom: 1px solid var(--color-border-subtle);
-  margin-bottom: 4px;
-  padding-bottom: 18px;
+/* Próximos torneos — lista editorial scoped (no toca otras account-section). */
+#account-events.account-section--events {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  position: relative;
 }
 
+#account-events.account-section--events:hover {
+  box-shadow: none;
+}
+
+#account-events .account-section__heading {
+  align-items: end;
+  border-bottom: 1px solid var(--color-border-subtle);
+  gap: 14px;
+  margin-bottom: 4px;
+  padding-bottom: 16px;
+}
+
+#account-events .account-section__icon--gold {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
+  border-radius: 10px;
+  color: var(--color-brand-gold);
+}
 
 #account-events .account-events-list {
   margin-top: 0;
@@ -2777,6 +2492,10 @@
   margin-top: 18px;
 }
 
+[data-theme='light'] #account-events.account-section--events {
+  background: transparent;
+  box-shadow: none;
+}
 
 @media (max-width: 720px) {
   #account-events .account-events-list__row {
@@ -3533,6 +3252,47 @@
   margin: 0;
 }
 
+.account-qr__share {
+  align-items: center;
+  background: transparent;
+  border: 1px solid rgba(242, 183, 5, 0.4);
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  justify-content: center;
+  justify-self: stretch;
+  letter-spacing: 0.02em;
+  min-height: 44px;
+  padding: 11px 18px;
+  transition:
+    background var(--transition-base),
+    border-color var(--transition-base),
+    color var(--transition-base);
+}
+
+.account-qr__share:hover {
+  background: rgba(242, 183, 5, 0.1);
+  border-color: rgba(242, 183, 5, 0.55);
+  box-shadow: none;
+  transform: none;
+}
+
+.account-qr__share:focus-visible {
+  outline: 2px solid rgba(116, 172, 223, 0.5);
+  outline-offset: 2px;
+}
+
+.account-qr__share-hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+  max-width: 36ch;
+}
+
 /* Beneficio provisorio por financiamiento: la credencial ya está habilitada,
    pero el plazo puede vencer y darla de baja sola. Mismos tokens que el aviso
    de pago manual del checkout (register.css .manual-note), declarados acá
@@ -3561,16 +3321,45 @@
     linear-gradient(165deg, #1a1c22 0%, #121418 100%);
 }
 
-/* El mensaje que dejó el equipo va como cita, no como texto suelto. */
+.account-verify--gate {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 48%),
+    color-mix(in srgb, var(--color-warning-bg, #3a2f12) 55%, var(--color-bg-surface) 45%);
+}
+
+.account-verify--gate::before {
+  background: linear-gradient(
+    180deg,
+    var(--color-brand-gold) 0%,
+    color-mix(in srgb, var(--color-brand-gold) 55%, #92400e) 100%
+  );
+}
+
+.account-verify--profile-notice {
+  position: relative;
+  gap: 12px 16px;
+}
+
+.account-verify--profile-notice .account-verify__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.account-verify--profile-notice .account-verify__lead {
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 52ch;
+}
+
 .account-verify--profile-notice .account-verify__email {
-  border-left: 2px solid var(--color-border-strong);
   color: var(--color-text-primary);
   display: block;
   font-family: var(--font-family);
   font-size: 13px;
   line-height: 1.5;
-  margin: 10px 0 0;
-  padding-left: 12px;
+  margin: 8px 0 0;
 }
 
 .account-verify--profile-notice .account-verify__email::before {
@@ -3597,6 +3386,10 @@
 .account-verify__dismiss:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
+}
+
+.account-verify__action svg {
+  flex: none;
 }
 
 .account-qr-pass__gate {
@@ -3912,6 +3705,11 @@
     width: 100%;
   }
 
+  .account-qr__share {
+    justify-self: stretch;
+    justify-content: center;
+  }
+
   .account-qr--locked {
     justify-items: center;
     text-align: center;
@@ -3958,95 +3756,95 @@
    Notice glass compacto — no debe dominar el viewport.
    ============================================= */
 
-/* ── Aviso de cuenta ─────────────────────────────────────────────────
-   Una anatomía para todos: superficie sólida, filete de tono al borde,
-   medallón con el ícono, título + bajada y una acción primaria. El tono
-   (--notice-tone) es el único acento: celeste = pendiente, verde = resuelto.
-   Entra una vez, sin loops. */
 .account-verify {
-  --notice-tone: var(--color-accent);
   align-items: flex-start;
-  animation: account-notice-in 380ms var(--ease-out) both;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%),
+    color-mix(in srgb, var(--color-bg-surface) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid color-mix(in srgb, var(--color-border-subtle) 75%, rgba(255, 255, 255, 0.12));
   border-radius: var(--border-radius-lg);
-  box-shadow: var(--elevation-sm);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 20px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 16px;
+  gap: 10px 14px;
   margin: 24px auto 32px;
   max-width: 1080px;
-  overflow: hidden;
-  padding: 16px 18px 16px 22px;
+  overflow: visible;
+  padding: 10px 14px 10px 16px;
   position: relative;
   width: calc(100% - 2 * clamp(20px, 5vw, 48px));
 }
 
 .account-verify::before {
-  animation: account-notice-rail 640ms var(--ease-out) 120ms both;
-  background: var(--notice-tone);
+  background: linear-gradient(
+    180deg,
+    var(--color-brand-gold) 0%,
+    color-mix(in srgb, var(--color-brand-gold) 40%, #92400e) 100%
+  );
+  border-radius: var(--border-radius-lg) 0 0 var(--border-radius-lg);
   content: '';
   inset: 0 auto 0 0;
   position: absolute;
-  transform-origin: top;
   width: 3px;
 }
 
-@keyframes account-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+/* Estado resuelto: el filete y el ícono pasan de oro (pendiente) a verde
+   (verificado), sin tocar el resto del material. */
+.account-verify--verified::before {
+  background: linear-gradient(
+    180deg,
+    var(--color-success-text) 0%,
+    color-mix(in srgb, var(--color-success-text) 45%, transparent) 100%
+  );
 }
 
-@keyframes account-notice-rail {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-/* Estado resuelto: filete e ícono pasan a verde, el resto no cambia. */
-.account-verify--verified {
-  --notice-tone: var(--color-success-text);
+.account-verify--verified .account-verify__icon {
+  background: color-mix(in srgb, var(--color-success-text) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-success-text) 26%, transparent);
+  color: var(--color-success-text);
 }
 
 .account-verify__icon {
   align-items: center;
-  background: color-mix(in srgb, var(--notice-tone) 12%, transparent);
+  margin-top: 2px;
+  background: color-mix(in srgb, var(--color-brand-gold) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
   border-radius: 50%;
-  color: var(--notice-tone);
+  color: var(--color-brand-gold);
   display: flex;
   flex-shrink: 0;
-  height: 36px;
+  height: 28px;
   justify-content: center;
-  width: 36px;
+  width: 28px;
 }
 
 .account-verify__icon svg {
-  height: 18px;
-  width: 18px;
+  height: 14px;
+  width: 14px;
 }
 
 .account-verify__copy {
-  flex: 1 1 220px;
+  flex: 1 1 200px;
   min-width: 0;
 }
 
 .account-verify__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 650;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
 .account-verify__lead {
   color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  margin: 2px 0 0;
   max-width: 62ch;
 }
 
@@ -4110,7 +3908,7 @@
 }
 
 .account-verify__otp-input:focus-visible {
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-gold) 55%, transparent);
   outline: 2px solid color-mix(in srgb, var(--color-brand-celeste) 40%, transparent);
   outline-offset: 1px;
 }
@@ -4138,40 +3936,26 @@
   margin: 0;
 }
 
-/* Acción primaria: la flecha avanza al pasar el mouse. */
 .account-verify__action {
-  align-items: center;
-  background: var(--color-brand-action);
-  border: 0;
+  background: color-mix(in srgb, var(--color-bg-elevated) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
   border-radius: var(--border-radius-pill);
-  color: var(--color-brand-action-text);
+  color: var(--color-text-primary);
   cursor: pointer;
-  display: inline-flex;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  padding: 0 14px;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
 .account-verify__action:hover:not(:disabled) {
-  background: var(--color-brand-action-hover);
-}
-
-.account-verify__action svg {
-  flex: none;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.account-verify__action:hover:not(:disabled) svg {
-  transform: translateX(3px);
-}
-
-.account-verify__action:focus-visible {
-  outline: 2px solid var(--institution-focus, var(--color-accent));
-  outline-offset: 2px;
+  background: color-mix(in srgb, var(--color-brand-gold) 16%, transparent);
+  border-color: var(--color-brand-gold);
 }
 
 .account-verify__action:disabled {
@@ -4179,20 +3963,24 @@
   opacity: 0.65;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .account-verify,
-  .account-verify::before {
-    animation: none;
-  }
+[data-theme='light'] .account-verify {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(250, 248, 242, 0.9) 100%),
+    var(--color-bg-surface);
+  border-color: rgba(15, 17, 23, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 16px rgba(15, 17, 23, 0.05);
+}
 
-  .account-verify__action,
-  .account-verify__action svg {
-    transition: none;
-  }
+[data-theme='light'] .account-verify__title {
+  color: #15171c;
+}
 
-  .account-verify__action:hover:not(:disabled) svg {
-    transform: none;
-  }
+[data-theme='light'] .account-verify__action {
+  background: #fff;
+  border-color: color-mix(in srgb, var(--color-brand-gold) 50%, rgba(15, 17, 23, 0.16));
+  color: #15171c;
 }
 
 .account-verify--email {
@@ -4445,6 +4233,12 @@
   background: color-mix(in srgb, var(--color-brand-gold) 18%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-brand-gold) 36%, transparent);
   color: var(--color-brand-gold);
+}
+
+[data-theme='light'] .account-hero__profile-badge--warn {
+  background: color-mix(in srgb, var(--color-brand-gold) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
+  color: color-mix(in srgb, var(--plu-gold-600, #c4920a) 80%, #15171c);
 }
 
 /* Aviso inline reutilizable: perfil incompleto (UpcomingEventsSection, tono
@@ -5402,12 +5196,13 @@
   width: 100%;
 }
 
-/* Ledger: un renglón por dato (etiqueta a la izquierda, valor a la derecha).
-   Las tres columnas de antes cortaban "Habilitada para la puerta" en la
-   columna angosta de la vista previa. */
 .account-qr__standing dl {
+  border-top: 1px solid var(--color-border-subtle);
   display: grid;
+  gap: 12px 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
+  padding-top: 14px;
 }
 
 @media (max-width: 719px) {
@@ -5416,6 +5211,11 @@
     text-align: center;
   }
 
+  .account-qr__standing dl {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    width: 100%;
+  }
 
   .account-qr__verify {
     justify-items: center;
@@ -5423,16 +5223,8 @@
 }
 
 .account-qr__standing dl > div {
-  align-items: baseline;
-  border-top: 1px solid var(--color-border-subtle);
-  display: flex;
-  gap: 16px;
-  justify-content: space-between;
-  padding-block: 12px;
-}
-
-.account-qr__standing dd {
-  text-align: right;
+  display: grid;
+  gap: 2px;
 }
 
 .account-qr__standing dt {
@@ -5558,6 +5350,14 @@
     grid-template-columns: 1fr;
   }
 
+  .account-hero .account-credential {
+    /* margin-inline: 0 es necesario: los márgenes auto del componente
+       ganan sobre justify-self y la dejarían centrada en el hero. */
+    justify-self: start;
+    margin-inline: 0;
+    max-width: 440px;
+  }
+
   .account-nav {
     margin: 20px 0 0 0;
     padding: 0;
@@ -5594,31 +5394,16 @@
   }
 
   .account-nav__item {
-    border-radius: 10px;
-    color: var(--color-text-secondary);
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out);
+    border-radius: 8px;
+    transition: background-color var(--transition-fast);
   }
 
   .account-nav__item:hover {
-    background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-    color: var(--color-text-primary);
+    background: rgba(255, 255, 255, 0.04);
   }
 
   .account-nav__item.is-active {
-    background: var(--color-accent-soft);
-    color: var(--color-text-primary);
-  }
-
-  /* El activo lleva la misma regla corta que los rótulos de los paneles. */
-  .account-nav__item.is-active::before {
-    background: var(--color-accent-ink);
-    border-radius: 2px;
-    content: '';
-    inset: 12px auto 12px 0;
-    position: absolute;
-    width: 2px;
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .account-nav__thumb {
@@ -5629,14 +5414,6 @@
     margin: 0;
     max-width: none;
     padding: 0;
-  }
-
-  /* En el tablero los avisos viven dentro de la columna: mismo ancho que el
-     panel que tienen debajo. */
-  .account-main > .account-verify {
-    margin-inline: 0;
-    max-width: none;
-    width: 100%;
   }
 }
 
@@ -5785,14 +5562,6 @@
 
 .account-payment__note--alert {
   color: var(--color-text-secondary);
-}
-
-/* Transferencia avisada sin archivo: la nota y la subida van juntas, con el
-   mismo ancho de lectura que el resto de la fila. */
-.account-payment__proof {
-  display: grid;
-  gap: 6px;
-  max-width: 62ch;
 }
 
 /* Motivo de un cobro rechazado/vencido: el mismo texto que el resto de la
@@ -6038,10 +5807,52 @@
   }
 }
 
+a.account-qr__share {
+  text-decoration: none;
+}
+
+/* Ver la credencial en 3D: acción secundaria debajo de la tarjeta. */
+.account-qr__view3d {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-pill);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.account-qr__view3d:hover {
+  border-color: var(--color-brand-gold);
+}
+
+.account-qr__view3d:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 
 
 /* Entrada de prueba del staff: una línea de acción debajo de la lista, con el
    mismo subrayado que la acción del estado vacío. */
+/* Mis tickets: el panel se entona con las tarjetas del wallet (obsidiana en
+   oscuro, lino en claro) en vez del gris azulado del resto de la cuenta. */
+#account-tickets.account-section {
+  background: #131315;
+  border-color: rgba(232, 214, 170, 0.12);
+}
+
+[data-theme='light'] #account-tickets.account-section {
+  background: #f4efe4;
+  border-color: rgba(80, 62, 20, 0.14);
+}
+
 .account-tickets__test {
   border-top: 1px solid var(--color-border-subtle);
   display: grid;

@@ -1,7 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
-import { adminTourFlag, adminTourSeenFlags, LEGACY_ADMIN_TOUR_FLAG } from '../../shared/uiTours.js'
-import { claimUiFlag, markUiFlag } from '../services/uiFlagsService.js'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 
 const AdminTourContext = createContext(null)
 
@@ -9,37 +7,12 @@ const SEEN_KEY_PREFIX = 'plu-admin-tour-seen:'
 const PROGRESS_KEY_PREFIX = 'plu-tour-progress:'
 const MODE_KEY = 'plu-tour-mode'
 
-/** 'once' (default): se auto-abre una sola vez por cuenta -- ver
- * `accountGateFor`. 'always': se auto-abre cada vez que se entra a la sección.
+/** 'once': se auto-abre la primera vez y no más (default). 'always': se
+ * auto-abre cada vez que se entra a la sección, aunque ya se haya visto.
  * 'off': nunca se auto-abre -- solo queda disponible a demanda (botón de
  * ayuda). El modo es una preferencia del navegador, no del tour puntual. */
 export const TOUR_MODES = ['once', 'always', 'off']
 const DEFAULT_MODE = 'once'
-
-/**
- * El usuario pidió que el tutorial aparezca una vez por cuenta y nada más.
- * Los tours del panel comparten UNA marca: el primero que se abre solo
- * (normalmente la bienvenida del Dashboard) es el único; el resto de las
- * secciones queda a pedido desde el botón de ayuda. La orientación del modo
- * simple tiene la suya. Se guarda en la cuenta (`/api/ui-flags`), así no
- * vuelve en otro dispositivo.
- *
- * La marca del panel es por rol y versión (shared/uiTours.js): vuelve una
- * sola vez si a la persona le cambian el rol o si se publica una versión
- * nueva de los recorridos. Sin rol conocido se usa la marca vieja.
- */
-function accountGateFor(tourId, roleKey) {
-  if (tourId.startsWith('admin-')) {
-    const flag = adminTourFlag(roleKey)
-    return flag
-      ? { kind: 'staff', flag, seenAs: adminTourSeenFlags(roleKey).filter((item) => item !== flag) }
-      : { kind: 'staff', flag: LEGACY_ADMIN_TOUR_FLAG, seenAs: [] }
-  }
-  if (tourId.startsWith('public-orientation')) {
-    return { kind: 'athlete', flag: 'assist_orientation', seenAs: [] }
-  }
-  return null
-}
 
 function hasSeenTour(tourId) {
   try {
@@ -129,16 +102,6 @@ export function AdminTourProvider({ children }) {
   const [activeTour, setActiveTour] = useState(null)
   const [stepIndex, setStepIndex] = useState(0)
   const [tourMode, setTourModeState] = useState(readTourMode)
-  // El último recorrido automático pedido mientras se consultaba la cuenta:
-  // si se cambió de sección en el medio, se muestra el de la pantalla vigente.
-  const latestRequestRef = useRef(null)
-  // Rol de la sesión del panel. Lo fija AdminPage en un layout effect, que
-  // corre antes de los effects de las secciones que arrancan el tour.
-  const audienceRef = useRef(null)
-
-  const setTourAudience = useCallback((roleKey) => {
-    audienceRef.current = roleKey ?? null
-  }, [])
 
   const setTourMode = useCallback((mode) => {
     if (!TOUR_MODES.includes(mode)) return
@@ -153,17 +116,9 @@ export function AdminTourProvider({ children }) {
   }, [])
 
   const startTour = useCallback(
-    async (tourId, steps, { mode = 'modal', startIndex = 0 } = {}) => {
+    (tourId, steps, { mode = 'modal', startIndex = 0 } = {}) => {
       if (!steps?.length || tourMode === 'off') return false
-      const gate = tourMode === 'once' ? accountGateFor(tourId, audienceRef.current) : null
-      if (gate) {
-        latestRequestRef.current = { tourId, steps, mode, startIndex }
-        if (!(await claimUiFlag(gate.kind, gate.flag, { seenAs: gate.seenAs }))) return false
-        ;({ tourId, steps, mode, startIndex } = latestRequestRef.current)
-        latestRequestRef.current = null
-      } else if (tourMode === 'once' && hasSeenTour(tourId)) {
-        return false
-      }
+      if (tourMode === 'once' && hasSeenTour(tourId)) return false
       // Se marca "visto" apenas arranca, no solo al cerrarlo: si la sección
       // se desmonta o la página se recarga a mitad del tour (navegación
       // rápida entre secciones, hot-reload), antes el flag nunca se
@@ -179,9 +134,6 @@ export function AdminTourProvider({ children }) {
 
   const replayTour = useCallback((tourId, steps, { mode = 'modal', startIndex = 0 } = {}) => {
     if (!steps?.length) return false
-    // Verlo a mano también cuenta: después no se abre solo.
-    const gate = accountGateFor(tourId, audienceRef.current)
-    if (gate) void markUiFlag(gate.kind, gate.flag)
     setActiveTour({ id: tourId, steps, mode })
     setStepIndex(Math.min(Math.max(startIndex, 0), steps.length - 1))
     return true
@@ -228,7 +180,6 @@ export function AdminTourProvider({ children }) {
       isLastStep: activeTour ? stepIndex >= activeTour.steps.length - 1 : false,
       tourMode,
       setTourMode,
-      setTourAudience,
       startTour,
       replayTour,
       closeTour,
@@ -243,7 +194,6 @@ export function AdminTourProvider({ children }) {
       stepIndex,
       tourMode,
       setTourMode,
-      setTourAudience,
       startTour,
       replayTour,
       closeTour,
@@ -266,7 +216,6 @@ const NOOP_TOUR_CONTEXT = {
   isLastStep: false,
   tourMode: DEFAULT_MODE,
   setTourMode: () => {},
-  setTourAudience: () => {},
   startTour: () => false,
   replayTour: () => false,
   closeTour: () => {},

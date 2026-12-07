@@ -9,23 +9,6 @@ const STAFF_APPLICATION_BUCKET = 'staff-application-documents'
 
 let adminClient = null
 
-/**
- * Tope por pedido a Supabase (PostgREST, RPC, Storage). Sin él, una base
- * saturada dejaba cada escaneo, login o checkout colgado hasta el maxDuration
- * de 60 s de Vercel, acumulando instancias que empeoraban la presión sobre el
- * pooler. Con 20 s el pedido falla con un error claro y libera la función;
- * alcanza de sobra para la subida o descarga de un comprobante.
- */
-export const SUPABASE_REQUEST_TIMEOUT_MS = 20_000
-
-export function fetchWithTimeout(timeoutMs = SUPABASE_REQUEST_TIMEOUT_MS, baseFetch = fetch) {
-  return (input, init = {}) => {
-    const timeout = AbortSignal.timeout(timeoutMs)
-    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
-    return baseFetch(input, { ...init, signal })
-  }
-}
-
 export function requireSupabaseAdminConfig(env = process.env) {
   const url = env.SUPABASE_URL?.trim()
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -48,7 +31,6 @@ export function getSupabaseAdmin() {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         headers: { 'X-Client-Info': 'plu-front-server-admin' },
-        fetch: fetchWithTimeout(),
       },
     })
   }

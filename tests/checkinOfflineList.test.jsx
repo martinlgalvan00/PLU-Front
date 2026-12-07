@@ -10,7 +10,6 @@ import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 const getAllowlist = vi.fn()
 const enqueueCheckin = vi.fn(async () => ({ localId: 'local-1' }))
 const getEventCheckinAllowlist = vi.fn()
-const findInAllowlist = vi.fn(async () => null)
 let online = true
 const refreshCounts = vi.fn()
 const noteSnapshot = vi.fn()
@@ -18,7 +17,7 @@ const noteSnapshot = vi.fn()
 vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   downloadAllowlist: vi.fn(async (_slug, data) => data),
   enqueueCheckin: (...args) => enqueueCheckin(...args),
-  findInAllowlist: (...args) => findInAllowlist(...args),
+  findInAllowlist: vi.fn(async () => null),
   getAllowlist: (...args) => getAllowlist(...args),
 }))
 
@@ -68,7 +67,7 @@ const SNAPSHOT = {
   registrations: [],
 }
 
-function setup({ securityZone = { name: 'Puerta 1', scope: 'gate_tickets' } } = {}) {
+function setup() {
   return renderHook(
     () =>
       useCheckInWorkspace({
@@ -79,7 +78,7 @@ function setup({ securityZone = { name: 'Puerta 1', scope: 'gate_tickets' } } = 
         onCheckInTicket: vi.fn(),
         onRefreshTickets: vi.fn(),
         registrations: [],
-        securityZone,
+        securityZone: { name: 'Puerta 1', scope: 'gate_tickets' },
         tickets: [],
       }),
     { wrapper },
@@ -92,8 +91,6 @@ beforeEach(() => {
   enqueueCheckin.mockClear()
   getEventCheckinAllowlist.mockReset()
   refreshCounts.mockReset()
-  findInAllowlist.mockReset()
-  findInAllowlist.mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -103,46 +100,6 @@ afterEach(() => {
 })
 
 describe('lista offline de la puerta', () => {
-  // El torneo terminó ayer: la ventana ya cerró.
-  const PAST_WINDOW = {
-    validFrom: '2020-03-07T03:00:00.000Z',
-    validUntil: '2020-03-09T03:00:00.000Z',
-    firstDay: '2020-03-07',
-    lastDay: '2020-03-08',
-  }
-  const COMPETITOR = {
-    registrationId: 'reg-bruno',
-    athleteName: 'Bruno Díaz',
-    documentLast4: '9888',
-    status: 'confirmada',
-  }
-
-  it('sin señal, un competidor fuera de las fechas del torneo no queda habilitado', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    getAllowlist.mockResolvedValue({
-      ...SNAPSHOT,
-      registrations: [COMPETITOR],
-      competitorDoorWindow: PAST_WINDOW,
-    })
-    getEventCheckinAllowlist.mockRejectedValue(new Error('offline'))
-    findInAllowlist.mockResolvedValue({ kind: 'registration', entry: COMPETITOR, doorWindow: PAST_WINDOW })
-    const { result } = setup({ securityZone: null })
-
-    await waitFor(() => {
-      expect(result.current.rows.some((row) => row.name === 'Bruno Díaz')).toBe(true)
-    })
-    const row = result.current.rows.find((item) => item.name === 'Bruno Díaz')
-    expect(row.doorWindow).toEqual(PAST_WINDOW)
-    expect(result.current.canAdmitRow({ ...row, status: 'pagada' })).toBe(false)
-
-    await act(async () => {
-      await result.current.handleScan('6a1f8c2e-7b3d-4e5f-9a0b-1c2d3e4f5a6b')
-    })
-    await waitFor(() => expect(result.current.scanResult?.kind).toBe('registration'))
-    expect(result.current.scanResult).toMatchObject({ outcome: 'expired', canCheckIn: false })
-    expect(result.current.scanResult.row.doorWindow).toEqual(PAST_WINDOW)
-  })
-
   it('muestra la foto local si la red falla', async () => {
     getAllowlist.mockResolvedValue(SNAPSHOT)
     getEventCheckinAllowlist.mockRejectedValue(new Error('offline'))

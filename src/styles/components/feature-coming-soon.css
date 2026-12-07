@@ -8,7 +8,7 @@
 }
 
 .feature-coming-soon__icon {
-  color: var(--color-brand-gold, var(--color-accent));
+  color: var(--color-brand-gold, var(--plu-gold-500));
   flex-shrink: 0;
   margin-top: 0.1rem;
 }

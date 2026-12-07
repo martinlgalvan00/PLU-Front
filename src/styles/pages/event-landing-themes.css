@@ -12,19 +12,18 @@
   --event-action-text: var(--color-brand-action-text);
 }
 
-/* El tema por defecto sigue al sitio: acción en celeste (oscuro) o azul
-   nacional (claro), como desde el rediseño Argentine Strength. Antes forzaba
-   el botón en oro y el acento en celeste 400, que en claro no llegaba a AA. */
 .event-landing-theme[data-event-theme='plu-default'] {
   --color-brand-celeste: var(--plu-celeste-400);
   --color-brand-celeste-dim: var(--plu-celeste-alpha-18);
   --color-brand-celeste-glow: var(--plu-celeste-alpha-35);
-  --event-accent: var(--color-accent-ink);
-  --event-accent-soft: var(--color-accent-soft);
-  --event-accent-glow: var(--color-accent-border);
-  --event-action: var(--color-brand-action);
-  --event-action-hover: var(--color-brand-action-hover);
-  --event-action-text: var(--color-brand-action-text);
+  --color-brand-action: var(--plu-gold-500);
+  --color-brand-action-hover: var(--plu-gold-400);
+  --event-accent: var(--plu-celeste-400);
+  --event-accent-soft: var(--plu-celeste-alpha-18);
+  --event-accent-glow: var(--plu-celeste-alpha-35);
+  --event-action: var(--plu-gold-500);
+  --event-action-hover: var(--plu-gold-400);
+  --event-action-text: #14181f;
 }
 
 .event-landing-theme[data-event-theme='night-steel'] {

@@ -11,44 +11,11 @@
  */
 
 import { HttpError } from '../lib/errors.js'
-import { securityEventClosesAt } from '../../src/lib/securityEventWindow.js'
-
-export { securityEventClosesAt } from '../../src/lib/securityEventWindow.js'
-
-const EVENT_COLUMNS = 'id, slug, title, starts_at, ends_at, event_days(date)'
 
 // Forma normalizada que consumen resolveAccessLinkExpiry, la notificación de
 // credenciales y la clasificación del ciclo de vida.
 function normalizeEventRow(row) {
-  return {
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at,
-    eventDays: row.event_days ?? [],
-  }
-}
-
-export function assertSecurityEventOpen(event, now = new Date()) {
-  const closesAt = securityEventClosesAt(event)
-  if (closesAt && closesAt <= now) {
-    throw new HttpError(410, 'El evento terminó y el puesto está cerrado.', {
-      code: 'security_event_closed',
-    })
-  }
-  return closesAt
-}
-
-export async function requireOpenSecurityEvent(admin, user, eventSlug = user.eventSlug) {
-  if (!user.eventId || !user.eventSlug || eventSlug !== user.eventSlug) {
-    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', { code: 'event_scope' })
-  }
-  const event = await requireSupabaseEvent(admin, user.eventId)
-  if (event.slug !== eventSlug) {
-    throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', { code: 'event_scope' })
-  }
-  return { event, closesAt: assertSecurityEventOpen(event) }
+  return { id: row.id, slug: row.slug, title: row.title, endsAt: row.ends_at }
 }
 
 /**
@@ -63,7 +30,7 @@ export async function fetchSupabaseEvent(admin, eventId) {
   if (!admin || !eventId) return null
   const { data, error } = await admin
     .from('events')
-    .select(EVENT_COLUMNS)
+    .select('id, slug, title, ends_at')
     .eq('id', eventId)
     .maybeSingle()
   if (error || !data) return null
@@ -80,7 +47,7 @@ export async function requireSupabaseEvent(admin, eventId) {
 
   const { data, error } = await admin
     .from('events')
-    .select(EVENT_COLUMNS)
+    .select('id, slug, title, ends_at')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -90,7 +57,7 @@ export async function requireSupabaseEvent(admin, eventId) {
       details: error.message,
     })
   }
-  if (!data) throw new HttpError(400, 'El evento no existe.', { code: 'security_event_missing' })
+  if (!data) throw new HttpError(400, 'El evento no existe.')
   return normalizeEventRow(data)
 }
 
@@ -107,7 +74,10 @@ export async function fetchSupabaseEventsByIds(admin, ids) {
   const uniqueIds = [...new Set(ids)].filter(Boolean)
   if (!admin || uniqueIds.length === 0) return new Map()
 
-  const { data, error } = await admin.from('events').select(EVENT_COLUMNS).in('id', uniqueIds)
+  const { data, error } = await admin
+    .from('events')
+    .select('id, slug, title, ends_at')
+    .in('id', uniqueIds)
   if (error) {
     throw new Error(`No se pudieron leer los eventos de seguridad: ${error.message}`)
   }

@@ -18,25 +18,11 @@ describe('classifySecurityUsers', () => {
 
   it('desactiva pero no purga dentro de la gracia', () => {
     const users = [{ eventId: 'evt-just-ended', status: 'active' }]
-    // La última jornada terminó a las 00:00 de Argentina.
-    const eventsById = eventsMap([['evt-just-ended', '2026-07-18T23:00:00.000Z']])
+    // terminó hace 1 h, gracia de 24 h todavía no cumplida
+    const eventsById = eventsMap([['evt-just-ended', '2026-07-19T11:00:00.000Z']])
     const result = classifySecurityUsers({ users, eventsById, now: NOW, graceMs: GRACE_MS })
     expect(result.disableEventIds).toEqual(['evt-just-ended'])
     expect(result.purgeEventIds).toEqual([])
-  })
-
-  it('usa la última jornada a medianoche de Argentina aunque ends_at sea anterior', () => {
-    const users = [{ eventId: 'evt-last-day', status: 'active' }]
-    const eventsById = new Map([['evt-last-day', {
-      endsAt: '2026-07-18T23:00:00Z',
-      eventDays: [{ date: '2026-07-19' }, { date: '2026-07-18' }, { date: null }],
-    }]])
-    const classifyAt = (time) => classifySecurityUsers({
-      users, eventsById, graceMs: GRACE_MS, now: new Date(time),
-    })
-    expect(classifyAt('2026-07-20T02:59:59.999Z').disableEventIds).toEqual([])
-    expect(classifyAt('2026-07-20T03:00:00.000Z').disableEventIds).toEqual(['evt-last-day'])
-    expect(classifyAt('2026-07-21T03:00:00.000Z').purgeEventIds).toEqual(['evt-last-day'])
   })
 
   it('purga (y desactiva) pasada la gracia', () => {
@@ -85,15 +71,6 @@ describe('classifySecurityUsers', () => {
   it('no clasifica eventos sin ends_at (fin desconocido)', () => {
     const users = [{ eventId: 'evt-nofin', status: 'active' }]
     const eventsById = eventsMap([['evt-nofin', null]])
-    const result = classifySecurityUsers({ users, eventsById, now: NOW, graceMs: GRACE_MS })
-    expect(result).toEqual({ disableEventIds: [], purgeEventIds: [] })
-  })
-
-  it('un evento con inicio pero sin fin ni jornadas tampoco se cierra tras el primer día', () => {
-    const users = [{ eventId: 'evt-inicio', status: 'active' }]
-    const eventsById = new Map([
-      ['evt-inicio', { endsAt: null, startsAt: '2026-07-10T13:00:00.000Z', eventDays: [] }],
-    ])
     const result = classifySecurityUsers({ users, eventsById, now: NOW, graceMs: GRACE_MS })
     expect(result).toEqual({ disableEventIds: [], purgeEventIds: [] })
   })

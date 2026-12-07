@@ -21,7 +21,6 @@ import {
   getEventConsistencyWarnings,
   getEventRegistrationAvailability,
   mapDraftToPreviewEvent,
-  uploadEventDocumentRequest,
   uploadEventHeroRequest,
 } from '../../services/eventAdminService.js'
 import { normalizeEventLanding } from '../../lib/eventLanding.js'
@@ -837,18 +836,13 @@ export default function AdminEventEditor({
     }
   }
 
-  /**
-   * Sube una imagen (o el PDF del bloque "Documento") para un bloque propio de
-   * la landing; el bloque guarda la ruta.
-   */
+  /** Sube una imagen para un bloque propio de la landing; el bloque guarda la ruta. */
   async function handleBlockImageUpload(file) {
     const slug = draft.slug || sourceEvent?.slug
     if (!slug || !file) return null
     setHeroUploading(true)
     try {
-      return file.type === 'application/pdf'
-        ? await uploadEventDocumentRequest(slug, file)
-        : await uploadEventHeroRequest(slug, file)
+      return await uploadEventHeroRequest(slug, file)
     } catch (error) {
       setSyncError(error?.message ?? t('admin.eventEditor.landingHeroUploadFailed'))
       return null

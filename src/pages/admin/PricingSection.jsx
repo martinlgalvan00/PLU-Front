@@ -1173,7 +1173,7 @@ export default function PricingSection({
 
   return (
     <section className="admin-pricing" aria-labelledby="admin-pricing-title">
-      <header className="admin-pricing__hero" data-tour="pricing-hero">
+      <header className="admin-pricing__hero">
         <div className="admin-pricing__hero-copy">
           <p className="admin-pricing__eyebrow">
             <BadgeDollarSign size={14} aria-hidden />
@@ -1223,7 +1223,7 @@ export default function PricingSection({
         <p className="admin-pricing__loading">{t('admin.sections.pricing.loading')}</p>
       ) : null}
 
-      <section className="admin-pricing__block" aria-labelledby="pricing-plans-title" data-tour="pricing-plans">
+      <section className="admin-pricing__block" aria-labelledby="pricing-plans-title">
         <header className="admin-pricing__block-head">
           <div>
             <h2 id="pricing-plans-title">{t('admin.sections.pricing.plansTitle')}</h2>
@@ -1909,7 +1909,7 @@ export default function PricingSection({
         </div>
       </section>
 
-      <section className="admin-pricing__block" aria-labelledby="pricing-codes-title" data-tour="pricing-codes">
+      <section className="admin-pricing__block" aria-labelledby="pricing-codes-title">
         <header className="admin-pricing__block-head">
           <div>
             <h2 id="pricing-codes-title">{t('admin.sections.pricing.discountCodesTitle')}</h2>
@@ -2872,7 +2872,7 @@ export default function PricingSection({
         />
       ) : null}
 
-      <section className="admin-pricing__block" aria-labelledby="pricing-subscriptions-title" data-tour="pricing-subscriptions">
+      <section className="admin-pricing__block" aria-labelledby="pricing-subscriptions-title">
         <header className="admin-pricing__block-head">
           <div>
             <h2 id="pricing-subscriptions-title">

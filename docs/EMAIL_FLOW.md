@@ -65,7 +65,7 @@ Alta de un email nuevo: se declara **solo** en `emailCatalog.js` y se le agrega 
 | `welcome` | Legacy (ya no se dispara en el alta; se mantiene el template) | no |
 | `email_verification` | Registro + `POST /api/athletes/me/resend-verification` | no (crítico) |
 | `password_reset` | `POST /api/athletes/forgot-password` | no (crítico) |
-| `security_access` | Alta y reenvío del acceso del equipo de Seguridad | no (crítico) |
+| `security_access` | Alta de cuenta de seguridad | no (crítico) |
 | `staff_invitation` | Alta o reenvío de acceso al panel | no (crítico) |
 | `staff_email_change` | Solicitud de cambio de email del staff | no (crítico) |
 | `staff_email_changed` | Aviso a la casilla anterior | no (crítico) |
@@ -131,15 +131,9 @@ mejora la pieza sin tocar código.
 El HTML de fallback usa hex literales espejo de `src/styles/tokens/palette.css` (los clientes de
 correo no resuelven custom properties). Si cambia la paleta, hay que sincronizarlos a mano.
 
-Dirección "Argentine Strength": banda de marca grafito (el mismo `#1a1c22` del fondo del PNG del
-emblema, para que no se vea su cuadrado) con el emblema, el wordmark, el rótulo de categoría en
-celeste y el titular condensado en mayúscula; regla celeste de 3px; cuerpo blanco a 600px con
-texto de 16px; fichas de datos con reglas finas; botón azul nacional sólido con VML para Outlook;
-pie institucional. El dorado queda para afiliación/credencial y el rojo sólo para error real.
-El `<style>` del head sólo agrega mobile (≤480px: fichas apiladas, botón a todo el ancho) y modo
-oscuro (`prefers-color-scheme`); todo lo crítico va inline. El emblema se sirve desde
-`EMAIL_PUBLIC_ASSET_BASE_URL` + `/brand/plu-argentina-email.png`. Para revisar el diseño en el
-navegador:
+El encabezado es negro con el emblema Argentina croppeado y el wordmark de marca;
+el título del mail va en el cuerpo blanco (`{APP_URL}/brand/plu-argentina-email.png`).
+Sin `APP_URL` válida cae al wordmark tipográfico. Para revisar el diseño en el navegador:
 
 ```bash
 npm run email:previews

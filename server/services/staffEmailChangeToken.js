@@ -3,7 +3,7 @@ import { HttpError } from '../lib/errors.js'
 
 /**
  * Token firmado para confirmar el cambio de email de una cuenta del panel
- * (stateless). payload = { uid, frm, eml, typ: 'staff_email_change', exp }
+ * (stateless). payload = { uid, eml, typ: 'staff_email_change', exp }
  *
  * Mismo esquema que `emailVerificationToken.js` / `passwordResetToken.js`, con
  * una diferencia central: el email nuevo viaja **dentro** del payload firmado.
@@ -12,10 +12,6 @@ import { HttpError } from '../lib/errors.js'
  *
  * El `typ` propio impide que un token de reset de atleta o de verificación
  * sirva acá, aunque los tres compartan `AUTH_SECRET`.
- *
- * `frm` es el email que tenía la cuenta al pedirlo. Sin él, un link viejo
- * seguía sirviendo después de otro cambio: quien conservara la casilla de un
- * pedido anterior podía volver a mover la cuenta a esa dirección.
  *
  * TTL de 24 h: el link se manda a la casilla nueva y confirmarlo es una acción
  * deliberada del usuario, que ya está logueado cuando la pide.
@@ -37,14 +33,13 @@ function sign(payloadB64, secret) {
 }
 
 /**
- * @param {{ userId: string, previousEmail: string, email: string, expiresAt?: Date, secret?: string }} params
+ * @param {{ userId: string, email: string, expiresAt?: Date, secret?: string }} params
  */
-export function createStaffEmailChangeToken({ userId, previousEmail, email, expiresAt, secret }) {
+export function createStaffEmailChangeToken({ userId, email, expiresAt, secret }) {
   const key = resolveSecret(secret)
   const expDate = expiresAt ?? new Date(Date.now() + DEFAULT_TTL_MS)
   const payload = {
     uid: userId,
-    frm: String(previousEmail ?? '').trim().toLowerCase(),
     eml: String(email).trim().toLowerCase(),
     typ: TOKEN_TYPE,
     exp: Math.floor(expDate.getTime() / 1000),
@@ -56,7 +51,7 @@ export function createStaffEmailChangeToken({ userId, previousEmail, email, expi
 /**
  * @param {string} token
  * @param {{ secret?: string, now?: Date }} [options]
- * @returns {{ uid: string, frm: string, eml: string, exp: number } | null}
+ * @returns {{ uid: string, eml: string, exp: number } | null}
  */
 export function verifyStaffEmailChangeToken(token, { secret, now = new Date() } = {}) {
   const key = resolveSecret(secret)
@@ -79,10 +74,10 @@ export function verifyStaffEmailChangeToken(token, { secret, now = new Date() } 
     return null
   }
 
-  if (payload?.typ !== TOKEN_TYPE || !payload?.uid || !payload?.eml || !payload?.frm) return null
+  if (payload?.typ !== TOKEN_TYPE || !payload?.uid || !payload?.eml) return null
   if (typeof payload.exp !== 'number' || payload.exp * 1000 <= now.getTime()) return null
 
-  return { uid: payload.uid, frm: payload.frm, eml: payload.eml, exp: payload.exp }
+  return { uid: payload.uid, eml: payload.eml, exp: payload.exp }
 }
 
 export const STAFF_EMAIL_CHANGE_TTL_MS = DEFAULT_TTL_MS

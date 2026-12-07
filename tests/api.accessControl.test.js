@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../server/app.js'
 import {
   ACCESS_ROLE_TEMPLATES,
@@ -6,6 +6,7 @@ import {
   PERMISSION_CATALOG,
   ROLE_HIERARCHY,
 } from '../src/lib/permissions.js'
+import { resetSessionCaches } from '../server/lib/sessionCache.js'
 import { hashPassword } from '../server/services/passwordService.js'
 import { hashToken } from '../server/services/sessionService.js'
 
@@ -352,47 +353,12 @@ describe('RBAC jerárquico (/api/access-control/roles)', () => {
   })
 })
 
-describe('nadie concede lo que no tiene', () => {
-  it('un Administrador no arma un rol con el borrado reservado a Super Admin', async () => {
-    const state = createPrismaDouble({ actorRole: 'admin_plu_arg' })
-    const target = listen(createApp({ prisma: state.prisma, env: ENV }))
+describe('caché de sesiones frente a cambios de rol', () => {
+  beforeEach(() => resetSessionCaches())
 
-    try {
-      const cookie = await login(target.url, state)
-      const created = await createRole(target.url, cookie, {
-        name: 'Limpieza',
-        permissionKeys: ['admin.athletes.read', 'admin.athletes.delete'],
-      })
-      expect(created.status).toBe(403)
-
-      const edited = await updatePermissions(target.url, cookie, 'plu_arg', [
-        'admin.events.read',
-        'admin.events.delete',
-      ])
-      expect(edited.status).toBe(403)
-    } finally {
-      await target.close()
-    }
-  })
-
-  it('Super Admin sí puede conceder el borrado', async () => {
-    const state = createPrismaDouble({ actorRole: 'admin_maximal' })
-    const target = listen(createApp({ prisma: state.prisma, env: ENV }))
-
-    try {
-      const cookie = await login(target.url, state)
-      const created = await createRole(target.url, cookie, {
-        name: 'Limpieza',
-        permissionKeys: ['admin.athletes.read', 'admin.athletes.delete'],
-      })
-      expect(created.status).toBe(201)
-    } finally {
-      await target.close()
-    }
-  })
-})
-
-describe('vigencia de permisos y sesiones de staff', () => {
+  // Un usuario PLU con sesión viva. Comparte el objeto del rol con la base
+  // falsa, igual que una relación: lo que el admin edite lo ve su próxima
+  // lectura de la base, pero no la caché.
   function addPluUser(state) {
     const accessRole = state.roles.find(({ key }) => key === 'plu_arg')
     state.users.push({
@@ -419,7 +385,7 @@ describe('vigencia de permisos y sesiones de staff', () => {
   const readSummary = (url, cookie) =>
     fetch(`${url}/api/launch-interest/summary`, { headers: headers(cookie) })
 
-  it('un recorte de la matriz rige en el próximo request', async () => {
+  it('un recorte de la matriz rige en el próximo request, no cuando vence el TTL', async () => {
     const state = createPrismaDouble()
     const pluCookie = addPluUser(state)
     const target = listen(
@@ -432,6 +398,7 @@ describe('vigencia de permisos y sesiones de staff', () => {
 
     try {
       const adminCookie = await login(target.url, state)
+      // Calienta la caché: PLU lee el Dashboard.
       expect((await readSummary(target.url, pluCookie)).status).toBe(200)
 
       const cut = await updatePermissions(target.url, adminCookie, 'plu_arg', [
@@ -440,26 +407,6 @@ describe('vigencia de permisos y sesiones de staff', () => {
       expect(cut.status).toBe(200)
 
       expect((await readSummary(target.url, pluCookie)).status).toBe(403)
-    } finally {
-      await target.close()
-    }
-  })
-
-  it('respeta una revocacion persistida por otra instancia', async () => {
-    const state = createPrismaDouble()
-    const pluCookie = addPluUser(state)
-    const target = listen(
-      createApp({
-        prisma: state.prisma,
-        env: ENV,
-        launchInterestRepository: { getSummary: async () => ({ total: 1 }) },
-      }),
-    )
-
-    try {
-      expect((await readSummary(target.url, pluCookie)).status).toBe(200)
-      state.sessions.find(({ id }) => id === 'ses-plu').revokedAt = new Date()
-      expect((await readSummary(target.url, pluCookie)).status).toBe(401)
     } finally {
       await target.close()
     }

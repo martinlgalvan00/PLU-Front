@@ -232,8 +232,6 @@ export function documentKind(documentId) {
 export function formatDocumentWithKind(documentId) {
   const value = String(documentId ?? '').trim()
   if (!value) return ''
-  // Documento recortado de la lista offline (···1234): no se sabe de qué tipo es.
-  if (value.startsWith('···')) return value
   return `${documentKind(value)} ${value}`
 }
 

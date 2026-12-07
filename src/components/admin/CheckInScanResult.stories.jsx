@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, ScanLine, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, XCircle } from 'lucide-react'
 import '../../styles/layout/admin-shell.css'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
@@ -43,7 +43,7 @@ export const Espectador = {
     scanPersonName: 'Juana Pérez',
     scanPersonDoc: '30111222',
     scanTicketPaid: true,
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
     scanResult: {
       kind: 'ticket',
       outcome: 'ready',
@@ -76,7 +76,7 @@ export const Entrenador = {
     scanPersonName: 'Coach Gómez',
     scanPersonDoc: '28999111',
     scanTicketPaid: true,
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
     scanResult: {
       kind: 'ticket',
       outcome: 'ready',
@@ -104,7 +104,7 @@ export const YaUtilizada = {
     scanPersonName: 'Coach Gómez',
     scanPersonDoc: '28999111',
     scanTicketPaid: true,
-    scanVerdict: { Icon: XCircle, tone: 'danger' },
+    scanVerdict: { Icon: AlertTriangle, tone: 'warning' },
     scanResult: {
       kind: 'ticket',
       outcome: 'already_used',
@@ -212,7 +212,7 @@ export const EntrenadorPrimerIngreso = {
     scanPersonName: 'Coach Gómez',
     scanPersonDoc: '28999111',
     scanTicketPaid: true,
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
     scanResult: {
       kind: 'ticket',
       outcome: 'ready',
@@ -290,7 +290,7 @@ export const Atleta = {
     ...base,
     scanPersonName: 'Martín Ruiz',
     scanPersonDoc: '31222333',
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
     scanResult: {
       kind: 'registration',
       outcome: 'ready',
@@ -305,56 +305,6 @@ export const Atleta = {
         membershipStatus: 'activa',
         memberCode: 'PLU-ARG-2026-014',
         schedule: null,
-      },
-    },
-  },
-}
-
-/**
- * Ficha completa del competidor (vía staff): foto, DNI y edad, torneo, día y
- * ronda importados del cronograma, si compite hoy y quién lo entrena.
- */
-const PORTRAIT =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88"><rect width="88" height="88" fill="#3a3f4b"/><circle cx="44" cy="34" r="16" fill="#9aa1ad"/><rect x="18" y="56" width="52" height="30" rx="15" fill="#9aa1ad"/></svg>',
-  )
-
-export const AtletaFichaCompleta = {
-  args: {
-    ...base,
-    scanPersonName: 'Martina Gómez',
-    scanPersonDoc: '40111222',
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
-    scanResult: {
-      kind: 'registration',
-      outcome: 'ready',
-      canCheckIn: true,
-      status: 'pagada',
-      row: {
-        id: 'reg-9',
-        registrationId: 'reg-9',
-        type: 'atleta',
-        name: 'Martina Gómez',
-        document: '40111222',
-        status: 'pagada',
-        birthDate: '1998-05-10',
-        portraitUrl: PORTRAIT,
-        eventTitle: 'Pitbull Classic 2026',
-        coaches: { names: ['Ana Ruiz'], source: 'validated', selfCoached: false },
-        membershipStatus: 'activa',
-        memberCode: 'PLU-ARG-2026-112',
-        meta: '-63 kg · Open',
-        schedule: {
-          dayId: 'day-1',
-          dayIndex: 0,
-          dayLabel: 'Día 1',
-          dayDate: '2026-12-12',
-          sessionId: 'ses-1a',
-          sessionName: 'Ronda 1.A',
-          platform: 'Plataforma 1',
-          startsAt: '2026-12-12T12:00:00.000Z',
-        },
       },
     },
   },
@@ -381,7 +331,7 @@ export const CompetidorEntrenaHoy = {
     ...base,
     scanPersonName: 'Marco Entrenador',
     scanPersonDoc: '30999201',
-    scanVerdict: { Icon: ScanLine, tone: 'action' },
+    scanVerdict: { Icon: CheckCircle2, tone: 'success' },
     scanResult: {
       kind: 'registration',
       outcome: 'ready',
@@ -425,43 +375,6 @@ export const CompetidorNoLeToca = {
           coaching: [{ registrationId: 'r2', name: 'Pedro Gómez', day: '2026-12-13', today: false }],
           checkedInAt: null,
         },
-      },
-    },
-  },
-}
-
-/**
- * Competidor que se presenta después del torneo: la credencial abre la puerta
- * sólo sus días (12 y 13 dic). La ficha dice por qué no abre y no ofrece
- * "Registrar ingreso"; el servidor lo rechaza igual (PLU15).
- */
-export const AtletaFueraDeFecha = {
-  args: {
-    ...base,
-    scanPersonName: 'Martina Gómez',
-    scanPersonDoc: '40111222',
-    scanVerdict: { Icon: XCircle, tone: 'danger' },
-    scanResult: {
-      kind: 'registration',
-      outcome: 'expired',
-      canCheckIn: false,
-      status: 'pagada',
-      row: {
-        id: 'reg-out',
-        registrationId: 'out',
-        type: 'atleta',
-        name: 'Martina Gómez',
-        document: '40111222',
-        status: 'pagada',
-        eventTitle: 'Pitbull Classic 2026',
-        doorWindow: {
-          validFrom: '2026-12-12T03:00:00.000Z',
-          validUntil: '2026-12-14T03:00:00.000Z',
-          firstDay: '2026-12-12',
-          lastDay: '2026-12-13',
-        },
-        coaches: { names: [], source: null, selfCoached: true },
-        schedule: { dayId: 'd1', dayIndex: 0, dayLabel: 'Día 1', dayDate: '2026-12-12' },
       },
     },
   },

@@ -38,22 +38,6 @@ function cacheKey(code, eventSlug) {
 }
 
 /**
- * Lo que identifica a la persona contra su documento no se guarda: la página
- * que abre el QR la puede abrir cualquiera, y este caché queda en su teléfono.
- */
-function withoutIdentity(data) {
-  if (!data?.athlete) return data
-  const {
-    documentId: _documentId,
-    birthDate: _birthDate,
-    photoUrl: _photoUrl,
-    photoPath: _photoPath,
-    ...athlete
-  } = data.athlete
-  return { ...data, athlete }
-}
-
-/**
  * Guarda una verificación exitosa. Los fallos nunca se cachean: guardar un
  * "no encontrado" convertiría un problema puntual en uno persistente.
  */
@@ -62,12 +46,7 @@ export async function rememberCredential(code, eventSlug, data) {
   try {
     await set(
       cacheKey(code, eventSlug),
-      {
-        code,
-        eventSlug: eventSlug ?? null,
-        data: withoutIdentity(data),
-        verifiedAt: new Date().toISOString(),
-      },
+      { code, eventSlug: eventSlug ?? null, data, verifiedAt: new Date().toISOString() },
       store,
     )
     await pruneCache()
@@ -96,19 +75,6 @@ export async function recallCredential(code, eventSlug) {
     return { data: entry.data, verifiedAt: entry.verifiedAt, ageMs }
   } catch {
     return null
-  }
-}
-
-/**
- * El servidor dijo que el código no existe (por ejemplo, el atleta regeneró su
- * QR): la verificación vieja no puede seguir apareciendo sin conexión.
- */
-export async function forgetCredential(code, eventSlug) {
-  if (!code) return
-  try {
-    await del(cacheKey(code, eventSlug), store)
-  } catch {
-    // Igual que al guardar: sin IndexedDB no hay nada que borrar.
   }
 }
 

@@ -153,22 +153,6 @@ export function assertMutablePermissionSet(actor, role, permissionKeys) {
     )
   }
 
-  // Nadie concede lo que no tiene. Sin esto, un Administrador armaba un rol con
-  // el borrado definitivo (reservado a Super Admin), se lo asignaba a una
-  // cuenta nueva y lo usaba. Lo que el rol ya tenía se puede conservar: editar
-  // un rol que armó un Super Admin no obliga a quitarle permisos.
-  if (getAccessRoleKey(actor) !== 'admin_maximal') {
-    const held = new Set(actor?.permissions ?? [])
-    const current = new Set(
-      (role?.permissions ?? [])
-        .map((grant) => grant?.permission?.key ?? grant?.permissionKey)
-        .filter(Boolean),
-    )
-    if (permissionKeys.some((key) => !current.has(key) && !held.has(key))) {
-      throw new HttpError(403, 'No podés conceder permisos que tu cuenta no tiene.')
-    }
-  }
-
   const selected = new Set(permissionKeys)
   for (const permissionKey of permissionKeys) {
     const permission = PERMISSION_CATALOG.find(({ key }) => key === permissionKey)

@@ -26,27 +26,3 @@ export function matchSecurityGateRoute(
 export function buildSecurityGatePath(eventSlug) {
   return `/evento/${encodeURIComponent(eventSlug)}/seguridad`
 }
-
-/**
- * El guardia suele copiar el enlace del mail en vez del código. Si lo pega en
- * el campo, se lee el código del fragmento (`#c=`) o de `?c=`, y el evento de
- * la ruta. Devuelve null si no es un enlace de puerta con código válido.
- *
- * @param {string} raw
- * @param {(raw: string) => string | null} normalizeCode
- * @returns {{ code: string, eventSlug: string | null } | null}
- */
-export function parseSecurityGateLink(raw, normalizeCode) {
-  const text = String(raw ?? '').trim()
-  if (!/^https?:\/\//i.test(text)) return null
-  let url
-  try {
-    url = new URL(text)
-  } catch {
-    return null
-  }
-  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''))
-  const code = normalizeCode(fragment.get('c') ?? url.searchParams.get('c') ?? '')
-  if (!code) return null
-  return { code, eventSlug: matchSecurityGateRoute(url.pathname)?.eventSlug ?? null }
-}

@@ -25,7 +25,6 @@ vi.mock('../src/services/ticketApi.js', () => ({
 vi.mock('../src/services/credentialCache.js', () => ({
   rememberCredential: vi.fn(async () => {}),
   recallCredential: vi.fn(async () => null),
-  forgetCredential: vi.fn(async () => {}),
   formatCacheAge: (ms) => `hace ${Math.floor(ms / 60_000)} min`,
   MAX_AGE_MS: 86_400_000,
 }))

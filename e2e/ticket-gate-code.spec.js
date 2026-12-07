@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { TICKET_GATE_CODE_ALPHABET, normalizeGateCode } from '../src/lib/ticketGateCode.js'
 import { FIXTURE_PATH } from './global-setup.js'
-import { resolveLocalSupabase, seedHistoricalCheckIn } from './local-supabase.js'
+import { resolveLocalSupabase } from './local-supabase.js'
 import {
   assertScanResult,
   loginSecurityGate,
@@ -92,7 +92,7 @@ async function recoverPaidPass(page, { reference, email, gateCode, name }) {
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
   await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(gateCode)
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText(name)
-  await expect(confirmation.getByRole('button', { name: /descargar imagen/i })).toBeEnabled()
+  await expect(confirmation.getByRole('button', { name: /descargar entrada/i })).toBeEnabled()
   await expect(confirmation.getByRole('button', { name: /imprimir entrada/i })).toBeEnabled()
 }
 
@@ -117,7 +117,7 @@ test.describe('Código de puerta', () => {
     })
 
     const downloadPromise = page.waitForEvent('download', { timeout: 25_000 })
-    await page.getByRole('button', { name: /descargar imagen/i }).click()
+    await page.getByRole('button', { name: /descargar entrada/i }).click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/sol-puerta/i)
     expect(download.suggestedFilename()).toMatch(/png$/i)
@@ -235,13 +235,15 @@ test.describe('Código de puerta', () => {
     const [pass] = bought.credentials
     assertGateCode(pass.gate_code)
 
-    await seedHistoricalCheckIn({
-      eventId: fixture.ticketEventId,
-      organizationId: eventRow.organization_id,
-      ticketId: pass.id,
+    const otherDay = await admin.from('check_ins').insert({
+      event_id: fixture.ticketEventId,
+      organization_id: eventRow.organization_id,
+      attendee_kind: 'spectator',
+      ticket_id: pass.id,
       gate: 'Puerta',
-      accessWindowKey: `event_day:${tomorrow}`,
+      access_window_key: `event_day:${tomorrow}`,
     })
+    if (otherDay.error) throw new Error(otherDay.error.message)
 
     await openSecurityGate(page, fixture.ticketEventSlug)
     await loginSecurityGate(page, {

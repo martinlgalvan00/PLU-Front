@@ -41,13 +41,4 @@ describe('cooldown del escáner de puerta', () => {
     expect(shouldAcceptScan({ value: 'token-1', busy: true, source: 'manual' })).toBe(false)
     expect(shouldAcceptScan({ value: 'token-1', disabled: true, source: 'camera' })).toBe(false)
   })
-
-  it('con el resultado abierto, la cámara no relee el mismo QR aunque pase el cooldown', () => {
-    const base = { value: 'token-1', source: 'camera', lastValue: 'token-1', lastAt: 1_000 }
-    expect(shouldAcceptScan({ ...base, now: 1_000 + SCAN_COOLDOWN_MS * 3, hold: true })).toBe(false)
-    expect(shouldAcceptScan({ ...base, now: 1_000 + SCAN_COOLDOWN_MS * 3, hold: false })).toBe(true)
-    // La persona siguiente sí entra, y Verificar a mano también.
-    expect(shouldAcceptScan({ ...base, value: 'token-2', now: 1_100, hold: true })).toBe(true)
-    expect(shouldAcceptScan({ ...base, source: 'manual', now: 1_100, hold: true })).toBe(true)
-  })
 })

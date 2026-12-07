@@ -2,36 +2,22 @@
 [data-theme='dark'] {
   --color-bg-primary: var(--plu-cool-950);
 
-  /* ── Acento y acción (Argentine Strength) ──
-     Celeste Argentina sobre obsidiana: 10.6:1. El texto del botón es
-     obsidiana (10.6:1). --color-brand-gold* apunta acá (alias legado). ── */
-  --color-accent: var(--plu-argentina-sky);
-  --color-accent-hover: var(--plu-blue-300);
-  --color-accent-strong: var(--plu-blue-500);
-  --color-accent-ink: var(--plu-argentina-sky);
-  --color-accent-soft: rgba(117, 191, 234, 0.12);
-  --color-accent-border: rgba(117, 191, 234, 0.3);
-  --color-brand-action: var(--plu-argentina-sky);
-  --color-brand-action-hover: var(--plu-blue-300);
-  --color-brand-action-text: var(--plu-obsidian);
-  --color-brand-distinction-ink: var(--plu-gold-ink-on-dark);
-
   --color-bg-secondary: var(--plu-cool-900);
 
   --color-bg-surface: var(--plu-cool-800);
 
   --color-bg-elevated: var(--plu-cool-750);
 
-  --color-bg-input: #0a0f16;
+  --color-bg-input: #121218;
 
-  --color-bg-code: #111926;
+  --color-bg-code: #1a1a22;
 
   /* La nota de transferencia se definía solo en :root con --plu-warm-100
      (#f0efec). En dark quedaba texto blanco sobre casi-blanco: la nota que
      explica cómo pagar era la parte ilegible de la pantalla. */
-  --color-manual-note-bg: rgba(117, 191, 234, 0.07);
+  --color-manual-note-bg: rgba(242, 183, 5, 0.08);
 
-  --color-manual-note-border: rgba(117, 191, 234, 0.22);
+  --color-manual-note-border: rgba(242, 183, 5, 0.22);
 
   --color-bg-muted: var(--plu-cool-700);
 
@@ -53,7 +39,7 @@
   );
   --theme-atmosphere-wash-gold: radial-gradient(
     ellipse 72% 48% at 92% 108%,
-    color-mix(in srgb, var(--plu-national-blue) 9%, transparent),
+    color-mix(in srgb, var(--plu-gold-500) 3.5%, transparent),
     transparent 58%
   );
   --theme-atmosphere-vignette: radial-gradient(
@@ -82,7 +68,7 @@
      de tema interpole la opacidad de .app-shell::after y no el background-image. */
   --theme-paper-wash: radial-gradient(
     ellipse 84% 46% at 92% -6%,
-    color-mix(in srgb, var(--plu-glacier) 22%, transparent),
+    color-mix(in srgb, var(--plu-gold-600) 8%, transparent),
     transparent 62%
   );
   --theme-atmosphere-wash-celeste-admin: radial-gradient(
@@ -92,7 +78,7 @@
   );
   --theme-atmosphere-wash-gold-admin: radial-gradient(
     ellipse 70% 45% at 96% 110%,
-    color-mix(in srgb, var(--plu-national-blue) 5%, transparent),
+    color-mix(in srgb, var(--plu-gold-500) 2%, transparent),
     transparent 56%
   );
   --theme-atmosphere-vignette-admin: radial-gradient(
@@ -125,7 +111,7 @@
   );
   --theme-section-wash-gold: radial-gradient(
     ellipse 64% 58% at 88% 72%,
-    color-mix(in srgb, var(--plu-national-blue) 7%, transparent),
+    color-mix(in srgb, var(--plu-gold-500) 2.4%, transparent),
     transparent 68%
   );
   --theme-login-atmosphere:
@@ -136,7 +122,7 @@
     ),
     radial-gradient(
       ellipse 48% 64% at 76% 48%,
-      color-mix(in srgb, var(--plu-national-blue) 8%, transparent),
+      color-mix(in srgb, var(--plu-gold-500) 3%, transparent),
       transparent 72%
     ),
     var(--theme-page-sheen);
@@ -151,7 +137,7 @@
     linear-gradient(180deg, color-mix(in srgb, white 4.6%, transparent), transparent 20%),
     radial-gradient(
       ellipse 70% 90% at 96% 100%,
-      color-mix(in srgb, var(--plu-national-blue) 6%, transparent),
+      color-mix(in srgb, var(--plu-gold-500) 2.4%, transparent),
       transparent 68%
     );
   --theme-sidebar-satin:
@@ -178,13 +164,13 @@
 
   --color-text-primary: var(--plu-ink-inverse);
 
-  --color-text-secondary: #cdd8e4;
+  --color-text-secondary: #d4d4dc;
 
-  --color-text-muted: var(--plu-titanium);
+  --color-text-muted: #9a9aa8;
 
   --color-text-ghost: rgba(255, 255, 255, 0.12);
 
-  --color-text-accent: var(--color-accent);
+  --color-text-accent: var(--plu-gold-500);
 
   --color-text-price: var(--plu-celeste-300);
 
@@ -198,7 +184,7 @@
 
   --color-border-accent: var(--plu-celeste-alpha-35);
 
-  --color-overlay: rgba(5, 7, 10, 0.82);
+  --color-overlay: rgba(5, 5, 8, 0.82);
 
   --color-focus-ring: var(--plu-celeste-alpha-18);
 
@@ -209,27 +195,27 @@
   --color-shadow-tint: rgba(0, 0, 0, 0.22);
 
   /* Superficies semánticas del sistema institucional */
-  --institution-canvas: #070a0f;
-  --institution-surface: #0e141d;
-  --institution-surface-raised: #131c28;
-  --institution-surface-strong: #040609;
-  --institution-header: rgba(7, 10, 15, 0.94);
-  --institution-header-blend: rgba(5, 7, 10, 0.76);
+  --institution-canvas: #0d0f12;
+  --institution-surface: #15181d;
+  --institution-surface-raised: #1b1f25;
+  --institution-surface-strong: #090b0e;
+  --institution-header: rgba(12, 14, 17, 0.96);
+  --institution-header-blend: rgba(10, 12, 15, 0.76);
   --institution-border: rgba(255, 255, 255, 0.09);
   --institution-border-strong: rgba(255, 255, 255, 0.17);
-  --institution-text: var(--plu-ice-white);
-  --institution-text-secondary: #c3cfdc;
-  --institution-text-muted: #95a5b7;
+  --institution-text: #f6f6f3;
+  --institution-text-secondary: #c8cbd1;
+  --institution-text-muted: #8e949f;
   --institution-blue: var(--plu-celeste-400);
   --institution-blue-soft: rgba(116, 172, 223, 0.1);
-  --institution-gold: var(--plu-glacier);
-  --institution-gold-soft: rgba(185, 227, 250, 0.1);
+  --institution-gold: var(--plu-gold-400);
+  --institution-gold-soft: rgba(242, 183, 5, 0.1);
   --institution-grid-line: rgba(255, 255, 255, 0.045);
   --institution-shadow: 0 22px 54px rgba(0, 0, 0, 0.32);
-  --institution-focus: var(--plu-blue-300);
+  --institution-focus: #9ec5eb;
   --institution-hero-bg: var(--plu-page-hero-bg, var(--color-bg-primary));
   --institution-hero-wash: transparent;
-  --institution-on-strong: var(--plu-ice-white);
+  --institution-on-strong: #f6f6f3;
   --institution-on-strong-muted: rgba(255, 255, 255, 0.58);
   --institution-on-strong-faint: rgba(255, 255, 255, 0.4);
   --institution-on-strong-border: rgba(255, 255, 255, 0.12);
@@ -241,13 +227,13 @@
   --color-success-bg: rgba(61, 154, 98, 0.16);
   --color-success-text: var(--plu-success-400);
   --color-warning-bg: rgba(180, 83, 9, 0.18);
-  --color-warning-text: var(--plu-warning-400);
+  --color-warning-text: #f0b45e;
   --color-danger-bg: rgba(153, 27, 27, 0.2);
-  --color-danger-text: var(--plu-danger-400);
+  --color-danger-text: #ff8b86;
 
-  --color-nav-bg: rgb(5, 7, 10);
+  --color-nav-bg: rgb(9, 9, 11);
 
-  --color-nav-bg-scrolled: rgb(5, 7, 10);
+  --color-nav-bg-scrolled: rgb(9, 9, 11);
 
   --color-nav-stripe: var(--plu-gradient-stripe);
 
@@ -270,35 +256,35 @@
   --filter-pill-bg: var(--plu-cool-800);
   --filter-pill-border: rgba(255, 255, 255, 0.08);
   --filter-pill-text: rgba(255, 255, 255, 0.52);
-  --filter-pill-active-text: var(--plu-obsidian);
+  --filter-pill-active-text: #14181f;
 
   /* Admin institucional — misma jerarquía en modo ejecutivo */
-  --admin-canvas: #05070a;
-  --admin-surface: #111923;
-  --admin-surface-raised: #182536;
-  --admin-surface-muted: #0c1118;
-  --admin-sidebar: #0c1118;
-  --admin-sidebar-surface: #111923;
-  --admin-sidebar-text: #f5faff;
-  /* #a8b7c8 sobre la sidebar #0c1118 ≈ 9.3:1 y sobre la superficie #111923
-     ≈ 8.7:1 — AA holgado para texto chico. */
-  --admin-sidebar-muted: #a8b7c8;
-  --admin-sidebar-hover: rgba(117, 191, 234, 0.07);
-  --admin-sidebar-border: #1c2a3a;
+  --admin-canvas: #0a0a0a;
+  --admin-surface: #101010;
+  --admin-surface-raised: #161616;
+  --admin-surface-muted: #0d0d0d;
+  --admin-sidebar: #080808;
+  --admin-sidebar-surface: #0e0e0e;
+  --admin-sidebar-text: #f2f2f2;
+  /* 0.58 sobre #090b0e ≈ 5.9:1 — AA para texto chico (con 0.46 quedaba
+     en ~4.05:1, por debajo del mínimo 4.5:1). */
+  --admin-sidebar-muted: rgba(242, 242, 242, 0.6);
+  --admin-sidebar-hover: rgba(255, 255, 255, 0.05);
+  --admin-sidebar-border: rgba(255, 255, 255, 0.07);
   --admin-sidebar-shadow: none;
-  --admin-ink: #f5faff;
-  --admin-text-secondary: #c9d6e3;
-  --admin-muted: #a8b7c8;
-  --admin-hairline: #1e2d3e;
-  --admin-hairline-strong: #26374a;
-  --admin-brand: #75bfea;
-  --admin-brand-soft: rgba(117, 191, 234, 0.12);
-  --admin-brand-border: rgba(117, 191, 234, 0.42);
+  --admin-ink: #fafafa;
+  --admin-text-secondary: #cfcfcf;
+  --admin-muted: #8f8f8f;
+  --admin-hairline: color-mix(in srgb, var(--plu-ink-inverse) 9%, transparent);
+  --admin-hairline-strong: color-mix(in srgb, var(--plu-ink-inverse) 16%, transparent);
+  --admin-brand: #fafafa;
+  --admin-brand-soft: color-mix(in srgb, #fff 7%, transparent);
+  --admin-brand-border: color-mix(in srgb, #fff 24%, transparent);
   --admin-action: var(--color-brand-action);
   --admin-on-action: var(--color-brand-action-text);
-  --admin-on-brand: #05070a;
-  --admin-premium: #f5faff;
-  --admin-premium-soft: rgba(245, 250, 255, 0.07);
+  --admin-on-brand: #0a0a0a;
+  --admin-premium: #fafafa;
+  --admin-premium-soft: color-mix(in srgb, #fff 7%, transparent);
   --admin-status-success: var(--plu-success-400);
   --admin-status-success-bg: color-mix(in srgb, var(--plu-success-400) 11%, transparent);
   --admin-status-success-border: color-mix(in srgb, var(--plu-success-400) 25%, transparent);
@@ -308,38 +294,28 @@
   --admin-status-danger: var(--plu-red-300);
   --admin-status-danger-bg: color-mix(in srgb, var(--plu-red-300) 9%, transparent);
   --admin-status-danger-border: color-mix(in srgb, var(--plu-red-300) 22%, transparent);
-  --admin-status-info: #75bfea;
-  --admin-status-info-bg: rgba(117, 191, 234, 0.1);
-  --admin-status-info-border: rgba(117, 191, 234, 0.28);
+  --admin-status-info: #cfcfcf;
+  --admin-status-info-bg: color-mix(in srgb, #fff 7%, transparent);
+  --admin-status-info-border: color-mix(in srgb, #fff 18%, transparent);
   --admin-accent: var(--admin-brand);
   --admin-accent-soft: var(--admin-brand-soft);
-  --admin-focus: #99d2f2;
-  --admin-focus-soft: rgba(117, 191, 234, 0.24);
-  --admin-row-hover: rgba(117, 191, 234, 0.05);
-  --admin-control-bg: #0e151e;
-  --admin-control-hover: #162130;
-  --admin-table-head: #0e151e;
-  --admin-table-sticky: #111923;
-  --admin-table-stripe: rgba(245, 250, 255, 0.015);
+  --admin-focus: var(--admin-brand);
+  --admin-focus-soft: var(--admin-brand-soft);
+  --admin-row-hover: color-mix(in srgb, #fff 4%, transparent);
+  --admin-control-bg: #131313;
+  --admin-control-hover: #1a1a1a;
+  --admin-table-head: #121212;
+  --admin-table-sticky: #101010;
+  --admin-table-stripe: color-mix(in srgb, #fff 1.5%, transparent);
   --admin-shadow-soft: 0 4px 18px rgba(0, 0, 0, 0.18);
   --admin-shadow-panel: 0 26px 72px rgba(0, 0, 0, 0.34);
-  --admin-attention-bg: #182536;
+  --admin-attention-bg: #161616;
   --admin-attention-text: var(--plu-ink-inverse);
-
-  /* Rediseño "Precision & Control": paleta del panel (obsidiana + celeste).
-     Estados que faltaban: pendiente (en espera, distinto de advertencia),
-     seleccionado, deshabilitado y el hover de la acción principal. */
-  --admin-brand-hover: #99d2f2;
-  --admin-selected: rgba(117, 191, 234, 0.14);
-  --admin-disabled: #6e8197;
-  --admin-status-pending: #9fb4cc;
-  --admin-status-pending-bg: rgba(159, 180, 204, 0.1);
-  --admin-status-pending-border: rgba(159, 180, 204, 0.26);
 
   /* Material de modal admin — un escalón por debajo de todo el panel:
      cool-950 translúcido + blur, para que la atmósfera oscura se refracte
      y el panel lea como piedra flotante, no como otro box opaco. */
-  --admin-modal-bg: #0c1118;
+  --admin-modal-bg: #0f0f0f;
   --admin-modal-border: color-mix(in srgb, white 10%, transparent);
   --admin-modal-highlight: rgba(255, 255, 255, 0.06);
   --admin-modal-blur: 0px;
@@ -369,7 +345,7 @@
   --admin-glass-sidebar-bg: #080808;
 
   --scrollbar-thumb: rgba(255, 255, 255, 0.14);
-  --scrollbar-thumb-hover: rgba(117, 191, 234, 0.42);
+  --scrollbar-thumb-hover: rgba(242, 183, 5, 0.42);
   --scrollbar-track: transparent;
 }
 

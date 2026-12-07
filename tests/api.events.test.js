@@ -921,15 +921,6 @@ describe('API administrativa de eventos', () => {
   })
 
   it('elimina el evento, limpia comprobantes y purga las cuentas de puerta', async () => {
-    // Organizador con este evento y otro: pierde solo el borrado. Si la
-    // asignación quedara, un evento nuevo con el mismo slug le quedaría abierto.
-    const organizer = await buildStaffUser({
-      email: 'organizador@events.test',
-      eventAccess: [
-        { eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' },
-        { eventId: 'otro-evento-id', eventSlug: 'otro-evento' },
-      ],
-    })
     const securityUser = await buildStaffUser({
       role: 'seguridad_plu_arg',
       email: 'puerta@events.test',
@@ -951,7 +942,7 @@ describe('API administrativa de eventos', () => {
         },
         storageFiles: [{ name: 'comprobante.pdf' }],
       },
-      [securityUser, organizer],
+      [securityUser],
     )
 
     try {
@@ -979,9 +970,6 @@ describe('API administrativa de eventos', () => {
         '44444444-4444-4444-8444-444444444444/comprobante.pdf',
       ])
       expect(users.some((user) => user.role === 'seguridad_plu_arg')).toBe(false)
-      expect(users.find((user) => user.email === organizer.email).eventAccess).toEqual([
-        { eventId: 'otro-evento-id', eventSlug: 'otro-evento' },
-      ])
     } finally {
       await target.close()
     }

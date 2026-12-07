@@ -144,7 +144,6 @@ export async function revalidatePaymentOrder(target, options = {}) {
     apply = true,
     providerPaymentId = null,
     actor = null,
-    mercadoPagoForOrder = null,
   } = options
   if (!repository || !mercadoPago) {
     throw new HttpError(503, 'La revalidacion de pagos no esta configurada.')
@@ -166,9 +165,7 @@ export async function revalidatePaymentOrder(target, options = {}) {
 
   let providerPayments
   try {
-    // La cuenta que cobró esta orden (perfil del evento u OAuth), no la global.
-    const provider = (await mercadoPagoForOrder?.(order)) ?? mercadoPago
-    providerPayments = await listProviderPayments(provider, repository, order, providerPaymentId)
+    providerPayments = await listProviderPayments(mercadoPago, repository, order, providerPaymentId)
   } catch (error) {
     await auditTrail?.recordFailure({
       stage: 'revalidation',
@@ -341,7 +338,6 @@ export async function revalidatePaymentOrders(options = {}) {
     sinceDays = 30,
     limit = 25,
     concurrency = DEFAULT_CONCURRENCY,
-    mercadoPagoForOrder = null,
   } = options
   if (!repository || !mercadoPago) {
     throw new HttpError(503, 'La revalidacion de pagos no esta configurada.')
@@ -365,7 +361,6 @@ export async function revalidatePaymentOrders(options = {}) {
         auditTrail,
         apply,
         actor,
-        mercadoPagoForOrder,
       })
     } catch (error) {
       return {

@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
-import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
 import { meRequest } from '../../lib/api.js'
 import { hasPermission } from '../../lib/permissions.js'
 import { eventsAcceptingGuests } from '../../services/guestListService.js'
@@ -126,23 +124,15 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         </div>
       </div>
       <p className="account-section__lead">{t('account.tickets.lead')}</p>
-      <CancelledPurchasesNotice items={accountTickets.closed} concept="ticket" />
       {accountTickets.status === 'loading' ? (
         <p className="account-empty__lead" role="status">
           {t('account.tickets.loading')}
         </p>
       ) : null}
-      {/* Mismo aviso que el de planes en Afiliación: el error trae su salida
-          en vez de pedir que se vuelva "en un momento". */}
       {accountTickets.status === 'error' ? (
-        <div className="account-plan-feedback account-plan-feedback--error" role="alert">
-          <AlertCircle size={16} aria-hidden />
-          <span>{t('account.tickets.error')}</span>
-          <button type="button" onClick={accountTickets.reload}>
-            <RefreshCw size={14} aria-hidden />
-            {t('account.tickets.retry')}
-          </button>
-        </div>
+        <p className="account-empty__lead" role="alert">
+          {t('account.tickets.error')}
+        </p>
       ) : null}
       {accountTickets.status === 'idle' ||
       (accountTickets.status === 'ready' && accountTickets.wallets.length === 0) ? (
@@ -163,7 +153,6 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
       <AccountTicketWallets
         className="account-tickets__list"
         wallets={accountTickets.wallets}
-        events={events}
         onChangeDay={accountTickets.changeDay}
       />
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}

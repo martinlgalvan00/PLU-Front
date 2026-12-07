@@ -30,8 +30,6 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   findMatchesInAllowlist: (...args) => findMatchesInAllowlist(...args),
   getAllowlist: vi.fn(async () => null),
   downloadAllowlist: vi.fn(async (_eventSlug, data) => data),
-  findLocalAdmission: vi.fn(async () => false),
-  purgeDoorAllowlists: vi.fn(async () => {}),
 }))
 vi.mock('../src/services/checkinTelemetry.js', () => ({ reportScanAttempt: vi.fn() }))
 vi.mock('../src/lib/checkinFeedback.js', async (importOriginal) => ({
@@ -101,11 +99,9 @@ describe('verificación por DNI o número de compra en la puerta', () => {
 
     await act(() => result.current.handleScan('412'))
 
-    expect(lookupCheckinCredentials).toHaveBeenCalledWith(
-      'pitbull-classic-2026',
-      { ticketCode: 'TCK-00000412' },
-      { timeoutMs: 4_000 },
-    )
+    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', {
+      ticketCode: 'TCK-00000412',
+    })
     await waitFor(() =>
       expect(resolveCredentialScan).toHaveBeenCalledWith(
         expect.objectContaining({ code: TOKEN, type: 'ticket' }),
@@ -121,7 +117,7 @@ describe('verificación por DNI o número de compra en la puerta', () => {
 
     await act(() => result.current.handleScan('30.111.222'))
 
-    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' }, { timeoutMs: 4_000 })
+    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' })
     expect(result.current.scanResult.outcome).toBe('multiple_matches')
     expect(result.current.scanResult.matches).toHaveLength(2)
     expect(resolveCredentialScan).not.toHaveBeenCalled()
@@ -153,7 +149,7 @@ describe('verificación por DNI o número de compra en la puerta', () => {
 
     await act(() => result.current.handleScan('30111222'))
 
-    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' }, { timeoutMs: 4_000 })
+    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' })
     // El número pegado también es un socio cantado (año 2030, serial 111222):
     // sin entradas para ese DNI, el carril del socio decide.
     await waitFor(() => expect(resolveCredentialScan).toHaveBeenCalled())

@@ -11,12 +11,8 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
     conflicts.push(entry)
   }),
   noteSyncJournal,
-  forgetLocalAdmission: vi.fn(async () => {}),
-  purgeDoorAllowlists: vi.fn(async () => {}),
   downloadAllowlist: vi.fn(),
-  listPending: vi.fn(async (eventSlug) =>
-    pending.filter((entry) => !eventSlug || entry.eventSlug === eventSlug),
-  ),
+  listPending: vi.fn(async () => [...pending]),
   removePending: vi.fn(async (localId) => {
     const index = pending.findIndex((item) => item.localId === localId)
     if (index >= 0) pending.splice(index, 1)
@@ -28,11 +24,9 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
 }))
 
 const checkInTicket = vi.fn()
-const checkInTicketById = vi.fn()
 const checkInRegistration = vi.fn()
 vi.mock('../src/services/ticketApi.js', () => ({
   checkInTicket: (...args) => checkInTicket(...args),
-  checkInTicketById: (...args) => checkInTicketById(...args),
 }))
 vi.mock('../src/services/athleteApi.js', () => ({
   checkInRegistration: (...args) => checkInRegistration(...args),
@@ -48,88 +42,16 @@ const ticketEntry = (localId, qrToken = `qr-${localId}`) => ({
   gate: 'Puerta 1',
 })
 const apiError = (status, body = {}) => new ApiError('x', { status, body })
-const timeoutMs = CHECKIN_SYNC.syncRequestTimeoutMs
 
 beforeEach(() => {
   pending.length = 0
   conflicts.length = 0
   checkInTicket.mockReset()
-  checkInTicketById.mockReset()
   checkInRegistration.mockReset()
   noteSyncJournal.mockClear()
 })
 
 describe('syncPendingCheckins', () => {
-  it('una fila de la lista v2 (sin token) se sincroniza por id, nunca con la huella', async () => {
-    pending.push({
-      localId: 'v2',
-      eventSlug: 'pitbull',
-      kind: 'ticket',
-      qrToken: null,
-      ticketId: 'tkt-1',
-      ticketKey: 'huella',
-      gate: 'Puerta 1',
-    })
-    checkInTicketById.mockResolvedValue({})
-    await syncPendingCheckins({ eventSlug: 'pitbull' })
-    expect(checkInTicket).not.toHaveBeenCalled()
-    expect(checkInTicketById).toHaveBeenCalledWith(
-      'tkt-1',
-      'Puerta 1',
-      expect.objectContaining({ eventSlug: 'pitbull' }),
-    )
-    expect(pending).toEqual([])
-  })
-
-  it('dos filas v2 sin token de entradas distintas se envían las dos', async () => {
-    const row = (localId, ticketId) => ({
-      localId,
-      eventSlug: 'pitbull',
-      kind: 'ticket',
-      qrToken: null,
-      ticketId,
-      ticketKey: `huella-${ticketId}`,
-      gate: 'Puerta 1',
-    })
-    pending.push(row('a', 'tkt-a'), row('b', 'tkt-b'))
-    checkInTicketById.mockResolvedValue({})
-    await syncPendingCheckins({ eventSlug: 'pitbull' })
-    expect(checkInTicketById.mock.calls.map((call) => call[0]).sort()).toEqual(['tkt-a', 'tkt-b'])
-  })
-
-  it('drena solo el evento abierto y comparte el envío entre dos sincronizaciones concurrentes', async () => {
-    pending.push(
-      { ...ticketEntry('otro'), eventSlug: 'otro-evento' },
-      { ...ticketEntry('este'), eventSlug: 'pitbull' },
-    )
-    checkInTicket.mockResolvedValue({})
-    const [first, second] = await Promise.all([
-      syncPendingCheckins({ eventSlug: 'pitbull' }),
-      syncPendingCheckins({ eventSlug: 'pitbull' }),
-    ])
-    expect(first).toEqual(second)
-    expect(checkInTicket).toHaveBeenCalledTimes(1)
-    expect(checkInTicket).toHaveBeenCalledWith('qr-este', 'Puerta 1', { eventSlug: 'pitbull', timeoutMs })
-    expect(pending.map((item) => item.localId)).toEqual(['otro'])
-  })
-
-  it('deja para revisión el ingreso de una jornada anterior sin enviarlo como ingreso de hoy', async () => {
-    pending.push({
-      localId: 'ayer',
-      eventSlug: 'pitbull',
-      kind: 'registration',
-      registrationId: 'reg-1',
-      queuedAt: '2026-10-28T23:00:00-03:00',
-    })
-    const [result] = await syncPendingCheckins({
-      eventSlug: 'pitbull',
-      now: Date.parse('2026-10-29T09:00:00-03:00'),
-    })
-    expect(result).toMatchObject({ outcome: 'rejected', reason: 'previous_day' })
-    expect(conflicts).toEqual([expect.objectContaining({ eventSlug: 'pitbull', localId: 'ayer' })])
-    expect(checkInRegistration).not.toHaveBeenCalled()
-  })
-
   it('sincroniza en orden FIFO y vacía la cola', async () => {
     pending.push(ticketEntry('a'), ticketEntry('b'))
     checkInTicket.mockResolvedValue({})
@@ -220,13 +142,13 @@ describe('syncPendingCheckins', () => {
   })
 
   it('las inscripciones de atletas viajan por su propio endpoint', async () => {
-    pending.push({ localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'Pesaje', eventSlug: 'pitbull' })
+    pending.push({ localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'Pesaje' })
     checkInRegistration.mockResolvedValue({})
 
     const [result] = await syncPendingCheckins()
 
     expect(result.outcome).toBe('ok')
-    expect(checkInRegistration).toHaveBeenCalledWith('reg-1', 'Pesaje', { eventSlug: 'pitbull', timeoutMs })
+    expect(checkInRegistration).toHaveBeenCalledWith('reg-1', 'Pesaje')
   })
 
   it('no manda dos veces el mismo QR en el mismo drenaje', async () => {
@@ -270,7 +192,6 @@ describe('syncPendingCheckins', () => {
     expect(checkInTicket).toHaveBeenCalledWith('qr-a', 'Puerta 1', {
       force: 'validity',
       reason: 'Llegó antes de la ventana',
-      timeoutMs,
     })
   })
 
@@ -280,13 +201,12 @@ describe('syncPendingCheckins', () => {
 
     await syncPendingCheckins()
 
-    expect(checkInTicket).toHaveBeenCalledWith('qr-a', 'Puerta 1', { eventSlug: undefined, timeoutMs })
+    expect(checkInTicket).toHaveBeenCalledWith('qr-a', 'Puerta 1', {})
   })
 
   it('al agotar intentos deja el ingreso en la cola, no lo borra', async () => {
     pending.push({ ...ticketEntry('a'), attemptCount: CHECKIN_SYNC.maxAttempts - 1 })
-    // Una respuesta que no se entiende (400) sí gasta intentos.
-    checkInTicket.mockRejectedValue(apiError(400))
+    checkInTicket.mockRejectedValue(apiError(0))
 
     const [result] = await syncPendingCheckins({ now: 1_000 })
 
@@ -294,217 +214,5 @@ describe('syncPendingCheckins', () => {
     expect(pending).toHaveLength(1)
     expect(pending[0].status).toBe('exhausted')
     expect(checkInTicket).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    ['sin red', 0],
-    ['timeout', 0],
-    ['5xx', 503],
-    ['429', 429],
-  ])('un corte (%s) no gasta intentos: la cola no se agota en un apagón', async (_label, status) => {
-    pending.push({ ...ticketEntry('a'), attemptCount: CHECKIN_SYNC.maxAttempts - 1 })
-    checkInTicket.mockRejectedValue(apiError(status, status === 0 ? { timeoutMs: 4_000 } : {}))
-
-    for (let round = 0; round < 5; round += 1) {
-      pending[0].nextAttemptAt = null
-      const [result] = await syncPendingCheckins({ now: 1_000 })
-      expect(result.outcome).toBe('retry')
-    }
-
-    expect(pending[0].status).toBe('pending')
-    expect(pending[0].attemptCount).toBe(CHECKIN_SYNC.maxAttempts - 1)
-    expect(pending[0].transientCount).toBe(5)
-  })
-
-  it('manda la hora del escaneo offline (offlineScannedAt) en entradas e inscripciones', async () => {
-    const queuedAt = '2026-12-05T10:00:00.000Z'
-    pending.push(
-      { ...ticketEntry('t'), eventSlug: 'pitbull', queuedAt },
-      { localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'P', eventSlug: 'pitbull', queuedAt },
-    )
-    checkInTicket.mockResolvedValue({})
-    checkInRegistration.mockResolvedValue({})
-
-    await syncPendingCheckins({ eventSlug: 'pitbull', now: Date.parse('2026-12-05T11:00:00.000Z') })
-
-    expect(checkInTicket).toHaveBeenCalledWith('qr-t', 'Puerta 1', {
-      eventSlug: 'pitbull',
-      offlineScannedAt: queuedAt,
-      timeoutMs,
-    })
-    expect(checkInRegistration).toHaveBeenCalledWith('reg-1', 'P', {
-      eventSlug: 'pitbull',
-      offlineScannedAt: queuedAt,
-      timeoutMs,
-    })
-  })
-
-  it.each([
-    ['sin red', 0],
-    ['5xx', 503],
-  ])('un corte (%s) frena la pasada: el resto espera la próxima en vez de colgar la red', async (_label, status) => {
-    pending.push(ticketEntry('a'), ticketEntry('b'), ticketEntry('c'), ticketEntry('d'))
-    checkInTicket.mockRejectedValue(apiError(status))
-
-    const results = await syncPendingCheckins({ now: 1_000, concurrency: 1 })
-
-    expect(checkInTicket).toHaveBeenCalledTimes(1)
-    expect(results).toHaveLength(1)
-    expect(results[0]).toMatchObject({ localId: 'a', outcome: 'retry', transient: true })
-    expect(pending).toHaveLength(4)
-  })
-
-  it('PLU06 de esta misma cuenta al reenviar la cola: era el propio ingreso, queda sincronizado', async () => {
-    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T09:59:00.000Z' })
-    checkInTicket.mockRejectedValue(
-      apiError(409, {
-        code: 'PLU06',
-        alreadyUsed: true,
-        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
-      }),
-    )
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result.outcome).toBe('ok')
-    expect(conflicts).toHaveLength(0)
-    expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'synced' }))
-  })
-
-  it('regresión: operation_pending no cierra la entrada; se reintenta con la misma clave', async () => {
-    const { forgetLocalAdmission } = await import('../src/lib/offlineCheckinDb.js')
-    forgetLocalAdmission.mockClear()
-    pending.push({ ...ticketEntry('a1b2c3d4-op'), queuedAt: '2026-12-05T10:00:00.000Z' })
-    checkInTicket.mockRejectedValue(apiError(409, { code: 'operation_pending' }))
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result).toMatchObject({ outcome: 'retry', transient: true })
-    expect(pending).toHaveLength(1)
-    expect(pending[0].status).toBe('pending')
-    expect(conflicts).toHaveLength(0)
-    expect(forgetLocalAdmission).not.toHaveBeenCalled()
-  })
-
-  it('regresión: idempotency_conflict queda a revisión sin levantar la marca local', async () => {
-    const { forgetLocalAdmission } = await import('../src/lib/offlineCheckinDb.js')
-    forgetLocalAdmission.mockClear()
-    pending.push(ticketEntry('a'))
-    checkInTicket.mockRejectedValue(apiError(409, { code: 'idempotency_conflict' }))
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result).toMatchObject({ outcome: 'conflict', reason: 'idempotency_conflict' })
-    expect(conflicts).toHaveLength(1)
-    expect(forgetLocalAdmission).not.toHaveBeenCalled()
-  })
-
-  it('regresión: con el motor, un PLU06 de esta cuenta es otro teléfono (el propio vuelve como replay)', async () => {
-    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T09:59:00.000Z' })
-    checkInTicket.mockRejectedValue(
-      apiError(409, {
-        code: 'PLU06',
-        alreadyUsed: true,
-        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
-        accreditation: { outcome: 'ALREADY_CHECKED_IN', replayed: false, retryable: false },
-      }),
-    )
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result.outcome).toBe('conflict')
-    expect(conflicts).toHaveLength(1)
-  })
-
-  it('PLU06 de esta cuenta pero ANTERIOR al escaneo offline es un doble ingreso: conflicto', async () => {
-    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T18:30:00.000Z' })
-    checkInTicket.mockRejectedValue(
-      apiError(409, {
-        code: 'PLU06',
-        alreadyUsed: true,
-        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
-      }),
-    )
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result.outcome).toBe('conflict')
-    expect(conflicts).toHaveLength(1)
-  })
-
-  it('PLU06 de otra cuenta sigue siendo conflicto', async () => {
-    pending.push(ticketEntry('a'))
-    checkInTicket.mockRejectedValue(
-      apiError(409, {
-        code: 'PLU06',
-        alreadyUsed: true,
-        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 2', byCurrentAccount: false },
-      }),
-    )
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result.outcome).toBe('conflict')
-  })
-
-  it('PLU17 del servidor deja el ingreso para revisión, no como entrada ni error genérico', async () => {
-    pending.push(ticketEntry('a'))
-    checkInTicket.mockRejectedValue(apiError(409, { code: 'PLU17' }))
-
-    const [result] = await syncPendingCheckins()
-
-    expect(result).toMatchObject({ outcome: 'rejected', reason: 'offline_review' })
-    expect(pending).toHaveLength(0)
-    expect(conflicts[0]).toMatchObject({ localId: 'a', reason: 'offline_review' })
-  })
-
-  it('un pase por jornadas encolado otro día queda para revisión sin enviarse', async () => {
-    pending.push({
-      ...ticketEntry('dia1'),
-      eventSlug: 'pitbull',
-      windowKey: 'event_day:2026-12-05',
-      queuedAt: '2026-12-05T22:00:00.000Z',
-    })
-
-    const [result] = await syncPendingCheckins({
-      eventSlug: 'pitbull',
-      now: Date.parse('2026-12-06T12:00:00-03:00'),
-    })
-
-    expect(result).toMatchObject({ outcome: 'rejected', reason: 'previous_day' })
-    expect(checkInTicket).not.toHaveBeenCalled()
-  })
-
-  it('una entrada de una sola vez encolada ayer no se juzga en el cliente', async () => {
-    pending.push({
-      ...ticketEntry('total'),
-      eventSlug: 'pitbull',
-      windowKey: 'once_total',
-      queuedAt: '2026-12-05T22:00:00.000Z',
-    })
-    checkInTicket.mockResolvedValue({})
-
-    const [result] = await syncPendingCheckins({
-      eventSlug: 'pitbull',
-      now: Date.parse('2026-12-06T12:00:00-03:00'),
-    })
-
-    expect(result.outcome).toBe('ok')
-  })
-})
-
-describe('syncPendingCheckins con el transporte del puesto de Seguridad', () => {
-  it('usa las rutas del puesto y deja en la cola las excepciones del panel', async () => {
-    pending.push(
-      { ...ticketEntry('t-1'), eventSlug: 'torneo-a' },
-      { ...ticketEntry('t-2'), eventSlug: 'torneo-a', force: 'validity', reason: 'motivo largo' },
-    )
-    const api = { ticket: vi.fn(async () => ({})), registration: vi.fn() }
-    const results = await syncPendingCheckins({ eventSlug: 'torneo-a', api, skipForced: true })
-    expect(api.ticket).toHaveBeenCalledOnce()
-    expect(api.ticket.mock.calls[0][0]).toMatchObject({ localId: 't-1' })
-    expect(checkInTicket).not.toHaveBeenCalled()
-    expect(results).toEqual([expect.objectContaining({ localId: 't-1', outcome: 'ok' })])
-    expect(pending.map((entry) => entry.localId)).toEqual(['t-2'])
   })
 })

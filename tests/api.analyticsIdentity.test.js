@@ -187,7 +187,7 @@ describe('recorrido de un atleta (/api/analytics/athletes/:id/journey)', () => {
   })
 
   it('no lo abre un rol sin el permiso de identidad', async () => {
-    const { target, cookie, repository } = await setup({ role: 'viewer_plu_usa' })
+    const { target, cookie, repository } = await setup({ role: 'seguridad_plu_arg' })
     try {
       const response = await get(
         target.url,

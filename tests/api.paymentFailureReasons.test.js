@@ -73,7 +73,7 @@ describe('GET /api/payments/operations/failure-reasons', () => {
   })
 
   it('bloquea a un rol sin admin.payments.read', async () => {
-    const { target, cookie } = await setup({ role: 'viewer_plu_usa' })
+    const { target, cookie } = await setup({ role: 'seguridad_plu_arg' })
 
     try {
       const response = await fetch(`${target.url}/api/payments/operations/failure-reasons`, {

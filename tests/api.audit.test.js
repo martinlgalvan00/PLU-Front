@@ -88,7 +88,8 @@ describe('API de auditoría (/api/audit)', () => {
   })
 
   it('bloquea a un rol operativo sin el permiso de auditoría', async () => {
-    const { target, cookie } = await setup({ role: 'viewer_plu_usa' })
+    // Seguridad tiene check-in y eventos, no auditoría.
+    const { target, cookie } = await setup({ role: 'seguridad_plu_arg' })
 
     try {
       const response = await fetch(`${target.url}/api/audit`, { headers: { Cookie: cookie } })
@@ -351,7 +352,7 @@ describe('contexto de un evento (/api/audit/:id/context)', () => {
   })
 
   it('exige admin.audit.read igual que el listado', async () => {
-    const { target, cookie, audit } = await setup({ role: 'viewer_plu_usa' })
+    const { target, cookie, audit } = await setup({ role: 'seguridad_plu_arg' })
 
     try {
       const response = await fetch(`${target.url}/api/audit/${EVENT_ID}/context`, {

@@ -212,7 +212,7 @@ describe('lectura del informe', () => {
   })
 
   it('bloquea a un rol operativo sin el permiso', async () => {
-    const { target, cookie } = await setup({ role: 'viewer_plu_usa' })
+    const { target, cookie } = await setup({ role: 'seguridad_plu_arg' })
 
     try {
       for (const path of ['overview', 'pages', 'flows', 'funnel', 'timeseries', 'dashboard-summary']) {

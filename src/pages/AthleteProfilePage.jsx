@@ -38,7 +38,6 @@ import PersonalDataSection from './profile/PersonalDataSection.jsx'
 import SecretBundleSection from './profile/SecretBundleSection.jsx'
 import SecuritySection from './profile/SecuritySection.jsx'
 import { fetchOfferUnlocks, searchCoachCandidates } from '../services/athleteApi.js'
-import { resolveNextMeet } from '../lib/eventPass.js'
 
 /** Posición Y en documento (layout), sin el clamp visual de `position: sticky`. */
 function getDocumentOffsetTop(el) {
@@ -177,12 +176,6 @@ export default function AthleteProfilePage({
     (event) => event.status !== 'finalizado',
   )
   const nextEvent = availableEvents[0]
-  // El torneo en el que la persona sí está anotada, con fecha: la cuenta
-  // regresiva de la cabecera. `nextEvent` es sólo el próximo del calendario.
-  const nextMeet = resolveNextMeet(athleteRegistrations, {
-    events: availableEvents,
-    membershipCurrent: Boolean(membership),
-  })
   const gateEvent =
     getPitbullClassicEvent(events.length ? events : UPCOMING_EVENTS) ??
     getFeaturedEvent(events.length ? events : UPCOMING_EVENTS)
@@ -512,11 +505,11 @@ export default function AthleteProfilePage({
               membership={membership}
               latestMembership={storedMembership}
               athleteRegistrations={athleteRegistrations}
+              events={events}
+              focusEventSlug={credentialEventSlug}
               nextEvent={nextEvent}
-              nextMeet={nextMeet}
               onNavigateSection={openTab}
               session={session}
-              credentialOpen={resolvedTab === 'account-qr'}
             />
           </Reveal>
           <AccountNav

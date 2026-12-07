@@ -23,6 +23,6 @@
   --meet-rule: rgba(26, 28, 34, 0.12);
   --meet-border: rgba(26, 28, 34, 0.1);
   --meet-chip-border: rgba(26, 28, 34, 0.28);
-  --meet-accent: var(--color-accent-ink);
+  --meet-accent: var(--plu-gold-600);
   --meet-eyebrow: var(--plu-celeste-600);
 }

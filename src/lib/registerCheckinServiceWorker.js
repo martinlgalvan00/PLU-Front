@@ -1,5 +1,3 @@
-import { setupCheckinServiceWorker } from './checkinServiceWorkerUpdate.js'
-
 /**
  * Registra el service worker del shell de check-in. Solo en el build de
  * producción: en `vite` el plugin está apagado y no hay worker que registrar.
@@ -9,7 +7,7 @@ export function registerCheckinServiceWorker() {
 
   import('virtual:pwa-register')
     .then(({ registerSW }) => {
-      setupCheckinServiceWorker(registerSW)
+      registerSW({ immediate: true })
     })
     .catch(() => {
       // Sin worker la puerta sigue online. La lista offline vive en IndexedDB

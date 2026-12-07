@@ -12,11 +12,6 @@ vi.mock('../src/services/financeService.js', () => ({
   createEntry: (...args) => createEntry(...args),
   updateEntry: (...args) => updateEntry(...args),
   deleteEntry: (...args) => deleteEntry(...args),
-  fetchFinanceCategories: async () => [],
-  fetchEventClosing: async () => ({}),
-}))
-vi.mock('../src/services/eventAdminService.js', () => ({
-  fetchAdminEvents: async () => [],
 }))
 
 const FinanceSection = (await import('../src/pages/admin/FinanceSection.jsx')).default

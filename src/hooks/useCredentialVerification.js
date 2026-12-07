@@ -6,11 +6,7 @@ import {
   onConnectivityRestored,
   withRetry,
 } from '../lib/resilience.js'
-import {
-  forgetCredential,
-  recallCredential,
-  rememberCredential,
-} from '../services/credentialCache.js'
+import { recallCredential, rememberCredential } from '../services/credentialCache.js'
 
 /**
  * useCredentialVerification — PLU ARG
@@ -71,11 +67,9 @@ export function useCredentialVerification(verify, { code, eventSlug = null, enab
 
         const failure = classifyFailure(error)
 
-        // El backend contestó: su respuesta manda. Si había una verificación
-        // vieja de ese código (un QR que el atleta regeneró), se borra.
+        // El backend contestó: su respuesta manda, y no se toca el caché.
         if (failure === FAILURE.notFound) {
           setState({ phase: 'not_found', data: null, cache: null })
-          void forgetCredential(code, eventSlug)
           return
         }
 

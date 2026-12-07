@@ -29,7 +29,6 @@ export default function TransferPayModal({
   manualPaymentDeclaredAt = null,
   financedEntitlementsAt = null,
   accountDetails = null,
-  reference = null,
 }) {
   const { t, locale } = useI18n()
   const isCompetition = purpose === 'competition'
@@ -78,7 +77,6 @@ export default function TransferPayModal({
             manualPaymentDeclaredAt={manualPaymentDeclaredAt}
             financedEntitlementsAt={financedEntitlementsAt}
             accountDetails={accountDetails}
-            reference={reference}
           />
         </div>
         <div className="account-payment-modal__footer">

@@ -69,7 +69,6 @@ export default function AdminSavedViews({
   return (
     <div
       className={`admin-saved-views${views.length === 0 ? ' admin-saved-views--empty' : ''}`}
-      data-tour="saved-views"
       role="group"
       aria-label={caption}
     >

@@ -37,7 +37,7 @@
   align-items: center;
   background: var(--color-brand-gold);
   border-radius: 50%;
-  color: var(--color-brand-action-text);
+  color: var(--plu-cool-950, #0b0d12);
   display: inline-grid;
   height: 20px;
   left: 8px;
@@ -140,7 +140,7 @@
 
 .admin-shop-media__cover {
   background: var(--color-brand-gold);
-  color: var(--color-brand-action-text);
+  color: var(--plu-cool-950, #0b0d12);
 }
 
 .admin-shop-media__make-cover {

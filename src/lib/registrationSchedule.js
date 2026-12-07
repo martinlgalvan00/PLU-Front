@@ -69,11 +69,9 @@ export function formatRegistrationOpenMoment(iso, locale = 'es') {
       timeZone,
     })
     .replace(/\.$/, '')
-  // En español va en 24 h: el texto ya dice "hs" y "12:21 p. m. hs" se leía doble.
   const time = date.toLocaleTimeString(tag, {
     hour: '2-digit',
     minute: '2-digit',
-    ...(locale === 'en' ? {} : { hourCycle: 'h23' }),
     timeZone,
   })
 

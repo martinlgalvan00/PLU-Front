@@ -4,7 +4,6 @@ import {
   getAllowedAdminSections,
   hasAnyPermission,
   hasPermission,
-  isEventScopedSession,
 } from './permissions.js'
 
 const ROLE_LABELS = Object.fromEntries(ACCESS_ROLE_TEMPLATES.map(({ key, name }) => [key, name]))
@@ -77,9 +76,13 @@ export function canManageUsers(subject) {
   return hasPermission(subject, 'admin.users.write')
 }
 
+// El panel de detección de errores de escaneo es lectura de auditoría, no
+// gestión de cuentas: permiso propio, no `canManageUsers`. El preset
+// seguridad_plu_arg (sólo admin.events.read + admin.checkin.execute) queda
+// afuera a propósito -- quien escanea en el puesto no necesita ver el
+// análisis del evento.
 export function canViewScanReport(subject) {
-  return hasPermission(subject, 'admin.checkin.audit') ||
-    (!isEventScopedSession(subject) && hasPermission(subject, 'admin.audit.read'))
+  return hasPermission(subject, 'admin.audit.read')
 }
 
 export function canDeleteUsers(subject) {

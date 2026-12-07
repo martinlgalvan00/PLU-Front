@@ -405,7 +405,7 @@
   }
 
   .pitbull-benefits-lane--spectator .pitbull-benefits-lane__icon {
-    color: var(--color-accent-hover, var(--color-accent-hover));
+    color: var(--plu-gold-400, #ffd23f);
   }
 
   .pitbull-benefits-lane__title {

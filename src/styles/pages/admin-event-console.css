@@ -3049,49 +3049,6 @@
   padding-top: var(--space-xl);
 }
 
-/* Los tres pasos son la introducción del capítulo, no un bloque: sin filete debajo. */
-.admin-event-workspace__security-stack > .admin-event-workspace__door-protocol + * {
-  border-top: 0;
-  padding-top: 0;
-}
-
-/* Capítulos de Seguridad: la tira queda a la vista al scrollear el panel y el
-   contenido entra con un fundido corto (sin movimiento con "reducir"). */
-.admin-event-security-chapters {
-  display: grid;
-  gap: var(--space-xl);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-
-.admin-event-security-chapters__tabs {
-  background: var(--admin-surface, var(--color-bg-surface));
-  position: sticky;
-  top: 0;
-  z-index: 3;
-}
-
-.admin-event-security-chapters__panel {
-  min-width: 0;
-}
-
-.admin-event-security-chapters__panel[hidden] {
-  display: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .admin-event-security-chapters__panel:not([hidden]) {
-    animation: admin-security-chapter-in 260ms var(--ease-out, ease-out) both;
-  }
-}
-
-@keyframes admin-security-chapter-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 /* ── Detección de errores de escaneo ──────────────────────────────────────
    Comparte el marco de .admin-event-security (borde, fondo, header): sólo
    agrega lo propio -- la grilla de contadores, los outcomes rechazados como
@@ -3102,172 +3059,30 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
-/* El título del estado vacío traía un color propio que no seguía el tema: en
-   oscuro quedaba azul sobre negro. Va a la tinta del panel, que cambia con el tema. */
-.admin-shell .admin-event-security .admin-empty__title {
-  color: var(--admin-ink);
-}
-
-/* Análisis: cómo se reparten los resultados, por dónde y a qué hora. */
-.admin-event-scan-report__analysis {
-  align-items: start;
-  display: grid;
-  gap: var(--space-lg) var(--space-xl);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 900px) {
-  .admin-event-scan-report__analysis {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-
-  .admin-event-scan-report__hours {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Por hora hay pocas barras: ancho contenido y la hora centrada bajo cada una. */
-.admin-event-scan-report__hours--cells .admin-command-center__bars {
-  gap: 8px;
-  height: 96px;
-}
-
-.admin-event-scan-report__hours--cells .admin-command-center__bars > span {
-  border-radius: 6px 6px 0 0;
-}
-
-.admin-event-scan-report__hours--cells .admin-command-center__axis {
-  gap: 8px;
-}
-
-.admin-event-scan-report__hours--cells .admin-command-center__axis > span {
-  flex: 1 1 0;
-  text-align: center;
-}
-
-.admin-event-scan-report__distribution {
-  display: grid;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-
-.admin-event-scan-report__distribution h4,
-.admin-event-scan-report__tools h4 {
-  color: var(--admin-ink);
-  font-size: 13px;
-  font-weight: 650;
-  margin: 0;
-}
-
-.admin-event-scan-report__stack {
-  border-radius: 999px;
-  display: flex;
-  gap: 2px;
-  height: 10px;
-  overflow: hidden;
-}
-
-.admin-event-scan-report__stack > span,
-.admin-event-scan-report__outcomes li {
-  --tone: var(--admin-muted);
-}
-
-.admin-event-scan-report__stack > span[data-tone='success'],
-.admin-event-scan-report__outcomes li[data-tone='success'] {
-  --tone: var(--admin-status-success);
-}
-
-.admin-event-scan-report__stack > span[data-tone='warning'],
-.admin-event-scan-report__outcomes li[data-tone='warning'] {
-  --tone: var(--admin-status-warning);
-}
-
-.admin-event-scan-report__stack > span[data-tone='danger'],
-.admin-event-scan-report__outcomes li[data-tone='danger'] {
-  --tone: var(--admin-status-danger);
-}
-
-.admin-event-scan-report__stack > span {
-  background: var(--tone);
-  flex-basis: 0;
-  min-width: 4px;
-}
-
 .admin-event-scan-report__outcomes {
-  display: grid;
-  gap: 2px var(--space-lg);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.admin-event-scan-report__outcomes li {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-  gap: 8px;
-  padding: 5px 0;
-}
-
-.admin-event-scan-report__outcomes li::before {
-  background: var(--tone);
-  border-radius: 50%;
-  content: '';
-  flex: none;
-  height: 8px;
-  width: 8px;
-}
-
-.admin-event-scan-report__outcomes li span {
-  color: var(--admin-text-secondary);
-  flex: 1;
-}
-
-.admin-event-scan-report__outcomes li strong {
-  color: var(--admin-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.admin-event-scan-report__insight {
-  color: var(--admin-muted);
-  font-size: 12.5px;
-  margin: 0;
-}
-
-/* Rechazos repetidos: lo primero que mira quien vigila la puerta. */
-.admin-event-scan-report__repeated {
-  background: var(--admin-status-warning-bg, transparent);
-  border: 1px solid var(--admin-status-warning-border, var(--admin-hairline));
-  border-radius: 14px;
-  display: grid;
-  gap: 6px;
-  padding: 16px 18px;
-}
-
 .admin-event-scan-report__repeated h4 {
   align-items: center;
-  color: var(--admin-ink);
+  color: var(--admin-status-warning, var(--color-text-primary));
   display: flex;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 650;
-  gap: 8px;
-  margin: 0;
-}
-
-.admin-event-scan-report__repeated h4 svg {
-  color: var(--admin-status-warning);
-}
-
-.admin-event-scan-report__repeated > p {
-  color: var(--admin-muted);
-  font-size: 12.5px;
-  margin: 0 0 6px;
+  gap: 6px;
+  letter-spacing: 0.02em;
+  margin: 0 0 8px;
+  text-transform: uppercase;
 }
 
 .admin-event-scan-report__repeated ul {
   display: grid;
-  gap: 0;
+  gap: 6px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3275,128 +3090,23 @@
 
 .admin-event-scan-report__repeated li {
   align-items: baseline;
-  border-top: 1px solid var(--admin-status-warning-border, var(--admin-hairline));
+  background: var(--admin-status-warning-bg, transparent);
+  border: 1px solid var(--admin-status-warning-border, var(--admin-hairline, var(--color-border-subtle)));
+  border-radius: 8px;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  justify-content: space-between;
-  padding: 9px 0;
+  gap: 4px 10px;
+  padding: 8px 10px;
 }
 
 .admin-event-scan-report__repeated-credential {
-  color: var(--admin-ink);
+  color: var(--admin-ink, var(--color-text-primary));
   font-weight: 650;
 }
 
 .admin-event-scan-report__repeated-detail {
-  color: var(--admin-text-secondary);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Tabla: título, filtros por resultado y búsqueda en una sola barra. */
-.admin-event-scan-report__tools {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-md);
-}
-
-.admin-event-scan-report__chips {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-hairline-strong);
-  border-radius: 12px;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-}
-
-.admin-event-scan-report__chips button {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 9px;
-  color: var(--admin-muted);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 14px;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-
-.admin-event-scan-report__chips button:hover {
-  color: var(--admin-ink);
-}
-
-.admin-event-scan-report__chips button.is-active {
-  background: var(--admin-ink);
-  color: var(--admin-on-brand);
-  font-weight: 600;
-}
-
-.admin-event-scan-report__chips button:focus-visible {
-  outline: 2px solid var(--admin-focus);
-  outline-offset: 2px;
-}
-
-.admin-event-scan-report__chips button span {
+  color: var(--admin-muted, var(--color-text-muted));
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.7;
-}
-
-.admin-event-scan-report__search {
-  align-items: center;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-hairline-strong);
-  border-radius: 10px;
-  color: var(--admin-muted);
-  display: flex;
-  flex: 1 1 14rem;
-  gap: 10px;
-  height: 40px;
-  margin-left: auto;
-  max-width: 22rem;
-  min-width: 0;
-  padding: 0 12px;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out);
-}
-
-.admin-event-scan-report__search:focus-within {
-  border-color: var(--admin-ink);
-  box-shadow: 0 0 0 3px var(--admin-focus-soft);
-}
-
-.admin-event-scan-report__search input {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--admin-ink);
-  flex: 1;
-  font: inherit;
-  font-size: 14px;
-  min-width: 0;
-  outline: none;
-  padding: 0;
-}
-
-.admin-event-scan-report__search input::placeholder {
-  color: var(--admin-muted);
-}
-
-.admin-event-scan-report__search input::-webkit-search-cancel-button {
-  appearance: none;
-  display: none;
 }
 
 /* ── Capítulos de Ventas ──────────────────────────────────────────────────

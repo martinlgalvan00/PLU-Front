@@ -186,30 +186,6 @@ describe('exportProofs', () => {
     expect(client.updates[0].patch.payment_proof_exported_at).toBe('2026-10-13T12:00:00.000Z')
   })
 
-  it('una descarga de solo lectura arma el ZIP sin marcar nada como descargado', async () => {
-    const client = fakeClient({
-      orders: [order('aaaaaaaa11', 'o1/a.png')],
-      files: { 'o1/a.png': Buffer.from('imagen') },
-    })
-    const result = await exportProofs(client, { scope: 'pending', markExported: false })
-
-    expect(result.count).toBe(1)
-    expect(client.updates).toHaveLength(0)
-  })
-
-  it('el índice neutraliza un nombre que arranca como fórmula', async () => {
-    const client = fakeClient({
-      orders: [
-        { ...order('aaaaaaaa11', 'o1/a.png'), athlete: { full_name: '=HYPERLINK("http://x")', document_id: '1' } },
-      ],
-      files: { 'o1/a.png': Buffer.from('imagen') },
-    })
-    const result = await exportProofs(client, { scope: 'pending' })
-    const csv = readZip(result.zip).find((e) => e.name === 'indice.csv').data.toString('utf8')
-
-    expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`)
-  })
-
   it('baja también los comprobantes de entradas y los marca en su tabla', async () => {
     const ticket = {
       id: 'tttttttt44',

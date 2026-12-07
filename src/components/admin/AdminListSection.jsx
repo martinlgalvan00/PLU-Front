@@ -222,7 +222,7 @@ export default function AdminListSection({
                 )}
               </div>
               {headerActionsVisible ? (
-                <div className="admin-list-shell__actions" data-tour="list-actions">
+                <div className="admin-list-shell__actions">
                   <AdminReadOnlyTag hint={readOnlyHint} />
                   {actions}
                 </div>
@@ -238,7 +238,7 @@ export default function AdminListSection({
                 </span>
               )}
               {headerActionsVisible ? (
-                <div className="admin-list-shell__actions" data-tour="list-actions">
+                <div className="admin-list-shell__actions">
                   <AdminReadOnlyTag hint={readOnlyHint} />
                   {actions}
                 </div>
@@ -282,7 +282,6 @@ export default function AdminListSection({
             {statsExpanded && (
               <div
                 className="admin-list-shell__stats-strip"
-                data-tour="list-stats"
                 aria-label={t('admin.summary.aria')}
                 ref={statsScrollRef}
               >
@@ -304,7 +303,7 @@ export default function AdminListSection({
           </div>
         )}
 
-        <div ref={bodyRef} className="admin-list-shell__body" data-tour="list-body">
+        <div ref={bodyRef} className="admin-list-shell__body">
           {children}
         </div>
       </section>

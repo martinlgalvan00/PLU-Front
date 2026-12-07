@@ -46,39 +46,3 @@ export function localPrismaDatabaseUrl(status = resolveLocalSupabase()) {
 
 /** Organización de QA que ya usan los demás scripts E2E del repo. */
 export const ORG_ID = '00000000-0000-4000-8000-000000000001'
-
-/**
- * Siembra un ingreso histórico (otro día) directo en el Postgres LOCAL.
- *
- * Desde 20280103100000 `service_role` no puede insertar en `check_ins`: todo
- * ingreso pasa por las RPC con sus reglas (invariante I-8 del motor). Un
- * ingreso "de ayer" no lo crea ningún flujo legítimo, así que el e2e lo
- * escribe con el usuario dueño de la tabla del stack local, nunca con la API.
- * Sólo acepta una URL de localhost: no puede apuntar a la base hosteada.
- */
-export async function seedHistoricalCheckIn({
-  eventId,
-  organizationId,
-  ticketId,
-  gate,
-  accessWindowKey,
-  scannedAt = null,
-}) {
-  const { databaseUrl } = resolveLocalSupabase()
-  const host = databaseUrl ? new URL(databaseUrl).hostname : ''
-  if (!['127.0.0.1', 'localhost'].includes(host)) {
-    throw new Error('seedHistoricalCheckIn sólo escribe en el Postgres local de Supabase.')
-  }
-  const { PrismaClient } = await import('@prisma/client')
-  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } })
-  try {
-    await prisma.$executeRaw`
-      insert into public.check_ins
-        (event_id, organization_id, attendee_kind, ticket_id, gate, access_window_key, scanned_at)
-      values
-        (${eventId}::uuid, ${organizationId}::uuid, 'spectator', ${ticketId}::uuid, ${gate},
-         ${accessWindowKey}, coalesce(${scannedAt}::timestamptz, now()))`
-  } finally {
-    await prisma.$disconnect()
-  }
-}
