@@ -2862,7 +2862,9 @@ html.plu-drawer-open body {
 
 .institutional-footer__inner {
   margin: 0 auto;
-  max-width: 1200px;
+  /* La columna de las páginas (--max-width-content menos el gutter): el logo,
+     el directorio y el cierre arrancan en el mismo borde que el contenido. */
+  max-width: var(--max-width-content);
   padding: clamp(64px, 10vw, 120px) var(--institution-gutter) 32px;
   display: flex;
   flex-direction: column;
@@ -2925,7 +2927,7 @@ body:has(.national-page) .institutional-footer__cta {
 
 .institutional-footer__cta-inner {
   margin: 0 auto;
-  max-width: 1200px;
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
 }
 
 .institutional-footer__kicker {
