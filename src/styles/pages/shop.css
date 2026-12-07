@@ -21,44 +21,6 @@
   width: 100%;
 }
 
-/* Índice, no portada: el título de tienda no hereda la escala showcase
-   de PluPageHero. El override vive bajo .shop-page para no achicar
-   Eventos, Récords ni el resto. */
-.shop-page.page--plu-ref .shop-page__hero.plu-page-hero {
-  padding-bottom: clamp(16px, 2vw, 28px);
-  padding-top: calc(var(--header-height) + clamp(24px, 3vw, 36px));
-}
-
-.shop-page.page--plu-ref .shop-page__hero .plu-page-hero__breadcrumb {
-  margin-bottom: clamp(12px, 1.6vw, 18px);
-}
-
-.shop-page.page--plu-ref .shop-page__hero .plu-page-hero__title {
-  font-size: clamp(28px, 4.2vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  max-width: 18ch;
-}
-
-.shop-page.page--plu-ref .shop-page__hero .plu-page-hero__desc {
-  margin-top: 12px;
-  max-width: 48ch;
-}
-
-@supports (container-type: inline-size) {
-  @container plu-page-hero (max-width: 900px) {
-    .shop-page.page--plu-ref .shop-page__hero .plu-page-hero__breadcrumb {
-      margin-bottom: 12px;
-    }
-
-    .shop-page.page--plu-ref .shop-page__hero .plu-page-hero__desc {
-      font-size: 14.5px;
-      line-height: 1.55;
-      margin-top: 10px;
-    }
-  }
-}
-
 /* —— Dock sticky de categorías (visual: plu-tab-rail) —— */
 
 /* —— Catálogo del departamento activo —— */
@@ -418,8 +380,8 @@
 
 .shop-event-drawer__cta.btn {
   align-items: center;
-  background: var(--color-brand-action, var(--plu-gold-500));
-  border: 1px solid var(--color-brand-action, var(--plu-gold-500));
+  background: var(--color-brand-action, var(--color-accent));
+  border: 1px solid var(--color-brand-action, var(--color-accent));
   border-radius: var(--border-radius-sm, 6px);
   color: var(--color-brand-action-text, #14181f);
   display: inline-flex;

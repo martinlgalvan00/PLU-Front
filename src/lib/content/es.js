@@ -69,7 +69,6 @@ export const HOME_COMMUNITY = {
     'Sedes adheridas y afiliados que compiten en el calendario oficial de PLU Argentina.',
   cta: 'Ver comunidad',
   recentLabel: 'Afiliados recientes',
-  emptyRecentLabel: 'Todavía no hay afiliados activos publicados.',
   loadingRecentLabel: 'Cargando afiliados recientes…',
   liveLabel: 'En vivo',
   visualCaption: 'Galería de la comunidad · próximamente',
@@ -841,3 +840,160 @@ export const ADMIN_NAV_GROUPS = [
 ]
 
 export const ADMIN_SECTIONS = ADMIN_NAV_GROUPS.flatMap((group) => group.items)
+
+/**
+ * Campeonato Nacional — copy de la página /competencias/nacional.
+ * Manifiesto: texto aportado por PLU Argentina. Reglas: solo lo confirmado en
+ * la publicación oficial (ver src/data/nationalChampionship.js). Lo que cambia
+ * por edición (fechas, sede, tabla, costos) NO va acá: va en la edición.
+ */
+export const NATIONAL_CHAMPIONSHIP = {
+  meta: {
+    eyebrow: 'Campeonato Nacional',
+    edition: 'Edición {year}',
+    pending: 'A confirmar',
+    sourcesLabel: 'Fuente oficial',
+    updatedLabel: 'Información vigente según la publicación oficial',
+  },
+  phases: {
+    announced: 'Convocatoria',
+    registration_open: 'Inscripciones abiertas',
+    registration_closed: 'Inscripciones cerradas',
+    in_progress: 'En competencia',
+    finished: 'Finalizado',
+    results_published: 'Resultados publicados',
+  },
+  hero: {
+    titleLead: 'Campeonato Nacional',
+    titleAccent: 'La fuerza de un país.',
+    lead: 'Un país. Una comunidad. Una plataforma.',
+    ctaParticipate: 'Cómo participar',
+    ctaRegister: 'Inscribirme',
+    ctaResults: 'Ver resultados',
+    ctaRulebook: 'Consultar reglamento',
+    ledgerEdition: 'Edición',
+    ledgerStatus: 'Estado',
+    ledgerDate: 'Fecha',
+    ledgerVenue: 'Sede',
+    countdown: 'Faltan {days} días',
+  },
+  soon: {
+    title: 'Próximamente.',
+    lead: 'Estamos preparando la próxima edición. Fechas, sede y clasificación se anuncian por los canales oficiales de PLU Argentina.',
+  },
+  anthem: {
+    title: 'Himno Nacional Argentino',
+    credit: 'Versión instrumental · U.S. Navy Band',
+    play: 'Escuchar',
+    pause: 'Pausar',
+  },
+  manifesto: {
+    eyebrow: 'El Nacional',
+    title: 'Cada levantamiento cuenta una historia.',
+    paragraphs: [
+      'El Campeonato Nacional de Powerlifting United Argentina representa un escenario donde la disciplina, la preparación y la pasión por el deporte se encuentran.',
+      'Cada levantamiento refleja una historia de esfuerzo, compromiso y superación. Desde la preparación hasta el último intento, el Nacional celebra la fuerza y el espíritu competitivo de nuestros atletas.',
+    ],
+    quote:
+      'No se trata únicamente de cuánto peso podés levantar. Se trata de todo el camino que recorriste para llegar hasta acá.',
+  },
+  road: {
+    eyebrow: 'Road to Nationals',
+    title: 'El camino al Nacional',
+    lead: 'Cómo se llega, paso a paso. Si nunca competiste en un nacional, empezá por acá.',
+    steps: [
+      {
+        id: 'ficha',
+        title: 'Prepará tu ficha de atleta',
+        text: 'La afiliación anual es tu registro oficial para competir en el calendario PLU Argentina. Si el Nacional la exige, se confirma junto con la convocatoria.',
+        action: { label: 'Ver afiliación', view: 'members' },
+      },
+      {
+        id: 'total',
+        title: 'Alcanzá el Total Mínimo de tu categoría',
+        text: 'La clasificación se define por Totales Mínimos según categoría de peso. La tabla oficial y las competencias que habilitan la marca se publican con la convocatoria.',
+        action: { label: 'Ver estándares', view: 'standards' },
+      },
+      {
+        id: 'clasificado',
+        title: 'Clasificá al Nacional',
+        text: 'Con el Total Mínimo de tu categoría quedás en condiciones de competir en el Campeonato Nacional.',
+        action: { label: 'Ver calendario', view: 'events' },
+      },
+      {
+        id: 'prime-time',
+        title: 'Prime Time, para el nivel más alto',
+        text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
+      },
+      {
+        id: 'campeon',
+        title: 'Competí por el título de Campeón Nacional',
+        text: 'Cada atleta compite en su categoría de peso por el título de Campeón Nacional, esté o no en Prime Time.',
+      },
+    ],
+  },
+  primeTime: {
+    title: 'Prime Time',
+    lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
+    facts: [
+      { label: 'Tanda especial', text: 'Reúne a los atletas Open de mayor rendimiento entre quienes ya clasificaron al Nacional.' },
+      { label: 'Ranking DOTS', text: 'Para llegar hay que terminar entre los mejores del ranking DOTS.' },
+      { label: 'No es otra categoría', text: 'Cada atleta sigue compitiendo en su categoría de peso por el título de Campeón Nacional. Solo cambia el escenario.' },
+    ],
+  },
+  info: {
+    eyebrow: 'Información oficial',
+    title: 'Datos de la edición',
+    lead: 'Lo que todavía no está confirmado figura como "A confirmar" y se completa acá apenas se publique.',
+    rows: {
+      dates: 'Fechas',
+      venue: 'Sede',
+      registration: 'Inscripciones',
+      qualification: 'Clasificación',
+      qualificationValue: 'Totales Mínimos por categoría de peso',
+      minimumTotals: 'Tabla de Totales Mínimos',
+      qualifyingEvents: 'Competencias clasificatorias',
+      primeTime: 'Prime Time',
+      primeTimeValue: 'Mejores Open por ranking DOTS',
+      primeTimeSlots: 'Cupo de Prime Time',
+      rulebook: 'Reglamento',
+      rulebookValue: 'Reglamento PLU vigente',
+    },
+    openDocument: 'Abrir documento',
+    openRulebook: 'Ver reglamento',
+  },
+  history: {
+    eyebrow: 'Historial',
+    title: 'Ediciones anteriores',
+    results: 'Resultados',
+  },
+  faq: {
+    title: 'Preguntas frecuentes',
+    items: [
+      {
+        q: '¿Cómo se clasifica al Nacional?',
+        a: 'Con el Total Mínimo de tu categoría de peso. La tabla oficial de Totales Mínimos se publica con la convocatoria de la edición.',
+      },
+      {
+        q: '¿Qué es Prime Time?',
+        a: 'Una tanda especial del Nacional que reúne a los atletas Open de mayor rendimiento entre quienes ya clasificaron, según el ranking DOTS.',
+      },
+      {
+        q: '¿Prime Time es una categoría distinta?',
+        a: 'No. Cada atleta sigue compitiendo en su categoría de peso por el título de Campeón Nacional. Solo cambia el escenario.',
+      },
+      {
+        q: '¿Cuándo y dónde se hace el Nacional?',
+        a: 'Fecha y sede todavía no están confirmadas. Se publican en esta página y en los canales oficiales de PLU Argentina.',
+      },
+    ],
+  },
+  closing: {
+    title: 'Tu próximo desafío empieza hoy.',
+    lead: 'Conocé los requisitos de participación, consultá los estándares competitivos y preparate para formar parte del Nacional.',
+    primary: 'Afiliarme',
+    secondary: 'Ver estándares',
+    signature: 'United by Strength.',
+    signatureSub: 'Powerlifting United Argentina.',
+  },
+}

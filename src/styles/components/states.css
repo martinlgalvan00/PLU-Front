@@ -52,8 +52,32 @@
 }
 
 .loading-state--page {
-  min-height: 40vh;
+  gap: 14px;
+  /* Ocupa el alto de una sección: el footer no salta hacia arriba mientras
+     llega la página. */
+  min-height: 62vh;
   padding: var(--space-lg);
+}
+
+/* Entre secciones la marca es protagonista: Barlow grande y la regla con los
+   colores nacionales; arriba corre la barra de progreso (route-progress.css). */
+.loading-state--page .loading-state__mark {
+  font-family: var(--font-headline);
+  font-size: clamp(34px, 5vw, 48px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.12em;
+  padding-inline-start: 0.12em;
+}
+
+.loading-state--page .loading-state__rail {
+  background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  height: 2px;
+  width: 7.5rem;
+}
+
+.loading-state--page .loading-state__rule {
+  background: var(--gradient-national, var(--color-accent));
+  width: 45%;
 }
 
 .loading-state__mark {

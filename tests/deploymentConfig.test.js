@@ -74,7 +74,7 @@ describe('Vercel deployment contract', () => {
       { path: '/api/internal/jobs/email-dispatch', schedule: '0 2 * * *' },
       { path: '/api/internal/jobs/payment-recovery', schedule: '15 2 * * *' },
       { path: '/api/internal/jobs/membership-renewal', schedule: '30 2 * * *' },
-      { path: '/api/internal/jobs/security-user-lifecycle', schedule: '45 2 * * *' },
+      { path: '/api/internal/jobs/security-user-lifecycle', schedule: '15 3 * * *' },
       { path: '/api/internal/jobs/payment-revalidation', schedule: '0 3 * * *' },
       { path: '/api/internal/jobs/payment-order-expiry', schedule: '15 3 * * *' },
       { path: '/api/internal/jobs/payment-proof-retention', schedule: '30 3 * * *' },

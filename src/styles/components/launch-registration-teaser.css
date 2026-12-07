@@ -54,7 +54,7 @@
 .launch-teaser__index {
   color: color-mix(
     in oklab,
-    var(--plu-gold-500, var(--color-brand-gold)) 82%,
+    var(--color-accent, var(--color-brand-gold)) 82%,
     var(--color-text-muted)
   );
   font-family: var(--font-display);

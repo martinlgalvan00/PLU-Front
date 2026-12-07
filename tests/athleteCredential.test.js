@@ -38,6 +38,55 @@ describe('describeAthleteCredential', () => {
     expect(model.statusReady).toBe(false)
   })
 
+  it('la afiliación sola no genera QR, pero el chip sigue diciendo que está activa', () => {
+    const model = describeAthleteCredential({
+      athlete,
+      membership: currentMembership,
+      registrations: [],
+    })
+
+    expect(model.canShowQr).toBe(false)
+    expect(model.statusKey).toBe('account.membershipActive')
+    expect(model.statusReady).toBe(true)
+  })
+
+  it('un torneo que ya terminó no mantiene el QR', () => {
+    const model = describeAthleteCredential({
+      athlete,
+      membership: currentMembership,
+      registrations: [
+        { status: 'confirmada', requiresMembership: false, eventEndsAt: '2026-11-01T22:00:00Z' },
+      ],
+      now: new Date('2026-12-06T12:00:00Z'),
+    })
+
+    expect(model.canShowQr).toBe(false)
+    expect(model.primaryMeet).toBeNull()
+  })
+
+  it('el QR sigue durante el torneo y el día después de su cierre', () => {
+    const model = describeAthleteCredential({
+      athlete,
+      membership: inactiveMembership,
+      registrations: [
+        { status: 'confirmada', requiresMembership: false, eventEndsAt: '2026-12-05T22:00:00Z' },
+      ],
+      now: new Date('2026-12-06T12:00:00Z'),
+    })
+
+    expect(model.canShowQr).toBe(true)
+  })
+
+  it('una inscripción con pago pendiente todavía no genera QR', () => {
+    const model = describeAthleteCredential({
+      athlete,
+      membership: inactiveMembership,
+      registrations: [{ status: 'pendiente_pago', requiresMembership: false }],
+    })
+
+    expect(model.canShowQr).toBe(false)
+  })
+
   it('unifica el estado cuando hay afiliación vigente e inscripción', () => {
     const model = describeAthleteCredential({
       athlete,

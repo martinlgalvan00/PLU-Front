@@ -18,9 +18,12 @@ function todayIso() {
  * tipeado.
  *
  * El comprobante no va acá: se adjunta desde el diálogo de edición del asiento.
+ * `events` (opcional) permite imputar el asiento a un evento: es lo que hace
+ * que un gasto aparezca en el cierre de ese evento.
  */
 export default function LedgerEntryComposer({
   categories = [],
+  events = [],
   busy = false,
   onSubmit,
   onKindChange,
@@ -34,6 +37,7 @@ export default function LedgerEntryComposer({
     category: '',
     description: '',
     amount: '',
+    eventId: '',
   }))
 
   const income = form.kind === 'income'
@@ -53,6 +57,7 @@ export default function LedgerEntryComposer({
       category: form.category.trim(),
       description: form.description.trim(),
       amount: Number(form.amount),
+      eventId: form.eventId || null,
     })
     if (!saved) return
     setForm((current) => ({ ...current, category: '', description: '', amount: '' }))
@@ -148,6 +153,24 @@ export default function LedgerEntryComposer({
           onChange={(event) => patch('amount', event.target.value)}
         />
       </label>
+
+      {events.length > 0 ? (
+        <label className="ledger-composer__field ledger-composer__field--event">
+          <span>{t('admin.ledger.event')}</span>
+          <select
+            value={form.eventId}
+            disabled={busy}
+            onChange={(event) => patch('eventId', event.target.value)}
+          >
+            <option value="">{t('admin.ledger.eventNone')}</option>
+            {events.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
       <button className="btn btn--small ledger-composer__submit" type="submit" disabled={busy}>
         {busy ? (

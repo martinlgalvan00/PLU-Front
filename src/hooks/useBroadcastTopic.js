@@ -42,7 +42,8 @@ export function createCoalescer(fn, { debounceMs = 400, maxWaitMs = 2000 } = {})
  *   - Al reconectar (el socket se cayó y volvió) se llama una vez a `onChange`:
  *     lo que pasó mientras tanto no se va a volver a anunciar.
  *   - Al volver a la pestaña también: el navegador frena los sockets en
- *     segundo plano.
+ *     segundo plano. `refreshOnVisible: false` lo apaga cuando el caller ya
+ *     relee al volver (su propio sondeo), para no pedir dos veces.
  *   - Si Realtime no conecta, `connected` queda en false y el caller mantiene
  *     su sondeo; nada depende de que el aviso llegue.
  *
@@ -52,7 +53,7 @@ export function useBroadcastTopic(
   topic,
   events,
   onChange,
-  { enabled = true, debounceMs = 400, maxWaitMs = 2000 } = {},
+  { enabled = true, debounceMs = 400, maxWaitMs = 2000, refreshOnVisible = true } = {},
 ) {
   const [connected, setConnected] = useState(false)
   const onChangeRef = useRef(onChange)
@@ -103,7 +104,7 @@ export function useBroadcastTopic(
         if (!disposed) setConnected(false)
       })
 
-    document.addEventListener('visibilitychange', handleVisibility)
+    if (refreshOnVisible) document.addEventListener('visibilitychange', handleVisibility)
 
     return () => {
       disposed = true
@@ -112,7 +113,7 @@ export function useBroadcastTopic(
       setConnected(false)
       if (client && channel) void client.removeChannel(channel)
     }
-  }, [debounceMs, enabled, eventsKey, maxWaitMs, topic])
+  }, [debounceMs, enabled, eventsKey, maxWaitMs, refreshOnVisible, topic])
 
   return { connected }
 }

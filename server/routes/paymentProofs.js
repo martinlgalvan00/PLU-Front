@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
 import { requirePermission } from '../middleware/auth.js'
+import { hasPermission } from '../../src/lib/permissions.js'
 import { staffLimiter } from '../middleware/rateLimit.js'
 import { recordOperationalAuditEvent } from '../modules/audit/operationalAuditWriter.js'
 import { buildProofIndexCsv, exportProofs } from '../modules/payments/paymentProofArchive.js'
@@ -170,7 +171,14 @@ export function createPaymentProofRoutes({ getPrisma, getSupabaseAdmin }) {
   router.post('/export', ...readGuard, staffLimiter, async (req, res, next) => {
     try {
       const { scope, after } = parseOr400(proofExportSchema, req.body ?? {}, 'Datos inválidos.')
-      const result = await exportProofs(supabase(), { scope, after: after ?? null })
+      // Marcar "descargado" habilita al servidor a borrar su copia (política
+      // after_export): lo decide quien opera Cobros, no una cuenta de solo
+      // lectura que bajó el ZIP para mirarlo.
+      const result = await exportProofs(supabase(), {
+        scope,
+        after: after ?? null,
+        markExported: hasPermission(req.auth.user, 'admin.payments.approve'),
+      })
       if (result.count === 0) {
         throw new HttpError(404, 'No hay comprobantes para descargar.')
       }

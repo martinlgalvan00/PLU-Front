@@ -20,7 +20,8 @@
   --help-dock-bg-hover: color-mix(in srgb, var(--color-text-primary) 6%, var(--color-bg-surface));
   --help-dock-ink: var(--color-text-primary);
   bottom: calc(
-    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px)
+    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px) +
+      var(--cookie-clearance, 0px)
   );
   inset-block-start: auto;
   inset-inline-end: calc(var(--space-lg) + env(safe-area-inset-right, 0px));
@@ -201,6 +202,71 @@
   margin: 0;
 }
 
+/* Avance: tres tramos bajo el título, del color de cada marcador. */
+.help-panel__progress {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin: 8px 0 0;
+}
+
+.help-panel__progress-track {
+  display: grid;
+  flex: 0 1 132px;
+  gap: 4px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.help-panel__progress-seg {
+  background: var(--color-border-subtle);
+  border-radius: 2px;
+  height: 4px;
+  transform-origin: left center;
+}
+
+.help-panel__progress-seg.is-done {
+  background: var(--color-text-primary);
+}
+
+.help-panel__progress-seg.is-todo {
+  background: var(--color-brand-action);
+}
+
+.help-panel__progress-seg.is-pending {
+  background: var(--color-brand-gold-ink);
+}
+
+/* Una sola entrada al abrir: los tramos hechos se llenan en orden. */
+@media (prefers-reduced-motion: no-preference) {
+  .help-panel__progress-seg.is-done,
+  .help-panel__progress-seg.is-todo,
+  .help-panel__progress-seg.is-pending {
+    animation: help-progress-fill 420ms var(--ease-out) both;
+  }
+
+  .help-panel__progress-seg:nth-child(2) {
+    animation-delay: 90ms;
+  }
+
+  .help-panel__progress-seg:nth-child(3) {
+    animation-delay: 180ms;
+  }
+}
+
+@keyframes help-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.help-panel__progress-label {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 /* Sigue en el DOM para aria-describedby del diálogo. No suma un renglón. */
 .help-panel__lead {
   clip: rect(0 0 0 0);
@@ -336,7 +402,8 @@
   padding-block: 8px;
 }
 
-/* Riel que conecta los marcadores: lista editorial, no tres cards apiladas. */
+/* Riel que conecta los marcadores: lista editorial, no tres cards apiladas.
+   El tramo que sale de un paso hecho va en tinta: el riel muestra el avance. */
 .help-panel__step:not(:last-child)::before {
   background: var(--color-border-subtle);
   bottom: -1px;
@@ -347,8 +414,22 @@
   width: 1px;
 }
 
+.help-panel__step.is-done:not(:last-child)::before {
+  background: var(--color-text-primary);
+  width: 2px;
+  left: 21.5px;
+}
+
+.help-panel__step.is-blocked .help-panel__step-state {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
 .help-panel__marker {
   align-items: center;
+  background: var(--color-bg-surface);
+  position: relative;
   border: 1px solid var(--color-border-strong);
   border-radius: 999px;
   color: var(--color-text-muted);
@@ -666,7 +747,8 @@
 
   .help-dock {
     bottom: calc(
-      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px)
+      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--sticky-cta-clearance, 0px) +
+        var(--cookie-clearance, 0px)
     );
     inset-inline-end: calc(var(--space-md) + env(safe-area-inset-right, 0px));
     right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
@@ -903,4 +985,20 @@
 .help-panel__door-link:focus-visible {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 3px;
+}
+
+/* ── El día del torneo ───────────────────────── */
+
+.help-panel__tips {
+  color: var(--color-text-secondary);
+  display: grid;
+  font-size: 13px;
+  gap: var(--space-sm);
+  line-height: 1.5;
+  margin: 0;
+  padding-inline-start: 1.1em;
+}
+
+.help-panel__tips li::marker {
+  color: var(--color-text-muted);
 }

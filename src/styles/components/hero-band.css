@@ -1,0 +1,313 @@
+/* =============================================
+   PORTADAS EN BANDA — piel institucional y motion compartido
+   Argentine Strength, dic 2026.
+
+   Tesis: cada portada se siente como la presentación de un atleta en
+   plataforma — oscuro, una luz, el nombre que se enciende por tramos — porque
+   ayuda a ubicarse en la federación con una sola lectura fuerte.
+
+   Lo usan PluPageHero con `material` (Calendario, Resultados, Récords,
+   Tienda, Nosotros) e InstitutionalPageHero con `material` (Comunidad, FAQ,
+   Contacto, Recursos, Reglamento, Estándares, Sponsors, Staff).
+
+   Una sola secuencia one-shot por portada:
+   1. el material se asienta (backgrounds.css);
+   2. el eyebrow traza su regla;
+   3. el titular entra palabra por palabra (HeroTitleWords);
+   4. la bajada, los datos y las acciones llegan detrás;
+   5. la regla nacional del pie se dibuja y un destello la recorre una vez.
+   Al scrollear, el material va más lento que la página y el copy se aleja:
+   ligado al scroll, nunca en loop.
+   Solo transform/opacity; el destello mueve el fondo de una regla de 3px.
+   Reduced motion: todo quieto. Tier bajo: sigue la entrada (es one-shot y
+   barata) y se apaga el parallax.
+   ============================================= */
+
+/* ── Institucional en banda ───────────────────────────────────────────── */
+/* Isla oscura a sangre en los dos temas, detrás de la barra flotante, igual
+   que PluPageHero en banda. Redeclara los tokens --institution-* que leen el
+   ledger, el mail de contacto y las acciones: en claro apuntaban a tinta
+   oscura y sobre la banda no se leían. */
+.institutional-hero.institutional-hero--banded {
+  --institution-text: var(--color-text-primary);
+  --institution-text-secondary: var(--color-text-secondary);
+  --institution-text-muted: var(--color-text-muted);
+  --institution-border: var(--color-border);
+  --institution-border-strong: var(--color-border-strong);
+  --institution-gold: var(--plu-argentina-sky);
+  --institution-focus: var(--plu-blue-300);
+  background: var(--plu-obsidian);
+  border-bottom: 0;
+  margin-top: calc(-1 * var(--header-height));
+}
+
+.institutional-hero.institutional-hero--banded.bg-surface--midnight {
+  background: var(--plu-gradient-midnight-championship);
+}
+
+/* `.institutional-hero::before/::after { content: none }` se carga después de
+   backgrounds.css: sin esto el material y la regla no se pintaban. */
+.institutional-hero.institutional-hero--banded::before,
+.institutional-hero.institutional-hero--banded::after {
+  content: '';
+}
+
+/* El material acompaña, no compite (mismo criterio que PluPageHero). */
+.institutional-hero.institutional-hero--banded::before {
+  filter: brightness(0.62) saturate(0.95);
+}
+
+.institutional-hero.institutional-hero--banded::after {
+  background: var(--gradient-national);
+  height: 3px;
+  inset: auto 0 0;
+  opacity: 0.9;
+  z-index: 0;
+}
+
+.institutional-hero.institutional-hero--banded .institutional-hero__inner {
+  padding: calc(var(--header-height) + clamp(36px, 6vw, 88px)) var(--institution-gutter)
+    clamp(40px, 5.4vw, 76px);
+}
+
+/* La firma en oro de la variante editorial se reemplaza por la regla
+   nacional de la banda: una sola firma. */
+.institutional-hero.institutional-hero--banded .institutional-hero__inner::after {
+  content: none;
+}
+
+.institutional-hero.institutional-hero--banded .institutional-hero__breadcrumb {
+  margin-bottom: clamp(18px, 3vw, 36px);
+}
+
+/* Piso de 11px para las etiquetas en mayúscula (como --type-eyebrow): el
+   eyebrow venía a 10px y los rótulos del ledger a 9-10,5px. */
+.institutional-hero.institutional-hero--banded .institutional-hero__eyebrow {
+  color: var(--color-accent);
+  font-size: 11px;
+}
+
+.institutional-hero.institutional-hero--banded .institutional-hero__ledger dt {
+  font-size: 11px;
+}
+
+.institutional-hero.institutional-hero--banded h1 {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  max-width: 15ch;
+  text-transform: uppercase;
+}
+
+.institutional-hero.institutional-hero--banded .institutional-hero__description {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.4vw, 18px);
+  margin-top: clamp(14px, 1.8vw, 22px);
+  max-width: 50ch;
+}
+
+.institutional-hero.institutional-hero--banded .institutional-hero__aside {
+  border-color: var(--color-border);
+}
+
+@media (max-width: 900px) {
+  .institutional-hero.institutional-hero--banded .institutional-hero__inner {
+    padding: calc(var(--header-height) + 28px) var(--institution-gutter) 40px;
+  }
+
+  .institutional-hero.institutional-hero--banded h1 {
+    font-size: clamp(38px, 11vw, 56px);
+  }
+}
+
+/* ── Eyebrow con regla (PluPageHero en banda) ─────────────────────────── */
+.plu-page-hero--banded .plu-page-hero__chapter {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.plu-page-hero--banded .plu-page-hero__chapter::before {
+  background: currentColor;
+  content: '';
+  flex: none;
+  height: 1px;
+  opacity: 0.7;
+  transform-origin: left center;
+  width: 28px;
+}
+
+/* ── Titular por palabras ─────────────────────────────────────────────── */
+.hero-word {
+  display: inline-block;
+}
+
+/* ── Regla nacional con destello ──────────────────────────────────────── */
+/* La capa de arriba es la luz: queda fuera de la regla salvo durante el
+   recorrido. Se declara acá para las dos portadas en banda. */
+.plu-page-hero.plu-page-hero--banded::after,
+.institutional-hero.institutional-hero--banded::after {
+  background:
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.95) 50%, transparent) -30% 0 / 22% 100%
+      no-repeat,
+    var(--gradient-national);
+}
+
+/* ── Entrada ──────────────────────────────────────────────────────────── */
+@keyframes hero-word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-enter-y));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-rule-draw {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes hero-glint {
+  from {
+    background-position:
+      -30% 0,
+      0 0;
+  }
+
+  to {
+    background-position:
+      130% 0,
+      0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plu-page-hero--banded .hero-word,
+  .institutional-hero--banded .hero-word {
+    animation: hero-word-rise 780ms var(--ease-cinematic) both;
+    animation-delay: calc(var(--hero-words-delay, 180ms) + var(--word, 0) * 90ms);
+  }
+
+  .plu-page-hero--banded .plu-page-hero__chapter::before {
+    animation: hero-rule-draw 600ms var(--ease-premium) 120ms both;
+  }
+
+  /* La regla se dibuja y, ya trazada, la luz la recorre una vez. */
+  .plu-page-hero.plu-page-hero--banded::after,
+  .institutional-hero.institutional-hero--banded::after {
+    animation:
+      hero-rule-draw 900ms var(--ease-premium) 250ms both,
+      hero-glint 1200ms var(--ease-out) 1100ms both;
+    transform-origin: left center;
+  }
+
+  /* Institucional: no usa motion/react, la secuencia va entera en CSS. */
+  .institutional-hero--banded .institutional-hero__breadcrumb,
+  .institutional-hero--banded .institutional-hero__eyebrow,
+  .institutional-hero--banded .institutional-hero__description,
+  .institutional-hero--banded .institutional-hero__actions,
+  .institutional-hero--banded .institutional-hero__aside {
+    animation: hero-rise var(--motion-slow) var(--ease-out) both;
+  }
+
+  .institutional-hero--banded .institutional-hero__eyebrow {
+    animation-delay: 80ms;
+  }
+
+  .institutional-hero--banded .institutional-hero__description {
+    animation-delay: 420ms;
+  }
+
+  .institutional-hero--banded .institutional-hero__actions {
+    animation-delay: 520ms;
+  }
+
+  .institutional-hero--banded .institutional-hero__aside {
+    animation-delay: 600ms;
+  }
+
+  /* La variante editorial animaba el h1 entero y el ledger: con la entrada
+     por palabras quedaba doble. */
+  .institutional-hero.institutional-hero--banded h1,
+  .institutional-hero.institutional-hero--banded .institutional-hero__ledger > div {
+    animation: none;
+  }
+}
+
+/* ── Parallax ligado al scroll ────────────────────────────────────────── */
+/* La portada publica su propia línea de vista (`overflow: hidden` la vuelve
+   contenedor de scroll, así que `view()` en los hijos no avanzaría). Rango
+   `exit`: de la portada entera a la vista hasta que sale por arriba. El
+   material baja 16% de su alto mientras la página sube 100%: el hueco que
+   deja arriba siempre cae en la parte que ya salió de pantalla. */
+@keyframes hero-material-drift {
+  to {
+    translate: 0 16%;
+  }
+}
+
+@keyframes hero-copy-recede {
+  to {
+    opacity: 0.55;
+    translate: 0 10%;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion-tier='low']) .plu-page-hero.plu-page-hero--banded,
+    :root:not([data-motion-tier='low']) .institutional-hero.institutional-hero--banded {
+      view-timeline: --hero-stage block;
+    }
+
+    :root:not([data-motion-tier='low']) .plu-page-hero--banded .plu-page-hero__inner,
+    :root:not([data-motion-tier='low']) .institutional-hero--banded .institutional-hero__inner {
+      animation: hero-copy-recede linear both;
+      animation-range: exit 0% exit 100%;
+      animation-timeline: --hero-stage;
+    }
+
+    /* La entrada del material sigue siendo la suya (reveal o deriva de la
+       seda); el parallax se suma como segunda animación con `translate`,
+       que compone con el `transform` de la entrada en vez de pisarlo. */
+    :root:not([data-motion-tier='low']) .plu-page-hero.plu-page-hero--banded::before,
+    :root:not([data-motion-tier='low']) .institutional-hero.institutional-hero--banded::before {
+      animation:
+        var(--hero-material-enter, plu-media-reveal 1.4s var(--ease-premium) both),
+        hero-material-drift linear both;
+      animation-range:
+        normal,
+        exit 0% exit 100%;
+      animation-timeline: auto, --hero-stage;
+    }
+
+    :root:not([data-motion-tier='low']) .plu-page-hero--banded.bg-surface--silk::before,
+    :root:not([data-motion-tier='low']) .institutional-hero--banded.bg-surface--silk::before {
+      --hero-material-enter: plu-silk-drift 9s var(--ease-premium) both;
+    }
+  }
+}

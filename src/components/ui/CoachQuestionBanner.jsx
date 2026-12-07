@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import '../../styles/components/coach-card.css'
 import { CheckCircle2, Dumbbell } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import CoachField from './CoachField.jsx'
@@ -26,7 +27,10 @@ export default function CoachQuestionBanner({ athlete, onSave, onSearch }) {
 
   if (done) {
     return (
-      <aside className="account-verify account-verify--verified account-verify--coach" role="status">
+      <aside
+        className="account-verify account-verify--verified account-verify--coach coach-card coach-card--done"
+        role="status"
+      >
         <span className="account-verify__icon" aria-hidden>
           <CheckCircle2 size={18} />
         </span>
@@ -57,14 +61,22 @@ export default function CoachQuestionBanner({ athlete, onSave, onSearch }) {
   }
 
   return (
-    <aside className="account-verify account-verify--coach" aria-labelledby="coach-question-title">
-      <span className="account-verify__icon" aria-hidden>
-        <Dumbbell size={18} />
-      </span>
-      <div className="account-verify__copy">
-        <p className="account-verify__title" id="coach-question-title">
-          {t('account.coachQuestion.title')}
-        </p>
+    <aside
+      className="account-verify account-verify--coach coach-card"
+      aria-labelledby="coach-question-title"
+    >
+      <div className="coach-card__head">
+        <span className="coach-card__icon" aria-hidden>
+          <Dumbbell size={18} />
+        </span>
+        <div className="coach-card__titles">
+          <p className="coach-card__eyebrow">{t('account.coachQuestion.eyebrow')}</p>
+          <p className="account-verify__title coach-card__title" id="coach-question-title">
+            {t('account.coachQuestion.title')}
+          </p>
+        </div>
+      </div>
+      <div className="account-verify__copy coach-card__body">
         <form className="account-coach-question" onSubmit={submit} noValidate>
           <div className="account-coach-question__row">
             <CoachField

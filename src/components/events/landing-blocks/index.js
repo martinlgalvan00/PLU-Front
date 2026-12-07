@@ -1,10 +1,13 @@
 import CalendarBlock from './CalendarBlock.jsx'
 import CountdownBlock from './CountdownBlock.jsx'
 import CustomCtaBlock from './CustomCtaBlock.jsx'
+import CustomDocumentBlock from './CustomDocumentBlock.jsx'
+import CustomFaqsBlock from './CustomFaqsBlock.jsx'
 import CustomGalleryBlock from './CustomGalleryBlock.jsx'
 import CustomImageBlock from './CustomImageBlock.jsx'
 import CustomMapBlock from './CustomMapBlock.jsx'
 import CustomPaymentsBlock from './CustomPaymentsBlock.jsx'
+import CustomSocialBlock from './CustomSocialBlock.jsx'
 import CustomSponsorsBlock from './CustomSponsorsBlock.jsx'
 import CustomTextBlock from './CustomTextBlock.jsx'
 import CustomVideoBlock from './CustomVideoBlock.jsx'
@@ -42,4 +45,7 @@ export const LANDING_BLOCK_COMPONENTS = Object.freeze({
   payments: CustomPaymentsBlock,
   video: CustomVideoBlock,
   map: CustomMapBlock,
+  social: CustomSocialBlock,
+  document: CustomDocumentBlock,
+  faqs: CustomFaqsBlock,
 })

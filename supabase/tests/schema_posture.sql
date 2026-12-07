@@ -183,6 +183,53 @@ begin
     raise exception 'La bitacora operativa admite edicion desde el navegador.' using errcode = 'PLU01';
   end if;
 
+  -- 8. Credenciales, sesiones del evento y ofertas pasan por Express.
+  foreach v_offenders in array array[
+    'public.get_ticket_by_qr_token(uuid)',
+    'plu_private.get_ticket_by_qr_token(uuid)',
+    'public.is_athlete_portrait_public(text)',
+    'public.count_athlete_photos()',
+    'public.broadcast_event_checkin_change()'
+  ] loop
+    if has_function_privilege('anon', v_offenders, 'EXECUTE')
+      or has_function_privilege('authenticated', v_offenders, 'EXECUTE') then
+      raise exception 'Funcion interna ejecutable desde el navegador: %', v_offenders
+        using errcode = 'PLU01';
+    end if;
+  end loop;
+
+  if not has_function_privilege('service_role', 'public.get_ticket_by_qr_token(uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'plu_private.get_ticket_by_qr_token(uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.is_athlete_portrait_public(text)', 'EXECUTE') then
+    raise exception 'Faltan permisos de ejecucion para el backend.' using errcode = 'PLU01';
+  end if;
+
+  foreach v_offenders in array array[
+    'public.public_events_view', 'public.event_sessions', 'public.event_combo_offers'
+  ] loop
+    if has_any_column_privilege('anon', v_offenders, 'SELECT')
+      or has_any_column_privilege('authenticated', v_offenders, 'SELECT') then
+      raise exception 'Relacion interna legible desde el navegador: %', v_offenders
+        using errcode = 'PLU01';
+    end if;
+  end loop;
+
+  select string_agg(a.attname, ', ' order by a.attname)
+  into v_offenders
+  from pg_attribute a
+  where a.attrelid = 'public.events'::regclass
+    and a.attnum > 0
+    and not a.attisdropped
+    and a.attname not in ('id', 'organization_id', 'published')
+    and (
+      has_column_privilege('anon', a.attrelid, a.attnum, 'SELECT')
+      or has_column_privilege('authenticated', a.attrelid, a.attnum, 'SELECT')
+    );
+  if v_offenders is not null then
+    raise exception 'Columnas internas de events legibles desde el navegador: %', v_offenders
+      using errcode = 'PLU01';
+  end if;
+
   raise notice 'Postura de esquema verificada: RLS, privilegios, definer, vistas y RPC de cobro.';
 end;
 $posture$;

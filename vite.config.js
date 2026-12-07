@@ -31,11 +31,15 @@ export default defineConfig(({ mode }) => {
       // ni siquiera entran en esa lista. cleanupOutdatedCaches suelta el
       // build anterior después de un deploy.
       VitePWA({
-        registerType: 'autoUpdate',
+        // 'prompt': la versión nueva espera a que la puerta esté libre para
+        // recargar (src/lib/registerCheckinServiceWorker.js). clientsClaim
+        // mantiene el control de la pestaña en la primera instalación.
+        registerType: 'prompt',
         injectRegister: null,
         manifest: false,
         workbox: {
           cleanupOutdatedCaches: true,
+          clientsClaim: true,
           navigateFallback: 'index.html',
           globPatterns: ['**/*.{js,css,html,woff2}'],
           globIgnores: [...CHECKIN_SHELL_PRECACHE_IGNORE],
@@ -55,7 +59,10 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'plu-door-assets',
                 expiration: {
-                  maxEntries: 64,
+                  // Con 64, abrir el panel o el sitio en el mismo teléfono
+                  // desalojaba piezas de la puerta (~50 chunks) y una recarga
+                  // sin señal ya no podía abrirla.
+                  maxEntries: 300,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
                 cacheableResponse: { statuses: [200] },

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { getDefaultPermissionsForRole, isEventScopedRole } from '../../src/lib/permissions.js'
-import { staffSessionCache } from '../lib/sessionCache.js'
 import { ACCESS_ROLE_INCLUDE, permissionKeysFromAccessRole } from './accessControlService.js'
+import { isStoredAccessCurrent } from './securityAccessCredential.js'
 
 export const SESSION_COOKIE_NAME = 'plu_session'
 
@@ -36,7 +36,7 @@ function secureCookieEnabled(env = process.env) {
   return env.NODE_ENV === 'production'
 }
 
-export function getSessionCookieOptions(env = process.env, { remember = false } = {}) {
+export function getSessionCookieOptions(env = process.env, { remember = false, maxAgeMs = null } = {}) {
   const options = {
     httpOnly: true,
     // 'strict' y no 'lax': esta cookie abre el panel operativo, y con 'lax'
@@ -53,7 +53,8 @@ export function getSessionCookieOptions(env = process.env, { remember = false } 
   // Sin remember la cookie es de sesión: al cerrar el browser se pierde,
   // aunque la fila en DB siga viva unas horas. Con remember, Max-Age iguala
   // el tope absoluto de 7 días.
-  if (remember) options.maxAge = SESSION_ABSOLUTE_MS
+  if (maxAgeMs > 0) options.maxAge = Math.min(maxAgeMs, SESSION_ABSOLUTE_MS)
+  else if (remember) options.maxAge = SESSION_ABSOLUTE_MS
   return options
 }
 
@@ -94,9 +95,6 @@ export async function extendSessionIfActive({ prisma, result, req, res, now = ne
   if (nextExpiresMs <= expiresAtMs) return null
 
   const nextExpiresAt = new Date(nextExpiresMs)
-  // Primero la caché: el objeto resuelto que viaja en ella sigue cargando el
-  // vencimiento viejo y el próximo request lo leería antes de tocar la base.
-  staffSessionCache.invalidateKey(session.tokenHash)
   await prisma.session.update({
     where: { id: session.id },
     data: { expiresAt: nextExpiresAt },
@@ -127,9 +125,17 @@ export async function createSession({
   req,
   now = new Date(),
   remember = false,
+  durationMs: requestedDurationMs = null,
 }) {
   const token = randomBytes(32).toString('base64url')
-  const durationMs = remember ? SESSION_ABSOLUTE_MS : SESSION_DURATION_MS
+  // `durationMs` es para sesiones atadas a otra vigencia (el puesto de
+  // Seguridad vive lo que su acceso de puerta). Nunca pasa el tope absoluto.
+  const durationMs =
+    requestedDurationMs > 0
+      ? Math.min(requestedDurationMs, SESSION_ABSOLUTE_MS)
+      : remember
+        ? SESSION_ABSOLUTE_MS
+        : SESSION_DURATION_MS
   const expiresAt = new Date(now.getTime() + durationMs)
 
   await prisma.session.create({
@@ -152,8 +158,11 @@ export function serializeUser(user) {
     [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim()
 
   const roleKey = user.accessRole?.key ?? user.role
-  const permissions =
+  const rolePermissions =
     permissionKeysFromAccessRole(user.accessRole) ?? getDefaultPermissionsForRole(roleKey)
+  const permissions = user.role === 'seguridad_plu_arg'
+    ? rolePermissions.filter((key) => key === 'admin.checkin.execute')
+    : rolePermissions
   // Preferir el AccessRole completo (con `scope`); si no hay, la clave legacy.
   const scopeSubject = user.accessRole ?? roleKey
   const eventScoped = isEventScopedRole(scopeSubject)
@@ -217,13 +226,9 @@ export async function readSession({ prisma, token, now = new Date() }) {
   if (!token) return null
 
   const tokenHash = hashToken(token)
-  // La resolución de la sesión es idéntica request a request mientras nada la
-  // revoque, y revocar pasa siempre por `revokeSession`/`revokeSessionsForUser`,
-  // que purgan esta caché. Ver server/lib/sessionCache.js para por qué es
-  // seguro cachear una decisión de autorización acá.
-  const cached = staffSessionCache.get(tokenHash, now.getTime())
-  if (cached) return cached
 
+  // La base es compartida por todas las instancias de Express. Cada pedido
+  // relee la sesión, el estado de la cuenta y sus permisos vigentes.
   const session = await prisma.session.findUnique({
     where: { tokenHash },
     include: {
@@ -249,10 +254,21 @@ export async function readSession({ prisma, token, now = new Date() }) {
     return null
   }
 
+  // Mismo corte que el login: la puerta no sigue abierta porque la sesión se
+  // haya abierto antes de que venciera el acceso.
+  if (
+    session.user.role === 'seguridad_plu_arg' &&
+    session.user.securityAccessExpiresAt &&
+    !isStoredAccessCurrent(session.user, now)
+  ) {
+    return null
+  }
+
   // Los eventos asignados se leen SOLO para cuentas de rol por evento: el resto del
   // staff no toca la tabla (y funciona aunque la migración todavía no esté aplicada).
   const staffUser = session.user
-  if (isEventScopedRole(staffUser.accessRole ?? staffUser.accessRole?.key ?? staffUser.role)) {
+  const eventScoped = isEventScopedRole(staffUser.accessRole ?? staffUser.role)
+  if (eventScoped) {
     staffUser.eventAccess =
       typeof prisma.userEventAccess?.findMany === 'function'
         ? await prisma.userEventAccess.findMany({
@@ -262,14 +278,10 @@ export async function readSession({ prisma, token, now = new Date() }) {
         : (staffUser.eventAccess ?? [])
   }
 
-  const resolved = {
+  return {
     session,
     user: serializeUser(staffUser),
   }
-  // Sólo el resultado positivo: una cookie revocada tiene que volver a
-  // consultarse en vez de quedar clavada en "no" por lo que dure el TTL.
-  staffSessionCache.set(tokenHash, resolved, { ownerKey: session.userId, now: now.getTime() })
-  return resolved
 }
 
 export async function readSessionFromRequest({ prisma, req }) {
@@ -280,11 +292,6 @@ export async function revokeSession({ prisma, token, now = new Date() }) {
   if (!token) return
 
   const tokenHash = hashToken(token)
-  // Antes de la base, no después: si el update falla, la caché ya no tiene la
-  // sesión y el próximo request la relee. Al revés, un fallo dejaría la sesión
-  // viva en memoria durante todo el TTL después de un logout que el usuario ya
-  // vio confirmado.
-  staffSessionCache.invalidateKey(tokenHash)
 
   await prisma.session.updateMany({
     where: { tokenHash, revokedAt: null },
@@ -293,17 +300,10 @@ export async function revokeSession({ prisma, token, now = new Date() }) {
 }
 
 /**
- * Corta todas las sesiones abiertas de un usuario. Se usa al cambiarle el rol:
- * los permisos se resuelven al leer la sesión, así que sin esto el usuario
- * sigue operando con la matriz vieja hasta que su cookie venza -- hasta 8 horas
- * de más para alguien a quien justamente se le acaban de recortar permisos.
+ * Corta todas las sesiones abiertas de un usuario y exige volver a autenticarse.
  */
 export async function revokeSessionsForUser({ prisma, userId, now = new Date() }) {
   if (!userId) return 0
-  // La purga corre incluso si el doble de test no trae `session.updateMany`:
-  // este llamado es el punto donde un recorte de permisos tiene que empezar a
-  // valer, y saltearlo dejaría la matriz vieja viva en memoria.
-  staffSessionCache.invalidateOwner(userId)
   if (typeof prisma.session?.updateMany !== 'function') return 0
 
   const result = await prisma.session.updateMany({

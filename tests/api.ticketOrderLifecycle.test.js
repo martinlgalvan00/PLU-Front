@@ -6,6 +6,7 @@ import {
   createPrismaDouble,
   loginStaff,
 } from './integration/helpers/staffSession.js'
+import { createSession, SESSION_COOKIE_NAME } from '../server/services/sessionService.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
 
 /**
@@ -38,7 +39,14 @@ async function withApp(
   run,
   { role = 'admin_maximal', repository = {}, send = vi.fn().mockResolvedValue({ messageId: 'brevo-1' }) } = {},
 ) {
-  const staff = await buildStaffUser({ role, email: `${role}@lifecycle.test` })
+  const eventSlug = 'pitbull-classic-2026'
+  const security = role === 'seguridad_plu_arg'
+  const staff = await buildStaffUser({
+    role,
+    email: `${role}@lifecycle.test`,
+    ...(security ? { eventId: EVENT_ID, eventSlug } : {}),
+  })
+  const prisma = createPrismaDouble([staff])
   const repo = {
     cancel: vi.fn(),
     reinstate: vi.fn(),
@@ -49,7 +57,7 @@ async function withApp(
     ...repository,
   }
   const app = createApp({
-    prisma: createPrismaDouble([staff]),
+    prisma,
     supabaseAdmin: null,
     ticketRepository: repo,
     athleteRepository: {
@@ -66,7 +74,13 @@ async function withApp(
   })
   const server = listen(app)
   try {
-    const { cookie } = await loginStaff(server.url, { email: staff.email })
+    // Los tests de login de Seguridad ya cubren el corte de jornada. Acá se
+    // verifica que incluso una sesión abierta no alcanza para operar ventas.
+    const { cookie } = security
+      ? { cookie: `${SESSION_COOKIE_NAME}=${(await createSession({
+          prisma, userId: staff.id, req: { get: () => null },
+        })).token}` }
+      : await loginStaff(server.url, { email: staff.email })
     const post = (path, body = {}) =>
       fetch(`${server.url}${path}`, {
         method: 'POST',

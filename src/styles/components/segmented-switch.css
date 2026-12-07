@@ -180,13 +180,13 @@
   --switch-track-border: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
   --switch-thumb-bg: linear-gradient(
     165deg,
-    color-mix(in oklab, var(--plu-gold-500) 88%, #fff) 0%,
-    var(--plu-gold-500) 100%
+    color-mix(in oklab, var(--color-accent) 88%, #fff) 0%,
+    var(--color-accent) 100%
   );
-  --switch-thumb-border: color-mix(in oklab, var(--plu-gold-500) 48%, transparent);
+  --switch-thumb-border: color-mix(in oklab, var(--color-accent) 48%, transparent);
   --switch-thumb-shadow:
     0 1px 0 color-mix(in oklab, #fff 30%, transparent) inset,
-    0 8px 18px -12px color-mix(in oklab, var(--plu-gold-500) 42%, transparent);
+    0 8px 18px -12px color-mix(in oklab, var(--color-accent) 42%, transparent);
   --switch-option-fg: var(--color-text-muted);
   --switch-option-active-fg: #14181f;
   background: var(--switch-track-bg);
@@ -234,16 +234,16 @@
 }
 
 .segmented-switch--membership .segmented-switch__option:hover:not(.is-active) {
-  color: color-mix(in oklab, var(--plu-gold-500) 42%, var(--color-text-secondary));
+  color: color-mix(in oklab, var(--color-accent) 42%, var(--color-text-secondary));
 }
 
 .segmented-switch--membership:focus-within {
-  border-color: color-mix(in oklab, var(--plu-gold-500) 34%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--plu-gold-500) 10%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 34%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
 .segmented-switch--membership .segmented-switch__option:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--plu-gold-500) 48%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--color-accent) 48%, transparent);
   outline-offset: 2px;
 }
 
@@ -252,12 +252,12 @@
   --switch-track-border: rgba(15, 17, 23, 0.1);
   --switch-thumb-bg: linear-gradient(
     165deg,
-    color-mix(in oklab, var(--plu-gold-600, var(--plu-gold-500)) 76%, #fff) 0%,
-    var(--plu-gold-600, var(--plu-gold-500)) 100%
+    color-mix(in oklab, var(--color-accent-ink, var(--color-accent)) 76%, #fff) 0%,
+    var(--color-accent-ink, var(--color-accent)) 100%
   );
   --switch-thumb-border: color-mix(
     in oklab,
-    var(--plu-gold-600, var(--plu-gold-500)) 38%,
+    var(--color-accent-ink, var(--color-accent)) 38%,
     transparent
   );
   --switch-option-active-fg: #14181f;

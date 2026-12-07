@@ -1,0 +1,192 @@
+/* =============================================
+   CENTRO DE AVISOS — campana (desktop) y menú "Más" (mobile)
+   Superficie sólida, reglas finas y un acento: el punto de "sin leer".
+   ============================================= */
+
+.notice-center {
+  color: var(--color-text-primary);
+  display: grid;
+}
+
+.notice-center__head {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  gap: 10px;
+  padding: 16px 20px 14px;
+}
+
+.notice-center__eyebrow {
+  color: var(--color-text-muted);
+  font-size: var(--type-eyebrow, 11px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.notice-center__count {
+  background: var(--color-accent);
+  border-radius: 999px;
+  color: var(--color-brand-action-text, #fff);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 20px;
+  min-width: 20px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.notice-center__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notice-center__item {
+  column-gap: 14px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  padding: 18px 20px 20px;
+  position: relative;
+}
+
+.notice-center__item + .notice-center__item {
+  border-top: 1px solid var(--color-border);
+}
+
+/* Sin leer: una barra de acento al borde, no un fondo de color. */
+.notice-center__item.is-unread::before {
+  background: var(--color-accent);
+  border-radius: 0 2px 2px 0;
+  content: '';
+  inset: 18px auto 20px 0;
+  position: absolute;
+  width: 3px;
+}
+
+.notice-center__icon,
+.notice-center__empty-icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-radius: 50%;
+  color: var(--color-accent);
+  display: inline-flex;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.notice-center__copy {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.notice-center__title {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.notice-center__lead {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 36ch;
+}
+
+.notice-center__message {
+  border-left: 2px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 2px 0;
+  padding-left: 12px;
+}
+
+.notice-center__action {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.notice-center__action:hover {
+  background: var(--color-brand-action-hover);
+}
+
+.notice-center__action svg {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.notice-center__action:hover svg {
+  transform: translateX(3px);
+}
+
+.notice-center__action:focus-visible {
+  outline: 2px solid var(--institution-focus, var(--color-accent));
+  outline-offset: 2px;
+}
+
+.notice-center__empty {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 28px 24px 30px;
+  text-align: center;
+}
+
+.notice-center__empty-icon {
+  background: color-mix(in srgb, var(--color-success-text) 12%, transparent);
+  color: var(--color-success-text);
+  height: 44px;
+  margin-bottom: 6px;
+  width: 44px;
+}
+
+.notice-center__empty .notice-center__lead {
+  max-width: 28ch;
+}
+
+/* Dentro del menú "Más": sin cabecera propia de tarjeta, va como sección. */
+.notice-center--drawer .notice-center__head {
+  padding-inline: 4px;
+}
+
+.notice-center--drawer .notice-center__item {
+  padding-inline: 4px;
+}
+
+.notice-center--drawer .notice-center__item.is-unread {
+  padding-left: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-center__action,
+  .notice-center__action svg {
+    transition: none;
+  }
+
+  .notice-center__action:hover svg {
+    transform: none;
+  }
+}

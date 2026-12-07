@@ -213,10 +213,10 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
     return (
       <main className="page institutional-page staff-application-page">
         <InstitutionalPageHero
+          material="chalk"
           breadcrumb={t('nav.staffApplication')}
           description="Gracias por postularte. El equipo de PLU va a revisar tu postulación y te va a contactar."
           eyebrow="Postulación enviada"
-          index="STAFF / 01"
           onHome={() => onNavigate?.('home')}
           title="Recibimos tu postulación"
         />
@@ -240,10 +240,10 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
   return (
     <main className="page institutional-page staff-application-page">
       <InstitutionalPageHero
+        material="chalk"
         breadcrumb={t('nav.staffApplication')}
         description="Completá tus datos para postularte al Cuerpo de Staff Operativo o Técnico de PLU. Necesitás tener una cuenta de atleta para poder enviarlo."
         eyebrow="Voluntariado"
-        index="STAFF / 01"
         onHome={() => onNavigate?.('home')}
         title="Sumate al Cuerpo de Staff"
       />

@@ -147,7 +147,7 @@ describe('POST /api/tickets/orders/manual', () => {
         expect(response.status).toBe(403)
         expect(createOrder).not.toHaveBeenCalled()
       },
-      { createOrder, approve, role: 'seguridad_plu_arg' },
+      { createOrder, approve, role: 'viewer_plu_usa' },
     )
   })
 

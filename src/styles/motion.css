@@ -266,7 +266,7 @@
 }
 
 .pitbull-spotlight__home-date .event-date-plate__month {
-  color: color-mix(in oklab, var(--plu-gold-400) 78%, #fff);
+  color: color-mix(in oklab, var(--color-accent-hover) 78%, #fff);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -552,5 +552,58 @@
 
   .tilt-card--interactive::after {
     display: none;
+  }
+}
+
+/* ── Argentine Strength · microinteracciones (dic 2026) ─────────────────
+   Reflejo metálico: un barrido de luz cruza el CTA principal al hover/foco.
+   Solo transform; one-shot por interacción, nunca en loop. Fuera del panel
+   (superficie operativa). */
+:where(.btn--gold, .hero__cta--primary, .fx-shimmer):not(.admin-shell *) {
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+
+:where(.btn--gold, .hero__cta--primary, .fx-shimmer):not(.admin-shell *)::after {
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    color-mix(in srgb, var(--plu-pure-white) 42%, transparent) 50%,
+    transparent 70%
+  );
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translate3d(-120%, 0, 0);
+  z-index: 1;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :where(.btn--gold, .hero__cta--primary, .fx-shimmer):not(.admin-shell *):where(
+      :hover,
+      :focus-visible
+    ):not(:disabled)::after {
+    transform: translate3d(120%, 0, 0);
+    transition: transform var(--motion-cinematic) var(--ease-premium);
+  }
+}
+
+/* Feedback táctil del botón: hundimiento mínimo al presionar. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(.btn, .hero__cta):not(.admin-shell *):active:not(:disabled) {
+    transform: translateY(1px) scale(0.99);
+    transition-duration: var(--motion-instant);
+  }
+}
+
+/* ── Respuesta táctil (mobile tipo app) ──
+   En pantallas sin hover, las tarjetas que navegan se hunden apenas al
+   presionarlas. Ya tienen transición de transform; el hover no aplica. */
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .event-card:active,
+  .result-card:active {
+    transform: scale(0.98);
   }
 }

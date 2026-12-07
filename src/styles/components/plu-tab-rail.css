@@ -10,7 +10,7 @@
   --plu-tab-rail-fg-hover: var(--color-text-primary);
   --plu-tab-rail-active-fg: var(--color-text-primary);
   --plu-tab-rail-active-bg: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-  --plu-tab-rail-active-line: var(--plu-gold-500, var(--color-brand-gold));
+  --plu-tab-rail-active-line: var(--color-accent, var(--color-brand-gold));
   --plu-tab-rail-radius: 6px;
   --plu-tab-rail-tab-radius: 4px;
 
@@ -97,7 +97,7 @@
 .plu-tab-rail__tab:focus-visible,
 .plu-tab-rail__shell .filter-pills__item:focus-visible {
   outline: 2px solid
-    color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 55%, transparent);
+    color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -140,7 +140,7 @@
   --plu-tab-rail-active-fg: var(--plu-ink-900, #0f1117);
   --plu-tab-rail-active-bg: color-mix(
     in srgb,
-    var(--plu-gold-500, var(--color-brand-gold)) 10%,
+    var(--color-accent, var(--color-brand-gold)) 10%,
     #fff
   );
   box-shadow: 0 6px 18px rgba(15, 17, 23, 0.04);

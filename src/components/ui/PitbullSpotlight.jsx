@@ -418,11 +418,6 @@ export default function PitbullSpotlight({
             <OverlayItem {...overlayItemProps}>
               <p className="pitbull-spotlight__home-meta">
                 {homeDateLabel ? <time dateTime={homeDateTime}>{homeDateLabel}</time> : null}
-                {homeDateLabel && placeLine ? (
-                  <span className="pitbull-spotlight__home-meta-sep" aria-hidden>
-                    ·
-                  </span>
-                ) : null}
                 {placeLine ? <span>{placeLine}</span> : null}
               </p>
             </OverlayItem>

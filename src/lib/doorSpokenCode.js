@@ -1,4 +1,5 @@
 import { parseCredentialScan } from './credentialQr.js'
+import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
 import { parseSpokenMemberInput } from '../../shared/spokenMemberCode.js'
 import { TICKET_GATE_CODE_ALPHABET, normalizeGateCode } from './ticketGateCode.js'
 
@@ -334,6 +335,11 @@ export function chooseSpokenDoorCode(transcripts) {
 export function prepareCheckinScan(raw) {
   const cleaned = stripInvisibles(raw).trim()
   if (!cleaned) return { kind: 'empty', raw: '' }
+  // QR firmado: antes que nada. Una firma rota tiene que llegar al
+  // verificador y rechazarse ahí, no interpretarse como código dictado.
+  if (looksLikeSignedTicketCredential(cleaned)) {
+    return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
+  }
   if (cleaned.includes('://') || /credencial=/i.test(cleaned)) {
     return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
   }

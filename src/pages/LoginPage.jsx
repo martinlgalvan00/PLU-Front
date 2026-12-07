@@ -165,6 +165,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
       onNavigate('profile')
       return
     }
+    if (session.role === 'seguridad_plu_arg' && session.eventSlug) {
+      window.history.pushState({}, '', buildSecurityGatePath(session.eventSlug))
+      onNavigate('admin')
+      return
+    }
     // Organizador con un solo evento: entra directo a su workspace.
     const grants = Array.isArray(session.eventAccess) ? session.eventAccess : []
     if (session.eventScoped && grants.length === 1 && grants[0]?.eventSlug) {
@@ -188,9 +193,20 @@ export default function LoginPage({ onLogin, onNavigate }) {
       // "revisá email/contraseña" escondía que el servicio no estaba arriba.
       const status = error?.status
       if (error?.body?.code === 'event_scope_mismatch' && error.body.eventSlug) {
-        setDoorSlug(error.body.eventSlug)
-        setSubmitError(t('login.errorDoorAccount'))
-        return
+        const targetSlug = error.body.eventSlug
+        try {
+          await enter({
+            email: normalizeEmail(email),
+            password,
+            eventSlug: targetSlug,
+            remember: rememberMe,
+          })
+          return
+        } catch {
+          setDoorSlug(targetSlug)
+          setSubmitError(t('login.errorDoorAccount'))
+          return
+        }
       }
       const showsServerMessage = status === 0 || status === 429 || status >= 500
       setSubmitError(

@@ -9,7 +9,7 @@
  */
 
 .launch-hero {
-  --launch-hero-accent: var(--color-brand-gold);
+  --launch-hero-accent: var(--color-accent);
   --launch-hero-rule: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
 
   position: relative;
@@ -40,7 +40,7 @@
      un rectángulo visible. */
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--color-brand-gold) 12%, transparent),
+    color-mix(in srgb, var(--color-accent) 12%, transparent),
     transparent
   );
 }
@@ -73,7 +73,7 @@
   content: '';
   width: 24px;
   height: 2px;
-  background: var(--color-brand-gold);
+  background: var(--color-accent);
 }
 
 /* El separador viaja con el nombre del evento: si la línea corta, no queda
@@ -90,11 +90,12 @@
 .launch-hero__title {
   margin: 0;
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(2.25rem, 5.2vw, 4rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 0.98;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -237,8 +238,8 @@
 }
 
 .launch-hero__input:focus-visible {
-  border-color: var(--color-brand-gold);
-  outline: 2px solid var(--color-brand-gold);
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -352,7 +353,7 @@
 
 .launch-hero__link:focus-visible {
   border-radius: 4px;
-  outline: 2px solid var(--color-brand-gold);
+  outline: 2px solid var(--color-accent);
   outline-offset: 3px;
 }
 

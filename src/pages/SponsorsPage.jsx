@@ -64,6 +64,7 @@ export default function SponsorsPage({ onNavigate }) {
   return (
     <main className="institutional-page sponsors-page--institutional">
       <InstitutionalPageHero
+        material="silk"
         actions={
           <>
             <button
@@ -86,7 +87,6 @@ export default function SponsorsPage({ onNavigate }) {
         breadcrumb={t('pages.sponsors.heroBreadcrumb')}
         description={t('pages.sponsors.heroDesc')}
         eyebrow={t('pages.sponsors.heroEyebrow')}
-        index="S / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.sponsors.heroTitle')}
       />
@@ -106,7 +106,7 @@ export default function SponsorsPage({ onNavigate }) {
 
         <Reveal as="section" variant="fade" className="sponsors-benefits" aria-labelledby="sponsors-benefits-title">
           <header className="institutional-section-head">
-            <p className="institutional-kicker">02 / {t('pages.sponsors.benefitsEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.sponsors.benefitsEyebrow')}</p>
             <div>
               <h2 id="sponsors-benefits-title">{t('pages.sponsors.benefitsTitle')}</h2>
               <p>{t('pages.sponsors.benefitsDesc')}</p>
@@ -122,7 +122,7 @@ export default function SponsorsPage({ onNavigate }) {
           aria-labelledby="sponsors-tiers-title"
         >
           <header className="institutional-section-head">
-            <p className="institutional-kicker">03 / {t('pages.sponsors.tiersEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.sponsors.tiersEyebrow')}</p>
             <div>
               <h2 id="sponsors-tiers-title">{t('pages.sponsors.tiersTitle')}</h2>
               <p>{t('pages.sponsors.tiersDesc')}</p>
@@ -186,7 +186,7 @@ export default function SponsorsPage({ onNavigate }) {
 
         <Reveal as="section" variant="fade" className="sponsors-process" aria-labelledby="sponsors-process-title">
           <header className="institutional-section-head">
-            <p className="institutional-kicker">04 / {t('pages.sponsors.processEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.sponsors.processEyebrow')}</p>
             <div>
               <h2 id="sponsors-process-title">{t('pages.sponsors.processTitle')}</h2>
               <p>{t('pages.sponsors.processDesc')}</p>
@@ -203,7 +203,7 @@ export default function SponsorsPage({ onNavigate }) {
             aria-labelledby="sponsors-form-title"
           >
             <header className="sponsors-proposal__copy">
-              <p className="institutional-kicker">05 / {t('pages.sponsors.form.eyebrow')}</p>
+              <p className="institutional-kicker">{t('pages.sponsors.form.eyebrow')}</p>
               <h2 id="sponsors-form-title">{t('pages.sponsors.form.title')}</h2>
               <p>{t('pages.sponsors.form.lead')}</p>
             </header>

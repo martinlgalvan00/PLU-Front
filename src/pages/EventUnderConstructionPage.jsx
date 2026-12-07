@@ -13,10 +13,19 @@ import { formatRelativeTime } from '../lib/format.js'
 import { useEventRegistrationCapacity } from '../hooks/useEventRegistrationCapacity.js'
 import { hiddenLandingTakesRegistrations } from '../../shared/registrationSaleState.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import HeroTitleWords from '../components/ui/HeroTitleWords.jsx'
+import TiltCard from '../motion/TiltCard.tsx'
 import '../styles/pages/event-landing-themes.css'
 import '../styles/pages/event-under-construction.css'
 
 const DAY_MS = 86_400_000
+
+/* Dial del sello de Barbell Submission: 60 marcas como el canto de un disco,
+   una mayor cada cinco. Decorativo (el emblema entero va aria-hidden). */
+const DIAL_TICKS = Array.from({ length: 60 }, (_, index) => index)
+
+/** Hasta este largo la bajada se lee como lema del cartel (display). */
+const SHORT_KICKER_MAX = 56
 const MAX_RECENT = 6
 
 function toDate(value) {
@@ -172,9 +181,14 @@ export default function EventUnderConstructionPage({
     closed: text('title'),
   }[registration]
 
+  // Barbell Submission es un cartel: banda oscura a sangre en los dos temas
+  // con el acero moleteado de la barra como material. El resto de los
+  // eventos sigue el tema.
+  const poster = landing.templateId === 'submission'
+
   return (
     <main
-      className="page event-under-construction event-landing-theme"
+      className={`page event-under-construction event-landing-theme${poster ? ' surface-dark-island bg-surface bg-surface--steel' : ''}`}
       data-event-theme={landing.themeId}
       data-template={landing.templateId}
       data-motion={motion}
@@ -197,10 +211,19 @@ export default function EventUnderConstructionPage({
 
           <div className="event-under-construction__body">
             <h1 className="event-under-construction__event" id="euc-title">
-              <span className="event-under-construction__event-line">{title}</span>
+              <span className="event-under-construction__event-line">
+                <HeroTitleWords>{title}</HeroTitleWords>
+              </span>
             </h1>
 
-            {kicker ? <p className="event-under-construction__kicker">{kicker}</p> : null}
+            {kicker ? (
+              <p
+                className="event-under-construction__kicker"
+                data-short={kicker.length <= SHORT_KICKER_MAX ? '' : undefined}
+              >
+                {kicker}
+              </p>
+            ) : null}
 
             <p className="event-under-construction__status" role="status">
               <span className="event-under-construction__status-dot" aria-hidden />
@@ -271,22 +294,48 @@ export default function EventUnderConstructionPage({
 
           {logoUrl ? (
             <figure className="event-under-construction__emblem" aria-hidden>
-              <svg
-                className="event-under-construction__ring"
-                viewBox="0 0 200 200"
-                focusable="false"
+              <TiltCard
+                className="event-under-construction__tilt"
+                innerClassName="event-under-construction__tilt-inner"
+                maxTilt={6}
               >
-                <circle className="event-under-construction__ring-track" cx="100" cy="100" r="96" />
-                <circle className="event-under-construction__ring-draw" cx="100" cy="100" r="96" />
-              </svg>
-              <img
-                alt=""
-                className="event-under-construction__logo"
-                decoding="async"
-                height={320}
-                src={logoUrl}
-                width={320}
-              />
+                {poster ? (
+                  <svg
+                    className="event-under-construction__dial"
+                    viewBox="0 0 200 200"
+                    focusable="false"
+                  >
+                    {DIAL_TICKS.map((tick) => (
+                      <line
+                        key={tick}
+                        data-major={tick % 5 === 0 ? '' : undefined}
+                        transform={`rotate(${tick * 6} 100 100)`}
+                        x1="100"
+                        x2="100"
+                        y1="1"
+                        y2={tick % 5 === 0 ? 9 : 5}
+                      />
+                    ))}
+                  </svg>
+                ) : null}
+                <svg
+                  className="event-under-construction__ring"
+                  viewBox="0 0 200 200"
+                  focusable="false"
+                >
+                  <circle className="event-under-construction__ring-track" cx="100" cy="100" r="96" />
+                  <circle className="event-under-construction__ring-draw" cx="100" cy="100" r="96" />
+                </svg>
+                <img
+                  alt=""
+                  className="event-under-construction__logo"
+                  decoding="async"
+                  height={320}
+                  src={logoUrl}
+                  width={320}
+                />
+                {poster ? <span className="event-under-construction__glint" /> : null}
+              </TiltCard>
             </figure>
           ) : null}
         </section>

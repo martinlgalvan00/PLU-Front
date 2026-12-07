@@ -499,6 +499,53 @@ describe('entrega de la invitación de staff', () => {
       }
     })
 
+    it('rechaza el email de un atleta: el puente staff → atleta une por email', async () => {
+      const prisma = createPrismaDouble([await buildAdmin()])
+      // Supabase mínimo: el email tipeado ya es de un atleta.
+      const chain = (table) => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          is: () => query,
+          order: () => query,
+          limit: () => query,
+          maybeSingle: async () => ({
+            data: table === 'athletes' ? { id: 'ath-ajeno', email: 'atleta@pluarg.test' } : null,
+            error: null,
+          }),
+          insert: async () => ({ data: null, error: null }),
+          upsert: async () => ({ data: null, error: null }),
+          then: (resolve) => resolve({ data: [], error: null }),
+        }
+        return query
+      }
+      const supabaseAdmin = { from: chain, rpc: async () => ({ data: null, error: null }) }
+      const target = listen(
+        createApp({ prisma, env: ENV, supabaseAdmin, brevo: { configured: false } }),
+      )
+
+      try {
+        const cookie = await loginAdmin(target.url)
+        const { body } = await createOpenInvite(target, cookie)
+        const token = tokenOf(body)
+
+        const taken = await fetch(`${target.url}/api/auth/accept-staff-invitation`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({
+            token,
+            password: 'Nueva-clave-segura-2026',
+            name: 'Otra Persona',
+            email: 'atleta@pluarg.test',
+          }),
+        })
+        expect(taken.status).toBe(409)
+        expect(prisma._state?.users?.some?.((user) => user.email === 'atleta@pluarg.test') ?? false).toBe(false)
+      } finally {
+        await target.close()
+      }
+    })
+
     it('no deja registrarse con el email reservado y no manda mail al reenviar', async () => {
       const send = vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
       const prisma = createPrismaDouble([await buildAdmin()])
