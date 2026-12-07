@@ -1016,6 +1016,16 @@ body:not(:has(.app-shell)) .auth-layout {
   .auth-layout--login .login-field__control {
     gap: 0;
   }
+
+  /* Anclado arriba, no centrado en el alto: centrado, el formulario subía
+     ~50px al aparecer un error (y ~100px al abrir «Olvidaste tu contraseña»)
+     porque la columna crece desde el medio. En mobile ya iba arriba. El
+     margen es proporcional a la altura para no cambiar la posición de reposo.
+     El doble selector iguala el peso de la variante `[data-theme='light']` de
+     la regla base, que si no le ganaba en claro. */
+  .auth-layout.auth-layout--login .auth-immersive-glass {
+    margin-block: clamp(0px, 8vh, 72px) auto;
+  }
 }
 
 @media (max-width: 599px) {
@@ -1873,6 +1883,28 @@ body:not(:has(.app-shell)) .auth-layout {
   .auth-immersive-glass .login-field__forgot,
   .auth-immersive-glass .login-join__link {
     margin-block: -13px;
+    padding-block: 13px;
+  }
+
+  /* «Recordarme» medía 16px de alto, «Afiliate» 29 y «Volver al sitio» 19:
+     toda la fila es zona de toque, con padding que se compensa en el margen
+     para que la maqueta no se mueva. */
+  .auth-immersive-glass .login-remember {
+    margin-block: -12px -14px;
+    min-height: 44px;
+  }
+
+  .auth-layout--login .login-form__footer .login-join__link {
+    display: inline-flex;
+    align-items: center;
+    margin-block: -8px;
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  .auth-layout .login-page__footer.auth-layout__footer button {
+    margin-block: -13px;
+    min-height: 44px;
     padding-block: 13px;
   }
 }
