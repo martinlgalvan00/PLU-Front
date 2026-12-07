@@ -1131,7 +1131,7 @@ export default {
       },
       cancelConfirmWarning:
         'La credencial deja de habilitar el ingreso y el atleta recibe un email.',
-      registeredToTournamentBadge: 'Torneo',
+      registeredToTournamentBadge: 'en torneo',
       validationPaused: 'La validación de afiliaciones está pausada desde Acceso y habilitación.',
       validationPausedLead:
         'Activar o dar de baja queda bloqueado hasta que se reabra el interruptor en esa pantalla.',
@@ -4460,7 +4460,7 @@ export default {
     title: 'Ventas de entradas',
     subtitle:
       'Acá ves quién compró y habilitás transferencia o efectivo. Mercado Pago se acredita solo.',
-    search: 'Comprador, asistente, referencia o código de entrada o de puerta',
+    search: 'Comprador, asistente o código',
     searchLabel: 'Buscar',
     loading: 'Cargando ventas de entradas…',
     empty: 'Nada por validar',
@@ -4578,7 +4578,7 @@ export default {
       errorFallback: 'No se pudo completar la acción. Intentá de nuevo.',
     },
     loadError: 'No se pudieron cargar las ventas de entradas.',
-    manualSaleButton: 'Cargar venta manual',
+    manualSaleButton: 'Venta manual',
     manualSale: {
       title: 'Venta manual de entradas',
       hint: 'Para una venta ya cobrada fuera del checkout público: efectivo en la puerta o transferencia recibida por privado.',

@@ -1120,7 +1120,7 @@ export default {
       },
       cancelConfirmWarning:
         'The credential will no longer grant entry and the athlete will receive an email.',
-      registeredToTournamentBadge: 'Tournament',
+      registeredToTournamentBadge: 'in a meet',
       validationPaused: 'Membership validation is paused from Access and enablement.',
       validationPausedLead:
         'Activate and deactivate stay blocked until that switch is turned back on.',
@@ -4402,7 +4402,7 @@ export default {
     title: 'Ticket sales',
     subtitle:
       'See who bought and enable bank transfer or cash. Mercado Pago settles on its own.',
-    search: 'Buyer, attendee, reference, ticket or gate code',
+    search: 'Buyer, attendee or code',
     searchLabel: 'Search',
     loading: 'Loading ticket sales…',
     empty: 'Nothing to validate',
@@ -4514,7 +4514,7 @@ export default {
       errorFallback: 'The action could not be completed. Try again.',
     },
     loadError: "Couldn't load ticket sales.",
-    manualSaleButton: 'Add manual sale',
+    manualSaleButton: 'Manual sale',
     manualSale: {
       title: 'Manual ticket sale',
       hint: 'For a sale already collected outside the public checkout: cash at the door or a transfer received privately.',
