@@ -375,7 +375,7 @@ function PitbullInscriptionCounter({
   )
 }
 
-function PitbullExperienceSection({ t, title, lead }) {
+function PitbullExperienceSection({ t, title, lead, index }) {
   const { reducedMotion } = useMotionConfig()
   const items = [
     {
@@ -461,7 +461,7 @@ function PitbullExperienceSection({ t, title, lead }) {
             <header className="pitbull-experience__masthead">
               <p className="pitbull-experience__kicker">
                 <span className="pitbull-experience__index" aria-hidden>
-                  {t('pages.pitbull.experienceIndex')}
+                  {index ?? t('pages.pitbull.experienceIndex')}
                 </span>
                 <span>{t('pages.pitbull.experienceEyebrow')}</span>
               </p>
@@ -490,7 +490,7 @@ function PitbullExperienceSection({ t, title, lead }) {
   )
 }
 
-function PitbullWeighInSnapshot({ windows }) {
+function PitbullWeighInSnapshot({ windows, index }) {
   const { t } = useI18n()
   if (!eventHasWeighInWindows({ weighInWindows: windows })) return null
 
@@ -499,7 +499,7 @@ function PitbullWeighInSnapshot({ windows }) {
       id="pesajes"
       className="pitbull-dossier__section--weighins"
       eyebrow={t('pages.pitbull.weighInsEyebrow')}
-      index={t('pages.pitbull.weighInsIndex')}
+      index={index ?? t('pages.pitbull.weighInsIndex')}
       lead={t('pages.pitbull.weighInsLead')}
       title={t('pages.pitbull.weighInsTitle')}
       titleId="pitbull-weighins-title"
@@ -511,7 +511,7 @@ function PitbullWeighInSnapshot({ windows }) {
 }
 
 /** Grilla publicada por la organización. Apagada o vacía: la sección no existe. */
-function PitbullScheduleSection({ schedule, t, updatedAt }) {
+function PitbullScheduleSection({ schedule, t, updatedAt, index }) {
   if (!schedule?.hasContent) return null
 
   return (
@@ -519,7 +519,7 @@ function PitbullScheduleSection({ schedule, t, updatedAt }) {
       id="grilla"
       className="pitbull-dossier__section--schedule"
       eyebrow={t('pages.pitbull.gridEyebrow')}
-      index={t('pages.pitbull.gridIndex')}
+      index={index ?? t('pages.pitbull.gridIndex')}
       lead={t('pages.pitbull.gridLead')}
       title={t('pages.pitbull.gridTitle')}
       titleId="pitbull-schedule-title"
@@ -529,7 +529,7 @@ function PitbullScheduleSection({ schedule, t, updatedAt }) {
   )
 }
 
-function PitbullLocationSection({ event, venue, t, title, lead: leadOverride }) {
+function PitbullLocationSection({ event, venue, t, title, lead: leadOverride, index }) {
   const locality = venue.locality?.replace(/^B\d+\s*/, '') || ''
   const lead =
     leadOverride ||
@@ -557,7 +557,7 @@ function PitbullLocationSection({ event, venue, t, title, lead: leadOverride }) 
       id="lugar"
       className="pitbull-dossier__section--location"
       eyebrow={t('pages.pitbull.locationEyebrow')}
-      index={t('pages.pitbull.locationIndex')}
+      index={index ?? t('pages.pitbull.locationIndex')}
       lead={lead}
       title={sectionTitle}
       titleId="pitbull-location-title"
@@ -1176,7 +1176,7 @@ function PitbullInscriptionSection({
 /** Categorías contadas como un film: el reproductor fijo acompaña la lectura de
  * tres capítulos (Modalidades, Equipamiento, Divisiones). Ver
  * `PitbullCategoriesFilm`. */
-function PitbullCategoriesSection({ pitbullClassic, onNavigate, t, title, lead }) {
+function PitbullCategoriesSection({ pitbullClassic, onNavigate, t, title, lead, index }) {
   const acts = [
     {
       id: 'modalities',
@@ -1203,7 +1203,7 @@ function PitbullCategoriesSection({ pitbullClassic, onNavigate, t, title, lead }
       id="categorias"
       className="pitbull-dossier__section--categories"
       eyebrow={t('pages.pitbull.categoriesEyebrow')}
-      index={t('pages.pitbull.categoriesIndex')}
+      index={index ?? t('pages.pitbull.categoriesIndex')}
       lead={lead || t('pages.pitbull.categoriesDesc')}
       title={title || t('pages.pitbull.categoriesTitle')}
       titleId="pitbull-categories-title"
@@ -1371,33 +1371,34 @@ export default function PitbullPage({
   const showFaq = eventShowsPublicFaq(pitbullEvent) && faqItems.length > 0
   const showTickets = eventShowsPublicTickets(pitbullEvent)
   const showCountdown = eventShowsPublicCountdown(pitbullEvent)
+  // La numeración sigue a las secciones visibles: sin huecos cuando una se apaga.
   const sectionNavItems = [
-    { id: 'inscripcion', index: '01', label: t('pages.pitbull.inscriptionEyebrow') },
+    { id: 'inscripcion', label: t('pages.pitbull.inscriptionEyebrow') },
     ...(showExperience
-      ? [{ id: 'experiencia', index: '02', label: t('pages.pitbull.experienceEyebrow') }]
+      ? [{ id: 'experiencia', label: t('pages.pitbull.experienceEyebrow') }]
       : []),
     ...(showWeighIns
-      ? [{ id: 'pesajes', index: '03', label: t('pages.pitbull.weighInsEyebrow') }]
+      ? [{ id: 'pesajes', label: t('pages.pitbull.weighInsEyebrow') }]
       : []),
     ...(showCategories
-      ? [{ id: 'categorias', index: '04', label: t('pages.pitbull.categoriesEyebrow') }]
+      ? [{ id: 'categorias', label: t('pages.pitbull.categoriesEyebrow') }]
       : []),
     ...(showLocation
-      ? [{ id: 'lugar', index: '05', label: t('pages.pitbull.locationEyebrow') }]
+      ? [{ id: 'lugar', label: t('pages.pitbull.locationEyebrow') }]
       : []),
     ...(showSchedule
-      ? [{ id: 'grilla', index: '06', label: t('pages.pitbull.gridEyebrow') }]
+      ? [{ id: 'grilla', label: t('pages.pitbull.gridEyebrow') }]
       : []),
     ...(showTickets
       ? [
           {
             id: 'entradas',
-            index: showSchedule ? '07' : '06',
             label: t('pages.pitbull.ticketsEyebrow'),
           },
         ]
       : []),
-  ]
+  ].map((item, position) => ({ ...item, index: String(position + 1).padStart(2, '0') }))
+  const sectionIndex = Object.fromEntries(sectionNavItems.map((item) => [item.id, item.index]))
 
   function goToTicketsPage() {
     onNavigate('tickets', { eventSlug: pitbullEvent?.slug })
@@ -1529,13 +1530,16 @@ export default function PitbullPage({
 
           {showExperience ? (
             <PitbullExperienceSection
+              index={sectionIndex.experiencia}
               lead={landingSlots.experienceBody}
               t={t}
               title={landingSlots.experienceTitle}
             />
           ) : null}
 
-          {showWeighIns ? <PitbullWeighInSnapshot windows={pitbullEvent?.weighInWindows} /> : null}
+          {showWeighIns ? (
+            <PitbullWeighInSnapshot index={sectionIndex.pesajes} windows={pitbullEvent?.weighInWindows} />
+          ) : null}
 
           {showWeighIns && showCategories ? (
             <div className="pitbull-dossier__ticket-divider" aria-hidden>
@@ -1545,6 +1549,7 @@ export default function PitbullPage({
 
           {showCategories ? (
             <PitbullCategoriesSection
+              index={sectionIndex.categorias}
               lead={landingSlots.categoriesBody}
               onNavigate={onNavigate}
               pitbullClassic={PITBULL_CLASSIC}
@@ -1556,6 +1561,7 @@ export default function PitbullPage({
           {showLocation ? (
             <PitbullLocationSection
               event={pitbullMapEvent}
+              index={sectionIndex.lugar}
               lead={landingSlots.locationBody}
               t={t}
               title={landingSlots.locationTitle}
@@ -1564,6 +1570,7 @@ export default function PitbullPage({
           ) : null}
 
           <PitbullScheduleSection
+            index={sectionIndex.grilla}
             schedule={publicSchedule}
             t={t}
             updatedAt={publicScheduleUpdatedAt}
@@ -1573,7 +1580,7 @@ export default function PitbullPage({
             <Reveal as="div" direction="up" className="pitbull-tickets-band-wrap">
               <PitbullTicketsBand
                 event={pitbullEvent}
-                index={showSchedule ? '07' : undefined}
+                index={sectionIndex.entradas}
                 soon={!ticketsOpen && !ticketBlockedNote}
                 blockedNote={ticketBlockedNote}
                 onOpen={goToTicketsPage}

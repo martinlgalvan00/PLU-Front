@@ -39,17 +39,26 @@ export function useStepBand(
     const positions: StepPosition[] = Array.from({ length: count }, () => 'below')
     const observer = new IntersectionObserver(
       (entries) => {
+        const bounds = entries[0]?.rootBounds
+        const middle = bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2
+        const reported = new Set<number>()
         for (const entry of entries) {
           const index = Number((entry.target as HTMLElement).dataset.stepIndex)
           if (!Number.isInteger(index)) continue
+          reported.add(index)
           if (entry.isIntersecting) {
             positions[index] = 'in'
           } else {
-            const bounds = entry.rootBounds
-            const middle = bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2
             positions[index] = entry.boundingClientRect.top >= middle ? 'below' : 'above'
           }
         }
+        // Un salto (ancla, scroll rápido) solo avisa de los pasos que cambiaron
+        // de estado: el que estaba "arriba" y quedó "abajo" sin cruzar la franja
+        // no llega en el lote. Se reubica por geometría para no quedar encendido.
+        nodes.current.slice(0, count).forEach((node, index) => {
+          if (!node || reported.has(index) || positions[index] === 'in') return
+          positions[index] = node.getBoundingClientRect().top >= middle ? 'below' : 'above'
+        })
         let reached = 0
         positions.forEach((position, index) => {
           if (position !== 'below') reached = index

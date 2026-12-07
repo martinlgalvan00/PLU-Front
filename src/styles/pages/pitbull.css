@@ -7622,7 +7622,8 @@
     grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.58fr);
   }
 
-  .pitbull-inscription-shell--compact {
+  .pitbull-inscription-shell--compact,
+  .pitbull-inscription-shell--deck {
     grid-template-columns: 1fr;
   }
 
@@ -12740,7 +12741,7 @@
 /* Cierre: banda editorial, no tarjeta flotante */
 .pitbull-page--premium > .cta-section {
   background: var(--color-section-muted);
-  padding: clamp(52px, 6vw, 72px) var(--layout-gutter-lg);
+  padding: clamp(52px, 6vw, 72px) var(--institution-gutter, var(--layout-gutter-lg));
 }
 
 .pitbull-page--premium > .cta-section .cta-section__inner,
@@ -12756,7 +12757,8 @@
   display: grid;
   gap: 14px clamp(32px, 5vw, 72px);
   margin-inline: auto;
-  max-width: var(--max-width-content);
+  /* Mismo ancho de lectura que los capítulos (el dossier resta su gutter). */
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter, 0px));
   padding: clamp(36px, 5vw, 58px) 0;
   text-align: left;
 }
