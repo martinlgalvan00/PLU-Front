@@ -5077,6 +5077,24 @@
   padding: 0 18px;
 }
 
+/* Las tablas del panel (Ant Design) ordenan con dos chevrones por columna; con
+   todos a la vista cada tabla lucía una fila de flechas. Aparecen al apuntar o
+   enfocar la cabecera y quedan fijos en la columna que ordena, como ya hacían
+   Personas y Usuarios. En táctil no hay hover: ahí se quedan visibles. */
+@media (hover: hover) {
+  .admin-shell .admin-data-table .ant-table-column-sorter {
+    color: var(--admin-muted);
+    opacity: 0;
+    transition: opacity var(--motion-fast, 150ms) var(--ease-standard, ease);
+  }
+
+  .admin-shell .admin-data-table .ant-table-column-sorters:hover .ant-table-column-sorter,
+  .admin-shell .admin-data-table .ant-table-column-has-sorters:focus-visible .ant-table-column-sorter,
+  .admin-shell .admin-data-table .ant-table-column-sort .ant-table-column-sorter {
+    opacity: 1;
+  }
+}
+
 /* Orden: el indicador es tinta, no acento (el dorado es solo la acción principal). */
 .admin-shell .admin-data-table .data-table__sort-icon {
   color: var(--admin-ink);
