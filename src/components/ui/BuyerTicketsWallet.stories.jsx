@@ -95,6 +95,31 @@ export const EntrenadorMasEspectador = {
   },
 }
 
+/** Compra para la familia: tres personas, cada una con su PDF. La tercera
+ *  todavía no se habilita. Datos ficticios. */
+export const CompraFamiliar = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('fam-1', { attendeeName: 'Camila Rearte', ticketCode: 'TCK-00021' }),
+      live('fam-2', {
+        attendeeName: 'Juan Rearte',
+        ticketCode: 'TCK-00022',
+        qrToken: '00000000-0000-4000-8000-000000000022',
+        gateCode: 'K7W-3PN',
+      }),
+      {
+        ...live('fam-3', { attendeeName: 'Sofía Rearte', ticketCode: 'TCK-00023' }),
+        qrToken: null,
+        gateCode: null,
+        passSealed: true,
+        revealAt: '2026-12-11T12:00:00.000Z',
+      },
+    ],
+  },
+}
+
 /** Compra sin acreditar con el par del entrenador y un espectador. */
 export const PendienteEntrenadorMasEspectador = {
   args: {

@@ -10,7 +10,9 @@ import { prepareCheckinScan } from '../../src/lib/doorSpokenCode.js'
 import {
   MAX_SIGNED_CREDENTIAL_LENGTH,
   looksLikeSignedTicketCredential,
+  normalizeSignedCredentialText,
 } from '../../shared/ticketCredential.js'
+import { buildGoogleWalletSaveUrl, readGoogleWalletConfig } from '../modules/wallet/googleWallet.js'
 import {
   createSignedTicketResolver,
   signCheckinManifest,
@@ -1329,6 +1331,62 @@ export function createTicketRoutes({
       next(error)
     }
   })
+
+  /**
+   * Qué wallets están configuradas. Sin emisor real el botón no aparece: un
+   * pase que aparenta estar integrado y no abre nada es peor que no tenerlo.
+   */
+  router.get('/wallet/config', publicReadLimiter, (req, res) => {
+    res.json({ google: Boolean(readGoogleWalletConfig(env)) })
+  })
+
+  /**
+   * "Agregar a Google Wallet" de una entrada de la cuenta. Misma regla que el
+   * listado: solo el comprador y solo con el QR vivo (`presentTicket`). El
+   * asistente tiene el QR bloqueado y no se lo lleva por acá.
+   */
+  router.get('/mine/:ticketId/wallet/google', ticketMineLimiter, async (req, res, next) => {
+    try {
+      const config = readGoogleWalletConfig(env)
+      if (!config) throw new HttpError(404, 'Google Wallet no está disponible.', { code: 'wallet_unavailable' })
+      const ticketId = z.string().uuid().safeParse(req.params.ticketId)
+      if (!ticketId.success) throw new HttpError(400, 'Entrada invalida.')
+      const account = await ticketAccountFromRequest(req)
+      if (!account?.id) throw new HttpError(401, 'No autenticado.')
+      const repository = repo()
+      if (typeof repository.listTicketsForAccount !== 'function') {
+        throw new HttpError(503, 'No se pudieron leer las entradas de la cuenta.')
+      }
+      const { orders } = serializeAccountTickets(await repository.listTicketsForAccount(account))
+      const match = orders
+        .flatMap((entry) => entry.tickets.map((ticket) => ({ order: entry.order, ticket })))
+        .find((entry) => entry.ticket.id === ticketId.data)
+      const code = match?.ticket.signed_credential ?? match?.ticket.qr_token
+      if (!match || !code) {
+        throw new HttpError(404, 'La entrada todavía no tiene un QR para agregar.', { code: 'wallet_not_ready' })
+      }
+      res.json({
+        url: buildGoogleWalletSaveUrl(config, {
+          ticket: match.ticket,
+          order: match.order,
+          qrText: ticketWalletQrText(code, match.order.eventSlug),
+          appUrl,
+        }),
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Mismo texto que el QR de la pantalla y del PDF (`buildCredentialUrl`). */
+  function ticketWalletQrText(code, eventSlug) {
+    if (looksLikeSignedTicketCredential(code)) return normalizeSignedCredentialText(code)
+    const url = new URL(appUrl || 'https://www.powerliftingunited.ar')
+    url.searchParams.set('credencial', code)
+    if (eventSlug) url.searchParams.set('evento', eventSlug)
+    url.searchParams.set('tipo', 'ticket')
+    return url.toString()
+  }
 
   /**
    * Recuperar una compra sin sesión. El mail trae `?ref=&k=` y abre directo.

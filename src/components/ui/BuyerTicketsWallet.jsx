@@ -10,6 +10,7 @@ import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
 import TicketPdfSheet from './TicketPdfSheet.jsx'
+import TicketHandoutList from './TicketHandoutList.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
@@ -264,7 +265,6 @@ export default function BuyerTicketsWallet({
   const shareAvailable = useMemo(() => canSharePdf(), [])
   const allDaysById = new Map(described.map((item) => [item.ticket.id, item.days]))
   const exportableTickets = visibleTickets.filter((ticket) => isPdfExportable(ticket))
-  const notYetCount = visibleTickets.length - exportableTickets.length
 
   function pdfSheetProps(ticket, position) {
     const multi =
@@ -659,16 +659,6 @@ export default function BuyerTicketsWallet({
                     </div>
                     <p className="buyer-tickets-wallet__note">{t('pages.tickets.pdf.hint')}</p>
                     <div className="buyer-tickets-wallet__more">
-                      {exportableTickets.length > 1 ? (
-                        <button
-                          type="button"
-                          className="buyer-tickets-wallet__text"
-                          disabled={pdf.busy || downloading}
-                          onClick={() => exportPdf(exportableTickets, { separate: true, share: shareAvailable })}
-                        >
-                          {t('pages.tickets.pdf.downloadAll', { count: exportableTickets.length })}
-                        </button>
-                      ) : null}
                       <button
                         type="button"
                         className="buyer-tickets-wallet__text"
@@ -686,13 +676,15 @@ export default function BuyerTicketsWallet({
                         {t('pages.tickets.printPass')}
                       </button>
                     </div>
-                    {exportableTickets.length > 1 && notYetCount > 0 ? (
-                      <p className="buyer-tickets-wallet__note">
-                        {t(notYetCount === 1 ? 'pages.tickets.pdf.skipped_one' : 'pages.tickets.pdf.skipped_other', {
-                          count: notYetCount,
-                        })}
-                      </p>
-                    ) : null}
+                    <TicketHandoutList
+                      tickets={visibleTickets}
+                      describe={(ticket) => pdfSheetProps(ticket, null).accessTitle}
+                      shareAvailable={shareAvailable}
+                      busy={pdf.busy || downloading}
+                      onDownload={(ticket) => exportPdf([ticket])}
+                      onShare={(ticket) => exportPdf([ticket], { share: true })}
+                      onDownloadAll={() => exportPdf(exportableTickets, { separate: true, share: shareAvailable })}
+                    />
                   </>
                 ) : null}
                 {downloadError || pdf.failed ? (

@@ -131,7 +131,9 @@ describe('PDF de entradas en la billetera', () => {
       ],
     })
 
-    expect(screen.getByText('1 entrada todavía no se habilita y no va en el PDF.')).toBeTruthy()
+    // La sellada figura en «Repartir entradas», sin acciones y diciendo por qué.
+    expect(screen.getByText('Se habilita antes del evento')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Descargar la entrada de Sellada' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas, un PDF cada una' }))
 
     await waitFor(() => expect(saveTicketPdfFiles).toHaveBeenCalledTimes(1))
@@ -160,6 +162,20 @@ describe('PDF de entradas en la billetera', () => {
     await waitFor(() => expect(shareTicketPdfFiles).toHaveBeenCalledTimes(1))
     expect(shareTicketPdfFiles.mock.calls[0][0]).toHaveLength(2)
     expect(saveTicketPdfFiles).not.toHaveBeenCalled()
+  })
+
+  it('«Repartir entradas»: cada persona baja o manda solo su PDF', async () => {
+    canSharePdf.mockReturnValue(true)
+    renderWallet({
+      tickets: [ticket(), ticket({ id: 'tk-2', attendeeName: 'Juan Perez', ticketCode: 'TCK-2', qrToken: 'qr-2' })],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar la entrada a Juan Perez' }))
+    await waitFor(() => expect(shareTicketsPdf).toHaveBeenCalledTimes(1))
+    const [entries] = buildTicketsPdf.mock.calls.at(-1)
+    expect(entries).toHaveLength(1)
+    expect(new URL(entries[0].qrText).searchParams.get('credencial')).toBe('qr-2')
+    expect(shareTicketsPdf.mock.calls[0][1]).toBe('entrada-pitbull-classic-2026-juan-perez.pdf')
   })
 
   it('con una sola entrada no ofrece «todas»', () => {

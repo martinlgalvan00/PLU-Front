@@ -46,7 +46,8 @@ describe('BuyerTicketsWallet', () => {
     })
 
     expect(screen.getByTestId('ticket-pass-preview').textContent).toBe('Camila Rearte')
-    expect(screen.queryByRole('list')).toBeNull()
+    // Un solo QR a la vista: «Repartir entradas» lista personas, no QR.
+    expect(screen.getAllByTestId('ticket-pass-preview')).toHaveLength(1)
 
     // Un solo selector de titulares (sin flechas ni contador): el activo está marcado.
     const group = screen.getByRole('group', { name: 'Entradas de esta compra' })
