@@ -1,0 +1,153 @@
+/* Repartir entradas: una fila por persona con su PDF. Lista abierta con
+   filetes, sin cards: es una colección para recorrer, no para comparar. */
+
+.ticket-handout {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.ticket-handout__head {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.ticket-handout__title {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ticket-handout__lead {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+  max-width: 46ch;
+}
+
+.ticket-handout__all {
+  background: none;
+  border: 0;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-handout__list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-handout__row {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.ticket-handout__row:last-child {
+  border-bottom: 0;
+}
+
+.ticket-handout__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ticket-handout__name {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ticket-handout__detail,
+.ticket-handout__pending {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+}
+
+.ticket-handout__detail {
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-handout__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ticket-handout__action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.ticket-handout__action--send {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.ticket-handout__action:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.ticket-handout__action:focus-visible,
+.ticket-handout__all:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ticket-handout__action:disabled,
+.ticket-handout__all:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+@media (max-width: 430px) {
+  .ticket-handout__actions {
+    width: 100%;
+  }
+
+  .ticket-handout__action {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-handout__action {
+    transition: none;
+  }
+}

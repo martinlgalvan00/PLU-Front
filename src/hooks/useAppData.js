@@ -2467,7 +2467,7 @@ export function useAppData() {
   }, [session, refreshPendingTicketOrders])
 
   const checkInTicketAction = useCallback(
-    async (qrToken, { force, reason, eventSlug, timeoutMs } = {}) => {
+    async (qrToken, { force, reason, eventSlug, timeoutMs, idempotencyKey } = {}) => {
       if (!hasPermission(session, 'admin.checkin.execute')) {
         return { outcome: 'forbidden' }
       }
@@ -2478,7 +2478,7 @@ export function useAppData() {
         const { ticket, checkIn } = await checkInTicketRequest(
           qrToken,
           session.securityZone?.name,
-          { force, reason, eventSlug, timeoutMs },
+          { force, reason, eventSlug, timeoutMs, idempotencyKey },
         )
         const updated = { ...mapApiTicket(ticket), checkedInAt: checkIn.scannedAt }
         setTickets((current) => current.map((item) => (item.qrToken === qrToken ? updated : item)))
@@ -2534,12 +2534,12 @@ export function useAppData() {
   // del check-in de entradas porque los atletas no tienen ticketCode/QR de
   // entrada, se buscan directo por su fila en el panel de seguridad.
   const checkInRegistrationAction = useCallback(
-    async (registrationId, gate, { eventSlug, timeoutMs } = {}) => {
+    async (registrationId, gate, { eventSlug, timeoutMs, idempotencyKey } = {}) => {
       if (!hasPermission(session, 'admin.checkin.execute')) {
         return { outcome: 'forbidden' }
       }
       try {
-        const request = checkInRegistrationRequest(registrationId, gate, { eventSlug, timeoutMs })
+        const request = checkInRegistrationRequest(registrationId, gate, { eventSlug, timeoutMs, idempotencyKey })
         // La función de la API no acepta todavía su propio tope: la espera se corta acá.
         const { registration, checkIn } = await (timeoutMs
           ? withDoorDeadline(request, timeoutMs)
@@ -2561,6 +2561,8 @@ export function useAppData() {
           // Fuera de las fechas del torneo: la credencial no abre la puerta.
           if (error.body?.code === 'PLU14') return { outcome: 'not_yet_valid' }
           if (error.body?.code === 'PLU15') return { outcome: 'expired' }
+          // Del motor: técnicos o de clave, nunca "sin pago".
+          if (error.body?.code === 'idempotency_conflict') return { outcome: 'uncertain' }
           return { outcome: 'not_paid' }
         }
         if (error instanceof ApiError && error.status === 404) {

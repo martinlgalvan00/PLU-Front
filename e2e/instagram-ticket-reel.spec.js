@@ -109,7 +109,7 @@ test('reel: comprar una entrada VIP y ver el pase reluciente', async ({ page }) 
   await sweepTilt(page, passStage, { steps: [0.25, 0.75, 0.5], pauseMs: 700 })
 
   // ── 6. Descargar la entrada, en cámara ──
-  const downloadButton = page.getByRole('button', { name: /^Descargar entrada$/i }).first()
+  const downloadButton = page.getByRole('button', { name: /^Descargar imagen$/i }).first()
   await downloadButton.scrollIntoViewIfNeeded()
   const downloadPromise = page.waitForEvent('download').catch(() => null)
   await downloadButton.click()

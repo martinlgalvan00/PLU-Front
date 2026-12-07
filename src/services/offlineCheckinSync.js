@@ -227,13 +227,27 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
         reason = 'event_scope'
         break
       case 'rejected':
-        if (isOfflineReviewRejection(error)) {
+        if (error?.body?.code === 'operation_pending') {
+          // El primer envío de esta misma clave sigue en curso en la base:
+          // puede commitear. No es un veredicto; se reintenta con la misma clave.
+          return scheduleRetry(entry, 'server', now)
+        }
+        if (error?.body?.code === 'idempotency_conflict') {
+          // La clave ya se usó con otro pedido. No se sabe si este ingreso
+          // entró: queda a revisión y la marca local sigue bloqueando el QR.
+          outcome = 'conflict'
+          reason = 'idempotency_conflict'
+        } else if (isOfflineReviewRejection(error)) {
           outcome = 'rejected'
           reason = 'offline_review'
         } else if (isAlreadyAdmittedConflict(error)) {
           // Ya estaba registrado por esta misma cuenta: es este ingreso, que
           // llegó antes y cuya respuesta se perdió. Queda sincronizado.
-          outcome = isSameQueuedAdmission(existingCheckIn(error), entry) ? 'ok' : 'conflict'
+          // Con el motor (`accreditation` en la respuesta) eso no puede pasar:
+          // el propio ingreso vuelve como replay 200 bajo la misma clave, así
+          // que un PLU06 es siempre otro ingreso (otro teléfono, misma cuenta).
+          const viaEngine = Boolean(error?.body?.accreditation)
+          outcome = !viaEngine && isSameQueuedAdmission(existingCheckIn(error), entry) ? 'ok' : 'conflict'
           reason = outcome === 'ok' ? null : (error?.body?.code ?? null)
         } else {
           outcome = 'rejected'

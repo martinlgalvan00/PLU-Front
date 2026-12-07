@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSupabaseTestClient } from './helpers/supabaseTestClient.js'
+import { buildTeamLive } from '../../src/services/securityTeamLive.js'
 
 // Contra la base real: el tablero cuenta personas (no intentos, un juego de
 // credenciales es una persona), deja las planillas de papel fuera de los
@@ -227,6 +228,52 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
     expect(snapshot.rate.series).toHaveLength(30)
     expect(JSON.stringify(snapshot)).not.toContain(tickets.gate.qr_token)
     expect(JSON.stringify(snapshot)).not.toContain('40000000')
+  })
+
+  it('el equipo en vivo une cada puesto con su persona por el mail de la etiqueta real', async () => {
+    // Las dos formas que arma `scanActor` en routes/tickets.js: con nombre
+    // ("Nombre · mail") y sin nombre distinto del mail ("<uuid>:mail"). El puesto
+    // del servidor se agrupa por dispositivo si lo hay y, si no, por la etiqueta.
+    const now = new Date().toISOString()
+    const nameless = `${randomUUID()}:lucia@pluarg.test`
+    const rows = [
+      { device_id: 'station:dev-a', actor_label: 'Santi Gómez · SANTI@pluarg.test', outcome: 'checked_in', offline: false },
+      { device_id: 'station:dev-a', actor_label: 'Santi Gómez · SANTI@pluarg.test', outcome: 'checked_in', offline: true },
+      { device_id: null, actor_label: nameless, outcome: 'checked_in', offline: false },
+      { device_id: null, actor_label: 'Mesa sin mail', outcome: 'checked_in', offline: false },
+    ].map((row) => ({
+      ...row,
+      event_id: eventId,
+      kind: 'ticket',
+      evidence: 'server',
+      gate: 'Puerta Norte',
+      client_id: randomUUID(),
+      scanned_at: now,
+    }))
+    const { error } = await supabase.from('checkin_scan_events').insert(rows)
+    expect(error).toBeNull()
+
+    const snapshot = await rpc('staff_get_event_command_center', {
+      p_event_slug: slug,
+      p_rate_minutes: 30,
+    })
+    const live = buildTeamLive({
+      users: [
+        { id: 'u-santi', name: 'Santi Gómez', email: 'santi@pluarg.test', status: 'active', securityZoneId: 'z-gate' },
+        { id: 'u-lucia', name: 'lucia@pluarg.test', email: 'lucia@pluarg.test', status: 'active', securityZoneId: null },
+        { id: 'u-beto', name: 'Beto', email: 'beto@pluarg.test', status: 'active', securityZoneId: null },
+      ],
+      zones: [{ id: 'z-gate', name: 'Puerta', scope: 'gate_tickets' }],
+      stations: snapshot.stations,
+      serverNow: Date.parse(snapshot.serverNow),
+    })
+
+    const byId = Object.fromEntries(live.people.map((person) => [person.user.id, person]))
+    expect(byId['u-santi']).toMatchObject({ state: 'active', scansToday: 2, admittedToday: 2, offlineToday: 1 })
+    expect(byId['u-lucia']).toMatchObject({ state: 'active', scansToday: 1, admittedToday: 1 })
+    expect(byId['u-beto'].state).toBe('none')
+    expect(live.unlinked.map((station) => station.label)).toContain('Mesa sin mail')
+    expect(live.zones[0].admittedToday).toBe(2)
   })
 
   it('un evento inexistente responde PLU02', async () => {

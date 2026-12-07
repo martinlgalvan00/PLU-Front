@@ -4,16 +4,28 @@ import { normalizeLandingMotion } from '../lib/eventLandingMotion.js'
 import { landingPaletteStyle } from '../lib/eventLandingPalette.js'
 import { resolveEventLogo } from '../lib/eventMark.js'
 import { isEventRegistrationOpen } from '../lib/eventPublicActions.js'
-import { eventPublicTitle, eventShowsPublicRecentRegistrants } from '../lib/eventPublicSurface.js'
+import {
+  eventPublicTitle,
+  eventShowsPublicRecentRegistrants,
+} from '../lib/eventPublicSurface.js'
 import { describePublicCapacity } from '../lib/eventCapacityPublic.js'
 import { formatRelativeTime } from '../lib/format.js'
 import { useEventRegistrationCapacity } from '../hooks/useEventRegistrationCapacity.js'
 import { hiddenLandingTakesRegistrations } from '../../shared/registrationSaleState.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import HeroTitleWords from '../components/ui/HeroTitleWords.jsx'
+import TiltCard from '../motion/TiltCard.tsx'
 import '../styles/pages/event-landing-themes.css'
 import '../styles/pages/event-under-construction.css'
 
 const DAY_MS = 86_400_000
+
+/* Dial del sello de Barbell Submission: 60 marcas como el canto de un disco,
+   una mayor cada cinco. Decorativo (el emblema entero va aria-hidden). */
+const DIAL_TICKS = Array.from({ length: 60 }, (_, index) => index)
+
+/** Hasta este largo la bajada se lee como lema del cartel (display). */
+const SHORT_KICKER_MAX = 56
 const MAX_RECENT = 6
 
 function toDate(value) {
@@ -169,9 +181,14 @@ export default function EventUnderConstructionPage({
     closed: text('title'),
   }[registration]
 
+  // Barbell Submission es un cartel: banda oscura a sangre en los dos temas
+  // con el acero moleteado de la barra como material. El resto de los
+  // eventos sigue el tema.
+  const poster = landing.templateId === 'submission'
+
   return (
     <main
-      className="page event-under-construction event-landing-theme"
+      className={`page event-under-construction event-landing-theme${poster ? ' surface-dark-island bg-surface bg-surface--steel' : ''}`}
       data-event-theme={landing.themeId}
       data-template={landing.templateId}
       data-motion={motion}
@@ -179,115 +196,135 @@ export default function EventUnderConstructionPage({
       data-emblem={logoUrl ? 'logo' : undefined}
       style={landingPaletteStyle(landing.layout, { withBackground: false })}
     >
-      {/* La portada va en su propia banda a sangre (Barbell Submission la pinta
-          como escenario oscuro); el resto de la página sigue en el contenedor. */}
-      <div className="event-under-construction__hero">
-        <div className="event-under-construction__inner event-under-construction__inner--hero">
-          <button
-            className="event-under-construction__back"
-            type="button"
-            onClick={() => onNavigate?.(backView)}
-          >
-            <ArrowLeft aria-hidden size={16} />
-            {backView === 'home' ? text('backHome') : text('back')}
-          </button>
+      <div className="event-under-construction__inner">
+        <button
+          className="event-under-construction__back"
+          type="button"
+          onClick={() => onNavigate?.(backView)}
+        >
+          <ArrowLeft aria-hidden size={16} />
+          {backView === 'home' ? text('backHome') : text('back')}
+        </button>
 
-          <section className="event-under-construction__stage" aria-labelledby="euc-title">
-            <p className="event-under-construction__eyebrow">{text('eyebrow')}</p>
+        <section className="event-under-construction__stage" aria-labelledby="euc-title">
+          <p className="event-under-construction__eyebrow">{text('eyebrow')}</p>
 
-            <div className="event-under-construction__body">
-              <h1 className="event-under-construction__event" id="euc-title">
-                <span className="event-under-construction__event-line">{title}</span>
-              </h1>
+          <div className="event-under-construction__body">
+            <h1 className="event-under-construction__event" id="euc-title">
+              <span className="event-under-construction__event-line">
+                <HeroTitleWords>{title}</HeroTitleWords>
+              </span>
+            </h1>
 
-              {kicker ? <p className="event-under-construction__kicker">{kicker}</p> : null}
-
-              <p className="event-under-construction__status" role="status">
-                <span className="event-under-construction__status-dot" aria-hidden />
-                {status}
+            {kicker ? (
+              <p
+                className="event-under-construction__kicker"
+                data-short={kicker.length <= SHORT_KICKER_MAX ? '' : undefined}
+              >
+                {kicker}
               </p>
+            ) : null}
 
-              {dateLockup || place.length || countdown || capacity ? (
-                <dl className="event-under-construction__facts">
-                  {dateLockup ? (
-                    <div>
-                      <dt>{text('date')}</dt>
-                      <FactValue value={dateLockup} />
-                    </div>
-                  ) : null}
-                  {place.length ? (
-                    <div>
-                      <dt>{text('venue')}</dt>
-                      <dd>
-                        <span className="event-under-construction__fact-name">{place[0]}</span>
-                        {place[1] ? <small>{place[1]}</small> : null}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {countdown ? (
-                    <div>
-                      <dt>{text('countdownLabel')}</dt>
-                      <FactValue value={countdown} />
-                    </div>
-                  ) : null}
-                  {capacity ? (
-                    <div>
-                      <dt>{text('capacityLabel')}</dt>
-                      <FactValue value={capacity} />
-                    </div>
-                  ) : null}
-                </dl>
-              ) : null}
+            <p className="event-under-construction__status" role="status">
+              <span className="event-under-construction__status-dot" aria-hidden />
+              {status}
+            </p>
 
-              <p className="event-under-construction__lead">
-                {title ? text('leadNamed', { event: title }) : text('lead')}
-                {opensAt ? ` ${text('registrationScheduled', { date: opensAt })}` : ''}
-              </p>
-
-              <div className="event-under-construction__actions">
-                {canRegister ? (
-                  <button
-                    className="event-under-construction__cta fx-shimmer"
-                    type="button"
-                    onClick={() => onSelectEvent(event)}
-                  >
-                    {text('register')}
-                    <ArrowRight aria-hidden size={17} strokeWidth={1.75} />
-                  </button>
+            {dateLockup || place.length || countdown || capacity ? (
+              <dl className="event-under-construction__facts">
+                {dateLockup ? (
+                  <div>
+                    <dt>{text('date')}</dt>
+                    <FactValue value={dateLockup} />
+                  </div>
                 ) : null}
-                <button
-                  className={
-                    canRegister
-                      ? 'event-under-construction__secondary'
-                      : 'event-under-construction__cta event-under-construction__cta--quiet'
-                  }
-                  type="button"
-                  onClick={() => onNavigate?.('events')}
-                >
-                  {text('cta')}
-                </button>
-              </div>
-            </div>
+                {place.length ? (
+                  <div>
+                    <dt>{text('venue')}</dt>
+                    <dd>
+                      <span className="event-under-construction__fact-name">{place[0]}</span>
+                      {place[1] ? <small>{place[1]}</small> : null}
+                    </dd>
+                  </div>
+                ) : null}
+                {countdown ? (
+                  <div>
+                    <dt>{text('countdownLabel')}</dt>
+                    <FactValue value={countdown} />
+                  </div>
+                ) : null}
+                {capacity ? (
+                  <div>
+                    <dt>{text('capacityLabel')}</dt>
+                    <FactValue value={capacity} />
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
 
-            {logoUrl ? (
-              <figure className="event-under-construction__emblem" aria-hidden>
+            <p className="event-under-construction__lead">
+              {title ? text('leadNamed', { event: title }) : text('lead')}
+              {opensAt ? ` ${text('registrationScheduled', { date: opensAt })}` : ''}
+            </p>
+
+            <div className="event-under-construction__actions">
+              {canRegister ? (
+                <button
+                  className="event-under-construction__cta"
+                  type="button"
+                  onClick={() => onSelectEvent(event)}
+                >
+                  {text('register')}
+                  <ArrowRight aria-hidden size={17} strokeWidth={1.75} />
+                </button>
+              ) : null}
+              <button
+                className={
+                  canRegister
+                    ? 'event-under-construction__secondary'
+                    : 'event-under-construction__cta event-under-construction__cta--quiet'
+                }
+                type="button"
+                onClick={() => onNavigate?.('events')}
+              >
+                {text('cta')}
+              </button>
+            </div>
+          </div>
+
+          {logoUrl ? (
+            <figure className="event-under-construction__emblem" aria-hidden>
+              <TiltCard
+                className="event-under-construction__tilt"
+                innerClassName="event-under-construction__tilt-inner"
+                maxTilt={6}
+              >
+                {poster ? (
+                  <svg
+                    className="event-under-construction__dial"
+                    viewBox="0 0 200 200"
+                    focusable="false"
+                  >
+                    {DIAL_TICKS.map((tick) => (
+                      <line
+                        key={tick}
+                        data-major={tick % 5 === 0 ? '' : undefined}
+                        transform={`rotate(${tick * 6} 100 100)`}
+                        x1="100"
+                        x2="100"
+                        y1="1"
+                        y2={tick % 5 === 0 ? 9 : 5}
+                      />
+                    ))}
+                  </svg>
+                ) : null}
                 <svg
                   className="event-under-construction__ring"
                   viewBox="0 0 200 200"
                   focusable="false"
                 >
-                  <circle
-                    className="event-under-construction__ring-track"
-                    cx="100"
-                    cy="100"
-                    r="96"
-                  />
-                  <circle
-                    className="event-under-construction__ring-draw"
-                    cx="100"
-                    cy="100"
-                    r="96"
-                  />
+                  <circle className="event-under-construction__ring-track" cx="100" cy="100" r="96" />
+                  <circle className="event-under-construction__ring-draw" cx="100" cy="100" r="96" />
                 </svg>
                 <img
                   alt=""
@@ -297,45 +334,41 @@ export default function EventUnderConstructionPage({
                   src={logoUrl}
                   width={320}
                 />
-              </figure>
-            ) : null}
-          </section>
-        </div>
-      </div>
+                {poster ? <span className="event-under-construction__glint" /> : null}
+              </TiltCard>
+            </figure>
+          ) : null}
+        </section>
 
-      {recent.length > 0 ? (
-        <div className="event-under-construction__inner">
+        {recent.length > 0 ? (
           <div className="event-under-construction__dossier">
-            <section
-              className="event-under-construction__recent"
-              aria-labelledby="euc-recent-title"
-            >
-              <header>
-                <h2 id="euc-recent-title">{t('pages.events.recentRegistrantsTitle')}</h2>
-                <span className="event-under-construction__live">
-                  <span aria-hidden />
-                  {t('pages.events.recentRegistrantsLive')}
-                </span>
-              </header>
-              <ol>
-                {recent.map((item, index) => (
-                  <li key={`${item.displayName}-${item.registeredAt ?? index}`}>
-                    <span className="event-under-construction__athlete">
-                      <strong>{item.displayName}</strong>
-                      {item.gym ? <span>{item.gym}</span> : null}
-                    </span>
-                    {item.registeredAt ? (
-                      <time dateTime={item.registeredAt}>
-                        {formatRelativeTime(item.registeredAt, locale)}
-                      </time>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            </section>
+            <section className="event-under-construction__recent" aria-labelledby="euc-recent-title">
+                <header>
+                  <h2 id="euc-recent-title">{t('pages.events.recentRegistrantsTitle')}</h2>
+                  <span className="event-under-construction__live">
+                    <span aria-hidden />
+                    {t('pages.events.recentRegistrantsLive')}
+                  </span>
+                </header>
+                <ol>
+                  {recent.map((item, index) => (
+                    <li key={`${item.displayName}-${item.registeredAt ?? index}`}>
+                      <span className="event-under-construction__athlete">
+                        <strong>{item.displayName}</strong>
+                        {item.gym ? <span>{item.gym}</span> : null}
+                      </span>
+                      {item.registeredAt ? (
+                        <time dateTime={item.registeredAt}>
+                          {formatRelativeTime(item.registeredAt, locale)}
+                        </time>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              </section>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </main>
   )
 }

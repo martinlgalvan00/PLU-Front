@@ -891,6 +891,10 @@ export function enqueueCheckin({
     const patched = {
       ...existing,
       ...exception,
+      // Otro pedido (con excepción), otra clave de idempotencia. Con la misma,
+      // si el envío anterior ya había quedado guardado en el servidor, el
+      // reenvío volvía como idempotency_conflict y la excepción se perdía.
+      localId: crypto.randomUUID(),
       status: 'pending',
       attemptCount: 0,
       nextAttemptAt: null,
@@ -917,12 +921,25 @@ export function enqueueCheckin({
     ...(exception ?? {}),
   }
   await setPendingQueue([...queue, entry])
-  await recordLocalAdmission(eventSlug, {
-    ticketKey,
-    registrationId,
-    ticketWindowKey: kind === 'registration' ? null : windowKey,
-  })
-  await recordSyncJournal({ ...entry, status: 'pending' })
+  // Desde acá el ingreso YA está en la cola y se va a sincronizar. Si la
+  // marca local o la bitácora fallan, decir "no se pudo guardar" mandaba a la
+  // persona a la mesa con un ingreso que igual se registraba (y el reescaneo
+  // salía "ya ingresó"). La cola alcanza para bloquear el QR en este teléfono
+  // (findLocalAdmission la mira primero): las otras dos escrituras son extra.
+  try {
+    await recordLocalAdmission(eventSlug, {
+      ticketKey,
+      registrationId,
+      ticketWindowKey: kind === 'registration' ? null : windowKey,
+    })
+  } catch {
+    // La marca vuelve al bajar la lista: el ingreso sigue en la cola.
+  }
+  try {
+    await recordSyncJournal({ ...entry, status: 'pending' })
+  } catch {
+    // Bitácora: sólo para mirar.
+  }
   return entry
   })
 }
@@ -1049,6 +1066,57 @@ export async function listDoorSyncStatus(eventSlug) {
     (item) => (!eventSlug || item.eventSlug === eventSlug) && !pendingIds.has(item.localId),
   )
   return [...open, ...closed]
+}
+
+const personText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null)
+
+/**
+ * Quiénes esperan sincronizar en este teléfono, para la lista del puesto. La
+ * cola guarda sólo un código corto: el nombre y los últimos cuatro del
+ * documento salen de la lista descargada, en memoria. Si esa lista ya no está
+ * (venció o se borró con la sesión), queda el código: la persona no se pierde.
+ */
+export async function listPendingPeople(eventSlug) {
+  if (!eventSlug) return []
+  const pending = await listPending(eventSlug)
+  if (pending.length === 0) return []
+  const allowlist = await getAllowlist(eventSlug).catch(() => null)
+  const registrations = new Map()
+  for (const row of allowlist?.registrations ?? []) {
+    if (row?.registrationId) registrations.set(row.registrationId, row)
+  }
+  const tickets = new Map()
+  for (const row of allowlist?.tickets ?? []) {
+    const key = itemTicketKey(row)
+    if (key) tickets.set(`k:${key}`, row)
+    if (row?.ticketId) tickets.set(`i:${row.ticketId}`, row)
+  }
+  return pending
+    .map((item) => {
+      const athlete = item.kind === 'registration'
+      const row = athlete
+        ? registrations.get(item.registrationId)
+        : (item.ticketKey && tickets.get(`k:${item.ticketKey}`)) ||
+          (item.ticketId && tickets.get(`i:${item.ticketId}`)) ||
+          null
+      return {
+        localId: item.localId,
+        kind: athlete ? 'athlete' : 'ticket',
+        name: personText(athlete ? row?.athleteName : row?.attendeeName),
+        documentLast4: personText(athlete ? row?.documentLast4 : row?.attendeeDocumentLast4),
+        detail: personText(
+          athlete
+            ? [row?.category, row?.division].filter(Boolean).join(' · ')
+            : (row?.ticketTypeName ?? row?.credentialLabel),
+        ),
+        label: doorSyncLabel(item),
+        gate: item.gate ?? null,
+        at: item.queuedAt ?? null,
+        status: item.status === 'exhausted' ? 'exhausted' : 'pending',
+        forced: Boolean(item.force),
+      }
+    })
+    .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')))
 }
 
 /** Actualiza intentos, backoff o el tope de una entrada que sigue en la cola. */

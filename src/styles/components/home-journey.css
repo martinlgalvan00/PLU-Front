@@ -1,14 +1,18 @@
-/* Home — recorrido del atleta (Afiliate · Competí · Resultados oficiales).
-   Tres capítulos que se leen con el scroll y una credencial QR fija que va
-   encendiendo cada derecho. Solo transform / opacity, sin loops.
-   El color de texto lo hereda de la sección (`.home-section--immersive`), así
-   funciona igual en claro y oscuro; la credencial es siempre grafito. */
+/* Home — recorrido del atleta: "Un solo QR. Todo tu recorrido competitivo."
+   Cuatro etapas (afiliación · inscripción · check-in · resultados) que se leen
+   con el scroll. En escritorio, una credencial demo fija al costado cambia de
+   contexto por etapa; en mobile, cada etapa trae su viñeta. Solo transform /
+   opacity, sin loops. El color de texto lo hereda de la sección
+   (`.home-section--immersive`), así funciona igual en claro y oscuro; la
+   credencial es siempre grafito. */
 
 .home-journey {
   --journey-gutter: clamp(26px, 4vw, 34px);
   --journey-step-pad: clamp(22px, 3vw, 30px);
+  --journey-accent: var(--color-brand-gold-ink);
+  --journey-pass-accent: var(--plu-blue-300);
   display: grid;
-  gap: clamp(32px, 5vw, 56px);
+  gap: clamp(32px, 5vw, 64px);
   margin: 0 auto;
   max-width: min(var(--max-width-content), 100%);
   width: 100%;
@@ -16,8 +20,8 @@
 
 .home-journey__head {
   display: grid;
-  gap: 12px;
-  max-width: 44rem;
+  gap: 14px;
+  max-width: 50rem;
 }
 
 .home-journey__head > * {
@@ -25,7 +29,7 @@
 }
 
 .home-journey__eyebrow {
-  color: var(--color-brand-gold-ink);
+  color: var(--journey-accent);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -43,10 +47,10 @@
 }
 
 .home-journey__lead {
-  color: color-mix(in oklab, currentColor 70%, transparent);
-  font-size: 15px;
+  color: color-mix(in oklab, currentColor 72%, transparent);
+  font-size: clamp(15px, 1.2vw, 17px);
   line-height: 1.6;
-  max-width: 56ch;
+  max-width: 54ch;
 }
 
 .home-journey__body {
@@ -54,7 +58,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Capítulos: riel de progreso + un marcador por paso (ScrollRail / step-dot). */
+/* ── Etapas: riel de progreso + un marcador por paso ───────────────────── */
 .home-journey__track {
   padding-left: var(--journey-gutter);
   position: relative;
@@ -74,38 +78,44 @@
 .home-journey__step {
   align-content: start;
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding-block: var(--journey-step-pad);
   position: relative;
 }
 
-/* El marcador cae sobre el riel, a la altura del número del capítulo. */
+/* El marcador cae sobre el riel, a la altura del número de la etapa. */
 .home-journey__dot {
   left: calc(-1 * var(--journey-gutter) - 4.5px);
-  top: var(--journey-step-pad);
+  top: calc(var(--journey-step-pad) + 2px);
 }
 
 .home-journey__index {
-  color: color-mix(in oklab, currentColor 48%, transparent);
-  font-size: 11px;
+  color: color-mix(in oklab, currentColor 62%, transparent);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   line-height: 1;
   transition: color var(--motion-base) var(--ease-out);
 }
 
+.home-journey__index-total {
+  color: color-mix(in oklab, currentColor 46%, transparent);
+  margin-left: 4px;
+}
+
 .home-journey__step[data-state='active'] .home-journey__index,
 .home-journey__step[data-state='done'] .home-journey__index {
-  color: var(--color-brand-gold-ink);
+  color: var(--journey-accent);
 }
 
 .home-journey__step-title {
   font-family: var(--font-headline);
-  font-size: clamp(28px, 3vw, 40px);
+  font-size: clamp(30px, 3.4vw, 46px);
   font-weight: var(--font-headline-weight);
   letter-spacing: var(--font-headline-tracking);
-  line-height: 1;
+  line-height: 0.98;
   margin: 0;
   text-transform: uppercase;
 }
@@ -135,20 +145,11 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, currentColor 28%, transparent);
   text-underline-offset: 5px;
+  transition: text-decoration-color var(--motion-fast) var(--ease-out);
 }
 
 .home-journey__link:hover {
-  text-decoration-color: var(--color-brand-gold-ink);
-}
-
-.home-journey .scroll-rail__fill {
-  background: var(--color-brand-gold-ink);
-}
-
-.home-journey .step-dot[data-state='done'],
-.home-journey .step-dot[data-state='active'] {
-  background: var(--color-brand-gold-ink);
-  border-color: var(--color-brand-gold-ink);
+  text-decoration-color: var(--journey-accent);
 }
 
 .home-journey__link:focus-visible {
@@ -156,72 +157,162 @@
   outline-offset: 3px;
 }
 
-/* Escritorio: los capítulos dejan aire para que el scroll marque el ritmo y la
-   credencial queda fija al costado. */
+.home-journey .scroll-rail__fill {
+  background: var(--journey-accent);
+}
+
+.home-journey .step-dot[data-state='done'],
+.home-journey .step-dot[data-state='active'] {
+  background: var(--journey-accent);
+  border-color: var(--journey-accent);
+}
+
+/* ── Escritorio: etapas con aire + escenario fijo ──────────────────────────
+   Cada etapa ocupa buena parte del alto de pantalla para que la credencial
+   tenga tiempo de cambiar de contexto; el escenario es la pieza protagonista
+   y se centra en el viewport mientras el texto corre. */
 .home-journey[data-stage='true'] .home-journey__body {
   align-items: start;
-  column-gap: clamp(40px, 7vw, 96px);
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  column-gap: clamp(40px, 6vw, 96px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 .home-journey[data-stage='true'] .home-journey__step {
-  min-height: clamp(240px, 40vh, 360px);
+  align-content: center;
+  min-height: clamp(320px, 62svh, 560px);
+}
+
+.home-journey[data-stage='true'] .home-journey__step:first-child {
+  align-content: start;
+  min-height: clamp(260px, 48svh, 460px);
 }
 
 .home-journey[data-stage='true'] .home-journey__step:last-child {
-  min-height: clamp(200px, 30vh, 280px);
+  min-height: clamp(280px, 50svh, 460px);
+}
+
+.home-journey[data-stage='true'] .home-journey__dot {
+  top: 50%;
+}
+
+.home-journey[data-stage='true'] .home-journey__step:first-child .home-journey__dot {
+  top: calc(var(--journey-step-pad) + 2px);
+}
+
+/* La etapa en lectura toma el acento; las demás quedan legibles (sin atenuar
+   el texto): solo el título baja un punto de presencia. */
+.home-journey[data-stage='true'] .home-journey__step-title {
+  transition: color var(--motion-moderate) var(--ease-out);
+}
+
+.home-journey[data-stage='true'] .home-journey__step[data-state='idle'] .home-journey__step-title,
+.home-journey[data-stage='true'] .home-journey__step[data-state='done'] .home-journey__step-title {
+  color: color-mix(in oklab, currentColor 72%, transparent);
 }
 
 .home-journey__stage {
+  align-content: center;
   align-self: start;
   display: grid;
+  gap: 18px;
   justify-items: center;
+  min-height: calc(100svh - var(--header-height-scrolled, 52px) - clamp(48px, 12vh, 120px));
   position: sticky;
-  top: calc(var(--header-height-scrolled, 52px) + clamp(24px, 8vh, 72px));
+  top: calc(var(--header-height-scrolled, 52px) + clamp(24px, 6vh, 60px));
 }
 
-/* ── Credencial ─────────────────────────────────────────────────────────
-   Pase de grafito, siempre el mismo en claro y oscuro. Un solo acento (oro):
-   el filete inferior y el derecho que el scroll está leyendo. El QR es una
-   placa de papel; la lista es un ledger, no un checklist. */
+/* Un único efecto atmosférico, estático: luz ambiental detrás de la
+   credencial y su sombra de piso. */
+.home-journey__stage-inner {
+  display: grid;
+  isolation: isolate;
+  justify-items: center;
+  padding: clamp(28px, 4vw, 56px);
+  position: relative;
+  width: 100%;
+}
+
+.home-journey__stage-inner::before {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--color-brand-celeste) 16%, transparent),
+    transparent
+  );
+  content: '';
+  inset: 4% 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.home-journey__stage-inner::after {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, black 38%, transparent),
+    transparent
+  );
+  bottom: clamp(6px, 1.5vw, 18px);
+  content: '';
+  height: 28px;
+  left: 18%;
+  pointer-events: none;
+  position: absolute;
+  right: 18%;
+  z-index: -1;
+}
+
+.home-journey__note {
+  color: color-mix(in oklab, currentColor 56%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+  text-align: center;
+}
+
+/* ── Credencial ────────────────────────────────────────────────────────────
+   Grafito mate con un cepillado apenas visible y un brillo diagonal fijo.
+   Un solo acento (celeste) para lo que se activa en cada etapa. El QR es una
+   placa de papel y nunca se deforma ni se tapa una vez activo. */
 .journey-pass {
-  background: linear-gradient(168deg, var(--plu-cool-800) 0%, var(--plu-cool-950) 100%);
+  background:
+    linear-gradient(
+      118deg,
+      transparent 28%,
+      color-mix(in oklab, white 5%, transparent) 44%,
+      transparent 58%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in oklab, white 1.6%, transparent) 0 1px,
+      transparent 1px 3px
+    ),
+    linear-gradient(168deg, var(--plu-cool-800) 0%, var(--plu-cool-950) 100%);
   border: 1px solid color-mix(in oklab, white 10%, transparent);
-  border-radius: 14px;
+  border-radius: 18px;
   box-shadow:
-    inset 0 1px 0 color-mix(in oklab, white 7%, transparent),
-    0 16px 36px color-mix(in oklab, black 22%, transparent);
+    inset 0 1px 0 color-mix(in oklab, white 8%, transparent),
+    0 28px 60px -24px color-mix(in oklab, black 60%, transparent);
   color: var(--plu-ink-inverse);
   display: grid;
-  gap: 18px;
+  gap: 20px;
   overflow: hidden;
-  padding: 22px 22px 24px;
+  padding: clamp(20px, 2vw, 28px);
   position: relative;
-  width: min(100%, 22.5rem);
-}
-
-.journey-pass::after {
-  background: var(--plu-blue-300);
-  bottom: 0;
-  content: '';
-  height: 2px;
-  left: 0;
-  position: absolute;
-  right: 0;
+  width: min(100%, clamp(21rem, 30vw, 28rem));
 }
 
 .journey-pass__head {
-  align-items: baseline;
+  align-items: center;
   border-bottom: 1px solid color-mix(in oklab, white 8%, transparent);
-  display: flex;
+  display: grid;
   gap: 12px;
-  justify-content: space-between;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   padding-bottom: 14px;
 }
 
 .journey-pass__mono {
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.14em;
   line-height: 1;
@@ -231,27 +322,39 @@
   color: color-mix(in oklab, white 62%, transparent);
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0;
   line-height: 1.2;
 }
 
-.journey-pass__body {
+.journey-pass__demo {
+  border: 1px solid color-mix(in oklab, white 22%, transparent);
+  border-radius: 99px;
+  color: color-mix(in oklab, white 78%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  padding: 5px 9px;
+  text-transform: uppercase;
+}
+
+.journey-pass__main {
   align-items: center;
   display: grid;
-  gap: 18px;
-  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: clamp(16px, 1.6vw, 22px);
+  grid-template-columns: clamp(7.5rem, 10vw, 9.5rem) minmax(0, 1fr);
 }
 
 .journey-pass__qr {
   aspect-ratio: 1;
   background: var(--plu-warm-50);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--plu-cool-950) 8%, transparent);
   color: var(--plu-cool-950);
   display: grid;
   overflow: hidden;
-  padding: 5px;
+  padding: 7px;
   place-items: center;
+  position: relative;
 }
 
 .journey-pass__qr-img {
@@ -262,81 +365,405 @@
   width: 100%;
 }
 
-.journey-pass__rows {
+/* Afiliación: hasta activarse, una tapa grafito cubre el QR y se retira hacia
+   abajo una sola vez (scaleY). */
+.journey-pass__qr-cover {
+  background: linear-gradient(180deg, var(--plu-cool-800), var(--plu-cool-950));
+  inset: 0;
+  position: absolute;
+  transform-origin: bottom center;
+  transition: transform var(--motion-cinematic) var(--ease-cinematic);
+}
+
+.journey-pass[data-activated='true'] .journey-pass__qr-cover {
+  transform: scaleY(0);
+}
+
+/* Check-in: marco de lectura en las cuatro esquinas + un barrido único. */
+.journey-pass__frame {
+  inset: 4px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: scale(1.08);
+  transition:
+    opacity var(--motion-moderate) var(--ease-out),
+    transform var(--motion-moderate) var(--ease-out);
+}
+
+.journey-pass__frame i {
+  border-color: var(--journey-pass-accent);
+  border-style: solid;
+  border-width: 0;
+  height: 18px;
+  position: absolute;
+  width: 18px;
+}
+
+.journey-pass__frame i:nth-child(1) {
+  border-left-width: 3px;
+  border-top-width: 3px;
+  border-top-left-radius: 6px;
+  left: 0;
+  top: 0;
+}
+
+.journey-pass__frame i:nth-child(2) {
+  border-right-width: 3px;
+  border-top-right-radius: 6px;
+  border-top-width: 3px;
+  right: 0;
+  top: 0;
+}
+
+.journey-pass__frame i:nth-child(3) {
+  border-bottom-left-radius: 6px;
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+  bottom: 0;
+  left: 0;
+}
+
+.journey-pass__frame i:nth-child(4) {
+  border-bottom-right-radius: 6px;
+  border-bottom-width: 3px;
+  border-right-width: 3px;
+  bottom: 0;
+  right: 0;
+}
+
+.journey-pass[data-stage='checkin'] .journey-pass__frame {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.journey-pass__scan {
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in oklab, var(--color-brand-celeste) 55%, transparent)
+  );
+  height: 34%;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: -34%;
+}
+
+.journey-pass[data-stage='checkin'] .journey-pass__scan {
+  animation: journey-scan 1100ms var(--ease-in-out) 160ms 1 both;
+}
+
+@keyframes journey-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(400%);
+  }
+}
+
+.journey-pass__status {
+  align-content: center;
   display: grid;
-  gap: 2px;
+  gap: 8px;
+  justify-items: start;
+}
+
+.journey-pass__status-label {
+  color: color-mix(in oklab, white 56%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.journey-pass__pill {
+  align-items: center;
+  background: color-mix(in oklab, var(--journey-pass-accent) 16%, transparent);
+  border-radius: 99px;
+  color: var(--journey-pass-accent);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 7px;
+  line-height: 1;
+  opacity: 0;
+  padding: 7px 12px 7px 10px;
+  transform: translateY(4px);
+  transition:
+    opacity var(--motion-moderate) var(--ease-out) var(--motion-slow),
+    transform var(--motion-moderate) var(--ease-out) var(--motion-slow);
+}
+
+.journey-pass__pill::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  height: 7px;
+  width: 7px;
+}
+
+.journey-pass[data-activated='true'] .journey-pass__pill {
+  opacity: 1;
+  transform: none;
+}
+
+.journey-pass__season {
+  font-family: var(--font-headline);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Contexto de la etapa: las cuatro viñetas comparten celda y solo la vigente
+   se ve (opacity + translate). Alto fijo por la viñeta más alta: sin saltos. */
+.journey-pass__slots {
+  border-top: 1px solid color-mix(in oklab, white 8%, transparent);
+  display: grid;
+  padding-top: 18px;
+}
+
+.journey-pass__slots > .journey-slot {
+  align-self: center;
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity var(--motion-moderate) var(--ease-out),
+    transform var(--motion-moderate) var(--ease-out);
+  visibility: hidden;
+}
+
+.journey-pass__slots > .journey-slot[data-current='true'] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+}
+
+.journey-slot {
+  align-content: start;
+  align-items: center;
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  row-gap: 14px;
+}
+
+.journey-slot__icon {
+  align-items: center;
+  background: color-mix(in oklab, var(--journey-pass-accent) 14%, transparent);
+  border-radius: 10px;
+  color: var(--journey-pass-accent);
+  display: grid;
+  height: 34px;
+  justify-items: center;
+  width: 34px;
+}
+
+.journey-slot__copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.journey-slot__title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.journey-slot__note {
+  color: color-mix(in oklab, white 60%, transparent);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+/* Resultados: los tres movimientos con sus tres intentos, como las luces de
+   los jueces. Ilustración de la demo, sin cifras. */
+.journey-slot__lifts {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.journey-slot__lift {
+  border-top: 1px solid color-mix(in oklab, white 10%, transparent);
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.journey-slot__lift-name {
+  color: color-mix(in oklab, white 66%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.journey-slot__lights {
+  display: flex;
+  gap: 6px;
+}
+
+.journey-slot__lights i {
+  background: var(--plu-ink-inverse);
+  border-radius: 50%;
+  height: 10px;
+  opacity: 0.92;
+  width: 10px;
+}
+
+/* Progreso: los cuatro derechos que resuelve el mismo QR. */
+.journey-pass__progress {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.journey-pass__row {
-  align-items: center;
+.journey-pass__segment {
   display: grid;
-  gap: 10px;
-  grid-template-columns: 1.5rem minmax(0, 1fr) 14px;
-  min-height: 36px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.journey-pass__row + .journey-pass__row {
-  box-shadow: inset 0 1px 0 color-mix(in oklab, white 8%, transparent);
+.journey-pass__segment-bar {
+  background: color-mix(in oklab, white 12%, transparent);
+  border-radius: 99px;
+  height: 3px;
+  overflow: hidden;
+  position: relative;
 }
 
-.journey-pass__index {
-  color: color-mix(in oklab, white 34%, transparent);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
-  transition: color var(--motion-base) var(--ease-out);
+.journey-pass__segment-bar::after {
+  background: var(--journey-pass-accent);
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--motion-slow) var(--ease-out);
 }
 
-.journey-pass__label {
-  color: color-mix(in oklab, white 46%, transparent);
-  font-family: var(--font-display);
-  font-size: 16px;
+.journey-pass__segment[data-reached='true'] .journey-pass__segment-bar::after {
+  transform: scaleX(1);
+}
+
+.journey-pass__segment-label {
+  color: color-mix(in oklab, white 42%, transparent);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: -0.02em;
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color var(--motion-base) var(--ease-out);
+  white-space: nowrap;
 }
 
-.journey-pass__mark {
-  color: var(--plu-blue-300);
-  display: grid;
-  place-items: center;
-}
-
-.journey-pass__mark svg {
-  opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity var(--motion-base) var(--ease-out),
-    transform var(--motion-base) var(--ease-out);
-}
-
-.journey-pass__row[data-state='active'] .journey-pass__index {
-  color: var(--plu-blue-300);
-}
-
-.journey-pass__row[data-state='active'] .journey-pass__label {
-  color: var(--plu-ink-inverse);
-}
-
-.journey-pass__row[data-state='done'] .journey-pass__index,
-.journey-pass__row[data-state='done'] .journey-pass__label {
-  color: color-mix(in oklab, white 78%, transparent);
-}
-
-.journey-pass__row[data-state='done'] .journey-pass__mark svg {
-  opacity: 1;
-  transform: scale(1);
+.journey-pass__segment[data-reached='true'] .journey-pass__segment-label {
+  color: color-mix(in oklab, white 84%, transparent);
 }
 
 [data-theme='light'] .journey-pass {
   box-shadow:
     inset 0 1px 0 color-mix(in oklab, white 10%, transparent),
-    0 20px 40px -18px color-mix(in oklab, var(--plu-cool-950) 50%, transparent);
+    0 30px 60px -26px color-mix(in oklab, var(--plu-cool-950) 55%, transparent);
+}
+
+[data-theme='light'] .home-journey__stage-inner::after {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--plu-cool-950) 22%, transparent),
+    transparent
+  );
+}
+
+/* ── Mobile / tablet angosta: viñeta propia en cada etapa ────────────────── */
+.journey-slot--inline {
+  background: linear-gradient(168deg, var(--plu-cool-800), var(--plu-cool-950));
+  border: 1px solid color-mix(in oklab, white 10%, transparent);
+  border-radius: 14px;
+  color: var(--plu-ink-inverse);
+  margin-top: 4px;
+  max-width: 24rem;
+  padding: 14px;
+}
+
+/* En claro, las viñetas mobile pasan a superficie clara: cuatro bloques
+   grafito seguidos pesan demasiado sobre el canvas. */
+[data-theme='light'] .journey-slot--inline {
+  --journey-pass-accent: var(--journey-accent);
+  background: var(--color-bg-surface);
+  border-color: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+  color: var(--color-text-primary);
+}
+
+[data-theme='light'] .journey-slot--inline .journey-slot__note,
+[data-theme='light'] .journey-slot--inline .journey-slot__lift-name {
+  color: color-mix(in oklab, var(--color-text-primary) 66%, transparent);
+}
+
+[data-theme='light'] .journey-slot--inline .journey-slot__lift {
+  border-top-color: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+}
+
+[data-theme='light'] .journey-slot--inline .journey-slot__lights i {
+  background: var(--journey-accent);
+}
+
+[data-theme='light'] .journey-slot--inline .journey-slot__qr {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+}
+
+/* Afiliación en mobile: el QR demo ocupa el lugar del icono. */
+.journey-slot--inline.journey-slot--membership {
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+}
+
+.journey-slot--inline .journey-slot__qr + .journey-slot__icon {
+  display: none;
+}
+
+.journey-slot__qr {
+  aspect-ratio: 1;
+  background: var(--plu-warm-50);
+  border-radius: 10px;
+  color: var(--plu-cool-950);
+  display: grid;
+  overflow: hidden;
+  padding: 4px;
+  place-items: center;
+}
+
+/* Monitores grandes: la credencial gana escala para seguir siendo la pieza
+   protagonista del escenario. */
+@media (min-width: 1800px) {
+  .journey-pass {
+    width: min(100%, 32rem);
+  }
+
+  .journey-pass__main {
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 899px) {
@@ -347,9 +774,18 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-journey__index,
-  .journey-pass__index,
-  .journey-pass__label,
-  .journey-pass__mark svg {
+  .home-journey__step-title,
+  .home-journey__link,
+  .journey-pass__qr-cover,
+  .journey-pass__frame,
+  .journey-pass__pill,
+  .journey-pass__slots > .journey-slot,
+  .journey-pass__segment-bar::after,
+  .journey-pass__segment-label {
     transition: none;
+  }
+
+  .journey-pass[data-stage='checkin'] .journey-pass__scan {
+    animation: none;
   }
 }

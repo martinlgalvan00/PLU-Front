@@ -1,0 +1,1 @@
+select * from public.audit_ledger_seal(2000);

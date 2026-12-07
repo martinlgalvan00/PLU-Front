@@ -41,8 +41,9 @@ y los datos personales de asistentes.
 | A2 | Alterar una entrada real (otro evento, otro día, otra categoría) | El QR viejo no lleva datos: no aplica | Cualquier bit cambiado invalida la firma | Firma sobre contexto + cuerpo; tests de manipulación por campo |
 | A3 | Captura de pantalla reenviada | Uso único por jornada | **Igual**: la firma no evita la copia | Índice único en Postgres; reemisión (`credential_generation`) revoca la captura |
 | A4 | Downgrade: quitar la firma y presentar el id como QR viejo | — | El QR firmado no contiene el `qr_token`; un `PT<n>:` siempre va al verificador y nunca cae a legacy | `looksLikeSignedTicketCredential` antes que cualquier otro lector |
-| A5 | Teléfono de puerta robado o cuenta de puerta comprometida | La lista trae `qrToken` y `gateCode` en claro (L4, aceptado) | El dispositivo sólo tiene **claves públicas**: no puede emitir una credencial aceptada | El registro rechaza JWK con `d`; test explícito |
-| A6 | Lista offline manipulada en el dispositivo (IndexedDB) o vieja (rollback) | Se usaba tal cual | Firma + huella del cuerpo + `sequence` monotónica | `verifyCheckinManifest` |
+| A5 | Teléfono de puerta robado o cuenta de puerta comprometida | La lista ya no trae `qrToken` ni `gateCode`: viajan huellas con sal del evento (`server/lib/doorPrivacy.js`) | El dispositivo sólo tiene **claves públicas**: no puede emitir una credencial aceptada | El registro rechaza JWK con `d`; test explícito |
+| A6 | Lista offline manipulada **en tránsito** o vieja (rollback) | Se usaba tal cual | Firma + huella del cuerpo + `sequence` monotónica que no baja aunque haya rechazos (fase 04) | `verifyCheckinManifest`, `acceptStationManifest` |
+| A6b | Lista o claves editadas **en el teléfono** (IndexedDB) después de verificarlas | — | **No mitigado en el dispositivo**: la firma se verifica al bajar la lista, no en cada escaneo. Quien tiene el teléfono ya puede dejar pasar a cualquiera; el servidor rechaza lo inválido al sincronizar | Sync con `staff_check_in_ticket` / motor |
 | A7 | Claves de producción cargadas en un preview | — | Un preview no firma con claves `production`; una clave `development` no verifica en producción | `environment` atado al runtime |
 | A8 | Filtración de la clave privada | — | Revocar el `kid` → todo lo firmado con ella se rechaza con motivo propio; rotar | Keyring con `status: revoked` |
 | A9 | Confusión de algoritmo / `alg=none` / claims duplicados | — | No hay `alg` en el QR ni JSON que parsear: formato binario de largo exacto | Sólo Ed25519 en el registro; base32 estricto (una sola escritura válida) |
@@ -336,11 +337,11 @@ commit).
 4. **Offline del escáner del panel sin PT1** (§8): el puesto de Seguridad ya lo
    evalúa; el escáner del panel no. Medir en un teléfono real antes de activar
    la emisión.
-5. **La lista offline sigue con `qrToken` y `gateCode` en claro** (L4). El
-   privacy v2 de otra sesión saca el token. El `gate_code` tiene ~29,7 bits de un
-   PRNG no criptográfico. Se recomienda generarlo con `gen_random_bytes` y no
-   distribuirlo offline. Es una decisión de producto, porque sin él el código
-   dictado no anda sin señal.
+5. **Resuelto (privacy v2):** la lista offline ya no trae `qrToken` ni
+   `gateCode`; viajan huellas con sal del evento (`server/lib/doorPrivacy.js`).
+   Consecuencia operativa: **sin señal el código dictado no se valida**, solo el
+   QR (runbook §2 y §3). Sigue pendiente generar el `gate_code` con
+   `gen_random_bytes` (~29,7 bits de un PRNG no criptográfico).
 6. **Navegadores viejos** no verifican offline (§3).
 7. **QR más denso** (v11 contra v10). Hay que probarlo impreso a tamaño chico
    antes de pasar a papel.

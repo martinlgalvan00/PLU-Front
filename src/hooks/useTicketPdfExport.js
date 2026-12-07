@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   buildTicketsPdf,
   prepareTicketPdfHero,
+  saveTicketPdfFiles,
   saveTicketsPdf,
+  shareTicketPdfFiles,
   shareTicketsPdf,
   sheetEntries,
   waitForSheetsReady,
 } from '../services/ticketPdfService.js'
+import { createZipBytes, uniqueZipNames } from '../lib/zipFiles.js'
 
 /**
  * Orquesta la exportación a PDF de una o varias entradas.
@@ -27,6 +30,8 @@ import {
  *     filename: string,
  *     title?: string,
  *     share?: boolean,
+ *     separate?: boolean,
+ *     zipName?: string,
  *   }) => Promise<void>,
  * }}
  */
@@ -54,7 +59,32 @@ export function useTicketPdfExport() {
         const stage = stageRef.current
         if (!stage) throw new Error('useTicketPdfExport: sin contenedor de hojas.')
         await waitForSheetsReady(stage)
-        const blob = await buildTicketsPdf(sheetEntries(stage, job.items), { title: job.title })
+        const entries = sheetEntries(stage, job.items)
+        if (job.separate) {
+          // Un archivo por entrada: cada PDF es una sola entrada para una persona.
+          const files = []
+          for (const [index, entry] of entries.entries()) {
+            const blob = await buildTicketsPdf([entry], { title: job.title })
+            if (cancelled) return
+            files.push({ blob, filename: job.items[index].filename })
+          }
+          if (job.zipName && files.length > 1) {
+            // Muchas entradas: un ZIP en vez de una descarga por archivo, que
+            // el navegador frena o pide permiso a partir de la segunda.
+            const names = uniqueZipNames(files.map((file) => file.filename))
+            const entries = []
+            for (const [index, file] of files.entries()) {
+              entries.push({ name: names[index], data: new Uint8Array(await file.blob.arrayBuffer()) })
+            }
+            if (cancelled) return
+            saveTicketsPdf(new Blob([createZipBytes(entries)], { type: 'application/zip' }), job.zipName)
+            return
+          }
+          const shared = job.share ? await shareTicketPdfFiles(files, { title: job.title }) : false
+          if (!shared) await saveTicketPdfFiles(files)
+          return
+        }
+        const blob = await buildTicketsPdf(entries, { title: job.title })
         if (cancelled) return
         const shared = job.share ? await shareTicketsPdf(blob, job.filename, { title: job.title }) : false
         if (!shared) saveTicketsPdf(blob, job.filename)
@@ -75,7 +105,7 @@ export function useTicketPdfExport() {
   }, [job])
 
   const run = useCallback(
-    async ({ items, heroUrl = null, filename, title = '', share = false }) => {
+    async ({ items, heroUrl = null, filename, title = '', share = false, separate = false, zipName = '' }) => {
       if (busy || items.length === 0) return
       setBusy(true)
       setFailed(false)
@@ -83,7 +113,7 @@ export function useTicketPdfExport() {
       // sin CORS dejaría un hueco negro en el PDF. Si falla, va sin foto.
       const heroSrc = await prepareTicketPdfHero(heroUrl)
       if (!aliveRef.current) return
-      setJob({ items, heroSrc, filename, title, share })
+      setJob({ items, heroSrc, filename, title, share, separate, zipName })
     },
     [busy],
   )

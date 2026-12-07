@@ -1,6 +1,7 @@
 import {
   LEDGER_BASE_CURRENCY,
   fetchAllRows,
+  isManualAthleteIncome,
   isManualTicketIncome,
   isMissingSchema,
   normalizeCategory,
@@ -14,9 +15,10 @@ import {
  *
  * - Los cobros salen de los ledgers de pagos (`athlete_payments`,
  *   `ticket_payments`), igual que el libro: lo que cuenta es la plata que
- *   entró, no el monto de la orden. La excepción son las entradas aprobadas
- *   por el staff, que no dejan pago: cuentan por el monto de la orden aprobada
- *   (mismo criterio que `isManualTicketIncome` en el libro).
+ *   entró, no el monto de la orden. La excepción son las órdenes (entradas e
+ *   inscripciones) aprobadas por el staff, que no dejan pago: cuentan por el
+ *   monto de la orden aprobada (mismo criterio que `isManualTicketIncome` e
+ *   `isManualAthleteIncome` en el libro).
  * - Las inscripciones cobradas incluyen combos (afiliación + inscripción): la
  *   orden es una sola y el pago no se puede partir sin inventar un criterio.
  * - Los reembolsos restan; los asientos manuales con este evento suman o
@@ -147,7 +149,7 @@ export async function loadEventClosing(client, eventId) {
     fetchByIds(athleteOrderIds, (ids) =>
       client
         .from('athlete_payments')
-        .select('id,status,amount,currency')
+        .select('id,order_id,status,amount,currency')
         .in('order_id', ids)
         .in('status', ['aprobado', 'reembolsado'])
         .order('id', { ascending: true }),
@@ -173,6 +175,16 @@ export async function loadEventClosing(client, eventId) {
     const target = bucket(payment.currency)
     target.registrations += Number(payment.amount) || 0
     if (payment.status === 'reembolsado') target.refunds += Number(payment.amount) || 0
+  }
+  const paymentsByAthleteOrder = new Map()
+  for (const payment of athletePaymentRows) {
+    const list = paymentsByAthleteOrder.get(payment.order_id) ?? []
+    list.push(payment)
+    paymentsByAthleteOrder.set(payment.order_id, list)
+  }
+  for (const order of athleteOrderRows) {
+    const withPayments = { ...order, athlete_payments: paymentsByAthleteOrder.get(order.id) ?? [] }
+    if (isManualAthleteIncome(withPayments)) bucket(order.currency).registrations += Number(order.amount) || 0
   }
   for (const payment of ticketPaymentRows) {
     const target = bucket(payment.currency)

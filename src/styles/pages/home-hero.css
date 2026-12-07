@@ -1,0 +1,1340 @@
+/* =============================================
+   HOME — HERO (Statement · Argentine Strength)
+   Portada de la home: foto oficial a sangre con el viraje ya horneado en el
+   archivo (ver scripts/generate-hero-statement-images.mjs), titular en
+   Barlow Condensed, línea nacional como única firma de color, una acción
+   principal (Afiliarme) y la ficha de temporada a la derecha.
+
+   Una sola hoja para todo el hero (antes: ~2.400 líneas repartidas en
+   home.css con capas de overrides por tema y por breakpoint). Motion de
+   entrada en HeroSection.jsx (solo transform/opacity); parallax por scroll
+   en home-showcase.css (CSS scroll-driven, sin JS).
+   ============================================= */
+
+.hero--statement {
+  --hero-scrim-strong: color-mix(in oklab, var(--home-hero-bg) 90%, transparent);
+  --hero-scrim-mid: color-mix(in oklab, var(--home-hero-bg) 58%, transparent);
+  --hero-scrim-soft: color-mix(in oklab, var(--home-hero-bg) 16%, transparent);
+  --hero-title-accent-fill: linear-gradient(
+    100deg,
+    var(--plu-glacier) 0%,
+    var(--plu-ice-white) 42%,
+    var(--plu-argentina-sky) 100%
+  );
+  --hero-ink: var(--plu-ice-white);
+  --hero-ink-soft: color-mix(in oklab, var(--plu-ice-white) 80%, transparent);
+  --hero-ink-faint: color-mix(in oklab, var(--plu-titanium) 92%, transparent);
+  --hero-atmosphere-opacity: 0.55;
+
+  background: var(--home-hero-bg);
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  min-height: 100svh;
+  overflow-x: clip;
+  position: relative;
+  width: 100%;
+}
+
+[data-theme='light'] .hero--statement {
+  --hero-scrim-strong: var(--home-hero-bg);
+  --hero-scrim-mid: color-mix(in oklab, var(--home-hero-bg) 72%, transparent);
+  --hero-scrim-soft: color-mix(in oklab, var(--home-hero-bg) 14%, transparent);
+  --hero-title-accent-fill: linear-gradient(
+    100deg,
+    var(--plu-national-blue) 0%,
+    var(--plu-blue-800) 100%
+  );
+  --hero-ink: var(--plu-midnight);
+  --hero-ink-soft: color-mix(in oklab, var(--plu-midnight) 82%, transparent);
+  --hero-ink-faint: var(--plu-steel);
+  --hero-atmosphere-opacity: 0.1;
+}
+
+/* El hero sube por debajo de la barra de navegación. */
+.home-page .hero--statement {
+  margin-top: calc(-1 * (var(--header-height) + 3px));
+}
+
+/* Atmósfera estática del tema y fundido hacia la sección siguiente. */
+.hero--statement::before {
+  background: var(--home-hero-atmosphere);
+  content: '';
+  inset: 0;
+  opacity: var(--hero-atmosphere-opacity);
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.hero--statement::after {
+  background: linear-gradient(180deg, transparent, var(--home-hero-bg));
+  bottom: 0;
+  content: '';
+  height: 72px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 3;
+}
+
+/* ── Foto ────────────────────────────────────────────────────────────── */
+
+.hero__backdrop {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+}
+
+/* `clip` recorta igual que `hidden` sin crear un scroll container: con
+   `hidden`, la timeline view() del parallax mediría contra él y quedaría
+   congelada. */
+@supports (overflow: clip) {
+  .hero__backdrop {
+    overflow: clip;
+  }
+}
+
+/* Más alta que el hero (-8% arriba, -2% abajo) para que el parallax no
+   descubra bordes. Sin filtros: el monocromo y el tinte vienen en el archivo. */
+.hero__backdrop-img {
+  display: block;
+  height: 110%;
+  left: 0;
+  max-width: none;
+  object-fit: cover;
+  object-position: 66% 38%;
+  position: absolute;
+  top: -8%;
+  transform: scale(1.04);
+  width: 100%;
+}
+
+/* Scrims de lectura: el copy siempre se apoya sobre el color del hero. */
+.hero__backdrop::after {
+  background:
+    linear-gradient(
+      100deg,
+      var(--hero-scrim-strong) 0%,
+      var(--hero-scrim-mid) 34%,
+      var(--hero-scrim-soft) 62%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--home-hero-bg) 30%, transparent) 0%,
+      transparent 26%,
+      transparent 60%,
+      var(--home-hero-bg) 100%
+    );
+  content: '';
+  inset: 0;
+  position: absolute;
+  z-index: 2;
+}
+
+/* ── Columna ─────────────────────────────────────────────────────────── */
+
+.hero__copy {
+  align-items: flex-start;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  overflow-x: clip;
+  padding: calc(var(--header-height) + clamp(22px, 4vh, 52px)) clamp(20px, 4vw, 64px)
+    clamp(28px, 4vh, 48px);
+  position: relative;
+  width: 100%;
+  z-index: 2;
+}
+
+.hero__shell {
+  display: grid;
+  isolation: isolate;
+  margin-inline: auto;
+  max-width: min(1280px, 100%);
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+.hero__copy-inner {
+  display: grid;
+  gap: clamp(18px, 2.8vw, 36px);
+  grid-template-areas:
+    'main'
+    'proof';
+  max-width: 100%;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+.hero__main {
+  align-items: flex-start;
+  display: grid;
+  gap: clamp(18px, 2.8vh, 32px);
+  grid-area: main;
+  max-width: min(100%, 52rem);
+  width: 100%;
+}
+
+.hero__editorial {
+  display: grid;
+  gap: clamp(12px, 1.8vh, 18px);
+  max-width: 100%;
+  position: relative;
+  width: 100%;
+}
+
+/* ── Rótulo, línea nacional, titular, bajada ──────────────────────────── */
+
+.hero__kicker {
+  align-items: center;
+  color: var(--hero-ink-faint);
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  gap: 9px;
+  letter-spacing: var(--type-eyebrow-tracking);
+  line-height: 1.2;
+  margin: 0;
+  padding: 2px 0;
+  text-transform: uppercase;
+  width: fit-content;
+}
+
+/* Línea nacional: celeste-blanco-celeste, 3px. Única firma de color del hero. */
+.hero__rule {
+  background: var(--gradient-national);
+  height: 3px;
+  margin: 2px 0 4px;
+  max-width: 3.5rem;
+  transform-origin: left center;
+}
+
+.hero__rule::after {
+  content: none;
+}
+
+[data-theme='light'] .hero__rule {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--plu-national-blue) 22%, transparent);
+}
+
+/* Corte fijo en tres líneas (12ch): en una sola, "Powerlifting United"
+   invade la foto. */
+.hero__title {
+  color: var(--hero-ink);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-headline);
+  font-size: clamp(3.2rem, 7.4vw, 6.75rem);
+  font-weight: var(--font-headline-weight);
+  gap: 0;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  margin: 0;
+  max-width: 12ch;
+  padding-block: 0.04em;
+  padding-inline-end: 0.08em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  width: fit-content;
+}
+
+/* Máscara de cada línea: la línea entra subiendo desde abajo (transform en
+   HeroSection.jsx). El padding negativo agranda la zona visible para no
+   recortar el ojo de los glifos sin mover el layout. */
+.hero__title-mask {
+  display: block;
+  margin-block: -0.1em;
+  overflow: hidden;
+  padding-block: 0.1em;
+}
+
+@supports (overflow: clip) {
+  .hero__title-mask {
+    overflow: clip;
+  }
+}
+
+.hero__title-line {
+  display: block;
+  max-width: 100%;
+  padding-inline-end: 0.04em;
+}
+
+.hero__title-line--accent {
+  -webkit-background-clip: text;
+  background: var(--hero-title-accent-fill);
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding-block: 0.06em 0.1em;
+  padding-inline: 0.02em 0.08em;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero__lead {
+  color: var(--hero-ink-soft);
+  font-size: clamp(15px, 1.1vw, 17.5px);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.52;
+  margin: 0;
+  width: 100%;
+}
+
+/* Tres tiempos: Afiliate / Competí / Resultados oficiales. */
+.hero__lead-text--beats {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 0.65em;
+  width: 100%;
+}
+
+.hero__lead-beat {
+  align-items: baseline;
+  display: inline-flex;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+/* ── Acciones ────────────────────────────────────────────────────────── */
+
+/* Sin filete sobre los botones: el aire separa la bajada de la acción. */
+.hero__actions {
+  max-width: 36rem;
+  padding-top: clamp(22px, 3.2vh, 34px);
+  position: relative;
+  width: 100%;
+}
+
+.hero__cta-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  width: 100%;
+}
+
+.hero__cta {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-family);
+  gap: 8px;
+  transition:
+    background-color var(--motion-base) var(--ease-standard),
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard),
+    color var(--motion-base) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.hero__cta--primary {
+  background: var(--color-brand-action);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 color-mix(in oklab, #fff 24%, transparent) inset,
+    0 1px 3px color-mix(in oklab, var(--color-accent) 35%, transparent);
+  color: var(--color-brand-action-text);
+  font-size: 13px;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: 0.14em;
+  min-height: 52px;
+  padding: 0 30px;
+  position: relative;
+  text-transform: uppercase;
+}
+
+.hero__cta--primary:hover {
+  background: var(--color-brand-action-hover);
+  box-shadow:
+    0 1px 0 color-mix(in oklab, #fff 32%, transparent) inset,
+    0 6px 18px color-mix(in oklab, var(--color-accent) 32%, transparent);
+  transform: translateY(-1px);
+}
+
+.hero__cta--primary:active {
+  box-shadow: 0 1px 0 color-mix(in oklab, #fff 18%, transparent) inset;
+  transform: none;
+}
+
+.hero__cta-icon {
+  flex: none;
+  opacity: 0.85;
+  transition: transform var(--motion-fast) var(--ease-emphasized);
+}
+
+.hero__cta--primary:hover .hero__cta-icon {
+  transform: translateX(4px);
+}
+
+/* Enlace de eventos: subordinado al botón principal. Texto sin caja ni
+   mayúsculas; el subrayado tenue en reposo se intensifica al hover/foco. */
+.hero__events-link {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--hero-ink-soft);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-family);
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 8px;
+  letter-spacing: 0.01em;
+  min-height: 44px;
+  padding: 0 4px;
+  position: relative;
+  transition: color var(--transition-fast);
+}
+
+.hero__events-link::after {
+  background: color-mix(in oklab, var(--color-accent) 75%, transparent);
+  bottom: 9px;
+  content: '';
+  height: 1px;
+  left: 4px;
+  opacity: 0.4;
+  position: absolute;
+  right: 4px;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.hero__events-link:hover,
+.hero__events-link:focus-visible {
+  color: var(--home-hero-secondary-link-hover);
+}
+
+.hero__events-link:hover::after,
+.hero__events-link:focus-visible::after {
+  opacity: 1;
+}
+
+.hero__events-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.hero__events-link-icon {
+  flex: none;
+  opacity: 0.6;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.hero__events-link:hover .hero__events-link-icon,
+.hero__events-link:focus-visible .hero__events-link-icon {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.hero__cta-label--short {
+  display: none;
+}
+
+/* ── Ficha de temporada (columna derecha) ─────────────────────────────── */
+
+/* 22rem partía la sede en tres líneas y la ficha quedaba más alta que el
+   titular; con 23.5rem cada carril lee en dos. */
+.hero__proof {
+  grid-area: proof;
+  max-width: 23.5rem;
+}
+
+/* La ficha del meet es la pieza 3D del primer viewport: el contenedor del
+   tilt abraza la ficha para que el reflejo no cubra espacio vacío. */
+.hero__proof-tilt {
+  max-width: 100%;
+  width: fit-content;
+}
+
+.hero__proof-tilt.tilt-card--interactive::after {
+  border-radius: 2px;
+}
+
+/* ── Breakpoints ─────────────────────────────────────────────────────── */
+
+@media (min-width: 769px) {
+  .home-page .hero__copy {
+    padding-inline: var(--institution-gutter);
+  }
+
+  .home-page .hero__shell {
+    max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+  }
+}
+
+/* Escritorio: titular a la izquierda, ficha a la derecha. La ficha cierra
+   sobre la línea del CTA (antes quedaba flotando a media altura, encima del
+   atleta, por una regla vieja con más especificidad). */
+@media (min-width: 900px) {
+  .hero__copy-inner {
+    align-items: end;
+    column-gap: clamp(36px, 5vw, 72px);
+    grid-template-areas: 'main proof';
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 23.5rem);
+    row-gap: 0;
+  }
+
+  .hero__title {
+    font-size: clamp(4.4rem, 6.4vw + 1vh, 7.5rem);
+  }
+
+  .hero__cta-row {
+    flex-wrap: nowrap;
+  }
+
+  .hero__proof {
+    align-self: end;
+  }
+}
+
+@media (min-width: 1400px) {
+  .home-page .hero__copy {
+    padding-top: calc(var(--header-height) + clamp(40px, 6vh, 72px));
+  }
+
+  .hero__cta--primary,
+  .hero__events-link {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 1399px) {
+  .hero__cta-label--full {
+    display: none;
+  }
+
+  .hero__cta-label--short {
+    display: inline;
+  }
+}
+
+/* Tablet y mobile: foto arriba, copy apoyado sobre el scrim vertical. */
+@media (max-width: 899px) {
+  .hero__backdrop-img {
+    object-position: 62% 30%;
+  }
+
+  .hero__backdrop::after {
+    background: linear-gradient(
+      180deg,
+      var(--hero-scrim-mid) 0%,
+      color-mix(in oklab, var(--home-hero-bg) 40%, transparent) 40%,
+      color-mix(in oklab, var(--home-hero-bg) 30%, transparent) 60%,
+      var(--home-hero-bg) 100%
+    );
+  }
+
+  .home-page .hero__copy {
+    padding-top: calc(var(--header-height) + clamp(16px, 4vh, 32px));
+  }
+
+  .hero__lead {
+    line-height: 1.6;
+    margin-top: 12px;
+  }
+
+  /* El aire entre la bajada y el botón lo da la grilla; antes se sumaban
+     cuatro márgenes y en tablet quedaban ~90px vacíos. */
+  .hero__actions {
+    padding-top: 8px;
+  }
+
+  .hero__proof {
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 768px) {
+  .home-page .hero__copy {
+    padding-inline: var(--layout-gutter);
+  }
+}
+
+@media (max-width: 720px) {
+  .home-page .hero__copy {
+    padding-bottom: clamp(20px, 5vw, 28px);
+  }
+}
+
+/* Mobile: un solo borde izquierdo para rótulo, título, bajada y botón. El
+   rótulo baja hasta despegarse de la píldora del menú. */
+@media (max-width: 639px) {
+  .home-page .hero__copy {
+    padding-top: calc(var(--header-height) + 34px);
+  }
+
+  .hero__backdrop::after {
+    background: linear-gradient(
+      180deg,
+      var(--hero-scrim-strong) 0%,
+      color-mix(in oklab, var(--home-hero-bg) 66%, transparent) 42%,
+      color-mix(in oklab, var(--home-hero-bg) 50%, transparent) 62%,
+      var(--home-hero-bg) 100%
+    );
+  }
+
+  .hero__editorial {
+    gap: 12px;
+  }
+
+  .hero__title {
+    font-size: clamp(2.9rem, 14.2vw, 3.9rem);
+    line-height: 0.94;
+    margin-top: 4px;
+  }
+
+  .hero__lead {
+    font-size: 15.5px;
+  }
+
+  .hero__lead-text--beats {
+    gap: 0.35em 0.32em;
+  }
+
+  .hero__actions {
+    padding-top: 6px;
+  }
+
+  .hero__proof,
+  .hero--statement .home-season-actions {
+    max-width: none;
+  }
+
+  /* "Eventos" es un link del ancho de su texto, centrado bajo el botón. */
+  .hero__events-link {
+    justify-content: center;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero__cta-row {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: 1fr;
+    justify-items: stretch;
+  }
+
+  .hero__cta--primary {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__backdrop-img {
+    transform: none;
+  }
+
+  .hero__cta:hover,
+  .hero__cta:active,
+  .hero__events-link:hover .hero__events-link-icon,
+  .hero__events-link:focus-visible .hero__events-link-icon {
+    transform: none;
+  }
+
+  .hero__events-link::after,
+  .hero__events-link-icon {
+    transition: none;
+  }
+}
+
+/* ── Ficha del meet (HeroStatusCard, sin díptico de temporada) ───────── */
+
+.hero-meta {
+  border-top: none;
+  margin-top: 0;
+  max-width: none;
+  padding-top: 0;
+}
+
+/* Shell: el panel es la ficha; las entradas cuelgan debajo, no adentro. */
+.hero-meta--note {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  display: grid;
+  gap: 0;
+  justify-items: stretch;
+  max-width: 100%;
+  padding: 0;
+  position: relative;
+  text-align: left;
+  width: fit-content;
+}
+
+.hero-meta--note::before,
+.hero-meta--note::after {
+  display: none;
+}
+
+.hero-meta--tickets {
+  box-shadow: var(--home-hero-status-panel-shadow);
+  gap: 0;
+}
+
+.hero-meta--tickets .hero-meta__panel {
+  border-bottom-color: var(--home-hero-status-tickets-rule);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: none;
+}
+
+.hero-meta__panel {
+  align-items: center;
+  background: var(--home-hero-status-panel-bg);
+  border: 1px solid var(--home-hero-status-panel-border);
+  border-radius: 2px;
+  box-shadow: var(--home-hero-status-panel-shadow);
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: auto auto;
+  padding: 12px 16px 12px 16px;
+  position: relative;
+  transition: border-color var(--motion-fast, 160ms) var(--ease-out, ease);
+}
+
+.hero-meta__panel::before {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in oklab, var(--color-accent, var(--color-brand-gold)) 75%, transparent) 18%,
+    color-mix(in oklab, var(--color-accent, var(--color-brand-gold)) 75%, transparent) 82%,
+    transparent 100%
+  );
+  border-radius: 99px;
+  bottom: 12px;
+  content: '';
+  left: 0;
+  position: absolute;
+  top: 12px;
+  width: 2px;
+}
+
+.hero-meta--action {
+  appearance: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  width: 100%;
+}
+
+.hero-meta--action:hover .hero-meta__panel {
+  border-color: color-mix(in oklab, var(--color-accent) 38%, var(--home-hero-status-panel-border));
+}
+
+.hero-meta--action:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 3px;
+}
+
+.hero-meta__date {
+  align-content: start;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 4.25rem;
+  padding-left: 4px;
+}
+
+.hero-meta__date-day {
+  color: var(--home-hero-status-year);
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.2vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+.hero-meta__date-month {
+  color: color-mix(
+    in oklab,
+    var(--color-accent-hover, var(--color-accent)) 78%,
+    var(--home-hero-status-year)
+  );
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.hero-meta__date-year {
+  color: var(--home-hero-status-eyebrow);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.hero-meta__copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hero-meta__eyebrow {
+  color: var(--home-hero-status-eyebrow);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.hero-meta__meet {
+  color: var(--home-hero-status-year);
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.35rem);
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.hero-meta__line {
+  color: var(--home-hero-status-value);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  margin-top: 2px;
+  opacity: 0.88;
+}
+
+/* Cuenta viva del meet: cambia sola de semanas a días a horas. */
+.hero-meta__count {
+  color: var(--home-hero-status-count, var(--color-accent-ink));
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  margin-top: 6px;
+  text-transform: uppercase;
+}
+
+[data-theme='dark'] .hero-meta__count {
+  color: var(--color-accent-hover);
+}
+
+.hero-meta__invite {
+  align-items: center;
+  color: color-mix(
+    in oklab,
+    var(--color-accent-hover, var(--color-accent)) 48%,
+    var(--home-hero-status-live)
+  );
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 6px 8px;
+  letter-spacing: 0.01em;
+  margin-top: 6px;
+}
+
+.hero-meta__status {
+  min-width: 0;
+}
+
+.hero-meta__go {
+  align-items: center;
+  color: var(--home-hero-status-year);
+  display: inline-flex;
+  gap: 5px;
+}
+
+.hero-meta__go::before {
+  background: color-mix(in oklab, var(--color-accent, var(--color-brand-gold)) 55%, transparent);
+  border-radius: 50%;
+  content: '';
+  flex: none;
+  height: 3px;
+  width: 3px;
+}
+
+.hero-meta__cue {
+  color: var(--home-hero-status-eyebrow);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hero-meta__tickets {
+  align-items: center;
+  background: var(--home-hero-status-tickets-bg);
+  border: 1px solid var(--home-hero-status-tickets-border);
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+  color: var(--home-hero-status-tickets-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 11px 16px 11px 16px;
+  position: relative;
+  transition:
+    background-color var(--motion-fast, 160ms) var(--ease-out, ease),
+    border-color var(--motion-fast, 160ms) var(--ease-out, ease),
+    color var(--motion-fast, 160ms) var(--ease-out, ease);
+  width: 100%;
+}
+
+.hero-meta--action:hover .hero-meta__tickets {
+  background: var(--home-hero-status-tickets-hover-bg);
+}
+
+.hero-meta--action.hero-meta--tickets:hover .hero-meta__panel {
+  border-bottom-color: var(--home-hero-status-tickets-hover-rule);
+}
+
+.hero-meta__tickets .hero-meta__status {
+  color: var(--home-hero-status-tickets-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.hero-meta__tickets .hero-meta__go {
+  color: var(--home-hero-status-tickets-action);
+  flex: none;
+  gap: 6px;
+}
+
+.hero-meta__tickets .hero-meta__go::before {
+  display: none;
+}
+
+.hero-meta__tickets .hero-meta__cue {
+  color: var(--home-hero-status-tickets-action);
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+
+.hero-meta__sr-date {
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Díptico de temporada: una superficie, fecha protagonista, oro solo en el verbo. */
+.home-season-actions {
+  background: var(--home-hero-status-panel-bg);
+  border: 1px solid var(--home-hero-status-panel-border);
+  border-radius: 2px;
+  box-shadow: var(--home-hero-status-panel-shadow);
+  display: grid;
+  gap: 0;
+  max-width: min(100%, 23.5rem);
+  overflow: hidden;
+  width: 100%;
+}
+
+.home-season-actions__lane {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  padding: 0;
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+
+.home-season-actions--duo .home-season-actions__lane + .home-season-actions__lane {
+  border-top: 1px solid var(--home-hero-status-panel-border);
+}
+
+.home-season-actions__lane--tickets {
+  box-shadow: inset 2px 0 0 var(--home-hero-status-tickets-rule);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    scale var(--motion-fast) var(--ease-out);
+}
+
+.home-season-actions__lane--tickets:hover {
+  background-color: var(--home-hero-status-tickets-hover-bg);
+  box-shadow: inset 2px 0 0 var(--home-hero-status-tickets-hover-rule);
+}
+
+.home-season-actions__lane--tickets:active {
+  scale: 0.985;
+}
+
+.home-season-actions__lane--registration_soon:hover .home-season-actions__go {
+  color: var(--home-hero-status-year, var(--color-text-primary));
+}
+
+.home-season-actions__lane:focus-visible,
+.home-season-actions__page:focus-visible,
+.home-season-actions__register:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.home-season-actions__body {
+  align-items: stretch;
+  display: grid;
+  gap: 0 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 16px 16px 14px 18px;
+}
+
+.home-season-actions__body:not(:has(.home-season-actions__date)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-season-actions__date {
+  align-content: start;
+  border-right: 1px solid var(--home-hero-status-panel-border);
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  /* Ancho común a todos los carriles: los títulos arrancan en la misma columna. */
+  min-width: 5.9rem;
+  padding: 1px 12px 0 0;
+}
+
+.home-season-actions__day {
+  color: var(--home-hero-status-year);
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.5vw, 2.05rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.home-season-actions__month {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.home-season-actions__year {
+  color: var(--home-hero-status-label, var(--color-text-muted));
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.home-season-actions__copy {
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 0.15rem;
+}
+
+.home-season-actions__meet {
+  color: var(--home-hero-status-year, var(--color-text-primary));
+  font-family: var(--font-display);
+  font-size: clamp(1.08rem, 1.65vw, 1.28rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+}
+
+.home-season-actions__place {
+  align-items: flex-start;
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+  display: flex;
+  font-size: 12.5px;
+  gap: 6px;
+  line-height: 1.35;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.home-season-actions__place-text {
+  min-width: 0;
+}
+
+/* Pin de sede: alineado a la primera línea y apagado, la sede es la que lee. */
+.home-season-actions__pin {
+  flex: none;
+  margin-top: 0.14em;
+  opacity: 0.6;
+}
+
+/* Sede y localidad en dos renglones: en la ficha angosta un "·" quedaba
+   colgando al final de la primera línea. */
+.home-season-actions__venue,
+.home-season-actions__locality {
+  display: block;
+}
+
+.home-season-actions__meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.home-season-actions__status {
+  align-items: center;
+  color: var(--home-hero-status-label, var(--color-text-muted));
+  display: inline-flex;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.home-season-actions__go {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+  line-height: 1.18;
+}
+
+/* Estado vivo (venta o inscripción abierta). El aro late tres veces al
+   aparecer la ficha y queda quieto: avisa, no distrae. */
+.home-season-actions__live {
+  background: var(--color-success-text);
+  border-radius: 50%;
+  flex: none;
+  height: 6px;
+  position: relative;
+  width: 6px;
+}
+
+.home-season-actions__live::after {
+  animation: season-live-ring 1.8s var(--ease-out) 0.9s 3 both;
+  border: 1px solid var(--color-success-text);
+  border-radius: 50%;
+  content: '';
+  inset: -1px;
+  opacity: 0;
+  position: absolute;
+}
+
+@keyframes season-live-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+.home-season-actions__lane--tickets .home-season-actions__go,
+.home-season-actions__register .home-season-actions__go {
+  color: var(--home-hero-status-tickets-action, var(--color-brand-gold-ink));
+}
+
+/* En el primer viewport el oro es solo "Afiliarme". Inscribirme y comprar
+   siguen en el carril, como texto. */
+.hero--statement .home-season-actions__lane--tickets .home-season-actions__go,
+.hero--statement .home-season-actions__register .home-season-actions__go {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+}
+
+.home-season-actions__lane--registration_soon .home-season-actions__go {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+}
+
+.home-season-actions__cue {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.18;
+  white-space: nowrap;
+}
+
+/* El verbo cierra el carril. En inscripción, "Página oficial" queda junto al
+   estado y "Inscribirme" es el único oro de ese carril. */
+.home-season-actions .home-season-actions__lane--split {
+  cursor: default;
+}
+
+.home-season-actions__foot {
+  align-items: center;
+  border-top: 1px solid var(--home-hero-status-panel-border);
+  box-sizing: border-box;
+  display: flex;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 0 16px 0 18px;
+  width: 100%;
+}
+
+.home-season-actions__page,
+.home-season-actions__register {
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.home-season-actions__page {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 44px;
+  padding: 0;
+  position: relative;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition:
+    color var(--motion-fast, 160ms) var(--ease-out, ease),
+    text-decoration-color var(--motion-fast, 160ms) var(--ease-out, ease);
+  white-space: nowrap;
+}
+
+.home-season-actions__page:hover {
+  color: var(--home-hero-status-year, var(--color-text-primary));
+  text-decoration-color: currentColor;
+}
+
+.home-season-actions__register {
+  border-top: 1px solid var(--home-hero-status-panel-border);
+  color: var(--home-hero-status-tickets-action, var(--color-brand-gold-ink));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-season-actions__live::after {
+    animation: none;
+  }
+
+  .home-season-actions__page,
+  .home-season-actions__register,
+  .home-season-actions__cue,
+  .home-season-actions__lane--tickets {
+    transition: none;
+  }
+
+  .home-season-actions__lane--tickets:active {
+    scale: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .hero-meta--note {
+    width: 100%;
+  }
+
+  .hero-meta__panel {
+    gap: 10px 16px;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 14px 16px 14px 18px;
+    width: 100%;
+  }
+
+  .hero-meta__meet {
+    font-size: clamp(1.2rem, 1.4vw, 1.4rem);
+  }
+
+  .hero-meta__tickets {
+    padding: 12px 16px 12px 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-meta__panel {
+    gap: 8px 12px;
+    padding: 12px 12px 12px 14px;
+  }
+
+  .hero-meta__line,
+  .hero-meta__invite {
+    font-size: 12px;
+  }
+
+  .hero-meta__tickets {
+    padding: 10px 12px 11px 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-meta__meet {
+    font-size: clamp(1.05rem, 4.4vw, 1.2rem);
+  }
+
+  .hero-meta__date-day {
+    font-size: 1.45rem;
+  }
+}
+
+/* Cuánto falta para el meet, entre la sede y el estado. */
+.home-season-actions__count {
+  color: var(--color-accent);
+  display: block;
+  font-family: var(--font-headline);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  margin-top: 10px;
+  text-transform: uppercase;
+}
+
+/* Fichas sobre la foto: en light van opacas. Al 72% la foto se
+   transparentaba detrás de fechas y sedes y el texto quedaba sucio. */
+[data-theme='light'] .hero--statement .hero-meta__panel {
+  background: var(--plu-pure-white);
+  border-color: rgba(16, 30, 48, 0.1);
+  box-shadow: 0 16px 36px -22px rgba(16, 30, 48, 0.22);
+}
+
+[data-theme='light'] .hero--statement .home-season-actions {
+  background: var(--plu-pure-white);
+  box-shadow: 0 18px 40px -24px rgba(16, 30, 48, 0.28);
+}
+
+[data-theme='light'] .hero--statement .hero-meta__tickets {
+  background: var(--plu-blue-50);
+  border-color: rgba(16, 30, 48, 0.08);
+}

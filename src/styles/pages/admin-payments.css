@@ -556,6 +556,54 @@
     flex: 1 1 100%;
     max-width: none;
   }
+
+  /* Búsqueda + botón "Filtros" en una línea; canal, concepto/evento y período
+     se pliegan detrás del botón: abiertos empujaban la cola 300px abajo. */
+  .admin-orders-block__refine > .admin-filters__search,
+  .admin-orders-block__refine > .admin-orders-block__search-row {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .admin-orders-block .admin-orders-block__refine-toggle {
+    display: inline-flex;
+  }
+
+  .admin-orders-block__queue-actions > * {
+    white-space: nowrap;
+  }
+
+  .admin-shell .admin-orders-block__refine.is-collapsed .admin-filters__select,
+  .admin-shell .admin-orders-block__refine.is-collapsed .admin-filters__date-range {
+    display: none;
+  }
+}
+
+/* Solo existe en el teléfono (ver arriba). */
+.admin-orders-block__refine-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 12px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: none;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+.admin-orders-block__refine-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--admin-ink));
+  outline-offset: 2px;
+}
+
+.admin-orders-block__refine-toggle-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-shell .admin-orders-block__toolbar .admin-orders-block__search-row {
@@ -755,6 +803,19 @@
   display: grid;
   gap: 1px;
   min-width: 0;
+}
+
+/* Evento arriba de las entradas cuando la lista mezcla eventos. */
+.admin-orders-block__entry-event {
+  color: var(--admin-ink-muted, var(--color-text-muted));
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-block-end: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-orders-block__concept,

@@ -53,20 +53,36 @@ function slug(value, max) {
  * varias: el titular sale del nombre porque es lo que ve quien lo recibe por
  * WhatsApp.
  */
-export function ticketPdfFilename({ eventSlug = '', holders = [] } = {}) {
+export function ticketPdfFilename({ eventSlug = '', holders = [], code = '' } = {}) {
   const event = slug(eventSlug, 32) || 'evento'
   if (holders.length === 1) {
-    const holder = slug(holders[0], 30)
-    return holder ? `entrada-${event}-${holder}.pdf` : `entrada-${event}.pdf`
+    // Con varias entradas a nombre de la misma persona, el código las distingue.
+    const parts = [`entrada-${event}`, slug(holders[0], 30), slug(code, 16)].filter(Boolean)
+    return `${parts.join('-')}.pdf`
   }
   return `entradas-${event}.pdf`
 }
 
-/** Tamaño del título según su largo: una línea corta crece, una larga cabe. */
+/**
+ * Tamaño del título de la portada según su largo: una línea corta crece, una
+ * larga cabe en dos o tres renglones sin que la portada la corte.
+ */
 export function pdfTitleSize(title) {
   const length = String(title ?? '').trim().length
-  if (length <= 14) return 104
-  if (length <= 22) return 88
-  if (length <= 34) return 70
-  return 56
+  if (length <= 14) return 76
+  if (length <= 22) return 66
+  if (length <= 34) return 54
+  if (length <= 46) return 44
+  return 38
+}
+
+/**
+ * El documento del titular, enmascarado: los últimos cuatro dígitos alcanzan
+ * para que seguridad lo coteje con el DNI en mano, y el número completo no
+ * queda circulando en los chats por donde se reenvía el PDF.
+ */
+export function maskDocument(value) {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  if (digits.length < 5) return ''
+  return `••••${digits.slice(-4)}`
 }

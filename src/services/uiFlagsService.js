@@ -56,9 +56,11 @@ function loadFlags(kind) {
 }
 
 function persist(kind, flag) {
-  apiPost(`/api/ui-flags/${flag}?kind=${kind}`, {}).catch(() => {
-    // Best-effort: si falla, el recorrido podría volver una vez más en otro
-    // dispositivo. No vale un error en pantalla.
+  apiPost(`/api/ui-flags/${encodeURIComponent(flag)}?kind=${kind}`, {}).catch(() => {
+    // Best-effort: sin error en pantalla. Se recuerda en este navegador para
+    // que no vuelva en cada visita si el servidor no la pudo guardar (p. ej.
+    // una marca nueva con la migración todavía sin aplicar).
+    writeLocal(kind, flag)
   })
 }
 
@@ -70,19 +72,24 @@ export function preloadUiFlags(kind) {
 /**
  * ¿Le toca ver este recorrido? Si le toca, lo deja marcado en el mismo acto:
  * devuelve `true` una sola vez por cuenta (o por navegador, sin cuenta).
+ *
+ * `seenAs`: otras marcas que ya cuentan como vistas (p. ej. la `admin_tour` de
+ * antes de versionar).
  */
-export async function claimUiFlag(kind, flag) {
+export async function claimUiFlag(kind, flag, { seenAs = [] } = {}) {
   const key = `${kind}:${flag}`
   if (claimed.has(key)) return false
   claimed.add(key)
 
+  const known = [flag, ...seenAs]
   const flags = await loadFlags(kind)
   if (flags === null) {
-    if (readLocal(kind, flag)) return false
+    if (known.some((item) => readLocal(kind, item))) return false
     writeLocal(kind, flag)
     return true
   }
-  if (flags.has(flag)) return false
+  // La marca local solo existe si el servidor no pudo guardarla (ver persist).
+  if (known.some((item) => flags.has(item)) || readLocal(kind, flag)) return false
   flags.add(flag)
   persist(kind, flag)
   return true

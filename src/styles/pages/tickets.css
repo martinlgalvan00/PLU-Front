@@ -24,8 +24,11 @@
 .tickets-page__shell {
   box-sizing: border-box;
   margin-inline: auto;
-  max-width: var(--max-width-content, 1120px);
-  padding-inline: clamp(24px, 5vw, 72px);
+  /* Una sola columna para toda la página (portada, compra, entradas, vista
+     previa y zonas), la misma del sitio y del footer. Antes cada sección
+     tenía la suya (680, 1040 o 1480 px) y los bordes no coincidían. */
+  max-width: var(--max-width-content);
+  padding-inline: var(--institution-gutter);
   width: 100%;
 }
 
@@ -122,33 +125,6 @@
   z-index: 1;
 }
 
-.tickets-page__hero-watermark {
-  color: var(--color-text-primary, #fff);
-  font-family: var(--font-display);
-  font-size: clamp(5.5rem, 24vw, 15rem);
-  font-weight: 800;
-  letter-spacing: -0.075em;
-  line-height: 0.78;
-  margin: 0;
-  opacity: 0.1;
-  pointer-events: none;
-  position: absolute;
-  right: clamp(-28px, -3vw, -8px);
-  top: clamp(-12px, -1vw, 8px);
-  text-transform: uppercase;
-  user-select: none;
-  white-space: nowrap;
-  z-index: 0;
-}
-
-[data-theme='light'] .tickets-page__hero-watermark {
-  opacity: 0.08;
-}
-
-.tickets-page__hero--motion .tickets-page__hero-watermark {
-  will-change: transform, opacity;
-}
-
 .tickets-page__hero-inner {
   box-sizing: border-box;
   display: grid;
@@ -178,19 +154,6 @@
 
 .tickets-page__back:hover {
   color: var(--design-hero-breadcrumb-hover, #fff);
-}
-
-.tickets-page__hero-stripe {
-  background: var(
-    --plu-gradient-stripe,
-    linear-gradient(90deg, #1f5f9e 0%, #1f5f9e 42%, rgba(201, 185, 120, 0.55) 58%, var(--color-accent) 100%)
-  );
-  display: block;
-  height: 1px;
-  margin: clamp(16px, 2.2vw, 22px) 0 clamp(8px, 1.4vw, 14px);
-  max-width: min(12rem, 40%);
-  opacity: 0.85;
-  width: 100%;
 }
 
 .tickets-page__hero-frame {
@@ -224,7 +187,7 @@
   gap: clamp(10px, 1.5vw, 16px);
   max-width: min(100%, 42rem);
   min-width: 0;
-  padding-left: clamp(16px, 2.2vw, 24px);
+  padding-left: 0;
   position: relative;
   width: 100%;
 }
@@ -250,32 +213,6 @@
   margin-top: 2px;
 }
 
-.tickets-page__hero-copy::before {
-  background: var(
-    --home-hero-editorial-rule,
-    linear-gradient(180deg, var(--plu-celeste-500), #fff 50%, var(--color-accent))
-  );
-  border-radius: 99px;
-  bottom: 4px;
-  content: '';
-  left: 0;
-  opacity: 0.95;
-  position: absolute;
-  top: 4px;
-  width: 2px;
-}
-
-.tickets-page__brand {
-  color: var(--home-hero-title-accent-fg, var(--color-accent-hover));
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 3.2vw, 2rem);
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  line-height: 1;
-  margin: 0;
-  text-transform: uppercase;
-}
-
 .tickets-page__eyebrow {
   color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   display: inline-flex;
@@ -295,11 +232,12 @@
 .tickets-page__hero h1,
 .tickets-page h1 {
   color: var(--design-hero-fg, #fff);
-  font-family: var(--font-display);
-  font-size: clamp(3.2rem, 9.5vw, 6.5rem);
-  font-weight: 700;
-  letter-spacing: -0.065em;
-  line-height: 0.88;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  text-transform: uppercase;
   margin: 2px 0 0;
   max-width: 12ch;
   text-wrap: balance;
@@ -388,6 +326,23 @@
   gap: 14px;
 }
 
+/* Precio "desde" junto al botón: número tabular, la etiqueta en segundo plano. */
+.tickets-page__hero-price {
+  align-items: baseline;
+  color: var(--design-hero-desc, rgba(255, 255, 255, 0.72));
+  display: inline-flex;
+  font-size: 13px;
+  gap: 6px;
+  margin: 0;
+}
+
+.tickets-page__hero-price strong {
+  color: var(--design-hero-fg, #fff);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
 .tickets-page__hero-cta:hover .tickets-page__hero-cta-icon {
   transform: translateX(2px);
 }
@@ -408,39 +363,6 @@
   color: #fff;
 }
 
-[data-theme='light'] .tickets-page__hero-link {
-  color: rgba(15, 17, 23, 0.55);
-}
-
-[data-theme='light'] .tickets-page__hero-link:hover {
-  color: var(--plu-ink-900);
-}
-
-[data-theme='light'] .tickets-page__dateline-date {
-  color: var(--design-hero-fg, var(--plu-ink-900));
-}
-
-[data-theme='light'] .tickets-page__dateline-venue {
-  color: color-mix(in oklab, var(--plu-ink-900) 74%, transparent);
-}
-
-[data-theme='light'] .tickets-page__hero .ticket-availability__count {
-  color: var(--plu-ink-900);
-}
-
-[data-theme='light'] .tickets-page__hero .ticket-availability__label,
-[data-theme='light'] .tickets-page__hero .ticket-availability__eyebrow {
-  color: color-mix(in oklab, var(--plu-ink-900) 72%, transparent);
-}
-
-[data-theme='light'] .tickets-page__sales-paused {
-  color: rgba(15, 17, 23, 0.62);
-}
-
-[data-theme='light'] .tickets-page__hero-actions {
-  border-top-color: rgba(15, 17, 23, 0.1);
-}
-
 /* ── Pass showcase ───────────────────────────── */
 
 .tickets-page__pass {
@@ -450,6 +372,27 @@
   padding-block: clamp(40px, 6.5vw, 72px);
   scroll-margin-top: calc(var(--header-height, 72px) + 12px);
   text-align: center;
+}
+
+/* Escritorio: el texto a la izquierda, en la columna de la página, y la
+   entrada a la derecha como pieza. */
+@media (min-width: 900px) {
+  .tickets-page__pass {
+    align-items: center;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    justify-items: start;
+    text-align: left;
+  }
+
+  .tickets-page__pass .tickets-page__pass-head,
+  .tickets-page__pass .tickets-page__pass-head .tickets-page__eyebrow {
+    justify-items: start;
+    justify-self: start;
+  }
+
+  .tickets-page__pass .tickets-page__pass-stage {
+    justify-self: end;
+  }
 }
 
 .tickets-page__pass-head {
@@ -465,12 +408,13 @@
 
 .tickets-page__pass-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 4vw, 2.6rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__pass-head p {
@@ -569,12 +513,13 @@
 
 .tickets-page__event-picker-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3.2vw, 2.15rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__event-picker-head p {
@@ -693,12 +638,13 @@
 
 .tickets-page__offers-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__offers-head > p {
@@ -868,12 +814,13 @@
 
 .tickets-page__access-head h3 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.8vw, 1.75rem);
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1.08;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__access-head p {
@@ -1077,7 +1024,6 @@
 .tickets-page__my-tickets-inner {
   display: grid;
   gap: clamp(16px, 2.4vw, 22px);
-  max-width: calc(680px + 2 * clamp(24px, 5vw, 72px));
 }
 
 .tickets-page__my-tickets-head {
@@ -1087,12 +1033,13 @@
 
 .tickets-page__my-tickets-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__my-tickets-head p {
@@ -1126,7 +1073,6 @@
 
 /* Con la entrada paga, el pase es la portada. El hero de venta se aplasta
    y el título de checkout queda sólo para el lector de pantalla. */
-.tickets-page--holding .tickets-page__hero-watermark,
 .tickets-page--holding .tickets-page__hero-atmosphere {
   display: none;
 }
@@ -1175,17 +1121,6 @@
 .tickets-page__checkout-inner {
   display: grid;
   gap: clamp(18px, 2.4vw, 24px);
-  /* El shell ya trae padding: el formulario conserva los 680px de lectura. */
-  max-width: calc(680px + 2 * clamp(24px, 5vw, 72px));
-}
-
-/* El checkout por pasos es de dos columnas (formulario + resumen) desde 1024px.
-   Con los 680px de lectura de arriba la columna del formulario quedaba en ~210px
-   y el resumen la pisaba. Mientras el formulario está en pantalla el contenedor
-   suma lugar para las dos columnas (~570px de formulario + 340px de resumen),
-   sin heredar el ancho de --max-width-content (1480px en pantallas grandes). */
-.tickets-page__checkout-inner:has(.ticket-purchase--wizard) {
-  max-width: calc(1040px + 2 * clamp(24px, 5vw, 72px));
 }
 
 .tickets-page__checkout-head {
@@ -1200,12 +1135,13 @@
 
 .tickets-page__checkout-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__checkout-lead {
@@ -1276,9 +1212,19 @@
   border-radius: 0;
   box-sizing: border-box;
   margin-inline: 0;
-  max-width: none;
+  max-width: 680px;
   padding: clamp(20px, 3vw, 32px) var(--ticket-panel-pad-x);
   width: 100%;
+}
+
+/* La sección usa la columna del sitio; el panel limita su propio ancho y
+   queda alineado a la izquierda con el resto. Sin formulario (orden en curso,
+   venta cerrada) conserva los 680 px de lectura. El checkout por pasos es de
+   dos columnas (formulario + resumen) desde 1024px: necesita ~570px de
+   formulario + 340px de resumen, sin estirarse a los 1480px de pantallas
+   grandes. */
+.tickets-page__checkout-panel:has(.ticket-purchase--wizard) {
+  max-width: 1040px;
 }
 
 .tickets-page__checkout .ticket-purchase--editorial {
@@ -1302,59 +1248,34 @@
   box-shadow: none;
 }
 
-/* ── Light ───────────────────────────────────── */
-
-[data-theme='light'] .tickets-page {
-  background: var(--plu-warm-50, #f6f5f2);
-}
-
-[data-theme='light'] .tickets-page__hero {
-  background: var(--design-hero-bg, var(--plu-warm-50));
-  color: var(--design-hero-fg, var(--plu-ink-900));
-}
-
-[data-theme='light'] .tickets-page__hero-backdrop::after {
-  background:
-    linear-gradient(
-      102deg,
-      color-mix(in oklab, var(--plu-warm-50) 96%, transparent) 0%,
-      color-mix(in oklab, var(--plu-warm-50) 90%, transparent) 30%,
-      color-mix(in oklab, var(--plu-warm-50) 62%, transparent) 50%,
-      color-mix(in oklab, var(--plu-warm-50) 22%, transparent) 70%,
-      transparent 90%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--plu-warm-50) 42%, transparent) 0%,
-      transparent 26%,
-      color-mix(in oklab, var(--plu-warm-50) 62%, transparent) 100%
-    );
-}
-
-@media (max-width: 899px) {
-  [data-theme='light'] .tickets-page__hero-backdrop::after {
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--plu-warm-50) 94%, transparent) 0%,
-      color-mix(in oklab, var(--plu-warm-50) 82%, transparent) 36%,
-      color-mix(in oklab, var(--plu-warm-50) 55%, transparent) 62%,
-      color-mix(in oklab, var(--plu-warm-50) 78%, transparent) 100%
-    );
+/* El panel de compra ya es la superficie: en desktop el resumen es una
+   columna separada por un filete, no una segunda tarjeta adentro. */
+@media (min-width: 1024px) {
+  .tickets-page__checkout-panel .ticket-flow-summary {
+    background: transparent;
+    border: 0;
+    border-left: 1px solid var(--color-border-subtle);
+    border-radius: 0;
+    padding-block: 4px;
+    padding-right: 0;
   }
 }
 
-[data-theme='light'] .tickets-page__hero-atmosphere {
-  background:
-    radial-gradient(
-      ellipse 70% 55% at 10% 20%,
-      color-mix(in oklab, var(--plu-celeste-500) 16%, transparent),
-      transparent 64%
-    ),
-    radial-gradient(
-      ellipse 55% 48% at 90% 10%,
-      color-mix(in oklab, var(--color-accent) 14%, transparent),
-      transparent 66%
-    );
+/* ── Light ───────────────────────────────────── */
+
+/* La portada de venta es una banda oscura con foto en los dos temas, como las
+   demás portadas del sitio: en claro la foto quedaba lavada detrás de un velo
+   blanco. La entrada paga (--holding) no lleva foto y sigue el tema. */
+[data-theme='light'] .tickets-page:not(.tickets-page--holding) .tickets-page__hero {
+  --design-hero-bg: var(--plu-cool-950);
+  --design-hero-fg: #fff;
+  --design-hero-desc: rgba(255, 255, 255, 0.72);
+  --design-hero-breadcrumb: rgba(255, 255, 255, 0.6);
+  --design-hero-breadcrumb-hover: #fff;
+}
+
+[data-theme='light'] .tickets-page {
+  background: var(--plu-warm-50, #f6f5f2);
 }
 
 [data-theme='light'] .tickets-page__back {
@@ -1365,21 +1286,9 @@
   color: var(--design-hero-breadcrumb-hover, var(--plu-ink-900));
 }
 
-[data-theme='light'] .tickets-page__brand {
-  color: var(--color-accent-ink);
-}
-
-[data-theme='light'] .tickets-page__hero .tickets-page__eyebrow {
-  color: var(--color-brand-gold-ink);
-}
-
 [data-theme='light'] .tickets-page__hero h1,
 [data-theme='light'] .tickets-page h1 {
   color: var(--design-hero-fg, var(--plu-ink-900));
-}
-
-[data-theme='light'] .tickets-page__lead {
-  color: color-mix(in oklab, var(--plu-ink-900) 84%, transparent);
 }
 
 [data-theme='light'] .tickets-page label.ticket-type-options__option {
@@ -1444,16 +1353,6 @@
 
   .tickets-page__hero-frame {
     align-content: start;
-  }
-
-  .tickets-page__hero-watermark {
-    font-size: clamp(4rem, 30vw, 7rem);
-    right: -6%;
-    top: 0;
-  }
-
-  .tickets-page__hero-copy {
-    padding-left: 16px;
   }
 
   .tickets-page__hero h1 {

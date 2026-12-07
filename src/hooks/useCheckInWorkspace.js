@@ -19,7 +19,9 @@ import {
   findLocalAdmission,
   findMatchesInAllowlist,
   getAllowlist,
+  markCheckedInLocally,
   purgeDoorAllowlists,
+  ticketLocalWindowKey,
 } from '../lib/offlineCheckinDb.js'
 import { createCoalescer } from './useBroadcastTopic.js'
 import { ApiError } from '../lib/api.js'
@@ -140,6 +142,10 @@ const CHECKIN_REJECTION_UI_OUTCOME = Object.freeze({
   not_yet_valid: 'not_yet_valid',
   not_found: 'not_found',
   forbidden: 'not_ready',
+  // QR reemplazado por una reemisión: no vale, pedir el vigente.
+  reissued: 'invalid',
+  // Resultado técnico del motor (clave reusada): no es un veredicto del QR.
+  uncertain: 'service_unavailable',
 })
 
 /**
@@ -157,9 +163,9 @@ function rejectionUiOutcome(result) {
  * resultado que `onCheckInTicket`: `ok`, rechazo con su outcome o `not_found`.
  * Un error de red sube, y quien llama lo encola como cualquier otro ingreso.
  */
-async function admitTicketRowById(row, { eventSlug, gate, timeoutMs }) {
+async function admitTicketRowById(row, { eventSlug, gate, timeoutMs, idempotencyKey }) {
   try {
-    const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs })
+    const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs, idempotencyKey })
     return { outcome: 'ok', ticket: { ...ticket, checkedInAt: checkIn?.scannedAt ?? null } }
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
@@ -1085,6 +1091,30 @@ export function useCheckInWorkspace({
     }
   }
 
+  /**
+   * Ingreso confirmado en vivo: queda anotado en la lista del teléfono. Si la
+   * señal se corta enseguida, la misma captura del QR ya sale "ya ingresó"
+   * contra la lista local, en vez de pasar de nuevo y llegar al servidor como
+   * si fuera la respuesta perdida del primero.
+   */
+  function persistLiveAdmission(target) {
+    if (!eventSlug || !target) return
+    const registration = target.kind === 'registration' || target.type === 'atleta'
+    const row = target.row ?? target
+    const marker = registration
+      ? { registrationId: target.registrationId ?? row.registrationId ?? null }
+      : {
+          qrToken: target.qrToken ?? row.qrToken ?? null,
+          qrHash: row.qrHash ?? null,
+          windowKey: ticketLocalWindowKey({
+            accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+            accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+          }),
+        }
+    if (!marker.registrationId && !marker.qrToken && !marker.qrHash) return
+    void markCheckedInLocally(eventSlug, marker).catch(() => {})
+  }
+
   function rememberAdmitted(rowId) {
     const keys = (Array.isArray(rowId) ? rowId : [rowId]).filter(Boolean).map((id) =>
       localAdmissionKey(id),
@@ -1256,14 +1286,16 @@ export function useCheckInWorkspace({
         return
       }
       try {
-        const result = await runDoorAdmission(() =>
+        const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
           onCheckInRegistration(row.registrationId, securityZone?.name, {
             eventSlug,
             timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
           }),
         )
         if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
           rememberAdmitted(row.id)
+          if (result.outcome === 'ok') persistLiveAdmission({ ...row, kind: 'registration' })
           playCheckinFeedback(
             result.outcome === 'ok' ? 'checkin_ok' : 'already_used',
             feedbackPrefs,
@@ -1361,15 +1393,21 @@ export function useCheckInWorkspace({
     }
 
     try {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         row.qrToken
-          ? onCheckInTicket(row.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS })
-          : admitTicketRowById(row, { eventSlug, gate: securityZone?.name, timeoutMs: DOOR_TIMEOUT_MS }),
+          ? onCheckInTicket(row.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
+          : admitTicketRowById(row, {
+              eventSlug,
+              gate: securityZone?.name,
+              timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
+            }),
       )
       refreshLiveCheckins()
 
       if (result?.outcome === 'ok') {
         rememberAdmitted(row.id)
+        persistLiveAdmission({ ...row, kind: 'ticket' })
         playCheckinFeedback('checkin_ok', feedbackPrefs)
         markHistoryAdmission(row, 'ok')
         setScanResult((current) =>
@@ -1626,19 +1664,21 @@ export function useCheckInWorkspace({
     }
 
     if (current.kind === 'ticket') {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         current.qrToken
-          ? onCheckInTicket(current.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS })
+          ? onCheckInTicket(current.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
           : admitTicketRowById(current.row, {
               eventSlug,
               gate: securityZone?.name,
               timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
             }),
       )
       refreshLiveCheckins()
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
         markHistoryAdmission(current, result.outcome)
         const nextTicket = result.ticket ?? current.ticket
         const nextRow = nextTicket ? buildTicketRow(nextTicket) : current.row
@@ -1665,16 +1705,18 @@ export function useCheckInWorkspace({
     }
 
     if (current.kind === 'registration') {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         onCheckInRegistration(current.registrationId, securityZone?.name, {
           eventSlug,
           timeoutMs: DOOR_TIMEOUT_MS,
+          idempotencyKey,
         }),
       )
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         const outcome = result.outcome === 'ok' ? 'checked_in' : 'already_used'
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
         markHistoryAdmission(current, result.outcome)
         setScanResult({
           ...current,
@@ -1760,8 +1802,14 @@ export function useCheckInWorkspace({
       }
       let result
       try {
-        result = await runDoorAdmission(() =>
-          onCheckInTicket(scanResult.qrToken, { eventSlug, force, reason, timeoutMs: DOOR_TIMEOUT_MS }),
+        result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+          onCheckInTicket(scanResult.qrToken, {
+            eventSlug,
+            force,
+            reason,
+            timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
+          }),
         )
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {

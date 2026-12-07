@@ -24,6 +24,9 @@ export function classifyCheckinFailure(error) {
   // Forzar sin el permiso: es un rechazo de este ingreso, no la sesión.
   if (status === 403 && error.body?.code === 'override_forbidden') return 'rejected'
   if (status === 401 || status === 403) return 'auth'
+  // El primer envío de esta misma clave sigue en curso en la base: se
+  // reintenta con la misma clave (no es un veredicto sobre el QR).
+  if (status === 409 && error.body?.code === 'operation_pending') return 'server'
   if (status === 404) return 'not_found'
   if (status === 409) return 'rejected'
   if (status === 429) return 'rate_limited'

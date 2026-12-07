@@ -131,7 +131,12 @@ export default function AdminOfflineSyncStatus({
 
             {hasPending && (
               <span className="admin-offline-sync-status__pending">
-                {t('admin.checkin.offline.pending', { count: pendingCount })}
+                {t(
+                  pendingCount === 1
+                    ? 'admin.checkin.offline.pendingOne'
+                    : 'admin.checkin.offline.pending',
+                  { count: pendingCount },
+                )}
               </span>
             )}
           </div>

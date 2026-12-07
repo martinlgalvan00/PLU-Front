@@ -217,6 +217,27 @@ describe('PT1 sin señal en el puesto', () => {
     expect(judged.outcome).toBe('offline_not_found')
   })
 
+  it('regresión: reenviar el mismo manifiesto viejo dos veces (o tras uno sin firma) sigue siendo retroceso', async () => {
+    const keys = keysFor()
+    const t = ticket()
+    const older = await signedList(keys, [row(t, { status: 'cancelada' })], {
+      revision: 'r0',
+      now: new Date(Date.now() - 60_000),
+    })
+    const current = await signedList(keys, [row(t)], { revision: 'r1' })
+    await download(keys, current)
+    expect(await acceptStationManifest(SLUG, older)).toMatchObject({ ok: false, reason: 'rollback' })
+    // Antes el primer rechazo borraba la marca de agua y este segundo entraba.
+    expect(await acceptStationManifest(SLUG, older)).toMatchObject({ ok: false, reason: 'rollback' })
+    const { manifestSignature: _sig, ...unsigned } = current
+    expect(await acceptStationManifest(SLUG, unsigned)).toMatchObject({ ok: false, reason: 'unsigned' })
+    expect(await acceptStationManifest(SLUG, older)).toMatchObject({ ok: false, reason: 'rollback' })
+    // Una lista nueva legítima vuelve a habilitar el PT1 sin señal.
+    expect(await acceptStationManifest(SLUG, await signedList(keys, [row(t)], { revision: 'r2' }))).toMatchObject({
+      ok: true,
+    })
+  })
+
   it('la lista firmada vencida (48 h) ya no habilita el PT1', async () => {
     const keys = keysFor()
     const t = ticket()

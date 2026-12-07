@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, FileUp, LoaderCircle, Plus, UserCheck } from 'lucide-react'
+import { Ban, FileDown, FileUp, LoaderCircle, Plus, UserCheck } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import Pill from '../ui/Pill.jsx'
+import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
 import { Field, Select } from '../ui/FormFields.jsx'
 import AdminDataTable from './AdminDataTable.jsx'
 import AdminFilterSearch from './AdminFilterSearch.jsx'
@@ -13,7 +14,9 @@ import { useAdminModal } from './useAdminModal.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import '../../styles/components/admin-toolbar.css'
 import '../../styles/pages/admin-event-security.css'
-import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { notifyError, notifySuccess, notifyWarning } from '../../lib/adminToast.js'
+import { guestPassPdfItem } from '../../lib/guestPassPdf.js'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import {
   GUEST_LIST_MAX,
   guestStatus,
@@ -22,6 +25,7 @@ import {
 } from '../../services/guestListService.js'
 import {
   cancelGuestTicket,
+  fetchGuestPasses,
   issueGuestTickets,
   listGuestTickets,
 } from '../../services/ticketApi.js'
@@ -49,8 +53,13 @@ function formatTime(value, locale) {
  * Carga masiva pegando desde una planilla o importando un CSV; cada línea se
  * valida acá antes de emitir para que el operador corrija la planilla en vez
  * de enterarse por un error del servidor. La baja es individual y con motivo.
+ *
+ * Cada invitado vigente tiene su PDF (la misma hoja que baja el comprador, sin
+ * DNI): de a uno desde la fila, todos juntos en un ZIP, o los recién emitidos
+ * apenas termina la carga. El QR se pide al servidor solo al descargar, y cada
+ * pedido queda en la auditoría.
  */
-export default function AdminEventGuestList({ event, canEdit = false }) {
+export default function AdminEventGuestList({ event, canEdit = false, reloadToken = 0 }) {
   const { locale, t } = useI18n()
   const eventSlug = event?.slug ?? ''
   const ticketTypes = useMemo(
@@ -73,6 +82,8 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
   const [cancelTarget, setCancelTarget] = useState(null)
   const fileInputRef = useRef(null)
   const loadGeneration = useRef(0)
+  const pdf = useTicketPdfExport()
+  const [pdfLoading, setPdfLoading] = useState('')
 
   const load = useCallback(async () => {
     if (!eventSlug) return
@@ -89,9 +100,12 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
     }
   }, [eventSlug])
 
+  // `reloadToken` cambia cuando se emite una entrada suelta desde el panel de
+  // al lado: se recarga la lista sin desmontarla (antes se perdía la planilla
+  // pegada, la búsqueda y el resultado de la última carga).
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, reloadToken])
 
   useEffect(() => {
     if (!ticketTypeId && ticketTypes.length === 1) setTicketTypeId(ticketTypes[0].id)
@@ -112,6 +126,39 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
       )
       .map((guest) => ({ ...guest, id: guest.orderId, state: guestStatus(guest) }))
   }, [guests, query])
+
+  const pdfBusy = pdf.busy || Boolean(pdfLoading)
+  const downloadableIds = rows.filter((row) => row.state === 'active').map((row) => row.orderId)
+
+  /** Arma y baja los PDF: uno suelto, o varios en un ZIP. */
+  function runPdf(passes) {
+    const items = passes.filter((pass) => pass.qrToken).map((pass) => guestPassPdfItem(pass, event, locale))
+    if (items.length === 0) {
+      notifyError(t('admin.guestList.pdfNone'))
+      return
+    }
+    return pdf.run({
+      items,
+      heroUrl: event?.heroImageUrl ?? null,
+      filename: items[0].filename,
+      title: event?.title || '',
+      separate: items.length > 1,
+      zipName: items.length > 1 ? `invitados-${eventSlug}.zip` : '',
+    })
+  }
+
+  async function downloadPasses(orderIds, key) {
+    if (pdfBusy || orderIds.length === 0) return
+    setPdfLoading(key)
+    try {
+      const passes = await fetchGuestPasses(eventSlug, orderIds)
+      await runPdf(passes)
+    } catch (error) {
+      notifyError(error?.message ?? t('admin.guestList.pdfFailed'))
+    } finally {
+      setPdfLoading('')
+    }
+  }
 
   async function handleImportFile(fileEvent) {
     const file = fileEvent.target.files?.[0]
@@ -136,7 +183,12 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
       })
       setResult(outcome)
       setRaw('')
-      notifySuccess(t('admin.guestList.resultIssued', { count: outcome.issued }))
+      if (outcome.issued > 0) {
+        notifySuccess(t('admin.guestList.resultIssued', { count: outcome.issued }))
+      } else {
+        // Nada nuevo: todos ya tenían entrada o estaban repetidos. No es un éxito.
+        notifyWarning(t('admin.guestList.resultNoneIssued'))
+      }
       await load()
     } catch (error) {
       const message = error?.message ?? t('admin.ticketOrders.lifecycle.errorFallback')
@@ -337,6 +389,42 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
           {result.skipped.length > 0
             ? ` · ${t('admin.guestList.resultSkipped', { count: result.skipped.length })}`
             : ''}
+          {result.passes?.length > 0 ? (
+            <Button
+              variant="outline"
+              className="admin-guest-list__result-pdf"
+              disabled={pdfBusy}
+              aria-busy={pdfLoading === 'issued'}
+              // Por la misma ruta que la lista: la hoja sale igual (con las
+              // jornadas del pase) y la entrega queda en la auditoría.
+              onClick={() => downloadPasses([...new Set(result.passes.map((pass) => pass.orderId))], 'issued')}
+            >
+              {pdfLoading === 'issued' ? <LoaderCircle size={14} aria-hidden className="is-spinning" /> : <FileDown size={14} aria-hidden />}
+              {t('admin.guestList.pdfIssued', { count: result.passes.length })}
+            </Button>
+          ) : null}
+        </p>
+      ) : null}
+      {result?.skipped?.length > 0 ? (
+        <details className="admin-guest-list__skipped">
+          <summary>{t('admin.guestList.skippedTitle', { count: result.skipped.length })}</summary>
+          <ul>
+            {result.skipped.map((item) => (
+              <li key={`${item.dni}-${item.reason}`}>
+                <strong>{item.fullName}</strong> · {item.dni} ·{' '}
+                {t(
+                  item.reason === 'duplicate_in_list'
+                    ? 'admin.guestList.skippedDuplicate'
+                    : 'admin.guestList.skippedHasTicket',
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {pdf.failed ? (
+        <p className="admin-users__form-error" role="alert">
+          {t('admin.guestList.pdfFailed')}
         </p>
       ) : null}
       {result?.emailFailed > 0 ? (
@@ -366,6 +454,22 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
                   checkedIn: summary.checkedIn,
                 })}
               </small>
+              {canEdit && downloadableIds.length > 0 ? (
+                <Button
+                  variant="outline"
+                  className="admin-guest-list__pdf-all"
+                  disabled={pdfBusy}
+                  aria-busy={pdfLoading === 'all' || (pdf.busy && !pdfLoading)}
+                  onClick={() => downloadPasses(downloadableIds, 'all')}
+                >
+                  {pdfLoading === 'all' ? (
+                    <LoaderCircle size={14} aria-hidden className="is-spinning" />
+                  ) : (
+                    <FileDown size={14} aria-hidden />
+                  )}
+                  {pdfBusy ? t('admin.guestList.pdfBusy') : t('admin.guestList.pdfAll', { count: downloadableIds.length })}
+                </Button>
+              ) : null}
             </div>
           </div>
           <AdminDataTable
@@ -409,11 +513,20 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
                 key: 'actions',
                 label: t('admin.guestList.columnAction'),
                 mobile: 'action',
-                width: 88,
+                width: 104,
                 className: 'data-table__column--actions',
                 render: (row) =>
                   canEdit && row.state !== 'cancelled' ? (
                     <AdminTableActions>
+                      {row.state === 'active' ? (
+                        <AdminIconButton
+                          icon={pdfLoading === row.orderId ? LoaderCircle : FileDown}
+                          spinning={pdfLoading === row.orderId}
+                          label={t('admin.guestList.pdfOne', { name: row.fullName })}
+                          disabled={pdfBusy}
+                          onClick={() => downloadPasses([row.orderId], row.orderId)}
+                        />
+                      ) : null}
                       <AdminIconButton
                         icon={Ban}
                         label={t('admin.guestList.cancel')}
@@ -429,6 +542,14 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
           />
         </div>
       )}
+
+      {pdf.job ? (
+        <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+          {pdf.job.items.map((item) => (
+            <TicketPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+          ))}
+        </div>
+      ) : null}
 
       {cancelTarget ? (
         <GuestCancelDialog

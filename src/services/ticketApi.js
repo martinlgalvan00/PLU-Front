@@ -244,6 +244,12 @@ export async function cancelTicketOrder(orderId, reason = '') {
   }
 }
 
+/** Traza completa de una orden (compra, pagos, mails y puerta). Solo staff de Finanzas. */
+export async function getTicketOrderTrace(orderId) {
+  const { trace } = await apiGet(`/api/tickets/orders/${encodeURIComponent(orderId)}/trace`)
+  return trace
+}
+
 /** Rechazada o cancelada vuelve a acreditarse; el server revalida el cupo. */
 export async function reinstateTicketOrder(orderId) {
   const result = await apiPost(`/api/tickets/orders/${orderId}/reinstate`, {})
@@ -258,6 +264,21 @@ export async function reinstateTicketOrder(orderId) {
 export async function listGuestTickets(eventSlug) {
   const { guests } = await apiGet(`/api/tickets/guests/${encodeURIComponent(eventSlug)}`)
   return guests ?? []
+}
+
+/**
+ * QR de cortesías vigentes (sin ingreso) para armar su PDF. Cada pedido queda
+ * en la auditoría del servidor. De a 200 órdenes, el tope de la ruta.
+ */
+export async function fetchGuestPasses(eventSlug, orderIds) {
+  const passes = []
+  for (let index = 0; index < orderIds.length; index += 200) {
+    const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}/passes`, {
+      orderIds: orderIds.slice(index, index + 200),
+    })
+    passes.push(...(Array.isArray(result?.passes) ? result.passes : []))
+  }
+  return passes
 }
 
 /**
@@ -285,10 +306,13 @@ export async function issueGuestTickets(eventSlug, { ticketTypeId, label = '', g
 
 function issuedPasses(item) {
   const order = item?.order ?? {}
-  return (Array.isArray(item?.tickets) ? item.tickets : [])
-    .filter((ticket) => ticket?.is_primary_credential !== false)
+  // Todas las credenciales del juego (ENTRENADOR = Espectador + ENTRENADOR),
+  // la principal primero: el invitado necesita cada QR, no sólo el de la puerta.
+  return [...(Array.isArray(item?.tickets) ? item.tickets : [])]
+    .sort((a, b) => Number(b?.is_primary_credential !== false) - Number(a?.is_primary_credential !== false))
     .map((ticket) => ({
       orderId: order.id ?? null,
+      ticketId: ticket.id ?? null,
       reference: order.reference ?? null,
       email: order.buyer_email ?? null,
       attendeeName: ticket.attendee_name ?? '',
@@ -663,6 +687,26 @@ export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = 
  */
 export async function changeTicketDay(ticketId, eventDayId) {
   return apiPost(`/api/tickets/mine/${encodeURIComponent(ticketId)}/day`, { eventDayId })
+}
+
+/**
+ * Qué wallets tiene configuradas el servidor. Ante cualquier falla responde
+ * que ninguna: el botón no aparece en vez de aparecer roto.
+ */
+export async function getWalletConfig() {
+  try {
+    const result = await apiGet('/api/tickets/wallet/config')
+    return { google: Boolean(result?.google) }
+  } catch {
+    return { google: false }
+  }
+}
+
+/** URL firmada "Guardar en Google Wallet" de una entrada de la cuenta. */
+export async function getGoogleWalletUrl(ticketId) {
+  const result = await apiGet(`/api/tickets/mine/${encodeURIComponent(ticketId)}/wallet/google`)
+  if (!result?.url) throw new Error('No se pudo preparar el pase.')
+  return result.url
 }
 
 export async function listMyTickets() {

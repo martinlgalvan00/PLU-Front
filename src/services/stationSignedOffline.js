@@ -62,23 +62,37 @@ function registryFor(keySet) {
 /**
  * Llamar con la lista recién bajada (no con un 304), antes de reemplazar la
  * guardada. Devuelve si el PT1 quedó habilitado sin señal para este evento.
- * Si la firma falta, no verifica o es un retroceso, se borra el estado: la
- * lista se sigue guardando para los QR de siempre, pero un PT1 sin señal se
- * deriva hasta la próxima lista verificada.
+ * Si la firma falta, no verifica o es un retroceso, el estado queda
+ * inutilizable: la lista se sigue guardando para los QR de siempre, pero un
+ * PT1 sin señal se deriva hasta la próxima lista verificada.
+ *
+ * La marca de agua ({sequence, revision}) NO se borra en un rechazo: si se
+ * borraba, el segundo reenvío del mismo manifiesto viejo ya no tenía contra
+ * qué compararse y entraba (auditoría fase 04).
  */
+async function invalidateManifest(eventSlug, previous) {
+  const sequence = Number(previous?.sequence)
+  if (!Number.isFinite(sequence)) {
+    await del(MANIFEST_KEY(eventSlug), store)
+    return
+  }
+  await set(MANIFEST_KEY(eventSlug), { sequence, revision: previous.revision ?? null, usable: false }, store)
+}
+
 export async function acceptStationManifest(eventSlug, response) {
+  let previous = null
   try {
+    previous = await get(MANIFEST_KEY(eventSlug), store)
     if (!response?.manifestSignature) {
-      await del(MANIFEST_KEY(eventSlug), store)
+      await invalidateManifest(eventSlug, previous)
       return { ok: false, reason: 'unsigned' }
     }
     const keySet = await refreshKeySet()
     const registry = registryFor(keySet)
     if (!registry) {
-      await del(MANIFEST_KEY(eventSlug), store)
+      await invalidateManifest(eventSlug, previous)
       return { ok: false, reason: 'no_keys' }
     }
-    const previous = await get(MANIFEST_KEY(eventSlug), store)
     const result = await acceptSignedManifest(response, {
       registry,
       eventSlug,
@@ -86,17 +100,23 @@ export async function acceptStationManifest(eventSlug, response) {
       now: doorDate(),
     })
     if (!result.ok) {
-      await del(MANIFEST_KEY(eventSlug), store)
+      await invalidateManifest(eventSlug, previous)
       return { ok: false, reason: result.reason }
     }
+    // La excepción de "misma revisión" acepta una secuencia apenas menor
+    // (relojes de dos instancias): la marca de agua nunca baja.
+    const previousSequence = Number(previous?.sequence)
+    const sequence = Number.isFinite(previousSequence)
+      ? Math.max(previousSequence, result.accepted.sequence)
+      : result.accepted.sequence
     await set(
       MANIFEST_KEY(eventSlug),
-      { ...result.accepted, statusAsOf: result.statusAsOf, expiresAt: result.expiresAt },
+      { ...result.accepted, sequence, usable: true, statusAsOf: result.statusAsOf, expiresAt: result.expiresAt },
       store,
     )
     return { ok: true, reason: null }
   } catch {
-    await del(MANIFEST_KEY(eventSlug), store).catch(() => {})
+    await invalidateManifest(eventSlug, previous).catch(() => {})
     return { ok: false, reason: 'storage_failed' }
   }
 }
@@ -139,7 +159,7 @@ export async function judgeSignedTicketOffline(eventSlug, code, allowlist) {
   } catch {
     registry = null
   }
-  if (!registry || !manifest || !Number.isFinite(expiresAt) || now.getTime() > expiresAt) {
+  if (!registry || !manifest || manifest.usable === false || !Number.isFinite(expiresAt) || now.getTime() > expiresAt) {
     return { outcome: 'offline_not_found', reason: 'no_verified_manifest' }
   }
 

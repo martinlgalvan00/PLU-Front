@@ -12,7 +12,6 @@ import MembershipCredentialModal from '../../components/admin/MembershipCredenti
 import MembershipManualStatusDialog from '../../components/admin/MembershipManualStatusDialog.jsx'
 import { AdminAthleteDocumentsDialog } from '../../components/admin/AdminAthleteDocuments.jsx'
 import PaymentRecoveryAction from '../../components/admin/PaymentRecoveryAction.jsx'
-import Pill from '../../components/ui/Pill.jsx'
 import {
   AdminIdentityCell,
   AdminMonoCell,
@@ -548,10 +547,12 @@ export default function MembershipsSection({
                 <EntitlementStateCell
                   backing={row.stateBacking}
                   badge={
+                    // Dato de contexto, no un segundo estado: como pastilla con
+                    // punto se leía "Activa ● Torneo", dos estados seguidos.
                     row.hasTournamentRegistration ? (
-                      <Pill tone="info">
+                      <span className="admin-state-cell__tag">
                         {t('admin.sections.memberships.registeredToTournamentBadge')}
-                      </Pill>
+                      </span>
                     ) : null
                   }
                   status={row.operationalStatus}
@@ -682,6 +683,7 @@ export default function MembershipsSection({
                 return (
                   <AdminTableActions
                     className="admin-membership-actions"
+                    data-tour="membership-actions"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {actionList.slice(0, 1)}

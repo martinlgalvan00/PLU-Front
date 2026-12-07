@@ -1,8 +1,7 @@
 /* =============================================
    HOME — piezas de presencia (showcase)
    Se importa después de home.css. Reglas de movimiento de la portada:
-   una pieza 3D por viewport (ficha del meet en el hero, credencial en la
-   banda de afiliación), profundidad por scroll en las fotos y una entrada
+   una pieza 3D por viewport (ficha del meet en el hero), profundidad por scroll en las fotos y una entrada
    editorial común para los títulos de sección.
 
    Presupuesto: solo transform / opacity / clip-path, sin loops, sin blur.
@@ -10,18 +9,6 @@
    `@supports (animation-timeline: view())` y se apaga con reduced motion,
    con el tier `low` de deviceTier y en touch (ver src/motion/deviceTier.ts).
    ============================================= */
-
-/* ── Credencial: tres niveles de profundidad ──────────────────────────
-   Atrás: watermark (se mueve contra el puntero, ver home.css).
-   Medio: cara completa (`.home-credential__face`, con el puntero).
-   Adelante: QR y estado, un paso extra con el puntero.
-   Las variables `--tilt-px/py` las escribe TiltCard; sin puntero fino valen 0
-   y la tarjeta queda quieta. */
-.home-credential__qr,
-.home-credential__status {
-  transform: translate3d(calc(var(--tilt-px, 0) * 3px), calc(var(--tilt-py, 0) * 2px), 0);
-  transition: transform 140ms var(--ease-out);
-}
 
 /* ── CTA magnética del hero ───────────────────────────────────────────
    El hook useMagneticHover escribe --mag-x/--mag-y. La transición de
@@ -102,15 +89,12 @@
 }
 
 @supports (animation-timeline: view()) {
-  /* `overflow: hidden` crea un scroll container y view() mediría contra él
-     (timeline congelada); `clip` recorta igual sin capturarla. */
-  .hero__backdrop {
-    overflow: clip;
-  }
-
+  /* `.hero__backdrop` recorta con `overflow: clip` (home-hero.css): con
+     `hidden` view() mediría contra él y la timeline quedaría congelada. */
   @media (prefers-reduced-motion: no-preference) {
-    /* Hero: la foto sale más lento que el contenido (parallax). Sin soporte
-       o en tier low queda estática, como antes. */
+    /* Hero: la foto sale más lento que el contenido (parallax). Es el único
+       parallax de la portada (antes había otro en JS encima). Sin soporte o
+       en tier low queda estática. */
     [data-motion-tier]:not([data-motion-tier='low']) .hero__backdrop-img--depth {
       animation: home-hero-photo-depth linear both;
       animation-range: exit 0% exit 100%;
@@ -151,13 +135,5 @@
         animation-timeline: view();
       }
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-credential__qr,
-  .home-credential__status {
-    transform: none;
-    transition: none;
   }
 }

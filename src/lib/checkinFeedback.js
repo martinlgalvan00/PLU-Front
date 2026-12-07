@@ -1,5 +1,9 @@
 const FEEDBACK_BY_OUTCOME = {
   ready: 'success',
+  // Puesto de Seguridad: la ficha "Cotejá y confirmá" está en pantalla y
+  // todavía NO entró nadie. No puede sonar como "puede entrar": con la fila
+  // apurada, el pitido de éxito hacía pasar a la persona antes del Confirmar.
+  identified: 'notice',
   // Ya ingresó es un rechazo: no puede sonar igual que "sin señal" o
   // "todavía no vale", que son esperas.
   already_used: 'error',
@@ -31,6 +35,7 @@ const FEEDBACK_BY_OUTCOME = {
 
 const VIBRATION_PATTERNS = {
   success: [35, 25, 35],
+  notice: [30],
   checkin_ok: [70, 35, 70, 35, 100],
   warning: [90],
   error: [180, 80, 180],
@@ -66,6 +71,9 @@ const SOUND_SEQUENCES = {
     { frequency: 370, to: 311, duration: 170, type: 'square', volume: 0.2 },
     { frequency: 330, to: 262, duration: 280, type: 'square', volume: 0.2, delay: 210 },
   ],
+  // Ficha en pantalla, falta confirmar: una sola nota media, corta y plana. Ni
+  // sube (éxito) ni baja (rechazo): "mirá la pantalla".
+  notice: [{ frequency: 740, duration: 120, type: 'sine', volume: 0.26 }],
   // Guardado en el teléfono, falta señal: sube como un ingreso, pero más corto.
   offline: [
     { frequency: 880, duration: 90, type: 'triangle', volume: 0.28 },

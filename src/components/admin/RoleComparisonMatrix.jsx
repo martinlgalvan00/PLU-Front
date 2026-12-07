@@ -170,6 +170,7 @@ export default function RoleComparisonMatrix({ catalog, onOpenRole, roles, t }) 
 
       <div
         className="roles-compare__scroll"
+        data-tour="roles-compare"
         tabIndex={0}
         role="region"
         aria-label={t('admin.roles.compare.title')}

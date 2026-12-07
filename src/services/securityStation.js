@@ -1,6 +1,12 @@
 import { apiGetMeta, apiRequest } from '../lib/api.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
-import { enqueueCheckin, findInAllowlist, getAllowlist } from '../lib/offlineCheckinDb.js'
+import {
+  enqueueCheckin,
+  findInAllowlist,
+  getAllowlist,
+  markCheckedInLocally,
+  ticketLocalWindowKey,
+} from '../lib/offlineCheckinDb.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
 import { buildOfflineScanResult } from './offlineScanVerdict.js'
@@ -12,11 +18,32 @@ export function loadSecurityStation(eventSlug) {
   })
 }
 
-export function scanSecurityStation(eventSlug, code) {
+/**
+ * `idempotencyKey`: la misma en el reescaneo de un código que quedó en duda.
+ * Con el motor de acreditación, si el primer envío ya había entrado, el
+ * servidor devuelve ESE ingreso (replay) en vez de "ya usada".
+ *
+ * `preview: true` identifica a la persona sin registrar nada (`identified`):
+ * Seguridad coteja la ficha y confirma con un envío normal, que revalida.
+ */
+/**
+ * "No pasa" sobre la ficha: el servidor lo registra en la auditoría
+ * (`denied_by_staff`) sin tocar el ingreso.
+ */
+export function denySecurityStation(eventSlug, code) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
-    body: JSON.stringify({ eventSlug, code }),
+    body: JSON.stringify({ eventSlug, code, mode: 'deny' }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+  })
+}
+
+export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false } = {}) {
+  return apiRequest('/api/tickets/checkin/station', {
+    method: 'POST',
+    body: JSON.stringify({ eventSlug, code, ...(preview ? { mode: 'preview' } : {}) }),
+    timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   })
 }
 
@@ -108,10 +135,10 @@ async function codeFingerprint(code) {
  * en rojo a quien sí había entrado. Se guarda la huella del código, no el
  * código (es una credencial al portador), y solo dentro de la pestaña.
  */
-export async function rememberStationPending(eventSlug, code, at = Date.now()) {
+export async function rememberStationPending(eventSlug, code, at = Date.now(), key = null) {
   try {
     const fp = await codeFingerprint(code)
-    sessionStorage.setItem(PENDING_KEY(eventSlug), JSON.stringify({ fp, at }))
+    sessionStorage.setItem(PENDING_KEY(eventSlug), JSON.stringify({ fp, at, key }))
   } catch {
     // Sin almacenamiento la duda vive solo en memoria, como antes.
   }
@@ -127,7 +154,9 @@ export async function recallStationPending(eventSlug, code, nowMs = Date.now()) 
       sessionStorage.removeItem(PENDING_KEY(eventSlug))
       return null
     }
-    return stored.fp === (await codeFingerprint(code)) ? { code, at: stored.at } : null
+    return stored.fp === (await codeFingerprint(code))
+      ? { code, at: stored.at, key: typeof stored.key === 'string' ? stored.key : null }
+      : null
   } catch {
     return null
   }
@@ -187,6 +216,43 @@ export const STATION_SYNC_API = Object.freeze({
   registration: syncStationCheckin,
 })
 
+/**
+ * Ingreso confirmado EN VIVO: se anota en la lista de este teléfono. Sin esto,
+ * si la señal se cortaba enseguida, la misma captura del QR volvía a pasar
+ * contra la lista local (que todavía no lo tenía) y el doble ingreso se
+ * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
+ * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
+ */
+export async function rememberStationAdmission(eventSlug, code) {
+  try {
+    const allowlist = await getAllowlist(eventSlug)
+    if (!allowlist || !code) return false
+    let found = null
+    if (looksLikeSignedTicketCredential(code)) {
+      const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist)
+      found = judged?.outcome ? null : (judged?.found ?? null)
+    } else {
+      found = await findInAllowlist(eventSlug, code)
+    }
+    const row = found?.entry
+    if (!row) return false
+    if (found.kind === 'registration') {
+      if (!row.registrationId) return false
+      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId })
+    } else {
+      if (!row.qrToken && !row.qrHash) return false
+      await markCheckedInLocally(eventSlug, {
+        qrToken: row.qrToken ?? null,
+        qrHash: row.qrHash ?? null,
+        windowKey: ticketLocalWindowKey(row),
+      })
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Lo que el puesto muestra de la lista local: sin foto ni entrada en calor (los decide el servidor). */
 function offlinePerson(found) {
   const entry = found?.entry ?? {}
@@ -229,8 +295,11 @@ function offlinePrevious(found) {
  *   reemplazado (ver stationSignedOffline.js); no pasa.
  * - `storage_failed`: el teléfono no pudo guardarlo; no pasa.
  * La sincronización decide; dos puestos sin señal no se ven entre sí.
+ *
+ * `preview: true` corta justo antes de encolar y devuelve `identified`: la
+ * confirmación vuelve a llamar sin `preview` y valida otra vez contra la lista.
  */
-export async function scanStationOffline({ eventSlug, code, zoneScope = null, gate = null }) {
+export async function scanStationOffline({ eventSlug, code, zoneScope = null, gate = null, preview = false }) {
   const allowlist = await getAllowlist(eventSlug).catch(() => null)
   if (!allowlist) return { outcome: 'offline_no_list', person: null, previous: null, listAt: null }
   const listAt = allowlist.downloadedAt ?? null
@@ -254,13 +323,24 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const doorCode = prepareCheckinScan(code).kind === 'door'
     return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
   }
-  const person = offlinePerson(found)
   const verdict = buildOfflineScanResult(found, zoneScope)
+  // La entrada en calor resuelta con la lista se muestra igual que con señal.
+  const person = verdict.warmup
+    ? { ...offlinePerson(found), warmup: { allowed: verdict.warmup.allowed, reason: verdict.warmup.reason } }
+    : offlinePerson(found)
   if (verdict.outcome !== 'ready') {
     return {
       outcome: verdict.outcome,
       person,
-      previous: verdict.outcome === 'already_used' ? offlinePrevious(found) : null,
+      previous:
+        verdict.outcome !== 'already_used'
+          ? null
+          : verdict.warmup
+            ? // En la entrada en calor cuenta su ingreso de hoy ahí, no el de la puerta general.
+              verdict.warmup.checkedInAt
+              ? { at: verdict.warmup.checkedInAt, gate: null }
+              : null
+            : offlinePrevious(found),
       local: true,
       listAt,
     }
@@ -273,6 +353,7 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
   if (ticket && !row.qrToken && !signedCredential) {
     return { outcome: 'offline_door_code', person: null, previous: null, listAt }
   }
+  if (preview) return { outcome: 'identified', person, previous: null, local: true, listAt }
   let queued
   try {
     queued = await enqueueCheckin({

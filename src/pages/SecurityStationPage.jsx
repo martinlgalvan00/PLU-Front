@@ -2,6 +2,8 @@ import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  ArrowLeft,
+  BookOpen,
   CheckCircle2,
   CircleAlert,
   Clock,
@@ -9,10 +11,16 @@ import {
   LogOut,
   ScanLine,
   ShieldCheck,
+  UserCheck,
   WifiOff,
+  X,
+  XCircle,
 } from 'lucide-react'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
+import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
+import DoorTutorial from '../components/admin/DoorTutorial.jsx'
+import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import LanguageToggle from '../components/ui/LanguageToggle.jsx'
@@ -22,15 +30,24 @@ import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFe
 import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime } from '../lib/eventSchedule.js'
-import { getAllowlist, listPending, purgeDoorAllowlists } from '../lib/offlineCheckinDb.js'
+import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import {
+  getAllowlist,
+  listPending,
+  purgeDoorAllowlists,
+  reopenExhaustedCheckins,
+} from '../lib/offlineCheckinDb.js'
+import { newDoorIdempotencyKey } from '../services/doorRetry.js'
 import { downloadAllowlist, syncPendingCheckins } from '../services/offlineCheckinSync.js'
 import {
   STATION_SYNC_API,
+  denySecurityStation,
   forgetStationPending,
   loadSecurityStation,
   loadStationAllowlist,
   normalizeStationScan,
   recallStationPending,
+  rememberStationAdmission,
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
@@ -44,6 +61,36 @@ const ACCESS_REFRESH_MS = 60_000
 // para el siguiente de la fila: vuelve a "Listo" si nadie escanea.
 const RESULT_CLEAR_MS = 8_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
+// La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
+// registrar y la persona tiene que volver a mostrar el QR.
+const CONFIRM_TIMEOUT_MS = 45_000
+// Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
+// Primero lo básico (escanear y confirmar), después uno por tipo de QR y uno
+// por situación.
+const STATION_TUTORIAL = Object.freeze({
+  chapters: Object.freeze(['scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'offline']),
+  videoBase: '/tutorials/seguridad',
+  guidePath: 'securityGate.station.guide',
+  watchedKey: 'plu:station-tutorial:watched',
+  // Los colores y sonidos reales del resultado del puesto.
+  results: Object.freeze([
+    { outcome: 'identified', sound: 'identified', Icon: UserCheck, tone: 'action' },
+    { outcome: 'checkin_ok', Icon: CheckCircle2, tone: 'success' },
+    { outcome: 'queued_offline', Icon: Clock, tone: 'success' },
+    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
+    { outcome: 'wrong_zone', Icon: CircleAlert, tone: 'warning' },
+    { outcome: 'not_found', Icon: XCircle, tone: 'danger' },
+  ]),
+})
+
+function readTutorialWatched() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(STATION_TUTORIAL.watchedKey) ?? '[]')
+    return Array.isArray(saved) ? saved.length : 0
+  } catch {
+    return 0
+  }
+}
 // Sin señal, el puesto valida contra la lista descargada (modo C). La zona se
 // recuerda en la pestaña para poder abrirlo sin señal después de recargar.
 const ZONE_KEY = (eventSlug) => `plu:station-zone:${eventSlug}`
@@ -93,6 +140,15 @@ export default function SecurityStationPage({
   const [busy, setBusy] = useState(false)
   const [gate, setGate] = useState('idle')
   const [exitOpen, setExitOpen] = useState(false)
+  // El tutorial reemplaza la vista del escáner: la cámara se apaga mientras.
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [tutorialWatched, setTutorialWatched] = useState(readTutorialWatched)
+  const onTutorialWatched = useCallback((count) => setTutorialWatched(count), [])
+  // Escaneo identificado que espera "Confirmar ingreso" (fuera del molinete).
+  const [candidate, setCandidate] = useState(null)
+  const candidateRef = useRef(null)
+  const candidateTimerRef = useRef(null)
+  const confirmRef = useRef(null)
   const activeRef = useRef(false)
   const scanningRef = useRef(false)
   const pendingScanRef = useRef(null)
@@ -103,6 +159,8 @@ export default function SecurityStationPage({
   const clearTimerRef = useRef(null)
   const zoneScopeRef = useRef(readZoneScope(eventSlug))
   const syncingRef = useRef(false)
+  const [stationSyncing, setStationSyncing] = useState(false)
+  const pendingRef = useRef(0)
   const degradedUntilRef = useRef(0)
 
   const markDegraded = useCallback((on) => {
@@ -121,6 +179,7 @@ export default function SecurityStationPage({
       listAt: list?.downloadedAt ?? null,
       pending: pending.filter((entry) => !entry.force).length,
     }
+    pendingRef.current = next.pending
     if (activeRef.current) setOffline(next)
     return next
   }, [eventSlug])
@@ -130,10 +189,14 @@ export default function SecurityStationPage({
    * Nunca bloquea el escaneo ni lo frena si falla: lo que no salió queda en la
    * cola con su espera y se reintenta en la próxima pasada.
    */
-  const syncOffline = useCallback(async () => {
+  const syncOffline = useCallback(async ({ reopen = false } = {}) => {
     if (syncingRef.current || !navigator.onLine || lockedRef.current) return
     syncingRef.current = true
+    setStationSyncing(true)
     try {
+      // Lo que agotó sus intentos vuelve a la cola cuando alguien pide
+      // mandarlo o vuelve la señal: si no, quedaba contado y sin salir nunca.
+      if (reopen) await reopenExhaustedCheckins(eventSlug).catch(() => 0)
       await syncPendingCheckins({ eventSlug, api: STATION_SYNC_API, skipForced: true }).catch(
         () => {},
       )
@@ -142,7 +205,10 @@ export default function SecurityStationPage({
       }
     } finally {
       syncingRef.current = false
-      if (activeRef.current) void readOffline()
+      if (activeRef.current) {
+        setStationSyncing(false)
+        void readOffline()
+      }
     }
   }, [eventSlug, readOffline])
 
@@ -159,6 +225,9 @@ export default function SecurityStationPage({
       lockedRef.current = true
       clearTimeout(closeTimerRef.current)
       clearTimeout(clearTimerRef.current)
+      clearTimeout(candidateTimerRef.current)
+      candidateRef.current = null
+      setCandidate(null)
       setScan(NO_SCAN)
       setGate('idle')
       setAccess(reason)
@@ -236,7 +305,11 @@ export default function SecurityStationPage({
     }
     const onConnectivity = () => {
       setOnline(navigator.onLine)
-      if (navigator.onLine) void refresh()
+      if (navigator.onLine) {
+        void reopenExhaustedCheckins(eventSlug)
+          .catch(() => 0)
+          .then(() => refresh())
+      }
       else {
         clearTimeout(clearTimerRef.current)
         setScan(NO_SCAN)
@@ -252,12 +325,23 @@ export default function SecurityStationPage({
       activeRef.current = false
       clearTimeout(closeTimerRef.current)
       clearTimeout(clearTimerRef.current)
+      clearTimeout(candidateTimerRef.current)
       clearInterval(heartbeat)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onConnectivity)
       window.removeEventListener('offline', onConnectivity)
     }
   }, [eventSlug, readOffline, refresh])
+
+  // Con ingresos en el teléfono y señal, la cola sale cada ~25 s (como en el
+  // panel) y no sólo con el latido de un minuto. Cada ingreso conserva su
+  // espera propia (backoff): esto no martilla al servidor.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) void syncOffline()
+    }, CHECKIN_SYNC.intervalMs)
+    return () => clearInterval(timer)
+  }, [syncOffline])
 
   useEffect(() => {
     setDoorBusy(busy)
@@ -294,7 +378,8 @@ export default function SecurityStationPage({
     [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, zoneName],
   )
 
-  const handleScan = useCallback(
+  /** Registra el ingreso: directo en el molinete, o al confirmar la ficha. */
+  const commitScan = useCallback(
     async (code, feedback) => {
       if (scanningRef.current || lockedRef.current || access !== 'ready') return
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
@@ -313,11 +398,15 @@ export default function SecurityStationPage({
         }
         return
       }
+      // La duda puede venir de antes de recargar la pestaña. El reescaneo del
+      // mismo código reusa su clave: con el motor, un ingreso que ya entró
+      // vuelve como replay y no como un segundo intento.
+      const pending =
+        (pendingScanRef.current?.code === code ? pendingScanRef.current : null)
+        ?? (await recallStationPending(eventSlug, code))
+      const idempotencyKey = pending?.key ?? newDoorIdempotencyKey()
       try {
-        const response = await scanSecurityStation(eventSlug, code)
-        // La duda puede venir de antes de recargar la pestaña.
-        const pending =
-          pendingScanRef.current ?? (await recallStationPending(eventSlug, code))
+        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)
         if (degradedUntilRef.current) markDegraded(false)
         pendingScanRef.current = null
@@ -330,16 +419,29 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
+        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code)
+        // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
+        // al próximo latido.
+        if (pendingRef.current > 0) void syncOffline()
         if (kiosk && result.outcome === 'checked_in') await pulseTurnstile()
       } catch (error) {
         if (!activeRef.current || lockedRef.current) return
         const reason = securityStationAccessError(error)
         const outcome =
           error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
+        // 429: el servidor no registró nada (límite de pedidos de la cuenta,
+        // típico al vaciarse colas de varios teléfonos). Con lista guardada la
+        // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
+        if (outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
+          markDegraded(true)
+          await scanOffline(code, feedback)
+          return
+        }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        pendingScanRef.current = outcome === 'uncertain' ? { code, at: Date.now() } : null
-        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code)
+        const pendingAt = pending?.at ?? Date.now()
+        pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
+        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
@@ -362,9 +464,176 @@ export default function SecurityStationPage({
       pulseTurnstile,
       scanOffline,
       showScan,
+      syncOffline,
       updateDeadline,
     ],
   )
+
+  const closeCandidate = useCallback(() => {
+    clearTimeout(candidateTimerRef.current)
+    candidateRef.current = null
+    setCandidate(null)
+  }, [])
+
+  const openCandidate = useCallback(
+    (code, feedback, result) => {
+      clearTimeout(clearTimerRef.current)
+      setScan(NO_SCAN)
+      const next = { code, feedback, person: result.person, local: Boolean(result.local), listAt: result.listAt ?? null }
+      candidateRef.current = next
+      setCandidate(next)
+      setScanId((id) => id + 1)
+      clearTimeout(candidateTimerRef.current)
+      candidateTimerRef.current = setTimeout(() => {
+        if (candidateRef.current === next) closeCandidate()
+      }, CONFIRM_TIMEOUT_MS)
+    },
+    [closeCandidate],
+  )
+
+  const confirmCandidate = useCallback(() => {
+    const current = candidateRef.current
+    if (!current || scanningRef.current) return
+    closeCandidate()
+    void commitScan(current.code, current.feedback)
+  }, [closeCandidate, commitScan])
+
+  const rejectCandidate = useCallback(() => {
+    const current = candidateRef.current
+    if (!current) return
+    closeCandidate()
+    showScan({ outcome: 'rejected', person: current.person, previous: null, local: true })
+    // Queda en la auditoría como decisión del puesto. Sin esperar ni avisar
+    // si falla: la persona ya no pasa. Sin señal no se reporta.
+    if (!current.local && navigator.onLine) {
+      void denySecurityStation(eventSlug, current.code).catch(() => {})
+    }
+  }, [closeCandidate, eventSlug, showScan])
+
+  /**
+   * Fuera del molinete, leer un código no registra nada: identifica a la
+   * persona y abre la ficha para que Seguridad la coteje y confirme. Los
+   * rechazos que se saben sin escribir (no encontrada, otra zona, sin lista)
+   * salen directo, como siempre. Un servidor que no conoce el preview
+   * responde con el ingreso ya hecho y se muestra tal cual.
+   */
+  const handleScan = useCallback(
+    async (code, feedback) => {
+      if (kiosk) return commitScan(code, feedback)
+      if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+      if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
+        lockStation('closed')
+        return
+      }
+      scanningRef.current = true
+      setBusy(true)
+      const previewOffline = () =>
+        scanStationOffline({
+          eventSlug,
+          code,
+          zoneScope: zoneScopeRef.current,
+          gate: zoneName || null,
+          preview: true,
+        })
+      try {
+        let result
+        if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
+          result = await previewOffline()
+        } else {
+          try {
+            const response = await scanSecurityStation(eventSlug, code, { preview: true })
+            if (degradedUntilRef.current) markDegraded(false)
+            updateDeadline(response.closesAt)
+            result = { ...normalizeStationScan(response), local: false }
+          } catch (error) {
+            if (!activeRef.current || lockedRef.current) return
+            const reason = securityStationAccessError(error)
+            if (reason) {
+              lockStation(reason)
+              return
+            }
+            const outcome =
+              error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
+            // Nada se escribió: sin respuesta (o con 429) y con lista guardada,
+            // se identifica con la lista.
+            if ((outcome === 'uncertain' || outcome === 'rate_limited') && (await getAllowlist(eventSlug).catch(() => null))) {
+              markDegraded(true)
+              result = await previewOffline()
+            } else {
+              // La ficha no se pudo pedir y no hay lista: no se registró nada.
+              // No es el "no pudimos confirmar" de un ingreso en duda.
+              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+            }
+          }
+        }
+        if (!activeRef.current || lockedRef.current) return
+        if (result.outcome === 'identified') {
+          // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
+          playCheckinFeedback('identified', feedback)
+          openCandidate(code, feedback, result)
+          return
+        }
+        showScan(result)
+        playCheckinFeedback(result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome, feedback)
+        if (result.local) void readOffline()
+      } finally {
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+      }
+    },
+    [
+      access,
+      commitScan,
+      eventSlug,
+      kiosk,
+      lockStation,
+      markDegraded,
+      openCandidate,
+      readOffline,
+      showScan,
+      updateDeadline,
+      zoneName,
+    ],
+  )
+
+  // La ficha abierta toma el teclado: Enter confirma y Esc cancela, también
+  // con un lector USB conectado, salvo que se esté escribiendo en un campo.
+  useEffect(() => {
+    if (!candidate || exitOpen) return undefined
+    confirmRef.current?.focus({ preventScroll: true })
+    const openedAt = performance.now()
+    let lastPrintableAt = -Infinity
+    // Antes que el botón: un lector USB/BT "tipea" el código de OTRA persona
+    // y cierra con Enter; ese Enter (o uno mantenido) no puede confirmar a la
+    // persona que está en pantalla. Sólo vale un Enter suelto, con la ficha
+    // abierta hace un momento.
+    const guardEnter = (event) => {
+      const now = performance.now()
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        lastPrintableAt = now
+        return
+      }
+      if (event.key !== 'Enter') return
+      if (event.repeat || now - lastPrintableAt < 150 || now - openedAt < 400) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    const onKey = (event) => {
+      // El Esc que cerró otro diálogo (Salir) no es un "No pasa".
+      if (event.defaultPrevented) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        rejectCandidate()
+      }
+    }
+    window.addEventListener('keydown', guardEnter, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', guardEnter, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [candidate, exitOpen, rejectCandidate])
 
   const accessClosed = access === 'closed' || access === 'session_expired'
   // Sin red, o con red y el servidor sin responder: se opera con la lista.
@@ -372,7 +641,9 @@ export default function SecurityStationPage({
   const scannerVisible = access === 'ready' && (online || usingList)
   const status = accessClosed
     ? access
-    : scan.outcome && (online || OFFLINE_STATUSES.has(scan.outcome) || scan.local)
+    : candidate
+      ? 'identified'
+      : scan.outcome && (online || OFFLINE_STATUSES.has(scan.outcome) || scan.local)
       ? scan.outcome
       : usingList && access === 'ready'
         ? online
@@ -382,8 +653,11 @@ export default function SecurityStationPage({
           ? 'offline'
           : access
   const showPerson = Boolean(scan.outcome) && status === scan.outcome
+  const resultPerson = candidate ? candidate.person : showPerson ? scan.person : null
   const customStatus = [
     'closed',
+    'identified',
+    'rejected',
     'loading',
     'offline',
     'offline_ready',
@@ -396,10 +670,13 @@ export default function SecurityStationPage({
     'ready',
     'unavailable',
     'uncertain',
+    'preview_uncertain',
   ].includes(status)
   const passed = status === 'checked_in'
   const waiting = status === 'ready' || status === 'loading'
-  const StatusIcon = passed
+  const StatusIcon = status === 'identified'
+    ? UserCheck
+    : passed
     ? CheckCircle2
     : status === 'queued_offline'
       ? Clock
@@ -412,8 +689,13 @@ export default function SecurityStationPage({
             : CircleAlert
   const listTime = offline.listAt ? formatScheduleTime(offline.listAt, locale) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
-  const localNote =
-    showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
+  const localNote = candidate
+    ? candidate.local && candidate.listAt
+      ? t('securityGate.station.offlineNote.local', {
+          time: formatScheduleTime(candidate.listAt, locale),
+        })
+      : ''
+    : showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
       ? t(
           scan.outcome === 'queued_offline'
             ? 'securityGate.station.offlineNote.queued'
@@ -424,12 +706,16 @@ export default function SecurityStationPage({
   const syncLine = accessClosed
     ? ''
     : usingList
-      ? t(online ? 'securityGate.station.sync.degraded' : 'securityGate.station.sync.offline', {
-          count: offline.pending,
-          time: listTime,
-        })
+      ? t(
+          `securityGate.station.sync.${online ? 'degraded' : 'offline'}${
+            offline.pending === 0 ? 'None' : offline.pending === 1 ? 'One' : ''
+          }`,
+          { count: offline.pending, time: listTime },
+        )
       : online && offline.pending > 0
-        ? t('securityGate.station.sync.sending', { count: offline.pending })
+        ? t(`securityGate.station.sync.sending${offline.pending === 1 ? 'One' : ''}`, {
+            count: offline.pending,
+          })
         : ''
 
   return (
@@ -445,6 +731,28 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          <DoorPendingSync
+            eventSlug={eventSlug}
+            isOnline={online}
+            pendingCount={offline.pending}
+            syncing={stationSyncing}
+            revision={offline}
+            includeForced={false}
+            onSync={() => syncOffline({ reopen: true })}
+          />
+          {!candidate && (
+            <button
+              type="button"
+              className="checkin-app__exit station-tutorial-toggle"
+              aria-pressed={tutorialOpen}
+              onClick={() => setTutorialOpen((open) => !open)}
+            >
+              {tutorialOpen ? <ArrowLeft size={16} aria-hidden /> : <BookOpen size={16} aria-hidden />}
+              <span>
+                {t(tutorialOpen ? 'securityGate.station.tutorial.back' : 'securityGate.station.tutorial.open')}
+              </span>
+            </button>
+          )}
           <LanguageToggle compact />
           <ThemeToggle compact />
           <button
@@ -458,6 +766,21 @@ export default function SecurityStationPage({
           </button>
         </div>
       </header>
+      {tutorialOpen ? (
+        <main className="checkin-app__station checkin-app__station--guide">
+          <DoorTutorial
+            chapters={STATION_TUTORIAL.chapters}
+            videoBase={STATION_TUTORIAL.videoBase}
+            guidePath={STATION_TUTORIAL.guidePath}
+            watchedKey={STATION_TUTORIAL.watchedKey}
+            results={STATION_TUTORIAL.results}
+            states={null}
+            onWatchedChange={onTutorialWatched}
+          >
+            <StationCredentialGuide />
+          </DoorTutorial>
+        </main>
+      ) : (
       <main className="checkin-app__station">
         <h1 className="visually-hidden">
           <ShieldCheck size={22} aria-hidden />
@@ -471,12 +794,55 @@ export default function SecurityStationPage({
               ? `securityGate.station.${status}`
               : `admin.checkin.scanner.outcome.${status}`,
           )}
-          person={showPerson ? scan.person : null}
-          previous={showPerson ? scan.previous : null}
-          scanId={showPerson ? scanId : 0}
-          clearMs={showPerson ? RESULT_CLEAR_MS : 0}
+          person={resultPerson}
+          previous={!candidate && showPerson ? scan.previous : null}
+          scanId={candidate || showPerson ? scanId : 0}
+          clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
         />
+        {candidate && (
+          <div
+            className="station-confirm"
+            role="group"
+            aria-label={t('securityGate.station.identified')}
+          >
+            <div className="station-confirm__actions">
+              <button
+                ref={confirmRef}
+                type="button"
+                className="btn btn--primary station-confirm__admit"
+                onClick={confirmCandidate}
+              >
+                <CheckCircle2 size={20} aria-hidden />
+                {t('securityGate.station.confirm.admit')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost station-confirm__reject"
+                onClick={rejectCandidate}
+              >
+                <X size={20} aria-hidden />
+                {t('securityGate.station.confirm.reject')}
+              </button>
+            </div>
+            <p className="station-confirm__hint">
+              {t('securityGate.station.confirm.keys')}
+              <span className="visually-hidden">
+                {' · '}
+                {t('securityGate.station.confirm.expires', { seconds: CONFIRM_TIMEOUT_MS / 1000 })}
+              </span>
+            </p>
+          </div>
+        )}
+        {status === 'ready' && tutorialWatched === 0 && (
+          <p className="station-tutorial-hint">
+            <BookOpen size={18} aria-hidden />
+            <span>{t('securityGate.station.tutorial.hint')}</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTutorialOpen(true)}>
+              {t('securityGate.station.tutorial.hintAction')}
+            </button>
+          </p>
+        )}
         {syncLine && (
           <p className="checkin-app__station-sync" role="status">
             {syncLine}
@@ -507,6 +873,8 @@ export default function SecurityStationPage({
         {scannerVisible && (
           <AdminQrScanner
             busy={busy || gate === 'opening'}
+            paused={Boolean(candidate)}
+            manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
             privateStation
@@ -514,11 +882,12 @@ export default function SecurityStationPage({
           />
         )}
       </main>
+      )}
       {exitOpen ? (
         <CheckInExitDialog
           pendingCount={offline.pending}
           isOnline={online}
-          onSync={() => void syncOffline()}
+          onSync={() => void syncOffline({ reopen: true })}
           lead={t('securityGate.station.exitLead')}
           onCancel={() => setExitOpen(false)}
           onConfirm={() => {

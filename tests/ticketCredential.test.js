@@ -330,3 +330,38 @@ describe('lectores de escaneo: PT1 nunca se reinterpreta', async () => {
     expect(buildCredentialUrl({ code: TICKET_ID, eventSlug: 'pitbull', type: 'ticket' })).toMatch(/credencial=/)
   })
 })
+
+// Fase 04 (H13): una "clave pública" de orden chico hace verificar una firma
+// trivial (R = identidad, S = 0) para cualquier cuerpo. No entra al registro.
+describe('registro: claves de orden chico', () => {
+  const smallOrder = [
+    '0100000000000000000000000000000000000000000000000000000000000000',
+    '0100000000000000000000000000000000000000000000000000000000000080',
+    'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+    'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  ]
+
+  it.each(smallOrder)('rechaza %s', (hex) => {
+    const entry = { ...keyPair('k1').entry, jwk: { kty: 'OKP', crv: 'Ed25519', x: bytesToBase64Url(Buffer.from(hex, 'hex')) } }
+    expect(() => createVerificationKeyRegistry([entry], ENV)).toThrow(/orden chico/)
+  })
+
+  it('la firma trivial con la identidad no verifica porque la clave no entra', async () => {
+    const forgedBody = serializeTicketClaims(claims())
+    const forged = encodeTicketCredential(forgedBody, new Uint8Array(64).fill(0).map((_, i) => (i === 0 ? 1 : 0)))
+    const identity = { ...keyPair('k1').entry, jwk: { kty: 'OKP', crv: 'Ed25519', x: bytesToBase64Url(Buffer.from(smallOrder[0], 'hex')) } }
+    expect(() => createVerificationKeyRegistry([identity], ENV)).toThrow()
+    // Con una clave real, esa misma "firma" es inválida.
+    const registry = createVerificationKeyRegistry([keyPair('k1').entry], ENV)
+    const result = await verifyTicketCredential(forged, { registry, now: NOW })
+    expect(result).toMatchObject({ ok: false, reason: 'bad_signature' })
+  })
+})
+
+// Fase 04 (H12): las marcas invisibles que agregan lectores y apps de
+// mensajería no pueden hacer que un PT1 se trate como QR viejo.
+describe('PT1 con marcas invisibles adelante', () => {
+  it.each(['\u2060', '\u200E', '\u200F', '\u180E', '\u200B', '\uFEFF'])('U+%s sigue siendo firmado', (mark) => {
+    expect(looksLikeSignedTicketCredential(`${mark}PT1:ABCDEF`)).toBe(true)
+  })
+})

@@ -102,6 +102,24 @@ describe('createTicketSigningKeys', () => {
     expect(createTicketSigningKeys({ VERCEL_ENV: 'production', PLU_TICKET_SIGNING_KEYS: '{x' }).available).toBe(false)
   })
 
+  it('regresión: un verifyUntil inválido deja la firma no disponible en vez de tirar', () => {
+    const k2 = pem()
+    const keyring = {
+      environment: 'production',
+      activeKid: 'p2',
+      issue: true,
+      keys: { p2: { privatePem: k2.privatePem }, p1: { publicPem: k1.publicPem, status: 'retired', verifyUntil: 'basura' } },
+    }
+    let keys
+    expect(() => {
+      keys = keysFor(keyring)
+    }).not.toThrow()
+    expect(keys.available).toBe(false)
+    expect(keys.canIssue).toBe(false)
+    expect(keys.registry).toBeNull()
+    expect(keys.configError).toMatch(/verifyUntil/)
+  })
+
   it('issue:false verifica pero no emite (despliegue en dos pasos)', () => {
     const keys = keysFor({ environment: 'production', activeKid: 'p1', keys: { p1: { privatePem: k1.privatePem } } })
     expect(keys.available).toBe(true)

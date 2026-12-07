@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, Ban, Download, Eye, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
+import { BadgeCheck, Ban, Download, Eye, History, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
+import AdminRefineToggle from '../../components/admin/AdminRefineToggle.jsx'
 import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
 import AdminOrderTotals from '../../components/admin/AdminOrderTotals.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
@@ -18,12 +19,13 @@ import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
 import { isFilterActive } from '../../lib/adminFilterValue.js'
 import { createSpreadsheet } from '../../services/exportService.js'
-import { AdminTableActions, AdminTableActionsEmpty } from '../../components/admin/AdminTableCells.jsx'
+import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import PaymentValidationDialog from '../../components/admin/PaymentValidationDialog.jsx'
 import TicketReopenDialog from '../../components/admin/TicketReopenDialog.jsx'
 import ManualTicketSaleDialog from '../../components/admin/ManualTicketSaleDialog.jsx'
 import TicketOrderLifecycleDialog from '../../components/admin/TicketOrderLifecycleDialog.jsx'
+import TicketOrderTraceDialog from '../../components/admin/TicketOrderTraceDialog.jsx'
 import {
   cancelTicketOrder,
   listTicketOrders,
@@ -65,11 +67,18 @@ const CHANNEL_FILTERS = [
   ['courtesy', 'admin.ticketOrders.channelCourtesy'],
 ]
 
+// Mismo formato que la cola de Atletas ("6 dic, 19:04"): "6/12/26, 7:04 p. m."
+// partía la celda en dos renglones y las dos colas de Cobros no coincidían.
 function formatUploadedAt(value, locale) {
   if (!value) return '—'
-  return new Date(value).toLocaleString(locale === 'en' ? 'en-US' : 'es-AR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString(locale === 'en' ? 'en-US' : 'es-AR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: locale === 'en',
   })
 }
 
@@ -238,6 +247,7 @@ export default function TicketOrdersSection({
   const [serverCounts, setServerCounts] = useState(null)
   // Recuento: período de creación; los totales suman el filtro entero.
   const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
+  const [refineOpen, setRefineOpen] = useState(false)
   const [totals, setTotals] = useState(null)
   const [exporting, setExporting] = useState(false)
   const periodRef = useRef(period)
@@ -252,6 +262,7 @@ export default function TicketOrdersSection({
   const [manualSaleError, setManualSaleError] = useState('')
   // Cancelar / volver a aceptar: { mode: 'cancel' | 'reinstate', row }.
   const [lifecycle, setLifecycle] = useState(null)
+  const [traceOrderId, setTraceOrderId] = useState(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [lifecycleError, setLifecycleError] = useState('')
   const loadedRef = useRef(false)
@@ -807,7 +818,7 @@ export default function TicketOrdersSection({
     notifySuccess(t('admin.toasts.proofTrashed'))
   }
 
-  function renderTicketRowActions(row, { compact = false } = {}) {
+  function renderTicketRowActions(row) {
     const approving = approvingId === row.id
     // Un camino por caso: Validar la abierta, Acreditar la que venció el cron
     // con comprobante, Volver a aceptar lo que cerró una persona, Cancelar lo
@@ -820,9 +831,6 @@ export default function TicketOrdersSection({
       row.provider === 'manual' &&
       (OPEN_TICKET_STATUSES.includes(row.status) || row.status === 'aprobado')
     const viewProof = Boolean(row.paymentProofPath) && !validate
-    if (!validate && !settle && !reinstate && !cancel && !viewProof) {
-      return compact ? null : <AdminTableActionsEmpty />
-    }
 
     return (
       <AdminTableActions>
@@ -874,6 +882,13 @@ export default function TicketOrdersSection({
             variant="danger"
           />
         ) : null}
+        {/* La traza va siempre: es lectura y responde "¿qué pasó con esta compra?". */}
+        <AdminIconButton
+          icon={History}
+          label={t('admin.ticketOrders.traceAction')}
+          onClick={() => setTraceOrderId(row.id)}
+          variant="ghost"
+        />
       </AdminTableActions>
     )
   }
@@ -981,11 +996,23 @@ export default function TicketOrdersSection({
             ) : null}
           </div>
         </div>
-        <div className="admin-orders-block__refine">
+        <div
+          id="ticket-orders-refine"
+          className={`admin-orders-block__refine${refineOpen ? '' : ' is-collapsed'}`}
+        >
           <AdminFilterSearch
             placeholder={t('admin.ticketOrders.search')}
             query={query}
             onQueryChange={setQuery}
+          />
+          <AdminRefineToggle
+            open={refineOpen}
+            onToggle={() => setRefineOpen((value) => !value)}
+            controls="ticket-orders-refine"
+            activeCount={
+              [channel, eventSlug].filter((value) => value && value !== 'all').length +
+              (period?.from || period?.to ? 1 : 0)
+            }
           />
           <AdminFilterSelect
             id="ticket-orders-channel"
@@ -1013,7 +1040,6 @@ export default function TicketOrdersSection({
           />
         </div>
       </div>
-
       <AdminAppliedFilters filters={appliedFilters} query={query} onQueryChange={setQuery} />
 
       <AdminOrderTotals totals={totals} />
@@ -1047,6 +1073,9 @@ export default function TicketOrdersSection({
               key: 'attendees',
               label: t('admin.ticketOrders.buyerColumn'),
               mobile: 'primary',
+              // Anchos pensados para ~920px (panel a 1280): la acción tiene que
+              // entrar sin scroll horizontal, como en la cola de Atletas.
+              width: 176,
               sortable: true,
               render: (row) => {
                 // Quien pagó. Sin nombre de comprador (órdenes viejas) queda el
@@ -1078,10 +1107,12 @@ export default function TicketOrdersSection({
             ...(showEventColumn
               ? [
                   {
+                    // En la tabla el evento va arriba de las entradas (una
+                    // columna menos); las cards lo conservan como fila propia.
                     key: 'event',
                     label: t('admin.columns.event'),
                     mobile: 'default',
-                    width: 160,
+                    cardOnly: true,
                     sortable: true,
                   },
                 ]
@@ -1092,10 +1123,16 @@ export default function TicketOrdersSection({
               key: 'ticketType',
               label: t('admin.ticketOrders.entryColumn'),
               mobile: 'default',
-              width: 250,
+              width: 208,
               sortable: true,
-              render: (row) =>
-                row.entryLines.length ? (
+              render: (row) => (
+                <>
+                {showEventColumn && row.event ? (
+                  <span className="admin-orders-block__entry-event" title={row.event}>
+                    {row.event}
+                  </span>
+                ) : null}
+                {row.entryLines.length ? (
                   <ul className="admin-orders-block__entries">
                     {row.entryLines.slice(0, ENTRY_LINES_VISIBLE).map((line) => (
                       <li key={line.key} className="admin-orders-block__entry">
@@ -1143,15 +1180,9 @@ export default function TicketOrdersSection({
                   <span className="admin-orders-block__order-date">
                     {t('admin.ticketOrders.entryUnknown')}
                   </span>
-                ),
-            },
-            {
-              key: 'channel',
-              label: t('admin.columns.method'),
-              mobile: 'hidden',
-              width: 130,
-              sortable: true,
-              render: (row) => (row.channel ? row.channel : '—'),
+                )}
+                </>
+              ),
             },
             {
               // Monto con la cantidad de entradas debajo: eran dos columnas.
@@ -1160,7 +1191,7 @@ export default function TicketOrdersSection({
               mobile: 'default',
               desktop: 'numeric',
               align: 'end',
-              width: 116,
+              width: 108,
               sortable: true,
               render: (row) => {
                 const count = ticketCountLabel(row, t)
@@ -1177,26 +1208,33 @@ export default function TicketOrdersSection({
               },
             },
             {
-              // Estado del comprobante y fecha de carga juntos.
+              // Cómo se cobra: medio arriba, evidencia abajo — la misma columna
+              // "Cobro" que la cola de Atletas. Eran "Método" y "Comprobante"
+              // por separado y empujaban la acción fuera de la pantalla.
               key: 'proofStatus',
-              label: t('admin.ticketOrders.proof'),
+              label: t('admin.athletePayments.columnCharge'),
               mobile: 'default',
-              width: 150,
+              width: 156,
               sortable: true,
+              sortAccessor: (row) => `${row.channel ?? ''} ${row.proofStatus ?? ''}`,
               render: (row) => {
                 const hasProof = Boolean(row.paymentProofPath)
                 const showReserved =
                   !hasProof && OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.reservedAgo)
                 return (
                   <div className="admin-orders-block__stack">
+                    <span className="admin-orders-block__method">{row.channel || '—'}</span>
                     {hasProof ? (
                       <button
                         type="button"
                         className="admin-orders-block__proof"
+                        aria-label={`${t('admin.ticketOrders.viewProof')} · ${row.proofStatus}`}
                         onClick={() => openProof(row, 'view')}
                       >
                         <Paperclip size={13} aria-hidden />
-                        {row.proofStatus}
+                        {row.proofUploadedAt && row.proofUploadedAt !== '—'
+                          ? row.proofUploadedAt
+                          : row.proofStatus}
                       </button>
                     ) : showReserved && row.proofStatus === '—' ? null : (
                       <span className="admin-orders-block__proof-note">{row.proofStatus}</span>
@@ -1206,9 +1244,7 @@ export default function TicketOrdersSection({
                         {t('admin.ticketOrders.reservedAgo', { when: row.reservedAgo })}
                       </span>
                     ) : null}
-                    {hasProof && row.proofUploadedAt ? (
-                      <span className="admin-orders-block__order-date">{row.proofUploadedAt}</span>
-                    ) : null}
+
                   </div>
                 )
               },
@@ -1217,7 +1253,7 @@ export default function TicketOrdersSection({
               key: 'status',
               label: t('admin.columns.status'),
               mobile: 'badge',
-              width: 150,
+              width: 140,
               sortable: true,
               // El motivo debajo del estado: para decidir si volver a aceptar
               // hace falta saber por qué se cerró, sin abrir la orden.
@@ -1258,10 +1294,10 @@ export default function TicketOrdersSection({
               key: 'actions',
               label: t('admin.columns.action'),
               mobile: 'action',
-              width: 128,
+              width: 120,
               className: 'data-table__column--actions',
               render: (row) => renderTicketRowActions(row),
-              mobileRender: (row) => renderTicketRowActions(row, { compact: true }),
+              mobileRender: (row) => renderTicketRowActions(row),
             },
           ]}
           rows={rows}
@@ -1325,6 +1361,10 @@ export default function TicketOrdersSection({
           }}
           onConfirm={handleLifecycleConfirm}
         />
+      ) : null}
+
+      {traceOrderId ? (
+        <TicketOrderTraceDialog orderId={traceOrderId} onClose={() => setTraceOrderId(null)} />
       ) : null}
 
       {manualSaleOpen ? (

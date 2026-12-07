@@ -101,6 +101,9 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/security-zones/preset',
   'PATCH /api/security-zones/members/:userId',
   'GET /api/auth/security-users',
+  // Cómo entró cada cuenta de puerta (sesiones, dispositivos): mismo guard y mismo
+  // assertEventAccess que la lista (tests/api.eventScopeTeam.test.js: otro evento → 403).
+  'GET /api/auth/security-users/access-activity',
   'POST /api/auth/security-users',
   'POST /api/auth/security-users/bulk',
   'POST /api/auth/security-users/deactivate-all',

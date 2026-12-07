@@ -109,6 +109,24 @@ describe('allowlist offline de inscripciones', () => {
     expect((await db.findInAllowlist('pitbull', 'qr-1'))?.entry.checkedInLocally).toBe(true)
   })
 
+  it('regresión: sumar una excepción a un ingreso encolado le da una clave nueva (otro pedido)', async () => {
+    await db.downloadAllowlist('pitbull', { tickets: [{ qrToken: 'qr-1', ticketCode: 'TCK-1', attendeeName: 'Ana' }] })
+    const first = await db.enqueueCheckin({ eventSlug: 'pitbull', kind: 'ticket', qrToken: 'qr-1' })
+    const forced = await db.enqueueCheckin({
+      eventSlug: 'pitbull',
+      kind: 'ticket',
+      qrToken: 'qr-1',
+      force: 'validity',
+      reason: 'Autorizado por coordinación',
+    })
+
+    expect(forced.localId).not.toBe(first.localId)
+    expect(forced).toMatchObject({ force: 'validity' })
+    const pending = await db.listPending()
+    expect(pending).toHaveLength(1)
+    expect(pending[0].localId).toBe(forced.localId)
+  })
+
   it('el código dictado encuentra la misma entrada que el QR', async () => {
     await db.downloadAllowlist('pitbull-puerta', {
       tickets: [{ qrToken: 'qr-1', ticketCode: 'TCK-1', gateCode: 'K4M-7QP', attendeeName: 'Ana' }],

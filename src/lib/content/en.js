@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'International standard' },
 ]
 
-/** Quick-access band under the hero — federation IA */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'About us',
   title: 'One standard to affiliate, compete and publish.',
@@ -234,7 +225,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2847',
   season: '26/27 season',
   status: 'Active membership',
@@ -543,7 +534,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2609',
 }
 
@@ -852,17 +843,28 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerStatus: 'Status',
     ledgerDate: 'Date',
     ledgerVenue: 'Venue',
+    ledgerDateVenue: 'Dates & venue',
+    ledgerQualification: 'Qualification',
+    ledgerQualificationValue: 'Minimum Totals',
     countdown: '{days} days to go',
   },
   soon: {
     title: 'Coming soon.',
     lead: "We're preparing the next edition. Dates, venue and qualification will be announced through PLU Argentina's official channels.",
+    primeTimeLink: 'What is Prime Time',
+    closingTitle: 'The stage is earned during the season.',
   },
   anthem: {
     title: 'Argentine National Anthem',
     credit: 'Instrumental · U.S. Navy Band',
     play: 'Play',
     pause: 'Pause',
+    seek: 'Anthem position',
+    volume: 'Volume',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    error: 'The audio could not be loaded.',
+    retry: 'Retry',
   },
   manifesto: {
     eyebrow: 'The National',
@@ -899,11 +901,14 @@ export const NATIONAL_CHAMPIONSHIP = {
       },
       {
         id: 'prime-time',
+        tag: 'Optional · the top Open by DOTS',
         title: 'Prime Time, for the highest level',
         text: 'Among qualified Open athletes, the best placed in the DOTS ranking compete in a special flight.',
+        action: { label: 'How it works', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
+        tag: 'The goal',
         title: 'Compete for the National Champion title',
         text: 'Every athlete competes in their weight class for the National Champion title, in Prime Time or not.',
       },
@@ -912,11 +917,57 @@ export const NATIONAL_CHAMPIONSHIP = {
   primeTime: {
     title: 'Prime Time',
     lead: 'Where performance makes the difference. More competition, more exposure, more level.',
-    facts: [
-      { label: 'Special flight', text: 'Brings together the highest-performing Open athletes among those already qualified for the National.' },
-      { label: 'DOTS ranking', text: 'To get there you have to finish among the best in the DOTS ranking.' },
-      { label: 'Not another class', text: 'Every athlete keeps competing in their weight class for the National Champion title. Only the stage changes.' },
+    what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
+    gatesLabel: 'How to reach Prime Time',
+    gatesTitle: 'Qualifying for the National is not enough.',
+    tiers: [
+      { id: 'temporada', label: 'Season', sub: 'Athletes competing on the PLU calendar' },
+      { id: 'nacional', label: 'National', sub: 'Qualifiers from every weight class' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'The special flight at the highest level' },
     ],
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filter 1',
+        title: 'Qualify for the National',
+        rule: 'Minimum Totals by weight class',
+        text: 'Your total is measured against the minimum for your class. Reaching it puts you in the National.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filter 2',
+        title: 'Make Prime Time',
+        rule: 'DOTS ranking among qualified Open athletes',
+        text: 'DOTS weighs your total against bodyweight, so performance can be compared across classes. The top of the ranking gets in.',
+      },
+    ],
+    slots: 'Slots',
+    note: {
+      eyebrow: 'Important',
+      title: 'Not a different class',
+      keeps: {
+        label: 'Stays the same',
+        items: ['You compete in your weight class.', 'You fight for your National Champion title.'],
+      },
+      changes: {
+        label: 'Changes',
+        items: ['The session: you compete in a special flight reserved for the highest level.'],
+      },
+    },
+    why: {
+      title: 'Why Prime Time?',
+      reasons: [
+        { verb: 'Elevate', text: 'the National Championship.' },
+        { verb: 'Reward', text: 'athletic performance.' },
+        { verb: 'Bring together', text: 'the best athletes in a single flight.' },
+        { verb: 'Create', text: 'more exposure and a professional experience.' },
+        { verb: 'Build', text: 'new role models within PLU Argentina.' },
+        {
+          verb: 'Identify',
+          text: 'athletes with the potential to represent PLU Argentina at higher levels.',
+        },
+      ],
+    },
   },
   info: {
     eyebrow: 'Official information',
@@ -937,6 +988,7 @@ export const NATIONAL_CHAMPIONSHIP = {
       rulebookValue: 'Current PLU rulebook',
     },
     openDocument: 'Open document',
+    pendingTitle: 'Published with the official call',
     openRulebook: 'See rulebook',
   },
   history: {

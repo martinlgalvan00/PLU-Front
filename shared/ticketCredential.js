@@ -60,7 +60,7 @@ const SIGNED_PREFIX = /^PT\d+:/i
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const BASE32_INDEX = new Map([...BASE32_ALPHABET].map((char, index) => [char, index]))
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const INVISIBLES = /[​-‍﻿ ]/g
+const INVISIBLES = /[\u180E\u200B-\u200F\u2060\uFEFF\u00A0]/g
 
 const encoder = new TextEncoder()
 export const TICKET_SIGNING_CONTEXT_BYTES = encoder.encode(TICKET_SIGNING_CONTEXT)

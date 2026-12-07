@@ -9,7 +9,8 @@ import mapWebp from '../assets/atmosphere/map-1280.webp'
 import mapWebp720 from '../assets/atmosphere/map-720.webp'
 import AnthemPlayer from '../components/ui/AnthemPlayer.jsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
-import NationalFlagVideo from '../components/ui/NationalFlagVideo.jsx'
+import NationalPrimeTime from '../components/ui/NationalPrimeTime.jsx'
+import NationalSoonHero from '../components/ui/NationalSoonHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
 import { useContent } from '../hooks/useContent.js'
@@ -27,7 +28,11 @@ import {
 } from '../services/nationalChampionshipService.js'
 
 function scrollToId(id) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Con "reducir movimiento" el salto es directo, sin desplazamiento animado.
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
 }
 
 function fill(template, values) {
@@ -50,6 +55,52 @@ function RoadProgress({ targetRef, still }) {
   const scaleY = useSpring(scrollYProgress, { stiffness: 140, damping: 30, mass: 0.4 })
   if (still) return <span className="national-road__progress is-still" aria-hidden />
   return <m.span className="national-road__progress" style={{ scaleY }} aria-hidden />
+}
+
+/**
+ * Cierre de la página: la acción para llegar al Nacional (afiliarse) y los
+ * estándares. Va en la página completa y también debajo de Prime Time en
+ * "Próximamente": después de contar a dónde se llega, dice cómo empezar.
+ */
+function NationalClosing({ copy, year, title, onNavigate }) {
+  return (
+    <section
+      className="national-closing surface-dark-island bg-surface bg-surface--midnight"
+      aria-labelledby="national-closing-title"
+    >
+      {year ? (
+        <span className="national-closing__year" aria-hidden>
+          {year}
+        </span>
+      ) : null}
+      <Reveal className="national-closing__inner" variant="up">
+        <h2 id="national-closing-title" className="national-closing__title">
+          {title ?? copy.closing.title}
+        </h2>
+        <p className="national-closing__lead">{copy.closing.lead}</p>
+        <div className="national-closing__actions">
+          <button
+            type="button"
+            className="btn btn--gold national-closing__cta"
+            onClick={() => onNavigate?.('members')}
+          >
+            {copy.closing.primary}
+          </button>
+          <button
+            type="button"
+            className="national-hero__link"
+            onClick={() => onNavigate?.('standards')}
+          >
+            {copy.closing.secondary}
+            <ArrowRight size={14} aria-hidden />
+          </button>
+        </div>
+        <p className="national-closing__signature">
+          <strong>{copy.closing.signature}</strong> {copy.closing.signatureSub}
+        </p>
+      </Reveal>
+    </section>
+  )
 }
 
 export default function NationalChampionshipPage({ onNavigate, onSelectEvent, events = [] }) {
@@ -94,37 +145,37 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     credit: copy.anthem.credit,
     playLabel: copy.anthem.play,
     pauseLabel: copy.anthem.pause,
+    seekLabel: copy.anthem.seek,
+    volumeLabel: copy.anthem.volume,
+    muteLabel: copy.anthem.mute,
+    unmuteLabel: copy.anthem.unmute,
+    errorLabel: copy.anthem.error,
+    retryLabel: copy.anthem.retry,
   }
 
-  // Edición sin publicar: solo la portada, con el himno y su pausa a la vista.
+  // Edición sin publicar: la portada con el himno y, debajo, Prime Time, que
+  // ya está confirmado oficialmente. Fechas, sede y tabla esperan la edición.
   if (edition?.comingSoon) {
     return (
       <main className="national-page national-page--soon">
-        <header className="national-hero national-soon surface-dark-island bg-surface bg-surface--grain">
-          <div className="national-hero__inner">
-            <NationalFlagVideo />
-            <Copy className="national-hero__copy" {...copyProps}>
-              <Item className="national-hero__eyebrow" {...itemProps}>
-                PLU Argentina · {fill(copy.meta.edition, { year: edition.year })}
-              </Item>
-              <span className="national-rule national-hero__rule" aria-hidden />
-              <Title className="national-hero__title" {...titleProps}>
-                <Line className="national-hero__title-lead" {...lineProps}>
-                  {copy.hero.titleLead}
-                </Line>{' '}
-                <Line className="national-hero__title-accent" {...lineProps}>
-                  {copy.soon.title}
-                </Line>
-              </Title>
-              <Item className="national-hero__lead national-soon__lead" {...itemProps}>
-                {copy.soon.lead}
-              </Item>
-              <Actions className="national-soon__anthem" {...itemProps}>
-                <AnthemPlayer src={anthemSrc} {...anthemCopy} />
-              </Actions>
-            </Copy>
-          </div>
-        </header>
+        <NationalSoonHero
+          eyebrow={`PLU Argentina · ${fill(copy.meta.edition, { year: edition.year })}`}
+          title={copy.hero.titleLead}
+          status={copy.soon.title}
+          lead={copy.soon.lead}
+          year={edition.year}
+          anthemSrc={anthemSrc}
+          anthemCopy={anthemCopy}
+          moreLabel={copy.soon.primeTimeLink}
+          onMore={() => scrollToId('prime-time')}
+        />
+        <NationalPrimeTime copy={copy} edition={edition} sources={sources} />
+        <NationalClosing
+          copy={copy}
+          year={edition.year}
+          title={copy.soon.closingTitle}
+          onNavigate={onNavigate}
+        />
       </main>
     )
   }
@@ -186,12 +237,14 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     },
   ]
 
+  const confirmedRows = infoRows.filter((row) => row.value)
+  const pendingRows = infoRows.filter((row) => !row.value)
+
   return (
     <main className="national-page">
-      {/* ── Portada: oscura en ambos temas, la bandera flameando como material ── */}
-      <header className="national-hero surface-dark-island bg-surface bg-surface--grain">
+      {/* ── Portada: oscura en ambos temas, la seda como material ── */}
+      <header className="national-hero surface-dark-island bg-surface bg-surface--silk bg-surface--grain">
         <div className="national-hero__inner">
-          <NationalFlagVideo />
           <Copy className="national-hero__copy" {...copyProps}>
             <Item className="national-hero__eyebrow" {...itemProps}>
               PLU Argentina · {fill(copy.meta.edition, { year: edition?.year ?? '' })}
@@ -245,21 +298,38 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                 {copy.phases[phase]}
               </dd>
             </div>
-            <div>
-              <dt>{copy.hero.ledgerDate}</dt>
-              <dd className={dates ? undefined : 'is-pending'}>
-                {dates ?? pending}
-                {days != null ? (
-                  <span className="national-hero__countdown">
-                    {fill(copy.hero.countdown, { days })}
-                  </span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{copy.hero.ledgerVenue}</dt>
-              <dd className={venue ? undefined : 'is-pending'}>{venue ?? pending}</dd>
-            </div>
+            {dates || venue ? (
+              <>
+                <div>
+                  <dt>{copy.hero.ledgerDate}</dt>
+                  <dd className={dates ? undefined : 'is-pending'}>
+                    {dates ?? pending}
+                    {days != null ? (
+                      <span className="national-hero__countdown">
+                        {fill(copy.hero.countdown, { days })}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{copy.hero.ledgerVenue}</dt>
+                  <dd className={venue ? undefined : 'is-pending'}>{venue ?? pending}</dd>
+                </div>
+              </>
+            ) : (
+              // Sin fecha ni sede publicadas, una sola casilla pendiente y la
+              // otra para lo que ya está confirmado.
+              <>
+                <div>
+                  <dt>{copy.hero.ledgerQualification}</dt>
+                  <dd>{copy.hero.ledgerQualificationValue}</dd>
+                </div>
+                <div>
+                  <dt>{copy.hero.ledgerDateVenue}</dt>
+                  <dd className="is-pending">{pending}</dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
       </header>
@@ -316,18 +386,30 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
             <RoadProgress targetRef={roadRef} still={reducedMotion} />
             <ol className="national-road__steps" aria-labelledby="national-road-title">
               {copy.road.steps.map((step, index) => (
-                <Reveal as="li" key={step.id} className="national-road__step" variant="up">
+                <Reveal
+                  as="li"
+                  key={step.id}
+                  className={`national-road__step${
+                    step.id === 'prime-time' ? ' national-road__step--branch' : ''
+                  }${index === copy.road.steps.length - 1 ? ' national-road__step--goal' : ''}`}
+                  variant="up"
+                >
                   <span className="national-road__index" aria-hidden>
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="national-road__body">
+                    {step.tag ? <p className="national-road__tag">{step.tag}</p> : null}
                     <h3 className="national-road__title">{step.title}</h3>
                     <p className="national-road__text">{step.text}</p>
                     {step.action ? (
                       <button
                         type="button"
                         className="national-road__action motion-icon-shift"
-                        onClick={() => onNavigate?.(step.action.view)}
+                        onClick={() =>
+                          step.action.anchor
+                            ? scrollToId(step.action.anchor)
+                            : onNavigate?.(step.action.view)
+                        }
                       >
                         {step.action.label}
                         <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
@@ -341,31 +423,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
         </div>
       </section>
 
-      {/* ── Prime Time ── */}
-      <section
-        className="national-prime surface-dark-island bg-surface bg-surface--steel"
-        aria-labelledby="national-prime-title"
-      >
-        <div className="national-prime__inner">
-          <Reveal className="national-prime__head" variant="up">
-            <p className="national-eyebrow">
-              {fill(copy.meta.edition, { year: edition?.year ?? '' })}
-            </p>
-            <h2 id="national-prime-title" className="national-prime__title">
-              {copy.primeTime.title}
-            </h2>
-            <p className="national-prime__lead">{copy.primeTime.lead}</p>
-          </Reveal>
-          <ul className="national-prime__facts">
-            {copy.primeTime.facts.map((fact) => (
-              <Reveal as="li" key={fact.label} className="national-prime__fact" variant="up">
-                <h3>{fact.label}</h3>
-                <p>{fact.text}</p>
-              </Reveal>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <NationalPrimeTime copy={copy} edition={edition} />
 
       {/* ── Información oficial ── */}
       <section className="national-info" aria-labelledby="national-info-title">
@@ -378,10 +436,10 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
             <p className="national-lead">{copy.info.lead}</p>
           </header>
           <dl className="national-info__table">
-            {infoRows.map((row) => (
+            {confirmedRows.map((row) => (
               <div key={row.key} className="national-info__row">
                 <dt>{row.label}</dt>
-                <dd className={row.value ? undefined : 'is-pending'}>
+                <dd>
                   {row.href ? (
                     <a href={row.href} target="_blank" rel="noreferrer">
                       {row.value}
@@ -393,12 +451,24 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                       <ArrowRight size={13} aria-hidden />
                     </button>
                   ) : (
-                    (row.value ?? pending)
+                    row.value
                   )}
                 </dd>
               </div>
             ))}
           </dl>
+          {pendingRows.length ? (
+            <div className="national-info__pending">
+              <h3 id="national-info-pending" className="national-info__pending-title">
+                <span>{pending}</span> {copy.info.pendingTitle}
+              </h3>
+              <ul aria-labelledby="national-info-pending">
+                {pendingRows.map((row) => (
+                  <li key={row.key}>{row.label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {sources.length ? (
             <p className="national-info__source">
               <span>{copy.meta.updatedLabel}:</span>{' '}
@@ -452,38 +522,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
         </div>
       </section>
 
-      {/* ── Cierre ── */}
-      <section
-        className="national-closing surface-dark-island bg-surface bg-surface--midnight"
-        aria-labelledby="national-closing-title"
-      >
-        <Reveal className="national-closing__inner" variant="up">
-          <h2 id="national-closing-title" className="national-closing__title">
-            {copy.closing.title}
-          </h2>
-          <p className="national-closing__lead">{copy.closing.lead}</p>
-          <div className="national-closing__actions">
-            <button
-              type="button"
-              className="btn btn--gold national-closing__cta"
-              onClick={() => onNavigate?.('members')}
-            >
-              {copy.closing.primary}
-            </button>
-            <button
-              type="button"
-              className="national-hero__link"
-              onClick={() => onNavigate?.('standards')}
-            >
-              {copy.closing.secondary}
-              <ArrowRight size={14} aria-hidden />
-            </button>
-          </div>
-          <p className="national-closing__signature">
-            <strong>{copy.closing.signature}</strong> {copy.closing.signatureSub}
-          </p>
-        </Reveal>
-      </section>
+      <NationalClosing copy={copy} year={edition?.year} onNavigate={onNavigate} />
     </main>
   )
 }

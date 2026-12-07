@@ -27,9 +27,33 @@
   font-size: 12px;
 }
 
+/* Control propio en los dos temas: el select nativo salía gris de sistema en
+   oscuro dentro del panel. Sin tokens del panel (sitio público), cae a los
+   del sitio. */
 .security-pdf-action__range select {
+  background-color: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 10px;
+  color: var(--admin-ink, var(--color-text-primary));
+  color-scheme: light dark;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   min-height: 44px;
   min-width: 56px;
+  padding: 0 6px 0 10px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.security-pdf-action__range select:hover {
+  background-color: var(--admin-control-hover, var(--color-bg-elevated));
+}
+
+.security-pdf-action__range select:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-brand-celeste));
+  outline-offset: 2px;
 }
 
 .security-pdf-action small {

@@ -9,6 +9,7 @@
  * cuenta para que la puerta lo explique antes de tocar "Registrar ingreso".
  */
 
+import { calendarDateInTimeZone } from './format.js'
 import { formatBundleDay } from './ticketBundle.js'
 
 export const WARMUP_ZONE_SCOPE = 'athletes_coaches'
@@ -48,6 +49,36 @@ export function normalizeWarmupAccess(raw) {
       .filter((item) => item.name),
     checkedInAt: checkIn?.scanned_at ?? checkIn?.scannedAt ?? null,
   }
+}
+
+/**
+ * La misma regla que `registration_warmup_access`, resuelta con la lista del
+ * teléfono (`warmup` de cada inscripción, 20280107100000) para decidir sin
+ * señal. null si la lista no trae el dato (servidor anterior): sin dato, la
+ * entrada en calor sigue pidiendo conexión.
+ */
+export function offlineWarmupAccess(listWarmup, now = new Date()) {
+  if (!listWarmup || typeof listWarmup !== 'object') return null
+  const today = calendarDateInTimeZone(now)
+  const competesDay = cleanDay(listWarmup.competesDay)
+  const coachingDays = (Array.isArray(listWarmup.coachingDays) ? listWarmup.coachingDays : [])
+    .map(cleanDay)
+    .filter(Boolean)
+  const reason =
+    competesDay === today
+      ? WARMUP_REASON.COMPETES
+      : coachingDays.includes(today)
+        ? WARMUP_REASON.COACH
+        : competesDay
+          ? WARMUP_REASON.NOT_TODAY
+          : WARMUP_REASON.NO_SCHEDULE
+  // El ingreso a la entrada en calor es uno POR DÍA. La lista vale 36 h: bajada
+  // el 12 después de que entró, el 13 seguía diciendo "ya entró" y frenaba a
+  // un entrenador que el servidor dejaba pasar. Sólo cuenta el de hoy.
+  const rawCheckedInAt = typeof listWarmup.checkedInAt === 'string' ? listWarmup.checkedInAt : null
+  const checkedInAt =
+    rawCheckedInAt && calendarDateInTimeZone(rawCheckedInAt) === today ? rawCheckedInAt : null
+  return { allowed: reason !== WARMUP_REASON.NOT_TODAY, reason, competesDay, coaching: [], checkedInAt }
 }
 
 /**

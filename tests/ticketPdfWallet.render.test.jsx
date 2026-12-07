@@ -26,12 +26,16 @@ vi.mock('../src/services/eventCardService.js', () => ({
 const buildTicketsPdf = vi.fn()
 const saveTicketsPdf = vi.fn()
 const shareTicketsPdf = vi.fn()
+const saveTicketPdfFiles = vi.fn()
+const shareTicketPdfFiles = vi.fn()
 const canSharePdf = vi.fn(() => false)
 
 vi.mock('../src/services/ticketPdfService.js', () => ({
   buildTicketsPdf: (...args) => buildTicketsPdf(...args),
   saveTicketsPdf: (...args) => saveTicketsPdf(...args),
   shareTicketsPdf: (...args) => shareTicketsPdf(...args),
+  saveTicketPdfFiles: (...args) => saveTicketPdfFiles(...args),
+  shareTicketPdfFiles: (...args) => shareTicketPdfFiles(...args),
   canSharePdf: () => canSharePdf(),
   prepareTicketPdfHero: vi.fn().mockResolvedValue(null),
   waitForSheetsReady: vi.fn().mockResolvedValue(undefined),
@@ -46,6 +50,8 @@ beforeEach(() => {
   buildTicketsPdf.mockReset().mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }))
   saveTicketsPdf.mockReset()
   shareTicketsPdf.mockReset().mockResolvedValue(true)
+  saveTicketPdfFiles.mockReset().mockResolvedValue(undefined)
+  shareTicketPdfFiles.mockReset().mockResolvedValue(true)
   canSharePdf.mockReset().mockReturnValue(false)
 })
 
@@ -116,30 +122,65 @@ describe('PDF de entradas en la billetera', () => {
     await waitFor(() => expect(saveTicketsPdf).toHaveBeenCalledTimes(1))
   })
 
-  it('«Todas en un PDF» junta solo las entradas con QR vivo, en orden', async () => {
+  it('«todas» arma un PDF por entrada, solo las que tienen QR vivo, en orden', async () => {
     renderWallet({
       tickets: [
         ticket(),
-        ticket({ id: 'tk-2', attendeeName: 'Juan Perez', qrToken: 'qr-2', gateCode: 'ZX98QW' }),
+        ticket({ id: 'tk-2', attendeeName: 'Camila Rearte', ticketCode: 'TCK-2', qrToken: 'qr-2', gateCode: 'ZX98QW' }),
         ticket({ id: 'tk-3', attendeeName: 'Sellada', qrToken: null, gateCode: null, passSealed: true }),
       ],
     })
 
-    expect(screen.getByText('1 entrada todavía no se habilita y no va en el PDF.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Todas en un PDF' }))
+    // La sellada figura en «Repartir entradas», sin acciones y diciendo por qué.
+    expect(screen.getByText('Se habilita antes del evento')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Descargar la entrada de Sellada' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas, un PDF cada una' }))
 
-    await waitFor(() => expect(saveTicketsPdf).toHaveBeenCalledTimes(1))
-    const [entries] = buildTicketsPdf.mock.calls[0]
-    expect(entries.map((entry) => new URL(entry.qrText).searchParams.get('credencial'))).toEqual([
-      'qr-1',
-      'qr-2',
+    await waitFor(() => expect(saveTicketPdfFiles).toHaveBeenCalledTimes(1))
+    // Un PDF por entrada: dos armados, cada uno con una sola hoja.
+    expect(buildTicketsPdf).toHaveBeenCalledTimes(2)
+    expect(buildTicketsPdf.mock.calls.map(([entries]) => entries.length)).toEqual([1, 1])
+    expect(
+      buildTicketsPdf.mock.calls.map(([entries]) => new URL(entries[0].qrText).searchParams.get('credencial')),
+    ).toEqual(['qr-1', 'qr-2'])
+    // Misma titular en las dos: el código de la entrada hace único cada archivo.
+    expect(saveTicketPdfFiles.mock.calls[0][0].map((file) => file.filename)).toEqual([
+      'entrada-pitbull-classic-2026-camila-rearte-tck-1.pdf',
+      'entrada-pitbull-classic-2026-camila-rearte-tck-2.pdf',
     ])
-    expect(saveTicketsPdf.mock.calls[0][1]).toBe('entradas-pitbull-classic-2026.pdf')
+    expect(saveTicketsPdf).not.toHaveBeenCalled()
   })
 
-  it('con una sola entrada no ofrece «Todas en un PDF»', () => {
+  it('«todas» en un celular las manda juntas a la hoja de compartir, un archivo por entrada', async () => {
+    canSharePdf.mockReturnValue(true)
+    renderWallet({
+      tickets: [ticket(), ticket({ id: 'tk-2', attendeeName: 'Juan Perez', ticketCode: 'TCK-2', qrToken: 'qr-2' })],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas, un PDF cada una' }))
+
+    await waitFor(() => expect(shareTicketPdfFiles).toHaveBeenCalledTimes(1))
+    expect(shareTicketPdfFiles.mock.calls[0][0]).toHaveLength(2)
+    expect(saveTicketPdfFiles).not.toHaveBeenCalled()
+  })
+
+  it('«Repartir entradas»: cada persona baja o manda solo su PDF', async () => {
+    canSharePdf.mockReturnValue(true)
+    renderWallet({
+      tickets: [ticket(), ticket({ id: 'tk-2', attendeeName: 'Juan Perez', ticketCode: 'TCK-2', qrToken: 'qr-2' })],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar la entrada a Juan Perez' }))
+    await waitFor(() => expect(shareTicketsPdf).toHaveBeenCalledTimes(1))
+    const [entries] = buildTicketsPdf.mock.calls.at(-1)
+    expect(entries).toHaveLength(1)
+    expect(new URL(entries[0].qrText).searchParams.get('credencial')).toBe('qr-2')
+    expect(shareTicketsPdf.mock.calls[0][1]).toBe('entrada-pitbull-classic-2026-juan-perez.pdf')
+  })
+
+  it('con una sola entrada no ofrece «todas»', () => {
     renderWallet()
-    expect(screen.queryByRole('button', { name: 'Todas en un PDF' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /un PDF cada una/ })).toBeNull()
   })
 
   it('una entrada sin QR vivo no ofrece PDF', () => {
@@ -184,15 +225,17 @@ describe('TicketPdfSheet', () => {
   it('lleva evento, datos, titular y código, y deja el hueco del QR', () => {
     const { container } = renderSheet()
 
-    expect(screen.getByText('Pitbull Classic 2026')).toBeTruthy()
+    // El evento encabeza la hoja y se repite en la portada, como en una entrada de estadio.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Pitbull Classic 2026')
     expect(screen.getByText('La Troupe Multiespacio')).toBeTruthy()
     expect(screen.getByText('Camila Rearte')).toBeTruthy()
     expect(screen.getByText('AB12CD')).toBeTruthy()
     expect(container.querySelector('[data-ticket-qr]')).toBeTruthy()
   })
 
-  it('nunca imprime el DNI: el archivo circula por chats', () => {
-    const { container } = renderSheet({ attendeeDni: '30111222' })
+  it('el documento va enmascarado: el archivo circula por chats', () => {
+    const { container } = renderSheet({ attendeeDni: '30111222', holderDocument: '••••1222' })
+    expect(screen.getByText('••••1222')).toBeTruthy()
     expect(container.textContent).not.toContain('30111222')
   })
 

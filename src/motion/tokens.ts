@@ -43,7 +43,7 @@ export const MOTION_BLUR = {
 } as const
 
 /** translateZ por nivel de profundidad (credencial, showcases). Máximo
- * 4 niveles visuales activos a la vez — ver docs de HomeMembershipCredential. */
+ * 4 niveles visuales activos a la vez. */
 export const MOTION_DEPTH = {
   back: -24,
   mid: -8,

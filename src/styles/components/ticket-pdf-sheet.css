@@ -9,9 +9,10 @@
      color-mix(), mask-image, filter ni mix-blend-mode (misma regla que
      ticket-pass-preview.css).
 
-   Composición: portada oscura con el evento, datos sobre papel claro,
-   talón troquelado con el QR. Un solo acento (celeste) sobre la portada;
-   el papel va en tinta y gris azulado.
+   Composición de entrada de estadio sobre papel blanco: evento y fecha
+   arriba; una tarjeta enmarcada con portada, QR al centro, troquel,
+   titular y grilla de datos. Un solo acento (celeste) en la portada y
+   en los íconos; el resto, tinta y gris azulado.
    ═══════════════════════════════════════════════════════════════════ */
 
 /* Fuera de la vista pero con layout real: `left` negativo en vez de
@@ -27,8 +28,8 @@
 .ticket-pdf {
   --pdf-ink: #05070a;
   --pdf-steel: #52667d;
-  --pdf-paper: #f5faff;
-  --pdf-hair: #dce7f0;
+  --pdf-paper: #ffffff;
+  --pdf-hair: #d5e0ea;
   --pdf-sky: #75bfea;
   --pdf-blue: #194f91;
 
@@ -40,6 +41,7 @@
   font-family: var(--font-family);
   height: 1123px;
   overflow: hidden;
+  padding: 26px 48px 22px;
   position: relative;
   width: 794px;
 }
@@ -51,291 +53,272 @@
 }
 
 /* :where() deja el reset en especificidad cero: si no, le ganaba a los márgenes
-   y rellenos de cada bloque (la línea de datos quedaba pegada al texto). */
-.ticket-pdf :where(p, h1, dl, dd, ol) {
+   y rellenos de cada bloque. */
+.ticket-pdf :where(p, h1, dl, dt, dd) {
   margin: 0;
   padding: 0;
 }
 
-/* ── Portada ─────────────────────────────────────────────────────── */
+/* ── Encabezado de la hoja ───────────────────────────────────────── */
 
-.ticket-pdf__hero {
-  background: linear-gradient(135deg, #05070a 0%, #102c49 100%);
-  color: #ffffff;
+.ticket-pdf__running {
+  color: var(--pdf-steel);
   display: flex;
-  flex: 0 0 452px;
-  flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  padding: 44px 52px 48px;
-  position: relative;
-}
-
-.ticket-pdf__hero-img {
-  height: 100%;
-  left: 0;
-  object-fit: cover;
-  position: absolute;
-  top: 0;
-  width: 100%;
-}
-
-/* Oscurece de forma funcional: el título tiene que leerse sobre cualquier foto. */
-.ticket-pdf__hero-shade {
-  background: linear-gradient(
-    180deg,
-    rgba(5, 7, 10, 0.62) 0%,
-    rgba(5, 7, 10, 0.28) 38%,
-    rgba(5, 7, 10, 0.94) 100%
-  );
-  height: 100%;
-  left: 0;
-  position: absolute;
-  top: 0;
-  width: 100%;
-}
-
-.ticket-pdf__hero-top,
-.ticket-pdf__hero-copy {
-  position: relative;
-}
-
-.ticket-pdf__hero-top {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-}
-
-.ticket-pdf__seal {
-  border: 1px solid rgba(117, 191, 234, 0.7);
-  border-radius: 999px;
-  color: #75bfea;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  padding: 8px 16px;
-  text-transform: uppercase;
+  justify-content: space-between;
+  letter-spacing: 0.04em;
 }
 
-.ticket-pdf__hero-copy::before {
-  background: #75bfea;
-  content: '';
-  display: block;
-  height: 4px;
-  margin-bottom: 18px;
-  width: 64px;
-}
-
-.ticket-pdf__counter {
-  color: #75bfea;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  margin-bottom: 10px;
-  text-transform: uppercase;
+.ticket-pdf__head {
+  padding: 16px 4px 16px;
 }
 
 .ticket-pdf__title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+}
+
+/* Un nombre largo baja de cuerpo: dos renglones de 34 px le roban la tarjeta. */
+.ticket-pdf__title--long {
+  font-size: 27px;
+}
+
+.ticket-pdf__date {
+  color: var(--pdf-steel);
+  font-size: 17px;
+  margin-top: 4px;
+}
+
+/* ── Tarjeta ─────────────────────────────────────────────────────── */
+
+.ticket-pdf__card {
+  border: 1px solid var(--pdf-hair);
+  border-radius: 14px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ticket-pdf__banner {
   color: #ffffff;
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 20px 36px 22px;
+  position: relative;
+}
+
+.ticket-pdf__banner-img,
+.ticket-pdf__banner-shade {
+  height: 100%;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
+.ticket-pdf__banner-img {
+  background-position: center 40%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.ticket-pdf__banner-shade {
+  background: linear-gradient(100deg, rgba(5, 7, 10, 0.92) 0%, rgba(16, 44, 73, 0.72) 55%, rgba(5, 7, 10, 0.35) 100%);
+}
+
+.ticket-pdf__banner-top {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+}
+
+.ticket-pdf__seal {
+  border: 1px solid rgba(117, 191, 234, 0.6);
+  border-radius: 999px;
+  color: var(--pdf-sky);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  padding: 6px 14px;
+  text-transform: uppercase;
+}
+
+.ticket-pdf__banner-title {
   font-family: var(--font-headline);
   font-weight: 700;
   letter-spacing: 0.005em;
   line-height: 0.92;
-  max-height: 2em;
-  overflow: hidden;
-  text-transform: uppercase;
-}
-
-/* ── Datos ───────────────────────────────────────────────────────── */
-
-.ticket-pdf__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 32px 52px 0;
-}
-
-.ticket-pdf__facts {
-  border-bottom: 1px solid var(--pdf-hair);
-  display: grid;
-  gap: 28px;
-  grid-template-columns: 1.4fr 1.4fr 1fr;
-  padding-bottom: 26px;
-}
-
-.ticket-pdf__fact dt,
-.ticket-pdf__label {
-  color: var(--pdf-steel);
-  display: block;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  margin-bottom: 8px;
-  text-transform: uppercase;
-}
-
-.ticket-pdf__fact dd {
-  color: var(--pdf-ink);
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.ticket-pdf__holder {
-  margin-top: 26px;
-}
-
-.ticket-pdf__holder-name {
-  color: var(--pdf-ink);
-  font-size: 46px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.08;
-  overflow-wrap: anywhere;
-}
-
-.ticket-pdf__access {
-  color: var(--pdf-steel);
-  font-size: 16px;
-  font-weight: 500;
-  margin-top: 10px;
-}
-
-/* ── Perforación ─────────────────────────────────────────────────── */
-
-.ticket-pdf__perforation {
-  border-top: 2px dashed #b4c4d4;
-  flex: 0 0 0;
-  margin: 0 28px;
+  max-width: 560px;
   position: relative;
+  text-transform: uppercase;
 }
 
-.ticket-pdf__perforation::before,
-.ticket-pdf__perforation::after {
-  background: #dce7f0;
-  border-radius: 50%;
-  content: '';
-  height: 36px;
-  position: absolute;
-  top: -19px;
-  width: 36px;
-}
+/* ── QR ──────────────────────────────────────────────────────────── */
 
-.ticket-pdf__perforation::before {
-  left: -46px;
-}
-
-.ticket-pdf__perforation::after {
-  right: -46px;
-}
-
-/* ── Talón ───────────────────────────────────────────────────────── */
-
-.ticket-pdf__stub {
+.ticket-pdf__scan {
   align-items: center;
   display: flex;
-  flex: 0 0 318px;
-  gap: 44px;
-  padding: 0 52px;
-}
-
-.ticket-pdf__qr-card {
-  align-items: center;
-  background: #ffffff;
-  border: 1px solid var(--pdf-hair);
-  border-radius: 22px;
-  display: flex;
-  flex: 0 0 auto;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 16px 14px;
+  padding: 16px 40px 12px;
 }
 
-/* El servicio estampa el QR (con su zona de silencio) sobre este hueco. */
+/* El hueco donde el servicio estampa el QR vectorial (con su margen). */
 .ticket-pdf__qr {
   background: #ffffff;
-  height: 224px;
-  width: 224px;
-}
-
-.ticket-pdf__qr-caption {
-  color: var(--pdf-steel);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-}
-
-.ticket-pdf__stub-side {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 26px;
-  min-width: 0;
+  height: 216px;
+  width: 216px;
 }
 
 .ticket-pdf__code {
-  color: var(--pdf-ink);
-  font-size: 46px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  margin-top: 4px;
+  /* El espaciado queda también después de la última letra: se compensa. */
+  padding-left: 0.24em;
 }
 
-.ticket-pdf__hint {
+.ticket-pdf__code-hint {
   color: var(--pdf-steel);
-  font-size: 13px;
-  line-height: 1.5;
-  margin-top: 10px;
+  font-size: 12px;
+  margin-top: 6px;
 }
 
-.ticket-pdf__rules {
-  border-top: 1px solid var(--pdf-hair);
-  list-style: none;
-  padding-top: 18px;
-}
+/* ── Troquel ─────────────────────────────────────────────────────── */
 
-.ticket-pdf__rules li {
-  color: #2a3a4d;
-  font-size: 13.5px;
-  line-height: 1.5;
-  padding-left: 20px;
+.ticket-pdf__perforation {
+  border-top: 2px dashed var(--pdf-hair);
+  flex: 0 0 auto;
+  margin: 0 18px;
   position: relative;
 }
 
-.ticket-pdf__rules li + li {
-  margin-top: 8px;
-}
-
-.ticket-pdf__rules li::before {
-  background: var(--pdf-blue);
+/* Muescas a los dos lados: el borde de la tarjeta "mordido" por el troquel. */
+.ticket-pdf__perforation::before,
+.ticket-pdf__perforation::after {
+  background: var(--pdf-paper);
+  border: 1px solid var(--pdf-hair);
   border-radius: 50%;
   content: '';
-  height: 6px;
-  left: 0;
+  height: 28px;
   position: absolute;
-  top: 8px;
-  width: 6px;
+  top: -15px;
+  width: 28px;
+}
+
+.ticket-pdf__perforation::before {
+  left: -33px;
+}
+
+.ticket-pdf__perforation::after {
+  right: -33px;
+}
+
+/* ── Titular y datos ─────────────────────────────────────────────── */
+
+.ticket-pdf__info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 16px 60px 12px;
+}
+
+.ticket-pdf__holder {
+  border-bottom: 1px solid var(--pdf-hair);
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+}
+
+.ticket-pdf__holder-row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 22px auto 1fr;
+}
+
+.ticket-pdf__holder-row svg {
+  color: var(--pdf-blue);
+}
+
+.ticket-pdf__holder-row dt {
+  color: var(--pdf-steel);
+  font-size: 17px;
+}
+
+.ticket-pdf__holder-row dd {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.ticket-pdf__holder-doc {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.ticket-pdf__details {
+  display: grid;
+  gap: 10px 32px;
+  grid-template-columns: 1fr 1fr;
+  padding-top: 14px;
+}
+
+.ticket-pdf__cell dt {
+  color: var(--pdf-steel);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ticket-pdf__cell dd {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 3px;
+}
+
+.ticket-pdf__cell--event {
+  grid-column: 1 / -1;
+}
+
+.ticket-pdf__cell--event dd {
+  font-size: 22px;
+}
+
+.ticket-pdf__number {
+  color: var(--pdf-steel);
+  font-size: 13px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.ticket-pdf__number-value {
+  color: var(--pdf-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Pie ─────────────────────────────────────────────────────────── */
 
-.ticket-pdf__foot {
-  align-items: center;
-  background: #05070a;
-  color: #a8b7c8;
-  display: flex;
-  flex: 0 0 56px;
-  font-size: 11px;
-  font-weight: 600;
-  justify-content: space-between;
-  letter-spacing: 0.2em;
-  padding: 0 52px;
-  text-transform: uppercase;
+.ticket-pdf__rules {
+  color: var(--pdf-steel);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 14px 8px 0;
+  text-wrap: pretty;
 }
 
-.ticket-pdf__foot-code {
-  color: #75bfea;
-  letter-spacing: 0.14em;
+.ticket-pdf__foot {
+  color: var(--pdf-steel);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 10px 8px 0;
 }

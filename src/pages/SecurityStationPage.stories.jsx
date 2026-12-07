@@ -17,9 +17,20 @@ import SecurityStationPage from './SecurityStationPage.jsx'
 const json = (body) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
+// Lo que el servidor rechaza sin escribir sale igual en el preview; el resto
+// (incluido "ya ingresó") lo decide recién el ingreso confirmado.
+const PREVIEW_FINAL = new Set(['wrong_zone', 'not_found', 'other_event', 'invalid'])
+
+/** Ingresos confirmados que llegaron al servidor en la historia actual. */
+const stationCommits = []
+/** "No pasa" que el puesto reportó a la auditoría. */
+const stationDenials = []
+
 function mockStation(scanResponse) {
   return () => {
     const original = globalThis.fetch
+    stationCommits.length = 0
+    stationDenials.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       const snapshot = { closesAt: '2099-12-07T03:00:00.000Z', serverNow: new Date().toISOString() }
@@ -28,7 +39,18 @@ function mockStation(scanResponse) {
         if (url.endsWith('/allowlist') || url.endsWith('/sync')) return new Response(null, { status: 503 })
         return json(snapshot)
       }
-      if (url.endsWith('/api/tickets/checkin/station')) return json({ ...scanResponse, ...snapshot })
+      if (url.endsWith('/api/tickets/checkin/station')) {
+        const body = JSON.parse(init?.body ?? '{}')
+        if (body.mode === 'deny') {
+          stationDenials.push(body.code)
+          return json({ outcome: 'denied_by_staff', ...snapshot })
+        }
+        if (body.mode === 'preview' && !PREVIEW_FINAL.has(scanResponse.outcome)) {
+          return json({ outcome: 'identified', person: scanResponse.person, ...snapshot })
+        }
+        if (body.mode !== 'preview') stationCommits.push(body.code)
+        return json({ ...scanResponse, ...snapshot })
+      }
       return original(input, init)
     }
     return () => {
@@ -39,7 +61,9 @@ function mockStation(scanResponse) {
 
 async function scanByCode(canvasElement, code = 'K4M-7QP') {
   const canvas = within(canvasElement)
-  const manualTab = await canvas.findByRole('button', { name: /^código$/i }).catch(() => null)
+  // El selector de modo son pestañas con una etiqueta larga y otra corta ("Manual" /
+  // "Código"): el nombre accesible junta las dos según el ancho.
+  const manualTab = await canvas.findByRole('tab', { name: /manual|código/i }).catch(() => null)
   if (manualTab) await userEvent.click(manualTab)
   const input = await canvas.findByLabelText(/código de la credencial/i)
   // Un link llega entero (como lo entrega un lector); el código se tipea.
@@ -49,7 +73,14 @@ async function scanByCode(canvasElement, code = 'K4M-7QP') {
   } else {
     await userEvent.type(input, code)
   }
-  await userEvent.click(canvas.getByRole('button', { name: /^registrar$/i }))
+  await userEvent.click(canvas.getByRole('button', { name: /^verificar$/i }))
+  return canvas
+}
+
+/** La ficha identificada espera a Seguridad: se confirma el ingreso. */
+async function confirmEntry(canvas) {
+  const confirm = await canvas.findByRole('button', { name: /confirmar ingreso/i }, { timeout: 15000 })
+  await userEvent.click(confirm)
   return canvas
 }
 
@@ -67,6 +98,43 @@ export default {
 
 export const Listo = {}
 
+/**
+ * Tutorial: primera vez, el aviso lo ofrece; abierto, la cámara se apaga y
+ * están los capítulos, los colores y las credenciales. Volver deja el puesto
+ * como estaba.
+ */
+export const Tutorial = {
+  beforeEach: () => {
+    window.localStorage.removeItem('plu:station-tutorial:watched')
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
+    await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
+    await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
+    // Primero un capítulo por tipo de QR, después uno por acción del puesto.
+    const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
+    await expect(chapters
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'QR de atleta',
+      'QR de entrenador',
+      'QR de espectador',
+      'Escanear y confirmar',
+      'Cuando el QR no se lee',
+      'Cuando algo no coincide',
+      'Trabajar sin señal',
+    ])
+    await expect(canvas.getByRole('heading', { name: 'Cómo se ven las credenciales' })).toBeInTheDocument()
+    // Los tres QR lado a lado, cada uno con qué abre.
+    await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(3)
+    await expect(canvas.getByRole('heading', { name: 'Entrenador' })).toBeInTheDocument()
+    await expect(canvas.getByText('Solo la puerta general.')).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: 'Volver al puesto' }))
+    await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-scanner')).not.toBeNull())
+  },
+}
+
 /** Competidor que compite hoy: veredicto, quién es y la entrada en calor. */
 export const EscaneoCompetidor = {
   beforeEach: mockStation({
@@ -82,7 +150,12 @@ export const EscaneoCompetidor = {
   play: async ({ canvasElement }) => {
     const canvas = await scanByCode(canvasElement)
     await waitFor(() => expect(canvas.getByText('Martina Rivas')).toBeInTheDocument())
-    await expect(canvas.getByRole('status')).toHaveTextContent('Ingreso registrado')
+    // Leer el código no registra: la ficha espera la confirmación.
+    await expect(canvas.getByRole('status')).toHaveTextContent('Cotejá y confirmá el ingreso')
+    await expect(stationCommits).toHaveLength(0)
+    await confirmEntry(canvas)
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Ingreso registrado'))
+    await expect(stationCommits).toHaveLength(1)
     await expect(canvas.getByText(/Sí · compite hoy/)).toBeInTheDocument()
   },
 }
@@ -101,7 +174,7 @@ export const EscaneoYaIngreso = {
     previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
   }),
   play: async ({ canvasElement }) => {
-    const canvas = await scanByCode(canvasElement)
+    const canvas = await confirmEntry(await scanByCode(canvasElement))
     await waitFor(() =>
       expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument(),
     )
@@ -172,9 +245,16 @@ export const SinRespuestaConLista = {
     // El link del QR de la entrada: el código dictado ya no viaja en la lista.
     const canvas = await scanByCode(canvasElement, `https://www.pluarg.com/verificar?credencial=${OFFLINE_QR}`)
     await waitFor(() => expect(canvas.getByText('Lucía Ferraro')).toBeInTheDocument(), { timeout: 15000 })
-    await expect(canvas.getByText('Pasa · guardado sin señal')).toBeInTheDocument()
+    // Identificada con la lista: nada en la cola hasta confirmar.
+    await expect(await listPending(OFFLINE_SLUG)).toHaveLength(0)
+    await confirmEntry(canvas)
+    await waitFor(() => expect(canvas.getByText('Pasa · guardado sin señal')).toBeInTheDocument())
     await expect(canvas.getByText(/Se confirma cuando vuelva internet/)).toBeInTheDocument()
-    await expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument()
+    // La cola se relee de IndexedDB después de guardar el ingreso: la línea de estado llega un tick más tarde.
+    await waitFor(
+      () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument(),
+      { timeout: 5000 },
+    )
   },
 }
 
@@ -193,5 +273,121 @@ export const SinRespuestaCodigoDictado = {
       { timeout: 15000 },
     )
     await expect(canvas.queryByText('Lucía Ferraro')).not.toBeInTheDocument()
+  },
+}
+
+/*
+ * Matriz puesto × credencial. La persona tiene la forma exacta que arma
+ * `stationPerson` en server/routes/tickets.js: el atleta trae categoría y
+ * división; una entrada trae su credencial (GENERAL, ENTRENADOR) y el tipo,
+ * y la entrada en calor sale del alcance de la credencial. El servidor manda
+ * la persona también en los rechazos, así quien escanea ve a quién rechazó.
+ */
+const ATHLETE = {
+  kind: 'athlete',
+  name: 'Martina Rivas',
+  detail: 'Raw · Open',
+  warmup: { allowed: true, reason: 'competes' },
+  portrait: null,
+}
+const SPECTATOR = {
+  kind: 'ticket',
+  name: 'Lucía Ferraro',
+  credential: 'GENERAL',
+  detail: 'Entrada general',
+  warmup: { allowed: false, reason: 'not_included' },
+  portrait: null,
+}
+const COACH = {
+  kind: 'ticket',
+  name: 'Coach Gómez',
+  credential: 'ENTRENADOR',
+  detail: 'Entrenadores',
+  warmup: { allowed: true, reason: 'credential' },
+  portrait: null,
+}
+
+function scanStory(zoneName, outcome, person, verdict, extra = {}) {
+  return {
+    args: { zoneName },
+    beforeEach: mockStation({ outcome, person, ...extra }),
+    play: async ({ canvasElement }) => {
+      const canvas = await scanByCode(canvasElement)
+      await waitFor(() => expect(canvas.getByText(person.name)).toBeInTheDocument())
+      // Un rechazo que se sabe sin escribir sale directo, sin ficha que confirmar.
+      if (!PREVIEW_FINAL.has(outcome)) await confirmEntry(canvas)
+      await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent(verdict))
+      if (PREVIEW_FINAL.has(outcome)) {
+        await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).not.toBeInTheDocument()
+      }
+    },
+  }
+}
+
+/** Puerta principal: el atleta inscripto entra con su credencial. */
+export const PuertaAtleta = scanStory('Puerta principal', 'checked_in', ATHLETE, 'Ingreso registrado')
+
+/** Puerta principal: el espectador entra; la entrada en calor no la incluye. */
+export const PuertaEspectador = scanStory('Puerta principal', 'checked_in', SPECTATOR, 'Ingreso registrado')
+
+/** Puerta principal: el entrenador entra y su credencial abre la entrada en calor. */
+export const PuertaEntrenador = scanStory('Puerta principal', 'checked_in', COACH, 'Ingreso registrado')
+
+/** Entrada en calor: el entrenador con entrada paga pasa. */
+export const CalorEntrenador = scanStory('Entrada en calor', 'checked_in', COACH, 'Ingreso registrado')
+
+/** Entrada en calor: una entrada de público no abre esta zona. */
+export const CalorEspectadorRechazado = scanStory(
+  'Entrada en calor',
+  'wrong_zone',
+  SPECTATOR,
+  'no abre esta zona',
+)
+
+/** Entrada en calor: el atleta que hoy no compite ni entrena a nadie. */
+export const CalorAtletaOtroDia = scanStory(
+  'Entrada en calor',
+  'wrong_zone',
+  { ...ATHLETE, warmup: { allowed: false, reason: 'not_today' } },
+  'no abre esta zona',
+)
+
+/** Seguridad mira la foto y no coincide: no pasa y no se registra nada. */
+export const FichaRechazada = {
+  beforeEach: mockStation({ outcome: 'checked_in', person: ATHLETE }),
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement)
+    await canvas.findByRole('button', { name: /confirmar ingreso/i }, { timeout: 15000 })
+    await userEvent.click(canvas.getByRole('button', { name: /^no pasa$/i }))
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('No pasa · el ingreso no se registró'),
+    )
+    await expect(stationCommits).toHaveLength(0)
+    // Queda en la auditoría como decisión del puesto.
+    await waitFor(() => expect(stationDenials).toHaveLength(1))
+  },
+}
+
+/** Esc cierra la ficha sin registrar (teclado o lector USB). */
+export const FichaEscape = {
+  beforeEach: mockStation({ outcome: 'checked_in', person: COACH }),
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement)
+    await canvas.findByRole('button', { name: /confirmar ingreso/i }, { timeout: 15000 })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).not.toBeInTheDocument())
+    await expect(stationCommits).toHaveLength(0)
+  },
+}
+
+/** La ficha esperando a Seguridad: foto, credencial y los dos botones; nada registrado. */
+export const FichaPorConfirmar = {
+  beforeEach: mockStation({ outcome: 'checked_in', person: ATHLETE }),
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement)
+    const confirm = await canvas.findByRole('button', { name: /confirmar ingreso/i }, { timeout: 15000 })
+    await waitFor(() => expect(confirm).toHaveFocus())
+    await expect(canvas.getByRole('status')).toHaveTextContent('Cotejá y confirmá el ingreso')
+    await expect(stationCommits).toHaveLength(0)
   },
 }

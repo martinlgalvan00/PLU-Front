@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import CompetitorFacts from './CompetitorFacts.jsx'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
+import { useScreenWakeLock } from '../../hooks/useScreenWakeLock.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   DOOR_PASS_TONE,
@@ -21,37 +22,34 @@ const TONE_ICON = {
 }
 
 /**
- * Mantiene la pantalla encendida mientras se muestra la credencial: en la fila
- * de la puerta nadie quiere que el teléfono se bloquee con el QR a medias. Si
- * el navegador no lo soporta, o lo niega, no pasa nada: es una ayuda.
+ * Hora con segundos que corre mientras el pase está abierto. Es la señal de
+ * "pantalla en vivo" para Seguridad: una captura reenviada queda congelada.
+ * No es una medida de seguridad (el QR se valida en el servidor), es un
+ * cotejo visual rápido. Con movimiento reducido el reloj sigue: cambia texto,
+ * no se mueve nada.
  */
-function useScreenWakeLock() {
+function DoorPassLiveClock() {
+  const { locale, t } = useI18n()
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    let lock = null
-    let released = false
-
-    async function acquire() {
-      try {
-        lock = (await navigator.wakeLock?.request?.('screen')) ?? null
-        if (released) lock?.release?.().catch(() => {})
-      } catch {
-        lock = null
-      }
-    }
-
-    // El sistema libera el bloqueo al ocultar la pestaña: se vuelve a pedir.
-    function handleVisibility() {
-      if (document.visibilityState === 'visible' && (!lock || lock.released)) acquire()
-    }
-
-    acquire()
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      released = true
-      document.removeEventListener('visibilitychange', handleVisibility)
-      lock?.release?.().catch(() => {})
-    }
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
   }, [])
+  const time = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(now)
+  return (
+    <p className="door-pass__live" title={t('account.qr.door.liveHint')}>
+      <span className="door-pass__live-dot" aria-hidden />
+      <span>{t('account.qr.door.live')}</span>
+      {/* Sin aria-live: un lector de pantalla no tiene que anunciar cada segundo. */}
+      <time className="door-pass__live-time">{time}</time>
+    </p>
+  )
 }
 
 function DoorPassBody({
@@ -181,6 +179,7 @@ function DoorPassBody({
             )}
           </div>
           <p className="door-pass__qr-caption">{t('account.qr.door.qrCaption')}</p>
+          {qrSrc ? <DoorPassLiveClock /> : null}
           {spokenCode ? (
             <p className="door-pass__spoken">
               <span>{t('account.qr.verifyLabel')}</span>

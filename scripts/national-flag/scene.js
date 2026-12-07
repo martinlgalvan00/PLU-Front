@@ -133,18 +133,18 @@ const COMPOSITION = {
     fov: 28,
     camera: [0, -0.25, 3.3],
     target: [0.2, 0.05, 0],
-    flag: { position: [1.05, 0.02, 0], rotation: [0.16, -0.62, 0.12], scale: 1.4 },
-    spot: [1.25, 0.1],
-    spotRadius: 1.35,
+    flag: { position: [0.98, -0.02, 0], rotation: [0.16, -0.58, 0.1], scale: 1.04 },
+    spot: [1.0, 0.05],
+    spotRadius: 1.25,
   },
   // Teléfono: la bandera en el tercio de arriba; el texto queda abajo, sobre negro.
   portrait: {
     fov: 30,
     camera: [0, 0, 3.6],
     target: [0, 0.35, 0],
-    flag: { position: [0.04, 1.06, 0], rotation: [0.16, -0.48, 0.12], scale: 0.7 },
-    spot: [0.12, 1.06],
-    spotRadius: 1.0,
+    flag: { position: [0.04, 0.99, 0], rotation: [0.16, -0.48, 0.12], scale: 0.6 },
+    spot: [0.12, 0.99],
+    spotRadius: 0.95,
   },
 }
 

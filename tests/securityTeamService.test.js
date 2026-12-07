@@ -5,6 +5,7 @@ import {
   formatSecurityAccessList,
   orderSecurityRoster,
   parseSecurityTeamImport,
+  suggestNameFromEmail,
   validateSecurityTeamMembers,
 } from '../src/services/securityTeamService.js'
 
@@ -150,5 +151,25 @@ describe('securityEmailRetryCandidates', () => {
       'g',
     ])
     expect(securityEmailRetryCandidates()).toEqual([])
+  })
+})
+
+describe('suggestNameFromEmail', () => {
+  it('propone nombre y apellido a partir del mail', () => {
+    expect(suggestNameFromEmail('juan.portero@pluarg.com.ar')).toBe('Juan Portero')
+    expect(suggestNameFromEmail('MARIA_LOPEZ@empresa.com')).toBe('Maria Lopez')
+    expect(suggestNameFromEmail('lucia-paz@empresa.com')).toBe('Lucia Paz')
+  })
+
+  it('ignora los números finales y las etiquetas +', () => {
+    expect(suggestNameFromEmail('juan.portero92@empresa.com')).toBe('Juan Portero')
+    expect(suggestNameFromEmail('santi+seguridad@empresa.com')).toBe('Santi')
+  })
+
+  it('no propone nada si el mail no parece un nombre', () => {
+    expect(suggestNameFromEmail('')).toBe('')
+    expect(suggestNameFromEmail('12345@empresa.com')).toBe('')
+    expect(suggestNameFromEmail('ab@empresa.com')).toBe('')
+    expect(suggestNameFromEmail('juan')).toBe('Juan')
   })
 })

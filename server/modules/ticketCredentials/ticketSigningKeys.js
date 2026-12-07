@@ -133,8 +133,14 @@ export function createTicketSigningKeys(env = process.env) {
     keyring = ephemeralKeyring()
   }
 
-  const publicEntries = keyring
-    ? [...keyring.keys.values()].map((key) => ({
+  let publicEntries = []
+  let registry = null
+  if (keyring) {
+    // Mismo fail-closed que el parseo: un `status` o `verifyUntil` que el
+    // registro rechaza deja la firma "no disponible" (cada entrada sigue con su
+    // QR de siempre), en vez de tirar en cada pedido que toca el proveedor.
+    try {
+      publicEntries = [...keyring.keys.values()].map((key) => ({
         kid: key.kid,
         alg: TICKET_CREDENTIAL_ALG,
         status: key.status,
@@ -143,10 +149,15 @@ export function createTicketSigningKeys(env = process.env) {
         jwk: key.publicKey.export({ format: 'jwk' }),
         verifyUntil: key.verifyUntil,
       }))
-    : []
-  const registry = keyring
-    ? createVerificationKeyRegistry(publicEntries, { issuer: keyring.issuer, environment })
-    : null
+      registry = createVerificationKeyRegistry(publicEntries, { issuer: keyring.issuer, environment })
+    } catch (error) {
+      configError = error
+      keyring = null
+      publicEntries = []
+      registry = null
+      logger.error('ticket_signing.config_invalid', { message: error.message })
+    }
+  }
 
   return {
     environment,

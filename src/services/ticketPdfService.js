@@ -35,9 +35,16 @@ export function prepareTicketPdfHero(url) {
 /** Espera tipografías e imágenes de las hojas antes de rasterizarlas. */
 export async function waitForSheetsReady(stage, { timeoutMs = 5000 } = {}) {
   const images = [...stage.querySelectorAll('img')]
+  // Las fotos de fondo (`data-pdf-bg`) no tienen evento de carga propio: se
+  // precargan aparte para que html2canvas no capture la portada vacía.
+  const backgrounds = [...stage.querySelectorAll('[data-pdf-bg]')].map((node) => {
+    const img = new Image()
+    img.src = node.getAttribute('data-pdf-bg')
+    return img
+  })
   const settled = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
-    ...images.map((img) =>
+    ...[...images, ...backgrounds].map((img) =>
       img.complete
         ? Promise.resolve()
         : new Promise((resolve) => {
@@ -79,6 +86,36 @@ function drawQrVector(pdf, qr, box) {
         'F',
       )
     }
+  }
+}
+
+// Lo que la hoja dice con texto real además de la imagen: el evento, el
+// titular, el código de puerta y el número de entrada (el DNI enmascarado no:
+// no sirve buscarlo).
+const TEXT_LAYER_SELECTOR = '.ticket-pdf__title, .ticket-pdf__date, .ticket-pdf__cell dd, .ticket-pdf__holder-name, .ticket-pdf__code, .ticket-pdf__number-value'
+
+/**
+ * Capa de texto invisible sobre la imagen, en la misma posición que cada dato.
+ * Así el lector de pantalla lee la entrada, el código de puerta se puede copiar
+ * y el PDF se encuentra buscando el nombre. Una fuente estándar alcanza: solo
+ * importa el texto, no cómo se ve.
+ */
+function drawTextLayer(pdf, sheet) {
+  const sheetRect = sheet.getBoundingClientRect()
+  const mmPerPx = PAGE_MM.width / sheetRect.width
+  for (const element of sheet.querySelectorAll(TEXT_LAYER_SELECTOR)) {
+    const text = String(element.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (!text) continue
+    const rect = element.getBoundingClientRect()
+    const heightMm = rect.height * mmPerPx
+    // Un renglón de la altura del bloque (en puntos) para que seleccionar con
+    // el mouse caiga encima del dato.
+    pdf.setFontSize(Math.max(6, Math.min(48, (heightMm / 0.3528) * 0.8)))
+    pdf.text(text, (rect.left - sheetRect.left) * mmPerPx, (rect.top - sheetRect.top) * mmPerPx, {
+      baseline: 'top',
+      renderingMode: 'invisible',
+      maxWidth: rect.width * mmPerPx,
+    })
   }
 }
 
@@ -127,7 +164,7 @@ export async function buildTicketsPdf(entries, { title = 'Entradas' } = {}) {
       scale,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#f5faff',
+      backgroundColor: '#ffffff',
       logging: false,
       width: node.offsetWidth,
       height: node.offsetHeight,
@@ -148,6 +185,7 @@ export async function buildTicketsPdf(entries, { title = 'Entradas' } = {}) {
 
     const box = qrBoxMm(node)
     if (box) drawQrVector(pdf, QRCode.create(qrText, { errorCorrectionLevel: 'M' }), box)
+    drawTextLayer(pdf, node)
   }
 
   return pdf.output('blob')
@@ -183,6 +221,35 @@ export async function shareTicketsPdf(blob, filename, { title = '' } = {}) {
 
 export function saveTicketsPdf(blob, filename) {
   return downloadBlob(blob, filename)
+}
+
+/**
+ * Varias entradas, un archivo por entrada, en una sola hoja de compartir: cada
+ * PDF se reenvía a quien va a usar esa entrada.
+ * @param {{ blob: Blob, filename: string }[]} files
+ * @returns {Promise<boolean>} igual que `shareTicketsPdf`.
+ */
+export async function shareTicketPdfFiles(files, { title = '' } = {}) {
+  if (!canSharePdf()) return false
+  const list = files.map(({ blob, filename }) => new File([blob], filename, { type: 'application/pdf' }))
+  try {
+    if (navigator.canShare && !navigator.canShare({ files: list })) return false
+    await navigator.share({ files: list, title })
+    return true
+  } catch (error) {
+    return error?.name === 'AbortError'
+  }
+}
+
+/**
+ * Descarga uno por uno. La pausa evita que el navegador descarte descargas
+ * disparadas en la misma vuelta del event loop.
+ */
+export async function saveTicketPdfFiles(files, { gapMs = 350 } = {}) {
+  for (const [index, { blob, filename }] of files.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, gapMs))
+    downloadBlob(blob, filename)
+  }
 }
 
 /** Empareja el nodo de cada hoja montada con el texto de QR de su entrada. */

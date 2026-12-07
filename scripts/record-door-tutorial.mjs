@@ -24,6 +24,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import QRCode from 'qrcode'
+import {
+  OVERLAY,
+  SCALE,
+  card,
+  encode,
+  focus,
+  pause,
+  startScreencast,
+  step,
+  tap,
+  type,
+} from './lib/tutorialRecorder.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = path.join(ROOT, 'public', 'tutorials', 'puerta')
@@ -159,159 +171,6 @@ async function mockDoorApi(page) {
   })
 }
 
-/* ── Capa de grabación (solo en el video) ────────────────────────────────
- * Portada, foco, banda de texto y toque. La banda vive debajo de la app
- * (el body reserva su alto), así nunca tapa lo que se está explicando. */
-const OVERLAY = `
-  (() => {
-    const BAND = 108
-    const css = \`
-      .app-shell { padding: 0 !important; }
-      body { padding-bottom: \${BAND}px !important; }
-      #tut-card { position: fixed; inset: 0; z-index: 2147483647; display: flex;
-        flex-direction: column; justify-content: center; gap: 14px; padding: 0 34px 60px;
-        background: #fafafa; color: #111; font-family: Poppins, system-ui, sans-serif;
-        transition: opacity .35s ease; }
-      #tut-card.is-off { opacity: 0; pointer-events: none; }
-      #tut-card .k { font-size: 13px; font-weight: 600; color: #6b6b6b; letter-spacing: .02em; }
-      #tut-card .t { font-size: 31px; line-height: 1.12; font-weight: 700; letter-spacing: -.015em; margin: 0; }
-      #tut-card .s { font-size: 17px; line-height: 1.45; color: #4a4a4a; margin: 0; max-width: 26ch; }
-      #tut-card .r { width: 36px; height: 3px; border-radius: 2px; background: #111; }
-      #tut-band { position: fixed; left: 0; right: 0; bottom: 0; height: \${BAND}px; z-index: 2147483646;
-        display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 22px;
-        background: #fff; border-top: 1px solid #e7e7e7; color: #111;
-        font-family: Poppins, system-ui, sans-serif; pointer-events: none; }
-      #tut-band .dots { display: flex; gap: 5px; }
-      #tut-band .dots i { width: 18px; height: 3px; border-radius: 2px; background: #e2e2e2;
-        transition: background .3s ease; }
-      #tut-band .dots i.on { background: #111; }
-      #tut-band p { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 600;
-        transition: opacity .22s ease, transform .22s ease; }
-      #tut-band p.is-out { opacity: 0; transform: translateY(4px); }
-      #tut-spot { position: fixed; z-index: 2147483640; pointer-events: none; border-radius: 14px;
-        box-shadow: 0 0 0 200vmax rgba(17,17,17,.46); opacity: 0;
-        transition: opacity .3s ease, left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1),
-          width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1); }
-      #tut-spot.is-on { opacity: 1; }
-      #tut-dot { position: fixed; z-index: 2147483645; width: 22px; height: 22px; margin: -11px 0 0 -11px;
-        border-radius: 50%; pointer-events: none; background: rgba(17,17,17,.32);
-        border: 2px solid rgba(255,255,255,.95); opacity: 0; transition: opacity .2s ease, transform .12s ease; }
-      #tut-dot.is-on { opacity: 1; }
-      #tut-dot.is-down { transform: scale(.8); }
-      .tut-ring { position: fixed; z-index: 2147483645; width: 46px; height: 46px; margin: -23px 0 0 -23px;
-        border-radius: 50%; border: 2px solid #111; pointer-events: none; }
-    \`
-    let spotEl = null, hideDot = 0
-    const $ = (id) => document.getElementById(id)
-    const mount = () => {
-      if ($('tut-band')) return
-      const style = document.createElement('style'); style.textContent = css
-      document.head.append(style)
-      const card = document.createElement('div'); card.id = 'tut-card'
-      const band = document.createElement('div'); band.id = 'tut-band'
-      band.innerHTML = '<div class="dots"></div><p></p>'; band.style.visibility = 'hidden'
-      const spot = document.createElement('div'); spot.id = 'tut-spot'
-      const dot = document.createElement('div'); dot.id = 'tut-dot'
-      document.body.append(spot, dot, band, card)
-      addEventListener('mousemove', (e) => {
-        dot.style.left = e.clientX + 'px'; dot.style.top = e.clientY + 'px'
-        dot.classList.add('is-on'); clearTimeout(hideDot)
-        hideDot = setTimeout(() => dot.classList.remove('is-on'), 900)
-      }, true)
-      addEventListener('mousedown', (e) => {
-        dot.classList.add('is-down')
-        const ring = document.createElement('div'); ring.className = 'tut-ring'
-        ring.style.left = e.clientX + 'px'; ring.style.top = e.clientY + 'px'
-        document.body.append(ring)
-        ring.animate([{ transform: 'scale(.5)', opacity: .7 }, { transform: 'scale(1.5)', opacity: 0 }],
-          { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.then(() => ring.remove())
-      }, true)
-      addEventListener('mouseup', () => dot.classList.remove('is-down'), true)
-      const follow = () => {
-        if (spotEl && spotEl.isConnected) {
-          const r = spotEl.getBoundingClientRect(), pad = 6
-          Object.assign(spot.style, { left: r.left - pad + 'px', top: r.top - pad + 'px',
-            width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' })
-          spot.classList.add('is-on')
-        } else spot.classList.remove('is-on')
-        requestAnimationFrame(follow)
-      }
-      follow()
-    }
-    if (document.body) mount(); else addEventListener('DOMContentLoaded', mount)
-    window.__tut = {
-      card({ kicker, title, text, rule }) {
-        mount()
-        $('tut-card').innerHTML = (kicker ? '<span class="k"></span>' : '') + (rule ? '<span class="r"></span>' : '')
-          + '<h1 class="t"></h1>' + (text ? '<p class="s"></p>' : '')
-        if (kicker) $('tut-card').querySelector('.k').textContent = kicker
-        $('tut-card').querySelector('.t').textContent = title
-        if (text) $('tut-card').querySelector('.s').textContent = text
-        $('tut-card').classList.remove('is-off')
-      },
-      hideCard() { $('tut-card').classList.add('is-off') },
-      caption(step, total, text) {
-        mount()
-        const band = $('tut-band'), p = band.querySelector('p')
-        band.style.visibility = 'visible'
-        band.querySelector('.dots').innerHTML = Array.from({ length: total }, (_, i) => '<i class="' + (i < step ? 'on' : '') + '"></i>').join('')
-        p.classList.add('is-out')
-        setTimeout(() => { p.textContent = text; p.classList.remove('is-out') }, 180)
-      },
-      focus(el) {
-        spotEl = el || null
-        if (!el) return
-        const r = el.getBoundingClientRect()
-        const visible = innerHeight - BAND
-        const delta = r.top + r.height / 2 - visible / 2
-        if (r.top < 8 || r.bottom > visible - 8) scrollBy({ top: delta, behavior: 'smooth' })
-      },
-    }
-  })()
-`
-
-const pause = (page, ms) => page.waitForTimeout(ms)
-// Tiempo de lectura: ~240 ms por palabra, entre 1,5 y 3,2 s.
-const readTime = (text) => Math.min(3200, Math.max(1500, 900 + text.split(/\s+/).length * 240))
-
-async function focus(page, locator) {
-  if (!locator) return page.evaluate(() => window.__tut.focus(null))
-  await locator.waitFor({ state: 'visible', timeout: 20_000 })
-  // Los chips viven en un carril horizontal: traerlos a la vista antes del foco.
-  await locator.evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'center' }))
-  await locator.evaluate((el) => window.__tut.focus(el))
-  await pause(page, 450)
-}
-
-/** Un paso: la frase y el foco a la vez, y tiempo para leerla. */
-async function step(page, chapter, n, text, locator, { hold } = {}) {
-  await page.evaluate(([s, t, x]) => window.__tut.caption(s, t, x), [n, chapter.steps, text])
-  await focus(page, locator)
-  await pause(page, hold ?? readTime(text))
-}
-
-async function card(page, content, hold) {
-  await page.evaluate((c) => window.__tut.card(c), content)
-  await pause(page, hold)
-}
-
-async function tap(page, locator, { after = 700 } = {}) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Elemento sin caja para tocar')
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 })
-  await pause(page, 260)
-  await page.mouse.down()
-  await pause(page, 110)
-  await page.mouse.up()
-  await pause(page, after)
-}
-
-async function type(page, locator, text) {
-  await tap(page, locator, { after: 250 })
-  await locator.pressSequentially(text, { delay: 110 })
-  await pause(page, 400)
-}
-
 async function openDoor(page, chapter, index, startCapture) {
   // La portada tapa la carga de Storybook: el video arranca limpio.
   await page.goto(
@@ -415,20 +274,22 @@ const CHAPTERS = {
 
   offline: {
     title: 'Trabajar sin señal',
-    summary: 'La lista guardada en el teléfono sigue validando.',
-    rule: 'Sin señal se sigue. No cierres con ingresos pendientes.',
+    summary: 'La puerta sigue andando con la lista guardada y envía cada ingreso cuando vuelve la señal.',
+    rule: 'Sin señal se sigue. No salgas hasta que se envíe todo.',
     steps: 5,
     async run(page, context) {
-      await step(page, this, 1, 'La lista ya está guardada en el teléfono.', page.locator('.door-sync-line'))
+      const chip = page.locator('.door-pending-sync__chip')
+      const header = page.locator('.checkin-app__top')
+      await step(page, this, 1, 'La lista ya está guardada en el teléfono: dice la hora.', page.locator('.door-sync-line'))
       await context.setOffline(true)
       await page.evaluate(() => window.dispatchEvent(new Event('offline')))
       await pause(page, 500)
-      await step(page, this, 2, 'Se corta la señal: aparece este aviso.', page.locator('.admin-offline-sync-status'))
+      await step(page, this, 2, 'Se corta la señal: arriba a la derecha aparece Sin conexión.', chip, { hold: 2600 })
       const codeTab = page.getByRole('tab', { name: /código|manual/i })
       const input = page.locator('#admin-checkin-manual')
       await focus(page, null)
       await tap(page, codeTab, { after: 400 })
-      await step(page, this, 3, 'La puerta valida igual, con la lista guardada.', input, { hold: 1600 })
+      await step(page, this, 3, 'Seguí escaneando: la puerta valida con la lista guardada.', input, { hold: 1600 })
       await type(page, input, 'X8K2PD')
       await tap(page, page.getByRole('button', { name: /^verificar$/i }), { after: 800 })
       await step(page, this, 3, 'Registrá el ingreso.', admitButton(page), { hold: 1500 })
@@ -437,10 +298,15 @@ const CHAPTERS = {
       await closeResult(page)
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
       await pause(page, 400)
-      await step(page, this, 4, 'Queda pendiente en el teléfono.', page.locator('.admin-offline-sync-status__pending'), { hold: 2400 })
+      await step(page, this, 4, 'Queda en el teléfono: el número de arriba cuenta cuántos faltan.', chip, { hold: 2400 })
+      await tap(page, chip, { after: 500 })
+      await step(page, this, 4, 'Tocalo para ver quiénes son.', page.locator('.door-pending-sync__panel'), { hold: 3000 })
+      await tap(page, page.getByRole('button', { name: /cerrar lista/i }), { after: 400 })
       await context.setOffline(false)
       await page.evaluate(() => window.dispatchEvent(new Event('online')))
-      await step(page, this, 5, 'Al volver la señal, se envía solo.', page.locator('.door-sync-line'), { hold: 2800 })
+      await step(page, this, 5, 'Vuelve la señal: se envían solos.', header, { hold: 600 })
+      await page.locator('.door-pending-sync').waitFor({ state: 'detached', timeout: 40_000 })
+      await step(page, this, 5, 'El número desapareció: todo enviado. Recién ahí podés salir.', header, { hold: 3000 })
     },
   },
 }
@@ -472,55 +338,6 @@ async function buildFakeCamera(dir) {
   return { withQr, empty }
 }
 
-/* ── Grabación ───────────────────────────────────────────────────────────
- * recordVideo de Playwright graba a 1x (a 2x deja la imagen en un rincón del
- * lienzo), así que se capturan los cuadros del navegador con el screencast de
- * CDP a 2x y ffmpeg arma el video con la duración real de cada cuadro. */
-const SCALE = 2
-const FPS = 30
-
-async function startScreencast(page) {
-  const cdp = await page.context().newCDPSession(page)
-  const frames = []
-  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-    // `at` es el reloj de Chrome (sirve entre cuadros); `receivedAt`, el de
-    // Node, para medir el último contra el final de la grabación.
-    frames.push({ data, at: metadata.timestamp, receivedAt: Date.now() / 1000 })
-    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
-  })
-  await cdp.send('Page.startScreencast', {
-    format: 'jpeg', quality: 92,
-    maxWidth: SIZE.width * SCALE, maxHeight: SIZE.height * SCALE,
-  })
-  return async () => {
-    await cdp.send('Page.stopScreencast').catch(() => {})
-    return { frames, endedAt: Date.now() / 1000 }
-  }
-}
-
-/** Arma un video a FPS constantes: en cada instante, el cuadro que estaba en pantalla. */
-function encode({ frames, endedAt }, webm) {
-  const start = frames[0].at
-  const total = frames.at(-1).at - start + (endedAt - frames.at(-1).receivedAt)
-  const decoded = new Map()
-  const jpeg = (index) => {
-    if (!decoded.has(index)) decoded.set(index, Buffer.from(frames[index].data, 'base64'))
-    return decoded.get(index)
-  }
-  const sequence = []
-  let index = 0
-  for (let n = 0; n / FPS < total; n += 1) {
-    while (index + 1 < frames.length && frames[index + 1].at - start <= n / FPS) index += 1
-    sequence.push(jpeg(index))
-  }
-  execFileSync('ffmpeg', [
-    '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    '-vf', `scale=${SIZE.width * SCALE}:${SIZE.height * SCALE}:flags=lanczos,format=yuv420p`,
-    '-c:v', 'libvpx-vp9', '-crf', '33', '-b:v', '0', '-row-mt', '1',
-    '-deadline', 'good', '-cpu-used', '2', '-an', webm,
-  ], { input: Buffer.concat(sequence), maxBuffer: 1024 * 1024 * 1024 })
-}
-
 async function record(name, chapter, index, camera) {
   const browser = await chromium.launch({
     args: [
@@ -547,7 +364,7 @@ async function record(name, chapter, index, camera) {
     let stop = null
     let startedAt = 0
     await openDoor(page, chapter, index, async () => {
-      stop = await startScreencast(page)
+      stop = await startScreencast(page, SIZE)
       startedAt = Date.now()
     })
     // Póster: la portada del capítulo, con su título.
@@ -563,7 +380,7 @@ async function record(name, chapter, index, camera) {
     await browser.close()
   }
   const webm = path.join(OUT_DIR, `${name}.webm`)
-  encode(capture, webm)
+  encode(capture, webm, SIZE)
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', posterAt.toFixed(2), '-i', webm,
     '-frames:v', '1', '-q:v', '3', path.join(OUT_DIR, `${name}.jpg`),

@@ -119,7 +119,7 @@ describe('ficha Mis tickets de la cuenta', () => {
     )
 
     expect(await screen.findByText('Todavía no hay entradas')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Mis tickets' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Mis entradas' })).toBeTruthy()
   })
 
   it('muestra la entrada que volvió de la cuenta', async () => {

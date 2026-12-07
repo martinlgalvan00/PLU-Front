@@ -18,6 +18,7 @@ import AdminFilterChipGroup from '../components/admin/AdminFilterChipGroup.jsx'
 import AdminOfflineSyncStatus from '../components/admin/AdminOfflineSyncStatus.jsx'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
+import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
 import CheckInScanResult from '../components/admin/CheckInScanResult.jsx'
 import DoorSyncLine from '../components/admin/DoorSyncLine.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
@@ -422,6 +423,14 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          <DoorPendingSync
+            eventSlug={eventSlug}
+            isOnline={workspace.offlineSync.isOnline}
+            pendingCount={unsentCount}
+            syncing={workspace.offlineSync.syncing}
+            revision={workspace.offlineSync.queueLog}
+            onSync={workspace.offlineSync.syncNow}
+          />
           <LanguageToggle compact />
           <ThemeToggle compact />
           <button

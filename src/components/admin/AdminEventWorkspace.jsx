@@ -729,14 +729,6 @@ export default function AdminEventWorkspace({
               ) : null}
             </div>
             </div>
-            <ol
-              className="admin-event-workspace__door-protocol"
-              aria-label={t('admin.eventConsole.doorProtocolLabel')}
-            >
-              <li>{t('admin.eventConsole.doorProtocolZones')}</li>
-              <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
-              <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
-            </ol>
           </div>
           {securitySection}
         </div>
@@ -804,7 +796,7 @@ export default function AdminEventWorkspace({
               {/* Varias personas a la vez (planilla o CSV) y la lista de lo
                   emitido sin cargo, con su baja. */}
               {event.slug ? (
-                <AdminEventGuestList key={issueVersion} event={event} canEdit={canEdit} />
+                <AdminEventGuestList reloadToken={issueVersion} event={event} canEdit={canEdit} />
               ) : null}
             </>
           ) : openChapter === 'sold' ? (

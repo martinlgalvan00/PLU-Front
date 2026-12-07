@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isPdfExportable,
+  maskDocument,
   pdfTitleSize,
   ticketPdfFilename,
   ticketQrText,
@@ -56,6 +57,9 @@ describe('ticketPdfFilename', () => {
 
   it('varias entradas van en un solo archivo por evento', () => {
     expect(ticketPdfFilename({ eventSlug: 'nacional', holders: ['A', 'B'] })).toBe('entradas-nacional.pdf')
+    expect(ticketPdfFilename({ eventSlug: 'nacional', holders: ['Ana Gómez'], code: 'TCK-00012' })).toBe(
+      'entrada-nacional-ana-gomez-tck-00012.pdf',
+    )
   })
 
   it('sin datos usa un nombre neutro, nunca vacío', () => {
@@ -70,5 +74,26 @@ describe('pdfTitleSize', () => {
     expect(pdfTitleSize('Pitbull Classic 2026')).toBeGreaterThan(
       pdfTitleSize('Campeonato Argentino de Powerlifting Equipado 2026 Mayores'),
     )
+  })
+})
+
+describe('pdfTitleSize con nombres largos', () => {
+  it('un nombre de más de 46 caracteres baja otro escalón y no se corta', () => {
+    const long = 'Campeonato Nacional de Powerlifting Equipado 2027'
+    expect(long.length).toBeGreaterThan(46)
+    expect(pdfTitleSize(long)).toBeLessThan(pdfTitleSize('Campeonato Nacional Equipado 2027'))
+  })
+})
+
+describe('maskDocument', () => {
+  it('deja solo los últimos cuatro dígitos', () => {
+    expect(maskDocument('44545980')).toBe('••••5980')
+    expect(maskDocument('30.111.222')).toBe('••••1222')
+  })
+
+  it('sin un documento que enmascarar no imprime nada', () => {
+    expect(maskDocument('')).toBe('')
+    expect(maskDocument(null)).toBe('')
+    expect(maskDocument('1234')).toBe('')
   })
 })

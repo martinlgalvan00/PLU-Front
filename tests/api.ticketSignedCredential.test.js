@@ -124,6 +124,26 @@ describe('QR firmado (PT1) en la puerta', () => {
     }
   })
 
+  it('regresión: "PT2:…" se trata como credencial firmada, nunca como código de puerta', async () => {
+    readSessionFromRequest.mockResolvedValue(session())
+    const { app, repository } = appWith(signingKeys())
+    const server = listen(app)
+    try {
+      for (const path of ['/api/tickets/checkin/PT2%3AABC']) {
+        const response = await post(server, path)
+        expect(response.status).toBe(400)
+        expect((await response.json()).code).toBe('TICKET_CREDENTIAL_INVALID')
+      }
+      const preview = await post(server, '/api/tickets/checkin/preview', { code: 'PT2:ABC' })
+      expect(preview.status).toBe(400)
+      expect(repository.findQrTokenByGateCode).not.toHaveBeenCalled()
+      expect(repository.verify).not.toHaveBeenCalled()
+      expect(repository.checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
   it('preview: el QR firmado muestra la misma entrada', async () => {
     readSessionFromRequest.mockResolvedValue(session())
     const keys = signingKeys()

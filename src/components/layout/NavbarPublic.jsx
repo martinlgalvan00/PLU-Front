@@ -30,6 +30,7 @@ import {
 } from '../../lib/eventNavigation.js'
 import {
   formatDayMonth,
+  initials,
   sessionDisplayName,
   sessionInitial,
   sessionPhotoUrl,
@@ -1231,7 +1232,11 @@ export default function NavbarPublic({
             >
               <div className="plu-profile-menu__header">
                 <div className="plu-profile-menu__avatar" aria-hidden>
-                  {sessionPhoto ? <img src={sessionPhoto} alt="" /> : sessionInitialLetter}
+                  {sessionPhoto ? (
+                    <img src={sessionPhoto} alt="" />
+                  ) : (
+                    initials(sessionFullName) || sessionInitialLetter
+                  )}
                 </div>
                 <div className="plu-profile-menu__info">
                   <p className="plu-profile-menu__eyebrow">{sessionRoleEyebrow}</p>

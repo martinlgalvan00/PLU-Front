@@ -171,6 +171,12 @@
   --station-tone: var(--admin-status-success);
 }
 
+/* Identificado, esperando que Seguridad confirme: el color de la marca, ni
+   verde (todavía no pasa) ni rojo (no se rechazó). */
+.station-result[data-outcome='identified'] {
+  --station-tone: var(--admin-brand);
+}
+
 /* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
    vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
 .station-result[data-outcome='queued_offline'] {
@@ -287,6 +293,26 @@
   min-width: 0;
 }
 
+/* Qué credencial es, arriba del nombre: en oro de distinción porque es el
+   chip de la credencial (la única función del oro en la puerta), no un
+   estado. El texto dice el tipo; el color no decide nada. */
+.station-result__kind {
+  background: color-mix(in srgb, var(--color-brand-distinction) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-distinction) 45%, transparent);
+  border-radius: 6px;
+  color: var(--color-brand-distinction-ink);
+  font-size: 11px;
+  font-weight: 700;
+  justify-self: start;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  margin: 0 0 2px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 3px 8px;
+  text-transform: uppercase;
+}
+
 .station-result__name {
   font-size: clamp(19px, 5vw, 24px);
   font-weight: 700;
@@ -327,6 +353,14 @@
 .station-result__fact[data-allowed='false'] svg,
 .station-result__fact[data-allowed='false'] strong {
   color: var(--color-danger-text);
+}
+
+/* Con el ingreso registrado, que la entrada en calor no esté incluida es un
+   dato y no un rechazo: en rojo competía con el veredicto verde de un
+   espectador que entró bien por la puerta. El "No" sigue escrito. */
+.station-result:is([data-outcome='checked_in'], [data-outcome='queued_offline']) .station-result__fact[data-allowed='false'] svg,
+.station-result:is([data-outcome='checked_in'], [data-outcome='queued_offline']) .station-result__fact[data-allowed='false'] strong {
+  color: var(--admin-ink-muted);
 }
 
 /* Una sola entrada por escaneo: la ficha sube y el ícono del veredicto
@@ -388,6 +422,65 @@
   }
 }
 
+/* ── Confirmación de Seguridad ─────────────────────────────────────────────
+   Pegada a la ficha: dos botones grandes, el de confirmar a todo el ancho
+   disponible. Se tocan con el pulgar y con guantes; nunca menos de 56px. */
+.station-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.station-confirm__actions {
+  display: grid;
+  gap: 10px;
+}
+
+/* En el teléfono, uno debajo del otro: "Confirmar ingreso" entra en una línea
+   y ningún pulgar toca el botón equivocado. Con más ancho, lado a lado. */
+@media (min-width: 560px) {
+  .station-confirm__actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.station-confirm__actions .btn {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+}
+
+.station-confirm .station-confirm__reject {
+  border-color: var(--admin-status-danger);
+  color: var(--admin-status-danger);
+  min-height: 52px;
+  padding-inline: 20px;
+}
+
+.station-confirm .station-confirm__reject:hover {
+  background: color-mix(in srgb, var(--admin-status-danger) 10%, transparent);
+}
+
+.station-confirm__hint {
+  color: var(--admin-muted);
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+}
+
+/* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
+.checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .station-confirm__hint {
+    display: none;
+  }
+}
+
 @media (min-width: 640px) {
   .station-result__portrait,
   .station-result__avatar {
@@ -418,6 +511,22 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     white-space: normal;
+  }
+
+  /* Con el chip "por sincronizar" son cinco controles: no entran al lado de
+     la puerta asignada. La puerta queda arriba, entera, y las acciones bajan
+     a su renglón. El puesto no tiene nada pegado debajo del header. */
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__brand {
+    flex: 1 1 100%;
+  }
+
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__top-actions {
+    margin-inline-start: auto;
   }
 }
 
@@ -577,6 +686,205 @@
 .checkin-app__exit:hover {
   background: var(--admin-control-hover);
   color: var(--admin-ink);
+}
+
+/* ── Por sincronizar ─────────────────────────────────────────────────────
+   Chip de la esquina: sin señal (o con ingresos todavía en el teléfono) dice
+   cuántos esperan y abre la lista de quiénes son. Es estado operativo, no
+   decoración: el tono ámbar es el mismo aviso de "sin conexión" del bloque
+   de sincronización. */
+.door-pending-sync {
+  flex: none;
+  position: relative;
+}
+
+.door-pending-sync__chip {
+  --door-sync-tone: var(--admin-brand);
+  align-items: center;
+  background: color-mix(in srgb, var(--door-sync-tone) 10%, var(--admin-control-bg));
+  border: 1px solid color-mix(in srgb, var(--door-sync-tone) 38%, transparent);
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.door-pending-sync--offline .door-pending-sync__chip {
+  --door-sync-tone: var(--admin-status-warning);
+}
+
+.door-pending-sync__chip > svg {
+  color: var(--door-sync-tone);
+  flex: none;
+}
+
+.door-pending-sync__chip:hover {
+  background: color-mix(in srgb, var(--door-sync-tone) 16%, var(--admin-control-bg));
+}
+
+.door-pending-sync__chip:focus-visible,
+.door-pending-sync__close:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+/* Con el texto visible la cifra ya está en la frase. */
+.door-pending-sync__count {
+  display: none;
+}
+
+.door-pending-sync__panel {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
+  color: var(--admin-ink);
+  display: grid;
+  gap: 10px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(380px, calc(100vw - 20px));
+  z-index: 40;
+}
+
+.door-pending-sync__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.door-pending-sync__title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-pending-sync__hint,
+.door-pending-sync__empty {
+  color: var(--admin-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+
+.door-pending-sync__close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.door-pending-sync__list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.door-pending-sync__item {
+  align-items: baseline;
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 2px 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 9px 0;
+}
+
+.door-pending-sync__name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.door-pending-sync__kind {
+  color: var(--admin-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.door-pending-sync__meta {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  grid-column: 1 / -1;
+}
+
+.door-pending-sync__flag {
+  color: var(--admin-status-danger);
+  font-size: 12px;
+  font-weight: 600;
+  grid-column: 1 / -1;
+}
+
+.door-pending-sync__sync {
+  justify-self: start;
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .door-pending-sync__spin {
+    animation: door-pending-sync-spin 1s linear infinite;
+  }
+}
+
+@keyframes door-pending-sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* En el teléfono el chip queda en ícono + cifra; la frase sigue para el
+   lector de pantalla. */
+@media (max-width: 720px) {
+  .door-pending-sync__chip {
+    padding: 0 10px;
+  }
+
+  .door-pending-sync__chip-text {
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .door-pending-sync__count {
+    display: inline;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 480px) {
+  .door-pending-sync {
+    position: static;
+  }
+
+  .door-pending-sync__panel {
+    left: 10px;
+    right: 10px;
+    top: calc(100% + 6px);
+    width: auto;
+  }
 }
 
 .checkin-app__ops {
@@ -922,10 +1230,38 @@
   padding-inline: 8px;
 }
 
+/* Las descargas son un solo grupo en un renglón: rango de iniciales, PDF y
+   Excel. Antes el rango, el PDF y el Excel caían en tres alturas distintas. */
 .checkin-app__list-exports {
   align-items: center;
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  justify-content: flex-end;
+}
+
+/* El bloque del PDF se disuelve en el grupo: así el rango, el PDF y el
+   Excel se acomodan como hermanos (en el teléfono, los dos botones juntos en
+   un renglón debajo del rango). Es un div sin rol: nada se pierde. */
+.checkin-app__list-exports .security-pdf-action {
+  display: contents;
+}
+
+.checkin-app__list-exports .security-pdf-action small {
+  flex-basis: 100%;
+}
+
+/* Selectores del rango con la misma familia de controles de la puerta (borde
+   fino, radio de control, número tabular), no el select nativo con borde
+   negro. */
+.checkin-app .security-pdf-action__range legend,
+.checkin-app .security-pdf-action__range label {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+}
+
+.checkin-app .security-pdf-action__range select {
+  border-radius: var(--door-radius);
 }
 
 .checkin-app__list-exports .btn {
@@ -943,6 +1279,17 @@
   display: grid;
   gap: 10px;
   padding: 0 18px 12px;
+}
+
+/* Dentro de la lista el estado de la lista guardada es un renglón de la
+   misma hoja, no otra tarjeta con fondo y borde adentro de la tarjeta. */
+.checkin-app .checkin-app__list > .checkin-app__scan-bar .admin-offline-sync-status {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--admin-hairline);
+  margin: 0;
+  padding: 12px 0 0;
 }
 
 .checkin-app__list-toolbar {
@@ -1331,6 +1678,13 @@
   .checkin-app__scan-aside {
     position: static;
   }
+
+  /* Apilada debajo de la cámara, la exportación a PDF es una pieza más que
+     leer entre escaneo y escaneo. El respaldo en papel sigue en las pestañas
+     de lista (Día 1, Día 2, Entradas), que es donde se usa. */
+  .checkin-app__aside-export {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -1521,20 +1875,24 @@
   }
 }
 
-/* Teléfono: las dos descargas comparten el renglón y, si no entran, el texto
-   baja a dos líneas en vez de cortarse. */
 /* Teléfono: las descargas en su propio renglón, alineadas con el título y
-   sin partir el texto; si no entran las dos, la segunda baja. */
+   sin partir el texto; si no entran las dos, la segunda baja. El rango no
+   tiene padding propio: se le devuelve el corrimiento de los botones. */
 @media (max-width: 559px) {
   .checkin-app__list-exports {
-    flex-wrap: wrap;
     gap: 0 8px;
+    justify-content: flex-start;
     margin-inline-start: -8px;
     width: calc(100% + 8px);
   }
 
   .checkin-app__list-exports .btn {
     padding-inline: 8px;
+  }
+
+  .checkin-app__list-exports .security-pdf-action__range {
+    flex-basis: 100%;
+    padding-inline-start: 8px;
   }
 }
 
@@ -2316,7 +2674,9 @@
   align-items: start;
   display: grid;
   gap: 32px;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 460px);
+  /* El video es vertical (pantalla de teléfono): a 300 px la banda de texto
+     quedaba en ~11 px. Crece hasta 380 px sin pasar el alto de la pantalla. */
+  grid-template-columns: min(380px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 460px);
 }
 
 .door-guide__frame {
@@ -2324,11 +2684,81 @@
   background: #0a0b0e;
   border-radius: 18px;
   position: relative;
-  /* El póster es claro: sin borde, en tema claro se fundía con la página. */
+  min-width: 240px;
+  /* El video es claro: sin borde, en tema claro se fundía con la página. */
   box-shadow: 0 0 0 1px var(--admin-hairline);
   display: grid;
   overflow: hidden;
   place-items: center;
+}
+
+/* Portada del capítulo: con los colores del tema, no una placa blanca. Todo el
+   cuadro es el botón de reproducir. */
+.door-guide__cover {
+  align-content: center;
+  background: var(--admin-surface-raised);
+  border: 0;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 12px;
+  inset: 0;
+  justify-items: start;
+  padding: 28px 24px;
+  position: absolute;
+  text-align: left;
+}
+
+.door-guide__cover:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -4px;
+}
+
+.door-guide__cover-kicker {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-guide__cover-title {
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.door-guide__cover-summary {
+  color: var(--admin-ink-muted);
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 28ch;
+}
+
+.door-guide__cover-play {
+  align-items: center;
+  background: var(--admin-action);
+  border-radius: 999px;
+  color: var(--admin-on-action);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.door-guide__cover:active .door-guide__cover-play {
+  transform: scale(0.97);
+}
+
+.door-guide__cover-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.78;
 }
 
 .door-guide__video {
@@ -2832,10 +3262,64 @@
   margin: 0;
 }
 
+/* Si pasa esto, hacé esto: lo que se ve a la izquierda, la acción a la
+   derecha. Una regla por fila, sin tarjetas: se lee de corrido. */
+.door-guide__trouble {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+}
+
+.door-guide__trouble h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-guide__trouble-list {
+  display: grid;
+  margin: 0;
+}
+
+.door-guide__trouble-item {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 4px 24px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr);
+  padding: 12px 0;
+}
+
+.door-guide__trouble-item:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.door-guide__trouble-item dt {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.door-guide__trouble-item dd {
+  color: var(--admin-ink-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 62ch;
+}
+
+@media (max-width: 639px) {
+  .door-guide__trouble-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 899px) {
   .door-guide__body {
     gap: 24px;
-    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    grid-template-columns: min(320px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 1fr);
   }
 
   .door-guide__reference {
@@ -2869,6 +3353,7 @@
   .door-guide__chapter,
   .door-guide__result,
   .door-guide__end-next,
+  .door-guide__cover-play,
   .door-guide__progress-seg,
   .door-guide__steps-toggle summary::before {
     transition: none;
@@ -2877,5 +3362,175 @@
   .door-guide__result:active,
   .door-guide__end-next:active {
     transform: none;
+  }
+}
+
+/* Respaldo en papel junto al estado offline: el rango de iniciales se centra
+   sobre el botón y leen como una sola pieza (antes el rango quedaba suelto,
+   pegado al borde de la columna, y el botón centrado debajo). */
+.checkin-app__aside-export .security-pdf-action {
+  justify-items: center;
+}
+
+.checkin-app__aside-export .security-pdf-action__range {
+  justify-content: center;
+}
+
+/* ── Tutorial del puesto ───────────────────────────────────────────────────
+   Reusa el reproductor de la puerta (.door-guide). El puesto se ensancha solo
+   mientras el tutorial está abierto; la cámara está apagada. */
+.checkin-app__station--guide {
+  max-width: 1120px;
+}
+
+.door-guide__reference--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.door-guide__reference--single .door-guide__results {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+/* Aviso de primera vez: una línea, sin competir con el "Listo". */
+.station-tutorial-hint {
+  align-items: center;
+  border: 1px dashed var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-tutorial-hint > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-tutorial-hint > span {
+  flex: 1 1 200px;
+}
+
+/* En el teléfono el encabezado no tiene lugar para el rótulo: queda el ícono. */
+@media (max-width: 479px) {
+  .station-tutorial-toggle > span {
+    display: none;
+  }
+}
+
+/* Cómo se ven las credenciales: la captura real y qué mirar, lado a lado. */
+.station-credentials {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+}
+
+.station-credentials h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.station-credentials__lead {
+  color: var(--admin-muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Mobile primero: una credencial debajo de la otra, la captura arriba. Con
+   más ancho, la captura al costado del texto; con lugar para las tres, lado a
+   lado. */
+.station-credentials__grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.station-credentials__item {
+  align-content: start;
+  align-items: start;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.station-credentials__item img {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: block;
+  height: auto;
+  max-width: 180px;
+  width: 100%;
+}
+
+.station-credentials__item figcaption {
+  display: grid;
+  gap: 10px;
+}
+
+.station-credentials__item h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.station-credentials__opens {
+  border-left: 3px solid var(--admin-hairline);
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 10px;
+}
+
+.station-credentials__opens dt {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.station-credentials__opens dd {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.station-credentials__item ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.station-credentials__item li {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (min-width: 600px) {
+  .station-credentials__item {
+    gap: 16px;
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .station-credentials__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .station-credentials__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station-credentials__item img {
+    max-width: 200px;
   }
 }

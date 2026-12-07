@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'Estándar internacional' },
 ]
 
-/** Banda de accesos rápidos bajo el hero — IA federativa */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'Quiénes somos',
   title: 'Un estándar para afiliar, competir y publicar.',
@@ -236,7 +227,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2847',
   season: 'Temporada 26/27',
   status: 'Afiliación activa',
@@ -545,7 +536,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2609',
 }
 
@@ -875,17 +866,28 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerStatus: 'Estado',
     ledgerDate: 'Fecha',
     ledgerVenue: 'Sede',
+    ledgerDateVenue: 'Fecha y sede',
+    ledgerQualification: 'Clasificación',
+    ledgerQualificationValue: 'Totales Mínimos',
     countdown: 'Faltan {days} días',
   },
   soon: {
     title: 'Próximamente.',
     lead: 'Estamos preparando la próxima edición. Fechas, sede y clasificación se anuncian por los canales oficiales de PLU Argentina.',
+    primeTimeLink: 'Qué es Prime Time',
+    closingTitle: 'El escenario se gana en la temporada.',
   },
   anthem: {
     title: 'Himno Nacional Argentino',
     credit: 'Versión instrumental · U.S. Navy Band',
     play: 'Escuchar',
     pause: 'Pausar',
+    seek: 'Posición del himno',
+    volume: 'Volumen',
+    mute: 'Silenciar',
+    unmute: 'Activar sonido',
+    error: 'No se pudo cargar el audio.',
+    retry: 'Reintentar',
   },
   manifesto: {
     eyebrow: 'El Nacional',
@@ -922,11 +924,14 @@ export const NATIONAL_CHAMPIONSHIP = {
       },
       {
         id: 'prime-time',
+        tag: 'Opcional · los mejores Open por DOTS',
         title: 'Prime Time, para el nivel más alto',
         text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
+        action: { label: 'Cómo funciona', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
+        tag: 'La meta',
         title: 'Competí por el título de Campeón Nacional',
         text: 'Cada atleta compite en su categoría de peso por el título de Campeón Nacional, esté o no en Prime Time.',
       },
@@ -935,11 +940,57 @@ export const NATIONAL_CHAMPIONSHIP = {
   primeTime: {
     title: 'Prime Time',
     lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
-    facts: [
-      { label: 'Tanda especial', text: 'Reúne a los atletas Open de mayor rendimiento entre quienes ya clasificaron al Nacional.' },
-      { label: 'Ranking DOTS', text: 'Para llegar hay que terminar entre los mejores del ranking DOTS.' },
-      { label: 'No es otra categoría', text: 'Cada atleta sigue compitiendo en su categoría de peso por el título de Campeón Nacional. Solo cambia el escenario.' },
+    what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
+    gatesLabel: 'Cómo se llega a Prime Time',
+    gatesTitle: 'No alcanza solo con clasificar al Nacional.',
+    tiers: [
+      { id: 'temporada', label: 'Temporada', sub: 'Atletas que compiten en el calendario PLU' },
+      { id: 'nacional', label: 'Nacional', sub: 'Clasificados de todas las categorías de peso' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'La tanda especial de mayor nivel' },
     ],
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filtro 1',
+        title: 'Clasificar al Nacional',
+        rule: 'Totales Mínimos por categoría de peso',
+        text: 'Tu total se compara con la marca mínima de tu categoría. Alcanzarla te deja en el Nacional.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filtro 2',
+        title: 'Entrar a Prime Time',
+        rule: 'Ranking DOTS entre los clasificados Open',
+        text: 'DOTS pondera el total por el peso corporal, así se compara el rendimiento entre categorías distintas. Entran los mejores del ranking.',
+      },
+    ],
+    slots: 'Cupo',
+    note: {
+      eyebrow: 'Importante',
+      title: 'No es una categoría diferente',
+      keeps: {
+        label: 'No cambia',
+        items: ['Competís en tu categoría de peso.', 'Disputás tu título de Campeón Nacional.'],
+      },
+      changes: {
+        label: 'Cambia',
+        items: ['La sesión: competís en una tanda especial, reservada para el nivel más alto.'],
+      },
+    },
+    why: {
+      title: '¿Por qué Prime Time?',
+      reasons: [
+        { verb: 'Jerarquizar', text: 'el Campeonato Nacional.' },
+        { verb: 'Premiar', text: 'el rendimiento deportivo.' },
+        { verb: 'Reunir', text: 'a los mejores atletas en una misma tanda.' },
+        { verb: 'Generar', text: 'mayor exposición y una experiencia profesional.' },
+        { verb: 'Crear', text: 'nuevos referentes dentro de PLU Argentina.' },
+        {
+          verb: 'Identificar',
+          text: 'atletas con potencial para representar a PLU Argentina en instancias superiores.',
+        },
+      ],
+    },
   },
   info: {
     eyebrow: 'Información oficial',
@@ -961,6 +1012,7 @@ export const NATIONAL_CHAMPIONSHIP = {
     },
     openDocument: 'Abrir documento',
     openRulebook: 'Ver reglamento',
+    pendingTitle: 'Se publica con la convocatoria',
   },
   history: {
     eyebrow: 'Historial',

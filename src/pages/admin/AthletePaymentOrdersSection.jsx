@@ -17,6 +17,7 @@ import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
 import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
+import AdminRefineToggle from '../../components/admin/AdminRefineToggle.jsx'
 import AdminOrderTotals from '../../components/admin/AdminOrderTotals.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
@@ -264,6 +265,7 @@ export default function AthletePaymentOrdersSection({
   // Recuento: período de creación, evento y concepto viajan a la base, igual
   // que estado y canal; los totales suman el filtro entero, no la página.
   const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
+  const [refineOpen, setRefineOpen] = useState(false)
   const [eventId, setEventId] = useState('all')
   const [concept, setConcept] = useState('all')
   const [totals, setTotals] = useState(null)
@@ -794,7 +796,10 @@ export default function AthletePaymentOrdersSection({
             </button>
           </div>
         </div>
-        <div className="admin-orders-block__refine">
+        <div
+          id="athlete-orders-refine"
+          className={`admin-orders-block__refine${refineOpen ? '' : ' is-collapsed'}`}
+        >
           <div className="admin-orders-block__search-row">
             <span id="athlete-orders-search-label" className="admin-filter-group__label">
               {t('admin.athletePayments.searchLabel')}
@@ -806,6 +811,15 @@ export default function AthletePaymentOrdersSection({
               onQueryChange={setQuery}
             />
           </div>
+          <AdminRefineToggle
+            open={refineOpen}
+            onToggle={() => setRefineOpen((value) => !value)}
+            controls="athlete-orders-refine"
+            activeCount={
+              [channel, concept, eventId].filter((value) => value && value !== 'all').length +
+              (period?.from || period?.to ? 1 : 0)
+            }
+          />
           <AdminFilterSelect
             id="athlete-orders-channel"
             ariaLabel={t('admin.athletePayments.channelLabel')}
