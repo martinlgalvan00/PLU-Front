@@ -39,8 +39,9 @@ function mockStation(scanResponse) {
 
 async function scanByCode(canvasElement, code = 'K4M-7QP') {
   const canvas = within(canvasElement)
-  // El selector de modo (Cámara | Código) son pestañas; sin cámara puede no haber selector.
-  const manualTab = await canvas.findByRole('tab', { name: /^código$/i }).catch(() => null)
+  // El selector de modo son pestañas con una etiqueta larga y otra corta ("Manual" /
+  // "Código"): el nombre accesible junta las dos según el ancho.
+  const manualTab = await canvas.findByRole('tab', { name: /manual|código/i }).catch(() => null)
   if (manualTab) await userEvent.click(manualTab)
   const input = await canvas.findByLabelText(/código de la credencial/i)
   // Un link llega entero (como lo entrega un lector); el código se tipea.
