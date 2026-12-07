@@ -375,6 +375,7 @@ export default {
     clearSearch: 'Clear search',
     clearActive: 'Clear filters ({{count}})',
     clearAll: 'Clear all',
+    applied: 'Applied filters',
     clearFilter: 'Clear filter',
     showingAll: 'All',
     moreFilters: 'More criteria',

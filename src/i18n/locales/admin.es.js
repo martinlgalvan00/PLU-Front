@@ -378,6 +378,7 @@ export default {
     clearSearch: 'Limpiar búsqueda',
     clearActive: 'Limpiar filtros ({{count}})',
     clearAll: 'Limpiar todo',
+    applied: 'Filtros aplicados',
     clearFilter: 'Quitar filtro',
     showingAll: 'Todos',
     moreFilters: 'Más criterios',

@@ -428,7 +428,6 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onKeyUp={trackCapsLock}
                           onKeyDown={trackCapsLock}
                           onBlur={() => setCapsLock(false)}
-                          placeholder="••••••••"
                           autoComplete="current-password"
                           enterKeyHint="go"
                           aria-invalid={Boolean(fieldErrors.password)}
@@ -663,7 +662,6 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onKeyUp={trackCapsLock}
                           onKeyDown={trackCapsLock}
                           onBlur={() => setCapsLock(false)}
-                          placeholder="••••••••••••"
                           autoComplete="new-password"
                           autoFocus
                           aria-invalid={Boolean(fieldErrors.password)}
@@ -701,7 +699,6 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           name="passwordConfirm"
                           value={passwordConfirm}
                           onChange={(event) => setPasswordConfirm(event.target.value)}
-                          placeholder="••••••••••••"
                           autoComplete="new-password"
                           aria-invalid={Boolean(fieldErrors.passwordConfirm)}
                           required
