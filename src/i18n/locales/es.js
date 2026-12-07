@@ -1696,8 +1696,6 @@ export default {
       validUntil: 'Vigente hasta {{date}}',
       openAction: 'Descargar o compartir',
       shareAction: 'Compartir en redes',
-      shareHint:
-        'Post o historia para subir a Instagram. No lleva tu QR: el de ingreso es solo para la puerta.',
       scanPreviewCaption: 'Cuando escaneen tu QR se verá esta información',
       scanPreviewVerdict: 'Credencial válida',
       scanPreviewMembership: 'Afiliación PLU ARG',
@@ -1748,7 +1746,6 @@ export default {
       passMemberCode: 'Número de socio',
       door: {
         action: 'Mostrar en la puerta',
-        hint: 'Pantalla completa: QR grande y tus datos de competencia, para que seguridad los vea de un vistazo.',
         title: 'Credencial de acceso',
         close: 'Cerrar',
         roleCompetitor: 'Competidor',
@@ -1807,8 +1804,14 @@ export default {
       passPay: 'Completar pago',
       passMembership: 'Afiliarme',
       passDirections: 'Cómo llegar',
-      saveQr: 'Guardar QR en el teléfono',
-      saveQrHint: 'Te sirve si en la puerta no hay señal.',
+      download: 'Descargar credencial',
+      downloadBusy: 'Preparando la imagen…',
+      downloadHint: 'Guardala en el teléfono: en la puerta sirve aunque no haya señal.',
+      downloadError: 'No se pudo armar la imagen. Probá de nuevo o usá "Mostrar en la puerta".',
+      imageOrg: 'Powerlifting United Argentina',
+      imageTitle: 'Credencial oficial',
+      imageEvent: 'Evento',
+      imageFooter: 'Mostrala con el brillo al máximo.',
       rotate: {
         prompt: '¿Compartiste una captura de tu QR o perdiste el teléfono?',
         action: 'Regenerar QR',

@@ -435,6 +435,12 @@
     white-space: nowrap;
   }
 
+  /* El lead repite lo que la tarjeta ya dice ("un solo QR"): en mobile sale y
+     la credencial con "Mostrar en la puerta" sube otra media pantalla. */
+  #account-qr > .account-section__lead {
+    display: none;
+  }
+
   /* Cabecera compacta: nombre, próximo torneo y estado de la afiliación. El
      resumen (inscripciones, socio desde) y la fecha de vencimiento ya están
      en la credencial y en sus fichas; acá empujaban todo una pantalla abajo. */
@@ -3492,47 +3498,6 @@
   margin: 0;
 }
 
-.account-qr__share {
-  align-items: center;
-  background: transparent;
-  border: 1px solid rgba(242, 183, 5, 0.4);
-  border-radius: 10px;
-  color: var(--color-text-primary);
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  justify-content: center;
-  justify-self: stretch;
-  letter-spacing: 0.02em;
-  min-height: 44px;
-  padding: 11px 18px;
-  transition:
-    background var(--transition-base),
-    border-color var(--transition-base),
-    color var(--transition-base);
-}
-
-.account-qr__share:hover {
-  background: rgba(242, 183, 5, 0.1);
-  border-color: rgba(242, 183, 5, 0.55);
-  box-shadow: none;
-  transform: none;
-}
-
-.account-qr__share:focus-visible {
-  outline: 2px solid rgba(116, 172, 223, 0.5);
-  outline-offset: 2px;
-}
-
-.account-qr__share-hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
-  margin: 0;
-  max-width: 36ch;
-}
-
 /* Beneficio provisorio por financiamiento: la credencial ya está habilitada,
    pero el plazo puede vencer y darla de baja sola. Mismos tokens que el aviso
    de pago manual del checkout (register.css .manual-note), declarados acá
@@ -3956,11 +3921,6 @@
     margin-inline: auto;
     max-width: 460px;
     width: 100%;
-  }
-
-  .account-qr__share {
-    justify-self: stretch;
-    justify-content: center;
   }
 
   .account-qr--locked {
@@ -5460,13 +5420,12 @@
   width: 100%;
 }
 
+/* Ledger: un renglón por dato (etiqueta a la izquierda, valor a la derecha).
+   Las tres columnas de antes cortaban "Habilitada para la puerta" en la
+   columna angosta de la vista previa. */
 .account-qr__standing dl {
-  border-top: 1px solid var(--color-border-subtle);
   display: grid;
-  gap: 12px 20px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
-  padding-top: 14px;
 }
 
 @media (max-width: 719px) {
@@ -5475,11 +5434,6 @@
     text-align: center;
   }
 
-  .account-qr__standing dl {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    width: 100%;
-  }
 
   .account-qr__verify {
     justify-items: center;
@@ -5487,8 +5441,16 @@
 }
 
 .account-qr__standing dl > div {
-  display: grid;
-  gap: 2px;
+  align-items: baseline;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding-block: 12px;
+}
+
+.account-qr__standing dd {
+  text-align: right;
 }
 
 .account-qr__standing dt {
@@ -6094,36 +6056,6 @@
   }
 }
 
-a.account-qr__share {
-  text-decoration: none;
-}
-
-/* Ver la credencial en 3D: acción secundaria debajo de la tarjeta. */
-.account-qr__view3d {
-  align-items: center;
-  background: transparent;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--border-radius-pill);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  margin-top: 14px;
-  min-height: 44px;
-  padding: 0 18px;
-  transition: border-color var(--motion-fast) var(--ease-out);
-}
-
-.account-qr__view3d:hover {
-  border-color: var(--color-brand-gold);
-}
-
-.account-qr__view3d:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 
 
 /* Entrada de prueba del staff: una línea de acción debajo de la lista, con el
