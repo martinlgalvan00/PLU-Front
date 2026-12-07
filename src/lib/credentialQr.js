@@ -278,7 +278,7 @@ async function renderBrandedQr(url) {
       },
       dotsOptions: { type: 'rounded', color: '#0d0e11' },
       cornersSquareOptions: { type: 'square', color: '#0d0e11' },
-      cornersDotOptions: { type: 'dot', color: '#0d0e11' },
+      cornersDotOptions: { type: 'square', color: '#0d0e11' },
       backgroundOptions: { color: '#ffffff' },
     })
   } else {
