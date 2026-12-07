@@ -2862,6 +2862,7 @@ export default {
         already_used: 'Already checked in',
         not_ready: 'Not eligible for entry',
         no_registration: 'Member without event registration',
+        denied_by_staff: 'Security did not let them in',
         not_found: 'Credential not found',
         invalid: 'Invalid code',
         queued_offline: 'Saved on this phone. The entry is sent when internet is back.',

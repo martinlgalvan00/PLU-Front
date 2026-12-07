@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { qrScanRegion } from '../lib/qrScanRegion.js'
 
 // Frame de trabajo para el decoder de respaldo (jsQR) -- más chico que la
 // resolución real de la cámara para no cargar la CPU en celulares de gama
@@ -38,11 +39,13 @@ export function useQrCodeScan({ active, onDecode }) {
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
 
+    let fallbackPass = 0
+
     function scanFrameWithFallback(video) {
-      const scale = FALLBACK_SCAN_WIDTH / video.videoWidth
-      canvas.width = FALLBACK_SCAN_WIDTH
-      canvas.height = Math.round(video.videoHeight * scale)
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      const region = qrScanRegion(video.videoWidth, video.videoHeight, fallbackPass++, FALLBACK_SCAN_WIDTH)
+      canvas.width = region.dw
+      canvas.height = region.dh
+      ctx.drawImage(video, region.sx, region.sy, region.sw, region.sh, 0, 0, region.dw, region.dh)
       const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
       return decodeQr(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' })
     }

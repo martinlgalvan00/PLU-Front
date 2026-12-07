@@ -12,6 +12,8 @@ const VALID_OUTCOMES = new Set([
   'not_yet_valid',
   'expired',
   'no_registration',
+  // "No pasa" del puesto de Seguridad (20280108100000).
+  'denied_by_staff',
 ])
 const VALID_KINDS = new Set(['ticket', 'registration', 'unknown'])
 

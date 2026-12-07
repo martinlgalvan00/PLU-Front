@@ -278,6 +278,9 @@ async function renderBrandedQr(url) {
       },
       dotsOptions: { type: 'rounded', color: '#0d0e11' },
       cornersSquareOptions: { type: 'square', color: '#0d0e11' },
+      // Centro del ojo cuadrado, no 'dot': jsQR (el decoder del puesto en
+      // iPhone, sin BarcodeDetector) no encuentra los ojos redondos cuando el
+      // QR llena el cuadro (≥480px). Medido en CredentialDoorPass.stories.
       cornersDotOptions: { type: 'square', color: '#0d0e11' },
       backgroundOptions: { color: '#ffffff' },
     })

@@ -2898,6 +2898,7 @@ export default {
         already_used: 'Ya ingresó',
         not_ready: 'No habilitado para ingresar',
         no_registration: 'Afiliado sin inscripción al evento',
+        denied_by_staff: 'Seguridad no lo dejó pasar',
         not_found: 'Credencial no encontrada',
         invalid: 'Código inválido',
         queued_offline:

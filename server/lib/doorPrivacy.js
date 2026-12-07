@@ -54,7 +54,8 @@ export function protectCheckinAllowlist(allowlist, eventSlug) {
 }
 
 /** Entra en el ETag: un cambio de forma obliga a los puestos a bajarla de nuevo. */
-export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1`
+// `warmup1`: la lista trae el dato de entrada en calor (20280107100000).
+export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1`
 
 /**
  * La puerta coteja documento, nacimiento y foto sólo de quien tiene
