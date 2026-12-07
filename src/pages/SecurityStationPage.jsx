@@ -9,7 +9,9 @@ import {
   LogOut,
   ScanLine,
   ShieldCheck,
+  UserCheck,
   WifiOff,
+  X,
 } from 'lucide-react'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
@@ -45,6 +47,9 @@ const ACCESS_REFRESH_MS = 60_000
 // para el siguiente de la fila: vuelve a "Listo" si nadie escanea.
 const RESULT_CLEAR_MS = 8_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
+// La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
+// registrar y la persona tiene que volver a mostrar el QR.
+const CONFIRM_TIMEOUT_MS = 45_000
 // Sin señal, el puesto valida contra la lista descargada (modo C). La zona se
 // recuerda en la pestaña para poder abrirlo sin señal después de recargar.
 const ZONE_KEY = (eventSlug) => `plu:station-zone:${eventSlug}`
@@ -94,6 +99,11 @@ export default function SecurityStationPage({
   const [busy, setBusy] = useState(false)
   const [gate, setGate] = useState('idle')
   const [exitOpen, setExitOpen] = useState(false)
+  // Escaneo identificado que espera "Confirmar ingreso" (fuera del molinete).
+  const [candidate, setCandidate] = useState(null)
+  const candidateRef = useRef(null)
+  const candidateTimerRef = useRef(null)
+  const confirmRef = useRef(null)
   const activeRef = useRef(false)
   const scanningRef = useRef(false)
   const pendingScanRef = useRef(null)
@@ -160,6 +170,9 @@ export default function SecurityStationPage({
       lockedRef.current = true
       clearTimeout(closeTimerRef.current)
       clearTimeout(clearTimerRef.current)
+      clearTimeout(candidateTimerRef.current)
+      candidateRef.current = null
+      setCandidate(null)
       setScan(NO_SCAN)
       setGate('idle')
       setAccess(reason)
@@ -253,6 +266,7 @@ export default function SecurityStationPage({
       activeRef.current = false
       clearTimeout(closeTimerRef.current)
       clearTimeout(clearTimerRef.current)
+      clearTimeout(candidateTimerRef.current)
       clearInterval(heartbeat)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onConnectivity)
@@ -295,7 +309,8 @@ export default function SecurityStationPage({
     [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, zoneName],
   )
 
-  const handleScan = useCallback(
+  /** Registra el ingreso: directo en el molinete, o al confirmar la ficha. */
+  const commitScan = useCallback(
     async (code, feedback) => {
       if (scanningRef.current || lockedRef.current || access !== 'ready') return
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
@@ -372,13 +387,145 @@ export default function SecurityStationPage({
     ],
   )
 
+  const closeCandidate = useCallback(() => {
+    clearTimeout(candidateTimerRef.current)
+    candidateRef.current = null
+    setCandidate(null)
+  }, [])
+
+  const openCandidate = useCallback(
+    (code, feedback, result) => {
+      clearTimeout(clearTimerRef.current)
+      setScan(NO_SCAN)
+      const next = { code, feedback, person: result.person, local: Boolean(result.local), listAt: result.listAt ?? null }
+      candidateRef.current = next
+      setCandidate(next)
+      setScanId((id) => id + 1)
+      clearTimeout(candidateTimerRef.current)
+      candidateTimerRef.current = setTimeout(() => {
+        if (candidateRef.current === next) closeCandidate()
+      }, CONFIRM_TIMEOUT_MS)
+    },
+    [closeCandidate],
+  )
+
+  const confirmCandidate = useCallback(() => {
+    const current = candidateRef.current
+    if (!current || scanningRef.current) return
+    closeCandidate()
+    void commitScan(current.code, current.feedback)
+  }, [closeCandidate, commitScan])
+
+  const rejectCandidate = useCallback(() => {
+    const current = candidateRef.current
+    if (!current) return
+    closeCandidate()
+    showScan({ outcome: 'rejected', person: current.person, previous: null, local: true })
+  }, [closeCandidate, showScan])
+
+  /**
+   * Fuera del molinete, leer un código no registra nada: identifica a la
+   * persona y abre la ficha para que Seguridad la coteje y confirme. Los
+   * rechazos que se saben sin escribir (no encontrada, otra zona, sin lista)
+   * salen directo, como siempre. Un servidor que no conoce el preview
+   * responde con el ingreso ya hecho y se muestra tal cual.
+   */
+  const handleScan = useCallback(
+    async (code, feedback) => {
+      if (kiosk) return commitScan(code, feedback)
+      if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+      if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
+        lockStation('closed')
+        return
+      }
+      scanningRef.current = true
+      setBusy(true)
+      const previewOffline = () =>
+        scanStationOffline({
+          eventSlug,
+          code,
+          zoneScope: zoneScopeRef.current,
+          gate: zoneName || null,
+          preview: true,
+        })
+      try {
+        let result
+        if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
+          result = await previewOffline()
+        } else {
+          try {
+            const response = await scanSecurityStation(eventSlug, code, { preview: true })
+            if (degradedUntilRef.current) markDegraded(false)
+            updateDeadline(response.closesAt)
+            result = { ...normalizeStationScan(response), local: false }
+          } catch (error) {
+            if (!activeRef.current || lockedRef.current) return
+            const reason = securityStationAccessError(error)
+            if (reason) {
+              lockStation(reason)
+              return
+            }
+            const outcome =
+              error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
+            // Nada se escribió: sin respuesta y con lista guardada, se identifica con la lista.
+            if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
+              markDegraded(true)
+              result = await previewOffline()
+            } else result = { ...NO_SCAN, outcome }
+          }
+        }
+        if (!activeRef.current || lockedRef.current) return
+        if (result.outcome === 'identified') {
+          openCandidate(code, feedback, result)
+          return
+        }
+        showScan(result)
+        playCheckinFeedback(result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome, feedback)
+        if (result.local) void readOffline()
+      } finally {
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+      }
+    },
+    [
+      access,
+      commitScan,
+      eventSlug,
+      kiosk,
+      lockStation,
+      markDegraded,
+      openCandidate,
+      readOffline,
+      showScan,
+      updateDeadline,
+      zoneName,
+    ],
+  )
+
+  // La ficha abierta toma el teclado: Enter confirma y Esc cancela, también
+  // con un lector USB conectado, salvo que se esté escribiendo en un campo.
+  useEffect(() => {
+    if (!candidate) return undefined
+    confirmRef.current?.focus({ preventScroll: true })
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        rejectCandidate()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [candidate, rejectCandidate])
+
   const accessClosed = access === 'closed' || access === 'session_expired'
   // Sin red, o con red y el servidor sin responder: se opera con la lista.
   const usingList = (!online || degraded) && offline.hasList
   const scannerVisible = access === 'ready' && (online || usingList)
   const status = accessClosed
     ? access
-    : scan.outcome && (online || OFFLINE_STATUSES.has(scan.outcome) || scan.local)
+    : candidate
+      ? 'identified'
+      : scan.outcome && (online || OFFLINE_STATUSES.has(scan.outcome) || scan.local)
       ? scan.outcome
       : usingList && access === 'ready'
         ? online
@@ -388,8 +535,11 @@ export default function SecurityStationPage({
           ? 'offline'
           : access
   const showPerson = Boolean(scan.outcome) && status === scan.outcome
+  const resultPerson = candidate ? candidate.person : showPerson ? scan.person : null
   const customStatus = [
     'closed',
+    'identified',
+    'rejected',
     'loading',
     'offline',
     'offline_ready',
@@ -405,7 +555,9 @@ export default function SecurityStationPage({
   ].includes(status)
   const passed = status === 'checked_in'
   const waiting = status === 'ready' || status === 'loading'
-  const StatusIcon = passed
+  const StatusIcon = status === 'identified'
+    ? UserCheck
+    : passed
     ? CheckCircle2
     : status === 'queued_offline'
       ? Clock
@@ -418,8 +570,13 @@ export default function SecurityStationPage({
             : CircleAlert
   const listTime = offline.listAt ? formatScheduleTime(offline.listAt, locale) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
-  const localNote =
-    showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
+  const localNote = candidate
+    ? candidate.local && candidate.listAt
+      ? t('securityGate.station.offlineNote.local', {
+          time: formatScheduleTime(candidate.listAt, locale),
+        })
+      : ''
+    : showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
       ? t(
           scan.outcome === 'queued_offline'
             ? 'securityGate.station.offlineNote.queued'
@@ -477,12 +634,46 @@ export default function SecurityStationPage({
               ? `securityGate.station.${status}`
               : `admin.checkin.scanner.outcome.${status}`,
           )}
-          person={showPerson ? scan.person : null}
-          previous={showPerson ? scan.previous : null}
-          scanId={showPerson ? scanId : 0}
-          clearMs={showPerson ? RESULT_CLEAR_MS : 0}
+          person={resultPerson}
+          previous={!candidate && showPerson ? scan.previous : null}
+          scanId={candidate || showPerson ? scanId : 0}
+          clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
         />
+        {candidate && (
+          <div
+            className="station-confirm"
+            role="group"
+            aria-label={t('securityGate.station.identified')}
+          >
+            <div className="station-confirm__actions">
+              <button
+                ref={confirmRef}
+                type="button"
+                className="btn btn--primary station-confirm__admit"
+                onClick={confirmCandidate}
+              >
+                <CheckCircle2 size={20} aria-hidden />
+                {t('securityGate.station.confirm.admit')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost station-confirm__reject"
+                onClick={rejectCandidate}
+              >
+                <X size={20} aria-hidden />
+                {t('securityGate.station.confirm.reject')}
+              </button>
+            </div>
+            <p className="station-confirm__hint">
+              {t('securityGate.station.confirm.keys')}
+              <span className="visually-hidden">
+                {' · '}
+                {t('securityGate.station.confirm.expires', { seconds: CONFIRM_TIMEOUT_MS / 1000 })}
+              </span>
+            </p>
+          </div>
+        )}
         {syncLine && (
           <p className="checkin-app__station-sync" role="status">
             {syncLine}
@@ -513,6 +704,8 @@ export default function SecurityStationPage({
         {scannerVisible && (
           <AdminQrScanner
             busy={busy || gate === 'opening'}
+            disabled={Boolean(candidate)}
+            manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
             privateStation
