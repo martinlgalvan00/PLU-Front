@@ -95,4 +95,44 @@ describe('/api/ui-flags', () => {
       await target.close()
     }
   })
+
+  it('el recorrido por rol y versión: solo el rol de la sesión y la versión vigente', async () => {
+    const { target, mark } = appWith({
+      account: { kind: 'staff', id: 'u-1', roleKey: 'admin_plu_arg' },
+    })
+    const post = (flag) =>
+      fetch(`${target.url}/api/ui-flags/${encodeURIComponent(flag)}?kind=staff`, {
+        method: 'POST',
+        headers: mutationHeaders,
+        body: '{}',
+      })
+    try {
+      expect((await post('tour:admin.admin_plu_arg@1')).status).toBe(200)
+      expect(mark).toHaveBeenCalledWith({ kind: 'staff', id: 'u-1', flag: 'tour:admin.admin_plu_arg@1' })
+      expect((await post('tour:admin.admin_maximal@1')).status).toBe(400)
+      expect((await post('tour:admin.admin_plu_arg@7')).status).toBe(400)
+      expect((await post('tour:admin.Admin@1')).status).toBe(400)
+      expect(mark).toHaveBeenCalledTimes(1)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('al leer devuelve las marcas de recorrido de cualquier rol de la cuenta', async () => {
+    const { target, list } = appWith({
+      account: { kind: 'staff', id: 'u-1', roleKey: 'admin_plu_arg' },
+      flags: ['admin_tour', 'tour:admin.organizador_evento@1', 'tour:otra_cosa'],
+    })
+    try {
+      const response = await fetch(`${target.url}/api/ui-flags?kind=staff`)
+      expect(await response.json()).toEqual({
+        ok: true,
+        account: true,
+        flags: ['admin_tour', 'tour:admin.organizador_evento@1'],
+      })
+      expect(list).toHaveBeenCalledWith({ kind: 'staff', id: 'u-1' })
+    } finally {
+      await target.close()
+    }
+  })
 })

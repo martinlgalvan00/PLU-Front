@@ -221,7 +221,7 @@ export default {
       },
       combos: {
         title: 'Combos evento + afiliación',
-        body: 'Precio especial cuando alguien se afilia e inscribe a un evento en la misma compra. Se arma por evento, con su propia ventana de vigencia.',
+        body: 'Precio especial cuando alguien se afilia e inscribe a un evento en la misma compra. Se crea acá, como un código de tipo combo, por evento y con su propia ventana de vigencia.',
       },
       codes: {
         title: 'Códigos de descuento',

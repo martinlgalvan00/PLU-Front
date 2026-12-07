@@ -1,8 +1,10 @@
 /**
  * Pasos de los recorridos guiados del panel admin. Cada paso apunta a un
- * elemento existente en el DOM (clase o id ya usado por el componente real,
- * o un `data-tour="..."` puesto a propósito) y `AdminTourOverlay` lo
- * resuelve con `document.querySelector`. Si un paso no encuentra su blanco
+ * `data-tour="..."` puesto a propósito en el componente real: un cambio de
+ * clases o de layout no los rompe. `AdminTourOverlay` lo resuelve con
+ * `document.querySelector`. Las únicas excepciones son las pantallas de la
+ * puerta y de cobros, congeladas hasta después del Pitbull Classic (12-13/12):
+ * siguen con su clase y están listadas en `FROZEN_TOUR_TARGETS`. Si un paso no encuentra su blanco
  * (viewport angosto, lista vacía, panel sin seleccionar), el overlay lo
  * salta solo -- no hace falta cubrir cada caso a mano acá.
  *
@@ -11,6 +13,24 @@
  * de ayuda del shell (`AdminShell`) ya resuelve el tour de la sección activa
  * solo con eso.
  */
+/**
+ * Blancos que todavía son clases o ids: viven en pantallas congeladas hasta
+ * después del Pitbull Classic (puerta y cobros). Pasarlos a `data-tour` es el
+ * primer cambio a hacer cuando se descongelen; el test de contrato
+ * (`tests/adminTourAnchors.test.js`) no acepta ningún otro selector frágil.
+ */
+export const FROZEN_TOUR_TARGETS = Object.freeze([
+  '.admin-command-center__kpis',
+  '.admin-command-center__stations',
+  '.admin-paper-digitization__form',
+  '.admin-payments-ops-chrome',
+  '#admin-athlete-payments',
+  '#admin-ticket-orders',
+  '.admin-checkin-scanner',
+  '.admin-offline-sync-status',
+  '.admin-checkin-history',
+])
+
 export function getAdminIntroTourSteps(t) {
   return [
     {
@@ -55,31 +75,31 @@ export function getAdminIntroTourSteps(t) {
 export function getAthletesTourSteps(t) {
   return [
     {
-      target: '.admin-filters__search',
+      target: '[data-tour="list-search"]',
       placement: 'bottom',
       title: t('admin.tour.athletes.search.title'),
       body: t('admin.tour.athletes.search.body'),
     },
     {
-      target: '.admin-filter-pillrow',
+      target: '[data-tour="list-quick-filters"]',
       placement: 'bottom',
       title: t('admin.tour.athletes.filters.title'),
       body: t('admin.tour.athletes.filters.body'),
     },
     {
-      target: '.admin-saved-views',
+      target: '[data-tour="saved-views"]',
       placement: 'bottom',
       title: t('admin.tour.savedViews.title'),
       body: t('admin.tour.savedViews.body'),
     },
     {
-      target: '.admin-list-shell__stats-strip',
+      target: '[data-tour="list-stats"]',
       placement: 'bottom',
       title: t('admin.tour.athletes.stats.title'),
       body: t('admin.tour.athletes.stats.body'),
     },
     {
-      target: '.admin-list-shell__body',
+      target: '[data-tour="list-body"]',
       placement: 'top',
       title: t('admin.tour.athletes.table.title'),
       body: t('admin.tour.athletes.table.body'),
@@ -90,31 +110,31 @@ export function getAthletesTourSteps(t) {
 export function getMembershipsTourSteps(t) {
   return [
     {
-      target: '.admin-filters__search',
+      target: '[data-tour="list-search"]',
       placement: 'bottom',
       title: t('admin.tour.memberships.search.title'),
       body: t('admin.tour.memberships.search.body'),
     },
     {
-      target: '.admin-filters',
+      target: '[data-tour="list-filters"]',
       placement: 'bottom',
       title: t('admin.tour.memberships.filters.title'),
       body: t('admin.tour.memberships.filters.body'),
     },
     {
-      target: '.admin-saved-views',
+      target: '[data-tour="saved-views"]',
       placement: 'bottom',
       title: t('admin.tour.savedViews.title'),
       body: t('admin.tour.savedViews.body'),
     },
     {
-      target: '.admin-list-shell__stats-strip',
+      target: '[data-tour="list-stats"]',
       placement: 'bottom',
       title: t('admin.tour.memberships.stats.title'),
       body: t('admin.tour.memberships.stats.body'),
     },
     {
-      target: '.admin-membership-actions',
+      target: '[data-tour="membership-actions"]',
       placement: 'left',
       title: t('admin.tour.memberships.actions.title'),
       body: t('admin.tour.memberships.actions.body'),
@@ -125,31 +145,31 @@ export function getMembershipsTourSteps(t) {
 export function getRegistrationsTourSteps(t) {
   return [
     {
-      target: '.admin-filters__search',
+      target: '[data-tour="list-search"]',
       placement: 'bottom',
       title: t('admin.tour.registrations.search.title'),
       body: t('admin.tour.registrations.search.body'),
     },
     {
-      target: '.admin-filter-pillrow',
+      target: '[data-tour="list-quick-filters"]',
       placement: 'bottom',
       title: t('admin.tour.registrations.filters.title'),
       body: t('admin.tour.registrations.filters.body'),
     },
     {
-      target: '.admin-list-shell__actions',
+      target: '[data-tour="list-actions"]',
       placement: 'left',
       title: t('admin.tour.registrations.exports.title'),
       body: t('admin.tour.registrations.exports.body'),
     },
     {
-      target: '.admin-list-shell__stats-strip',
+      target: '[data-tour="list-stats"]',
       placement: 'bottom',
       title: t('admin.tour.registrations.stats.title'),
       body: t('admin.tour.registrations.stats.body'),
     },
     {
-      target: '.admin-list-shell__body',
+      target: '[data-tour="list-body"]',
       placement: 'top',
       title: t('admin.tour.registrations.table.title'),
       body: t('admin.tour.registrations.table.body'),
@@ -160,37 +180,37 @@ export function getRegistrationsTourSteps(t) {
 export function getAuditTourSteps(t) {
   return [
     {
-      target: '.audit-tabs',
+      target: '[data-tour="audit-tabs"]',
       placement: 'bottom',
       title: t('admin.tour.audit.tabs.title'),
       body: t('admin.tour.audit.tabs.body'),
     },
     {
-      target: '.audit-flow-guide',
+      target: '[data-tour="audit-flow-guide"]',
       placement: 'bottom',
       title: t('admin.tour.audit.guide.title'),
       body: t('admin.tour.audit.guide.body'),
     },
     {
-      target: '.audit-band',
+      target: '[data-tour="audit-health"]',
       placement: 'bottom',
       title: t('admin.tour.audit.health.title'),
       body: t('admin.tour.audit.health.body'),
     },
     {
-      target: '.admin-filters',
+      target: '[data-tour="list-filters"]',
       placement: 'bottom',
       title: t('admin.tour.audit.filters.title'),
       body: t('admin.tour.audit.filters.body'),
     },
     {
-      target: '.admin-saved-views',
+      target: '[data-tour="saved-views"]',
       placement: 'bottom',
       title: t('admin.tour.savedViews.title'),
       body: t('admin.tour.savedViews.body'),
     },
     {
-      target: '.admin-list-shell__body',
+      target: '[data-tour="list-body"]',
       placement: 'top',
       title: t('admin.tour.audit.table.title'),
       body: t('admin.tour.audit.table.body'),
@@ -201,25 +221,25 @@ export function getAuditTourSteps(t) {
 export function getEventsTourSteps(t) {
   return [
     {
-      target: '.admin-events__header-actions',
+      target: '[data-tour="events-actions"]',
       placement: 'left',
       title: t('admin.tour.events.create.title'),
       body: t('admin.tour.events.create.body'),
     },
     {
-      target: '.admin-events-kpis',
+      target: '[data-tour="events-kpis"]',
       placement: 'bottom',
       title: t('admin.tour.events.kpis.title'),
       body: t('admin.tour.events.kpis.body'),
     },
     {
-      target: '.admin-event-list',
+      target: '[data-tour="events-list"]',
       placement: 'right',
       title: t('admin.tour.events.list.title'),
       body: t('admin.tour.events.list.body'),
     },
     {
-      target: '.admin-event-row',
+      target: '[data-tour="event-row"]',
       placement: 'left',
       title: t('admin.tour.events.preview.title'),
       body: t('admin.tour.events.preview.body'),
@@ -247,7 +267,7 @@ export function getEventsTourSteps(t) {
         body: t('admin.tour.events.paper.body'),
       },
       {
-        target: '.admin-event-exports__filters',
+        target: '[data-tour="event-exports-filters"]',
         placement: 'top',
         title: t('admin.tour.events.exports.title'),
         body: t('admin.tour.events.exports.body'),
@@ -287,31 +307,32 @@ export function getPaymentsTourSteps(t) {
 export function getPricingTourSteps(t) {
   return [
     {
-      target: '.admin-pricing__hero',
+      target: '[data-tour="pricing-hero"]',
       placement: 'bottom',
       title: t('admin.tour.pricing.intro.title'),
       body: t('admin.tour.pricing.intro.body'),
     },
     {
-      target: 'section[aria-labelledby="pricing-plans-title"]',
+      target: '[data-tour="pricing-plans"]',
       placement: 'top',
       title: t('admin.tour.pricing.plans.title'),
       body: t('admin.tour.pricing.plans.body'),
     },
     {
-      target: 'section[aria-labelledby="pricing-combo-title"]',
+      target: '[data-tour="pricing-codes"]',
+      placement: 'top',
+      title: t('admin.tour.pricing.codes.title'),
+      body: t('admin.tour.pricing.codes.body'),
+    },
+    // Los combos se crean como códigos (tipo combo): no tienen bloque propio.
+    {
+      target: '[data-tour="pricing-codes"]',
       placement: 'top',
       title: t('admin.tour.pricing.combos.title'),
       body: t('admin.tour.pricing.combos.body'),
     },
     {
-      target: 'section[aria-labelledby="pricing-codes-title"]',
-      placement: 'top',
-      title: t('admin.tour.pricing.codes.title'),
-      body: t('admin.tour.pricing.codes.body'),
-    },
-    {
-      target: 'section[aria-labelledby="pricing-subscriptions-title"]',
+      target: '[data-tour="pricing-subscriptions"]',
       placement: 'top',
       title: t('admin.tour.pricing.subscriptions.title'),
       body: t('admin.tour.pricing.subscriptions.body'),
@@ -322,19 +343,19 @@ export function getPricingTourSteps(t) {
 export function getAccessGatesTourSteps(t) {
   return [
     {
-      target: '.admin-access__header',
+      target: '[data-tour="access-header"]',
       placement: 'bottom',
       title: t('admin.tour.accessGates.intro.title'),
       body: t('admin.tour.accessGates.intro.body'),
     },
     {
-      target: 'section[aria-labelledby="access-toggles-title"]',
+      target: '[data-tour="access-toggles"]',
       placement: 'top',
       title: t('admin.tour.accessGates.toggles.title'),
       body: t('admin.tour.accessGates.toggles.body'),
     },
     {
-      target: 'section[aria-labelledby="access-gates-private-title"]',
+      target: '[data-tour="access-private-gates"]',
       placement: 'top',
       title: t('admin.tour.accessGates.gates.title'),
       body: t('admin.tour.accessGates.gates.body'),
@@ -362,7 +383,7 @@ export function getCheckInTourSteps(t) {
       body: t('admin.tour.checkin.offline.body'),
     },
     {
-      target: '.admin-list-shell__stats-strip',
+      target: '[data-tour="list-stats"]',
       placement: 'bottom',
       title: t('admin.tour.checkin.stats.title'),
       body: t('admin.tour.checkin.stats.body'),
@@ -374,7 +395,7 @@ export function getCheckInTourSteps(t) {
       body: t('admin.tour.checkin.history.body'),
     },
     {
-      target: '.admin-list-shell__body',
+      target: '[data-tour="list-body"]',
       placement: 'top',
       title: t('admin.tour.checkin.table.title'),
       body: t('admin.tour.checkin.table.body'),
@@ -390,37 +411,37 @@ export function getCheckInTourSteps(t) {
 export function getRolesTourSteps(t) {
   return [
     {
-      target: '.roles-views',
+      target: '[data-tour="roles-views"]',
       placement: 'bottom',
       title: t('admin.tour.roles.tabs.title'),
       body: t('admin.tour.roles.tabs.body'),
     },
     {
-      target: '.roles-compare__scroll',
+      target: '[data-tour="roles-compare"]',
       placement: 'top',
       title: t('admin.tour.roles.compare.title'),
       body: t('admin.tour.roles.compare.body'),
     },
     {
-      target: '.roles-editor__toolbar',
+      target: '[data-tour="roles-toolbar"]',
       placement: 'bottom',
       title: t('admin.tour.roles.search.title'),
       body: t('admin.tour.roles.search.body'),
     },
     {
-      target: '.roles-editor__table',
+      target: '[data-tour="roles-table"]',
       placement: 'top',
       title: t('admin.tour.roles.matrix.title'),
       body: t('admin.tour.roles.matrix.body'),
     },
     {
-      target: '.roles-changebar',
+      target: '[data-tour="roles-changebar"]',
       placement: 'top',
       title: t('admin.tour.roles.save.title'),
       body: t('admin.tour.roles.save.body'),
     },
     {
-      target: '.roles-history',
+      target: '[data-tour="roles-history"]',
       placement: 'top',
       title: t('admin.tour.roles.activity.title'),
       body: t('admin.tour.roles.activity.body'),

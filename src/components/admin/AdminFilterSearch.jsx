@@ -8,7 +8,7 @@ export default function AdminFilterSearch({
   autoFocus = false,
 }) {
   return (
-    <div className="admin-filters__search" role="search">
+    <div className="admin-filters__search" role="search" data-tour="list-search">
       <Search size={16} className="admin-filters__search-icon" aria-hidden />
       <input
         type="search"

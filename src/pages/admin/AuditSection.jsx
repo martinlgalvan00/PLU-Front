@@ -492,7 +492,7 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
   }, [displayStatus, entries.length, loading, severityTouched])
 
   const auditGuide = (
-    <details className="audit-flow-guide">
+    <details className="audit-flow-guide" data-tour="audit-flow-guide">
       <summary>
         <span>{t('admin.audit.flowEyebrow')}</span>
         <strong>{t('admin.audit.flowTitle')}</strong>
@@ -608,7 +608,7 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
         subtitle={t('admin.audit.subtitle')}
       />
 
-      <div className="audit-tabs">
+      <div className="audit-tabs" data-tour="audit-tabs">
         <DetailTabs
           tabs={auditTabs}
           activeTab={activeAuditTab}
