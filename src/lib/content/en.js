@@ -863,6 +863,12 @@ export const NATIONAL_CHAMPIONSHIP = {
     credit: 'Instrumental · U.S. Navy Band',
     play: 'Play',
     pause: 'Pause',
+    seek: 'Anthem position',
+    volume: 'Volume',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    error: 'The audio could not be loaded.',
+    retry: 'Retry',
   },
   manifesto: {
     eyebrow: 'The National',

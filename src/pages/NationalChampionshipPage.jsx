@@ -9,6 +9,7 @@ import mapWebp from '../assets/atmosphere/map-1280.webp'
 import mapWebp720 from '../assets/atmosphere/map-720.webp'
 import AnthemPlayer from '../components/ui/AnthemPlayer.jsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
+import NationalSoonHero from '../components/ui/NationalSoonHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
 import { useContent } from '../hooks/useContent.js'
@@ -93,36 +94,27 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     credit: copy.anthem.credit,
     playLabel: copy.anthem.play,
     pauseLabel: copy.anthem.pause,
+    seekLabel: copy.anthem.seek,
+    volumeLabel: copy.anthem.volume,
+    muteLabel: copy.anthem.mute,
+    unmuteLabel: copy.anthem.unmute,
+    errorLabel: copy.anthem.error,
+    retryLabel: copy.anthem.retry,
   }
 
   // Edición sin publicar: solo la portada, con el himno y su pausa a la vista.
   if (edition?.comingSoon) {
     return (
       <main className="national-page national-page--soon">
-        <header className="national-hero national-soon surface-dark-island bg-surface bg-surface--silk bg-surface--grain">
-          <div className="national-hero__inner">
-            <Copy className="national-hero__copy" {...copyProps}>
-              <Item className="national-hero__eyebrow" {...itemProps}>
-                PLU Argentina · {fill(copy.meta.edition, { year: edition.year })}
-              </Item>
-              <span className="national-rule national-hero__rule" aria-hidden />
-              <Title className="national-hero__title" {...titleProps}>
-                <Line className="national-hero__title-lead" {...lineProps}>
-                  {copy.hero.titleLead}
-                </Line>{' '}
-                <Line className="national-hero__title-accent" {...lineProps}>
-                  {copy.soon.title}
-                </Line>
-              </Title>
-              <Item className="national-hero__lead national-soon__lead" {...itemProps}>
-                {copy.soon.lead}
-              </Item>
-              <Actions className="national-soon__anthem" {...itemProps}>
-                <AnthemPlayer src={anthemSrc} {...anthemCopy} />
-              </Actions>
-            </Copy>
-          </div>
-        </header>
+        <NationalSoonHero
+          eyebrow={`PLU Argentina · ${fill(copy.meta.edition, { year: edition.year })}`}
+          title={copy.hero.titleLead}
+          status={copy.soon.title}
+          lead={copy.soon.lead}
+          year={edition.year}
+          anthemSrc={anthemSrc}
+          anthemCopy={anthemCopy}
+        />
       </main>
     )
   }

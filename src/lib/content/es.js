@@ -886,6 +886,12 @@ export const NATIONAL_CHAMPIONSHIP = {
     credit: 'Versión instrumental · U.S. Navy Band',
     play: 'Escuchar',
     pause: 'Pausar',
+    seek: 'Posición del himno',
+    volume: 'Volumen',
+    mute: 'Silenciar',
+    unmute: 'Activar sonido',
+    error: 'No se pudo cargar el audio.',
+    retry: 'Reintentar',
   },
   manifesto: {
     eyebrow: 'El Nacional',
