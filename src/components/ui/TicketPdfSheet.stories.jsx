@@ -38,11 +38,12 @@ export default {
   args: {
     eventTitle: 'Pitbull Classic 2026',
     date: 'Sábado 12 de diciembre',
-    venue: 'Maximal Strength Club',
+    venue: 'La Troupe Multiespacio',
     dayLabel: 'Día 1 · sáb 12 dic',
     accessTitle: 'Público general',
     zones: '',
     holder: 'Lucía Ferraro',
+    holderDocument: '••••5980',
     gateCode: 'R8T-2WX',
     ticketCode: 'TCK-00012',
   },
@@ -62,7 +63,15 @@ export const Entrenador = {
   },
 }
 
-/** Nombre de evento largo: el título baja de tamaño sin partirse feo. */
+/**
+ * El peor caso de alto: nombre de evento largo (el título baja de cuerpo) y
+ * entrada de entrenador con zonas. Todo tiene que entrar en la tarjeta.
+ */
 export const TituloLargo = {
-  args: { eventTitle: 'Campeonato Nacional de Powerlifting Equipado 2027' },
+  args: {
+    eventTitle: 'Campeonato Nacional de Powerlifting Equipado 2027',
+    accessTitle: 'Entrenador',
+    zones: 'Puerta general · Entrada en calor',
+    position: { index: 2, total: 2 },
+  },
 }

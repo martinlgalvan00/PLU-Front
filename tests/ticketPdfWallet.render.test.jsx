@@ -225,15 +225,17 @@ describe('TicketPdfSheet', () => {
   it('lleva evento, datos, titular y código, y deja el hueco del QR', () => {
     const { container } = renderSheet()
 
-    expect(screen.getByText('Pitbull Classic 2026')).toBeTruthy()
+    // El evento encabeza la hoja y se repite en la portada, como en una entrada de estadio.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Pitbull Classic 2026')
     expect(screen.getByText('La Troupe Multiespacio')).toBeTruthy()
     expect(screen.getByText('Camila Rearte')).toBeTruthy()
     expect(screen.getByText('AB12CD')).toBeTruthy()
     expect(container.querySelector('[data-ticket-qr]')).toBeTruthy()
   })
 
-  it('nunca imprime el DNI: el archivo circula por chats', () => {
-    const { container } = renderSheet({ attendeeDni: '30111222' })
+  it('el documento va enmascarado: el archivo circula por chats', () => {
+    const { container } = renderSheet({ attendeeDni: '30111222', holderDocument: '••••1222' })
+    expect(screen.getByText('••••1222')).toBeTruthy()
     expect(container.textContent).not.toContain('30111222')
   })
 

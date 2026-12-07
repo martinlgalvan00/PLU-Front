@@ -1,14 +1,15 @@
 import { formatDayMonth } from './format.js'
 import { ticketTypeNameParts } from './eventPricing.js'
-import { ticketPdfFilename, ticketQrText } from './ticketPdf.js'
+import { maskDocument, ticketPdfFilename, ticketQrText } from './ticketPdf.js'
 
 /**
  * Hoja de PDF de una cortesía emitida desde el panel: la misma que baja el
- * comprador (`TicketPdfSheet`), sin DNI. El QR lleva el mismo texto que la
+ * comprador (`TicketPdfSheet`), con el DNI enmascarado. El QR lleva el mismo texto que la
  * entrada en pantalla, así que la puerta la valida como cualquier otra.
  *
  * @param {{ ticketId?: string, ticketCode?: string, gateCode?: string, qrToken: string,
- *   attendeeName?: string, credentialLabel?: string, ticketTypeName?: string }} pass
+ *   attendeeName?: string, attendeeDni?: string, dni?: string, credentialLabel?: string,
+ *   ticketTypeName?: string }} pass
  * @param {{ slug?: string, title?: string, date?: string, dateISO?: string,
  *   venue?: string, location?: string }} event
  * @param {string} locale
@@ -27,6 +28,7 @@ export function guestPassPdfItem(pass, event = {}, locale = 'es') {
       venue: event.venue || event.location || '',
       accessTitle: ticketTypeNameParts(pass.credentialLabel || pass.ticketTypeName || '', locale).title,
       holder,
+      holderDocument: maskDocument(pass.attendeeDni ?? pass.dni),
       gateCode: pass.gateCode || '',
       ticketCode: pass.ticketCode || '',
     },
