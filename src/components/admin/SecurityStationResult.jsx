@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flame, History, UserRound } from 'lucide-react'
+import { Flame, History, Ticket, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatScheduleTime } from '../../lib/eventSchedule.js'
 
@@ -31,7 +31,12 @@ export default function SecurityStationResult({
       ? t('securityGate.station.athlete')
       : person.credential
     : null
-  const meta = [kind, person?.detail].filter(Boolean).join(' · ')
+  // Qué credencial es va aparte y arriba del nombre: es lo primero que
+  // coteja quien escanea (atleta, entrenador, público). Una entrada nunca
+  // trae foto: el recuadro muestra el ícono de entrada en vez de un avatar
+  // vacío que parece una foto que no cargó.
+  const KindIcon = person?.kind === 'ticket' ? Ticket : UserRound
+  const meta = person?.detail ?? ''
   const time = previous ? formatScheduleTime(previous.at, locale) : ''
 
   return (
@@ -64,11 +69,12 @@ export default function SecurityStationResult({
                 alt={t('securityGate.station.portraitAlt', { name })}
               />
             ) : (
-              <span className="station-result__avatar" aria-hidden>
-                <UserRound size={30} />
+              <span className="station-result__avatar" data-kind={person.kind} aria-hidden>
+                <KindIcon size={30} />
               </span>
             )}
             <div className="station-result__who">
+              {kind && <p className="station-result__kind">{kind}</p>}
               <p className="station-result__name">{name}</p>
               {meta && <p className="station-result__meta">{meta}</p>}
             </div>
