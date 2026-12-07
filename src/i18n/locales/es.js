@@ -4032,6 +4032,7 @@ export default {
       orderLead: 'Quedó registrada. El QR se habilita cuando se acredita el pago.',
       heroCta: 'Comprar entradas',
       heroSeePass: 'Ver el pass',
+      heroFrom: 'Desde',
       heroMyTickets: 'Mis tickets',
       myTicketsEyebrow: 'Ya compraste',
       myTicketsTitle: 'Mis tickets',
