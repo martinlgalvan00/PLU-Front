@@ -1918,7 +1918,7 @@ export default function RegistrationsSection({
                   // suma (~910px) es lo mínimo antes de que se corte la acción.
                   // Sin ancho, esta absorbía todo (700px para un nombre y un
                   // gimnasio) y apretaba el resto.
-                  width: 168,
+                  width: 184,
                   mobile: 'primary',
                   sortable: true,
                   render: (row) => (
@@ -1940,7 +1940,7 @@ export default function RegistrationsSection({
                       // el evento solo; categoría y peso van en sus propias filas.
                       key: 'event',
                       label: t('admin.columns.event'),
-                      width: 120,
+                      width: 132,
                       mobile: 'default',
                       mobileMeta: 'labeled',
                       sortable: true,
@@ -1956,7 +1956,7 @@ export default function RegistrationsSection({
                 {
                   key: 'meet',
                   label: t('admin.liftersExport.meetColumn'),
-                  width: 228,
+                  width: 220,
                   className: 'data-table__column--meet',
                   ellipsis: false,
                   mobile: 'default',
@@ -2122,7 +2122,7 @@ export default function RegistrationsSection({
                   // quedan juntas y se ven de un vistazo las que faltan repartir.
                   key: 'schedule',
                   label: t('admin.columns.schedule'),
-                  width: 96,
+                  width: 100,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
@@ -2154,7 +2154,7 @@ export default function RegistrationsSection({
                 {
                   key: 'status',
                   label: t('admin.columns.status'),
-                  width: 152,
+                  width: 168,
                   mobile: 'badge',
                   sortable: true,
                   render: (row) => (
@@ -2164,7 +2164,7 @@ export default function RegistrationsSection({
                 {
                   key: 'payment',
                   label: t('admin.columns.payment'),
-                  width: 136,
+                  width: 96,
                   mobile: 'badge',
                   mobileSortable: false,
                   sortable: true,
@@ -2178,7 +2178,7 @@ export default function RegistrationsSection({
                   // Mercado Pago o "Sin comprobante". Sin precargar binarios.
                   key: 'proof',
                   label: t('admin.columns.proof'),
-                  width: 120,
+                  width: 112,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
