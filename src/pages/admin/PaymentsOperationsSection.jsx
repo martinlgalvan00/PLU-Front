@@ -198,6 +198,23 @@ export default function PaymentsOperationsSection({
     ],
   ]
 
+  // Un solo botón, dos lugares: con pestañas propias va en su fila; con el
+  // submenú ya navegando por vistas, no hay fila y va junto al refresco.
+  const crossSearchToggle = (
+    <button
+      type="button"
+      className={`admin-payments-ops-top__find${navDriven ? ' admin-payments-ops-top__find--action' : ''}${
+        crossSearchOpen ? ' is-open' : ''
+      }`}
+      aria-expanded={crossSearchOpen}
+      aria-controls="admin-payment-cross-search"
+      onClick={() => setCrossSearchOpen((open) => !open)}
+    >
+      {crossSearchOpen ? <X size={15} aria-hidden /> : <Search size={15} aria-hidden />}
+      {crossSearchOpen ? t('admin.paymentSearch.toggleClose') : t('admin.paymentSearch.toggle')}
+    </button>
+  )
+
   return (
     <div className="admin-payments-operations">
       <div className="admin-list-section__chrome admin-payments-ops-chrome">
@@ -234,6 +251,7 @@ export default function PaymentsOperationsSection({
               </p>
               )}
               <div className="admin-list-shell__actions admin-payments-ops-top__actions">
+                {navDriven && !onSettings ? crossSearchToggle : null}
                 <AdminIconButton
                   icon={RefreshCw}
                   label={t('admin.paymentOperations.refresh')}
@@ -245,27 +263,16 @@ export default function PaymentsOperationsSection({
             </div>
           </header>
 
-          {onSettings ? null : (
+          {onSettings || navDriven ? null : (
           <div className="admin-payments-ops-top__tabs">
-            {navDriven ? null : (
-              <SegmentedSwitch
-                className="segmented-switch--ops"
-                active={activeTab}
-                ariaLabel={t('admin.paymentOperations.title')}
-                onChange={setActiveTab}
-                options={tabOptions}
-              />
-            )}
-            <button
-              type="button"
-              className={`admin-payments-ops-top__find${crossSearchOpen ? ' is-open' : ''}`}
-              aria-expanded={crossSearchOpen}
-              aria-controls="admin-payment-cross-search"
-              onClick={() => setCrossSearchOpen((open) => !open)}
-            >
-              {crossSearchOpen ? <X size={15} aria-hidden /> : <Search size={15} aria-hidden />}
-              {crossSearchOpen ? t('admin.paymentSearch.toggleClose') : t('admin.paymentSearch.toggle')}
-            </button>
+            <SegmentedSwitch
+              className="segmented-switch--ops"
+              active={activeTab}
+              ariaLabel={t('admin.paymentOperations.title')}
+              onChange={setActiveTab}
+              options={tabOptions}
+            />
+            {crossSearchToggle}
           </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { Search, X } from 'lucide-react'
+import { useI18n } from '../../i18n/I18nProvider.jsx'
 
 export default function AdminFilterSearch({
   placeholder = 'Buscar…',
@@ -7,6 +8,7 @@ export default function AdminFilterSearch({
   labelledBy,
   autoFocus = false,
 }) {
+  const { t } = useI18n()
   return (
     <div className="admin-filters__search" role="search">
       <Search size={16} className="admin-filters__search-icon" aria-hidden />
@@ -24,7 +26,7 @@ export default function AdminFilterSearch({
         <button
           type="button"
           className="admin-filters__search-clear"
-          aria-label="Limpiar búsqueda"
+          aria-label={t('admin.filters.clearSearch')}
           onClick={() => onQueryChange('')}
         >
           <X size={13} aria-hidden />
