@@ -7,16 +7,23 @@
  *   2. Grabar:              node scripts/record-station-tutorial.mjs
  *
  * Sale a public/tutorials/seguridad/:
- * - <capítulo>.webm + <capítulo>.jpg (póster): scan, manual, reject, offline.
- * - credencial-atleta.jpg y credencial-entrada.jpg: lo que muestra la gente
- *   en la fila (sección "Cómo se ven las credenciales").
+ * - <capítulo>.webm + <capítulo>.jpg (póster): athlete, coach, spectator
+ *   (uno por tipo de QR) y scan, manual, reject, offline (uno por acción).
+ * - credencial-atleta.jpg, credencial-entrenador.jpg y
+ *   credencial-espectador.jpg: lo que muestra la gente en la fila (sección
+ *   "Cómo se ven las credenciales").
  * Requiere ffmpeg en el PATH (cámara falsa con un QR y el póster).
  *
  * Nada sale a una base: la story `Demo/PuestoSeguridad` monta el puesto sin
  * API y este script simula con `page.route` lo que el puesto pide (estado,
- * lista sin señal, escaneo con preview/commit y sincronización).
+ * lista sin señal, escaneo con preview/commit y sincronización), con la misma
+ * forma y las mismas reglas que `POST /api/tickets/checkin/station`.
  *
- * Opciones: --only=scan,manual,credentials  --storybook=http://localhost:6007
+ * Un capítulo puede pasar por dos puestos (puerta general y entrada en calor):
+ * cada parte se graba en su propio navegador, con su cámara, y los cuadros se
+ * unen en un solo video. La portada de la parte siguiente tapa el cambio.
+ *
+ * Opciones: --only=athlete,coach,credentials  --storybook=http://localhost:6007
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
@@ -32,6 +39,7 @@ import {
   card,
   encode,
   focus,
+  joinCaptures,
   pause,
   startScreencast,
   step,
@@ -53,46 +61,100 @@ const args = Object.fromEntries(
 const STORYBOOK = args.storybook ?? 'http://localhost:6007'
 const ONLY = args.only ? new Set(args.only.split(',')) : null
 
-/* ── Personas ficticias (las mismas que las stories del puesto) ─────────── */
-const ATHLETE_TOKEN = 'd4444444-4444-4444-8444-444444444444'
+/* ── Puestos: la story de cada zona (el encabezado dice dónde se está) ───── */
+const GATE = 'gate_tickets'
+const WARMUP = 'athletes_coaches'
+const STATION_STORY = {
+  [GATE]: 'demo-puestoseguridad--puesto-puerta-general',
+  [WARMUP]: 'demo-puestoseguridad--puesto',
+}
+
+/* ── Personas ficticias ──────────────────────────────────────────────────
+ * Cada QR es una credencial. La entrada de entrenador emite dos (Espectador
+ * para la puerta general y ENTRENADOR para la entrada en calor, ver
+ * coachTicketCredentials); `scopes` es su `credential_scopes`, que el servidor
+ * no manda al puesto. */
+const TOKENS = {
+  athlete: 'd4444444-4444-4444-8444-444444444444',
+  coachGate: 'c5555555-5555-4555-8555-555555555555',
+  coach: 'c6666666-6666-4666-8666-666666666666',
+  spectator: 'e7777777-7777-4777-8777-777777777777',
+}
+const PORTRAIT_TOKEN = 'demo-portrait'
 const PEOPLE = {
   athlete: {
     kind: 'athlete',
     name: 'Martina Rivas',
+    credential: null,
     detail: 'Raw · Open',
     warmup: { allowed: true, reason: 'competes' },
+    portrait: PORTRAIT_TOKEN,
+  },
+  coachGate: {
+    kind: 'ticket',
+    name: 'Tomás Gómez',
+    credential: 'Espectador',
+    detail: 'ENTRENADOR 1 DÍA',
+    warmup: { allowed: false, reason: 'not_included' },
     portrait: null,
+    scopes: [GATE],
   },
   coach: {
     kind: 'ticket',
-    name: 'Coach Gómez',
+    name: 'Tomás Gómez',
     credential: 'ENTRENADOR',
-    detail: 'Entrenadores',
+    detail: 'ENTRENADOR 1 DÍA',
     warmup: { allowed: true, reason: 'credential' },
     portrait: null,
+    scopes: [WARMUP],
   },
   spectator: {
     kind: 'ticket',
     name: 'Lucía Ferraro',
-    credential: 'GENERAL',
-    detail: 'Entrada general',
+    credential: 'Entrada general',
+    detail: 'PÚBLICO GENERAL 1 DÍA',
     warmup: { allowed: false, reason: 'not_included' },
     portrait: null,
+    scopes: [GATE],
   },
 }
-// Códigos dictados ficticios, sin I, L, O, 0 ni 1.
+// Códigos dictados ficticios, sin I, L, O, 0 ni 1. H3N6VB no es de nadie.
 const CODES = { K4M7QP: 'coach', R8T2WX: 'spectator' }
 
 function personFor(code) {
   const raw = String(code ?? '')
-  if (raw.includes(ATHLETE_TOKEN)) return 'athlete'
+  const byToken = Object.keys(TOKENS).find((who) => raw.includes(TOKENS[who]))
+  if (byToken) return byToken
   return CODES[raw.toUpperCase().replace(/[^A-Z0-9]/g, '')] ?? null
 }
+
+// Una silueta, no una foto: el video muestra dónde va la cara sin usar la de nadie.
+const PORTRAIT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <rect width="96" height="96" fill="#d5dde5"/>
+  <circle cx="48" cy="38" r="17" fill="#6d7c8a"/>
+  <path d="M13 96c2-20 16-31 35-31s33 11 35 31z" fill="#6d7c8a"/>
+</svg>`
 
 const json = (route, body, status = 200, headers = {}) =>
   route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) })
 
-/** La puerta de la entrada en calor: atletas y entrenadores sí; público, no. */
+/**
+ * El veredicto del servidor para el puesto de `zoneScope`:
+ * - preview: identifica sin registrar (la zona de una entrada se decide al confirmar).
+ * - deny: "No pasa" queda en la auditoría; no devuelve a la persona.
+ * - commit: una entrada sólo abre las zonas de su credencial; un competidor
+ *   entra a la entrada en calor sólo si su `warmup` lo permite (PLU16).
+ */
+function stationVerdict(body, zoneScope) {
+  const who = personFor(body.code)
+  if (!who) return { outcome: 'not_found' }
+  const { scopes, ...person } = PEOPLE[who]
+  if (body.mode === 'deny') return { outcome: 'denied_by_staff' }
+  if (body.mode === 'preview') return { outcome: 'identified', person }
+  const opens = person.kind === 'ticket' ? scopes.includes(zoneScope) : zoneScope !== WARMUP || person.warmup.allowed
+  return { outcome: opens ? 'checked_in' : 'wrong_zone', person }
+}
+
 async function mockStationApi(page, zoneScope) {
   const salt = doorPrivacySalt(EVENT_SLUG)
   const allowlist = {
@@ -101,7 +163,7 @@ async function mockStationApi(page, zoneScope) {
     registrations: [
       {
         registrationId: 'demo-reg-1',
-        credentialHash: await hashDoorToken(salt, ATHLETE_TOKEN),
+        credentialHash: await hashDoorToken(salt, TOKENS.athlete),
         athleteName: PEOPLE.athlete.name,
         category: 'Raw',
         division: 'Open',
@@ -117,6 +179,9 @@ async function mockStationApi(page, zoneScope) {
     const request = route.request()
     const url = new URL(request.url())
     const p = url.pathname
+    if (p === '/api/tickets/checkin/station/portrait') {
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: PORTRAIT_SVG })
+    }
     if (p === `/api/tickets/checkin/station/${EVENT_SLUG}`) {
       return json(route, { ...snapshot(), zoneScope })
     }
@@ -128,35 +193,29 @@ async function mockStationApi(page, zoneScope) {
     }
     if (p === '/api/tickets/checkin/station' && request.method() === 'POST') {
       const body = JSON.parse(request.postData() ?? '{}')
-      const who = personFor(body.code)
-      if (!who) return json(route, { outcome: 'not_found', ...snapshot() })
-      const person = PEOPLE[who]
-      if (who === 'spectator') return json(route, { outcome: 'wrong_zone', person, ...snapshot() })
-      const outcome = body.mode === 'preview' ? 'identified' : 'checked_in'
-      return json(route, { outcome, person, ...snapshot() })
+      return json(route, { ...stationVerdict(body, zoneScope), ...snapshot() })
     }
     // El resto (marcas de UI, telemetría) no hace falta para el puesto.
     return json(route, {})
   })
 }
 
-async function openStation(page, chapter, index, startCapture) {
+async function openStation(page, zoneScope, cover, startCapture) {
   // La portada tapa la carga de Storybook: el video arranca limpio.
-  await page.goto(
-    `${STORYBOOK}/iframe.html?viewMode=story&id=demo-puestoseguridad--puesto&globals=theme:light`,
-  )
-  await page.evaluate(
-    (c) => window.__tut.card(c),
-    { kicker: `${index} de ${CHAPTER_COUNT}`, title: chapter.title, text: chapter.summary },
-  )
+  await page.goto(`${STORYBOOK}/iframe.html?viewMode=story&id=${STATION_STORY[zoneScope]}&globals=theme:light`)
+  await page.evaluate((c) => window.__tut.card(c), cover)
   await startCapture()
   await page.waitForSelector('.station-result[data-outcome="ready"]', { timeout: 60_000 })
   await page.evaluate(() => window.scrollTo(0, 0))
   await pause(page, 2600)
 }
 
+const scanner = (page) => page.locator('.admin-checkin-scanner__viewport-wrap')
 const verdict = (page) => page.locator('.station-result__verdict')
 const ficha = (page) => page.locator('.station-result__body')
+const portrait = (page) => page.locator('.station-result__portrait')
+const personName = (page) => page.locator('.station-result__who')
+const warmupLine = (page) => page.locator('.station-result__fact[data-allowed]')
 const confirmButton = (page) => page.getByRole('button', { name: /confirmar ingreso/i })
 const rejectButton = (page) => page.getByRole('button', { name: /^no pasa$/i })
 const codeTab = (page) =>
@@ -165,23 +224,144 @@ const codeTab = (page) =>
   ).first()
 const codeInput = (page) => page.locator('#admin-checkin-manual')
 const verifyButton = (page) => page.getByRole('button', { name: /^verificar$/i })
+const outcome = (page, value) => page.locator(`.station-result[data-outcome="${value}"]`).waitFor({ timeout: 10_000 })
 
-/* ── Capítulos: una idea por paso, el foco en un solo lugar ──────────────── */
+/** Confirma la ficha abierta y espera el verde. */
+async function admit(page, chapter, n, before, after) {
+  await step(page, chapter, n, before, confirmButton(page), { hold: 1400 })
+  await tap(page, confirmButton(page), { after: 800 })
+  await outcome(page, 'checked_in')
+  await step(page, chapter, n, after, verdict(page), { hold: 2200 })
+}
+
+/* ── Capítulos: una idea por paso, el foco en un solo lugar ──────────────
+ * Primero uno por tipo de QR (qué abre cada uno y qué se mira), después uno
+ * por acción del puesto. */
 const CHAPTERS = {
+  athlete: {
+    title: 'QR de atleta',
+    summary: 'El competidor muestra el QR de su cuenta. La ficha trae su foto.',
+    rule: 'La cara, la de la foto. En calor, solo si dice Sí.',
+    steps: 5,
+    parts: [
+      {
+        zoneScope: GATE,
+        camera: 'athlete',
+        async run(page) {
+          await step(page, this, 1, 'Puerta general: escaneá el QR de su cuenta.', scanner(page), { hold: 400 })
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 2, 'La ficha dice Competidor y trae su foto.', ficha(page))
+          await step(page, this, 2, 'Cotejá la cara con la foto.', portrait(page))
+          await admit(page, this, 3, 'Si es la misma persona, confirmá.', 'Verde: entró.')
+        },
+      },
+      {
+        zoneScope: WARMUP,
+        camera: 'athlete',
+        cover: {
+          kicker: 'Entrada en calor',
+          title: 'Mismo QR, una línea más',
+          text: 'Acá pasa solo si la ficha dice Sí.',
+        },
+        async run(page) {
+          await step(page, this, 4, 'Escaneá el mismo QR.', scanner(page), { hold: 400 })
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 4, 'Mirá la línea Entrada en calor: dice Sí.', warmupLine(page))
+          await step(page, this, 4, 'Si dijera No, tocá No pasa.', rejectButton(page))
+          await admit(page, this, 5, 'Dice Sí y es la de la foto: confirmá.', 'Entró a la entrada en calor.')
+        },
+      },
+    ],
+  },
+
+  coach: {
+    title: 'QR de entrenador',
+    summary: 'Su entrada trae dos QR: Espectador para la puerta general y ENTRENADOR para la entrada en calor.',
+    rule: 'Espectador: puerta general. ENTRENADOR: entrada en calor.',
+    steps: 5,
+    parts: [
+      {
+        zoneScope: GATE,
+        camera: 'coachGate',
+        async run(page) {
+          await step(page, this, 1, 'Puerta general: escaneá el QR Espectador.', scanner(page), { hold: 400 })
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 2, 'No trae foto: cotejá el nombre.', personName(page))
+          await step(page, this, 2, 'Vale aunque la haya comprado otra persona.', personName(page))
+          await step(page, this, 3, 'En la puerta general, la línea Entrada en calor no cuenta.', warmupLine(page))
+          await admit(page, this, 3, 'Si coincide, confirmá.', 'Verde: entró.')
+        },
+      },
+      {
+        zoneScope: WARMUP,
+        camera: 'coach',
+        cover: {
+          kicker: 'Entrada en calor',
+          title: 'Acá va el QR ENTRENADOR',
+          text: 'Es el otro QR de la misma entrada.',
+        },
+        async run(page) {
+          await step(page, this, 4, 'Escaneá el QR ENTRENADOR.', scanner(page), { hold: 400 })
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 4, 'Dice ENTRENADOR y Entrada en calor: Sí.', ficha(page))
+          await admit(page, this, 5, 'Mismo nombre: confirmá.', 'Entró a la entrada en calor.')
+        },
+      },
+    ],
+  },
+
+  spectator: {
+    title: 'QR de espectador',
+    summary: 'La entrada general abre solo la puerta general. En la entrada en calor no pasa.',
+    rule: 'Entrada general: solo la puerta general.',
+    steps: 5,
+    parts: [
+      {
+        zoneScope: GATE,
+        camera: 'spectator',
+        async run(page) {
+          await step(page, this, 1, 'Puerta general: escaneá la entrada.', scanner(page), { hold: 400 })
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 2, 'Dice Entrada general. No trae foto.', ficha(page))
+          await step(page, this, 2, 'Cotejá el nombre de la entrada.', personName(page))
+          await step(page, this, 3, 'En la puerta general, la línea Entrada en calor no cuenta.', warmupLine(page))
+          await admit(page, this, 3, 'Si coincide, confirmá.', 'Verde: entró.')
+        },
+      },
+      {
+        zoneScope: WARMUP,
+        camera: 'spectator',
+        cover: {
+          kicker: 'Entrada en calor',
+          title: 'La entrada general no pasa',
+          text: 'Si llega hasta acá, la mandás a la puerta general.',
+        },
+        async run(page) {
+          await confirmButton(page).waitFor({ timeout: 25_000 })
+          await step(page, this, 4, 'La línea Entrada en calor dice No.', warmupLine(page))
+          await step(page, this, 5, 'Tocá No pasa.', rejectButton(page), { hold: 1300 })
+          await tap(page, rejectButton(page), { after: 700 })
+          await step(page, this, 5, 'No se registró nada.', verdict(page))
+          await step(page, this, 5, 'Mandala a la puerta general.', ficha(page), { hold: 2400 })
+        },
+      },
+    ],
+  },
+
   scan: {
     title: 'Escanear y confirmar',
     summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
     rule: 'Azul: cotejá. Verde: entró.',
     steps: 4,
-    camera: 'withQr',
+    camera: 'athlete',
     async run(page) {
-      await step(page, this, 1, 'Apuntá la cámara al QR.', page.locator('.admin-checkin-scanner__viewport-wrap'), { hold: 400 })
+      await step(page, this, 1, 'Apuntá la cámara al QR.', scanner(page), { hold: 400 })
       await confirmButton(page).waitFor({ timeout: 25_000 })
       await step(page, this, 2, 'Azul: se leyó, pero todavía no entró.', verdict(page))
       await step(page, this, 3, 'Mirá la foto, el nombre y la credencial.', ficha(page))
       await step(page, this, 4, 'Si coincide, tocá Confirmar ingreso.', confirmButton(page), { hold: 1500 })
       await tap(page, confirmButton(page), { after: 800 })
-      await page.locator('.station-result[data-outcome="checked_in"]').waitFor({ timeout: 10_000 })
+      await outcome(page, 'checked_in')
       await step(page, this, 4, 'Verde: entró. El QR sigue en cámara y no se vuelve a leer.', verdict(page), { hold: 3200 })
       if (await confirmButton(page).isVisible().catch(() => false)) {
         throw new Error('El mismo QR reabrió la ficha después de confirmar')
@@ -214,7 +394,7 @@ const CHAPTERS = {
     summary: 'Si la cara o el nombre no son los de la persona, no pasa.',
     rule: 'Ante la duda, No pasa: no se registra nada.',
     steps: 4,
-    camera: 'withQr',
+    camera: 'athlete',
     async run(page) {
       await confirmButton(page).waitFor({ timeout: 25_000 })
       await step(page, this, 1, 'La ficha muestra a otra persona.', ficha(page))
@@ -223,10 +403,11 @@ const CHAPTERS = {
       await step(page, this, 2, 'No se registró nada.', verdict(page), { hold: 2200 })
       await focus(page, null)
       await tap(page, codeTab(page), { after: 400 })
-      await type(page, codeInput(page), 'R8T2WX')
+      await type(page, codeInput(page), 'H3N6VB')
       await tap(page, verifyButton(page), { after: 900 })
-      await step(page, this, 3, 'Si la credencial no abre tu puerta, el puesto la rechaza solo.', verdict(page), { hold: 3000 })
-      await step(page, this, 4, 'Derivá a la mesa de acreditación.', ficha(page), { hold: 2400 })
+      await outcome(page, 'not_found')
+      await step(page, this, 3, 'Si el código no es de este evento, el puesto lo rechaza solo.', verdict(page), { hold: 3000 })
+      await step(page, this, 4, 'Derivá a la mesa de acreditación.', verdict(page), { hold: 2400 })
     },
   },
 
@@ -236,17 +417,16 @@ const CHAPTERS = {
     rule: 'Sin señal se sigue. Al volver, se envía solo.',
     steps: 4,
     // El QR entra a cuadro recién cuando el teléfono ya está sin señal.
-    camera: 'withQrLate',
-    // La entrada en calor no admite ingresos sin señal (pide conexión): el
-    // capítulo se graba en la puerta general, donde la lista sí decide.
-    zoneScope: 'gate_tickets',
+    camera: 'athleteLate',
+    // Se graba en la puerta general: es donde más se usa la lista sin señal.
+    zoneScope: GATE,
     async run(page, context) {
       await context.setOffline(true)
       await page.evaluate(() => window.dispatchEvent(new Event('offline')))
       await pause(page, 600)
       await step(page, this, 1, 'Se corta la señal: el puesto usa la lista del teléfono.', page.locator('.checkin-app__station-sync'))
       await focus(page, null)
-      await step(page, this, 2, 'Escaneá el QR como siempre.', page.locator('.admin-checkin-scanner__viewport-wrap'), { hold: 400 })
+      await step(page, this, 2, 'Escaneá el QR como siempre.', scanner(page), { hold: 400 })
       await confirmButton(page).waitFor({ timeout: 30_000 })
       await step(page, this, 2, 'La ficha sale de la lista guardada.', ficha(page))
       await step(page, this, 3, 'Confirmá: queda guardado en el teléfono.', confirmButton(page), { hold: 1500 })
@@ -260,15 +440,14 @@ const CHAPTERS = {
 }
 const CHAPTER_COUNT = Object.keys(CHAPTERS).length
 
-/* ── Cámara falsa: fondo neutro y el QR del atleta ───────────────────────── */
+/* ── Cámara falsa: fondo neutro y el QR de cada credencial ───────────────── */
 async function buildFakeCamera(dir) {
-  const qr = path.join(dir, 'qr.png')
-  await QRCode.toFile(qr, `https://www.pluarg.com/?credencial=${ATHLETE_TOKEN}`, {
-    margin: 2,
-    width: 260,
-    color: { dark: '#111111', light: '#ffffff' },
-  })
-  const withQrAt = (seconds, name) => {
+  const qrFile = async (name, text) => {
+    const file = path.join(dir, `${name}.png`)
+    await QRCode.toFile(file, text, { margin: 2, width: 260, color: { dark: '#111111', light: '#ffffff' } })
+    return file
+  }
+  const withQrAt = (qr, seconds, name) => {
     const file = path.join(dir, name)
     execFileSync('ffmpeg', [
       '-y', '-loglevel', 'error',
@@ -285,7 +464,14 @@ async function buildFakeCamera(dir) {
     '-f', 'lavfi', '-i', 'color=c=0x2b2e33:s=480x480:d=4:r=15',
     '-pix_fmt', 'yuv420p', empty,
   ])
-  return { withQr: withQrAt(6, 'camera-qr.y4m'), withQrLate: withQrAt(14, 'camera-qr-late.y4m'), empty }
+  // El pase del atleta lleva la URL de su credencial; una entrada, su token.
+  const athlete = await qrFile('qr-athlete', `https://www.pluarg.com/?credencial=${TOKENS.athlete}`)
+  const camera = { empty, athleteLate: withQrAt(athlete, 14, 'camera-athlete-late.y4m') }
+  camera.athlete = withQrAt(athlete, 6, 'camera-athlete.y4m')
+  for (const who of ['coachGate', 'coach', 'spectator']) {
+    camera[who] = withQrAt(await qrFile(`qr-${who}`, TOKENS[who]), 6, `camera-${who}.y4m`)
+  }
+  return camera
 }
 
 async function launch(cameraFile) {
@@ -308,29 +494,32 @@ async function launch(cameraFile) {
   return { browser, context }
 }
 
-async function record(name, chapter, index, camera) {
-  const { browser, context } = await launch(camera[chapter.camera])
+/**
+ * Una parte de un capítulo, en un puesto. Termina con `closing` en pantalla:
+ * la regla del capítulo o la portada de la parte siguiente.
+ */
+async function recordPart(name, chapter, part, camera, cover, closing) {
+  const { browser, context } = await launch(camera[part.camera])
   await context.addInitScript(OVERLAY)
   // El aviso de primera vez no es parte del flujo que se explica.
   await context.addInitScript(() => {
     window.localStorage.setItem('plu:station-tutorial:watched', '["scan"]')
   })
-  let capture
-  let posterAt = 0
   try {
     const page = await context.newPage()
-    await mockStationApi(page, chapter.zoneScope ?? 'athletes_coaches')
+    const zoneScope = part.zoneScope ?? WARMUP
+    await mockStationApi(page, zoneScope)
     page.on('pageerror', (error) => console.error('pageerror', error.message))
     let stop = null
     let startedAt = 0
-    await openStation(page, chapter, index, async () => {
+    await openStation(page, zoneScope, cover, async () => {
       stop = await startScreencast(page, SIZE)
       startedAt = Date.now()
     })
-    posterAt = Math.max(0, (Date.now() - startedAt) / 1000 - 0.6)
+    const coverAt = Math.max(0, (Date.now() - startedAt) / 1000 - 0.6)
     await page.evaluate(() => window.__tut.hideCard())
     await pause(page, 500)
-    await chapter.run(page, context).catch(async (error) => {
+    await part.run.call(chapter, page, context).catch(async (error) => {
       // Lo que se veía cuando el capítulo se trabó, para no adivinar.
       const shot = path.join(tmpdir(), `station-tutorial-${name}-error.png`)
       await page.screenshot({ path: shot }).catch(() => {})
@@ -338,12 +527,29 @@ async function record(name, chapter, index, camera) {
       throw error
     })
     await focus(page, null)
-    await card(page, { kicker: 'Para recordar', title: chapter.rule, rule: true }, 3400)
-    capture = await stop()
+    await card(page, closing.content, closing.hold)
+    return { capture: await stop(), coverAt }
   } finally {
     // Siempre cerrar: un Chromium vivo deja tomados los archivos de la cámara.
     await browser.close()
   }
+}
+
+async function record(name, chapter, index, camera) {
+  const parts = chapter.parts ?? [{ camera: chapter.camera, zoneScope: chapter.zoneScope, run: chapter.run }]
+  const captures = []
+  let posterAt = 0
+  for (const [i, part] of parts.entries()) {
+    const next = parts[i + 1]
+    const cover = i === 0 ? { kicker: `${index} de ${CHAPTER_COUNT}`, title: chapter.title, text: chapter.summary } : part.cover
+    const closing = next
+      ? { content: next.cover, hold: 1200 }
+      : { content: { kicker: 'Para recordar', title: chapter.rule, rule: true }, hold: 3400 }
+    const { capture, coverAt } = await recordPart(name, chapter, part, camera, cover, closing)
+    if (i === 0) posterAt = coverAt
+    captures.push(capture)
+  }
+  const capture = joinCaptures(captures)
   const webm = path.join(OUT_DIR, `${name}.webm`)
   encode(capture, webm, SIZE)
   execFileSync('ffmpeg', [
@@ -357,7 +563,8 @@ async function record(name, chapter, index, camera) {
 async function captureCredentials(camera) {
   const shots = [
     ['credencial-atleta', 'ui-credentialdoorpass--listo', 'dark'],
-    ['credencial-entrada', 'demo-puestoseguridad--credencial-entrada', 'light'],
+    ['credencial-entrenador', 'demo-puestoseguridad--credencial-entrenador', 'light'],
+    ['credencial-espectador', 'demo-puestoseguridad--credencial-espectador', 'light'],
   ]
   const { browser, context } = await launch(camera.empty)
   try {

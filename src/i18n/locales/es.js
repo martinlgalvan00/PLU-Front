@@ -1262,13 +1262,46 @@ export default {
       tutorial: {
         open: 'Tutorial',
         back: 'Volver al puesto',
-        hint: '¿Primera vez en el puesto? Mirá el tutorial: son cuatro videos cortos.',
+        hint: '¿Primera vez en el puesto? Mirá el tutorial: son siete videos cortos.',
         hintAction: 'Ver tutorial',
       },
       guide: {
         title: 'Cómo funciona el puesto',
-        lead: 'Cuatro videos cortos sobre la pantalla real. Abajo, cómo se ve cada credencial y qué significa cada color.',
+        lead: 'Siete videos cortos sobre la pantalla real: primero uno por cada tipo de QR, después cómo se opera el puesto. Abajo, cómo se ve cada credencial y qué significa cada color.',
         chapters: {
+          athlete: {
+            title: 'QR de atleta',
+            summary: 'El competidor muestra el QR de su cuenta. La ficha trae su foto.',
+            steps: [
+              'Puerta general: escaneá el QR de su cuenta.',
+              'La ficha dice Competidor y trae su foto: cotejá la cara.',
+              'Si es la misma persona, confirmá. Verde: entró.',
+              'Entrada en calor: mirá la línea Entrada en calor. Si dice No, hoy no compite ni entrena a nadie que compita: tocá No pasa.',
+              'Dice Sí y es la de la foto: confirmá.',
+            ],
+          },
+          coach: {
+            title: 'QR de entrenador',
+            summary: 'Su entrada trae dos QR: Espectador para la puerta general y ENTRENADOR para la entrada en calor.',
+            steps: [
+              'Puerta general: escaneá el QR Espectador de su entrada.',
+              'No trae foto: cotejá el nombre. Vale aunque la haya comprado otra persona.',
+              'La línea Entrada en calor no cuenta en la puerta general. Si coincide, confirmá.',
+              'Entrada en calor: escaneá el QR ENTRENADOR. La ficha dice ENTRENADOR y Entrada en calor: Sí.',
+              'Mismo nombre: confirmá. Si te muestra el QR Espectador, la ficha dice No: pedile el QR ENTRENADOR.',
+            ],
+          },
+          spectator: {
+            title: 'QR de espectador',
+            summary: 'La entrada general abre solo la puerta general. En la entrada en calor no pasa.',
+            steps: [
+              'Puerta general: escaneá la entrada.',
+              'Dice Entrada general y no trae foto: cotejá el nombre.',
+              'La línea Entrada en calor no cuenta en la puerta general. Si coincide, confirmá.',
+              'En la entrada en calor, la línea Entrada en calor dice No.',
+              'Tocá No pasa y mandala a la puerta general. Si igual confirmás, el puesto la rechaza en ámbar.',
+            ],
+          },
           scan: {
             title: 'Escanear y confirmar',
             summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
@@ -1295,7 +1328,7 @@ export default {
             steps: [
               'La ficha muestra a otra persona.',
               'Tocá No pasa: no se registra nada.',
-              'Si la credencial no abre tu puerta, el puesto la rechaza solo.',
+              'Si el código no es de este evento, el puesto lo rechaza solo.',
               'Derivá a la mesa de acreditación.',
             ],
           },
@@ -1321,23 +1354,40 @@ export default {
           not_found: ['Rojo · no encontrada', 'No es de este evento o no existe. Derivá a la mesa.'],
         },
         credentialsTitle: 'Cómo se ven las credenciales',
-        credentialsLead: 'Lo que te van a mostrar en la fila y qué mirar en cada una.',
+        credentialsLead: 'Los tres QR que te van a mostrar en la fila: qué abre cada uno y qué mirar.',
+        opensLabel: 'Qué abre',
+        checksLabel: 'Qué mirar',
         credentials: {
           athlete: {
-            title: 'Competidor',
-            alt: 'Pase de puerta de un competidor: verdicto, nombre, QR con el logo de PLU y reloj en vivo',
+            title: 'Atleta',
+            opens: 'Puerta general. Entrada en calor solo si la ficha dice Sí. Si dice No, hoy no compite ni entrena a nadie que compita.',
+            alt: 'Pase de puerta de un competidor: veredicto, nombre, QR con el logo de PLU y reloj en vivo',
             checks: [
-              'El QR tiene el logo de PLU al centro y un anillo que gira alrededor.',
+              'Es el QR de su cuenta, no una entrada: logo de PLU al centro y un anillo que gira.',
               'Debajo, "En vivo" con la hora corriendo. Si la hora está quieta, puede ser una captura: pedile que abra su cuenta.',
+              'La ficha del puesto trae su foto: la cara tiene que ser la misma.',
               'Si el QR no lee, el código para cantar está abajo de todo.',
             ],
           },
-          ticket: {
-            title: 'Entrada de público o entrenador',
-            alt: 'Entrada con su QR, el tipo de entrada y el código',
+          coach: {
+            title: 'Entrenador',
+            opens: 'Son dos QR de la misma entrada: Espectador abre la puerta general y ENTRENADOR, la entrada en calor.',
+            alt: 'Entrada de entrenador con su QR y la credencial ENTRENADOR',
             checks: [
-              'Dice el tipo de entrada: general, ambos días o entrenador.',
-              'Solo la de entrenador abre la entrada en calor.',
+              'El pase tiene dos pestañas, Entrenador y Espectador, y en Credencial dice cuál se está mostrando.',
+              'No trae foto: cotejá el nombre. Vale aunque la haya comprado otra persona.',
+              'En la entrada en calor, si te muestra el QR Espectador, la ficha dice No: pedile el QR ENTRENADOR.',
+              'Puede venir en el teléfono de quien la compró, impresa o en el PDF del mail: se escanea igual.',
+            ],
+          },
+          spectator: {
+            title: 'Espectador',
+            opens: 'Solo la puerta general.',
+            alt: 'Entrada general con su QR, el titular y el código',
+            checks: [
+              'Es una entrada: logo de PLU al centro, "Listo para ingreso" y el nombre del titular.',
+              'No trae foto: cotejá el nombre de la entrada.',
+              'En la entrada en calor la ficha dice No: mandala a la puerta general.',
               'También puede venir impresa o en el PDF del mail: se escanea igual.',
             ],
           },
@@ -1368,7 +1418,7 @@ export default {
         no_schedule: 'sin día asignado en la grilla',
         not_today: 'hoy no compite ni entrena',
         credential: 'credencial de entrenador',
-        not_included: 'su entrada es solo de público',
+        not_included: 'este QR no la incluye',
       },
     },
     eyebrow: 'Personal de puerta',

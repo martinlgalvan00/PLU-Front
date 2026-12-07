@@ -62,13 +62,39 @@ sin OK del usuario.**
 
 - Botón **Tutorial** en el encabezado del puesto (y aviso la primera vez). Mientras está
   abierto la cámara se apaga.
-- Reusa `DoorTutorial` (ahora parametrizable) con cuatro capítulos: escanear y confirmar,
-  código dictado, cuando algo no coincide, sin señal. Videos en `public/tutorials/seguridad/`.
+- Reusa `DoorTutorial` (ahora parametrizable) con siete capítulos. Videos en
+  `public/tutorials/seguridad/`.
+  - Uno por tipo de QR, primero:
+    - **QR de atleta** (`athlete`): el QR de la cuenta, no una entrada. Puerta general:
+      ficha "Competidor" con foto, se coteja la cara y se confirma. Entrada en calor: el
+      mismo QR; pasa solo si la línea "Entrada en calor" dice Sí (compite hoy, entrena a
+      alguien que compite hoy o no tiene día en la grilla). Si dice No, "No pasa".
+    - **QR de entrenador** (`coach`): la entrada de entrenador emite dos QR
+      (`coachTicketCredentials`): Espectador para la puerta general y ENTRENADOR para la
+      entrada en calor. Sin foto: se coteja el nombre del titular, aunque la haya comprado
+      otra persona. Pasa a calor por la credencial (`credential_scopes` incluye
+      `athletes_coaches`), no por a quién entrena.
+    - **QR de espectador** (`spectator`): entrada general. Puerta general: se coteja el
+      nombre y se confirma. Entrada en calor: la ficha dice No; "No pasa" y se la deriva a
+      la puerta general. Si igual se confirma, el servidor la rechaza (`wrong_zone`, ámbar).
+  - Después uno por acción: escanear y confirmar, código dictado, cuando algo no coincide
+    (ahora con un código que no existe: `not_found`), sin señal (grabado en la puerta
+    general).
+- Los capítulos por tipo pasan por las dos zonas: cada parte se graba en su navegador, con
+  su cámara falsa, y `joinCaptures` las une. La story `Demo/PuestoSeguridad` tiene
+  `Puesto` (entrada en calor) y `PuestoPuertaGeneral`.
+- El mock del grabador responde como `POST /api/tickets/checkin/station`: el preview
+  identifica sin mirar la zona de una entrada; la confirmación aplica `credential_scopes` y,
+  para un competidor en calor, `warmup.allowed` (PLU16 → `wrong_zone`).
 - "Qué significa cada color" con el sonido real de cada resultado, y "Cómo se ven las
-  credenciales" con capturas del pase del atleta y de la entrada (personas ficticias).
+  credenciales" con los tres QR lado a lado: captura, qué abre y qué mirar (personas
+  ficticias; el retrato del video es una silueta, no una foto).
 - Regrabar: `npx storybook dev -p 6007` y `node scripts/record-station-tutorial.mjs`
-  (`--only=scan,manual,reject,offline,credentials`). Los helpers comunes con el grabador de
-  la puerta quedaron en `scripts/lib/tutorialRecorder.mjs`.
+  (`--only=athlete,coach,spectator,scan,manual,reject,offline,credentials`). Los helpers
+  comunes con el grabador de la puerta quedaron en `scripts/lib/tutorialRecorder.mjs`.
+- Ojo: en la puerta general la ficha también muestra la línea "Entrada en calor" (el
+  servidor la manda siempre). Para una entrada general dice No en rojo aunque ahí sí pasa;
+  el tutorial lo aclara ("en la puerta general no cuenta").
 - Con la ficha abierta, el escáner queda en `paused` (cámara prendida, sin leer): el mismo
   QR sigue retenido y no reabre la ficha al confirmar.
 
@@ -102,4 +128,9 @@ sin OK del usuario.**
 - Aplicar `20280107100000` y `20280108100000` en la hosteada al mergear (orden: migración
   antes que el deploy del código).
 - Llevar la confirmación al escáner del panel admin, si el usuario la quiere ahí.
+- Decidir si el preview del puesto rechaza directo una entrada que no abre la zona (hoy solo
+  lo hace con la credencial de atleta; con señal, la entrada abre la ficha con "Entrada en
+  calor: No" y el `wrong_zone` llega al confirmar, mientras que sin señal la lista la
+  rechaza sin ficha). Y si la línea "Entrada en calor" se oculta fuera de esa zona. Si
+  cambia, regrabar `coach` y `spectator`.
 - Probarlo en un iPhone y un Android reales en la puerta, con luz de estadio.

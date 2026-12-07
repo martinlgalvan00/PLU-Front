@@ -112,9 +112,24 @@ export const Tutorial = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
     await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
     await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
-    await expect(canvas.getByText('Cuando algo no coincide')).toBeInTheDocument()
+    // Primero un capítulo por tipo de QR, después uno por acción del puesto.
+    const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
+    await expect(chapters
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'QR de atleta',
+      'QR de entrenador',
+      'QR de espectador',
+      'Escanear y confirmar',
+      'Cuando el QR no se lee',
+      'Cuando algo no coincide',
+      'Trabajar sin señal',
+    ])
     await expect(canvas.getByRole('heading', { name: 'Cómo se ven las credenciales' })).toBeInTheDocument()
-    await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(2)
+    // Los tres QR lado a lado, cada uno con qué abre.
+    await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(3)
+    await expect(canvas.getByRole('heading', { name: 'Entrenador' })).toBeInTheDocument()
+    await expect(canvas.getByText('Solo la puerta general.')).toBeInTheDocument()
     await userEvent.click(canvas.getByRole('button', { name: 'Volver al puesto' }))
     await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-scanner')).not.toBeNull())
   },

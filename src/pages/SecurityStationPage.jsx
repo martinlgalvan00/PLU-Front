@@ -57,8 +57,9 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
+// Primero uno por tipo de QR (qué abre y qué se mira), después uno por acción.
 const STATION_TUTORIAL = Object.freeze({
-  chapters: Object.freeze(['scan', 'manual', 'reject', 'offline']),
+  chapters: Object.freeze(['athlete', 'coach', 'spectator', 'scan', 'manual', 'reject', 'offline']),
   videoBase: '/tutorials/seguridad',
   guidePath: 'securityGate.station.guide',
   watchedKey: 'plu:station-tutorial:watched',

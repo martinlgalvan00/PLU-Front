@@ -185,6 +185,21 @@ export async function startScreencast(page, size) {
   }
 }
 
+/**
+ * Une capturas grabadas una detrás de otra (un capítulo que pasa por dos
+ * puestos) como si fueran una sola: cada una arranca donde terminó la anterior.
+ */
+export function joinCaptures(captures) {
+  const frames = []
+  let offset = 0
+  for (const { frames: part, endedAt } of captures) {
+    const start = part[0].at
+    for (const frame of part) frames.push({ ...frame, at: frame.at - start + offset })
+    offset += part.at(-1).at - start + (endedAt - part.at(-1).receivedAt)
+  }
+  return { frames, endedAt: captures.at(-1).endedAt }
+}
+
 /** Arma un video a FPS constantes: en cada instante, el cuadro que estaba en pantalla. */
 export function encode({ frames, endedAt }, webm, size) {
   const start = frames[0].at
