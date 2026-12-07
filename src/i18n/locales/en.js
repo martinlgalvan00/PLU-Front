@@ -3989,6 +3989,7 @@ export default {
       orderLead: 'It is registered. Your QR is enabled once the payment is credited.',
       heroCta: 'Buy tickets',
       heroSeePass: 'See the pass',
+      heroFrom: 'From',
       heroMyTickets: 'My tickets',
       myTicketsEyebrow: 'Already bought',
       myTicketsTitle: 'My tickets',
