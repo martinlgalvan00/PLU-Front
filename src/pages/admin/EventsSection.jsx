@@ -264,6 +264,7 @@ function EventListRow({
         .filter(Boolean)
         .join(' ')}
       data-event-id={row.id}
+      data-tour="event-row"
     >
       {selectMode ? (
         <input
@@ -1716,7 +1717,7 @@ export default function EventsSection({
 
   const headerActions =
     onRefresh || canEdit ? (
-      <div className="admin-events__header-actions">
+      <div className="admin-events__header-actions" data-tour="events-actions">
         {onRefresh ? (
           <AdminIconButton
             className={
@@ -1773,6 +1774,7 @@ export default function EventsSection({
       <div className="admin-events-summary">
         <div
           className="admin-events-kpis"
+          data-tour="events-kpis"
           role="group"
           aria-label={t('admin.sections.events.kpisAria')}
         >
@@ -2330,6 +2332,7 @@ export default function EventsSection({
             ) : (
               <ul
                 className={`admin-event-list${selectMode ? ' admin-event-list--selecting' : ''}`}
+                data-tour="events-list"
                 aria-label={t('admin.columns.event')}
               >
                 <li className="admin-event-list__head" aria-hidden="true">

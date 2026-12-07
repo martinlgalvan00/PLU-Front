@@ -29,6 +29,15 @@ los hallazgos y los límites conocidos. Antes del torneo hay que pasar el
 6. **Avisar a los asistentes** que lleven el pase descargado o en captura de
    pantalla. Que el pase se muestre sin red en su teléfono no está
    verificado.
+7. **Capacitación de puerta: corregir el capítulo "Sin señal" del tutorial.**
+   El video muestra validar un código dictado sin conexión, y eso **no
+   funciona** con la lista real: por privacidad, la lista del teléfono no trae
+   los códigos de 6 caracteres (`server/lib/doorPrivacy.js`). Sin señal se
+   escanea el QR; si no hay QR legible, se deriva a la mesa o al listado de
+   papel. Decirlo explícitamente en la charla previa hasta regrabar el video.
+8. **No practicar con "entradas de prueba" en producción.** Son entradas
+   reales: ocupan cupo, su ingreso queda registrado y suman en el Command
+   Center. Para practicar, usar el tutorial y las tarjetas de resultado.
 
 ---
 
@@ -48,8 +57,21 @@ responde 403 a propósito.
 | No encontrada | El código no existe | Probar con el código manual o la búsqueda por DNI. Si tampoco aparece, no dejar pasar |
 
 **Si la cámara falla o el QR está dañado:** usar el código manual de 6
-caracteres que trae el pase. Hay un límite de 90 códigos por minuto por
+caracteres que trae el pase. **Solo funciona con señal**: sin conexión el
+puesto responde "Sin señal el código dictado no se valida" y hay que escanear
+el QR o derivar a la mesa (§3). Hay un límite de 90 códigos por minuto por
 puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
+
+**No reemitir credenciales con la puerta abierta.** Mientras la migración
+`20280105` no esté aplicada, una reemisión que coincide con un escaneo puede
+dejar entrar el QR viejo en esa ventana. Si hace falta reemitir, avisar a la
+puerta y hacerlo con la fila parada.
+
+**Para decidir con números, usar los KPI de personas del Command Center**
+(espectadores y competidores acreditados). El conteo de "admitidos" por puesto
+suma también los escaneos "habilitado" que todavía no son ingreso, y
+"conflictos" mezcla rechazos del operador con conflictos de sincronización:
+sirve como tendencia, no como total.
 
 **Turnos largos (puesto abierto 24/7):**
 
@@ -99,6 +121,14 @@ puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
 - **Un puesto que nunca tuvo señal** no tiene lista: muestra "Sin conexión y
   sin lista guardada" y no escanea. Pasar a otro teléfono que sí la tenga o a
   la lista impresa (ver "Corte largo" más abajo).
+- **El código dictado de 6 caracteres y el número impreso de la entrada
+  (`TCK-…`).** La lista del teléfono no trae los códigos dictados, y sin el QR
+  el puesto no tiene con qué sincronizar el ingreso: responde "Sin señal el
+  código dictado no se valida". Sin señal, **solo el QR**; si no se puede
+  leer, mesa o papel.
+- **En el scanner del panel, no admitir sin señal por búsqueda (nombre o
+  DNI).** Ese ingreso se encola sin QR y su sincronización no está
+  garantizada. Usar el QR o el listado de papel, y digitalizarlo después.
 - **Foto del competidor y entrada en calor:** sin servidor no se muestran. La
   credencial del calentamiento (zona de atletas y entrenadores) se confirma
   con internet: sin señal, ese puesto deriva a la mesa.
@@ -117,6 +147,10 @@ puesto; si aparece "Demasiados códigos de puerta", esperar un minuto.
 - **Un teléfono que muere antes de sincronizar** se lleva sus ingresos
   pendientes. Si vuelve a encender, la cola sigue ahí; si se perdió, esos
   ingresos no existen en el servidor.
+- **La cola vive en el almacenamiento del navegador sin "persistencia"
+  pedida.** Con el teléfono casi lleno, el navegador puede borrarla. Usar
+  teléfonos con espacio libre, no limpiar datos del navegador durante el
+  torneo y sincronizar apenas vuelve la señal.
 - **El "ingresó" después de un reintento** sobrevive a recargar la pestaña
   durante 2 minutos, pero no a cerrar el navegador. Pasado eso, el reintento
   muestra "ya usada" con hora y puerta: si la hora es de hace instantes y la

@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { adminTourFlag, adminTourSeenFlags, LEGACY_ADMIN_TOUR_FLAG } from '../../shared/uiTours.js'
 import { claimUiFlag, markUiFlag } from '../services/uiFlagsService.js'
 
 const AdminTourContext = createContext(null)
@@ -22,10 +23,21 @@ const DEFAULT_MODE = 'once'
  * secciones queda a pedido desde el botón de ayuda. La orientación del modo
  * simple tiene la suya. Se guarda en la cuenta (`/api/ui-flags`), así no
  * vuelve en otro dispositivo.
+ *
+ * La marca del panel es por rol y versión (shared/uiTours.js): vuelve una
+ * sola vez si a la persona le cambian el rol o si se publica una versión
+ * nueva de los recorridos. Sin rol conocido se usa la marca vieja.
  */
-function accountGateFor(tourId) {
-  if (tourId.startsWith('admin-')) return { kind: 'staff', flag: 'admin_tour' }
-  if (tourId.startsWith('public-orientation')) return { kind: 'athlete', flag: 'assist_orientation' }
+function accountGateFor(tourId, roleKey) {
+  if (tourId.startsWith('admin-')) {
+    const flag = adminTourFlag(roleKey)
+    return flag
+      ? { kind: 'staff', flag, seenAs: adminTourSeenFlags(roleKey).filter((item) => item !== flag) }
+      : { kind: 'staff', flag: LEGACY_ADMIN_TOUR_FLAG, seenAs: [] }
+  }
+  if (tourId.startsWith('public-orientation')) {
+    return { kind: 'athlete', flag: 'assist_orientation', seenAs: [] }
+  }
   return null
 }
 
@@ -120,6 +132,13 @@ export function AdminTourProvider({ children }) {
   // El último recorrido automático pedido mientras se consultaba la cuenta:
   // si se cambió de sección en el medio, se muestra el de la pantalla vigente.
   const latestRequestRef = useRef(null)
+  // Rol de la sesión del panel. Lo fija AdminPage en un layout effect, que
+  // corre antes de los effects de las secciones que arrancan el tour.
+  const audienceRef = useRef(null)
+
+  const setTourAudience = useCallback((roleKey) => {
+    audienceRef.current = roleKey ?? null
+  }, [])
 
   const setTourMode = useCallback((mode) => {
     if (!TOUR_MODES.includes(mode)) return
@@ -136,10 +155,10 @@ export function AdminTourProvider({ children }) {
   const startTour = useCallback(
     async (tourId, steps, { mode = 'modal', startIndex = 0 } = {}) => {
       if (!steps?.length || tourMode === 'off') return false
-      const gate = tourMode === 'once' ? accountGateFor(tourId) : null
+      const gate = tourMode === 'once' ? accountGateFor(tourId, audienceRef.current) : null
       if (gate) {
         latestRequestRef.current = { tourId, steps, mode, startIndex }
-        if (!(await claimUiFlag(gate.kind, gate.flag))) return false
+        if (!(await claimUiFlag(gate.kind, gate.flag, { seenAs: gate.seenAs }))) return false
         ;({ tourId, steps, mode, startIndex } = latestRequestRef.current)
         latestRequestRef.current = null
       } else if (tourMode === 'once' && hasSeenTour(tourId)) {
@@ -161,7 +180,7 @@ export function AdminTourProvider({ children }) {
   const replayTour = useCallback((tourId, steps, { mode = 'modal', startIndex = 0 } = {}) => {
     if (!steps?.length) return false
     // Verlo a mano también cuenta: después no se abre solo.
-    const gate = accountGateFor(tourId)
+    const gate = accountGateFor(tourId, audienceRef.current)
     if (gate) void markUiFlag(gate.kind, gate.flag)
     setActiveTour({ id: tourId, steps, mode })
     setStepIndex(Math.min(Math.max(startIndex, 0), steps.length - 1))
@@ -209,6 +228,7 @@ export function AdminTourProvider({ children }) {
       isLastStep: activeTour ? stepIndex >= activeTour.steps.length - 1 : false,
       tourMode,
       setTourMode,
+      setTourAudience,
       startTour,
       replayTour,
       closeTour,
@@ -223,6 +243,7 @@ export function AdminTourProvider({ children }) {
       stepIndex,
       tourMode,
       setTourMode,
+      setTourAudience,
       startTour,
       replayTour,
       closeTour,
@@ -245,6 +266,7 @@ const NOOP_TOUR_CONTEXT = {
   isLastStep: false,
   tourMode: DEFAULT_MODE,
   setTourMode: () => {},
+  setTourAudience: () => {},
   startTour: () => false,
   replayTour: () => false,
   closeTour: () => {},

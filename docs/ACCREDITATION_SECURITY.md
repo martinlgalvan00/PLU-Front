@@ -53,7 +53,7 @@ medirlo y cerrar huecos.
 ```mermaid
 flowchart LR
   subgraph Puerta
-    ST[Puesto de Seguridad<br/>SecurityStationPage<br/>solo online]
+    ST[Puesto de Seguridad<br/>SecurityStationPage<br/>online + offline]
     SC[Escáner del panel<br/>CheckInAppPage<br/>online + offline]
     IDB[(IndexedDB<br/>allowlist + cola)]
     SC --- IDB
@@ -169,7 +169,9 @@ Qué demuestra cada capa (sin mezclar):
 Diseño, claves, rotación, revocación, benchmarks y riesgos:
 [`TICKET_CREDENTIALS.md`](./TICKET_CREDENTIALS.md). Estado: **sin claves
 cargadas** (nadie recibe un PT1 hasta configurar `PLU_TICKET_SIGNING_KEYS` con
-`"issue": true`) y el cliente offline del puesto **todavía sin enganchar**.
+`"issue": true`). El cliente offline del puesto ya está enganchado
+(`stationSignedOffline.js`, `judgeSignedTicketOffline`): verifica PT1 sin red
+cuando haya claves y manifiesto firmado.
 
 ---
 
@@ -547,7 +549,7 @@ lista revisada.
 | 7 | Manual con las mismas reglas | 🟡 | forzar ingreso audita y saltea solo vigencia o zona | `staff_force_check_in_ticket` |
 | 8 | Espectador ≠ competidor | ✅ | RPC distintas, zonas | `TICKET_MULTI_QR.md` |
 | 9 | Escáner profesional | ✅ | puesto: escaneo continuo, código manual, sonido, pantalla siempre encendida | runbook §2 |
-| 9 | Linterna y zoom | ❌ | no verificado en este pase | — |
+| 9 | Linterna y zoom | 🟡 | linterna sí (`torch` si la cámara lo declara, `AdminQrScanner.jsx`); zoom y selección de cámara no | — |
 | 10 | Estados visuales inequívocos | ✅ | texto + ícono + sonido + color | `SecurityStationResult` |
 | 10 | Offline ≠ confirmado | ✅ | escáner del panel: "pendiente de confirmar" | runbook §3 |
 | 11 | Modo A | ✅ | — | — |

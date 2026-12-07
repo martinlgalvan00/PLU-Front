@@ -244,6 +244,51 @@ describe('GET /api/finance', () => {
     })
   })
 
+  it('cuenta las inscripciones aprobadas a mano, que no dejan asiento en athlete_payments, una sola vez', async () => {
+    const audit = (id, entityId, createdAt) => ({
+      id,
+      action: 'payment.approved_manually',
+      entity_type: 'athlete_payment_order',
+      entity_id: entityId,
+      created_at: createdAt,
+    })
+    const { client } = fakeSupabase({
+      domain_audit_logs: [
+        audit('l1', 'o-transfer', '2026-10-09T15:00:00Z'),
+        // Reaprobada: vale la última constancia del período.
+        audit('l2', 'o-transfer', '2026-10-10T15:00:00Z'),
+        audit('l3', 'o-usd', '2026-10-11T15:00:00Z'),
+        audit('l4', 'o-forced', '2026-10-11T15:00:00Z'),
+        audit('l5', 'o-free', '2026-10-11T15:00:00Z'),
+        audit('l6', 'o-annulled', '2026-10-11T15:00:00Z'),
+      ],
+      athlete_payment_orders: [
+        { id: 'o-transfer', status: 'aprobado', amount: 75000, currency: 'ARS', ...athleteOrder({ reference: 'RORD-T' }), athlete_payments: [] },
+        { id: 'o-usd', status: 'aprobado', amount: 70, currency: 'USD', ...athleteOrder({ concept: 'membership' }), athlete_payments: [] },
+        // Acreditación forzada: ya tiene asiento y lo cuenta athlete_payments.
+        { id: 'o-forced', status: 'aprobado', amount: 50000, currency: 'ARS', ...athleteOrder(), athlete_payments: [{ status: 'aprobado' }] },
+        { id: 'o-free', status: 'aprobado', amount: 0, currency: 'ARS', ...athleteOrder(), athlete_payments: [] },
+        { id: 'o-annulled', status: 'rechazado', amount: 30000, currency: 'ARS', ...athleteOrder(), athlete_payments: [] },
+      ],
+      events: [{ id: 'event-1', title: 'Pitbull Classic' }],
+    })
+    await start(client)
+
+    const body = await (await fetch(`${baseUrl}/api/finance?from=2026-10-01&to=2026-10-31`)).json()
+    const byId = Object.fromEntries(body.rows.map((row) => [row.id, row]))
+    expect(Object.keys(byId).sort()).toEqual(['athlete-manual-o-transfer', 'athlete-manual-o-usd'])
+    expect(byId['athlete-manual-o-transfer']).toMatchObject({
+      kind: 'income',
+      amount: 75000,
+      currency: 'ARS',
+      reference: 'RORD-T',
+      eventId: 'event-1',
+      occurredOn: '2026-10-10T15:00:00Z',
+    })
+    expect(body.totals).toMatchObject({ income: 75000 })
+    expect(body.totalsByCurrency.USD).toMatchObject({ income: 70 })
+  })
+
   it('rechaza un período inválido o invertido', async () => {
     const { client } = fakeSupabase({})
     await start(client)
@@ -331,6 +376,27 @@ describe('GET /api/finance/events/:eventId/closing', () => {
     expect(body.expensesByCategory).toEqual([
       { category: 'Sede', currency: 'ARS', amount: 15000, count: 2 },
     ])
+  })
+
+  it('suma las inscripciones aprobadas a mano sin duplicar las que tienen asiento', async () => {
+    const { client } = fakeSupabase({
+      events: [{ id: EVENT, slug: 'pitbull', title: 'Pitbull', starts_at: '2026-11-01' }],
+      event_registrations: [
+        { id: 'r1', event_id: EVENT, status: 'confirmada', payment_order_id: 'o-mp' },
+        { id: 'r2', event_id: EVENT, status: 'confirmada', payment_order_id: 'o-transfer' },
+        { id: 'r3', event_id: EVENT, status: 'cancelada', payment_order_id: 'o-rejected' },
+      ],
+      athlete_payment_orders: [
+        { id: 'o-mp', status: 'aprobado', amount: 50000, currency: 'ARS', concept: 'registration' },
+        { id: 'o-transfer', status: 'aprobado', amount: 45000, currency: 'ARS', concept: 'registration' },
+        { id: 'o-rejected', status: 'rechazado', amount: 45000, currency: 'ARS', concept: 'registration' },
+      ],
+      athlete_payments: [{ id: 'ap1', order_id: 'o-mp', status: 'aprobado', amount: 50000, currency: 'ARS' }],
+    })
+    await start(client)
+
+    const body = await (await fetch(`${baseUrl}/api/finance/events/${EVENT}/closing`)).json()
+    expect(body.money.ARS).toMatchObject({ registrations: 95000, income: 95000 })
   })
 
   it('404 si el evento no existe y 400 con un id inválido', async () => {

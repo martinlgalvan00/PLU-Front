@@ -64,7 +64,7 @@ function PermissionPill({ checked, disabled, module, onChange, permission, t }) 
  */
 export default function RolePermissionEditor({ areas, draftSet, editable, onToggle, t }) {
   return (
-    <div className="roles-editor__table" role="group" aria-label={t('admin.roles.title')}>
+    <div className="roles-editor__table" data-tour="roles-table" role="group" aria-label={t('admin.roles.title')}>
       <div className="roles-editor__colhead" aria-hidden>
         <span />
         {COLUMNS.map((column) => (

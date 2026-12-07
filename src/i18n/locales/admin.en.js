@@ -218,7 +218,7 @@ export default {
       },
       combos: {
         title: 'Event + membership combos',
-        body: 'A special price when someone joins and registers for an event in the same purchase. Built per event, with its own validity window.',
+        body: 'A special price when someone joins and registers for an event in the same purchase. Created here as a combo-type code, per event, with its own validity window.',
       },
       codes: {
         title: 'Discount codes',

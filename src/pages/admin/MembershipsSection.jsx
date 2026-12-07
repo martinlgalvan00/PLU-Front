@@ -682,6 +682,7 @@ export default function MembershipsSection({
                 return (
                   <AdminTableActions
                     className="admin-membership-actions"
+                    data-tour="membership-actions"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {actionList.slice(0, 1)}
