@@ -938,29 +938,10 @@ export default function TicketOrdersSection({
         </div>
       </header>
 
-      <div className="admin-orders-block__toolbar admin-orders-block__toolbar--tickets">
-        <div className="admin-orders-block__toolbar-primary">
-          <AdminFilterSearch
-            placeholder={t('admin.ticketOrders.search')}
-            query={query}
-            onQueryChange={setQuery}
-          />
-          {canEdit ? (
-            <div className="admin-orders-block__actions">
-              <button
-                type="button"
-                className="btn btn--ghost btn--small admin-orders-block__manual-sale"
-                onClick={openManualSale}
-              >
-                <Plus size={14} aria-hidden />
-                <span className="admin-orders-block__manual-sale-label">
-                  {t('admin.ticketOrders.manualSaleButton')}
-                </span>
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <div className="admin-orders-block__toolbar-facets">
+      {/* Dos bandas, igual que la cola de atletas: 1) en qué estado mirar y qué
+          hacer con la cola; 2) cómo recortarla. Lo aplicado se lee debajo. */}
+      <div className="admin-orders-block__toolbar admin-orders-block__queue-toolbar">
+        <div className="admin-orders-block__states">
           <AdminFilterChipGroup
             id="ticket-orders-status"
             ariaLabel={t('admin.filters.status')}
@@ -980,6 +961,38 @@ export default function TicketOrdersSection({
                   : (counts[value] ?? 0),
             ])}
           />
+          <div className="admin-orders-block__queue-actions">
+            <button
+              type="button"
+              className="admin-orders-block__export"
+              onClick={() => void exportOrders()}
+              disabled={exporting || loading}
+            >
+              <Download size={15} aria-hidden />
+              {exporting
+                ? t('admin.ticketOrders.recount.exporting')
+                : t('admin.ticketOrders.recount.export')}
+            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--small admin-orders-block__manual-sale"
+                onClick={openManualSale}
+              >
+                <Plus size={14} aria-hidden />
+                <span className="admin-orders-block__manual-sale-label">
+                  {t('admin.ticketOrders.manualSaleButton')}
+                </span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className="admin-orders-block__refine">
+          <AdminFilterSearch
+            placeholder={t('admin.ticketOrders.search')}
+            query={query}
+            onQueryChange={setQuery}
+          />
           <AdminFilterSelect
             id="ticket-orders-channel"
             ariaLabel={t('admin.ticketOrders.channelLabel')}
@@ -998,28 +1011,14 @@ export default function TicketOrdersSection({
               options={eventFilterOptions}
             />
           ) : null}
-        </div>
-        <div className="admin-orders-block__toolbar-recount">
           <AdminFilterDateRange
             id="ticket-orders-period"
             label={t('admin.ticketOrders.recount.periodLabel')}
             value={period}
             onChange={setPeriod}
           />
-          <button
-            type="button"
-            className="admin-orders-block__export"
-            onClick={() => void exportOrders()}
-            disabled={exporting || loading}
-          >
-            <Download size={15} aria-hidden />
-            {exporting
-              ? t('admin.ticketOrders.recount.exporting')
-              : t('admin.ticketOrders.recount.export')}
-          </button>
         </div>
       </div>
-
       <AdminAppliedFilters filters={appliedFilters} query={query} onQueryChange={setQuery} />
 
       <AdminOrderTotals totals={totals} />
