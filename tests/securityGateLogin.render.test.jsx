@@ -98,4 +98,31 @@ describe('ingreso con código de puerta', () => {
     fireEvent.change(input, { target: { value: 'AB2-K4N' } })
     await waitFor(() => expect(onLoginWithToken.mock.calls.length).toBeGreaterThan(calls))
   })
+
+  it('marca cuántos de los 6 caracteres van, y el campo en error mientras no se corrige', async () => {
+    const rejected = Object.assign(new Error('no'), { status: 401 })
+    const onLoginWithToken = vi.fn(async () => {
+      throw rejected
+    })
+    const { container } = renderGate(onLoginWithToken)
+    const filled = () => container.querySelectorAll('.security-gate__code-progress i.is-filled').length
+    const input = screen.getByRole('textbox', { name: 'Código de puerta' })
+    expect(container.querySelectorAll('.security-gate__code-progress i')).toHaveLength(6)
+    expect(filled()).toBe(0)
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+
+    fireEvent.change(input, { target: { value: 'ab2' } })
+    expect(filled()).toBe(3)
+
+    fireEvent.change(input, { target: { value: 'AB2K4M' } })
+    await screen.findByRole('alert')
+    expect(filled()).toBe(6)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(container.querySelector('.security-gate__code-field.is-invalid')).not.toBeNull()
+
+    // Corregir un carácter limpia el error y el campo vuelve a su estado normal.
+    fireEvent.change(input, { target: { value: 'AB2-K4' } })
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    expect(filled()).toBe(5)
+  })
 })
