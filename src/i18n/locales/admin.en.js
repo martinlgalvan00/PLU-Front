@@ -7892,7 +7892,7 @@ export default {
     accessLabel: 'Access',
     any: 'All',
     incidentStatusLabel: 'Status',
-    rangeLegend: 'Alphabetical range',
+    rangeLegend: 'Alphabetical range (first letter of the name)',
     rangeFrom: 'From',
     rangeTo: 'To',
     sortLabel: 'Sort',

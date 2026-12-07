@@ -193,7 +193,8 @@ nadie ensayó. Construirlo seis días antes del torneo agrega más riesgo del qu
 quita. La alternativa segura con lo que hay:
 
 - **Particionar la puerta cuando se cae Internet**: cada puesto atiende un
-  rango (por apellido o por tipo de entrada) y el operador deriva al puesto
+  rango (por la primera letra del nombre como figura en la entrada, que es el
+  corte del listado impreso, o por tipo de entrada) y el operador deriva al puesto
   que corresponde. Con particiones disjuntas, dos puestos offline no pueden
   admitir la misma entrada. Hoy es **procedimiento**, no está en el código: el
   escáner no sabe cuál es su rango.

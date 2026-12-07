@@ -8018,7 +8018,7 @@ export default {
     accessLabel: 'Acceso',
     any: 'Todas',
     incidentStatusLabel: 'Estado',
-    rangeLegend: 'Rango alfabético',
+    rangeLegend: 'Rango alfabético (primera letra del nombre)',
     rangeFrom: 'Desde',
     rangeTo: 'Hasta',
     sortLabel: 'Orden',
