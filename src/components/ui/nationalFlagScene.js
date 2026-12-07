@@ -25,6 +25,10 @@ import {
  *   número de la portada; el asta se funde con el fondo por alpha.
  * - Respuesta ambiental: el puntero (solo con mouse) y el scroll inclinan la
  *   bandera unos grados, suavizados. Sin scroll hijacking.
+ * - Himno: mientras suena, su nivel real sopla más viento sobre la tela
+ *   (ondas más amplias y algo más rápidas) y sus graves encienden el Sol de
+ *   Mayo con sus 32 rayos. Sin audio el valor es 0 y la escena es la de siempre:
+ *   el cuadro quieto sigue coincidiendo con el primer frame.
  * - `dispose()` libera geometría, material, textura y el contexto WebGL.
  *
  * Coordenadas: el cuadro es siempre 16:9 (apaisado) o 9:16 (vertical), igual
@@ -67,10 +71,16 @@ const COMPOSITION = {
 const LOOP = 8
 // Segundo del ciclo con el que se renderizó el cuadro quieto (scripts/national-flag).
 const STILL_SECOND = 2.7
+// Respuesta al himno: cuánto más amplia y más rápida se vuelve la onda con
+// viento pleno, y cuánto se abre la luz de escenario.
+const GUST_AMPLITUDE = 0.45
+const GUST_SPEED = 0.5
+const GUST_SPOT = 0.12
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uLoop;
+  uniform float uGust;
   uniform vec2 uSize;
   varying vec2 vUv;
   varying vec3 vWorld;
@@ -83,7 +93,7 @@ const vertexShader = /* glsl */ `
     float x = uv.x;
     float y = uv.y;
     float t = uTime / uLoop;
-    float amp = 0.02 + 0.27 * pow(x, 1.05);
+    float amp = (0.02 + 0.27 * pow(x, 1.05)) * (1.0 + uGust);
     float w = 0.60 * sin(TAU * (1.55 * x - 2.0 * t) + 0.9 * y)
             + 0.30 * sin(TAU * (3.1 * x + 0.45 * y - 3.0 * t) + 1.1)
             + 0.22 * sin(TAU * (0.7 * x - 1.1 * y - 1.0 * t) + 2.3)
@@ -115,6 +125,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uFill;
   uniform vec2 uSpot;
   uniform float uSpotRadius;
+  uniform float uSun;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying vec3 vNormal;
@@ -157,6 +168,17 @@ const fragmentShader = /* glsl */ `
     // Luz de escenario: la bandera sale de la oscuridad.
     float spot = 1.0 - smoothstep(0.0, uSpotRadius, distance(vWorld.xy, uSpot));
     color *= mix(0.08, 1.0, pow(spot, 1.4));
+
+    // Sol de Mayo encendido por los graves del himno: un núcleo cálido y sus
+    // 32 rayos, sobre la tela (se pliega con ella). En 0 no suma nada.
+    if (uSun > 0.001) {
+      vec2 sunUv = (vUv - 0.5) * vec2(1.6, 1.0);
+      float d = length(sunUv);
+      float core = exp(-pow(d / 0.1, 2.0));
+      float rays = pow(0.5 + 0.5 * cos(32.0 * atan(sunUv.y, sunUv.x)), 6.0)
+                 * smoothstep(0.2, 0.1, d) * smoothstep(0.06, 0.1, d);
+      color += vec3(1.0, 0.74, 0.32) * (core * 0.5 + rays * 0.32) * uSun;
+    }
     vec3 graded = pow(aces(color * 1.15), vec3(1.0 / 2.2));
 
     // El asta se funde con la portada por alpha, sin borde recto a la vista.
@@ -186,9 +208,19 @@ async function loadFlagTexture(url, width, renderer) {
  * @param {'landscape'|'portrait'} options.layout
  * @param {'high'|'mid'|'low'} options.tier
  * @param {boolean} options.pointer    Habilita la respuesta al puntero (mouse).
+ * @param {() => ({level: number, bass: number} | undefined)} [options.getAudio]
+ *   Nivel del himno (0..1) por frame; sin audio, la escena no cambia.
  * @param {() => void} options.onLost  Se llama si el navegador pierde el contexto.
  */
-export async function createNationalFlagScene({ stage, flagUrl, layout, tier, pointer, onLost }) {
+export async function createNationalFlagScene({
+  stage,
+  flagUrl,
+  layout,
+  tier,
+  pointer,
+  getAudio,
+  onLost,
+}) {
   const composition = COMPOSITION[layout] ?? COMPOSITION.landscape
   const level = SEGMENTS[tier] ? tier : 'mid'
 
@@ -219,6 +251,8 @@ export async function createNationalFlagScene({ stage, flagUrl, layout, tier, po
   const uniforms = {
     uTime: { value: 0 },
     uLoop: { value: LOOP },
+    uGust: { value: 0 },
+    uSun: { value: 0 },
     uSize: { value: new Vector2(FLAG_W, FLAG_H) },
     uMap: { value: texture },
     uKey: { value: new Vector3(-1.0, 0.4, 0.3) },
@@ -243,6 +277,7 @@ export async function createNationalFlagScene({ stage, flagUrl, layout, tier, po
   const base = composition.flag.rotation
   const look = { x: 0, y: 0 }
   const target = { x: 0, y: 0 }
+  const wind = { gust: 0, sun: 0 }
   let scrollProgress = 0
   let running = false
   let frame = 0
@@ -274,7 +309,17 @@ export async function createNationalFlagScene({ stage, flagUrl, layout, tier, po
     frame = requestAnimationFrame(tick)
     const delta = Math.min(0.05, (now - last) / 1000)
     last = now
-    clock += delta
+    // El viento sigue al himno con inercia: sube en un golpe de bronces y
+    // tarda en calmarse, como una ráfaga real.
+    const audio = getAudio?.()
+    const gustTarget = audio ? Math.min(1, audio.level * 0.6 + audio.bass * 0.6) : 0
+    const sunTarget = audio ? Math.min(1, audio.bass * 1.2) : 0
+    wind.gust += (gustTarget - wind.gust) * (1 - Math.exp(-delta * (gustTarget > wind.gust ? 3 : 0.9)))
+    wind.sun += (sunTarget - wind.sun) * (1 - Math.exp(-delta * (sunTarget > wind.sun ? 8 : 2.5)))
+    uniforms.uGust.value = wind.gust * GUST_AMPLITUDE
+    uniforms.uSun.value = wind.sun
+    uniforms.uSpotRadius.value = composition.spotRadius * (1 + wind.gust * GUST_SPOT)
+    clock += delta * (1 + wind.gust * GUST_SPEED)
     // Suaviza la respuesta: la bandera nunca "salta" detrás del puntero.
     const ease = 1 - Math.exp(-delta * 2.4)
     look.x += (target.x - look.x) * ease

@@ -53,6 +53,12 @@ function readWatched(key, chapters) {
   }
 }
 
+/** 44 → "0:44". */
+function formatDuration(seconds) {
+  const total = Math.round(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
 /** Lee un objeto anidado de los mensajes por su ruta ('admin.checkinApp.guide'). */
 function messagesAt(messages, path) {
   return path.split('.').reduce((node, key) => node?.[key], messages) ?? {}
@@ -89,6 +95,10 @@ export default function DoorTutorial({
   const [failed, setFailed] = useState(() => new Set())
   const [watched, setWatched] = useState(() => readWatched(watchedKey, chapters))
   const [ended, setEnded] = useState(false)
+  // La portada del capítulo es HTML con los colores del tema (el póster del
+  // video era una placa blanca que encandilaba en oscuro) y se va al reproducir.
+  const [started, setStarted] = useState(false)
+  const [duration, setDuration] = useState(null)
   // Solo arranca solo cuando lo pidió un toque (capítulo o "Siguiente"):
   // abrir la pestaña no reproduce nada.
   const [autoplay, setAutoplay] = useState(false)
@@ -109,9 +119,18 @@ export default function DoorTutorial({
   }, [watched, watchedKey, onWatchedChange, total])
 
   function selectChapter(id) {
+    if (id !== active) {
+      setStarted(false)
+      setDuration(null)
+    }
     setActive(id)
     setEnded(false)
     setAutoplay(true)
+  }
+
+  function playFromCover() {
+    setStarted(true)
+    videoRef.current?.play()?.catch(() => {})
   }
 
   function markFailed() {
@@ -155,15 +174,35 @@ export default function DoorTutorial({
               playsInline
               autoPlay={autoplay}
               preload="metadata"
-              poster={`${videoBase}/${active}.jpg`}
               aria-labelledby="door-guide-chapter"
-              onPlay={() => setEnded(false)}
+              onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+              onPlay={() => {
+                setStarted(true)
+                setEnded(false)
+              }}
               onEnded={handleEnded}
               onError={markFailed}
             >
               <source src={`${videoBase}/${active}.webm`} type="video/webm" onError={markFailed} />
             </video>
           )}
+
+          {!started && !videoFailed ? (
+            <button type="button" className="door-guide__cover" onClick={playFromCover}>
+              <span className="door-guide__cover-kicker">
+                {g('chapterOf', { current: activeIndex + 1, total })}
+              </span>
+              <span className="door-guide__cover-title">{chapter.title}</span>
+              <span className="door-guide__cover-summary">{chapter.summary}</span>
+              <span className="door-guide__cover-play">
+                <Play size={18} aria-hidden />
+                {g('play')}
+                {Number.isFinite(duration) ? (
+                  <span className="door-guide__cover-time">{formatDuration(duration)}</span>
+                ) : null}
+              </span>
+            </button>
+          ) : null}
 
           {ended && !videoFailed ? (
             <div className="door-guide__end">
@@ -325,6 +364,22 @@ export default function DoorTutorial({
         </section>
         ) : null}
       </div>
+
+      {/* Lo que más se pregunta en la puerta, en una línea cada uno: qué ves
+          y qué hacés. Sirve también sin video (sin señal o sin sonido). */}
+      {Array.isArray(guide.trouble) && guide.trouble.length > 0 ? (
+        <section className="door-guide__trouble" aria-labelledby="door-guide-trouble">
+          <h2 id="door-guide-trouble">{guide.troubleTitle}</h2>
+          <dl className="door-guide__trouble-list">
+            {guide.trouble.map(([when, what]) => (
+              <div key={when} className="door-guide__trouble-item">
+                <dt>{when}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
 
       {children}
     </section>

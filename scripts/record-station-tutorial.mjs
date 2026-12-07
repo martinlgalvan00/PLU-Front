@@ -165,6 +165,8 @@ async function mockStationApi(page, zoneScope) {
         registrationId: 'demo-reg-1',
         credentialHash: await hashDoorToken(salt, TOKENS.athlete),
         athleteName: PEOPLE.athlete.name,
+        // Lo que muestra la lista "por sincronizar": nunca el documento entero.
+        documentLast4: '4821',
         category: 'Raw',
         division: 'Open',
         status: 'confirmada',
@@ -224,6 +226,9 @@ const codeTab = (page) =>
   ).first()
 const codeInput = (page) => page.locator('#admin-checkin-manual')
 const verifyButton = (page) => page.getByRole('button', { name: /^verificar$/i })
+const pendingChip = (page) => page.locator('.door-pending-sync__chip')
+const pendingPanel = (page) => page.locator('.door-pending-sync__panel')
+const header = (page) => page.locator('.checkin-app__top')
 const outcome = (page, value) => page.locator(`.station-result[data-outcome="${value}"]`).waitFor({ timeout: 10_000 })
 
 /** Confirma la ficha abierta y espera el verde. */
@@ -235,9 +240,30 @@ async function admit(page, chapter, n, before, after) {
 }
 
 /* ── Capítulos: una idea por paso, el foco en un solo lugar ──────────────
- * Primero uno por tipo de QR (qué abre cada uno y qué se mira), después uno
- * por acción del puesto. */
+ * Primero lo básico (escanear y confirmar), después uno por tipo de QR (qué
+ * abre cada uno y qué se mira) y uno por situación del puesto. */
 const CHAPTERS = {
+  scan: {
+    title: 'Escanear y confirmar',
+    summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
+    rule: 'Azul: cotejá. Verde: entró.',
+    steps: 4,
+    camera: 'athlete',
+    async run(page) {
+      await step(page, this, 1, 'Apuntá la cámara al QR.', scanner(page), { hold: 400 })
+      await confirmButton(page).waitFor({ timeout: 25_000 })
+      await step(page, this, 2, 'Azul: se leyó, pero todavía no entró.', verdict(page))
+      await step(page, this, 3, 'Mirá la foto, el nombre y la credencial.', ficha(page))
+      await step(page, this, 4, 'Si coincide, tocá Confirmar ingreso.', confirmButton(page), { hold: 1500 })
+      await tap(page, confirmButton(page), { after: 800 })
+      await outcome(page, 'checked_in')
+      await step(page, this, 4, 'Verde: entró. El QR sigue en cámara y no se vuelve a leer.', verdict(page), { hold: 3200 })
+      if (await confirmButton(page).isVisible().catch(() => false)) {
+        throw new Error('El mismo QR reabrió la ficha después de confirmar')
+      }
+    },
+  },
+
   athlete: {
     title: 'QR de atleta',
     summary: 'El competidor muestra el QR de su cuenta. La ficha trae su foto.',
@@ -348,44 +374,24 @@ const CHAPTERS = {
     ],
   },
 
-  scan: {
-    title: 'Escanear y confirmar',
-    summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
-    rule: 'Azul: cotejá. Verde: entró.',
-    steps: 4,
-    camera: 'athlete',
-    async run(page) {
-      await step(page, this, 1, 'Apuntá la cámara al QR.', scanner(page), { hold: 400 })
-      await confirmButton(page).waitFor({ timeout: 25_000 })
-      await step(page, this, 2, 'Azul: se leyó, pero todavía no entró.', verdict(page))
-      await step(page, this, 3, 'Mirá la foto, el nombre y la credencial.', ficha(page))
-      await step(page, this, 4, 'Si coincide, tocá Confirmar ingreso.', confirmButton(page), { hold: 1500 })
-      await tap(page, confirmButton(page), { after: 800 })
-      await outcome(page, 'checked_in')
-      await step(page, this, 4, 'Verde: entró. El QR sigue en cámara y no se vuelve a leer.', verdict(page), { hold: 3200 })
-      if (await confirmButton(page).isVisible().catch(() => false)) {
-        throw new Error('El mismo QR reabrió la ficha después de confirmar')
-      }
-    },
-  },
-
   manual: {
     title: 'Cuando el QR no se lee',
-    summary: 'Pedile el código de seis caracteres que figura debajo del QR.',
-    rule: 'Código o QR: la misma ficha, la misma confirmación.',
-    steps: 4,
+    summary: 'Las entradas traen un código de seis caracteres debajo del QR. Un atleta sin QR va a la mesa.',
+    rule: 'Código o QR: la misma ficha. Sin QR ni código: a la mesa.',
+    steps: 5,
     camera: 'empty',
     async run(page) {
       await step(page, this, 1, 'Tocá Código.', codeTab(page), { hold: 1400 })
       await tap(page, codeTab(page), { after: 400 })
-      await step(page, this, 2, 'Escribí el código. El guion se pone solo.', codeInput(page))
+      await step(page, this, 2, 'Escribí el código de la entrada. El guion se pone solo.', codeInput(page))
       await type(page, codeInput(page), 'K4M7QP')
       await step(page, this, 3, 'Tocá Verificar.', verifyButton(page), { hold: 1200 })
       await tap(page, verifyButton(page), { after: 800 })
       await step(page, this, 3, 'Aparece la misma ficha que con el QR.', ficha(page))
       await step(page, this, 4, 'Confirmá el ingreso.', confirmButton(page), { hold: 1300 })
       await tap(page, confirmButton(page), { after: 800 })
-      await step(page, this, 4, 'Listo: entró.', verdict(page), { hold: 2200 })
+      await step(page, this, 4, 'Listo: entró.', verdict(page), { hold: 2000 })
+      await step(page, this, 5, 'Atleta sin QR, DNI o número de socio: este puesto no los busca. Derivá a la mesa.', codeInput(page), { hold: 3600 })
     },
   },
 
@@ -413,9 +419,9 @@ const CHAPTERS = {
 
   offline: {
     title: 'Trabajar sin señal',
-    summary: 'El puesto sigue con la lista guardada en el teléfono.',
-    rule: 'Sin señal se sigue. Al volver, se envía solo.',
-    steps: 4,
+    summary: 'El puesto sigue andando: guarda cada ingreso en el teléfono y lo envía solo cuando vuelve internet.',
+    rule: 'Sin señal se sigue. No salgas hasta que se envíe todo.',
+    steps: 5,
     // El QR entra a cuadro recién cuando el teléfono ya está sin señal.
     camera: 'athleteLate',
     // Se graba en la puerta general: es donde más se usa la lista sin señal.
@@ -424,17 +430,24 @@ const CHAPTERS = {
       await context.setOffline(true)
       await page.evaluate(() => window.dispatchEvent(new Event('offline')))
       await pause(page, 600)
-      await step(page, this, 1, 'Se corta la señal: el puesto usa la lista del teléfono.', page.locator('.checkin-app__station-sync'))
+      await step(page, this, 1, 'Se corta la señal: arriba a la derecha aparece Sin conexión.', pendingChip(page), { hold: 2600 })
       await focus(page, null)
-      await step(page, this, 2, 'Escaneá el QR como siempre.', scanner(page), { hold: 400 })
+      await step(page, this, 2, 'Seguí escaneando como siempre.', scanner(page), { hold: 400 })
       await confirmButton(page).waitFor({ timeout: 30_000 })
-      await step(page, this, 2, 'La ficha sale de la lista guardada.', ficha(page))
-      await step(page, this, 3, 'Confirmá: queda guardado en el teléfono.', confirmButton(page), { hold: 1500 })
+      await step(page, this, 2, 'La ficha sale de la lista del teléfono.', ficha(page))
+      await step(page, this, 2, 'Si coincide, confirmá.', confirmButton(page), { hold: 1400 })
       await tap(page, confirmButton(page), { after: 900 })
-      await step(page, this, 3, 'Pasa. Falta enviarlo.', verdict(page), { hold: 2400 })
+      await step(page, this, 3, 'Verde punteado: pasa y queda guardado.', verdict(page), { hold: 2200 })
+      await step(page, this, 3, 'El número de arriba cuenta cuántos faltan enviar.', pendingChip(page), { hold: 2400 })
+      await step(page, this, 4, 'Tocalo para ver quiénes son.', pendingChip(page), { hold: 1200 })
+      await tap(page, pendingChip(page), { after: 500 })
+      await step(page, this, 4, 'Nombre, últimos cuatro del DNI y hora.', pendingPanel(page), { hold: 3200 })
+      await tap(page, page.getByRole('button', { name: /cerrar lista/i }), { after: 400 })
       await context.setOffline(false)
       await page.evaluate(() => window.dispatchEvent(new Event('online')))
-      await step(page, this, 4, 'Al volver la señal, se envía solo.', verdict(page), { hold: 2800 })
+      await step(page, this, 5, 'Vuelve la señal: se envían solos.', header(page), { hold: 600 })
+      await page.locator('.door-pending-sync').waitFor({ state: 'detached', timeout: 30_000 })
+      await step(page, this, 5, 'El número desapareció: todo enviado. Recién ahí podés salir.', header(page), { hold: 3000 })
     },
   },
 }

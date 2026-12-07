@@ -112,15 +112,16 @@ export const Tutorial = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
     await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
     await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
-    // Primero un capítulo por tipo de QR, después uno por acción del puesto.
+    // Primero lo único imprescindible para abrir la puerta; después un
+    // capítulo por tipo de QR y uno por cada cosa que puede salir mal.
     const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
     await expect(chapters
         .getAllByRole('button')
         .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'Escanear y confirmar',
       'QR de atleta',
       'QR de entrenador',
       'QR de espectador',
-      'Escanear y confirmar',
       'Cuando el QR no se lee',
       'Cuando algo no coincide',
       'Trabajar sin señal',
@@ -252,7 +253,7 @@ export const SinRespuestaConLista = {
     await expect(canvas.getByText(/Se confirma cuando vuelva internet/)).toBeInTheDocument()
     // La cola se relee de IndexedDB después de guardar el ingreso: la línea de estado llega un tick más tarde.
     await waitFor(
-      () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument(),
+      () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso por enviar/)).toBeInTheDocument(),
       { timeout: 5000 },
     )
   },
@@ -268,8 +269,13 @@ export const SinRespuestaCodigoDictado = {
   play: async ({ canvasElement }) => {
     await waitFor(async () => expect(await getAllowlist(OFFLINE_SLUG)).toBeTruthy(), { timeout: 15000 })
     const canvas = await scanByCode(canvasElement, 'K4M-7QP')
+    // El veredicto visible: la región que lee el lector de pantalla repite el
+    // mismo texto fuera de la vista.
     await waitFor(
-      () => expect(canvas.getByText(/Sin señal el código dictado no se valida/)).toBeInTheDocument(),
+      () =>
+        expect(canvasElement.querySelector('.station-result__verdict')).toHaveTextContent(
+          /Sin señal el código dictado no se valida/,
+        ),
       { timeout: 15000 },
     )
     await expect(canvas.queryByText('Lucía Ferraro')).not.toBeInTheDocument()

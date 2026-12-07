@@ -3810,8 +3810,15 @@
   color: var(--color-warning-text);
 }
 
+/* "Incompleto" es el estado normal de casi todo el padrón antes del pesaje:
+   en rojo pintaba una alarma por fila. Texto en tinta; el punto conserva el
+   color para que se distinga de "Listo" sin depender solo del texto. */
 .admin-export-readiness--error {
-  color: var(--color-danger-text);
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.admin-export-readiness--error .admin-meet-facts__mark {
+  background: var(--color-danger-text);
 }
 
 .admin-lifters-export__file,
@@ -10973,6 +10980,14 @@
   gap: 6px;
 }
 
+/* Columna Cobro de la tabla: pago arriba, comprobante debajo. */
+.admin-registration-charge {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+}
+
 .admin-list-shell--registrations .admin-payment-cell__amount {
   color: var(--color-text-primary);
   font-size: 13px;
@@ -13159,11 +13174,20 @@ button.action-queue__proof:focus-visible {
   line-height: 1.3;
 }
 
+/* Un "Ver" en negrita subrayada por fila competía con el nombre del atleta:
+   queda en tinta apagada y se subraya al apuntarlo o enfocarlo. */
 .athlete-documents-admin__peek-action {
-  font-size: 13px;
-  font-weight: 650;
-  text-decoration: underline;
+  color: var(--admin-ink-muted, var(--color-text-muted));
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
   text-underline-offset: 3px;
+}
+
+.athlete-documents-admin__peek:hover:not(:disabled) .athlete-documents-admin__peek-action,
+.athlete-documents-admin__peek:focus-visible .athlete-documents-admin__peek-action {
+  color: var(--admin-ink, var(--color-text-primary));
+  text-decoration: underline;
 }
 
 .athlete-documents-dialog__panel {
@@ -13631,6 +13655,20 @@ button.action-queue__proof:focus-visible {
 .admin-state-cell__head .pill,
 .admin-state-cell__head .status-badge {
   flex: none;
+}
+
+/* Contexto junto al estado ("Activa · en torneo"): texto apagado, sin punto. */
+.admin-state-cell__tag {
+  color: var(--color-text-muted);
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.admin-state-cell__tag::before {
+  content: '·';
+  margin-inline-end: 4px;
 }
 
 .admin-state-cell__provenance {

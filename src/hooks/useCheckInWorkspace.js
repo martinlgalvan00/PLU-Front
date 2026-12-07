@@ -19,7 +19,9 @@ import {
   findLocalAdmission,
   findMatchesInAllowlist,
   getAllowlist,
+  markCheckedInLocally,
   purgeDoorAllowlists,
+  ticketLocalWindowKey,
 } from '../lib/offlineCheckinDb.js'
 import { createCoalescer } from './useBroadcastTopic.js'
 import { ApiError } from '../lib/api.js'
@@ -1089,6 +1091,30 @@ export function useCheckInWorkspace({
     }
   }
 
+  /**
+   * Ingreso confirmado en vivo: queda anotado en la lista del teléfono. Si la
+   * señal se corta enseguida, la misma captura del QR ya sale "ya ingresó"
+   * contra la lista local, en vez de pasar de nuevo y llegar al servidor como
+   * si fuera la respuesta perdida del primero.
+   */
+  function persistLiveAdmission(target) {
+    if (!eventSlug || !target) return
+    const registration = target.kind === 'registration' || target.type === 'atleta'
+    const row = target.row ?? target
+    const marker = registration
+      ? { registrationId: target.registrationId ?? row.registrationId ?? null }
+      : {
+          qrToken: target.qrToken ?? row.qrToken ?? null,
+          qrHash: row.qrHash ?? null,
+          windowKey: ticketLocalWindowKey({
+            accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+            accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+          }),
+        }
+    if (!marker.registrationId && !marker.qrToken && !marker.qrHash) return
+    void markCheckedInLocally(eventSlug, marker).catch(() => {})
+  }
+
   function rememberAdmitted(rowId) {
     const keys = (Array.isArray(rowId) ? rowId : [rowId]).filter(Boolean).map((id) =>
       localAdmissionKey(id),
@@ -1269,6 +1295,7 @@ export function useCheckInWorkspace({
         )
         if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
           rememberAdmitted(row.id)
+          if (result.outcome === 'ok') persistLiveAdmission({ ...row, kind: 'registration' })
           playCheckinFeedback(
             result.outcome === 'ok' ? 'checkin_ok' : 'already_used',
             feedbackPrefs,
@@ -1380,6 +1407,7 @@ export function useCheckInWorkspace({
 
       if (result?.outcome === 'ok') {
         rememberAdmitted(row.id)
+        persistLiveAdmission({ ...row, kind: 'ticket' })
         playCheckinFeedback('checkin_ok', feedbackPrefs)
         markHistoryAdmission(row, 'ok')
         setScanResult((current) =>
@@ -1650,6 +1678,7 @@ export function useCheckInWorkspace({
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
         markHistoryAdmission(current, result.outcome)
         const nextTicket = result.ticket ?? current.ticket
         const nextRow = nextTicket ? buildTicketRow(nextTicket) : current.row
@@ -1687,6 +1716,7 @@ export function useCheckInWorkspace({
         const outcome = result.outcome === 'ok' ? 'checked_in' : 'already_used'
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
         rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
         markHistoryAdmission(current, result.outcome)
         setScanResult({
           ...current,

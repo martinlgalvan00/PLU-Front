@@ -274,20 +274,22 @@ const CHAPTERS = {
 
   offline: {
     title: 'Trabajar sin señal',
-    summary: 'La lista guardada en el teléfono sigue validando.',
-    rule: 'Sin señal se sigue. No cierres con ingresos pendientes.',
+    summary: 'La puerta sigue andando con la lista guardada y envía cada ingreso cuando vuelve la señal.',
+    rule: 'Sin señal se sigue. No salgas hasta que se envíe todo.',
     steps: 5,
     async run(page, context) {
-      await step(page, this, 1, 'La lista ya está guardada en el teléfono.', page.locator('.door-sync-line'))
+      const chip = page.locator('.door-pending-sync__chip')
+      const header = page.locator('.checkin-app__top')
+      await step(page, this, 1, 'La lista ya está guardada en el teléfono: dice la hora.', page.locator('.door-sync-line'))
       await context.setOffline(true)
       await page.evaluate(() => window.dispatchEvent(new Event('offline')))
       await pause(page, 500)
-      await step(page, this, 2, 'Se corta la señal: aparece este aviso.', page.locator('.admin-offline-sync-status'))
+      await step(page, this, 2, 'Se corta la señal: arriba a la derecha aparece Sin conexión.', chip, { hold: 2600 })
       const codeTab = page.getByRole('tab', { name: /código|manual/i })
       const input = page.locator('#admin-checkin-manual')
       await focus(page, null)
       await tap(page, codeTab, { after: 400 })
-      await step(page, this, 3, 'La puerta valida igual, con la lista guardada.', input, { hold: 1600 })
+      await step(page, this, 3, 'Seguí escaneando: la puerta valida con la lista guardada.', input, { hold: 1600 })
       await type(page, input, 'X8K2PD')
       await tap(page, page.getByRole('button', { name: /^verificar$/i }), { after: 800 })
       await step(page, this, 3, 'Registrá el ingreso.', admitButton(page), { hold: 1500 })
@@ -296,10 +298,15 @@ const CHAPTERS = {
       await closeResult(page)
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
       await pause(page, 400)
-      await step(page, this, 4, 'Queda pendiente en el teléfono.', page.locator('.admin-offline-sync-status__pending'), { hold: 2400 })
+      await step(page, this, 4, 'Queda en el teléfono: el número de arriba cuenta cuántos faltan.', chip, { hold: 2400 })
+      await tap(page, chip, { after: 500 })
+      await step(page, this, 4, 'Tocalo para ver quiénes son.', page.locator('.door-pending-sync__panel'), { hold: 3000 })
+      await tap(page, page.getByRole('button', { name: /cerrar lista/i }), { after: 400 })
       await context.setOffline(false)
       await page.evaluate(() => window.dispatchEvent(new Event('online')))
-      await step(page, this, 5, 'Al volver la señal, se envía solo.', page.locator('.door-sync-line'), { hold: 2800 })
+      await step(page, this, 5, 'Vuelve la señal: se envían solos.', header, { hold: 600 })
+      await page.locator('.door-pending-sync').waitFor({ state: 'detached', timeout: 40_000 })
+      await step(page, this, 5, 'El número desapareció: todo enviado. Recién ahí podés salir.', header, { hold: 3000 })
     },
   },
 }

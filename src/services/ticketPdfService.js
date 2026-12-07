@@ -90,8 +90,9 @@ function drawQrVector(pdf, qr, box) {
 }
 
 // Lo que la hoja dice con texto real además de la imagen: el evento, el
-// titular, el código de puerta y el de la entrada.
-const TEXT_LAYER_SELECTOR = '.ticket-pdf__title, .ticket-pdf__fact dd, .ticket-pdf__cell dd, .ticket-pdf__holder-name, .ticket-pdf__code, .ticket-pdf__foot-code'
+// titular, el código de puerta y el número de entrada (el DNI enmascarado no:
+// no sirve buscarlo).
+const TEXT_LAYER_SELECTOR = '.ticket-pdf__title, .ticket-pdf__date, .ticket-pdf__cell dd, .ticket-pdf__holder-name, .ticket-pdf__code, .ticket-pdf__number-value'
 
 /**
  * Capa de texto invisible sobre la imagen, en la misma posición que cada dato.
@@ -163,7 +164,7 @@ export async function buildTicketsPdf(entries, { title = 'Entradas' } = {}) {
       scale,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#f5faff',
+      backgroundColor: '#ffffff',
       logging: false,
       width: node.offsetWidth,
       height: node.offsetHeight,

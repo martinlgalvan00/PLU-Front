@@ -997,6 +997,11 @@ export default function RegistrationsSection({
 
   const eventCount = Math.max(0, eventOptions.length - 1)
   const singleEventScope = Boolean(filters.event && filters.event !== 'all')
+  // Día y fecha de la grilla ("Día 2 · sáb 14 nov") o "Sin asignar".
+  const scheduleDayText = (row) =>
+    hasScheduledDay(row.schedule)
+      ? [row.schedule.dayLabel, formatScheduleDate(row.schedule, locale)].filter(Boolean).join(' · ')
+      : t('admin.schedule.unassignedShort')
   const eventFilter =
     eventCount <= 1
       ? null
@@ -1915,10 +1920,11 @@ export default function RegistrationsSection({
                   label: t('admin.columns.athlete'),
                   // Todas las columnas llevan ancho: la planilla es de layout
                   // fijo, el sobrante se reparte entre ellas en proporción y la
-                  // suma (~910px) es lo mínimo antes de que se corte la acción.
-                  // Sin ancho, esta absorbía todo (700px para un nombre y un
+                  // suma (~900px con Evento, ~770px sin él) es lo mínimo antes de
+                  // que se corte la acción: a 1280px el panel deja ~920px. Sin
+                  // ancho, esta absorbía todo (700px para un nombre y un
                   // gimnasio) y apretaba el resto.
-                  width: 184,
+                  width: 168,
                   mobile: 'primary',
                   sortable: true,
                   render: (row) => (
@@ -1936,18 +1942,27 @@ export default function RegistrationsSection({
                   ? []
                   : [
                     {
-                      // Tabla: evento y, debajo, categoría · división · peso. Cards:
-                      // el evento solo; categoría y peso van en sus propias filas.
+                      // Solo el evento: división y equipo ya están en Competencia,
+                      // debajo se repetían ("Equipado · Open" dos veces por fila).
+                      // Con varios eventos la grilla va debajo del nombre (qué
+                      // torneo y qué día son un solo dato): una columna menos y
+                      // la acción entra a 1280px sin scroll.
                       key: 'event',
                       label: t('admin.columns.event'),
-                      width: 132,
+                      width: 136,
                       mobile: 'default',
                       mobileMeta: 'labeled',
                       sortable: true,
                       render: (row) => (
-                        <div className="data-table__stack">
+                        <div
+                          className="data-table__stack"
+                          title={[row.event, formatScheduleSummary(row.schedule, locale)].filter(Boolean).join(' · ')}
+                        >
                           <span className="data-table__stack-main">{row.event}</span>
-                          <span className="data-table__sub">{row.category}</span>
+                          <span className="data-table__sub">{scheduleDayText(row)}</span>
+                          {hasScheduledDay(row.schedule) && row.schedule.sessionName ? (
+                            <span className="data-table__sub">{row.schedule.sessionName}</span>
+                          ) : null}
                         </div>
                       ),
                       mobileRender: (row) => row.event,
@@ -1956,7 +1971,7 @@ export default function RegistrationsSection({
                 {
                   key: 'meet',
                   label: t('admin.liftersExport.meetColumn'),
-                  width: 220,
+                  width: 200,
                   className: 'data-table__column--meet',
                   ellipsis: false,
                   mobile: 'default',
@@ -2122,7 +2137,9 @@ export default function RegistrationsSection({
                   // quedan juntas y se ven de un vistazo las que faltan repartir.
                   key: 'schedule',
                   label: t('admin.columns.schedule'),
-                  width: 100,
+                  width: 96,
+                  // Con varios eventos la grilla viaja debajo del evento.
+                  cardOnly: !singleEventScope,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
@@ -2138,9 +2155,7 @@ export default function RegistrationsSection({
                         </span>
                       )
                     }
-                    const day = [row.schedule.dayLabel, formatScheduleDate(row.schedule, locale)]
-                      .filter(Boolean)
-                      .join(' · ')
+                    const day = scheduleDayText(row)
                     return (
                       <div className="data-table__stack" title={formatScheduleSummary(row.schedule, locale)}>
                         <span className="data-table__stack-main">{day}</span>
@@ -2154,7 +2169,7 @@ export default function RegistrationsSection({
                 {
                   key: 'status',
                   label: t('admin.columns.status'),
-                  width: 168,
+                  width: 140,
                   mobile: 'badge',
                   sortable: true,
                   render: (row) => (
@@ -2162,9 +2177,34 @@ export default function RegistrationsSection({
                   ),
                 },
                 {
+                  // Tabla: pago y comprobante son la misma historia (cuánto, en
+                  // qué estado y con qué evidencia) y en dos columnas casi
+                  // siempre vacías empujaban la acción fuera de la pantalla.
+                  // Las cards conservan las dos piezas por separado.
+                  key: 'charge',
+                  label: t('admin.athletePayments.columnCharge'),
+                  width: 128,
+                  tableOnly: true,
+                  mobile: 'hidden',
+                  sortable: true,
+                  sortAccessor: (row) => row.amount,
+                  render: (row) => (
+                    <div className="admin-registration-charge">
+                      <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
+                      {row.proof && row.proof.kind !== 'none' ? (
+                        <AdminProofCell
+                          proof={row.proof}
+                          viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
+                          onView={() => setProofTarget(row)}
+                        />
+                      ) : null}
+                    </div>
+                  ),
+                },
+                {
                   key: 'payment',
                   label: t('admin.columns.payment'),
-                  width: 96,
+                  cardOnly: true,
                   mobile: 'badge',
                   mobileSortable: false,
                   sortable: true,
@@ -2178,7 +2218,7 @@ export default function RegistrationsSection({
                   // Mercado Pago o "Sin comprobante". Sin precargar binarios.
                   key: 'proof',
                   label: t('admin.columns.proof'),
-                  width: 112,
+                  cardOnly: true,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
@@ -2194,7 +2234,7 @@ export default function RegistrationsSection({
                 {
                   key: 'action',
                   label: t('admin.columns.action'),
-                  width: 84,
+                  width: 80,
                   mobile: 'action',
                   render: (row) => renderRowActions(row),
                   mobileRender: (row) => renderRowActions(row, { compact: true }),

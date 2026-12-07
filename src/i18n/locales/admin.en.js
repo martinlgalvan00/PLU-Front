@@ -1120,7 +1120,7 @@ export default {
       },
       cancelConfirmWarning:
         'The credential will no longer grant entry and the athlete will receive an email.',
-      registeredToTournamentBadge: 'Tournament',
+      registeredToTournamentBadge: 'in a meet',
       validationPaused: 'Membership validation is paused from Access and enablement.',
       validationPausedLead:
         'Activate and deactivate stay blocked until that switch is turned back on.',
@@ -2619,11 +2619,11 @@ export default {
     },
     scopeHint: {
       gate_tickets:
-        'Reads spectator tickets, registrations and membership credentials. This is the gate scope.',
+        'Spectator tickets, registered athletes and membership credentials get in.',
       athletes_only:
-        'Reads only credentials of athletes registered for the meet. Does not open spectator tickets.',
+        'Only athletes registered for the meet get in. Spectator tickets do not.',
       athletes_coaches:
-        'Reads credentials of registered athletes and coaches with a paid ticket. Membership alone no longer opens it.',
+        'Registered athletes and coaches with a paid ticket get in. Membership alone is not enough.',
       staff_only: 'Does not scan credentials: the zone is internal control.',
     },
     memberStatus: {
@@ -2899,6 +2899,7 @@ export default {
       online: 'Online',
       offline: 'Offline',
       pending: '{{count}} pending',
+      pendingOne: '1 pending',
       syncNow: 'Sync',
       syncing: 'Syncing…',
       sessionExpired:
@@ -2929,6 +2930,21 @@ export default {
         notPaid: 'Payment not confirmed',
         notValidNow: 'Outside its valid period',
         wrongZone: 'Not valid for this zone',
+      },
+      door: {
+        chipOffline: 'Offline · {{count}} to sync',
+        chipPending: '{{count}} to sync',
+        chipSending: 'Sending {{count}}…',
+        title: 'Waiting to sync ({{count}})',
+        hintOffline:
+          'No signal. Keep scanning: each entry is saved on this phone and recorded automatically when the connection comes back.',
+        hintOnline: 'Back online. These entries are being sent automatically.',
+        empty: 'No entries waiting on this phone.',
+        document: 'ID ···{{last4}}',
+        athlete: 'Athlete',
+        ticket: 'Ticket',
+        syncNow: 'Send now',
+        close: 'Close list',
       },
       savedOnDevice:
         'No internet. The entry stays on this phone and is recorded when the signal comes back.',
@@ -4242,7 +4258,7 @@ export default {
     pastePlaceholder: 'Ana Pérez, 30111222, ana@media.com\nJuan Gómez; 28999888',
     importFile: 'Import CSV',
     sendEmail: 'Email them the ticket',
-    sendEmailHint: 'Only those with an email. The rest pick it up with their ID at the gate or from My tickets.',
+    sendEmailHint: 'Only those with an email. Send the rest their PDF: the accreditation desk can also find them by ID.',
     preview: '{{count}} ready to issue',
     previewOne: '1 ready to issue',
     invalidLines: '{{count}} lines with incomplete data',
@@ -4259,6 +4275,10 @@ export default {
     resultEmailed: '{{count}} emails sent',
     resultEmailFailed: '{{count}} emails were not sent: reach them another way. The tickets are issued: at the gate they can be found by ID.',
     resultSkipped: '{{count}} skipped (already had a ticket or repeated)',
+    resultNoneIssued: 'No tickets were issued: they already had one or were repeated.',
+    skippedTitle: 'See the {{count}} skipped',
+    skippedHasTicket: 'already has a ticket for this event',
+    skippedDuplicate: 'repeated in the list',
     searchPlaceholder: 'Search by name or ID',
     empty: 'No guests yet.',
     emptySearch: 'Nobody matches the search.',
@@ -4283,10 +4303,11 @@ export default {
   ticketTrace: {
     integrity: {
       edited: 'Door records edited after being written: {{count}}. The ledger keeps both versions.',
-      ok: 'Door records checked against the signed ledger: {{count}}. All match.',
+      ok: 'Door records sealed in the ledger: {{count}}. All match what was sealed.',
       pending: 'Awaiting seal: {{count}}.',
       mismatch: 'Door records that do not match the ledger: {{count}}. They were edited after being written.',
       missing: 'Records older than the ledger, unsealed: {{count}}.',
+      corrected: 'System corrections (paper sheet time or deleted staff account): {{count}}. Not edits.',
     },
     eyebrow: 'Traceability',
     title: 'Order trace',
@@ -4382,7 +4403,7 @@ export default {
     title: 'Ticket sales',
     subtitle:
       'See who bought and enable bank transfer or cash. Mercado Pago settles on its own.',
-    search: 'Buyer, attendee, reference, ticket or gate code',
+    search: 'Buyer, attendee or code',
     searchLabel: 'Search',
     loading: 'Loading ticket sales…',
     empty: 'Nothing to validate',
@@ -4494,7 +4515,7 @@ export default {
       errorFallback: 'The action could not be completed. Try again.',
     },
     loadError: "Couldn't load ticket sales.",
-    manualSaleButton: 'Add manual sale',
+    manualSaleButton: 'Manual sale',
     manualSale: {
       title: 'Manual ticket sale',
       hint: 'For a sale already collected outside the public checkout: cash at the door or a transfer received privately.',
@@ -7063,7 +7084,10 @@ export default {
       verify: 'Verify integrity',
       verifying: 'Verifying…',
       ok: 'Intact. Chained records: {{entries}}. Signed seals verified: {{signed}}.',
-      unsigned: 'Unsigned seals: {{count}}. PLU_SIGNING_KEYS is not configured.',
+      unsigned: 'Unsigned seals: {{count}}. They are signed when the server runs with PLU_SIGNING_KEYS (if they stay, it is not configured).',
+      noSeals: 'No signed seals yet: the chain cannot be checked against a signature.',
+      sealFailed: 'Pending records could not be sealed during this check.',
+      pending: 'Records not sealed yet: {{count}}.',
       ephemeral: 'Signed with a development key: not valid as evidence.',
       broken: 'Tampering detected at record #{{seq}}: {{reason}}. Do not change anything and alert the technical lead.',
       partial: 'Partial check: up to record #{{entries}}.',
@@ -7075,6 +7099,7 @@ export default {
         chain_mismatch: 'the hash was recomputed',
         gap: 'a record is missing',
         checkpoint_mismatch: 'it does not match the signed seal',
+        checkpoint_gap: 'seals are missing between two checkpoints',
         bad_signature: 'the seal signature is invalid',
         unknown_key: 'the seal is signed with an unknown key',
       },
@@ -7751,7 +7776,7 @@ export default {
     guideTab: 'Tutorial',
     guide: {
       title: 'How to work the gate',
-      lead: 'Four short videos. Watch them before the gate opens.',
+      lead: 'Four short videos on the real screen. Watch them before the gate opens: the first one is enough to get started.',
       stepsLabel: 'Step by step',
       stepsToggle: 'Show the steps as text',
       chapterOf: 'Chapter {{current}} of {{total}}',
@@ -7759,7 +7784,8 @@ export default {
       watchedMark: 'watched',
       next: 'Next',
       replay: 'Watch again',
-      allDone: 'Done: you watched all four.',
+      play: 'Play video',
+      allDone: 'Done: you watched every video.',
       ended: '“{{title}}” finished.',
       unavailable: 'The video cannot play on this device. The steps are below as text.',
       chapters: {
@@ -7795,12 +7821,13 @@ export default {
         },
         offline: {
           title: 'Working without signal',
-          summary: 'The gate validates against the saved list.',
+          summary: 'The gate keeps working with the saved list and sends each entry when the signal is back.',
           steps: [
-            'Before opening, save the list for offline use.',
-            'Without signal, scans are checked against that list.',
-            'Admissions stay on the phone and are sent on their own once signal returns.',
-            'Do not leave the gate with admissions still waiting to be sent.',
+            'Before opening, the list has to be saved on the phone (it shows the time of the list).',
+            'The signal drops: Offline shows up at the top right.',
+            'Keep scanning and recording: the gate checks against the saved list.',
+            'Each entry stays on the phone. Tap the number at the top to see who is left to send.',
+            'When the signal is back they are sent on their own. Do not leave the gate until the number disappears.',
           ],
         },
       },
@@ -7821,13 +7848,24 @@ export default {
         not_ready: ['Check the screen', 'Two falling notes.'],
         not_found: ['Cannot enter', 'Low double buzz.'],
       },
+      troubleTitle: 'If this happens, do this',
+      trouble: [
+        ['The camera does not read the QR', 'Switch to Code and ask for the six-character gate code. Without it, the order number or ID number works.'],
+        ['The Record button is off', 'The reason is right below: unpaid, another day or another area. Not let in; if they complain, send them to the desk.'],
+        ['Top right: Offline and a number', 'Those are the entries saved on the phone. Keep working: they are sent on their own when the signal is back. Tap it to see who they are.'],
+        ['It says the list is not saved', 'With signal, tap Save offline list before opening the gate. Without a list, nothing can be checked offline.'],
+        ['The session expired', 'Sign in again. Entries saved offline are not lost: they are sent when you are back.'],
+        ['Your shift ends', 'Wait for signal and for the number at the top to disappear before leaving.'],
+      ],
     },
     exitDialog: {
       title: 'Leave entry control?',
-      pending: '{{count}} admission(s) saved on this phone have not been sent yet.',
-      pendingOnline: 'Leaving now deletes them from this phone. Sync them before you leave.',
+      pending: '{{count}} admissions saved on this phone have not been sent yet.',
+      pendingOne: '1 admission saved on this phone has not been sent yet.',
+      pendingOnline:
+        'They are not deleted, but they are only sent when someone signs in to the gate on this same phone again. Send them before you leave.',
       pendingOffline:
-        'They cannot be sent without a connection. To keep them, leave only once you are back online.',
+        'They cannot be sent offline, so you cannot leave yet. Stay at the gate: when internet is back they are sent on their own and you will be able to leave.',
       confirm: 'Leave anyway',
       sync: 'Sync now',
       cancel: 'Stay at the gate',

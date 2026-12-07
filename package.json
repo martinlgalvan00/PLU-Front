@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "npm run dev:services",
     "dev:web": "vite",
+    "guests:passes": "node scripts/guest-passes/issue.mjs",
     "dev:api": "node server/index.js",
     "dev:api:watch": "node --watch server/index.js",
     "dev:api:generate": "node scripts/prisma-supabase.mjs generate",

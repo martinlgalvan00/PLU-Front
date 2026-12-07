@@ -57,7 +57,6 @@ html[lang='en'] {
 }
 
 /* —— Argentina —— */
-html[lang='es'] .hero__eyebrow-flag,
 html[lang='es'] .site-header__drawer-flag {
   background: linear-gradient(
     180deg,
@@ -70,7 +69,6 @@ html[lang='es'] .site-header__drawer-flag {
   );
 }
 
-html[lang='es'] .hero__eyebrow-flag::after,
 html[lang='es'] .site-header__drawer-flag::after {
   background: radial-gradient(circle, #f6b40e 0%, #e8a800 72%, transparent 73%);
   border-radius: 50%;
@@ -81,23 +79,16 @@ html[lang='es'] .site-header__drawer-flag::after {
   transform: translate(-50%, -50%);
 }
 
-html[lang='es'] .hero__eyebrow-flag::after {
-  height: 5px;
-  width: 5px;
-}
-
 html[lang='es'] .site-header__drawer-flag::after {
   height: 4px;
   width: 4px;
 }
 
 /* —— Estados Unidos —— */
-html[lang='en'] .hero__eyebrow-flag,
 html[lang='en'] .site-header__drawer-flag {
   background: repeating-linear-gradient(180deg, #b22234 0, #b22234 2px, #ffffff 2px, #ffffff 4px);
 }
 
-html[lang='en'] .hero__eyebrow-flag::before,
 html[lang='en'] .site-header__drawer-flag::before {
   background: #3c3b6e;
   content: '';
@@ -107,17 +98,11 @@ html[lang='en'] .site-header__drawer-flag::before {
   z-index: 1;
 }
 
-html[lang='en'] .hero__eyebrow-flag::before {
-  height: 58%;
-  width: 46%;
-}
-
 html[lang='en'] .site-header__drawer-flag::before {
   height: 58%;
   width: 48%;
 }
 
-html[lang='en'] .hero__eyebrow-flag::after,
 html[lang='en'] .site-header__drawer-flag::after {
   display: none;
 }

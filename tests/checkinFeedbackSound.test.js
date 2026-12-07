@@ -133,6 +133,16 @@ describe('sonido de la puerta', () => {
     else expect(notes.at(-1)).toBeLessThan(notes[0])
   })
 
+  it('la ficha del puesto (identified) no suena como "puede entrar"', async () => {
+    const { playCheckinFeedback } = await loadFeedback()
+    playCheckinFeedback('identified', { vibrateEnabled: false })
+    const identified = melody(contexts[0])
+    // Una sola nota: ni sube como el éxito ni baja como un rechazo, y no
+    // arranca en la nota del "puede entrar" (la, 880 Hz).
+    expect(identified).toHaveLength(1)
+    expect(identified[0]).not.toBe(880)
+  })
+
   it('con el sonido apagado no toca el audio', async () => {
     const { playCheckinFeedback } = await loadFeedback()
     playCheckinFeedback('ready', { soundEnabled: false, vibrateEnabled: false })

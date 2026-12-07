@@ -92,14 +92,14 @@ function renderSection(props = {}) {
 }
 
 function openDialog() {
-  fireEvent.click(screen.getByRole('button', { name: /cargar venta manual/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^venta manual$/i }))
   return within(screen.getByRole('dialog'))
 }
 
 describe('TicketOrdersSection · venta manual', () => {
   it('no muestra el botón de alta manual sin permiso de edición', () => {
     renderSection({ canEdit: false })
-    expect(screen.queryByRole('button', { name: /cargar venta manual/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^venta manual$/i })).toBeNull()
   })
 
   it('sólo ofrece los tipos de entrada activos del evento elegido', () => {

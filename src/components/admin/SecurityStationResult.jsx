@@ -3,6 +3,8 @@ import { Flame, History, Ticket, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatScheduleTime } from '../../lib/eventSchedule.js'
 
+const ZERO_WIDTH = String.fromCharCode(0x200b)
+
 /**
  * Resultado del puesto de Seguridad: el veredicto a escala y, debajo, a quién
  * se escaneó para cotejarlo (foto, nombre, credencial), si entra a la entrada
@@ -40,13 +42,22 @@ export default function SecurityStationResult({
   const time = previous ? formatScheduleTime(previous.at, locale) : ''
 
   return (
+    <>
+    {/* Fuera del bloque que se re-monta: una región viva nueva en cada
+        escaneo no se anuncia. El carácter invisible alterna para que el mismo
+        veredicto dos veces seguidas se vuelva a leer. */}
+    <p className="visually-hidden" role="status" aria-live="polite">
+      {status && status !== 'ready' && status !== 'loading'
+        ? `${label}${person?.name ? ` · ${person.name}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
+        : ''}
+    </p>
     <section
       key={scanId}
       className="station-result"
       data-outcome={status}
       data-scanned={scanId > 0 ? 'true' : undefined}
     >
-      <div className="station-result__verdict" role="status">
+      <div className="station-result__verdict">
         <Icon className="station-result__icon" size={34} aria-hidden />
         <strong>{label}</strong>
       </div>
@@ -105,6 +116,7 @@ export default function SecurityStationResult({
         </div>
       )}
     </section>
+    </>
   )
 }
 

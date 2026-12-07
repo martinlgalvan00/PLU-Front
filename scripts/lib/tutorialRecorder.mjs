@@ -166,7 +166,7 @@ export async function type(page, locator, text) {
 export const SCALE = 2
 export const FPS = 30
 
-export async function startScreencast(page, size) {
+export async function startScreencast(page, size, { scale = SCALE } = {}) {
   const cdp = await page.context().newCDPSession(page)
   const frames = []
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
@@ -177,7 +177,7 @@ export async function startScreencast(page, size) {
   })
   await cdp.send('Page.startScreencast', {
     format: 'jpeg', quality: 92,
-    maxWidth: size.width * SCALE, maxHeight: size.height * SCALE,
+    maxWidth: Math.round(size.width * scale), maxHeight: Math.round(size.height * scale),
   })
   return async () => {
     await cdp.send('Page.stopScreencast').catch(() => {})
@@ -201,7 +201,7 @@ export function joinCaptures(captures) {
 }
 
 /** Arma un video a FPS constantes: en cada instante, el cuadro que estaba en pantalla. */
-export function encode({ frames, endedAt }, webm, size) {
+export function encode({ frames, endedAt }, webm, size, { scale = SCALE } = {}) {
   const start = frames[0].at
   const total = frames.at(-1).at - start + (endedAt - frames.at(-1).receivedAt)
   const decoded = new Map()
@@ -217,7 +217,7 @@ export function encode({ frames, endedAt }, webm, size) {
   }
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    '-vf', `scale=${size.width * SCALE}:${size.height * SCALE}:flags=lanczos,format=yuv420p`,
+    '-vf', `scale=${Math.round(size.width * scale)}:${Math.round(size.height * scale)}:flags=lanczos,format=yuv420p`,
     '-c:v', 'libvpx-vp9', '-crf', '33', '-b:v', '0', '-row-mt', '1',
     '-deadline', 'good', '-cpu-used', '2', '-an', webm,
   ], { input: Buffer.concat(sequence), maxBuffer: 1024 * 1024 * 1024 })

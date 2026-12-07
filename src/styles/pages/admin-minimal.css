@@ -2316,30 +2316,8 @@
   padding: 0 clamp(14px, 2.4vw, 22px) 12px;
 }
 
-@media (max-width: 520px) {
-  .admin-shell
-    .admin-payments-operations
-    .admin-orders-block--tickets
-    .admin-orders-block__manual-sale-label {
-    border: 0;
-    clip: rect(0 0 0 0);
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    padding: 0;
-    position: absolute;
-    width: 1px;
-  }
-
-  .admin-shell
-    .admin-payments-operations
-    .admin-orders-block--tickets
-    .admin-orders-block__manual-sale {
-    justify-content: center;
-    padding-inline: 0;
-    width: 44px;
-  }
-}
+/* En el teléfono "Cargar venta manual" conserva su texto: un "+" suelto a
+   media fila no decía qué hacía. */
 
 .admin-shell
   .admin-payments-operations

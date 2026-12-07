@@ -20,6 +20,7 @@ import {
 import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
+import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -1666,8 +1667,10 @@ export function createSupabaseTicketRepository(client) {
           .from('ticket_orders')
           .select(
             `id, status, courtesy_label,
-             tickets(id, ticket_code, gate_code, qr_token, attendee_name, status,
-                     credential_label, is_primary_credential, check_ins(id), ticket_types(name))`,
+             tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
+                     credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
+                     chosen_event_day_id, access_activated_at, check_ins(id),
+                     ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`,
           )
           .eq('event_id', eventId)
           .eq('provider', 'manual')
@@ -1684,17 +1687,35 @@ export function createSupabaseTicketRepository(client) {
               ticket.status === 'pagada' && ticket.qr_token && (ticket.check_ins ?? []).length === 0,
           )
           .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
-          .map((ticket) => ({
-            orderId: order.id,
-            ticketId: ticket.id,
-            attendeeName: ticket.attendee_name ?? '',
-            ticketCode: ticket.ticket_code ?? '',
-            gateCode: ticket.gate_code ?? '',
-            qrToken: ticket.qr_token,
-            credentialLabel: ticket.credential_label ?? '',
-            ticketTypeName: ticket.ticket_types?.name ?? '',
-            label: order.courtesy_label ?? '',
-          })),
+          .map((ticket) => {
+            // Mismas jornadas que ve el comprador en su billetera: la elegida
+            // si la hay, si no todas las del tipo. El PDF las imprime.
+            const days = lookupTicketAccessDays(ticket)
+            const chosen = ticket.chosen_event_day_id
+              ? days.find((day) => day.id === ticket.chosen_event_day_id)
+              : null
+            return {
+              orderId: order.id,
+              ticketId: ticket.id,
+              attendeeName: ticket.attendee_name ?? '',
+              // El PDF lo imprime enmascarado (••••1234); el completo no sale de acá.
+              attendeeDni: ticket.attendee_dni ?? '',
+              ticketCode: ticket.ticket_code ?? '',
+              gateCode: ticket.gate_code ?? '',
+              qrToken: ticket.qr_token,
+              credentialLabel: ticket.credential_label ?? '',
+              credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : [],
+              ticketTypeName: ticket.ticket_types?.name ?? '',
+              validityMode: ticket.qr_validity_mode ?? null,
+              accessActivatedAt: ticket.access_activated_at ?? null,
+              accessDays: (chosen ? [chosen] : days).map((day) => ({
+                label: day.label,
+                date: day.date,
+                dayIndex: day.day_index,
+              })),
+              label: order.courtesy_label ?? '',
+            }
+          }),
       )
     },
     /** Asiento en `domain_audit_logs`. Lanza si no se pudo escribir. */

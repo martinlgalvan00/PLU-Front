@@ -796,7 +796,7 @@ export default function AdminEventWorkspace({
               {/* Varias personas a la vez (planilla o CSV) y la lista de lo
                   emitido sin cargo, con su baja. */}
               {event.slug ? (
-                <AdminEventGuestList key={issueVersion} event={event} canEdit={canEdit} />
+                <AdminEventGuestList reloadToken={issueVersion} event={event} canEdit={canEdit} />
               ) : null}
             </>
           ) : openChapter === 'sold' ? (

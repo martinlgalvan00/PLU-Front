@@ -204,6 +204,7 @@ describe('puesto de Seguridad en vivo', () => {
       expect(response.status).toBe(200)
       const body = await response.json()
       expect(body.outcome).toBe('denied_by_staff')
+      expect(body.audited).toBe(true)
       expect(body.person).toBeUndefined()
       expect(checkIn).not.toHaveBeenCalled()
       expect(inserts).toHaveLength(1)
@@ -216,6 +217,82 @@ describe('puesto de Seguridad en vivo', () => {
       // Nunca el token crudo: solo su huella.
       expect(JSON.stringify(inserts[0])).not.toContain(QR_TOKEN)
     } finally {
+      await server.close()
+    }
+  })
+
+  it('preview: una entrada que el ingreso rechazaría seguro no abre la ficha', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    const checkIn = vi.fn()
+    const holder = { attendee_name: 'Persona Ficticia', credential_label: 'GENERAL', credential_scopes: ['gate_tickets'] }
+    const located = { current: { id: 'ticket-1', event_id: EVENT_ID, status: 'cancelada', holder } }
+    const server = listen(appWith({
+      locateTicketForCheckIn: vi.fn(async () => located.current),
+      checkIn,
+    }, { supabase: supabaseDouble(null, openEvent) }))
+    try {
+      // Cancelada o reembolsada: el SQL corta con PLU05 antes que nada.
+      const unpaid = await (await scan(server, QR_TOKEN, 'torneo-a', { mode: 'preview' })).json()
+      expect(unpaid.outcome).toBe('not_ready')
+
+      // Pagada, pero un espectador en la entrada en calor: PLU16.
+      located.current = { ...located.current, status: 'pagada' }
+      const zone = await (await scan(server, QR_TOKEN, 'torneo-a', { mode: 'preview' })).json()
+      expect(zone.outcome).toBe('wrong_zone')
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('preview: la captura de un QR que ya entró hoy sale como ya usada, con el ingreso anterior', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const checkIn = vi.fn()
+    const earlier = { scanned_at: new Date().toISOString(), gate: 'Puerta 1', scanned_by_label: 'otro:Puesto' }
+    const server = listen(appWith({
+      locateTicketForCheckIn: vi.fn(async () => ({
+        id: 'ticket-1',
+        event_id: EVENT_ID,
+        status: 'pagada',
+        holder: { attendee_name: 'Persona Ficticia', credential_scopes: ['gate_tickets'] },
+      })),
+      checkIn,
+    }, { supabase: supabaseDouble(earlier, openEvent) }))
+    try {
+      const body = await (await scan(server, QR_TOKEN, 'torneo-a', { mode: 'preview' })).json()
+      expect(body.outcome).toBe('already_used')
+      expect(body.previous).toMatchObject({ gate: 'Puerta 1' })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('deny: si la auditoría no guardó el "No pasa", la respuesta lo dice', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const supabase = supabaseDouble(null, openEvent)
+    const from = supabase.from
+    supabase.from = (table) => {
+      const builder = from(table)
+      if (table === 'check_ins' || table === 'events') return builder
+      // El CHECK de outcome sin 20280108: el insert de denied_by_staff falla.
+      return {
+        upsert: () => ({ select: async () => ({ data: null, error: { message: 'violates check constraint' } }) }),
+      }
+    }
+    const server = listen(appWith({
+      locateTicketForCheckIn: vi.fn(async () => ({ id: 'ticket-1', event_id: EVENT_ID })),
+    }, { supabase }))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const body = await (await scan(server, QR_TOKEN, 'torneo-a', { mode: 'deny' })).json()
+      expect(body.outcome).toBe('denied_by_staff')
+      expect(body.audited).toBe(false)
+    } finally {
+      consoleError.mockRestore()
       await server.close()
     }
   })

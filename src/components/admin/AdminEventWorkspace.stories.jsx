@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { Save } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import AdminEventEditor from './AdminEventEditor.jsx'
+import AdminEventSecurityChapters from './AdminEventSecurityChapters.jsx'
 import AdminEventStructureEditor from './AdminEventStructureEditor.jsx'
 import AdminEventWorkspace from './AdminEventWorkspace.jsx'
 import { buildAdminEventDraft } from '../../services/eventAdminService.js'
@@ -240,7 +241,52 @@ export const VistaPublica = {
  * (cuántas veces entra, inscripciones de atletas).
  */
 export const ZonasYSeguridad = {
-  args: { ...baseArgs, activeSection: 'security', editor: null },
+  args: {
+    ...baseArgs,
+    activeSection: 'security',
+    editor: null,
+    // Los capítulos reales (como los arma EventsSection) con contenido de
+    // relleno: la historia revisa la franja, la tira y el protocolo.
+    securitySection: (
+      <AdminEventSecurityChapters
+        ariaLabel="Secciones de seguridad del evento"
+        chapters={[
+          {
+            id: 'prepare',
+            label: 'Preparar',
+            hint: 'Zonas y equipo',
+            content: (
+              <div className="admin-event-workspace__security-stack">
+                <ol
+                  className="admin-event-workspace__door-protocol"
+                  aria-label="Cómo se prepara la puerta"
+                >
+                  <li>
+                    <strong>Zonas.</strong> Definen qué lee cada puesto. Si no hay ninguna, la
+                    cuenta lee todo el meet.
+                  </li>
+                  <li>
+                    <strong>Equipo.</strong> Nombre, email y zona de quien va a escanear.
+                  </li>
+                  <li>
+                    <strong>Acceso.</strong> El link o el QR abre la puerta ya iniciada. La
+                    contraseña temporal se muestra una sola vez.
+                  </li>
+                </ol>
+                <EditorStub label="Zonas y cuentas de seguridad" />
+              </div>
+            ),
+          },
+          { id: 'live', label: 'En vivo', hint: 'Ritmo, ocupación y puestos', content: <EditorStub label="Consola en vivo" /> },
+          { id: 'team', label: 'Equipo', hint: 'Puestos y ingresos por zona', content: <EditorStub label="Equipo en vivo" /> },
+          { id: 'scans', label: 'Escaneos', hint: 'Resultados y rechazos', content: <EditorStub label="Informe de escaneos" /> },
+          { id: 'paper', label: 'Papel', hint: 'Contingencia', content: <EditorStub label="Planillas en papel" /> },
+          { id: 'docs', label: 'Documentos', hint: 'Padrón y listados', content: <EditorStub label="Documentos" /> },
+          { id: 'owners', label: 'Responsables', hint: 'Acceso al evento', content: <EditorStub label="Responsables" /> },
+        ]}
+      />
+    ),
+  },
 }
 
 /**

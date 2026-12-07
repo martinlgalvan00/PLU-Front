@@ -512,6 +512,22 @@
     line-clamp: 2;
     white-space: normal;
   }
+
+  /* Con el chip "por sincronizar" son cinco controles: no entran al lado de
+     la puerta asignada. La puerta queda arriba, entera, y las acciones bajan
+     a su renglón. El puesto no tiene nada pegado debajo del header. */
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__brand {
+    flex: 1 1 100%;
+  }
+
+  .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__top-actions {
+    margin-inline-start: auto;
+  }
 }
 
 .checkin-app--station .checkin-app__station-area {
@@ -670,6 +686,205 @@
 .checkin-app__exit:hover {
   background: var(--admin-control-hover);
   color: var(--admin-ink);
+}
+
+/* ── Por sincronizar ─────────────────────────────────────────────────────
+   Chip de la esquina: sin señal (o con ingresos todavía en el teléfono) dice
+   cuántos esperan y abre la lista de quiénes son. Es estado operativo, no
+   decoración: el tono ámbar es el mismo aviso de "sin conexión" del bloque
+   de sincronización. */
+.door-pending-sync {
+  flex: none;
+  position: relative;
+}
+
+.door-pending-sync__chip {
+  --door-sync-tone: var(--admin-brand);
+  align-items: center;
+  background: color-mix(in srgb, var(--door-sync-tone) 10%, var(--admin-control-bg));
+  border: 1px solid color-mix(in srgb, var(--door-sync-tone) 38%, transparent);
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.door-pending-sync--offline .door-pending-sync__chip {
+  --door-sync-tone: var(--admin-status-warning);
+}
+
+.door-pending-sync__chip > svg {
+  color: var(--door-sync-tone);
+  flex: none;
+}
+
+.door-pending-sync__chip:hover {
+  background: color-mix(in srgb, var(--door-sync-tone) 16%, var(--admin-control-bg));
+}
+
+.door-pending-sync__chip:focus-visible,
+.door-pending-sync__close:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+/* Con el texto visible la cifra ya está en la frase. */
+.door-pending-sync__count {
+  display: none;
+}
+
+.door-pending-sync__panel {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
+  color: var(--admin-ink);
+  display: grid;
+  gap: 10px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(380px, calc(100vw - 20px));
+  z-index: 40;
+}
+
+.door-pending-sync__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.door-pending-sync__title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-pending-sync__hint,
+.door-pending-sync__empty {
+  color: var(--admin-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+
+.door-pending-sync__close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.door-pending-sync__list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.door-pending-sync__item {
+  align-items: baseline;
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 2px 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 9px 0;
+}
+
+.door-pending-sync__name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.door-pending-sync__kind {
+  color: var(--admin-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.door-pending-sync__meta {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  grid-column: 1 / -1;
+}
+
+.door-pending-sync__flag {
+  color: var(--admin-status-danger);
+  font-size: 12px;
+  font-weight: 600;
+  grid-column: 1 / -1;
+}
+
+.door-pending-sync__sync {
+  justify-self: start;
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .door-pending-sync__spin {
+    animation: door-pending-sync-spin 1s linear infinite;
+  }
+}
+
+@keyframes door-pending-sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* En el teléfono el chip queda en ícono + cifra; la frase sigue para el
+   lector de pantalla. */
+@media (max-width: 720px) {
+  .door-pending-sync__chip {
+    padding: 0 10px;
+  }
+
+  .door-pending-sync__chip-text {
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .door-pending-sync__count {
+    display: inline;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 480px) {
+  .door-pending-sync {
+    position: static;
+  }
+
+  .door-pending-sync__panel {
+    left: 10px;
+    right: 10px;
+    top: calc(100% + 6px);
+    width: auto;
+  }
 }
 
 .checkin-app__ops {
@@ -1046,21 +1261,7 @@
 }
 
 .checkin-app .security-pdf-action__range select {
-  background-color: var(--admin-control-bg);
-  border: 1px solid var(--admin-hairline);
   border-radius: var(--door-radius);
-  color: var(--admin-ink);
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  padding: 0 6px 0 10px;
-  transition: var(--door-transition);
-}
-
-.checkin-app .security-pdf-action__range select:hover {
-  background-color: var(--admin-control-hover);
 }
 
 .checkin-app__list-exports .btn {
@@ -1476,6 +1677,13 @@
 
   .checkin-app__scan-aside {
     position: static;
+  }
+
+  /* Apilada debajo de la cámara, la exportación a PDF es una pieza más que
+     leer entre escaneo y escaneo. El respaldo en papel sigue en las pestañas
+     de lista (Día 1, Día 2, Entradas), que es donde se usa. */
+  .checkin-app__aside-export {
+    display: none;
   }
 }
 
@@ -2466,7 +2674,9 @@
   align-items: start;
   display: grid;
   gap: 32px;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 460px);
+  /* El video es vertical (pantalla de teléfono): a 300 px la banda de texto
+     quedaba en ~11 px. Crece hasta 380 px sin pasar el alto de la pantalla. */
+  grid-template-columns: min(380px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 460px);
 }
 
 .door-guide__frame {
@@ -2474,11 +2684,81 @@
   background: #0a0b0e;
   border-radius: 18px;
   position: relative;
-  /* El póster es claro: sin borde, en tema claro se fundía con la página. */
+  min-width: 240px;
+  /* El video es claro: sin borde, en tema claro se fundía con la página. */
   box-shadow: 0 0 0 1px var(--admin-hairline);
   display: grid;
   overflow: hidden;
   place-items: center;
+}
+
+/* Portada del capítulo: con los colores del tema, no una placa blanca. Todo el
+   cuadro es el botón de reproducir. */
+.door-guide__cover {
+  align-content: center;
+  background: var(--admin-surface-raised);
+  border: 0;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 12px;
+  inset: 0;
+  justify-items: start;
+  padding: 28px 24px;
+  position: absolute;
+  text-align: left;
+}
+
+.door-guide__cover:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -4px;
+}
+
+.door-guide__cover-kicker {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-guide__cover-title {
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.door-guide__cover-summary {
+  color: var(--admin-ink-muted);
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 28ch;
+}
+
+.door-guide__cover-play {
+  align-items: center;
+  background: var(--admin-action);
+  border-radius: 999px;
+  color: var(--admin-on-action);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.door-guide__cover:active .door-guide__cover-play {
+  transform: scale(0.97);
+}
+
+.door-guide__cover-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.78;
 }
 
 .door-guide__video {
@@ -2982,10 +3262,64 @@
   margin: 0;
 }
 
+/* Si pasa esto, hacé esto: lo que se ve a la izquierda, la acción a la
+   derecha. Una regla por fila, sin tarjetas: se lee de corrido. */
+.door-guide__trouble {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+}
+
+.door-guide__trouble h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-guide__trouble-list {
+  display: grid;
+  margin: 0;
+}
+
+.door-guide__trouble-item {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 4px 24px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr);
+  padding: 12px 0;
+}
+
+.door-guide__trouble-item:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.door-guide__trouble-item dt {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.door-guide__trouble-item dd {
+  color: var(--admin-ink-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 62ch;
+}
+
+@media (max-width: 639px) {
+  .door-guide__trouble-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 899px) {
   .door-guide__body {
     gap: 24px;
-    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    grid-template-columns: min(320px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 1fr);
   }
 
   .door-guide__reference {
@@ -3019,6 +3353,7 @@
   .door-guide__chapter,
   .door-guide__result,
   .door-guide__end-next,
+  .door-guide__cover-play,
   .door-guide__progress-seg,
   .door-guide__steps-toggle summary::before {
     transition: none;

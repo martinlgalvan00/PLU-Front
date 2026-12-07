@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle2, Clock3, Copy, Info, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3, Copy, Info, ShieldAlert, ShieldCheck, ShieldQuestion, X } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getTicketOrderTrace } from '../../services/ticketApi.js'
@@ -67,20 +67,26 @@ function eventDetail(event, t) {
 function TraceIntegrity({ integrity, t }) {
   if (!integrity?.checked) return null
   const lines = []
-  let tone = 'success'
+  // Verde sólo si algo se comparó de verdad contra lo SELLADO. Todo anterior al
+  // libro (missing) o todavía sin sellar (pending) no prueba nada: antes salía
+  // el escudo verde con "verificados: 0. Todos coinciden".
+  let tone = integrity.sealed > 0 ? 'success' : 'neutral'
   if (integrity.mismatch) {
     tone = 'danger'
     lines.push(t('admin.ticketTrace.integrity.mismatch', { count: integrity.mismatch }))
-  } else if (!integrity.edited) {
-    lines.push(t('admin.ticketTrace.integrity.ok', { count: integrity.sealed + integrity.pending }))
+  } else if (!integrity.edited && integrity.sealed > 0) {
+    lines.push(t('admin.ticketTrace.integrity.ok', { count: integrity.sealed }))
   }
   if (integrity.edited) {
     tone = 'danger'
     lines.push(t('admin.ticketTrace.integrity.edited', { count: integrity.edited }))
   }
   if (integrity.pending) lines.push(t('admin.ticketTrace.integrity.pending', { count: integrity.pending }))
+  if (integrity.corrected) {
+    lines.push(t('admin.ticketTrace.integrity.corrected', { count: integrity.corrected }))
+  }
   if (integrity.missing) lines.push(t('admin.ticketTrace.integrity.missing', { count: integrity.missing }))
-  const Icon = tone === 'danger' ? ShieldAlert : ShieldCheck
+  const Icon = tone === 'danger' ? ShieldAlert : tone === 'success' ? ShieldCheck : ShieldQuestion
   return (
     <p className={`ticket-trace__integrity ticket-trace__integrity--${tone}`} role={tone === 'danger' ? 'alert' : 'note'}>
       <Icon size={16} aria-hidden />

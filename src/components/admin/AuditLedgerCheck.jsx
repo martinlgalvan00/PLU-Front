@@ -29,10 +29,19 @@ export default function AuditLedgerCheck({ verify = verifyAuditLedger }) {
     tone = 'danger'
     lines.push(t('admin.audit.ledger.error'))
   } else if (result?.status === 'ok') {
-    tone = 'success'
-    Icon = ShieldCheck
-    lines.push(t('admin.audit.ledger.ok', { entries: result.entries, signed: result.checkpoints?.signed ?? 0 }))
-    if (result.checkpoints?.unsigned) lines.push(t('admin.audit.ledger.unsigned', { count: result.checkpoints.unsigned }))
+    const signed = result.checkpoints?.signed ?? 0
+    const unsigned = result.checkpoints?.unsigned ?? 0
+    // "Íntegro" en verde exige sellos firmados y ninguno sin firma: una cadena
+    // sin firmas sólo prueba que nadie la recalculó mal, no que nadie la
+    // recalculó. Sin eso queda en neutro y se dice qué falta.
+    const proven = signed > 0 && unsigned === 0 && result.seal !== 'failed'
+    tone = proven ? 'success' : 'neutral'
+    Icon = proven ? ShieldCheck : ShieldQuestion
+    lines.push(t('admin.audit.ledger.ok', { entries: result.entries, signed }))
+    if (unsigned) lines.push(t('admin.audit.ledger.unsigned', { count: unsigned }))
+    if (!signed && !unsigned) lines.push(t('admin.audit.ledger.noSeals'))
+    if (result.seal === 'failed') lines.push(t('admin.audit.ledger.sealFailed'))
+    if (result.pending) lines.push(t('admin.audit.ledger.pending', { count: result.pending }))
     if (result.ephemeralKey) lines.push(t('admin.audit.ledger.ephemeral'))
   } else if (result?.status === 'broken') {
     tone = 'danger'

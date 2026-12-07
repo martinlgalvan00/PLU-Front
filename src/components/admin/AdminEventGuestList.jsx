@@ -14,7 +14,7 @@ import { useAdminModal } from './useAdminModal.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import '../../styles/components/admin-toolbar.css'
 import '../../styles/pages/admin-event-security.css'
-import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { notifyError, notifySuccess, notifyWarning } from '../../lib/adminToast.js'
 import { guestPassPdfItem } from '../../lib/guestPassPdf.js'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import {
@@ -59,7 +59,7 @@ function formatTime(value, locale) {
  * apenas termina la carga. El QR se pide al servidor solo al descargar, y cada
  * pedido queda en la auditoría.
  */
-export default function AdminEventGuestList({ event, canEdit = false }) {
+export default function AdminEventGuestList({ event, canEdit = false, reloadToken = 0 }) {
   const { locale, t } = useI18n()
   const eventSlug = event?.slug ?? ''
   const ticketTypes = useMemo(
@@ -100,9 +100,12 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
     }
   }, [eventSlug])
 
+  // `reloadToken` cambia cuando se emite una entrada suelta desde el panel de
+  // al lado: se recarga la lista sin desmontarla (antes se perdía la planilla
+  // pegada, la búsqueda y el resultado de la última carga).
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, reloadToken])
 
   useEffect(() => {
     if (!ticketTypeId && ticketTypes.length === 1) setTicketTypeId(ticketTypes[0].id)
@@ -180,7 +183,12 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
       })
       setResult(outcome)
       setRaw('')
-      notifySuccess(t('admin.guestList.resultIssued', { count: outcome.issued }))
+      if (outcome.issued > 0) {
+        notifySuccess(t('admin.guestList.resultIssued', { count: outcome.issued }))
+      } else {
+        // Nada nuevo: todos ya tenían entrada o estaban repetidos. No es un éxito.
+        notifyWarning(t('admin.guestList.resultNoneIssued'))
+      }
       await load()
     } catch (error) {
       const message = error?.message ?? t('admin.ticketOrders.lifecycle.errorFallback')
@@ -386,14 +394,33 @@ export default function AdminEventGuestList({ event, canEdit = false }) {
               variant="outline"
               className="admin-guest-list__result-pdf"
               disabled={pdfBusy}
-              aria-busy={pdf.busy}
-              onClick={() => runPdf(result.passes)}
+              aria-busy={pdfLoading === 'issued'}
+              // Por la misma ruta que la lista: la hoja sale igual (con las
+              // jornadas del pase) y la entrega queda en la auditoría.
+              onClick={() => downloadPasses([...new Set(result.passes.map((pass) => pass.orderId))], 'issued')}
             >
-              {pdf.busy ? <LoaderCircle size={14} aria-hidden className="is-spinning" /> : <FileDown size={14} aria-hidden />}
+              {pdfLoading === 'issued' ? <LoaderCircle size={14} aria-hidden className="is-spinning" /> : <FileDown size={14} aria-hidden />}
               {t('admin.guestList.pdfIssued', { count: result.passes.length })}
             </Button>
           ) : null}
         </p>
+      ) : null}
+      {result?.skipped?.length > 0 ? (
+        <details className="admin-guest-list__skipped">
+          <summary>{t('admin.guestList.skippedTitle', { count: result.skipped.length })}</summary>
+          <ul>
+            {result.skipped.map((item) => (
+              <li key={`${item.dni}-${item.reason}`}>
+                <strong>{item.fullName}</strong> · {item.dni} ·{' '}
+                {t(
+                  item.reason === 'duplicate_in_list'
+                    ? 'admin.guestList.skippedDuplicate'
+                    : 'admin.guestList.skippedHasTicket',
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {pdf.failed ? (
         <p className="admin-users__form-error" role="alert">

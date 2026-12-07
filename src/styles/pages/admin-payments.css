@@ -386,80 +386,224 @@
   }
 }
 
-/* Filtros de las colas de Cobros (atletas y entradas): tres bandas, mismo orden
-   en las dos. 1) búsqueda y alta; 2) estado a la izquierda, canal y evento a la
-   derecha; 3) recuento (período, concepto, evento) y exportación. Es una grilla
-   de una columna: antes la de Entradas era `flex` en columna con `wrap`, y la
-   tercera banda saltaba a una segunda columna fuera de pantalla, con el período
-   y el export inalcanzables. Las otras vistas que reusan `__toolbar` (entradas
-   vendidas del evento, buscador cruzado) no pasan por acá. */
-.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar {
+/* Filtros de las colas de Cobros (atletas y entradas): dos bandas, mismo orden
+   en las dos.
+   1) Estados de la cola a la izquierda (es la navegación de la cola) y lo que
+      se hace con ella a la derecha: exportar y, en entradas, cargar una venta.
+   2) Recorte: búsqueda, canal, evento/concepto y fechas en una sola línea que
+      se parte sola cuando no entra, sin empujar nada fuera de la pantalla.
+   Los criterios aplicados y los totales van debajo. Las otras vistas que
+   reusan `__toolbar` (entradas vendidas del evento, buscador cruzado) no
+   pasan por acá. */
+.admin-orders-block__queue-toolbar {
   align-items: stretch;
   display: grid;
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
 }
 
-.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-primary {
+.admin-orders-block__states {
+  align-items: center;
+  border-bottom: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+/* El rail de estados ocupa lo que sobra; si no entra, scrollea en su línea. */
+.admin-shell
+  .admin-orders-block__states
+  .admin-filter-group.admin-filter-group--rail.admin-filter-group--labeled {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  margin-bottom: -1px;
+  min-width: 0;
+  width: auto;
+}
+
+/* "Estado" nombra el grupo para lectores de pantalla; a la vista, las
+   opciones ("Por validar", "Aprobadas"…) ya dicen de qué se trata. */
+.admin-shell .admin-orders-block__states .admin-filter-group__label {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+.admin-orders-block__queue-actions {
+  align-items: center;
+  display: flex;
   flex: none;
-  max-width: none;
-  order: 1;
-  width: 100%;
+  gap: 8px;
+  padding-bottom: 8px;
 }
 
-.admin-payments-operations
-  .admin-orders-block--athlete
-  .admin-orders-block__toolbar-primary
-  .admin-filters__search {
-  flex: 1 1 280px;
-  max-width: 440px;
+.admin-orders-block__queue-actions .admin-orders-block__export {
+  margin-left: 0;
 }
 
-.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-facets {
+.admin-orders-block__queue-actions .admin-orders-block__manual-sale {
+  min-height: 36px;
+}
+
+.admin-orders-block__refine {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  order: 2;
-  width: 100%;
+  gap: 8px;
+  min-width: 0;
 }
 
-/* El estado ocupa lo que sobra; canal y evento quedan pegados a la derecha. */
-.admin-payments-operations
-  .admin-orders-block--athlete
-  .admin-orders-block__toolbar-facets
-  > .admin-filter-group {
-  flex: 1 1 auto;
-  order: 0;
-  width: auto;
+/* La búsqueda es el recorte más usado: crece; los selectores miden su texto. */
+.admin-orders-block__refine > .admin-filters__search,
+.admin-orders-block__refine > .admin-orders-block__search-row {
+  flex: 1 1 280px;
+  max-width: 460px;
+  min-width: min(100%, 240px);
 }
 
-.admin-payments-operations
-  .admin-orders-block--athlete
-  .admin-orders-block__toolbar-facets
-  > .admin-filters__select {
-  order: 1;
+.admin-shell .admin-orders-block__refine .admin-filters__select {
+  flex: 0 1 auto;
+  max-width: 240px;
+  min-width: 150px;
 }
 
-.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-recount {
-  align-items: flex-end;
-  flex: none;
-  order: 3;
+/* Fechas: un solo control con el rótulo adentro («Creadas  dd/mm – dd/mm»),
+   del mismo alto que los selectores, en vez de un rótulo flotando encima. */
+.admin-shell .admin-orders-block__refine .admin-filters__date-range {
+  align-items: center;
+  background: color-mix(in srgb, var(--admin-control-bg) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--admin-hairline) 85%, transparent);
+  border-radius: 11px;
+  flex-direction: row;
+  gap: 10px;
+  min-height: 44px;
+  padding-left: 12px;
+  transition: border-color var(--motion-fast, 160ms) var(--ease-standard, ease);
 }
 
-/* Gana a la regla general de facetas (grupo al 100%): el estado ocupa lo que
-   sobra y deja lugar a los selectores en la misma línea. */
-.admin-shell
-  .admin-payments-operations
-  .admin-orders-block--athlete
-  .admin-orders-block__toolbar-facets
-  .admin-filter-group.admin-filter-group--rail.admin-filter-group--labeled {
-  width: auto;
+.admin-shell .admin-orders-block__refine .admin-filters__date-range:hover {
+  border-color: color-mix(in srgb, var(--admin-brand) 28%, var(--admin-hairline));
 }
 
-/* Misma altura que los campos de la banda (42px), no una píldora más baja. */
-.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__export {
+.admin-shell .admin-orders-block__refine .admin-filters__date-range:focus-within {
+  border-color: var(--admin-brand-border);
+  box-shadow: 0 0 0 3px var(--admin-focus-soft);
+}
+
+.admin-shell .admin-orders-block__refine .admin-filters__date-range.is-active {
+  border-color: var(--admin-brand-border);
+}
+
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-fields,
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-fields:hover,
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-fields:focus-within {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   min-height: 42px;
+  padding-left: 0;
+}
+
+/* Los inputs se reparten el control y pueden achicarse: nunca lo desbordan. */
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-fields {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+/* El anillo de foco lo dibuja el control entero (focus-within), no cada input. */
+.admin-shell .admin-orders-block__refine .admin-filters__date-range-input:focus-visible {
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  /* Teléfono: acciones arriba de los estados, a todo el ancho; cada
+     recorte en su línea. */
+  .admin-orders-block__queue-actions {
+    order: -1;
+    padding-bottom: 0;
+    width: 100%;
+  }
+
+  .admin-orders-block__queue-actions > * {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .admin-orders-block__refine > .admin-filters__search,
+  .admin-orders-block__refine > .admin-orders-block__search-row,
+  .admin-shell .admin-orders-block__refine .admin-filters__select,
+  .admin-shell .admin-orders-block__refine .admin-filters__date-range {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  /* Búsqueda + botón "Filtros" en una línea; canal, concepto/evento y período
+     se pliegan detrás del botón: abiertos empujaban la cola 300px abajo. */
+  .admin-orders-block__refine > .admin-filters__search,
+  .admin-orders-block__refine > .admin-orders-block__search-row {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .admin-orders-block .admin-orders-block__refine-toggle {
+    display: inline-flex;
+  }
+
+  .admin-orders-block__queue-actions > * {
+    white-space: nowrap;
+  }
+
+  .admin-shell .admin-orders-block__refine.is-collapsed .admin-filters__select,
+  .admin-shell .admin-orders-block__refine.is-collapsed .admin-filters__date-range {
+    display: none;
+  }
+}
+
+/* Solo existe en el teléfono (ver arriba). */
+.admin-orders-block__refine-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 12px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: none;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+.admin-orders-block__refine-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--admin-ink));
+  outline-offset: 2px;
+}
+
+.admin-orders-block__refine-toggle-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-shell .admin-orders-block__toolbar .admin-orders-block__search-row {
@@ -659,6 +803,19 @@
   display: grid;
   gap: 1px;
   min-width: 0;
+}
+
+/* Evento arriba de las entradas cuando la lista mezcla eventos. */
+.admin-orders-block__entry-event {
+  color: var(--admin-ink-muted, var(--color-text-muted));
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-block-end: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-orders-block__concept,

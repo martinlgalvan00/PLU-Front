@@ -17,6 +17,7 @@ import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
 import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
+import AdminRefineToggle from '../../components/admin/AdminRefineToggle.jsx'
 import AdminOrderTotals from '../../components/admin/AdminOrderTotals.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
@@ -264,6 +265,7 @@ export default function AthletePaymentOrdersSection({
   // Recuento: período de creación, evento y concepto viajan a la base, igual
   // que estado y canal; los totales suman el filtro entero, no la página.
   const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
+  const [refineOpen, setRefineOpen] = useState(false)
   const [eventId, setEventId] = useState('all')
   const [concept, setConcept] = useState('all')
   const [totals, setTotals] = useState(null)
@@ -764,21 +766,10 @@ export default function AthletePaymentOrdersSection({
           </span>
         </div>
       </header>
-      <div className="admin-orders-block__toolbar admin-orders-block__toolbar--athlete">
-        <div className="admin-orders-block__toolbar-primary">
-          <div className="admin-filter-group admin-filter-group--rail admin-filter-group--labeled admin-orders-block__search-row">
-            <span id="athlete-orders-search-label" className="admin-filter-group__label">
-              {t('admin.athletePayments.searchLabel')}
-            </span>
-            <AdminFilterSearch
-              labelledBy="athlete-orders-search-label"
-              placeholder={t('admin.athletePayments.searchPlaceholder')}
-              query={query}
-              onQueryChange={setQuery}
-            />
-          </div>
-        </div>
-        <div className="admin-orders-block__toolbar-facets">
+      {/* Dos bandas, igual que la cola de entradas: 1) en qué estado mirar y qué
+          hacer con la cola; 2) cómo recortarla. Lo aplicado se lee debajo. */}
+      <div className="admin-orders-block__toolbar admin-orders-block__queue-toolbar">
+        <div className="admin-orders-block__states">
           <AdminFilterChipGroup
             id="athlete-orders-status"
             label={t('admin.filters.status')}
@@ -791,6 +782,44 @@ export default function AthletePaymentOrdersSection({
             hideEmpty
             options={STATUS_FILTERS.map(([value, key]) => [value, t(key), counts[value] ?? 0])}
           />
+          <div className="admin-orders-block__queue-actions">
+            <button
+              type="button"
+              className="admin-orders-block__export"
+              onClick={() => void exportOrders()}
+              disabled={exporting || loading}
+            >
+              <Download size={15} aria-hidden />
+              {exporting
+                ? t('admin.athletePayments.recount.exporting')
+                : t('admin.athletePayments.recount.export')}
+            </button>
+          </div>
+        </div>
+        <div
+          id="athlete-orders-refine"
+          className={`admin-orders-block__refine${refineOpen ? '' : ' is-collapsed'}`}
+        >
+          <div className="admin-orders-block__search-row">
+            <span id="athlete-orders-search-label" className="admin-filter-group__label">
+              {t('admin.athletePayments.searchLabel')}
+            </span>
+            <AdminFilterSearch
+              labelledBy="athlete-orders-search-label"
+              placeholder={t('admin.athletePayments.searchPlaceholder')}
+              query={query}
+              onQueryChange={setQuery}
+            />
+          </div>
+          <AdminRefineToggle
+            open={refineOpen}
+            onToggle={() => setRefineOpen((value) => !value)}
+            controls="athlete-orders-refine"
+            activeCount={
+              [channel, concept, eventId].filter((value) => value && value !== 'all').length +
+              (period?.from || period?.to ? 1 : 0)
+            }
+          />
           <AdminFilterSelect
             id="athlete-orders-channel"
             ariaLabel={t('admin.athletePayments.channelLabel')}
@@ -798,14 +827,6 @@ export default function AthletePaymentOrdersSection({
             onChange={setChannel}
             defaultValue="all"
             options={channelOptions}
-          />
-        </div>
-        <div className="admin-orders-block__toolbar-recount">
-          <AdminFilterDateRange
-            id="athlete-orders-period"
-            label={t('admin.athletePayments.recount.periodLabel')}
-            value={period}
-            onChange={setPeriod}
           />
           <AdminFilterSelect
             id="athlete-orders-concept"
@@ -825,17 +846,12 @@ export default function AthletePaymentOrdersSection({
               options={eventOptions}
             />
           ) : null}
-          <button
-            type="button"
-            className="admin-orders-block__export"
-            onClick={() => void exportOrders()}
-            disabled={exporting || loading}
-          >
-            <Download size={15} aria-hidden />
-            {exporting
-              ? t('admin.athletePayments.recount.exporting')
-              : t('admin.athletePayments.recount.export')}
-          </button>
+          <AdminFilterDateRange
+            id="athlete-orders-period"
+            label={t('admin.athletePayments.recount.periodLabel')}
+            value={period}
+            onChange={setPeriod}
+          />
         </div>
       </div>
 

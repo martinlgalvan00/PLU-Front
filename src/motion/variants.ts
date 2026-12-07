@@ -212,6 +212,17 @@ export const heroTitleLine: Variants = {
   },
 }
 
+/* Línea de titular que sube desde debajo de una máscara (`overflow: clip` en
+   el contenedor). Solo transform: corre en el compositor, igual en desktop y
+   en touch, sin el repintado por frame que pedía animar `clip-path`. */
+export const heroTitleMaskLine: Variants = {
+  hidden: { y: '108%' },
+  visible: {
+    y: '0%',
+    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
+  },
+}
+
 /* Titular de la banda (PluPageHero con material): barrido de arriba abajo
    mientras sube. One-shot; con reduced motion PluPageHero no anima. */
 export const heroBandTitle: Variants = {

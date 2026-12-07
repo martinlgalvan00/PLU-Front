@@ -79,6 +79,8 @@ export const EmitidaConPdf = {
   beforeEach: () => mockIssue(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // Con dos tipos no se preselecciona ninguno (8cf4b6f8): se elige a propósito.
+    await userEvent.selectOptions(canvas.getByLabelText('Tipo de entrada'), 'type-general')
     await userEvent.type(canvas.getByLabelText('Nombre y apellido'), 'Persona de Ejemplo')
     await userEvent.type(canvas.getByLabelText('DNI'), '30111222')
     await userEvent.click(canvas.getByRole('button', { name: 'Emitir entrada' }))

@@ -89,15 +89,12 @@
 }
 
 @supports (animation-timeline: view()) {
-  /* `overflow: hidden` crea un scroll container y view() mediría contra él
-     (timeline congelada); `clip` recorta igual sin capturarla. */
-  .hero__backdrop {
-    overflow: clip;
-  }
-
+  /* `.hero__backdrop` recorta con `overflow: clip` (home-hero.css): con
+     `hidden` view() mediría contra él y la timeline quedaría congelada. */
   @media (prefers-reduced-motion: no-preference) {
-    /* Hero: la foto sale más lento que el contenido (parallax). Sin soporte
-       o en tier low queda estática, como antes. */
+    /* Hero: la foto sale más lento que el contenido (parallax). Es el único
+       parallax de la portada (antes había otro en JS encima). Sin soporte o
+       en tier low queda estática. */
     [data-motion-tier]:not([data-motion-tier='low']) .hero__backdrop-img--depth {
       animation: home-hero-photo-depth linear both;
       animation-range: exit 0% exit 100%;
