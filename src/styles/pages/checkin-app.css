@@ -1046,21 +1046,7 @@
 }
 
 .checkin-app .security-pdf-action__range select {
-  background-color: var(--admin-control-bg);
-  border: 1px solid var(--admin-hairline);
   border-radius: var(--door-radius);
-  color: var(--admin-ink);
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  padding: 0 6px 0 10px;
-  transition: var(--door-transition);
-}
-
-.checkin-app .security-pdf-action__range select:hover {
-  background-color: var(--admin-control-hover);
 }
 
 .checkin-app__list-exports .btn {
@@ -2466,7 +2452,9 @@
   align-items: start;
   display: grid;
   gap: 32px;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 460px);
+  /* El video es vertical (pantalla de teléfono): a 300 px la banda de texto
+     quedaba en ~11 px. Crece hasta 380 px sin pasar el alto de la pantalla. */
+  grid-template-columns: min(380px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 460px);
 }
 
 .door-guide__frame {
@@ -2474,11 +2462,81 @@
   background: #0a0b0e;
   border-radius: 18px;
   position: relative;
-  /* El póster es claro: sin borde, en tema claro se fundía con la página. */
+  min-width: 240px;
+  /* El video es claro: sin borde, en tema claro se fundía con la página. */
   box-shadow: 0 0 0 1px var(--admin-hairline);
   display: grid;
   overflow: hidden;
   place-items: center;
+}
+
+/* Portada del capítulo: con los colores del tema, no una placa blanca. Todo el
+   cuadro es el botón de reproducir. */
+.door-guide__cover {
+  align-content: center;
+  background: var(--admin-surface-raised);
+  border: 0;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 12px;
+  inset: 0;
+  justify-items: start;
+  padding: 28px 24px;
+  position: absolute;
+  text-align: left;
+}
+
+.door-guide__cover:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -4px;
+}
+
+.door-guide__cover-kicker {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-guide__cover-title {
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.door-guide__cover-summary {
+  color: var(--admin-ink-muted);
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 28ch;
+}
+
+.door-guide__cover-play {
+  align-items: center;
+  background: var(--admin-action);
+  border-radius: 999px;
+  color: var(--admin-on-action);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.door-guide__cover:active .door-guide__cover-play {
+  transform: scale(0.97);
+}
+
+.door-guide__cover-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.78;
 }
 
 .door-guide__video {
@@ -2985,7 +3043,7 @@
 @media (max-width: 899px) {
   .door-guide__body {
     gap: 24px;
-    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    grid-template-columns: min(320px, calc((100dvh - 200px) * 390 / 760)) minmax(0, 1fr);
   }
 
   .door-guide__reference {
@@ -3019,6 +3077,7 @@
   .door-guide__chapter,
   .door-guide__result,
   .door-guide__end-next,
+  .door-guide__cover-play,
   .door-guide__progress-seg,
   .door-guide__steps-toggle summary::before {
     transition: none;

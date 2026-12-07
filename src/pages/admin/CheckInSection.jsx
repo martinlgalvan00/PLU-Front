@@ -84,6 +84,10 @@ export default function CheckInSection({
   return (
     <AdminListSection
       variant="checkin"
+      // El escáner, la sincronización y los últimos escaneos van arriba de la
+      // lista: fijos, se comían todo el alto y la tabla quedaba en 0 px. La
+      // página fluye entera, como Eventos.
+      pinned={false}
       actions={canCheckIn && eventSlug ? (
         <SecurityPdfButton
           kind="entry"

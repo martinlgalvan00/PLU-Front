@@ -7882,6 +7882,7 @@ export default {
       watchedMark: 'visto',
       next: 'Siguiente',
       replay: 'Ver de nuevo',
+      play: 'Ver video',
       allDone: 'Listo: viste los cuatro.',
       ended: 'Terminó «{{title}}».',
       unavailable: 'El video no se puede ver en este dispositivo. Abajo están los pasos en texto.',

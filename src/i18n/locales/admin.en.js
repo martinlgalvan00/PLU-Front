@@ -7759,6 +7759,7 @@ export default {
       watchedMark: 'watched',
       next: 'Next',
       replay: 'Watch again',
+      play: 'Play video',
       allDone: 'Done: you watched all four.',
       ended: '“{{title}}” finished.',
       unavailable: 'The video cannot play on this device. The steps are below as text.',

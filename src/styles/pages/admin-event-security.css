@@ -1882,6 +1882,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .admin-team-live__people tbody th {
@@ -1923,6 +1924,11 @@
 @media (min-width: 721px) {
   .admin-team-live__access {
     min-width: 190px;
+  }
+
+  /* El nombre del puesto se cortaba ("Puerta princ…") y es lo que se cambia. */
+  .admin-team-live__people .admin-event-security__zone-select {
+    min-width: 11rem;
   }
 }
 
