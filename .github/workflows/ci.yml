@@ -19,15 +19,18 @@ permissions:
 
 jobs:
   application:
-    # En push a `dev` el PR permanente ya corre este job; no duplicar runners.
+    # También corre en cada push a `dev`: los PR se pueden mergear sin esperar el gate
+    # y `dev` tiene que mostrar el resultado completo, no un verde con jobs salteados.
     if: >
       github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     # Suele tardar ~7', pero con runners lentos `playwright install --with-deps`
     # llegó a 6,5' (apt) y unit a 7'; con 15' cortaba en medio de Storybook.
-    timeout-minutes: 25
+    # Hoy hasta los flujos E2E pasan de los 13' (68 tests en serie, ~15'): con 25'
+    # el job se cancelaba al 80% del E2E sin ningún test en rojo.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -81,11 +84,11 @@ jobs:
         run: npx prisma validate
 
   supabase-integration:
-    # Misma regla que `application`: en push a `dev` lo cubre el PR permanente.
+    # Misma regla que `application`: corre en PR, en push a `dev` y a `main`.
     if: >
       github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     # Supabase + integración tardan ~10'; los 88 e2e corren en serie (1 worker)
     # y suman otros ~20'. Con 15' el job se cancelaba siempre a mitad del e2e,
