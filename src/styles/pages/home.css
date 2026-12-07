@@ -574,30 +574,17 @@
   white-space: nowrap;
 }
 
-/* Díptico de temporada — dos fichas en una sola superficie.
-   La superficie es opaca: sobre la foto, el velo translúcido lavaba el texto
-   en claro. Fecha en columna fija (los títulos de los dos carriles alinean),
-   cuánto falta en el acento y el verbo como botón tonal: visible, pero sin
-   competir con "Afiliarme", que sigue siendo el único botón lleno del hero. */
+/* Díptico de temporada: una superficie, fecha protagonista, oro solo en el verbo. */
 .home-season-actions {
-  --season-surface: color-mix(in oklab, var(--plu-cool-950) 90%, transparent);
-  --season-rule: rgba(255, 255, 255, 0.1);
-  --season-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 28px 60px -18px rgba(0, 0, 0, 0.6);
-  background: var(--season-surface);
-  border: 1px solid var(--season-rule);
-  border-radius: 4px;
-  box-shadow: var(--season-shadow);
+  background: var(--home-hero-status-panel-bg);
+  border: 1px solid var(--home-hero-status-panel-border);
+  border-radius: 2px;
+  box-shadow: var(--home-hero-status-panel-shadow);
   display: grid;
   gap: 0;
-  max-width: min(100%, 23.5rem);
+  max-width: min(100%, 22.5rem);
   overflow: hidden;
   width: 100%;
-}
-
-[data-theme='light'] .home-season-actions {
-  --season-surface: color-mix(in oklab, var(--plu-pure-white) 96%, transparent);
-  --season-rule: rgba(15, 17, 23, 0.09);
-  --season-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 28px 56px -20px rgba(15, 30, 60, 0.32);
 }
 
 .home-season-actions__lane {
@@ -607,37 +594,60 @@
   border-radius: 0;
   color: inherit;
   cursor: pointer;
-  display: grid;
+  display: block;
   font: inherit;
   padding: 0;
   position: relative;
   text-align: left;
-  transition: background-color var(--motion-fast) var(--ease-out);
   width: 100%;
 }
 
 .home-season-actions--duo .home-season-actions__lane + .home-season-actions__lane {
-  border-top: 1px solid var(--season-rule);
+  border-top: 1px solid var(--home-hero-status-panel-border);
 }
 
-.home-season-actions__lane--tickets:hover,
-.home-season-actions__lane--registration_soon:hover {
-  background-color: color-mix(in oklab, var(--color-accent) 7%, transparent);
+.home-season-actions__lane--tickets {
+  box-shadow: inset 2px 0 0 var(--home-hero-status-tickets-rule);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    scale var(--motion-fast) var(--ease-out);
+}
+
+.home-season-actions__lane--tickets:hover {
+  background-color: var(--home-hero-status-tickets-hover-bg);
+  box-shadow: inset 2px 0 0 var(--home-hero-status-tickets-hover-rule);
+}
+
+.home-season-actions__lane--tickets:active {
+  scale: 0.985;
+}
+
+.home-season-actions__lane--tickets:hover .home-season-actions__arrow,
+.home-season-actions__lane--registration_soon:hover .home-season-actions__arrow,
+.home-season-actions__register:hover .home-season-actions__arrow {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.home-season-actions__lane--registration_soon:hover .home-season-actions__go {
+  color: var(--home-hero-status-year, var(--color-text-primary));
 }
 
 .home-season-actions__lane:focus-visible,
 .home-season-actions__page:focus-visible,
 .home-season-actions__register:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -3px;
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: -2px;
   z-index: 1;
 }
 
 .home-season-actions__body {
+  align-items: stretch;
   display: grid;
-  gap: 0 16px;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  padding: 18px 18px 14px;
+  gap: 0 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 16px 16px 14px 18px;
 }
 
 .home-season-actions__body:not(:has(.home-season-actions__date)) {
@@ -646,28 +656,29 @@
 
 .home-season-actions__date {
   align-content: start;
-  border-right: 1px solid var(--season-rule);
+  border-right: 1px solid var(--home-hero-status-panel-border);
   display: grid;
-  gap: 4px;
+  gap: 3px;
   justify-items: start;
-  padding-right: 12px;
+  min-width: 4.6rem;
+  padding: 1px 12px 0 0;
 }
 
 .home-season-actions__day {
   color: var(--home-hero-status-year);
-  font-family: var(--font-headline);
-  font-size: clamp(1.9rem, 2.6vw, 2.25rem);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: -0.01em;
-  line-height: 0.88;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.5vw, 2.05rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
   white-space: nowrap;
 }
 
 .home-season-actions__month {
-  color: var(--color-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
 }
@@ -675,82 +686,112 @@
 .home-season-actions__year {
   color: var(--home-hero-status-label, var(--color-text-muted));
   font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
   font-weight: 500;
   letter-spacing: 0.08em;
 }
 
 .home-season-actions__copy {
+  align-items: stretch;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding-top: 0.15rem;
 }
 
 .home-season-actions__meet {
   color: var(--home-hero-status-year, var(--color-text-primary));
   font-family: var(--font-display);
-  font-size: clamp(1.05rem, 1.5vw, 1.2rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-size: clamp(1.08rem, 1.65vw, 1.28rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
 }
 
 .home-season-actions__place {
   color: var(--home-hero-status-value, var(--color-text-secondary));
   font-size: 12.5px;
-  line-height: 1.4;
-  margin-top: 5px;
+  line-height: 1.35;
+  margin-top: 6px;
   min-width: 0;
 }
 
-.home-season-actions__venue,
-.home-season-actions__locality {
-  display: block;
+.home-season-actions__venue + .home-season-actions__locality::before {
+  content: "·";
+  margin-right: 0.4em;
 }
 
-.home-season-actions__locality {
-  color: var(--home-hero-status-label, var(--color-text-muted));
-}
-
-.home-season-actions__count {
-  color: var(--color-accent);
-  display: block;
-  font-family: var(--font-headline);
-  font-size: clamp(1.15rem, 1.6vw, 1.35rem);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: 0.02em;
-  line-height: 1;
-  margin-top: 12px;
-  text-transform: uppercase;
+.home-season-actions__meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: 8px;
+  min-width: 0;
 }
 
 .home-season-actions__status {
   color: var(--home-hero-status-label, var(--color-text-muted));
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0.01em;
   line-height: 1.3;
-  margin-top: 5px;
 }
 
-/* Pie: verbo a la derecha; en inscripción, "Página oficial" a la izquierda. */
-.home-season-actions__foot {
+.home-season-actions__go {
   align-items: center;
-  border-top: 1px solid var(--season-rule);
-  box-sizing: border-box;
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  min-height: 56px;
-  padding: 8px 12px 8px 18px;
-  width: 100%;
+  display: inline-flex;
+  gap: 7px;
+  line-height: 1.18;
 }
 
-.home-season-actions__lane--split .home-season-actions__foot {
-  justify-content: space-between;
+.home-season-actions__lane--tickets .home-season-actions__go,
+.home-season-actions__register .home-season-actions__go {
+  color: var(--home-hero-status-tickets-action, var(--color-brand-gold-ink));
 }
 
+/* En el primer viewport el oro es solo "Afiliarme". Inscribirme y comprar
+   siguen en el carril, como texto. */
+.hero--design .home-season-actions__lane--tickets .home-season-actions__go,
+.hero--design .home-season-actions__register .home-season-actions__go {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+}
+
+.home-season-actions__lane--registration_soon .home-season-actions__go {
+  color: var(--home-hero-status-value, var(--color-text-secondary));
+}
+
+.home-season-actions__cue {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.18;
+  white-space: nowrap;
+}
+
+.home-season-actions__arrow {
+  flex: none;
+  opacity: 0.62;
+  transition:
+    opacity var(--motion-fast, 160ms) var(--ease-out, ease),
+    transform var(--motion-fast, 160ms) var(--ease-out, ease);
+}
+
+/* El verbo cierra el carril. En inscripción, "Página oficial" queda junto al
+   estado y "Inscribirme" es el único oro de ese carril. */
 .home-season-actions .home-season-actions__lane--split {
   cursor: default;
+}
+
+.home-season-actions__foot {
+  align-items: center;
+  border-top: 1px solid var(--home-hero-status-panel-border);
+  box-sizing: border-box;
+  display: flex;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 0 16px 0 18px;
+  width: 100%;
 }
 
 .home-season-actions__page,
@@ -765,20 +806,18 @@
 }
 
 .home-season-actions__page {
-  align-items: center;
   color: var(--home-hero-status-value, var(--color-text-secondary));
-  display: inline-flex;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 550;
   min-height: 44px;
   padding: 0;
+  position: relative;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
   transition:
-    color var(--motion-fast) var(--ease-out),
-    text-decoration-color var(--motion-fast) var(--ease-out);
+    color var(--motion-fast, 160ms) var(--ease-out, ease),
+    text-decoration-color var(--motion-fast, 160ms) var(--ease-out, ease);
   white-space: nowrap;
 }
 
@@ -787,88 +826,28 @@
   text-decoration-color: currentColor;
 }
 
-/* Botón tonal: acento suave en reposo, lleno al pasar. En el carril de
-   entradas el carril entero es el botón y esto es su rótulo. */
-.home-season-actions__go {
-  align-items: center;
-  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-accent) 34%, transparent);
-  border-radius: 2px;
-  color: var(--color-accent-ink, var(--color-accent));
-  display: inline-flex;
-  gap: 8px;
-  line-height: 1;
-  min-height: 40px;
-  padding: 0 14px 0 16px;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-
-.home-season-actions__lane--registration_soon .home-season-actions__go {
-  background: transparent;
-  border-color: var(--season-rule);
-  color: var(--home-hero-status-value, var(--color-text-secondary));
-}
-
-.home-season-actions__lane--tickets:hover .home-season-actions__go,
-.home-season-actions__register:hover .home-season-actions__go,
-.home-season-actions__lane--tickets:focus-visible .home-season-actions__go,
-.home-season-actions__register:focus-visible .home-season-actions__go {
-  background: var(--color-brand-action);
-  border-color: transparent;
-  color: var(--color-brand-action-text);
-}
-
-.home-season-actions__lane--registration_soon:hover .home-season-actions__go {
-  border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
-  color: var(--home-hero-status-year, var(--color-text-primary));
-}
-
-.home-season-actions__cue {
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.home-season-actions__arrow {
-  flex: none;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.home-season-actions__lane--tickets:hover .home-season-actions__arrow,
-.home-season-actions__lane--registration_soon:hover .home-season-actions__arrow,
-.home-season-actions__register:hover .home-season-actions__arrow {
-  transform: translateX(3px);
-}
-
 .home-season-actions__register {
-  padding: 0;
-}
-
-.home-season-actions__lane--tickets:active .home-season-actions__go,
-.home-season-actions__register:active .home-season-actions__go {
-  transform: scale(0.98);
+  border-top: 1px solid var(--home-hero-status-panel-border);
+  color: var(--home-hero-status-tickets-action, var(--color-brand-gold-ink));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-season-actions__lane,
-  .home-season-actions__go,
   .home-season-actions__arrow,
-  .home-season-actions__page {
+  .home-season-actions__page,
+  .home-season-actions__register,
+  .home-season-actions__cue,
+  .home-season-actions__lane--tickets {
     transition: none;
   }
 
   .home-season-actions__lane--tickets:hover .home-season-actions__arrow,
   .home-season-actions__lane--registration_soon:hover .home-season-actions__arrow,
-  .home-season-actions__register:hover .home-season-actions__arrow,
-  .home-season-actions__lane--tickets:active .home-season-actions__go,
-  .home-season-actions__register:active .home-season-actions__go {
+  .home-season-actions__register:hover .home-season-actions__arrow {
     transform: none;
+  }
+
+  .home-season-actions__lane--tickets:active {
+    scale: none;
   }
 }
 
@@ -1262,8 +1241,11 @@
   opacity: 0.1;
 }
 
+/* Un solo borde izquierdo para kicker, título, bajada y botones: sin la barra
+   vertical, que corría el texto y lo desalineaba del CTA. */
 .hero--statement .hero__editorial {
   gap: clamp(12px, 1.8vh, 18px);
+  padding-left: 0;
 }
 
 .hero--statement .hero__kicker {
@@ -1296,6 +1278,8 @@
   gap: 0;
   letter-spacing: var(--font-headline-tracking);
   line-height: var(--font-headline-leading);
+  /* Corte fijo en tres líneas: en una sola, "Powerlifting United" invade la foto. */
+  max-width: 12ch;
   text-transform: uppercase;
 }
 
@@ -1344,10 +1328,20 @@
   color: var(--hero-ink-soft);
 }
 
+/* Subrayado completo y tenue en reposo (al 35% parecía cortado); el hover
+   solo lo intensifica. */
+.hero--statement .hero__events-link::after {
+  opacity: 0.4;
+  transform: none;
+}
+
+.hero--statement .hero__events-link:hover::after,
+.hero--statement .hero__events-link:focus-visible::after {
+  opacity: 1;
+}
+
 .hero--statement .hero__editorial::before {
-  background: var(--home-hero-editorial-rule);
-  opacity: 0.9;
-  width: 2px;
+  content: none;
 }
 
 /* La ficha del meet es la pieza 3D del primer viewport: el contenedor del
@@ -1361,11 +1355,12 @@
   border-radius: 2px;
 }
 
+/* Sin filete sobre los botones: el aire separa la bajada de la acción. */
 .hero--statement .hero__actions {
-  border-top-color: color-mix(in oklab, var(--home-hero-metrics-border) 70%, transparent);
+  border-top: 0;
   gap: 0;
   max-width: 36rem;
-  padding-top: clamp(18px, 2.4vh, 24px);
+  padding-top: clamp(22px, 3.2vh, 34px);
 }
 
 .hero--statement .hero__cta--primary {
@@ -1436,11 +1431,6 @@
 
   .hero--statement .hero__editorial {
     gap: 12px;
-    padding-left: 0;
-  }
-
-  .hero--statement .hero__editorial::before {
-    content: none;
   }
 
   .hero--statement .hero__title--design {
@@ -3051,19 +3041,14 @@
   position: relative;
 }
 
-/* Quiénes somos — manifiesto a dos columnas.
-   Izquierda: titular, bajada y la acción institucional, leídos de corrido.
-   Derecha: el libro de principios, una fila por pilar. Antes la bajada flotaba
-   sola en el borde derecho y los pilares eran tres columnas simétricas, la
-   grilla de plantilla. La fila que se lee se marca con una regla del acento
-   que se traza (useStepBand). Solo transform + opacity. */
+/* Quiénes somos — manifiesto de tres líneas.
+   Sin cards: título grande que sube por máscaras y un libro de reglas donde
+   cada pilar es una fila (número · pilar · explicación). La regla de cada fila
+   se traza al entrar y se enciende en oro cuando es la que se está leyendo.
+   Solo transform + opacity. */
 .about-section {
   display: grid;
-  gap: clamp(36px, 5vw, 56px);
-  grid-template-areas:
-    'head'
-    'plates'
-    'link';
+  gap: clamp(36px, 5vw, 64px);
   margin-inline: auto;
   max-width: var(--max-width-content);
   width: 100%;
@@ -3071,8 +3056,8 @@
 
 .about-section__head {
   display: grid;
-  gap: clamp(18px, 2.2vw, 26px);
-  grid-area: head;
+  gap: clamp(18px, 2.4vw, 28px);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
 }
 
@@ -3097,34 +3082,35 @@
 }
 
 .about-section__label::before {
-  background: var(--color-accent);
+  background: var(--home-hero-editorial-rule, var(--plu-celeste-500));
+  border-radius: 99px;
   content: '';
   flex: none;
-  height: 2px;
-  width: 28px;
+  height: 1.5px;
+  width: 22px;
 }
 
 .about-section__title {
   color: var(--home-canvas-fg);
   display: flex;
   flex-direction: column;
-  font-family: var(--font-headline);
-  font-size: clamp(2.4rem, 4.4vw, 4rem);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: var(--font-headline-leading);
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 5.2vw, 4rem);
+  font-weight: 700;
+  gap: 0.04em;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
   margin: 0;
-  text-transform: uppercase;
   text-wrap: balance;
 }
 
 /* Cada línea sube desde una máscara; el relleno inferior evita cortar las
-   descendentes. */
+   descendentes (p, g, y). */
 .about-section__title-line {
   display: block;
-  margin-bottom: -0.1em;
+  margin-bottom: -0.12em;
   overflow: clip;
-  padding-bottom: 0.1em;
+  padding-bottom: 0.12em;
 }
 
 .about-section__title-text {
@@ -3132,29 +3118,26 @@
 }
 
 .about-section__title-line--accent {
-  color: var(--home-hero-title-accent-fg, var(--color-accent));
+  color: var(--home-hero-title-accent-fg, var(--color-brand-gold-ink));
+  font-weight: 750;
 }
 
 .about-section__desc {
-  border-left: 2px solid color-mix(in srgb, var(--home-canvas-fg) 14%, transparent);
   color: var(--home-canvas-fg-muted);
-  font-size: clamp(15px, 1.25vw, 17px);
-  letter-spacing: -0.01em;
-  line-height: 1.6;
+  font-size: clamp(15px, 1.3vw, 17px);
+  letter-spacing: -0.012em;
+  line-height: 1.55;
   margin: 0;
-  max-width: 36ch;
-  padding-left: 16px;
+  max-width: 34em;
   text-wrap: pretty;
 }
 
-/* Libro de principios */
+/* Libro de reglas: una fila por pilar. */
 .about-section__plates {
-  border-bottom: 1px solid color-mix(in srgb, var(--home-canvas-fg) 14%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--home-canvas-fg) 16%, transparent);
   display: grid;
-  grid-area: plates;
   list-style: none;
   margin: 0;
-  min-width: 0;
   padding: 0;
 }
 
@@ -3175,11 +3158,12 @@
 }
 
 .about-section__rule {
-  background: color-mix(in srgb, var(--home-canvas-fg) 14%, transparent);
+  background: color-mix(in srgb, var(--home-canvas-fg) 16%, transparent);
 }
 
+/* La fila que se lee marca con el bronce de texto, no con el amarillo del botón. */
 .about-section__plate-item::after {
-  background: var(--color-accent);
+  background: var(--color-brand-gold-ink);
   height: 2px;
   transform: scaleX(0);
   transition: transform var(--motion-cinematic) var(--ease-cinematic);
@@ -3192,100 +3176,88 @@
 .about-section__plate {
   align-items: baseline;
   display: grid;
-  gap: 10px clamp(16px, 2.4vw, 28px);
-  grid-template-columns: 2.75rem minmax(0, 1fr);
-  padding-block: clamp(24px, 3.2vw, 36px);
+  gap: 8px clamp(14px, 3vw, 28px);
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-block: clamp(26px, 4.4vw, 48px);
 }
 
 .about-section__plate-index {
-  color: color-mix(in srgb, var(--home-canvas-fg-muted) 80%, transparent);
-  font-family: var(--font-headline);
-  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  color: color-mix(in oklab, var(--color-brand-gold-ink) 62%, var(--home-canvas-fg-muted));
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   line-height: 1;
   transition: color var(--motion-base) var(--ease-out);
 }
 
 .about-section__plate-item[data-active='true'] .about-section__plate-index {
-  color: var(--color-accent);
+  color: var(--color-brand-gold-ink);
 }
 
 .about-section__plate-title {
   color: var(--home-canvas-fg);
-  font-family: var(--font-headline);
-  font-size: clamp(1.75rem, 2.8vw, 2.4rem);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: 1;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
   margin: 0;
-  text-transform: uppercase;
   text-wrap: balance;
 }
 
 .about-section__plate-text {
   color: var(--home-canvas-fg-muted);
-  font-size: clamp(14px, 1.15vw, 16px);
+  font-size: clamp(14px, 1.2vw, 16px);
   grid-column: 2;
   letter-spacing: -0.01em;
   line-height: 1.6;
   margin: 0;
-  max-width: 46ch;
+  max-width: 42ch;
 }
 
-/* Acción institucional: botón de contorno, el mismo dibujo que los CTA del
-   sitio (radio 2px, rótulo en versalitas). Se llena al pasar. */
 .about-section__link {
   align-items: center;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--home-canvas-fg) 32%, transparent);
-  border-radius: 2px;
+  background: none;
+  border: 0;
   color: var(--home-canvas-fg);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  gap: 10px;
-  grid-area: link;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
   justify-self: start;
-  letter-spacing: 0.12em;
-  min-height: 48px;
-  padding: 0 20px 0 22px;
-  text-transform: uppercase;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+  letter-spacing: 0.01em;
+  min-height: 44px;
+  padding: 0;
   width: fit-content;
 }
 
 .about-section__link:hover {
-  background: var(--home-canvas-fg);
-  border-color: var(--home-canvas-fg);
-  color: var(--color-bg-primary);
+  color: var(--color-brand-celeste);
 }
 
 .about-section__link:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-brand-celeste);
   outline-offset: 4px;
 }
 
 @media (min-width: 900px) {
-  .about-section {
-    align-items: start;
-    column-gap: clamp(48px, 7vw, 120px);
-    grid-template-areas:
-      'head plates'
-      'link plates';
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    grid-template-rows: auto 1fr;
-    row-gap: clamp(28px, 3vw, 40px);
+  .about-section__head {
+    align-items: end;
+    column-gap: clamp(40px, 6vw, 96px);
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
   }
 
-  .about-section__head {
-    padding-top: 4px;
+  .about-section__plate {
+    column-gap: clamp(28px, 5vw, 80px);
+    grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .about-section__plate-text {
+    grid-column: 3;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -3294,11 +3266,7 @@
     }
 
     .about-section__plate-item:hover .about-section__plate-title {
-      transform: translateX(8px);
-    }
-
-    .about-section__plate-item:hover .about-section__plate-index {
-      color: var(--color-accent);
+      transform: translateX(10px);
     }
   }
 }
@@ -3310,7 +3278,7 @@
 }
 
 [data-theme='dark'] .home-section--about .about-section__title-line--accent {
-  color: var(--home-hero-title-accent-fg, var(--color-accent));
+  color: var(--home-hero-title-accent-fg, var(--color-brand-gold-ink));
 }
 
 [data-theme='dark'] .home-section--about .about-section__desc,
@@ -3319,24 +3287,13 @@
 }
 
 [data-theme='dark'] .home-section--about .about-section__label {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-[data-theme='dark'] .home-section--about .about-section__link {
-  border-color: rgba(255, 255, 255, 0.32);
-}
-
-[data-theme='dark'] .home-section--about .about-section__link:hover {
-  background: #fff;
-  border-color: #fff;
-  color: var(--plu-obsidian, #0b0d12);
+  color: rgba(255, 255, 255, 0.56);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .about-section__plate-item::after,
   .about-section__plate-index,
-  .about-section__plate-title,
-  .about-section__link {
+  .about-section__plate-title {
     transition: none;
   }
 
@@ -6445,6 +6402,7 @@
    ============================================= */
 
 .home-page :is(
+    .about-section__title,
     .home-membership-band__title,
     .community-spotlight__title,
     .home-teaser-card__title
@@ -6456,6 +6414,15 @@
   text-transform: uppercase;
 }
 
+.home-page .about-section__title {
+  font-size: var(--type-display-md);
+  gap: 0;
+}
+
+.home-page .about-section__title-line--accent {
+  font-weight: inherit;
+}
+
 .home-page .home-membership-band__title,
 .home-page .community-spotlight__title {
   font-size: var(--type-display-md);
@@ -6465,6 +6432,70 @@
 .home-page .home-teaser-card__title {
   font-size: clamp(26px, 2.6vw, 36px);
   line-height: 0.98;
+}
+
+.home-page .about-section__plate-title {
+  font-family: var(--font-headline);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Quiénes somos en escritorio: los tres pilares en un libro de tres columnas
+   en vez de tres filas casi vacías. Cada columna entra con su propia regla
+   (aboutRuleIn) y el filete de acento queda fijo: con las tres a la vista, el
+   "paso activo" del scroll no tiene qué marcar. */
+@media (min-width: 900px) {
+  .home-page .about-section__plates {
+    border-bottom: 0;
+    column-gap: clamp(28px, 4vw, 56px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-page .about-section__plate {
+    align-content: start;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: clamp(22px, 2.6vw, 32px) 0;
+  }
+
+  .home-page .about-section__plate-text {
+    grid-column: 1;
+  }
+
+  .home-page .about-section__plate-item::after {
+    transform: scaleX(0.22);
+  }
+
+  .home-page .about-section__plate-item:hover .about-section__plate-title {
+    transform: none;
+  }
+}
+
+/* Hero: cuánto falta para el meet, entre la sede y el estado. */
+.home-season-actions__count {
+  color: var(--color-accent);
+  display: block;
+  font-family: var(--font-headline);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  margin-top: 10px;
+  text-transform: uppercase;
+}
+
+/* Sede y localidad en dos renglones: en la ficha angosta el "·" quedaba
+   colgando al final de la primera línea. */
+.home-season-actions__venue,
+.home-season-actions__locality {
+  display: block;
+}
+
+.home-season-actions__venue + .home-season-actions__locality::before {
+  content: none;
 }
 
 /* Pitbull en la portada: fecha arriba, sede abajo (el "·" quedaba colgado

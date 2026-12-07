@@ -1,7 +1,7 @@
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/buyer-tickets-wallet.css'
 import { useEffect, useRef, useState } from 'react'
-import { Download, Lock, Printer } from 'lucide-react'
+import { Clock, Download, Lock, Printer } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
@@ -375,7 +375,10 @@ export default function BuyerTicketsWallet({
             </header>
           ) : null}
           {/* Es igual para toda la compra: una vez arriba, no en cada fila. */}
-          <p className="buyer-tickets-wallet__order-status">{t('pages.tickets.qrHeldTicket')}</p>
+          <p className="buyer-tickets-wallet__order-status">
+            <Clock size={14} aria-hidden />
+            {t('pages.tickets.qrHeldTicket')}
+          </p>
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''
@@ -404,31 +407,39 @@ export default function BuyerTicketsWallet({
                             un botón que parezca hacer algo. */}
                         <div className="buyer-tickets-wallet__row">
                           <span className="buyer-tickets-wallet__row-main">
-                            <strong>{ticket.attendeeName}</strong>
                             {typeName.title ? (
                               <span className="buyer-tickets-wallet__row-type">{typeName.title}</span>
                             ) : null}
+                            <strong>{ticket.attendeeName}</strong>
+                            {dayLabel ? (
+                              <span className="buyer-tickets-wallet__row-meta">{dayLabel}</span>
+                            ) : null}
+                            {/* Lo que se pagó además de la entrada: con la compra
+                                pendiente era invisible hasta que se habilitaba el QR. */}
+                            {ticket.addons?.length ? (
+                              <span className="buyer-tickets-wallet__row-meta">
+                                {ticket.addons
+                                  .map((addon) => addon?.label)
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            ) : null}
+                            {showZones ? (
+                              <span className="buyer-tickets-wallet__row-meta">
+                                {t('pages.tickets.credentialOpens', {
+                                  zones: zoneScopeList(scopes, t),
+                                })}
+                              </span>
+                            ) : null}
                           </span>
-                          {dayLabel ? (
-                            <span className="buyer-tickets-wallet__row-meta">{dayLabel}</span>
-                          ) : null}
-                          {/* Lo que se pagó además de la entrada: con la compra
-                              pendiente era invisible hasta que se habilitaba el QR. */}
-                          {ticket.addons?.length ? (
-                            <span className="buyer-tickets-wallet__row-meta">
-                              {ticket.addons
-                                .map((addon) => addon?.label)
-                                .filter(Boolean)
-                                .join(' · ')}
+                          {/* El talón: dónde va a estar el QR. El estado ya
+                              se dice arriba, una vez para toda la compra. */}
+                          <span className="buyer-tickets-wallet__row-qr" aria-hidden>
+                            <span className="buyer-tickets-wallet__row-qr-mark">
+                              <Lock size={16} />
                             </span>
-                          ) : null}
-                          {showZones ? (
-                            <span className="buyer-tickets-wallet__row-meta">
-                              {t('pages.tickets.credentialOpens', {
-                                zones: zoneScopeList(scopes, t),
-                              })}
-                            </span>
-                          ) : null}
+                            <small>{t('pages.tickets.wallet.qrEyebrow')}</small>
+                          </span>
                         </div>
                       </li>
                     )

@@ -1,0 +1,224 @@
+/* AFILIACIÓN — recorrido de compra en Mi cuenta.
+   Titular display en Barlow, el estado como un rótulo con punto y, debajo,
+   los cuatro pasos (ficha → documentos → pago → credencial) unidos por una
+   regla que se completa hasta el paso actual. El paso actual es la única
+   pieza llena; lo hecho queda en línea con su tilde. El pago (CheckoutDesk)
+   se pule solo dentro de la afiliación: la inscripción a torneos usa la misma
+   pieza y no cambia acá. */
+
+/* ── Portada ───────────────────────────────────────────────────────────── */
+.account-membership .account-membership__banner {
+  border-bottom: 0;
+  padding-bottom: 6px;
+}
+
+.account-membership .account-membership__banner-copy {
+  gap: 14px;
+}
+
+.account-membership .account-membership__banner-copy h2 {
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.95;
+  max-width: 18ch;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.account-membership .account-membership__eyebrow {
+  color: var(--color-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+/* El estado como rótulo: punto de color + texto, en una cápsula fina. */
+.account-membership .account-membership__status-line {
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  gap: 6px 8px;
+  padding: 5px 12px 5px 10px;
+}
+
+.account-membership .account-membership__status-line::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  height: 6px;
+  width: 6px;
+}
+
+.account-membership .account-membership__status-line--pending {
+  border-color: color-mix(in srgb, var(--color-brand-gold) 38%, transparent);
+  color: var(--color-brand-gold);
+}
+
+.account-membership .account-membership__status-line--expired,
+.account-membership .account-membership__status-line--cancelled {
+  border-color: color-mix(in srgb, var(--color-brand-red) 34%, transparent);
+  color: var(--color-brand-red);
+}
+
+.account-membership .account-membership__banner-copy .account-section__lead {
+  margin: 0;
+}
+
+/* ── Pasos ─────────────────────────────────────────────────────────────── */
+.membership-steps {
+  display: grid;
+  gap: 0 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 10px 0 4px;
+  max-width: 560px;
+  padding: 0;
+}
+
+.membership-steps__item {
+  align-content: start;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  min-width: 0;
+  position: relative;
+}
+
+/* Regla hacia el paso siguiente: llena hasta el actual. */
+.membership-steps__item:not(:last-child)::after {
+  background: var(--color-border-strong);
+  content: '';
+  height: 1px;
+  left: 40px;
+  position: absolute;
+  right: 0;
+  top: 15px;
+}
+
+.membership-steps__item[data-state='done']::after {
+  background: var(--color-accent);
+}
+
+.membership-steps__mark {
+  align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 30px;
+  justify-content: center;
+  width: 30px;
+}
+
+.membership-steps__item[data-state='done'] .membership-steps__mark {
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.membership-steps__item[data-state='current'] .membership-steps__mark {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+  color: var(--color-brand-action-text);
+}
+
+.membership-steps__label {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.membership-steps__item[data-state='current'] .membership-steps__label {
+  color: var(--color-text-primary);
+}
+
+.membership-steps__item[data-state='done'] .membership-steps__label {
+  color: var(--color-text-secondary);
+}
+
+/* Entrada one-shot: el paso actual aparece con su anillo. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-tier='low'])
+    .membership-steps__item[data-state='current']
+    .membership-steps__mark {
+    animation: membership-step-in var(--motion-slow, 420ms) var(--ease-out, ease) 120ms both;
+  }
+}
+
+@keyframes membership-step-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Pago ──────────────────────────────────────────────────────────────── */
+.account-membership .plu-checkout__offer {
+  border-radius: 16px;
+  padding: 18px 20px;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.account-membership .plu-checkout__offer.is-selected {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.account-membership .plu-checkout__offer-price {
+  font-family: var(--font-headline);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+}
+
+.account-membership .plu-checkout__pill {
+  border-radius: 14px;
+  min-height: 52px;
+}
+
+.account-membership .plu-checkout__pill.is-selected {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.account-membership .plu-checkout__total strong,
+.account-membership .plu-checkout__total-amounts strong {
+  font-family: var(--font-headline);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+}
+
+.account-membership .plu-checkout__submit {
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: 0.12em;
+  min-height: 54px;
+  padding-inline: 28px;
+  text-transform: uppercase;
+}
+
+.account-membership .account-membership__decision--solo .plu-checkout__submit {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-membership .plu-checkout__offer {
+    transition: none;
+  }
+}

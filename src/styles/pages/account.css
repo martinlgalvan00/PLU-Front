@@ -926,6 +926,38 @@
   }
 }
 
+/* Teléfono: accesos grandes, tipo app — ícono arriba y label abajo. Sigue
+   siendo la misma cinta sticky (mismo tablist y mismo scroll horizontal), sólo
+   cambia la forma de cada ficha: más superficie táctil y el ícono como guía. */
+@media (max-width: 640px) {
+  .account-nav__inner {
+    gap: 0;
+    padding-inline: 22px;
+    scroll-padding-inline: 22px;
+  }
+
+  .account-nav__item-content {
+    flex-direction: column;
+    font-size: 11.5px;
+    gap: 5px;
+    justify-content: center;
+    min-height: 62px;
+    min-width: 72px;
+    padding: 6px 10px 9px;
+  }
+
+  .account-nav__item-icon svg {
+    height: 20px;
+    width: 20px;
+  }
+
+  .account-nav__thumb::after {
+    bottom: 3px;
+    left: 22px;
+    right: 22px;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .account-nav__viewport {
     backdrop-filter: none;

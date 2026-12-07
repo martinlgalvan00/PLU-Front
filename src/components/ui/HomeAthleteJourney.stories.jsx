@@ -9,10 +9,10 @@ export default {
   },
 }
 
-/** Tres capítulos con riel de progreso; en desktop, la credencial QR queda fija al costado. */
+/** Cuatro etapas con riel; en desktop, la credencial demo queda fija y cambia de contexto por etapa. */
 export const Default = {}
 
-/** Sin `onNavigate` los capítulos son solo lectura (sin links). */
+/** Sin `onNavigate` las etapas son solo lectura (sin links). */
 export const ReadOnly = {
   args: { onNavigate: undefined },
 }

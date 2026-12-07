@@ -9,7 +9,6 @@ import mapWebp from '../assets/atmosphere/map-1280.webp'
 import mapWebp720 from '../assets/atmosphere/map-720.webp'
 import AnthemPlayer from '../components/ui/AnthemPlayer.jsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
-import NationalFlagVideo from '../components/ui/NationalFlagVideo.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
 import { useContent } from '../hooks/useContent.js'
@@ -100,9 +99,8 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
   if (edition?.comingSoon) {
     return (
       <main className="national-page national-page--soon">
-        <header className="national-hero national-soon surface-dark-island bg-surface bg-surface--grain">
+        <header className="national-hero national-soon surface-dark-island bg-surface bg-surface--silk bg-surface--grain">
           <div className="national-hero__inner">
-            <NationalFlagVideo />
             <Copy className="national-hero__copy" {...copyProps}>
               <Item className="national-hero__eyebrow" {...itemProps}>
                 PLU Argentina · {fill(copy.meta.edition, { year: edition.year })}
@@ -188,10 +186,9 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
 
   return (
     <main className="national-page">
-      {/* ── Portada: oscura en ambos temas, la bandera flameando como material ── */}
-      <header className="national-hero surface-dark-island bg-surface bg-surface--grain">
+      {/* ── Portada: oscura en ambos temas, la seda como material ── */}
+      <header className="national-hero surface-dark-island bg-surface bg-surface--silk bg-surface--grain">
         <div className="national-hero__inner">
-          <NationalFlagVideo />
           <Copy className="national-hero__copy" {...copyProps}>
             <Item className="national-hero__eyebrow" {...itemProps}>
               PLU Argentina · {fill(copy.meta.edition, { year: edition?.year ?? '' })}

@@ -515,11 +515,11 @@
 
 .rulebook-doc-panel__version {
   color: color-mix(in oklab, var(--color-accent) 55%, var(--color-text-primary));
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 5.5vw, 3.75rem);
+  font-family: var(--font-headline);
+  font-size: clamp(2.6rem, 5.5vw, 4rem);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
-  letter-spacing: -0.06em;
+  letter-spacing: 0;
   line-height: 0.85;
   margin: 0;
   opacity: 0.92;
@@ -549,7 +549,7 @@
   border-radius: 0;
   color: var(--color-brand-gold-ink);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.16em;
   padding: 0;
@@ -565,11 +565,12 @@
 }
 
 .rulebook-doc-panel__title {
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.8vw, 1.85rem);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  font-family: var(--font-headline);
+  font-size: clamp(26px, 2.8vw, 36px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
+  text-transform: uppercase;
   margin: 0;
   max-width: 22ch;
 }
@@ -602,7 +603,7 @@
 
 .rulebook-doc-panel__lang-label {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -817,7 +818,7 @@
 
 .rulebook-pdf-modal__eyebrow {
   color: var(--color-brand-celeste);
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1073,7 +1074,7 @@
   border: 1px solid var(--rulebook-badge-border, color-mix(in srgb, var(--color-accent) 22%, transparent));
   border-radius: var(--border-radius-pill);
   color: var(--rulebook-badge-fg, var(--color-accent-hover));
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.12em;
   padding: 3px 8px;
@@ -1191,12 +1192,13 @@
 }
 
 .motion-section-header--rulebook .motion-section-header__title {
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 4vw, 2.75rem);
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-  max-width: 12ch;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
+  max-width: 14ch;
+  text-transform: uppercase;
 }
 
 .motion-section-header--rulebook .motion-section-header__lead {
@@ -1217,11 +1219,13 @@
 }
 
 .rulebook-summary__title {
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 4vw, 2.75rem);
-  font-weight: 650;
-  letter-spacing: -0.04em;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
   margin: 0;
+  text-transform: uppercase;
 }
 
 .rulebook-summary__lead {
@@ -1270,11 +1274,11 @@
 
 .rulebook-summary__index {
   color: color-mix(in oklab, var(--color-accent) 48%, var(--color-text-primary));
-  font-family: var(--font-display);
-  font-size: clamp(1.45rem, 2.8vw, 2rem);
+  font-family: var(--font-headline);
+  font-size: clamp(1.6rem, 2.8vw, 2.2rem);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
-  letter-spacing: -0.05em;
+  letter-spacing: 0;
   line-height: 1;
   opacity: 0.85;
   padding-top: 2px;
@@ -1293,9 +1297,9 @@
   color: var(--color-text-primary);
   font-family: var(--font-display);
   font-size: clamp(1.05rem, 1.8vw, 1.25rem);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   margin: 0;
   transition: color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
@@ -1562,22 +1566,23 @@
 
 .rulebook-section__index {
   color: var(--rulebook-index-fg, color-mix(in srgb, var(--color-accent) 82%, transparent));
-  font-family: var(--font-display);
-  font-size: clamp(20px, 2.8vw, 24px);
+  font-family: var(--font-headline);
+  font-size: clamp(22px, 2.8vw, 28px);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0;
   line-height: 1;
   min-width: 2rem;
   padding-top: 2px;
 }
 
 .rulebook-section__title {
-  font-family: var(--font-display);
-  font-size: clamp(16px, 2.4vw, 18px);
-  font-weight: 700;
-  letter-spacing: -0.022em;
-  line-height: 1.25;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
+  text-transform: uppercase;
   margin: 0;
 }
 
@@ -1609,7 +1614,7 @@
 
 .rulebook-weight-grid__label {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 600;
   letter-spacing: 0.12em;
   margin: 0 0 8px;
@@ -1653,14 +1658,14 @@
 
 .rulebook-weight-chip__range {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
 .rulebook-weight-chip__unit {
   color: var(--color-text-muted);
   font-family: var(--font-family);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 500;
   letter-spacing: 0.02em;
 }

@@ -3,7 +3,8 @@ import { m } from 'motion/react'
 
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
-import { heroBandTitle, heroSequenceItem, heroStaggerContainer } from '../../motion/variants.ts'
+import { heroSequenceItem, heroStaggerContainer } from '../../motion/variants.ts'
+import HeroTitleWords from '../ui/HeroTitleWords.jsx'
 
 export default function PluPageHero({
   align = 'center',
@@ -33,12 +34,14 @@ export default function PluPageHero({
   const Root = reducedMotion ? 'header' : m.header
   const Breadcrumb = reducedMotion ? 'nav' : m.nav
   const Chapter = reducedMotion ? 'p' : m.p
-  const Title = reducedMotion ? 'h1' : m.h1
+  // En banda el titular entra palabra por palabra por CSS (hero-band.css):
+  // el h1 no anima entero para no sumar dos entradas.
+  const Title = reducedMotion || material ? 'h1' : m.h1
   const Description = reducedMotion ? 'p' : m.p
   const Extra = reducedMotion ? 'div' : m.div
   const Aside = reducedMotion ? 'aside' : m.aside
   const itemProps = reducedMotion ? {} : { variants: heroSequenceItem }
-  const titleProps = reducedMotion ? {} : { variants: material ? heroBandTitle : heroSequenceItem }
+  const titleProps = reducedMotion || material ? {} : { variants: heroSequenceItem }
   const rootProps = reducedMotion
     ? {}
     : { initial: 'hidden', animate: 'visible', variants: heroStaggerContainer }
@@ -60,7 +63,7 @@ export default function PluPageHero({
             </Chapter>
           ) : null}
           <Title className="plu-page-hero__title" {...titleProps}>
-            {title}
+            {material ? <HeroTitleWords>{title}</HeroTitleWords> : title}
           </Title>
           {description ? (
             <Description className="plu-page-hero__desc" {...itemProps}>

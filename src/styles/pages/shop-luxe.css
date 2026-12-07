@@ -1,6 +1,6 @@
-/* TIENDA — composición sobria: pestañas de texto con subrayado dorado, evento
-   destacado sin foto de fondo, filas editoriales para entradas y cursos,
-   tarjetas de producto 4:5 y un cajón con la ficha y la consulta.
+/* TIENDA — composición sobria: pestañas de texto con subrayado dorado, filas
+   editoriales para entradas y cursos, tarjetas de producto 4:5 y un cajón con
+   la ficha y la consulta. El destacado vive en la portada (shop-hero.css).
    El dorado vive solo en el subrayado de la pestaña, la acción principal y los
    rótulos de edición limitada. Solo transform + opacity en el movimiento. */
 
@@ -12,8 +12,8 @@
   color: var(--color-text-muted);
   font-family: var(--font-display);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+  font-weight: 500;
+  letter-spacing: 0.34em;
   margin: 0;
   text-transform: uppercase;
 }
@@ -93,278 +93,28 @@
   gap: clamp(36px, 5vw, 64px);
 }
 
-/* El calendario es otro capítulo: más aire que el hueco interno del destacado. */
-.shop-feature + .shop-section {
-  margin-top: clamp(12px, 2vw, 20px);
-}
-
-/* Evento destacado: una sola ficha. Fecha a escala en la primera columna,
-   nombre y sede en la del medio, la decisión (precio, cupo, botón) a la
-   derecha. La superficie es la única elevación de la pestaña. */
-.shop-feature__card {
-  background: var(--color-bg-surface);
-  border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  border-radius: 4px;
-  box-shadow: 0 30px 60px -36px color-mix(in srgb, var(--plu-cool-950, #0b0d12) 45%, transparent);
-  display: grid;
-  gap: clamp(20px, 3vw, 28px);
-  overflow: hidden;
-  padding: clamp(22px, 3vw, 36px);
-  position: relative;
-}
-
-/* Firma de la ficha: el filete del acento arriba, a todo el ancho. */
-.shop-feature__card::before {
-  background: var(--color-accent);
-  content: '';
-  height: 3px;
-  inset: 0 0 auto;
-  position: absolute;
-}
-
-[data-theme='dark'] .shop-feature__card {
-  background: color-mix(in srgb, #fff 4%, var(--color-bg-primary));
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7);
-}
-
-.shop-feature__date {
-  align-content: start;
-  color: var(--color-text-primary);
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-
-.shop-feature__day {
-  font-family: var(--font-headline);
-  font-size: clamp(3rem, 6vw, 4.75rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  line-height: 0.85;
-  white-space: nowrap;
-}
-
-.shop-feature__month {
-  color: var(--color-accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-}
-
-.shop-feature__year {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-}
-
-.shop-feature__copy {
-  align-content: start;
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-.shop-feature__title {
-  color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: var(--type-display-sm);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: 0.95;
-  margin: 0;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
-
-.shop-feature__meta {
-  align-items: center;
-  color: var(--color-text-secondary);
-  display: flex;
-  font-size: 14px;
-  gap: 8px;
-  margin: 0;
-}
-
-.shop-feature__meta svg {
-  color: var(--color-accent);
-  flex: none;
-}
-
-.shop-feature__types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-}
-
-.shop-feature__types li {
-  border: 1px solid color-mix(in srgb, var(--color-text-primary) 14%, transparent);
-  border-radius: 999px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-  padding: 6px 12px;
-}
-
-.shop-feature__buy {
-  align-content: start;
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-  padding-top: clamp(18px, 2.4vw, 24px);
-}
-
-.shop-feature__price {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-}
-
-.shop-feature__price span {
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.shop-feature__price strong {
-  color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: clamp(2.4rem, 4vw, 3.25rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  letter-spacing: 0;
-  line-height: 0.95;
-}
-
-.shop-feature__price--status {
-  color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: clamp(1.6rem, 2.4vw, 2rem);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: 0.01em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.shop-feature__soon {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 0;
-}
-
-.shop-feature__actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 24px;
-  margin-top: 4px;
-}
-
-.shop-feature__actions--quiet {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.shop-feature__actions--quiet .shop-link {
-  align-items: center;
-  display: inline-flex;
-  min-height: 44px;
-  padding-block: 10px;
-}
-
-/* Mobile: la fecha en un renglón (día, mes, año) arriba del rótulo. */
-@media (max-width: 899px) {
-  .shop-feature__date {
-    align-items: baseline;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-  }
-
-  .shop-feature__day {
-    font-size: clamp(2.5rem, 12vw, 3.25rem);
-  }
-}
-
-@media (min-width: 900px) {
-  .shop-feature__card {
-    align-items: start;
-    column-gap: clamp(28px, 4vw, 56px);
-    grid-template-columns: auto minmax(0, 1fr) minmax(15rem, 0.7fr);
-  }
-
-  .shop-feature__card:not(:has(.shop-feature__date)) {
-    grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.7fr);
-  }
-
-  .shop-feature__date {
-    border-right: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-    padding-right: clamp(24px, 3vw, 44px);
-  }
-
-  .shop-feature__buy {
-    border-left: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-    border-top: 0;
-    padding-left: clamp(24px, 3vw, 44px);
-    padding-top: 0;
-  }
-}
-
-/* Acción principal: el mismo dibujo que "Afiliarme" (acción del tema, radio
-   2px, versalitas, reflejo al pasar con .fx-shimmer). El texto toma el color
-   de acción del tema: en claro el azul nacional pide texto blanco. */
+/* Acción principal y enlace */
 .shop-cta {
   align-items: center;
-  background: var(--color-brand-action);
+  background: var(--color-brand-action, var(--color-brand-gold));
   border: 0;
   border-radius: 2px;
-  box-shadow:
-    0 1px 0 color-mix(in oklab, #fff 24%, transparent) inset,
-    0 10px 24px -10px color-mix(in srgb, var(--color-brand-action) 70%, transparent);
-  color: var(--color-brand-action-text);
+  color: var(--plu-cool-950, #0b0d12);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   gap: 12px;
-  justify-content: center;
-  letter-spacing: 0.1em;
-  min-height: 52px;
-  padding: 0 26px 0 28px;
+  letter-spacing: 0.18em;
+  min-height: 48px;
+  padding: 0 26px;
   text-transform: uppercase;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.shop-cta svg {
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .shop-cta:hover:not(:disabled) {
-  background: var(--color-brand-action-hover);
-  box-shadow:
-    0 1px 0 color-mix(in oklab, #fff 30%, transparent) inset,
-    0 14px 30px -10px color-mix(in srgb, var(--color-brand-action) 80%, transparent);
   transform: translateY(-1px);
-}
-
-.shop-cta:hover:not(:disabled) svg {
-  transform: translateX(3px);
 }
 
 .shop-cta:disabled {
@@ -373,7 +123,7 @@
 
 .shop-cta:focus-visible,
 .shop-link:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-brand-celeste);
   outline-offset: 3px;
 }
 
@@ -384,17 +134,12 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   padding: 0;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-brand-gold) 60%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
-  transition: text-decoration-color var(--motion-fast) var(--ease-out);
-}
-
-.shop-link:hover {
-  text-decoration-color: currentColor;
 }
 
 /* Secciones y filas */
@@ -410,18 +155,18 @@
 
 .shop-section__title {
   color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: var(--type-display-sm);
-  font-weight: var(--font-headline-weight);
-  letter-spacing: var(--font-headline-tracking);
-  line-height: 0.95;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
   margin: 0;
-  text-transform: uppercase;
 }
 
 .shop-section__lead {
   color: var(--color-text-muted);
   font-size: 14px;
+  font-weight: 300;
   line-height: 1.6;
   margin: 0;
   max-width: 52ch;
@@ -449,40 +194,35 @@
   font: inherit;
   gap: 10px clamp(16px, 3vw, 36px);
   grid-template-columns: 4.6rem minmax(0, 1fr);
-  padding: clamp(20px, 3vw, 30px) clamp(4px, 1vw, 12px);
+  padding: clamp(20px, 3vw, 30px) 0;
   text-align: left;
-  transition: background-color var(--motion-fast) var(--ease-out);
   width: 100%;
 }
 
-.shop-row__hit:hover {
-  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
-}
-
 .shop-row__hit:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-brand-celeste);
   outline-offset: 2px;
 }
 
 .shop-row__date {
   color: var(--color-text-primary);
   display: grid;
+  font-family: var(--font-display);
   line-height: 1;
 }
 
 .shop-row__day {
-  font-family: var(--font-headline);
-  font-size: clamp(1.9rem, 3vw, 2.5rem);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  white-space: nowrap;
+  font-weight: 300;
+  letter-spacing: -0.04em;
 }
 
 .shop-row__month {
-  color: var(--color-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
   margin-top: 6px;
 }
 
@@ -502,9 +242,9 @@
 .shop-row__title {
   color: var(--color-text-primary);
   font-family: var(--font-display);
-  font-size: clamp(1.15rem, 2vw, 1.45rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: clamp(1.2rem, 2.4vw, 1.7rem);
+  font-weight: 300;
+  letter-spacing: -0.03em;
   line-height: 1.15;
   transition: transform var(--motion-slow) var(--ease-out);
 }
@@ -517,6 +257,7 @@
 .shop-row__types {
   color: var(--color-text-muted);
   font-size: 13px;
+  font-weight: 300;
 }
 
 .shop-row__types {
@@ -537,10 +278,10 @@
 }
 
 .shop-row__foot {
-  align-items: center;
+  align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 22px;
+  gap: 4px 22px;
   grid-column: 2;
   justify-content: space-between;
 }
@@ -549,8 +290,7 @@
   color: var(--color-text-primary);
   font-family: var(--font-display);
   font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .shop-row__hint {
@@ -558,35 +298,10 @@
   color: var(--color-text-muted);
   display: inline-flex;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   gap: 8px;
   letter-spacing: 0;
   text-transform: none;
-}
-
-/* Con venta abierta el rótulo es un botón tonal que se llena al pasar. */
-.shop-row__hint--buy {
-  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-accent) 34%, transparent);
-  border-radius: 2px;
-  color: var(--color-accent-ink, var(--color-accent));
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  min-height: 40px;
-  padding: 0 14px 0 16px;
-  text-transform: uppercase;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-
-.shop-row__hit:hover .shop-row__hint--buy,
-.shop-row__hit:focus-visible .shop-row__hint--buy {
-  background: var(--color-brand-action);
-  border-color: transparent;
-  color: var(--color-brand-action-text);
 }
 
 /* Tarjetas de producto */
@@ -949,28 +664,6 @@
     letter-spacing: 0.14em;
     min-height: 48px;
     width: 100%;
-  }
-
-  .shop-feature__actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .shop-feature__actions .shop-cta,
-  .shop-feature__actions .shop-link {
-    justify-content: center;
-    min-height: 48px;
-    width: 100%;
-  }
-
-  .shop-feature__actions--quiet {
-    align-items: flex-start;
-  }
-
-  .shop-feature__actions--quiet .shop-link {
-    justify-content: flex-start;
-    text-align: left;
-    width: auto;
   }
 
   .shop-drawer {
@@ -1395,9 +1088,6 @@
   .shop-tabs__indicator,
   .shop-tabs__tab,
   .shop-cta,
-  .shop-cta svg,
-  .shop-row__hit,
-  .shop-row__hint--buy,
   .shop-row__title,
   .shop-card__img,
   .shop-drawer__thumbs button,
@@ -1407,8 +1097,7 @@
 
   .shop-row__hit:hover .shop-row__title,
   .shop-card__hit:hover .shop-card__img,
-  .shop-cta:hover:not(:disabled),
-  .shop-cta:hover:not(:disabled) svg {
+  .shop-cta:hover:not(:disabled) {
     transform: none;
   }
 }
