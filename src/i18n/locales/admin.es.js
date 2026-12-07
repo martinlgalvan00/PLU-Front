@@ -2935,7 +2935,8 @@ export default {
     offline: {
       online: 'En línea',
       offline: 'Sin conexión',
-      pending: '{{count}} pendiente(s)',
+      pending: '{{count}} pendientes',
+      pendingOne: '1 pendiente',
       syncNow: 'Sincronizar',
       syncing: 'Sincronizando…',
       sessionExpired:

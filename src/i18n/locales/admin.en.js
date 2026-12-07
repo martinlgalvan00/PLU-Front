@@ -2899,6 +2899,7 @@ export default {
       online: 'Online',
       offline: 'Offline',
       pending: '{{count}} pending',
+      pendingOne: '1 pending',
       syncNow: 'Sync',
       syncing: 'Syncing…',
       sessionExpired:
