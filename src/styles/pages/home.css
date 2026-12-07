@@ -5424,10 +5424,19 @@
   max-width: 42ch;
 }
 
+/* Fecha protagonista: es el dato que decide la visita (competir o ir a
+   mirar), así que va en el display de la portada y no como texto de meta. */
 .pitbull-spotlight__home-meta time {
   color: #fff;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  display: block;
+  flex: 1 1 100%;
+  font-family: var(--font-headline);
+  font-size: clamp(2.5rem, 9vw, 4.75rem);
+  font-weight: var(--font-headline-weight, 600);
+  letter-spacing: var(--font-headline-tracking, -0.005em);
+  line-height: var(--font-headline-leading, 0.92);
+  margin-bottom: 6px;
+  text-transform: uppercase;
 }
 
 /* Ocupación live del torneo. Sin card: una cifra, una regla y una línea de
@@ -5679,66 +5688,84 @@
   }
 }
 
-@media (min-width: 1200px) {
+/* Desktop: split editorial. El texto vive sobre obsidiana a la izquierda y
+   las medallas del torneo ocupan la mitad derecha a sangre, fundidas hacia
+   el texto. Distinto del hero (foto a sangre detrás del titular) para que la
+   portada no dibuje dos veces la misma composición. */
+@media (min-width: 960px) {
   .pitbull-spotlight__home-stage {
-    min-height: clamp(440px, 46vh, 560px);
+    background: #08090c;
+    grid-template-areas: 'copy photo';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: clamp(520px, 64vh, 680px);
+  }
+
+  /* Absoluta sobre la mitad derecha: la foto es vertical y, en flujo,
+     estiraba la banda a su alto intrínseco. */
+  .pitbull-spotlight__home-canvas {
+    inset: 0 0 0 50%;
+  }
+
+  .pitbull-spotlight__home-hero-img {
+    object-position: center 58%;
+  }
+
+  .pitbull-spotlight__home-hero-scrim {
+    background:
+      linear-gradient(90deg, #08090c 0%, rgba(8, 9, 12, 0.62) 16%, transparent 46%),
+      linear-gradient(180deg, rgba(8, 9, 12, 0.35) 0%, transparent 22%, transparent 70%, rgba(8, 9, 12, 0.55) 100%);
   }
 
   .pitbull-spotlight__home-overlay {
-    gap: 12px;
-    max-width: min(640px, 48vw);
-    padding-inline: clamp(36px, 5vw, 72px);
+    align-content: center;
+    gap: 14px;
+    grid-area: copy;
+    max-width: 620px;
+    padding: clamp(56px, 8vh, 96px) clamp(32px, 4vw, 64px) clamp(56px, 8vh, 96px)
+      clamp(32px, 5vw, 88px);
   }
 
   .pitbull-spotlight__home-event-logo {
-    height: clamp(64px, 5.2vw, 88px);
-    max-width: min(40vw, 480px);
+    filter: none;
+    height: clamp(80px, 7.4vw, 116px);
+    max-width: min(40vw, 520px);
+  }
+
+  .pitbull-spotlight__home-meta {
+    font-size: 15px;
+  }
+
+  .pitbull-spotlight__home-meta time {
+    font-size: clamp(3.5rem, 5.6vw, 5.5rem);
+  }
+
+  .pitbull-spotlight__home-actions {
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    margin-top: 14px;
+    padding-top: 22px;
   }
 
   .pitbull-spotlight__home-kicker {
     font-size: 12px;
-    gap: 8px;
-    letter-spacing: 0.16em;
   }
 }
 
+/* El split pide más aire a medida que crece el ancho; la foto no pasa de la
+   mitad para que el texto siga siendo la entrada. */
 @media (min-width: 1600px) {
   .pitbull-spotlight__home-stage {
-    min-height: clamp(480px, 48vh, 600px);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    min-height: clamp(600px, 60vh, 760px);
+  }
+
+  .pitbull-spotlight__home-canvas {
+    inset-inline-start: 55%;
   }
 
   .pitbull-spotlight__home-overlay {
-    max-width: min(720px, 42vw);
-    padding-inline: clamp(48px, 5.5vw, 88px);
-    padding-bottom: clamp(28px, 4.5vh, 44px);
-  }
-
-  .pitbull-spotlight__home-event-logo {
-    height: clamp(72px, 4.6vw, 96px);
-    max-width: min(36vw, 520px);
-  }
-
-  .pitbull-spotlight__home-kicker {
-    font-size: 12.5px;
-  }
-
-  .pitbull-spotlight__home-hero-img {
-    object-position: center 40%;
-  }
-}
-
-@media (min-width: 1920px) {
-  .pitbull-spotlight__home-stage {
-    min-height: clamp(500px, 50vh, 640px);
-  }
-
-  .pitbull-spotlight__home-overlay {
-    max-width: min(760px, 40vw);
-  }
-
-  .pitbull-spotlight__home-event-logo {
-    height: clamp(80px, 4.2vw, 104px);
-    max-width: min(34vw, 560px);
+    justify-self: end;
+    max-width: 700px;
+    padding-inline-end: clamp(48px, 5vw, 96px);
   }
 }
 

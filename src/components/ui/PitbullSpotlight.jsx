@@ -1,11 +1,5 @@
 import { ArrowRight, Ticket } from 'lucide-react'
 import { m } from 'motion/react'
-import photoLiftAvif from '../../assets/DSC00346-display.avif'
-import photoLiftAvif640 from '../../assets/DSC00346-display-640.avif'
-import photoLiftAvif1280 from '../../assets/DSC00346-display-1280.avif'
-import photoLiftWebp from '../../assets/DSC00346-display.webp'
-import photoLiftWebp640 from '../../assets/DSC00346-display-640.webp'
-import photoLiftWebp1280 from '../../assets/DSC00346-display-1280.webp'
 import photoMedals from '../../assets/DSC01606-display.jpg'
 import photoMedalsAvif from '../../assets/DSC01606-display.avif'
 import photoMedalsAvif480 from '../../assets/DSC01606-display-480.avif'
@@ -274,6 +268,13 @@ export default function PitbullSpotlight({
     }
     const showSecondary = primaryAction !== onDetail
     const repeatsHomeAffiliation = primaryAction === onJoin
+    // Sólo con la venta prendida: un botón a una compra cerrada es peor que
+    // no tenerlo.
+    const ticketsOnSale = Boolean(onTickets) && canBuyEventTickets(event)
+    // Con la inscripción cerrada, "Afiliarme" repite el CTA del hero y la
+    // banda quedaba sin acción principal. Si hay entradas, esa es la acción
+    // que todavía se puede hacer con este torneo: pasa a ser el botón.
+    const ticketsLead = repeatsHomeAffiliation && ticketsOnSale
     const soonHint =
       !checkoutOpen && !isFinished && openDayLabel
         ? t('pages.pitbull.spotlight.opensOnCta', { date: openDayLabel })
@@ -342,28 +343,19 @@ export default function PitbullSpotlight({
             aria-hidden={isPitbullEvent ? undefined : true}
           >
             {isPitbullEvent ? (
+              /* Las medallas del torneo, no la sentadilla del hero: la
+                  portada no repite foto. Desde 960px la foto ocupa la mitad
+                  derecha del split; debajo va a sangre detrás del texto. */
               <picture>
                 <source
                   type="image/avif"
-                  media="(min-width: 640px) and (max-width: 1599px)"
-                  srcSet={`${photoLiftAvif640} 640w, ${photoLiftAvif1280} 1280w, ${photoLiftAvif} 2048w`}
-                  sizes="100vw"
-                />
-                <source
-                  type="image/webp"
-                  media="(min-width: 640px) and (max-width: 1599px)"
-                  srcSet={`${photoLiftWebp640} 640w, ${photoLiftWebp1280} 1280w, ${photoLiftWebp} 2048w`}
-                  sizes="100vw"
-                />
-                <source
-                  type="image/avif"
                   srcSet={`${photoMedalsAvif480} 480w, ${photoMedalsAvif800} 800w, ${photoMedalsAvif} 1153w`}
-                  sizes="100vw"
+                  sizes="(min-width: 960px) 50vw, 100vw"
                 />
                 <source
                   type="image/webp"
                   srcSet={`${photoMedalsWebp480} 480w, ${photoMedalsWebp800} 800w, ${photoMedalsWebp} 1153w`}
-                  sizes="100vw"
+                  sizes="(min-width: 960px) 50vw, 100vw"
                 />
                 <img
                   src={photoMedals}
@@ -473,6 +465,17 @@ export default function PitbullSpotlight({
 
             <OverlayItem {...overlayItemProps}>
               <footer className="pitbull-spotlight__home-actions">
+                {ticketsLead ? (
+                  <Button
+                    variant="gold"
+                    className="pitbull-spotlight__home-cta motion-icon-shift"
+                    onClick={() => onTickets?.()}
+                  >
+                    <Ticket size={16} aria-hidden />
+                    {t('pages.home.spectatorTickets')}
+                    <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
+                  </Button>
+                ) : null}
                 {repeatsHomeAffiliation ? (
                   <button
                     type="button"
@@ -507,7 +510,7 @@ export default function PitbullSpotlight({
                     que hasta acá no tenía ninguna entrada desde la portada.
                     Sólo aparece si el evento tiene la venta prendida: un link
                     a una compra cerrada es peor que no tenerlo. */}
-                {onTickets && canBuyEventTickets(event) ? (
+                {ticketsOnSale && !ticketsLead ? (
                   <button
                     type="button"
                     className="pitbull-spotlight__home-cta-tickets motion-icon-shift"
