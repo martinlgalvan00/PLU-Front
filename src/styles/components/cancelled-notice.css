@@ -4,19 +4,35 @@
 
 .cancelled-notice {
   align-items: start;
-  animation: cancelled-notice-in 240ms var(--ease-out) both;
-  border-left: 2px solid var(--color-border-strong);
+  animation: cancelled-notice-in 320ms var(--ease-out) both;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
   display: grid;
-  gap: 4px 12px;
+  gap: 4px 14px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   margin-top: 18px;
   max-width: 62ch;
-  padding: 2px 0 2px 14px;
+  overflow: hidden;
+  padding: 14px 8px 14px 18px;
+  position: relative;
+}
+
+/* Filete neutro: es información, no un error. */
+.cancelled-notice::before {
+  background: var(--color-border-strong);
+  content: '';
+  inset: 0 auto 0 0;
+  position: absolute;
+  width: 3px;
 }
 
 .cancelled-notice__icon {
-  color: var(--color-text-muted);
-  margin-top: 2px;
+  background: color-mix(in srgb, var(--color-text-muted) 14%, transparent);
+  border-radius: 50%;
+  box-sizing: content-box;
+  color: var(--color-text-secondary);
+  padding: 9px;
 }
 
 .cancelled-notice__body {
@@ -54,7 +70,7 @@
   display: inline-flex;
   height: 44px;
   justify-content: center;
-  margin: -12px -12px 0 0;
+  margin: -8px 0 0 0;
   transition: color var(--motion-fast) var(--ease-out);
   width: 44px;
 }

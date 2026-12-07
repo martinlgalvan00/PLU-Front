@@ -66,6 +66,39 @@
   min-width: 0;
 }
 
+/* Quién es: avatar chico + rol en una fila, sobre el nombre. */
+.account-hero__who {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.account-hero__avatar {
+  align-items: center;
+  background: linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(185, 227, 250, 0.22),
+    0 0 0 4px rgba(185, 227, 250, 0.06);
+  color: var(--plu-ice-white, #f5f8fb);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--font-headline);
+  font-size: 17px;
+  font-weight: var(--font-headline-weight);
+  height: 44px;
+  justify-content: center;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  width: 44px;
+}
+
+.account-hero__avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
 .account-hero__eyebrow {
   color: rgba(255, 255, 255, 0.58);
   display: block;
@@ -2038,25 +2071,27 @@
 
 .account-photo__ring-fill {
   fill: none;
-  stroke: var(--color-brand-gold);
+  stroke: var(--color-accent);
   stroke-linecap: round;
   stroke-width: 3;
   transition: stroke-dashoffset var(--motion-slow) var(--ease-out);
 }
 
 .account-photo__avatar {
-  background: linear-gradient(155deg, var(--plu-gold-400), var(--plu-gold-600));
-  border: 1px solid rgba(242, 183, 5, 0.35);
+  background:
+    radial-gradient(120% 90% at 30% 15%, rgba(185, 227, 250, 0.16), transparent 60%),
+    linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
+  border: 1px solid rgba(185, 227, 250, 0.2);
   border-radius: 50%;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
-  color: #141518;
+  color: var(--plu-ice-white, #f5f8fb);
   cursor: pointer;
   flex: none;
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 600;
+  font-family: var(--font-headline);
+  font-size: 32px;
+  font-weight: var(--font-headline-weight);
   height: 88px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   padding: 0;
   position: relative;
   transition:
@@ -3526,58 +3561,16 @@
     linear-gradient(165deg, #1a1c22 0%, #121418 100%);
 }
 
-.account-verify--gate {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 48%),
-    color-mix(in srgb, var(--color-accent) 6%, var(--color-bg-surface));
-}
-
-/* Es la próxima acción de toda la cuenta: botón lleno, no un link más. */
-.account-verify--gate .account-verify__action {
-  background: var(--color-brand-action);
-  border-color: var(--color-brand-action);
-  color: var(--color-brand-action-text);
-}
-
-.account-verify--gate .account-verify__action:hover {
-  background: var(--color-brand-action-hover);
-  border-color: var(--color-brand-action-hover);
-  color: var(--color-brand-action-text);
-}
-
-.account-verify--gate::before {
-  background: linear-gradient(
-    180deg,
-    var(--color-brand-gold) 0%,
-    color-mix(in srgb, var(--color-brand-gold) 55%, #92400e) 100%
-  );
-}
-
-.account-verify--profile-notice {
-  position: relative;
-  gap: 12px 16px;
-}
-
-.account-verify--profile-notice .account-verify__title {
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-
-.account-verify--profile-notice .account-verify__lead {
-  font-size: 13px;
-  line-height: 1.45;
-  max-width: 52ch;
-}
-
+/* El mensaje que dejó el equipo va como cita, no como texto suelto. */
 .account-verify--profile-notice .account-verify__email {
+  border-left: 2px solid var(--color-border-strong);
   color: var(--color-text-primary);
   display: block;
   font-family: var(--font-family);
   font-size: 13px;
   line-height: 1.5;
-  margin: 8px 0 0;
+  margin: 10px 0 0;
+  padding-left: 12px;
 }
 
 .account-verify--profile-notice .account-verify__email::before {
@@ -3604,10 +3597,6 @@
 .account-verify__dismiss:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-}
-
-.account-verify__action svg {
-  flex: none;
 }
 
 .account-qr-pass__gate {
@@ -3969,95 +3958,95 @@
    Notice glass compacto — no debe dominar el viewport.
    ============================================= */
 
+/* ── Aviso de cuenta ─────────────────────────────────────────────────
+   Una anatomía para todos: superficie sólida, filete de tono al borde,
+   medallón con el ícono, título + bajada y una acción primaria. El tono
+   (--notice-tone) es el único acento: celeste = pendiente, verde = resuelto.
+   Entra una vez, sin loops. */
 .account-verify {
+  --notice-tone: var(--color-accent);
   align-items: flex-start;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%),
-    color-mix(in srgb, var(--color-bg-surface) 82%, transparent);
-  backdrop-filter: blur(14px) saturate(1.15);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15);
-  border: 1px solid color-mix(in srgb, var(--color-border-subtle) 75%, rgba(255, 255, 255, 0.12));
+  animation: account-notice-in 380ms var(--ease-out) both;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--border-radius-lg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 20px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--elevation-sm);
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: 12px 16px;
   margin: 24px auto 32px;
   max-width: 1080px;
-  overflow: visible;
-  padding: 10px 14px 10px 16px;
+  overflow: hidden;
+  padding: 16px 18px 16px 22px;
   position: relative;
   width: calc(100% - 2 * clamp(20px, 5vw, 48px));
 }
 
 .account-verify::before {
-  background: linear-gradient(
-    180deg,
-    var(--color-brand-gold) 0%,
-    color-mix(in srgb, var(--color-brand-gold) 40%, #92400e) 100%
-  );
-  border-radius: var(--border-radius-lg) 0 0 var(--border-radius-lg);
+  animation: account-notice-rail 640ms var(--ease-out) 120ms both;
+  background: var(--notice-tone);
   content: '';
   inset: 0 auto 0 0;
   position: absolute;
+  transform-origin: top;
   width: 3px;
 }
 
-/* Estado resuelto: el filete y el ícono pasan de oro (pendiente) a verde
-   (verificado), sin tocar el resto del material. */
-.account-verify--verified::before {
-  background: linear-gradient(
-    180deg,
-    var(--color-success-text) 0%,
-    color-mix(in srgb, var(--color-success-text) 45%, transparent) 100%
-  );
+@keyframes account-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
-.account-verify--verified .account-verify__icon {
-  background: color-mix(in srgb, var(--color-success-text) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-success-text) 26%, transparent);
-  color: var(--color-success-text);
+@keyframes account-notice-rail {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Estado resuelto: filete e ícono pasan a verde, el resto no cambia. */
+.account-verify--verified {
+  --notice-tone: var(--color-success-text);
 }
 
 .account-verify__icon {
   align-items: center;
-  margin-top: 2px;
-  background: color-mix(in srgb, var(--color-brand-gold) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
+  background: color-mix(in srgb, var(--notice-tone) 12%, transparent);
   border-radius: 50%;
-  color: var(--color-brand-gold);
+  color: var(--notice-tone);
   display: flex;
   flex-shrink: 0;
-  height: 28px;
+  height: 36px;
   justify-content: center;
-  width: 28px;
+  width: 36px;
 }
 
 .account-verify__icon svg {
-  height: 14px;
-  width: 14px;
+  height: 18px;
+  width: 18px;
 }
 
 .account-verify__copy {
-  flex: 1 1 200px;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
 .account-verify__title {
   color: var(--color-text-primary);
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-size: 15px;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
   margin: 0;
 }
 
 .account-verify__lead {
   color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.35;
-  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 3px 0 0;
   max-width: 62ch;
 }
 
@@ -4121,7 +4110,7 @@
 }
 
 .account-verify__otp-input:focus-visible {
-  border-color: color-mix(in srgb, var(--color-brand-gold) 55%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
   outline: 2px solid color-mix(in srgb, var(--color-brand-celeste) 40%, transparent);
   outline-offset: 1px;
 }
@@ -4149,26 +4138,40 @@
   margin: 0;
 }
 
+/* Acción primaria: la flecha avanza al pasar el mouse. */
 .account-verify__action {
-  background: color-mix(in srgb, var(--color-bg-elevated) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
   border-radius: var(--border-radius-pill);
-  color: var(--color-text-primary);
+  color: var(--color-brand-action-text);
   cursor: pointer;
+  display: inline-flex;
   flex-shrink: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 14px;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
+  padding: 0 18px;
+  transition: background-color var(--motion-fast) var(--ease-out);
 }
 
 .account-verify__action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-brand-gold) 16%, transparent);
-  border-color: var(--color-brand-gold);
+  background: var(--color-brand-action-hover);
+}
+
+.account-verify__action svg {
+  flex: none;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.account-verify__action:hover:not(:disabled) svg {
+  transform: translateX(3px);
+}
+
+.account-verify__action:focus-visible {
+  outline: 2px solid var(--institution-focus, var(--color-accent));
+  outline-offset: 2px;
 }
 
 .account-verify__action:disabled {
@@ -4176,41 +4179,20 @@
   opacity: 0.65;
 }
 
-[data-theme='light'] .account-verify {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(245, 250, 255, 0.9) 100%),
-    var(--color-bg-surface);
-  border-color: rgba(16, 30, 48, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 6px 16px rgba(15, 17, 23, 0.05);
-}
+@media (prefers-reduced-motion: reduce) {
+  .account-verify,
+  .account-verify::before {
+    animation: none;
+  }
 
-[data-theme='light'] .account-verify__title {
-  color: #15171c;
-}
+  .account-verify__action,
+  .account-verify__action svg {
+    transition: none;
+  }
 
-[data-theme='light'] .account-verify__action {
-  background: #fff;
-  border-color: color-mix(in srgb, var(--color-brand-gold) 50%, rgba(15, 17, 23, 0.16));
-  color: #15171c;
-}
-
-[data-theme='light'] .account-verify--gate {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, transparent 60%),
-    color-mix(in srgb, var(--color-accent) 5%, var(--color-bg-surface));
-}
-
-[data-theme='light'] .account-verify--gate .account-verify__action {
-  background: var(--color-brand-action);
-  border-color: var(--color-brand-action);
-  color: var(--color-brand-action-text);
-}
-
-[data-theme='light'] .account-verify--gate .account-verify__action:hover {
-  background: var(--color-brand-action-hover);
-  border-color: var(--color-brand-action-hover);
+  .account-verify__action:hover:not(:disabled) svg {
+    transform: none;
+  }
 }
 
 .account-verify--email {
