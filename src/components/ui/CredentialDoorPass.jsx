@@ -54,6 +54,37 @@ function useScreenWakeLock() {
   }, [])
 }
 
+/**
+ * Hora con segundos que corre mientras el pase está abierto. Es la señal de
+ * "pantalla en vivo" para Seguridad: una captura reenviada queda congelada.
+ * No es una medida de seguridad (el QR se valida en el servidor), es un
+ * cotejo visual rápido. Con movimiento reducido el reloj sigue: cambia texto,
+ * no se mueve nada.
+ */
+function DoorPassLiveClock() {
+  const { locale, t } = useI18n()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const time = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(now)
+  return (
+    <p className="door-pass__live" title={t('account.qr.door.liveHint')}>
+      <span className="door-pass__live-dot" aria-hidden />
+      <span>{t('account.qr.door.live')}</span>
+      {/* Sin aria-live: un lector de pantalla no tiene que anunciar cada segundo. */}
+      <time className="door-pass__live-time">{time}</time>
+    </p>
+  )
+}
+
 function DoorPassBody({
   athlete,
   memberCode,
@@ -181,6 +212,7 @@ function DoorPassBody({
             )}
           </div>
           <p className="door-pass__qr-caption">{t('account.qr.door.qrCaption')}</p>
+          {qrSrc ? <DoorPassLiveClock /> : null}
           {spokenCode ? (
             <p className="door-pass__spoken">
               <span>{t('account.qr.verifyLabel')}</span>

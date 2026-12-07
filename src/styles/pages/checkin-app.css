@@ -171,6 +171,12 @@
   --station-tone: var(--admin-status-success);
 }
 
+/* Identificado, esperando que Seguridad confirme: el color de la marca, ni
+   verde (todavía no pasa) ni rojo (no se rechazó). */
+.station-result[data-outcome='identified'] {
+  --station-tone: var(--admin-brand);
+}
+
 /* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
    vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
 .station-result[data-outcome='queued_offline'] {
@@ -412,6 +418,65 @@
   }
 
   .station-result__timer {
+    display: none;
+  }
+}
+
+/* ── Confirmación de Seguridad ─────────────────────────────────────────────
+   Pegada a la ficha: dos botones grandes, el de confirmar a todo el ancho
+   disponible. Se tocan con el pulgar y con guantes; nunca menos de 56px. */
+.station-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.station-confirm__actions {
+  display: grid;
+  gap: 10px;
+}
+
+/* En el teléfono, uno debajo del otro: "Confirmar ingreso" entra en una línea
+   y ningún pulgar toca el botón equivocado. Con más ancho, lado a lado. */
+@media (min-width: 560px) {
+  .station-confirm__actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.station-confirm__actions .btn {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+}
+
+.station-confirm .station-confirm__reject {
+  border-color: var(--admin-status-danger);
+  color: var(--admin-status-danger);
+  min-height: 52px;
+  padding-inline: 20px;
+}
+
+.station-confirm .station-confirm__reject:hover {
+  background: color-mix(in srgb, var(--admin-status-danger) 10%, transparent);
+}
+
+.station-confirm__hint {
+  color: var(--admin-muted);
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+}
+
+/* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
+.checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .station-confirm__hint {
     display: none;
   }
 }

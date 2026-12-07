@@ -2709,6 +2709,11 @@ export function createTicketRoutes({
   const stationScanSchema = z.object({
     code: z.string().trim().min(1).max(500),
     eventSlug: z.string().trim().min(1).max(200),
+    // `preview` identifica a la persona sin registrar el ingreso: Seguridad
+    // coteja la ficha y confirma con un segundo envío sin `mode` (o `commit`),
+    // que revalida todo desde cero. Sin `mode` es el ingreso directo de
+    // siempre (molinete y puestos con la versión anterior).
+    mode: z.enum(['preview', 'commit']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3072,7 +3077,8 @@ export function createTicketRoutes({
     stationDoorCodeLimiter,
     async (req, res, next) => {
       try {
-        const { code, eventSlug } = req.validatedBody
+        const { code, eventSlug, mode } = req.validatedBody
+        const preview = mode === 'preview'
         const idempotencyKey = readIdempotencyKey(req)
         const timing = serverTiming()
         const user = req.auth.user
@@ -3111,7 +3117,16 @@ export function createTicketRoutes({
               console.warn('station: no se pudo leer la persona escaneada:', error?.message)
               return null
             })
-            if (target.ticketId) {
+            if (preview) {
+              // Solo lectura: lo que se puede decidir sin escribir (evento,
+              // otro evento, zona) ya cortó arriba o corta acá. Uso único,
+              // ventanas de acceso y estado de la entrada los decide el ingreso
+              // confirmado; el preview no los adelanta para no prometer de más.
+              if (target.registrationId && zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
+                throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
+              }
+              outcome = 'identified'
+            } else if (target.ticketId) {
               // La generación del PT1 verificado: una reemisión que commitea
               // mientras este ingreso espera el lock sale REVOKED, rote o no el token.
               verdict = await accreditWithEngine(req, idempotencyKey, {
@@ -3128,7 +3143,7 @@ export function createTicketRoutes({
               })
               if (!verdict) await repo().checkInRegistration(target.registrationId, gate, actor(req), zoneScope)
             }
-            outcome = 'checked_in'
+            outcome ??= 'checked_in'
           }
         } catch (error) {
           const code = error?.details?.code
@@ -3159,7 +3174,9 @@ export function createTicketRoutes({
           // El registro de escaneos no tiene "otro evento": queda como inválido
           // con su código, en vez de descartarse sin rastro. Un replay del
           // motor ya quedó registrado con el primer intento.
-          verdict?.replayed
+          // El preview que identificó no es un escaneo: lo registra el ingreso
+          // confirmado. Sus rechazos (no encontrada, otra zona) sí quedan.
+          verdict?.replayed || outcome === 'identified'
             ? null
             : recordScanEvent(getSupabaseAdmin?.(), {
                 kind: 'unknown',

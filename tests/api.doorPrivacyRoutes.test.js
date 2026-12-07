@@ -87,13 +87,108 @@ describe('puesto de Seguridad en vivo', () => {
     event_days: [{ date: '2099-12-06' }, { date: '2099-12-05' }],
   }
 
-  function scan(server, code, eventSlug = 'torneo-a') {
+  function scan(server, code, eventSlug = 'torneo-a', extra = {}) {
     return fetch(`${server.url}/api/tickets/checkin/station`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ eventSlug, code }),
+      body: JSON.stringify({ eventSlug, code, ...extra }),
     })
   }
+
+  it('preview: identifica a la persona y no registra el ingreso ni el escaneo', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const checkIn = vi.fn()
+    const inserts = []
+    const supabase = supabaseDouble(null, openEvent)
+    const from = supabase.from
+    supabase.from = (table) => {
+      const builder = from(table)
+      if (table === 'check_ins' || table === 'events') return builder
+      return {
+        upsert: (row) => {
+          inserts.push(row)
+          return { select: async () => ({ data: [], error: null }) }
+        },
+        insert: async (row) => {
+          inserts.push(row)
+          return { data: null, error: null }
+        },
+      }
+    }
+    const server = listen(appWith({
+      locateTicketForCheckIn: vi.fn(async () => ({
+        id: 'ticket-1',
+        event_id: EVENT_ID,
+        holder: { attendee_name: 'Persona Ficticia', credential_label: 'GENERAL', ticket_type_name: 'General' },
+      })),
+      checkIn,
+    }, { supabase }))
+    try {
+      const response = await scan(server, QR_TOKEN, 'torneo-a', { mode: 'preview' })
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body).toMatchObject({
+        outcome: 'identified',
+        person: { kind: 'ticket', name: 'Persona Ficticia', credential: 'GENERAL' },
+      })
+      expect(checkIn).not.toHaveBeenCalled()
+      expect(inserts).toEqual([])
+
+      // La confirmación es el ingreso de siempre: revalida y recién ahí registra.
+      checkIn.mockResolvedValue({ ticket: { qr_token: QR_TOKEN }, checkIn: { id: 'in-1' } })
+      const confirmed = await (await scan(server, QR_TOKEN, 'torneo-a', { mode: 'commit' })).json()
+      expect(confirmed.outcome).toBe('checked_in')
+      expect(checkIn).toHaveBeenCalledOnce()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('preview: los rechazos que se deciden sin escribir salen igual que en el ingreso', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Staff', scope: 'staff_only' },
+    }))
+    const checkInRegistration = vi.fn()
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration,
+    }, {
+      supabase: supabaseDouble(null, openEvent),
+      athleteRepository: {
+        staffCredential: async (code) => (code === ATHLETE_TOKEN
+          ? {
+              athlete: { full_name: 'Atleta Ficticia' },
+              registration: { id: REGISTRATION_ID, event_id: EVENT_ID },
+            }
+          : null),
+      },
+    }))
+    try {
+      const zone = await (await scan(server, ATHLETE_TOKEN, 'torneo-a', { mode: 'preview' })).json()
+      expect(zone.outcome).not.toBe('identified')
+      expect(zone.outcome).not.toBe('checked_in')
+      expect(checkInRegistration).not.toHaveBeenCalled()
+
+      const unknown = await (
+        await scan(server, 'e5555555-5555-4555-8555-555555555555', 'torneo-a', { mode: 'preview' })
+      ).json()
+      expect(unknown.outcome).toBe('not_found')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('rechaza un mode desconocido', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const server = listen(appWith({}, { supabase: supabaseDouble(null, openEvent) }))
+    try {
+      const response = await scan(server, QR_TOKEN, 'torneo-a', { mode: 'force' })
+      expect(response.status).toBe(400)
+    } finally {
+      await server.close()
+    }
+  })
 
   it('acredita de una vez y dice a quién, sin DNI ni token de la credencial', async () => {
     readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
