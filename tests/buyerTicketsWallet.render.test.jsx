@@ -82,7 +82,7 @@ describe('BuyerTicketsWallet', () => {
 
     expect(screen.queryByTestId('ticket-pass-preview')).toBeNull()
     expect(screen.queryByText('AB12CD')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Descargar entrada' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Descargar imagen' })).toBeNull()
     // Fecha corta, con espacios no cortables para que no se parta en mobile.
     expect(screen.getByText(/Se habilita el lun\s1\sjun\s·\s00:00/)).toBeTruthy()
     // Cuenta regresiva y línea de tiempo con las fechas reales de la entrada.
