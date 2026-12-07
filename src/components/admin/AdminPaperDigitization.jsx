@@ -1,5 +1,4 @@
 import { useId, useState } from 'react'
-import { ClipboardList } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { Field } from '../ui/FormFields.jsx'
 import Pill from '../ui/Pill.jsx'
@@ -95,7 +94,7 @@ export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizeP
       <header className="admin-event-security__head">
         <div className="admin-event-security__head-copy">
           <h3 id="admin-paper-digitization-title">
-            <ClipboardList size={16} aria-hidden /> {t('admin.eventEditor.security.paper.title')}
+            {t('admin.eventEditor.security.paper.title')}
           </h3>
           <p className="admin-event-security__lead">{t('admin.eventEditor.security.paper.lead')}</p>
         </div>
