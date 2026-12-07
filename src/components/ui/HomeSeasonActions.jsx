@@ -1,9 +1,10 @@
-import { ArrowRight } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
+import CueIcon from './CueIcon.jsx'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
 import {
   MOTION_DISTANCE,
@@ -63,12 +64,14 @@ function laneCopy(kind, title, t) {
     case 'tickets':
       return {
         status: t('hero.statusTicketsOpen'),
+        live: true,
         cue: t('hero.seasonTicketsCue'),
         aria: t('hero.seasonTicketsAria', { event: title }),
       }
     case 'registration':
       return {
         status: t('hero.statusRegistrationOpen'),
+        live: true,
         cue: t('hero.seasonRegisterCue'),
         aria: t('hero.seasonRegisterAria', { event: title }),
       }
@@ -95,7 +98,7 @@ function LaneCue({ cue, decorative = false, motionProps = null }) {
   return (
     <Tag className="home-season-actions__go" aria-hidden={decorative || undefined} {...(motionProps ?? {})}>
       <span className="home-season-actions__cue">{cue}</span>
-      <ArrowRight size={13} strokeWidth={1.75} className="home-season-actions__arrow" />
+      <CueIcon />
     </Tag>
   )
 }
@@ -113,8 +116,11 @@ function LanePlace({ venue, location, motionProps = null }) {
   const Tag = motionProps ? m.span : 'span'
   return (
     <Tag className="home-season-actions__place" {...(motionProps ?? {})}>
-      {venue ? <span className="home-season-actions__venue">{venue}</span> : null}
-      {locality ? <span className="home-season-actions__locality">{locality}</span> : null}
+      <MapPin size={13} strokeWidth={1.75} aria-hidden className="home-season-actions__pin" />
+      <span className="home-season-actions__place-text">
+        {venue ? <span className="home-season-actions__venue">{venue}</span> : null}
+        {locality ? <span className="home-season-actions__locality">{locality}</span> : null}
+      </span>
     </Tag>
   )
 }
@@ -182,6 +188,7 @@ function LaneBody({
         ) : null}
         <span className="home-season-actions__meta">
           <RevealLine className="home-season-actions__status" motionProps={at(3)}>
+            {copy.live ? <span className="home-season-actions__live" aria-hidden /> : null}
             {copy.status}
           </RevealLine>
           {metaExtra}

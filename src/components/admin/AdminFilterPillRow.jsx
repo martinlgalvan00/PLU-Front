@@ -39,7 +39,7 @@ export default function AdminFilterPillRow({ filters }) {
   }, [openId])
 
   return (
-    <div className="admin-filter-pillrow">
+    <div className="admin-filter-pillrow" data-tour="list-quick-filters">
       {filters.map((filter) => {
         const active = isFilterActive(filter)
         const open = openId === filter.id

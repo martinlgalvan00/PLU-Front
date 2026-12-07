@@ -1,0 +1,2 @@
+\set n random(1, 1000)
+select public.loadtest_scan(:n);

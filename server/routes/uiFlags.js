@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { ADMIN_TOURS_VERSION, parseAdminTourFlag } from '../../shared/uiTours.js'
 import { HttpError } from '../lib/errors.js'
 import { publicReadLimiter, publicWriteLimiter } from '../middleware/rateLimit.js'
 import { requireAthleteSession } from '../services/athleteSessionService.js'
@@ -10,6 +11,27 @@ import { readSessionFromRequest } from '../services/sessionService.js'
  * inventar claves.
  */
 export const UI_FLAGS = Object.freeze(['admin_tour', 'home_guide', 'assist_orientation'])
+
+/**
+ * Además de la lista cerrada, el recorrido del panel por rol y versión
+ * (`tour:admin.<rol>@<versión>`, shared/uiTours.js). Al leer se devuelven las
+ * de cualquier rol o versión (son de la cuenta); al escribir, solo la del rol
+ * de la sesión y la versión vigente, así el cliente no puede inventar claves.
+ */
+function isKnownFlag(flag) {
+  return UI_FLAGS.includes(flag) || parseAdminTourFlag(flag) !== null
+}
+
+function canWriteFlag(flag, account) {
+  if (UI_FLAGS.includes(flag)) return true
+  const tour = parseAdminTourFlag(flag)
+  return (
+    tour !== null &&
+    account.kind === 'staff' &&
+    tour.version === ADMIN_TOURS_VERSION &&
+    tour.roleKey === account.roleKey
+  )
+}
 
 const ACCOUNT_KINDS = Object.freeze(['staff', 'athlete'])
 const TABLE = 'account_ui_flags'
@@ -53,7 +75,9 @@ function createAccountResolver({ getPrisma, getSupabaseAdmin }) {
   return async function resolveAccount(req, kind) {
     if (kind === 'staff') {
       const session = await readSessionFromRequest({ prisma: getPrisma?.(), req })
-      return session?.user?.id ? { kind, id: String(session.user.id) } : null
+      const user = session?.user
+      if (!user?.id) return null
+      return { kind, id: String(user.id), roleKey: user.accessRole?.key ?? user.role ?? null }
     }
     try {
       const session = await requireAthleteSession({ client: getSupabaseAdmin?.(), req })
@@ -97,11 +121,11 @@ export function createUiFlagsRoutes(deps = {}) {
         res.json({ ok: true, account: false, flags: [] })
         return
       }
-      const flags = await repository.list(account)
+      const flags = await repository.list({ kind: account.kind, id: account.id })
       res.json({
         ok: true,
         account: true,
-        flags: flags.filter((flag) => UI_FLAGS.includes(flag)),
+        flags: flags.filter(isKnownFlag),
       })
     } catch (error) {
       next(error)
@@ -111,11 +135,14 @@ export function createUiFlagsRoutes(deps = {}) {
   router.post('/:flag', publicWriteLimiter, async (req, res, next) => {
     try {
       const flag = String(req.params.flag ?? '')
-      if (!UI_FLAGS.includes(flag)) {
+      if (!isKnownFlag(flag)) {
         throw new HttpError(400, 'Recorrido desconocido.', { code: 'ui_flags_flag' })
       }
       const account = await requireAccount(req)
-      await repository.mark({ ...account, flag })
+      if (!canWriteFlag(flag, account)) {
+        throw new HttpError(400, 'Recorrido desconocido.', { code: 'ui_flags_flag' })
+      }
+      await repository.mark({ kind: account.kind, id: account.id, flag })
       res.json({ ok: true })
     } catch (error) {
       next(error)

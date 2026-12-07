@@ -119,10 +119,18 @@ function createPrismaDouble(users) {
     },
     session: {
       create: async ({ data }) => {
-        const session = { id: `ses-${sessions.length + 1}`, ...data }
+        const session = { id: `ses-${sessions.length + 1}`, createdAt: new Date(), ...data }
         sessions.push(session)
         return session
       },
+      findMany: async ({ where } = {}) =>
+        sessions.filter((session) => {
+          const owner = users.find((user) => user.id === session.userId)
+          return (
+            (!where?.user?.eventId || owner?.eventId === where.user.eventId) &&
+            (!where?.user?.role || owner?.role === where.user.role)
+          )
+        }),
       findUnique: async ({ where }) => {
         const session = sessions.find((item) => item.tokenHash === where.tokenHash)
         if (!session) return null
@@ -769,6 +777,67 @@ describe('lote grande con envío por mail', () => {
 
       const entries = await Promise.all(body.created.map((item) => enterWithCode(codeOf(item))))
       expect(entries.map((entry) => entry.status)).toEqual(Array(20).fill(200))
+    } finally {
+      await target.close()
+    }
+  })
+})
+
+describe('actividad de ingreso del equipo de Seguridad', () => {
+  async function readActivity(target, cookie, eventId = 'evt-1') {
+    return fetch(`${target.url}/api/auth/security-users/access-activity?eventId=${eventId}`, {
+      headers: headers(cookie),
+    })
+  }
+
+  it('cuenta las sesiones que abre cada enlace y deja en cero a quien nunca entró', async () => {
+    const { target, cookie, bulk, enterWithCode } = await setup()
+    try {
+      const created = (
+        await (
+          await bulk({
+            users: [
+              { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+              { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+            ],
+          })
+        ).json()
+      ).created
+      const [uno, dos] = created
+
+      // El mismo enlace abierto tres veces: tres sesiones, que es lo que delata una filtración.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        expect((await enterWithCode(codeOf(uno))).status).toBe(200)
+      }
+
+      const response = await readActivity(target, cookie)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      const { activity } = await response.json()
+      const byId = Object.fromEntries(activity.map((item) => [item.userId, item]))
+
+      expect(byId[uno.user.id].activeSessions).toBe(3)
+      expect(byId[uno.user.id].firstLoginAt).toBeTruthy()
+      expect(byId[uno.user.id].lastLoginAt).toBeTruthy()
+      expect(byId[uno.user.id].sessions).toHaveLength(3)
+
+      expect(byId[dos.user.id].activeSessions).toBe(0)
+      expect(byId[dos.user.id].firstLoginAt).toBeNull()
+      // Nada que identifique la red ni la sesión sale del servidor.
+      expect(JSON.stringify(activity)).not.toMatch(/ipHash|tokenHash/)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('exige eventId y sesión de quien administra', async () => {
+    const { target, cookie } = await setup()
+    try {
+      expect((await readActivity(target, cookie, '')).status).toBe(400)
+      const anonymous = await fetch(
+        `${target.url}/api/auth/security-users/access-activity?eventId=evt-1`,
+        { headers: headers() },
+      )
+      expect(anonymous.status).toBe(401)
     } finally {
       await target.close()
     }

@@ -729,14 +729,6 @@ export default function AdminEventWorkspace({
               ) : null}
             </div>
             </div>
-            <ol
-              className="admin-event-workspace__door-protocol"
-              aria-label={t('admin.eventConsole.doorProtocolLabel')}
-            >
-              <li>{t('admin.eventConsole.doorProtocolZones')}</li>
-              <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
-              <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
-            </ol>
           </div>
           {securitySection}
         </div>

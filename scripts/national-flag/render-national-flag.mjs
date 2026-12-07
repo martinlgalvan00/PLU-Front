@@ -12,7 +12,11 @@
  *   src/assets/atmosphere/national-flag-{landscape,portrait}.{avif,webp} (quieto)
  *
  * Requiere ffmpeg en el PATH (libx264 y libvpx-vp9).
- * Uso: node scripts/national-flag/render-national-flag.mjs [--only=landscape]
+ * Uso: node scripts/national-flag/render-national-flag.mjs [--only=landscape] [--poster-only]
+ *
+ * `--poster-only` regenera solo los cuadros quietos (.avif/.webp), que son el
+ * fallback de NationalFlag y deben coincidir con la composición de
+ * src/components/ui/nationalFlagScene.js. No toca los videos ni requiere ffmpeg.
  */
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -47,7 +51,7 @@ function ffmpeg(args) {
   })
 }
 
-async function renderFrames(baseUrl, layout, size, dir) {
+async function renderFrames(baseUrl, layout, size, dir, posterOnly) {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 })
@@ -56,7 +60,7 @@ async function renderFrames(baseUrl, layout, size, dir) {
     await page.waitForFunction(() => window.flagReady, null, { timeout: 60_000 })
     await page.evaluate(() => window.flagReady)
     const loop = await page.evaluate(() => window.flagLoop)
-    const total = Math.round(loop * FPS)
+    const total = posterOnly ? 0 : Math.round(loop * FPS)
     const canvas = page.locator('canvas')
 
     for (let i = 0; i < total; i += 1) {
@@ -71,9 +75,21 @@ async function renderFrames(baseUrl, layout, size, dir) {
   }
 }
 
-async function encode(layout, dir) {
+async function encode(layout, dir, posterOnly) {
   const input = ['-framerate', String(FPS), '-i', join(dir, 'f%04d.png')]
   const base = join(OUT, `national-flag-${layout}`)
+  if (!posterOnly) await encodeVideo(input, base)
+  const poster = readFileSync(join(dir, 'poster.png'))
+  await sharp(poster).avif({ quality: 55 }).toFile(`${base}.avif`)
+  await sharp(poster).webp({ quality: 78 }).toFile(`${base}.webp`)
+  for (const ext of posterOnly ? ['avif', 'webp'] : ['mp4', 'webm', 'avif', 'webp']) {
+    const file = `${base}.${ext}`
+    const kb = Math.round(statSync(file).size / 1024)
+    console.log(`  ${relative(ROOT, file)}  ${kb} KB`)
+  }
+}
+
+async function encodeVideo(input, base) {
   await ffmpeg([
     ...input,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-tune', 'film',
@@ -86,18 +102,11 @@ async function encode(layout, dir) {
     '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an',
     `${base}.webm`,
   ])
-  const poster = readFileSync(join(dir, 'poster.png'))
-  await sharp(poster).avif({ quality: 55 }).toFile(`${base}.avif`)
-  await sharp(poster).webp({ quality: 78 }).toFile(`${base}.webp`)
-  for (const ext of ['mp4', 'webm', 'avif', 'webp']) {
-    const file = `${base}.${ext}`
-    const kb = Math.round(statSync(file).size / 1024)
-    console.log(`  ${relative(ROOT, file)}  ${kb} KB`)
-  }
 }
 
 async function main() {
   const only = process.argv.find((arg) => arg.startsWith('--only='))?.slice(7).split(',')
+  const posterOnly = process.argv.includes('--poster-only')
   const layouts = Object.keys(LAYOUTS).filter((name) => !only || only.includes(name))
   const server = await createServer({
     root: ROOT,
@@ -113,9 +122,9 @@ async function main() {
     for (const layout of layouts) {
       const dir = mkdtempSync(join(tmpdir(), `national-flag-${layout}-`))
       try {
-        const frames = await renderFrames(baseUrl, layout, LAYOUTS[layout], dir)
+        const frames = await renderFrames(baseUrl, layout, LAYOUTS[layout], dir, posterOnly)
         console.log(`✓ ${layout}: ${frames} cuadros`)
-        await encode(layout, dir)
+        await encode(layout, dir, posterOnly)
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

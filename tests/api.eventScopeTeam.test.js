@@ -80,7 +80,7 @@ async function setup({ role = 'organizer', extraUsers = [] } = {}) {
     }),
   )
   const { cookie } = await loginStaff(target.url, { email: actor.email })
-  return { target, cookie, users, zones }
+  return { target, cookie, users, zones, prisma }
 }
 
 async function call(ctx, method, path, body) {
@@ -236,6 +236,28 @@ describe('organizador: cuentas de seguridad', () => {
       expect(propio.status).toBe(200)
       expect(propio.body.users.map((user) => user.email)).toEqual([guardA.email])
       expect(notAssigned(await call(ctx, 'GET', `/api/auth/security-users?eventId=${B.id}`))).toBe(true)
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
+  it('lee cómo entró el equipo de su evento y nunca el de otro', async () => {
+    const ctx = await setup()
+    try {
+      const open = { expiresAt: new Date(Date.now() + 3_600_000), revokedAt: null }
+      await ctx.prisma.session.create({ data: { ...open, userId: guardA.id, tokenHash: 'h-a', userAgent: 'ua-a' } })
+      await ctx.prisma.session.create({ data: { ...open, userId: guardB.id, tokenHash: 'h-b', userAgent: 'ua-b' } })
+
+      const propio = await call(ctx, 'GET', `/api/auth/security-users/access-activity?eventId=${A.id}`)
+      expect(propio.status).toBe(200)
+      // Solo la cuenta de SU evento, con SUS sesiones: nada de la puerta B.
+      expect(propio.body.activity.map((row) => row.userId)).toEqual([guardA.id])
+      expect(propio.body.activity[0].activeSessions).toBe(1)
+      expect(JSON.stringify(propio.body)).not.toContain('ua-b')
+
+      expect(
+        notAssigned(await call(ctx, 'GET', `/api/auth/security-users/access-activity?eventId=${B.id}`)),
+      ).toBe(true)
     } finally {
       await ctx.target.close()
     }

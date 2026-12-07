@@ -23,11 +23,14 @@ const PREVIEW_FINAL = new Set(['wrong_zone', 'not_found', 'other_event', 'invali
 
 /** Ingresos confirmados que llegaron al servidor en la historia actual. */
 const stationCommits = []
+/** "No pasa" que el puesto reportó a la auditoría. */
+const stationDenials = []
 
 function mockStation(scanResponse) {
   return () => {
     const original = globalThis.fetch
     stationCommits.length = 0
+    stationDenials.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       const snapshot = { closesAt: '2099-12-07T03:00:00.000Z', serverNow: new Date().toISOString() }
@@ -38,6 +41,10 @@ function mockStation(scanResponse) {
       }
       if (url.endsWith('/api/tickets/checkin/station')) {
         const body = JSON.parse(init?.body ?? '{}')
+        if (body.mode === 'deny') {
+          stationDenials.push(body.code)
+          return json({ outcome: 'denied_by_staff', ...snapshot })
+        }
         if (body.mode === 'preview' && !PREVIEW_FINAL.has(scanResponse.outcome)) {
           return json({ outcome: 'identified', person: scanResponse.person, ...snapshot })
         }
@@ -90,6 +97,43 @@ export default {
 }
 
 export const Listo = {}
+
+/**
+ * Tutorial: primera vez, el aviso lo ofrece; abierto, la cámara se apaga y
+ * están los capítulos, los colores y las credenciales. Volver deja el puesto
+ * como estaba.
+ */
+export const Tutorial = {
+  beforeEach: () => {
+    window.localStorage.removeItem('plu:station-tutorial:watched')
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
+    await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
+    await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
+    // Primero un capítulo por tipo de QR, después uno por acción del puesto.
+    const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
+    await expect(chapters
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'QR de atleta',
+      'QR de entrenador',
+      'QR de espectador',
+      'Escanear y confirmar',
+      'Cuando el QR no se lee',
+      'Cuando algo no coincide',
+      'Trabajar sin señal',
+    ])
+    await expect(canvas.getByRole('heading', { name: 'Cómo se ven las credenciales' })).toBeInTheDocument()
+    // Los tres QR lado a lado, cada uno con qué abre.
+    await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(3)
+    await expect(canvas.getByRole('heading', { name: 'Entrenador' })).toBeInTheDocument()
+    await expect(canvas.getByText('Solo la puerta general.')).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: 'Volver al puesto' }))
+    await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-scanner')).not.toBeNull())
+  },
+}
 
 /** Competidor que compite hoy: veredicto, quién es y la entrada en calor. */
 export const EscaneoCompetidor = {
@@ -319,6 +363,8 @@ export const FichaRechazada = {
       expect(canvas.getByRole('status')).toHaveTextContent('No pasa · el ingreso no se registró'),
     )
     await expect(stationCommits).toHaveLength(0)
+    // Queda en la auditoría como decisión del puesto.
+    await waitFor(() => expect(stationDenials).toHaveLength(1))
   },
 }
 

@@ -110,3 +110,43 @@ describe('Tutorial del panel: una sola vez por cuenta', () => {
     expect(window.localStorage.getItem('plu-ui-flag:staff:admin_tour')).toBe('1')
   })
 })
+
+describe('Tutorial del panel: por rol y por versión', () => {
+  const ADMIN_FLAG = encodeURIComponent('tour:admin.admin_plu_arg@1')
+
+  async function startAs(roleKey, flags) {
+    api.apiGet.mockResolvedValue({ ok: true, account: true, flags })
+    const tour = mount()
+    act(() => tour().setTourAudience(roleKey))
+    let opened
+    await act(async () => {
+      opened = await tour().startTour('admin-intro', STEPS)
+    })
+    return opened
+  }
+
+  it('con rol conocido guarda la marca de ese rol y de la versión vigente', async () => {
+    expect(await startAs('admin_plu_arg', [])).toBe(true)
+    expect(api.apiPost).toHaveBeenCalledWith(`/api/ui-flags/${ADMIN_FLAG}?kind=staff`, {})
+  })
+
+  it('quien ya lo vio antes de versionar (admin_tour) no lo vuelve a ver', async () => {
+    expect(await startAs('admin_plu_arg', ['admin_tour'])).toBe(false)
+    expect(api.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('si le cambian el rol, lo ve una vez más', async () => {
+    expect(await startAs('admin_plu_arg', ['tour:admin.organizador_evento@1'])).toBe(true)
+  })
+
+  it('si el servidor no guarda la marca nueva, el navegador evita que vuelva en cada visita', async () => {
+    api.apiPost.mockRejectedValue(new Error('constraint'))
+    expect(await startAs('admin_plu_arg', [])).toBe(true)
+    await act(async () => {})
+    expect(window.localStorage.getItem('plu-ui-flag:staff:tour:admin.admin_plu_arg@1')).toBe('1')
+
+    cleanup()
+    resetUiFlags()
+    expect(await startAs('admin_plu_arg', [])).toBe(false)
+  })
+})

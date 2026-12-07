@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import '../styles/layout/admin-shell.css'
 import '../styles/pages/admin.css'
 import '../styles/pages/admin-institutional.css'
@@ -29,7 +29,12 @@ import {
   clearAdminEventRoute,
   shouldClearAdminEventWorkspace,
 } from '../lib/adminEventRoute.js'
-import { hasAnyPermission, hasPermission, isEventScopedSession } from '../lib/permissions.js'
+import {
+  getAccessRoleKey,
+  hasAnyPermission,
+  hasPermission,
+  isEventScopedSession,
+} from '../lib/permissions.js'
 import {
   canEnableTicketOrders,
   canManageEventTeam,
@@ -39,6 +44,7 @@ import { findUnreconciledApprovedPayments } from '../services/paymentReconciliat
 import { searchPaymentOrders } from '../services/paymentService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { preloadUiFlags } from '../services/uiFlagsService.js'
+import { useAdminTour } from '../providers/AdminTourProvider.jsx'
 
 const AthleteDetailSection = lazyWithRetry(() => import('./admin/AthleteDetailSection.jsx'))
 const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'))
@@ -294,6 +300,14 @@ export default function AdminPage({
   useEffect(() => {
     preloadUiFlags('staff')
   }, [])
+
+  // El recorrido automático es por rol (shared/uiTours.js). Layout effect: corre
+  // antes de los effects de las secciones que lo arrancan al montar.
+  const { setTourAudience } = useAdminTour()
+  const tourRoleKey = getAccessRoleKey(authorization)
+  useLayoutEffect(() => {
+    setTourAudience(tourRoleKey)
+  }, [setTourAudience, tourRoleKey])
 
   const previousWorkspaceSlugRef = useRef(adminEventWorkspaceSlug)
   useEffect(() => {

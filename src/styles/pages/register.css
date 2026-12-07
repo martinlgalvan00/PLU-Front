@@ -1001,6 +1001,16 @@
   grid-column: 1 / -1;
 }
 
+/* El mensaje de error cuelga (position: absolute) ~20px bajo el input y el
+   `row-gap` no alcanza para alojarlo: en mobile (14px) se montaba sobre la
+   etiqueta del campo siguiente y en desktop quedaba pegado a ella. El campo
+   inválido reserva el lugar; los válidos no mueven nada. */
+.register-page--profile .register-card .form-grid > .field.is-invalid,
+.register-page--profile .register-card .form-grid > .field--span-2 > .field.is-invalid,
+.register-page--profile .register-card .form-grid > .field-autocomplete:not(.coach-field) > .field.is-invalid {
+  margin-bottom: 14px;
+}
+
 .register-page--profile .register-card .form-section-block {
   background: transparent;
   border: none;

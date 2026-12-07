@@ -397,6 +397,9 @@ function SecurityGateLogin({
     }
   }
 
+  const codeInvalid = entryMode === 'code' && Boolean(submitError || tokenError)
+  const codeFilled = Math.min(6, doorCode.replace(/[^A-Za-z0-9]/g, '').length)
+
   const modeOptions = useMemo(
     () => [
       ['code', t('securityGate.modeCode'), t('securityGate.modeCodeShort')],
@@ -485,7 +488,7 @@ function SecurityGateLogin({
                 mode="sync"
                 swapKey={entryMode}
               >
-                <form className="login-form" onSubmit={handleSubmit} noValidate>
+                <form className="login-form security-gate__form" onSubmit={handleSubmit} noValidate>
                   {entryMode === 'account' ? (
                     <>
                       <label className="login-field">
@@ -536,7 +539,9 @@ function SecurityGateLogin({
                       </label>
                     </>
                   ) : (
-                    <label className="login-field security-gate__code-field">
+                    <label
+                      className={`login-field security-gate__code-field${codeInvalid ? ' is-invalid' : ''}`}
+                    >
                       <span id="security-gate-code-label" className="login-field__label">
                         {t('securityGate.doorCodeLabel')}
                       </span>
@@ -555,10 +560,17 @@ function SecurityGateLogin({
                           inputMode="text"
                           readOnly={isSubmitting}
                           aria-busy={isSubmitting}
+                          aria-invalid={codeInvalid || undefined}
                           aria-labelledby="security-gate-code-label"
                           aria-describedby="security-gate-code-hint"
                           required
                         />
+                      </span>
+                      {/* Seis tramos = seis caracteres: dice cuánto falta sin leer el texto de ayuda. */}
+                      <span className="security-gate__code-progress" aria-hidden>
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <i key={index} className={index < codeFilled ? 'is-filled' : undefined} />
+                        ))}
                       </span>
                       <small id="security-gate-code-hint" className="login-form__hint">
                         {t('securityGate.doorCodeHint')}

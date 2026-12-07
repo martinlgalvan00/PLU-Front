@@ -286,6 +286,10 @@ export function listSecurityUsersRequest(eventId) {
   return apiGet(`/api/auth/security-users?eventId=${encodeURIComponent(eventId)}`)
 }
 
+export function getSecurityAccessActivityRequest(eventId) {
+  return apiGet(`/api/auth/security-users/access-activity?eventId=${encodeURIComponent(eventId)}`)
+}
+
 export function updateSecurityUserStatusRequest(userId, status) {
   return apiPatch(`/api/auth/security-users/${encodeURIComponent(userId)}/status`, { status })
 }

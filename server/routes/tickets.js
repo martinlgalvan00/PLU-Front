@@ -10,7 +10,9 @@ import { prepareCheckinScan } from '../../src/lib/doorSpokenCode.js'
 import {
   MAX_SIGNED_CREDENTIAL_LENGTH,
   looksLikeSignedTicketCredential,
+  normalizeSignedCredentialText,
 } from '../../shared/ticketCredential.js'
+import { buildGoogleWalletSaveUrl, readGoogleWalletConfig } from '../modules/wallet/googleWallet.js'
 import {
   createSignedTicketResolver,
   signCheckinManifest,
@@ -187,6 +189,7 @@ import { assertEventAccess } from '../lib/eventScope.js'
 import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
+import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
@@ -445,6 +448,9 @@ export const issueGuestTicketsSchema = z.object({
   guests: z.array(guestSchema).min(1).max(200),
 })
 const guestCancelSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+// Los PDF de la lista de invitados: de a una persona o la lista entera (el
+// tope de la carga masiva).
+const guestPassesSchema = z.object({ orderIds: z.array(z.string().uuid()).min(1).max(200) })
 const testTicketSchema = z.object({ ticketTypeId: z.string().uuid().optional() })
 const TEST_TICKET_LABEL = 'Prueba'
 // Vigencia de la entrada de prueba desde que se genera.
@@ -1331,6 +1337,62 @@ export function createTicketRoutes({
   })
 
   /**
+   * Qué wallets están configuradas. Sin emisor real el botón no aparece: un
+   * pase que aparenta estar integrado y no abre nada es peor que no tenerlo.
+   */
+  router.get('/wallet/config', publicReadLimiter, (req, res) => {
+    res.json({ google: Boolean(readGoogleWalletConfig(env)) })
+  })
+
+  /**
+   * "Agregar a Google Wallet" de una entrada de la cuenta. Misma regla que el
+   * listado: solo el comprador y solo con el QR vivo (`presentTicket`). El
+   * asistente tiene el QR bloqueado y no se lo lleva por acá.
+   */
+  router.get('/mine/:ticketId/wallet/google', ticketMineLimiter, async (req, res, next) => {
+    try {
+      const config = readGoogleWalletConfig(env)
+      if (!config) throw new HttpError(404, 'Google Wallet no está disponible.', { code: 'wallet_unavailable' })
+      const ticketId = z.string().uuid().safeParse(req.params.ticketId)
+      if (!ticketId.success) throw new HttpError(400, 'Entrada invalida.')
+      const account = await ticketAccountFromRequest(req)
+      if (!account?.id) throw new HttpError(401, 'No autenticado.')
+      const repository = repo()
+      if (typeof repository.listTicketsForAccount !== 'function') {
+        throw new HttpError(503, 'No se pudieron leer las entradas de la cuenta.')
+      }
+      const { orders } = serializeAccountTickets(await repository.listTicketsForAccount(account))
+      const match = orders
+        .flatMap((entry) => entry.tickets.map((ticket) => ({ order: entry.order, ticket })))
+        .find((entry) => entry.ticket.id === ticketId.data)
+      const code = match?.ticket.signed_credential ?? match?.ticket.qr_token
+      if (!match || !code) {
+        throw new HttpError(404, 'La entrada todavía no tiene un QR para agregar.', { code: 'wallet_not_ready' })
+      }
+      res.json({
+        url: buildGoogleWalletSaveUrl(config, {
+          ticket: match.ticket,
+          order: match.order,
+          qrText: ticketWalletQrText(code, match.order.eventSlug),
+          appUrl,
+        }),
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Mismo texto que el QR de la pantalla y del PDF (`buildCredentialUrl`). */
+  function ticketWalletQrText(code, eventSlug) {
+    if (looksLikeSignedTicketCredential(code)) return normalizeSignedCredentialText(code)
+    const url = new URL(appUrl || 'https://www.powerliftingunited.ar')
+    url.searchParams.set('credencial', code)
+    if (eventSlug) url.searchParams.set('evento', eventSlug)
+    url.searchParams.set('tipo', 'ticket')
+    return url.toString()
+  }
+
+  /**
    * Recuperar una compra sin sesión. El mail trae `?ref=&k=` y abre directo.
    * Sin esa clave, la persona tipea el mail como segundo factor.
    */
@@ -1892,6 +1954,25 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Traza de una orden de entradas: compra, pagos, decisiones, mails y cada
+   * paso en la puerta, en una sola línea de tiempo (`ticketOrderTrace.js`).
+   * Lectura de Finanzas; sin DNI, QR ni código de puerta.
+   */
+  router.get('/orders/:orderId/trace', ...financeReadGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const orderId = parseOrderId(req)
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'No se pudo leer la traza de la orden.')
+      const found = await fetchTicketOrderTrace(client, orderId)
+      if (!found) throw new HttpError(404, 'Orden no encontrada.')
+      assertEventScope(req, found.eventId)
+      res.json({ trace: found.trace })
+    } catch (error) {
+      next(error)
+    }
+  })
+
   router.get(
     '/orders/:orderId/proof-url',
     ...ticketDoorProofGuard,
@@ -2007,6 +2088,48 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * QR de las cortesías vigentes del evento, para armar su PDF en el panel.
+   * La lista (`GET /guests/:eventSlug`) no los trae a propósito: acá se piden
+   * solo los de las invitaciones elegidas, con el mismo permiso que emitirlas,
+   * y cada entrega queda en la auditoría (quién, cuántas). Sin rastro no se
+   * entregan: si la auditoría falla, falla la descarga.
+   *
+   * Solo cortesías de ESTE evento, acreditadas y con la entrada sin usar: un
+   * QR ya usado o dado de baja no abre nada y no tiene sentido reenviarlo.
+   */
+  router.post(
+    '/guests/:eventSlug/passes',
+    ...ticketAccessOverrideGuard,
+    staffLimiter,
+    validateBody(guestPassesSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const orderIds = [...new Set(req.validatedBody.orderIds)]
+        const passes = await repo().listGuestPasses(eventId, orderIds)
+        await repo().recordAudit({
+          action: 'ticket.guest_passes_exported',
+          entityType: 'event',
+          entityId: eventId,
+          actorId: actor(req),
+          metadata: {
+            eventSlug: req.params.eventSlug,
+            requested: orderIds.length,
+            orders: new Set(passes.map((pass) => pass.orderId)).size,
+            tickets: passes.length,
+          },
+        })
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ passes })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   /**
    * Entrada de prueba para quien opera el panel: una cortesía rotulada
    * "Prueba", a su nombre y asignada a su cuenta, así la ve en "Mis tickets" y
@@ -2713,7 +2836,10 @@ export function createTicketRoutes({
     // coteja la ficha y confirma con un segundo envío sin `mode` (o `commit`),
     // que revalida todo desde cero. Sin `mode` es el ingreso directo de
     // siempre (molinete y puestos con la versión anterior).
-    mode: z.enum(['preview', 'commit']).optional(),
+    // `deny`: Seguridad tocó "No pasa" sobre la ficha. Identifica igual que el
+    // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
+    // registrar ingreso.
+    mode: z.enum(['preview', 'commit', 'deny']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3078,7 +3204,8 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         const { code, eventSlug, mode } = req.validatedBody
-        const preview = mode === 'preview'
+        const deny = mode === 'deny'
+        const preview = mode === 'preview' || deny
         const idempotencyKey = readIdempotencyKey(req)
         const timing = serverTiming()
         const user = req.auth.user
@@ -3112,11 +3239,14 @@ export function createTicketRoutes({
             // Ni el titular ni la credencial van a la telemetría.
             const { credential: _credential, holder: _holder, signedGeneration, ...located } = target
             Object.assign(scan, located, { kind: target.ticketId ? 'ticket' : 'registration' })
-            // En paralelo con el ingreso: no le suma espera al veredicto.
-            personRead = stationPerson(req, event, target).catch((error) => {
-              console.warn('station: no se pudo leer la persona escaneada:', error?.message)
-              return null
-            })
+            // En paralelo con el ingreso: no le suma espera al veredicto. El
+            // rechazo no la necesita: la ficha ya está en la pantalla.
+            personRead = deny
+              ? null
+              : stationPerson(req, event, target).catch((error) => {
+                  console.warn('station: no se pudo leer la persona escaneada:', error?.message)
+                  return null
+                })
             if (preview) {
               // Solo lectura: lo que se puede decidir sin escribir (evento,
               // otro evento, zona) ya cortó arriba o corta acá. Uso único,
@@ -3125,7 +3255,11 @@ export function createTicketRoutes({
               if (target.registrationId && zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
                 throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
               }
-              outcome = 'identified'
+              if (deny) {
+                outcome = 'denied_by_staff'
+                // Lo decidió la persona del puesto, no el servidor.
+                scan.evidence = 'operator'
+              } else outcome = 'identified'
             } else if (target.ticketId) {
               // La generación del PT1 verificado: una reemisión que commitea
               // mientras este ingreso espera el lock sale REVOKED, rote o no el token.

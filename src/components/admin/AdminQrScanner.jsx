@@ -52,6 +52,10 @@ function readFeedbackPrefs() {
 
 export default function AdminQrScanner({
   busy = false,
+  // Frena la lectura como `busy`, pero sin apagar la cámara ni mostrar
+  // "Verificando": el puesto lo usa mientras la ficha espera la confirmación.
+  // Con la cámara prendida, el mismo QR sigue retenido y no reabre la ficha.
+  paused = false,
   compact = false,
   disabled = false,
   feedbackPrefs,
@@ -88,17 +92,18 @@ export default function AdminQrScanner({
   // cortado, permiso re-otorgado, viewport en negro un instante, en cada
   // persona que pasa por la puerta. Leer desde refs mantiene a emitScan con
   // identidad estable sin perder el valor actual de busy/disabled/onScan.
-  const busyRef = useRef(busy)
+  const halted = busy || paused
+  const busyRef = useRef(halted)
   const disabledRef = useRef(disabled)
   const onScanRef = useRef(onScan)
   const feedbackRef = useRef(activeFeedbackPrefs)
   const holdRepeatRef = useRef(holdRepeat)
   useEffect(() => {
-    if (privateStation && busyRef.current && !busy && lastScanRef.current.value) {
+    if (privateStation && busyRef.current && !halted && lastScanRef.current.value) {
       lastScanRef.current.at = Date.now()
     }
-    busyRef.current = busy
-  }, [busy, privateStation])
+    busyRef.current = halted
+  }, [halted, privateStation])
   useEffect(() => {
     holdRepeatRef.current = holdRepeat
   }, [holdRepeat])
@@ -602,7 +607,7 @@ export default function AdminQrScanner({
               autoCapitalize="none"
               autoComplete="off"
               autoCorrect="off"
-              disabled={disabled || busy}
+              disabled={disabled || halted}
               enterKeyHint="go"
               inputMode="text"
               name="checkin-manual"
@@ -622,7 +627,7 @@ export default function AdminQrScanner({
                   className={`btn btn--ghost admin-checkin-scanner__mic${listening ? ' is-listening' : ''}`}
                   aria-pressed={listening}
                   aria-label={t('admin.checkin.scanner.speakToggle')}
-                  disabled={disabled || busy}
+                  disabled={disabled || halted}
                   onClick={() => dictation.toggle()}
                 >
                   <Mic size={16} aria-hidden />
@@ -631,7 +636,7 @@ export default function AdminQrScanner({
               <button
                 type="submit"
                 className="btn btn--primary btn--sm"
-                disabled={disabled || busy || !manualValue.trim()}
+                disabled={disabled || halted || !manualValue.trim()}
               >
                 {manualSubmitLabel ??
                   t(privateStation ? 'securityGate.station.admit' : 'admin.checkin.scanner.verify')}

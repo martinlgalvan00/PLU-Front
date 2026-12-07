@@ -179,7 +179,7 @@ export default function AdminEventExports({ eventSlug }) {
 
       {open ? (
         <>
-          <div className="admin-event-exports__filters">
+          <div className="admin-event-exports__filters" data-tour="event-exports-filters">
             <label className="field">
               <span>{t('admin.exports.datasetLabel')}</span>
               <select value={dataset} onChange={(event) => changeDataset(event.target.value)}>
