@@ -1,7 +1,7 @@
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/buyer-tickets-wallet.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Clock, FileText, Lock, Share2 } from 'lucide-react'
+import { Clock, FileText, Lock, QrCode, Share2 } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
@@ -10,6 +10,7 @@ import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
 import TicketPdfSheet from './TicketPdfSheet.jsx'
+import TicketDoorPass from './TicketDoorPass.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
@@ -74,6 +75,7 @@ export default function BuyerTicketsWallet({
   heroImageUrl = null,
   onChangeDay = null,
   orderStatus,
+  renderTicketActions = null,
   tickets = [],
 }) {
   const { locale, t } = useI18n()
@@ -84,6 +86,7 @@ export default function BuyerTicketsWallet({
   const [pickedId, setPickedId] = useState(null)
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
+  const [doorOpen, setDoorOpen] = useState(false)
   const qrReady = orderStatus === 'aprobado'
   const dayOptions = { locale, catalogTypes }
 
@@ -289,6 +292,20 @@ export default function BuyerTicketsWallet({
       position,
     }
   }
+
+  // Modo puerta: las entradas con QR vivo de la compra, en el orden de la
+  // billetera. Mismo texto de QR que el pase y el PDF.
+  const doorPasses = exportableTickets.map((ticket) => {
+    const sheet = pdfSheetProps(ticket, null)
+    return {
+      id: ticket.id,
+      qrText: ticketQrText(ticket, event?.slug),
+      holder: ticket.attendeeName,
+      access: sheet.accessTitle,
+      dayLabel: sheet.dayLabel,
+      gateCode: ticket.gateCode || '',
+    }
+  })
 
   function exportPdf(list, { share = false, separate = false } = {}) {
     const ready = list.filter((ticket) => isPdfExportable(ticket))
@@ -636,9 +653,13 @@ export default function BuyerTicketsWallet({
                 {qrLive ? (
                   <>
                     <div className="buyer-tickets-wallet__actions">
+                      <button type="button" className="btn" onClick={() => setDoorOpen(true)}>
+                        <QrCode size={15} aria-hidden />
+                        {t('pages.tickets.doorPass.open')}
+                      </button>
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn--outline"
                         disabled={pdf.busy || downloading}
                         onClick={() => exportPdf([selected])}
                       >
@@ -656,6 +677,9 @@ export default function BuyerTicketsWallet({
                           {t('pages.tickets.pdf.share')}
                         </button>
                       ) : null}
+                      {/* Acciones de otra pieza sobre esta entrada (por ejemplo,
+                          agregarla a una billetera del teléfono). */}
+                      {renderTicketActions ? renderTicketActions(selected) : null}
                     </div>
                     <p className="buyer-tickets-wallet__note">{t('pages.tickets.pdf.hint')}</p>
                     <div className="buyer-tickets-wallet__more">
@@ -707,6 +731,16 @@ export default function BuyerTicketsWallet({
       ) : null}
           </MotionContentSwap>
         </div>
+      ) : null}
+
+      {doorOpen && doorPasses.length > 0 ? (
+        <TicketDoorPass
+          open
+          onClose={() => setDoorOpen(false)}
+          eventTitle={eventTitle}
+          passes={doorPasses}
+          initialId={selected?.id ?? null}
+        />
       ) : null}
 
       {pdf.job ? (

@@ -1,9 +1,10 @@
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/credential-door-pass.css'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CheckCircle2, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import CompetitorFacts from './CompetitorFacts.jsx'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
+import { useScreenWakeLock } from '../../hooks/useScreenWakeLock.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   DOOR_PASS_TONE,
@@ -18,40 +19,6 @@ const TONE_ICON = {
   [DOOR_PASS_TONE.USED]: CheckCircle2,
   [DOOR_PASS_TONE.BLOCKED]: ShieldAlert,
   [DOOR_PASS_TONE.PENDING]: Clock,
-}
-
-/**
- * Mantiene la pantalla encendida mientras se muestra la credencial: en la fila
- * de la puerta nadie quiere que el teléfono se bloquee con el QR a medias. Si
- * el navegador no lo soporta, o lo niega, no pasa nada: es una ayuda.
- */
-function useScreenWakeLock() {
-  useEffect(() => {
-    let lock = null
-    let released = false
-
-    async function acquire() {
-      try {
-        lock = (await navigator.wakeLock?.request?.('screen')) ?? null
-        if (released) lock?.release?.().catch(() => {})
-      } catch {
-        lock = null
-      }
-    }
-
-    // El sistema libera el bloqueo al ocultar la pestaña: se vuelve a pedir.
-    function handleVisibility() {
-      if (document.visibilityState === 'visible' && (!lock || lock.released)) acquire()
-    }
-
-    acquire()
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      released = true
-      document.removeEventListener('visibilitychange', handleVisibility)
-      lock?.release?.().catch(() => {})
-    }
-  }, [])
 }
 
 function DoorPassBody({
