@@ -944,6 +944,11 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
     what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
     gatesLabel: 'Cómo se llega a Prime Time',
+    tiers: [
+      { id: 'temporada', label: 'Temporada', sub: 'Atletas que compiten en el calendario PLU' },
+      { id: 'nacional', label: 'Nacional', sub: 'Clasificados de todas las categorías de peso' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'La tanda especial de mayor nivel' },
+    ],
     gates: [
       {
         id: 'nacional',
@@ -994,6 +999,7 @@ export const NATIONAL_CHAMPIONSHIP = {
     },
     openDocument: 'Abrir documento',
     openRulebook: 'Ver reglamento',
+    pendingTitle: 'Se publica con la convocatoria',
   },
   history: {
     eyebrow: 'Historial',

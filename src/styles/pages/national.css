@@ -552,8 +552,7 @@
   text-transform: uppercase;
 }
 
-.national-hero__ledger dd.is-pending,
-.national-info__row dd.is-pending {
+.national-hero__ledger dd.is-pending {
   color: var(--color-text-muted);
 }
 
@@ -893,93 +892,178 @@
 }
 
 .national-prime__what {
+  border-top: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
-  font-size: 15px;
+  font-size: clamp(15px, 1.2vw, 17px);
   line-height: 1.65;
-  margin: 28px 0 0;
+  margin: 24px 0 0;
   max-width: 46ch;
   padding-top: 24px;
-  border-top: 1px solid var(--color-border-subtle);
 }
 
-/* Dos filtros en orden: el riel une el corte del Nacional con el de
-   Prime Time, sin cards; cada filtro es una fila con su regla. */
-.national-prime__gates {
-  border-left: 1px solid var(--color-border);
+/* ── Escalera de selección ──
+   Tres niveles que se angostan; entre nivel y nivel, el filtro. El brillo
+   queda solo en la cima: es el único efecto de la sección. */
+.national-prime__ladder {
+  --tier-1: 100%;
+  --tier-2: 86%;
+  --tier-3: 72%;
+
   display: grid;
-  gap: clamp(28px, 4vw, 44px);
   list-style: none;
-  margin: 0;
-  padding: 0 0 0 clamp(20px, 3vw, 32px);
+  margin: 0 auto;
+  max-width: 920px;
+  padding: 0;
+  width: 100%;
 }
 
+.national-prime__tier {
+  display: grid;
+  justify-items: center;
+}
+
+.national-prime__bar {
+  background: linear-gradient(180deg, rgba(220, 231, 240, 0.07), rgba(220, 231, 240, 0.015));
+  border: 1px solid var(--color-border);
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: clamp(16px, 2vw, 22px) clamp(16px, 3vw, 32px);
+  text-align: center;
+  width: var(--tier-1);
+}
+
+.national-prime__tier--2 .national-prime__bar {
+  border-color: var(--color-border-strong);
+  width: var(--tier-2);
+}
+
+.national-prime__tier--3 .national-prime__bar {
+  background:
+    radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%),
+    rgba(5, 7, 10, 0.6);
+  border-color: var(--color-accent);
+  box-shadow: 0 28px 80px -36px color-mix(in srgb, var(--color-accent) 70%, transparent);
+  padding-block: clamp(24px, 3vw, 34px);
+  width: var(--tier-3);
+}
+
+.national-prime__tier-label {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.national-prime__tier--3 .national-prime__tier-label {
+  background: linear-gradient(115deg, var(--plu-platinum), var(--plu-ice-white) 45%, var(--color-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  -webkit-text-fill-color: transparent;
+}
+
+.national-prime__tier-sub {
+  color: var(--color-text-secondary);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.national-prime__tier-meta {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  margin-top: 4px;
+}
+
+.national-prime__tier-meta strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* El filtro cuelga del nivel de arriba con una línea que lo une al de
+   abajo: se lee como un corte, no como una card. */
 .national-prime__gate {
+  display: grid;
+  justify-items: center;
+  max-width: 54ch;
+  padding: 18px 8px;
   position: relative;
+  text-align: center;
+}
+
+.national-prime__gate::before,
+.national-prime__gate::after {
+  background: var(--color-border-strong);
+  content: '';
+  height: 18px;
+  width: 1px;
 }
 
 .national-prime__gate::before {
-  background: var(--plu-carbon);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  content: '';
-  height: 11px;
-  left: calc(-1 * clamp(20px, 3vw, 32px) - 6px);
-  position: absolute;
-  top: 4px;
-  width: 11px;
+  margin-bottom: 12px;
 }
 
-.national-prime__gate:last-child::before {
+.national-prime__gate::after {
   background: var(--color-accent);
-  border-color: var(--color-accent);
-}
-
-.national-prime__gate-step {
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  margin: 0;
-  text-transform: uppercase;
+  margin-top: 14px;
 }
 
 .national-prime__gate-title {
   color: var(--color-text-primary);
-  font-size: clamp(18px, 1.6vw, 22px);
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  margin: 8px 0 0;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.national-prime__gate-title span {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  margin-right: 6px;
+  text-transform: uppercase;
 }
 
 .national-prime__gate-rule {
   color: var(--color-accent);
   font-family: var(--font-headline);
-  font-size: clamp(19px, 1.7vw, 24px);
+  font-size: clamp(20px, 2vw, 26px);
   font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1.15;
-  margin: 10px 0 0;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  margin: 8px 0 0;
   text-transform: uppercase;
 }
 
 .national-prime__gate-text {
   color: var(--color-text-secondary);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.6;
-  margin: 10px 0 0;
-  max-width: 48ch;
+  margin: 8px 0 0;
 }
 
-.national-prime__gate-meta {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  margin: 12px 0 0;
-}
+@media (min-width: 900px) {
+  .national-prime__ladder {
+    --tier-2: 74%;
+    --tier-3: 48%;
+  }
 
-.national-prime__gate-meta span {
-  color: var(--color-text-primary);
-  font-weight: 600;
+  .national-prime__what {
+    margin-top: 0;
+  }
+
+  .national-prime__head {
+    align-items: end;
+    display: grid;
+    gap: 48px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  }
 }
 
 /* Importante: lo que no cambia frente a lo que cambia, como ficha de dos
@@ -1035,13 +1119,7 @@
 }
 
 @media (min-width: 900px) {
-  .national-prime__inner {
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
   .national-prime__note {
-    grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 0.5fr);
   }
 }
@@ -1091,6 +1169,47 @@
   font-size: 15.5px;
   font-weight: 500;
   margin: 0;
+}
+
+/* Lo que falta publicar va en una sola línea, no como filas vacías. */
+.national-info__pending {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 12px;
+  padding: 22px 0;
+}
+
+.national-info__pending-title {
+  color: var(--color-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.national-info__pending-title span {
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin-right: 8px;
+  text-transform: uppercase;
+}
+
+.national-info__pending ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.national-info__pending li {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  padding: 6px 12px;
 }
 
 .national-info__row a,
@@ -1277,6 +1396,41 @@
 .national-closing {
   padding-block: clamp(88px, 12vw, 160px);
   text-align: left;
+}
+
+/* El año de la edición, en contorno, sostiene la mitad derecha del
+   cierre. Es dato, no adorno: cambia con la edición. */
+.national-closing {
+  overflow: hidden;
+}
+
+.national-closing__year {
+  -webkit-text-stroke: 1px rgba(220, 231, 240, 0.16);
+  color: transparent;
+  display: none;
+  font-family: var(--font-headline);
+  font-size: clamp(220px, 26vw, 420px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  right: var(--national-inset);
+  top: 50%;
+  transform: translateY(-58%);
+  user-select: none;
+  z-index: 0;
+}
+
+.national-closing__inner {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 900px) {
+  .national-closing__year {
+    display: block;
+  }
 }
 
 .national-closing__inner {

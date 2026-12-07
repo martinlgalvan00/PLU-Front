@@ -921,6 +921,11 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Where performance makes the difference. More competition, more exposure, more level.',
     what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
     gatesLabel: 'How to reach Prime Time',
+    tiers: [
+      { id: 'temporada', label: 'Season', sub: 'Athletes competing on the PLU calendar' },
+      { id: 'nacional', label: 'National', sub: 'Qualifiers from every weight class' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'The special flight at the highest level' },
+    ],
     gates: [
       {
         id: 'nacional',
@@ -970,6 +975,7 @@ export const NATIONAL_CHAMPIONSHIP = {
       rulebookValue: 'Current PLU rulebook',
     },
     openDocument: 'Open document',
+    pendingTitle: 'Published with the official call',
     openRulebook: 'See rulebook',
   },
   history: {

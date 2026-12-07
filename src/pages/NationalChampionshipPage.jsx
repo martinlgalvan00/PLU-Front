@@ -176,6 +176,9 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     },
   ]
 
+  const confirmedRows = infoRows.filter((row) => row.value)
+  const pendingRows = infoRows.filter((row) => !row.value)
+
   return (
     <main className="national-page">
       {/* ── Portada: oscura en ambos temas, la seda como material ── */}
@@ -342,33 +345,57 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
       >
         <div className="national-prime__inner">
           <Reveal className="national-prime__head" variant="up">
-            <p className="national-eyebrow">
-              {fill(copy.meta.edition, { year: edition?.year ?? '' })}
-            </p>
-            <h2 id="national-prime-title" className="national-prime__title">
-              {copy.primeTime.title}
-            </h2>
-            <p className="national-prime__lead">{copy.primeTime.lead}</p>
+            <div className="national-prime__head-title">
+              <p className="national-eyebrow">
+                {fill(copy.meta.edition, { year: edition?.year ?? '' })}
+              </p>
+              <h2 id="national-prime-title" className="national-prime__title">
+                {copy.primeTime.title}
+              </h2>
+              <p className="national-prime__lead">{copy.primeTime.lead}</p>
+            </div>
             <p className="national-prime__what">{copy.primeTime.what}</p>
           </Reveal>
 
-          <ol className="national-prime__gates" aria-label={copy.primeTime.gatesLabel}>
-            {copy.primeTime.gates.map((gate, index) => (
-              <Reveal as="li" key={gate.id} className="national-prime__gate" variant="up">
-                <p className="national-prime__gate-step">{gate.step}</p>
-                <h3 className="national-prime__gate-title">{gate.title}</h3>
-                <p className="national-prime__gate-rule">{gate.rule}</p>
-                <p className="national-prime__gate-text">{gate.text}</p>
-                {index === copy.primeTime.gates.length - 1 ? (
-                  <p className="national-prime__gate-meta">
-                    {copy.primeTime.slots}:{' '}
-                    <span>
-                      {edition?.primeTime?.slots != null ? String(edition.primeTime.slots) : pending}
-                    </span>
-                  </p>
-                ) : null}
-              </Reveal>
-            ))}
+          {/* Escalera de selección: cada nivel se angosta y entre nivel y
+              nivel va el filtro que lo separa. Sin números inventados. */}
+          <ol className="national-prime__ladder" aria-label={copy.primeTime.gatesLabel}>
+            {copy.primeTime.tiers.map((tier, index) => {
+              const gate = copy.primeTime.gates[index]
+              const top = index === copy.primeTime.tiers.length - 1
+              return (
+                <Reveal
+                  as="li"
+                  key={tier.id}
+                  className={`national-prime__tier national-prime__tier--${index + 1}`}
+                  variant="up"
+                >
+                  <div className="national-prime__bar">
+                    <span className="national-prime__tier-label">{tier.label}</span>
+                    <span className="national-prime__tier-sub">{tier.sub}</span>
+                    {top ? (
+                      <span className="national-prime__tier-meta">
+                        {copy.primeTime.slots}:{' '}
+                        <strong>
+                          {edition?.primeTime?.slots != null
+                            ? String(edition.primeTime.slots)
+                            : pending}
+                        </strong>
+                      </span>
+                    ) : null}
+                  </div>
+                  {gate ? (
+                    <div className="national-prime__gate">
+                      <h3 className="national-prime__gate-title">
+                        <span>{gate.step}</span> {gate.title}
+                      </h3>
+                      <p className="national-prime__gate-rule">{gate.rule}</p>
+                      <p className="national-prime__gate-text">{gate.text}</p>
+                    </div>
+                  ) : null}
+                </Reveal>
+              )
+            })}
           </ol>
 
           <Reveal className="national-prime__note" variant="up">
@@ -404,10 +431,10 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
             <p className="national-lead">{copy.info.lead}</p>
           </header>
           <dl className="national-info__table">
-            {infoRows.map((row) => (
+            {confirmedRows.map((row) => (
               <div key={row.key} className="national-info__row">
                 <dt>{row.label}</dt>
-                <dd className={row.value ? undefined : 'is-pending'}>
+                <dd>
                   {row.href ? (
                     <a href={row.href} target="_blank" rel="noreferrer">
                       {row.value}
@@ -419,12 +446,24 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                       <ArrowRight size={13} aria-hidden />
                     </button>
                   ) : (
-                    (row.value ?? pending)
+                    row.value
                   )}
                 </dd>
               </div>
             ))}
           </dl>
+          {pendingRows.length ? (
+            <div className="national-info__pending">
+              <h3 id="national-info-pending" className="national-info__pending-title">
+                <span>{pending}</span> {copy.info.pendingTitle}
+              </h3>
+              <ul aria-labelledby="national-info-pending">
+                {pendingRows.map((row) => (
+                  <li key={row.key}>{row.label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {sources.length ? (
             <p className="national-info__source">
               <span>{copy.meta.updatedLabel}:</span>{' '}
@@ -483,6 +522,11 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
         className="national-closing surface-dark-island bg-surface bg-surface--midnight"
         aria-labelledby="national-closing-title"
       >
+        {edition?.year ? (
+          <span className="national-closing__year" aria-hidden>
+            {edition.year}
+          </span>
+        ) : null}
         <Reveal className="national-closing__inner" variant="up">
           <h2 id="national-closing-title" className="national-closing__title">
             {copy.closing.title}

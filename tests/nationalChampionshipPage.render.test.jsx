@@ -209,21 +209,46 @@ describe('Campeonato Nacional', () => {
     expect(onNavigate.mock.calls.map(([view]) => view)).toEqual(['members', 'standards'])
   })
 
-  it('Prime Time: dos filtros en orden y lo que cambia frente a lo que no', () => {
+  it('Prime Time: escalera de tres niveles con los dos filtros entre medio', () => {
     renderPage()
 
-    const gates = screen.getByRole('list', { name: 'Cómo se llega a Prime Time' })
-    const steps = within(gates).getAllByRole('listitem')
-    expect(steps).toHaveLength(2)
-    expect(steps[0].textContent).toMatch(/Clasificar al Nacional.*Totales Mínimos por categoría de peso/)
-    expect(steps[1].textContent).toMatch(/Entrar a Prime Time.*Ranking DOTS entre los clasificados Open/)
-    // El cupo no está publicado: no se inventa un número.
-    expect(steps[1].textContent).toMatch(/Cupo: A confirmar/)
+    const ladder = screen.getByRole('list', { name: 'Cómo se llega a Prime Time' })
+    const tiers = within(ladder).getAllByRole('listitem')
+    expect(tiers.map((tier) => tier.querySelector('.national-prime__tier-label').textContent)).toEqual([
+      'Temporada',
+      'Nacional',
+      'Prime Time',
+    ])
+    expect(tiers[0].textContent).toMatch(/Clasificar al Nacional.*Totales Mínimos por categoría de peso/)
+    expect(tiers[1].textContent).toMatch(/Entrar a Prime Time.*Ranking DOTS entre los clasificados Open/)
+    // La cima no tiene filtro debajo y el cupo no se inventa.
+    expect(tiers[2].querySelector('.national-prime__gate')).toBeNull()
+    expect(tiers[2].textContent).toMatch(/Cupo: A confirmar/)
 
     expect(screen.getByRole('heading', { level: 3, name: 'No es una categoría diferente' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 4, name: 'No cambia' })).toBeTruthy()
     expect(screen.getByText('Disputás tu título de Campeón Nacional.')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 4, name: 'Cambia' })).toBeTruthy()
+  })
+
+  it('datos de la edición: lo confirmado en la tabla y lo pendiente en una sola lista', () => {
+    renderPage()
+
+    const table = document.querySelector('.national-info__table')
+    expect([...table.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Clasificación',
+      'Prime Time',
+      'Reglamento',
+    ])
+    const pending = screen.getByRole('list', { name: /Se publica con la convocatoria/ })
+    expect(within(pending).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Fechas',
+      'Sede',
+      'Inscripciones',
+      'Tabla de Totales Mínimos',
+      'Competencias clasificatorias',
+      'Cupo de Prime Time',
+    ])
   })
 
   it('el paso de Prime Time del camino lleva a su explicación, sin cambiar de página', () => {
