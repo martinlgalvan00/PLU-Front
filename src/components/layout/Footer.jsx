@@ -95,8 +95,15 @@ export default function Footer({ onNavigate, navEvents = [], checkoutFocus = fal
                 <span>{t('footer.actionCta')}</span>
                 <ArrowRight size={18} aria-hidden className="motion-icon-shift__target" />
               </button>
+              {/* Secundaria con rótulo: el correo suelto se leía como texto,
+                  no como una forma de contactarse. */}
               <a href={buildMailtoHref()} className="institutional-footer__mail-editorial">
-                {CONTACT_EMAIL}
+                <span className="institutional-footer__mail-label">
+                  {t('footer.directContact')}
+                </span>
+                <span className="institutional-footer__mail-address">
+                  {CONTACT_EMAIL.toLowerCase()}
+                </span>
               </a>
             </div>
           </div>
