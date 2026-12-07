@@ -891,6 +891,10 @@ export function enqueueCheckin({
     const patched = {
       ...existing,
       ...exception,
+      // Otro pedido (con excepción), otra clave de idempotencia. Con la misma,
+      // si el envío anterior ya había quedado guardado en el servidor, el
+      // reenvío volvía como idempotency_conflict y la excepción se perdía.
+      localId: crypto.randomUUID(),
       status: 'pending',
       attemptCount: 0,
       nextAttemptAt: null,

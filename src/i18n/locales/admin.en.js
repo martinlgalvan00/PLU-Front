@@ -2850,7 +2850,7 @@ export default {
       retry: 'Retry',
       torchToggle: 'Flashlight',
       unsupported: 'This browser does not support camera scanning.',
-      useManual: 'Use manual mode to paste the code.',
+      useManual: 'Type code or ID',
       dismiss: 'Dismiss',
       feedbackLabel: 'Scan alerts',
       soundToggle: 'Scan sound',

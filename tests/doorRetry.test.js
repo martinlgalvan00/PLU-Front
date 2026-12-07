@@ -73,10 +73,39 @@ describe('runDoorAdmission', () => {
         checkIn: { at: '2026-12-04T12:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
       })
 
-    const result = await runDoorAdmission(call, { sleep })
+    // El intento arrancó un segundo antes del ingreso que encontró el reintento.
+    const now = () => Date.parse('2026-12-04T11:59:59.000Z')
+    const result = await runDoorAdmission(call, { sleep, now })
 
     expect(call).toHaveBeenCalledTimes(2)
     expect(result).toMatchObject({ outcome: 'ok', recovered: true })
+  })
+
+  it('regresión: tras un 429, un PLU06 viejo de esta misma cuenta (captura reusada) NO sale en verde', async () => {
+    const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+    const checkIn = { at: '2026-12-04T09:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true }
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError('saturado', { status: 429 }))
+      .mockResolvedValueOnce({ outcome: 'already_used', checkIn })
+    // Tres horas después del ingreso real, la misma cuenta compartida escanea la captura.
+    const now = () => Date.parse('2026-12-04T12:00:00.000Z')
+
+    const result = await runDoorAdmission(call, { sleep, now })
+
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(result).toMatchObject({ outcome: 'already_used', checkIn })
+    expect(result.recovered).toBeUndefined()
+  })
+
+  it('un PLU06 de esta cuenta sin hora legible no se reinterpreta como propio', async () => {
+    const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(network())
+      .mockResolvedValueOnce({ outcome: 'already_used', checkIn: { at: null, byCurrentAccount: true } })
+
+    await expect(runDoorAdmission(call, { sleep })).resolves.toMatchObject({ outcome: 'already_used' })
   })
 
   it('si el ingreso lo hizo otra cuenta, sigue siendo "ya ingresó" con hora y puesto', async () => {

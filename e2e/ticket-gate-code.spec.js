@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { TICKET_GATE_CODE_ALPHABET, normalizeGateCode } from '../src/lib/ticketGateCode.js'
 import { FIXTURE_PATH } from './global-setup.js'
-import { resolveLocalSupabase } from './local-supabase.js'
+import { resolveLocalSupabase, seedHistoricalCheckIn } from './local-supabase.js'
 import {
   assertScanResult,
   loginSecurityGate,
@@ -235,15 +235,13 @@ test.describe('Código de puerta', () => {
     const [pass] = bought.credentials
     assertGateCode(pass.gate_code)
 
-    const otherDay = await admin.from('check_ins').insert({
-      event_id: fixture.ticketEventId,
-      organization_id: eventRow.organization_id,
-      attendee_kind: 'spectator',
-      ticket_id: pass.id,
+    await seedHistoricalCheckIn({
+      eventId: fixture.ticketEventId,
+      organizationId: eventRow.organization_id,
+      ticketId: pass.id,
       gate: 'Puerta',
-      access_window_key: `event_day:${tomorrow}`,
+      accessWindowKey: `event_day:${tomorrow}`,
     })
-    if (otherDay.error) throw new Error(otherDay.error.message)
 
     await openSecurityGate(page, fixture.ticketEventSlug)
     await loginSecurityGate(page, {

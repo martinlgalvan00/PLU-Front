@@ -172,3 +172,70 @@ describe('POST /checkin/station/sync con PT1', () => {
     }
   })
 })
+
+// Fase 04, H14: con el motor, la generación del PT1 verificado viaja a
+// staff_accredit también desde el puesto (vivo y sync). Sin ella, una
+// reemisión SIN rotar el token que commitea mientras el ingreso espera el lock
+// no se detectaba.
+describe('PT1 en el puesto con el motor de acreditación', () => {
+  const accepted = {
+    outcome: 'ACCEPTED',
+    operationId: 'op-1',
+    idempotencyKey: 'door:k1234567',
+    replayed: false,
+    checkIn: { id: 'in-1', scannedAt: '2026-12-12T14:00:00Z', gate: 'Puerta Norte', accessWindowKey: 'once_total' },
+    result: { ticket: { id: TICKET_ID, qr_token: QR_TOKEN }, checkIn: { id: 'in-1' } },
+  }
+
+  afterEach(() => {
+    delete process.env.ACCREDITATION_ENGINE
+  })
+
+  it('sync: el motor recibe la generación firmada', async () => {
+    process.env.ACCREDITATION_ENGINE = 'on'
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const keys = signingKeys()
+    const row = { ...ROW, credential_generation: 3 }
+    const { server, repository } = appWith(keys, row)
+    repository.accredit = vi.fn(async () => accepted)
+    try {
+      const response = await sync(server, {
+        signedCredential: issueTicketCredential(keys, row),
+        clientId: 'd4444444-4444-4444-8444-444444444444',
+        deviceId: 'e5555555-5555-4555-8555-555555555555',
+      })
+      expect(response.status).toBe(200)
+      expect(repository.accredit).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'ticket', qrToken: QR_TOKEN, expectedGeneration: 3 }),
+      )
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('en vivo: el motor recibe la generación firmada y la telemetría no la lleva', async () => {
+    process.env.ACCREDITATION_ENGINE = 'on'
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const keys = signingKeys()
+    const row = { ...ROW, credential_generation: 2 }
+    const { server, repository } = appWith(keys, row)
+    repository.accredit = vi.fn(async () => accepted)
+    repository.locateTicketForCheckIn = vi.fn(async () => ({
+      id: TICKET_ID, event_id: EVENT_ID, status: 'pagada', events: { slug: 'torneo-a' },
+    }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'door:k1234567' },
+        body: JSON.stringify({ eventSlug: 'torneo-a', code: issueTicketCredential(keys, row) }),
+      })
+      expect(response.status).toBe(200)
+      expect((await response.json()).outcome).toBe('checked_in')
+      expect(repository.accredit).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'ticket', qrToken: QR_TOKEN, expectedGeneration: 2 }),
+      )
+    } finally {
+      await server.close()
+    }
+  })
+})

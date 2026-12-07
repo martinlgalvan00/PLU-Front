@@ -68,7 +68,7 @@ describe('escaneo en duda guardado: sobrevive a recargar la pestaña', () => {
     expect(stored).not.toContain(CODE)
 
     const pending = await recallStationPending(SLUG, CODE, NOW)
-    expect(pending).toEqual({ code: CODE, at: NOW - 5000 })
+    expect(pending).toEqual({ code: CODE, at: NOW - 5000, key: null })
     expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW)).toMatchObject({
       outcome: 'checked_in',
     })

@@ -128,7 +128,7 @@ const SPOKEN_NAMES = Object.freeze({
 })
 
 function stripInvisibles(value) {
-  return String(value ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '')
+  return String(value ?? '').replace(/[\u180E\u200B-\u200F\u2060\uFEFF]/g, '')
 }
 
 function fold(value) {

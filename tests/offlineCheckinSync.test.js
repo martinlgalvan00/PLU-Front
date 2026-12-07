@@ -371,6 +371,51 @@ describe('syncPendingCheckins', () => {
     expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'synced' }))
   })
 
+  it('regresión: operation_pending no cierra la entrada; se reintenta con la misma clave', async () => {
+    const { forgetLocalAdmission } = await import('../src/lib/offlineCheckinDb.js')
+    forgetLocalAdmission.mockClear()
+    pending.push({ ...ticketEntry('a1b2c3d4-op'), queuedAt: '2026-12-05T10:00:00.000Z' })
+    checkInTicket.mockRejectedValue(apiError(409, { code: 'operation_pending' }))
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result).toMatchObject({ outcome: 'retry', transient: true })
+    expect(pending).toHaveLength(1)
+    expect(pending[0].status).toBe('pending')
+    expect(conflicts).toHaveLength(0)
+    expect(forgetLocalAdmission).not.toHaveBeenCalled()
+  })
+
+  it('regresión: idempotency_conflict queda a revisión sin levantar la marca local', async () => {
+    const { forgetLocalAdmission } = await import('../src/lib/offlineCheckinDb.js')
+    forgetLocalAdmission.mockClear()
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockRejectedValue(apiError(409, { code: 'idempotency_conflict' }))
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result).toMatchObject({ outcome: 'conflict', reason: 'idempotency_conflict' })
+    expect(conflicts).toHaveLength(1)
+    expect(forgetLocalAdmission).not.toHaveBeenCalled()
+  })
+
+  it('regresión: con el motor, un PLU06 de esta cuenta es otro teléfono (el propio vuelve como replay)', async () => {
+    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T09:59:00.000Z' })
+    checkInTicket.mockRejectedValue(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
+        accreditation: { outcome: 'ALREADY_CHECKED_IN', replayed: false, retryable: false },
+      }),
+    )
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result.outcome).toBe('conflict')
+    expect(conflicts).toHaveLength(1)
+  })
+
   it('PLU06 de esta cuenta pero ANTERIOR al escaneo offline es un doble ingreso: conflicto', async () => {
     pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T18:30:00.000Z' })
     checkInTicket.mockRejectedValue(

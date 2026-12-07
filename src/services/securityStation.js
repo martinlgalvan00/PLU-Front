@@ -12,11 +12,17 @@ export function loadSecurityStation(eventSlug) {
   })
 }
 
-export function scanSecurityStation(eventSlug, code) {
+/**
+ * `idempotencyKey`: la misma en el reescaneo de un código que quedó en duda.
+ * Con el motor de acreditación, si el primer envío ya había entrado, el
+ * servidor devuelve ESE ingreso (replay) en vez de "ya usada".
+ */
+export function scanSecurityStation(eventSlug, code, { idempotencyKey } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
     body: JSON.stringify({ eventSlug, code }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   })
 }
 
@@ -108,10 +114,10 @@ async function codeFingerprint(code) {
  * en rojo a quien sí había entrado. Se guarda la huella del código, no el
  * código (es una credencial al portador), y solo dentro de la pestaña.
  */
-export async function rememberStationPending(eventSlug, code, at = Date.now()) {
+export async function rememberStationPending(eventSlug, code, at = Date.now(), key = null) {
   try {
     const fp = await codeFingerprint(code)
-    sessionStorage.setItem(PENDING_KEY(eventSlug), JSON.stringify({ fp, at }))
+    sessionStorage.setItem(PENDING_KEY(eventSlug), JSON.stringify({ fp, at, key }))
   } catch {
     // Sin almacenamiento la duda vive solo en memoria, como antes.
   }
@@ -127,7 +133,9 @@ export async function recallStationPending(eventSlug, code, nowMs = Date.now()) 
       sessionStorage.removeItem(PENDING_KEY(eventSlug))
       return null
     }
-    return stored.fp === (await codeFingerprint(code)) ? { code, at: stored.at } : null
+    return stored.fp === (await codeFingerprint(code))
+      ? { code, at: stored.at, key: typeof stored.key === 'string' ? stored.key : null }
+      : null
   } catch {
     return null
   }

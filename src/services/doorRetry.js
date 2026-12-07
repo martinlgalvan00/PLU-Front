@@ -1,5 +1,6 @@
 import { ApiError } from '../lib/api.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import { doorNow } from '../lib/doorClock.js'
 import { isDoorTimeout, isOwnLostAdmission, isRetryableCheckinFailure } from './checkinFailure.js'
 
 function wait(ms) {
@@ -62,24 +63,47 @@ export function withDoorDeadline(promise, timeoutMs = CHECKIN_SYNC.doorRequestTi
  *
  * Si el primer intento llegó al servidor pero la respuesta se perdió, el
  * reintento choca con PLU06. Cuando el servidor dice que ese ingreso lo hizo
- * esta misma cuenta, es el propio: se informa como registrado, no como "ya
- * ingresó" al titular legítimo.
+ * esta misma cuenta Y es de este mismo intento (posterior a su arranque), es
+ * el propio: se informa como registrado, no como "ya ingresó" al titular
+ * legítimo.
+ *
+ * La hora importa: una cuenta de puerta se comparte entre teléfonos. Sin ese
+ * tope, un 429 o un 5xx en el intento 1 bastaba para que la captura de un QR
+ * que esta cuenta hizo pasar hace horas saliera en verde (segundo ingreso).
  */
+export const OWN_ADMISSION_SKEW_MS = 15_000
+
+/** Clave de idempotencia de una admisión (formato que acepta el servidor). */
+export function newDoorIdempotencyKey() {
+  return `door:${globalThis.crypto.randomUUID()}`
+}
+
 export async function runDoorAdmission(
   call,
-  { timeoutMs = CHECKIN_SYNC.doorRequestTimeoutMs, attempts, sleep } = {},
+  {
+    timeoutMs = CHECKIN_SYNC.doorRequestTimeoutMs,
+    attempts,
+    sleep,
+    now = doorNow,
+    idempotencyKey = newDoorIdempotencyKey(),
+  } = {},
 ) {
+  const startedAt = now()
   let lastAttempt = 0
   const result = await runDoorAttempts(
     (attempt) => {
       lastAttempt = attempt
-      return withDoorDeadline(call(attempt), timeoutMs)
+      // La MISMA clave en los tres intentos: con el motor de acreditación, un
+      // reintento cuyo primer envío ya commiteó devuelve ese ingreso (replay)
+      // y nunca un segundo. Cada admisión nueva trae su propia clave.
+      return withDoorDeadline(call(attempt, { idempotencyKey }), timeoutMs)
     },
     { ...(attempts ? { attempts } : {}), ...(sleep ? { sleep } : {}) },
   )
   if (
     result?.outcome === 'already_used' &&
-    isOwnLostAdmission(result.checkIn, { retried: lastAttempt > 1 })
+    isOwnLostAdmission(result.checkIn, { retried: lastAttempt > 1 }) &&
+    Date.parse(String(result.checkIn?.at ?? '')) >= startedAt - OWN_ADMISSION_SKEW_MS
   ) {
     return { ...result, outcome: 'ok', recovered: true }
   }

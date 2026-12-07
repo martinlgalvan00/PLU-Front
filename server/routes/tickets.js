@@ -2734,9 +2734,9 @@ export function createTicketRoutes({
     }
 
     if (prepared.parsed?.signed) {
-      const { qrToken } = await signedTickets().resolve(prepared.parsed.code)
+      const { qrToken, generation } = await signedTickets().resolve(prepared.parsed.code)
       const ticket = (await loadTicketBeforeCheckIn(repo(), qrToken)).ticket
-      return { ticket, qrToken }
+      return { ticket, qrToken, signedGeneration: Number.isInteger(generation) ? generation : null }
     }
     const { code, type } = prepared.parsed ?? {}
     if (!opaqueCredential.test(code ?? '')) throw new HttpError(400, 'Código inválido.')
@@ -2773,7 +2773,12 @@ export function createTicketRoutes({
       if (found.ticket.event_id !== event.id) {
         throw new HttpError(403, 'Esta credencial es de otro evento.', { code: 'event_scope' })
       }
-      return { ticketId: found.ticket.id, qrToken: found.qrToken, holder: found.ticket.holder ?? null }
+      return {
+        ticketId: found.ticket.id,
+        qrToken: found.qrToken,
+        holder: found.ticket.holder ?? null,
+        signedGeneration: found.signedGeneration ?? null,
+      }
     }
     return found.eventId === event.id
       ? { registrationId: found.registrationId, credential: found.credential }
@@ -2953,9 +2958,11 @@ export function createTicketRoutes({
         if (body.kind === 'ticket') {
           // Sin token: el PT1 se verifica (firma, clave, generación, evento)
           // y se resuelve a la entrada. Inválido = 400/409, la cola lo cierra.
+          let signedGeneration = null
           if (!body.qrToken) {
             const resolved = await signedTickets().resolve(body.signedCredential, { expectedEventId: event.id })
             body.qrToken = resolved.qrToken
+            signedGeneration = Number.isInteger(resolved.generation) ? resolved.generation : null
           }
           ticket = await loadTicketBeforeCheckIn(repo(), body.qrToken)
           if (verifiedTicketEventId(ticket) !== event.id) {
@@ -2972,6 +2979,7 @@ export function createTicketRoutes({
             gate,
             zoneScope,
             deviceId: stationDevice,
+            expectedGeneration: signedGeneration,
             fingerprint: offlineFingerprint(body.offlineScannedAt),
           })
           const result = viaEngine
@@ -3096,7 +3104,7 @@ export function createTicketRoutes({
             outcome = 'not_found'
           } else {
             // Ni el titular ni la credencial van a la telemetría.
-            const { credential: _credential, holder: _holder, ...located } = target
+            const { credential: _credential, holder: _holder, signedGeneration, ...located } = target
             Object.assign(scan, located, { kind: target.ticketId ? 'ticket' : 'registration' })
             // En paralelo con el ingreso: no le suma espera al veredicto.
             personRead = stationPerson(req, event, target).catch((error) => {
@@ -3104,8 +3112,11 @@ export function createTicketRoutes({
               return null
             })
             if (target.ticketId) {
+              // La generación del PT1 verificado: una reemisión que commitea
+              // mientras este ingreso espera el lock sale REVOKED, rote o no el token.
               verdict = await accreditWithEngine(req, idempotencyKey, {
                 eventId: event.id, kind: 'ticket', qrToken: target.qrToken, gate, zoneScope,
+                expectedGeneration: signedGeneration ?? null,
               })
               if (!verdict) await repo().checkIn(target.qrToken, gate, actor(req), zoneScope)
             } else {
@@ -3218,9 +3229,12 @@ export function createTicketRoutes({
    * público, para que no se pueda enumerar desde afuera.
    */
   async function previewTicket(req, rawCode) {
-    const gateCode = normalizeGateCode(rawCode)
+    // Lo firmado primero, como en el puesto (prepareCheckinScan): "PT2:ABC"
+    // no puede terminar buscado como código de puerta.
+    const signed = looksLikeSignedTicketCredential(rawCode)
+    const gateCode = signed ? null : normalizeGateCode(rawCode)
     if (gateCode) return (await resolveScannedDoorCode(req, gateCode)).ticket
-    const token = looksLikeSignedTicketCredential(rawCode)
+    const token = signed
       ? (await signedTickets().resolve(rawCode)).qrToken
       : String(rawCode ?? '').trim()
     const ticket = await repo().verify(token)
@@ -3400,13 +3414,15 @@ export function createTicketRoutes({
       }
       // La app manda siempre el token; un código dictado en la URL pasa por el
       // mismo freno que en /door-code.
-      const gateCode = normalizeGateCode(req.params.qrToken)
+      // Lo firmado primero: un "PT<n>:" nunca se interpreta como código de puerta.
+      const signed = looksLikeSignedTicketCredential(req.params.qrToken)
+      const gateCode = signed ? null : normalizeGateCode(req.params.qrToken)
       // La generación del PT1 verificado viaja al motor: si una reemisión
       // commitea mientras este ingreso espera el lock, sale REVOKED.
       let signedGeneration = null
       if (gateCode) {
         qrToken = (await resolveScannedDoorCode(req, gateCode)).qrToken
-      } else if (looksLikeSignedTicketCredential(req.params.qrToken)) {
+      } else if (signed) {
         const resolved = await signedTickets().resolve(req.params.qrToken)
         qrToken = resolved.qrToken
         signedGeneration = Number.isInteger(resolved.generation) ? resolved.generation : null

@@ -405,7 +405,7 @@ export function buildRandomPreviewCredentialCode(prefix = 'PREV-MEMBERS') {
  * Lee los params de verificación desde la URL actual (si los hay).
  * @returns {{ code: string, eventSlug: string | null, type: string | null } | null}
  */
-const SCAN_INVISIBLES = /[\u200B-\u200D\uFEFF\u00A0]/g
+const SCAN_INVISIBLES = /[\u180E\u200B-\u200F\u2060\uFEFF\u00A0]/g
 const UUID_CODE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

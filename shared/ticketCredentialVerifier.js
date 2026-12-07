@@ -99,6 +99,30 @@ async function sha256Base64Url(text) {
  *
  * Las CryptoKey importadas se cachean: miles de escaneos no reimportan nada.
  */
+/**
+ * Puntos de orden chico de Ed25519 (con el bit de signo en cero), la misma
+ * lista que usa libsodium en `ge25519_has_small_order`. Con una de estas
+ * "claves públicas" una firma trivial verifica para cualquier mensaje: no
+ * pueden entrar al registro aunque alguien las configure por error.
+ */
+const SMALL_ORDER_POINTS = [
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  '0100000000000000000000000000000000000000000000000000000000000000',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+]
+
+export function isSmallOrderEd25519Key(bytes) {
+  if (!bytes || bytes.length !== 32) return false
+  const masked = Uint8Array.from(bytes)
+  masked[31] &= 0x7f
+  const hex = Array.from(masked, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return SMALL_ORDER_POINTS.includes(hex)
+}
+
 export function createVerificationKeyRegistry(entries, { issuer, environment } = {}) {
   if (typeof issuer !== 'string' || !issuer) throw new TypeError('Falta el emisor esperado.')
   if (typeof environment !== 'string' || !environment) {
@@ -120,6 +144,9 @@ export function createVerificationKeyRegistry(entries, { issuer, environment } =
     }
     if (jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' || base64UrlToBytes(jwk.x)?.length !== 32) {
       throw new Error(`Registro de claves: ${kid} no es una JWK pública Ed25519.`)
+    }
+    if (isSmallOrderEd25519Key(base64UrlToBytes(jwk.x))) {
+      throw new Error(`Registro de claves: ${kid} es una clave de orden chico (inválida).`)
     }
     const verifyUntil = entry.verifyUntil ? Date.parse(entry.verifyUntil) : null
     if (entry.verifyUntil && !Number.isFinite(verifyUntil)) {

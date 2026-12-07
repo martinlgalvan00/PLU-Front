@@ -2879,3 +2879,14 @@
     transform: none;
   }
 }
+
+/* Respaldo en papel junto al estado offline: el rango de iniciales se centra
+   sobre el botón y leen como una sola pieza (antes el rango quedaba suelto,
+   pegado al borde de la columna, y el botón centrado debajo). */
+.checkin-app__aside-export .security-pdf-action {
+  justify-items: center;
+}
+
+.checkin-app__aside-export .security-pdf-action__range {
+  justify-content: center;
+}

@@ -2886,7 +2886,7 @@ export default {
       retry: 'Reintentar',
       torchToggle: 'Linterna',
       unsupported: 'Este navegador no soporta escaneo por cámara.',
-      useManual: 'Usá el modo manual: código de puerta o DNI.',
+      useManual: 'Escribir código o DNI',
       dismiss: 'Cerrar',
       feedbackLabel: 'Alertas del escaneo',
       soundToggle: 'Sonido al escanear',

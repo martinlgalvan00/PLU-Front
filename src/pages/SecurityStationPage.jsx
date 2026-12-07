@@ -23,6 +23,7 @@ import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime } from '../lib/eventSchedule.js'
 import { getAllowlist, listPending, purgeDoorAllowlists } from '../lib/offlineCheckinDb.js'
+import { newDoorIdempotencyKey } from '../services/doorRetry.js'
 import { downloadAllowlist, syncPendingCheckins } from '../services/offlineCheckinSync.js'
 import {
   STATION_SYNC_API,
@@ -313,11 +314,15 @@ export default function SecurityStationPage({
         }
         return
       }
+      // La duda puede venir de antes de recargar la pestaña. El reescaneo del
+      // mismo código reusa su clave: con el motor, un ingreso que ya entró
+      // vuelve como replay y no como un segundo intento.
+      const pending =
+        (pendingScanRef.current?.code === code ? pendingScanRef.current : null)
+        ?? (await recallStationPending(eventSlug, code))
+      const idempotencyKey = pending?.key ?? newDoorIdempotencyKey()
       try {
-        const response = await scanSecurityStation(eventSlug, code)
-        // La duda puede venir de antes de recargar la pestaña.
-        const pending =
-          pendingScanRef.current ?? (await recallStationPending(eventSlug, code))
+        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)
         if (degradedUntilRef.current) markDegraded(false)
         pendingScanRef.current = null
@@ -338,8 +343,9 @@ export default function SecurityStationPage({
           error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        pendingScanRef.current = outcome === 'uncertain' ? { code, at: Date.now() } : null
-        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code)
+        const pendingAt = pending?.at ?? Date.now()
+        pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
+        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había

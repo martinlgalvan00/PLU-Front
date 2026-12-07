@@ -29,6 +29,10 @@ const CHECKIN_REJECTION_OUTCOME_BY_CODE = Object.freeze({
   PLU14: 'not_yet_valid',
   PLU15: 'expired',
   PLU16: 'wrong_zone',
+  // Motor de acreditación: el QR fue reemplazado (reemisión) o la clave de
+  // idempotencia chocó con otro pedido. Ninguno es "sin pago".
+  credential_reissued: 'reissued',
+  idempotency_conflict: 'uncertain',
 })
 
 /** Clasifica el rechazo de `POST /api/tickets/checkin/:qrToken` por código PLU. */

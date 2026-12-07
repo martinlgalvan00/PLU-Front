@@ -140,6 +140,10 @@ const CHECKIN_REJECTION_UI_OUTCOME = Object.freeze({
   not_yet_valid: 'not_yet_valid',
   not_found: 'not_found',
   forbidden: 'not_ready',
+  // QR reemplazado por una reemisión: no vale, pedir el vigente.
+  reissued: 'invalid',
+  // Resultado técnico del motor (clave reusada): no es un veredicto del QR.
+  uncertain: 'service_unavailable',
 })
 
 /**
@@ -157,9 +161,9 @@ function rejectionUiOutcome(result) {
  * resultado que `onCheckInTicket`: `ok`, rechazo con su outcome o `not_found`.
  * Un error de red sube, y quien llama lo encola como cualquier otro ingreso.
  */
-async function admitTicketRowById(row, { eventSlug, gate, timeoutMs }) {
+async function admitTicketRowById(row, { eventSlug, gate, timeoutMs, idempotencyKey }) {
   try {
-    const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs })
+    const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs, idempotencyKey })
     return { outcome: 'ok', ticket: { ...ticket, checkedInAt: checkIn?.scannedAt ?? null } }
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
@@ -1256,10 +1260,11 @@ export function useCheckInWorkspace({
         return
       }
       try {
-        const result = await runDoorAdmission(() =>
+        const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
           onCheckInRegistration(row.registrationId, securityZone?.name, {
             eventSlug,
             timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
           }),
         )
         if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
@@ -1361,10 +1366,15 @@ export function useCheckInWorkspace({
     }
 
     try {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         row.qrToken
-          ? onCheckInTicket(row.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS })
-          : admitTicketRowById(row, { eventSlug, gate: securityZone?.name, timeoutMs: DOOR_TIMEOUT_MS }),
+          ? onCheckInTicket(row.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
+          : admitTicketRowById(row, {
+              eventSlug,
+              gate: securityZone?.name,
+              timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
+            }),
       )
       refreshLiveCheckins()
 
@@ -1626,13 +1636,14 @@ export function useCheckInWorkspace({
     }
 
     if (current.kind === 'ticket') {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         current.qrToken
-          ? onCheckInTicket(current.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS })
+          ? onCheckInTicket(current.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
           : admitTicketRowById(current.row, {
               eventSlug,
               gate: securityZone?.name,
               timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
             }),
       )
       refreshLiveCheckins()
@@ -1665,10 +1676,11 @@ export function useCheckInWorkspace({
     }
 
     if (current.kind === 'registration') {
-      const result = await runDoorAdmission(() =>
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
         onCheckInRegistration(current.registrationId, securityZone?.name, {
           eventSlug,
           timeoutMs: DOOR_TIMEOUT_MS,
+          idempotencyKey,
         }),
       )
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
@@ -1760,8 +1772,14 @@ export function useCheckInWorkspace({
       }
       let result
       try {
-        result = await runDoorAdmission(() =>
-          onCheckInTicket(scanResult.qrToken, { eventSlug, force, reason, timeoutMs: DOOR_TIMEOUT_MS }),
+        result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+          onCheckInTicket(scanResult.qrToken, {
+            eventSlug,
+            force,
+            reason,
+            timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
+          }),
         )
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {
