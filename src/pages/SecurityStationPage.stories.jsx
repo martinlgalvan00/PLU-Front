@@ -39,7 +39,9 @@ function mockStation(scanResponse) {
 
 async function scanByCode(canvasElement, code = 'K4M-7QP') {
   const canvas = within(canvasElement)
-  const manualTab = await canvas.findByRole('button', { name: /^código$/i }).catch(() => null)
+  // El selector de modo son pestañas con una etiqueta larga y otra corta ("Manual" /
+  // "Código"): el nombre accesible junta las dos según el ancho.
+  const manualTab = await canvas.findByRole('tab', { name: /manual|código/i }).catch(() => null)
   if (manualTab) await userEvent.click(manualTab)
   const input = await canvas.findByLabelText(/código de la credencial/i)
   // Un link llega entero (como lo entrega un lector); el código se tipea.
@@ -174,7 +176,11 @@ export const SinRespuestaConLista = {
     await waitFor(() => expect(canvas.getByText('Lucía Ferraro')).toBeInTheDocument(), { timeout: 15000 })
     await expect(canvas.getByText('Pasa · guardado sin señal')).toBeInTheDocument()
     await expect(canvas.getByText(/Se confirma cuando vuelva internet/)).toBeInTheDocument()
-    await expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument()
+    // La cola se relee de IndexedDB después de guardar el ingreso: la línea de estado llega un tick más tarde.
+    await waitFor(
+      () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument(),
+      { timeout: 5000 },
+    )
   },
 }
 
