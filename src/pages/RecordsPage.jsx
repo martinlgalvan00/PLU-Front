@@ -7,7 +7,6 @@ import Button from '../components/ui/Button.jsx'
 import ExportButton from '../components/ui/ExportButton.jsx'
 import FilterPills from '../components/ui/FilterPills.jsx'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
-import RecordsSoonMedal from '../components/ui/RecordsSoonMedal.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
@@ -29,6 +28,9 @@ import {
 } from '../services/recordsService.js'
 
 const TABLE_COLUMNS = ['lift', 'athlete', 'meet', 'date', 'mark']
+
+/** Recorrido real de una marca: meet → planilla en Resultados → padrón. */
+const RECORD_FLOW = ['meet', 'sheet', 'record']
 
 function RecordsClassTable({ weightClassBlock, locale, t, visibleLifts }) {
   const { reducedMotion, tier } = useMotionConfig()
@@ -190,14 +192,13 @@ export default function RecordsPage({ onNavigate }) {
           ) : null}
 
           {!hasRecords ? (
-            <div className="records-soon" role="status">
-              <RecordsSoonMedal year="2026" />
+            <div className="records-soon">
               <div className="records-soon__copy">
                 <p className="records-soon__badge">{t('pages.records.soonBadge')}</p>
                 <h2 id="records-sheet-title" className="records-soon__title">
                   {t('pages.records.soonHeadline')}
                 </h2>
-                <p className="records-soon__text">{t('pages.records.sheetHint')}</p>
+                <p className="records-soon__text">{t('pages.records.soonLead')}</p>
                 <div
                   className="records-sheet__actions records-soon__actions"
                   role="group"
@@ -218,6 +219,22 @@ export default function RecordsPage({ onNavigate }) {
                     {t('pages.records.ctaCalendar')}
                   </Button>
                 </div>
+              </div>
+
+              <div className="records-soon__flow">
+                <h3 id="records-flow-title" className="records-soon__flow-title">
+                  {t('pages.records.flow.title')}
+                </h3>
+                <ol className="records-soon__steps" aria-labelledby="records-flow-title">
+                  {RECORD_FLOW.map((step) => (
+                    <li key={step} className="records-soon__step">
+                      <p className="records-soon__step-title">{t(`pages.records.flow.${step}`)}</p>
+                      <p className="records-soon__step-text">
+                        {t(`pages.records.flow.${step}Text`)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
               </div>
             </div>
           ) : null}

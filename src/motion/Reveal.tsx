@@ -61,7 +61,11 @@ export default function Reveal<T extends ElementType = 'div'>({
   const resolvedDirection = direction ?? variant
   const variants = getRevealVariant(resolvedDirection)
 
-  if (reducedMotion || tier === 'low') {
+  // Solo "reducir movimiento" apaga la entrada. En tier low queda: opacity +
+  // transform one-shot es barato hasta en gama baja, y apagarla dejaba la
+  // portada quieta en la mayoría de los teléfonos (4 núcleos / 4 GB = low).
+  // La duración ya se acorta con scaleDuration.
+  if (reducedMotion) {
     const StaticTag = Tag as 'div'
     return (
       <StaticTag className={className.trim() || undefined} {...rest}>

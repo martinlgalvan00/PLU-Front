@@ -16,7 +16,7 @@ y `src/styles/backgrounds.css`.
 |---|---|
 | Oro | Solo acento: récords, podio, membresía y chip de la credencial. El CTA pasa a celeste (dark) y azul nacional (light). Logo intacto. |
 | Tipografía | Barlow Condensed solo para titulares display de páginas públicas; Poppins sigue en texto funcional y en todo el panel. |
-| Fotos | Solo imágenes de ambiente (seda, knurl, manga de barra, mapa, bandera). Las fotos de atletas aportadas no son de PLU y no se usan. |
+| Fotos | Imágenes de ambiente (seda, knurl, manga de barra, mapa, bandera, magnesio). Única foto con persona: el peso muerto en B/N, aprobada solo como ambiente (anónima, decorativa, sin presentarla como atleta de PLU) y usada solo en la 404. Las demás fotos de atletas aportadas no son de PLU y no se usan. |
 | Nacional | Solo datos confirmados; el resto se muestra "A confirmar" y se completa desde un archivo de datos por edición. |
 
 ## Paleta
@@ -103,6 +103,8 @@ Capas por pseudo-elementos (`.bg-surface` + variante), siempre detrás del conte
 | `.bg-surface--silk` | Seda argentina, deriva one-shot de 9s |
 | `.bg-surface--flag` | Bandera, revelado de 1.4s; versión 960 en mobile |
 | `.bg-surface--sleeve` | Manga de barra |
+| `.bg-surface--chalk` | Polvo de magnesio (foto estática, revelado one-shot). Cierre global del footer; ahí la foto es el fallback de la escena three.js (`ChalkField`): corriente de magnesio en WebGL, excepción pedida por el usuario a "sin partículas ni loops". Se carga al acercarse, corre solo en pantalla y se apaga sin WebGL, en gama baja o con reducir movimiento |
+| `.bg-surface--deadlift` | Peso muerto en B/N con viraje atlántico. Solo la 404 |
 | `.bg-surface--grain` | Ruido SVG al 6% (usa `::after`: no combinar con otra capa que use `::after`) |
 
 El presupuesto es un efecto atmosférico por sección. Con `prefers-reduced-motion`, la seda
@@ -171,10 +173,11 @@ ya usan el acento; el arreglo global (redefinir el token en claro) necesita una 
 ## Assets y licencias
 
 `src/assets/atmosphere/`: texturas de ambiente aportadas por el usuario (seda, knurl, manga,
-mapa, bandera), con masters de 1600px. Las variantes AVIF/WebP se generan con
+mapa, bandera, magnesio, peso muerto), con masters de 1600px. Las variantes AVIF/WebP se generan con
 `node scripts/generate-atmosphere-images.mjs`. Se excluyeron las fotos de atletas aportadas
-(atleta con magnesio y meet en blanco y negro con remeras "King of the Platform") porque no
-son de PLU. Para mostrar atletas hacen falta fotos oficiales de PLU Argentina con permiso.
+(meet en blanco y negro con remeras "King of the Platform") porque no son de PLU. El peso
+muerto en B/N se sumó después como ambiente, por decisión del usuario (05/12/2026), solo en la
+404. Para mostrar atletas identificables hacen falta fotos oficiales de PLU Argentina con permiso.
 
 ## Verificación
 

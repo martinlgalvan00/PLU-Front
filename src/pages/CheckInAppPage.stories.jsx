@@ -115,6 +115,14 @@ export default {
 
 export const Scanner = {}
 
+export const Kiosk = {
+  args: { kiosk: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('button', { name: /lista completa en PDF/i })).not.toBeInTheDocument()
+  },
+}
+
 export const DayOne = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -150,7 +158,7 @@ export const DayOne = {
 /** Carga un código a mano, como hace seguridad cuando la cámara no lee. */
 async function typeDoorCode(canvasElement, code) {
   const canvas = within(canvasElement)
-  await userEvent.click(await canvas.findByRole('button', { name: /código|manual/i }))
+  await userEvent.click(await canvas.findByRole('tab', { name: /código|manual/i }))
   const input = await waitFor(() => {
     const field = canvasElement.querySelector('.admin-checkin-scanner__manual-input')
     expect(field).toBeTruthy()
@@ -172,5 +180,99 @@ export const VeredictoNoEncontrada = {
 export const Tickets = {
   play: async ({ canvasElement }) => {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
+  },
+}
+
+/** Tutorial de la puerta: capítulos, video y glosario de estados. */
+export const Tutorial = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /tutorial/i }))
+    await waitFor(() =>
+      expect(canvas.getByRole('heading', { level: 1, name: /cómo trabajar en la puerta/i })).toBeVisible(),
+    )
+    await userEvent.click(canvas.getByRole('button', { name: /cuando el qr no se lee/i }))
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: /cuando el qr no se lee/i }),
+    ).toBeVisible()
+    // Al terminar un video, el siguiente capítulo queda a un toque y el
+    // anterior se marca como visto.
+    canvasElement.querySelector('.door-guide__video').dispatchEvent(new Event('ended'))
+    await userEvent.click(await canvas.findByRole('button', { name: /siguiente.*buscar en la lista/i }))
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: /buscar en la lista/i }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /cuando el qr no se lee \(visto\)/i })).toBeVisible()
+    window.localStorage.removeItem('plu:door-tutorial:watched')
+  },
+}
+
+/*
+ * Puerta de demostración para los videos del tutorial
+ * (scripts/record-door-tutorial.mjs). Personas ficticias; sin puesto
+ * asignado, como una puerta general. El script simula la API con
+ * `page.route`, así que el escaneo resuelve como en el evento.
+ */
+const DEMO_PEOPLE = [
+  ['Valentina Sosa', '41203558'],
+  ['Joaquín Herrera', '39876120'],
+  ['Camila Benítez', '43110987'],
+  ['Tomás Medina', '40555231'],
+  ['Florencia Ruiz', '38992014'],
+  ['Matías Castro', '42760345'],
+  ['Agustina Romero', '44012876'],
+  ['Facundo Molina', '37654109'],
+  ['Julieta Acosta', '41877230'],
+  ['Lautaro Giménez', '40321765'],
+  ['Micaela Torres', '43987512'],
+  ['Santiago Vera', '39123456'],
+]
+
+// Uno por persona: el puesto sin señal busca por código en la lista guardada.
+const DEMO_GATE_CODES = [
+  'K4M-7QP', 'R8T-2WX', 'H3N-9RD', 'P7C-4VB', 'M2K-8TR', 'D9F-3HX',
+  'B6W-5QN', 'T4J-7MC', 'X8K-2PD', 'C3R-6VK', 'N5H-9BT', 'F7Q-4WM',
+]
+
+const demoTickets = DEMO_PEOPLE.map(([name, dni], index) => ({
+  id: `demo-tkt-${index + 1}`,
+  eventSlug: 'pitbull-classic-2026',
+  attendeeName: name,
+  attendeeDni: dni,
+  ticketCode: `TCK-${String(4100 + index).padStart(8, '0')}`,
+  gateCode: DEMO_GATE_CODES[index],
+  qrToken: `demo-ticket-${index + 1}`,
+  ticketTypeId: index % 3 === 0 ? 'type-both' : 'type-day1',
+  ticketTypeName: index % 3 === 0 ? 'Ambos días' : 'Público general 1 día',
+  credentialLabel: 'Espectador',
+  credentialScopes: ['general'],
+  status: index === 4 || index === 9 ? 'pendiente_pago' : index === 2 || index === 7 ? 'usada' : 'pagada',
+  checkedInAt: index === 2 || index === 7 ? '2026-12-06T13:05:00.000Z' : null,
+}))
+
+const demoAthletes = [
+  { id: 'demo-ath-1', fullName: 'Martina Rivas', documentId: '40111222' },
+  { id: 'demo-ath-2', fullName: 'Nicolás Aguirre', documentId: '36888999' },
+  { id: 'demo-ath-3', fullName: 'Lucía Fernández', documentId: '42555111' },
+  { id: 'demo-ath-4', fullName: 'Bruno Paz', documentId: '38444777' },
+]
+
+const demoRegistrations = demoAthletes.map((athlete, index) => ({
+  id: `demo-reg-${index + 1}`,
+  athleteId: athlete.id,
+  eventSlug: 'pitbull-classic-2026',
+  category: index % 2 ? 'Raw With Wraps' : 'Raw',
+  division: index === 1 ? 'Junior' : 'Open',
+  competitionDay: index % 2 ? 'day2' : 'day1',
+  status: 'confirmada',
+}))
+
+export const DemoPuerta = {
+  args: {
+    athletes: demoAthletes,
+    registrations: demoRegistrations,
+    tickets: demoTickets,
+    securityZone: null,
+    roleLabel: 'Puerta principal',
   },
 }

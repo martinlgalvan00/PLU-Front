@@ -1,59 +1,55 @@
-/* ── Afiliación — statement editorial (precio + CTA + tira) ── */
+/* ── Afiliación — pliego de afiliación ─────────────────────────────────────
+   Una sola composición. Izquierda: qué es y qué incluye. Derecha: el pliego
+   con precio, acción y condiciones, la única superficie elevada del bloque.
+   En mobile el pliego sube debajo del título: precio y acción antes que la
+   lista. El acento del bloque es el botón; el precio va en tinta. */
 
 .members-plu-offer {
   display: grid;
-  gap: clamp(36px, 5vw, 56px);
+  gap: clamp(32px, 4.5vw, 52px);
   grid-template-columns: minmax(0, 1fr);
   max-width: var(--members-plans-col-max, 68rem);
 }
 
-.members-plu-offer--masthead {
-  gap: clamp(28px, 4vw, 44px);
-}
-
-/* Una sola composición: head + decisión + includes */
-.members-plu-offer--statement {
-  gap: clamp(32px, 4.5vw, 52px);
-}
-
+/* Head apilado: eyebrow, título y bajada en la misma columna (antes el título
+   y la bajada quedaban en extremos opuestos con un hueco en el medio). */
 .members-plu-offer--statement .members-plu-plans__head {
+  align-content: start;
+  display: grid;
+  gap: 12px;
+  grid-template-areas: none;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   max-width: none;
 }
 
 .members-plu-offer--statement .members-plu-plans__head .members-plu-process__eyebrow {
   color: var(--color-text-muted);
+  grid-area: auto;
 }
 
-/* Sin card: regla sutil + tipografía. El precio manda. */
+.members-plu-offer--statement .members-plu-plans__head .members-plu-block__title {
+  grid-area: auto;
+  max-width: 12ch;
+}
+
+.members-plu-offer--statement .members-plu-plans__head .members-plu-block__lead {
+  align-self: start;
+  grid-area: auto;
+  max-width: 40ch;
+  padding-bottom: 0;
+}
+
+/* El pliego. */
 .members-plu-offer__stage {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  box-shadow: none;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  box-shadow: var(--elevation-lg);
   display: grid;
-  gap: clamp(22px, 3vw, 32px);
-  isolation: isolate;
-  overflow: visible;
-  padding: clamp(28px, 4vw, 40px) 0 0;
-  position: relative;
-}
-
-.members-plu-offer__stage::before {
-  background: var(--color-brand-gold);
-  content: '';
-  height: 2px;
-  left: 0;
-  opacity: 0.9;
-  position: absolute;
-  top: 0;
-  width: min(3.5rem, 14%);
-  z-index: 1;
-}
-
-.members-plu-offer__ghost {
-  display: none;
+  gap: clamp(22px, 3vw, 28px);
+  min-width: 0;
+  padding: clamp(24px, 4vw, 40px);
 }
 
 .members-plu-offer__buy {
@@ -61,162 +57,149 @@
   display: grid;
   gap: 0;
   min-width: 0;
-  position: relative;
-  z-index: 1;
 }
 
-/* Solo: precio y CTA en el mismo eje editorial. */
-.members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__body {
-  align-items: end;
-  column-gap: clamp(28px, 5vw, 64px);
+/* La tarjeta del plan pierde su propio marco: el pliego ya es la superficie. */
+.members-plu-offer--statement .membership-card.membership-card--plu {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.members-plu-offer--statement .membership-grid--plu-multi .membership-card--plu + .membership-card--plu {
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: clamp(22px, 3vw, 28px);
+  padding-top: clamp(22px, 3vw, 28px);
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__body {
+  align-items: stretch;
+  display: grid;
+  gap: clamp(22px, 3vw, 28px);
   grid-template-areas:
-    'offer foot'
-    'renew renew';
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: clamp(20px, 2.8vw, 28px);
+    'offer'
+    'foot';
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
 }
 
-.members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__foot {
-  align-self: end;
-  grid-template-columns: auto;
-  justify-items: end;
-  padding-bottom: 2px;
-}
-
-.members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__cta {
-  min-width: 14.5rem;
-  padding-inline: 28px;
-  width: auto;
-}
-
-.members-plu-offer--multi .membership-card--plu.membership-card--plu-compact .membership-card__body {
+.members-plu-offer--statement .membership-card--plu .membership-card__body:has(.membership-card__renew) {
   grid-template-areas:
     'offer'
     'renew'
     'foot';
-  grid-template-columns: minmax(0, 1fr);
 }
 
-/* Statement solo: tipografía monumental + CTA presente */
-.members-plu-offer--statement.members-plu-offer--solo .membership-grid--plu-solo .membership-card--plu {
-  border-top: 0;
-  padding-block: 0;
-}
-
-.members-plu-offer--statement.members-plu-offer--solo
-  .membership-grid--plu-solo
-  .membership-card--plu
-  .membership-card__body {
-  padding-top: 0;
-}
-
-.members-plu-offer--statement.members-plu-offer--solo
-  .membership-grid--plu-solo
-  .membership-card--plu
-  .membership-card__title {
+.members-plu-offer--statement .membership-card--plu .membership-card__title {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-family: var(--font-display);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  margin: 0;
   text-transform: uppercase;
 }
 
-.members-plu-offer--statement.members-plu-offer--solo
-  .membership-grid--plu-solo
-  .membership-card--plu
-  .membership-card__price-stack {
-  margin-top: clamp(12px, 1.8vw, 18px);
+.members-plu-offer--statement .membership-card--plu .membership-card__price-stack {
+  margin-top: 14px;
 }
 
-.members-plu-offer--statement.members-plu-offer--solo
-  .membership-grid--plu-solo
-  .membership-card--plu
-  .membership-card__amount {
-  font-size: clamp(3rem, 8vw, 4.5rem);
+.members-plu-offer--statement .membership-card--plu .membership-card__price-line--stack {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__amount {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(4rem, 9vw, 5.5rem);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 0.9;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.84;
 }
 
-.members-plu-offer--statement.members-plu-offer--solo
-  .membership-grid--plu-solo
-  .membership-card--plu
-  .membership-card__period {
+.members-plu-offer--statement .membership-card--plu .membership-card__period {
   color: var(--color-text-muted);
-  font-size: 15px;
+  font-family: var(--font-display);
+  font-size: 14px;
   font-weight: 500;
   letter-spacing: 0;
+  opacity: 1;
   text-transform: none;
 }
 
-.members-plu-offer--statement .membership-card--plu .membership-card__cta {
-  border-radius: 999px;
-  font-size: 15px;
-  letter-spacing: -0.015em;
-  min-height: 54px;
-  transition:
-    background var(--motion-fast, 0.16s) var(--ease-out, ease),
-    border-color var(--motion-fast, 0.16s) var(--ease-out, ease),
-    transform var(--motion-fast, 0.16s) var(--ease-out, ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .members-plu-offer--statement .membership-card--plu .membership-card__cta:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
-}
-
-@container members-plans (max-width: 639px) {
-  .members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__body {
-    align-items: stretch;
-    grid-template-areas:
-      'offer'
-      'foot'
-      'renew';
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__foot {
-    justify-items: stretch;
-  }
-
-  .members-plu-offer--solo .membership-card--plu.membership-card--plu-compact .membership-card__cta {
-    width: 100%;
-  }
-}
-
-/* Condiciones del plan: cada dato en su columna, separadas por filetes.
-   Lo que importa para decidir (vigencia) va primero; el resto son notas. */
-.members-plu-offer__terms {
-  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
-  color: var(--color-text-secondary);
-  display: grid;
-  font-size: 13.5px;
-  gap: 0;
-  grid-template-columns: minmax(0, 1.6fr) repeat(auto-fit, minmax(0, 1fr));
-  line-height: 1.5;
+.members-plu-offer--statement .membership-card--plu .membership-card__foot {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
   margin: 0;
-  padding-top: clamp(16px, 2.2vw, 22px);
-  position: relative;
-  z-index: 1;
+}
+
+/* Acción principal: el mismo botón que la portada de la página. */
+.members-plu-offer--statement .membership-card--plu .membership-card__cta {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--color-brand-action-text);
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 700;
+  gap: 10px;
+  justify-content: center;
+  letter-spacing: 0.12em;
+  min-height: 54px;
+  padding: 0 24px;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__cta:hover:not(:disabled) {
+  background: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__cta:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 3px;
+}
+
+.members-plu-offer--statement .membership-card--plu .membership-card__cta:disabled {
+  background: color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* Condiciones: filas rótulo/dato, letra chica del pliego. */
+.members-plu-offer__terms {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  margin: 0;
 }
 
 .members-plu-offer__term {
+  border-bottom: 1px solid var(--color-border-subtle);
   display: grid;
-  gap: 6px;
-  margin: 0;
-  min-width: 0;
-  padding-inline: clamp(14px, 2.2vw, 28px);
-  text-wrap: pretty;
+  gap: 4px 16px;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  padding: 14px 0;
 }
 
-.members-plu-offer__term:first-child {
-  padding-inline-start: 0;
-}
-
-.members-plu-offer__term + .members-plu-offer__term {
-  border-left: 1px solid color-mix(in oklab, var(--color-text-primary) 9%, transparent);
+.members-plu-offer__term:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .members-plu-offer__terms-label {
@@ -225,40 +208,25 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
+  line-height: 1.7;
   text-transform: uppercase;
 }
 
 .members-plu-offer__terms-text {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
   min-width: 0;
+  text-wrap: pretty;
 }
 
-@container members-plans (max-width: 639px) {
-  .members-plu-offer__terms {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 12px;
-  }
-
-  .members-plu-offer__term,
-  .members-plu-offer__term:first-child {
-    padding-inline: 0;
-  }
-
-  .members-plu-offer__term + .members-plu-offer__term {
-    border-left: 0;
-  }
-}
-
-/* Includes: tira editorial con reglas, sin párrafos */
+/* Qué incluye: lista vertical con su explicación, no una tira de etiquetas. */
 .members-plu-offer__includes {
   align-content: start;
   display: grid;
-  gap: clamp(16px, 2.2vw, 22px);
+  gap: 16px;
   min-width: 0;
-}
-
-.members-plu-offer--statement .members-plu-offer__includes {
-  border-top: 0;
-  padding-top: 0;
 }
 
 .members-plu-offer__includes-title {
@@ -273,9 +241,9 @@
 }
 
 .members-plu-offer__list {
+  border-top: 1px solid var(--color-border);
   display: grid;
-  gap: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -283,57 +251,77 @@
 
 .members-plu-offer__item {
   align-items: start;
-  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 9%, transparent);
+  border-bottom: 1px solid var(--color-border-subtle);
   display: grid;
-  gap: 12px;
+  gap: 14px;
   grid-template-columns: auto minmax(0, 1fr);
-  justify-items: start;
-  min-width: 0;
-  padding: clamp(16px, 2.2vw, 22px) clamp(10px, 1.5vw, 16px) clamp(16px, 2.2vw, 22px) 0;
+  padding: 18px 0;
 }
 
-/* Marca de "incluido": un check discreto, no un número. */
 .members-plu-offer__check {
-  color: var(--color-text-muted);
-  flex: none;
+  color: var(--color-brand-celeste);
+  margin-top: 2px;
+}
+
+.members-plu-offer__item-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
 }
 
 .members-plu-offer__item-title {
   color: var(--color-text-primary);
   font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;
-  margin: 0;
-  text-wrap: balance;
 }
 
-@container members-plans (min-width: 720px) {
-  .members-plu-offer__list {
-    column-gap: clamp(24px, 3cqi, 40px);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.members-plu-offer__item-text {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 46ch;
+  text-wrap: pretty;
+}
 
-  .members-plu-offer__item {
-    padding-inline: 0;
+/* Tablet: pliego a todo el ancho y beneficios en dos columnas. */
+@container members-plans (min-width: 600px) {
+  .members-plu-offer__list {
+    column-gap: clamp(24px, 4cqi, 48px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container members-plans (max-width: 419px) {
-  .members-plu-offer__list {
+/* Desktop: texto a la izquierda, pliego a la derecha. */
+@container members-plans (min-width: 880px) {
+  .members-plu-offer--statement {
+    align-items: start;
+    column-gap: clamp(48px, 7cqi, 112px);
+    grid-template-areas:
+      'head stage'
+      'includes stage';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    grid-template-rows: auto 1fr;
+    row-gap: clamp(36px, 4.5cqi, 52px);
+  }
+
+  .members-plu-offer--statement > .members-plu-plans__head {
+    grid-area: head;
+  }
+
+  .members-plu-offer--statement > .members-plu-offer__stage {
+    grid-area: stage;
+  }
+
+  .members-plu-offer--statement > .members-plu-offer__includes {
+    grid-area: includes;
+  }
+
+  .members-plu-offer--statement .members-plu-offer__list {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-[data-theme='light'] .members-plu-offer__stage {
-  background: none;
-  border-color: rgba(15, 17, 23, 0.1);
-  box-shadow: none;
-}
-
-[data-theme='light'] .members-plu-offer__item {
-  border-color: rgba(15, 17, 23, 0.09);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -341,7 +329,7 @@
     transition: none;
   }
 
-  .members-plu-offer--statement .membership-card--plu .membership-card__cta:hover:not(:disabled) {
+  .members-plu-offer--statement .membership-card--plu .membership-card__cta:active:not(:disabled) {
     transform: none;
   }
 }
@@ -516,64 +504,53 @@
   }
 }
 
-/* Salidas: capítulos numerados, no puertas-card. */
+/* Qué sigue: salidas a lo ancho, sin cards. La fila entera es el destino
+   (el botón se estira con ::after); titular display y flecha en un cuadro
+   que se llena con la acción al pasar. */
 .members-flow {
+  --members-flow-rule: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+  border-top: 1px solid var(--members-flow-rule);
   display: grid;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
-  position: relative;
-}
-
-.members-flow::before {
-  background: color-mix(in oklab, var(--color-accent) 55%, transparent);
-  content: '';
-  height: calc(100% - 8px);
-  left: 0.85ch;
-  pointer-events: none;
-  position: absolute;
-  top: 4px;
-  transform: scaleY(0);
-  transform-origin: top center;
-  width: 1px;
 }
 
 .members-flow__door {
-  align-content: start;
-  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  column-gap: clamp(16px, 2.4vw, 28px);
+  align-items: center;
+  border-bottom: 1px solid var(--members-flow-rule);
   display: grid;
-  gap: 10px;
+  gap: 10px clamp(20px, 3vw, 40px);
+  grid-template-areas:
+    'title'
+    'text'
+    'link';
   grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  padding: clamp(28px, 3.5vw, 36px) 0;
-}
-
-.members-flow__door:last-child {
-  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+  padding-block: clamp(24px, 3.2vw, 40px);
+  position: relative;
 }
 
 .members-flow__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
-  font-weight: 550;
-  grid-column: 1;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
+  font-family: var(--font-headline);
+  font-size: clamp(24px, 2.6vw, 36px);
+  font-weight: var(--font-headline-weight);
+  grid-area: title;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
+  transition: color var(--motion-fast, 0.16s) var(--ease-out, ease);
 }
 
 .members-flow__text {
   color: var(--color-text-muted);
   font-size: 14.5px;
-  grid-column: 1;
+  grid-area: text;
   line-height: 1.6;
   margin: 0;
-  max-width: 36ch;
+  max-width: 40ch;
 }
 
 .members-flow__link {
@@ -584,76 +561,101 @@
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  gap: 8px;
-  grid-column: 1;
-  margin-top: 4px;
-  min-height: 44px;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 14px;
+  grid-area: link;
+  justify-self: start;
+  letter-spacing: 0.12em;
+  margin-top: 6px;
+  min-height: 48px;
   padding: 0;
-  transition:
-    color var(--motion-fast, 0.16s) var(--ease-out, ease),
-    transform var(--motion-fast, 0.16s) var(--ease-out, ease);
+  text-transform: uppercase;
 }
 
-.members-flow__link:hover {
-  color: var(--color-brand-gold);
-}
-
-.members-flow__link:active {
-  transform: scale(0.97);
+/* Toda la fila clickeable: el ::after cubre el <li> y lleva el foco. */
+.members-flow__link::after {
+  content: '';
+  inset: 0;
+  position: absolute;
 }
 
 .members-flow__link:focus-visible {
-  border-radius: var(--border-radius-sm);
+  outline: none;
+}
+
+.members-flow__link:focus-visible::after {
   outline: 2px solid var(--color-brand-celeste);
-  outline-offset: 4px;
+  outline-offset: -2px;
 }
 
-@keyframes members-flow-spine {
-  from {
-    transform: scaleY(0);
+.members-flow__arrow {
+  align-items: center;
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 28%, transparent);
+  border-radius: 2px;
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  transition:
+    background-color var(--motion-fast, 0.16s) var(--ease-out, ease),
+    border-color var(--motion-fast, 0.16s) var(--ease-out, ease),
+    color var(--motion-fast, 0.16s) var(--ease-out, ease);
+  width: 48px;
+}
+
+.members-flow__arrow svg {
+  transition: transform var(--motion-fast, 0.16s) var(--ease-out, ease);
+}
+
+@media (hover: hover) {
+  .members-flow__door:hover .members-flow__title {
+    color: var(--color-brand-action);
   }
 
-  to {
-    transform: scaleY(1);
+  .members-flow__door:hover .members-flow__arrow {
+    background: var(--color-brand-action);
+    border-color: var(--color-brand-action);
+    color: var(--color-brand-action-text);
+  }
+
+  .members-flow__door:hover .members-flow__arrow svg {
+    transform: translateX(3px);
   }
 }
 
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    [data-motion-tier]:not([data-motion-tier='low']) .members-flow::before {
-      animation: members-flow-spine linear both;
-      animation-range: entry 10% cover 45%;
-      animation-timeline: view();
-    }
-  }
+.members-flow__door:active .members-flow__arrow {
+  transform: scale(0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .members-flow::before {
-    transform: none;
-  }
-
-  .members-flow__link {
+  .members-flow__title,
+  .members-flow__arrow,
+  .members-flow__arrow svg {
     transition: none;
   }
 
-  .members-flow__link:active {
+  .members-flow__door:hover .members-flow__arrow svg,
+  .members-flow__door:active .members-flow__arrow {
     transform: none;
   }
 }
 
+/* Desde 720px: titular, texto y acción en una sola línea de lectura. */
 @container members-page-body (min-width: 720px) {
+  /* Subgrid: las columnas de texto y acción quedan alineadas entre filas
+     aunque cada CTA tenga otro largo. */
+  .members-flow {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) auto;
+  }
+
   .members-flow__door {
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
+    grid-template-areas: 'title text link';
+    grid-template-columns: subgrid;
   }
 
   .members-flow__link {
-    align-self: center;
-    grid-column: 2;
-    grid-row: 1 / span 2;
+    justify-self: end;
     margin-top: 0;
   }
 }

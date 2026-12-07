@@ -2466,6 +2466,96 @@
   max-width: 42ch;
 }
 
+/* Filtro sin resultados: una línea y un enlace, no una card con ícono.
+   Pisa el fondo/borde de card que traen design-phase2 y los temas. */
+.events-page--list-first .events-list__empty,
+[data-theme] .events-page--list-first .events-list__empty {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 24px 0 28px;
+}
+
+.events-list__empty-link {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 6px;
+}
+
+.events-list__empty-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.events-list__empty-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.events-page__loading {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  margin: 0;
+  padding: clamp(32px, 6vw, 56px) 0;
+}
+
+/* Catálogo vacío: reemplaza filtros en cero, la grilla de un mes vacío y el
+   panel de detalle vacío. Bloque editorial abierto, sin card. */
+.events-season-empty {
+  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+  display: grid;
+  justify-items: start;
+  padding: clamp(40px, 7vw, 88px) 0 clamp(48px, 8vw, 96px);
+}
+
+.events-season-empty__icon {
+  color: var(--color-accent);
+  margin-bottom: 20px;
+}
+
+.events-season-empty__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
+  margin: 0;
+  max-width: 18ch;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.events-season-empty__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.1vw, 17px);
+  line-height: 1.6;
+  margin: 16px 0 0;
+  max-width: 52ch;
+}
+
+.events-season-empty__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-top: clamp(24px, 3vw, 32px);
+}
+
 @media (hover: hover) and (pointer: fine) {
   /* Solo las acciones de consulta se revelan al pasar. "Inscribirme" o
      "Comprar entradas" (`--live`) quedaban invisibles en toda fila no

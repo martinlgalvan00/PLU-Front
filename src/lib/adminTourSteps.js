@@ -224,7 +224,41 @@ export function getEventsTourSteps(t) {
       title: t('admin.tour.events.preview.title'),
       body: t('admin.tour.events.preview.body'),
     },
+    // El día del torneo: estos paneles viven dentro del evento abierto. Se
+    // suman solo si ya están montados: un paso sin blanco espera más de un
+    // segundo antes de saltearse, y cuatro seguidos serían una pausa muerta.
+    ...mountedOnly([
+      {
+        target: '.admin-command-center__kpis',
+        placement: 'bottom',
+        title: t('admin.tour.events.commandCenter.title'),
+        body: t('admin.tour.events.commandCenter.body'),
+      },
+      {
+        target: '.admin-command-center__stations',
+        placement: 'top',
+        title: t('admin.tour.events.stations.title'),
+        body: t('admin.tour.events.stations.body'),
+      },
+      {
+        target: '.admin-paper-digitization__form',
+        placement: 'top',
+        title: t('admin.tour.events.paper.title'),
+        body: t('admin.tour.events.paper.body'),
+      },
+      {
+        target: '.admin-event-exports__filters',
+        placement: 'top',
+        title: t('admin.tour.events.exports.title'),
+        body: t('admin.tour.events.exports.body'),
+      },
+    ]),
   ]
+}
+
+function mountedOnly(steps) {
+  if (typeof document === 'undefined') return []
+  return steps.filter((step) => document.querySelector(step.target))
 }
 
 export function getPaymentsTourSteps(t) {

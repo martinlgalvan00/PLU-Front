@@ -400,6 +400,27 @@ describe('pago con Mercado Pago', () => {
     }
   })
 
+  it('un pago cobrado en otra cuenta de Mercado Pago no acredita el pedido', async () => {
+    const collectorEnv = ['MERCADO', 'PAGO', 'COLLECTOR', 'ID'].join('_')
+    const repository = makeRepository()
+    await withApp(
+      {
+        env: { ...env, [collectorEnv]: '111' },
+        shopOrderRepository: repository,
+        shopMercadoPago: makeMercadoPago(approvedPayment({ collector_id: 222 })),
+      },
+      async (target) => {
+        const response = await post(target, `/orders/${ORDER_ID}/reconcile`, {
+          accessToken: TOKEN,
+          paymentId: '1',
+        })
+        expect(response.status).toBe(409)
+        expect((await response.json()).code).toBe('PAYMENT_COLLECTOR_MISMATCH')
+        expect(repository.applyMercadoPagoPayment).not.toHaveBeenCalled()
+      },
+    )
+  })
+
   it('sin pago todavía responde 202 con el pedido', async () => {
     await withApp(
       { shopOrderRepository: makeRepository(), shopMercadoPago: makeMercadoPago(null) },
@@ -488,6 +509,18 @@ describe('webhook de Mercado Pago de la tienda', () => {
         const response = await hook(target, 'topic=payment&id=1234567', {}, {})
         expect(response.status).toBe(200)
         expect(repository.applyMercadoPagoPayment).toHaveBeenCalledTimes(1)
+      },
+    )
+  })
+
+  it('una IPN con un id que no es numérico no llega a la API de Mercado Pago', async () => {
+    const mercadoPago = makeMercadoPago(approvedPayment())
+    await withApp(
+      { shopOrderRepository: makeRepository(), shopMercadoPago: mercadoPago },
+      async (target) => {
+        const response = await post(target, '/webhook/mercadopago?topic=payment&id=..%2Fusers%2Fme', {})
+        expect(response.status).toBe(400)
+        expect(mercadoPago.getPayment).not.toHaveBeenCalled()
       },
     )
   })

@@ -215,7 +215,7 @@
 }
 
 :is(.account-payment-modal--transfer, .bundle-section__settle)
-  .account-transfer-data__row--alias
+  :is(.account-transfer-data__row--alias, .account-transfer-data__row--code)
   .account-transfer-data__text {
   font-family: ui-monospace, 'JetBrains Mono', 'Courier New', monospace;
   font-size: 14px;

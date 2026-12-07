@@ -4738,6 +4738,7 @@ export default function RegisterPage({
             (form.paymentMethod === 'wise_transfer' ? 'wise_transfer' : 'bank_transfer')
           }
           orderId={transferOrderId ?? visibleOrder?.paymentId ?? visibleOrder?.id ?? null}
+          reference={visibleOrder?.reference ?? null}
           financingAllowed={visibleOrder?.financingAllowed === true}
           manualPaymentDeclaredAt={visibleOrder?.manualPaymentDeclaredAt ?? null}
           financedEntitlementsAt={visibleOrder?.financedEntitlementsAt ?? null}

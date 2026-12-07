@@ -440,34 +440,28 @@
   #account-qr > .account-section__lead {
     display: none;
   }
-}
 
-/* Cupo reservado con la afiliación sin acreditar: pagar es la acción
-   principal y mostrar el QR en la puerta pasa a segundo plano, porque todavía
-   no habilita el ingreso. La fila "Habilitación" de CredentialStanding (la
-   segunda) afirmaba "Habilitada para la puerta" y contradecía a la nota de
-   arriba: se oculta en este estado. */
-.account-qr__aside--blocked .account-qr__door {
-  background: transparent;
-  color: var(--wallet-accent);
-}
+  /* Cabecera compacta: nombre, próximo torneo y estado de la afiliación. El
+     resumen (inscripciones, socio desde) y la fecha de vencimiento ya están
+     en la credencial y en sus fichas; acá empujaban todo una pantalla abajo. */
+  .account-page--design .account-hero {
+    padding-block: 18px 20px;
+  }
 
-.account-qr__aside--blocked .account-qr__standing dl > div:nth-child(2) {
-  display: none;
-}
+  .account-hero__name,
+  .account-hero h1 {
+    font-size: clamp(30px, 9vw, 38px);
+    margin-top: 4px;
+  }
 
-.account-luxe .account-qr__aside--blocked .account-primary-action {
-  background: var(--color-brand-action);
-  border-color: var(--color-brand-action);
-  color: var(--color-brand-action-text);
-  justify-content: center;
-  min-height: 48px;
-  width: 100%;
-}
+  .account-hero__meta,
+  .account-hero__standing-until {
+    display: none;
+  }
 
-.account-luxe .account-qr__aside--blocked .account-primary-action:hover:not(:disabled) {
-  background: var(--color-brand-action-hover);
-  border-color: var(--color-brand-action-hover);
+  .account-hero__standing {
+    padding-top: 10px;
+  }
 }
 
 .account-cards {
@@ -514,17 +508,13 @@
 }
 
 @media (max-width: 520px) {
-  .account-page--design .account-hero {
-    padding-block: 22px 26px;
-  }
-
   .account-hero__identity-col {
     gap: 10px;
   }
 
+  /* Tamaño y aire: los fija el bloque compacto de <=640px. */
   .account-hero__name,
   .account-hero h1 {
-    font-size: clamp(36px, 11vw, 46px);
     max-width: none;
     overflow-wrap: anywhere;
   }
@@ -721,7 +711,7 @@
 }
 
 .account-nav__thumb {
-  background: var(--color-brand-gold);
+  background: var(--color-accent-ink);
   border: none;
   border-radius: 0;
   box-shadow: none;
@@ -752,7 +742,7 @@
 }
 
 .account-nav__item.is-active .account-nav__item-content svg {
-  color: var(--color-brand-gold);
+  color: var(--color-accent-ink);
 }
 
 /* Ficha con algo que resolver (hoy: un cobro rechazado en Pagos) — un punto
@@ -820,15 +810,18 @@
       0 10px 28px rgba(0, 0, 0, 0.14);
   }
 
+  /* La mitad del fade es sólida: el chevron se apoya sobre fondo limpio y la
+     etiqueta cortada de la próxima ficha se desvanece detrás, sin leerse a
+     medias ("rial", "Po"). */
   .account-nav__viewport::before,
   .account-nav__viewport::after {
-    width: 52px;
+    width: 56px;
   }
 
   .account-nav__viewport::before {
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
       transparent
     );
     border-radius: 16px 0 0 16px;
@@ -837,7 +830,7 @@
   .account-nav__viewport::after {
     background: linear-gradient(
       270deg,
-      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 8%,
+      color-mix(in srgb, var(--color-bg-elevated, var(--color-bg-surface)) 96%, transparent) 45%,
       transparent
     );
     border-radius: 0 16px 16px 0;
@@ -862,14 +855,14 @@
   }
 
   .account-nav__thumb {
-    background: color-mix(in srgb, var(--color-brand-gold) 22%, transparent);
+    background: var(--color-accent-soft);
     border-radius: 12px;
     height: auto;
     inset: 2px;
   }
 
   .account-nav__thumb::after {
-    background: var(--color-brand-gold);
+    background: var(--color-accent-ink);
     border-radius: 1px;
     bottom: 5px;
     content: '';
@@ -903,7 +896,39 @@
   }
 
   [data-theme='light'] .account-nav__thumb {
-    background: color-mix(in srgb, var(--color-brand-gold) 18%, #fff);
+    background: var(--color-accent-soft);
+  }
+}
+
+/* Teléfono: accesos grandes, tipo app — ícono arriba y label abajo. Sigue
+   siendo la misma cinta sticky (mismo tablist y mismo scroll horizontal), sólo
+   cambia la forma de cada ficha: más superficie táctil y el ícono como guía. */
+@media (max-width: 640px) {
+  .account-nav__inner {
+    gap: 0;
+    padding-inline: 22px;
+    scroll-padding-inline: 22px;
+  }
+
+  .account-nav__item-content {
+    flex-direction: column;
+    font-size: 11.5px;
+    gap: 5px;
+    justify-content: center;
+    min-height: 62px;
+    min-width: 72px;
+    padding: 6px 10px 9px;
+  }
+
+  .account-nav__item-icon svg {
+    height: 20px;
+    width: 20px;
+  }
+
+  .account-nav__thumb::after {
+    bottom: 3px;
+    left: 22px;
+    right: 22px;
   }
 }
 
@@ -1010,46 +1035,33 @@
   }
 }
 
+/* ── El panel de la cuenta ──────────────────────────────────────
+   Una sola hoja para todas las pestañas: misma superficie, mismo radio que la
+   ficha del atleta (16px) y el mismo encabezado. Antes convivían cuatro
+   tratamientos (tarjeta blanca, papel lino, lista sin superficie y un título
+   propio en Afiliación) y la cuenta se leía como pantallas sueltas.
+   Sin sombra que cambie al pasar el mouse: el panel no es clickeable. */
 .account-section {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.05);
-  padding: clamp(24px, 4vw, 36px);
-  transition:
-    box-shadow var(--transition-base),
-    border-color var(--transition-base);
+  border-radius: 16px;
+  padding: clamp(24px, 3.4vw, 44px);
+  position: relative;
 }
 
-.account-section:hover {
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.08);
+[data-theme='light'] .account-section {
+  box-shadow:
+    0 1px 2px rgba(16, 30, 48, 0.04),
+    0 18px 40px -28px rgba(16, 30, 48, 0.28);
 }
 
-.account-section--gold {
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.14);
-}
 
-.account-section--gold:hover {
-  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.18);
-}
-
-.account-section__icon--gold {
-  background: color-mix(in srgb, var(--color-brand-gold) 16%, transparent);
-  border-color: color-mix(in srgb, var(--color-brand-gold) 34%, transparent);
-  color: var(--color-brand-gold-dark);
-}
-
-.account-section__icon--neutral {
-  background: var(--color-bg-elevated);
-  border-color: var(--color-border-strong);
-  color: var(--color-text-secondary);
-}
 
 .account-section__heading {
-  align-items: center;
+  align-items: end;
   display: grid;
   gap: 14px;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .account-section__heading--simple {
@@ -1067,12 +1079,28 @@
   min-width: 0;
 }
 
-.account-section__eyebrow {
-  color: var(--color-text-muted);
-  font-size: 10px;
+/* El rótulo de cada panel: una regla corta en el acento y el texto en
+   versalitas. Es la firma de las portadas del sitio, en chico. Las secciones
+   que no usan la clase lo traen como primer <span> del bloque de título. */
+.account-section__eyebrow,
+.account-section__heading > div > span:first-child:not(:only-child) {
+  align-items: center;
+  color: var(--color-accent-ink);
+  display: inline-flex;
+  font-size: var(--type-eyebrow);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  gap: 10px;
+  letter-spacing: var(--type-eyebrow-tracking);
   text-transform: uppercase;
+}
+
+.account-section__eyebrow::before,
+.account-section__heading > div > span:first-child:not(:only-child)::before {
+  background: currentColor;
+  content: '';
+  flex: none;
+  height: 2px;
+  width: 18px;
 }
 
 .account-section__heading--personal h2 {
@@ -1083,25 +1111,8 @@
   margin: 0;
 }
 
-.account-section__icon {
-  align-items: center;
-  background: color-mix(in srgb, var(--color-brand-celeste) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-brand-celeste) 24%, transparent);
-  border-radius: 8px;
-  color: var(--color-brand-celeste);
-  display: flex;
-  height: 44px;
-  justify-content: center;
-  width: 44px;
-}
 
-.account-section__icon--celeste {
-  background: color-mix(in srgb, var(--color-brand-celeste) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-brand-celeste) 26%, transparent);
-  color: var(--color-brand-celeste);
-}
 
-.account-section__heading span,
 .account-payment-options legend,
 .account-plan-options legend,
 .account-history-list span {
@@ -1112,11 +1123,17 @@
   text-transform: uppercase;
 }
 
-.account-section__heading h2 {
+.account-section__heading h2,
+.account-membership__banner-copy h2 {
   color: var(--color-text-primary);
-  font-size: clamp(20px, 3vw, 25px);
-  font-weight: 600;
-  margin: 3px 0 0;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  margin: 10px 0 0;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
 
 .account-section__price {
@@ -1134,6 +1151,7 @@
 .account-section__empty {
   color: var(--color-text-secondary);
   margin: 18px 0;
+  max-width: 62ch;
 }
 
 .account-empty {
@@ -1303,11 +1321,6 @@
 }
 
 .account-membership__banner-copy h2 {
-  color: var(--color-text-primary);
-  font-size: clamp(24px, 3.4vw, 34px);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
   margin: 0;
 }
 
@@ -2326,7 +2339,11 @@
   font: inherit;
   gap: 5px;
   margin-left: auto;
-  padding: 3px;
+  /* 44px de objetivo táctil sin agrandar el aviso: el margen negativo
+     devuelve al flujo lo que suma el alto mínimo. */
+  margin-block: -10px;
+  min-height: 44px;
+  padding: 0 6px;
 }
 
 .account-plan-options:disabled label,
@@ -2529,34 +2546,13 @@
   opacity: 0.55;
 }
 
-/* Próximos torneos — lista editorial scoped (no toca otras account-section). */
-#account-events.account-section--events {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  padding-inline: 0;
-  position: relative;
-}
-
-#account-events.account-section--events:hover {
-  box-shadow: none;
-}
-
+/* Próximos torneos: la lista editorial vive en la hoja, como el resto. */
 #account-events .account-section__heading {
-  align-items: end;
   border-bottom: 1px solid var(--color-border-subtle);
-  gap: 14px;
   margin-bottom: 4px;
-  padding-bottom: 16px;
+  padding-bottom: 18px;
 }
 
-#account-events .account-section__icon--gold {
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
-  border-radius: 10px;
-  color: var(--color-brand-gold);
-}
 
 #account-events .account-events-list {
   margin-top: 0;
@@ -2746,10 +2742,6 @@
   margin-top: 18px;
 }
 
-[data-theme='light'] #account-events.account-section--events {
-  background: transparent;
-  box-shadow: none;
-}
 
 @media (max-width: 720px) {
   #account-events .account-events-list__row {
@@ -5620,16 +5612,31 @@
   }
 
   .account-nav__item {
-    border-radius: 8px;
-    transition: background-color var(--transition-fast);
+    border-radius: 10px;
+    color: var(--color-text-secondary);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
   }
 
   .account-nav__item:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+    color: var(--color-text-primary);
   }
 
   .account-nav__item.is-active {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--color-accent-soft);
+    color: var(--color-text-primary);
+  }
+
+  /* El activo lleva la misma regla corta que los rótulos de los paneles. */
+  .account-nav__item.is-active::before {
+    background: var(--color-accent-ink);
+    border-radius: 2px;
+    content: '';
+    inset: 12px auto 12px 0;
+    position: absolute;
+    width: 2px;
   }
 
   .account-nav__thumb {
@@ -5796,6 +5803,14 @@
 
 .account-payment__note--alert {
   color: var(--color-text-secondary);
+}
+
+/* Transferencia avisada sin archivo: la nota y la subida van juntas, con el
+   mismo ancho de lectura que el resto de la fila. */
+.account-payment__proof {
+  display: grid;
+  gap: 6px;
+  max-width: 62ch;
 }
 
 /* Motivo de un cobro rechazado/vencido: el mismo texto que el resto de la
@@ -6045,18 +6060,6 @@
 
 /* Entrada de prueba del staff: una línea de acción debajo de la lista, con el
    mismo subrayado que la acción del estado vacío. */
-/* Mis tickets: el panel se entona con las tarjetas del wallet (obsidiana en
-   oscuro, lino en claro) en vez del gris azulado del resto de la cuenta. */
-#account-tickets.account-section {
-  background: #131315;
-  border-color: rgba(232, 214, 170, 0.12);
-}
-
-[data-theme='light'] #account-tickets.account-section {
-  background: #f4efe4;
-  border-color: rgba(80, 62, 20, 0.14);
-}
-
 .account-tickets__test {
   border-top: 1px solid var(--color-border-subtle);
   display: grid;

@@ -67,7 +67,6 @@ export const HOME_COMMUNITY = {
   description: 'Affiliate venues and members competing on the official PLU Argentina calendar.',
   cta: 'View community',
   recentLabel: 'Recent members',
-  emptyRecentLabel: 'No active public members yet.',
   loadingRecentLabel: 'Loading recent members…',
   liveLabel: 'Live',
   visualCaption: 'Community gallery · coming soon',
@@ -854,6 +853,16 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerDate: 'Date',
     ledgerVenue: 'Venue',
     countdown: '{days} days to go',
+  },
+  soon: {
+    title: 'Coming soon.',
+    lead: "We're preparing the next edition. Dates, venue and qualification will be announced through PLU Argentina's official channels.",
+  },
+  anthem: {
+    title: 'Argentine National Anthem',
+    credit: 'Instrumental · U.S. Navy Band',
+    play: 'Play',
+    pause: 'Pause',
   },
   manifesto: {
     eyebrow: 'The National',

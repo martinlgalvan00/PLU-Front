@@ -1241,8 +1241,11 @@
   opacity: 0.1;
 }
 
+/* Un solo borde izquierdo para kicker, título, bajada y botones: sin la barra
+   vertical, que corría el texto y lo desalineaba del CTA. */
 .hero--statement .hero__editorial {
   gap: clamp(12px, 1.8vh, 18px);
+  padding-left: 0;
 }
 
 .hero--statement .hero__kicker {
@@ -1275,6 +1278,8 @@
   gap: 0;
   letter-spacing: var(--font-headline-tracking);
   line-height: var(--font-headline-leading);
+  /* Corte fijo en tres líneas: en una sola, "Powerlifting United" invade la foto. */
+  max-width: 12ch;
   text-transform: uppercase;
 }
 
@@ -1323,10 +1328,20 @@
   color: var(--hero-ink-soft);
 }
 
+/* Subrayado completo y tenue en reposo (al 35% parecía cortado); el hover
+   solo lo intensifica. */
+.hero--statement .hero__events-link::after {
+  opacity: 0.4;
+  transform: none;
+}
+
+.hero--statement .hero__events-link:hover::after,
+.hero--statement .hero__events-link:focus-visible::after {
+  opacity: 1;
+}
+
 .hero--statement .hero__editorial::before {
-  background: var(--home-hero-editorial-rule);
-  opacity: 0.9;
-  width: 2px;
+  content: none;
 }
 
 /* La ficha del meet es la pieza 3D del primer viewport: el contenedor del
@@ -1340,11 +1355,12 @@
   border-radius: 2px;
 }
 
+/* Sin filete sobre los botones: el aire separa la bajada de la acción. */
 .hero--statement .hero__actions {
-  border-top-color: color-mix(in oklab, var(--home-hero-metrics-border) 70%, transparent);
+  border-top: 0;
   gap: 0;
   max-width: 36rem;
-  padding-top: clamp(18px, 2.4vh, 24px);
+  padding-top: clamp(22px, 3.2vh, 34px);
 }
 
 .hero--statement .hero__cta--primary {
@@ -1415,11 +1431,6 @@
 
   .hero--statement .hero__editorial {
     gap: 12px;
-    padding-left: 0;
-  }
-
-  .hero--statement .hero__editorial::before {
-    content: none;
   }
 
   .hero--statement .hero__title--design {
@@ -5415,11 +5426,6 @@
   letter-spacing: -0.02em;
 }
 
-.pitbull-spotlight__home-meta-sep {
-  margin-inline: 0.4em;
-  opacity: 0.5;
-}
-
 /* Ocupación live del torneo. Sin card: una cifra, una regla y una línea de
    nombres. La regla usa el bronce de texto; el botón de inscripción sigue
    en el amarillo de relleno. La foto queda oscura en los dos temas. */
@@ -6384,4 +6390,158 @@
 
 .hero__backdrop-motion .hero__backdrop-img {
   height: 100%;
+}
+
+/* =============================================
+   Titulares de la portada — Argentine Strength
+   El hero y el cierre ya hablaban en Barlow Condensed; las secciones del
+   medio seguían en Poppins y la página leía como dos sitios. Un solo rol
+   tipográfico para los titulares de sección; el texto funcional sigue en
+   Poppins. Scope `.home-page` para ganarle a las variantes por breakpoint
+   sin tocar sus colores por tema.
+   ============================================= */
+
+.home-page :is(
+    .about-section__title,
+    .home-membership-band__title,
+    .community-spotlight__title,
+    .home-teaser-card__title
+  ) {
+  font-family: var(--font-headline);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  text-transform: uppercase;
+}
+
+.home-page .about-section__title {
+  font-size: var(--type-display-md);
+  gap: 0;
+}
+
+.home-page .about-section__title-line--accent {
+  font-weight: inherit;
+}
+
+.home-page .home-membership-band__title,
+.home-page .community-spotlight__title {
+  font-size: var(--type-display-md);
+  max-width: 14ch;
+}
+
+.home-page .home-teaser-card__title {
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 0.98;
+}
+
+.home-page .about-section__plate-title {
+  font-family: var(--font-headline);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Quiénes somos en escritorio: los tres pilares en un libro de tres columnas
+   en vez de tres filas casi vacías. Cada columna entra con su propia regla
+   (aboutRuleIn) y el filete de acento queda fijo: con las tres a la vista, el
+   "paso activo" del scroll no tiene qué marcar. */
+@media (min-width: 900px) {
+  .home-page .about-section__plates {
+    border-bottom: 0;
+    column-gap: clamp(28px, 4vw, 56px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-page .about-section__plate {
+    align-content: start;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: clamp(22px, 2.6vw, 32px) 0;
+  }
+
+  .home-page .about-section__plate-text {
+    grid-column: 1;
+  }
+
+  .home-page .about-section__plate-item::after {
+    transform: scaleX(0.22);
+  }
+
+  .home-page .about-section__plate-item:hover .about-section__plate-title {
+    transform: none;
+  }
+}
+
+/* Hero: cuánto falta para el meet, entre la sede y el estado. */
+.home-season-actions__count {
+  color: var(--color-accent);
+  display: block;
+  font-family: var(--font-headline);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  margin-top: 10px;
+  text-transform: uppercase;
+}
+
+/* Sede y localidad en dos renglones: en la ficha angosta el "·" quedaba
+   colgando al final de la primera línea. */
+.home-season-actions__venue,
+.home-season-actions__locality {
+  display: block;
+}
+
+.home-season-actions__venue + .home-season-actions__locality::before {
+  content: none;
+}
+
+/* Pitbull en la portada: fecha arriba, sede abajo (el "·" quedaba colgado
+   al partirse la línea). */
+.pitbull-spotlight__home-meta {
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Comunidad sin padrón público: una sola columna. En escritorio el titular
+   toma la izquierda y la bajada, las cifras y la acción, la derecha. */
+@media (min-width: 900px) {
+  .home-page .community-spotlight--solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__intro {
+    column-gap: clamp(40px, 6vw, 96px);
+    grid-template-areas:
+      'eyebrow eyebrow'
+      'title .'
+      'title desc'
+      'title stats'
+      'title cta';
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto auto;
+    max-width: none;
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__eyebrow {
+    grid-area: eyebrow;
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__title {
+    grid-area: title;
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__desc {
+    grid-area: desc;
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__stats {
+    grid-area: stats;
+  }
+
+  .home-page .community-spotlight--solo .community-spotlight__cta-editorial {
+    grid-area: cta;
+  }
 }

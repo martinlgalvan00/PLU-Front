@@ -2,7 +2,7 @@
 // AthleteProfilePage, no el entry global): sin este import la story mostraba la
 // sección sin grilla ni estilos de la vista de escaneo, igual que las stories
 // hermanas de PersonalData y Security.
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import '../../styles/pages/account.css'
 import QrCredentialSection from './QrCredentialSection.jsx'
 
@@ -60,8 +60,38 @@ export default {
   ],
 }
 
-/** Afiliación activa y credencial recién emitida: el momento con festejo. */
-export const CredencialEmitida = {}
+/**
+ * Inscripción confirmada y QR recién emitido: el momento con festejo. El QR
+ * nace con el torneo, no con la afiliación.
+ */
+export const CredencialEmitida = {
+  args: {
+    membership: null,
+    registrations: [
+      {
+        id: 'reg-story-emitida',
+        event: 'Pitbull Classic 2026',
+        eventSlug: 'pitbull-classic-2026',
+        status: 'confirmada',
+        requiresMembership: false,
+      },
+    ],
+  },
+}
+
+/**
+ * Afiliación activa sin ningún torneo: no hay QR que mostrar. La sección dice
+ * que llega con la inscripción y lleva al calendario.
+ */
+export const AfiliadoSinTorneo = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Tu QR llega con tu torneo' }),
+    ).toBeInTheDocument()
+    await expect(canvas.queryByRole('img', { name: 'Código QR de tu credencial' })).toBeNull()
+  },
+}
 
 /**
  * Afiliación activa e inscripción confirmada, con el acuse ya visto en una
@@ -202,5 +232,49 @@ export const PagoPendiente = {
     await expect(await canvas.findByText('Pago pendiente')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /ver mis pagos/i }))
     await expect(args.onNavigateSection).toHaveBeenCalledWith('account-payments')
+  },
+}
+
+/**
+ * Inscripción completa y ya ubicada en la grilla: lo que ve seguridad (división,
+ * categoría, peso, modalidad, día y tanda) y, en "Mostrar en la puerta", el
+ * día y la tanda junto al nombre, a la vista antes del QR.
+ */
+export const CompetidorConTanda = {
+  args: {
+    events: PASS_EVENTS,
+    registrations: [
+      {
+        id: 'reg-story-full',
+        event: 'Pitbull Classic 2026',
+        eventSlug: 'pitbull-classic-2026',
+        eventStartsAt: inDays(7),
+        status: 'confirmada',
+        requiresMembership: true,
+        division: 'Open',
+        category: 'Raw',
+        categories: ['Raw'],
+        declaredWeightClass: '63',
+        modalities: ['full_power'],
+        schedule: {
+          dayId: 'day-1',
+          dayLabel: 'Día 1',
+          dayDate: inDays(7).slice(0, 10),
+          sessionId: 'session-1a',
+          sessionName: 'Ronda 1.A',
+          weighInAt: `${inDays(7).slice(0, 10)}T10:00:00.000Z`,
+          startsAt: `${inDays(7).slice(0, 10)}T12:00:00.000Z`,
+          platform: 'Plataforma 1',
+        },
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText('Lo que ve seguridad')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Mostrar en la puerta' }))
+    const door = within(canvasElement.ownerDocument.body).getByRole('dialog')
+    // La entrada del modo puerta arranca en opacidad 0: se espera a que asiente.
+    await waitFor(() => expect(within(door).getByText(/Día 1 · .* · Ronda 1\.A/)).toBeVisible())
   },
 }

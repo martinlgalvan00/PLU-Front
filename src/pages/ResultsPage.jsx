@@ -1,11 +1,13 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/results.css'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Download, ShieldCheck, Trophy } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
+import Button from '../components/ui/Button.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResultsArchiveList from '../components/ui/ResultsArchiveList.jsx'
 import ResultsArchiveToolbar from '../components/ui/ResultsArchiveToolbar.jsx'
+import ResultsSpotlight from '../components/ui/ResultsSpotlight.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { listPublishedMeetSlugs } from '../services/publicResultsService.js'
@@ -18,6 +20,10 @@ import {
   sortResultsArchive,
 } from '../services/resultsService.js'
 
+// Sin nota de "Exportación": prometía descargar CSV/XLSX por evento y el sitio
+// público no ofrece ninguna descarga de resultados.
+const ABOUT_NOTES = ['normalization', 'pluUsa']
+
 export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
@@ -25,6 +31,7 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const [sort, setSort] = useState('recent')
   const [selectedSlug, setSelectedSlug] = useState(null)
   const [publishedSlugs, setPublishedSlugs] = useState([])
+  const [slugsSettled, setSlugsSettled] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -35,6 +42,9 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
       .catch(() => {
         if (!cancelled) setPublishedSlugs([])
       })
+      .finally(() => {
+        if (!cancelled) setSlugsSettled(true)
+      })
     return () => {
       cancelled = true
     }
@@ -44,35 +54,25 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
     setSelectedSlug((current) => (current === slug ? null : slug))
   }
 
+  /** Desde el destacado: abre la planilla en el archivo aunque un filtro la escondiera. */
+  function openFromSpotlight(slug) {
+    setFilter('all')
+    setQuery('')
+    setSelectedSlug(slug)
+  }
+
   const resultsFilters = useMemo(() => getResultsFilters(t), [t])
   const resultsSorts = useMemo(() => getResultsSorts(t), [t])
-  const resultsNotes = useMemo(
-    () => [
-      {
-        icon: ShieldCheck,
-        title: t('pages.results.notes.normalization.title'),
-        text: t('pages.results.notes.normalization.text'),
-      },
-      {
-        icon: Download,
-        title: t('pages.results.notes.export.title'),
-        text: t('pages.results.notes.export.text'),
-      },
-      {
-        icon: Trophy,
-        title: t('pages.results.notes.pluUsa.title'),
-        text: t('pages.results.notes.pluUsa.text'),
-      },
-    ],
-    [t],
-  )
 
-  const nextEvent = useMemo(() => events.find((event) => event.featured) ?? events[0], [events])
   const archive = useMemo(
     () => getResultsArchive(events, publishedSlugs),
     [events, publishedSlugs],
   )
   const summary = useMemo(() => getResultsSummary(archive), [archive])
+  const latestPublished = useMemo(
+    () => sortResultsArchive(archive.filter((entry) => entry.resultsStatus === 'published'))[0],
+    [archive],
+  )
 
   const filteredEvents = useMemo(() => {
     const filtered = filterResultsArchive(archive, { query, filter })
@@ -85,12 +85,11 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
     }
   }, [filteredEvents, selectedSlug])
 
-  const showPublishedEmpty = summary.published === 0 && (filter === 'all' || filter === 'published')
-
+  const loading = archive.length === 0 && !slugsSettled
   const listKey = `${filter}:${sort}:${query.trim().toLowerCase()}`
 
   return (
-    <main className="page page--design page--plu-ref results-page--design results-page--premium">
+    <main className="page page--design page--plu-ref results-page">
       <PluPageHero
         material="steel"
         align="start"
@@ -102,95 +101,79 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
       />
 
       <div className="results-page__inner">
-        <div className="results-page__toolbar">
-          <ResultsArchiveToolbar
-            compact
-            count={filteredEvents.length}
-            filter={filter}
-            filters={resultsFilters}
-            layout="page"
-            query={query}
-            showCount
-            sort={sort}
-            sorts={resultsSorts}
-            onFilterChange={setFilter}
-            onQueryChange={setQuery}
-            onSortChange={setSort}
-          />
-        </div>
-        <Reveal>
-          <section
-            className="results-shell results-shell--minimal"
-            aria-label={t('pages.results.archiveAria')}
-          >
+        {loading ? (
+          <p className="results-page__loading" role="status">
+            {t('pages.results.archiveLoading')}
+          </p>
+        ) : latestPublished ? (
+          <Reveal>
+            <ResultsSpotlight entry={latestPublished} onOpen={openFromSpotlight} />
+          </Reveal>
+        ) : (
+          <Reveal>
+            <section className="results-awaiting" aria-labelledby="results-awaiting-title">
+              <h2 id="results-awaiting-title" className="results-awaiting__title">
+                {t('pages.results.emptyPublishedTitle')}
+              </h2>
+              <p className="results-awaiting__text">{t('pages.results.emptyPublishedDesc')}</p>
+              <div className="results-awaiting__actions">
+                <Button onClick={() => onNavigate?.('events')}>
+                  {t('pages.results.emptyPublishedCtaCalendar')}
+                  <ArrowRight size={16} aria-hidden />
+                </Button>
+                <button
+                  type="button"
+                  className="results-text-link"
+                  onClick={() => onNavigate?.('members')}
+                >
+                  {t('pages.results.emptyPublishedCtaMembers')}
+                  <ArrowRight size={14} aria-hidden />
+                </button>
+              </div>
+            </section>
+          </Reveal>
+        )}
+
+        {summary.total > 0 ? (
+          <section className="results-archive" aria-label={t('pages.results.archiveAria')}>
+            <ResultsArchiveToolbar
+              count={filteredEvents.length}
+              filter={filter}
+              filters={resultsFilters}
+              layout="page"
+              query={query}
+              showCount
+              sort={sort}
+              sorts={resultsSorts}
+              onFilterChange={setFilter}
+              onQueryChange={setQuery}
+              onSortChange={setSort}
+            />
             <ResultsArchiveList
               entries={filteredEvents}
+              groupByYear={sort !== 'name'}
               listKey={listKey}
               onNavigate={onNavigate}
               onSelect={handleSelectSlug}
               selectedSlug={selectedSlug}
             />
           </section>
-        </Reveal>
-
-        {showPublishedEmpty && (
-          <Reveal delay={60}>
-            <div className="results-empty results-empty--premium">
-              <span className="results-empty__icon" aria-hidden>
-                <Trophy size={22} strokeWidth={1.75} />
-              </span>
-              <p className="results-empty__title">{t('pages.results.emptyPublishedTitle')}</p>
-              <p className="results-empty__desc">{t('pages.results.emptyPublishedDesc')}</p>
-              <div className="results-empty__actions">
-                <button
-                  type="button"
-                  className="results-empty__link"
-                  onClick={() => onNavigate?.('events')}
-                >
-                  {t('pages.results.emptyPublishedCtaCalendar')}
-                  <ArrowRight size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="results-empty__link"
-                  onClick={() => onNavigate?.('members')}
-                >
-                  {t('pages.results.emptyPublishedCtaMembers')}
-                  <ArrowRight size={14} aria-hidden />
-                </button>
-                {nextEvent ? (
-                  <button
-                    type="button"
-                    className="results-empty__link"
-                    onClick={() => onNavigate?.('pitbull')}
-                  >
-                    {t('pages.results.emptyPublishedCta', {
-                      event: nextEvent.title ?? t('nav.pitbull'),
-                    })}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </Reveal>
-        )}
+        ) : null}
       </div>
 
-      <section className="results-footnotes" aria-label={t('pages.results.footnotesAria')}>
-        <div className="results-footnotes__inner">
-          {resultsNotes.map(({ icon: Icon, title, text }) => (
-            <Reveal key={title}>
-              <article className="results-footnotes__item">
-                <span className="results-footnotes__icon" aria-hidden>
-                  <Icon size={16} strokeWidth={1.75} />
-                </span>
-                <div className="results-footnotes__copy">
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </article>
-            </Reveal>
-          ))}
+      <section className="results-about" aria-labelledby="results-about-title">
+        <div className="results-about__inner">
+          <h2 id="results-about-title" className="results-about__title">
+            {t('pages.results.aboutTitle')}
+          </h2>
+          <dl className="results-about__list">
+            {ABOUT_NOTES.map((key) => (
+              <div key={key} className="results-about__item">
+                <dt>{t(`pages.results.notes.${key}.title`)}</dt>
+                <dd>{t(`pages.results.notes.${key}.text`)}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
     </main>

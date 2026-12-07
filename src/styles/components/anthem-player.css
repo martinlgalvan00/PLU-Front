@@ -1,0 +1,241 @@
+/* AnthemPlayer — una pista con pausa siempre visible.
+   Hereda el color de la superficie (pensado para .surface-dark-island):
+   la acción usa --color-brand-action y el resto, tinta de la superficie. */
+
+.anthem-player {
+  align-items: center;
+  display: grid;
+  gap: 14px 20px;
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: 34rem;
+  width: 100%;
+}
+
+.anthem-player__toggle {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 10px;
+  justify-content: center;
+  letter-spacing: 0.12em;
+  min-height: 52px;
+  min-width: 9.5rem;
+  padding: 0 24px 0 20px;
+  text-transform: uppercase;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.anthem-player__toggle:hover {
+  background: var(--color-brand-action-hover);
+}
+
+.anthem-player__toggle:active {
+  transform: scale(0.97);
+}
+
+.anthem-player__toggle:focus-visible {
+  outline: 2px solid var(--institution-focus, var(--color-brand-action));
+  outline-offset: 3px;
+}
+
+.anthem-player__icon {
+  fill: currentColor;
+  flex: none;
+}
+
+.anthem-player__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.anthem-player__title {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.anthem-player__meta {
+  color: var(--color-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 2px 12px;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.anthem-player__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.anthem-player__track {
+  background: var(--color-border);
+  border-radius: 2px;
+  display: block;
+  height: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.anthem-player__fill {
+  background: var(--color-accent);
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform 250ms linear;
+}
+
+/* Discreto: comparte bloque con la acción principal de la portada, así que
+   el botón va delineado en vez de lleno y no le disputa la jerarquía. */
+.anthem-player--quiet {
+  border-top: 1px solid var(--color-border);
+  padding-top: 18px;
+}
+
+.anthem-player--quiet .anthem-player__toggle {
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  min-height: 44px;
+  min-width: 8.5rem;
+  padding: 0 18px 0 14px;
+}
+
+.anthem-player--quiet .anthem-player__toggle:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}
+
+.anthem-player--quiet .anthem-player__icon {
+  color: var(--color-accent);
+}
+
+/* ── Mini reproductor fijo ─────────────────────────────────────────────
+   Solo existe mientras suena y el reproductor quedó fuera de la pantalla.
+   Abajo a la izquierda (la ayuda vive a la derecha), por encima de la barra
+   inferior mobile y del aviso de cookies. */
+.anthem-dock {
+  align-items: center;
+  animation: anthem-dock-in 240ms var(--ease-out) both;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  bottom: calc(
+    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px)
+  );
+  box-shadow: 0 12px 32px color-mix(in srgb, #000 32%, transparent);
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  left: calc(var(--space-lg) + env(safe-area-inset-left, 0px));
+  max-width: min(20rem, calc(100vw - 2 * var(--space-lg) - 72px));
+  padding: 6px 18px 6px 6px;
+  position: fixed;
+  z-index: 115;
+}
+
+.anthem-dock__toggle {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: inline-flex;
+  grid-row: span 2;
+  height: 44px;
+  justify-content: center;
+  transition: transform var(--motion-fast) var(--ease-out);
+  width: 44px;
+}
+
+.anthem-dock__toggle:active {
+  transform: scale(0.94);
+}
+
+.anthem-dock__toggle:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 3px;
+}
+
+.anthem-dock__title {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anthem-dock__track {
+  background: var(--color-border);
+  border-radius: 2px;
+  display: block;
+  height: 2px;
+  overflow: hidden;
+}
+
+@keyframes anthem-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Hasta 759px el aviso de cookies ocupa todo el ancho: el mini reproductor
+   sube por encima. Más ancho, la tarjeta vive a la derecha y no se cruzan. */
+@media (max-width: 759px) {
+  .anthem-dock {
+    bottom: calc(
+      var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px) +
+        var(--cookie-clearance, 0px)
+    );
+  }
+}
+
+@media (max-width: 479px) {
+  .anthem-player {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anthem-player__toggle {
+    justify-self: start;
+  }
+
+  .anthem-dock {
+    bottom: calc(
+      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px) +
+        var(--cookie-clearance, 0px)
+    );
+    left: calc(var(--space-md) + env(safe-area-inset-left, 0px));
+    max-width: calc(100vw - 2 * var(--space-md) - 72px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anthem-player__toggle,
+  .anthem-player__fill,
+  .anthem-dock__toggle {
+    transition: none;
+  }
+
+  .anthem-player__toggle:active,
+  .anthem-dock__toggle:active {
+    transform: none;
+  }
+
+  .anthem-dock {
+    animation: none;
+  }
+}

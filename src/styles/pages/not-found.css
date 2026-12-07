@@ -1,50 +1,59 @@
-.not-found-page__inner {
-  padding-block: clamp(2rem, 5vw, 3.5rem) clamp(3rem, 8vw, 5rem);
-}
-
-.not-found-page__panel {
-  border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  border-left: 2px solid var(--color-brand-gold);
+/* 404: una sola banda oscura a sangre (en los dos temas) con el peso muerto
+   de ambiente (.bg-surface--deadlift). La portada institucional anula sus
+   pseudo-elementos y pinta el canvas del tema: acá se restituye la capa del
+   material y la obsidiana de la isla. */
+.not-found-hero.institutional-hero {
+  background: var(--plu-obsidian);
+  border-bottom: 0;
   display: grid;
-  gap: 0.65rem;
-  justify-items: start;
-  max-width: 40rem;
-  padding: clamp(1.25rem, 3vw, 1.85rem);
+  min-height: min(78svh, 760px);
 }
 
-.not-found-page__icon {
-  color: var(--color-brand-gold);
-  margin-bottom: 0.25rem;
+.not-found-hero.institutional-hero::before {
+  content: '';
 }
 
-.not-found-page__panel h2 {
-  font-family: var(--font-display, var(--font-family));
-  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  margin: 0;
+.not-found-hero .institutional-hero__inner {
+  align-self: end;
+  padding-block: calc(var(--header-height, 72px) + clamp(28px, 4vw, 48px))
+    clamp(48px, 7vw, 96px);
+  width: 100%;
 }
 
-.not-found-page__lead {
-  color: var(--color-text-muted);
-  line-height: 1.55;
-  margin: 0;
-  max-width: 42ch;
+.not-found-hero .institutional-hero__eyebrow {
+  color: var(--color-accent);
+}
+
+.not-found-hero.institutional-hero h1 {
+  color: var(--color-text-primary);
+  font-size: var(--type-display-lg);
+  max-width: 11ch;
+}
+
+.not-found-hero .institutional-hero__description {
+  color: var(--color-text-secondary);
+  max-width: 44ch;
 }
 
 .not-found-page__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.85rem;
+  gap: 12px;
+  margin-top: clamp(24px, 3vw, 36px);
 }
 
 .not-found-page__actions .btn {
-  align-items: center;
-  display: inline-flex;
-  gap: 0.4rem;
+  min-height: 48px;
 }
 
-[data-theme='light'] .not-found-page__panel {
-  background: color-mix(in srgb, var(--color-bg-surface) 94%, var(--color-brand-gold) 6%);
+@media (max-width: 899px) {
+  .not-found-hero.institutional-hero {
+    min-height: min(88svh, 720px);
+  }
+}
+
+@media (max-width: 520px) {
+  .not-found-page__actions .btn {
+    width: 100%;
+  }
 }

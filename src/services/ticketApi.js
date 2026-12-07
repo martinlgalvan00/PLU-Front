@@ -67,6 +67,9 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     id: row.id,
     ticketCode: row.ticket_code,
     qrToken: row.qr_token ?? null,
+    // QR firmado (PT1), si el servidor lo emitió. Convive con qrToken: los dos
+    // abren la misma entrada y comparten el ingreso único.
+    ...(row.signed_credential ? { signedCredential: row.signed_credential } : {}),
     gateCode: row.gate_code ?? row.gateCode ?? null,
     credentialState: row.credential_state ?? row.credentialState ?? null,
     validityMode: row.qr_validity_mode ?? row.validityMode ?? null,
@@ -144,6 +147,7 @@ function toCamelOrder(row) {
     cancelledFromStatus: row.cancelled_from_status ?? row.cancelledFromStatus ?? null,
     reinstatedAt: row.reinstated_at ?? row.reinstatedAt ?? null,
     courtesyLabel: row.courtesy_label ?? row.courtesyLabel ?? null,
+    needsRefund: Boolean(row.needs_refund ?? row.needsRefund),
     paymentProofPath: row.payment_proof_path?.trim?.() || row.payment_proof_path || null,
     paymentProofUploadedAt: row.payment_proof_uploaded_at,
     createdAt: row.created_at,
@@ -406,9 +410,21 @@ export async function listTicketOrders(filters = {}) {
   if (filters.includeHeldProof) params.set('includeHeldProof', 'true')
   if (filters.excludeHeldProof) params.set('excludeHeldProof', 'true')
   if (filters.proof) params.set('proof', filters.proof)
+  // Recuento: período (días en hora argentina sobre la creación), totales del
+  // filtro entero y exportación sin el tope de 200.
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  if (filters.withTotals) params.set('withTotals', 'true')
+  if (filters.all) params.set('all', 'true')
   const search = params.toString()
-  const { orders, counts } = await apiGet(`/api/tickets/orders${search ? `?${search}` : ''}`)
-  return { orders: (orders ?? []).map(mapTicketOrderRow), counts: counts ?? null }
+  const { orders, counts, totals } = await apiGet(
+    `/api/tickets/orders${search ? `?${search}` : ''}`,
+  )
+  return {
+    orders: (orders ?? []).map(mapTicketOrderRow),
+    counts: counts ?? null,
+    totals: totals ?? null,
+  }
 }
 
 export async function getTicketPaymentProofUrl(orderId) {
@@ -428,8 +444,12 @@ export async function resolveTicketGateCode(code) {
  * Puerta con sesión: token o código dictado en un solo viaje. Misma lectura
  * que `verify`, sin acreditar el ingreso.
  */
-export async function previewTicketScan(code) {
-  const { ticket: result } = await apiPost('/api/tickets/checkin/preview', { code })
+export async function previewTicketScan(code, eventSlug, { timeoutMs } = {}) {
+  const { ticket: result } = await apiPost(
+    '/api/tickets/checkin/preview',
+    { code, eventSlug },
+    timeoutMs ? { timeoutMs } : {},
+  )
   return {
     ticket: toCamelTicket(result.ticket, { event: result.event, checkIn: result.checkIn }),
     // El juego de QRs de la misma entrada (Espectador + ENTRENADOR): qué día
@@ -508,11 +528,57 @@ export async function setTicketAccessOverride(ticketId, { enabled, validFrom = n
   return { ticket: toCamelTicket(result.ticket) }
 }
 
-export async function checkInTicket(qrToken, gate, { force, reason } = {}) {
-  const result = await apiPost(`/api/tickets/checkin/${qrToken}`, {
-    gate,
-    ...(force ? { force, reason } : {}),
-  })
+/**
+ * Opciones de un pedido de ingreso. Con `idempotencyKey` (la misma en cada
+ * reintento) el servidor acredita por el motor transaccional: si la respuesta
+ * anterior se perdió, devuelve ese mismo ingreso en vez de "ya usada"
+ * (docs/ACCREDITATION_ENGINE.md).
+ */
+export function checkinRequestOptions({ timeoutMs, idempotencyKey } = {}) {
+  return {
+    ...(timeoutMs ? { timeoutMs } : {}),
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  }
+}
+
+/**
+ * `offlineScannedAt`: hora (del teléfono) en que se escaneó un ingreso que
+ * quedó en la cola offline. El servidor deja para revisión (PLU17) uno de
+ * otra jornada en vez de quemar el ingreso de hoy.
+ */
+export async function checkInTicket(
+  qrToken,
+  gate,
+  { force, reason, eventSlug, offlineScannedAt, timeoutMs, idempotencyKey } = {},
+) {
+  const result = await apiPost(
+    `/api/tickets/checkin/${qrToken}`,
+    {
+      gate,
+      eventSlug,
+      ...(force ? { force, reason } : {}),
+      ...(offlineScannedAt ? { offlineScannedAt } : {}),
+    },
+    checkinRequestOptions({ timeoutMs, idempotencyKey }),
+  )
+  return { ticket: toCamelTicket(result.ticket), checkIn: toCamelCheckIn(result.checkIn) }
+}
+
+/**
+ * Ingreso de una fila de la lista offline v2, que no trae el token del QR.
+ * Mismas reglas que `checkInTicket` (pago, vigencia, zona, uso único); sin
+ * ingreso forzado. Sólo para filas: un escaneo siempre manda el token.
+ */
+export async function checkInTicketById(
+  ticketId,
+  gate,
+  { eventSlug, offlineScannedAt, timeoutMs, idempotencyKey } = {},
+) {
+  const result = await apiPost(
+    `/api/tickets/checkin/by-ticket/${encodeURIComponent(ticketId)}`,
+    { gate, eventSlug, ...(offlineScannedAt ? { offlineScannedAt } : {}) },
+    checkinRequestOptions({ timeoutMs, idempotencyKey }),
+  )
   return { ticket: toCamelTicket(result.ticket), checkIn: toCamelCheckIn(result.checkIn) }
 }
 
@@ -533,6 +599,16 @@ export async function getEventScanReport(eventSlug, { from, until, limit } = {})
   if (limit) params.set('limit', String(limit))
   const query = params.toString()
   return apiGet(`/api/tickets/checkin/scan-report/${eventSlug}${query ? `?${query}` : ''}`)
+}
+
+/** Digitaliza filas marcadas de una planilla de contingencia (máx. 50). */
+export async function digitizePaperSheet({ eventSlug, listReference, entries }) {
+  return apiPost('/api/tickets/checkin/paper', { eventSlug, listReference, entries })
+}
+
+/** Foto en vivo del operativo de un evento (Command Center). */
+export async function getEventCommandCenter(eventSlug) {
+  return apiGet(`/api/tickets/checkin/command-center/${encodeURIComponent(eventSlug)}`)
 }
 
 /**
@@ -572,11 +648,11 @@ export async function lookupTicketOrder(reference, email, { openKey } = {}) {
  * document, label, status }`). `code` es el token que hubiera traído el QR; la
  * validación real sigue por el flujo de escaneo.
  */
-export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = {}) {
+export async function lookupCheckinCredentials(eventSlug, { ticketCode, dni } = {}, { timeoutMs } = {}) {
   const body = { eventSlug }
   if (ticketCode) body.ticketCode = ticketCode
   if (dni) body.dni = dni
-  const { matches } = await apiPost('/api/tickets/checkin/lookup', body)
+  const { matches } = await apiPost('/api/tickets/checkin/lookup', body, timeoutMs ? { timeoutMs } : {})
   return Array.isArray(matches) ? matches : []
 }
 
@@ -602,6 +678,9 @@ export async function listMyTickets() {
       order: item.order,
       ticket: toCamelTicket(item.ticket),
     })),
+    // Compras cerradas, sin entradas ni QR: solo para avisar una vez en la
+    // cuenta. Un servidor que todavía las manda dentro de `orders` no la trae.
+    closedOrders: Array.isArray(result.closedOrders) ? result.closedOrders : [],
   }
 }
 

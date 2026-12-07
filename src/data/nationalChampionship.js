@@ -29,6 +29,11 @@ export const NATIONAL_CHAMPIONSHIP_EDITIONS = Object.freeze([
   Object.freeze({
     id: 'nacional-2027',
     year: 2027,
+    /**
+     * Mientras sea true, /competencias/nacional muestra solo la portada
+     * "Próximamente" con el himno. Pasar a false cuando se publique la edición.
+     */
+    comingSoon: true,
     /** Inicio y fin de la competencia (ISO 8601). */
     startsAt: null,
     endsAt: null,

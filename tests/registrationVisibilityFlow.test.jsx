@@ -104,6 +104,14 @@ function renderAccountEvents(statuses, event = CATALOG_EVENT, extras = {}) {
 }
 
 describe('cuenta · Próximos torneos', () => {
+  it('muestra la fecha aunque el catálogo público traiga solo dateISO', () => {
+    const { date: _panelOnly, ...publicEvent } = CATALOG_EVENT
+    const { container } = renderAccountEvents([], publicEvent)
+
+    const time = container.querySelector('time[datetime="2026-12-12"]')
+    expect(time?.textContent.trim()).toMatch(/^12[\s-]dic$/i)
+  })
+
   it('aunque ya esté afiliado, el aviso de documentos abre Afiliación', () => {
     const onNavigateSection = vi.fn()
     renderAccountEvents([], CATALOG_EVENT, {

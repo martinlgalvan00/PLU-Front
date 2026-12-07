@@ -237,6 +237,53 @@ describe('organizador: órdenes de inscripción', () => {
     }
   })
 
+  it('cancelar, marcar el comprobante y ver la revisión de una inscripción ajena se corta', async () => {
+    const ctx = await setup()
+    try {
+      for (const [method, path, body] of [
+        ['POST', `/api/athletes/admin/payment-orders/${R_B}/cancel`, { reason: 'orden duplicada' }],
+        ['POST', `/api/athletes/admin/payment-orders/${R_B}/flag-proof`, { reason: 'adulterado' }],
+        ['GET', `/api/athletes/admin/payment-orders/${R_B}/review`, undefined],
+      ]) {
+        const result = await call(ctx, method, path, body)
+        expect(result.body?.code, `${method} ${path}`).toBe('event_not_assigned')
+      }
+      expect(ctx.supabase.rpc).not.toHaveBeenCalled()
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
+  it('en una inscripción de SU evento, cancelar y revisar pasan el control de alcance', async () => {
+    const ctx = await setup()
+    try {
+      const cancel = await call(ctx, 'POST', `/api/athletes/admin/payment-orders/${R_A}/cancel`, {
+        reason: 'orden duplicada',
+      })
+      const review = await call(ctx, 'GET', `/api/athletes/admin/payment-orders/${R_A}/review`)
+      expect(blockedByScope(cancel)).toBe(false)
+      expect(blockedByScope(review)).toBe(false)
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
+  it('anular una aprobación es solo de Finanzas de la organización, ni en su propio evento', async () => {
+    const ctx = await setup()
+    try {
+      const revoke = await call(
+        ctx,
+        'POST',
+        `/api/athletes/admin/payment-orders/${R_A}/revoke-approval`,
+        { reason: 'la plata nunca llegó' },
+      )
+      expect(revoke.status).toBe(403)
+      expect(ctx.supabase.rpc).not.toHaveBeenCalled()
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
   it('el Super Admin no paga el costo del control: no consulta el evento de la orden', async () => {
     const ctx = await setup({ role: 'admin' })
     try {

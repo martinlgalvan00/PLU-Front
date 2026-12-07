@@ -32,6 +32,9 @@ const athlete = {
   sex: 'M',
 }
 
+// El QR (y con él el reverso) existe solo con un torneo confirmado.
+const withMeet = { registrations: [{ status: 'confirmada', requiresMembership: false }] }
+
 function renderCredential(membership, props = {}) {
   return render(
     <I18nProvider>
@@ -113,6 +116,18 @@ describe('DigitalCredential', () => {
     expect(status?.classList.contains('is-active')).toBe(false)
   })
 
+  it('no gira con la afiliación sola: sin torneo no hay QR', () => {
+    const { container } = renderCredential({
+      status: 'activa',
+      memberCode: 'PLU-10',
+      expirationDate: '2027-01-01',
+    })
+    const card = container.querySelector('.account-credential__card')
+    expect(card?.dataset.flippable).toBe('0')
+    expect(container.querySelector('.credential-qr')).toBeNull()
+    expect(container.querySelector('.account-credential__status')?.classList.contains('is-active')).toBe(true)
+  })
+
   it('keeps the card solid when there is no active membership', () => {
     const { container } = renderCredential({ status: 'inactiva' })
     const card = container.querySelector('.account-credential__card')
@@ -131,7 +146,7 @@ describe('DigitalCredential', () => {
       status: 'activa',
       memberCode: 'PLU-9',
       expirationDate: '2027-01-01',
-    })
+    }, withMeet)
     const card = container.querySelector('.account-credential__card')
     const flip = container.querySelector('.account-credential__flip')
     expect(card?.dataset.flipped).toBe('0')
@@ -150,7 +165,7 @@ describe('DigitalCredential', () => {
       status: 'activa',
       memberCode: 'PLU-9',
       expirationDate: '2027-01-01',
-    })
+    }, withMeet)
     const back = container.querySelector('.account-credential__face--back')
     expect(within(back).getByText('44545980')).toBeTruthy()
     expect(within(back).getByText('Pitbull')).toBeTruthy()
@@ -194,7 +209,7 @@ describe('DigitalCredential', () => {
       status: 'activa',
       memberCode: 'PLU-779',
       expirationDate: '2027-01-01',
-    })
+    }, withMeet)
     const card = container.querySelector('.account-credential__card')
     expect(card.dataset.flipTouched).toBe('0')
 
@@ -208,7 +223,7 @@ describe('DigitalCredential', () => {
       status: 'activa',
       memberCode: 'PLU-780',
       expirationDate: '2027-01-01',
-    })
+    }, withMeet)
     const back = container.querySelector('.account-credential__face--back')
     // La placa existe desde el primer render (estado 'pending' mientras el
     // generador dinámico resuelve): el dorso nunca muestra un hueco.

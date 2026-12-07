@@ -18,7 +18,6 @@ import {
 } from '../../src/lib/schemas/auth.js'
 import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
-import { staffSessionCache } from '../lib/sessionCache.js'
 import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
 import { validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
@@ -39,6 +38,7 @@ import {
 } from '../services/passwordService.js'
 import { fetchSupabaseEventsByIds } from '../services/securityEventService.js'
 import { revokeSessionsForUser, serializeUser } from '../services/sessionService.js'
+import { revokeSupabaseBridge } from '../services/supabaseAuthBridge.js'
 import {
   createStaffInvitationToken,
   staffInvitationFingerprint,
@@ -48,6 +48,20 @@ import { deleteStaffUser } from '../services/staffUserDeletionService.js'
 // Los roles configurables conservan uno de estos roles base para Auth y las
 // integraciones existentes. Seguridad se administra por evento en /api/auth.
 const STAFF_LIST_ROLES = ['admin_maximal', 'admin_plu_arg', 'operador_plu_arg', 'viewer_plu_usa']
+
+/**
+ * Tocar el rol, el estado, la credencial o la existencia de otra cuenta exige
+ * superarla en jerarquía. Super Admin puede sobre cualquiera; Administrador,
+ * sólo por debajo suyo. Antes sólo se cuidaba al Super Admin, así que un
+ * Administrador podía degradar, suspender o borrar a otro Administrador.
+ */
+function assertOutranks(actor, target) {
+  const actorLevel = getRoleHierarchyLevel(actor)
+  const targetLevel = getRoleHierarchyLevel(target)
+  if (!(actorLevel === 1 || (actorLevel === 2 && targetLevel > 2))) {
+    throw new HttpError(403, 'No tenés jerarquía suficiente sobre esa cuenta.')
+  }
+}
 const DELETABLE_STAFF_ROLES = [...STAFF_LIST_ROLES, 'seguridad_plu_arg']
 
 function splitName(name) {
@@ -190,6 +204,11 @@ async function applyRoleChange(prisma, getSupabaseAdmin, { actorId, target, acce
   }
 
   await revokeSessionsForUser({ prisma, userId: target.id })
+  await revokeSupabaseBridge({
+    email: target.email,
+    role: beforeRoleKey,
+    admin: getSupabaseAdmin?.() ?? null,
+  })
 
   const user = serializeUser(updated.accessRole?.key ? updated : { ...updated, accessRole })
   if (isEventScopedRole(accessRole)) {
@@ -516,7 +535,6 @@ export function createUserRoutes({
           eventIds: req.validatedBody.eventIds,
           actorId: req.auth.user.id,
         })
-        staffSessionCache.invalidateOwner(target.id)
         res.json({ eventAccess: after })
       } catch (error) {
         next(error)
@@ -544,6 +562,7 @@ export function createUserRoutes({
         if (target.role === 'admin_maximal') {
           throw new HttpError(403, 'El rol del Super Admin no se modifica desde el panel.')
         }
+        assertOutranks(req.auth.user, target)
 
         const accessRole = await resolveAssignableRole(
           prismaClient,
@@ -609,6 +628,7 @@ export function createUserRoutes({
             if (!STAFF_LIST_ROLES.includes(target.role)) {
               throw new HttpError(400, 'Esa cuenta no se administra desde Usuarios.')
             }
+            assertOutranks(req.auth.user, target)
 
             // Ya lo tiene: no hay nada que auditar ni motivo para cortarle la sesión.
             if ((target.accessRole?.key ?? target.role) === accessRole.key) {
@@ -663,6 +683,7 @@ export function createUserRoutes({
         if (!STAFF_LIST_ROLES.includes(target.role)) {
           throw new HttpError(400, 'Esa cuenta no se administra desde Usuarios.')
         }
+        assertOutranks(req.auth.user, target)
 
         const nextStatus = req.validatedBody.status
         if (target.status === nextStatus) {
@@ -691,6 +712,11 @@ export function createUserRoutes({
         // revocar — el usuario vuelve a entrar con un login nuevo.
         if (nextStatus !== 'active') {
           await revokeSessionsForUser({ prisma: prismaClient, userId: target.id })
+          await revokeSupabaseBridge({
+            email: target.email,
+            role: target.accessRole?.key ?? target.role,
+            admin: getSupabaseAdmin?.() ?? null,
+          })
         }
 
         res.json({
@@ -733,13 +759,9 @@ export function createUserRoutes({
         // `resolveAssignableRole` porque ahí la clave es la del AccessRole
         // (`plu_arg`) y una cuenta sin fila de rol sólo tiene su baseRole
         // (`operador_plu_arg`), que no existe en ese catálogo.
-        const actorLevel = getRoleHierarchyLevel(req.auth.user)
-        const targetLevel = getRoleHierarchyLevel(target)
         // Super Admin es el único que puede hacerlo sobre otro Super Admin: si
         // no, una cuenta de ese nivel que pierde su clave queda muerta.
-        if (!(actorLevel === 1 || (actorLevel === 2 && targetLevel > 2))) {
-          throw new HttpError(403, 'No tenés jerarquía suficiente sobre esa cuenta.')
-        }
+        assertOutranks(req.auth.user, target)
 
         const { passwordHash, passwordExpiresAt } = await issueInvitationCredential()
         const updated = await prismaClient.user.update({
@@ -754,6 +776,11 @@ export function createUserRoutes({
           reason: 'reset',
         })
         await revokeSessionsForUser({ prisma: prismaClient, userId: target.id })
+        await revokeSupabaseBridge({
+          email: target.email,
+          role: target.accessRole?.key ?? target.role,
+          admin: getSupabaseAdmin?.() ?? null,
+        })
 
         const user = serializeUser(updated)
         const invitation = buildInvitation({
@@ -803,11 +830,17 @@ export function createUserRoutes({
       if (!DELETABLE_STAFF_ROLES.includes(target.role)) {
         throw new HttpError(400, 'Esa cuenta no pertenece al staff administrable.')
       }
+      assertOutranks(req.auth.user, target)
 
       const deletedUser = await deleteStaffUser({
         prisma: prismaClient,
         actorId: req.auth.user.id,
         target,
+      })
+      await revokeSupabaseBridge({
+        email: target.email,
+        role: target.accessRole?.key ?? target.role,
+        admin: getSupabaseAdmin?.() ?? null,
       })
 
       res.json({ deletedUser })

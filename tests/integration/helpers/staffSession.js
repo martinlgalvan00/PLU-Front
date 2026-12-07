@@ -109,8 +109,14 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
         for (const user of users.filter((item) => !where?.userId || item.id === where.userId)) {
           const grants = user.eventAccess ?? []
           const notIn = where?.eventId?.notIn
-          // `notIn`: se borra todo lo que NO está en la lista; sin él, todo.
-          const keep = notIn ? grants.filter((grant) => notIn.includes(grant.eventId)) : []
+          const exact = typeof where?.eventId === 'string' ? where.eventId : null
+          // `notIn`: se borra todo lo que NO está en la lista; un eventId exacto
+          // borra solo ese evento (baja del evento); sin filtro, todo.
+          const keep = notIn
+            ? grants.filter((grant) => notIn.includes(grant.eventId))
+            : exact
+              ? grants.filter((grant) => grant.eventId !== exact)
+              : []
           count += grants.length - keep.length
           user.eventAccess = keep
         }

@@ -15,6 +15,8 @@ import {
   eventShowsPublicExperience,
 } from '../lib/eventPublicSurface.js'
 import EventPublicMaterials from '../components/ui/EventPublicMaterials.jsx'
+import HeroTitleWords from '../components/ui/HeroTitleWords.jsx'
+import TiltCard from '../motion/TiltCard.tsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
@@ -22,6 +24,13 @@ import '../styles/pages/event-landing-themes.css'
 import '../styles/pages/submission-landing.css'
 import '../styles/pages/submission-logo-cover.css'
 import '../styles/pages/event-landing-motion.css'
+
+/* Dial del sello: 60 marcas como el canto de un disco, una mayor cada cinco.
+   Decorativo (va dentro de la figura del emblema, sin texto). */
+const DIAL_TICKS = Array.from({ length: 60 }, (_, index) => index)
+
+/** Hasta este largo la bajada se lee como lema del cartel (display). */
+const SHORT_LEAD_MAX = 56
 
 /** Días enteros hasta el evento; `null` si ya pasó o no hay fecha. */
 function daysUntil(event, now = new Date()) {
@@ -213,7 +222,12 @@ export default function SubmissionLandingPage({
           onDone={() => setDismissedSlug(eventSlug)}
         />
       ) : null}
-      <section className="submission-landing__hero" data-hero={stage ? 'stage' : 'photo'}>
+      {/* Sin foto propia la portada es un cartel: banda oscura a sangre con el
+          moleteado de la barra como material (como la página en preparación). */}
+      <section
+        className={`submission-landing__hero${stage ? ' surface-dark-island bg-surface bg-surface--steel' : ''}`}
+        data-hero={stage ? 'stage' : 'photo'}
+      >
         {heroImage ? (
           <>
             <img alt="" className="submission-landing__hero-image" src={heroImage} />
@@ -240,8 +254,17 @@ export default function SubmissionLandingPage({
                 />
               ) : null}
               <p className="submission-landing__eyebrow">{copy.eyebrow}</p>
-              <h1>{title}</h1>
-              {lead ? <p className="submission-landing__lead">{lead}</p> : null}
+              <h1>
+                <HeroTitleWords>{title}</HeroTitleWords>
+              </h1>
+              {lead ? (
+                <p
+                  className="submission-landing__lead"
+                  data-short={lead.length <= SHORT_LEAD_MAX ? '' : undefined}
+                >
+                  {lead}
+                </p>
+              ) : null}
               {!comingSoon && registrationOpen ? (
                 <p className="submission-landing__status" role="status">
                   <span className="submission-landing__status-dot" aria-hidden />
@@ -250,7 +273,7 @@ export default function SubmissionLandingPage({
               ) : null}
               {registrationOpen ? (
                 <button
-                  className="submission-landing__cta"
+                  className="submission-landing__cta fx-shimmer"
                   type="button"
                   onClick={openRegistration}
                 >
@@ -260,21 +283,46 @@ export default function SubmissionLandingPage({
             </div>
             {event?.logoUrl && stage ? (
               <figure className="submission-landing__emblem">
-                <svg
-                  className="submission-landing__ring"
-                  viewBox="0 0 200 200"
-                  aria-hidden
-                  focusable="false"
+                <TiltCard
+                  className="submission-landing__tilt"
+                  innerClassName="submission-landing__tilt-inner"
+                  maxTilt={6}
                 >
-                  <circle className="submission-landing__ring-track" cx="100" cy="100" r="96" />
-                  <circle className="submission-landing__ring-draw" cx="100" cy="100" r="96" />
-                </svg>
-                <img
-                  ref={heroLogoRef}
-                  alt={`Logo de ${title}`}
-                  className="submission-landing__emblem-logo"
-                  src={event.logoUrl}
-                />
+                  <svg
+                    className="submission-landing__dial"
+                    viewBox="0 0 200 200"
+                    aria-hidden
+                    focusable="false"
+                  >
+                    {DIAL_TICKS.map((tick) => (
+                      <line
+                        key={tick}
+                        data-major={tick % 5 === 0 ? '' : undefined}
+                        transform={`rotate(${tick * 6} 100 100)`}
+                        x1="100"
+                        x2="100"
+                        y1="1"
+                        y2={tick % 5 === 0 ? 9 : 5}
+                      />
+                    ))}
+                  </svg>
+                  <svg
+                    className="submission-landing__ring"
+                    viewBox="0 0 200 200"
+                    aria-hidden
+                    focusable="false"
+                  >
+                    <circle className="submission-landing__ring-track" cx="100" cy="100" r="96" />
+                    <circle className="submission-landing__ring-draw" cx="100" cy="100" r="96" />
+                  </svg>
+                  <img
+                    ref={heroLogoRef}
+                    alt={`Logo de ${title}`}
+                    className="submission-landing__emblem-logo"
+                    src={event.logoUrl}
+                  />
+                  <span className="submission-landing__glint" aria-hidden />
+                </TiltCard>
               </figure>
             ) : null}
           </div>
@@ -288,7 +336,7 @@ export default function SubmissionLandingPage({
                   <div className="submission-landing__progress-actions">
                     <a
                       className={
-                        registrationOpen ? 'submission-landing__form' : 'submission-landing__cta'
+                        registrationOpen ? 'submission-landing__form' : 'submission-landing__cta fx-shimmer'
                       }
                       href={externalForm.url}
                       rel="noopener noreferrer"
@@ -392,7 +440,7 @@ export default function SubmissionLandingPage({
               ) : null}
             </dl>
           ) : null}
-          <button className="submission-landing__cta" type="button" onClick={openRegistration}>
+          <button className="submission-landing__cta fx-shimmer" type="button" onClick={openRegistration}>
             <CtaContent>
               {registrationOpen ? landing.slots.ctaLabel || copy.register : copy.calendar}
             </CtaContent>

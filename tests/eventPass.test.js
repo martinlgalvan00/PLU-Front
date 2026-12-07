@@ -38,6 +38,12 @@ describe('describeEventPass', () => {
     expect(pass.state).toBe('checked_in')
   })
 
+  it('una inscripción cancelada después de ingresar tampoco muestra "ya ingresaste"', () => {
+    const cancelled = { ...base, status: 'cancelada', checkedInAt: '2026-12-11T13:00:00Z' }
+    expect(describeEventPass(cancelled, { now: NOW })).toBeNull()
+    expect(describeEventPass({ ...cancelled, status: 'reembolsada' }, { now: NOW })).toBeNull()
+  })
+
   it('canceladas y eventos terminados no generan pase', () => {
     expect(describeEventPass({ ...base, status: 'cancelada' }, { now: NOW })).toBeNull()
     expect(

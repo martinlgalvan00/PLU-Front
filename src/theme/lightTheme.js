@@ -2,25 +2,35 @@
 import { theme } from 'antd'
 import { sharedThemeTokens } from './tokens'
 
+// Paleta "Precision & Control": los mismos valores que los --admin-* de
+// src/styles/themes/light.css. Blanco, superficies frías y el azul nacional
+// como único acento.
 export const lightTheme = {
   algorithm: theme.defaultAlgorithm,
   token: {
     ...sharedThemeTokens,
-    // Superficies base en light mode
-    colorPrimary: '#0a0a0a',
-    colorInfo: '#0a0a0a',
-    colorBgBase: '#fafafa',
+    colorPrimary: '#194f91',
+    colorInfo: '#194f91',
+    colorLink: '#194f91',
+    colorBgBase: '#f5f8fc',
     colorBgContainer: '#ffffff',
     colorBgElevated: '#ffffff',
-    colorBgLayout: '#fafafa',
+    colorBgLayout: '#f5f8fc',
 
     // Texto
-    colorTextBase: '#0a0a0a',
-    colorTextSecondary: '#3d3d3d',
-    colorTextQuaternary: '#6b6b6b',
+    colorTextBase: '#101e30',
+    colorTextSecondary: '#33475e',
+    colorTextQuaternary: '#52667d',
 
     // Bordes
-    colorBorder: 'rgba(15, 17, 23, 0.10)',
-    colorBorderSecondary: 'rgba(15, 17, 23, 0.06)',
+    colorBorder: '#dce7f0',
+    colorBorderSecondary: '#e4edf5',
+  },
+  // Botón principal: azul nacional con texto blanco (≈8:1).
+  button: {
+    colorPrimary: '#194f91',
+    colorPrimaryHover: '#173c68',
+    colorPrimaryActive: '#123056',
+    primaryColor: '#ffffff',
   },
 }

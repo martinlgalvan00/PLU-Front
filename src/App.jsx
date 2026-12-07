@@ -40,6 +40,7 @@ import {
   readStaffEmailChangeToken,
 } from './lib/staffEmailChangeRoute.js'
 import { clearStaffInvitationToken, readStaffInvitationToken } from './lib/staffInvitationRoute.js'
+import { readVerifyDocumentRoute } from './services/officialDocumentService.js'
 import { previewStaffInvitationRequest } from './lib/api.js'
 import EmailVerificationNotice from './components/ui/EmailVerificationNotice.jsx'
 import SessionNotice from './components/ui/SessionNotice.jsx'
@@ -172,8 +173,7 @@ const OrganizerAppPage = lazyWithRetry(async () => {
 const SecurityGatePage = lazyWithRetry(async () => {
   const [{ default: Page }] = await Promise.all([
     import('./pages/SecurityGatePage.jsx'),
-    // La puerta monta CheckInAppPage directo: sin esto el scanner muestra
-    // claves crudas (admin.checkin.*), porque esos textos no van en el bundle público.
+    // Los textos del escáner también se usan en la puerta dedicada.
     loadAdminMessagesForStoredLocale(),
   ])
   return { default: Page }
@@ -182,6 +182,7 @@ const HomePage = lazyWithRetry(() => import('./pages/HomePage.jsx'))
 const AthleteProfilePage = lazyWithRetry(() => import('./pages/AthleteProfilePage.jsx'))
 const CommunityPage = lazyWithRetry(() => import('./pages/CommunityPage.jsx'))
 const CredentialPage = lazyWithRetry(() => import('./pages/CredentialPage.jsx'))
+const VerifyDocumentPage = lazyWithRetry(() => import('./pages/VerifyDocumentPage.jsx'))
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage.jsx'))
 const EventsPage = lazyWithRetry(() => import('./pages/EventsPage.jsx'))
 const FAQPage = lazyWithRetry(() => import('./pages/FAQPage.jsx'))
@@ -811,7 +812,10 @@ export default function App() {
     underConstructionEvents,
   ])
 
-  async function reauthenticateKeepingQueue() {
+  async function reauthenticateKeepingQueue(eventSlug) {
+    if (typeof eventSlug === 'string' && eventSlug && !matchSecurityGateRoute()) {
+      window.history.pushState({}, '', buildSecurityGatePath(eventSlug))
+    }
     await app.logout({ notify: false, preserveOfflineQueue: true })
   }
 
@@ -837,11 +841,15 @@ export default function App() {
     )
   }
 
-  const securityRoute = matchSecurityGateRoute()
+  const securityRoute = matchSecurityGateRoute() ??
+    (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
+      ? { eventSlug: app.session.eventSlug }
+      : null)
   if (securityRoute) {
     return (
       <Suspense fallback={<PageLoadFallback />}>
         <SecurityGatePage
+          key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
@@ -855,10 +863,12 @@ export default function App() {
           onLoginWithToken={app.loginWithGateToken}
           onReauthenticate={reauthenticateKeepingQueue}
           onRedeemTicketAddon={app.redeemTicketAddonAction}
+          onRefreshRegistrations={app.refreshAthleteData}
           onRefreshTickets={app.refreshTickets}
           onRejectTicketOrder={app.rejectTicketPurchase}
           registrations={app.registrations}
           session={app.session}
+          sessionPending={app.sessionPending}
           tickets={app.tickets}
         />
       </Suspense>
@@ -921,6 +931,16 @@ export default function App() {
     )
   }
 
+  // Verificación pública de documentos oficiales (destino del QR impreso).
+  const verifyDocument = readVerifyDocumentRoute()
+  if (verifyDocument) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <VerifyDocumentPage code={verifyDocument.code} />
+      </Suspense>
+    )
+  }
+
   const credential = readCredentialParams()
   if (credential) {
     return (
@@ -942,6 +962,7 @@ export default function App() {
       return (
         <Suspense fallback={<PageLoadFallback />}>
           <CheckInAppPage
+            key={checkinEvent?.slug}
             athletes={app.athletes}
             canCheckIn={canCheckIn(app.session)}
             canEnableTickets={canEnableTicketOrders(app.session)}
@@ -956,6 +977,7 @@ export default function App() {
             onExit={() => navigate('home')}
             onReauthenticate={reauthenticateKeepingQueue}
             onRedeemTicketAddon={app.redeemTicketAddonAction}
+            onRefreshRegistrations={app.refreshAthleteData}
             onRefreshTickets={app.refreshTickets}
             onRejectTicketOrder={app.rejectTicketPurchase}
             registrations={app.registrations}

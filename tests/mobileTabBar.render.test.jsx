@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MobileTabBar from '../src/components/layout/MobileTabBar.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
+import { MOBILE_MENU_TOGGLE_EVENT, announceMobileMenuState } from '../src/lib/mobileMenu.js'
 import MotionProvider from '../src/motion/MotionProvider.tsx'
 
 const originalMatchMedia = window.matchMedia
@@ -42,7 +43,7 @@ afterEach(() => {
 })
 
 describe('MobileTabBar', () => {
-  it('sin sesión: cuatro destinos y Acceder, con la vista actual marcada', () => {
+  it('cuatro destinos y Más, con la vista actual marcada', () => {
     const { onNavigate } = renderBar({ view: 'results' })
 
     const nav = screen.getByRole('navigation', { name: 'Accesos rápidos' })
@@ -50,33 +51,34 @@ describe('MobileTabBar', () => {
     expect(screen.getByRole('button', { name: 'Resultados' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Inicio' }).getAttribute('aria-current')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Acceder' }))
-    expect(onNavigate).toHaveBeenCalledWith('login')
     fireEvent.click(screen.getByRole('button', { name: 'Calendario' }))
     expect(onNavigate).toHaveBeenCalledWith('events')
   })
 
-  it('el tab de cuenta replica la regla del navbar: atleta → perfil, staff → panel', () => {
-    const athlete = renderBar({ session: { id: 'a1', role: 'athlete_plu' }, view: 'profile' })
-    const account = screen.getByRole('button', { name: 'Mi cuenta' })
-    expect(account.getAttribute('aria-current')).toBe('page')
-    fireEvent.click(account)
-    expect(athlete.onNavigate).toHaveBeenCalledWith('profile')
-    cleanup()
+  it('Más abre el menú del navbar y refleja si está abierto', () => {
+    const onToggle = vi.fn()
+    window.addEventListener(MOBILE_MENU_TOGGLE_EVENT, onToggle)
+    renderBar()
 
-    const admin = renderBar({ session: { id: 's1', role: 'super_admin', permissions: ['admin.events.read'] } })
-    fireEvent.click(screen.getByRole('button', { name: 'Panel' }))
-    expect(admin.onNavigate).toHaveBeenCalledWith('admin')
-    cleanup()
+    const more = screen.getByRole('button', { name: 'Más' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(more)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(onToggle.mock.calls[0][0].detail.trigger).toBe(more)
 
-    const bridge = renderBar({ session: { id: 'a2', role: 'athlete_plu', staffAvailable: true } })
-    fireEvent.click(screen.getByRole('button', { name: 'Panel' }))
-    expect(bridge.onNavigate).toHaveBeenCalledWith('admin')
+    act(() => announceMobileMenuState(true))
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    window.removeEventListener(MOBILE_MENU_TOGGLE_EVENT, onToggle)
   })
 
-  it('avisa un aviso sin leer en el nombre accesible de la cuenta', () => {
-    renderBar({ session: { id: 'a1', role: 'athlete_plu' }, profileNoticeUnread: true })
-    expect(screen.getByRole('button', { name: /^Mi cuenta\s*,\s*tenés un aviso sin leer$/ })).toBeTruthy()
+  it('una página que vive en el menú marca Más', () => {
+    renderBar({ view: 'members' })
+    expect(screen.getByRole('button', { name: 'Más' }).className).toContain('is-active')
+  })
+
+  it('avisa un aviso sin leer en el nombre accesible de Más', () => {
+    renderBar({ profileNoticeUnread: true })
+    expect(screen.getByRole('button', { name: /^Más\s*,\s*tenés un aviso sin leer$/ })).toBeTruthy()
   })
 
   it('no se monta en checkout ni en escritorio, y publica data-tab-bar sólo visible', () => {

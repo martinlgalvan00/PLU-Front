@@ -92,6 +92,27 @@ describe('createSupabaseAuditRepository · cursor de paginación', () => {
   })
 })
 
+describe('createSupabaseAuditRepository · período', () => {
+  it('corta los días en hora argentina', async () => {
+    const applied = []
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: () => query,
+      gte: (column, value) => (applied.push(['gte', column, value]), query),
+      lte: (column, value) => (applied.push(['lte', column, value]), query),
+      then: (resolve) => resolve({ data: [], error: null }),
+    }
+    const repository = createSupabaseAuditRepository({ from: () => query, rpc: async () => ({}) })
+    await repository.list({ from: '2026-11-20', to: '2026-11-21' })
+    expect(applied).toEqual([
+      ['gte', 'created_at', '2026-11-20T00:00:00-03:00'],
+      ['lte', 'created_at', '2026-11-21T23:59:59.999-03:00'],
+    ])
+  })
+})
+
 describe('createSupabaseAuditRepository · redacción del código promocional', () => {
   /**
    * `apply_discount_code_to_order` y `release_unpaid_discount_redemption`

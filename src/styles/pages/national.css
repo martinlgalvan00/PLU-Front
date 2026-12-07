@@ -123,6 +123,37 @@
   margin: clamp(18px, 2.6vh, 26px) 0 0;
 }
 
+/* Próximamente: la portada es la página entera; el himno, su única acción. */
+.national-soon {
+  /* La barra inferior mobile (si está montada) no tapa el reproductor. */
+  min-height: calc(100svh - var(--tab-bar-clearance, 0px));
+}
+
+/* Aire al pie para que el botón de ayuda flotante no pise el tiempo. */
+.national-soon .national-hero__inner {
+  padding-bottom: clamp(72px, 10vh, 104px);
+}
+
+.national-soon__lead {
+  line-height: 1.6;
+  max-width: 44ch;
+}
+
+.national-soon__anthem {
+  border-top: 1px solid var(--color-border);
+  margin-top: clamp(32px, 5vh, 48px);
+  max-width: 34rem;
+  padding-top: clamp(20px, 3vh, 28px);
+  width: 100%;
+}
+
+/* Página completa: el reproductor discreto trae su propia regla arriba. */
+.national-hero__anthem {
+  margin-top: clamp(28px, 4vh, 40px);
+  max-width: 34rem;
+  width: 100%;
+}
+
 .national-hero__actions {
   align-items: center;
   display: flex;

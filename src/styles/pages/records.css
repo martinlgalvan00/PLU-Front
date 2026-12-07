@@ -584,38 +584,31 @@
   width: 100%;
 }
 
-/* Empty editorial — split medalla + copy */
+/* Padrón sin marcas todavía: a la izquierda qué pasa y adónde ir; a la
+   derecha, cómo llega una marca al padrón (el recorrido real: meet →
+   planilla en Resultados → mejor marca por categoría). Sin medalla ni card. */
 .records-soon {
-  align-items: center;
   border-block: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   display: grid;
-  gap: clamp(28px, 4vw, 48px);
+  gap: clamp(36px, 5vw, 72px);
   grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  margin-inline: auto;
-  max-width: min(56rem, 100%);
-  padding-block: clamp(32px, 5vw, 64px);
-  text-align: center;
+  padding-block: clamp(36px, 5.5vw, 80px);
   width: 100%;
 }
 
 .records-soon__copy {
+  align-content: start;
   display: grid;
   gap: clamp(12px, 1.6vw, 18px);
-  justify-items: center;
-  max-width: min(36rem, 100%);
+  justify-items: start;
+  max-width: 36rem;
 }
 
 .records-soon__badge {
-  color: color-mix(
-    in oklab,
-    var(--plu-gold-500, var(--color-brand-gold)) 88%,
-    var(--color-text-muted)
-  );
-  font-family: var(--font-display);
-  font-size: clamp(11px, 1.1vw, 12px);
+  color: var(--color-brand-gold);
+  font-size: var(--type-eyebrow, 11px);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--type-eyebrow-tracking, 0.14em);
   line-height: 1.2;
   margin: 0;
   text-transform: uppercase;
@@ -623,227 +616,92 @@
 
 .records-soon__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 1;
   margin: 0;
-  max-width: 16ch;
+  max-width: 14ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
 .records-soon__text {
-  color: var(--color-text-muted);
-  font-size: clamp(15px, 1.55vw, 17px);
-  line-height: 1.55;
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.15vw, 17px);
+  line-height: 1.6;
   margin: 0;
-  max-width: 42ch;
+  max-width: 44ch;
   text-wrap: pretty;
 }
 
 .records-soon__actions {
-  justify-content: center;
-  margin-top: 4px;
+  justify-content: flex-start;
+  margin-top: 8px;
 }
 
-/* Medalla CSS 3D */
-.records-medal {
-  --records-medal-size: clamp(168px, 28vw, 220px);
-  display: grid;
-  justify-items: center;
-  width: var(--records-medal-size);
-}
-
-.records-medal__tilt {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  overflow: hidden;
-  width: 100%;
-}
-
-.records-medal__tilt.tilt-card--interactive::after {
-  border-radius: 50%;
-}
-
-.records-medal__plate {
-  aspect-ratio: 1;
-  background:
-    radial-gradient(
-      circle at 32% 28%,
-      color-mix(in srgb, var(--color-bg-elevated, #1a1d22) 88%, #fff) 0%,
-      var(--color-bg-surface, #12151a) 52%,
-      color-mix(in srgb, var(--color-bg-canvas, #0b0d10) 92%, #000) 100%
-    );
-  border-radius: 50%;
-  box-shadow:
-    0 18px 40px color-mix(in srgb, #000 42%, transparent),
-    inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
-  isolation: isolate;
-  overflow: hidden;
-  position: relative;
-  transform-style: preserve-3d;
-  width: 100%;
-}
-
-.records-medal__rim {
-  border: 1.5px solid color-mix(in srgb, var(--color-brand-gold) 72%, transparent);
-  border-radius: 50%;
-  box-shadow:
-    inset 0 0 0 5px color-mix(in srgb, var(--color-bg-canvas, #0b0d10) 55%, transparent),
-    inset 0 0 0 6.5px color-mix(in srgb, var(--color-brand-gold) 38%, transparent);
-  inset: 7%;
-  pointer-events: none;
-  position: absolute;
-  transform: translateZ(12px);
-}
-
-.records-medal__face {
-  align-content: center;
-  display: grid;
-  gap: 4px;
-  inset: 0;
-  justify-items: center;
-  place-content: center;
-  pointer-events: none;
-  position: absolute;
-  transform: translateZ(18px);
-  z-index: 1;
-}
-
-.records-medal__ring {
-  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
-  border-radius: 50%;
-  inset: 18%;
-  position: absolute;
-}
-
-.records-medal__mark {
-  color: color-mix(in srgb, var(--color-brand-gold) 92%, #fff);
-  font-family: var(--font-display);
-  font-size: clamp(1.65rem, 4.2vw, 2.15rem);
-  font-weight: 780;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  position: relative;
-}
-
-.records-medal__sub {
+.records-soon__flow-title {
   color: var(--color-text-muted);
-  font-family: var(--font-mono, var(--font-display));
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.22em;
-  position: relative;
+  font-size: var(--type-eyebrow, 11px);
+  font-weight: 700;
+  letter-spacing: var(--type-eyebrow-tracking, 0.14em);
+  margin: 0 0 8px;
   text-transform: uppercase;
 }
 
-.records-medal__year {
-  color: color-mix(in srgb, var(--color-brand-gold) 78%, var(--color-text-muted));
-  font-family: var(--font-mono, var(--font-display));
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  margin-top: 6px;
-  position: relative;
+.records-soon__steps {
+  counter-reset: records-step;
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.records-medal__glare {
-  background: linear-gradient(
-    125deg,
-    transparent 34%,
-    color-mix(in srgb, #fff 14%, transparent) 48%,
-    transparent 62%
-  );
-  inset: 0;
-  opacity: 0.7;
-  pointer-events: none;
-  position: absolute;
-  transform: translateZ(24px) translate(var(--tilt-shift-x, 0), var(--tilt-shift-y, 0));
-  transition: transform 140ms var(--ease-out, ease);
-  z-index: 2;
+.records-soon__step {
+  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  column-gap: 18px;
+  counter-increment: records-step;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  padding-block: 18px;
 }
 
-.records-medal__tilt[data-tilt-active='0'] .records-medal__glare {
-  transition-duration: 420ms;
+.records-soon__step::before {
+  color: var(--color-accent);
+  content: counter(records-step, decimal-leading-zero);
+  font-family: var(--font-headline);
+  font-size: 22px;
+  font-weight: var(--font-headline-weight);
+  grid-row: span 2;
+  line-height: 1;
 }
 
-@media (min-width: 760px) {
+.records-soon__step-title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.records-soon__step-text {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 4px 0 0;
+  max-width: 46ch;
+}
+
+@media (min-width: 900px) {
   .records-soon {
-    align-items: center;
-    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-    justify-items: start;
-    max-width: min(58rem, 100%);
-    padding-block: clamp(40px, 5.5vw, 72px);
-    text-align: start;
-  }
-
-  .records-soon__copy {
-    justify-items: start;
-    max-width: 34rem;
-  }
-
-  .records-soon__actions {
-    justify-content: flex-start;
-  }
-
-  .records-soon__title {
-    font-size: clamp(2rem, 3vw, 3rem);
-    max-width: 14ch;
-  }
-}
-
-@media (min-width: 1200px) {
-  .records-soon {
-    gap: clamp(40px, 5vw, 64px);
-    max-width: min(62rem, 100%);
-  }
-
-  .records-soon__text {
-    font-size: clamp(16px, 1.15vw, 18px);
-    max-width: 44ch;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
 @media (min-width: 1600px) {
   .records-page--plu-ref .records-page__body {
     padding-inline: clamp(32px, 4vw, 72px);
-  }
-}
-
-[data-theme='light'] .records-soon {
-  border-block-color: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
-}
-
-[data-theme='light'] .records-soon__badge {
-  color: color-mix(in oklab, var(--plu-gold-500, var(--color-brand-gold)) 78%, #4b5563);
-}
-
-[data-theme='light'] .records-medal__plate {
-  background:
-    radial-gradient(
-      circle at 32% 28%,
-      color-mix(in srgb, #fff 88%, var(--color-bg-elevated, #e8eaee)) 0%,
-      var(--color-bg-surface, #f3f4f6) 55%,
-      color-mix(in srgb, var(--color-bg-canvas, #eceef2) 90%, #c5c9d0) 100%
-    );
-  box-shadow:
-    0 16px 36px color-mix(in srgb, #000 12%, transparent),
-    inset 0 1px 0 color-mix(in srgb, #fff 80%, transparent);
-}
-
-[data-theme='light'] .records-medal__rim {
-  border-color: color-mix(in srgb, var(--color-brand-gold) 68%, #8a6a1a);
-  box-shadow:
-    inset 0 0 0 5px color-mix(in srgb, #fff 70%, transparent),
-    inset 0 0 0 6.5px color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .records-medal__glare {
-    opacity: 0.35;
-    transform: none;
-    transition: none;
   }
 }
 

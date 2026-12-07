@@ -157,32 +157,32 @@
   --filter-pill-active-text: var(--plu-pure-white);
 
   /* Admin institucional — superficies cálidas; sidebar acoplada al tema */
-  --admin-canvas: #fafafa;
+  --admin-canvas: #f5f8fc;
   --admin-surface: #ffffff;
   --admin-surface-raised: #ffffff;
-  --admin-surface-muted: #f4f4f4;
+  --admin-surface-muted: #eaf2f9;
   --admin-sidebar: #ffffff;
-  --admin-sidebar-surface: #f6f6f6;
-  --admin-sidebar-text: #0a0a0a;
-  /* 64% de ink-900 sobre el sidebar claro ≈ 5.0:1 — AA para texto chico
-     (con 48% quedaba en ~3.1:1 y el subtítulo del sidebar fallaba). */
-  --admin-sidebar-muted: rgba(10, 10, 10, 0.62);
-  --admin-sidebar-hover: rgba(10, 10, 10, 0.04);
-  --admin-sidebar-border: rgba(10, 10, 10, 0.09);
+  --admin-sidebar-surface: #f5f8fc;
+  --admin-sidebar-text: #101e30;
+  /* #52667d sobre blanco ≈ 5.9:1 y sobre el canvas #f5f8fc ≈ 5.6:1 — AA
+     para texto chico. */
+  --admin-sidebar-muted: #52667d;
+  --admin-sidebar-hover: rgba(25, 79, 145, 0.05);
+  --admin-sidebar-border: #dce7f0;
   --admin-sidebar-shadow: none;
-  --admin-ink: #0a0a0a;
-  --admin-text-secondary: #3d3d3d;
-  --admin-muted: #6b6b6b;
-  --admin-hairline: color-mix(in srgb, #0a0a0a 9%, transparent);
-  --admin-hairline-strong: color-mix(in srgb, #0a0a0a 16%, transparent);
-  --admin-brand: #0a0a0a;
-  --admin-brand-soft: color-mix(in srgb, #0a0a0a 5%, transparent);
-  --admin-brand-border: color-mix(in srgb, #0a0a0a 22%, transparent);
+  --admin-ink: #101e30;
+  --admin-text-secondary: #33475e;
+  --admin-muted: #52667d;
+  --admin-hairline: #e4edf5;
+  --admin-hairline-strong: #c9d8e6;
+  --admin-brand: #194f91;
+  --admin-brand-soft: rgba(25, 79, 145, 0.07);
+  --admin-brand-border: rgba(25, 79, 145, 0.32);
   --admin-action: var(--color-brand-action);
   --admin-on-action: var(--color-brand-action-text);
   --admin-on-brand: #ffffff;
-  --admin-premium: #0a0a0a;
-  --admin-premium-soft: color-mix(in srgb, #0a0a0a 5%, transparent);
+  --admin-premium: #101e30;
+  --admin-premium-soft: rgba(16, 30, 48, 0.05);
   --admin-status-success: var(--plu-success-600);
   --admin-status-success-bg: color-mix(in srgb, var(--plu-success-600) 10%, transparent);
   --admin-status-success-border: color-mix(in srgb, var(--plu-success-600) 25%, transparent);
@@ -192,29 +192,37 @@
   --admin-status-danger: var(--plu-danger-500);
   --admin-status-danger-bg: color-mix(in srgb, var(--plu-danger-500) 8%, transparent);
   --admin-status-danger-border: color-mix(in srgb, var(--plu-danger-500) 23%, transparent);
-  --admin-status-info: #3d3d3d;
-  --admin-status-info-bg: color-mix(in srgb, #0a0a0a 5%, transparent);
-  --admin-status-info-border: color-mix(in srgb, #0a0a0a 16%, transparent);
+  --admin-status-info: #194f91;
+  --admin-status-info-bg: rgba(25, 79, 145, 0.07);
+  --admin-status-info-border: rgba(25, 79, 145, 0.22);
   --admin-accent: var(--admin-brand);
   --admin-accent-soft: var(--admin-brand-soft);
-  --admin-focus: var(--admin-brand);
-  --admin-focus-soft: var(--admin-brand-soft);
-  --admin-row-hover: color-mix(in srgb, #0a0a0a 3.5%, transparent);
+  --admin-focus: #194f91;
+  --admin-focus-soft: rgba(25, 79, 145, 0.18);
+  --admin-row-hover: rgba(25, 79, 145, 0.035);
   --admin-control-bg: #ffffff;
-  --admin-control-hover: #f4f4f4;
-  --admin-table-head: #f6f6f6;
+  --admin-control-hover: #f5f8fc;
+  --admin-table-head: #f5f8fc;
   --admin-table-sticky: #ffffff;
-  --admin-table-stripe: color-mix(in srgb, #0a0a0a 2%, transparent);
+  --admin-table-stripe: rgba(16, 30, 48, 0.02);
   --admin-shadow-soft: 0 1px 2px rgba(10, 10, 10, 0.04);
   --admin-shadow-panel: 0 12px 32px rgba(10, 10, 10, 0.08);
-  --admin-attention-bg: #111111;
+  --admin-attention-bg: #101e30;
   --admin-attention-text: var(--plu-ink-inverse);
+
+  /* Rediseño "Precision & Control": paleta del panel (blanco + azul nacional). */
+  --admin-brand-hover: #173c68;
+  --admin-selected: rgba(25, 79, 145, 0.09);
+  --admin-disabled: #8a9bae;
+  --admin-status-pending: #3f5a78;
+  --admin-status-pending-bg: rgba(63, 90, 120, 0.08);
+  --admin-status-pending-border: rgba(63, 90, 120, 0.24);
 
   /* Material de modal admin — grafito profundo en ambos temas: el modal
      es la superficie de decisión, y se lee como una pieza de piedra oscura
      flotando sobre la operación (mismo rol que --admin-attention-*).
      La tinta "on-modal" invierte en light porque el panel es oscuro. */
-  --admin-modal-bg: #111111;
+  --admin-modal-bg: #0c1118;
   --admin-modal-border: color-mix(in srgb, var(--plu-ink-inverse) 12%, transparent);
   --admin-modal-highlight: rgba(255, 255, 255, 0.07);
   --admin-modal-blur: 0px;
