@@ -118,7 +118,10 @@ jobs:
           for attempt in 1 2 3; do
             if supabase start; then exit 0; fi
             echo "::warning title=supabase start::intento $attempt falló; reintentando"
-            supabase stop --no-backup || true
+            # Limpieza best-effort antes de reintentar; si falla, se avisa.
+            if ! supabase stop --no-backup; then
+              echo "::warning title=supabase stop::no se pudo limpiar antes de reintentar"
+            fi
             sleep $((attempt * 20))
           done
           echo "::error title=supabase start::no levantó en 3 intentos"
