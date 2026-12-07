@@ -163,13 +163,30 @@ export function isManualTicketIncome(order) {
   return !payments.some((payment) => SETTLED_PAYMENT_STATUSES.includes(payment?.status))
 }
 
-async function loadManualTicketApprovals(client, start, end) {
+/**
+ * Lo mismo para atletas: `approve_athlete_payment_order` (transferencia,
+ * efectivo, Wise) aprueba la orden sin escribir `athlete_payments` y deja
+ * `payment.approved_manually` en la auditoría. Si la orden ya tiene un cobro
+ * registrado (acreditación forzada de MP), lo cuenta `athlete_payments`.
+ */
+export function isManualAthleteIncome(order) {
+  if (!order || order.status !== 'aprobado') return false
+  if (!(Number(order.amount) > 0)) return false
+  const payments = Array.isArray(order.athlete_payments) ? order.athlete_payments : []
+  return !payments.some((payment) => SETTLED_PAYMENT_STATUSES.includes(payment?.status))
+}
+
+/**
+ * Órdenes aprobadas por el staff dentro del período, fechadas por la
+ * constancia de auditoría (la última por orden) y filtradas por `keep`.
+ */
+async function loadManualApprovals(client, start, end, { action, entityType, table, columns, keep }) {
   const logs = await fetchAllRows(() =>
     client
       .from('domain_audit_logs')
       .select('id,entity_id,created_at')
-      .eq('action', 'ticket_order.approved')
-      .eq('entity_type', 'ticket_order')
+      .eq('action', action)
+      .eq('entity_type', entityType)
       .gte('created_at', start)
       .lte('created_at', end)
       .order('created_at', { ascending: true })
@@ -184,23 +201,37 @@ async function loadManualTicketApprovals(client, start, end) {
   for (let index = 0; index < ids.length; index += ID_CHUNK) {
     const part = ids.slice(index, index + ID_CHUNK)
     const result = await fetchAllRows(() =>
-      client
-        .from('ticket_orders')
-        .select(
-          'id,amount,currency,status,reference,buyer_name,event_id,manual_payment_channel,ticket_payments(status)',
-        )
-        .in('id', part)
-        .order('id', { ascending: true }),
+      client.from(table).select(columns).in('id', part).order('id', { ascending: true }),
     )
     if (result.error) return result
     orders.push(...result.data)
   }
   return {
-    data: orders
-      .filter(isManualTicketIncome)
-      .map((order) => ({ ...order, approved_at: approvedAt.get(order.id) })),
+    data: orders.filter(keep).map((order) => ({ ...order, approved_at: approvedAt.get(order.id) })),
     error: null,
   }
+}
+
+function loadManualTicketApprovals(client, start, end) {
+  return loadManualApprovals(client, start, end, {
+    action: 'ticket_order.approved',
+    entityType: 'ticket_order',
+    table: 'ticket_orders',
+    columns:
+      'id,amount,currency,status,reference,buyer_name,event_id,manual_payment_channel,ticket_payments(status)',
+    keep: isManualTicketIncome,
+  })
+}
+
+function loadManualAthleteApprovals(client, start, end) {
+  return loadManualApprovals(client, start, end, {
+    action: 'payment.approved_manually',
+    entityType: 'athlete_payment_order',
+    table: 'athlete_payment_orders',
+    columns:
+      'id,amount,currency,status,concept,reference,athlete:athletes(full_name),event_registrations(event_id),athlete_payments(status)',
+    keep: isManualAthleteIncome,
+  })
 }
 
 /**
@@ -220,6 +251,7 @@ export async function loadLedgerRows(client, { from, to }) {
     ticketRefunds,
     shopOrders,
     manualTickets,
+    manualAthletes,
   ] = await Promise.all([
       fetchAllRows(() =>
         client
@@ -293,6 +325,7 @@ export async function loadLedgerRows(client, { from, to }) {
           .order('approved_at', { ascending: true }),
       ),
       loadManualTicketApprovals(client, start, end),
+      loadManualAthleteApprovals(client, start, end),
     ])
 
   const warnings = []
@@ -318,6 +351,7 @@ export async function loadLedgerRows(client, { from, to }) {
     ticketRefunds,
     shopOrders,
     manualTickets,
+    manualAthletes,
   ].find((result) => result.error)
   if (failed) throw new Error(failed.error.message)
 
@@ -338,6 +372,24 @@ export async function loadLedgerRows(client, { from, to }) {
       party,
       eventId: firstEventId(order),
       refunded: !refund && x.status === 'reembolsado',
+    }
+  }
+
+  const manualAthleteRow = (order) => {
+    const party = cleanText(order.athlete?.full_name)
+    const category = athleteIncomeCategory(order.concept)
+    return {
+      id: `athlete-manual-${order.id}`,
+      kind: 'income',
+      occurredOn: order.approved_at,
+      category,
+      conceptKey: athleteConceptKey(order.concept),
+      description: describe(category, party),
+      amount: order.amount,
+      currency: order.currency ?? LEDGER_BASE_CURRENCY,
+      reference: order.reference ?? null,
+      party,
+      eventId: firstEventId(order),
     }
   }
 
@@ -400,6 +452,7 @@ export async function loadLedgerRows(client, { from, to }) {
     ...athleteRefunds.data.map((x) => athleteRow(x, true)),
     ...ticketPayments.data.map((x) => ticketRow(x, false)),
     ...ticketRefunds.data.map((x) => ticketRow(x, true)),
+    ...manualAthletes.data.map(manualAthleteRow),
     ...manualTickets.data.map(manualTicketRow),
     ...shopOrders.data.map(shopRow),
     ...manualIncomes.data.map((x) => manualRow('income', x)),
