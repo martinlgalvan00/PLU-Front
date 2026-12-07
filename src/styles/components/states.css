@@ -59,6 +59,14 @@
   padding: var(--space-lg);
 }
 
+/* En el sitio público, la pantalla entera: con 62vh el footer asomaba en el
+   primer pintado de un teléfono y saltaba al llegar la portada (CLS 0,38).
+   El admin no tiene footer y ahí un 100svh sumaba scroll vacío. */
+:root:not([data-surface='admin']) .loading-state--page {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
 /* Entre secciones la marca es protagonista: Barlow grande y la regla con los
    colores nacionales; arriba corre la barra de progreso (route-progress.css). */
 .loading-state--page .loading-state__mark {

@@ -1,4 +1,4 @@
-import pitbullEmblem from '../assets/brand/logo-pitbullclassic2.png'
+import pitbullEmblem from '../assets/brand/logo-pitbullclassic2.webp'
 
 /**
  * Marca visual de un evento para el panel.

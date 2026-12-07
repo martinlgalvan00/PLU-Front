@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { CalendarDays, Home, Menu, ShoppingBag, Trophy } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { MOBILE_MENU_STATE_EVENT, requestMobileMenuToggle } from '../../lib/mobileMenu.js'
@@ -80,7 +80,9 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
   const menuOpen = useMobileMenuOpen()
   const visible = narrow && !assist && !HIDDEN_VIEWS.has(view)
 
-  useEffect(() => {
+  // Antes del primer pintado: con useEffect el navbar de arriba salía un
+  // cuadro y después desaparecía, corriendo toda la página 58 px (CLS).
+  useLayoutEffect(() => {
     if (!visible) return undefined
     const root = document.documentElement
     root.dataset.tabBar = 'on'
