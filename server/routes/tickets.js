@@ -187,6 +187,7 @@ import { assertEventAccess } from '../lib/eventScope.js'
 import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
+import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
@@ -1895,6 +1896,25 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Traza de una orden de entradas: compra, pagos, decisiones, mails y cada
+   * paso en la puerta, en una sola línea de tiempo (`ticketOrderTrace.js`).
+   * Lectura de Finanzas; sin DNI, QR ni código de puerta.
+   */
+  router.get('/orders/:orderId/trace', ...financeReadGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const orderId = parseOrderId(req)
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'No se pudo leer la traza de la orden.')
+      const found = await fetchTicketOrderTrace(client, orderId)
+      if (!found) throw new HttpError(404, 'Orden no encontrada.')
+      assertEventScope(req, found.eventId)
+      res.json({ trace: found.trace })
+    } catch (error) {
+      next(error)
+    }
+  })
+
   router.get(
     '/orders/:orderId/proof-url',
     ...ticketDoorProofGuard,

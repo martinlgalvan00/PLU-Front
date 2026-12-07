@@ -244,6 +244,12 @@ export async function cancelTicketOrder(orderId, reason = '') {
   }
 }
 
+/** Traza completa de una orden (compra, pagos, mails y puerta). Solo staff de Finanzas. */
+export async function getTicketOrderTrace(orderId) {
+  const { trace } = await apiGet(`/api/tickets/orders/${encodeURIComponent(orderId)}/trace`)
+  return trace
+}
+
 /** Rechazada o cancelada vuelve a acreditarse; el server revalida el cupo. */
 export async function reinstateTicketOrder(orderId) {
   const result = await apiPost(`/api/tickets/orders/${orderId}/reinstate`, {})

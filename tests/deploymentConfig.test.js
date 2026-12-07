@@ -82,6 +82,8 @@ describe('Vercel deployment contract', () => {
       // Renovación de tokens OAuth de MP: duran 180 días, una vez por día sobra.
       { path: '/api/internal/jobs/mercado-pago-oauth-refresh', schedule: '0 4 * * *' },
       { path: '/api/internal/jobs/ticket-reveal', schedule: '15 4 * * *' },
+      // Sella y firma el libro de auditoría encadenado.
+      { path: '/api/internal/jobs/audit-ledger-seal', schedule: '45 4 * * *' },
     ])
   })
 
