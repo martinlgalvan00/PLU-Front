@@ -2904,12 +2904,11 @@
 
 /* ── Aviso honesto (zonas) ──────────────────────────────────────────────── */
 
+/* Sin filete propio: el subrayado de las vistas, justo debajo, ya separa. */
 .admin-event-workspace__security-bar {
-  border-bottom: 1px solid var(--admin-hairline);
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-bottom: var(--space-lg);
 }
 
 .admin-event-workspace__security-bar-top {
@@ -3047,6 +3046,86 @@
 .admin-event-workspace__security-stack > * + * {
   border-top: 1px solid var(--admin-hairline);
   padding-top: var(--space-xl);
+}
+
+/* Tres momentos del operativo (Preparar · En vivo · Documentos): pestañas de
+   subrayado como las vistas de Roles, sin caja ni fondo. La activa se marca con
+   tinta y peso, no con color: el acento queda para las acciones. */
+.admin-event-security-views {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.admin-event-security-views > .detail-tabs--editorial {
+  border-bottom: 1px solid var(--admin-hairline);
+  gap: 8px;
+}
+
+.admin-event-security-views > .detail-tabs--editorial .detail-tabs__tab {
+  background: transparent;
+  border-bottom-width: 2px;
+  border-radius: 0;
+  color: var(--admin-muted);
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 44px;
+  padding: 10px 16px 12px;
+}
+
+.admin-event-security-views > .detail-tabs--editorial .detail-tabs__tab:first-child {
+  padding-left: 0;
+}
+
+.admin-event-security-views > .detail-tabs--editorial .detail-tabs__tab:hover {
+  background: transparent;
+  color: var(--admin-ink);
+}
+
+.admin-event-security-views > .detail-tabs--editorial .detail-tabs__tab.is-active {
+  background: transparent;
+  border-bottom-color: var(--admin-ink);
+  box-shadow: none;
+  color: var(--admin-ink);
+  font-weight: 650;
+}
+
+/* La explicación de la regla y los tres pasos: plegados bajo el título. */
+.admin-event-workspace__notice-more {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-event-workspace__notice-more > summary {
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+  width: fit-content;
+}
+
+.admin-event-workspace__notice-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-event-workspace__notice-more > summary::after {
+  content: ' +';
+}
+
+.admin-event-workspace__notice-more[open] > summary::after {
+  content: ' −';
+}
+
+.admin-event-workspace__notice-more > summary:hover {
+  color: var(--admin-ink);
+}
+
+.admin-event-workspace__notice-more > summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
 }
 
 /* ── Detección de errores de escaneo ──────────────────────────────────────

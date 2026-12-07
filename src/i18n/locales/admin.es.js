@@ -2452,6 +2452,13 @@ export default {
     zoneScopeNoticeTitle: 'El puesto filtra qué se lee, no cuántas veces se entra',
     zoneScopeNotice:
       'Con zona asignada, el escáner rechaza la entrada que no abre ese puesto. Sin zona, la cuenta lee todo. Una entrada se acredita una sola vez en el meet. Las inscripciones de atletas todavía no distinguen puesto.',
+    zoneScopeMore: 'Cómo funciona la puerta',
+    securityViews: {
+      label: 'Momentos del operativo de seguridad',
+      prepare: 'Preparar',
+      live: 'En vivo',
+      documents: 'Documentos',
+    },
     doorProtocolLabel: 'Cómo se habilita la puerta',
     doorProtocolZones: 'Zonas. Definen qué lee cada puesto. Si no hay ninguna, la cuenta lee todo el meet.',
     doorProtocolTeam: 'Equipo. Nombre, email y zona de quien va a escanear.',

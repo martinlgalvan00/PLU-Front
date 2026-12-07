@@ -702,7 +702,18 @@ export default function AdminEventWorkspace({
               <ShieldAlert size={16} aria-hidden />
               <div className="admin-event-workspace__notice-copy">
                 <h3>{t('admin.eventConsole.zoneScopeNoticeTitle')}</h3>
-                <p>{t('admin.eventConsole.zoneScopeNotice')}</p>
+                <details className="admin-event-workspace__notice-more">
+                  <summary>{t('admin.eventConsole.zoneScopeMore')}</summary>
+                  <p>{t('admin.eventConsole.zoneScopeNotice')}</p>
+                  <ol
+                    className="admin-event-workspace__door-protocol"
+                    aria-label={t('admin.eventConsole.doorProtocolLabel')}
+                  >
+                    <li>{t('admin.eventConsole.doorProtocolZones')}</li>
+                    <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
+                    <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
+                  </ol>
+                </details>
               </div>
             </div>
             <div className="admin-event-workspace__security-actions">
@@ -729,14 +740,6 @@ export default function AdminEventWorkspace({
               ) : null}
             </div>
             </div>
-            <ol
-              className="admin-event-workspace__door-protocol"
-              aria-label={t('admin.eventConsole.doorProtocolLabel')}
-            >
-              <li>{t('admin.eventConsole.doorProtocolZones')}</li>
-              <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
-              <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
-            </ol>
           </div>
           {securitySection}
         </div>

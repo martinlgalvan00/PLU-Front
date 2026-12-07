@@ -27,6 +27,7 @@ import AdminEventRegistrationsPanel, {
 } from '../../components/admin/AdminEventRegistrationsPanel.jsx'
 import AdminEventQuickCreate from '../../components/admin/AdminEventQuickCreate.jsx'
 import AdminEventCommandCenter from '../../components/admin/AdminEventCommandCenter.jsx'
+import AdminEventSecurityViews from '../../components/admin/AdminEventSecurityViews.jsx'
 import AdminPaperDigitization from '../../components/admin/AdminPaperDigitization.jsx'
 import AdminEventScanReportSection from '../../components/admin/AdminEventScanReportSection.jsx'
 import AdminEventOrganizersSection from '../../components/admin/AdminEventOrganizersSection.jsx'
@@ -2053,104 +2054,127 @@ export default function EventsSection({
           showSoldTickets={showSoldTickets}
           securitySection={
             teamAccess || canManageUsers ? (
-              <div className="admin-event-workspace__security-stack">
-                {/* Padrón con DNI: solo staff con lectura de inscripciones, nunca
-                    el organizador por evento (el servidor lo cierra igual). */}
-                {showRegistrations && !eventScoped ? (
-                  <DoorRosterDownload eventSlug={selectedEvent.slug} />
-                ) : null}
-                {/* Certificados y listados emitidos: mismo permiso que el padrón. */}
-                {showRegistrations && !eventScoped ? (
-                  <AdminEventDocuments key={selectedEvent.slug} eventSlug={selectedEvent.slug} />
-                ) : null}
-                {teamAccess ? (
-                  <AdminEventSecurityBoard
-                    key={selectedEvent.id}
-                    eventId={selectedEvent.id}
-                    onListSecurityUsers={onListSecurityUsers}
-                    onListZones={onListSecurityZones}
-                    reloadToken={zonesReloadToken}
-                  >
-                    {(directory) => (
+              <AdminEventSecurityViews
+                key={`security-views-${selectedEvent.id}`}
+                eventStartsAt={selectedEvent.startsAt}
+                eventEndsAt={selectedEvent.endsAt}
+                views={{
+                  // Preparar: zonas, equipo de puerta y quién administra el operativo.
+                  prepare:
+                    teamAccess || (canManageUsers && onCreateUser) ? (
                       <>
-                        <AdminEventZonesSection
-                          canManageUsers={teamAccess}
-                          directory={directory}
-                          eventId={selectedEvent.id}
-                          eventSlug={selectedEvent.slug}
-                          onAssignMember={onAssignSecurityZone}
-                          onCreateAccessLink={onCreateSecurityAccessLink}
-                          onCreateZone={onCreateSecurityZone}
-                          onDeleteZone={onDeleteSecurityZone}
-                          onListSecurityUsers={onListSecurityUsers}
-                          onListZones={onListSecurityZones}
-                          onPresetZones={onPresetSecurityZones}
-                          onUpdateZone={onUpdateSecurityZone}
-                          reloadToken={zonesReloadToken}
-                        />
-                        <AdminEventSecuritySection
-                          canManageUsers={teamAccess}
-                          directory={directory}
-                          eventId={selectedEvent.id}
-                          eventSlug={selectedEvent.slug}
-                          eventEndsAt={selectedEvent.endsAt}
-                          eventStartsAt={selectedEvent.startsAt}
-                          eventDays={selectedEvent.eventDays}
-                          eventTitle={selectedEvent.title}
-                          onCreateSecurityUser={onCreateSecurityUser}
-                          onCreateSecurityUsersBulk={onCreateSecurityUsersBulk}
-                          onCreateSecurityAccessLink={onCreateSecurityAccessLink}
-                          onDeactivateAllSecurityUsers={onDeactivateAllSecurityUsers}
-                          onListSecurityUsers={onListSecurityUsers}
-                          onAssignMember={onAssignSecurityZone}
-                          onListZones={onListSecurityZones}
-                          onTeamChange={() => setZonesReloadToken((current) => current + 1)}
-                          onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
-                          reloadToken={zonesReloadToken}
-                        />
+                        {teamAccess ? (
+                          <AdminEventSecurityBoard
+                            key={selectedEvent.id}
+                            eventId={selectedEvent.id}
+                            onListSecurityUsers={onListSecurityUsers}
+                            onListZones={onListSecurityZones}
+                            reloadToken={zonesReloadToken}
+                          >
+                            {(directory) => (
+                              <>
+                                <AdminEventZonesSection
+                                  canManageUsers={teamAccess}
+                                  directory={directory}
+                                  eventId={selectedEvent.id}
+                                  eventSlug={selectedEvent.slug}
+                                  onAssignMember={onAssignSecurityZone}
+                                  onCreateAccessLink={onCreateSecurityAccessLink}
+                                  onCreateZone={onCreateSecurityZone}
+                                  onDeleteZone={onDeleteSecurityZone}
+                                  onListSecurityUsers={onListSecurityUsers}
+                                  onListZones={onListSecurityZones}
+                                  onPresetZones={onPresetSecurityZones}
+                                  onUpdateZone={onUpdateSecurityZone}
+                                  reloadToken={zonesReloadToken}
+                                />
+                                <AdminEventSecuritySection
+                                  canManageUsers={teamAccess}
+                                  directory={directory}
+                                  eventId={selectedEvent.id}
+                                  eventSlug={selectedEvent.slug}
+                                  eventEndsAt={selectedEvent.endsAt}
+                                  eventStartsAt={selectedEvent.startsAt}
+                                  eventDays={selectedEvent.eventDays}
+                                  eventTitle={selectedEvent.title}
+                                  onCreateSecurityUser={onCreateSecurityUser}
+                                  onCreateSecurityUsersBulk={onCreateSecurityUsersBulk}
+                                  onCreateSecurityAccessLink={onCreateSecurityAccessLink}
+                                  onDeactivateAllSecurityUsers={onDeactivateAllSecurityUsers}
+                                  onListSecurityUsers={onListSecurityUsers}
+                                  onAssignMember={onAssignSecurityZone}
+                                  onListZones={onListSecurityZones}
+                                  onTeamChange={() => setZonesReloadToken((current) => current + 1)}
+                                  onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+                                  reloadToken={zonesReloadToken}
+                                />
+                              </>
+                            )}
+                          </AdminEventSecurityBoard>
+                        ) : null}
+                        {canManageUsers && onCreateUser ? (
+                          <>
+                            <AdminEventOrganizersSection
+                              key={`security-admin-${selectedEvent.id}`}
+                              role="coordinador_seguridad"
+                              canManage
+                              eventId={selectedEvent.id}
+                              eventTitle={selectedEvent.title}
+                              onCreateOrganizer={onCreateUser}
+                              onSetEventAccess={onSetEventAccess}
+                              users={users}
+                            />
+                            <AdminEventOrganizersSection
+                              key={`organizer-${selectedEvent.id}`}
+                              canManage
+                              eventId={selectedEvent.id}
+                              eventTitle={selectedEvent.title}
+                              onCreateOrganizer={onCreateUser}
+                              onSetEventAccess={onSetEventAccess}
+                              users={users}
+                            />
+                          </>
+                        ) : null}
                       </>
-                    )}
-                  </AdminEventSecurityBoard>
-                ) : null}
-                {canViewScanReport ? (
-                  <AdminEventCommandCenter key={`command-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
-                ) : null}
-                {canViewScanReport ? (
-                  <AdminPaperDigitization key={`paper-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
-                ) : null}
-                {canViewScanReport ? (
-                  <AdminEventScanReportSection
-                    key={selectedEvent.id}
-                    canManageAccessOverride={canEdit || canSetTicketWindow}
-                    eventSlug={selectedEvent.slug}
-                    onGetReport={onGetEventScanReport}
-                    onSetTicketAccessOverride={onSetTicketAccessOverride}
-                  />
-                ) : null}
-                {canManageUsers && onCreateUser ? (
-                  <>
-                    <AdminEventOrganizersSection
-                      key={`security-admin-${selectedEvent.id}`}
-                      role="coordinador_seguridad"
-                      canManage
-                      eventId={selectedEvent.id}
-                      eventTitle={selectedEvent.title}
-                      onCreateOrganizer={onCreateUser}
-                      onSetEventAccess={onSetEventAccess}
-                      users={users}
-                    />
-                    <AdminEventOrganizersSection
-                      key={`organizer-${selectedEvent.id}`}
-                      canManage
-                      eventId={selectedEvent.id}
-                      eventTitle={selectedEvent.title}
-                      onCreateOrganizer={onCreateUser}
-                      onSetEventAccess={onSetEventAccess}
-                      users={users}
-                    />
-                  </>
-                ) : null}
-              </div>
+                    ) : null,
+                  // En vivo: el día del evento (tablero, papel y seguimiento).
+                  live: canViewScanReport ? (
+                    <>
+                      {canViewScanReport ? (
+                        <AdminEventCommandCenter key={`command-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
+                      ) : null}
+                      {canViewScanReport ? (
+                        <AdminPaperDigitization key={`paper-${selectedEvent.id}`} eventSlug={selectedEvent.slug} />
+                      ) : null}
+                      {canViewScanReport ? (
+                        <AdminEventScanReportSection
+                          key={selectedEvent.id}
+                          canManageAccessOverride={canEdit || canSetTicketWindow}
+                          eventSlug={selectedEvent.slug}
+                          onGetReport={onGetEventScanReport}
+                          onSetTicketAccessOverride={onSetTicketAccessOverride}
+                        />
+                      ) : null}
+                    </>
+                  ) : null,
+                  // Documentos: padrón y certificados, con DNI (nunca para el
+                  // organizador por evento).
+                  documents:
+                    showRegistrations && !eventScoped ? (
+                      <>
+                        {/* Padrón con DNI: solo staff con lectura de inscripciones, nunca
+                            el organizador por evento (el servidor lo cierra igual). */}
+                        {showRegistrations && !eventScoped ? (
+                          <DoorRosterDownload eventSlug={selectedEvent.slug} />
+                        ) : null}
+                        {/* Certificados y listados emitidos: mismo permiso que el padrón. */}
+                        {showRegistrations && !eventScoped ? (
+                          <AdminEventDocuments key={selectedEvent.slug} eventSlug={selectedEvent.slug} />
+                        ) : null}
+                      </>
+                    ) : null,
+                }}
+              />
             ) : null
           }
           structureEditor={

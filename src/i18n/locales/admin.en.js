@@ -2424,6 +2424,13 @@ export default {
     zoneScopeNoticeTitle: 'The post filters what is read, not how many times someone enters',
     zoneScopeNotice:
       'With a post assigned, the scanner rejects a ticket that does not open that post. With no post, the account reads everything. A ticket is checked in once for the whole meet. Athlete registrations still do not distinguish posts.',
+    zoneScopeMore: 'How the door works',
+    securityViews: {
+      label: 'Security operation stages',
+      prepare: 'Prepare',
+      live: 'Live',
+      documents: 'Documents',
+    },
     doorProtocolLabel: 'How door access is granted',
     doorProtocolZones: 'Zones. They set what each post reads. With none, the account reads the whole meet.',
     doorProtocolTeam: 'Team. Name, email and zone for each person who will scan.',
