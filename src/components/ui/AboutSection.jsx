@@ -71,10 +71,8 @@ const pad2 = (value) => String(value).padStart(2, '0')
 
 export default function AboutSection({ onNavigate }) {
   const { ABOUT_INTRO, ABOUT_PILLARS } = useContent()
-  const { reducedMotion } = useMotionConfig()
-  // Entradas one-shot (opacity/transform) también en tier low: ahí solo se
-  // acortan. Solo "reducir movimiento" deja la sección quieta.
-  const still = reducedMotion
+  const { reducedMotion, tier } = useMotionConfig()
+  const still = reducedMotion || tier === 'low'
   const { activeIndex, bind } = useStepBand(ABOUT_PILLARS.length, {
     enabled: !still,
     rootMargin: '-34% 0px -34% 0px',

@@ -180,41 +180,6 @@ describe('sección de auditoría', () => {
     expect(screen.queryByText('4659014d-e322-4f7b-acf5-3ff4191f3c4c')).toBeNull()
   })
 
-  it('"Cargar más" sigue el cursor completo también en la tercera página', async () => {
-    fetchAuditOverview.mockResolvedValue(healthyOverview())
-    fetchAuditFacets.mockResolvedValue({ actions: [], entityTypes: [], actorTypes: [] })
-    const page = (id, createdAt, next) => ({
-      entries: [
-        normalizeAuditEntry({
-          id,
-          action: 'membership.activated',
-          entity_type: 'membership',
-          entity_id: `mem-${id}`,
-          actor_type: 'webhook',
-          metadata: {},
-          created_at: createdAt,
-        }),
-      ],
-      nextCursor: next?.createdAt ?? null,
-      nextCursorId: next?.id ?? null,
-    })
-    fetchAuditEntries
-      .mockResolvedValueOnce(page('log-1', '2026-08-03T12:00:00.000Z', { createdAt: '2026-08-03T12:00:00.000Z', id: 'log-1' }))
-      .mockResolvedValueOnce(page('log-2', '2026-08-02T12:00:00.000Z', { createdAt: '2026-08-02T12:00:00.000Z', id: 'log-2' }))
-      .mockResolvedValueOnce(page('log-3', '2026-08-01T12:00:00.000Z', null))
-
-    renderWithI18n(<AuditSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }))
-    await waitFor(() => expect(fetchAuditEntries).toHaveBeenCalledTimes(2))
-    fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }))
-    await waitFor(() => expect(fetchAuditEntries).toHaveBeenCalledTimes(3))
-
-    expect(fetchAuditEntries.mock.calls[2][0]).toMatchObject({
-      before: '2026-08-02T12:00:00.000Z',
-      beforeId: 'log-2',
-    })
-  })
-
   it('muestra un vacío legible cuando no hay registros', async () => {
     fetchAuditOverview.mockResolvedValue(healthyOverview())
     fetchAuditFacets.mockResolvedValue({ actions: [], entityTypes: [], actorTypes: [] })

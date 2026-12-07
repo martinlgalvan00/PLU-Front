@@ -3,10 +3,6 @@ import { checkinTypeLabel } from './checkinScanService.js'
 import { formatCheckinRowDay } from './checkinWorkspaceService.js'
 import { createSpreadsheet } from './exportService.js'
 
-export function loadSecurityPdf() {
-  return import('./securityPdfExport.js')
-}
-
 export function buildCheckinListExportRows(rows, { eventDays = [], t } = {}) {
   return rows.map((row) => ({
     [t('admin.columns.attendee')]: row.name ?? '',

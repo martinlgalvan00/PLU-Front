@@ -11,7 +11,6 @@ import { isJourneyActionRedundant, resolveAthleteJourney } from '../src/lib/athl
 import { getOrientationTour, getPublicTour, hasFieldCoach } from '../src/lib/publicTourSteps.js'
 import { hasSeenHomeGuide } from '../src/lib/homeGuideStorage.js'
 import { ASSIST_STORAGE_KEY } from '../src/lib/assistMode.js'
-import { resetUiFlags } from '../src/services/uiFlagsService.js'
 
 const STORAGE_KEY = 'plu-home-guide-seen'
 const NOW = new Date('2026-08-20T12:00:00')
@@ -57,19 +56,8 @@ beforeAll(() => {
   }
 })
 
-// La orientación consulta si la cuenta ya la vio (/api/ui-flags). Sin sesión
-// ni servidor en jsdom cae al navegador; el estado de la página se limpia acá.
-vi.mock('../src/lib/api.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  apiGet: vi.fn(async (path) => {
-    if (String(path).startsWith('/api/ui-flags')) return { ok: true, account: false, flags: [] }
-    throw new Error(`apiGet sin doble: ${path}`)
-  }),
-}))
-
 beforeEach(() => {
   window.localStorage.clear()
-  resetUiFlags()
   document.documentElement.removeAttribute('data-assist')
 })
 
@@ -320,24 +308,6 @@ describe('HelpPanel', () => {
     expect(screen.getByRole('button', { name: /ver mi credencial/i })).toBeTruthy()
   })
 
-  it('con el trámite completo explica el día del torneo; antes, no', () => {
-    const complete = resolveAthleteJourney({
-      session: ATHLETE_SESSION,
-      memberships: [CURRENT_MEMBERSHIP],
-      registrations: [PAID_REGISTRATION],
-      event: EVENT,
-      now: NOW,
-    })
-    renderPanel(complete)
-    expect(screen.getByRole('heading', { name: 'El día del torneo' })).toBeTruthy()
-    expect(screen.getByText(/Mostrar en la puerta/)).toBeTruthy()
-    expect(screen.getByText(/puede no haber señal/)).toBeTruthy()
-    cleanup()
-
-    renderPanel(resolveAthleteJourney({ session: null, event: EVENT, now: NOW }))
-    expect(screen.queryByRole('heading', { name: 'El día del torneo' })).toBeNull()
-  })
-
   it('dice en qué pantalla estás', () => {
     const journey = resolveAthleteJourney({ session: null, event: EVENT, now: NOW })
     renderPanel(journey, { view: 'register' })
@@ -495,7 +465,7 @@ describe('HelpLayer', () => {
 })
 
 describe('HelpLayer + motor de recorridos', () => {
-  it('al activar el modo simple arranca sola la orientación de la barra nueva', async () => {
+  it('al activar el modo simple arranca sola la orientación de la barra nueva', () => {
     renderLayerWithTours()
 
     fireEvent.click(screen.getByRole('button', { name: /abrir la ayuda/i }))
@@ -503,25 +473,21 @@ describe('HelpLayer + motor de recorridos', () => {
 
     // El panel se cierra para dejar ver la barra que el recorrido va a explicar.
     expect(screen.queryByRole('dialog', { name: /qué tengo que hacer/i })).toBeNull()
-    expect((await screen.findByTestId('active-tour')).textContent).toBe(
-      'public-orientation-simple:modal:0',
-    )
+    expect(screen.getByTestId('active-tour').textContent).toBe('public-orientation-simple:modal:0')
   })
 
-  it('no vuelve a insistir con esa orientación una vez vista, ni en otra visita', async () => {
+  it('no vuelve a insistir con esa orientación una vez vista', () => {
     renderLayerWithTours()
     fireEvent.click(screen.getByRole('button', { name: /abrir la ayuda/i }))
     fireEvent.click(screen.getByRole('switch', { name: /modo simple/i }))
-    expect(await screen.findByTestId('active-tour')).toBeTruthy()
+    expect(screen.getByTestId('active-tour')).toBeTruthy()
 
     cleanup()
-    // Otra visita (página nueva) que apaga y vuelve a encender: ya fue vista.
-    resetUiFlags()
+    // Apagar y volver a encender: el recorrido ya fue visto.
     window.localStorage.removeItem(ASSIST_STORAGE_KEY)
     renderLayerWithTours()
     fireEvent.click(screen.getByRole('button', { name: /abrir la ayuda/i }))
     fireEvent.click(screen.getByRole('switch', { name: /modo simple/i }))
-    await waitFor(() => expect(screen.queryByTestId('active-tour')).toBeNull())
     expect(screen.queryByTestId('active-tour')).toBeNull()
   })
 

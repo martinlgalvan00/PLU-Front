@@ -153,15 +153,3 @@
     transition: none;
   }
 }
-
-.membership-certificate-request__signed {
-  display: grid;
-  gap: var(--space-md);
-  margin-top: var(--space-sm);
-  outline: none;
-}
-
-.membership-certificate-request__signed:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 4px;
-}

@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   ClipboardList,
   CreditCard,
+  Eye,
   EyeOff,
   Mail,
   ShieldCheck,
@@ -107,12 +108,6 @@ function QueueItemRow({
             <span className="action-queue__meta-item">{item.summary}</span>
           ) : null}
           {item.detail ? <span className="action-queue__meta-item">{item.detail}</span> : null}
-          {/* Fuera de los cobros el dato extra (la división, p. ej.) es una
-              etiqueta de la fila, no una cifra: en la columna del monto se
-              leía como un botón más. */}
-          {!isPaymentTask && item.meta ? (
-            <span className="action-queue__tag">{item.meta}</span>
-          ) : null}
           {isPaymentTask && hasProof ? (
             <button
               type="button"
@@ -131,7 +126,7 @@ function QueueItemRow({
         </span>
       </div>
 
-      {isPaymentTask && item.meta ? (
+      {item.meta ? (
         <span className="action-queue__amount action-queue__meta-item--accent">{item.meta}</span>
       ) : (
         <span className="action-queue__amount action-queue__amount--empty" aria-hidden />
@@ -155,15 +150,15 @@ function QueueItemRow({
           className="btn btn--ghost btn--small action-queue__btn action-queue__btn--ghost"
           onClick={() => onOpenItem(item)}
         >
+          {isPaymentTask ? <Eye size={14} aria-hidden /> : null}
           {t('admin.actions.view')}
-          <ArrowRight size={14} aria-hidden />
+          {isPaymentTask ? null : <ArrowRight size={14} aria-hidden />}
         </button>
         {canDismiss ? (
           <button
             type="button"
-            className="btn btn--ghost btn--small action-queue__btn action-queue__btn--ghost action-queue__btn--dismiss"
+            className="btn btn--ghost btn--small action-queue__btn action-queue__btn--ghost"
             aria-label={t('admin.actionQueue.dismiss')}
-            title={t('admin.actionQueue.dismiss')}
             onClick={(event) => {
               event.stopPropagation()
               onDismissItem?.(item.id, item.type)

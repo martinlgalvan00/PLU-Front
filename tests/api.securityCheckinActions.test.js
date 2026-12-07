@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
-import { HttpError } from '../server/lib/errors.js'
 import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
 
@@ -80,40 +79,18 @@ describe('Seguridad: acciones sobre QR', () => {
   })
 
   it.each([
-    ['todavía no vigente', 'PLU14'],
-    ['vencido', 'PLU15'],
-    ['de otra zona', 'PLU16'],
-  ])('bloquea a Seguridad un QR %s con el código de la base', async (_label, code) => {
+    ['todavía no vigente', '2026-08-15T13:00:00.000Z', '2026-08-15T14:00:00.000Z', 409],
+    ['vencido', '2020-08-15T13:00:00.000Z', '2020-08-15T14:00:00.000Z', 409],
+  ])('bloquea a Seguridad un QR %s', async (_label, validFrom, validUntil, expectedStatus) => {
     readSessionFromRequest.mockResolvedValue(securitySession('seguridad-1'))
-    const checkIn = vi.fn(async () => {
-      throw new HttpError(409, 'Rechazado por la base.', { code })
-    })
-    const server = listen(appWith({ checkIn }))
+    const server = listen(
+      appWith({
+        verify: async () => ({ ticket: { id: 'ticket-1', event_id: EVENT_ID, status: 'pagada', valid_from: validFrom, valid_until: validUntil } }),
+      }),
+    )
     try {
       const response = await post(server, `/api/tickets/checkin/${QR_TOKEN}`)
-      expect(response.status).toBe(409)
-      expect((await response.json()).code).toBe(code)
-    } finally {
-      await server.close()
-    }
-  })
-
-  it('la ventana congelada al emitir no frena: decide la base con la ventana vigente', async () => {
-    readSessionFromRequest.mockResolvedValue(securitySession('seguridad-1'))
-    const checkIn = vi.fn(async (token) => ({ ticket: { qr_token: token }, checkIn: { id: 'in-1' } }))
-    // El organizador movió la jornada después de vender: la columna dice "vencida".
-    const locateTicketForCheckIn = vi.fn(async () => ({
-      id: 'ticket-1',
-      event_id: EVENT_ID,
-      status: 'pagada',
-      valid_from: '2020-08-15T13:00:00.000Z',
-      valid_until: '2020-08-15T14:00:00.000Z',
-    }))
-    const server = listen(appWith({ checkIn, locateTicketForCheckIn }))
-    try {
-      const response = await post(server, `/api/tickets/checkin/${QR_TOKEN}`)
-      expect(response.status).toBe(200)
-      expect(checkIn).toHaveBeenCalledTimes(1)
+      expect(response.status).toBe(expectedStatus)
     } finally {
       await server.close()
     }

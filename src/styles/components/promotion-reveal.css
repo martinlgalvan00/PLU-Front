@@ -48,14 +48,14 @@
   /* Espejo de code-band.css. Local y no global: el rol es "documento de canje",
      no un color de marca nuevo. */
   --reveal-face: linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
-  --reveal-wash-gold: color-mix(in oklab, var(--color-accent) 15%, transparent);
+  --reveal-wash-gold: color-mix(in oklab, var(--plu-gold-500) 15%, transparent);
   --reveal-wash-celeste: color-mix(in oklab, var(--color-brand-celeste) 8%, transparent);
-  --reveal-edge: color-mix(in oklab, var(--color-accent) 34%, rgba(255, 255, 255, 0.1));
+  --reveal-edge: color-mix(in oklab, var(--plu-gold-500) 34%, rgba(255, 255, 255, 0.1));
   --reveal-frame: color-mix(in oklab, #fff 7%, transparent);
   --reveal-lip: rgba(255, 255, 255, 0.08);
   --reveal-grain-a: rgba(255, 255, 255, 0.03);
   --reveal-grain-b: rgba(255, 255, 255, 0.01);
-  --reveal-ink: color-mix(in oklab, var(--color-accent-hover) 88%, #fff);
+  --reveal-ink: color-mix(in oklab, var(--plu-gold-400) 88%, #fff);
   --reveal-label: color-mix(in oklab, #fff 50%, transparent); /* 5.3:1 sobre la cara oscura (era 38% ≈ 3.5:1) */
   --reveal-copy: color-mix(in oklab, #fff 92%, transparent);
   --reveal-body: color-mix(in oklab, #fff 62%, transparent);
@@ -314,7 +314,7 @@
    `.code-band__chip`. Es la única acción plena de la pieza. */
 .promotion-reveal__continue {
   align-items: center;
-  background: linear-gradient(145deg, #f8e7a8 0%, #e0b03a 42%, var(--color-accent-ink) 72%, #f3e6b0 100%);
+  background: linear-gradient(145deg, #f8e7a8 0%, #e0b03a 42%, #a9790f 72%, #f3e6b0 100%);
   border: 0;
   border-radius: var(--institution-radius-control);
   color: #14181f;

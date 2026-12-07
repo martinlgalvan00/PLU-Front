@@ -29,15 +29,6 @@ export async function acceptCookies(page) {
     .catch(() => {})
 }
 
-/** Si el menú mobile quedó abierto, tapa el checkout y los clicks no llegan. */
-export async function ensureMobileDrawerClosed(page) {
-  const close = page.getByRole('button', { name: /cerrar menú/i })
-  if (await close.isVisible().catch(() => false)) {
-    await close.click()
-  }
-  await expect(page.locator('#plu-mobile-drawer')).toHaveCount(0)
-}
-
 async function waitForTicketsHero(page, timeout) {
   await expect(page.locator('.tickets-page__hero')).toBeVisible({ timeout })
 }
@@ -104,10 +95,6 @@ export async function navigateToTickets(page, eventSlug, { title, expectCheckout
     await page
       .locator('#checkout .ticket-type-options--picker')
       .waitFor({ state: 'visible', timeout: 10_000 })
-    // La disponibilidad puede remontar el form al llegar: esperamos a que el
-    // CTA del paso 1 quede estable (habilitado o no) antes de tocar cantidades.
-    await expect(checkoutAction(page)).toBeVisible({ timeout: 10_000 })
-    await ensureMobileDrawerClosed(page)
   }
 }
 
@@ -223,14 +210,7 @@ export async function assertCheckoutStep(page, step) {
 
 /** Avanza un paso con el botón del resumen (en el último paso, envía la compra). */
 export async function continueCheckout(page) {
-  await ensureMobileDrawerClosed(page)
-  const action = checkoutAction(page)
-  // Sin entradas el CTA está disabled: un click a ciegas no avanza y en mobile
-  // puede pegarle al menú. Esperamos enabled con mensaje claro.
-  await expect(action, 'Continuar sigue deshabilitado: no hay entradas elegidas').toBeEnabled({
-    timeout: 10_000,
-  })
-  await action.click()
+  await checkoutAction(page).click()
 }
 
 /** Vuelve a un paso ya hecho desde la barra de pasos. */
@@ -255,24 +235,15 @@ function quantityGroup(page, typeName) {
  * Sin `typeName` usa el primer tipo del catálogo.
  */
 export async function setTicketQuantity(page, quantity, typeName) {
-  await ensureMobileDrawerClosed(page)
-  await expect(async () => {
-    const group = quantityGroup(page, typeName)
-    await group.waitFor({ state: 'visible', timeout: 5_000 })
-    const output = group.locator('output')
-    const current = Number.parseInt((await output.textContent()) ?? '0', 10) || 0
-    const add = group.getByRole('button', { name: /^sumar/i })
-    const remove = group.getByRole('button', { name: /^restar/i })
-    for (let i = current; i < quantity; i++) await add.click()
-    for (let i = current; i > quantity; i--) await remove.click()
-    await expect(output).toHaveText(String(quantity), { timeout: 2_000 })
-  }).toPass({ timeout: 15_000 })
-  // Si el form se remontó al llegar el catálogo, el contador vuelve a 0: se
-  // reintenta arriba. Acá confirmamos que el resumen ya refleja la elección.
-  if (quantity > 0) {
-    await expect(checkoutAction(page)).toBeEnabled({ timeout: 5_000 })
-    await expect(liveTotal(page)).not.toHaveText(/\$\s*0\b/)
-  }
+  const group = quantityGroup(page, typeName)
+  await group.waitFor({ state: 'visible', timeout: 5_000 })
+  const output = group.locator('output')
+  const current = Number.parseInt((await output.textContent()) ?? '0', 10) || 0
+  const add = group.getByRole('button', { name: /^sumar/i })
+  const remove = group.getByRole('button', { name: /^restar/i })
+  for (let i = current; i < quantity; i++) await add.click()
+  for (let i = current; i > quantity; i--) await remove.click()
+  await expect(output).toHaveText(String(quantity))
 }
 
 /** Nombres de los tipos en el orden del selector (el mismo de las tarjetas). */

@@ -1,5 +1,4 @@
 import AdminEventScanReportSection from './AdminEventScanReportSection.jsx'
-import { AppConfigProvider } from '../../providers/AppConfigProvider.jsx'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
 import '../../styles/pages/admin-event-console.css'
@@ -22,11 +21,9 @@ export default {
   // y la tabla se ve con el tema por defecto de antd.
   decorators: [
     (Story) => (
-      <AppConfigProvider>
-        <div className="admin-shell" style={{ display: 'block', padding: 20 }}>
-          <Story />
-        </div>
-      </AppConfigProvider>
+      <div className="admin-shell" style={{ display: 'block', padding: 20 }}>
+        <Story />
+      </div>
     ),
   ],
   args: {

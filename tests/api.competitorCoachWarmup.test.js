@@ -141,26 +141,16 @@ describe('repositorio: base sin la migración', () => {
     }
   }
 
-  it('si la RPC con zona no existe, la puerta general conserva el ingreso de siempre', async () => {
+  it('si la RPC con zona no existe, registra el ingreso de siempre', async () => {
     const { client, calls } = clientWith([
       { data: null, error: { code: 'PGRST202', message: 'Could not find the function in the schema cache' } },
       { data: { checkIn: { id: 'c1' } }, error: null },
     ])
     const repo = createSupabaseTicketRepository(client)
-    const result = await repo.checkInRegistration(REGISTRATION_ID, 'Puerta', 'actor', 'gate_tickets')
+    const result = await repo.checkInRegistration(REGISTRATION_ID, 'Calentamiento', 'actor', 'athletes_coaches')
     expect(result.checkIn.id).toBe('c1')
-    expect(calls[0].args.p_zone_scope).toBe('gate_tickets')
+    expect(calls[0].args.p_zone_scope).toBe('athletes_coaches')
     expect(calls[1].args).not.toHaveProperty('p_zone_scope')
-  })
-
-  it('si falta la RPC con zona, la entrada en calor no registra un ingreso de puerta', async () => {
-    const { client, calls } = clientWith([
-      { data: null, error: { code: 'PGRST202', message: 'schema cache' } },
-    ])
-    await expect(
-      createSupabaseTicketRepository(client).checkInRegistration(REGISTRATION_ID, 'Calor', 'actor', 'athletes_coaches'),
-    ).rejects.toThrow()
-    expect(calls).toHaveLength(1)
   })
 
   it('sin la migración no hay dato de entrada en calor (no rompe la tarjeta)', async () => {

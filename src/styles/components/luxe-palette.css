@@ -1,34 +1,17 @@
 /*
- * Paleta de los "objetos" del atleta: Mis tickets (.buyer-tickets-wallet) y la
- * credencial de la cuenta (.account-luxe), en la familia Argentine Strength:
- * obsidiana/atlántico con celeste en oscuro, ice white con azul nacional en
- * claro (ver docs/design/ARGENTINE_STRENGTH.md). El oro queda solo en la
- * distinción de la credencial (chip, rótulos), no en las acciones.
+ * Paleta "obsidiana y champagne": la de Mis tickets, la credencial del atleta
+ * y el modo puerta. Obsidiana y marfil en lugar del gris azulado de la cuenta,
+ * y un solo acento: el champagne es el oro de marca (matiz 85) con menos
+ * croma, el mismo oro sin el amarillo saturado.
  *
  * Todo en colores planos (hex / rgba): el pase y la credencial se capturan
  * como PNG con html2canvas, que no entiende oklch ni color-mix.
  *
- * El modo puerta (.door-pass) conserva su paleta "obsidiana y champagne": es
- * la pantalla que se muestra de pie en la puerta, siempre oscura y con el
- * brillo al máximo, y la define el flujo de seguridad.
+ * El modo puerta (.door-pass) es siempre oscuro, en cualquier tema: es una
+ * pantalla que se muestra de pie, con el brillo al máximo.
  */
 .buyer-tickets-wallet,
-.account-luxe {
-  --wallet-surface: #0a0e14;
-  --wallet-surface-raised: #111a26;
-  --wallet-line: rgba(185, 227, 250, 0.12);
-  --wallet-line-strong: rgba(185, 227, 250, 0.26);
-  --wallet-ink: #f5faff;
-  --wallet-ink-soft: #c5d3e2;
-  --wallet-ink-muted: #8fa2b8;
-  /* Celeste argentino. */
-  --wallet-accent: #75bfea;
-  --wallet-accent-soft: rgba(117, 191, 234, 0.14);
-  --wallet-accent-border: rgba(117, 191, 234, 0.42);
-  --wallet-accent-ring: rgba(117, 191, 234, 0.26);
-  --wallet-on-accent: #05070a;
-}
-
+.account-luxe,
 .door-pass {
   --wallet-surface: #0a0a0c;
   --wallet-surface-raised: #17171a;
@@ -47,17 +30,17 @@
 
 [data-theme='light'] .buyer-tickets-wallet,
 [data-theme='light'] .account-luxe {
-  --wallet-surface: #f7fbff;
+  --wallet-surface: #fbf8f1;
   --wallet-surface-raised: #ffffff;
-  --wallet-line: rgba(16, 30, 48, 0.12);
-  --wallet-line-strong: rgba(16, 30, 48, 0.26);
-  --wallet-ink: #101e30;
-  --wallet-ink-soft: #2a3b52;
-  --wallet-ink-muted: #52667d;
-  /* Azul nacional. */
-  --wallet-accent: #194f91;
-  --wallet-accent-soft: rgba(25, 79, 145, 0.08);
-  --wallet-accent-border: rgba(25, 79, 145, 0.36);
-  --wallet-accent-ring: rgba(25, 79, 145, 0.22);
-  --wallet-on-accent: #ffffff;
+  --wallet-line: rgba(80, 62, 20, 0.16);
+  --wallet-line-strong: rgba(80, 62, 20, 0.34);
+  --wallet-ink: #1b1912;
+  --wallet-ink-soft: #5b5547;
+  --wallet-ink-muted: #857e6d;
+  /* Oro antiguo: oklch(52% 0.1 80). */
+  --wallet-accent: #876114;
+  --wallet-accent-soft: rgba(135, 97, 20, 0.1);
+  --wallet-accent-border: rgba(135, 97, 20, 0.4);
+  --wallet-accent-ring: rgba(135, 97, 20, 0.24);
+  --wallet-on-accent: #fffaf0;
 }

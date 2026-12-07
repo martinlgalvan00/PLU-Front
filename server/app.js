@@ -24,15 +24,10 @@ import { createFinanceRoutes } from './routes/finance.js'
 import { createPaymentProofRoutes } from './routes/paymentProofs.js'
 import { createCommunityRoutes } from './routes/community.js'
 import { createLaunchInterestRoutes } from './routes/launchInterest.js'
-import { createUiFlagsRoutes } from './routes/uiFlags.js'
-import { createDocumentRoutes } from './routes/documents.js'
-import { createExportRoutes } from './routes/exports.js'
-import { createTicketCredentialRoutes } from './routes/ticketCredentials.js'
 import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
 import { createShopOrderRoutes } from './routes/shopOrders.js'
 import { createInternalJobRoutes } from './routes/internalJobs.js'
-import { createEventShareRoutes } from './routes/eventShare.js'
 import { errorHandler, notFoundHandler } from './lib/errors.js'
 import { getPrisma } from './lib/prisma.js'
 import { corsOrigin, requireTrustedMutation } from './lib/security.js'
@@ -217,7 +212,6 @@ export function createApp(deps = {}) {
       notificationRepository: deps.notificationRepository,
       env: deps.env ?? process.env,
       brevo: deps.brevo,
-      ticketSigningKeys: deps.ticketSigningKeys,
     }),
   )
   app.use(
@@ -282,45 +276,6 @@ export function createApp(deps = {}) {
       communityRepository: deps.communityRepository,
     }),
   )
-  // Recorridos guiados ya mostrados a cada cuenta (una sola vez por cuenta).
-  app.use(
-    '/api/ui-flags',
-    createUiFlagsRoutes({
-      getPrisma: () => deps.prisma ?? getPrisma(),
-      getSupabaseAdmin: resolveSupabaseAdmin,
-      uiFlagsRepository: deps.uiFlagsRepository,
-      resolveUiFlagsAccount: deps.resolveUiFlagsAccount,
-    }),
-  )
-  // Documentos oficiales verificables: certificados, constancias y listados.
-  app.use(
-    '/api/documents',
-    createDocumentRoutes({
-      getPrisma: () => deps.prisma ?? getPrisma(),
-      getSupabaseAdmin: resolveSupabaseAdmin,
-      documentRepository: deps.documentRepository,
-      signer: deps.documentSigner,
-      requireAthlete: deps.requireDocumentAthlete,
-      env: deps.env,
-    }),
-  )
-  // Credenciales firmadas de entradas: claves públicas para la puerta y reemisión.
-  app.use(
-    '/api/ticket-credentials',
-    createTicketCredentialRoutes({
-      getPrisma: () => deps.prisma ?? getPrisma(),
-      getSupabaseAdmin: resolveSupabaseAdmin,
-      keys: deps.ticketSigningKeys,
-    }),
-  )
-  // Exportaciones de participantes: instantánea consistente por descarga.
-  app.use(
-    '/api/exports',
-    createExportRoutes({
-      getPrisma: () => deps.prisma ?? getPrisma(),
-      getSupabaseAdmin: resolveSupabaseAdmin,
-    }),
-  )
   app.use(
     '/api/launch-interest',
     createLaunchInterestRoutes({
@@ -356,14 +311,6 @@ export function createApp(deps = {}) {
     '/api/contact',
     createContactRoutes({
       brevo: deps.brevo,
-      env: deps.env ?? process.env,
-    }),
-  )
-  // Tarjeta para compartir /evento/:slug: sólo llegan los bots de vista previa
-  // (rewrite por user-agent en vercel.json).
-  app.use(
-    createEventShareRoutes({
-      getSupabaseAdmin: resolveSupabaseAdmin,
       env: deps.env ?? process.env,
     }),
   )

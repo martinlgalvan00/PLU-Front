@@ -7,7 +7,7 @@ import { competitorFacts } from '../../lib/doorPass.js'
  * modalidad y día/tanda. Una sola pieza para el modo puerta, la vista previa
  * de la credencial y la lista de accesos: las tres tienen que decir lo mismo.
  */
-export default function CompetitorFacts({ registration, className = '', omit = [] }) {
+export default function CompetitorFacts({ registration, className = '' }) {
   const { locale, t } = useI18n()
   const facts = competitorFacts(registration, {
     locale,
@@ -56,7 +56,7 @@ export default function CompetitorFacts({ registration, className = '', omit = [
       note: facts.sessionDetail,
       wide: true,
     },
-  ].filter((row) => row.value && !omit.includes(row.key))
+  ].filter((row) => row.value)
 
   return (
     <dl className={['competitor-facts', className].filter(Boolean).join(' ')}>

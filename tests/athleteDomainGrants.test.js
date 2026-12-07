@@ -130,15 +130,9 @@ describe('privilegios efectivos sobre el dominio de atletas', () => {
   })
 
   it('mantiene pública la verificación de credencial, que se escanea sin sesión', () => {
-    // La contracara: el QR se abre desde un teléfono sin cuenta. Lo público es
-    // el wrapper, que sólo acepta el token y recorta DNI, nacimiento y foto
-    // (20271207100000_door_privacy_hardening). La implementación en
-    // `plu_private` devuelve esos datos y queda sólo para service_role.
-    expect(executors.get('anon') ?? new Set()).toContain(
-      'public.get_membership_by_code_or_token(text,text)',
-    )
-    expect(executors.get('anon') ?? new Set()).not.toContain(
-      'plu_private.get_membership_by_code_or_token(text,text)',
-    )
+    // La contracara: la puerta escanea un QR desde un teléfono sin cuenta. La
+    // proyección vive en `plu_private` y devuelve PII solo contra token.
+    const signature = 'plu_private.get_membership_by_code_or_token(text,text)'
+    expect(executors.get('anon') ?? new Set()).toContain(signature)
   })
 })

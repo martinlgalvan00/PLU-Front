@@ -9,31 +9,10 @@ import '../../styles/pages/admin-people.css'
  * cual (columnas, filtros, vistas guardadas y acciones propias) -- lo único
  * que cambia respecto de antes es el punto de entrada del menú.
  */
-export default function PeopleSection({
-  activeTab,
-  onTabChange,
-  tabs = [],
-  // La vista la elige el submenú de la barra lateral: en lugar de pestañas,
-  // el nombre de la vista como título de la página.
-  navDriven = false,
-  children,
-}) {
+export default function PeopleSection({ activeTab, onTabChange, tabs = [], children }) {
   const { t } = useI18n()
 
   if (tabs.length <= 1) return children
-
-  if (navDriven) {
-    const activeLabel = tabs.find((tab) => tab.id === activeTab)?.label ?? t('admin.nav.people')
-    return (
-      <div className="admin-people-section admin-people-section--nav">
-        <div className="admin-people-section__bar">
-          <h1 className="admin-people-section__title">{activeLabel}</h1>
-          <div id="admin-people-section-actions" className="admin-people-section__actions" />
-        </div>
-        {children}
-      </div>
-    )
-  }
 
   return (
     <div className="admin-people-section">

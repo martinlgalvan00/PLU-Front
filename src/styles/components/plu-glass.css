@@ -29,7 +29,7 @@
   /* Sin blur disponible o desactivado: superficie casi opaca. */
   --plu-glass-solid: color-mix(in srgb, #fff 96%, var(--plu-warm-100, #f6f5f1));
   --plu-glass-mark-bg: rgba(255, 255, 255, 0.7);
-  --plu-glass-mark-ring: color-mix(in srgb, var(--color-accent-ink) 38%, transparent);
+  --plu-glass-mark-ring: color-mix(in srgb, var(--plu-gold-600) 38%, transparent);
 }
 
 [data-theme='dark'] {
@@ -48,7 +48,7 @@
   --plu-glass-divider: rgba(255, 255, 255, 0.09);
   --plu-glass-solid: #1b1f25;
   --plu-glass-mark-bg: rgba(255, 255, 255, 0.06);
-  --plu-glass-mark-ring: color-mix(in srgb, var(--color-accent-hover) 42%, transparent);
+  --plu-glass-mark-ring: color-mix(in srgb, var(--plu-gold-400) 42%, transparent);
 }
 
 /* Sin soporte de backdrop-filter el vidrio sería texto sobre contenido:

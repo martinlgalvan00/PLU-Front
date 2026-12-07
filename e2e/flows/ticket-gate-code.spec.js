@@ -132,7 +132,7 @@ test('el comprador ve el código, lo abre, lo descarga y lo imprime', async ({ p
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText('Sol Puerta')
 
   const downloadPromise = page.waitForEvent('download', { timeout: 25_000 })
-  await confirmation.getByRole('button', { name: /descargar imagen/i }).click()
+  await confirmation.getByRole('button', { name: /descargar entrada/i }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/sol-puerta/i)
   expect(download.suggestedFilename()).toMatch(/png$/i)

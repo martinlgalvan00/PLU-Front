@@ -19,8 +19,6 @@ import { useAdminModal } from './useAdminModal.js'
 export default function AdminExpenseDialog({
   expense = null,
   kind = 'expense',
-  events = [],
-  categories = [],
   busy = false,
   error = '',
   onCancel,
@@ -30,7 +28,6 @@ export default function AdminExpenseDialog({
   const titleId = useId()
   const descriptionId = useId()
   const formId = useId()
-  const categoryListId = useId()
   const panelRef = useAdminModal(() => {
     if (!busy) onCancel()
   })
@@ -40,9 +37,6 @@ export default function AdminExpenseDialog({
     description: expense?.description ?? '',
     amount: expense?.amount != null ? String(expense.amount) : '',
     receiptPath: expense?.receiptPath ?? '',
-    // El PATCH reemplaza todos los campos: sin esto, editar un asiento desde
-    // acá le borraba el evento al que estaba imputado.
-    eventId: expense?.eventId ?? '',
   }))
 
   function patch(field, value) {
@@ -51,7 +45,7 @@ export default function AdminExpenseDialog({
 
   function handleSubmit(event) {
     event.preventDefault()
-    onConfirm({ ...form, amount: Number(form.amount), eventId: form.eventId || null })
+    onConfirm({ ...form, amount: Number(form.amount) })
   }
 
   const editing = expense != null
@@ -107,19 +101,10 @@ export default function AdminExpenseDialog({
               required
               minLength={2}
               maxLength={80}
-              list={categories.length > 0 ? categoryListId : undefined}
-              autoComplete="off"
               value={form.category}
               disabled={busy}
               onChange={(event) => patch('category', event.target.value)}
             />
-            {categories.length > 0 ? (
-              <datalist id={categoryListId}>
-                {categories.map((category) => (
-                  <option key={category} value={category} />
-                ))}
-              </datalist>
-            ) : null}
           </label>
           <label className="admin-expense-dialog__field">
             <span>{t('admin.ledger.amount')}</span>
@@ -144,26 +129,6 @@ export default function AdminExpenseDialog({
               onChange={(event) => patch('description', event.target.value)}
             />
           </label>
-          {events.length > 0 || form.eventId ? (
-            <label className="admin-expense-dialog__field admin-expense-dialog__field--wide">
-              <span>{t('admin.ledger.event')}</span>
-              <select
-                value={form.eventId}
-                disabled={busy}
-                onChange={(event) => patch('eventId', event.target.value)}
-              >
-                <option value="">{t('admin.ledger.eventNone')}</option>
-                {form.eventId && !events.some((item) => item.id === form.eventId) ? (
-                  <option value={form.eventId}>{t('admin.ledger.eventUnknown')}</option>
-                ) : null}
-                {events.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
           <label className="admin-expense-dialog__field admin-expense-dialog__field--wide">
             <span>{t('admin.ledger.receipt')}</span>
             <input

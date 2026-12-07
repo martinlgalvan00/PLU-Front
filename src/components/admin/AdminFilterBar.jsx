@@ -575,7 +575,7 @@ export default function AdminFilterBar({
       .join(' ')
 
     return (
-      <div ref={rootRef} className={panelRootClassName} data-tour="list-filters">
+      <div ref={rootRef} className={panelRootClassName}>
         <div className="admin-filter-popoverbar">
           <div className="admin-filter-popoverbar__row1">
             <AdminFilterSearch placeholder={placeholder} query={query} onQueryChange={onQueryChange} />
@@ -658,7 +658,7 @@ export default function AdminFilterBar({
       .join(' ')
 
     return (
-      <div ref={rootRef} className={popoverRootClassName} data-tour="list-filters">
+      <div ref={rootRef} className={popoverRootClassName}>
         <div className="admin-filter-popoverbar">
           <div className="admin-filter-popoverbar__toolbar">
             <AdminFilterSearch placeholder={placeholder} query={query} onQueryChange={onQueryChange} />
@@ -695,7 +695,7 @@ export default function AdminFilterBar({
   }
 
   return (
-    <div ref={rootRef} className={rootClassName} data-tour="list-filters">
+    <div ref={rootRef} className={rootClassName}>
       <div className="admin-filters__primary">
         <AdminFilterSearch placeholder={placeholder} query={query} onQueryChange={onQueryChange} />
 

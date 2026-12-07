@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import '../../styles/pages/admin-audit-feed.css'
 import AdminListSection from '../../components/admin/AdminListSection.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import AdminPageHeader from '../../components/admin/AdminPageHeader.jsx'
-import AuditLedgerCheck from '../../components/admin/AuditLedgerCheck.jsx'
 import AdminSavedViews from '../../components/admin/AdminSavedViews.jsx'
 import AuditEventDialog from '../../components/admin/AuditEventDialog.jsx'
 import AuditFeed from '../../components/admin/AuditFeed.jsx'
@@ -27,9 +26,6 @@ import {
   isAuditIncidentEntry,
 } from '../../services/auditService.js'
 import { getPaymentOperations } from '../../services/paymentService.js'
-import { createCsv } from '../../services/exportService.js'
-import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
-import { notifyError } from '../../lib/adminToast.js'
 import { buildAuditStatusFilterOptions } from '../../lib/auditFilterHelpers.js'
 import { groupAuditEntriesByDay } from '../../lib/auditFeed.js'
 import { useAdminTour } from '../../providers/AdminTourProvider.jsx'
@@ -57,9 +53,6 @@ const TRACEABLE_ENTITY_TYPES = new Set(['athlete_payment_order', 'ticket_order']
  */
 
 const PAGE_SIZE = 100
-// Exportación: el filtro entero hasta 5000 filas, en páginas del máximo del API.
-const EXPORT_PAGE_SIZE = 200
-const EXPORT_MAX_PAGES = 25
 const EMPTY_OVERVIEW = {
   status: 'unknown',
   eventsLast24h: 0,
@@ -104,9 +97,6 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
   const [entityType, setEntityType] = useState('all')
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
-  // Período en días de hora argentina: "qué pasó la semana del torneo".
-  const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
-  const [exporting, setExporting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
@@ -175,11 +165,9 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
       source: source === 'all' ? undefined : source,
       status: status === 'all' ? undefined : status,
       search: query.trim() || undefined,
-      from: period.from || undefined,
-      to: period.to || undefined,
       limit: PAGE_SIZE,
     }),
-    [action, actorType, category, entityType, period.from, period.to, query, source, status],
+    [action, actorType, category, entityType, query, source, status],
   )
 
   const loadEntries = useCallback(async () => {
@@ -261,65 +249,11 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
         beforeId: cursor.id ?? undefined,
       })
       setEntries((current) => [...current, ...result.entries])
-      // Mismo formato que la primera página: guardar solo la fecha dejaba
-      // `cursor.createdAt` en undefined y la tercera página repetía la primera.
-      setCursor(
-        result.nextCursor
-          ? { createdAt: result.nextCursor, id: result.nextCursorId ?? null }
-          : null,
-      )
+      setCursor(result.nextCursor)
     } catch (loadError) {
       setError(loadError?.message ?? t('admin.audit.loadError'))
     } finally {
       setLoadingMore(false)
-    }
-  }
-
-  /**
-   * Exporta el filtro actual completo (no solo lo cargado en pantalla),
-   * recorriendo el cursor hasta un tope razonable para un CSV.
-   */
-  async function exportEntries() {
-    setExporting(true)
-    try {
-      const rows = []
-      let next = null
-      for (let page = 0; page < EXPORT_MAX_PAGES; page += 1) {
-        const result = await fetchAuditEntries({
-          ...filters,
-          limit: EXPORT_PAGE_SIZE,
-          ...(next ? { before: next.createdAt, beforeId: next.id ?? undefined } : {}),
-        })
-        rows.push(...result.entries)
-        if (!result.nextCursor) break
-        next = { createdAt: result.nextCursor, id: result.nextCursorId ?? null }
-      }
-      if (rows.length === 0) {
-        notifyError(t('admin.audit.exportEmpty'))
-        return
-      }
-      const col = (key) => t(`admin.audit.exportColumns.${key}`)
-      createCsv(
-        `auditoria-${[period.from, period.to].filter(Boolean).join('_') || 'reciente'}.csv`,
-        rows.map((entry) => ({
-          [col('date')]: entry.createdAt
-            ? new Date(entry.createdAt).toLocaleString('es-AR', {
-                timeZone: 'America/Argentina/Buenos_Aires',
-              })
-            : '',
-          [col('action')]: actionLabel(entry.action),
-          [col('entity')]: entityLabel(entry.entityType),
-          [col('entityId')]: entry.entityId ?? '',
-          [col('actor')]: actorLabel(entry.actorType),
-          [col('actorId')]: entry.actorId ?? '',
-          [col('status')]: entry.status ? statusLabel(entry.status) : '',
-          [col('summary')]: entry.summary ?? '',
-        })),
-      )
-    } catch (exportError) {
-      notifyError(exportError?.message ?? t('admin.audit.exportError'))
-    } finally {
-      setExporting(false)
     }
   }
 
@@ -404,15 +338,6 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
         ],
       },
       {
-        id: 'period',
-        label: t('admin.audit.filterPeriod'),
-        value: period,
-        onChange: setPeriod,
-        variant: 'dateRange',
-        defaultValue: EMPTY_DATE_RANGE,
-        showLabel: true,
-      },
-      {
         id: 'entityType',
         label: t('admin.audit.filterEntity'),
         value: entityType,
@@ -436,7 +361,6 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
       entityLabel,
       entityType,
       facets,
-      period,
       source,
       sourceLabel,
       status,
@@ -493,7 +417,7 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
   }, [displayStatus, entries.length, loading, severityTouched])
 
   const auditGuide = (
-    <details className="audit-flow-guide" data-tour="audit-flow-guide">
+    <details className="audit-flow-guide">
       <summary>
         <span>{t('admin.audit.flowEyebrow')}</span>
         <strong>{t('admin.audit.flowTitle')}</strong>
@@ -609,7 +533,7 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
         subtitle={t('admin.audit.subtitle')}
       />
 
-      <div className="audit-tabs" data-tour="audit-tabs">
+      <div className="audit-tabs">
         <DetailTabs
           tabs={auditTabs}
           activeTab={activeAuditTab}
@@ -638,7 +562,6 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
           t={t}
           onOpenPayments={() => setActiveAuditTab('diagnostics')}
         />
-        <AuditLedgerCheck />
         <AdminListSection
           variant="audit"
           filteredCount={displayedEntries.length}
@@ -669,13 +592,6 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
           filters={[severityFilter, ...filterOptions]}
           filterActions={
             <>
-              <AdminIconButton
-                icon={Download}
-                label={exporting ? t('admin.audit.exporting') : t('admin.audit.export')}
-                onClick={() => void exportEntries()}
-                disabled={exporting || loading}
-                variant="ghost"
-              />
               <AdminIconButton
                 icon={RefreshCw}
                 label={t('admin.audit.refresh')}

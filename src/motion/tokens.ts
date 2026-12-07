@@ -2,12 +2,11 @@ import type { MotionTier } from './deviceTier'
 
 /** Duraciones en segundos — espejo de variables CSS en motion.css */
 export const MOTION_DURATION = {
-  instant: 0.08,
-  fast: 0.15,
-  base: 0.22,
-  moderate: 0.3,
-  slow: 0.45,
-  cinematic: 0.65,
+  instant: 0.1,
+  fast: 0.16,
+  base: 0.24,
+  slow: 0.48,
+  cinematic: 0.7,
   reveal: 0.4,
   page: 0.34,
 } as const
@@ -23,8 +22,6 @@ export const MOTION_DISTANCE = {
 export const MOTION_EASE = {
   standard: [0.2, 0, 0, 1] as const,
   out: [0.22, 1, 0.36, 1] as const,
-  /** Salidas: aceleran hacia afuera, nunca se quedan flotando. */
-  exit: [0.4, 0, 1, 1] as const,
   inOut: [0.76, 0, 0.24, 1] as const,
   emphasized: [0.2, 0.8, 0.2, 1] as const,
   /** Entradas editoriales largas (hero, credencial, showcase). */

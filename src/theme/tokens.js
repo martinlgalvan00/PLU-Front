@@ -29,10 +29,9 @@ export const brandTokens = {
   warning: '#b45309', // --plu-warning-500
 
   // Bordes y layouts
-  // Radios contenidos ("Precision & Control"): controles de 6px, superficies de 10px.
-  borderRadiusBase: 6,
-  borderRadiusSm: 4,
-  borderRadiusLg: 10,
+  borderRadiusBase: 10, // --border-radius-md
+  borderRadiusSm: 6, // --border-radius-sm
+  borderRadiusLg: 14, // --border-radius-lg
 
   // Motion
   motionDurationFast: '160ms',
@@ -45,8 +44,11 @@ export const sharedThemeTokens = {
   fontFamily: brandTokens.fontFamily,
   fontFamilyCode: '"JetBrains Mono", ui-monospace, monospace',
 
-  // El primario de antd (orden activo, tabs, switch, foco, paginación y botón
-  // principal) lo define cada tema: celeste en dark, azul nacional en light.
+  // Superficies operativas monocromo: el primario de antd (orden activo, tabs,
+  // switch, foco, paginación) es tinta y lo define cada tema. El dorado queda
+  // solo en el botón primario (ver componentTheme.Button).
+  colorPrimary: '#fafafa',
+  colorInfo: '#fafafa',
   colorSuccess: brandTokens.success,
   colorWarning: brandTokens.warning,
   colorError: brandTokens.danger,

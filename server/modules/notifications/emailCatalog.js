@@ -44,7 +44,7 @@ export const EMAIL_CATALOG = Object.freeze({
   welcome: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_WELCOME',
-    subject: 'Tu cuenta en PLU Argentina está lista',
+    subject: 'Te damos la bienvenida a PLU Argentina',
     entityType: 'athlete',
     requiredParams: ['name'],
     optOutAllowed: false,
@@ -53,7 +53,7 @@ export const EMAIL_CATALOG = Object.freeze({
   email_verification: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_EMAIL_VERIFICATION',
-    subject: 'Confirmá tu correo para activar tu cuenta · PLU ARG',
+    subject: 'Bienvenido a PLU ARG: confirma tu correo',
     entityType: 'athlete',
     requiredParams: ['verificationUrl', 'verificationCode'],
     sensitiveParams: ['verificationUrl', 'verificationCode'],
@@ -75,17 +75,17 @@ export const EMAIL_CATALOG = Object.freeze({
   security_access: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_SECURITY_ACCESS',
-    subject: 'Bienvenido al sector de seguridad · PLU ARG',
+    subject: 'Tu acceso de control en puerta · PLU ARG',
     entityType: 'security_user',
     requiredParams: ['email'],
-    sensitiveParams: ['gateUrl', 'tempPassword', 'accessCode'],
+    sensitiveParams: ['gateUrl', 'tempPassword'],
     optOutAllowed: false,
     critical: true,
   },
   staff_invitation: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_STAFF_INVITATION',
-    subject: 'Activá tu acceso al panel · PLU ARG',
+    subject: 'Tu acceso al panel de PLU ARG',
     entityType: 'staff_user',
     requiredParams: ['email', 'invitationUrl'],
     sensitiveParams: ['invitationUrl'],
@@ -121,7 +121,7 @@ export const EMAIL_CATALOG = Object.freeze({
   affiliation_started: {
     category: EMAIL_CATEGORIES.membership,
     templateEnv: 'BREVO_TEMPLATE_AFFILIATION_STARTED',
-    subject: 'Tu afiliación está en proceso · PLU ARG',
+    subject: 'Tu afiliación a PLU Argentina está en curso',
     entityType: 'athlete_payment_order',
     requiredParams: ['name'],
     optOutAllowed: false,
@@ -130,7 +130,7 @@ export const EMAIL_CATALOG = Object.freeze({
   affiliation_approved: {
     category: EMAIL_CATEGORIES.membership,
     templateEnv: 'BREVO_TEMPLATE_AFFILIATION_APPROVED',
-    subject: 'Tu afiliación está activa · PLU ARG',
+    subject: 'Tu afiliación quedó activa · PLU ARG',
     entityType: 'membership',
     requiredParams: ['name', 'memberCode', 'expirationDate'],
     optOutAllowed: false,
@@ -139,7 +139,7 @@ export const EMAIL_CATALOG = Object.freeze({
   affiliation_cancelled: {
     category: EMAIL_CATEGORIES.membership,
     templateEnv: 'BREVO_TEMPLATE_AFFILIATION_CANCELLED',
-    subject: 'Hubo un cambio en tu afiliación · PLU ARG',
+    subject: 'Cambio en tu afiliación · PLU ARG',
     entityType: 'membership',
     requiredParams: ['name', 'memberCode', 'status'],
     optOutAllowed: false,
@@ -148,7 +148,7 @@ export const EMAIL_CATALOG = Object.freeze({
   membership_renewal: {
     category: EMAIL_CATEGORIES.membership,
     templateEnv: 'BREVO_TEMPLATE_MEMBERSHIP_RENEWAL',
-    subject: 'Tu afiliación está por vencer: renovala · PLU ARG',
+    subject: 'Tu afiliación a PLU ARG está por vencer',
     entityType: 'membership',
     requiredParams: ['name', 'expirationDate'],
     optOutAllowed: true,
@@ -159,7 +159,7 @@ export const EMAIL_CATALOG = Object.freeze({
   payment_approved: {
     category: EMAIL_CATEGORIES.billing,
     templateEnv: 'BREVO_TEMPLATE_PAYMENT_APPROVED',
-    subject: 'Tu pago está acreditado · PLU ARG',
+    subject: 'Recibimos tu pago · PLU ARG',
     entityType: 'payment',
     requiredParams: ['name', 'amount'],
     optOutAllowed: false,
@@ -168,7 +168,7 @@ export const EMAIL_CATALOG = Object.freeze({
   payment_receipt: {
     category: EMAIL_CATEGORIES.billing,
     templateEnv: 'BREVO_TEMPLATE_PAYMENT_RECEIPT',
-    subject: 'Tu comprobante de pago · PLU ARG',
+    subject: 'Comprobante de pago · PLU ARG',
     entityType: 'payment',
     requiredParams: ['name', 'amount', 'reference'],
     optOutAllowed: false,
@@ -177,7 +177,7 @@ export const EMAIL_CATALOG = Object.freeze({
   payment_confirmation: {
     category: EMAIL_CATEGORIES.billing,
     templateEnv: 'BREVO_TEMPLATE_PAYMENT_CONFIRMATION',
-    subject: 'Tu pago está confirmado · PLU ARG',
+    subject: 'Pago confirmado · PLU ARG',
     entityType: 'athlete_payment_order',
     requiredParams: ['name', 'amount', 'reference'],
     optOutAllowed: false,
@@ -188,7 +188,7 @@ export const EMAIL_CATALOG = Object.freeze({
   payment_pending: {
     category: EMAIL_CATEGORIES.billing,
     templateEnv: 'BREVO_TEMPLATE_PAYMENT_PENDING',
-    subject: 'Tu pago todavía no se acreditó · PLU ARG',
+    subject: 'Tu pago quedó pendiente · PLU ARG',
     entityType: 'payment',
     requiredParams: ['name'],
     optOutAllowed: false,
@@ -266,7 +266,7 @@ export const EMAIL_CATALOG = Object.freeze({
   event_credential: {
     category: EMAIL_CATEGORIES.event,
     templateEnv: 'BREVO_TEMPLATE_EVENT_CREDENTIAL',
-    subject: 'Tu credencial de ingreso está lista · PLU ARG',
+    subject: 'Tu credencial de ingreso · PLU ARG',
     entityType: 'event_registration',
     requiredParams: ['name', 'eventTitle', 'accountUrl'],
     optOutAllowed: false,
@@ -298,7 +298,7 @@ export const EMAIL_CATALOG = Object.freeze({
   event_announcement: {
     category: EMAIL_CATEGORIES.event,
     templateEnv: 'BREVO_TEMPLATE_EVENT_ANNOUNCEMENT',
-    subject: 'Nueva fecha en el calendario oficial · PLU ARG',
+    subject: 'Nueva fecha en el calendario · PLU ARG',
     entityType: 'event',
     requiredParams: ['eventTitle'],
     optOutAllowed: true,
@@ -325,7 +325,7 @@ export const EMAIL_CATALOG = Object.freeze({
   registration_reminder: {
     category: EMAIL_CATEGORIES.event,
     templateEnv: 'BREVO_TEMPLATE_REGISTRATION_REMINDER',
-    subject: 'Completá tu inscripción · PLU ARG',
+    subject: 'Todavía no estás inscripto · PLU ARG',
     entityType: 'event_registration',
     requiredParams: ['name', 'eventTitle'],
     optOutAllowed: true,

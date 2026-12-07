@@ -240,7 +240,6 @@ describe('roles', () => {
       expect(coordinator.permissions).toEqual([
         'admin.events.read',
         'admin.checkin.execute',
-        'admin.checkin.audit',
         'admin.event_team.write',
         'admin.tickets.enable',
         'admin.checkin.override',

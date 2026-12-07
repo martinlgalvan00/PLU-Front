@@ -105,36 +105,22 @@ export function nextSessionName(existingNames = []) {
   return `Tanda ${index}`
 }
 
-export function sessionsPayloadFromBoard(
-  days = [],
-  { extra = [], omitIds = [], updates = [] } = {},
-) {
+export function sessionsPayloadFromBoard(days = [], { extra = [], omitIds = [] } = {}) {
   const omitted = new Set(omitIds)
-  // Cambios sobre tandas existentes, por día + nombre (un cronograma importado
-  // de nuevo trae otro horario o tablado para la misma ronda).
-  const updateFor = (dayIndex, name) =>
-    updates.find(
-      (update) =>
-        update.dayIndex === dayIndex && text(update.name).toLowerCase() === text(name).toLowerCase(),
-    )
   const existing = days.flatMap((day) =>
     (day.sessions ?? [])
       .filter((session) => session.id && !omitted.has(session.id))
-      .map((session) => {
-        const update = updateFor(day.dayIndex, session.name)
-        const merged = update ? { ...session, ...update } : session
-        return {
-          id: session.id,
-          dayIndex: day.dayIndex,
-          name: session.name,
-          platform: merged.platform ?? '',
-          // Sin la clave el RPC enlaza por nombre; con ella (incluso null) manda el id.
-          ...(merged.platformId !== undefined ? { platformId: merged.platformId } : {}),
-          weighInAt: merged.weighInAt ?? '',
-          startsAt: merged.startsAt ?? '',
-          sortOrder: session.sortOrder ?? 0,
-        }
-      }),
+      .map((session) => ({
+        id: session.id,
+        dayIndex: day.dayIndex,
+        name: session.name,
+        platform: session.platform ?? '',
+        // Sin la clave el RPC enlaza por nombre; con ella (incluso null) manda el id.
+        ...(session.platformId !== undefined ? { platformId: session.platformId } : {}),
+        weighInAt: session.weighInAt ?? '',
+        startsAt: session.startsAt ?? '',
+        sortOrder: session.sortOrder ?? 0,
+      })),
   )
   const maxSort = existing.reduce((max, session) => Math.max(max, Number(session.sortOrder) || 0), 0)
   const extras = extra.map((session, index) => ({

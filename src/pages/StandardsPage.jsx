@@ -21,7 +21,6 @@ export default function StandardsPage({ onNavigate }) {
   return (
     <main className="institutional-page standards-page--institutional">
       <InstitutionalPageHero
-        material="midnight"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -44,6 +43,7 @@ export default function StandardsPage({ onNavigate }) {
         className="institutional-hero--editorial"
         description={t('pages.standards.heroDesc')}
         eyebrow={t('pages.standards.heroEyebrow')}
+        index="E / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.standards.heroTitle')}
       />
@@ -59,7 +59,7 @@ export default function StandardsPage({ onNavigate }) {
 
         <Reveal as="section" variant="fade" className="standards-grid" aria-labelledby="standards-grid-title">
           <header className="institutional-section-head">
-            <p className="institutional-kicker">{t('pages.standards.gridEyebrow')}</p>
+            <p className="institutional-kicker">02 / {t('pages.standards.gridEyebrow')}</p>
             <div>
               <h2 id="standards-grid-title">{t('pages.standards.gridTitle')}</h2>
               <p>{t('pages.standards.gridDesc')}</p>
@@ -99,7 +99,7 @@ export default function StandardsPage({ onNavigate }) {
 
         <Reveal as="section" variant="fade" className="standards-lookup" aria-labelledby="standards-lookup-title">
           <header className="institutional-section-head">
-            <p className="institutional-kicker">{t('pages.standards.lookupEyebrow')}</p>
+            <p className="institutional-kicker">03 / {t('pages.standards.lookupEyebrow')}</p>
             <div>
               <h2 id="standards-lookup-title">{t('pages.standards.lookupTitle')}</h2>
               <p>{t('pages.standards.lookupDesc')}</p>

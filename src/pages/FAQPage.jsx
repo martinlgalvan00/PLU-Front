@@ -35,7 +35,6 @@ export default function FAQPage({ onNavigate }) {
   return (
     <main className="institutional-page faq-page--institutional">
       <InstitutionalPageHero
-        material="midnight"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -52,6 +51,7 @@ export default function FAQPage({ onNavigate }) {
         className="institutional-hero--editorial"
         description={t('pages.faq.heroDesc')}
         eyebrow={t('pages.faq.heroChapter')}
+        index="F / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.faq.heroTitle')}
       />
@@ -59,7 +59,7 @@ export default function FAQPage({ onNavigate }) {
       <div className="institutional-page__inner faq-institutional__inner">
         <section className="faq-finder" aria-labelledby="faq-finder-title">
           <div className="faq-finder__intro">
-            <p className="institutional-kicker">{t('pages.faq.finderEyebrow')}</p>
+            <p className="institutional-kicker">01 / {t('pages.faq.finderEyebrow')}</p>
             <h2 id="faq-finder-title">{t('pages.faq.finderTitle')}</h2>
           </div>
           <form className="faq-search" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -113,7 +113,7 @@ export default function FAQPage({ onNavigate }) {
 
         <MotionContentSwap className="faq-results" swapKey={category}>
           {filteredGroups.length ? (
-            filteredGroups.map((group) => (
+            filteredGroups.map((group, index) => (
               <section
                 key={group.id}
                 id={group.id}
@@ -121,9 +121,11 @@ export default function FAQPage({ onNavigate }) {
                 aria-labelledby={`${group.id}-title`}
               >
                 <header>
+                  <span aria-hidden>{String(index + 1).padStart(2, '0')}</span>
                   <h2 id={`${group.id}-title`}>{group.title}</h2>
+                  <small>{String(group.items.length).padStart(2, '0')}</small>
                 </header>
-                <FAQAccordion idPrefix={group.id} items={group.items} variant="ref" />
+                <FAQAccordion idPrefix={group.id} items={group.items} numbered variant="ref" />
               </section>
             ))
           ) : (

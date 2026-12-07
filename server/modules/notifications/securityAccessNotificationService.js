@@ -27,28 +27,18 @@ export function createSecurityAccessNotificationService({
   return function notifySecurityAccess({
     user,
     tempPassword = null,
-    accessCode = null,
-    expiresAt = null,
-    zoneName = null,
     event,
     accessUrl = null,
     idempotencyKey,
   }) {
-    const loginUrl = appUrl && event?.slug
-      ? `${appUrl}${buildSecurityGatePath(event.slug)}`
-      : accessUrl?.split('#')[0] ?? ''
-    // accessUrl (link con código de acceso directo) tiene prioridad sobre el
-    // link de puerta "pelado" — si viene, el mail deja entrar con un toque.
-    const gateUrl = accessUrl || loginUrl
-    const eventTitle = event?.title ?? ''
-    const subject = eventTitle
-      ? `Bienvenido al sector de seguridad en ${eventTitle}`
-      : 'Bienvenido al sector de seguridad · PLU ARG'
+    // accessUrl (link con token de acceso directo) tiene prioridad sobre el
+    // link de puerta "pelado" — si viene, el mail deja entrar sin contraseña.
+    const gateUrl =
+      accessUrl || (appUrl && event?.slug ? `${appUrl}${buildSecurityGatePath(event.slug)}` : '')
 
     return mailer.send('security_access', {
       to: user.email,
       toName: user.name,
-      subject,
       entityType: 'security_user',
       entityId: user.id,
       idempotencyKey: idempotencyKey ?? `email:security-access:${user.id}`,
@@ -57,12 +47,8 @@ export function createSecurityAccessNotificationService({
         email: user.email,
         tempPassword: tempPassword ?? '',
         hasPassword: Boolean(tempPassword),
-        accessCode: accessCode ?? '',
-        eventTitle,
-        zoneName: zoneName ?? '',
-        expiresAt: expiresAt ?? '',
+        eventTitle: event?.title ?? '',
         gateUrl,
-        loginUrl,
       },
     })
   }

@@ -20,7 +20,7 @@
   --card-surface: #141518;
   --card-border: rgba(255, 255, 255, 0.08);
   /* Acentos de marca planos (hex/rgba) — ver nota de arriba. */
-  --card-accent: var(--color-accent);
+  --card-accent: #f2b705;
   --card-accent-alt: #74acdf;
   --card-text: #ffffff;
   --card-muted: rgba(255, 255, 255, 0.55);
@@ -90,7 +90,7 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 55% at 88% 4%, color-mix(in srgb, var(--color-accent) 15%, transparent) 0%, transparent 55%),
+    radial-gradient(ellipse 70% 55% at 88% 4%, rgba(242, 183, 5, 0.15) 0%, transparent 55%),
     radial-gradient(ellipse 55% 45% at 4% 96%, rgba(116, 172, 223, 0.09) 0%, transparent 50%),
     linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
   z-index: 0;
@@ -98,7 +98,7 @@
 
 .share-card--membership .share-card__bg {
   background:
-    radial-gradient(ellipse 70% 55% at 88% 4%, color-mix(in srgb, var(--color-accent) 20%, transparent) 0%, transparent 55%),
+    radial-gradient(ellipse 70% 55% at 88% 4%, rgba(242, 183, 5, 0.2) 0%, transparent 55%),
     radial-gradient(ellipse 55% 45% at 4% 96%, rgba(116, 172, 223, 0.07) 0%, transparent 50%),
     linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
 }
@@ -106,13 +106,13 @@
 .share-card--ticket .share-card__bg {
   background:
     radial-gradient(ellipse 70% 55% at 88% 4%, rgba(116, 172, 223, 0.16) 0%, transparent 55%),
-    radial-gradient(ellipse 55% 45% at 4% 96%, color-mix(in srgb, var(--color-accent) 7%, transparent) 0%, transparent 50%),
+    radial-gradient(ellipse 55% 45% at 4% 96%, rgba(242, 183, 5, 0.07) 0%, transparent 50%),
     linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
 }
 
 .share-card--story .share-card__bg {
   background:
-    radial-gradient(ellipse 70% 30% at 88% 5%, color-mix(in srgb, var(--color-accent) 14%, transparent) 0%, transparent 55%),
+    radial-gradient(ellipse 70% 30% at 88% 5%, rgba(242, 183, 5, 0.14) 0%, transparent 55%),
     radial-gradient(ellipse 60% 28% at 6% 97%, rgba(116, 172, 223, 0.1) 0%, transparent 50%),
     linear-gradient(180deg, #161820 0%, #0c0d12 46%, #08090c 100%);
 }
@@ -217,9 +217,9 @@
   width: 10px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--color-accent) 95%, transparent) 0%,
-    color-mix(in srgb, var(--color-accent) 80%, transparent) 52%,
-    color-mix(in srgb, var(--color-accent) 62%, transparent) 100%
+    rgba(255, 210, 63, 0.95) 0%,
+    rgba(242, 183, 5, 0.8) 52%,
+    rgba(169, 121, 15, 0.62) 100%
   );
   z-index: 10;
 }
@@ -356,7 +356,7 @@
 }
 
 .share-card--membership .share-card__seal-mark {
-  color: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  color: rgba(242, 183, 5, 0.09);
 }
 
 .share-card--story .share-card__seal-mark {
@@ -710,7 +710,7 @@
 }
 
 .share-card__qr-mark {
-  border-color: color-mix(in srgb, var(--color-accent) 80%, transparent);
+  border-color: rgba(242, 183, 5, 0.8);
   border-style: solid;
   border-width: 0;
   height: 22px;
@@ -785,7 +785,7 @@
   border-radius: 14px;
   /* Border real, no box-shadow de spread — ver .share-card__seal-mark. Con
      shadow, html2canvas dibujaba un halo crema grueso alrededor del chip. */
-  border: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border: 2px solid rgba(242, 183, 5, 0.3);
 }
 
 .share-card--ticket .share-card__qr-chip {
@@ -840,7 +840,7 @@
   border-radius: 0;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-accent) 55%, transparent) 0%,
+    rgba(242, 183, 5, 0.55) 0%,
     rgba(255, 255, 255, 0.08) 62%,
     transparent 100%
   );
@@ -856,7 +856,7 @@
 }
 
 .share-card--membership .share-card__event-section {
-  border-left-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  border-left-color: rgba(242, 183, 5, 0.55);
 }
 
 .share-card--membership .share-card__event-eyebrow {
@@ -879,7 +879,7 @@
 .share-card--membership .share-card__event-category {
   font-size: 19px;
   margin-top: 4px;
-  color: color-mix(in srgb, var(--color-accent) 90%, transparent);
+  color: rgba(242, 183, 5, 0.9);
   letter-spacing: 0.08em;
 }
 
@@ -1110,7 +1110,7 @@
 /* Spinner de generación — primitivo `.plu-spinner` (states.css) con acento
    dorado sobre superficie oscura del modal. */
 .card-modal__spinner {
-  --spinner-accent: var(--color-brand-gold, var(--color-accent));
+  --spinner-accent: var(--color-brand-gold, #f2b705);
   --spinner-track: rgba(255, 255, 255, 0.12);
 }
 
@@ -1122,7 +1122,7 @@
   min-height: 44px;
   padding: 12px 18px;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--color-accent) 38%, transparent);
+  border: 1px solid rgba(242, 183, 5, 0.38);
   border-radius: 10px;
   color: var(--color-text-primary, #fff);
   font-family: inherit;
@@ -1139,12 +1139,12 @@
 }
 
 .card-trigger-btn:hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  background: rgba(242, 183, 5, 0.1);
+  border-color: rgba(242, 183, 5, 0.55);
 }
 
 .card-trigger-btn:active {
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  background: rgba(242, 183, 5, 0.14);
 }
 
 .card-trigger-btn:focus-visible {
@@ -1153,7 +1153,7 @@
 }
 
 .card-trigger-btn__icon {
-  color: var(--color-brand-gold, var(--color-accent));
+  color: var(--color-brand-gold, var(--plu-gold-500));
   flex: none;
 }
 
@@ -1174,7 +1174,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--color-brand-gold, var(--color-accent));
+  color: var(--color-brand-gold, #f2b705);
 }
 
 .account-card-share h2 {

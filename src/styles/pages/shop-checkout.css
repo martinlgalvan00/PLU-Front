@@ -35,7 +35,7 @@
 .shop-bar__bag small {
   background: var(--color-brand-gold);
   border-radius: 999px;
-  color: var(--color-brand-action-text);
+  color: var(--plu-cool-950, #0b0d12);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;

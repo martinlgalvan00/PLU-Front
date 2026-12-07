@@ -1,8 +1,9 @@
-import { useId, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CalendarCheck, UserPlus } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { Field } from '../ui/FormFields.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { isEventScopedRole } from '../../lib/permissions.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvitationRoute.js'
 import '../../styles/pages/admin-event-organizers.css'
 
@@ -26,13 +27,9 @@ export default function AdminEventOrganizersSection({
   eventTitle,
   onCreateOrganizer,
   onSetEventAccess,
-  role = 'organizador_evento',
   users = [],
 }) {
   const { t } = useI18n()
-  const titleId = useId()
-  const isSecurityAdmin = role === 'coordinador_seguridad'
-  const [invitationUrl, setInvitationUrl] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,20 +41,20 @@ export default function AdminEventOrganizersSection({
     () =>
       users.filter(
         (user) =>
-          (user.roleKey ?? user.role) === role &&
+          isEventScopedRole(user.roleKey ?? user.role) &&
           (user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
       ),
-    [eventId, role, users],
+    [eventId, users],
   )
 
   const assignableOrganizers = useMemo(
     () =>
       users.filter(
         (user) =>
-          (user.roleKey ?? user.role) === role &&
+          isEventScopedRole(user.roleKey ?? user.role) &&
           !(user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
       ),
-    [eventId, role, users],
+    [eventId, users],
   )
 
   if (!canManage || !eventId) return null
@@ -77,24 +74,17 @@ export default function AdminEventOrganizersSection({
     setBusy(true)
     setError('')
     setNotice('')
-    setInvitationUrl('')
     try {
-      const invitation = await onCreateOrganizer({
+      await onCreateOrganizer({
         name: cleanName,
         email: cleanEmail,
-        role,
+        role: 'organizador_evento',
         eventIds: [eventId],
         sendEmail: true,
-        ...(isSecurityAdmin ? { returnLink: true } : {}),
       })
       setName('')
       setEmail('')
-      if (invitation?.invitationUrl && !invitation.emailed) {
-        setInvitationUrl(invitation.invitationUrl)
-        setNotice(t('admin.eventOrganizers.linkReady'))
-      } else {
-        setNotice(t('admin.eventOrganizers.inviteSuccess', { name: cleanName }))
-      }
+      setNotice(t('admin.eventOrganizers.inviteSuccess', { name: cleanName }))
     } catch (err) {
       setError(
         err?.status === 409
@@ -147,19 +137,19 @@ export default function AdminEventOrganizersSection({
   }
 
   return (
-    <section className="admin-event-organizers" aria-labelledby={titleId}>
+    <section className="admin-event-organizers" aria-labelledby="admin-event-organizers-title">
       <header className="admin-event-organizers__head">
         <span className="admin-event-organizers__icon" aria-hidden>
           <CalendarCheck size={16} />
         </span>
         <div>
-          <h3 id={titleId}>{t(isSecurityAdmin ? 'admin.eventOrganizers.securityTitle' : 'admin.eventOrganizers.title')}</h3>
-          <p>{t(isSecurityAdmin ? 'admin.eventOrganizers.securityLead' : 'admin.eventOrganizers.lead', { event: eventTitle })}</p>
+          <h3 id="admin-event-organizers-title">{t('admin.eventOrganizers.title')}</h3>
+          <p>{t('admin.eventOrganizers.lead', { event: eventTitle })}</p>
         </div>
       </header>
 
       {organizersHere.length === 0 ? (
-        <p className="admin-event-organizers__empty">{t(isSecurityAdmin ? 'admin.eventOrganizers.securityEmpty' : 'admin.eventOrganizers.empty')}</p>
+        <p className="admin-event-organizers__empty">{t('admin.eventOrganizers.empty')}</p>
       ) : (
         <ul className="admin-event-organizers__list">
           {organizersHere.map((user) => (
@@ -182,7 +172,7 @@ export default function AdminEventOrganizersSection({
       )}
 
       <form className="admin-event-organizers__invite" onSubmit={handleInvite} noValidate>
-        <h4>{t(isSecurityAdmin ? 'admin.eventOrganizers.securityInviteTitle' : 'admin.eventOrganizers.inviteTitle')}</h4>
+        <h4>{t('admin.eventOrganizers.inviteTitle')}</h4>
         <div className="admin-event-organizers__fields">
           <Field
             label={t('admin.users.name')}
@@ -202,15 +192,15 @@ export default function AdminEventOrganizersSection({
         </div>
         <Button type="submit" variant="gold" className="btn--small" disabled={busy}>
           <UserPlus size={14} aria-hidden />
-          {busy ? t('admin.users.creating') : t(isSecurityAdmin ? 'admin.eventOrganizers.securityInvite' : 'admin.eventOrganizers.invite')}
+          {busy ? t('admin.users.creating') : t('admin.eventOrganizers.invite')}
         </Button>
       </form>
 
       {assignableOrganizers.length > 0 && onSetEventAccess ? (
         <form className="admin-event-organizers__assign" onSubmit={handleAssign}>
-          <h4>{t(isSecurityAdmin ? 'admin.eventOrganizers.securityAssignTitle' : 'admin.eventOrganizers.assignTitle')}</h4>
+          <h4>{t('admin.eventOrganizers.assignTitle')}</h4>
           <label className="admin-event-organizers__select">
-            <span>{t(isSecurityAdmin ? 'admin.eventOrganizers.securityAssignLabel' : 'admin.eventOrganizers.assignLabel')}</span>
+            <span>{t('admin.eventOrganizers.assignLabel')}</span>
             <select
               value={assignUserId}
               disabled={busy}
@@ -240,10 +230,6 @@ export default function AdminEventOrganizersSection({
           {notice}
         </p>
       ) : null}
-      {invitationUrl && (
-        <Field label={t('admin.eventOrganizers.invitationLink')} readOnly value={invitationUrl}
-          onFocus={(event) => event.currentTarget.select()} />
-      )}
     </section>
   )
 }

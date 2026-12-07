@@ -235,10 +235,7 @@ test.describe('Organizador: panel de su evento', () => {
   test('Pagos: ve los cobros de SU evento y acredita uno', async () => {
     await page.goto(buildAdminEventPath(eventA.slug))
     const workspace = page.getByRole('region', { name: /evento seleccionado/i })
-    await expect(workspace).toBeVisible({ timeout: 20_000 })
-    const pagos = workspace.getByRole('tab', { name: /^Pagos$/i }).first()
-    await expect(pagos).toBeVisible({ timeout: 20_000 })
-    await pagos.click()
+    await workspace.getByRole('tab', { name: /pagos/i }).first().click()
 
     await expect(page.getByText(`Atleta Org ${run}`).first()).toBeVisible({ timeout: 20_000 })
     // El monto propio se ve (así "el ajeno no aparece" no es un falso verde).

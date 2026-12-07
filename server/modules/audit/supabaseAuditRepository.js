@@ -7,7 +7,6 @@ import {
   categorizeAuditAction,
   withAuditCategory,
 } from './auditActionCategories.js'
-import { argentinaDayEnd, argentinaDayStart } from '../finance/ledgerReport.js'
 
 /**
  * supabaseAuditRepository.js — PLU ARG
@@ -179,8 +178,6 @@ export function createSupabaseAuditRepository(
       limit = 100,
       before,
       beforeId,
-      from,
-      to,
     } = {}) {
       let query = client
         .from('operational_audit_events')
@@ -237,8 +234,6 @@ export function createSupabaseAuditRepository(
         query = query.lt('created_at', before)
       }
       if (search) query = query.or(`entity_id.ilike.%${search}%,actor_id.ilike.%${search}%`)
-      if (from) query = query.gte('created_at', argentinaDayStart(from))
-      if (to) query = query.lte('created_at', argentinaDayEnd(to))
 
       // Sin `await` el builder llega crudo a assertSupabaseResult, `data` queda
       // undefined y `/api/audit` explota al leer `entries.length` (500).

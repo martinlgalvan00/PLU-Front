@@ -18,6 +18,9 @@ export default function PromotionBenefitsSection({
   return (
     <section className="account-section promotion-benefits" id="account-benefits">
       <header className="account-section__heading">
+        <span className="account-section__icon account-section__icon--gold" aria-hidden>
+          <KeyRound size={19} />
+        </span>
         <span className="account-section__heading-copy">
           <span className="account-section__eyebrow">{t('account.benefits.eyebrow')}</span>
           <h2>{t('account.benefits.title')}</h2>

@@ -90,6 +90,9 @@ export default function MembersRequirementsCarousel({ items = [], ariaLabel, tit
                     style={{ '--offset': String(Math.max(offset, 0)) }}
                   >
                     <div className="members-req__card-head">
+                      <span className="members-req__card-index">
+                        {padIndex(index + 1)} / {totalLabel}
+                      </span>
                       <span className="members-req__card-icon">
                         <Icon size={22} strokeWidth={1.4} />
                       </span>
@@ -154,6 +157,9 @@ export default function MembersRequirementsCarousel({ items = [], ariaLabel, tit
                   <svg viewBox="0 0 16 16" width="16" height="16" focusable="false">
                     <path d="M3.5 8.5l3 3 6-6.5" pathLength="1" />
                   </svg>
+                </span>
+                <span className="members-req__step-index" aria-hidden>
+                  {padIndex(index + 1)}
                 </span>
                 <div className="members-req__step-body">
                   <h3 className="members-req__step-title">{item.title}</h3>

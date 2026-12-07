@@ -1,68 +1,27 @@
-import { SECURITY_USERS_BULK_MAX, securityUserEmailSchema } from '../lib/schemas/auth.js'
+export const SECURITY_TEAM_MAX = 50
 
-export const SECURITY_TEAM_MAX = SECURITY_USERS_BULK_MAX
-
-const EMAIL_TOKEN_RE = /[^\s,;<>()"']+@[^\s,;<>()"']+\.[^\s,;<>()"']+/g
-const isEmail = (value) => securityUserEmailSchema.safeParse(value).success
-
-export function securityAccessEmailStatus(result) {
-  return result?.emailStatus ?? (result?.emailed ? 'accepted' : 'failed')
-}
-
-// Estados donde volver a pedir el envío puede servir. `blocked` no (el
-// proveedor rechaza la dirección) y `processing` ya está en camino.
-const RETRYABLE_EMAIL_STATUSES = new Set(['failed', 'unavailable', 'not_requested', 'missing_access'])
-
-/** Altas del lote a las que todavía no les salió el mail con su acceso. */
-export function securityEmailRetryCandidates(created = []) {
-  return created.filter(
-    (item) => item?.user?.id && !item.emailed && RETRYABLE_EMAIL_STATUSES.has(securityAccessEmailStatus(item)),
-  )
-}
+const EMAIL_RE = /^\S+@\S+\.\S+$/
 
 export function createSecurityTeamMember(id, values = {}) {
   return {
     id,
     name: values.name ?? '',
     email: values.email ?? '',
-    zoneId: values.zoneId ?? '',
   }
 }
 
-export function deriveNameFromEmail(email) {
-  const localPart = String(email ?? '').split('@')[0] ?? ''
-  const words = localPart
+function deriveNameFromEmail(email) {
+  const localPart = email.split('@')[0] ?? ''
+  return localPart
     .replace(/[._-]+/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
     .trim()
-  if (words.length >= 3) return words
-  return words ? `Personal ${words}` : 'Personal Seguridad'
-}
-
-/**
- * Nombre y apellido que sugiere un mail, para autocompletar mientras se escribe:
- * `juan.portero@…` propone "Juan Portero". Devuelve vacío si el mail no se parece
- * a un nombre (solo números, símbolos), para no llenar el campo con basura. Es una
- * sugerencia: la persona que da el alta siempre puede corregirla.
- */
-export function suggestNameFromEmail(email) {
-  const local = String(email ?? '').trim().split('@')[0].split('+')[0]
-  if (!/^[\p{L}][\p{L}._-]*\d*$/u.test(local)) return ''
-  const words = local.replace(/\d+$/, '').split(/[._-]+/).filter(Boolean)
-  const name = words.map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ')
-  return name.length >= 3 ? name : ''
 }
 
 export function normalizeSecurityTeamMember(member) {
-  const email = String(member.email ?? '').trim().toLowerCase()
-  const explicitName = String(member.name ?? '').trim()
-  const name = explicitName || deriveNameFromEmail(email)
-  const zoneId = member.zoneId ? String(member.zoneId).trim() : ''
-  return {
-    name,
-    email,
-    ...(zoneId ? { zoneId } : {}),
-  }
+  const email = member.email.trim().toLowerCase()
+  const name = member.name.trim() || deriveNameFromEmail(email)
+  return { name, email }
 }
 
 export function validateSecurityTeamMembers(members) {
@@ -73,14 +32,11 @@ export function validateSecurityTeamMembers(members) {
   normalized.forEach((member, index) => {
     const row = members[index]
     const rowErrors = {}
-    const explicitName = String(row.name ?? '').trim()
 
-    if (explicitName && explicitName.length < 3) rowErrors.name = 'name'
-    if (!isEmail(member.email)) rowErrors.email = 'email'
-    else {
-      if (seenEmails.has(member.email)) rowErrors.email = 'duplicate'
-      seenEmails.add(member.email)
-    }
+    if (member.name.length < 3) rowErrors.name = 'name'
+    if (!EMAIL_RE.test(member.email)) rowErrors.email = 'email'
+    if (EMAIL_RE.test(member.email) && seenEmails.has(member.email)) rowErrors.email = 'duplicate'
+    if (EMAIL_RE.test(member.email)) seenEmails.add(member.email)
 
     if (Object.keys(rowErrors).length) errors[row.id] = rowErrors
   })
@@ -97,41 +53,27 @@ export function parseSecurityTeamImport(raw) {
   const members = []
   const invalid = []
 
-  String(raw ?? '')
+  raw
     .split(/\r?\n/)
-    .forEach((rawLine, index) => {
-      const line = rawLine.trim()
-      if (!line) return
-      const emailMatches = [...line.matchAll(EMAIL_TOKEN_RE)]
-        .map((match) => match[0].toLowerCase())
-        .filter(isEmail)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .forEach((line, index) => {
+      const parts = line
+        .split(/[\t,;]/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+      const emailPart = parts.find((part) => EMAIL_RE.test(part.toLowerCase()))
+      const email = emailPart?.toLowerCase() ?? ''
 
-      if (emailMatches.length === 0 || emailMatches.length !== (line.match(/@/g)?.length ?? 0)) {
+      if (!email) {
         invalid.push({ line: index + 1, value: line })
         return
       }
 
-      if (emailMatches.length > 1) {
-        emailMatches.forEach((email) => {
-          if (seen.has(email)) return
-          seen.add(email)
-          members.push(normalizeSecurityTeamMember({ name: '', email }))
-        })
-        return
-      }
-
-      const email = emailMatches[0]
       if (seen.has(email)) return
       seen.add(email)
 
-      // Primera columna no vacía que quede sin el email. Una fila de Excel trae
-      // más columnas (puesto, teléfono): no forman parte del nombre.
-      const namePart =
-        line
-          .replace(EMAIL_TOKEN_RE, '')
-          .split(/[\t,;]/)
-          .map((part) => part.replace(/[<>"]/g, '').trim())
-          .find(Boolean) ?? ''
+      const namePart = parts.find((part) => part !== emailPart) ?? ''
       members.push(normalizeSecurityTeamMember({ name: namePart, email }))
     })
 
@@ -162,12 +104,9 @@ export function countUnassignedActive(users = []) {
 export function formatSecurityAccessList(created) {
   return created
     .map((item) => {
-      const access = item.accessUrl || ''
-      const code = item.accessCode ? `Código: ${item.accessCode}` : ''
-      const password = item.tempPassword ? `Clave temporal: ${item.tempPassword}` : ''
-      return [item.user.name + ' · ' + item.user.email, password, code, access]
-        .filter(Boolean)
-        .join('\n')
+      const access = item.accessUrl || item.tempPassword || ''
+      const code = item.accessCode || ''
+      return [item.user.name + ' · ' + item.user.email, code, access].filter(Boolean).join('\n')
     })
     .join('\n\n')
 }

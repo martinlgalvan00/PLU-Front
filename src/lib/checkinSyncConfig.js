@@ -20,17 +20,6 @@ export const CHECKIN_SYNC = Object.freeze({
   // Si la red no contesta en este tiempo, se muestra la foto local y el
   // servidor corrige el veredicto cuando llega. No es la validez del QR.
   scanBudgetMs: 800,
-  // Tope de cada pedido de la puerta (preview, credencial, registrar). Un
-  // pedido colgado no puede dejar a la fila esperando: pasado esto el puesto
-  // usa la lista local o encola el ingreso.
-  doorRequestTimeoutMs: 4_000,
-  // Tope de cada ingreso que sube la cola. Sin él valía el de 30 s de
-  // `apiRequest`: con el AP del estadio vivo y sin salida a internet, cada
-  // entrada esperaba medio minuto y una cola de cientos tardaba media hora.
-  syncRequestTimeoutMs: 8_000,
-  // Una lista guardada hace más de un día y medio ya no describe el evento:
-  // se descarta al leerla.
-  allowlistMaxAgeMs: 36 * 60 * 60_000,
 })
 
 /**

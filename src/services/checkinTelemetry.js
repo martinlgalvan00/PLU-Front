@@ -37,7 +37,7 @@ function scheduleFlush() {
   }, FLUSH_DEBOUNCE_MS)
 }
 
-async function sendBatch(eventSlug, rawAttempts, { persistOnFailure = true } = {}) {
+async function sendBatch(eventSlug, rawAttempts) {
   // Una cola guardada por una versión anterior puede traer outcomes que el
   // servidor no acepta: se filtran acá, que es por donde pasa todo envío.
   const attempts = rawAttempts.filter((attempt) => REPORTABLE_OUTCOMES.has(attempt?.outcome))
@@ -51,9 +51,7 @@ async function sendBatch(eventSlug, rawAttempts, { persistOnFailure = true } = {
     if (error instanceof ApiError && (error.status === 400 || error.status === 422)) return true
     // Sin conexión (o el servidor 5xx): no se pierde, se encola para el
     // próximo sync -- mismo criterio que el check-in real offline.
-    // Lo que ya viene de la cola guardada no se vuelve a guardar: se duplicaba
-    // en cada sincronización fallida.
-    if (persistOnFailure && (error instanceof ApiError || error?.name === 'TypeError')) {
+    if (error instanceof ApiError || error?.name === 'TypeError') {
       await Promise.all(attempts.map((attempt) => enqueueScanEvent({ eventSlug, ...attempt })))
     }
     return false
@@ -136,7 +134,7 @@ export async function syncPendingScanEvents(eventSlug) {
   // rato junta más, y un solo envío grande volvía 400 cada vez.
   for (let index = 0; index < attempts.length; index += SERVER_BATCH_MAX) {
     const chunk = attempts.slice(index, index + SERVER_BATCH_MAX)
-    const ok = await sendBatch(eventSlug, chunk, { persistOnFailure: false })
+    const ok = await sendBatch(eventSlug, chunk)
     if (!ok) return
     await clearScanEvents(chunk.map((attempt) => attempt.clientId))
   }

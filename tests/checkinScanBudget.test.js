@@ -40,9 +40,7 @@ describe('resolveDoorScan', () => {
       onNetwork,
     })
 
-    expect(decision).toMatchObject({ source: 'local', local: { kind: 'ticket' } })
-    // "Registrar" puede esperar este mismo pedido en vez de encolar.
-    expect(decision.pending).toBeInstanceOf(Promise)
+    expect(decision).toEqual({ source: 'local', local: { kind: 'ticket' } })
     finish({ outcome: 'already_used' })
     await vi.waitFor(() => expect(onNetwork).toHaveBeenCalled())
     expect(onNetwork).toHaveBeenCalledWith({

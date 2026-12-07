@@ -240,7 +240,7 @@ describe('auth api', () => {
    * del trato: que efectivamente ahorre la consulta, y que revocar siga cortando
    * en el acto igual que antes.
    */
-  it('relee la sesión de la base en cada request', async () => {
+  it('resuelve la sesión sin volver a la base en el segundo request', async () => {
     const prisma = createPrismaDouble([
       {
         id: 'usr-1',
@@ -270,13 +270,12 @@ describe('auth api', () => {
     expect(first.status).toBe(200)
     expect(sessionReads).toBe(1)
 
-    // Sin caché en memoria: las instancias comparten la base, y una baja o un
-    // cambio de permisos hecho en otra tiene que verse en el próximo pedido.
+    // Tres requests más con la misma cookie: la base no se toca de nuevo.
     for (let index = 0; index < 3; index += 1) {
       const repeat = await fetch(`${target.url}/api/auth/me`, { headers: { Cookie: cookie } })
       expect((await repeat.json()).user?.email).toBe('admin@pluarg.com')
     }
-    expect(sessionReads).toBe(4)
+    expect(sessionReads).toBe(1)
 
     await target.close()
   })

@@ -1,10 +1,8 @@
-import { MapPin } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
-import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
-import CueIcon from './CueIcon.jsx'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
 import {
   MOTION_DISTANCE,
@@ -64,14 +62,12 @@ function laneCopy(kind, title, t) {
     case 'tickets':
       return {
         status: t('hero.statusTicketsOpen'),
-        live: true,
         cue: t('hero.seasonTicketsCue'),
         aria: t('hero.seasonTicketsAria', { event: title }),
       }
     case 'registration':
       return {
         status: t('hero.statusRegistrationOpen'),
-        live: true,
         cue: t('hero.seasonRegisterCue'),
         aria: t('hero.seasonRegisterAria', { event: title }),
       }
@@ -98,7 +94,7 @@ function LaneCue({ cue, decorative = false, motionProps = null }) {
   return (
     <Tag className="home-season-actions__go" aria-hidden={decorative || undefined} {...(motionProps ?? {})}>
       <span className="home-season-actions__cue">{cue}</span>
-      <CueIcon />
+      <ArrowRight size={13} strokeWidth={1.75} className="home-season-actions__arrow" />
     </Tag>
   )
 }
@@ -116,11 +112,8 @@ function LanePlace({ venue, location, motionProps = null }) {
   const Tag = motionProps ? m.span : 'span'
   return (
     <Tag className="home-season-actions__place" {...(motionProps ?? {})}>
-      <MapPin size={13} strokeWidth={1.75} aria-hidden className="home-season-actions__pin" />
-      <span className="home-season-actions__place-text">
-        {venue ? <span className="home-season-actions__venue">{venue}</span> : null}
-        {locality ? <span className="home-season-actions__locality">{locality}</span> : null}
-      </span>
+      {venue ? <span className="home-season-actions__venue">{venue}</span> : null}
+      {locality ? <span className="home-season-actions__locality">{locality}</span> : null}
     </Tag>
   )
 }
@@ -155,16 +148,7 @@ function PageLink({ label, ariaLabel, onClick, motionProps = null }) {
   )
 }
 
-function LaneBody({
-  dateParts,
-  copy,
-  title,
-  venue,
-  location,
-  countText = null,
-  metaExtra = null,
-  lineMotion,
-}) {
+function LaneBody({ dateParts, copy, title, venue, location, metaExtra = null, lineMotion }) {
   const at = (slot, clip = false) => lineMotion?.(slot, clip) ?? null
   return (
     <span className="home-season-actions__body">
@@ -181,14 +165,8 @@ function LaneBody({
           {title}
         </RevealLine>
         <LanePlace venue={venue} location={location} motionProps={at(2)} />
-        {countText ? (
-          <RevealLine className="home-season-actions__count" motionProps={at(3)}>
-            {countText}
-          </RevealLine>
-        ) : null}
         <span className="home-season-actions__meta">
           <RevealLine className="home-season-actions__status" motionProps={at(3)}>
-            {copy.live ? <span className="home-season-actions__live" aria-hidden /> : null}
             {copy.status}
           </RevealLine>
           {metaExtra}
@@ -205,8 +183,6 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
     event?.title ??
     (kind === 'tickets' ? t('hero.seasonTicketsFallback') : t('hero.seasonRegisterFallback'))
   const copy = laneCopy(kind, title, t)
-  // Cuánto falta es el dato que hace actuar: va entre la sede y el estado.
-  const countText = useMeetCountdown(event)
   const footMotion = lineMotion?.(4) ?? null
   const body = (
     <LaneBody
@@ -215,7 +191,6 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
       title={title}
       venue={event?.venue}
       location={event?.location}
-      countText={countText}
       lineMotion={lineMotion}
       metaExtra={
         kind === 'registration' ? (

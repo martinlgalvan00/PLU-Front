@@ -1,6 +1,4 @@
 import { normalizeWarmupAccess } from '../lib/warmupAccess.js'
-import { normalizeCredentialCoaches, normalizeDoorWindow } from '../lib/athleteDoorProfile.js'
-import { publishAthleteSnapshotInvalidation } from './liveSyncService.js'
 import { chunkProfileNoticeAthleteIds } from '../../shared/profileNotice.js'
 import { callRpc } from '../lib/rpcErrors.js'
 import { apiDelete, apiGet, apiGetMeta, apiPatch, apiPost, apiPut, apiRequest } from '../lib/api.js'
@@ -370,7 +368,6 @@ export function mapAthleteData({ athletes, athlete, memberships, registrations, 
       // para retomar el checkout del torneo correcto sin reparsear el título.
       eventSlug: registration?.eventSlug ?? null,
       amount: order.amount,
-      currency: order.currency ?? 'ARS',
       method: order.method,
       manualPaymentChannel: normalizedOrder.manualPaymentChannel,
       status: order.status,
@@ -450,16 +447,6 @@ const EMPTY_ATHLETE_SESSION = {
   payments: [],
 }
 
-const LIVE_SYNC_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * Clave del tópico en vivo de la cuenta (`account-sync:<clave>`). Sólo llega en
- * el snapshot propio; cualquier otra forma se ignora y queda el sondeo.
- */
-export function readLiveSyncKey(value) {
-  return typeof value === 'string' && LIVE_SYNC_KEY_PATTERN.test(value) ? value.toLowerCase() : null
-}
-
 /** Snapshot público de UN atleta (perfil propio, sin sesión de Supabase Auth). */
 export async function fetchAthleteSnapshot({ etag = null } = {}) {
   const { data: result, etag: nextEtag, notModified } = await apiGetMeta('/api/athletes/session', {
@@ -484,7 +471,6 @@ export async function fetchAthleteSnapshot({ etag = null } = {}) {
     memberships: mapped.memberships,
     registrations: mapped.registrations,
     payments: mapped.payments,
-    liveSyncKey: readLiveSyncKey(result.athlete?.live_sync_key),
     etag: nextEtag,
     notModified: false,
   }
@@ -1096,10 +1082,9 @@ export async function createCompetitionRegistrationCombo({
   }
 }
 
-export async function approveAthletePaymentOrder(orderId, { overrideReason, checklist } = {}) {
+export async function approveAthletePaymentOrder(orderId, { overrideReason } = {}) {
   const result = await apiPost(`/api/athletes/admin/payment-orders/${orderId}/approve`, {
     ...(overrideReason ? { overrideReason } : {}),
-    ...(checklist ? { checklist } : {}),
   })
   return {
     order: toCamelPaymentOrder(result.order),
@@ -1113,64 +1098,6 @@ export async function approveAthletePaymentOrder(orderId, { overrideReason, chec
 export async function rejectAthletePaymentOrder(orderId, reason) {
   const result = await apiPost(`/api/athletes/admin/payment-orders/${orderId}/reject`, { reason })
   return { order: toCamelPaymentOrder(result.order) }
-}
-
-/**
- * Revisión de transferencias (20271212100000). Las tres devuelven la orden
- * cerrada y cuánto de lo que habilitaba se dio de baja.
- */
-function toReviewActionResult(result) {
-  return {
-    order: toCamelPaymentOrder(result?.order),
-    duplicate: result?.duplicate === true,
-    registrationsCancelled: Number(result?.registrationsCancelled) || 0,
-    membershipsCancelled: Number(result?.membershipsCancelled) || 0,
-    athleteDowngraded: result?.athleteDowngraded === true,
-  }
-}
-
-/** Cierra una orden abierta (sin reintento sobre esa orden). */
-export async function cancelAthletePaymentOrderAsStaff(orderId, reason) {
-  return toReviewActionResult(
-    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/cancel`, { reason }),
-  )
-}
-
-/** Marca el comprobante de una orden en revisión como falso y la cierra. */
-export async function flagAthletePaymentProof(orderId, reason) {
-  return toReviewActionResult(
-    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/flag-proof`, { reason }),
-  )
-}
-
-/** Anula una aprobación manual; revierte la afiliación/inscripción que habilitó. */
-export async function revokeAthletePaymentApproval(orderId, { reason, flagProof = false }) {
-  return toReviewActionResult(
-    await apiPost(`/api/athletes/admin/payment-orders/${orderId}/revoke-approval`, {
-      reason,
-      ...(flagProof ? { flagProof: true } : {}),
-    }),
-  )
-}
-
-/**
- * Lo que hace falta al lado del comprobante para decidir: lo esperado, la
- * cuenta que cobra, los archivos repetidos y el historial de la persona.
- */
-export async function getAthletePaymentReviewContext(orderId) {
-  const context = await apiGet(`/api/athletes/admin/payment-orders/${orderId}/review`)
-  return {
-    order: context?.order ?? null,
-    athlete: context?.athlete ?? null,
-    event: context?.event ?? null,
-    proof: context?.proof ?? null,
-    duplicates: Array.isArray(context?.duplicates) ? context.duplicates : [],
-    history: {
-      counts: context?.history?.counts ?? {},
-      recent: Array.isArray(context?.history?.recent) ? context.history.recent : [],
-    },
-    account: context?.account ?? null,
-  }
 }
 
 /**
@@ -1318,10 +1245,6 @@ function toCredentialResult(result, eventSlug) {
       : null,
     // Entrada en calor: sólo la trae la credencial de staff (dice a quién entrena).
     warmup: normalizeWarmupAccess(result.registration?.warmup),
-    // Quién entrena al competidor: también sólo por la vía de staff.
-    coaches: normalizeCredentialCoaches(result.registration?.coaches),
-    // Fechas en que la credencial abre la puerta (días del torneo): vía staff.
-    doorWindow: normalizeDoorWindow(result.registration?.door_window),
     // Inscripciones vigentes del atleta. Se usan cuando el QR se escanea sin
     // `?evento=`: antes ese caso no devolvía ninguna y la puerta se quedaba
     // sin acción posible.
@@ -1346,32 +1269,29 @@ function toCredentialResult(result, eventSlug) {
  * correlativo, así que devolver cualquiera de los dos permitía cosecharlos
  * iterando códigos desde la home.
  *
- * Tampoco trae DNI, nacimiento ni foto: el token viaja en el QR, y el QR
- * termina en capturas e historias. Quien coteja identidad es la puerta, por
- * `getStaffMembershipCredential`. Sólo acepta el token (el número de socio es
- * correlativo).
+ * La foto (si el QR era un token y el atleta tiene `photo_path`) se firma en
+ * un endpoint Express rate-limited; si falla, la credencial igual se muestra
+ * con iniciales.
  */
 export async function getMembershipByCodeOrToken(code, eventSlug) {
   const result = await callRpc('get_membership_by_code_or_token', {
     p_code: code,
     p_event_slug: eventSlug ?? null,
   })
-  return toCredentialResult(result, eventSlug)
-}
+  const mapped = toCredentialResult(result, eventSlug)
 
-/**
- * El atleta regenera su QR. El anterior (y el QR legado de sus afiliaciones)
- * deja de abrir la credencial y la puerta. Avisa a esta pestaña y a las demás
- * para que la card y Mi QR relean el snapshot en el acto: el QR viejo ya no
- * sirve y no puede quedar en pantalla hasta el próximo sondeo.
- */
-export async function rotateMyCredential() {
-  const { credentialToken } = await apiPost('/api/athletes/me/credential/rotate', {})
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('plu:credential-rotated'))
+  if (mapped.athlete?.photoPath && !mapped.athlete.photoUrl) {
+    try {
+      const { photoUrl } = await apiGet(
+        `/api/athletes/public/credential-photo?code=${encodeURIComponent(code)}`,
+      )
+      if (photoUrl) mapped.athlete.photoUrl = photoUrl
+    } catch {
+      // La verificación de puerta no depende de la foto.
+    }
   }
-  publishAthleteSnapshotInvalidation()
-  return credentialToken ?? null
+
+  return mapped
 }
 
 /**
@@ -1379,10 +1299,9 @@ export async function rotateMyCredential() {
  * API con sesión de staff (`admin.checkin.execute` + alcance de evento) en vez
  * de por la RPC pública.
  */
-export async function getStaffMembershipCredential(code, eventSlug, { timeoutMs } = {}) {
+export async function getStaffMembershipCredential(code, eventSlug) {
   const query = eventSlug ? `?eventSlug=${encodeURIComponent(eventSlug)}` : ''
-  const path = `/api/tickets/credentials/${encodeURIComponent(code)}${query}`
-  const result = timeoutMs ? await apiRequest(path, { timeoutMs }) : await apiGet(path)
+  const result = await apiGet(`/api/tickets/credentials/${encodeURIComponent(code)}${query}`)
   return toCredentialResult(result, eventSlug)
 }
 
@@ -1412,17 +1331,8 @@ export async function listAthletePaymentOrders(filters = {}) {
   if (filters.financed) params.set('financed', 'true')
   if (filters.limit) params.set('limit', String(filters.limit))
   if (filters.withCounts) params.set('withCounts', 'true')
-  // Recuento: días en hora argentina sobre la creación de la orden y evento
-  // de la inscripción. `withTotals` suma el filtro entero en la base; `all`
-  // lo trae completo (paginado del lado del servidor) para exportar.
-  if (filters.from) params.set('from', filters.from)
-  if (filters.to) params.set('to', filters.to)
-  if (filters.eventId) params.set('eventId', filters.eventId)
-  if (filters.athleteId) params.set('athleteId', filters.athleteId)
-  if (filters.withTotals) params.set('withTotals', 'true')
-  if (filters.all) params.set('all', 'true')
   const query = params.toString()
-  const { orders, counts, totals } = await apiGet(
+  const { orders, counts } = await apiGet(
     `/api/athletes/admin/payment-orders${query ? `?${query}` : ''}`,
   )
 
@@ -1441,7 +1351,6 @@ export async function listAthletePaymentOrders(filters = {}) {
         : null,
     })),
     counts: counts ?? null,
-    totals: totals ?? null,
   }
 }
 
@@ -1670,24 +1579,8 @@ export async function registerAthletePhoto(_athleteId, photoPath) {
   return { athlete: toCamelAthlete(row) }
 }
 
-/**
- * `offlineScannedAt` sólo viaja cuando la cola sincroniza un ingreso sin
- * conexión: el servidor rechaza con PLU17 el de otra jornada. `timeoutMs`
- * aborta el pedido de verdad (la puerta no espera 30 s con gente en fila).
- */
-export async function checkInRegistration(
-  registrationId,
-  gate,
-  { eventSlug, offlineScannedAt = null, timeoutMs, idempotencyKey } = {},
-) {
-  const result = await apiPost(
-    `/api/tickets/registrations/${registrationId}/checkin`,
-    { gate, eventSlug, ...(offlineScannedAt ? { offlineScannedAt } : {}) },
-    {
-      ...(timeoutMs ? { timeoutMs } : {}),
-      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
-    },
-  )
+export async function checkInRegistration(registrationId, gate) {
+  const result = await apiPost(`/api/tickets/registrations/${registrationId}/checkin`, { gate })
   return {
     registration: toCamelRegistrationEntry({ registration: result.registration }),
     checkIn: {

@@ -1106,65 +1106,6 @@
   opacity: 0.5;
 }
 
-/* Lo que acompaña a cada foto o logo (descripción, nombre y link del sponsor)
-   y los pares de preguntas frecuentes. */
-.admin-landing-items,
-.admin-landing-faqs {
-  display: grid;
-  gap: 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.admin-landing-items__item {
-  align-items: start;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: 64px minmax(0, 1fr);
-}
-
-.admin-landing-items__item > img {
-  aspect-ratio: 4 / 3;
-  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
-  border-radius: 8px;
-  display: block;
-  object-fit: cover;
-  width: 100%;
-}
-
-.admin-landing-items__fields {
-  border: 0;
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  min-width: 0;
-  padding: 0;
-}
-
-.admin-landing-items__fields > legend {
-  font-size: 12.5px;
-  font-weight: 600;
-  margin-bottom: 4px;
-  padding: 0;
-}
-
-.admin-landing-document {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-}
-
-.admin-landing-document a {
-  color: var(--admin-link, var(--color-brand-celeste));
-  font-weight: 600;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-}
-
 /* ---- Pasar a Constructor ---- */
 
 .admin-landing-convert {

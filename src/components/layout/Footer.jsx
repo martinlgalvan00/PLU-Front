@@ -7,7 +7,6 @@ import {
 } from '../../lib/eventNavigation.js'
 import AnalyticsOptOut from '../ui/AnalyticsOptOut.jsx'
 import BrandLogo from '../ui/BrandLogo.jsx'
-import ChalkField from './chalkField/ChalkField.jsx'
 import { openCookiePreferences } from '../../services/cookieConsentService.js'
 
 function competitionFooterItems(navEvents) {
@@ -30,7 +29,6 @@ function competitionFooterItems(navEvents) {
     { key: 'shop' },
     { key: 'results' },
     { key: 'records' },
-    { key: 'national' },
     { key: 'standards' },
   ]
 }
@@ -45,10 +43,9 @@ function FooterLink({ item, onNavigate, t }) {
 }
 
 /**
- * `checkoutFocus`: durante el alta, la inscripción, en toda el área logueada y
- * en Gracias (recién pagó)
- * se omite el bloque "Empezá tu recorrido · Afiliarme ahora" — otra acción
- * principal compitiendo con la que la persona vino a completar.
+ * `checkoutFocus`: durante el alta o la inscripción se omite el bloque
+ * "Empezá tu recorrido · Afiliarme ahora" — otra acción principal compitiendo
+ * con el pago que la persona vino a completar.
  */
 export default function Footer({ onNavigate, navEvents = [], checkoutFocus = false }) {
   const { t } = useI18n()
@@ -77,33 +74,28 @@ export default function Footer({ onNavigate, navEvents = [], checkoutFocus = fal
         <div className="institutional-footer__glow-line" />
       </div>
 
-      {/* Cierre a sangre: banda oscura en los dos temas con el magnesio como
-          único material. Vive fuera de __inner para cubrir todo el ancho. */}
-      {checkoutFocus ? null : (
-        <div className="institutional-footer__cta surface-dark-island bg-surface bg-surface--chalk">
-          <ChalkField />
-          <div className="institutional-footer__cta-inner">
+      <div className="institutional-footer__inner">
+        {checkoutFocus ? null : (
+          <div className="institutional-footer__cta">
             <p className="institutional-footer__kicker">{t('footer.actionEyebrow')}</p>
             <h2 className="institutional-footer__cta-title">{t('footer.actionTitle')}</h2>
 
             <div className="institutional-footer__cta-row">
               <button
                 type="button"
-                className="btn btn--gold institutional-footer__action-editorial motion-icon-shift"
+                className="institutional-footer__action-editorial motion-icon-shift"
                 onClick={() => onNavigate?.('members')}
               >
                 <span>{t('footer.actionCta')}</span>
-                <ArrowRight size={18} aria-hidden className="motion-icon-shift__target" />
+                <ArrowRight size={20} aria-hidden className="motion-icon-shift__target" />
               </button>
               <a href={buildMailtoHref()} className="institutional-footer__mail-editorial">
                 {CONTACT_EMAIL}
               </a>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="institutional-footer__inner">
         <div className="institutional-footer__lead">
           <div className="institutional-footer__brand">
             <button type="button" aria-label={t('nav.home')} onClick={() => onNavigate?.('home')}>

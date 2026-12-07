@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ClipboardList,
-  Download,
   Eye,
   EyeOff,
   Mail,
@@ -1614,6 +1613,14 @@ export default function RegistrationsSection({
         actions={
           isGloballyEmpty ? null : (
             <>
+              <ExportButton
+                label={t('admin.registrationSheet.export')}
+                ariaLabel={t('admin.registrationSheet.exportAria', {
+                  count: filteredRegistrations.length,
+                })}
+                onClick={() => void exportRegistrationSheet()}
+                disabled={sheetExporting || filteredRegistrations.length === 0}
+              />
               {canSetStatus ? (
                 <button
                   type="button"
@@ -1626,25 +1633,6 @@ export default function RegistrationsSection({
                   <span className="export-btn__label">{t('admin.registrationSheet.import')}</span>
                 </button>
               ) : null}
-              {/* Cuatro descargas, un solo control: un ícono al frente y los
-                  formatos pegados, en vez de cinco botones sueltos con uno
-                  pintado de oro. */}
-              <div
-                className="admin-export-group"
-                role="group"
-                aria-label={t('admin.actions.downloadsGroup')}
-              >
-              <span className="admin-export-group__icon" aria-hidden>
-                <Download size={15} />
-              </span>
-              <ExportButton
-                label={t('admin.registrationSheet.export')}
-                ariaLabel={t('admin.registrationSheet.exportAria', {
-                  count: filteredRegistrations.length,
-                })}
-                onClick={() => void exportRegistrationSheet()}
-                disabled={sheetExporting || filteredRegistrations.length === 0}
-              />
               <ExportButton
                 label={t('admin.actions.exportCsvShort')}
                 ariaLabel={
@@ -1673,6 +1661,7 @@ export default function RegistrationsSection({
                       filters.event && filters.event !== 'all' ? filters.event : null,
                   })
                 }
+                variant="gold"
               />
               <ExportButton
                 label={t('admin.actions.exportLiftersShort')}
@@ -1682,7 +1671,6 @@ export default function RegistrationsSection({
                   void loadLiftersReadiness(eventSlug)
                 }}
               />
-              </div>
             </>
           )
         }
@@ -1918,7 +1906,7 @@ export default function RegistrationsSection({
                   // suma (~910px) es lo mínimo antes de que se corte la acción.
                   // Sin ancho, esta absorbía todo (700px para un nombre y un
                   // gimnasio) y apretaba el resto.
-                  width: 184,
+                  width: 168,
                   mobile: 'primary',
                   sortable: true,
                   render: (row) => (
@@ -1940,7 +1928,7 @@ export default function RegistrationsSection({
                       // el evento solo; categoría y peso van en sus propias filas.
                       key: 'event',
                       label: t('admin.columns.event'),
-                      width: 132,
+                      width: 120,
                       mobile: 'default',
                       mobileMeta: 'labeled',
                       sortable: true,
@@ -1956,7 +1944,7 @@ export default function RegistrationsSection({
                 {
                   key: 'meet',
                   label: t('admin.liftersExport.meetColumn'),
-                  width: 220,
+                  width: 228,
                   className: 'data-table__column--meet',
                   ellipsis: false,
                   mobile: 'default',
@@ -2035,10 +2023,6 @@ export default function RegistrationsSection({
                             {row.meet.warning.message}
                           </span>
                         ) : null}
-                        {/* Estado y acciones en un renglón: las tres acciones son
-                            enlaces chicos al lado del estado, no tres pastillas
-                            que sumaban una línea entera por fila. */}
-                        <div className="admin-meet-facts__foot">
                         <span className={`admin-meet-facts__status admin-export-readiness admin-export-readiness--${row.meet.exportStatus.toLowerCase()}`}>
                           <span className="admin-meet-facts__mark" aria-hidden />
                           {t(`admin.liftersExport.${statusKey}`)}
@@ -2093,7 +2077,6 @@ export default function RegistrationsSection({
                             </button>
                           </div>
                         ) : null}
-                        </div>
                       </div>
                     )
                   },
@@ -2122,7 +2105,7 @@ export default function RegistrationsSection({
                   // quedan juntas y se ven de un vistazo las que faltan repartir.
                   key: 'schedule',
                   label: t('admin.columns.schedule'),
-                  width: 100,
+                  width: 96,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
@@ -2154,7 +2137,7 @@ export default function RegistrationsSection({
                 {
                   key: 'status',
                   label: t('admin.columns.status'),
-                  width: 168,
+                  width: 152,
                   mobile: 'badge',
                   sortable: true,
                   render: (row) => (
@@ -2164,7 +2147,7 @@ export default function RegistrationsSection({
                 {
                   key: 'payment',
                   label: t('admin.columns.payment'),
-                  width: 96,
+                  width: 136,
                   mobile: 'badge',
                   mobileSortable: false,
                   sortable: true,
@@ -2178,7 +2161,7 @@ export default function RegistrationsSection({
                   // Mercado Pago o "Sin comprobante". Sin precargar binarios.
                   key: 'proof',
                   label: t('admin.columns.proof'),
-                  width: 112,
+                  width: 120,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,

@@ -11,18 +11,7 @@ export async function openSecurityGate(page, eventSlug) {
   await acceptCookies(page)
 }
 
-// En ramas con login por pestañas arranca en "Código de puerta"; en las demás
-// el mail ya está a la vista. Sólo cambiamos de pestaña si existe.
-export async function chooseAccountLogin(page) {
-  const accountTab = page.getByRole('tab', { name: /cuenta/i })
-  if (await accountTab.isVisible().catch(() => false)) {
-    await accountTab.click()
-  }
-  await expect(page.locator('input[name="email"]')).toBeVisible()
-}
-
 export async function loginSecurityGate(page, { email, password, eventTitle }) {
-  await chooseAccountLogin(page)
   await page.locator('input[name="email"]').fill(email)
   await page.locator('input[name="password"]').fill(password)
   await page.getByRole('button', { name: /entrar a seguridad/i }).click()
@@ -57,9 +46,7 @@ export async function scanCredential(page, codeOrUrl) {
   await dismissScanResult(page)
   const input = page.locator('#admin-checkin-manual')
   await expect(input).toBeEnabled()
-  await input.fill('')
   await input.fill(codeOrUrl)
-  await expect(input).toHaveValue(codeOrUrl)
   await page.getByRole('button', { name: /^verificar$/i }).click()
   await expect(page.locator('.admin-checkin-result')).toBeVisible({ timeout: 15_000 })
 }

@@ -1,11 +1,13 @@
 import { normalizeWeighInWindows } from '../lib/weighInWindows.js'
 import {
   emptyEventLanding,
+  eventLandingIsPublic,
   eventLandingFromEvent,
   landingPayloadForMerge,
   normalizeEventLanding,
   syncLandingSlotsFromPublicCopy,
 } from '../lib/eventLanding.js'
+import { withLandingBlockImageUrls } from '../lib/eventLandingLayout.js'
 import { normalizeEventPublicCopy } from '../lib/eventPublicSurface.js'
 import {
   DEFAULT_EVENT_PUBLIC_SURFACE,
@@ -19,6 +21,7 @@ import {
 } from '../lib/eventPricing.js'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { isRegistrationOpen } from '../lib/status.js'
+import { hiddenLandingTakesRegistrations } from '../../shared/registrationSaleState.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api.js'
 import { compressImageFile } from '../lib/compressImageFile.js'
@@ -966,10 +969,116 @@ export function mapAdminEventRow(row, index = 0) {
   }
 }
 
-// El servidor entrega el catalogo con los campos autorizados.
+function constructionLandingRules(event) {
+  const landing = event.landing ?? {}
+  return {
+    templateId: landing.templateId,
+    themeId: landing.themeId,
+    publicVisible: false,
+    ...(landing.layout
+      ? { layout: { palette: landing.layout.palette, motion: landing.layout.motion } }
+      : {}),
+  }
+}
+
+/** Espejo cliente de `underConstructionCatalogEvent` (server): solo slug y título. */
+function underConstructionPublicEvent(event) {
+  return mapSupabaseEventRow({
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    published: true,
+    status: 'proximamente',
+    rules: { landing: constructionLandingRules(event) },
+  })
+}
+
+/**
+ * Espejo cliente de `registrationOnlyCatalogEvent` (server): el evento entero
+ * para poder inscribirse, sin la página que todavía se está armando.
+ */
+function registrationOnlyPublicEvent(event) {
+  return {
+    ...event,
+    heroImageUrl: null,
+    publicCopy: normalizeEventPublicCopy(null),
+    landing: normalizeEventLanding(constructionLandingRules(event), { slug: event.slug }),
+  }
+}
+
+export const PUBLISHED_EVENTS_SELECT = `
+  id, slug, title, description, venue, location,
+  starts_at, ends_at,
+  registration_opens_at, registration_closes_at,
+  ticket_sales_opens_at, ticket_sales_closes_at,
+  capacity, status, published, requires_membership, price, manual_price, currency, rules, logo_path,
+  scheduled_price, scheduled_manual_price, price_effective_at,
+  live_stream_url, live_stream_provider, live_status, created_at, updated_at,
+  eventDays:event_days(id, day_index, label, date),
+  comboOffer:event_combo_offers(id, membership_plan_id, price, manual_price, currency, active, starts_at, ends_at, audience, financed, archived_at),
+  ticketTypes:ticket_types(
+    id, name, description, price, wise_price, manual_price, quota, sort_order, active,
+    sales_opens_at, sales_closes_at, valid_from, valid_until,
+    qr_validity_mode, qr_validity_duration_minutes, access_usage_mode, payment_channels,
+    ticketTypeDays:ticket_type_days(event_day_id),
+    includedAddons:ticket_type_included_addons(addon_id),
+    credentials:ticket_type_credentials(id, label, zone_scopes, sort_order)
+  )
+`
+
+/** Eventos visibles al público. Preferimos Express (service role) para no
+ * depender de RLS/anon del browser; cae a Supabase client si la API no responde. */
 export async function fetchPublishedEvents() {
-  const { events } = await apiGet('/api/events/catalog')
-  return Array.isArray(events) ? events.map((row) => mapPublishedEventRow(row)) : []
+  try {
+    const { events } = await apiGet('/api/events/catalog')
+    if (Array.isArray(events) && events.length > 0) {
+      return events.map((row) => mapPublishedEventRow(row))
+    }
+  } catch (error) {
+    console.warn(
+      'Catálogo público vía API no disponible, intento Supabase client.',
+      error?.message ?? error,
+    )
+  }
+
+  if (!isSupabaseConfigured) return []
+
+  const supabase = await getSupabaseClient()
+  const { data, error } = await supabase
+    .from('events')
+    .select(PUBLISHED_EVENTS_SELECT)
+    .eq('published', true)
+  if (error) throw error
+  const events = (data ?? []).map((row) => {
+    const logoUrl =
+      row.logo_url ??
+      (row.logo_path
+        ? supabase.storage.from('event-logos').getPublicUrl(row.logo_path).data.publicUrl
+        : null)
+    const heroPath = row.rules?.landing?.slots?.heroImagePath
+    const heroImageUrl =
+      row.hero_image_url ??
+      (heroPath
+        ? supabase.storage.from('event-media').getPublicUrl(heroPath).data.publicUrl
+        : null)
+    const rules = row.rules
+      ? withLandingBlockImageUrls(
+          row.rules,
+          (path) => supabase.storage.from('event-media').getPublicUrl(path).data.publicUrl,
+        )
+      : row.rules
+    return mapPublishedEventRow({ ...row, rules, logo_url: logoUrl, hero_image_url: heroImageUrl })
+  })
+
+  // Si la API no esta disponible, el fallback debe respetar el mismo
+  // interruptor de visibilidad que protege el catalogo del servidor: una landing
+  // apagada queda solo como "en construccion", sin datos del evento.
+  return events.map((event) => {
+    if (eventLandingIsPublic(event)) return event
+    return hiddenLandingTakesRegistrations(event)
+      ? registrationOnlyPublicEvent(event)
+      : underConstructionPublicEvent(event)
+  })
 }
 
 /** Vacío = sin tope de entradas. El número viaja tal cual, incluso 0. */
@@ -1264,46 +1373,6 @@ export function validateEventHeroFile(file) {
   if (!EVENT_HERO_MIME_TYPES.has(file.type)) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
   if (file.size > EVENT_HERO_MAX_BYTES) return { error: 'La imagen supera el límite de 5 MB.' }
   return { ok: true }
-}
-
-const EVENT_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
-
-export function validateEventDocumentFile(file) {
-  if (!file) return { error: 'Elegí un archivo PDF.' }
-  if (file.type !== 'application/pdf' || !/.pdf$/i.test(file.name ?? '')) {
-    return { error: 'El documento tiene que ser un PDF.' }
-  }
-  if (file.size > EVENT_DOCUMENT_MAX_BYTES) return { error: 'El PDF supera el límite de 5 MB.' }
-  return { ok: true }
-}
-
-/**
- * Sube un PDF de la landing (bloque "Documento", p. ej. el reglamento) y
- * devuelve `{ path, url }`. Como el hero, no persiste: la ruta queda en el
- * bloque al guardar el evento.
- */
-export async function uploadEventDocumentRequest(slug, file) {
-  if (!slug) throw new Error('Falta el slug del evento.')
-  const validation = validateEventDocumentFile(file)
-  if (validation.error) throw new ApiError(validation.error, { status: 400 })
-  if (!isSupabaseConfigured) {
-    throw new ApiError('Supabase no está configurado. No se puede subir el documento.', {
-      status: 503,
-    })
-  }
-  const upload = await apiPost(`/api/events/${encodeURIComponent(slug)}/document/upload-url`, {
-    contentType: 'application/pdf',
-    size: file.size,
-  })
-  const supabase = await getSupabaseClient()
-  const { error } = await supabase.storage
-    .from('event-media')
-    .uploadToSignedUrl(upload.path, upload.token, file, {
-      contentType: 'application/pdf',
-      cacheControl: '31536000',
-    })
-  if (error) throw new ApiError(error.message || 'No se pudo subir el documento.', { status: 502 })
-  return { path: upload.path, url: upload.url ?? null }
 }
 
 /**

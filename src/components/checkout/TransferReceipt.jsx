@@ -82,10 +82,6 @@ export default function TransferReceipt({
   financedPaymentDueAt = null,
   onConfirmed,
   accountDetails = null,
-  // Referencia de la orden (MORD-…). Finanzas busca por ella en la cola de
-  // cobros: en el motivo de la transferencia es lo que une el movimiento
-  // bancario con la orden sin adivinar por nombre e importe.
-  reference = null,
 }) {
   const { t } = useI18n()
   const [notes, setNotes] = useState('')
@@ -149,20 +145,7 @@ export default function TransferReceipt({
       : []),
   ]
 
-  const orderReference = String(reference ?? '').trim()
-  const transferRows = [
-    ...(isWise ? wiseRows : bankRows),
-    ...(orderReference
-      ? [
-          {
-            labelKey: 'account.membership.transferReference',
-            value: orderReference,
-            meta: t('account.membership.transferReferenceMeta'),
-            className: 'account-transfer-data__row--code',
-          },
-        ]
-      : []),
-  ]
+  const transferRows = isWise ? wiseRows : bankRows
 
   function copyAria(fieldKey) {
     return t('account.membership.transferCopyField', { field: t(fieldKey) })

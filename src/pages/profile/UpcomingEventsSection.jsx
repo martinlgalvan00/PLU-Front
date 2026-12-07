@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, ArrowRight } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Trophy } from 'lucide-react'
 import PitbullBrandMark from '../../components/ui/PitbullBrandMark.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { EVENT_STATUS } from '../../lib/events.js'
@@ -21,21 +21,9 @@ import { resolveCredentialCode } from '../../lib/credentialQr.js'
 import { isRegistrationAdmitted } from '../../lib/status.js'
 import { getEventComboAvailability } from '../../services/comboOfferService.js'
 import FinancedDebtNotice from '../../components/ui/FinancedDebtNotice.jsx'
-import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
-import { closedRegistrations } from '../../lib/cancelledPurchases.js'
 
 function eventRequiresMembership(event) {
   return event?.requiresMembership === true || event?.requires_membership === true
-}
-
-/** "12 dic": son próximos torneos, el año sobra y en la columna partía la fecha en dos líneas. */
-function formatEventDay(dateISO, locale) {
-  const date = new Date(`${dateISO}T12:00:00`)
-  if (Number.isNaN(date.getTime())) return ''
-  return date
-    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', { day: '2-digit', month: 'short' })
-    .replace('.', '')
-    .replace('-', ' ')
 }
 
 export default function UpcomingEventsSection({
@@ -153,18 +141,18 @@ export default function UpcomingEventsSection({
   }
 
   const credentialCode = resolveCredentialCode({ athlete, membership, latestMembership })
-  const cancelledRegistrations = closedRegistrations(athleteRegistrations)
 
   return (
     <section id="account-events" className="account-section account-section--events">
       <div className="account-section__heading">
+        <div className="account-section__icon account-section__icon--gold" aria-hidden>
+          <Trophy size={21} strokeWidth={1.75} />
+        </div>
         <div>
           <span>{t('account.events.eyebrow')}</span>
           <h2>{t('account.events.title')}</h2>
         </div>
       </div>
-
-      <CancelledPurchasesNotice items={cancelledRegistrations} concept="registration" />
 
       {/* Banner global de perfil incompleto (aparece cuando se toca inscribirse sin perfil completo) */}
       {incompleteWarningEvent && (
@@ -239,12 +227,7 @@ export default function UpcomingEventsSection({
                 key={event.slug}
                 className={`account-events-list__row${showingWarningForThis ? ' is-warning-active' : ''}`}
               >
-                {/* El catálogo público trae sólo `dateISO` (`event.date` lo arma el
-                    mapper del panel): sin formatearla acá, la columna de fecha
-                    quedaba vacía para el atleta. */}
-                <time dateTime={event.dateISO}>
-                  {event.dateISO ? formatEventDay(event.dateISO, locale) : event.date}
-                </time>
+                <time dateTime={event.dateISO}>{event.date}</time>
                 <div className="account-events-list__body">
                   {isPitbull ? (
                     <>

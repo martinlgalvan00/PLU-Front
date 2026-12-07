@@ -68,10 +68,10 @@ function humanEventDate(value, locale) {
  *   membershipExpiration  string? — ej. "31 dic 2026" (variant 'membership')
  *   attendeeDocument string? — DNI del asistente (variant 'ticket')
  *   dayPassLabel     string? — ej. "Día 1 · 12 Dic" o "Ambos días" (variant 'ticket')
- *   qrCode           string? — código que va DENTRO del QR de una entrada
- *                              (variant 'ticket'): el qrToken opaco, no el
- *                              ticketCode humano. Las credenciales de atleta
- *                              no llevan QR porque la pieza se publica.
+ *   qrCode           string? — código que va DENTRO del QR si es distinto al
+ *                              mostrado en pantalla (ej. ticket.qrToken opaco,
+ *                              vs. athleteCode/ticketCode humano). Si no se
+ *                              pasa, el QR usa athleteCode como antes.
  *   variant          'event' | 'membership' | 'unified' | 'ticket'
  *   format           'square' | 'story' — 'square' es 1080×1080 (feed/post);
  *                     'story' es 1080×1920 (historia de Instagram, con
@@ -184,16 +184,13 @@ export default function EventShareCard({
 
   // QR de verificación — permite validar la credencial en la puerta del evento
   // o establecimiento escaneando desde cualquier celular, sin apps extra.
+  const [qrSrc, setQrSrc] = useState(null)
+  const [qrSettled, setQrSettled] = useState(() => !(qrCode ?? athleteCode))
   // Para entradas, el QR tiene que llevar el qrToken opaco (alta entropía),
   // no el athleteCode/ticketCode humano — ese es secuencial y adivinable.
   // Ver server/modules/ticketing: el qrToken es lo único que el backend
   // acepta para verificar/hacer check-in.
-  // La credencial de atleta no lleva QR: esta pieza se publica en redes, y el
-  // token del atleta abre su credencial y la puerta de todos sus torneos.
-  // Quien lo escanea desde una historia no tiene por qué poder usarlo.
-  const codeForQr = isTicket ? (qrCode ?? athleteCode) : null
-  const [qrSrc, setQrSrc] = useState(null)
-  const [qrSettled, setQrSettled] = useState(() => !codeForQr)
+  const codeForQr = qrCode ?? athleteCode
 
   useEffect(() => {
     if (!codeForQr) {

@@ -13,7 +13,6 @@ export default function ContactPage({ onNavigate }) {
   return (
     <main className="page institutional-page contact-page contact-page--institutional">
       <InstitutionalPageHero
-        material="chalk"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -38,6 +37,7 @@ export default function ContactPage({ onNavigate }) {
         className="institutional-hero--editorial"
         description={t('pages.contact.heroDesc')}
         eyebrow={t('pages.contact.heroEyebrow')}
+        index="CT / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.contact.heroTitle')}
       />

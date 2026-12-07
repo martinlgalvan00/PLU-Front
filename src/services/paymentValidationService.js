@@ -189,7 +189,6 @@ export function buildPaymentValidationItem(
     mode,
     type: 'payment',
     paymentId: order.id,
-    status: order.status ?? null,
     concept: order.concept ?? order.conceptType ?? null,
     // Solo la aprobacion normal de una orden manual de atleta puede omitir el
     // archivo. El modo settle conserva su propia guarda.

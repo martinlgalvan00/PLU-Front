@@ -46,8 +46,7 @@ describe('BuyerTicketsWallet', () => {
     })
 
     expect(screen.getByTestId('ticket-pass-preview').textContent).toBe('Camila Rearte')
-    // Un solo QR a la vista: «Repartir entradas» lista personas, no QR.
-    expect(screen.getAllByTestId('ticket-pass-preview')).toHaveLength(1)
+    expect(screen.queryByRole('list')).toBeNull()
 
     // Un solo selector de titulares (sin flechas ni contador): el activo está marcado.
     const group = screen.getByRole('group', { name: 'Entradas de esta compra' })
@@ -83,7 +82,7 @@ describe('BuyerTicketsWallet', () => {
 
     expect(screen.queryByTestId('ticket-pass-preview')).toBeNull()
     expect(screen.queryByText('AB12CD')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Descargar imagen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Descargar entrada' })).toBeNull()
     // Fecha corta, con espacios no cortables para que no se parta en mobile.
     expect(screen.getByText(/Se habilita el lun\s1\sjun\s·\s00:00/)).toBeTruthy()
     // Cuenta regresiva y línea de tiempo con las fechas reales de la entrada.

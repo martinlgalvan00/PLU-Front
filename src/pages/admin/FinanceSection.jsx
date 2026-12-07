@@ -13,12 +13,10 @@ import {
 import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
 import AdminExpenseDialog from '../../components/admin/AdminExpenseDialog.jsx'
-import EventClosingDialog from '../../components/admin/EventClosingDialog.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import AdminReadOnlyTag from '../../components/admin/AdminReadOnlyTag.jsx'
 import { AdminMonoCell, AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
-import LedgerBreakdown from '../../components/admin/LedgerBreakdown.jsx'
 import LedgerEntryComposer from '../../components/admin/LedgerEntryComposer.jsx'
 import LedgerGridCell from '../../components/admin/LedgerGridCell.jsx'
 import LedgerPastePreview from '../../components/admin/LedgerPastePreview.jsx'
@@ -34,13 +32,11 @@ import {
   moveLedgerFocus,
 } from '../../lib/ledgerGridNav.js'
 import { isLedgerGridPaste, parseLedgerDate, parseLedgerPaste } from '../../lib/ledgerPaste.js'
-import { fetchAdminEvents } from '../../services/eventAdminService.js'
-import { createCsv, createSpreadsheet } from '../../services/exportService.js'
+import { createCsv } from '../../services/exportService.js'
 import {
   createEntries,
   createEntry,
   deleteEntry,
-  fetchFinanceCategories,
   fetchFinanceReport,
   updateEntry,
 } from '../../services/financeService.js'
@@ -69,8 +65,6 @@ const CONCEPT_FILTER = {
   registration: 'registration',
   combo: 'combo',
   ticket: 'ticket',
-  shop: 'shop',
-  refund: 'refund',
   manualIncome: 'manual_income',
   expense: 'expense',
   other: 'other',
@@ -85,17 +79,8 @@ const CONCEPT_BREAKDOWN_ORDER = [
   CONCEPT_FILTER.registration,
   CONCEPT_FILTER.combo,
   CONCEPT_FILTER.ticket,
-  CONCEPT_FILTER.shop,
-  CONCEPT_FILTER.refund,
   CONCEPT_FILTER.other,
 ]
-// El saldo, los totales y los desgloses son en pesos. Un cobro en otra moneda
-// (Wise cobra en USD) se lista con su moneda y se suma aparte.
-const BASE_CURRENCY = 'ARS'
-
-function isBaseCurrency(row) {
-  return (row?.currency ?? BASE_CURRENCY) === BASE_CURRENCY
-}
 const PERIOD_PRESET = {
   thisMonth: 'thisMonth',
   lastMonth: 'lastMonth',
@@ -172,21 +157,8 @@ function rangeForPreset(preset) {
   }
 }
 
-/**
- * Día del movimiento en hora argentina. Los cobros traen un timestamp UTC: un
- * pago del 31 a las 22:00 ART llega como el 1 a la 01:00 UTC, y cortarlo con
- * `slice(0, 10)` lo pasaba de mes. Los asientos manuales ya son una fecha.
- */
-function ledgerDay(value) {
-  const text = String(value ?? '')
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const time = new Date(text).getTime()
-  if (Number.isNaN(time)) return text.slice(0, 10)
-  return new Date(time - 3 * 3600 * 1000).toISOString().slice(0, 10)
-}
-
 function rowDateKey(row) {
-  return ledgerDay(row.occurredOn)
+  return String(row.occurredOn ?? '').slice(0, 10)
 }
 
 function compareLedgerRowsAsc(a, b) {
@@ -201,16 +173,15 @@ function withRunningBalance(rows) {
   const chronological = [...rows].sort(compareLedgerRowsAsc)
   const balanceById = new Map()
   for (const row of chronological) {
-    if (!isBaseCurrency(row)) continue
     const amount = Number(row.amount) || 0
     balance += row.kind === 'income' ? amount : -amount
     balanceById.set(row.id, balance)
   }
-  return rows.map((row) => ({ ...row, runningBalance: balanceById.get(row.id) ?? null }))
+  return rows.map((row) => ({ ...row, runningBalance: balanceById.get(row.id) ?? 0 }))
 }
 
 function computeTotals(rows) {
-  const totals = rows.filter(isBaseCurrency).reduce(
+  const totals = rows.reduce(
     (acc, row) => {
       const amount = Number(row.amount) || 0
       if (row.kind === 'income') acc.income += amount
@@ -236,7 +207,7 @@ const CELL_LIMITS = {
 const AMOUNT_MAX = 100_000_000
 
 function formatLedgerDate(value, locale) {
-  const iso = ledgerDay(value)
+  const iso = String(value ?? '').slice(0, 10)
   const date = new Date(`${iso}T00:00:00`)
   if (Number.isNaN(date.getTime())) return iso || '—'
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {
@@ -309,9 +280,6 @@ export default function FinanceSection({ canEdit = false }) {
   const [editorRow, setEditorRow] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleteError, setDeleteError] = useState('')
-  const [knownCategories, setKnownCategories] = useState([])
-  const [events, setEvents] = useState([])
-  const [closingEvent, setClosingEvent] = useState(null)
   const reportLoadedRef = useRef(false)
   const activePreset = useMemo(() => resolvePeriodPreset(from, to), [from, to])
 
@@ -338,7 +306,7 @@ export default function FinanceSection({ canEdit = false }) {
     if (reportLoadedRef.current) setRefreshing(true)
     else setInitialLoading(true)
     try {
-      setReport(await fetchFinanceReport({ from, to, query, compare: true }))
+      setReport(await fetchFinanceReport({ from, to, query }))
       reportLoadedRef.current = true
     } catch (loadError) {
       setError(loadError.message)
@@ -351,33 +319,6 @@ export default function FinanceSection({ canEdit = false }) {
   useEffect(() => {
     void load()
   }, [load])
-
-  // Rubros de cualquier período y eventos para asignar un asiento: si fallan,
-  // la carga sigue con las sugerencias del período y sin selector de evento.
-  useEffect(() => {
-    let cancelled = false
-    fetchFinanceCategories()
-      .then((categories) => {
-        if (!cancelled) setKnownCategories(categories)
-      })
-      .catch(() => {})
-    if (canEdit) {
-      fetchAdminEvents()
-        .then((list) => {
-          if (cancelled) return
-          setEvents(
-            [...list]
-              .filter((event) => event?.id)
-              .sort((a, b) => String(b.startsAt ?? '').localeCompare(String(a.startsAt ?? '')))
-              .map((event) => ({ id: event.id, title: event.title })),
-          )
-        })
-        .catch(() => {})
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [canEdit])
 
   /**
    * Alta desde la fila de carga. Devuelve `true` si el asiento quedó guardado
@@ -635,7 +576,7 @@ export default function FinanceSection({ canEdit = false }) {
     ) {
       return report?.totals ?? { income: 0, expense: 0, balance: 0 }
     }
-    const next = ledgerRows.filter(isBaseCurrency).reduce(
+    const next = ledgerRows.reduce(
       (acc, row) => {
         const amount = Number(row.amount) || 0
         if (row.kind === 'income') acc.income += amount
@@ -689,44 +630,8 @@ export default function FinanceSection({ canEdit = false }) {
       const category = String(row.category ?? '').trim()
       if (row.manual && category) seen.add(category)
     }
-    // Primero los del período (los más a mano), después el resto por uso, sin
-    // repetir grafías que sólo difieren en mayúsculas.
-    const keys = new Set([...seen].map((category) => category.toLocaleLowerCase('es')))
-    const others = knownCategories
-      .map((item) => item.category)
-      .filter((category) => {
-        const key = String(category ?? '').toLocaleLowerCase('es')
-        if (!key || keys.has(key)) return false
-        keys.add(key)
-        return true
-      })
-    return [...[...seen].sort((a, b) => a.localeCompare(b, 'es')), ...others]
-  }, [knownCategories, report?.rows])
-
-  // Lo que entró o salió en otra moneda, para decirlo al lado del saldo.
-  const foreignTotals = useMemo(
-    () =>
-      Object.entries(report?.totalsByCurrency ?? {}).filter(
-        ([currency, totals]) => currency !== BASE_CURRENCY && totals.count > 0,
-      ),
-    [report?.totalsByCurrency],
-  )
-
-  // Comparación contra el período anterior del mismo largo. Sólo sin filtros
-  // de lista: el período anterior viene sin ellos y la comparación mentiría.
-  const comparison = useMemo(() => {
-    const previous = report?.previous?.totals
-    if (!previous) return null
-    const current = report?.totals ?? { balance: 0, income: 0, expense: 0 }
-    const pct = (now, before) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : null)
-    return {
-      previous,
-      from: report.previous.from,
-      to: report.previous.to,
-      income: pct(current.income, previous.income),
-      expense: pct(current.expense, previous.expense),
-    }
-  }, [report?.previous, report?.totals])
+    return [...seen].sort((a, b) => a.localeCompare(b, 'es'))
+  }, [report?.rows])
 
   const rubroOptions = useMemo(() => {
     const keys = new Set()
@@ -801,10 +706,6 @@ export default function FinanceSection({ canEdit = false }) {
   const expenseRatio = movedTotal > 0 ? displayTotals.expense / movedTotal : 0
 
   function exportLedgerCsv() {
-    exportLedger('csv')
-  }
-
-  function exportLedger(format) {
     if (!ledgerRows.length) {
       notifyError(t('admin.ledger.exportEmpty'))
       return
@@ -821,9 +722,7 @@ export default function FinanceSection({ canEdit = false }) {
           [t('admin.ledger.colParty')]: row.party ?? '',
           [t('admin.ledger.colIncome')]: row.kind === 'income' ? csvMoney(row.amount) : '',
           [t('admin.ledger.colExpense')]: row.kind === 'expense' ? csvMoney(row.amount) : '',
-          [t('admin.ledger.colCurrency')]: row.currency ?? BASE_CURRENCY,
           [t('admin.ledger.colBalance')]: csvMoney(row.runningBalance),
-          [t('admin.ledger.colEvent')]: row.eventId ? (report?.eventTitles?.[row.eventId] ?? '') : '',
           [t('admin.ledger.colReference')]: row.reference ?? '',
         }
       })
@@ -835,16 +734,10 @@ export default function FinanceSection({ canEdit = false }) {
       [t('admin.ledger.colParty')]: '',
       [t('admin.ledger.colIncome')]: csvMoney(displayTotals.income),
       [t('admin.ledger.colExpense')]: csvMoney(displayTotals.expense),
-      [t('admin.ledger.colCurrency')]: BASE_CURRENCY,
       [t('admin.ledger.colBalance')]: csvMoney(displayTotals.balance),
-      [t('admin.ledger.colEvent')]: '',
       [t('admin.ledger.colReference')]: '',
     })
-    if (format === 'xlsx') {
-      createSpreadsheet(`libro-caja-${from}_${to}.xls`, body, t('admin.ledger.sheetName'))
-    } else {
-      createCsv(`libro-caja-${from}_${to}.csv`, body)
-    }
+    createCsv(`libro-caja-${from}_${to}.csv`, body)
   }
 
   const periodPresets = [
@@ -928,14 +821,6 @@ export default function FinanceSection({ canEdit = false }) {
                 onClick={exportLedgerCsv}
                 disabled={initialLoading || !ledgerRows.length}
               />
-              <button
-                type="button"
-                className="admin-finance__export-xlsx"
-                onClick={() => exportLedger('xlsx')}
-                disabled={initialLoading || !ledgerRows.length}
-              >
-                {t('admin.ledger.exportXlsx')}
-              </button>
               <AdminIconButton
                 className="admin-finance__refresh"
                 icon={RefreshCw}
@@ -970,33 +855,6 @@ export default function FinanceSection({ canEdit = false }) {
                 {t('admin.ledger.movementCount', { count: movementCount })}
               </span>
             </span>
-            {comparison && !listFiltersActive ? (
-              <p className="admin-finance__compare">
-                {t('admin.ledger.compareLine', {
-                  balance: money(comparison.previous.balance, locale),
-                })}
-                {comparison.income != null ? (
-                  <span className="admin-finance__compare-delta">
-                    {t('admin.ledger.compareIncome', {
-                      delta: `${comparison.income > 0 ? '+' : ''}${comparison.income}%`,
-                    })}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-            {foreignTotals.length > 0 ? (
-              <p className="admin-finance__foreign">
-                {foreignTotals
-                  .map(([currency, totals]) =>
-                    t('admin.ledger.foreignLine', {
-                      currency,
-                      income: money(totals.income, locale, currency),
-                      expense: money(totals.expense, locale, currency),
-                    }),
-                  )
-                  .join(' · ')}
-              </p>
-            ) : null}
           </div>
           <div className="admin-finance__proportion">
             <div className="admin-finance__proportion-bar" aria-hidden="true">
@@ -1095,20 +953,11 @@ export default function FinanceSection({ canEdit = false }) {
         </p>
       ) : null}
 
-      {report && !initialLoading ? (
-        <LedgerBreakdown
-          byMonth={report.byMonth}
-          byEvent={report.byEvent}
-          onOpenEvent={(row) => setClosingEvent({ id: row.eventId, title: row.title })}
-        />
-      ) : null}
-
       <div className="admin-finance__ledger" onPaste={handlePaste}>
         {canEdit ? (
           <>
             <LedgerEntryComposer
               categories={manualCategories}
-              events={events}
               busy={saving}
               onSubmit={submitEntry}
               onKindChange={setComposerKind}
@@ -1321,7 +1170,7 @@ export default function FinanceSection({ canEdit = false }) {
                 sortAccessor: (row) => signedAmount(row),
                 className: 'admin-finance__col-money',
                 render: (row) => {
-                  const amountText = `${row.kind === 'income' ? '+' : '−'} ${money(row.amount, locale, row.currency ?? BASE_CURRENCY)}`
+                  const amountText = `${row.kind === 'income' ? '+' : '−'} ${money(row.amount, locale)}`
                   return gridCell(row, {
                     column: 'amount',
                     field: 'amount',
@@ -1349,7 +1198,7 @@ export default function FinanceSection({ canEdit = false }) {
                 className: 'admin-finance__col-money admin-finance__col-balance',
                 render: (row) => (
                   <span className="admin-finance__money admin-finance__money--balance">
-                    {row.runningBalance == null ? '—' : money(row.runningBalance, locale)}
+                    {money(row.runningBalance, locale)}
                   </span>
                 ),
               },
@@ -1422,22 +1271,12 @@ export default function FinanceSection({ canEdit = false }) {
         <AdminExpenseDialog
           expense={editorRow}
           kind={editorRow.kind}
-          events={events}
-          categories={manualCategories}
           busy={saving}
           error={dialogError}
           onCancel={() => {
             if (!saving) setEditorRow(null)
           }}
           onConfirm={(payload) => void submitEdit(payload)}
-        />
-      ) : null}
-
-      {closingEvent ? (
-        <EventClosingDialog
-          eventId={closingEvent.id}
-          title={closingEvent.title}
-          onClose={() => setClosingEvent(null)}
         />
       ) : null}
 

@@ -36,13 +36,7 @@ function scrollToId(id) {
 
 export default function PaymentsOperationsSection({
   canEdit,
-  // Vista elegida desde el submenú de la barra lateral ('athletes' |
-  // 'tickets' | 'settings'). Sin ella la sección se maneja sola, con sus
-  // pestañas, como en las stories y los tests.
-  activeTab: controlledTab = null,
-  onTabChange = null,
   highlightOrderId = null,
-  searchSelection = null,
   ticketOrderEventScope = '',
   pendingTicketOrders,
   isLoading: manualLoading,
@@ -61,11 +55,7 @@ export default function PaymentsOperationsSection({
   const { locale, t } = useI18n()
   const { startTour } = useAdminTour()
   const [refreshing, setRefreshing] = useState(false)
-  const [localTab, setLocalTab] = useState('athletes')
-  const navDriven = controlledTab != null
-  const activeTab = navDriven ? controlledTab : localTab
-  const setActiveTab = navDriven && onTabChange ? onTabChange : setLocalTab
-  const onSettings = navDriven && activeTab === 'settings'
+  const [activeTab, setActiveTab] = useState('athletes')
   // El buscador cruzado es una herramienta bajo demanda, no una barra fija: la
   // cola ya tiene su propio buscador, y dos campos seguidos eran el mismo gesto.
   const [crossSearchOpen, setCrossSearchOpen] = useState(false)
@@ -122,7 +112,6 @@ export default function PaymentsOperationsSection({
       scrollToId('admin-ticket-orders')
     })
     return () => window.cancelAnimationFrame(frame)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia el alcance
   }, [ticketOrderEventScope])
 
   const handleAthleteSummaryChange = useCallback((summary) => {
@@ -148,12 +137,6 @@ export default function PaymentsOperationsSection({
     setSearchTicketQuery(result.reference ?? '')
     window.requestAnimationFrame(() => scrollToId('admin-ticket-orders'))
   }
-
-  // Elegido en el buscador global del panel: mismo destino que el cruzado.
-  useEffect(() => {
-    if (searchSelection) handleSelectSearchResult(searchSelection)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando llega una elección nueva
-  }, [searchSelection])
 
   const athletesPending =
     athleteSummary.loading && athleteSummary.pending == null ? null : (athleteSummary.pending ?? 0)
@@ -198,23 +181,6 @@ export default function PaymentsOperationsSection({
     ],
   ]
 
-  // Un solo botón, dos lugares: con pestañas propias va en su fila; con el
-  // submenú ya navegando por vistas, no hay fila y va junto al refresco.
-  const crossSearchToggle = (
-    <button
-      type="button"
-      className={`admin-payments-ops-top__find${navDriven ? ' admin-payments-ops-top__find--action' : ''}${
-        crossSearchOpen ? ' is-open' : ''
-      }`}
-      aria-expanded={crossSearchOpen}
-      aria-controls="admin-payment-cross-search"
-      onClick={() => setCrossSearchOpen((open) => !open)}
-    >
-      {crossSearchOpen ? <X size={15} aria-hidden /> : <Search size={15} aria-hidden />}
-      {crossSearchOpen ? t('admin.paymentSearch.toggleClose') : t('admin.paymentSearch.toggle')}
-    </button>
-  )
-
   return (
     <div className="admin-payments-operations">
       <div className="admin-list-section__chrome admin-payments-ops-chrome">
@@ -225,7 +191,6 @@ export default function PaymentsOperationsSection({
               <p className="admin-list-shell__subtitle">{t('admin.paymentOperations.subtitle')}</p>
             </div>
             <div className="admin-payments-ops-pulse-group">
-              {onSettings ? null : (
               <p
                 className={`admin-payments-ops-pulse${
                   (pulsePending ?? 0) > 0 ? ' admin-payments-ops-pulse--warning' : ''
@@ -249,9 +214,7 @@ export default function PaymentsOperationsSection({
                   </span>
                 </span>
               </p>
-              )}
               <div className="admin-list-shell__actions admin-payments-ops-top__actions">
-                {navDriven && !onSettings ? crossSearchToggle : null}
                 <AdminIconButton
                   icon={RefreshCw}
                   label={t('admin.paymentOperations.refresh')}
@@ -263,7 +226,6 @@ export default function PaymentsOperationsSection({
             </div>
           </header>
 
-          {onSettings || navDriven ? null : (
           <div className="admin-payments-ops-top__tabs">
             <SegmentedSwitch
               className="segmented-switch--ops"
@@ -272,14 +234,22 @@ export default function PaymentsOperationsSection({
               onChange={setActiveTab}
               options={tabOptions}
             />
-            {crossSearchToggle}
+            <button
+              type="button"
+              className={`admin-payments-ops-top__find${crossSearchOpen ? ' is-open' : ''}`}
+              aria-expanded={crossSearchOpen}
+              aria-controls="admin-payment-cross-search"
+              onClick={() => setCrossSearchOpen((open) => !open)}
+            >
+              {crossSearchOpen ? <X size={15} aria-hidden /> : <Search size={15} aria-hidden />}
+              {crossSearchOpen ? t('admin.paymentSearch.toggleClose') : t('admin.paymentSearch.toggle')}
+            </button>
           </div>
-          )}
         </div>
       </div>
 
       <div className="admin-payments-operations__body">
-      {crossSearchOpen && !onSettings ? (
+      {crossSearchOpen ? (
         <div id="admin-payment-cross-search">
           <PaymentOrderSearch onSelectResult={handleSelectSearchResult} autoFocus />
         </div>
@@ -332,20 +302,13 @@ export default function PaymentsOperationsSection({
           Queda fuera de los `__panel` (se apilan en la misma celda con
           display none/block): si el vencimiento entrara en esa pila, Órdenes
           se pintaría encima y el plazo quedaría ilegible. */}
-      {/* Con el submenú, el vencimiento y los comprobantes viven en su propia
-          vista, Configuración, y las colas quedan solas. */}
-      <div
-        className={`admin-payments-operations__expiry${
-          onSettings ? ' admin-payments-operations__expiry--lead' : ''
-        }`}
-        hidden={navDriven ? !onSettings : activeTab === 'tickets'}
-      >
+      <div className="admin-payments-operations__expiry" hidden={activeTab === 'tickets'}>
         <PaymentExpiryPanel canEdit={canEdit} />
       </div>
 
       {/* Archivo de comprobantes (atletas y entradas): descargar y política de
           borrado. A diferencia del vencimiento, aplica a las dos pestañas. */}
-      <div className="admin-payments-operations__expiry" hidden={navDriven && !onSettings}>
+      <div className="admin-payments-operations__expiry">
         <PaymentProofsPanel canEdit={canEdit} />
       </div>
       </div>

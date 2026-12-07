@@ -9,7 +9,6 @@ import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminAthleteActivity from '../../components/admin/AdminAthleteActivity.jsx'
 import AthletePanelAccess from '../../components/admin/AthletePanelAccess.jsx'
 import AdminMembershipCredential from '../../components/admin/AdminMembershipCredential.jsx'
-import AthleteMoneySummary from '../../components/admin/AthleteMoneySummary.jsx'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import { EntitlementStateCell, PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
 import ObservationsThread from '../../components/admin/ObservationsThread.jsx'
@@ -675,7 +674,6 @@ export default function AthleteDetailSection({
 
       {activeTab === 'payments' && (
         <div className="athlete-detail__panel">
-          <AthleteMoneySummary athleteId={athlete?.id} listedCount={payments.length} />
           <AdminDataTable
             columns={[
               {
@@ -702,7 +700,7 @@ export default function AthleteDetailSection({
                 label: t('admin.columns.amount'),
                 desktop: 'numeric',
                 align: 'end',
-                render: (row) => money(row.amount, locale, row.currency),
+                render: (row) => money(row.amount),
               },
               {
                 key: 'method',

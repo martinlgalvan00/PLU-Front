@@ -3,7 +3,7 @@
    ============================================= */
 
 [data-theme='dark'] {
-  --color-brand-gold-ink: var(--plu-blue-300);
+  --color-brand-gold-ink: var(--plu-gold-ink-on-dark);
   --color-page-canvas: var(--plu-cool-950);
   --color-section-muted: var(--plu-cool-750);
   --color-bg-about: var(--plu-cool-750);
@@ -35,7 +35,7 @@
   --home-canvas-bg: var(--plu-cool-950);
   --home-canvas-fg: rgba(255, 255, 255, 0.92);
   --home-canvas-fg-muted: rgba(255, 255, 255, 0.58);
-  --home-canvas-eyebrow: var(--color-accent);
+  --home-canvas-eyebrow: var(--plu-gold-oklch);
   --home-canvas-border: rgba(255, 255, 255, 0.08);
   --home-canvas-hover: rgba(255, 255, 255, 0.05);
   --home-canvas-outline-border: rgba(255, 255, 255, 0.16);
@@ -75,7 +75,7 @@
   --home-quick-band-label-pill-border: rgba(255, 255, 255, 0.1);
   --home-quick-band-label-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.6) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -85,18 +85,18 @@
   --home-quick-band-shell-glow: none;
   --home-quick-band-link-active-bg: rgba(255, 255, 255, 0.1);
   --home-quick-band-chip-border: rgba(255, 255, 255, 0.1);
-  --home-quick-band-accent-red-bg: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --home-quick-band-accent-red-bg: rgba(242, 183, 5, 0.14);
   --home-quick-band-accent-red-fg: rgba(255, 210, 208, 0.98);
-  --home-quick-band-accent-red-border: color-mix(in srgb, var(--color-accent) 30%, transparent);
-  --home-quick-band-accent-gold-bg: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  --home-quick-band-accent-gold-fg: var(--plu-blue-200);
-  --home-quick-band-accent-gold-border: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --home-quick-band-accent-red-border: rgba(242, 183, 5, 0.3);
+  --home-quick-band-accent-gold-bg: rgba(242, 183, 5, 0.12);
+  --home-quick-band-accent-gold-fg: var(--plu-gold-300);
+  --home-quick-band-accent-gold-border: rgba(242, 183, 5, 0.28);
   --home-quick-band-accent-celeste-bg: rgba(116, 172, 223, 0.12);
   --home-quick-band-accent-celeste-fg: var(--plu-celeste-300);
   --home-quick-band-accent-celeste-border: rgba(116, 172, 223, 0.26);
   --home-quick-band-stripe: linear-gradient(
     90deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.75) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -108,8 +108,8 @@
   --home-teaser-shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.18);
   --home-teaser-icon-celeste-bg: rgba(116, 172, 223, 0.1);
   --home-teaser-icon-celeste-border: rgba(116, 172, 223, 0.22);
-  --home-teaser-icon-red-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --home-teaser-icon-red-border: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  --home-teaser-icon-red-bg: rgba(242, 183, 5, 0.1);
+  --home-teaser-icon-red-border: rgba(169, 121, 15, 0.2);
   --home-teaser-link-bg: rgba(255, 255, 255, 0.04);
   --home-teaser-link-border: rgba(255, 255, 255, 0.1);
   --home-teaser-link-hover-bg: rgba(255, 255, 255, 0.07);
@@ -117,7 +117,7 @@
   --home-mid-stack-divider: rgba(255, 255, 255, 0.08);
   --home-membership-card-bg: color-mix(in oklab, var(--plu-cool-900) 72%, transparent);
   --home-membership-card-border: rgba(255, 255, 255, 0.09);
-  --home-membership-card-border-hover: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --home-membership-card-border-hover: rgba(242, 183, 5, 0.28);
   --home-membership-card-shadow:
     0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px rgba(0, 0, 0, 0.22);
   --home-membership-card-shadow-hover:
@@ -125,7 +125,7 @@
   --home-membership-check-bg: rgba(116, 172, 223, 0.12);
   --home-membership-check-border: rgba(116, 172, 223, 0.22);
   --home-membership-check-fg: var(--color-brand-celeste);
-  --home-membership-spotlight: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --home-membership-spotlight: color-mix(in oklab, var(--plu-gold-500) 14%, transparent);
   --home-membership-pedestal: rgba(0, 0, 0, 0.38);
   --home-membership-sheen: color-mix(in oklab, #fff 42%, transparent);
   /* Fondo institucional + atmósfera suave (marca, sin textura) */
@@ -138,7 +138,7 @@
     ),
     radial-gradient(
       ellipse 52% 46% at 92% 18%,
-      color-mix(in oklab, var(--color-accent) 15%, transparent),
+      color-mix(in oklab, var(--plu-gold-500) 15%, transparent),
       transparent 72%
     ),
     radial-gradient(
@@ -161,16 +161,16 @@
     180deg,
     var(--plu-celeste-500) 0%,
     rgba(255, 255, 255, 0.72) 48%,
-    var(--color-accent) 100%
+    var(--plu-gold-500) 100%
   );
   --home-hero-editorial-rule-accent: rgba(91, 163, 217, 0.55);
   --home-hero-title: #fff;
   --home-hero-title-accent-fg: var(--color-brand-gold-ink);
   --home-hero-title-accent: linear-gradient(
     108deg,
-    var(--plu-blue-200) 0%,
-    var(--color-accent-hover) 48%,
-    var(--color-accent) 100%
+    var(--plu-gold-300) 0%,
+    var(--plu-gold-400) 48%,
+    var(--plu-gold-500) 100%
   );
   --home-hero-lead: rgba(255, 255, 255, 0.72);
   --home-hero-lead-meta: rgba(255, 255, 255, 0.48);
@@ -197,28 +197,28 @@
   --home-hero-status-live-border: rgba(255, 255, 255, 0.06);
   --home-hero-status-tickets-bg: color-mix(in oklab, var(--plu-cool-900) 78%, transparent);
   --home-hero-status-tickets-border: var(--home-hero-status-panel-border);
-  --home-hero-status-tickets-rule: color-mix(in oklab, var(--color-accent) 40%, transparent);
+  --home-hero-status-tickets-rule: color-mix(in oklab, var(--plu-gold-500) 40%, transparent);
   --home-hero-status-tickets-muted: var(--home-hero-status-value);
   --home-hero-status-tickets-action: var(--color-brand-gold-ink);
   --home-hero-status-tickets-hover-bg: color-mix(
     in oklab,
-    var(--color-accent) 10%,
+    var(--plu-gold-500) 10%,
     var(--home-hero-status-tickets-bg)
   );
-  --home-hero-status-tickets-hover-rule: color-mix(in oklab, var(--color-accent-hover) 72%, transparent);
+  --home-hero-status-tickets-hover-rule: color-mix(in oklab, var(--plu-gold-400) 72%, transparent);
   --home-hero-proof-bg: rgba(255, 255, 255, 0.04);
-  --home-hero-eyebrow-dot: var(--color-accent-hover);
+  --home-hero-eyebrow-dot: var(--plu-gold-400);
   --home-spotlight-section-bg: var(--home-immersive-bg);
   --home-spotlight-card-bg: transparent;
   --home-spotlight-card-border: transparent;
   --home-spotlight-card-shadow: none;
   --home-spotlight-card-padding: 0;
-  --home-spotlight-eyebrow: var(--color-accent-hover);
+  --home-spotlight-eyebrow: var(--plu-gold-400);
   --home-spotlight-title: #fff;
   --home-spotlight-desc: oklch(66% 0.006 260);
   --home-spotlight-meta: oklch(76% 0.006 260);
   --home-spotlight-meta-muted: oklch(48% 0.006 260);
-  --home-spotlight-accent-border: var(--color-accent);
+  --home-spotlight-accent-border: var(--plu-gold-oklch);
   --home-spotlight-visual-bg: linear-gradient(135deg, oklch(22% 0.006 260), oklch(13% 0.006 260));
   --home-spotlight-visual-border: oklch(30% 0.006 260 / 0.7);
   --home-spotlight-visual-shadow: 0 30px 60px rgba(0, 0, 0, 0.35);
@@ -240,7 +240,7 @@
   --design-hero-breadcrumb-border: rgba(255, 255, 255, 0.1);
   --design-hero-eyebrow: var(--color-brand-gold-ink);
   --design-hero-eyebrow-border: rgba(255, 255, 255, 0.12);
-  --design-hero-eyebrow-dot: var(--color-accent-hover);
+  --design-hero-eyebrow-dot: var(--plu-gold-400);
   --design-hero-fade: var(--color-page-canvas);
   --design-hero-ambient-red: rgba(31, 95, 158, 0.14);
   --design-hero-ambient-celeste: rgba(116, 172, 223, 0.14);
@@ -260,7 +260,7 @@
   --events-control-rail-border: rgba(255, 255, 255, 0.06);
   --events-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.92) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -281,8 +281,8 @@
   --events-spotlight-desc: rgba(255, 255, 255, 0.62);
   --events-spotlight-meta: rgba(255, 255, 255, 0.72);
   --events-spotlight-meta-icon: var(--color-brand-celeste);
-  --events-spotlight-eyebrow: var(--color-accent-hover);
-  --events-spotlight-eyebrow-dot: var(--color-accent-hover);
+  --events-spotlight-eyebrow: var(--plu-gold-400);
+  --events-spotlight-eyebrow-dot: var(--plu-gold-400);
   --events-spotlight-tag-bg: rgba(255, 255, 255, 0.03);
   --events-spotlight-tag-border: rgba(255, 255, 255, 0.07);
   --events-spotlight-tag-text: rgba(255, 255, 255, 0.38);
@@ -336,7 +336,7 @@
   --results-event-panel-rule: linear-gradient(
     180deg,
     var(--plu-celeste-500),
-    color-mix(in oklab, var(--color-accent) 70%, var(--plu-celeste-500))
+    color-mix(in oklab, var(--plu-gold-500) 70%, var(--plu-celeste-500))
   );
   --results-event-panel-stripe: linear-gradient(
     90deg,
@@ -351,7 +351,7 @@
   --results-toolbar-count-fg: rgba(255, 255, 255, 0.72);
   --results-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.92) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -367,7 +367,7 @@
     0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 48px rgba(0, 0, 0, 0.22);
   --results-hero-panel-stripe: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-accent) 65%, transparent),
+    rgba(242, 183, 5, 0.65),
     rgba(116, 172, 223, 0.5)
   );
   --results-hero-panel-stats-bg: rgba(0, 0, 0, 0.18);
@@ -376,15 +376,15 @@
   --results-hero-panel-stat-pending-value: var(--color-brand-celeste);
   --results-hero-panel-stat-label: rgba(255, 255, 255, 0.48);
   --results-hero-panel-hint: rgba(255, 255, 255, 0.45);
-  --results-hero-panel-icon-bg: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  --results-hero-panel-icon-border: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --results-hero-panel-icon-bg: rgba(242, 183, 5, 0.12);
+  --results-hero-panel-icon-border: rgba(242, 183, 5, 0.22);
   --results-hero-panel-icon-fg: var(--color-brand-gold);
   --results-hero-panel-icon-pending-bg: rgba(116, 172, 223, 0.12);
   --results-hero-panel-icon-pending-border: rgba(116, 172, 223, 0.22);
   --results-hero-panel-icon-pending-fg: var(--color-brand-celeste);
   --pitbull-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.92) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -400,7 +400,7 @@
   --pitbull-rail-stripe: linear-gradient(
     90deg,
     rgba(31, 95, 158, 0.65),
-    color-mix(in srgb, var(--color-accent) 55%, transparent),
+    rgba(242, 183, 5, 0.55),
     rgba(116, 172, 223, 0.5)
   );
   --pitbull-rail-stats-bg: rgba(0, 0, 0, 0.18);
@@ -437,17 +437,17 @@
   --pitbull-journey-row-divider: rgba(255, 255, 255, 0.07);
   --pitbull-journey-index-fg: rgba(255, 255, 255, 0.55);
   --pitbull-journey-accent-before: var(--plu-celeste-400);
-  --pitbull-journey-accent-meet: var(--color-accent);
+  --pitbull-journey-accent-meet: var(--plu-gold-500);
   --pitbull-journey-rail: rgba(255, 255, 255, 0.12);
   /* Programa del meet: cronograma tipográfico */
   --pitbull-meet-head-border: rgba(255, 255, 255, 0.08);
   --pitbull-meet-row-divider: rgba(255, 255, 255, 0.07);
   --pitbull-meet-day-active: var(--color-text-primary);
-  --pitbull-meet-time-fg: var(--color-accent-hover);
+  --pitbull-meet-time-fg: var(--plu-gold-400);
   --pitbull-categories-shell-bg:
     linear-gradient(165deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%),
     var(--color-bg-surface);
-  --pitbull-categories-shell-border: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --pitbull-categories-shell-border: rgba(242, 183, 5, 0.14);
   --pitbull-categories-shell-shadow:
     0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 48px rgba(0, 0, 0, 0.24);
   --pitbull-categories-trigger-hover: rgba(255, 255, 255, 0.04);
@@ -459,18 +459,18 @@
   --pitbull-categories-chip-fg: rgba(255, 255, 255, 0.8);
   --pitbull-categories-chip-category-bg: rgba(116, 172, 223, 0.1);
   --pitbull-categories-chip-category-border: rgba(116, 172, 223, 0.22);
-  --pitbull-categories-chip-division-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --pitbull-categories-chip-division-border: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  --pitbull-categories-chip-division-bg: rgba(242, 183, 5, 0.1);
+  --pitbull-categories-chip-division-border: rgba(242, 183, 5, 0.24);
   --pitbull-categories-chevron-bg: rgba(255, 255, 255, 0.05);
   --pitbull-categories-chevron-border: rgba(255, 255, 255, 0.1);
   --pitbull-categories-chevron-fg: rgba(255, 255, 255, 0.56);
   --pitbull-ticket-pass-bg: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--color-accent) 7%, transparent) 0%,
+    rgba(242, 183, 5, 0.07) 0%,
     rgba(116, 172, 223, 0.05) 52%,
     rgba(255, 255, 255, 0.02) 100%
   );
-  --pitbull-ticket-pass-border: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --pitbull-ticket-pass-border: rgba(242, 183, 5, 0.22);
   --pitbull-ticket-pass-shadow:
     0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 48px rgba(0, 0, 0, 0.22);
   --pitbull-ticket-pass-price-bg: rgba(255, 255, 255, 0.04);
@@ -480,7 +480,7 @@
   --pitbull-ticket-form-bg:
     linear-gradient(165deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.01) 100%),
     var(--color-bg-surface);
-  --pitbull-ticket-form-border: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --pitbull-ticket-form-border: rgba(242, 183, 5, 0.16);
   --pitbull-ticket-form-shadow:
     0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 44px rgba(0, 0, 0, 0.2);
   --pitbull-checklist-bg: rgba(255, 255, 255, 0.03);
@@ -499,11 +499,11 @@
   --community-story-bg: rgba(255, 255, 255, 0.025);
   --community-story-border: rgba(255, 255, 255, 0.07);
   --community-story-divider: rgba(255, 255, 255, 0.06);
-  --community-story-hover-border: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --community-story-hover-border: rgba(242, 183, 5, 0.28);
   --community-story-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
   --register-page-glow: rgba(116, 172, 223, 0.1);
   --register-eyebrow: var(--color-brand-gold-ink);
-  --register-eyebrow-dot: var(--color-accent-hover);
+  --register-eyebrow-dot: var(--plu-gold-400);
   --register-card-bg: var(--color-surface-card);
   --register-card-border: var(--color-surface-card-border);
   --register-card-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
@@ -522,7 +522,7 @@
   --register-divider: rgba(255, 255, 255, 0.08);
   --register-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(255, 255, 255, 0.92) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -547,12 +547,12 @@
   --site-header-lux-link: rgba(255, 255, 255, 0.62);
   --site-header-lux-link-hover: rgba(255, 255, 255, 0.92);
   --site-header-lux-link-active: #fff;
-  --site-header-lux-indicator: color-mix(in oklab, var(--color-accent) 88%, transparent);
+  --site-header-lux-indicator: color-mix(in oklab, var(--plu-gold-500) 88%, transparent);
   --site-header-lux-sep: rgba(255, 255, 255, 0.1);
-  --site-header-lux-cta-bg: color-mix(in oklab, var(--color-accent) 90%, #fff);
-  --site-header-lux-cta-border: color-mix(in oklab, var(--color-accent) 50%, transparent);
+  --site-header-lux-cta-bg: color-mix(in oklab, var(--plu-gold-500) 90%, #fff);
+  --site-header-lux-cta-border: color-mix(in oklab, var(--plu-gold-500) 50%, transparent);
   --site-header-lux-cta-fg: #12151a;
-  --site-header-lux-cta-hover-bg: var(--color-accent-hover);
+  --site-header-lux-cta-hover-bg: var(--plu-gold-400);
   --site-header-lux-ghost: rgba(255, 255, 255, 0.72);
   --site-header-lux-ghost-hover: #fff;
   --site-header-lux-dropdown-bg: rgba(12, 13, 16, 0.96);
@@ -594,7 +594,7 @@
   --home-canvas-bg: var(--plu-warm-oklch-98);
   --home-canvas-fg: var(--plu-ink-900);
   --home-canvas-fg-muted: var(--plu-ink-500);
-  --home-canvas-eyebrow: var(--color-accent);
+  --home-canvas-eyebrow: var(--plu-gold-oklch);
   --home-canvas-border: oklch(88% 0.004 260);
   --home-canvas-hover: oklch(96% 0.005 80);
   --home-canvas-outline-border: rgba(15, 17, 23, 0.16);
@@ -634,27 +634,27 @@
   --home-quick-band-label-pill-border: rgba(15, 17, 23, 0.08);
   --home-quick-band-label-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.2) 50%,
     var(--color-brand-celeste) 100%
   );
   --home-quick-band-shell-bg: #fff;
-  --home-quick-band-shell-border: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --home-quick-band-shell-border: rgba(242, 183, 5, 0.22);
   --home-quick-band-shell-shadow: none;
   --home-quick-band-shell-glow: none;
   --home-quick-band-link-active-bg: rgba(15, 17, 23, 0.05);
-  --home-quick-band-accent-red-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --home-quick-band-accent-red-fg: var(--plu-blue-200);
-  --home-quick-band-accent-red-border: color-mix(in srgb, var(--color-accent) 24%, transparent);
-  --home-quick-band-accent-gold-bg: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --home-quick-band-accent-red-bg: rgba(242, 183, 5, 0.1);
+  --home-quick-band-accent-red-fg: var(--plu-gold-300);
+  --home-quick-band-accent-red-border: rgba(242, 183, 5, 0.24);
+  --home-quick-band-accent-gold-bg: rgba(242, 183, 5, 0.14);
   --home-quick-band-accent-gold-fg: oklch(48% 0.08 85);
-  --home-quick-band-accent-gold-border: color-mix(in srgb, var(--color-accent) 38%, transparent);
+  --home-quick-band-accent-gold-border: rgba(242, 183, 5, 0.38);
   --home-quick-band-accent-celeste-bg: rgba(116, 172, 223, 0.12);
   --home-quick-band-accent-celeste-fg: oklch(52% 0.1 240);
   --home-quick-band-accent-celeste-border: rgba(116, 172, 223, 0.28);
   --home-quick-band-stripe: linear-gradient(
     90deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.22) 50%,
     var(--color-brand-celeste) 100%
   );
@@ -666,8 +666,8 @@
   --home-teaser-shadow-hover: 0 12px 32px rgba(15, 17, 23, 0.08);
   --home-teaser-icon-celeste-bg: rgba(116, 172, 223, 0.1);
   --home-teaser-icon-celeste-border: rgba(116, 172, 223, 0.2);
-  --home-teaser-icon-red-bg: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  --home-teaser-icon-red-border: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --home-teaser-icon-red-bg: rgba(242, 183, 5, 0.08);
+  --home-teaser-icon-red-border: rgba(169, 121, 15, 0.14);
   --home-teaser-link-bg: rgba(15, 17, 23, 0.03);
   --home-teaser-link-border: rgba(15, 17, 23, 0.1);
   --home-teaser-link-hover-bg: rgba(15, 17, 23, 0.05);
@@ -675,14 +675,14 @@
   --home-mid-stack-divider: rgba(15, 17, 23, 0.08);
   --home-membership-card-bg: #fff;
   --home-membership-card-border: oklch(90% 0.004 260);
-  --home-membership-card-border-hover: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  --home-membership-card-border-hover: rgba(242, 183, 5, 0.4);
   --home-membership-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 12px 32px rgba(15, 17, 23, 0.06);
   --home-membership-card-shadow-hover:
     0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(15, 17, 23, 0.09);
   --home-membership-check-bg: rgba(116, 172, 223, 0.1);
   --home-membership-check-border: rgba(116, 172, 223, 0.18);
   --home-membership-check-fg: oklch(52% 0.12 230);
-  --home-membership-spotlight: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  --home-membership-spotlight: color-mix(in oklab, var(--plu-gold-500) 10%, transparent);
   --home-membership-pedestal: rgba(15, 17, 23, 0.16);
   --home-membership-sheen: color-mix(in oklab, #fff 55%, transparent);
   --home-hero-bg: var(--plu-warm-50);
@@ -694,27 +694,27 @@
     ),
     radial-gradient(
       ellipse 50% 44% at 96% 14%,
-      color-mix(in oklab, var(--color-accent) 9%, transparent),
+      color-mix(in oklab, var(--plu-gold-500) 9%, transparent),
       transparent 74%
     ),
     linear-gradient(180deg, rgba(247, 246, 243, 0) 0%, rgba(247, 246, 243, 0.4) 100%);
   --home-hero-eyebrow-border: rgba(15, 17, 23, 0.1);
   --home-hero-eyebrow-fg: var(--color-brand-gold-ink);
-  --home-hero-eyebrow-stripe: var(--color-accent-ink);
+  --home-hero-eyebrow-stripe: var(--plu-gold-600);
   --home-hero-editorial-rule: linear-gradient(
     180deg,
     var(--plu-celeste-600) 0%,
     rgba(15, 17, 23, 0.28) 48%,
-    var(--color-accent-ink) 100%
+    var(--plu-gold-600) 100%
   );
   --home-hero-editorial-rule-accent: var(--plu-celeste-600);
   --home-hero-title: var(--plu-ink-900);
   --home-hero-title-accent-fg: var(--color-brand-gold-ink);
   --home-hero-title-accent: linear-gradient(
     108deg,
-    var(--color-accent) 0%,
-    var(--color-accent-ink) 52%,
-    var(--color-accent-ink) 100%
+    var(--plu-gold-500) 0%,
+    var(--plu-gold-600) 52%,
+    var(--plu-gold-600) 100%
   );
   --home-hero-lead: rgba(15, 17, 23, 0.72);
   --home-hero-lead-meta: rgba(15, 17, 23, 0.5);
@@ -741,28 +741,28 @@
   --home-hero-status-live-border: rgba(15, 17, 23, 0.1);
   --home-hero-status-tickets-bg: rgba(255, 255, 255, 0.82);
   --home-hero-status-tickets-border: var(--home-hero-status-panel-border);
-  --home-hero-status-tickets-rule: color-mix(in oklab, var(--color-accent-ink) 42%, transparent);
+  --home-hero-status-tickets-rule: color-mix(in oklab, var(--plu-gold-600) 42%, transparent);
   --home-hero-status-tickets-muted: var(--home-hero-status-value);
   --home-hero-status-tickets-action: var(--color-brand-gold-ink);
   --home-hero-status-tickets-hover-bg: color-mix(
     in oklab,
-    var(--color-accent) 8%,
+    var(--plu-gold-500) 8%,
     var(--home-hero-status-tickets-bg)
   );
-  --home-hero-status-tickets-hover-rule: color-mix(in oklab, var(--color-accent-ink) 70%, transparent);
+  --home-hero-status-tickets-hover-rule: color-mix(in oklab, var(--plu-gold-600) 70%, transparent);
   --home-hero-proof-bg: transparent;
-  --home-hero-eyebrow-dot: var(--color-accent-ink);
+  --home-hero-eyebrow-dot: var(--plu-gold-600);
   --home-spotlight-section-bg: var(--color-page-canvas);
   --home-spotlight-card-bg: #fff;
   --home-spotlight-card-border: rgba(15, 17, 23, 0.08);
   --home-spotlight-card-shadow: 0 24px 64px rgba(15, 17, 23, 0.08);
   --home-spotlight-card-padding: clamp(28px, 4vw, 40px);
-  --home-spotlight-eyebrow: var(--color-accent-ink);
+  --home-spotlight-eyebrow: var(--plu-gold-600);
   --home-spotlight-title: var(--plu-ink-900);
   --home-spotlight-desc: rgba(15, 17, 23, 0.58);
   --home-spotlight-meta: rgba(15, 17, 23, 0.68);
   --home-spotlight-meta-muted: rgba(15, 17, 23, 0.42);
-  --home-spotlight-accent-border: var(--color-accent);
+  --home-spotlight-accent-border: var(--plu-gold-500);
   --home-spotlight-visual-bg: linear-gradient(135deg, var(--plu-warm-100), var(--plu-warm-200));
   --home-spotlight-visual-border: rgba(15, 17, 23, 0.08);
   --home-spotlight-visual-shadow: 0 16px 40px rgba(15, 17, 23, 0.08);
@@ -784,7 +784,7 @@
   --design-hero-breadcrumb-border: rgba(15, 17, 23, 0.08);
   --design-hero-eyebrow: var(--color-brand-gold-ink);
   --design-hero-eyebrow-border: rgba(15, 17, 23, 0.12);
-  --design-hero-eyebrow-dot: var(--color-accent-ink);
+  --design-hero-eyebrow-dot: var(--plu-gold-600);
   --design-hero-fade: var(--color-page-canvas);
   --design-hero-ambient-red: transparent;
   --design-hero-ambient-celeste: transparent;
@@ -804,7 +804,7 @@
   --events-control-rail-border: rgba(15, 17, 23, 0.08);
   --events-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.55) 50%,
     #1a6bb0 100%
   );
@@ -825,8 +825,8 @@
   --events-spotlight-desc: rgba(15, 17, 23, 0.58);
   --events-spotlight-meta: rgba(15, 17, 23, 0.68);
   --events-spotlight-meta-icon: #1a6bb0;
-  --events-spotlight-eyebrow: var(--color-accent-ink);
-  --events-spotlight-eyebrow-dot: var(--color-accent-ink);
+  --events-spotlight-eyebrow: var(--plu-gold-600);
+  --events-spotlight-eyebrow-dot: var(--plu-gold-600);
   --events-spotlight-tag-bg: rgba(15, 17, 23, 0.03);
   --events-spotlight-tag-border: rgba(15, 17, 23, 0.1);
   --events-spotlight-tag-text: rgba(15, 17, 23, 0.55);
@@ -879,7 +879,7 @@
   --results-event-panel-border: rgba(15, 17, 23, 0.08);
   --results-event-panel-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.55) 50%,
     #1a6bb0 100%
   );
@@ -896,7 +896,7 @@
   --results-toolbar-count-fg: rgba(15, 17, 23, 0.62);
   --results-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.55) 50%,
     #1a6bb0 100%
   );
@@ -907,7 +907,7 @@
   --results-hero-panel-shadow: 0 16px 40px rgba(15, 17, 23, 0.08);
   --results-hero-panel-stripe: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-accent) 72%, transparent),
+    rgba(169, 121, 15, 0.72),
     rgba(26, 107, 176, 0.52)
   );
   --results-hero-panel-stats-bg: rgba(15, 17, 23, 0.03);
@@ -916,15 +916,15 @@
   --results-hero-panel-stat-pending-value: #1a6bb0;
   --results-hero-panel-stat-label: rgba(15, 17, 23, 0.48);
   --results-hero-panel-hint: rgba(15, 17, 23, 0.52);
-  --results-hero-panel-icon-bg: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --results-hero-panel-icon-border: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  --results-hero-panel-icon-bg: rgba(169, 121, 15, 0.1);
+  --results-hero-panel-icon-border: rgba(169, 121, 15, 0.2);
   --results-hero-panel-icon-fg: #8a7340;
   --results-hero-panel-icon-pending-bg: rgba(26, 107, 176, 0.08);
   --results-hero-panel-icon-pending-border: rgba(26, 107, 176, 0.18);
   --results-hero-panel-icon-pending-fg: #1a6bb0;
   --pitbull-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.55) 50%,
     #1a6bb0 100%
   );
@@ -936,7 +936,7 @@
   --pitbull-rail-stripe: linear-gradient(
     90deg,
     rgba(31, 95, 158, 0.72),
-    color-mix(in srgb, var(--color-accent) 62%, transparent),
+    rgba(169, 121, 15, 0.62),
     rgba(26, 107, 176, 0.52)
   );
   --pitbull-rail-stats-bg: rgba(15, 17, 23, 0.03);
@@ -970,19 +970,19 @@
   --pitbull-journey-row-divider: rgba(15, 17, 23, 0.07);
   --pitbull-journey-index-fg: rgba(15, 17, 23, 0.5);
   --pitbull-journey-accent-before: var(--plu-celeste-600);
-  --pitbull-journey-accent-meet: var(--color-accent-ink);
+  --pitbull-journey-accent-meet: var(--plu-gold-600);
   --pitbull-journey-rail: rgba(15, 17, 23, 0.12);
   /* Programa del meet: cronograma tipográfico */
   --pitbull-meet-head-border: rgba(15, 17, 23, 0.08);
   --pitbull-meet-row-divider: rgba(15, 17, 23, 0.07);
   --pitbull-meet-day-active: var(--plu-ink-900);
-  --pitbull-meet-time-fg: var(--color-accent-ink);
+  --pitbull-meet-time-fg: var(--plu-gold-600);
   --pitbull-categories-shell-bg: linear-gradient(
     165deg,
     rgba(255, 255, 255, 0.98) 0%,
     rgba(248, 249, 251, 0.94) 100%
   );
-  --pitbull-categories-shell-border: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --pitbull-categories-shell-border: rgba(242, 183, 5, 0.22);
   --pitbull-categories-shell-shadow:
     0 1px 0 rgba(255, 255, 255, 0.98) inset, 0 16px 40px rgba(15, 17, 23, 0.07);
   --pitbull-categories-trigger-hover: rgba(15, 17, 23, 0.03);
@@ -994,18 +994,18 @@
   --pitbull-categories-chip-fg: rgba(15, 17, 23, 0.78);
   --pitbull-categories-chip-category-bg: rgba(116, 172, 223, 0.1);
   --pitbull-categories-chip-category-border: rgba(116, 172, 223, 0.2);
-  --pitbull-categories-chip-division-bg: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  --pitbull-categories-chip-division-border: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --pitbull-categories-chip-division-bg: rgba(242, 183, 5, 0.12);
+  --pitbull-categories-chip-division-border: rgba(242, 183, 5, 0.28);
   --pitbull-categories-chevron-bg: rgba(15, 17, 23, 0.03);
   --pitbull-categories-chevron-border: rgba(15, 17, 23, 0.09);
   --pitbull-categories-chevron-fg: rgba(15, 17, 23, 0.48);
   --pitbull-ticket-pass-bg: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--color-accent) 10%, transparent) 0%,
+    rgba(242, 183, 5, 0.1) 0%,
     rgba(116, 172, 223, 0.06) 52%,
     rgba(255, 255, 255, 0.98) 100%
   );
-  --pitbull-ticket-pass-border: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  --pitbull-ticket-pass-border: rgba(242, 183, 5, 0.28);
   --pitbull-ticket-pass-shadow:
     0 1px 0 rgba(255, 255, 255, 0.98) inset, 0 16px 40px rgba(15, 17, 23, 0.08);
   --pitbull-ticket-pass-price-bg: rgba(15, 17, 23, 0.02);
@@ -1017,7 +1017,7 @@
     rgba(255, 255, 255, 0.98) 0%,
     rgba(248, 249, 251, 0.94) 100%
   );
-  --pitbull-ticket-form-border: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  --pitbull-ticket-form-border: rgba(242, 183, 5, 0.24);
   --pitbull-ticket-form-shadow:
     0 1px 0 rgba(255, 255, 255, 0.98) inset, 0 14px 36px rgba(15, 17, 23, 0.06);
   --pitbull-checklist-bg: rgba(15, 17, 23, 0.03);
@@ -1037,11 +1037,11 @@
   --community-story-bg: #fff;
   --community-story-border: rgba(15, 17, 23, 0.08);
   --community-story-divider: rgba(15, 17, 23, 0.07);
-  --community-story-hover-border: color-mix(in srgb, var(--color-accent) 32%, transparent);
+  --community-story-hover-border: rgba(169, 121, 15, 0.32);
   --community-story-shadow: none;
   --register-page-glow: rgba(116, 172, 223, 0.06);
   --register-eyebrow: var(--color-brand-gold-ink);
-  --register-eyebrow-dot: var(--color-accent-ink);
+  --register-eyebrow-dot: var(--plu-gold-600);
   --register-card-bg: #fff;
   --register-card-border: rgba(15, 17, 23, 0.08);
   --register-card-shadow: 0 16px 48px rgba(15, 17, 23, 0.06);
@@ -1060,7 +1060,7 @@
   --register-divider: rgba(15, 17, 23, 0.08);
   --register-editorial-rule: linear-gradient(
     180deg,
-    var(--color-accent) 0%,
+    var(--plu-gold-500) 0%,
     rgba(15, 17, 23, 0.55) 50%,
     #1a6bb0 100%
   );
@@ -1081,12 +1081,12 @@
   --site-header-lux-link: rgba(15, 17, 23, 0.58);
   --site-header-lux-link-hover: rgba(15, 17, 23, 0.9);
   --site-header-lux-link-active: var(--plu-ink-900);
-  --site-header-lux-indicator: color-mix(in oklab, var(--color-accent) 92%, transparent);
+  --site-header-lux-indicator: color-mix(in oklab, var(--plu-gold-500) 92%, transparent);
   --site-header-lux-sep: rgba(15, 17, 23, 0.12);
-  --site-header-lux-cta-bg: color-mix(in oklab, var(--color-accent) 88%, #fff);
-  --site-header-lux-cta-border: color-mix(in oklab, var(--color-accent) 45%, transparent);
+  --site-header-lux-cta-bg: color-mix(in oklab, var(--plu-gold-500) 88%, #fff);
+  --site-header-lux-cta-border: color-mix(in oklab, var(--plu-gold-500) 45%, transparent);
   --site-header-lux-cta-fg: #12151a;
-  --site-header-lux-cta-hover-bg: var(--color-accent-hover);
+  --site-header-lux-cta-hover-bg: var(--plu-gold-400);
   --site-header-lux-ghost: rgba(15, 17, 23, 0.68);
   --site-header-lux-ghost-hover: var(--plu-ink-900);
   --site-header-lux-dropdown-bg: rgba(255, 255, 255, 0.98);

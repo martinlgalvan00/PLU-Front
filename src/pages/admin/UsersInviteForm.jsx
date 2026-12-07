@@ -69,17 +69,13 @@ export default function UsersInviteForm({
       <div className="admin-users__form-body">
         <div className="admin-users__form-col">
           <Field
-            label={
-              isSecurityRole
-                ? t('admin.eventEditor.security.nameOptionalLabel')
-                : t('admin.users.name')
-            }
+            label={t('admin.users.name')}
             name="name"
             value={draft.name}
             onChange={(e) => onDraftChange({ name: e.target.value })}
             placeholder={
               isSecurityRole
-                ? t('admin.eventEditor.security.nameOptionalPlaceholder')
+                ? t('admin.users.namePlaceholder')
                 : t('admin.users.namePlaceholderOpen')
             }
             autoComplete="name"
@@ -206,16 +202,20 @@ export default function UsersInviteForm({
       </div>
 
       <footer className="admin-users__form-foot">
-        <label className="admin-users__send-email">
-          <input
-            type="checkbox"
-            name="sendEmail"
-            checked={draft.sendEmail && (isSecurityRole || hasEmail)}
-            disabled={!isSecurityRole && !hasEmail}
-            onChange={(e) => onDraftChange({ sendEmail: e.target.checked })}
-          />
-          <span>{t('admin.users.sendEmail')}</span>
-        </label>
+        {!isSecurityRole ? (
+          <label className="admin-users__send-email">
+            <input
+              type="checkbox"
+              name="sendEmail"
+              checked={draft.sendEmail && hasEmail}
+              disabled={!hasEmail}
+              onChange={(e) => onDraftChange({ sendEmail: e.target.checked })}
+            />
+            <span>{t('admin.users.sendEmail')}</span>
+          </label>
+        ) : (
+          <span />
+        )}
         <Button
           type="submit"
           variant="gold"

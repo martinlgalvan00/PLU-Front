@@ -72,7 +72,7 @@ Tratamiento:
 
 - Permitir asimetría y corte a sangre.
 - Mantener el título en dos líneas como máximo en desktop.
-- Usar el acento (celeste en dark, azul nacional en light) en la acción; el oro solo como distinción.
+- Usar oro en la acción y celeste en identidad o estado.
 - Aplicar un scrim estable si la imagen recibe texto.
 
 Evitar un hero ornamental seguido por otra sección que repita título, fecha o CTA.

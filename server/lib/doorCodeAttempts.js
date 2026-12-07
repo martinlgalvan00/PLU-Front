@@ -3,9 +3,8 @@
  *
  * El código es corto a propósito. Una cuenta de puerta
  * comprometida no puede probarlos en ráfaga: 12 fallos en un minuto traban
- * esa cuenta 30 segundos. Un acierto perdona un fallo (no borra todos): en una
- * fila real —donde casi todos los códigos existen— los typos se diluyen, pero
- * intercalar un código válido cada tantos ya no permite recorrer el resto.
+ * esa cuenta 30 segundos. Un acierto reinicia el contador, así que una fila
+ * real —donde casi todos los códigos existen— no se traba por un typo.
  * El código en sí no se guarda.
  */
 
@@ -36,11 +35,7 @@ export function createDoorCodeAttemptGuard({
     record(key, found) {
       if (!key) return { ok: true }
       if (found) {
-        const bucket = buckets.get(key)
-        if (bucket) {
-          bucket.failures.shift()
-          if (!bucket.failures.length && bucket.lockedUntil <= now()) buckets.delete(key)
-        }
+        buckets.delete(key)
         return { ok: true }
       }
       const clock = now()
@@ -58,10 +53,3 @@ export function createDoorCodeAttemptGuard({
 }
 
 export const doorCodeAttempts = createDoorCodeAttemptGuard()
-
-/**
- * Mismo freno para el número de socio dictado (`26 865`). Es correlativo, así
- * que cuenta como acierto sólo si la persona está inscripta en el evento del
- * puesto. Va aparte para que un acierto de un tipo no limpie los fallos del otro.
- */
-export const memberCodeAttempts = createDoorCodeAttemptGuard()

@@ -77,16 +77,6 @@ export function memberCodeLookupCandidates(raw) {
 }
 
 /**
- * Si lo tipeado es un número de socio (`PLU-ARG-2026-…` o dictado) y no un
- * token opaco.
- * @param {string} raw
- */
-export function isMemberCodeInput(raw) {
-  const value = String(raw ?? '').trim()
-  return MEMBER_CODE.test(value) || parseSpokenMemberInput(value) !== null
-}
-
-/**
  * @param {string | null | undefined} memberCode
  * @param {'es' | 'en'} [locale]
  * @returns {{ display: string, compact: string, utterance: string, canonical: string } | null}

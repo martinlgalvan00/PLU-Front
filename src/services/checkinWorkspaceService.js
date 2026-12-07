@@ -1,9 +1,8 @@
 import { applyAthleteCheckinGate } from '../lib/athleteCredential.js'
 import { competitorCheckInCountsToday } from '../lib/ticketValidityPolicy.js'
-import { isCoachCheckinCredential, registrationCheckinStatus } from './checkinScanService.js'
+import { registrationCheckinStatus } from './checkinScanService.js'
 import { findOpenManualOrderForRegistration } from './paymentValidationService.js'
 import { ticketIsCurrentlyValid } from '../lib/ticketValidity.js'
-import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 
 function belongsToEvent(record, eventSlug) {
   if (!eventSlug) return true
@@ -23,27 +22,11 @@ function matchesDay(row, dayIndex) {
   return (row.dayIndexes ?? []).includes(dayIndex)
 }
 
-function isReadyRow(row) {
-  return row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row))
-}
-
-/**
- * Estado de puerta de una fila, con el mismo vocabulario que los filtros:
- * `done` (ingresó), `ready` (habilitado), `unpaid` (sin pagar) o `blocked`
- * (sin habilitar). La fila lo muestra así en vez del estado de pago, que
- * decía "Pagada" al lado de un filtro que dice "Habilitados".
- */
-export function checkinRowDoorState(row) {
-  if (row?.status === 'usada') return 'done'
-  if (isReadyRow(row)) return 'ready'
-  if (row?.status === 'pendiente_pago') return 'unpaid'
-  return 'blocked'
-}
-
 function matchesStatus(row, status) {
   if (status === 'all') return true
   if (status === 'done') return row.status === 'usada'
-  const isReady = isReadyRow(row)
+  const isReady =
+    row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row))
   if (status === 'ready') return isReady
   // Subconjunto de "sin habilitar": los que la puerta puede resolver cobrando.
   if (status === 'to_validate') return Boolean(row.pendingOrder)
@@ -54,10 +37,14 @@ function matchesStatus(row, status) {
   return row.status !== 'usada' && !isReady
 }
 
+function isCoachCredential(label) {
+  return /entrenador/i.test(label ?? '')
+}
+
 function matchesType(row, type) {
   if (type === 'all') return true
-  if (row.type === 'atleta') return type === 'atleta'
-  return type === (isCoachCheckinCredential(row.credentialLabel) ? 'coach' : row.type)
+  if (type === 'coach') return isCoachCredential(row.credentialLabel)
+  return row.type === type
 }
 
 function matchesCredential(row, credential) {
@@ -78,8 +65,6 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
     category: entry.category ?? null,
     division: entry.division ?? null,
     status: entry.status,
-    // La lista del servidor ya filtró la afiliación antes de incluir esta fila.
-    requiresMembership: false,
     checkedInAt: competitorCheckInCountsToday(entry.checkedInAt, entry.accessWindowKey)
       ? entry.checkedInAt
       : entry.checkedInLocally
@@ -89,20 +74,15 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
   const athletes = (allowlist?.registrations ?? []).map((entry) => ({
     id: entry.registrationId,
     fullName: entry.athleteName,
-    // La lista nueva trae solo los últimos cuatro: se muestran como ···1234.
-    documentId: offlineDocumentLabel(entry),
+    documentId: entry.athleteDocument,
   }))
   const tickets = (allowlist?.tickets ?? []).map((entry) => ({
-    // Lista v2: sin token. La fila se identifica y se sincroniza por id; la
-    // huella es su identidad en las marcas locales del teléfono.
-    id: entry.ticketId ?? entry.qrToken ?? entry.qrHash ?? entry.ticketCode,
+    id: entry.qrToken ?? entry.ticketCode,
     eventSlug,
-    qrToken: entry.qrToken ?? null,
-    qrHash: entry.qrHash ?? null,
-    ticketId: entry.ticketId ?? null,
+    qrToken: entry.qrToken,
     ticketCode: entry.ticketCode,
     attendeeName: entry.attendeeName,
-    attendeeDni: offlineDocumentLabel(entry),
+    attendeeDni: entry.attendeeDni,
     ticketTypeId: entry.ticketTypeId,
     ticketTypeName: entry.ticketTypeName,
     ticketTypeDescription: entry.ticketTypeDescription ?? null,
@@ -113,11 +93,8 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
     validFrom: entry.validFrom ?? null,
     validUntil: entry.validUntil ?? null,
     validityMode: entry.validityMode ?? null,
-    accessUsageMode: entry.accessUsageMode ?? null,
-    accessWindowKey: entry.accessWindowKey ?? null,
   }))
-  // Días del torneo (iguales para todo competidor del evento).
-  return { athletes, registrations, tickets, doorWindow: allowlist?.competitorDoorWindow ?? null }
+  return { athletes, registrations, tickets }
 }
 
 function serverAdmissionAt(value) {
@@ -170,14 +147,13 @@ export function buildCheckinRows({
   eventSlug,
   ticketTypes = [],
 }) {
-  const athletesById = new Map(athletes.map((athlete) => [athlete.id, athlete]))
   const athleteRows = registrations
     .filter(
       (registration) =>
         registration.status !== 'cancelada' && belongsToEvent(registration, eventSlug),
     )
     .map((registration) => {
-      const athlete = athletesById.get(registration.athleteId)
+      const athlete = athletes.find((item) => item.id === registration.athleteId)
       return {
         id: `reg-${registration.id}`,
         registrationId: registration.id,
@@ -205,9 +181,7 @@ export function buildCheckinRows({
     .map((ticket) => ({
       id: `tkt-${ticket.id}`,
       ticketCode: ticket.ticketCode,
-      qrToken: ticket.qrToken ?? null,
-      qrHash: ticket.qrHash ?? null,
-      ticketId: ticket.ticketId ?? null,
+      qrToken: ticket.qrToken,
       type: 'espectador',
       name: ticket.attendeeName,
       document: ticket.attendeeDni,

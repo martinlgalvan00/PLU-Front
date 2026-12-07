@@ -49,28 +49,4 @@ describe('AccountNav', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Afiliación' }))
     expect(onChange).toHaveBeenCalledWith('account-membership')
   })
-
-  it('desplaza la cinta al foco por teclado, no al foco del mousedown', () => {
-    renderNav()
-    const rail = screen.getByRole('tablist')
-    Object.defineProperty(rail, 'scrollWidth', { configurable: true, value: 900 })
-    Object.defineProperty(rail, 'clientWidth', { configurable: true, value: 390 })
-    rail.getBoundingClientRect = () => ({ left: 0, width: 390 })
-    const scrollTo = vi.fn()
-    rail.scrollTo = scrollTo
-
-    const tab = screen.getByRole('tab', { name: 'Pagos' })
-    const realMatches = tab.matches.bind(tab)
-    let keyboard = false
-    tab.matches = (selector) => (selector === ':focus-visible' ? keyboard : realMatches(selector))
-
-    // Con mouse, desplazar en el mousedown corre el botón antes del mouseup y el
-    // click se pierde: la ficha no cambia.
-    fireEvent.focus(tab)
-    expect(scrollTo).not.toHaveBeenCalled()
-
-    keyboard = true
-    fireEvent.focus(tab)
-    expect(scrollTo).toHaveBeenCalledTimes(1)
-  })
 })

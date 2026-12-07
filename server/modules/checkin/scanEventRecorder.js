@@ -12,8 +12,6 @@ const VALID_OUTCOMES = new Set([
   'not_yet_valid',
   'expired',
   'no_registration',
-  // "No pasa" del puesto de Seguridad (20280108100000).
-  'denied_by_staff',
 ])
 const VALID_KINDS = new Set(['ticket', 'registration', 'unknown'])
 
@@ -73,32 +71,6 @@ function overrideMetadata(value) {
 }
 
 /**
- * Origen papel (planilla de contingencia digitalizada): referencia del
- * listado, iniciales del operador y observación. Sin nombre ni documento.
- */
-function paperMetadata(value) {
-  const paper = value?.paper
-  if (!paper || typeof paper !== 'object') return {}
-  const clean = (text, max) =>
-    typeof text === 'string' ? text.replace(/\p{Cc}/gu, '').trim().slice(0, max) : ''
-  const listReference = clean(paper.listReference, 80)
-  if (!listReference) return {}
-  const markedAt = new Date(paper.markedAt)
-  return {
-    paper: {
-      listReference,
-      listStatus: ['current', 'superseded', 'unregistered', 'unknown'].includes(paper.listStatus)
-        ? paper.listStatus
-        : 'unknown',
-      ref: clean(paper.ref, 24),
-      markedAt: Number.isFinite(markedAt.getTime()) ? markedAt.toISOString() : null,
-      operator: clean(paper.operator, 12) || null,
-      note: clean(paper.note, 200) || null,
-    },
-  }
-}
-
-/**
  * Fila lista para insertar en `checkin_scan_events`. Nunca guarda el token
  * crudo del QR (es una credencial al portador) ni nombre/DNI -- sólo el
  * fingerprint y los FKs, en la misma lógica que dejó de exponer DNI en la
@@ -143,7 +115,7 @@ export function buildScanEventRow({
     offline: Boolean(offline),
     error_code: errorCode ? String(errorCode).slice(0, 20) : null,
     scanned_at: clampScannedAt(scannedAt),
-    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata), ...paperMetadata(metadata) },
+    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata) },
   }
 }
 

@@ -1,4 +1,5 @@
-import { fetchSupabaseEventsByIds, securityEventClosesAt } from '../services/securityEventService.js'
+import { fetchSupabaseEventsByIds } from '../services/securityEventService.js'
+import { staffSessionCache } from '../lib/sessionCache.js'
 
 /**
  * securityUserLifecycleJob.js — PLU ARG
@@ -9,9 +10,12 @@ import { fetchSupabaseEventsByIds, securityEventClosesAt } from '../services/sec
  * era 100% manual (POST /auth/security-users/deactivate-all). Este job cierra
  * el ciclo en dos fases, sin acción del admin:
  *
- *   Fase 1 — desactivar: el barrido da de baja al equipo después de la última
- *     jornada. Login y escáner chequean el mismo corte en cada solicitud.
- *   Fase 2 — purgar: pasada la gracia desde el cierre, las cuentas
+ *   Fase 1 — desactivar: apenas el evento termina (now > ends_at) las cuentas
+ *     activas pasan a 'disabled'. Corta acceso al instante: readSession
+ *     invalida la sesión activa en el próximo request y /security-gate
+ *     revalida status === 'active', así que la credencial firmada deja de
+ *     entrar.
+ *   Fase 2 — purgar: pasada la gracia (now > ends_at + GRACE_MS) las cuentas
  *     se borran definitivamente. prisma.user.delete es seguro para estas
  *     cuentas — las relaciones que podrían bloquearlo son Cascade o SetNull, y
  *     el historial de escaneos vive en Supabase check_ins (scanned_by_id ->
@@ -32,7 +36,7 @@ const MIN_INTERVAL_MS = 60_000
  * de seguridad, los eventos leídos de Supabase y el reloj, decide qué eventos
  * hay que desactivar y cuáles purgar.
  *
- * - Evento en curso (antes del cierre de la última jornada): sin cambios.
+ * - Evento en curso (now <= ends_at): sin cambios.
  * - Evento terminado, dentro de la gracia: desactivar sus cuentas activas.
  * - Evento terminado + gracia cumplida: purgar todas sus cuentas.
  * - Evento ausente del Map (consultado pero no volvió = borrado de Supabase,
@@ -58,11 +62,11 @@ export function classifySecurityUsers({ users, eventsById, now, graceMs }) {
       continue
     }
 
-    const closesAt = securityEventClosesAt(event)?.getTime()
-    if (closesAt == null || closesAt > nowMs) continue
+    const endsAt = event.endsAt ? new Date(event.endsAt).getTime() : null
+    if (endsAt === null || Number.isNaN(endsAt) || endsAt >= nowMs) continue // en curso / sin fin conocido
 
     disableEventIds.push(eventId)
-    if (nowMs >= closesAt + graceMs) purgeEventIds.push(eventId)
+    if (nowMs > endsAt + graceMs) purgeEventIds.push(eventId)
   }
 
   return { disableEventIds, purgeEventIds }
@@ -83,9 +87,7 @@ export async function runSecurityUserLifecycleJob({
     select: { id: true, eventId: true, status: true },
   })
   const eventIds = users.map((user) => user.eventId).filter(Boolean)
-  if (eventIds.length === 0) {
-    return { disabled: 0, purged: 0, orphanGrants: await purgeOrphanEventGrants({ prisma, client }) }
-  }
+  if (eventIds.length === 0) return { disabled: 0, purged: 0 }
 
   // Si esta lectura falla, fetchSupabaseEventsByIds tira -> el caller aborta la
   // corrida y no se toca ninguna cuenta (nunca borrar sobre lectura fallida).
@@ -103,12 +105,7 @@ export async function runSecurityUserLifecycleJob({
   if (disableEventIds.length) {
     const result = await prisma.user.updateMany({
       where: { role: SECURITY_ROLE, eventId: { in: disableEventIds }, status: 'active' },
-      data: {
-        status: 'disabled',
-        securityAccessCode: null,
-        securityAccessExpiresAt: null,
-        securityAccessVersion: { increment: 1 },
-      },
+      data: { status: 'disabled' },
     })
     disabled = result.count
   }
@@ -125,26 +122,13 @@ export async function runSecurityUserLifecycleJob({
   // (server/lib/sessionCache.js), un `updateMany` masivo como el de arriba no
   // alcanza: la sesión ya resuelta seguiría entrando hasta que venciera su TTL.
   //
-  return { disabled, purged, orphanGrants: await purgeOrphanEventGrants({ prisma, client }) }
-}
+  // Se vacía la caché entera y no cuenta por cuenta porque este job no conoce
+  // los ids -- son dos escrituras en bloque -- y porque el costo es una relectura
+  // por sesión activa, una sola vez, contra el riesgo de que una credencial de
+  // puerta siga abriendo después de que el evento terminó.
+  if (disabled > 0 || purged > 0) staffSessionCache.clear()
 
-/**
- * Asignaciones de organizador cuyo evento ya no existe en Supabase. La baja de
- * un evento las borra desde 12/2026; las de bajas anteriores quedaron, y como
- * varias rutas por evento comparan solo el slug, un evento nuevo con el mismo
- * slug le quedaba abierto al organizador del borrado. Misma regla que arriba:
- * si la lectura de eventos falla, tira y no se borra nada.
- */
-export async function purgeOrphanEventGrants({ prisma, client }) {
-  if (typeof prisma.userEventAccess?.findMany !== 'function') return 0
-  const grants = await prisma.userEventAccess.findMany({ select: { eventId: true } })
-  const grantEventIds = [...new Set(grants.map((grant) => grant.eventId).filter(Boolean))]
-  if (grantEventIds.length === 0) return 0
-  const existing = await fetchSupabaseEventsByIds(client, grantEventIds)
-  const orphanIds = grantEventIds.filter((eventId) => !existing.has(eventId))
-  if (orphanIds.length === 0) return 0
-  const result = await prisma.userEventAccess.deleteMany({ where: { eventId: { in: orphanIds } } })
-  return result.count
+  return { disabled, purged }
 }
 
 export function startSecurityUserLifecycleJob({ prisma, client, env = process.env } = {}) {

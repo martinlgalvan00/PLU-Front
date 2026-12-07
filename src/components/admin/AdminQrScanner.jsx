@@ -12,11 +12,10 @@ import {
 } from 'lucide-react'
 import SegmentedSwitch from '../ui/SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { SCAN_COOLDOWN_MS, shouldAcceptScan } from '../../lib/checkinScanCooldown.js'
+import { shouldAcceptScan } from '../../lib/checkinScanCooldown.js'
 import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraError.js'
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
-import { qrScanRegion } from '../../lib/qrScanRegion.js'
 
 // Frame de trabajo para el decoder de respaldo (jsQR) -- más chico que la
 // resolución real de la cámara para no cargar la CPU en celulares de gama
@@ -52,20 +51,11 @@ function readFeedbackPrefs() {
 
 export default function AdminQrScanner({
   busy = false,
-  // Frena la lectura como `busy`, pero sin apagar la cámara ni mostrar
-  // "Verificando": el puesto lo usa mientras la ficha espera la confirmación.
-  // Con la cámara prendida, el mismo QR sigue retenido y no reabre la ficha.
-  paused = false,
   compact = false,
   disabled = false,
   feedbackPrefs,
-  holdRepeat = false,
-  // Texto del botón del código manual cuando enviar no registra (el puesto
-  // con confirmación dice "Verificar", no "Registrar").
-  manualSubmitLabel,
   onFeedbackPrefsChange,
   onScan,
-  privateStation = false,
 }) {
   const { t } = useI18n()
   const videoRef = useRef(null)
@@ -92,30 +82,18 @@ export default function AdminQrScanner({
   // cortado, permiso re-otorgado, viewport en negro un instante, en cada
   // persona que pasa por la puerta. Leer desde refs mantiene a emitScan con
   // identidad estable sin perder el valor actual de busy/disabled/onScan.
-  const halted = busy || paused
-  const busyRef = useRef(halted)
+  const busyRef = useRef(busy)
   const disabledRef = useRef(disabled)
   const onScanRef = useRef(onScan)
-  const feedbackRef = useRef(activeFeedbackPrefs)
-  const holdRepeatRef = useRef(holdRepeat)
   useEffect(() => {
-    if (privateStation && busyRef.current && !halted && lastScanRef.current.value) {
-      lastScanRef.current.at = Date.now()
-    }
-    busyRef.current = halted
-  }, [halted, privateStation])
-  useEffect(() => {
-    holdRepeatRef.current = holdRepeat
-  }, [holdRepeat])
+    busyRef.current = busy
+  }, [busy])
   useEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
   useEffect(() => {
     onScanRef.current = onScan
   }, [onScan])
-  useEffect(() => {
-    feedbackRef.current = activeFeedbackPrefs
-  }, [activeFeedbackPrefs])
 
   const modeOptions = useMemo(
     () => [
@@ -152,7 +130,6 @@ export default function AdminQrScanner({
     const value = raw?.trim()
     const now = Date.now()
     const last = lastScanRef.current
-    const hold = holdRepeatRef.current && (!privateStation || now - last.at < SCAN_COOLDOWN_MS)
     if (
       !shouldAcceptScan({
         value,
@@ -162,21 +139,15 @@ export default function AdminQrScanner({
         lastValue: last.value,
         lastAt: last.at,
         now,
-        hold,
       })
     ) {
-      // El QR sigue en el recuadro con su resultado abierto: el cooldown corre
-      // desde la última vez que se lo vio, no desde que se leyó.
-      if (hold && source === 'camera' && value === last.value) {
-        lastScanRef.current = { value, at: now }
-      }
       return false
     }
 
     lastScanRef.current = { value, at: now }
-    onScanRef.current?.(value, feedbackRef.current)
+    onScanRef.current?.(value)
     return true
-  }, [privateStation])
+  }, [])
 
   const dictation = useMemo(
     () =>
@@ -218,46 +189,6 @@ export default function AdminQrScanner({
     return undefined
   }, [disabled, mode])
 
-  // La pantalla de la puerta no se apaga sola mientras el puesto está abierto,
-  // con cámara o por código: si la cámara falla la puerta pasa sola a manual,
-  // y ahí la pantalla se apagaba a los 30 s en medio de la fila. El sistema
-  // suelta el bloqueo al pasar a segundo plano (y a veces con batería baja):
-  // se pide de nuevo al volver a la vista o cuando lo suelta.
-  useEffect(() => {
-    if (disabled) return undefined
-    if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) return undefined
-    let sentinel = null
-    let released = false
-
-    async function acquire() {
-      if (released || document.visibilityState !== 'visible') return
-      if (sentinel && !sentinel.released) return
-      try {
-        sentinel = await navigator.wakeLock.request('screen')
-        if (released) {
-          void sentinel.release().catch(() => {})
-          return
-        }
-        sentinel.addEventListener?.('release', handleVisibility)
-      } catch {
-        // Batería baja o permiso denegado: la puerta sigue igual.
-      }
-    }
-
-    function handleVisibility() {
-      void acquire()
-    }
-
-    void acquire()
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      released = true
-      document.removeEventListener('visibilitychange', handleVisibility)
-      sentinel?.removeEventListener?.('release', handleVisibility)
-      if (sentinel && !sentinel.released) void sentinel.release().catch(() => {})
-    }
-  }, [disabled])
-
   useEffect(() => {
     if (mode !== 'camera' || disabled) {
       setCameraReady(false)
@@ -274,7 +205,6 @@ export default function AdminQrScanner({
     // BarcodeDetector. Con el detector nativo no hace falta.
     let canvas
     let ctx
-    let fallbackPass = 0
 
     function scheduleDecode() {
       decodeTimer = window.setTimeout(() => {
@@ -287,12 +217,14 @@ export default function AdminQrScanner({
         canvas = document.createElement('canvas')
         ctx = canvas.getContext('2d', { willReadFrequently: true })
       }
-      const region = qrScanRegion(video.videoWidth, video.videoHeight, fallbackPass++, FALLBACK_SCAN_WIDTH)
-      if (canvas.width !== region.dw || canvas.height !== region.dh) {
-        canvas.width = region.dw
-        canvas.height = region.dh
+      const scale = FALLBACK_SCAN_WIDTH / video.videoWidth
+      const width = FALLBACK_SCAN_WIDTH
+      const height = Math.round(video.videoHeight * scale)
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width
+        canvas.height = height
       }
-      ctx.drawImage(video, region.sx, region.sy, region.sw, region.sh, 0, 0, region.dw, region.dh)
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
       const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
       return jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' })
     }
@@ -301,8 +233,7 @@ export default function AdminQrScanner({
       if (cancelled) return
       // Mientras se valida un ingreso no se decodifica: el celular de la
       // puerta no puede gastar la CPU en frames que igual se van a descartar.
-      if (busyRef.current || document.visibilityState === 'hidden' ||
-          !videoRef.current || videoRef.current.readyState < 2) {
+      if (busyRef.current || !videoRef.current || videoRef.current.readyState < 2) {
         scheduleDecode()
         return
       }
@@ -310,7 +241,7 @@ export default function AdminQrScanner({
       try {
         if (detector) {
           const codes = await detector.detect(videoRef.current)
-          if (!cancelled && codes.length > 0) emitScan(codes[0].rawValue)
+          if (codes.length > 0) emitScan(codes[0].rawValue)
         } else {
           const result = scanFrameWithFallback(videoRef.current)
           if (result?.data) emitScan(result.data)
@@ -350,24 +281,17 @@ export default function AdminQrScanner({
             },
             audio: false,
           })
-          if (cancelled) {
-            stream.getTracks().forEach((track) => track.stop())
-            return
-          }
+          if (cancelled) return
 
           const video = videoRef.current
           if (!video) return
 
           video.srcObject = stream
           await video.play()
-          if (cancelled) return
           // La linterna sólo existe en algunas cámaras traseras; se ofrece si el
           // track la declara. En la puerta de noche decide si el QR se lee.
           const [track] = stream.getVideoTracks()
           trackRef.current = track ?? null
-          // El sistema puede cortar la cámara (otra app, llamada, bloqueo):
-          // se vuelve a pedir sin que el operador toque Reintentar.
-          track?.addEventListener?.('ended', restartCamera)
           setTorchSupported(Boolean(track?.getCapabilities?.().torch))
           setCameraReady(true)
           scanLoop()
@@ -387,37 +311,12 @@ export default function AdminQrScanner({
       }
     }
 
-    function restartCamera() {
-      if (cancelled) return
-      cancelled = true
-      setCameraAttempt((attempt) => attempt + 1)
-    }
-
-    // Al volver de segundo plano el track puede haber terminado o el video
-    // quedar en pausa: la puerta no puede seguir con el visor congelado.
-    function handleVisibility() {
-      if (cancelled || document.visibilityState !== 'visible') return
-      const track = trackRef.current
-      const video = videoRef.current
-      if (!track && !video?.srcObject) return
-      if (track?.readyState === 'ended') {
-        restartCamera()
-        return
-      }
-      if (video?.paused) {
-        video.play().catch(() => restartCamera())
-      }
-    }
-
     startCamera()
-    document.addEventListener('visibilitychange', handleVisibility)
 
     const currentVideo = videoRef.current
     return () => {
       cancelled = true
-      document.removeEventListener('visibilitychange', handleVisibility)
       window.clearTimeout(decodeTimer)
-      trackRef.current?.removeEventListener?.('ended', restartCamera)
       trackRef.current = null
       stream?.getTracks().forEach((track) => track.stop())
       if (currentVideo) {
@@ -456,7 +355,7 @@ export default function AdminQrScanner({
     ? `admin.checkin.scanner.camera.${cameraError}`
     : 'admin.checkin.scanner.permission'
   const showUnsupportedNote = cameraError === 'unsupported' && mode === 'manual'
-  const canListen = !privateStation && dictation.supported
+  const canListen = dictation.supported
 
   return (
     <section
@@ -575,7 +474,7 @@ export default function AdminQrScanner({
                   className="admin-checkin-scanner__fallback-link"
                   onClick={() => setMode('manual')}
                 >
-                  {t(privateStation ? 'securityGate.station.useManual' : 'admin.checkin.scanner.useManual')}
+                  {t('admin.checkin.scanner.useManual')}
                 </button>
               </div>
             )}
@@ -597,7 +496,7 @@ export default function AdminQrScanner({
       ) : (
         <form className="admin-checkin-scanner__manual" onSubmit={handleManualSubmit}>
           <label className="admin-checkin-scanner__manual-label" htmlFor="admin-checkin-manual">
-            {t(privateStation ? 'securityGate.station.manualLabel' : 'admin.checkin.scanner.manualLabel')}
+            {t('admin.checkin.scanner.manualLabel')}
           </label>
           <div className="admin-checkin-scanner__manual-row">
             <input
@@ -607,11 +506,11 @@ export default function AdminQrScanner({
               autoCapitalize="none"
               autoComplete="off"
               autoCorrect="off"
-              disabled={disabled || halted}
+              disabled={disabled || busy}
               enterKeyHint="go"
               inputMode="text"
               name="checkin-manual"
-              placeholder={privateStation ? 'AB2-K4M' : t('admin.checkin.scanner.manualPlaceholder')}
+              placeholder={t('admin.checkin.scanner.manualPlaceholder')}
               aria-describedby="admin-checkin-manual-hint"
               spellCheck={false}
               value={manualValue}
@@ -627,7 +526,7 @@ export default function AdminQrScanner({
                   className={`btn btn--ghost admin-checkin-scanner__mic${listening ? ' is-listening' : ''}`}
                   aria-pressed={listening}
                   aria-label={t('admin.checkin.scanner.speakToggle')}
-                  disabled={disabled || halted}
+                  disabled={disabled || busy}
                   onClick={() => dictation.toggle()}
                 >
                   <Mic size={16} aria-hidden />
@@ -636,15 +535,14 @@ export default function AdminQrScanner({
               <button
                 type="submit"
                 className="btn btn--primary btn--sm"
-                disabled={disabled || halted || !manualValue.trim()}
+                disabled={disabled || busy || !manualValue.trim()}
               >
-                {manualSubmitLabel ??
-                  t(privateStation ? 'securityGate.station.admit' : 'admin.checkin.scanner.verify')}
+                {t('admin.checkin.scanner.verify')}
               </button>
             </div>
           </div>
           <p id="admin-checkin-manual-hint" className="admin-checkin-scanner__manual-hint">
-            {t(privateStation ? 'securityGate.station.manualHint' : 'admin.checkin.scanner.manualHint')}
+            {t('admin.checkin.scanner.manualHint')}
           </p>
           {listening ? (
             <p className="admin-checkin-scanner__note" role="status">

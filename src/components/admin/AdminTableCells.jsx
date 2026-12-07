@@ -212,17 +212,10 @@ export function AdminPaymentCell({ amount, status }) {
   )
 }
 
-export function AdminTableActions({
-  children,
-  className = '',
-  'aria-label': ariaLabel,
-  'data-tour': dataTour,
-  onClick,
-}) {
+export function AdminTableActions({ children, className = '', 'aria-label': ariaLabel, onClick }) {
   return (
     <div
       className={`admin-table-actions${className ? ` ${className}` : ''}`}
-      data-tour={dataTour}
       role={ariaLabel ? 'group' : undefined}
       aria-label={ariaLabel}
       onClick={onClick}

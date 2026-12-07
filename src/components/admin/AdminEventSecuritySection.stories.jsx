@@ -1,4 +1,3 @@
-import { expect, userEvent, within } from 'storybook/test'
 import AdminEventSecuritySection from './AdminEventSecuritySection.jsx'
 
 const MOCK_USERS = [
@@ -62,7 +61,7 @@ async function mockDeactivateAll() {
 async function mockCreateAccessLink(userId, options = {}) {
   const sendEmail = typeof options === 'boolean' ? options : options.sendEmail
   return {
-    url: 'https://plu-arg.com/evento/pitbull-classic-2026/seguridad#c=AB2-K4M',
+    url: 'https://plu-arg.com/evento/pitbull-classic-2026/seguridad?c=AB2-K4M',
     code: 'AB2-K4M',
     token: `demo-token-${userId}`,
     expiresAt: '2026-12-20T00:00:00.000Z',
@@ -104,74 +103,5 @@ export const ApiUnavailable = {
       error.status = 0
       throw error
     },
-  },
-}
-
-/**
- * Lote con mails que no salieron: el panel de entrega ofrece reintentarlos de
- * una, sin reenviar fila por fila. Datos ficticios.
- */
-const flakyMail = new Set(['tomas.rey@pluarg.test', 'sofia.paz@pluarg.test'])
-
-export const LoteConMailsFallidos = {
-  args: {
-    onCreateSecurityUsersBulk: async ({ users }) => ({
-      created: users.map((entry, index) => ({
-        user: {
-          id: `usr-lote-${index}`,
-          name: entry.name || entry.email.split('@')[0],
-          email: entry.email,
-          role: 'seguridad_plu_arg',
-          status: 'active',
-        },
-        tempPassword: `Tmp-${index}abcd`,
-        accessUrl: `https://plu-arg.com/evento/pitbull-classic-2026/seguridad#c=AB${index}-K4M`,
-        accessCode: `AB${index}-K4M`,
-        emailed: !flakyMail.has(entry.email),
-        emailStatus: flakyMail.has(entry.email) ? 'failed' : 'accepted',
-      })),
-      skipped: [],
-    }),
-    onCreateSecurityAccessLink: async (userId) => ({
-      url: `https://plu-arg.com/evento/pitbull-classic-2026/seguridad#c=${userId}`,
-      code: 'AB2-K4M',
-      emailed: true,
-      emailStatus: 'accepted',
-    }),
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await createFlakyBatch(canvas)
-    await expect(
-      await canvas.findByRole('button', { name: 'Reintentar los 2 mails que no salieron' }),
-    ).toBeEnabled()
-  },
-}
-
-async function createFlakyBatch(canvas) {
-  await userEvent.click(await canvas.findByRole('button', { name: 'Agregar personas' }))
-  await userEvent.click(canvas.getByRole('button', { name: 'Pegar lista de mails' }))
-  await userEvent.type(
-    canvas.getByLabelText(/Pegá emails/),
-    'ana.luna@pluarg.test{enter}tomas.rey@pluarg.test{enter}sofia.paz@pluarg.test',
-  )
-  await userEvent.click(canvas.getByRole('button', { name: 'Agregar al equipo' }))
-  await userEvent.click(canvas.getByRole('button', { name: 'Crear 3 accesos' }))
-}
-
-/** Un toque reenvía los dos que fallaron; el botón desaparece cuando salieron todos. */
-export const LoteReintentado = {
-  args: LoteConMailsFallidos.args,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await createFlakyBatch(canvas)
-    const retry = await canvas.findByRole('button', {
-      name: 'Reintentar los 2 mails que no salieron',
-    })
-    await userEvent.click(retry)
-    await expect(
-      canvas.queryByRole('button', { name: /mails que no salieron/ }),
-    ).not.toBeInTheDocument()
-    await expect(canvas.getAllByText('Correo aceptado por el proveedor.')).toHaveLength(3)
   },
 }

@@ -56,21 +56,4 @@ describe('ProfileHero', () => {
     expect(screen.getByText('Pitbull Classic')).toBeTruthy()
     expect(screen.queryByText(/Tu ficha está creada/)).toBeNull()
   })
-
-  it('el próximo torneo muestra los días que faltan y lleva a Torneos', () => {
-    const onNavigateSection = vi.fn()
-    renderHero({
-      athlete: { fullName: 'Ana Torres' },
-      membership: null,
-      athleteRegistrations: [{ id: 'r1', status: 'pendiente_pago' }],
-      nextEvent: { title: 'Pitbull Classic' },
-      nextMeet: { title: 'Pitbull Classic', startsAt: '2026-12-12', days: 7, state: 'payment_pending' },
-      onNavigateSection,
-    })
-
-    const card = screen.getByRole('button', { name: /Pitbull Classic.*Faltan 7 días/ })
-    expect(card.textContent).toContain('7')
-    card.click()
-    expect(onNavigateSection).toHaveBeenCalledWith('account-events')
-  })
 })

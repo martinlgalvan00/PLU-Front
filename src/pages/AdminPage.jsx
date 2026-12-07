@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/layout/admin-shell.css'
 import '../styles/pages/admin.css'
 import '../styles/pages/admin-institutional.css'
@@ -29,22 +29,14 @@ import {
   clearAdminEventRoute,
   shouldClearAdminEventWorkspace,
 } from '../lib/adminEventRoute.js'
-import {
-  getAccessRoleKey,
-  hasAnyPermission,
-  hasPermission,
-  isEventScopedSession,
-} from '../lib/permissions.js'
+import { hasAnyPermission, hasPermission, isEventScopedSession } from '../lib/permissions.js'
 import {
   canEnableTicketOrders,
   canManageEventTeam,
   canOverrideCheckIn,
 } from '../lib/roles.js'
 import { findUnreconciledApprovedPayments } from '../services/paymentReconciliationService.js'
-import { searchPaymentOrders } from '../services/paymentService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
-import { preloadUiFlags } from '../services/uiFlagsService.js'
-import { useAdminTour } from '../providers/AdminTourProvider.jsx'
 
 const AthleteDetailSection = lazyWithRetry(() => import('./admin/AthleteDetailSection.jsx'))
 const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'))
@@ -222,14 +214,8 @@ export default function AdminPage({
   // las normaliza a section='people' + la pestaña correspondiente.
   const PEOPLE_TABS = ['athletes', 'memberships', 'registrations']
   const [peopleTab, setPeopleTab] = useState('athletes')
-  // Vista de Cobros y de Shop: la elige el submenú de la barra lateral.
-  const [paymentsTab, setPaymentsTab] = useState('athletes')
-  const [shopTab, setShopTab] = useState('catalog')
   const [paymentEventScope, setPaymentEventScope] = useState('')
   const [paymentFocusId, setPaymentFocusId] = useState(null)
-  // Pago elegido en el buscador global (Ctrl K): Pagos lo abre igual que si
-  // se hubiera elegido en su propio buscador cruzado.
-  const [paymentSearchSelection, setPaymentSearchSelection] = useState(null)
   // Rol con el que se abre Usuarios cuando se llega desde «Ver usuarios» en Roles.
   const [usersRoleFilter, setUsersRoleFilter] = useState(null)
   // Evento cuya puerta se está operando. Se fija al entrar desde la consola de
@@ -254,23 +240,6 @@ export default function AdminPage({
       }),
     [enrichedMemberships, registrations, payments, athletes],
   )
-  // Ctrl K busca también por código de afiliado: el código vive en la
-  // afiliación, no en el atleta, así que se cuelga acá una sola vez.
-  const searchableAthletes = useMemo(() => {
-    const codesByAthlete = new Map()
-    for (const membership of enrichedMemberships ?? []) {
-      if (!membership?.memberCode || !membership.athleteId) continue
-      const codes = codesByAthlete.get(membership.athleteId) ?? []
-      codes.push(membership.memberCode)
-      codesByAthlete.set(membership.athleteId, codes)
-    }
-    if (codesByAthlete.size === 0) return athletes
-    return athletes.map((athlete) =>
-      codesByAthlete.has(athlete.id)
-        ? { ...athlete, memberCodes: codesByAthlete.get(athlete.id) }
-        : athlete,
-    )
-  }, [athletes, enrichedMemberships])
   // Puerta activa: la elegida desde Eventos, o el primer evento que todavía no
   // terminó. Sin resolverlo, la sección tomaba el slug por defecto y podía
   // estar acreditando gente de otro evento.
@@ -294,20 +263,6 @@ export default function AdminPage({
     () => unreconciledPayments.filter((entry) => entry.missingRegistration),
     [unreconciledPayments],
   )
-
-  // Las marcas de recorridos de la cuenta, antes de que la primera sección
-  // pida su tour: así decide sin esperar a la red.
-  useEffect(() => {
-    preloadUiFlags('staff')
-  }, [])
-
-  // El recorrido automático es por rol (shared/uiTours.js). Layout effect: corre
-  // antes de los effects de las secciones que lo arrancan al montar.
-  const { setTourAudience } = useAdminTour()
-  const tourRoleKey = getAccessRoleKey(authorization)
-  useLayoutEffect(() => {
-    setTourAudience(tourRoleKey)
-  }, [setTourAudience, tourRoleKey])
 
   const previousWorkspaceSlugRef = useRef(adminEventWorkspaceSlug)
   useEffect(() => {
@@ -350,32 +305,8 @@ export default function AdminPage({
     clearAdminEventRoute()
   }
 
-  const canSearchPayments =
-    hasPermission(authorization, 'admin.payments.read') && allowedSections.includes('payments')
-
-  const searchPaymentsForShell = useCallback(async (term) => {
-    const { results } = await searchPaymentOrders(term, { limit: 5 })
-    return results ?? []
-  }, [])
-
-  function handleSelectPaymentResult(result) {
-    handleSectionChange('payments')
-    setPaymentSearchSelection({ ...result, selectedAt: Date.now() })
-  }
-
-  function handleSectionChange(navKey, focusId = null) {
-    // Un hijo del submenú llega como `padre:vista`. En Personas la vista es
-    // la clave de permiso de siempre ('registrations'), así que sigue el
-    // camino de los deep links viejos.
-    const [parentSection, subView] = String(navKey).split(':')
-    if (subView && parentSection === 'people') {
-      handleSectionChange(subView, focusId)
-      return
-    }
-    const nextSection = parentSection
+  function handleSectionChange(nextSection, focusId = null) {
     if (!allowedSections.includes(nextSection)) return
-    if (subView && nextSection === 'payments') setPaymentsTab(subView)
-    if (subView && nextSection === 'shop') setShopTab(subView)
     // Deep links viejos (Dashboard, EventsSection) todavía piden 'athletes' /
     // 'memberships' / 'registrations' directamente -- se resuelven a la
     // pestaña correspondiente de 'people' en vez de tocar cada llamador.
@@ -512,12 +443,7 @@ export default function AdminPage({
         : (peopleTabs[0]?.id ?? 'athletes')
 
       return (
-        <PeopleSection
-          activeTab={activePeopleTab}
-          onTabChange={setPeopleTab}
-          tabs={peopleTabs}
-          navDriven
-        >
+        <PeopleSection activeTab={activePeopleTab} onTabChange={setPeopleTab} tabs={peopleTabs}>
           {activePeopleTab === 'athletes' && (
             <AthletesSection
               athletes={athletes}
@@ -614,7 +540,6 @@ export default function AdminPage({
           loadError={adminEventsError}
           canEdit={hasPermission(authorization, 'admin.events.write')}
           canReadResults={hasPermission(authorization, 'admin.results.read')}
-          canViewEventClosing={hasPermission(authorization, 'admin.payments.read')}
           canWriteResults={hasPermission(authorization, 'admin.results.write')}
           canManageUsers={canManageUsers}
           canManageEventTeam={canManageEventTeam(authorization)}
@@ -622,7 +547,6 @@ export default function AdminPage({
           canViewScanReport={canViewScanReport}
           canValidatePayments={hasPermission(authorization, 'admin.payments.approve')}
           canSetRegistrationStatus={hasPermission(authorization, 'admin.registrations.write')}
-          canExportParticipants={hasPermission(authorization, 'admin.exports.admin')}
           users={users}
           onCreateUser={onCreateUser}
           onSetEventAccess={onSetUserEventAccess}
@@ -732,10 +656,7 @@ export default function AdminPage({
       return (
         <PaymentsOperationsSection
           canEdit={hasPermission(authorization, 'admin.payments.approve')}
-          activeTab={paymentsTab}
-          onTabChange={setPaymentsTab}
           highlightOrderId={paymentFocusId}
-          searchSelection={paymentSearchSelection}
           ticketOrderEventScope={paymentEventScope}
           pendingTicketOrders={pendingTicketOrders}
           isLoading={pendingTicketOrdersLoading}
@@ -805,11 +726,7 @@ export default function AdminPage({
 
     if (section === 'shop') {
       return (
-        <ShopSection
-          canEdit={hasPermission(authorization, 'admin.shop.write')}
-          events={adminEvents}
-          activeTab={shopTab}
-        />
+        <ShopSection canEdit={hasPermission(authorization, 'admin.shop.write')} events={adminEvents} />
       )
     }
 
@@ -857,7 +774,6 @@ export default function AdminPage({
     if (section === 'checkin') {
       return (
         <CheckInSection
-          key={checkinEvent?.slug}
           athletes={athletes}
           canCheckIn={canCheckIn}
           canEnableTickets={canEnableTicketOrders(authorization)}
@@ -875,7 +791,6 @@ export default function AdminPage({
           onCheckInTicket={onCheckInTicket}
           onReauthenticate={onReauthenticate}
           onRedeemTicketAddon={onRedeemTicketAddon}
-          onRefreshRegistrations={onRefreshAthleteData}
           onRefreshTickets={onRefreshTickets}
           onRejectPayment={onRejectPayment}
           onRejectTicketOrder={onRejectTicketOrder}
@@ -894,21 +809,9 @@ export default function AdminPage({
     return null
   }
 
-  const allowedPeopleTabs = PEOPLE_TABS.filter((tab) => allowedSections.includes(tab))
-  const navPeopleTab = allowedPeopleTabs.includes(peopleTab) ? peopleTab : allowedPeopleTabs[0]
-  const activeNavKey =
-    section === 'people' && allowedPeopleTabs.length > 1
-      ? `people:${navPeopleTab}`
-      : section === 'payments'
-        ? `payments:${paymentsTab}`
-        : section === 'shop'
-          ? `shop:${shopTab}`
-          : section
-
   return (
     <AdminShell
       activeSection={section}
-      activeNavKey={activeNavKey}
       onSectionChange={handleSectionChange}
       onExit={onExit}
       navBadges={adminNavBadges}
@@ -917,12 +820,10 @@ export default function AdminPage({
       allowedSections={allowedSections}
       onOpenAccount={onRequestEmailChange ? () => setAccountOpen(true) : undefined}
       restrictedNav={isPluUsaPartner ? 'pluUsa' : isCheckinOnly ? 'checkin' : false}
-      athletes={searchableAthletes}
+      athletes={athletes}
       events={adminEvents}
       onSelectAthlete={handleSelectAthlete}
       onSelectEvent={handleManageEventRegistrations}
-      onSearchPayments={canSearchPayments ? searchPaymentsForShell : undefined}
-      onSelectPayment={canSearchPayments ? handleSelectPaymentResult : undefined}
     >
       {accountOpen ? (
         <AccountDialog

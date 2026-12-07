@@ -330,7 +330,6 @@ export default function RulebookPage({ onNavigate }) {
   return (
     <main className="institutional-page rulebook-page--institutional">
       <InstitutionalPageHero
-        material="steel"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -350,6 +349,7 @@ export default function RulebookPage({ onNavigate }) {
         breadcrumb={t('pages.rulebook.heroBreadcrumbShort')}
         description={t('pages.rulebook.heroDesc')}
         eyebrow={t('pages.rulebook.heroChapter')}
+        index="RB / 26.1"
         onHome={() => onNavigate?.('home')}
         title={t('pages.rulebook.heroTitle')}
       />
@@ -382,7 +382,7 @@ export default function RulebookPage({ onNavigate }) {
         >
           <RulebookReadingProgress targetRef={readingRef} />
           <header className="institutional-section-head">
-            <p className="institutional-kicker">{t('pages.rulebook.readingEyebrow')}</p>
+            <p className="institutional-kicker">02 / {t('pages.rulebook.readingEyebrow')}</p>
             <div>
               <h2 id="rulebook-reading-title">{t('pages.rulebook.readingTitle')}</h2>
               <p>{t('pages.rulebook.readingDesc')}</p>

@@ -17,12 +17,9 @@ const stateSql = readFileSync(
   'utf8',
 )
 // La RPC del layout se redefinió después (Profundidad, ids integrados, bloques
-// nuevos, "Cómo pagar", redes/documento/más preguntas): se ancla la vigente.
+// nuevos, "Cómo pagar"): se ancla la versión vigente.
 const sql = readFileSync(
-  resolve(
-    process.cwd(),
-    'supabase/migrations/20271218100000_event_landing_sponsors_social_docs.sql',
-  ),
+  resolve(process.cwd(), 'supabase/migrations/20270102120000_event_landing_payments_block.sql'),
   'utf8',
 )
 
@@ -42,36 +39,8 @@ describe('migración staff_merge_event_landing_layout', () => {
     expect(sqlList('v_custom')).toEqual(Object.keys(CUSTOM_BLOCK_TYPES))
   })
 
-  it('cada tipo propio acepta exactamente sus claves, con el tope del código', () => {
-    for (const [type, props] of Object.entries(CUSTOM_BLOCK_TYPES)) {
-      const match = sql.match(new RegExp(`'${type}', jsonb_build_array\\(([^)]*)\\)`))
-      const keys = match ? [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1]) : null
-      expect(keys, type).toEqual(Object.keys(props))
-      for (const [key, limitKey] of Object.entries(props)) {
-        expect(sql, `${type}.${key}`).toContain(`'${key}', ${LANDING_BLOCK_LIMITS[limitKey]}`)
-      }
-    }
-  })
-
-  it('redes sólo https, link de sponsor con la regla del link y documento sólo .pdf', () => {
-    expect(sql).toContain("v_key = 'href' or v_key ~ '^link[1-8]$'")
-    expect(sql).toContain("v_val !~* '^https://[^[:space:]]+$'")
-    expect(sql).toContain("v_val !~ '^[A-Za-z0-9._()+/-]+\\.pdf$'")
-    expect(sql).toMatch(/allowed_mime_types = array\[[^\]]*'application\/pdf'/)
-  })
-
   it('los topes espejan LANDING_BLOCK_LIMITS', () => {
-    for (const key of [
-      'eyebrow',
-      'title',
-      'body',
-      'label',
-      'href',
-      'path',
-      'alt',
-      'caption',
-      'video',
-    ]) {
+    for (const key of ['eyebrow', 'title', 'body', 'label', 'href', 'path', 'alt', 'caption', 'video']) {
       expect(sql, key).toContain(`'${key}', ${LANDING_BLOCK_LIMITS[key]}`)
     }
     // Galería y sponsors: una ruta por foto o logo, con el tope de `path`.

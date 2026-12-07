@@ -1,17 +1,21 @@
-import { randomInt } from 'node:crypto'
 import { buildSecurityGatePath } from '../../src/lib/securityGateRoute.js'
 import { generateGateCode, normalizeGateCode } from '../../src/lib/ticketGateCode.js'
 import { HttpError } from '../lib/errors.js'
 import { createAccessToken } from './securityAccessToken.js'
-import { assertSecurityEventOpen } from './securityEventService.js'
 
+// Vigencia de una credencial de acceso de puerta. Si el evento tiene fin
+// conocido, la credencial dura hasta 7 días después (margen operativo);
+// si no, un default de 30 días.
+const ACCESS_LINK_POST_EVENT_MS = 1000 * 60 * 60 * 24 * 7
 const ACCESS_LINK_DEFAULT_TTL_MS = 1000 * 60 * 60 * 24 * 30
 const CODE_ATTEMPTS = 8
-const secureRandom = () => randomInt(2 ** 32) / 2 ** 32
 
 export function resolveAccessLinkExpiry(event, requestedExpiresAt = null, now = new Date()) {
-  const latestAllowed = assertSecurityEventOpen(event, now) ??
-    new Date(now.getTime() + ACCESS_LINK_DEFAULT_TTL_MS)
+  const eventEnd = event?.endsAt ? new Date(event.endsAt) : null
+  const latestAllowed =
+    eventEnd && !Number.isNaN(eventEnd.getTime()) && eventEnd > now
+      ? new Date(eventEnd.getTime() + ACCESS_LINK_POST_EVENT_MS)
+      : new Date(now.getTime() + ACCESS_LINK_DEFAULT_TTL_MS)
 
   if (!requestedExpiresAt) return latestAllowed
 
@@ -25,14 +29,9 @@ export function resolveAccessLinkExpiry(event, requestedExpiresAt = null, now = 
   return requested
 }
 
-/**
- * El código va en el fragmento (`#c=`): el navegador no lo manda al servidor,
- * así que no queda en los logs del hosting ni en el Referer. La puerta sigue
- * aceptando `?c=` para los mails ya enviados.
- */
 export function buildSecurityAccessUrl(appUrl, eventSlug, code) {
   const base = String(appUrl || '').replace(/\/$/, '')
-  return `${base}${buildSecurityGatePath(eventSlug)}#c=${encodeURIComponent(code)}`
+  return `${base}${buildSecurityGatePath(eventSlug)}?c=${encodeURIComponent(code)}`
 }
 
 /**
@@ -71,6 +70,17 @@ export async function findSecurityUserByDoorCode(prisma, { code, eventSlug, incl
   })
 }
 
+async function allocateCode(prisma, eventId, userId, random) {
+  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt += 1) {
+    const code = generateGateCode(random)
+    const clash = await prisma.user.findFirst({
+      where: { eventId, securityAccessCode: code },
+    })
+    if (!clash || clash.id === userId) return code
+  }
+  throw new HttpError(503, 'No se pudo emitir un código de puerta único.')
+}
+
 /**
  * Devuelve la credencial vigente. Solo rota (código nuevo + versión) cuando
  * `rotate` es true, o cuando no hay una vigente: la primera emisión no es
@@ -83,24 +93,20 @@ export async function ensureSecurityAccess({
   appUrl,
   requestedExpiresAt = null,
   rotate = false,
-  passwordHash = null,
   now = new Date(),
-  random = secureRandom,
+  random,
   secret,
 }) {
-  const closesAt = assertSecurityEventOpen(event, now)
   const current = readStoredSecurityAccess(user, { appUrl, now })
   // Aunque esté vencida, sin `rotate` se devuelve la misma: el mail y el modal
   // no pueden mostrar un código distinto del que acaba de salir.
-  if (current && !rotate && !passwordHash) {
-    const expiresAt = closesAt && closesAt < current.expiresAt ? closesAt : current.expiresAt
+  if (current && !rotate) {
     return {
       ...current,
-      expiresAt,
       token: createAccessToken({
         userId: user.id,
         eventId: user.eventId,
-        expiresAt,
+        expiresAt: current.expiresAt,
         version: current.version,
         secret,
       }),
@@ -108,52 +114,32 @@ export async function ensureSecurityAccess({
   }
 
   const expiresAt = resolveAccessLinkExpiry(event, requestedExpiresAt, now)
-  const version = Number(user.securityAccessVersion) || 0
-  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt += 1) {
-    const code = generateGateCode(random)
-    if (code === current?.code) continue
-    try {
-      await prisma.user.update({
-        where: {
-          id: user.id,
-          eventId: user.eventId,
-          status: 'active',
-          securityAccessVersion: version,
-        },
-        data: {
-          securityAccessCode: code,
-          securityAccessExpiresAt: expiresAt,
-          securityAccessVersion: version + 1,
-          ...(passwordHash ? { passwordHash, mustChangePassword: false, passwordExpiresAt: null } : {}),
-        },
-      })
-      return {
-        code,
-        expiresAt,
-        version: version + 1,
-        expired: false,
-        url: buildSecurityAccessUrl(appUrl, user.eventSlug, code),
-        token: createAccessToken({
-          userId: user.id,
-          eventId: user.eventId,
-          expiresAt,
-          version: version + 1,
-          secret,
-        }),
-      }
-    } catch (error) {
-      // La restricción única por evento también cubre emisiones simultáneas
-      // desde otras instancias, sin una consulta previa por código.
-      if (error.code === 'P2002') continue
-      if (error.code === 'P2025') {
-        throw new HttpError(
-          409,
-          'El acceso cambió mientras se emitía. Volvé a abrir la credencial.',
-          { code: 'security_access_changed' },
-        )
-      }
-      throw error
-    }
+  const nextVersion = (Number(user.securityAccessVersion) || 0) + 1
+  const code = await allocateCode(prisma, user.eventId, user.id, random)
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      securityAccessCode: code,
+      securityAccessExpiresAt: expiresAt,
+      securityAccessVersion: nextVersion,
+    },
+  })
+  user.securityAccessCode = code
+  user.securityAccessExpiresAt = expiresAt
+  user.securityAccessVersion = nextVersion
+
+  return {
+    code,
+    expiresAt,
+    version: nextVersion,
+    expired: false,
+    url: buildSecurityAccessUrl(appUrl, user.eventSlug, code),
+    token: createAccessToken({
+      userId: user.id,
+      eventId: user.eventId,
+      expiresAt,
+      version: nextVersion,
+      secret,
+    }),
   }
-  throw new HttpError(503, 'No se pudo emitir un código de puerta único.')
 }

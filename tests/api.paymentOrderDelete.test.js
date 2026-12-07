@@ -83,7 +83,7 @@ describe('POST /api/payments/athlete-orders/:orderId/delete', () => {
   })
 
   it('un rol sin permiso de cobros no puede borrar', async () => {
-    const { target, cookie, payments } = await setup({ role: 'viewer_plu_usa' })
+    const { target, cookie, payments } = await setup({ role: 'seguridad_plu_arg' })
     try {
       const response = await remove(target, cookie)
       expect(response.status).toBe(403)

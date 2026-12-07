@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { walletsFromMine } from '../src/hooks/useAccountTickets.js'
@@ -132,20 +132,6 @@ describe('ficha Mis tickets de la cuenta', () => {
 
     expect(await screen.findByText('Camila Rearte')).toBeTruthy()
   })
-
-  it('si la carga falla, ofrece reintentar en el mismo aviso', async () => {
-    // Rechazo con objeto plano: un Error real hace fallar el test aunque se capture.
-    listMyTickets.mockRejectedValueOnce({ message: 'offline' }).mockResolvedValue(mineWithTicket())
-    render(
-      <I18nProvider>
-        <AccountTicketsSection session={session} />
-      </I18nProvider>,
-    )
-
-    expect(await screen.findByText('No pudimos cargar tus entradas.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
-    expect(await screen.findByText('Camila Rearte')).toBeTruthy()
-  })
 })
 
 describe('walletsFromMine', () => {
@@ -186,31 +172,5 @@ describe('walletsFromMine', () => {
     expect(wallets[0].tickets.map((ticket) => ticket.id)).toEqual(['tk-1', 'tk-3'])
     // La compra sin acreditar no comparte bloque: no tiene QR.
     expect(wallets[1].references).toEqual(['TORD-4'])
-  })
-
-  it('no muestra compras cerradas ni entradas anuladas', () => {
-    const base = mineWithTicket().orders[0]
-    const closed = ['cancelado', 'reembolsado', 'rechazado'].map((status, index) => ({
-      ...base,
-      order: { ...base.order, reference: `TORD-C${index}`, status },
-      tickets: [{ ...base.tickets[0], id: `tk-c${index}`, status: 'cancelada' }],
-    }))
-    const withVoided = {
-      ...base,
-      tickets: [base.tickets[0], { ...base.tickets[0], id: 'tk-void', status: 'cancelada' }],
-    }
-    const wallets = walletsFromMine({
-      orders: [withVoided, ...closed],
-      attendeeTickets: [
-        {
-          role: 'attendee',
-          order: { status: 'cancelado', reference: 'TORD-9', eventTitle: 'Otro' },
-          ticket: { id: 'tk-9', attendeeName: 'Otra', status: 'cancelada' },
-        },
-      ],
-    })
-
-    expect(wallets).toHaveLength(1)
-    expect(wallets[0].tickets.map((ticket) => ticket.id)).toEqual(['tk-1'])
   })
 })

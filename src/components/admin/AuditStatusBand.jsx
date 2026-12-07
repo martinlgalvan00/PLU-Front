@@ -18,7 +18,6 @@ export default function AuditStatusBand({
   return (
     <section
       className={`audit-band audit-band--${displayStatus}`}
-      data-tour="audit-health"
       aria-label={t('admin.audit.healthTitle')}
       aria-live="polite"
     >

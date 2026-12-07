@@ -113,27 +113,25 @@ export default function AdminPriorityBoard({ reminders, onNavigate }) {
             const stat = reminderStat(item)
             const label = reminderLabel(item, t)
             return (
-              <li key={item.id}>
-                {/* La fila entera es el atajo: el blanco de toque es el tema,
-                    no un "Abrir" chico en la punta. */}
+              <li
+                key={item.id}
+                className={`admin-ops__focus-item admin-ops__focus-item--${item.severity}`}
+              >
+                <span className="admin-ops__focus-icon" aria-hidden>
+                  <SeverityIcon size={15} strokeWidth={1.9} />
+                </span>
+                <strong className="admin-ops__focus-stat">{stat}</strong>
+                <div className="admin-ops__focus-copy">
+                  <span className="admin-ops__focus-label">{label}</span>
+                  {meta ? <span className="admin-ops__focus-meta">{meta}</span> : null}
+                </div>
                 <button
                   type="button"
-                  className={`admin-ops__focus-item admin-ops__focus-item--${item.severity}`}
+                  className="admin-ops__focus-open"
                   onClick={() => onNavigate?.(item.section)}
                 >
-                  <span className="admin-ops__focus-icon" aria-hidden>
-                    <SeverityIcon size={16} strokeWidth={1.9} />
-                  </span>
-                  <span className="admin-ops__focus-copy">
-                    <span className="admin-ops__focus-label">
-                      <strong className="admin-ops__focus-stat">{stat}</strong> {label}
-                    </span>
-                    {meta ? <span className="admin-ops__focus-meta">{meta}</span> : null}
-                  </span>
-                  <span className="admin-ops__focus-open">
-                    <span>{t('admin.dashboard.focusOpen')}</span>
-                    <ArrowRight size={14} aria-hidden />
-                  </span>
+                  <span>{t('admin.dashboard.focusOpen')}</span>
+                  <ArrowRight size={14} aria-hidden />
                 </button>
               </li>
             )

@@ -348,7 +348,6 @@ describe('cambio de email de staff', () => {
       const session = await login(target.url, 'viejo@pluarg.test', 'clave-admin-vigente')
       const token = createStaffEmailChangeToken({
         userId: 'usr-admin',
-        previousEmail: 'viejo@pluarg.test',
         email: 'nuevo@pluarg.test',
         secret: ENV.AUTH_SECRET,
       })
@@ -388,7 +387,6 @@ describe('cambio de email de staff', () => {
     try {
       const token = createStaffEmailChangeToken({
         userId: 'usr-admin',
-        previousEmail: 'viejo@pluarg.test',
         email: 'nuevo@pluarg.test',
         secret: ENV.AUTH_SECRET,
       })
@@ -415,28 +413,6 @@ describe('cambio de email de staff', () => {
     }
   })
 
-  it('un link de un pedido anterior no vuelve a mover la cuenta después de otro cambio', async () => {
-    isolateRateLimit()
-    const prisma = createPrismaDouble([await buildActiveAdmin()])
-    const target = listen(createApp({ prisma, env: ENV }))
-
-    try {
-      const tokenFor = (previousEmail, email) =>
-        createStaffEmailChangeToken({ userId: 'usr-admin', previousEmail, email, secret: ENV.AUTH_SECRET })
-      const viejoPedido = tokenFor('viejo@pluarg.test', 'intermedio@pluarg.test')
-      const pedidoVigente = tokenFor('viejo@pluarg.test', 'nuevo@pluarg.test')
-      const url = `${target.url}/api/auth/verify-email-change`
-      const confirm = (token) =>
-        fetch(url, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ token }) })
-
-      expect((await confirm(pedidoVigente)).status).toBe(200)
-      expect((await confirm(viejoPedido)).status).toBe(400)
-      expect(prisma._state.users[0].email).toBe('nuevo@pluarg.test')
-    } finally {
-      await target.close()
-    }
-  })
-
   it('rechaza (409) confirmar hacia un email que se ocupó mientras tanto', async () => {
     isolateRateLimit()
     const prisma = createPrismaDouble([
@@ -458,7 +434,6 @@ describe('cambio de email de staff', () => {
     try {
       const token = createStaffEmailChangeToken({
         userId: 'usr-admin',
-        previousEmail: 'viejo@pluarg.test',
         email: 'nuevo@pluarg.test',
         secret: ENV.AUTH_SECRET,
       })
@@ -483,7 +458,6 @@ describe('cambio de email de staff', () => {
     try {
       const token = createStaffEmailChangeToken({
         userId: 'usr-admin',
-        previousEmail: 'viejo@pluarg.test',
         email: 'nuevo@pluarg.test',
         secret: 'otro-secreto-distinto-del-server',
       })

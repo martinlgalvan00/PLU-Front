@@ -462,7 +462,7 @@ export default function RolesSection({
         </form>
       ) : null}
 
-      <div className="roles-views" data-tour="roles-views">
+      <div className="roles-views">
         <DetailTabs
           tabs={viewTabs}
           activeTab={view}
@@ -596,7 +596,7 @@ export default function RolesSection({
               ) : null}
             </header>
 
-            <div className="roles-editor__toolbar" data-tour="roles-toolbar">
+            <div className="roles-editor__toolbar">
               <div className="roles-editor__search">
                 <Search size={14} aria-hidden />
                 <input
@@ -684,7 +684,7 @@ export default function RolesSection({
             ) : null}
 
             {canViewAudit ? (
-              <details className="roles-history" data-tour="roles-history">
+              <details className="roles-history">
                 <summary>
                   <span>{t('admin.roles.editor.history')}</span>
                   <small>

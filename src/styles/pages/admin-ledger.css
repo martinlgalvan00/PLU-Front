@@ -398,8 +398,7 @@
   text-transform: uppercase;
 }
 
-.ledger-composer__field input,
-.ledger-composer__field select {
+.ledger-composer__field input {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
   border-radius: 10px;
@@ -422,46 +421,10 @@
   opacity: 0.75;
 }
 
-.ledger-composer__field input:focus-visible,
-.ledger-composer__field select:focus-visible {
+.ledger-composer__field input:focus-visible {
   border-color: var(--admin-ink);
   outline: 2px solid var(--admin-focus);
   outline-offset: 1px;
-}
-
-/* Selector de evento: mismo campo que los demás, con el chevron de los
-   filtros en lugar de la flecha nativa del navegador. */
-/* El span de etiqueta (`__field > span`) es el rótulo en mayúsculas; el del
-   selector es un contenedor y no hereda ese estilo. */
-.ledger-composer__field > .ledger-composer__select {
-  color: var(--admin-muted);
-  display: block;
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: normal;
-  line-height: normal;
-  position: relative;
-  text-transform: none;
-}
-
-.ledger-composer__field select {
-  appearance: none;
-  cursor: pointer;
-  padding-inline-end: 34px;
-  text-overflow: ellipsis;
-}
-
-.ledger-composer__field select:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.ledger-composer__select-icon {
-  inset-block-start: 50%;
-  inset-inline-end: 12px;
-  pointer-events: none;
-  position: absolute;
-  transform: translateY(-50%);
 }
 
 .ledger-composer__submit {
@@ -793,7 +756,7 @@
     width: 100%;
   }
 
-  /* Mobile: tipo → fecha e importe lado a lado → rubro → evento → detalle → acción. */
+  /* Mobile: tipo → fecha e importe lado a lado → rubro → detalle → acción. */
   .ledger-composer__kind {
     order: 1;
   }
@@ -816,21 +779,16 @@
     order: 4;
   }
 
-  .ledger-composer__field--event {
-    grid-column: 1 / -1;
-    order: 5;
-  }
-
   .ledger-composer__field--description {
     grid-column: 1 / -1;
     grid-row: auto;
-    order: 6;
+    order: 5;
   }
 
   .ledger-composer__submit {
     grid-row: auto;
     min-height: 44px;
-    order: 7;
+    order: 6;
   }
 
   .admin-finance__preset-list,
@@ -1210,180 +1168,5 @@
     flex: 1 1 0;
     justify-content: center;
     min-height: 40px;
-  }
-}
-
-/* ---- Comparación, otras monedas y exportación ---- */
-
-.admin-finance__compare,
-.admin-finance__foreign {
-  color: var(--admin-muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  margin: 6px 0 0;
-}
-
-.admin-finance__compare-delta::before {
-  content: ' · ';
-}
-
-.admin-finance__export-xlsx {
-  background: transparent;
-  border: 1px solid var(--admin-hairline);
-  border-radius: 999px;
-  color: var(--admin-ink);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  min-height: 36px;
-  padding: 0 12px;
-}
-
-.admin-finance__export-xlsx:hover:not(:disabled) {
-  border-color: var(--admin-ink);
-}
-
-.admin-finance__export-xlsx:focus-visible {
-  outline: 2px solid var(--admin-focus);
-  outline-offset: 2px;
-}
-
-.admin-finance__export-xlsx:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-/* Con selector de evento la fila de carga suma una columna; debajo de 1180px
-   el evento baja a la fila del detalle. */
-.ledger-composer:has(.ledger-composer__field--event) {
-  grid-template-columns: auto 148px minmax(140px, 0.7fr) minmax(180px, 1.4fr) 130px minmax(150px, 0.8fr) auto;
-}
-
-.ledger-composer__field--event select {
-  min-width: 0;
-  width: 100%;
-}
-
-@media (max-width: 1180px) {
-  .ledger-composer:has(.ledger-composer__field--event) {
-    grid-template-columns: auto 148px minmax(140px, 1fr) 140px;
-  }
-
-  .ledger-composer__field--event {
-    grid-column: 1 / -1;
-  }
-}
-
-/* En mobile: va después del bloque anterior porque `:has(…--event)` pesa más
-   que `.ledger-composer` y, con selector de evento (lo normal), reimponía las
-   4 columnas y sacaba la fila de carga de la tarjeta. */
-@media (max-width: 640px) {
-  .ledger-composer:has(.ledger-composer__field--event) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ---- Resultado por mes y por evento ---- */
-
-.ledger-breakdown {
-  display: grid;
-  gap: var(--space-lg) var(--space-2xl);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  margin-block: var(--space-md);
-}
-
-.ledger-breakdown__panel {
-  min-width: 0;
-}
-
-.ledger-breakdown__title {
-  color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  margin: 0 0 6px;
-  text-transform: uppercase;
-}
-
-.ledger-breakdown__table {
-  border-collapse: collapse;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  width: 100%;
-}
-
-.ledger-breakdown__table th,
-.ledger-breakdown__table td {
-  border-bottom: 1px solid var(--admin-hairline);
-  padding: 7px 6px;
-  text-align: start;
-}
-
-.ledger-breakdown__table thead th {
-  color: var(--admin-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.ledger-breakdown__table tbody th {
-  color: var(--admin-ink);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.ledger-breakdown__num {
-  text-align: end !important;
-  white-space: nowrap;
-}
-
-.ledger-breakdown__num.is-negative {
-  color: var(--color-danger-text);
-}
-
-.ledger-breakdown__link {
-  background: none;
-  border: 0;
-  color: var(--admin-ink);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  min-height: 32px;
-  padding: 0;
-  text-align: start;
-  text-decoration: underline;
-  text-decoration-color: var(--admin-hairline);
-  text-underline-offset: 3px;
-}
-
-.ledger-breakdown__link:hover {
-  text-decoration-color: currentColor;
-}
-
-.ledger-breakdown__link:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--admin-focus);
-  outline-offset: 2px;
-}
-
-.ledger-breakdown__muted,
-.ledger-breakdown__note {
-  color: var(--admin-muted);
-  font-weight: 400;
-}
-
-.ledger-breakdown__note {
-  font-size: 11.5px;
-  margin: 6px 0 0;
-}
-
-@media (max-width: 640px) {
-  .ledger-breakdown__table th,
-  .ledger-breakdown__table td {
-    padding-inline: 4px;
-  }
-
-  .ledger-breakdown__table {
-    font-size: 12.5px;
   }
 }

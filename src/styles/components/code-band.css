@@ -26,14 +26,14 @@
   /* Espejo de credential-card.css. Local y no global: el rol es "banda de
      canje", no un color de marca nuevo. */
   --band-face: linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
-  --band-wash-gold: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --band-wash-gold: color-mix(in oklab, var(--plu-gold-500) 14%, transparent);
   --band-wash-celeste: color-mix(in oklab, var(--color-brand-celeste) 8%, transparent);
-  --band-edge: color-mix(in oklab, var(--color-accent) 34%, rgba(255, 255, 255, 0.1));
+  --band-edge: color-mix(in oklab, var(--plu-gold-500) 34%, rgba(255, 255, 255, 0.1));
   --band-frame: color-mix(in oklab, #fff 7%, transparent);
   --band-lip: rgba(255, 255, 255, 0.08);
   --band-grain-a: rgba(255, 255, 255, 0.03);
   --band-grain-b: rgba(255, 255, 255, 0.01);
-  --band-ink: color-mix(in oklab, var(--color-accent-hover) 88%, #fff);
+  --band-ink: color-mix(in oklab, var(--plu-gold-400) 88%, #fff);
   --band-label: color-mix(in oklab, #fff 38%, transparent);
   --band-shadow: 0 18px 34px -22px rgba(0, 0, 0, 0.7);
 
@@ -76,7 +76,7 @@
 /* Foco dentro de la banda: el filo sube a oro pleno. Es la única respuesta de
    material que tiene la pieza, y reemplaza al típico anillo azul de input. */
 .code-band:focus-within {
-  --band-edge: color-mix(in oklab, var(--color-accent) 58%, transparent);
+  --band-edge: color-mix(in oklab, var(--plu-gold-500) 58%, transparent);
 }
 
 [data-theme='light'] .code-band:focus-within {
@@ -242,7 +242,7 @@
    acción plena del bloque. */
 .code-band__chip {
   align-items: center;
-  background: linear-gradient(145deg, #f8e7a8 0%, #e0b03a 42%, var(--color-accent-ink) 72%, #f3e6b0 100%);
+  background: linear-gradient(145deg, #f8e7a8 0%, #e0b03a 42%, #a9790f 72%, #f3e6b0 100%);
   border: 0;
   border-radius: var(--institution-radius-control);
   color: #14181f;
@@ -424,7 +424,7 @@
 .code-band-toggle__seal {
   align-items: center;
   background: linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
-  border: 1px solid color-mix(in oklab, var(--color-accent) 34%, rgba(255, 255, 255, 0.1));
+  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 34%, rgba(255, 255, 255, 0.1));
   border-radius: 6px;
   color: var(--color-brand-gold);
   display: inline-flex;
@@ -520,7 +520,7 @@
    contrae hacia adentro (0.97 → 1) y nunca hacia afuera: escalar para afuera lo
    dejaba recortado justo en las esquinas, que es donde se lo mira. */
 .code-band::before {
-  border: 1px solid color-mix(in oklab, var(--color-accent) 72%, transparent);
+  border: 1px solid color-mix(in oklab, var(--plu-gold-500) 72%, transparent);
   border-radius: inherit;
   content: '';
   inset: 0;
@@ -540,7 +540,7 @@
   background: linear-gradient(
     100deg,
     transparent 26%,
-    color-mix(in oklab, var(--plu-blue-200) 20%, transparent) 50%,
+    color-mix(in oklab, var(--plu-gold-300) 20%, transparent) 50%,
     transparent 74%
   );
   content: '';

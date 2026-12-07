@@ -37,12 +37,12 @@
 }
 
 .account-documents__item {
-  align-items: center;
+  align-items: start;
   border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   display: grid;
   gap: 2px 16px;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  padding: 16px 0;
+  padding: 16px 0 14px;
 }
 
 .account-documents__item:first-child {
@@ -50,24 +50,14 @@
   padding-top: 6px;
 }
 
-/* Ícono en recuadro: pendiente en línea fina, subido con tilde y acento. */
 .account-documents__icon {
-  align-items: center;
-  align-self: start;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   display: inline-flex;
-  height: 42px;
-  justify-content: center;
-  margin-right: 4px;
-  width: 42px;
+  margin-top: 3px;
 }
 
 .account-documents__item.is-uploaded .account-documents__icon {
-  background: var(--color-accent-soft);
-  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-  color: var(--color-accent-ink);
+  color: var(--color-brand-gold);
 }
 
 .account-documents__copy {
@@ -78,8 +68,8 @@
 
 .account-documents__name {
   font-family: var(--font-display);
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 550;
   letter-spacing: -0.01em;
   margin: 0;
 }
@@ -133,52 +123,23 @@ button.account-documents__preview-link {
   margin-top: 4px;
 }
 
-/* Subir: cápsula de contorno que se llena al pasar. Ya subido, el reemplazo
-   baja a enlace: la acción pendiente es la única que pesa. */
 .account-documents__action {
   align-items: center;
   background: transparent;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  color: var(--color-text-primary);
+  border: 0;
+  color: var(--color-brand-gold);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 550;
   gap: 8px;
-  justify-self: end;
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0;
   position: relative;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
 }
 
 .account-documents__action:hover {
-  background: var(--color-text-primary);
-  border-color: var(--color-text-primary);
-  color: var(--color-bg-primary);
-}
-
-.account-documents__action:has(input:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
-}
-
-.account-documents__item.is-uploaded .account-documents__action {
-  border-color: transparent;
-  color: var(--color-text-secondary);
-  padding-inline: 8px;
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-strong);
-  text-underline-offset: 4px;
-}
-
-.account-documents__item.is-uploaded .account-documents__action:hover {
-  background: transparent;
   color: var(--color-text-primary);
 }
 
@@ -202,9 +163,8 @@ button.account-documents__preview-link {
   }
 
   .account-documents__action {
-    grid-column: 2 / -1;
-    justify-self: start;
-    margin-top: 8px;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
 }
 
