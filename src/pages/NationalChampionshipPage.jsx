@@ -316,7 +316,11 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                       <button
                         type="button"
                         className="national-road__action motion-icon-shift"
-                        onClick={() => onNavigate?.(step.action.view)}
+                        onClick={() =>
+                          step.action.anchor
+                            ? scrollToId(step.action.anchor)
+                            : onNavigate?.(step.action.view)
+                        }
                       >
                         {step.action.label}
                         <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
@@ -333,6 +337,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
       {/* ── Prime Time ── */}
       <section
         className="national-prime surface-dark-island bg-surface bg-surface--steel"
+        id="prime-time"
         aria-labelledby="national-prime-title"
       >
         <div className="national-prime__inner">
@@ -344,15 +349,47 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
               {copy.primeTime.title}
             </h2>
             <p className="national-prime__lead">{copy.primeTime.lead}</p>
+            <p className="national-prime__what">{copy.primeTime.what}</p>
           </Reveal>
-          <ul className="national-prime__facts">
-            {copy.primeTime.facts.map((fact) => (
-              <Reveal as="li" key={fact.label} className="national-prime__fact" variant="up">
-                <h3>{fact.label}</h3>
-                <p>{fact.text}</p>
+
+          <ol className="national-prime__gates" aria-label={copy.primeTime.gatesLabel}>
+            {copy.primeTime.gates.map((gate, index) => (
+              <Reveal as="li" key={gate.id} className="national-prime__gate" variant="up">
+                <p className="national-prime__gate-step">{gate.step}</p>
+                <h3 className="national-prime__gate-title">{gate.title}</h3>
+                <p className="national-prime__gate-rule">{gate.rule}</p>
+                <p className="national-prime__gate-text">{gate.text}</p>
+                {index === copy.primeTime.gates.length - 1 ? (
+                  <p className="national-prime__gate-meta">
+                    {copy.primeTime.slots}:{' '}
+                    <span>
+                      {edition?.primeTime?.slots != null ? String(edition.primeTime.slots) : pending}
+                    </span>
+                  </p>
+                ) : null}
               </Reveal>
             ))}
-          </ul>
+          </ol>
+
+          <Reveal className="national-prime__note" variant="up">
+            <div className="national-prime__note-head">
+              <p className="national-eyebrow">{copy.primeTime.note.eyebrow}</p>
+              <h3 className="national-prime__note-title">{copy.primeTime.note.title}</h3>
+            </div>
+            {[copy.primeTime.note.keeps, copy.primeTime.note.changes].map((group, index) => (
+              <div
+                key={group.label}
+                className={`national-prime__note-col${index === 1 ? ' national-prime__note-col--changes' : ''}`}
+              >
+                <h4 className="national-prime__note-label">{group.label}</h4>
+                <ul>
+                  {group.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </Reveal>
         </div>
       </section>
 

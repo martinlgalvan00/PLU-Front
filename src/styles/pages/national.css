@@ -892,45 +892,162 @@
   max-width: 44ch;
 }
 
-.national-prime__facts {
-  border-top: 1px solid var(--color-border);
+.national-prime__what {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  line-height: 1.65;
+  margin: 28px 0 0;
+  max-width: 46ch;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Dos filtros en orden: el riel une el corte del Nacional con el de
+   Prime Time, sin cards; cada filtro es una fila con su regla. */
+.national-prime__gates {
+  border-left: 1px solid var(--color-border);
   display: grid;
-  gap: 0;
+  gap: clamp(28px, 4vw, 44px);
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 clamp(20px, 3vw, 32px);
 }
 
-.national-prime__fact {
-  border-bottom: 1px solid var(--color-border-subtle);
-  display: grid;
-  gap: 8px;
-  padding: 22px 0;
+.national-prime__gate {
+  position: relative;
 }
 
-.national-prime__fact h3 {
-  color: var(--color-accent);
-  font-family: var(--font-headline);
-  font-size: 22px;
+.national-prime__gate::before {
+  background: var(--plu-carbon);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  content: '';
+  height: 11px;
+  left: calc(-1 * clamp(20px, 3vw, 32px) - 6px);
+  position: absolute;
+  top: 4px;
+  width: 11px;
+}
+
+.national-prime__gate:last-child::before {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.national-prime__gate-step {
+  color: var(--color-text-muted);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.14em;
   margin: 0;
   text-transform: uppercase;
 }
 
-.national-prime__fact p {
+.national-prime__gate-title {
+  color: var(--color-text-primary);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 8px 0 0;
+}
+
+.national-prime__gate-rule {
+  color: var(--color-accent);
+  font-family: var(--font-headline);
+  font-size: clamp(19px, 1.7vw, 24px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  margin: 10px 0 0;
+  text-transform: uppercase;
+}
+
+.national-prime__gate-text {
   color: var(--color-text-secondary);
   font-size: 15px;
   line-height: 1.6;
+  margin: 10px 0 0;
+  max-width: 48ch;
+}
+
+.national-prime__gate-meta {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+.national-prime__gate-meta span {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Importante: lo que no cambia frente a lo que cambia, como ficha de dos
+   columnas; el acento queda solo en "Cambia". */
+.national-prime__note {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 24px clamp(24px, 4vw, 56px);
+  padding-top: clamp(28px, 4vw, 40px);
+}
+
+.national-prime__note-title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(26px, 2.6vw, 36px);
+  font-weight: 700;
+  line-height: 1;
+  margin: 10px 0 0;
+  text-transform: uppercase;
+}
+
+.national-prime__note-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   margin: 0;
-  max-width: 46ch;
+  text-transform: uppercase;
+}
+
+.national-prime__note-col--changes .national-prime__note-label {
+  color: var(--color-accent);
+}
+
+.national-prime__note-col ul {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.national-prime__note-col li {
+  border-left: 2px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-left: 14px;
+}
+
+.national-prime__note-col--changes li {
+  border-left-color: var(--color-accent);
 }
 
 @media (min-width: 900px) {
   .national-prime__inner {
-    align-items: end;
+    align-items: start;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+
+  .national-prime__note {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 0.5fr);
+  }
+}
+
+#prime-time {
+  scroll-margin-top: var(--header-height);
 }
 
 /* ── Información oficial ─────────────────────────────────────────── */
