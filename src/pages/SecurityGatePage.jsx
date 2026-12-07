@@ -1,20 +1,44 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Eye, EyeOff, Mic, ShieldCheck } from 'lucide-react'
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
+import authVisualPhoto from '../assets/DSC00286-display.jpg'
+import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
+import authVisualPhotoAvif480 from '../assets/DSC00286-display-480.avif'
+import authVisualPhotoAvif800 from '../assets/DSC00286-display-800.avif'
+import authVisualPhotoWebp from '../assets/DSC00286-display.webp'
+import authVisualPhotoWebp480 from '../assets/DSC00286-display-480.webp'
+import authVisualPhotoWebp800 from '../assets/DSC00286-display-800.webp'
 import { env } from '../config/env.js'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
-import CheckInAppPage from './CheckInAppPage.jsx'
+import LanguageToggle from '../components/ui/LanguageToggle.jsx'
+import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
+import SegmentedSwitch from '../components/ui/SegmentedSwitch.jsx'
+import ThemeToggle from '../components/ui/ThemeToggle.jsx'
+import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
-import { createDoorDictation } from '../lib/doorDictation.js'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath } from '../lib/securityGateRoute.js'
+import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
+import { securityStationAccessError } from '../services/securityStation.js'
+
+const CheckInAppPage = lazy(() => import('./CheckInAppPage.jsx'))
+// Diferido como la app de check-in: el login de la puerta no baja la hoja del
+// panel (admin.css) hasta que hay una sesión de puesto.
+const SecurityStationPage = lazy(() => import('./SecurityStationPage.jsx'))
+
+function gateLoginMessage(error, fallback) {
+  if (securityStationAccessError(error) === 'closed') return 'securityGate.station.closed'
+  if (error?.body?.code === 'security_role_unavailable') return 'securityGate.accessUnavailable'
+  if (error?.status === 429) return 'securityGate.tooManyAttempts'
+  if (isRetryableCheckinFailure(error)) return 'securityGate.connectionError'
+  return fallback
+}
 
 function resolveGateEvent(adminEvents, eventSlug) {
   const fromAdmin = adminEvents?.find((item) => item.slug === eventSlug)
@@ -23,15 +47,17 @@ function resolveGateEvent(adminEvents, eventSlug) {
 }
 
 /**
- * Lee la credencial de la URL (?c= código corto, o ?acceso= HMAC viejo) y la
- * limpia de la barra, para que no quede en el historial.
+ * Lee la credencial de la URL y la limpia de la barra, para que no quede en
+ * el historial. El código corto llega en el fragmento (#c=, nunca sale del
+ * navegador); ?c= y ?acceso= (HMAC viejo) siguen valiendo para mails viejos.
  */
 function readGateCredential() {
   if (typeof window === 'undefined') return { token: '', code: '' }
   const params = new URLSearchParams(window.location.search)
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   return {
     token: params.get('acceso') ?? '',
-    code: params.get('c') ?? '',
+    code: fragment.get('c') ?? params.get('c') ?? '',
   }
 }
 
@@ -42,6 +68,13 @@ function stripGateCredentialFromUrl() {
   for (const key of ['acceso', 'c']) {
     if (!url.searchParams.has(key)) continue
     url.searchParams.delete(key)
+    changed = true
+  }
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''))
+  if (fragment.has('c')) {
+    fragment.delete('c')
+    const rest = fragment.toString()
+    url.hash = rest ? `#${rest}` : ''
     changed = true
   }
   if (!changed) return
@@ -68,10 +101,12 @@ export default function SecurityGatePage({
   onLoginWithToken,
   onReauthenticate,
   onRedeemTicketAddon,
+  onRefreshRegistrations,
   onRefreshTickets,
   onRejectTicketOrder,
   registrations,
   session,
+  sessionPending = false,
   tickets,
 }) {
   const { t } = useI18n()
@@ -80,36 +115,82 @@ export default function SecurityGatePage({
 
   // Credencial de acceso: si la URL trae ?acceso=<token>, intentamos entrar
   // sin contraseña. 'idle' | 'loading' | 'error'.
-  const [tokenPhase, setTokenPhase] = useState(() => {
-    const credential = readGateCredential()
-    return credential.token || credential.code ? 'loading' : 'idle'
-  })
+  const [credential, setCredential] = useState(readGateCredential)
+  const hasInvite = Boolean(credential.token || credential.code)
+  const [tokenPhase, setTokenPhase] = useState(hasInvite ? 'loading' : 'idle')
+  const [switchConfirmed, setSwitchConfirmed] = useState(false)
   const attemptedRef = useRef(false)
+  const chooseAccount = hasInvite && Boolean(session) && !switchConfirmed
+  const inviteFailed = tokenPhase.startsWith('securityGate.')
+
+  function keepCurrentSession() {
+    setCredential({ token: '', code: '' })
+    setTokenPhase('idle')
+  }
 
   useEffect(() => {
-    if (attemptedRef.current || isAuthorized) return
-    const credential = readGateCredential()
-    if ((!credential.token && !credential.code) || !onLoginWithToken) {
+    if (credential.token || credential.code) stripGateCredentialFromUrl()
+  }, [credential])
+
+  useEffect(() => {
+    if (sessionPending || chooseAccount || attemptedRef.current) return
+    if (!hasInvite || !onLoginWithToken) {
       setTokenPhase('idle')
       return
     }
     attemptedRef.current = true
-    stripGateCredentialFromUrl()
     const login = () =>
       credential.code
         ? onLoginWithToken({ code: credential.code, eventSlug })
-        : onLoginWithToken(credential.token)
+        : onLoginWithToken({ token: credential.token, eventSlug })
     runDoorAttempts(login)
-      .then(() => {
-        // El éxito re-renderiza con session activa (isAuthorized) y monta el scanner.
-      })
-      .catch(() => setTokenPhase('error'))
-  }, [eventSlug, isAuthorized, onLoginWithToken])
+      .then(() => setTokenPhase('idle'))
+      .catch((error) => setTokenPhase(gateLoginMessage(error, 'securityGate.tokenError')))
+      .finally(() => setCredential({ token: '', code: '' }))
+  }, [chooseAccount, credential, eventSlug, hasInvite, onLoginWithToken, sessionPending])
 
-  if (isAuthorized) {
+  if (chooseAccount && !sessionPending) {
+    return (
+      <main className="page auth-layout auth-layout--solo auth-layout--security-gate">
+        <section className="auth-layout__content">
+          <div className="auth-immersive-page">
+            <div className="auth-immersive-glass auth-immersive-glass--confirm security-gate__account-choice">
+              <span className="security-gate-loading__icon" aria-hidden>
+                <ShieldCheck size={24} />
+              </span>
+              <h1 className="auth-immersive-glass__title">{t('securityGate.switchAccountTitle')}</h1>
+              <p className="auth-immersive-glass__lead">{t('securityGate.switchAccountLead')}</p>
+              <button type="button" className="btn btn--primary" onClick={() => setSwitchConfirmed(true)}>
+                {t('securityGate.useInvitation')}
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={keepCurrentSession}>
+                {t('securityGate.keepSession')}
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    )
+  }
+
+  if (isAuthorized && !sessionPending && !hasInvite && !inviteFailed) {
+    const kiosk = new URLSearchParams(window.location.search).get('puesto') === 'molinete'
+    if (session?.role === 'seguridad_plu_arg' && session.id !== 'demo-security') {
+      return (
+        <SecurityStationPage
+          key={`${eventSlug}:${session.id}`}
+          eventSlug={eventSlug}
+          zoneName={session.securityZone?.name}
+          kiosk={kiosk}
+          onExit={onExit}
+          onReauthenticate={onReauthenticate}
+        />
+      )
+    }
     return (
       <CheckInAppPage
-        kiosk={new URLSearchParams(window.location.search).get('puesto') === 'molinete'}
+        key={eventSlug}
+        kiosk={kiosk}
         athletes={athletes}
         canCheckIn={canCheckIn(session)}
         canEnableTickets={canEnableTickets}
@@ -123,6 +204,7 @@ export default function SecurityGatePage({
         onExit={onExit}
         onReauthenticate={onReauthenticate}
         onRedeemTicketAddon={onRedeemTicketAddon}
+        onRefreshRegistrations={onRefreshRegistrations}
         onRefreshTickets={onRefreshTickets}
         onRejectTicketOrder={onRejectTicketOrder}
         registrations={registrations}
@@ -134,29 +216,31 @@ export default function SecurityGatePage({
     )
   }
 
-  if (tokenPhase === 'loading') {
+  if (sessionPending || tokenPhase === 'loading') {
     return (
-      <main className="page login-page--design login-page--gate">
-        <div className="login-shell login-shell--gate">
-          <section
-            className="login-card security-gate-card security-gate-loading"
-            aria-live="polite"
-          >
-            <span className="security-gate-loading__icon" aria-hidden>
-              <ShieldCheck size={26} />
-            </span>
-            <h1>{t('securityGate.tokenLoadingTitle')}</h1>
-            <p className="login-card__lead">
-              {event
-                ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
-                : t('securityGate.tokenLoadingLead')}
-            </p>
-            <span
-              className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
-              aria-hidden
-            />
-          </section>
-        </div>
+      <main className="page auth-layout auth-layout--solo auth-layout--security-gate">
+        <section className="auth-layout__content">
+          <div className="auth-immersive-page">
+            <div
+              className="auth-immersive-glass auth-immersive-glass--confirm security-gate__loading"
+              aria-live="polite"
+            >
+              <span className="security-gate-loading__icon" aria-hidden>
+                <ShieldCheck size={24} />
+              </span>
+              <h1 className="auth-immersive-glass__title">{t('securityGate.tokenLoadingTitle')}</h1>
+              <p className="auth-immersive-glass__lead">
+                {event
+                  ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
+                  : t('securityGate.tokenLoadingLead')}
+              </p>
+              <span
+                className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
+                aria-hidden
+              />
+            </div>
+          </div>
+        </section>
       </main>
     )
   }
@@ -166,9 +250,16 @@ export default function SecurityGatePage({
       event={event}
       eventSlug={eventSlug}
       hadSession={Boolean(session)}
-      onLogin={onLogin}
-      onLoginWithToken={onLoginWithToken}
-      tokenError={tokenPhase === 'error'}
+      onLogin={async (values) => {
+        await onLogin(values)
+        setTokenPhase('idle')
+      }}
+      onLoginWithToken={onLoginWithToken && (async (values) => {
+        await onLoginWithToken(values)
+        setTokenPhase('idle')
+      })}
+      onKeepSession={isAuthorized && inviteFailed ? keepCurrentSession : null}
+      tokenError={inviteFailed ? t(tokenPhase) : ''}
       t={t}
     />
   )
@@ -180,9 +271,14 @@ function SecurityGateLogin({
   hadSession,
   onLogin,
   onLoginWithToken,
-  tokenError = false,
+  onKeepSession,
+  tokenError = '',
   t,
 }) {
+  // El personal de puerta recibe un código: es lo primero que se ofrece.
+  const [entryMode, setEntryMode] = useState('code') // 'code' | 'account'
+  const [swapDirection, setSwapDirection] = useState(1)
+  const [hasSwapped, setHasSwapped] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [doorCode, setDoorCode] = useState('')
@@ -191,26 +287,48 @@ function SecurityGateLogin({
   const [submitError, setSubmitError] = useState('')
   // Cuenta de puerta de OTRO evento: la puerta a la que corresponde.
   const [otherDoorSlug, setOtherDoorSlug] = useState('')
-  const [listening, setListening] = useState(false)
-  const [speechNote, setSpeechNote] = useState('')
+  // El código entra solo al completarse. Se recuerda el último que se mandó
+  // así, para no reintentar en bucle un código que el servidor rechazó; al
+  // borrar un carácter se olvida y el mismo código se puede volver a mandar.
+  const autoSentCodeRef = useRef('')
   const submittingRef = useRef(false)
-  const submitCodeRef = useRef(async () => {})
 
   const eventTitle = event?.title ?? null
   const eventMeta = [event?.venue, event?.location, event?.date].filter(Boolean).join(' · ')
 
-  async function handleSubmit(formEvent) {
-    formEvent.preventDefault()
+  function switchEntryMode(nextMode) {
+    if (nextMode === entryMode) return
+    setSwapDirection(nextMode === 'account' ? 1 : -1)
+    setHasSwapped(true)
     setSubmitError('')
     setOtherDoorSlug('')
-    setIsSubmitting(true)
+    setEntryMode(nextMode)
+  }
 
+  async function handleSubmit(formEvent) {
+    formEvent.preventDefault()
+    if (isSubmitting) return
+    setSubmitError('')
+    setOtherDoorSlug('')
+
+    if (entryMode === 'code') {
+      await submitDoorCode(doorCode)
+      return
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!normalizedEmail) {
+      setSubmitError(t('login.errorEmailRequired'))
+      return
+    }
+    if (!password) {
+      setSubmitError(t('login.errorPasswordRequired'))
+      return
+    }
+
+    setIsSubmitting(true)
     try {
-      if (doorCode.trim()) {
-        await submitDoorCode(doorCode)
-        return
-      }
-      await onLogin({ email, password, eventSlug })
+      await onLogin({ email: normalizedEmail, password, eventSlug })
     } catch (error) {
       const target = error?.body?.code === 'event_scope_mismatch' ? error.body.eventSlug : ''
       if (target && target !== eventSlug) {
@@ -218,7 +336,11 @@ function SecurityGateLogin({
         setSubmitError(t('securityGate.errorOtherDoor'))
         return
       }
-      setSubmitError(t('securityGate.errorInvalid'))
+      if (['temp_password_expired', 'security_access_expired'].includes(error?.body?.code)) {
+        setSubmitError(t('securityGate.errorExpired'))
+        return
+      }
+      setSubmitError(t(gateLoginMessage(error, 'securityGate.errorInvalid')))
     } finally {
       setIsSubmitting(false)
     }
@@ -230,199 +352,277 @@ function SecurityGateLogin({
       setSubmitError(t('securityGate.tokenError'))
       return
     }
+    if (submittingRef.current) return
+    submittingRef.current = true
     setDoorCode(normalized)
     setSubmitError('')
-    setSpeechNote('')
     setIsSubmitting(true)
-    submittingRef.current = true
     try {
       await runDoorAttempts(() => onLoginWithToken({ code: normalized, eventSlug }))
     } catch (error) {
-      setSubmitError(
-        isRetryableCheckinFailure(error)
-          ? t('securityGate.networkError')
-          : t('securityGate.tokenError'),
-      )
+      setSubmitError(t(gateLoginMessage(error, 'securityGate.tokenError')))
     } finally {
       submittingRef.current = false
       setIsSubmitting(false)
     }
   }
 
-  submitCodeRef.current = submitDoorCode
+  function autoSubmitDoorCode(code) {
+    if (autoSentCodeRef.current === code) return
+    autoSentCodeRef.current = code
+    void submitDoorCode(code)
+  }
 
-  const dictation = useMemo(
-    () =>
-      createDoorDictation({
-        onAccepted(display) {
-          if (submittingRef.current) return false
-          void submitCodeRef.current(display)
-          return 'keep'
-        },
-        onListening: setListening,
-        onNote: setSpeechNote,
-        onPreview: setDoorCode,
-      }),
-    [],
+  function handleDoorCodeChange(value) {
+    const link = parseSecurityGateLink(value, normalizeGateCode)
+    if (link) {
+      if (link.eventSlug && link.eventSlug !== eventSlug) {
+        // Enlace de otra puerta: se abre esa. La ruta se arma acá; nunca se
+        // navega a la URL pegada tal cual.
+        window.location.assign(`${buildSecurityGatePath(link.eventSlug)}#c=${encodeURIComponent(link.code)}`)
+        return
+      }
+      setDoorCode(link.code)
+      autoSubmitDoorCode(link.code)
+      return
+    }
+    const next = formatManualScanInput(value)
+    setDoorCode(next)
+    const complete = normalizeGateCode(next)
+    if (complete) {
+      autoSubmitDoorCode(complete)
+    } else {
+      autoSentCodeRef.current = ''
+      if (submitError) setSubmitError('')
+    }
+  }
+
+  const codeInvalid = entryMode === 'code' && Boolean(submitError || tokenError)
+  const codeFilled = Math.min(6, doorCode.replace(/[^A-Za-z0-9]/g, '').length)
+
+  const modeOptions = useMemo(
+    () => [
+      ['code', t('securityGate.modeCode'), t('securityGate.modeCodeShort')],
+      ['account', t('securityGate.modeAccount'), t('securityGate.modeAccountShort')],
+    ],
+    [t],
   )
 
-  useEffect(() => () => dictation.dispose(), [dictation])
-
-  const speechNoteKey =
-    speechNote === 'ready'
-      ? 'securityGate.speechHeard'
-      : speechNote === 'ambiguous'
-        ? 'securityGate.speechAmbiguous'
-        : speechNote === 'denied'
-          ? 'securityGate.speechDenied'
-          : speechNote === 'unavailable'
-            ? 'securityGate.speechUnavailable'
-            : speechNote === 'missed'
-              ? 'securityGate.speechMissed'
-              : speechNote
-                ? 'securityGate.speechLength'
-                : ''
-
   return (
-    <main className="page login-page--design login-page--gate">
-      <div className="login-shell login-shell--gate">
-        <section className="login-card security-gate-card" aria-labelledby="security-gate-heading">
-          <header className="login-card__header security-gate-card__header">
-            <div className="login-card__logos">
-              <BrandLogo variant="argentina" imgClassName="login-card__emblem" height={40} />
-              <BrandLogo variant="letterhead" imgClassName="login-card__logo" height={28} />
-            </div>
-
-            <div className="security-gate-card__badge">
-              <ShieldCheck size={15} aria-hidden />
-              <span>{t('securityGate.eyebrow')}</span>
-            </div>
-
-            <p className="security-gate-card__kicker">{t('securityGate.areaLabel')}</p>
-            <h1 id="security-gate-heading">{eventTitle ?? t('securityGate.title')}</h1>
-            {/* El título ya nombra el evento: repetirlo acá alargaba el párrafo
-                cuando llegaba el catálogo y movía el formulario. */}
-            <p className="login-card__lead">{t('securityGate.subtitle')}</p>
-            {/* La línea existe desde el primer render: el catálogo llega cerca
-                de un segundo después y, si recién ahí aparecía, empujaba el
-                formulario justo cuando la persona iba a tocar "Entrar". */}
-            <p className="security-gate-card__meta" aria-hidden={eventMeta ? undefined : true}>
-              {eventMeta || ' '}
+    <main className="page auth-layout auth-layout--login auth-layout--security-gate">
+      <aside className="auth-layout__visual" aria-hidden="true">
+        <ResponsivePhoto
+          className="auth-layout__visual-photo"
+          avif={{
+            480: authVisualPhotoAvif480,
+            800: authVisualPhotoAvif800,
+            1153: authVisualPhotoAvif,
+          }}
+          webp={{
+            480: authVisualPhotoWebp480,
+            800: authVisualPhotoWebp800,
+            1153: authVisualPhotoWebp,
+          }}
+          src={authVisualPhoto}
+          alt=""
+          width={800}
+          height={1200}
+          sizes="(min-width: 600px) 45vw, 100vw"
+          loading="eager"
+          fetchPriority="high"
+        />
+        <div className="auth-layout__visual-scrim" />
+        <div className="auth-layout__visual-content">
+          <BrandLogo variant="letterhead" height={34} imgClassName="auth-layout__emblem" />
+          <div className="auth-layout__editorial">
+            <p className="auth-layout__kicker">
+              {t('securityGate.areaLabel')} · {t('securityGate.eyebrow')}
             </p>
-          </header>
+            <h2 className="auth-layout__slogan">
+              {eventTitle ?? t('securityGate.title')}{' '}
+              <span className="auth-layout__slogan-line">{t('securityGate.visualAccent')}</span>
+            </h2>
+            <p className="auth-layout__lead">{t('securityGate.subtitle')}</p>
+          </div>
+          <p className="auth-layout__meta">{eventMeta || t('securityGate.visualMetaFallback')}</p>
+        </div>
+      </aside>
 
-          <form className="login-form" onSubmit={handleSubmit} noValidate>
-            <label className="login-field security-gate-card__code">
-              <span className="login-field__label">{t('securityGate.doorCodeLabel')}</span>
-              <span className="login-field__control">
-                <input
-                  type="text"
-                  name="doorCode"
-                  value={doorCode}
-                  onChange={(formEvent) => {
-                    setSpeechNote('')
-                    setDoorCode(formatManualScanInput(formEvent.target.value))
-                  }}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  autoFocus
-                  spellCheck={false}
-                  inputMode="text"
-                  disabled={isSubmitting}
-                />
-                {dictation.supported ? (
-                  <button
-                    type="button"
-                    className="login-field__toggle"
-                    aria-pressed={listening}
-                    aria-label={t('securityGate.speakToggle')}
-                    disabled={isSubmitting}
-                    onClick={() => dictation.toggle()}
-                  >
-                    <Mic size={16} aria-hidden />
+      <section className="auth-layout__content">
+        <div className="security-gate__topbar">
+          <div className="security-gate__topbar-brand">
+            <BrandLogo variant="argentina" height={28} />
+          </div>
+          <div className="security-gate__topbar-controls">
+            <LanguageToggle compact />
+            <ThemeToggle compact />
+          </div>
+        </div>
+
+        <div className="auth-immersive-page">
+          <div className="auth-immersive-glass" aria-labelledby="security-gate-heading">
+            <header className="auth-immersive-glass__header">
+              <div className="auth-immersive-glass__copy">
+                <span className="auth-immersive-glass__eyebrow">
+                  {eventTitle ?? t('securityGate.areaLabel')}
+                </span>
+                <h1 id="security-gate-heading" className="auth-immersive-glass__title">
+                  {t('securityGate.formTitle')}
+                </h1>
+                <p className="auth-immersive-glass__lead">{t('securityGate.formLead')}</p>
+              </div>
+            </header>
+
+            <SegmentedSwitch
+              active={entryMode}
+              ariaLabel={t('securityGate.modeSwitchAria')}
+              className="security-gate__switch"
+              onChange={switchEntryMode}
+              options={modeOptions}
+            />
+
+            <div className={`auth-mode-swap${hasSwapped ? ' is-swapped' : ''}`}>
+              <MotionContentSwap
+                className="auth-mode-swap__panel"
+                direction={swapDirection}
+                mode="sync"
+                swapKey={entryMode}
+              >
+                <form className="login-form security-gate__form" onSubmit={handleSubmit} noValidate>
+                  {entryMode === 'account' ? (
+                    <>
+                      <label className="login-field">
+                        <span className="login-field__label">{t('login.email')}</span>
+                        <span className="login-field__control">
+                          <Mail size={16} className="login-field__icon" aria-hidden />
+                          <input
+                            type="email"
+                            inputMode="email"
+                            name="email"
+                            value={email}
+                            onChange={(formEvent) => setEmail(formEvent.target.value)}
+                            placeholder={t('login.emailPlaceholder')}
+                            autoComplete="email"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            autoFocus
+                            required
+                          />
+                        </span>
+                      </label>
+
+                      <label className="login-field">
+                        <span className="login-field__label">{t('login.password')}</span>
+                        <span className="login-field__control">
+                          <Lock size={16} className="login-field__icon" aria-hidden />
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            name="password"
+                            value={password}
+                            onChange={(formEvent) => setPassword(formEvent.target.value)}
+                            placeholder="••••••••"
+                            autoComplete="current-password"
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="login-field__toggle"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                            aria-label={
+                              showPassword ? t('login.hidePassword') : t('login.showPassword')
+                            }
+                          >
+                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </span>
+                      </label>
+                    </>
+                  ) : (
+                    <label
+                      className={`login-field security-gate__code-field${codeInvalid ? ' is-invalid' : ''}`}
+                    >
+                      <span id="security-gate-code-label" className="login-field__label">
+                        {t('securityGate.doorCodeLabel')}
+                      </span>
+                      <span className="login-field__control">
+                        <input
+                          type="text"
+                          name="doorCode"
+                          className="security-gate__code-input"
+                          value={doorCode}
+                          onChange={(formEvent) => handleDoorCodeChange(formEvent.target.value)}
+                          placeholder="AB2-K4M"
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          autoFocus
+                          spellCheck={false}
+                          inputMode="text"
+                          readOnly={isSubmitting}
+                          aria-busy={isSubmitting}
+                          aria-invalid={codeInvalid || undefined}
+                          aria-labelledby="security-gate-code-label"
+                          aria-describedby="security-gate-code-hint"
+                          required
+                        />
+                      </span>
+                      {/* Seis tramos = seis caracteres: dice cuánto falta sin leer el texto de ayuda. */}
+                      <span className="security-gate__code-progress" aria-hidden>
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <i key={index} className={index < codeFilled ? 'is-filled' : undefined} />
+                        ))}
+                      </span>
+                      <small id="security-gate-code-hint" className="login-form__hint">
+                        {t('securityGate.doorCodeHint')}
+                      </small>
+                    </label>
+                  )}
+
+                  {/* Con otra sesión abierta se avisa sin tono de error: todavía
+                      no intentó nada. */}
+                  {hadSession && !submitError && !tokenError && (
+                    <p className="login-form__hint security-gate__session-note">
+                      {t('securityGate.errorEventMismatch')}
+                    </p>
+                  )}
+                  {(submitError || tokenError) && (
+                    <p className="form-submit-error" role="alert">
+                      <AlertCircle size={14} className="error-icon" />
+                      <span>
+                        {submitError || tokenError}
+                        {submitError && otherDoorSlug ? (
+                          <>
+                            {' '}
+                            <a href={buildSecurityGatePath(otherDoorSlug)}>{t('login.goToDoor')}</a>
+                          </>
+                        ) : null}
+                      </span>
+                    </p>
+                  )}
+
+                  <button type="submit" className="login-submit" disabled={isSubmitting}>
+                    <span className="login-submit__label">
+                      {isSubmitting ? t('login.submitting') : t('securityGate.submit')}
+                    </span>
+                    <span className="login-submit__mark" aria-hidden>
+                      {isSubmitting ? <span className="plu-spinner" /> : <ArrowRight size={16} />}
+                    </span>
                   </button>
-                ) : null}
-              </span>
-              <small className="security-gate-card__meta">{t('securityGate.doorCodeHint')}</small>
-              {listening ? (
-                <small className="security-gate-card__meta" role="status">
-                  {t('securityGate.speakListening')}
-                </small>
-              ) : null}
-              {speechNoteKey ? (
-                <small
-                  className="security-gate-card__meta"
-                  role={speechNote === 'ready' ? 'status' : 'alert'}
-                >
-                  {t(speechNoteKey, speechNote === 'ready' ? { code: doorCode } : undefined)}
-                </small>
-              ) : null}
-            </label>
+                  {onKeepSession && (
+                    <button type="button" className="btn btn--ghost" onClick={onKeepSession}>
+                      {t('securityGate.keepSession')}
+                    </button>
+                  )}
 
-            <p className="security-gate-card__split">{t('securityGate.accountDivider')}</p>
-
-            <label className="login-field">
-              <span className="login-field__label">{t('login.email')}</span>
-              <span className="login-field__control">
-                <input
-                  type="text"
-                  name="email"
-                  value={email}
-                  onChange={(formEvent) => setEmail(formEvent.target.value)}
-                  placeholder={t('login.emailPlaceholder')}
-                  autoComplete="username"
-                  required={!doorCode.trim()}
-                />
-              </span>
-            </label>
-
-            <label className="login-field">
-              <span className="login-field__label">{t('login.password')}</span>
-              <span className="login-field__control">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  value={password}
-                  onChange={(formEvent) => setPassword(formEvent.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  required={!doorCode.trim()}
-                />
-                <button
-                  type="button"
-                  className="login-field__toggle"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </span>
-            </label>
-
-            <button type="submit" className="login-submit" disabled={isSubmitting}>
-              {isSubmitting ? t('login.submitting') : t('securityGate.submit')}
-              {!isSubmitting && <ArrowRight size={16} aria-hidden />}
-            </button>
-            {env.demoMode && (
-              <p className="security-gate-card__demo-hint">{t('securityGate.demoHint')}</p>
-            )}
-            {(submitError || tokenError || hadSession) && (
-              <p className="form-submit-error" role="alert">
-                {submitError ||
-                  (tokenError
-                    ? t('securityGate.tokenError')
-                    : t('securityGate.errorEventMismatch'))}
-                {submitError && otherDoorSlug ? (
-                  <>
-                    {' '}
-                    <a href={buildSecurityGatePath(otherDoorSlug)}>{t('login.goToDoor')}</a>
-                  </>
-                ) : null}
-              </p>
-            )}
-          </form>
-        </section>
-      </div>
+                  {env.demoMode && (
+                    <p className="login-form__hint">{t('securityGate.demoHint')}</p>
+                  )}
+                </form>
+              </MotionContentSwap>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   )
 }

@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import HeroTitleWords from '../ui/HeroTitleWords.jsx'
 
 export default function InstitutionalPageHero({
   actions,
@@ -8,7 +9,11 @@ export default function InstitutionalPageHero({
   className = '',
   description,
   eyebrow,
-  index = 'PLU ARG',
+  // Solo si comunica algo (el 404); sin numeración decorativa.
+  index = null,
+  // Material de ambiente (backgrounds.css): con él la portada es una banda
+  // oscura a sangre con la entrada de hero-band.css. Cada página elige el suyo.
+  material = null,
   onHome,
   title,
 }) {
@@ -17,9 +22,13 @@ export default function InstitutionalPageHero({
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')}`
 
+  const bandClass = material
+    ? ` institutional-hero--banded surface-dark-island bg-surface bg-surface--${material}`
+    : ''
+
   return (
     <section
-      className={`institutional-hero ${aside ? 'institutional-hero--with-aside' : 'institutional-hero--solo'} ${className}`.trim()}
+      className={`institutional-hero ${aside ? 'institutional-hero--with-aside' : 'institutional-hero--solo'}${bandClass} ${className}`.trim()}
       aria-labelledby={titleId}
     >
       <div className="institutional-hero__inner">
@@ -34,10 +43,10 @@ export default function InstitutionalPageHero({
         <div className="institutional-hero__grid">
           <div className="institutional-hero__copy">
             <p className="institutional-hero__eyebrow">
-              <span>{index}</span>
+              {index ? <span>{index}</span> : null}
               {eyebrow}
             </p>
-            <h1 id={titleId}>{title}</h1>
+            <h1 id={titleId}>{material ? <HeroTitleWords>{title}</HeroTitleWords> : title}</h1>
             <p className="institutional-hero__description">{description}</p>
             {actions ? <div className="institutional-hero__actions">{actions}</div> : null}
           </div>

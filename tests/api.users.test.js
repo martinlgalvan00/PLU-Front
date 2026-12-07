@@ -529,6 +529,57 @@ describe('alta de staff (/api/users)', () => {
   })
 })
 
+describe('jerarquía entre Administradores', () => {
+  it('un Administrador no degrada, suspende ni da de baja a otro Administrador', async () => {
+    const prisma = createPrismaDouble([
+      await buildAdmin(),
+      {
+        id: 'usr-par',
+        email: 'par@pluarg.test',
+        passwordHash: null,
+        role: 'admin_plu_arg',
+        status: 'active',
+        profile: { firstName: 'Par', lastName: 'PLU' },
+        eventId: null,
+        eventSlug: null,
+      },
+    ])
+    const target = listen(createApp({ prisma, env: ENV }))
+
+    try {
+      const cookie = await loginAdmin(target.url)
+      const status = await fetch(`${target.url}/api/users/usr-par/status`, {
+        method: 'PATCH',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ status: 'suspended' }),
+      })
+      expect(status.status).toBe(403)
+
+      const role = await fetch(`${target.url}/api/users/usr-par/role`, {
+        method: 'PATCH',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ roleKey: 'plu_arg' }),
+      })
+      expect(role.status).toBe(403)
+
+      const bulk = await fetch(`${target.url}/api/users/bulk-role`, {
+        method: 'POST',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ userIds: ['usr-par'], roleKey: 'plu_arg' }),
+      })
+      const bulkBody = await bulk.json()
+      expect(bulkBody.results?.[0]?.status ?? bulk.status).not.toBe('updated')
+
+      expect(prisma._state.users.find((user) => user.id === 'usr-par')).toMatchObject({
+        role: 'admin_plu_arg',
+        status: 'active',
+      })
+    } finally {
+      await target.close()
+    }
+  })
+})
+
 describe('cambio de rol en lote (/api/users/bulk-role)', () => {
   const staff = (id, overrides = {}) => ({
     id,

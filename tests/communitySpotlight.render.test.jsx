@@ -64,10 +64,13 @@ describe('CommunitySpotlight — métricas en cero', () => {
 
     const { container } = renderSpotlight()
 
+    // Cargado y sin afiliados públicos: la sección queda en una columna, sin
+    // la del padrón diciendo "todavía no hay".
     await waitFor(() => {
-      expect(container.querySelector('.community-spotlight__roster')?.getAttribute('aria-busy')).toBeNull()
+      expect(container.querySelector('.community-spotlight--solo')).not.toBeNull()
     })
 
+    expect(container.querySelector('.community-spotlight__roster')).toBeNull()
     expect(container.querySelector('.community-spotlight__stats')).toBeNull()
     expect(screen.queryByText('00')).toBeNull()
   })

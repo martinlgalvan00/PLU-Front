@@ -1,3 +1,8 @@
+import {
+  looksLikeSignedTicketCredential,
+  normalizeSignedCredentialText,
+} from '../../shared/ticketCredential.js'
+
 /**
  * credentialQr.js — PLU ARG
  *
@@ -5,8 +10,6 @@
  * Apunta a la home con un query param (no un path propio) para que funcione en
  * cualquier hosting está sin depender de reglas de rewrite/SPA fallback del server.
  */
-
-import { BRAND } from './brand.js'
 
 /** Misma vista previa en la credencial de afiliación y en el pase del recorrido, para reusar el PNG. */
 export const HOME_PREVIEW_CREDENTIAL_CODE = 'PREV-HOME-MEMBER'
@@ -20,6 +23,10 @@ export const HOME_PREVIEW_CREDENTIAL_CODE = 'PREV-HOME-MEMBER'
  * @returns {string}
  */
 export function buildCredentialUrl({ code, eventSlug, type }) {
+  // Una entrada firmada (PT1) va al QR tal cual, sin URL: el texto entra
+  // entero en el modo alfanumérico del QR (más chico) y no depende del dominio
+  // en el que se generó. Evento y tipo ya van firmados adentro.
+  if (looksLikeSignedTicketCredential(code)) return normalizeSignedCredentialText(code)
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://plu-arg.com'
   const url = new URL(origin)
   url.searchParams.set('credencial', code)
@@ -188,7 +195,9 @@ function loadQrSeal() {
   if (sealPromise) return sealPromise
   if (typeof document === 'undefined') return Promise.reject(new Error('qr-seal'))
 
-  sealPromise = new Promise((resolve, reject) => {
+  // La marca se carga recién acá: el servidor importa este módulo para leer
+  // escaneos (parseCredentialScan) y Node no puede cargar los PNG de brand.js.
+  sealPromise = import('./brand.js').then(({ BRAND }) => new Promise((resolve, reject) => {
     const image = new Image()
     image.decoding = 'async'
     image.onload = () => {
@@ -212,7 +221,7 @@ function loadQrSeal() {
     }
     image.onerror = () => reject(new Error('qr-seal'))
     image.src = BRAND.qrLogoUrl
-  }).catch((error) => {
+  })).catch((error) => {
     sealPromise = null
     throw error
   })
@@ -260,13 +269,19 @@ async function renderBrandedQr(url) {
       image: seal,
       imageOptions: {
         crossOrigin: 'anonymous',
+        // El sello ya es un data: URL. Con saveAsBlob la librería lo vuelve a
+        // pedir por XHR, y el CSP (connect-src sin data:) bloquea esa lectura.
+        saveAsBlob: false,
         hideBackgroundDots: true,
         imageSize: 0.2,
         margin: 8,
       },
       dotsOptions: { type: 'rounded', color: '#0d0e11' },
       cornersSquareOptions: { type: 'square', color: '#0d0e11' },
-      cornersDotOptions: { type: 'dot', color: '#0d0e11' },
+      // Centro del ojo cuadrado, no 'dot': jsQR (el decoder del puesto en
+      // iPhone, sin BarcodeDetector) no encuentra los ojos redondos cuando el
+      // QR llena el cuadro (≥480px). Medido en CredentialDoorPass.stories.
+      cornersDotOptions: { type: 'square', color: '#0d0e11' },
       backgroundOptions: { color: '#ffffff' },
     })
   } else {
@@ -393,7 +408,7 @@ export function buildRandomPreviewCredentialCode(prefix = 'PREV-MEMBERS') {
  * Lee los params de verificación desde la URL actual (si los hay).
  * @returns {{ code: string, eventSlug: string | null, type: string | null } | null}
  */
-const SCAN_INVISIBLES = /[\u200B-\u200D\uFEFF\u00A0]/g
+const SCAN_INVISIBLES = /[\u180E\u200B-\u200F\u2060\uFEFF\u00A0]/g
 const UUID_CODE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -491,6 +506,12 @@ export function readCredentialParams() {
 export function parseCredentialScan(raw) {
   const value = cleanScanText(raw)
   if (!value) return null
+
+  // QR firmado (PT1): siempre es una entrada y va entero al servidor, que
+  // verifica la firma. Nunca se reinterpreta como token, URL ni código.
+  if (looksLikeSignedTicketCredential(value)) {
+    return { code: normalizeSignedCredentialText(value), eventSlug: null, type: 'ticket', signed: true }
+  }
 
   const fromUrl = credentialParamsFromUrl(value)
   if (fromUrl) return fromUrl

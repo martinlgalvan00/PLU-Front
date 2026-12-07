@@ -5,6 +5,8 @@ import { requirePermission } from '../middleware/auth.js'
 import { staffLimiter } from '../middleware/rateLimit.js'
 import { createSupabaseAuditRepository } from '../modules/audit/supabaseAuditRepository.js'
 import { AUDIT_CATEGORY_KEYS } from '../modules/audit/auditActionCategories.js'
+import { sealAuditLedger, verifyAuditLedger } from '../modules/audit/auditLedger.js'
+import { getDocumentSigner } from '../lib/documentSigning.js'
 
 /**
  * audit.js — PLU ARG
@@ -68,11 +70,14 @@ const listQuerySchema = z.object({
     .regex(/^[\w-]+$/)
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(100),
+  // Período en días de hora argentina, como el libro de caja.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
 })
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository }) {
+export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository, getSigner = getDocumentSigner }) {
   const router = Router()
   const prisma = getPrisma()
   const auditGuard = requirePermission('admin.audit.read', { prisma })
@@ -88,6 +93,9 @@ export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository }) {
     try {
       const parsed = listQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Parámetros de auditoría inválidos.')
+      if (parsed.data.from && parsed.data.to && parsed.data.from > parsed.data.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       const entries = await repo().list(parsed.data)
       const isFullPage = entries.length === parsed.data.limit
       res.json({
@@ -129,6 +137,23 @@ export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository }) {
   router.get('/facets', ...auditGuard, staffLimiter, async (_req, res, next) => {
     try {
       res.json(await repo().facets())
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Verifica el libro encadenado de punta a punta: sella lo pendiente, recorre
+  // los hashes desde el génesis y comprueba la firma Ed25519 de cada punto de
+  // control. No devuelve contenido de filas, solo el veredicto.
+  router.get('/ledger/verify', ...auditGuard, staffLimiter, async (_req, res, next) => {
+    try {
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'Supabase Admin no está configurado.')
+      const signer = getSigner()
+      const seal = await sealAuditLedger({ client, signer })
+      const verdict = await verifyAuditLedger({ client, signer })
+      res.set('Cache-Control', 'no-store')
+      res.json({ ...verdict, seal: seal.status, signingKey: signer?.activeKid ?? null, ephemeralKey: Boolean(signer?.ephemeral) })
     } catch (error) {
       next(error)
     }

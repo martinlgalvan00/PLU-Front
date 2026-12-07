@@ -37,7 +37,7 @@ import {
   updateStaffUserStatusRequest,
   setStaffUserEventAccessRequest,
 } from '../lib/api.js'
-import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { existingCheckIn, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { DEFAULT_FORM } from '../lib/constants.js'
 import { normalizeAdminFacetValue, registrationMatchesDivision } from '../lib/adminPeopleFilters.js'
 import { env } from '../config/env.js'
@@ -62,6 +62,7 @@ import {
   PERMISSION_CATALOG,
 } from '../lib/permissions.js'
 import { checkinRejectionOutcome } from '../services/checkinScanService.js'
+import { withDoorDeadline } from '../services/doorRetry.js'
 import { usePluOAuth } from '../providers/oauthContext.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import {
@@ -230,6 +231,7 @@ import {
   undismissQueueItem as undismissQueueItemRequest,
 } from '../services/adminQueueService.js'
 import { establishSupabaseSession } from '../services/supabaseSessionService.js'
+import { useBroadcastTopic } from './useBroadcastTopic.js'
 import {
   DEFAULT_PUBLIC_CHECKOUT_AVAILABILITY,
   fetchPublicCheckoutAvailability,
@@ -248,7 +250,11 @@ import { matchesRegistrationEventFilter } from '../lib/athleteEventStatus.js'
 // o un webhook que no llegó al browser; son deliberadamente conservadores
 // para no convertir cada sesión activa en una lectura continua de Supabase.
 const LIVE_ATHLETE_SYNC_MS = 60_000
+// Con el aviso en vivo de la cuenta conectado (`account-sync:<clave>`), el
+// sondeo pasa a ser sólo red de seguridad: los cambios llegan en segundos.
+const LIVE_ATHLETE_PUSH_SYNC_MS = 300_000
 const LIVE_STAFF_SYNC_MS = 120_000
+const ACCOUNT_LIVE_EVENTS = ['account-changed']
 // Umbral antes de anunciar una sincronización en background: si el refetch
 // resuelve más rápido, el aviso ni aparece. Evita un parpadeo por cada ciclo
 // de polling cuando la red responde bien.
@@ -404,6 +410,9 @@ export function useAppData() {
   const ticketAttemptRef = useRef(null)
   const manualSaleAttemptRef = useRef(null)
   const liveRefreshInFlightRef = useRef(false)
+  // Clave del tópico en vivo de la cuenta, atada al atleta que la recibió:
+  // si cambia la sesión, la clave anterior no se usa ni un render.
+  const [athleteLiveSync, setAthleteLiveSync] = useState(null)
   const athleteDataLoadedRef = useRef(false)
   // Huellas del último payload aplicado de cada poll: sin esto, cada ciclo
   // pisaba el estado con un array idéntico pero de identidad nueva, y la app
@@ -725,6 +734,12 @@ export function useAppData() {
             return
           }
           if (snapshot.etag) athleteSnapshotEtagRef.current = snapshot.etag
+          setAthleteLiveSync((current) => {
+            const key = snapshot.liveSyncKey ?? null
+            return current?.athleteId === session.athleteId && current?.key === key
+              ? current
+              : { athleteId: session.athleteId, key }
+          })
           setAthletes((current) =>
             preserveAthletePhotoUrls(current, snapshot.athlete ? [snapshot.athlete] : []),
           )
@@ -916,6 +931,42 @@ export function useAppData() {
     return () => window.clearTimeout(timerId)
   }, [filters.query, refreshAthleteData, session])
 
+  // Aviso en vivo de la cuenta: la base emite `account-changed` cuando cambia
+  // algo del atleta (afiliación, inscripción, cobro, ingreso por puerta, su
+  // tanda). El mensaje no trae datos: se relee el snapshot propio con ETag, así
+  // que un aviso sin cambios visibles cuesta un 304. Un aviso que llega con
+  // una lectura en curso la repite al terminar: esa lectura pudo salir antes
+  // del cambio.
+  const liveRefreshAgainRef = useRef(false)
+  const refreshAthleteLive = useCallback(() => {
+    if (liveRefreshInFlightRef.current) {
+      liveRefreshAgainRef.current = true
+      return
+    }
+    liveRefreshInFlightRef.current = true
+    void refreshAthleteData({ silent: true }).finally(() => {
+      liveRefreshInFlightRef.current = false
+      if (liveRefreshAgainRef.current) {
+        liveRefreshAgainRef.current = false
+        refreshAthleteLive()
+      }
+    })
+  }, [refreshAthleteData])
+  const athleteLiveTopic =
+    session?.role === 'athlete_plu' &&
+    !isDemoSession(session) &&
+    athleteLiveSync?.key &&
+    athleteLiveSync.athleteId === session.athleteId
+      ? `account-sync:${athleteLiveSync.key}`
+      : null
+  // Volver a la pestaña ya relee en el sondeo de abajo: el tópico no repite.
+  const { connected: athleteLiveConnected } = useBroadcastTopic(
+    athleteLiveTopic,
+    ACCOUNT_LIVE_EVENTS,
+    refreshAthleteLive,
+    { refreshOnVisible: false },
+  )
+
   // Sincronización continua, pero consciente de visibilidad. Cubre los
   // webhooks y las acciones de staff que no disparan `plu:payment-updated` en
   // esta pestaña. Al recuperar foco se refresca enseguida; en background no
@@ -923,7 +974,12 @@ export function useAppData() {
   useEffect(() => {
     if (!session || isDemoSession(session)) return undefined
 
-    const pollMs = session.role === 'athlete_plu' ? LIVE_ATHLETE_SYNC_MS : LIVE_STAFF_SYNC_MS
+    const pollMs =
+      session.role === 'athlete_plu'
+        ? athleteLiveConnected
+          ? LIVE_ATHLETE_PUSH_SYNC_MS
+          : LIVE_ATHLETE_SYNC_MS
+        : LIVE_STAFF_SYNC_MS
     let timerId = null
 
     const refresh = () => {
@@ -957,7 +1013,7 @@ export function useAppData() {
       stop()
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [refreshAthleteData, session])
+  }, [athleteLiveConnected, refreshAthleteData, session])
 
   useEffect(() => {
     if (!session?.athleteId || session.role !== 'athlete_plu') return
@@ -989,9 +1045,13 @@ export function useAppData() {
     }
     window.addEventListener('plu:payment-updated', refreshFromServer)
     window.addEventListener('plu:email-verified', refreshFromServer)
+    // El atleta regeneró su QR: el viejo ya no abre nada, así que la card y
+    // Mi QR tienen que releer el snapshot ya, no en el próximo sondeo.
+    window.addEventListener('plu:credential-rotated', refreshFromServer)
     return () => {
       window.removeEventListener('plu:payment-updated', refreshFromServer)
       window.removeEventListener('plu:email-verified', refreshFromServer)
+      window.removeEventListener('plu:credential-rotated', refreshFromServer)
     }
   }, [refreshAthleteData])
 
@@ -2407,7 +2467,7 @@ export function useAppData() {
   }, [session, refreshPendingTicketOrders])
 
   const checkInTicketAction = useCallback(
-    async (qrToken, { force, reason } = {}) => {
+    async (qrToken, { force, reason, eventSlug, timeoutMs, idempotencyKey } = {}) => {
       if (!hasPermission(session, 'admin.checkin.execute')) {
         return { outcome: 'forbidden' }
       }
@@ -2418,14 +2478,19 @@ export function useAppData() {
         const { ticket, checkIn } = await checkInTicketRequest(
           qrToken,
           session.securityZone?.name,
-          { force, reason },
+          { force, reason, eventSlug, timeoutMs, idempotencyKey },
         )
         const updated = { ...mapApiTicket(ticket), checkedInAt: checkIn.scannedAt }
         setTickets((current) => current.map((item) => (item.qrToken === qrToken ? updated : item)))
         return { outcome: 'ok', ticket: updated }
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
-          return { outcome: checkinRejectionOutcome(error), error: error.message }
+          // `checkIn`: cuándo, por dónde y si fue esta misma cuenta (PLU06).
+          return {
+            outcome: checkinRejectionOutcome(error),
+            error: error.message,
+            checkIn: existingCheckIn(error),
+          }
         }
         if (error instanceof ApiError && error.status === 404) {
           return { outcome: 'not_found' }
@@ -2469,12 +2534,16 @@ export function useAppData() {
   // del check-in de entradas porque los atletas no tienen ticketCode/QR de
   // entrada, se buscan directo por su fila en el panel de seguridad.
   const checkInRegistrationAction = useCallback(
-    async (registrationId, gate) => {
+    async (registrationId, gate, { eventSlug, timeoutMs, idempotencyKey } = {}) => {
       if (!hasPermission(session, 'admin.checkin.execute')) {
         return { outcome: 'forbidden' }
       }
       try {
-        const { registration, checkIn } = await checkInRegistrationRequest(registrationId, gate)
+        const request = checkInRegistrationRequest(registrationId, gate, { eventSlug, timeoutMs, idempotencyKey })
+        // La función de la API no acepta todavía su propio tope: la espera se corta acá.
+        const { registration, checkIn } = await (timeoutMs
+          ? withDoorDeadline(request, timeoutMs)
+          : request)
         // El ingreso a la entrada en calor es aparte: no es "ingresó al predio".
         if (!String(checkIn?.accessWindowKey ?? '').startsWith('warmup:')) {
           setRegistrations((current) =>
@@ -2486,9 +2555,14 @@ export function useAppData() {
         return { outcome: 'ok', registration }
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
-          if (error.body?.alreadyUsed) return { outcome: 'already_used' }
+          if (error.body?.alreadyUsed) return { outcome: 'already_used', checkIn: existingCheckIn(error) }
           // Hoy no le toca la entrada en calor (no compite ni entrena a quien compite).
           if (error.body?.code === 'PLU16') return { outcome: 'wrong_zone' }
+          // Fuera de las fechas del torneo: la credencial no abre la puerta.
+          if (error.body?.code === 'PLU14') return { outcome: 'not_yet_valid' }
+          if (error.body?.code === 'PLU15') return { outcome: 'expired' }
+          // Del motor: técnicos o de clave, nunca "sin pago".
+          if (error.body?.code === 'idempotency_conflict') return { outcome: 'uncertain' }
           return { outcome: 'not_paid' }
         }
         if (error instanceof ApiError && error.status === 404) {
@@ -3013,13 +3087,13 @@ export function useAppData() {
   )
 
   const createSecurityUserAction = useCallback(async (draft) => {
-    const { user, tempPassword, emailed, accessUrl, expiresAt } =
-      await createSecurityUserRequest(draft)
+    const result = await createSecurityUserRequest(draft)
+    const { user } = result
     setUsers((current) => [
       { id: user.id, name: user.name, email: user.email, role: user.role },
       ...current.filter((item) => item.id !== user.id),
     ])
-    return { user, tempPassword, emailed, accessUrl, expiresAt }
+    return result
   }, [])
 
   const createSecurityUsersBulkAction = useCallback(async (draft) => {
@@ -3101,10 +3175,13 @@ export function useAppData() {
   }, [])
 
   const createSecurityAccessLinkAction = useCallback(
-    (userId, { sendEmail = false, expiresAt, rotate = false, read = false } = {}) =>
+    (
+      userId,
+      { sendEmail = false, expiresAt, rotate = false, resetPassword = false, read = false } = {},
+    ) =>
       read
         ? getSecurityAccessLinkRequest(userId)
-        : createSecurityAccessLinkRequest(userId, { sendEmail, expiresAt, rotate }),
+        : createSecurityAccessLinkRequest(userId, { sendEmail, expiresAt, rotate, resetPassword }),
     [],
   )
 
@@ -3141,13 +3218,11 @@ export function useAppData() {
     return zones
   }, [])
 
-  // Login passwordless de puerta: la credencial (token firmado) crea una
-  // sesión real igual que loginRequest, incluyendo el puente de Supabase Auth.
+  // El acceso de puerta mantiene el alcance de evento en la sesión de Express.
   const loginWithGateToken = useCallback(
     async (credential) => {
-      const { user, supabaseAuth } = await securityGateRequest(credential)
+      const { user } = await securityGateRequest(credential)
       setSession(user)
-      await establishSupabaseSession(supabaseAuth)
       return user
     },
     [setSession],
@@ -3437,14 +3512,14 @@ export function useAppData() {
   }, [setSession])
 
   const handleApprovePayment = useCallback(
-    async (paymentId, { overrideReason } = {}) => {
+    async (paymentId, { overrideReason, checklist } = {}) => {
       if (!hasPermission(session, 'admin.payments.approve')) {
         return { error: 'Sin permisos para aprobar pagos.' }
       }
       try {
         const { order, membership, registration } = await approveAthletePaymentOrderRequest(
           paymentId,
-          { overrideReason },
+          { overrideReason, checklist },
         )
         setPayments((c) =>
           c.map((p) =>

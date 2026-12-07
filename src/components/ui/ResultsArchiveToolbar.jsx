@@ -42,11 +42,6 @@ export default function ResultsArchiveToolbar({
     .filter(Boolean)
     .join(' ')
 
-  const countUnit = t(
-    count === 1 ? 'pages.results.eventCount_one' : 'pages.results.eventCount_other',
-    { count: '' },
-  ).trim()
-
   const countLabel =
     count === 1
       ? t('pages.results.eventCount_one', { count })
@@ -77,46 +72,9 @@ export default function ResultsArchiveToolbar({
 
   if (layout === 'page') {
     return (
-      <div
-        className={`results-toolbar results-toolbar--page ${compact ? 'results-toolbar--compact' : ''}`.trim()}
-      >
-        <div className="results-page__toolbar-row">
-          <div className="results-page__filters-shell plu-tab-rail__shell">
-            <FilterPills
-              active={filter}
-              ariaLabel={t('pages.results.filterArchiveAria')}
-              className="results-page__filters filter-pills--refined plu-tab-rail"
-              onChange={onFilterChange}
-              options={filters}
-            />
-          </div>
-          <div className="results-page__toolbar-meta plu-meta-chip--divider">
-            <ResultsSortMenu
-              className="results-sort-menu--inline"
-              minimal
-              sort={sort}
-              options={sorts}
-              onSortChange={onSortChange}
-            />
-            {showCount ? (
-              <span
-                className="plu-meta-chip plu-meta-chip--divider results-page__count"
-                aria-label={countLabel}
-                aria-live="polite"
-              >
-                <span className="plu-meta-chip__value" aria-hidden="true">
-                  {count}
-                </span>
-                <span className="plu-meta-chip__unit" aria-hidden="true">
-                  {countUnit}
-                </span>
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        <label className="results-page__search">
-          <Search size={15} aria-hidden />
+      <div className="results-toolbar results-toolbar--page">
+        <label className="results-toolbar__search-field">
+          <Search size={16} aria-hidden />
           <input
             type="search"
             value={query}
@@ -125,6 +83,21 @@ export default function ResultsArchiveToolbar({
             onChange={(event) => onQueryChange(event.target.value)}
           />
         </label>
+        <FilterPills
+          active={filter}
+          ariaLabel={t('pages.results.filterArchiveAria')}
+          className="results-toolbar__tabs"
+          onChange={onFilterChange}
+          options={filters}
+        />
+        <div className="results-toolbar__meta">
+          <ResultsSortMenu minimal sort={sort} options={sorts} onSortChange={onSortChange} />
+          {showCount ? (
+            <span className="results-toolbar__total" aria-live="polite">
+              {countLabel}
+            </span>
+          ) : null}
+        </div>
       </div>
     )
   }

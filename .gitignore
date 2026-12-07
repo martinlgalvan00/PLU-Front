@@ -53,3 +53,8 @@ e2e/.test-results-flows/
 test-results/
 playwright-report/
 blob-report/
+
+# Artefactos locales de QA (capturas, fixtures, trazas)
+/tmp/
+/.tmp/
+/.playwright-mcp/

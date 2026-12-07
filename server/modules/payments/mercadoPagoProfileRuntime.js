@@ -1,4 +1,5 @@
 import { HttpError } from '../../lib/errors.js'
+import { logger } from '../../lib/logger.js'
 import { createPaymentProviderAdapter } from './createPaymentProviderAdapter.js'
 import { decryptPaymentProfileSecrets } from './paymentProfileSecrets.js'
 import { createSupabasePaymentProfileRepository } from './supabasePaymentProfileRepository.js'
@@ -19,6 +20,41 @@ export function credentialsFromMercadoPagoProfile(profile, env = process.env) {
     webhookSecret: secrets?.webhookSecret ?? '',
     publicKey: profile.config?.publicKey ?? '',
     collectorId: profile.config?.collectorId ?? '',
+  }
+}
+
+/**
+ * Cuenta de MP (collector) donde tiene que haber caído el cobro de una orden:
+ * la del perfil fijado a la orden, o la global del env si no tiene perfil.
+ * null si no se sabe (perfil sin collector cargado, env sin
+ * MERCADO_PAGO_COLLECTOR_ID): entonces no hay contra qué comparar.
+ */
+export async function expectedOrderCollectorId(client, profileId, env = process.env) {
+  if (profileId) {
+    if (!client) return null
+    const profile = await createSupabasePaymentProfileRepository(client).findById(profileId)
+    return String(profile?.config?.collectorId ?? '').trim() || null
+  }
+  return String(env.MERCADO_PAGO_COLLECTOR_ID ?? '').trim() || null
+}
+
+/**
+ * Un pago acredita una orden sólo si lo cobró la cuenta de esa orden.
+ *
+ * Referencia, monto y moneda no alcanzan: quien controla otra cuenta vinculada
+ * podía crear desde su app un cobro con el external_reference de una orden
+ * ajena, cobrarlo en su cuenta y notificarlo (la IPN no lleva firma y el
+ * user_id del aviso elige con qué cuenta se lee el pago). La orden quedaba
+ * aprobada con la plata en otra cuenta. El collector_id lo devuelve la API de
+ * MP, no el aviso.
+ */
+export function assertPaymentCollectedBy(payment, expectedCollectorId) {
+  const actual = String(payment?.collector_id ?? '').trim()
+  if (!expectedCollectorId || !actual) return
+  if (actual !== String(expectedCollectorId).trim()) {
+    throw new HttpError(409, 'El pago se cobró en otra cuenta de Mercado Pago.', {
+      code: 'PAYMENT_COLLECTOR_MISMATCH',
+    })
   }
 }
 
@@ -64,6 +100,32 @@ export async function createMercadoPagoAdapterForProfileId(
 }
 
 /**
+ * Adapter de la cuenta que cobró cada orden, para los barridos de rescate
+ * (revalidación, recuperación). Sin esto los jobs buscaban con la cuenta
+ * global y una orden cobrada con la cuenta propia del evento (perfil u OAuth)
+ * no aparecía: quedaba cancelada con la plata adentro. `null` = la orden usa
+ * la cuenta global y el caller sigue con su adapter. Caché por perfil durante
+ * la corrida; una carga fallida no queda cacheada.
+ */
+export function createMercadoPagoResolverForOrders(client, env = process.env) {
+  const cache = new Map()
+  return (order) => {
+    const profileId = order?.mercadoPagoProfileId ?? null
+    if (!profileId || !client) return null
+    if (!cache.has(profileId)) {
+      cache.set(
+        profileId,
+        createMercadoPagoAdapterForProfileId(client, profileId, { env }).catch((error) => {
+          cache.delete(profileId)
+          throw error
+        }),
+      )
+    }
+    return cache.get(profileId)
+  }
+}
+
+/**
  * Todos los secretos de webhook conocidos (env + perfiles activos) para
  * verificar firmas multi-cuenta en la misma URL.
  */
@@ -98,12 +160,17 @@ export async function listMercadoPagoWebhookSecrets(client, env = process.env) {
             collectorId: profile.config?.collectorId,
           })
         }
-      } catch {
-        // Perfil con ciphertext ilegible: no tumba el webhook global.
+      } catch (error) {
+        // Perfil con ciphertext ilegible: no tumba el webhook global, pero
+        // queda en el log (una clave de cifrado rotada apagaba en silencio
+        // todas las cuentas vinculadas).
+        logger.warn('payment.profile_secrets_unreadable', { profileId: profile.id, err: error })
       }
     }
-  } catch {
-    // Sin tabla / sin permiso: solo env.
+  } catch (error) {
+    // Sin tabla / sin permiso: solo env. Un timeout de Supabase también cae
+    // acá: sin el log, los webhooks de cuentas vinculadas fallaban sin rastro.
+    logger.warn('payment.profile_list_failed', { stage: 'webhook_secrets', err: error })
   }
 
   return secrets
@@ -158,12 +225,14 @@ export async function listMercadoPagoAccountCredentials(client, env = process.en
           publicKey: credentials.publicKey,
           collectorId: credentials.collectorId,
         })
-      } catch {
+      } catch (error) {
         // Ciphertext ilegible: esa cuenta no participa.
+        logger.warn('payment.profile_secrets_unreadable', { profileId: profile.id, err: error })
       }
     }
-  } catch {
+  } catch (error) {
     // Sin tabla / sin permiso: solo lo anterior.
+    logger.warn('payment.profile_list_failed', { stage: 'account_credentials', err: error })
   }
   return accounts
 }

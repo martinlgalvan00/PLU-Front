@@ -5,8 +5,11 @@ import {
   relatedEntityIds,
 } from '../src/services/auditService.js'
 import {
+  athleteDoorWindowOutcome,
+  canAdmitCheckinRow,
   registrationCheckinStatus,
   resolveRegistrationScan,
+  ticketEntryAllowance,
 } from '../src/services/checkinScanService.js'
 import { ApiError } from '../src/lib/api.js'
 import { parseCredentialScan } from '../src/lib/credentialQr.js'
@@ -105,6 +108,78 @@ describe('estado de una credencial escaneada', () => {
   })
 })
 
+describe('la credencial del competidor abre la puerta sólo los días del torneo', () => {
+  const doorWindow = {
+    validFrom: '2026-12-12T03:00:00.000Z',
+    validUntil: '2026-12-14T03:00:00.000Z',
+    firstDay: '2026-12-12',
+    lastDay: '2026-12-13',
+  }
+
+  it('antes del primer día no habilita; después del último, vencida', () => {
+    expect(athleteDoorWindowOutcome('ready', doorWindow, new Date('2026-12-11T23:00:00Z'))).toBe(
+      'not_yet_valid',
+    )
+    expect(athleteDoorWindowOutcome('ready', doorWindow, new Date('2026-12-12T03:00:00Z'))).toBe(
+      'ready',
+    )
+    // El límite superior es exclusivo, como en las entradas.
+    expect(athleteDoorWindowOutcome('ready', doorWindow, new Date('2026-12-14T03:00:00Z'))).toBe(
+      'expired',
+    )
+  })
+
+  it('sin fechas no restringe, y no pisa un veredicto que dice más', () => {
+    expect(athleteDoorWindowOutcome('ready', null, new Date('2030-01-01T00:00:00Z'))).toBe('ready')
+    expect(
+      athleteDoorWindowOutcome('already_used', doorWindow, new Date('2030-01-01T00:00:00Z')),
+    ).toBe('already_used')
+    expect(athleteDoorWindowOutcome('not_ready', doorWindow, new Date('2030-01-01T00:00:00Z'))).toBe(
+      'not_ready',
+    )
+  })
+
+  it('el escaneo de staff lo dice antes de tocar Registrar', async () => {
+    getStaffMembershipCredential.mockResolvedValue({
+      ...credential({ documentId: '40111222' }),
+      doorWindow: {
+        validFrom: '2020-01-10T03:00:00.000Z',
+        validUntil: '2020-01-11T03:00:00.000Z',
+        firstDay: '2020-01-10',
+        lastDay: '2020-01-10',
+      },
+    })
+    const result = await resolveRegistrationScan(
+      { code: 'PLU-ARG-2026-014', eventSlug: 'pitbull-classic-2026' },
+      { defaultEventSlug: 'pitbull-classic-2026', staff: true },
+    )
+    expect(result.outcome).toBe('expired')
+    expect(result.canCheckIn).toBe(false)
+    expect(result.row.doorWindow.lastDay).toBe('2020-01-10')
+    // La lista manual (buscar por DNI y tocar Registrar) aplica la misma barrera.
+    expect(canAdmitCheckinRow(result.row, { canCheckIn: true })).toBe(false)
+    expect(canAdmitCheckinRow({ ...result.row, doorWindow: null }, { canCheckIn: true })).toBe(true)
+  })
+})
+
+describe('cuántos ingresos da una entrada de público', () => {
+  it('un solo ingreso o uno por jornada, y si le queda el de ahora', () => {
+    expect(ticketEntryAllowance({ type: 'espectador', accessUsageMode: 'once_total' })).toEqual({
+      perDay: false,
+      used: false,
+    })
+    expect(
+      ticketEntryAllowance({
+        type: 'espectador',
+        accessUsageMode: 'once_per_event_day',
+        checkedInAt: '2026-12-12T14:00:00Z',
+      }),
+    ).toEqual({ perDay: true, used: true })
+    expect(ticketEntryAllowance({ type: 'espectador', status: 'usada' }).used).toBe(true)
+    expect(ticketEntryAllowance({ type: 'atleta' })).toBeNull()
+  })
+})
+
 describe('proyección según quién escanea', () => {
   it('el staff pide la proyección con documento para cotejar el DNI físico', async () => {
     getStaffMembershipCredential.mockResolvedValue(credential({ documentId: '30111222' }))
@@ -117,6 +192,7 @@ describe('proyección según quién escanea', () => {
     expect(getStaffMembershipCredential).toHaveBeenCalledWith(
       'PLU-ARG-2026-014',
       'pitbull-classic-2026',
+      expect.any(Object),
     )
     expect(getMembershipByCodeOrToken).not.toHaveBeenCalled()
     expect(result.row.document).toBe('30111222')
@@ -136,11 +212,13 @@ describe('proyección según quién escanea', () => {
       1,
       'PLU-ARG-2026-00000014',
       'pitbull-classic-2026',
+      expect.any(Object),
     )
     expect(getStaffMembershipCredential).toHaveBeenNthCalledWith(
       2,
       'PLU-ARG-2026-014',
       'pitbull-classic-2026',
+      expect.any(Object),
     )
     expect(result.row.document).toBe('30111222')
   })
@@ -169,17 +247,31 @@ describe('proyección según quién escanea', () => {
     expect(getStaffMembershipCredential).not.toHaveBeenCalled()
   })
 
-  it('si la sesión de staff perdió permiso, cae a la proyección pública', async () => {
-    getStaffMembershipCredential.mockRejectedValue(new ApiError('sin permiso', { status: 403 }))
-    getMembershipByCodeOrToken.mockResolvedValue(credential())
+  it.each([401, 403])('mantiene el rechazo %s de staff sin usar la proyección pública', async (status) => {
+    getStaffMembershipCredential.mockRejectedValue(new ApiError('sin permiso', { status }))
 
-    const result = await resolveRegistrationScan(
+    await expect(resolveRegistrationScan(
       { code: 'PLU-ARG-2026-014', eventSlug: 'pitbull-classic-2026' },
       { defaultEventSlug: 'pitbull-classic-2026', staff: true },
-    )
+    )).rejects.toMatchObject({ status })
+    expect(getMembershipByCodeOrToken).not.toHaveBeenCalled()
+  })
 
-    expect(result.outcome).toBe('ready')
-    expect(getMembershipByCodeOrToken).toHaveBeenCalled()
+  it.each([
+    ['gate_tickets', null, 'ready'],
+    // Con respuesta del servidor sin el dato de calor (servidor que no lo
+    // manda) no se pide internet: el ingreso lo decide la RPC al registrar.
+    ['athletes_coaches', null, 'ready'],
+    ['athletes_coaches', { allowed: true, coaching: [] }, 'ready'],
+    ['athletes_coaches', { allowed: false, coaching: [] }, 'wrong_zone'],
+    ['staff_only', null, 'wrong_zone'],
+  ])('valida el QR de atleta para %s con el dato de calor %j', async (zoneScope, warmup, outcome) => {
+    getStaffMembershipCredential.mockResolvedValue({ ...credential(), warmup })
+    const result = await resolveRegistrationScan(
+      { code: 'PLU-ARG-2026-014' },
+      { defaultEventSlug: 'pitbull-classic-2026', staff: true, zoneScope },
+    )
+    expect(result).toMatchObject({ outcome, canCheckIn: outcome === 'ready' })
   })
 
   it('propaga un error real en vez de esconderlo detrás del fallback', async () => {

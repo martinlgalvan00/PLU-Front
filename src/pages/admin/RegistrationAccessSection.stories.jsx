@@ -1,4 +1,5 @@
 import RegistrationAccessSection from './RegistrationAccessSection.jsx'
+import { AdminPreviewShell } from './adminPreviewShell.jsx'
 import {
   PAYMENT_CHANNELS,
   PAYMENT_CONCEPTS,
@@ -140,7 +141,16 @@ const defaultToggles = Object.fromEntries(PLATFORM_TOGGLE_KEYS.map((key) => [key
 export default {
   title: 'Admin/Acceso y habilitación',
   component: RegistrationAccessSection,
-  parameters: { layout: 'padded' },
+  parameters: { layout: 'fullscreen' },
+  // Mismo árbol que el panel (AppConfigProvider + AdminShell): sin él, la
+  // tabla de tandas toma el tema claro por defecto de antd.
+  decorators: [
+    (Story) => (
+      <AdminPreviewShell section="access-gates">
+        <Story />
+      </AdminPreviewShell>
+    ),
+  ],
 }
 
 export const Operativa = {

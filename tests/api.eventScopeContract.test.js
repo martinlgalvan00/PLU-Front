@@ -35,6 +35,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/events/upsert',
   'POST /api/events/:eventSlug/logo/upload-url',
   'POST /api/events/:eventSlug/hero/upload-url',
+  'POST /api/events/:eventSlug/document/upload-url',
   'PATCH /api/events/:eventSlug/logo',
   'GET /api/events/:eventSlug/schedule',
   'POST /api/events/:eventSlug/sessions',
@@ -52,6 +53,11 @@ const ORGANIZER_ALLOWED = new Set([
   'GET /api/tickets/orders/:orderId/proof',
   'POST /api/athletes/admin/payment-orders/:orderId/approve',
   'POST /api/athletes/admin/payment-orders/:orderId/reject',
+  // Revisión de transferencias (20271212100000): mismas reglas que rechazar.
+  // Anular una aprobación NO está acá: es solo de Finanzas de la organización.
+  'POST /api/athletes/admin/payment-orders/:orderId/cancel',
+  'POST /api/athletes/admin/payment-orders/:orderId/flag-proof',
+  'GET /api/athletes/admin/payment-orders/:orderId/review',
   'GET /api/athletes/admin/payment-orders/:orderId/proof-url',
   'GET /api/athletes/admin/payment-orders/:orderId/proof',
   // Lo que arma un evento (tests/api.eventScopeCatalog.test.js): catálogo de cuentas
@@ -65,6 +71,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Puerta: el coordinador es cuenta por evento y estas rutas vuelven a
   // filtrar el evento en el handler. Quien no tiene check-in sigue en 403.
   'GET /api/tickets/credentials/:code',
+  // Foto del competidor: mismo guard y assertEventSlugScope que la credencial
+  // (tests/api.doorAthleteProfile.test.js: otro evento → 403).
+  'GET /api/tickets/credentials/:code/portrait',
   'GET /api/tickets/allowlist/:eventSlug',
   'POST /api/tickets/checkin/scan-events',
   'POST /api/tickets/checkin/trail',
@@ -76,6 +85,13 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/:qrToken',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
+  'GET /api/tickets/checkin/scan-report/:eventSlug',
+  // Command Center: mismo guard y mismo assertEventSlugScope que el informe
+  // (tests/api.checkinScanEvents.test.js).
+  'GET /api/tickets/checkin/command-center/:eventSlug',
+  // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
+  // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
+  'POST /api/tickets/checkin/paper',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',
@@ -85,6 +101,9 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/security-zones/preset',
   'PATCH /api/security-zones/members/:userId',
   'GET /api/auth/security-users',
+  // Cómo entró cada cuenta de puerta (sesiones, dispositivos): mismo guard y mismo
+  // assertEventAccess que la lista (tests/api.eventScopeTeam.test.js: otro evento → 403).
+  'GET /api/auth/security-users/access-activity',
   'POST /api/auth/security-users',
   'POST /api/auth/security-users/bulk',
   'POST /api/auth/security-users/deactivate-all',

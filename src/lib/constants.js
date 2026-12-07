@@ -63,7 +63,7 @@ export const PUBLIC_NAVIGATION = {
       key: 'competition',
       labelKey: 'nav.moreCompetition',
       type: 'menu',
-      views: ['events', 'pitbull'],
+      views: ['events', 'national', 'pitbull'],
       groups: [
         {
           labelKey: 'nav.moreCompetition',

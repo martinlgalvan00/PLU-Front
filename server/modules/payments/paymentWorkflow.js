@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { HttpError } from '../../lib/errors.js'
-import { addBreadcrumb } from '../../lib/logger.js'
+import { addBreadcrumb, logger } from '../../lib/logger.js'
 import {
   verifyMercadoPagoWebhook,
   webhookTimestampSkewSeconds,
 } from '../integrations/webhookVerifier.js'
 import { displayPaymentConcept } from '../notifications/paymentNotificationService.js'
+import { assertPaymentCollectedBy } from './mercadoPagoProfileRuntime.js'
 import { describeWebhookDiscard } from './paymentFailureCatalog.js'
 import {
   PAYMENT_TRAIL_ACTIONS,
@@ -150,6 +151,9 @@ export async function applyCanonicalPayment(payment, order, options = {}) {
     if (String(payment.currency_id ?? '').toUpperCase() !== String(order.currency).toUpperCase()) {
       throw new HttpError(409, 'Moneda de pago invalida para la orden.')
     }
+    if (typeof repository?.expectedCollectorId === 'function') {
+      assertPaymentCollectedBy(payment, await repository.expectedCollectorId(order))
+    }
 
     const appliedPayment = {
       orderId: order.id,
@@ -169,6 +173,14 @@ export async function applyCanonicalPayment(payment, order, options = {}) {
       status: appliedPayment.status,
       resultOrderStatus: result?.order?.status ?? null,
     })
+    if (result?.needsRefund) {
+      // Aprobado después del vencimiento y sin cupo: la base no reabrió la
+      // orden. Alguien tiene que devolver el pago desde Mercado Pago.
+      logger.warn('payment.late_approval_needs_refund', {
+        orderId: order.id,
+        externalPaymentId: payment.id,
+      })
+    }
     await auditTrail?.record({
       action: PAYMENT_TRAIL_ACTIONS.applied,
       order,
@@ -588,6 +600,14 @@ export async function processPaymentWebhook(input, options = {}) {
   // --, asi que la clave de idempotencia se arma con lo unico estable que tiene:
   // topic y recurso. Dos avisos del mismo pago colapsan en la misma fila, que es
   // justamente lo que evita acreditar dos veces.
+  // La IPN no lleva firma: cualquiera puede mandarla. Lo único que se guarda es
+  // un id con la forma de uno de MP (los pagos son numéricos; las suscripciones,
+  // alfanuméricas), nunca el cuerpo que trajo. Sin esto, cada aviso inventado
+  // dejaba en la bandeja una fila con lo que el remitente quisiera escribir.
+  if (isIpn && !(type === 'payment' ? /^\d{1,20}$/ : /^[A-Za-z0-9]{1,64}$/).test(String(resourceId))) {
+    await rejectWebhook(new HttpError(400, 'Identificador de IPN invalido.'), 'invalid_ipn_id')
+  }
+
   const notificationId = isIpn ? `ipn:${ipnTopic}:${resourceId}` : notificationKey(body)
   if (!notificationId) {
     await rejectWebhook(
@@ -600,9 +620,11 @@ export async function processPaymentWebhook(input, options = {}) {
     notificationId,
     resourceId: String(resourceId),
     type,
-    action: body.action,
+    action: isIpn ? null : body.action,
     requestId: providerRequestId,
-    payload: body,
+    payload: isIpn
+      ? { topic: ipnTopic, id: String(resourceId), user_id: notificationUserId ?? null }
+      : body,
     signatureValid: !isIpn,
   })
 
@@ -621,6 +643,24 @@ export async function processPaymentWebhook(input, options = {}) {
   })
 
   if (recorded.event.status === 'processed') {
+    // La IPN no trae estado ni id de notificación: su clave es fija por pago
+    // (`ipn:payment:<id>`). Un pago que pasa de `pending` a `approved` (o de
+    // `approved` a `refunded`) y solo se avisa por IPN caía siempre en esta
+    // fila ya procesada y se descartaba con un 200: la acreditación no llegaba
+    // o el reembolsado conservaba su QR. Se vuelve a leer el pago en MP y se
+    // reaplica: `apply_*` es idempotente y monotónico (FOR UPDATE sobre la
+    // orden + unique(external_payment_id)) y los avisos tienen clave por pago
+    // y estado. Los Webhooks firmados no pasan por acá: cada aviso trae su id.
+    if (isIpn && type === 'payment') {
+      addBreadcrumb('webhook.ipn_reprocessed', { resourceId: String(resourceId) })
+      const reprocessed = await processClaimedPaymentEvent(recorded.event, {
+        repository,
+        mercadoPago: effectiveMercadoPago,
+        notifyPaymentApplied,
+        auditTrail,
+      })
+      return { duplicate: true, reprocessed: true, ...reprocessed }
+    }
     return { duplicate: true, event: recorded.event }
   }
 

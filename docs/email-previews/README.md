@@ -30,8 +30,9 @@ Abrilos en el navegador. El logo usa una ruta relativa a
 para que se vea offline; en producción el mail usa
 `{APP_URL}/brand/plu-argentina-email.png`.
 
-Header negro = solo marca (emblema croppeado + wordmark). El título del mail
-va en el cuerpo blanco. Firma de marca: franja celeste|oro de 2px.
+Banda de marca grafito con emblema, wordmark, rótulo de categoría en celeste y
+el titular condensado en mayúscula; debajo, regla celeste de 3px y cuerpo blanco.
+Ver `docs/EMAIL_FLOW.md` para el detalle de decisiones visuales.
 
 ## Brevo vs fallback
 

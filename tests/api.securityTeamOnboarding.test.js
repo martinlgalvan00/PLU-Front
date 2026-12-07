@@ -69,6 +69,9 @@ function createPrismaDouble(users) {
         return users
       },
       create: async ({ data }) => {
+        if (users.some((user) => user.email === data.email)) {
+          throw Object.assign(new Error('Correo duplicado'), { code: 'P2002' })
+        }
         sequence += 1
         const user = {
           id: `usr-created-${sequence}`,
@@ -85,8 +88,18 @@ function createPrismaDouble(users) {
       },
       update: async ({ where, data }) => {
         const user = users.find((item) => item.id === where.id)
-        const { accessRole: _accessRole, profile, ...plain } = data
+        if (!user ||
+            (where.status && where.status !== user.status) ||
+            (where.securityAccessVersion !== undefined && where.securityAccessVersion !== (user.securityAccessVersion ?? 0))) {
+          throw Object.assign(new Error('Acceso actualizado'), { code: 'P2025' })
+        }
+        const { accessRole: _accessRole, profile, securityAccessVersion, ...plain } = data
         Object.assign(user, plain)
+        if (securityAccessVersion !== undefined) {
+          user.securityAccessVersion = typeof securityAccessVersion === 'number'
+            ? securityAccessVersion
+            : (user.securityAccessVersion ?? 0) + securityAccessVersion.increment
+        }
         if (profile?.upsert) {
           user.profile = user.profile
             ? { ...user.profile, ...profile.upsert.update }
@@ -106,10 +119,18 @@ function createPrismaDouble(users) {
     },
     session: {
       create: async ({ data }) => {
-        const session = { id: `ses-${sessions.length + 1}`, ...data }
+        const session = { id: `ses-${sessions.length + 1}`, createdAt: new Date(), ...data }
         sessions.push(session)
         return session
       },
+      findMany: async ({ where } = {}) =>
+        sessions.filter((session) => {
+          const owner = users.find((user) => user.id === session.userId)
+          return (
+            (!where?.user?.eventId || owner?.eventId === where.user.eventId) &&
+            (!where?.user?.role || owner?.role === where.user.role)
+          )
+        }),
       findUnique: async ({ where }) => {
         const session = sessions.find((item) => item.tokenHash === where.tokenHash)
         if (!session) return null
@@ -149,11 +170,11 @@ async function buildAdmin() {
   }
 }
 
-async function login(url, email, password) {
+async function login(url, email, password, eventSlug) {
   const response = await fetch(`${url}/api/auth/login`, {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, eventSlug }),
   })
   return { response, cookie: response.headers.get('set-cookie')?.split(';')[0] }
 }
@@ -217,7 +238,9 @@ async function setup({ users = [], endsAt, mail = null } = {}) {
   return { admin, prisma, target, cookie, bulk, enterWithCode }
 }
 
-const codeOf = (item) => new URL(item.accessUrl).searchParams.get('c')
+// El código viaja en el fragmento (#c=): no llega al servidor ni a sus logs.
+const codeOf = (item) =>
+  new URLSearchParams(new URL(item.accessUrl).hash.replace(/^#/, '')).get('c')
 
 describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
   it('cada persona dada de alta entra con su propio link y queda dentro de su evento', async () => {
@@ -351,6 +374,8 @@ describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
 
       expect(second.reused).toBe(true)
       expect(second.accessCode).toBe(first.accessCode)
+      // Activa y del mismo evento: la contraseña del primer mail sigue valiendo.
+      expect(second.tempPassword).toBeNull()
       expect((await enterWithCode(first.accessCode)).status).toBe(200)
     } finally {
       await target.close()
@@ -439,7 +464,7 @@ describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
     const { target, prisma, bulk } = await setup({ endsAt: '2020-01-01T00:00:00.000Z' })
     try {
       const response = await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
-      expect(response.status).toBe(400)
+      expect(response.status).toBe(410)
       expect(prisma.users.some((user) => user.email === 'puerta1@pluarg.test')).toBe(false)
     } finally {
       await target.close()
@@ -508,6 +533,118 @@ describe('alta de equipo de Seguridad en un evento: recorrido completo', () => {
 })
 
 describe('reenvío del link de Seguridad por email', () => {
+  it('dos altas simultáneas del mismo correo conservan una cuenta, un acceso y un envío', async () => {
+    const mail = mailDouble()
+    const { target, cookie, prisma } = await setup({ mail })
+    try {
+      const email = 'guardia-simultanea@pluarg.test'
+      const post = () =>
+        fetch(`${target.url}/api/auth/security-users`, {
+          method: 'POST',
+          headers: headers(cookie),
+          body: JSON.stringify({ eventId: 'evt-1', email, sendEmail: true }),
+        })
+      const responses = await Promise.all([post(), post()])
+      expect(responses.map(({ status }) => status)).toEqual([201, 201])
+      const created = await Promise.all(responses.map((response) => response.json()))
+      expect(prisma.users.filter((user) => user.email === email)).toHaveLength(1)
+      expect(new Set(created.map((item) => item.accessCode)).size).toBe(1)
+      expect(created.every((item) => item.accessCode)).toBe(true)
+      expect(mail.send).toHaveBeenCalledOnce()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('si el proveedor falla, conserva el alta y el reenvío no cambia la clave ni la sesión', async () => {
+    const mail = mailDouble()
+    mail.send.mockRejectedValueOnce(new Error('Proveedor no disponible'))
+    const { target, cookie, bulk } = await setup({ mail })
+    try {
+      const email = 'guardia-envio@pluarg.test'
+      const first = await bulk({ users: [{ email }], sendEmail: true })
+      expect(first.status).toBe(201)
+      expect(first.headers.get('cache-control')).toBe('no-store')
+      const [created] = (await first.json()).created
+      expect(created).toMatchObject({ emailed: false, emailStatus: 'failed' })
+      const signedIn = await login(target.url, email, created.tempPassword, SLUG)
+      expect(signedIn.response.status).toBe(200)
+
+      const response = await fetch(`${target.url}/api/auth/security-users/${created.user.id}/access-link`, {
+        method: 'POST',
+        headers: headers(cookie),
+        body: JSON.stringify({ sendEmail: true }),
+      })
+      expect(response.status).toBe(200)
+      const resend = await response.json()
+      expect(resend).toMatchObject({ emailed: true, emailStatus: 'accepted', code: created.accessCode })
+      expect(resend.tempPassword).toBeUndefined()
+      expect(mail.send.mock.calls[1][0].params.hasPassword).toBe(false)
+      const me = await fetch(`${target.url}/api/auth/me`, { headers: headers(signedIn.cookie) })
+      expect((await me.json()).user.id).toBe(created.user.id)
+      expect((await login(target.url, email, created.tempPassword, SLUG)).response.status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('al reactivar, envía un acceso nuevo y vuelve inválido el anterior', async () => {
+    const mail = mailDouble()
+    const { target, cookie, bulk, enterWithCode } = await setup({ mail })
+    try {
+      const payload = { users: [{ email: 'guardia-reactivada@pluarg.test' }], sendEmail: true }
+      const [first] = (await (await bulk(payload)).json()).created
+      expect(first.emailStatus).toBe('accepted')
+      const again = (await (await bulk(payload)).json()).created[0]
+      expect(again).toMatchObject({ accessCode: first.accessCode, emailStatus: 'recent' })
+      expect(mail.send).toHaveBeenCalledTimes(1)
+
+      const disabled = await fetch(`${target.url}/api/auth/security-users/${first.user.id}/status`, {
+        method: 'PATCH',
+        headers: headers(cookie),
+        body: JSON.stringify({ status: 'disabled' }),
+      })
+      expect(disabled.status).toBe(200)
+
+      const [reactivated] = (await (await bulk(payload)).json()).created
+      expect(reactivated.user.id).toBe(first.user.id)
+      expect(reactivated.emailStatus).toBe('accepted')
+      expect(reactivated.accessCode).not.toBe(first.accessCode)
+      expect(reactivated.tempPassword).not.toBe(first.tempPassword)
+      expect(mail.send).toHaveBeenCalledTimes(2)
+      expect(mail.send.mock.calls[1][0].params.tempPassword).toBe(reactivated.tempPassword)
+      expect((await enterWithCode(first.accessCode)).status).toBe(401)
+      expect((await enterWithCode(reactivated.accessCode)).status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('renueva para el reenvío un código que venció durante un evento abierto', async () => {
+    const mail = mailDouble()
+    const { target, cookie, prisma, bulk, enterWithCode } = await setup({ mail })
+    try {
+      const email = 'guardia-renovar@pluarg.test'
+      const [first] = (await (await bulk({ users: [{ email }] })).json()).created
+      const record = prisma.users.find((user) => user.id === first.user.id)
+      record.securityAccessExpiresAt = new Date(Date.now() - 60_000)
+      const response = await fetch(`${target.url}/api/auth/security-users/${first.user.id}/access-link`, {
+        method: 'POST',
+        headers: headers(cookie),
+        body: JSON.stringify({ sendEmail: true }),
+      })
+      const renewal = await response.json()
+      expect(response.status).toBe(200)
+      expect(renewal.emailStatus).toBe('accepted')
+      expect(renewal.code).not.toBe(first.accessCode)
+      expect((await enterWithCode(first.accessCode)).status).toBe(401)
+      expect((await enterWithCode(renewal.code)).status).toBe(200)
+      expect((await login(target.url, email, first.tempPassword, SLUG)).response.status).toBe(200)
+    } finally {
+      await target.close()
+    }
+  })
+
   it('cada reenvío manda un mail de verdad; el doble clic no lo repite', async () => {
     const mail = mailDouble()
     const { target, cookie, bulk } = await setup({ mail })
@@ -548,6 +685,160 @@ describe('reenvío del link de Seguridad por email', () => {
       expect(mail.send).toHaveBeenCalledTimes(3)
     } finally {
       vi.useRealTimers()
+      await target.close()
+    }
+  })
+
+  it('da de alta solo con email, envía bienvenida con credenciales temporales y deja iniciar sesión directo', async () => {
+    const mail = mailDouble()
+    const { target, cookie } = await setup({ mail })
+    try {
+      const response = await fetch(`${target.url}/api/auth/security-users`, {
+        method: 'POST',
+        headers: headers(cookie),
+        body: JSON.stringify({
+          eventId: 'evt-1',
+          email: 'nuevo.guardia@pluarg.test',
+          sendEmail: true,
+        }),
+      })
+      const created = await response.json()
+
+      expect(response.status).toBe(201)
+      expect(created.emailed).toBe(true)
+      expect(created.user.name).toBe('Nuevo Guardia')
+      expect(created.tempPassword).toBeTruthy()
+      expect(mail.send).toHaveBeenCalledTimes(1)
+
+      const sentCall = mail.send.mock.calls[0][0]
+      expect(sentCall.subject).toBe('Bienvenido al sector de seguridad en Pitbull Classic')
+      expect(sentCall.params).toMatchObject({
+        email: 'nuevo.guardia@pluarg.test',
+        tempPassword: created.tempPassword,
+        hasPassword: true,
+        accessCode: created.accessCode,
+        eventTitle: 'Pitbull Classic',
+      })
+      expect(sentCall.htmlContent).toContain('Bienvenido al sector de seguridad en')
+      expect(sentCall.htmlContent).toContain(created.tempPassword)
+
+      // Ingresa sesión con esas credenciales temporales directo en el evento (sin bloqueo de cambio obligatorio).
+      const gateLogin = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          email: 'nuevo.guardia@pluarg.test',
+          password: created.tempPassword,
+          eventSlug: SLUG,
+        }),
+      })
+      const session = await gateLogin.json()
+      expect(gateLogin.status).toBe(200)
+      expect(session.user).toMatchObject({
+        email: 'nuevo.guardia@pluarg.test',
+        role: 'seguridad_plu_arg',
+        eventSlug: SLUG,
+        mustChangePassword: false,
+      })
+    } finally {
+      await target.close()
+    }
+  })
+})
+
+describe('lote grande con envío por mail', () => {
+  it('manda los mails con tope de paralelismo y todos pueden entrar con su link', async () => {
+    const mail = mailDouble()
+    let inFlight = 0
+    let peak = 0
+    mail.send.mockImplementation(async () => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight -= 1
+      return { messageId: 'm-1' }
+    })
+    const { target, bulk, enterWithCode } = await setup({ mail })
+    try {
+      const users = Array.from({ length: 20 }, (_, index) => ({
+        email: `guardia${index + 1}@pluarg.test`,
+      }))
+      const response = await bulk({ users, sendEmail: true })
+      const body = await response.json()
+
+      expect(response.status).toBe(201)
+      expect(body.skipped).toEqual([])
+      expect(body.created).toHaveLength(20)
+      expect(body.created.every((item) => item.emailed)).toBe(true)
+      expect(mail.send).toHaveBeenCalledTimes(20)
+      // EMAIL_BROADCAST_CONCURRENCY por defecto: nunca 20 envíos juntos.
+      expect(peak).toBeGreaterThan(1)
+      expect(peak).toBeLessThanOrEqual(8)
+
+      const entries = await Promise.all(body.created.map((item) => enterWithCode(codeOf(item))))
+      expect(entries.map((entry) => entry.status)).toEqual(Array(20).fill(200))
+    } finally {
+      await target.close()
+    }
+  })
+})
+
+describe('actividad de ingreso del equipo de Seguridad', () => {
+  async function readActivity(target, cookie, eventId = 'evt-1') {
+    return fetch(`${target.url}/api/auth/security-users/access-activity?eventId=${eventId}`, {
+      headers: headers(cookie),
+    })
+  }
+
+  it('cuenta las sesiones que abre cada enlace y deja en cero a quien nunca entró', async () => {
+    const { target, cookie, bulk, enterWithCode } = await setup()
+    try {
+      const created = (
+        await (
+          await bulk({
+            users: [
+              { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+              { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+            ],
+          })
+        ).json()
+      ).created
+      const [uno, dos] = created
+
+      // El mismo enlace abierto tres veces: tres sesiones, que es lo que delata una filtración.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        expect((await enterWithCode(codeOf(uno))).status).toBe(200)
+      }
+
+      const response = await readActivity(target, cookie)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      const { activity } = await response.json()
+      const byId = Object.fromEntries(activity.map((item) => [item.userId, item]))
+
+      expect(byId[uno.user.id].activeSessions).toBe(3)
+      expect(byId[uno.user.id].firstLoginAt).toBeTruthy()
+      expect(byId[uno.user.id].lastLoginAt).toBeTruthy()
+      expect(byId[uno.user.id].sessions).toHaveLength(3)
+
+      expect(byId[dos.user.id].activeSessions).toBe(0)
+      expect(byId[dos.user.id].firstLoginAt).toBeNull()
+      // Nada que identifique la red ni la sesión sale del servidor.
+      expect(JSON.stringify(activity)).not.toMatch(/ipHash|tokenHash/)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('exige eventId y sesión de quien administra', async () => {
+    const { target, cookie } = await setup()
+    try {
+      expect((await readActivity(target, cookie, '')).status).toBe(400)
+      const anonymous = await fetch(
+        `${target.url}/api/auth/security-users/access-activity?eventId=evt-1`,
+        { headers: headers() },
+      )
+      expect(anonymous.status).toBe(401)
+    } finally {
       await target.close()
     }
   })

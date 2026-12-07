@@ -155,6 +155,12 @@
 }
 
 .admin-users__filter select:hover,
+/* El ancho sigue al rol elegido, no a la opción más larga ("Administrador
+   de Seguridad"): en la card, el estado queda en la misma línea. */
+.admin-users__role-select select {
+  field-sizing: content;
+}
+
 .admin-users__role-select select:hover:not(:disabled) {
   border-color: var(--admin-ink);
   color: var(--admin-ink);

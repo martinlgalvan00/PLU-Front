@@ -392,6 +392,170 @@
   width: min(100%, 560px);
 }
 
+/* Cierre de un evento: participación y caja en una lectura. Flujo con reglas
+   finas, sin cards anidadas; el resultado es la única línea con peso. */
+.event-closing-dialog {
+  width: min(100%, 620px);
+}
+
+.event-closing-dialog__head {
+  align-items: start;
+  display: flex;
+  gap: var(--space-md);
+  justify-content: space-between;
+}
+
+.event-closing-dialog__head h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 2px 0 0;
+}
+
+.event-closing-dialog__eyebrow {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.event-closing-dialog__dismiss {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-md);
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.event-closing-dialog__dismiss:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.event-closing {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-md);
+}
+
+.event-closing__status {
+  align-items: center;
+  color: var(--admin-muted, var(--color-text-secondary));
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.event-closing__block {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  padding-top: var(--space-sm);
+}
+
+.event-closing__heading {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+}
+
+.event-closing__counts {
+  display: grid;
+  gap: var(--space-md) var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.event-closing__counts dl,
+.event-closing__ledger {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.event-closing__headline {
+  align-items: baseline;
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.event-closing__headline dt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.event-closing__figure {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.event-closing__line {
+  align-items: baseline;
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  padding-block: 3px;
+}
+
+.event-closing__line dt {
+  color: var(--admin-muted, var(--color-text-secondary));
+}
+
+.event-closing__line dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  margin: 0;
+  white-space: nowrap;
+}
+
+.event-closing__line--total {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.event-closing__line--total dt,
+.event-closing__line--result dt {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.event-closing__line--result {
+  border-top: 1px solid var(--admin-ink, var(--color-text-primary));
+  font-size: 15px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.event-closing__line--result.is-negative dd {
+  color: var(--color-danger-text);
+}
+
+.event-closing__muted {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 12.5px;
+  font-weight: 400;
+  margin: 0;
+}
+
+.event-closing__note {
+  color: var(--admin-muted, var(--color-text-secondary));
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .admin-expense-dialog__head {
   align-items: start;
   display: grid;
@@ -3573,39 +3737,54 @@
   width: 6px;
 }
 
-.admin-meet-facts__actions {
+.admin-meet-facts__foot {
+  align-items: center;
   display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+}
+
+.admin-meet-facts__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
   max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.admin-meet-facts__actions::-webkit-scrollbar {
-  display: none;
-}
-
+/* Enlaces de texto separados por un punto medio: se leen como acciones de
+   la fila sin competir con el estado ni con la acción principal. */
 .admin-meet-facts__action {
   background: transparent;
-  border: 1px solid var(--admin-hairline-strong, var(--color-border));
-  border-radius: 999px;
-  color: var(--admin-ink, var(--color-text-primary));
+  border: 0;
+  border-radius: 6px;
+  color: var(--admin-muted, var(--color-text-muted));
   cursor: pointer;
   flex: 0 0 auto;
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 0 6px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
   white-space: nowrap;
 }
 
+.admin-meet-facts__action + .admin-meet-facts__action::before {
+  color: var(--admin-hairline-strong, var(--color-border));
+  content: '·';
+  margin-right: 8px;
+  text-decoration: none;
+  display: inline-block;
+}
+
 .admin-meet-facts__action:hover {
-  background: var(--admin-row-hover);
-  border-color: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-ink, var(--color-text-primary));
+  text-decoration-color: currentColor;
 }
 
 .admin-meet-facts__action:focus-visible {
@@ -6844,6 +7023,71 @@
   justify-content: flex-end;
 }
 
+/* Traza de una orden de entradas: reusa el armazón de la traza de pagos y
+   suma los hallazgos y la tabla de entradas. */
+.ticket-trace__findings {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-trace__finding {
+  border-left: 3px solid var(--admin-status-info, var(--color-accent));
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 4px 0 4px 10px;
+}
+
+.ticket-trace__finding--success {
+  border-left-color: var(--admin-status-success, #2f855a);
+}
+
+.ticket-trace__finding--warning {
+  border-left-color: var(--admin-status-warning, #c9a227);
+}
+
+.ticket-trace__finding--danger {
+  border-left-color: var(--admin-status-danger, #c53030);
+}
+
+.ticket-trace__tickets {
+  overflow-x: auto;
+}
+
+.ticket-trace__table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.ticket-trace__table th {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ticket-trace__table th,
+.ticket-trace__table td {
+  border-bottom: 1px solid var(--admin-border, var(--color-border));
+  padding: 6px 8px 6px 0;
+  vertical-align: top;
+}
+
+.ticket-trace__num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-trace__table code {
+  white-space: nowrap;
+}
+
+.ticket-trace__muted {
+  color: var(--admin-muted, var(--color-text-muted));
+}
+
 @media (max-width: 720px) {
   .payment-trace__failure-meta div {
     grid-template-columns: minmax(0, 1fr);
@@ -7380,6 +7624,250 @@
   font-size: 11.5px;
   line-height: 1.45;
   margin-top: calc(var(--space-sm) * -0.5);
+}
+
+/* Revisión de transferencias: lo que se compara contra el comprobante. Va
+   como flujo abierto con reglas finas (no cards) para no competir con la vista
+   previa; el único bloque con fondo es la alerta, que sí tiene que frenar. */
+.payment-review {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: grid;
+  font-size: 12.5px;
+  gap: var(--space-sm);
+  padding-top: 10px;
+}
+
+.payment-review__status {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.payment-review__heading {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  margin: var(--space-xs, 6px) 0 0;
+  text-transform: uppercase;
+}
+
+.payment-review__alert {
+  align-items: flex-start;
+  background: var(--color-danger-bg);
+  border-left: 2px solid var(--color-danger-text);
+  border-radius: var(--border-radius-sm);
+  color: var(--color-danger-text);
+  display: flex;
+  gap: var(--space-sm);
+  line-height: 1.45;
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+/* Antecedentes de la persona: avisan, no acusan. Tono de advertencia; el rojo
+   queda para el archivo repetido y el cierre por fraude de esta orden. */
+.payment-review__alert--warning {
+  background: var(--color-warning-bg);
+  border-left-color: var(--color-warning-text);
+  color: var(--color-warning-text);
+}
+
+.payment-review__alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.payment-review__alert p {
+  margin: 2px 0 0;
+}
+
+.payment-review__list {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: var(--space-xs, 6px) 0 0;
+  padding: 0;
+}
+
+.payment-review__list li {
+  display: grid;
+  gap: 1px;
+}
+
+.payment-review__alert .payment-review__list li > span:first-child {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-weight: 600;
+}
+
+.payment-review__facts {
+  display: grid;
+  gap: 6px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.payment-review__facts > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.payment-review__facts dt {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.payment-review__facts dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.payment-review__wide {
+  grid-column: 1 / -1;
+}
+
+.payment-review__strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-review__mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.payment-review__muted {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  margin: 0;
+}
+
+.payment-review__counts {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.payment-review__recent summary {
+  color: var(--admin-brand, var(--color-brand-celeste));
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+  padding-block: 6px;
+}
+
+.payment-review__recent summary:focus-visible {
+  border-radius: var(--border-radius-sm);
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__checklist {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-md) 0 0;
+}
+
+.payment-validation-dialog__checklist legend {
+  color: var(--color-text-primary);
+  float: left;
+  font-size: 12.5px;
+  font-weight: 650;
+  margin-bottom: 2px;
+  padding: 0;
+  width: 100%;
+}
+
+.payment-validation-dialog__check {
+  align-items: center;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-sm);
+  line-height: 1.35;
+  min-height: 36px;
+}
+
+.payment-validation-dialog__check input {
+  accent-color: var(--color-brand-gold);
+  flex: none;
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+.payment-validation-dialog__check input:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__more {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-md);
+}
+
+.payment-validation-dialog__more-label {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.payment-validation-dialog__more-action {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-light);
+  text-underline-offset: 3px;
+}
+
+.payment-validation-dialog__more-action--danger {
+  color: var(--color-danger-text);
+}
+
+.payment-validation-dialog__more-action:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.payment-validation-dialog__more-action:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.payment-validation-dialog__more-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (pointer: coarse) {
+  .payment-validation-dialog__check,
+  .payment-validation-dialog__more-action,
+  .payment-review__recent summary {
+    min-height: 44px;
+  }
 }
 
 .payment-validation-dialog__actions .btn--danger,
@@ -8970,6 +9458,7 @@
 }
 
 .admin-checkin-result--success,
+.admin-checkin-result--action,
 .admin-checkin-result--warning,
 .admin-checkin-result--danger {
   border-color: var(--admin-hairline, rgba(255, 255, 255, 0.1));
@@ -8978,6 +9467,12 @@
 
 .admin-checkin-result--success {
   border-top-color: var(--admin-status-success);
+}
+
+/* Habilitado: falta tocar Registrar. Tono de marca (neutro del panel), no
+   el verde del ingreso ya hecho. */
+.admin-checkin-result--action {
+  border-top-color: var(--admin-brand);
 }
 
 .admin-checkin-result--warning {
@@ -9045,6 +9540,163 @@
 .admin-checkin-result__meta dd {
   margin: 0;
   font-size: 13px;
+}
+
+/* Ficha del competidor: foto para cotejar la cara junto al nombre y DNI. */
+.admin-checkin-result__identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-checkin-result__identity .admin-checkin-result__person {
+  min-width: 0;
+}
+
+.admin-checkin-result__portrait {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  margin-top: 10px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--color-border-subtle);
+}
+
+/* Torneo, día y entrenador ocupan la fila entera: son lo que se lee primero. */
+.admin-checkin-result__meta .admin-checkin-result__wide {
+  flex-basis: 100%;
+}
+
+.admin-checkin-result__meta .admin-checkin-result__wide dd {
+  font-size: 15px;
+}
+
+.admin-checkin-result__schedule-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-checkin-result__day-chip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+}
+
+.admin-checkin-result__day-chip--today {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.admin-checkin-result__day-chip--other {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+/* ── Compite ──────────────────────────────────────────────────────────────
+   Cuándo compite el atleta, antes que cualquier otro dato: el día grande
+   (con fecha y plataforma) y debajo tanda, inicio y pesaje en columnas. Una
+   regla del color del día a la izquierda, no una card dentro de la ficha:
+   verde si compite hoy, ámbar si es otro día. */
+.admin-checkin-result__compete {
+  --compete-tone: var(--admin-hairline-strong, var(--color-border-subtle));
+  border-left: 3px solid var(--compete-tone);
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 6px;
+  padding: 2px 0 2px 14px;
+}
+
+.admin-checkin-result__compete--today {
+  --compete-tone: var(--admin-status-success, var(--color-status-success));
+}
+
+.admin-checkin-result__compete--other {
+  --compete-tone: var(--admin-status-warning, var(--color-warning));
+}
+
+.admin-checkin-result__compete-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-checkin-result__compete-head h3 {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.admin-checkin-result__compete-head .admin-checkin-result__day-chip {
+  margin-left: 0;
+  vertical-align: baseline;
+}
+
+.admin-checkin-result__compete-day {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(19px, 4.6vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.admin-checkin-result__compete-facts {
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(84px, max-content));
+  margin: 4px 0 0;
+}
+
+.admin-checkin-result__compete-facts div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.admin-checkin-result__compete-facts dt {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-checkin-result__compete-facts dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* DNI y edad: cada pieza entera; si no entran juntas, la edad baja sola. */
+.admin-checkin-result__person-doc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.admin-checkin-result__person-doc > span {
+  white-space: nowrap;
+}
+
+.admin-checkin-result__person-doc > span + span {
+  color: var(--color-text-muted);
 }
 
 .admin-checkin-result__actions {
@@ -11169,12 +11821,14 @@
   width: 2px;
 }
 
+/* Prioridad: ámbar para lo que no puede esperar, filete neutro para el
+   resto. El rojo queda para errores reales, no para trabajo pendiente. */
 .action-queue__card--high {
-  --action-bar: color-mix(in srgb, var(--color-brand-red) 72%, transparent);
+  --action-bar: var(--admin-status-warning, var(--color-brand-gold));
 }
 
 .action-queue__card--medium {
-  --action-bar: color-mix(in srgb, var(--color-brand-gold) 72%, transparent);
+  --action-bar: var(--admin-hairline-strong, var(--color-border-strong));
 }
 
 .action-queue__card--low {
@@ -12842,6 +13496,44 @@ button.action-queue__proof:focus-visible {
   border: 1px solid var(--admin-hairline, var(--color-border-subtle));
   border-radius: 12px;
   overflow: hidden;
+}
+
+/* Haberes del atleta: una franja de cifras sobre la tabla de pagos, misma
+   superficie que el panel (sin caja dentro de caja). */
+.athlete-money-summary {
+  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  padding: 14px 16px 12px;
+}
+
+.athlete-money-summary__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.athlete-money-summary__item {
+  display: grid;
+  gap: 2px;
+}
+
+.athlete-money-summary__item dt {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+}
+
+.athlete-money-summary__item dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+.athlete-money-summary__note {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+  margin: 10px 0 0;
 }
 
 .athlete-detail__panel .data-table--admin,
@@ -16223,7 +16915,10 @@ button.action-queue__proof:focus-visible {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   display: grid;
   gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(100dvh - 40px);
   max-width: 420px;
+  overflow-y: auto;
   padding: 20px;
   position: relative;
   width: 100%;
@@ -16267,6 +16962,7 @@ button.action-queue__proof:focus-visible {
 }
 
 .security-credential-modal__close {
+  align-items: center;
   background: transparent;
   border: none;
   border-radius: 8px;
@@ -16274,6 +16970,9 @@ button.action-queue__proof:focus-visible {
   cursor: pointer;
   display: inline-flex;
   flex: none;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
   padding: 6px;
   transition:
     background var(--transition-fast),
@@ -16289,12 +16988,15 @@ button.action-queue__proof:focus-visible {
   align-self: center;
   background: #ffffff;
   border-radius: 14px;
+  justify-self: center;
+  max-width: 100%;
   padding: 14px;
 }
 
 .security-credential-modal__qr img {
   display: block;
   height: auto;
+  max-width: 100%;
   width: 220px;
 }
 
@@ -16324,6 +17026,7 @@ button.action-queue__proof:focus-visible {
   display: inline-flex;
   font-size: 12px;
   gap: 6px;
+  min-height: 44px;
   padding: 4px 10px;
 }
 
@@ -16338,6 +17041,13 @@ button.action-queue__proof:focus-visible {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 22px;
   letter-spacing: 0.08em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.security-credential-modal__password strong {
+  font-size: 16px;
+  letter-spacing: 0.02em;
 }
 
 .security-credential-modal__empty {
@@ -16361,9 +17071,12 @@ button.action-queue__proof:focus-visible {
   color: var(--color-text-muted);
   font-family: var(--font-mono, monospace);
   font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.security-credential-modal__link button {
+  flex: none;
 }
 
 .security-credential-modal__expiry {
@@ -16394,6 +17107,7 @@ button.action-queue__proof:focus-visible {
   border-radius: var(--border-radius-sm, 6px);
   color: var(--color-text-primary);
   min-height: 42px;
+  min-width: 0;
   padding: 8px 10px;
 }
 
@@ -16404,7 +17118,25 @@ button.action-queue__proof:focus-visible {
 
 .security-credential-modal__actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: center;
+}
+
+.security-credential-modal__confirm {
+  background: color-mix(in srgb, var(--plu-red-500) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plu-red-500) 40%, transparent);
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.security-credential-modal__confirm p {
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
 }
 
 .security-credential-modal__note {
@@ -20671,10 +21403,28 @@ button.action-queue__proof:focus-visible {
   line-height: 1.15;
 }
 
+/* Debajo del tipo, la regla de la entrada ("Un solo ingreso · ya lo usó"):
+   dato de lectura, no titular, así que vuelve a la tipografía y el gris de
+   texto en vez de heredar el color del veredicto. */
+.admin-checkin-result__meta dd.admin-checkin-result__credential .admin-checkin-result__allowance {
+  color: var(--color-text-secondary);
+  display: block;
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
 /* El acento sigue el veredicto: no se le pone un color propio, porque una
    credencial válida y una ya usada se leen distinto y el color ya lo dice. */
 .admin-checkin-result--success .admin-checkin-result__credential {
   color: var(--admin-status-success, var(--color-text-primary));
+}
+
+.admin-checkin-result--action .admin-checkin-result__credential {
+  color: var(--admin-ink, var(--color-text-primary));
 }
 
 .admin-checkin-result--warning .admin-checkin-result__credential {
@@ -20791,6 +21541,24 @@ button.action-queue__proof:focus-visible {
   color: var(--admin-status-warning, var(--color-text-secondary));
 }
 
+/* "Validado con la lista local": el origen del veredicto, en texto. */
+.admin-checkin-result__source {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-checkin-result .visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
 .admin-checkin-result--danger .admin-checkin-result__reason {
   color: var(--admin-status-danger, var(--color-text-secondary));
 }
@@ -20842,4 +21610,40 @@ button.action-queue__proof:focus-visible {
 
 .admin-checkin-result__bundle li:last-child:not(:first-child) {
   color: var(--color-text-muted);
+}
+
+.admin-event-workspace__closing {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.admin-event-workspace__closing-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.ticket-trace__integrity {
+  align-items: start;
+  color: var(--color-text-secondary);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+
+.ticket-trace__integrity svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ticket-trace__integrity--success svg {
+  color: var(--color-success-text);
+}
+
+.ticket-trace__integrity--danger {
+  color: var(--color-danger-text);
 }

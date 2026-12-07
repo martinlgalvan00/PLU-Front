@@ -1,0 +1,603 @@
+/* AnthemPlayer — una pista, integrada a la portada.
+   Hereda el color de la superficie (pensado para .surface-dark-island):
+   la acción usa --color-brand-action y el resto, tinta de la superficie.
+   Anatomía: medallón con anillo de progreso · título y crédito + espectro
+   real del audio · tiempo, pista con seek y volumen. */
+
+.anthem-player {
+  align-items: center;
+  display: grid;
+  gap: 14px 22px;
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: 38rem;
+  width: 100%;
+}
+
+/* ── Medallón ─────────────────────────────────────────────────────────── */
+.anthem-player__toggle {
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: grid;
+  height: 4.25rem;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  transition: scale var(--motion-fast) var(--ease-out);
+  width: 4.25rem;
+}
+
+.anthem-player__toggle:hover {
+  scale: 1.04;
+}
+
+.anthem-player__toggle:active {
+  scale: 0.95;
+}
+
+.anthem-player__toggle:focus-visible {
+  outline: 2px solid var(--institution-focus, var(--color-brand-action));
+  outline-offset: 4px;
+}
+
+.anthem-player__ring {
+  height: 100%;
+  inset: 0;
+  overflow: visible;
+  position: absolute;
+  transform: rotate(-90deg);
+  width: 100%;
+}
+
+.anthem-player__ring circle {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.anthem-player__ring-track {
+  stroke: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  transition: stroke var(--motion-base) var(--ease-out);
+}
+
+.anthem-player__ring-fill {
+  stroke: var(--color-brand-action);
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 250ms linear;
+}
+
+.anthem-player__disc {
+  background: var(--color-brand-action);
+  border-radius: 50%;
+  display: grid;
+  grid-area: 1 / 1;
+  height: calc(100% - 12px);
+  place-items: center;
+  transition: background-color var(--motion-fast) var(--ease-out);
+  width: calc(100% - 12px);
+}
+
+.anthem-player__toggle:hover .anthem-player__disc {
+  background: var(--color-brand-action-hover);
+}
+
+/* Play, pausa y reintento viven apilados: el activo entra, los demás se
+   desvanecen y se encogen. */
+.anthem-player__icon {
+  fill: currentColor;
+  flex: none;
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
+}
+
+.anthem-player__icon--retry {
+  fill: none;
+}
+
+.anthem-player__icon--play {
+  opacity: 1;
+  transform: translateX(1px);
+}
+
+.anthem-player[data-playing] .anthem-player__icon--pause,
+.anthem-player[data-state='error'] .anthem-player__icon--retry {
+  opacity: 1;
+  transform: none;
+}
+
+.anthem-player[data-playing] .anthem-player__icon--play,
+.anthem-player[data-state='error'] .anthem-player__icon--play {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.anthem-player__label {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+/* Cargando: un arco corto gira alrededor del medallón. */
+.anthem-player[data-state='loading'] .anthem-player__ring {
+  animation: anthem-spin 1.1s linear infinite;
+}
+
+.anthem-player[data-state='loading'] .anthem-player__ring-fill {
+  stroke-dasharray: 0.22 1;
+  stroke-dashoffset: 0 !important;
+}
+
+@keyframes anthem-spin {
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+.anthem-player[data-state='error'] .anthem-player__ring-track {
+  stroke: var(--color-danger-text, #f08a8a);
+}
+
+/* ── Texto y espectro ─────────────────────────────────────────────────── */
+.anthem-player__body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.anthem-player__head {
+  align-items: center;
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.anthem-player__text {
+  display: grid;
+  flex: none;
+  gap: 3px;
+  max-width: 60%;
+  min-width: 0;
+}
+
+.anthem-player__title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.anthem-player__credit {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.anthem-player__credit--error {
+  color: var(--color-danger-text, #f08a8a);
+}
+
+/* Barras con el espectro real del audio; en pausa, una línea base quieta. */
+.anthem-player__viz {
+  color: var(--color-accent);
+  flex: 1;
+  height: 2rem;
+  min-width: 4rem;
+}
+
+/* ── Pista, tiempo y volumen ──────────────────────────────────────────── */
+.anthem-player__scrub {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.anthem-player__time {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  min-width: 2.2em;
+}
+
+.anthem-player__time:first-child {
+  text-align: right;
+}
+
+.anthem-player__bar {
+  align-items: center;
+  display: grid;
+  height: 28px;
+  position: relative;
+}
+
+.anthem-player__track {
+  background: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  border-radius: 2px;
+  display: block;
+  height: 2px;
+  overflow: hidden;
+}
+
+.anthem-player__fill {
+  background: var(--color-accent);
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform 250ms linear;
+}
+
+.anthem-player__seek,
+.anthem-player__level {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+.anthem-player__seek {
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.anthem-player__seek:disabled {
+  cursor: default;
+}
+
+.anthem-player__seek::-webkit-slider-runnable-track,
+.anthem-player__level::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+.anthem-player__seek::-moz-range-track,
+.anthem-player__level::-moz-range-track {
+  background: transparent;
+}
+
+.anthem-player__seek::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--color-text-primary);
+  border: 0;
+  border-radius: 50%;
+  height: 10px;
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+  width: 10px;
+}
+
+.anthem-player__seek::-moz-range-thumb {
+  background: var(--color-text-primary);
+  border: 0;
+  border-radius: 50%;
+  height: 10px;
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+  width: 10px;
+}
+
+.anthem-player__seek:enabled:hover::-webkit-slider-thumb,
+.anthem-player__seek:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.anthem-player__seek:enabled:hover::-moz-range-thumb,
+.anthem-player__seek:focus-visible::-moz-range-thumb {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.anthem-player__seek:focus-visible,
+.anthem-player__level:focus-visible,
+.anthem-player__mute:focus-visible {
+  outline: 2px solid var(--institution-focus, var(--color-brand-action));
+  outline-offset: 2px;
+}
+
+.anthem-player__volume {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.anthem-player__mute {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  transition: color var(--motion-fast) var(--ease-out);
+  width: 32px;
+}
+
+.anthem-player__mute:hover,
+.anthem-player__mute[aria-pressed='true'] {
+  color: var(--color-text-primary);
+}
+
+.anthem-player__level {
+  height: 28px;
+  opacity: 0.6;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  width: 4.5rem;
+}
+
+.anthem-player__volume:hover .anthem-player__level,
+.anthem-player__level:focus-visible {
+  opacity: 1;
+}
+
+.anthem-player__level::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--color-text-primary) var(--level, 0%),
+    color-mix(in srgb, var(--color-text-primary) 18%, transparent) var(--level, 0%)
+  );
+  border-radius: 2px;
+  height: 2px;
+}
+
+.anthem-player__level::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--color-text-primary);
+  border-radius: 50%;
+  height: 10px;
+  margin-top: -4px;
+  width: 10px;
+}
+
+.anthem-player__level::-moz-range-track {
+  background: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  border-radius: 2px;
+  height: 2px;
+}
+
+.anthem-player__level::-moz-range-progress {
+  background: var(--color-text-primary);
+  height: 2px;
+}
+
+.anthem-player__level::-moz-range-thumb {
+  background: var(--color-text-primary);
+  border: 0;
+  border-radius: 50%;
+  height: 10px;
+  width: 10px;
+}
+
+/* Discreto: comparte bloque con la acción principal de la portada, así que
+   el medallón va delineado en vez de lleno y no le disputa la jerarquía. */
+.anthem-player--quiet {
+  border-top: 1px solid var(--color-border);
+  padding-top: 18px;
+}
+
+.anthem-player--quiet .anthem-player__toggle {
+  height: 3.5rem;
+  width: 3.5rem;
+}
+
+.anthem-player--quiet .anthem-player__disc {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-accent);
+}
+
+.anthem-player--quiet .anthem-player__toggle:hover .anthem-player__disc {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}
+
+.anthem-player--quiet .anthem-player__title {
+  font-size: 15px;
+}
+
+/* ── Mini reproductor fijo ─────────────────────────────────────────────
+   Solo existe mientras suena y el reproductor quedó fuera de la pantalla.
+   Abajo a la izquierda (la ayuda vive a la derecha), por encima de la barra
+   inferior mobile y del aviso de cookies. */
+.anthem-dock {
+  align-items: center;
+  animation: anthem-dock-in 240ms var(--ease-out) both;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  bottom: calc(
+    var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px)
+  );
+  box-shadow: 0 12px 32px color-mix(in srgb, #000 32%, transparent);
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  left: calc(var(--space-lg) + env(safe-area-inset-left, 0px));
+  max-width: min(20rem, calc(100vw - 2 * var(--space-lg) - 72px));
+  padding: 6px 18px 6px 6px;
+  position: fixed;
+  z-index: 115;
+}
+
+.anthem-dock__toggle {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: inline-flex;
+  grid-row: span 2;
+  height: 44px;
+  justify-content: center;
+  transition: transform var(--motion-fast) var(--ease-out);
+  width: 44px;
+}
+
+.anthem-dock__icon {
+  fill: currentColor;
+}
+
+.anthem-dock__toggle:active {
+  transform: scale(0.94);
+}
+
+.anthem-dock__toggle:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 3px;
+}
+
+.anthem-dock__title {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anthem-dock__track {
+  background: var(--color-border);
+  border-radius: 2px;
+  display: block;
+  height: 2px;
+  overflow: hidden;
+}
+
+@keyframes anthem-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Hasta 759px el aviso de cookies ocupa todo el ancho: el mini reproductor
+   sube por encima. Más ancho, la tarjeta vive a la derecha y no se cruzan. */
+@media (max-width: 759px) {
+  .anthem-dock {
+    bottom: calc(
+      var(--space-lg) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px) +
+        var(--cookie-clearance, 0px)
+    );
+  }
+}
+
+/* Teléfono: el volumen es el del sistema y el seek gana área táctil. */
+@media (pointer: coarse) {
+  .anthem-player__volume {
+    display: none;
+  }
+
+  .anthem-player__scrub {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .anthem-player__bar {
+    height: 44px;
+  }
+
+  .anthem-player__seek::-webkit-slider-thumb,
+  .anthem-player__seek::-moz-range-thumb {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 479px) {
+  .anthem-player {
+    gap: 12px 16px;
+  }
+
+  .anthem-player__toggle {
+    height: 3.5rem;
+    width: 3.5rem;
+  }
+
+  /* El espectro ocupa su propia fila, a todo el ancho, bajo el título. */
+  .anthem-player__head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .anthem-player__text {
+    max-width: none;
+  }
+
+  .anthem-player__viz {
+    flex: none;
+    height: 1.5rem;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .anthem-player__level {
+    display: none;
+  }
+
+  .anthem-player__scrub {
+    gap: 8px;
+  }
+
+  .anthem-dock {
+    bottom: calc(
+      var(--space-md) + env(safe-area-inset-bottom, 0px) + var(--tab-bar-clearance, 0px) +
+        var(--cookie-clearance, 0px)
+    );
+    left: calc(var(--space-md) + env(safe-area-inset-left, 0px));
+    max-width: calc(100vw - 2 * var(--space-md) - 72px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anthem-player__toggle,
+  .anthem-player__ring-fill,
+  .anthem-player__icon,
+  .anthem-player__fill,
+  .anthem-player__seek::-webkit-slider-thumb,
+  .anthem-dock__toggle {
+    transition: none;
+  }
+
+  .anthem-player__toggle:hover,
+  .anthem-player__toggle:active {
+    scale: none;
+  }
+
+  /* Cargando sin giro: el arco queda fijo. */
+  .anthem-player[data-state='loading'] .anthem-player__ring {
+    animation: none;
+  }
+
+  .anthem-dock__toggle:active {
+    transform: none;
+  }
+
+  .anthem-dock {
+    animation: none;
+  }
+}

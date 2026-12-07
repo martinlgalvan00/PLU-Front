@@ -26,6 +26,7 @@ import AdminEventLogoControl from './AdminEventLogoControl.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import { AdminEventLivePreview } from './AdminEventEditor.jsx'
 import AdminEventDashboard from './AdminEventDashboard.jsx'
+import EventClosingSummary from './EventClosingSummary.jsx'
 import AdminEventGuestList from './AdminEventGuestList.jsx'
 import AdminEventQuickActions from './AdminEventQuickActions.jsx'
 import AdminEventResults from './AdminEventResults.jsx'
@@ -142,6 +143,7 @@ export default function AdminEventWorkspace({
   canSetTicketWindow = false,
   canReadResults = false,
   canWriteResults = false,
+  canViewEventClosing = false,
   editor = null,
   event,
   inNav = false,
@@ -727,14 +729,6 @@ export default function AdminEventWorkspace({
               ) : null}
             </div>
             </div>
-            <ol
-              className="admin-event-workspace__door-protocol"
-              aria-label={t('admin.eventConsole.doorProtocolLabel')}
-            >
-              <li>{t('admin.eventConsole.doorProtocolZones')}</li>
-              <li>{t('admin.eventConsole.doorProtocolTeam')}</li>
-              <li>{t('admin.eventConsole.doorProtocolAccess')}</li>
-            </ol>
           </div>
           {securitySection}
         </div>
@@ -891,6 +885,17 @@ export default function AdminEventWorkspace({
               registrationCounts={registrationCounts}
               tickets={tickets}
             />
+            {canViewEventClosing && event?.id ? (
+              <section
+                className="admin-event-workspace__closing"
+                aria-labelledby={`event-closing-${event.id}`}
+              >
+                <h2 id={`event-closing-${event.id}`} className="admin-event-workspace__closing-title">
+                  {t('admin.eventClosing.title')}
+                </h2>
+                <EventClosingSummary eventId={event.id} />
+              </section>
+            ) : null}
           </div>
           <aside
             className="admin-event-workspace__rail"

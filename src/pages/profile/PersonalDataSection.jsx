@@ -86,16 +86,12 @@ function firstErrorGroup(nextErrors) {
   return null
 }
 
-export default function PersonalDataSection({
-  athlete,
-  onUpdateProfile,
-  onUpdatePhoto,
-  onRemovePhoto,
-  onUploadDocument = null,
-  showMemberDocuments = false,
-}) {
-  const { t } = useI18n()
-  const [form, setForm] = useState({
+/**
+ * El formulario tal como sale de la ficha guardada. Es también la base contra
+ * la que se mide si hay cambios: "Guardar" se habilita sólo cuando algo difiere.
+ */
+function formFromAthlete(athlete) {
+  return {
     email: athlete.email ?? '',
     phone: athlete.phone ?? '',
     city: athlete.city ?? '',
@@ -135,7 +131,26 @@ export default function PersonalDataSection({
       athlete.estimatedWeight === null || athlete.estimatedWeight === undefined
         ? ''
         : String(athlete.estimatedWeight),
-  })
+  }
+}
+
+export default function PersonalDataSection({
+  athlete,
+  onUpdateProfile,
+  onUpdatePhoto,
+  onRemovePhoto,
+  onUploadDocument = null,
+  showMemberDocuments = false,
+}) {
+  const { t } = useI18n()
+  const [form, setForm] = useState(() => formFromAthlete(athlete))
+  // Lo último guardado. La división que se completa sola por edad cuenta como
+  // cambio (difiere de la ficha), así que esa ficha sigue pudiendo guardarse.
+  const [savedForm, setSavedForm] = useState(() => formFromAthlete(athlete))
+  const hasChanges = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(savedForm),
+    [form, savedForm],
+  )
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState('success') // 'success' | 'error'
@@ -407,6 +422,7 @@ export default function PersonalDataSection({
       setMessageTone('error')
       return
     }
+    setSavedForm(form)
     setMessage(t('account.personalData.saved'))
     setMessageTone('success')
   }
@@ -986,7 +1002,7 @@ export default function PersonalDataSection({
           <button
             type="submit"
             className="account-primary-action"
-            disabled={saving}
+            disabled={saving || !hasChanges}
             aria-busy={saving}
           >
             {saving ? '…' : t('account.personalData.save')}

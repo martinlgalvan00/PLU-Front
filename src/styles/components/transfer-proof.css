@@ -110,7 +110,7 @@
 
 [data-theme='light'] .account-transfer-proof__drop svg,
 [data-theme='light'] .account-transfer-proof__done svg {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

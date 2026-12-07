@@ -109,6 +109,24 @@ describe('allowlist offline de inscripciones', () => {
     expect((await db.findInAllowlist('pitbull', 'qr-1'))?.entry.checkedInLocally).toBe(true)
   })
 
+  it('regresión: sumar una excepción a un ingreso encolado le da una clave nueva (otro pedido)', async () => {
+    await db.downloadAllowlist('pitbull', { tickets: [{ qrToken: 'qr-1', ticketCode: 'TCK-1', attendeeName: 'Ana' }] })
+    const first = await db.enqueueCheckin({ eventSlug: 'pitbull', kind: 'ticket', qrToken: 'qr-1' })
+    const forced = await db.enqueueCheckin({
+      eventSlug: 'pitbull',
+      kind: 'ticket',
+      qrToken: 'qr-1',
+      force: 'validity',
+      reason: 'Autorizado por coordinación',
+    })
+
+    expect(forced.localId).not.toBe(first.localId)
+    expect(forced).toMatchObject({ force: 'validity' })
+    const pending = await db.listPending()
+    expect(pending).toHaveLength(1)
+    expect(pending[0].localId).toBe(forced.localId)
+  })
+
   it('el código dictado encuentra la misma entrada que el QR', async () => {
     await db.downloadAllowlist('pitbull-puerta', {
       tickets: [{ qrToken: 'qr-1', ticketCode: 'TCK-1', gateCode: 'K4M-7QP', attendeeName: 'Ana' }],
@@ -120,6 +138,23 @@ describe('allowlist offline de inscripciones', () => {
 
     expect(bySpoken?.entry.qrToken).toBe(byQr?.entry.qrToken)
     expect(byCompact?.entry.attendeeName).toBe('Ana')
+  })
+
+  it('conserva los ingresos simultáneos y separa la bitácora por evento', async () => {
+    const first = db.enqueueCheckin({ eventSlug: 'pitbull', kind: 'ticket', qrToken: 'qr-1' })
+    await Promise.resolve()
+    const second = db.enqueueCheckin({ eventSlug: 'otro', kind: 'ticket', qrToken: 'qr-2' })
+    const [a, b] = await Promise.all([first, second])
+
+    expect(await db.listPending()).toHaveLength(2)
+    expect(await db.listDoorSyncStatus('pitbull')).toEqual([
+      expect.objectContaining({ localId: a.localId, status: 'pending' }),
+    ])
+    await db.noteSyncJournal({ ...b, status: 'synced' })
+    await db.removePending(b.localId)
+    expect(await db.listDoorSyncStatus('otro')).toEqual([
+      expect.objectContaining({ localId: b.localId, status: 'synced' }),
+    ])
   })
 
   it('anota el QR en la bitácora y, al enviarlo, queda como registrado', async () => {
@@ -169,7 +204,9 @@ describe('allowlist offline de inscripciones', () => {
     await db.markCheckedInLocally('pitbull', { qrToken: 'qr-1' })
 
     expect(memory.get('allowlist:pitbull')).toBe(stored)
-    expect(memory.get('local-admits:pitbull').tickets).toEqual(['qr-1'])
+    expect(memory.get('local-admits:pitbull').tickets).toEqual([
+      { key: 'qr-1', windowKey: 'once_total' },
+    ])
     expect((await db.findInAllowlist('pitbull', 'qr-1'))?.entry.checkedInLocally).toBe(true)
   })
 
@@ -184,5 +221,73 @@ describe('allowlist offline de inscripciones', () => {
 
     await Promise.all(pending.map((item) => db.removePending(item.localId)))
     expect(await db.listPending()).toEqual([])
+  })
+})
+
+describe('lista v2: sin tokens de entradas ni códigos dictados en claro', async () => {
+  const { protectCheckinAllowlist } = await import('../server/lib/doorPrivacy.js')
+  const QR = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+  const TICKET_ID = 'c3333333-3333-4333-8333-333333333333'
+  const SLUG = 'pitbull-v2'
+  const listV2 = () =>
+    protectCheckinAllowlist(
+      {
+        tickets: [
+          {
+            qrToken: QR,
+            gateCode: 'K4M-7QP',
+            ticketId: TICKET_ID,
+            ticketCode: 'TCK-00012',
+            attendeeName: 'Persona Ficticia',
+            status: 'pagada',
+          },
+        ],
+        registrations: [],
+      },
+      SLUG,
+    )
+
+  it('encuentra la entrada por la huella del QR y le pasa el token escaneado', async () => {
+    await db.downloadAllowlist(SLUG, listV2())
+    for (const scanned of [QR, QR.toUpperCase(), `https://www.pluarg.com/verificar?credencial=${QR}`]) {
+      const found = await db.findInAllowlist(SLUG, scanned)
+      expect(found?.kind).toBe('ticket')
+      expect(found.entry).toMatchObject({ qrToken: QR, ticketId: TICKET_ID })
+    }
+  })
+
+  it('el código dictado ya no se resuelve sin señal', async () => {
+    await db.downloadAllowlist(SLUG, listV2())
+    expect(await db.findInAllowlist(SLUG, 'K4M-7QP')).toBeNull()
+  })
+
+  it('el número impreso encuentra la fila, sin token', async () => {
+    await db.downloadAllowlist(SLUG, listV2())
+    const found = await db.findInAllowlist(SLUG, 'TCK-00012')
+    expect(found?.entry.ticketId).toBe(TICKET_ID)
+    expect(found.entry.qrToken).toBeUndefined()
+  })
+
+  it('el ingreso por QR y el de la fila sin token son el mismo ingreso local', async () => {
+    const list = listV2()
+    await db.downloadAllowlist(SLUG, list)
+    const first = await db.enqueueCheckin({ eventSlug: SLUG, kind: 'ticket', qrToken: QR, label: 'A' })
+    expect(first.duplicate).toBeFalsy()
+    const again = await db.enqueueCheckin({
+      eventSlug: SLUG,
+      kind: 'ticket',
+      qrHash: list.tickets[0].qrHash,
+      ticketId: TICKET_ID,
+      label: 'A',
+    })
+    expect(again.duplicate).toBe(true)
+  })
+
+  it('una fila sin token ni id no se encola: no habría con qué sincronizarla', async () => {
+    const list = listV2()
+    await db.downloadAllowlist(SLUG, list)
+    await expect(
+      db.enqueueCheckin({ eventSlug: SLUG, kind: 'ticket', qrHash: list.tickets[0].qrHash }),
+    ).rejects.toMatchObject({ code: 'ticket_not_syncable' })
   })
 })

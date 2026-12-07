@@ -59,8 +59,10 @@ describe('lookup de entradas si la base no tiene las jornadas', () => {
     }
     const { client, calls } = clientWith([
       { data: order, error: null },
-      // Sin los ingresos de cada QR, sin la columna de día elegido, sin la
-      // relación de jornadas, y recién el select sin embeds devuelve la entrada.
+      // Sin los datos del QR firmado (migración 20280101100000), sin los
+      // ingresos de cada QR, sin la columna de día elegido, sin la relación de
+      // jornadas, y recién el select sin embeds devuelve la entrada.
+      missing,
       missing,
       missing,
       missing,
@@ -73,7 +75,8 @@ describe('lookup de entradas si la base no tiene las jornadas', () => {
     )
     expect(found.tickets).toEqual([ticket])
     expect(found.tickets[0].qr_token).toBe('qr-1')
-    expect(calls.filter((call) => call.table === 'tickets')).toHaveLength(5)
+    expect(calls.filter((call) => call.table === 'tickets')).toHaveLength(6)
+    expect(calls.find((call) => call.table === 'tickets').columns).toContain('credential_generation')
     expect(calls.find((call) => call.table === 'tickets').columns).toContain('check_ins(')
     expect(calls.at(-1).columns).not.toContain('ticket_type_days')
   })

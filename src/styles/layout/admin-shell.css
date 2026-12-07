@@ -295,6 +295,127 @@ html[data-surface='admin'] body {
   min-width: 0;
 }
 
+/* ── Submenús (Personas, Cobros, Shop) ─────────────────────────────────
+   El padre se dibuja igual que un ítem; los hijos cuelgan de una guía
+   vertical y el activo la marca con un tramo de marca. */
+.admin-shell__scroll-menu .ant-menu-submenu-title {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--admin-text-secondary);
+  display: flex;
+  height: 36px;
+  line-height: 36px;
+  margin: 1px 0;
+  padding-inline: 12px 10px !important;
+  width: 100%;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title:hover {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title .ant-menu-item-icon {
+  color: var(--admin-muted);
+  min-width: 17px;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-selected > .ant-menu-submenu-title,
+.admin-shell__scroll-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .ant-menu-item-icon {
+  color: var(--admin-ink);
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title .admin-shell__menu-label {
+  flex: 1 1 auto;
+  margin-inline: 12px 22px;
+  min-width: 0;
+  width: auto;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-arrow {
+  color: var(--admin-muted);
+  inset-inline-end: 12px;
+}
+
+.admin-shell__scroll-menu .ant-menu-submenu-title:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+.admin-shell__scroll-menu.ant-menu-root .ant-menu-sub.ant-menu-inline {
+  background: transparent;
+  margin: 2px 0 6px 20px;
+  padding-left: 0;
+  position: relative;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub.ant-menu-inline::before {
+  background: var(--admin-hairline);
+  bottom: 4px;
+  content: '';
+  left: 0;
+  position: absolute;
+  top: 4px;
+  width: 1px;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item {
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+  height: 32px;
+  line-height: 32px;
+  margin: 0;
+  padding-inline: 16px 10px !important;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item-selected {
+  background: transparent;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item-selected::before {
+  bottom: 6px;
+  top: 6px;
+}
+
+.admin-shell__scroll-menu .ant-menu-sub .ant-menu-item:hover {
+  background: var(--admin-sidebar-hover);
+}
+
+.admin-shell__submenu-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rail colapsado: los hijos salen en un flotante con la piel del panel. */
+.admin-shell__submenu-popup .ant-menu.ant-menu-sub {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  box-shadow: var(--admin-elevation-2, 0 12px 32px rgba(0, 0, 0, 0.24));
+  min-width: 180px;
+  padding: 6px;
+}
+
+.admin-shell__submenu-popup .ant-menu-item {
+  border-radius: 8px;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  height: 34px;
+  line-height: 34px;
+  margin: 0;
+}
+
+.admin-shell__submenu-popup .ant-menu-item:hover,
+.admin-shell__submenu-popup .ant-menu-item-selected {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-shell__submenu-popup .ant-menu-item-selected {
+  font-weight: 600;
+}
+
 .admin-shell__icon {
   display: inline-flex;
   line-height: 0;
@@ -541,10 +662,43 @@ button.admin-shell__account:hover,
 }
 
 .admin-shell__header-search {
+  /* El campo mide lo que le sobra a la barra: con el rail expandido a ~768px
+     quedaba en 57px y el texto y el atajo se montaban sobre los botones de la
+     derecha. Un mínimo útil, y contenedor propio para decidir qué mostrar. */
+  container: admin-search / inline-size;
   flex: 1 1 320px;
   margin-inline: auto;
   max-width: 560px;
-  min-width: 0;
+  min-width: 128px;
+}
+
+/* Sin lugar para «Ctrl K», el campo conserva ícono y texto. */
+@container admin-search (max-width: 240px) {
+  .admin-global-search__shortcut {
+    display: none;
+  }
+}
+
+/* Rail expandido en anchos medios: el breadcrumb completo come el lugar del
+   buscador. Queda solo la página actual (la ruta entera sigue en el DOM para
+   lectores de pantalla) y la barra respira un poco más. */
+@media (max-width: 1100px) {
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__header.ant-layout-header {
+    gap: 12px;
+  }
+
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__breadcrumb-item:not([aria-current='page']) {
+    block-size: 1px;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+  }
+
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__breadcrumb-item::before {
+    display: none;
+  }
 }
 
 .admin-shell__header-actions {
@@ -689,6 +843,13 @@ button.admin-shell__account:hover,
   color: var(--admin-muted, var(--color-text-muted));
 }
 
+/* Pagos: mismo trato que eventos, con el tono de marca del panel para que el
+   grupo se distinga sin sumar otro acento. */
+.admin-global-search__avatar--payment {
+  background: color-mix(in srgb, var(--admin-brand, var(--color-brand-celeste)) 14%, transparent);
+  color: var(--admin-brand, var(--color-brand-celeste));
+}
+
 .admin-global-search__field {
   align-items: center;
   background: var(--admin-control-bg);
@@ -751,6 +912,9 @@ button.admin-shell__account:hover,
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
+  /* Con el campo angosto (rail expandido en tablet) el panel heredaba su ancho
+     y cortaba los nombres: se ensancha hacia la derecha, sin salirse. */
+  min-width: min(320px, calc(100vw - 32px));
   z-index: 80;
 }
 
@@ -1084,4 +1248,201 @@ button.admin-shell__account:hover,
   .admin-page-toolbar__tools {
     flex-direction: row;
   }
+}
+
+/* ---- Personalizar (preferencias de vista) ----
+   El popover se monta fuera del shell (portal de antd): todo sale de los
+   tokens --admin-*, que viven en :root. Una sola superficie con hairline,
+   sin sombra apilada ni tarjetas internas: filas separadas por reglas. */
+
+.admin-prefs-popover .ant-popover-inner {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 10px;
+  box-shadow: var(--admin-shadow-soft);
+  padding: 0;
+}
+
+.admin-prefs {
+  color: var(--admin-ink);
+  display: grid;
+  max-height: min(calc(100dvh - 88px), 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: min(320px, calc(100vw - 24px));
+}
+
+.admin-prefs__head,
+.admin-prefs__row {
+  border-bottom: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.admin-prefs__title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-prefs__hint {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.admin-prefs__label {
+  color: var(--admin-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Segmented de antd: el thumb por defecto (blanco sobre gris claro) casi no se
+   distingue en light. Acá la opción elegida usa el mismo "seleccionado" que la
+   barra lateral, con borde de marca, en los dos temas. */
+.admin-prefs .ant-segmented {
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline);
+  color: var(--admin-text-secondary);
+  padding: 2px;
+}
+
+.admin-prefs .ant-segmented-item-selected,
+.admin-prefs .ant-segmented-thumb {
+  background: var(--admin-selected);
+  box-shadow: inset 0 0 0 1px var(--admin-brand-border);
+  color: var(--admin-brand);
+}
+
+.admin-prefs .ant-segmented-item:hover:not(.ant-segmented-item-selected) {
+  color: var(--admin-ink);
+}
+
+.admin-prefs .ant-segmented-item-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-prefs__pins {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-prefs__pin {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: 13px;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: start;
+  transition:
+    background var(--motion-fast, 160ms) var(--ease-out),
+    color var(--motion-fast, 160ms) var(--ease-out);
+  width: 100%;
+}
+
+.admin-prefs__pin:hover:not(:disabled) {
+  background: var(--admin-sidebar-hover);
+  color: var(--admin-ink);
+}
+
+.admin-prefs__pin:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+.admin-prefs__pin-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sin fijar: el pin queda apenas insinuado. Fijada: fondo seleccionado y pin
+   en el color de marca; el estado también va en aria-pressed. */
+.admin-prefs__pin-mark {
+  color: var(--admin-disabled);
+}
+
+.admin-prefs__pin[aria-pressed='true'] {
+  background: var(--admin-selected);
+  color: var(--admin-ink);
+}
+
+.admin-prefs__pin[aria-pressed='true'] .admin-prefs__pin-mark {
+  color: var(--admin-brand);
+  fill: currentColor;
+}
+
+.admin-prefs__pin:disabled {
+  color: var(--admin-disabled);
+  cursor: not-allowed;
+}
+
+.admin-prefs__reset {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--admin-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  justify-self: start;
+  margin: 6px 8px 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.admin-prefs__reset:hover {
+  color: var(--admin-ink);
+}
+
+.admin-prefs__reset:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .admin-prefs__pin {
+    min-height: 44px;
+  }
+
+  .admin-prefs__reset {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-prefs__pin {
+    transition: none;
+  }
+}
+
+.admin-global-search__avatar--section {
+  background: var(--admin-brand-soft);
+  color: var(--admin-brand);
+}
+
+/* El contenido recibe foco solo desde "Saltar al contenido": sin anillo
+   alrededor de toda el área (el foco visible sigue en cada control). */
+.admin-shell__content:focus {
+  outline: none;
 }

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Copy, Mail, ShieldCheck, X } from 'lucide-react'
 import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { securityAccessEmailStatus } from '../../services/securityTeamService.js'
 import { useAdminModal } from './useAdminModal.js'
 
 /**
@@ -17,6 +18,7 @@ const EMPTY_CREDENTIAL = {
   qr: '',
   qrFailed: false,
   code: '',
+  tempPassword: '',
   expired: false,
 }
 
@@ -43,39 +45,28 @@ async function paintCredential(result) {
     qr,
     qrFailed,
     code: result?.code ?? '',
+    tempPassword: result?.tempPassword ?? '',
     expired: credentialIsExpired(result),
   }
 }
 
 export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
   const { locale, t } = useI18n()
-  const [state, setState] = useState({
-    status: 'loading',
-    url: '',
-    expiresAt: null,
-    qr: '',
-    qrFailed: false,
-    code: '',
-    expired: false,
-  })
+  const [state, setState] = useState({ ...EMPTY_CREDENTIAL, status: 'loading' })
   const [expiresAt, setExpiresAt] = useState('')
   const [copied, setCopied] = useState('')
-  const [emailState, setEmailState] = useState('idle') // idle | sending | sent | error
+  const [emailState, setEmailState] = useState('idle')
   const [actionError, setActionError] = useState(false)
-  const requestedRef = useRef(false)
+  // Reemplazar corta las sesiones abiertas de la persona: con una credencial
+  // viva se pide confirmación, para que un toque de más no la desconecte.
+  const [confirmingReplace, setConfirmingReplace] = useState(false)
 
   useEffect(() => {
-    if (requestedRef.current) return
-    requestedRef.current = true
     let active = true
     onGenerate({ read: true })
       .then(async (result) => {
-        if (!active) return
-        if (!result?.url) {
-          setState(EMPTY_CREDENTIAL)
-          return
-        }
-        setState(await paintCredential(result))
+        const credential = result?.url ? await paintCredential(result) : EMPTY_CREDENTIAL
+        if (active) setState(credential)
       })
       .catch((error) => {
         if (!active) return
@@ -125,26 +116,39 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
   async function handleEmail() {
     setEmailState('sending')
     try {
-      const { emailed } = await onGenerate({ sendEmail: true })
-      setEmailState(emailed ? 'sent' : 'error')
+      const result = await onGenerate({ sendEmail: true })
+      if (result?.url && (result.url !== state.url || result.expiresAt !== state.expiresAt)) {
+        setState(await paintCredential({ ...result, tempPassword: state.tempPassword }))
+      }
+      setEmailState(securityAccessEmailStatus(result))
     } catch {
-      setEmailState('error')
+      setEmailState('failed')
     }
   }
 
   const expiryLabel = state.expiresAt
-    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-        new Date(state.expiresAt),
-      )
+    ? new Intl.DateTimeFormat(locale, {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
+      }).format(new Date(state.expiresAt))
     : ''
+
+  function requestReplace() {
+    if (state.url) setConfirmingReplace(true)
+    else void handleRegenerate()
+  }
 
   async function handleRegenerate() {
     const previous = state
+    setConfirmingReplace(false)
     setActionError(false)
     setEmailState('idle')
     setState((current) => ({ ...current, status: 'loading' }))
     try {
-      const result = await onGenerate({ sendEmail: false, rotate: true, expiresAt })
+      const result = await onGenerate({
+        rotate: true,
+        resetPassword: Boolean(previous.url),
+        expiresAt: expiresAt ? `${expiresAt}-03:00` : undefined,
+      })
       if (!result?.url) throw new Error('empty-credential')
       setState(await paintCredential(result))
     } catch {
@@ -253,6 +257,17 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
             <p className="security-credential-modal__lead">
               {t('admin.eventEditor.security.credentialLead')}
             </p>
+            {state.tempPassword && (
+              <p className="security-credential-modal__code security-credential-modal__password">
+                <span>{t('admin.users.tempPasswordLabel')}</span>
+                <strong>{state.tempPassword}</strong>
+                <button type="button" onClick={() => handleCopy('password', state.tempPassword)}>
+                  {copied === 'password'
+                    ? t('admin.eventEditor.security.copied')
+                    : t('admin.eventEditor.security.copyPassword')}
+                </button>
+              </p>
+            )}
 
             <div className="security-credential-modal__link">
               <code>{state.url}</code>
@@ -288,11 +303,39 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
               <small>{t('admin.eventEditor.security.credentialExpiryHint')}</small>
             </label>
 
+            {confirmingReplace && (
+              <div
+                className="security-credential-modal__confirm"
+                role="group"
+                aria-label={t('admin.eventEditor.security.credentialRegenerate')}
+              >
+                <p>{t('admin.eventEditor.security.credentialReplaceWarn', { name: user.name })}</p>
+                <div className="security-credential-modal__actions">
+                  <button
+                    type="button"
+                    className="admin-event-security__toggle admin-event-security__toggle--danger"
+                    onClick={handleRegenerate}
+                    autoFocus
+                  >
+                    {t('admin.eventEditor.security.credentialReplaceConfirm')}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-event-security__toggle"
+                    onClick={() => setConfirmingReplace(false)}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="security-credential-modal__actions">
               <button
                 type="button"
                 className="admin-event-security__toggle admin-event-security__toggle--celeste"
-                onClick={handleRegenerate}
+                onClick={requestReplace}
+                disabled={emailState === 'sending' || confirmingReplace}
               >
                 {t('admin.eventEditor.security.credentialRegenerate')}
               </button>
@@ -300,14 +343,14 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
                 type="button"
                 className="admin-event-security__toggle admin-event-security__toggle--celeste"
                 onClick={handleEmail}
-                disabled={state.expired || emailState === 'sending' || emailState === 'sent'}
+                disabled={emailState === 'sending'}
               >
                 <Mail size={13} aria-hidden />
                 {emailState === 'sending'
                   ? t('admin.users.creating')
-                  : emailState === 'sent'
-                    ? t('admin.eventEditor.security.emailSent')
-                    : t('admin.eventEditor.security.credentialEmail')}
+                  : t(state.expired
+                    ? 'admin.eventEditor.security.credentialRenewEmail'
+                    : 'admin.eventEditor.security.credentialEmail')}
               </button>
             </div>
             {actionError && (
@@ -315,9 +358,9 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
                 {t('admin.eventEditor.security.credentialError')}
               </p>
             )}
-            {emailState === 'error' && (
-              <p className="admin-users__form-error">
-                {t('admin.eventEditor.security.credentialEmailError')}
+            {emailState !== 'idle' && emailState !== 'sending' && (
+              <p className="security-credential-modal__note" role="status">
+                {t(`admin.eventEditor.security.deliveryEmail.${emailState}`)}
               </p>
             )}
           </>

@@ -7,6 +7,7 @@ import AdminOfflineSyncStatus from '../../components/admin/AdminOfflineSyncStatu
 import AdminQrScanner from '../../components/admin/AdminQrScanner.jsx'
 import CheckInScanResult from '../../components/admin/CheckInScanResult.jsx'
 import PaymentValidationAction from '../../components/admin/PaymentValidationAction.jsx'
+import SecurityPdfButton from '../../components/admin/SecurityPdfButton.jsx'
 import { AdminIdentityCell, AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -42,6 +43,7 @@ export default function CheckInSection({
   onCheckInTicket,
   onReauthenticate = null,
   onRedeemTicketAddon,
+  onRefreshRegistrations,
   onRefreshTickets,
   onRejectPayment,
   onRejectTicketOrder,
@@ -69,6 +71,7 @@ export default function CheckInSection({
     onCheckInRegistration,
     onCheckInTicket,
     onRedeemTicketAddon,
+    onRefreshRegistrations,
     onRefreshTickets,
     onRejectTicketOrder,
     memberships,
@@ -81,6 +84,21 @@ export default function CheckInSection({
   return (
     <AdminListSection
       variant="checkin"
+      actions={canCheckIn && eventSlug ? (
+        <SecurityPdfButton
+          kind="entry"
+          disabled={!workspace.allRows.length}
+          options={{
+            rows: workspace.allRows,
+            eventDays,
+            eventSlug,
+            eventTitle,
+            snapshot: workspace.offlineSync.isOnline ? null : workspace.offlineSync.lastDownloadedAt,
+            offline: !workspace.offlineSync.isOnline,
+            pendingCount: workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+          }}
+        />
+      ) : null}
       beforeFilters={
         <>
           {workspace.addonReport.hasActivity && workspace.addonReport.pending > 0 ? (
@@ -98,7 +116,8 @@ export default function CheckInSection({
 
           <AdminOfflineSyncStatus
             conflictCount={workspace.offlineSync.conflictCount}
-            downloadAllowlist={workspace.offlineSync.downloadAllowlist}
+            conflicts={workspace.offlineSync.conflicts}
+            downloadAllowlist={workspace.downloadWorkspaceAllowlist}
             isOnline={workspace.offlineSync.isOnline}
             lastDownloadedAt={workspace.offlineSync.lastDownloadedAt}
             lastSyncedAt={workspace.offlineSync.lastSyncedAt}
@@ -106,7 +125,7 @@ export default function CheckInSection({
             onReloadAndSync={workspace.reloadAndSync}
             pendingCount={workspace.offlineSync.pendingCount}
             queueLog={workspace.offlineSync.queueLog}
-            onReauthenticate={onReauthenticate}
+            onReauthenticate={onReauthenticate ? () => onReauthenticate(eventSlug) : null}
             onRetryExhausted={workspace.offlineSync.continueExhausted}
             syncIssue={workspace.offlineSync.syncIssue}
             syncNow={workspace.offlineSync.syncNow}
@@ -119,7 +138,7 @@ export default function CheckInSection({
             canEnableTickets={canEnableTickets}
             canForceCheckIn={canForceCheckIn}
             locale={locale}
-            onDismiss={() => workspace.setScanResult(null)}
+            onDismiss={workspace.dismissScanResult}
             onEnableTicket={workspace.handleEnableTicket}
             onForceCheckIn={workspace.handleForceCheckIn}
             onRedeemAddon={workspace.handleRedeemAddon}

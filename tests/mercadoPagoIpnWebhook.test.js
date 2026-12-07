@@ -114,6 +114,37 @@ describe('webhook de Mercado Pago en formato IPN', () => {
     expect(recorded[0].notificationId).toBe('ipn:payment:175951629312')
   })
 
+  it('guarda solo topic e id, nunca el cuerpo que trajo el aviso sin firma', async () => {
+    const { repository, mercadoPago, recorded } = harness()
+
+    await processPaymentWebhook(
+      {
+        body: { action: 'payment.created', relleno: 'x'.repeat(500), topic: 'payment' },
+        query: { topic: 'payment', id: '175951629312' },
+        headers: {},
+      },
+      { repository, mercadoPago, webhookSecret: 'x' },
+    )
+
+    expect(recorded[0].payload).toEqual({ topic: 'payment', id: '175951629312', user_id: null })
+    expect(recorded[0].action).toBeNull()
+  })
+
+  it('rechaza un id de IPN que no tiene la forma de uno de Mercado Pago', async () => {
+    const { repository, mercadoPago } = harness()
+
+    for (const id of ['../users/me', '12a', 'x'.repeat(30)]) {
+      await expect(
+        processPaymentWebhook(
+          { body: {}, query: { topic: 'payment', id }, headers: {} },
+          { repository, mercadoPago, webhookSecret: 'x' },
+        ),
+      ).rejects.toMatchObject({ status: 400 })
+    }
+    expect(repository.recordWebhook).not.toHaveBeenCalled()
+    expect(mercadoPago.getPayment).not.toHaveBeenCalled()
+  })
+
   it('dos avisos del mismo pago colapsan en una sola fila', async () => {
     const { repository, mercadoPago } = harness()
     const notification = {
@@ -127,6 +158,53 @@ describe('webhook de Mercado Pago en formato IPN', () => {
 
     const [first, second] = repository.recordWebhook.mock.calls
     expect(first[0].notificationId).toBe(second[0].notificationId)
+  })
+
+  it('una IPN sobre un pago ya procesado vuelve a leerlo: pending -> approved se acredita', async () => {
+    // La primera IPN dejó el evento procesado con el pago en revisión. Horas
+    // después MP manda otra IPN del mismo pago, ya aprobado: misma clave.
+    const { repository, mercadoPago } = harness({ payment: providerPayment({ status: 'approved' }) })
+    repository.recordWebhook.mockImplementation(async (input) => ({
+      created: false,
+      event: {
+        id: 'event-1',
+        status: 'processed',
+        resource_id: input.resourceId,
+        event_type: input.type,
+        attempts_count: 1,
+      },
+    }))
+
+    const result = await processPaymentWebhook(
+      { body: {}, query: { topic: 'payment', id: '175951629312' }, headers: {} },
+      { repository, mercadoPago, webhookSecret: 'x' },
+    )
+
+    expect(mercadoPago.getPayment).toHaveBeenCalledWith('175951629312')
+    expect(repository.applyPayment).toHaveBeenCalledTimes(1)
+    expect(repository.claimWebhookEvent).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ duplicate: true, reprocessed: true })
+  })
+
+  it('un Webhook firmado repetido sobre un evento procesado no vuelve a consultar', async () => {
+    const { repository, mercadoPago } = harness()
+    repository.recordWebhook.mockImplementation(async () => ({
+      created: false,
+      event: { id: 'event-1', status: 'processed', resource_id: '175951629312', event_type: 'payment' },
+    }))
+    const requestId = 'req-1'
+    const result = await processPaymentWebhook(
+      {
+        body: { id: 991, type: 'payment', action: 'payment.updated', data: { id: '175951629312' } },
+        query: { type: 'payment', 'data.id': '175951629312' },
+        headers: { 'x-signature': validSignature('175951629312', requestId), 'x-request-id': requestId },
+      },
+      { repository, mercadoPago, webhookSecret: WEBHOOK_SECRET },
+    )
+
+    expect(result).toMatchObject({ duplicate: true })
+    expect(result.reprocessed).toBeUndefined()
+    expect(mercadoPago.getPayment).not.toHaveBeenCalled()
   })
 
   it('rechaza un pago que no pertenece a la orden informada', async () => {

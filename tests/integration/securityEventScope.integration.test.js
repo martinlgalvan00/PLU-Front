@@ -12,21 +12,55 @@ import {
   listen,
   markTicketReadyForCheckin,
 } from './helpers/supabaseTestClient.js'
+import { stationEmail } from '../../src/services/securityTeamLive.js'
 
 const EVENT_SLUG = 'pitbull-classic-2026'
 
+const scopeAdmin = createSupabaseTestClient()
+const createdEventIds = []
+
+// El login de una cuenta de puerta valida contra la base que su evento exista
+// y siga abierto (requireOpenSecurityEvent): un id inventado ya no alcanza.
+async function createOpenEvent(prefix) {
+  const { data, error } = await scopeAdmin
+    .from('events')
+    .insert({
+      slug: `${prefix}-${randomUUID()}`,
+      title: 'Security Scope Event',
+      venue: 'Test',
+      location: 'Test',
+      starts_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      ends_at: new Date(Date.now() + 8 * 86400000).toISOString(),
+      published: true,
+      status: 'cupos_limitados',
+      rules: { ticketsEnabled: true },
+    })
+    .select('id, slug')
+    .single()
+  if (error) throw new Error(error.message)
+  createdEventIds.push(data.id)
+  return data
+}
+
+afterAll(async () => {
+  if (createdEventIds.length > 0) {
+    await scopeAdmin.from('events').delete().in('id', createdEventIds)
+  }
+})
+
 describe('login de una cuenta seguridad_plu_arg atada a un evento', () => {
   it('acepta el eventSlug asignado y rechaza cualquier otro', async () => {
+    const event = await createOpenEvent('scope-login')
     const staffUser = await buildStaffUser({
       role: 'seguridad_plu_arg',
-      eventId: 'evt-pitbull-2026',
-      eventSlug: EVENT_SLUG,
+      eventId: event.id,
+      eventSlug: event.slug,
     })
     const prisma = createPrismaDouble([staffUser])
-    const target = listen(createApp({ prisma }))
+    const target = listen(createApp({ supabaseAdmin: scopeAdmin, prisma }))
 
     try {
-      const ok = await loginStaff(target.url, { email: staffUser.email, eventSlug: EVENT_SLUG })
+      const ok = await loginStaff(target.url, { email: staffUser.email, eventSlug: event.slug })
       expect(ok.cookie).toMatch(/^plu_session=/)
 
       await expect(
@@ -37,14 +71,17 @@ describe('login de una cuenta seguridad_plu_arg atada a un evento', () => {
     }
   })
 
-  it('una cuenta seguridad_plu_arg sin evento asignado sigue entrando sin eventSlug (compatibilidad)', async () => {
+  // Antes una cuenta de puerta sin evento entraba "por compatibilidad" y
+  // quedaba con alcance global. Ahora el alcance es deny-by-default.
+  it('una cuenta seguridad_plu_arg sin evento asignado no entra', async () => {
     const staffUser = await buildStaffUser({ role: 'seguridad_plu_arg' })
     const prisma = createPrismaDouble([staffUser])
-    const target = listen(createApp({ prisma }))
+    const target = listen(createApp({ supabaseAdmin: scopeAdmin, prisma }))
 
     try {
-      const { cookie } = await loginStaff(target.url, { email: staffUser.email })
-      expect(cookie).toMatch(/^plu_session=/)
+      await expect(loginStaff(target.url, { email: staffUser.email })).rejects.toThrow(
+        /403.*event_scope/,
+      )
     } finally {
       await target.close()
     }
@@ -66,11 +103,12 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
   })
 
   it('rechaza (403) el check-in de un ticket que no pertenece al evento asignado, y lo acepta (200) para el propio', async () => {
+    const otherEvent = await createOpenEvent('scope-otro-evento')
     const wrongEventStaff = await buildStaffUser({
       role: 'seguridad_plu_arg',
       email: 'seguridad-otro-evento@pluarg.test',
-      eventId: 'evt-otro-evento',
-      eventSlug: 'otro-evento-2027',
+      eventId: otherEvent.id,
+      eventSlug: otherEvent.slug,
     })
     // Array mutable: agregamos la cuenta del evento correcto más abajo, una
     // vez que conocemos el eventId real del ticket creado.
@@ -81,7 +119,7 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
     try {
       const { cookie: wrongEventCookie } = await loginStaff(target.url, {
         email: wrongEventStaff.email,
-        eventSlug: 'otro-evento-2027',
+        eventSlug: otherEvent.slug,
       })
 
       const { data: event } = await supabaseAdmin
@@ -118,7 +156,15 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
       expect(order.status).toBe(201)
       createdOrderIds.push(orderBody.order.id)
       createdTicketIds.push(orderBody.tickets[0].id)
-      const qrToken = orderBody.tickets[0].qr_token
+      // La orden recién creada no expone el QR (sale por el pase, que respeta
+      // el revelado): el test lo lee de la base, como lo haría el pase.
+      const { data: issued, error: issuedError } = await supabaseAdmin
+        .from('tickets')
+        .select('qr_token')
+        .eq('id', orderBody.tickets[0].id)
+        .single()
+      expect(issuedError).toBeNull()
+      const qrToken = issued.qr_token
       const ticketEventId = orderBody.tickets[0].event_id
 
       // Pitbull Classic es diciembre: sin reabrir la vigencia el check-in
@@ -126,13 +172,31 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
       const updateError = await markTicketReadyForCheckin(supabaseAdmin, orderBody.tickets[0].id)
       expect(updateError).toBeNull()
 
-      // La cuenta de seguridad de OTRO evento no puede marcar el ingreso.
-      const forbidden = await fetch(`${target.url}/api/tickets/checkin/${qrToken}`, {
+      const stationScan = (cookie, eventSlug) =>
+        fetch(`${target.url}/api/tickets/checkin/station`, {
+          method: 'POST',
+          headers: authHeaders(cookie),
+          body: JSON.stringify({ eventSlug, code: qrToken }),
+        })
+
+      // Una cuenta de Seguridad opera solo el Puesto: el escáner del panel
+      // (POST /checkin/:qrToken) le responde 403 sea cual sea el evento.
+      const legacyScanner = await fetch(`${target.url}/api/tickets/checkin/${qrToken}`, {
         method: 'POST',
         headers: authHeaders(wrongEventCookie),
         body: JSON.stringify({ gate: 'principal' }),
       })
-      expect(forbidden.status).toBe(403)
+      expect(legacyScanner.status).toBe(403)
+
+      // La cuenta de seguridad de OTRO evento no puede abrir el puesto ajeno...
+      const forbidden = await stationScan(wrongEventCookie, EVENT_SLUG)
+      expect(forbidden.status, await forbidden.clone().text()).toBe(403)
+
+      // ...y desde su propio puesto la entrada ajena no la deja pasar.
+      const foreign = await stationScan(wrongEventCookie, otherEvent.slug)
+      const foreignBody = await foreign.json()
+      expect(foreign.status, JSON.stringify(foreignBody)).toBe(200)
+      expect(foreignBody.outcome).not.toBe('checked_in')
 
       // La cuenta de seguridad del evento correcto SÍ puede.
       const rightEventStaff = await buildStaffUser({
@@ -148,13 +212,22 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
         eventSlug: EVENT_SLUG,
       })
 
-      const allowed = await fetch(`${target.url}/api/tickets/checkin/${qrToken}`, {
-        method: 'POST',
-        headers: authHeaders(rightEventCookie),
-        body: JSON.stringify({ gate: 'principal' }),
-      })
+      const allowed = await stationScan(rightEventCookie, EVENT_SLUG)
       const allowedBody = await allowed.json()
       expect(allowed.status, JSON.stringify(allowedBody)).toBe(200)
+      expect(allowedBody.outcome).toBe('checked_in')
+
+      // El tablero de Equipo en vivo une el puesto con la persona por el mail de
+      // la etiqueta que queda guardada: tiene que poder leerse de un escaneo real.
+      const { data: stored, error: storedError } = await supabaseAdmin
+        .from('checkin_scan_events')
+        .select('actor_label')
+        .eq('event_id', ticketEventId)
+        .ilike('actor_label', `%${rightEventStaff.email}%`)
+        .limit(1)
+      expect(storedError).toBeNull()
+      expect(stored).toHaveLength(1)
+      expect(stationEmail({ label: stored[0].actor_label })).toBe(rightEventStaff.email)
     } finally {
       await target.close()
     }
@@ -165,11 +238,12 @@ describe('GET /credentials/:code respeta el evento asignado aunque no se mande e
   const supabaseAdmin = createSupabaseTestClient()
 
   it('rechaza (403) a una cuenta acotada a un evento que omite eventSlug', async () => {
+    const event = await createOpenEvent('scope-credencial')
     const scopedStaff = await buildStaffUser({
       role: 'seguridad_plu_arg',
       email: 'seguridad-scope-credencial@pluarg.test',
-      eventId: 'evt-pitbull-2026',
-      eventSlug: EVENT_SLUG,
+      eventId: event.id,
+      eventSlug: event.slug,
     })
     const prisma = createPrismaDouble([scopedStaff])
     const target = listen(createApp({ supabaseAdmin, prisma }))
@@ -177,7 +251,7 @@ describe('GET /credentials/:code respeta el evento asignado aunque no se mande e
     try {
       const { cookie } = await loginStaff(target.url, {
         email: scopedStaff.email,
-        eventSlug: EVENT_SLUG,
+        eventSlug: event.slug,
       })
 
       // Antes del fix, omitir eventSlug saltaba el chequeo de alcance por

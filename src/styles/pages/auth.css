@@ -238,7 +238,7 @@
 .login-field__control:focus-within {
   background: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
   border-color: var(--color-brand-gold);
-  box-shadow: 0 0 0 3px var(--plu-gold-alpha-12);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .login-field__icon {
@@ -478,7 +478,7 @@
   align-items: center;
   background: none;
   border: 0;
-  color: var(--plu-gold-500, var(--color-brand-gold));
+  color: var(--color-accent, var(--color-brand-gold));
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
@@ -490,13 +490,13 @@
   padding: 0;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 35%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 35%, transparent);
   text-underline-offset: 3px;
 }
 
 .login-howto__action:hover {
-  color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 88%, white);
-  text-decoration-color: color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 55%, transparent);
+  color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 88%, white);
+  text-decoration-color: color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 55%, transparent);
 }
 
 .login-page__footer {
@@ -661,7 +661,9 @@ body:not(:has(.app-shell)) .auth-layout {
   --auth-visual-ink: #f3f5f8;
   --auth-visual-ink-muted: color-mix(in srgb, var(--auth-visual-ink) 76%, transparent);
   --auth-visual-ink-faint: color-mix(in srgb, var(--auth-visual-ink) 50%, transparent);
-  --auth-visual-gold: var(--plu-gold-400);
+  /* Acento fijo como la tinta: el acento del tema es azul nacional en claro y
+     sobre la foto oscura no se lee. */
+  --auth-visual-accent: var(--plu-argentina-sky);
   --auth-visual-shade: var(--plu-cool-950, #0a0c10);
   display: none;
 }
@@ -750,7 +752,7 @@ body:not(:has(.app-shell)) .auth-layout {
   color: var(--auth-visual-ink-faint);
   display: flex;
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 600;
   gap: 14px;
   letter-spacing: 0.18em;
@@ -760,7 +762,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout__kicker::before {
-  background: var(--auth-visual-gold);
+  background: var(--auth-visual-accent);
   block-size: 1px;
   content: '';
   flex: none;
@@ -772,18 +774,19 @@ body:not(:has(.app-shell)) .auth-layout {
   animation: auth-visual-enter var(--motion-slow) var(--ease-out) both;
   animation-delay: 120ms;
   color: var(--auth-visual-ink);
-  font-family: var(--font-display);
-  font-size: clamp(2.6rem, 5vw, 4.75rem);
-  font-weight: 700;
-  letter-spacing: -0.052em;
-  line-height: 0.94;
+  font-family: var(--font-headline);
+  font-size: clamp(2.9rem, 5.6vw, 5.5rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
-  max-width: 9ch;
+  max-width: 10ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
 .auth-layout__slogan-line {
-  color: var(--auth-visual-gold);
+  color: var(--auth-visual-accent);
   display: block;
 }
 
@@ -813,7 +816,7 @@ body:not(:has(.app-shell)) .auth-layout {
   border-top: 1px solid color-mix(in srgb, var(--auth-visual-ink) 14%, transparent);
   color: var(--auth-visual-ink-faint);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 500;
   letter-spacing: 0.2em;
   line-height: 1.5;
@@ -866,7 +869,7 @@ body:not(:has(.app-shell)) .auth-layout {
   }
 
   .auth-layout--login .auth-layout__kicker {
-    font-size: 9.5px;
+    font-size: var(--type-eyebrow);
     gap: 10px;
     letter-spacing: 0.16em;
   }
@@ -953,9 +956,9 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout .auth-immersive-glass__title {
-  font-size: clamp(2rem, 2.9vw, 2.625rem);
-  letter-spacing: -0.045em;
-  line-height: 1.02;
+  font-size: clamp(2.25rem, 3.2vw, 3rem);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
   max-width: 14ch;
   text-wrap: balance;
 }
@@ -1013,6 +1016,16 @@ body:not(:has(.app-shell)) .auth-layout {
 
   .auth-layout--login .login-field__control {
     gap: 0;
+  }
+
+  /* Anclado arriba, no centrado en el alto: centrado, el formulario subía
+     ~50px al aparecer un error (y ~100px al abrir «Olvidaste tu contraseña»)
+     porque la columna crece desde el medio. En mobile ya iba arriba. El
+     margen es proporcional a la altura para no cambiar la posición de reposo.
+     El doble selector iguala el peso de la variante `[data-theme='light']` de
+     la regla base, que si no le ganaba en claro. */
+  .auth-layout.auth-layout--login .auth-immersive-glass {
+    margin-block: clamp(0px, 8vh, 72px) auto;
   }
 }
 
@@ -1102,7 +1115,7 @@ body:not(:has(.app-shell)) .auth-layout {
   background:
     radial-gradient(
       ellipse 60% 80% at 20% 40%,
-      color-mix(in srgb, var(--plu-gold-500) 8%, transparent),
+      color-mix(in srgb, var(--color-accent) 8%, transparent),
       transparent 70%
     ),
     radial-gradient(
@@ -1181,7 +1194,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass__logo {
-  color: var(--plu-gold-500);
+  color: var(--color-accent);
 }
 
 .auth-immersive-glass__copy {
@@ -1204,17 +1217,18 @@ body:not(:has(.app-shell)) .auth-layout {
 
 /* El oro de marca no llega a AA en texto chico sobre canvas claro. */
 [data-theme='light'] .auth-immersive-glass__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-600) 68%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 68%, var(--color-text-primary));
 }
 
 .auth-immersive-glass__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 4vw, 2rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
+  font-family: var(--font-headline);
+  font-size: clamp(2rem, 4.4vw, 2.5rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
   margin: 0;
+  text-transform: uppercase;
 }
 
 .auth-immersive-glass__lead {
@@ -1278,11 +1292,10 @@ body:not(:has(.app-shell)) .auth-layout {
   color: color-mix(in oklab, var(--color-text-muted) 92%, transparent);
   display: block;
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0;
   margin-bottom: 6px;
-  text-transform: uppercase;
   transition: color 180ms var(--ease-out);
 }
 
@@ -1426,13 +1439,13 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__forgot:hover {
-  color: var(--plu-gold-500, var(--color-brand-gold));
-  text-decoration-color: color-mix(in oklab, var(--plu-gold-500) 50%, transparent);
+  color: var(--color-accent, var(--color-brand-gold));
+  text-decoration-color: color-mix(in oklab, var(--color-accent) 50%, transparent);
 }
 
 [data-theme='light'] .auth-immersive-glass .login-field__forgot:hover {
-  color: var(--plu-gold-600, var(--color-brand-gold));
-  text-decoration-color: color-mix(in oklab, var(--plu-gold-600) 45%, transparent);
+  color: var(--color-accent-ink, var(--color-brand-gold));
+  text-decoration-color: color-mix(in oklab, var(--color-accent-ink) 45%, transparent);
 }
 
 /* Una sola superficie editorial: línea inferior que se dibuja en oro al
@@ -1449,7 +1462,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__control::after {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   bottom: -1px;
   content: '';
   height: 1.5px;
@@ -1500,7 +1513,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-field__control:focus-within .login-field__icon {
-  color: var(--plu-gold-500);
+  color: var(--color-accent);
 }
 
 .auth-immersive-glass .login-field__toggle {
@@ -1542,7 +1555,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 [data-theme='light'] .auth-immersive-glass .login-field__hint {
-  color: color-mix(in oklab, var(--plu-gold-600) 68%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent-ink) 68%, var(--color-text-primary));
 }
 
 .auth-immersive-glass .login-field__hint svg {
@@ -1617,12 +1630,12 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-immersive-glass .login-remember__input:hover ~ .login-remember__box {
-  border-color: color-mix(in oklab, var(--plu-gold-500) 55%, var(--color-text-primary) 22%);
+  border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-text-primary) 22%);
 }
 
 .auth-immersive-glass .login-remember__input:checked ~ .login-remember__box {
-  background: var(--plu-gold-500);
-  border-color: var(--plu-gold-500);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .auth-immersive-glass .login-remember__input:checked ~ .login-remember__box svg {
@@ -1684,7 +1697,7 @@ body:not(:has(.app-shell)) .auth-layout {
 }
 
 .auth-layout--login .login-form__footer .login-join__link {
-  color: var(--plu-gold-500, var(--color-brand-gold));
+  color: var(--color-accent, var(--color-brand-gold));
   font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 650;
@@ -1697,13 +1710,13 @@ body:not(:has(.app-shell)) .auth-layout {
 .auth-layout--login .login-form__footer .login-join__link:hover {
   color: color-mix(
     in oklab,
-    var(--plu-gold-400, var(--color-brand-gold)) 70%,
+    var(--color-accent-hover, var(--color-brand-gold)) 70%,
     var(--color-text-primary)
   );
 }
 
 [data-theme='light'] .auth-layout--login .login-form__footer .login-join__link {
-  color: var(--plu-gold-600, var(--color-brand-gold));
+  color: var(--color-accent-ink, var(--color-brand-gold));
 }
 
 [data-theme='light'] .auth-layout--login .login-form__footer .login-join__link:hover {
@@ -1873,6 +1886,28 @@ body:not(:has(.app-shell)) .auth-layout {
     margin-block: -13px;
     padding-block: 13px;
   }
+
+  /* «Recordarme» medía 16px de alto, «Afiliate» 29 y «Volver al sitio» 19:
+     toda la fila es zona de toque, con padding que se compensa en el margen
+     para que la maqueta no se mueva. */
+  .auth-immersive-glass .login-remember {
+    margin-block: -12px -14px;
+    min-height: 44px;
+  }
+
+  .auth-layout--login .login-form__footer .login-join__link {
+    display: inline-flex;
+    align-items: center;
+    margin-block: -8px;
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  .auth-layout .login-page__footer.auth-layout__footer button {
+    margin-block: -13px;
+    min-height: 44px;
+    padding-block: 13px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1904,5 +1939,261 @@ body:not(:has(.app-shell)) .auth-layout {
   .auth-immersive-glass .login-submit:active:not(:disabled),
   .auth-immersive-glass .login-submit:hover:not(:disabled) .login-submit__mark {
     transform: none;
+  }
+}
+
+/* ── 8. Puerta de seguridad (/evento/:slug/seguridad) ─────────────────── */
+
+.auth-layout--security-gate .auth-layout__content {
+  position: relative;
+}
+
+.security-gate__topbar {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: 16px var(--auth-panel-pad-x) 0;
+  position: relative;
+  z-index: 3;
+}
+
+.security-gate__topbar-brand {
+  display: none;
+}
+
+.security-gate__topbar-controls {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Anclado arriba y no centrado: al cambiar de modo (el código es un campo, la
+   cuenta son dos) o al aparecer un error, el titular no salta. */
+.auth-layout--security-gate .auth-immersive-page {
+  align-items: flex-start;
+  padding-top: clamp(16px, 3vh, 32px);
+}
+
+@media (min-width: 600px) {
+  .auth-layout--security-gate .auth-immersive-page {
+    padding-top: clamp(72px, 15vh, 150px);
+  }
+}
+
+/* La tarjeta trae margen vertical automático (también en la regla del tema
+   claro), que la recentra igual: se anula con la misma especificidad. */
+.auth-layout--security-gate .auth-immersive-glass,
+[data-theme='light'] .auth-layout--security-gate .auth-immersive-glass {
+  margin-block: 0;
+}
+
+.security-gate__switch.segmented-switch {
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  box-shadow: none;
+}
+
+.security-gate__switch .segmented-switch__thumb {
+  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  box-shadow: none;
+}
+
+.security-gate__switch .segmented-switch__thumb::after {
+  display: none;
+}
+
+.security-gate__switch .segmented-switch__option {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  min-height: 38px;
+  text-transform: none;
+}
+
+/* Todos los campos de esta puerta van en caja (el código y la cuenta), para que
+   los dos modos se lean como la misma pieza y no como dos formularios. El código
+   es además la credencial: caja más alta y texto de 24 px. Antes la regla
+   `.auth-immersive-glass .login-field__control input` le ganaba por
+   especificidad y el código salía en texto común de 15 px. El foco lo marca
+   la caja entera (anillo), no un segundo recuadro alrededor del input. */
+.auth-immersive-glass .security-gate__form .login-field__control {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  border-radius: 12px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    box-shadow var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control::after {
+  content: none;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control:hover:not(:focus-within) {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border-color: color-mix(in srgb, var(--color-text-primary) 30%, transparent);
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control:focus-within {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+/* El anillo institucional de foco va encima del borde de la caja: una sola
+   línea de 2 px y no el borde más otro recuadro separado 4 px. */
+.auth-immersive-glass .security-gate__form .login-field__control:has(input:focus-visible) {
+  border-radius: 12px;
+  outline-offset: -1px;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control input {
+  min-height: 50px;
+  padding: 0;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__control:has(.login-field__toggle) input {
+  padding-right: 34px;
+}
+
+.auth-immersive-glass .security-gate__form .login-field__toggle {
+  right: 12px;
+}
+
+/* Error: la caja entera se marca (el texto de abajo solo lo explica) y se
+   sacude una vez. Es respuesta a un intento fallido, no decoración. */
+.auth-immersive-glass .security-gate__form .login-field.is-invalid .login-field__control {
+  background: color-mix(in srgb, var(--plu-red-500) 6%, transparent);
+  border-color: var(--plu-red-500);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .security-gate__code-field.is-invalid .login-field__control {
+    animation: security-gate-reject 360ms var(--ease-out, ease-out) 1;
+  }
+}
+
+@keyframes security-gate-reject {
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+/* Seis tramos bajo la caja: cuántos caracteres van de los 6 del código. */
+.security-gate__code-progress {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(6, 1fr);
+  margin-top: 8px;
+}
+
+.security-gate__code-progress i {
+  background: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  border-radius: 2px;
+  height: 3px;
+  transform-origin: left center;
+  transition:
+    background-color 160ms var(--ease-out, ease-out),
+    transform 160ms var(--ease-out, ease-out);
+}
+
+.security-gate__code-progress i.is-filled {
+  background: var(--color-accent);
+}
+
+.security-gate__code-field.is-invalid .security-gate__code-progress i {
+  background: var(--plu-red-500);
+}
+
+.auth-immersive-glass .security-gate__code-field .login-field__control {
+  min-height: 64px;
+}
+
+.auth-immersive-glass .security-gate__code-field input.security-gate__code-input {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  min-height: 62px;
+  outline: none;
+  padding: 0;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.auth-immersive-glass .security-gate__code-field .security-gate__code-input::placeholder {
+  color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  letter-spacing: 0.24em;
+}
+
+.auth-immersive-glass .security-gate__code-field .security-gate__code-input[readonly] {
+  color: var(--color-text-muted);
+}
+
+.security-gate__code-field .login-field__toggle[aria-pressed='true'] {
+  color: var(--color-brand-gold);
+}
+
+.security-gate__loading {
+  align-items: center;
+  text-align: center;
+}
+
+.security-gate__loading .auth-immersive-glass__lead {
+  max-width: 34ch;
+}
+
+.auth-layout .security-gate__account-choice .auth-immersive-glass__lead {
+  color: var(--color-text-secondary);
+  max-width: 37ch;
+}
+
+.security-gate__account-choice .btn {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .security-gate__topbar {
+    padding-top: 12px;
+  }
+
+  /* La banda de la foto ya lleva el membrete: un segundo logo arriba del
+     formulario era el mismo sello dos veces en 200 px. */
+  .security-gate__topbar-brand {
+    display: none;
+  }
+
+  .auth-layout--security-gate .auth-layout__visual {
+    height: clamp(148px, 21vh, 184px);
+    padding-top: 18px;
+  }
+
+  /* El cuerpo de las pantallas de acceso está fijado a 100dvh: la foto más la
+     tarjeta con un error superan el alto de un teléfono y el botón quedaba
+     inalcanzable. El panel pasa a ser el que scrollea, acotado al espacio que
+     deja la foto. */
+  .auth-layout--security-gate {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+
+  .auth-layout--security-gate .auth-layout__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .auth-layout--security-gate .auth-immersive-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 }

@@ -1,0 +1,142 @@
+/* "¿Quién es tu entrenador/a?" (CoachQuestionBanner) como pieza propia de la
+   cuenta: a la izquierda la pregunta en titular display con su ícono; a la
+   derecha el buscador, la acción y la aclaración del pesaje. Sin vidrio ni
+   filete lateral: una superficie con un velo de acento y una regla fina
+   arriba. En angosto se apila. */
+
+.account-verify.coach-card {
+  -webkit-backdrop-filter: none;
+  align-items: center;
+  backdrop-filter: none;
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--color-accent) 9%, transparent) 0%,
+      transparent 55%
+    ),
+    var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+  box-shadow: none;
+  display: grid;
+  gap: 20px clamp(24px, 4vw, 56px);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  overflow: hidden;
+  padding: clamp(22px, 3vw, 32px) clamp(20px, 3vw, 34px);
+}
+
+/* La regla de acento pasa de filete vertical a línea superior que se apaga
+   en los extremos. */
+.account-verify.coach-card::before {
+  background: linear-gradient(90deg, transparent, var(--color-accent) 50%, transparent);
+  border-radius: 0;
+  height: 1px;
+  inset: 0 0 auto;
+  opacity: 0.8;
+  width: auto;
+}
+
+.coach-card__head {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+}
+
+.coach-card__icon {
+  align-items: center;
+  background: var(--color-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+  border-radius: 50%;
+  color: var(--color-accent-ink);
+  display: inline-flex;
+  flex: none;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+
+.coach-card__titles {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coach-card__eyebrow {
+  color: var(--color-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.account-verify.coach-card .coach-card__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(24px, 2.6vw, 32px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.98;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.coach-card__body {
+  min-width: 0;
+}
+
+.coach-card .account-coach-question {
+  margin: 0;
+  max-width: none;
+}
+
+.coach-card .account-coach-question__row {
+  gap: 10px 12px;
+}
+
+.coach-card .account-coach-question__row .account-verify__otp-submit {
+  border: 0;
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  min-height: 48px;
+  padding: 0 24px;
+  text-transform: uppercase;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.coach-card .account-coach-question__row .account-verify__otp-submit:hover:not(:disabled) {
+  background: var(--color-brand-action-hover);
+}
+
+.coach-card .account-coach-question__row .account-verify__otp-submit:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* Respondido: una sola línea con la tilde, sin la grilla de dos columnas. */
+.account-verify.coach-card--done {
+  display: flex;
+  gap: 14px;
+  padding-block: 18px;
+}
+
+[data-theme='light'] .account-verify.coach-card {
+  background: var(--color-bg-surface);
+}
+
+@media (max-width: 760px) {
+  .account-verify.coach-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .coach-card .account-coach-question__row .account-verify__otp-submit {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-card .account-coach-question__row .account-verify__otp-submit {
+    transition: none;
+  }
+}
