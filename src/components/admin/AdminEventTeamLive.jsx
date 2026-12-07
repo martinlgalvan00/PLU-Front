@@ -1,15 +1,20 @@
-import { useMemo, useState } from 'react'
-import { Activity, RefreshCw, ShieldCheck, Users, WifiOff } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
+import { Activity, QrCode, RefreshCw, ShieldCheck, Users, WifiOff } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AdminEmptyState from './AdminEmptyState.jsx'
+import AdminIconButton from './AdminIconButton.jsx'
 import AnalyticsStatTile from './AnalyticsStatTile.jsx'
 import { AdminIdentityCell } from './AdminTableCells.jsx'
 import Button from '../ui/Button.jsx'
 import Pill from '../ui/Pill.jsx'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
+import SecurityCredentialModal from './SecurityCredentialModal.jsx'
 import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
 import { useEventSecurityDirectory } from '../../hooks/useEventSecurityDirectory.js'
+import { useSecurityAccessActivity } from '../../hooks/useSecurityAccessActivity.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { getSecurityAccessActivityRequest } from '../../lib/api.js'
+import { accessNeedsReview, describeDevice } from '../../services/securityAccessActivity.js'
 import { buildTeamLive } from '../../services/securityTeamLive.js'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
@@ -31,16 +36,31 @@ export default function AdminEventTeamLive({
   eventId,
   eventSlug,
   onAssignMember,
+  onCreateSecurityAccessLink,
   onListSecurityUsers,
   onListZones,
   onLoad = getEventCommandCenter,
+  onLoadAccess = getSecurityAccessActivityRequest,
   reloadToken = 0,
 }) {
   const { t, locale } = useI18n()
   const directory = useEventSecurityDirectory({ eventId, onListSecurityUsers, onListZones, reloadToken })
   const feed = useEventCommandCenter(eventSlug, onLoad)
+  const access = useSecurityAccessActivity({
+    enabled: canManageUsers,
+    eventId,
+    onLoad: onLoadAccess,
+    refreshKey: feed.loadedAt,
+  })
   const [assigningId, setAssigningId] = useState(null)
   const [message, setMessage] = useState(null)
+  const [credentialUser, setCredentialUser] = useState(null)
+  const credentialUserId = credentialUser?.id
+  // El modal vuelve a leer cada vez que cambia esta función: tiene que ser estable.
+  const generateCredential = useCallback(
+    (options) => onCreateSecurityAccessLink(credentialUserId, options),
+    [onCreateSecurityAccessLink, credentialUserId],
+  )
 
   const live = useMemo(
     () =>
@@ -58,7 +78,16 @@ export default function AdminEventTeamLive({
     minute: '2-digit',
     timeZone: 'America/Argentina/Buenos_Aires',
   })
+  const whenFormatter = new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
   const canAssign = canManageUsers && Boolean(onAssignMember) && directory.zones.length > 0
+  const canCredential = canManageUsers && Boolean(onCreateSecurityAccessLink)
+  const showAccess = canManageUsers
   const { totals } = live
   const topAdmitted = Math.max(1, ...live.people.map((person) => person.admittedToday))
   const numberLocale = locale === 'en' ? 'en-US' : 'es-AR'
@@ -272,6 +301,9 @@ export default function AdminEventTeamLive({
                   <th scope="col">{t('admin.eventEditor.security.teamLive.status')}</th>
                   <th scope="col">{t('admin.eventEditor.security.commandCenter.last15')}</th>
                   <th scope="col">{t('admin.eventEditor.security.commandCenter.today')}</th>
+                  {showAccess ? (
+                    <th scope="col">{t('admin.eventEditor.security.teamLive.access')}</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -325,6 +357,20 @@ export default function AdminEventTeamLive({
                         <i aria-hidden style={{ '--share': share(person.admittedToday, topAdmitted) }} />
                       </span>
                     </td>
+                    {showAccess ? (
+                      <td data-label={t('admin.eventEditor.security.teamLive.access')}>
+                        <PersonAccess
+                          activity={access.byUser?.get(person.user.id)}
+                          loaded={access.byUser != null}
+                          person={person}
+                          t={t}
+                          when={(iso) => whenFormatter.format(new Date(iso))}
+                          onOpenCredential={
+                            canCredential && person.enabled ? () => setCredentialUser(person.user) : null
+                          }
+                        />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -347,6 +393,95 @@ export default function AdminEventTeamLive({
           ) : null}
         </>
       )}
+
+      {credentialUser ? (
+        <SecurityCredentialModal
+          key={credentialUser.id}
+          user={credentialUser}
+          onGenerate={generateCredential}
+          onClose={() => {
+            setCredentialUser(null)
+            access.reload()
+          }}
+        />
+      ) : null}
     </section>
+  )
+}
+
+/**
+ * Cómo entró una persona: sesiones abiertas, dispositivos y último ingreso, con
+ * el detalle de sus últimas sesiones. Marca "Revisar" cuando hay más accesos de
+ * los que explica una persona. Solo informa: cortar el acceso es reemplazar la
+ * credencial, que pide confirmación.
+ */
+function PersonAccess({ activity, loaded, onOpenCredential, person, t, when }) {
+  const key = (name, values) => t(`admin.eventEditor.security.teamLive.${name}`, values)
+
+  if (!loaded || !activity) {
+    return <span className="admin-team-live__access-none">{key('accessUnavailable')}</span>
+  }
+  if (!activity.firstLoginAt) {
+    return (
+      <div className="admin-team-live__access">
+        <span className="admin-team-live__access-none">{key('accessNever')}</span>
+        {onOpenCredential ? (
+          <AdminIconButton
+            icon={QrCode}
+            label={key('accessCredentialFor', { name: person.user.name })}
+            onClick={onOpenCredential}
+          />
+        ) : null}
+      </div>
+    )
+  }
+
+  const review = accessNeedsReview(activity)
+  const sessionsLabel = !activity.activeSessions
+    ? key('accessSessionsNone')
+    : activity.activeSessions === 1
+      ? key('accessSessionsOne')
+      : key('accessSessionsMany', { count: activity.activeSessions })
+  const devicesLabel =
+    activity.activeDevices === 1
+      ? key('accessDevicesOne')
+      : key('accessDevicesMany', { count: activity.activeDevices })
+
+  return (
+    <div className="admin-team-live__access">
+      <div className="admin-team-live__access-main">
+        <strong>{sessionsLabel}</strong>
+        {activity.activeSessions ? <small>{devicesLabel}</small> : null}
+        <small>{key('accessLast', { when: when(activity.lastLoginAt) })}</small>
+        {review ? (
+          <span className="admin-team-live__access-review" title={key('accessReviewHint')}>
+            <Pill tone="warning">{key('accessReview')}</Pill>
+            <span className="visually-hidden">{key('accessReviewHint')}</span>
+          </span>
+        ) : null}
+        <details className="admin-team-live__access-details">
+          <summary>{key('accessDetails')}</summary>
+          <ul>
+            {activity.sessions.map((row) => (
+              <li key={`${row.startedAt}-${row.userAgent}`} className={row.active ? 'is-open' : undefined}>
+                <span>{describeDevice(row.userAgent) || key('accessUnknownDevice')}</span>
+                <small>
+                  {when(row.startedAt)} · {key(row.active ? 'accessSessionOpen' : 'accessSessionClosed')}
+                </small>
+              </li>
+            ))}
+          </ul>
+          <p>{key('accessDevicesNote')}</p>
+          <p>{key('accessFirst', { when: when(activity.firstLoginAt) })}</p>
+        </details>
+      </div>
+      {onOpenCredential ? (
+        <AdminIconButton
+          icon={QrCode}
+          label={key('accessCredentialFor', { name: person.user.name })}
+          onClick={onOpenCredential}
+        />
+      ) : null}
+    </div>
   )
 }

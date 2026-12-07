@@ -32,6 +32,10 @@ import {
 } from '../services/securityAccessCredential.js'
 import { accessTokenMatchesVersion, verifyAccessToken } from '../services/securityAccessToken.js'
 import {
+  ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
+  summarizeAccessActivity,
+} from '../services/securityAccessActivity.js'
+import {
   createStaffEmailChangeToken,
   verifyStaffEmailChangeToken,
 } from '../services/staffEmailChangeToken.js'
@@ -1493,6 +1497,37 @@ export function createAuthRoutes({
       next(error)
     }
   })
+
+  // Cómo entró cada cuenta de puerta del evento (primer/último ingreso, sesiones
+  // abiertas, dispositivos). Solo lectura; mismos permisos que la lista de cuentas.
+  router.get(
+    '/security-users/access-activity',
+    ...manageUsersGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      res.set('Cache-Control', 'no-store')
+      try {
+        const prisma = getPrisma()
+        const eventId = String(req.query.eventId ?? '')
+        if (!eventId) throw new HttpError(400, 'Falta eventId.')
+        assertEventAccess(req, { eventId })
+
+        const where = { role: 'seguridad_plu_arg', eventId }
+        const [users, sessions] = await Promise.all([
+          prisma.user.findMany({ where, select: { id: true, lastLoginAt: true } }),
+          prisma.session.findMany({
+            where: { user: where },
+            select: { userId: true, userAgent: true, createdAt: true, expiresAt: true, revokedAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
+          }),
+        ])
+        res.json({ activity: summarizeAccessActivity({ users, sessions }) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   router.patch(
     '/security-users/:userId/status',

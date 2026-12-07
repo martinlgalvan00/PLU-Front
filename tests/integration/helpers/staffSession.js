@@ -226,10 +226,19 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
     },
     session: {
       create: async ({ data }) => {
-        const session = { id: `ses-${sessions.length + 1}`, ...data }
+        const session = { id: `ses-${sessions.length + 1}`, createdAt: new Date(), ...data }
         sessions.push(session)
         return session
       },
+      // Solo el filtro por dueño (evento y rol) que usa la actividad de acceso del equipo.
+      findMany: async ({ where } = {}) =>
+        sessions.filter((session) => {
+          const owner = users.find((user) => user.id === session.userId)
+          return (
+            (!where?.user?.eventId || owner?.eventId === where.user.eventId) &&
+            (!where?.user?.role || owner?.role === where.user.role)
+          )
+        }),
       findUnique: async ({ where }) => {
         const session = sessions.find((item) => item.tokenHash === where.tokenHash)
         if (!session) return null

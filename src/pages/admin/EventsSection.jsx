@@ -2153,6 +2153,7 @@ export default function EventsSection({
                               eventId={selectedEvent.id}
                               eventSlug={selectedEvent.slug}
                               onAssignMember={onAssignSecurityZone}
+                              onCreateSecurityAccessLink={onCreateSecurityAccessLink}
                               onListSecurityUsers={onListSecurityUsers}
                               onListZones={onListSecurityZones}
                               reloadToken={zonesReloadToken}
