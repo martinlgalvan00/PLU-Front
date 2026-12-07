@@ -123,15 +123,194 @@
   margin: clamp(18px, 2.6vh, 26px) 0 0;
 }
 
-/* Próximamente: la portada es la página entera; el himno, su única acción. */
+/* ── Próximamente ────────────────────────────────────────────────────
+   La portada es la página entera. Capas (de fondo a frente): obsidiana,
+   luz celeste, discos, el año, la bandera, grano (backgrounds.css) y un
+   velo que cuida la lectura. El himno es la única acción. */
 .national-soon {
   /* La barra inferior mobile (si está montada) no tapa el reproductor. */
+  background-color: var(--plu-obsidian);
   min-height: calc(100svh - var(--tab-bar-clearance, 0px));
+  overflow: hidden;
 }
 
-/* Aire al pie para que el botón de ayuda flotante no pise el tiempo. */
+.national-soon__stage {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.national-soon__stage > * {
+  position: absolute;
+}
+
+/* Luz ambiental: una fuente celeste detrás de la bandera. */
+.national-soon__light {
+  background:
+    radial-gradient(
+      ellipse 62% 70% at 78% 44%,
+      color-mix(in srgb, var(--plu-argentina-sky) 22%, transparent) 0%,
+      color-mix(in srgb, var(--plu-midnight) 60%, transparent) 38%,
+      transparent 72%
+    ),
+    radial-gradient(ellipse 80% 55% at 8% 100%, color-mix(in srgb, var(--plu-midnight) 70%, transparent), transparent 70%);
+  inset: 0;
+}
+
+/* Nivel real del himno: casi imperceptible, solo da vida a la luz. */
+.national-soon__pulse {
+  background: radial-gradient(
+    ellipse 45% 55% at 78% 44%,
+    color-mix(in srgb, var(--plu-argentina-sky) 30%, transparent),
+    transparent 70%
+  );
+  inset: 0;
+  opacity: calc(var(--anthem-level, 0) * 0.55);
+  transition: opacity 180ms linear;
+}
+
+/* Discos: aros finos centrados detrás de la bandera. */
+.national-soon__plates {
+  aspect-ratio: 1;
+  color: color-mix(in srgb, var(--plu-glacier) 15%, transparent);
+  height: min(118vh, 78vw);
+  right: -16vw;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.national-soon__plates-art {
+  display: block;
+  fill: none;
+  height: 100%;
+  stroke: currentColor;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  width: 100%;
+}
+
+.national-soon__plates-art circle {
+  vector-effect: non-scaling-stroke;
+}
+
+/* El año, en gran escala: solo contorno, como grabado en la placa. */
+.national-soon__year {
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--plu-glacier) 11%, transparent);
+  color: color-mix(in srgb, var(--plu-glacier) 2%, transparent);
+  font-family: var(--font-headline);
+  font-size: clamp(9rem, 27vw, 36rem);
+  font-weight: 700;
+  left: 1vw;
+  letter-spacing: -0.01em;
+  line-height: 0.8;
+  top: 9vh;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.national-soon__flag {
+  inset: 0;
+}
+
+/* Velo: el texto vive a la izquierda sobre obsidiana, la bandera a la derecha. */
+.national-soon__scrim {
+  background:
+    linear-gradient(
+      90deg,
+      var(--plu-obsidian) 0%,
+      color-mix(in srgb, var(--plu-obsidian) 88%, transparent) 30%,
+      transparent 62%
+    ),
+    linear-gradient(0deg, var(--plu-obsidian) 0%, transparent 38%);
+  inset: 0;
+}
+
 .national-soon .national-hero__inner {
+  /* Aire al pie para que el botón de ayuda flotante no pise el tiempo. */
   padding-bottom: clamp(72px, 10vh, 104px);
+  position: relative;
+  z-index: 1;
+}
+
+.national-soon__copy {
+  /* El titular se mide contra el ancho real de la columna (cqw), no el de la ventana. */
+  container-type: inline-size;
+  max-width: 60rem;
+}
+
+.national-soon__rule {
+  transform-origin: left center;
+}
+
+/* Titular: CAMPEONATO fino y espaciado; NACIONAL. monumental, en metal frío. */
+.national-soon__title {
+  display: grid;
+  font-family: var(--font-headline);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.88;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.national-soon__mask {
+  display: block;
+  overflow: hidden;
+  padding-block: 0.03em 0.07em;
+}
+
+.national-soon__eyebrow-word {
+  color: color-mix(in srgb, var(--plu-platinum) 82%, transparent);
+  display: block;
+  font-size: clamp(1.05rem, 2.2vw, 1.9rem);
+  font-weight: 500;
+  letter-spacing: 0.46em;
+  margin-bottom: 0.35em;
+}
+
+.national-soon__word {
+  background: linear-gradient(
+    180deg,
+    var(--plu-ice-white) 0%,
+    var(--plu-ice-white) 38%,
+    var(--plu-platinum) 70%,
+    color-mix(in srgb, var(--plu-argentina-sky) 55%, var(--plu-platinum)) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: block;
+  /* El ancho se calcula por cantidad de letras: nunca se corta ni se desborda. */
+  font-size: clamp(3rem, min(calc(100cqw / (var(--word-length, 8) * 0.49)), 13rem), 13rem);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+.national-soon__stop {
+  -webkit-text-fill-color: var(--plu-argentina-sky);
+  color: var(--plu-argentina-sky);
+}
+
+.national-soon__status {
+  align-items: center;
+  color: var(--plu-argentina-sky);
+  display: inline-flex;
+  font-size: clamp(12px, 1.05vw, 14px);
+  font-weight: 650;
+  gap: 16px;
+  letter-spacing: 0.36em;
+  margin: clamp(16px, 2.6vh, 26px) 0 0;
+  text-transform: uppercase;
+}
+
+.national-soon__status-rule {
+  background: currentColor;
+  display: block;
+  height: 1px;
+  width: clamp(28px, 4vw, 56px);
 }
 
 .national-soon__lead {
@@ -140,11 +319,138 @@
 }
 
 .national-soon__anthem {
-  border-top: 1px solid var(--color-border);
-  margin-top: clamp(32px, 5vh, 48px);
-  max-width: 34rem;
-  padding-top: clamp(20px, 3vh, 28px);
+  margin-top: clamp(28px, 4.5vh, 44px);
+  max-width: 38rem;
   width: 100%;
+}
+
+/* ── Bandera: cuadro quieto + escena en vivo ─────────────────────────
+   Un cuadro 16:9 (9:16 en vertical) anclado a la derecha (arriba en
+   vertical): el cuadro quieto y el canvas comparten caja, así el cambio de
+   uno a otro no mueve nada. */
+.national-flag {
+  container-type: size;
+  inset: 0;
+  /* El cuadro quieto trae fondo negro: "lighten" deja pasar la luz y los discos. */
+  mix-blend-mode: lighten;
+  overflow: hidden;
+  position: absolute;
+}
+
+.national-flag__stage {
+  aspect-ratio: 16 / 9;
+  height: max(100cqh, 56.25cqw);
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.national-flag__still,
+.national-flag__canvas {
+  display: block;
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.national-flag__still {
+  object-fit: cover;
+  transition: opacity 700ms var(--ease-out);
+}
+
+.national-flag__canvas {
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+}
+
+.national-flag[data-live] .national-flag__canvas {
+  opacity: 1;
+}
+
+.national-flag[data-live] .national-flag__still {
+  opacity: 0;
+}
+
+/* Luz y discos entran despacio, una sola vez. */
+@media (prefers-reduced-motion: no-preference) {
+  .national-soon__light {
+    animation: national-fade-in 2200ms var(--ease-out) 150ms both;
+  }
+
+  .national-soon__plates {
+    animation: national-fade-in 2600ms var(--ease-out) 350ms both;
+  }
+
+  .national-soon__year {
+    animation: national-fade-in 2600ms var(--ease-out) 500ms both;
+  }
+
+  .national-flag {
+    animation: national-fade-in 1600ms var(--ease-out) 400ms both;
+  }
+}
+
+@keyframes national-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Vertical (teléfono, tablet vertical): la bandera arriba, el texto abajo. */
+@media (max-aspect-ratio: 1/1) {
+  .national-flag__stage {
+    aspect-ratio: 9 / 16;
+    height: auto;
+    left: 50%;
+    right: auto;
+    top: 0;
+    transform: translateX(-50%);
+    width: max(100cqw, 56.25cqh);
+  }
+
+  .national-soon__light {
+    background:
+      radial-gradient(
+        ellipse 90% 40% at 55% 14%,
+        color-mix(in srgb, var(--plu-argentina-sky) 22%, transparent),
+        color-mix(in srgb, var(--plu-midnight) 60%, transparent) 45%,
+        transparent 75%
+      );
+  }
+
+  .national-soon__pulse {
+    background: radial-gradient(
+      ellipse 70% 30% at 55% 14%,
+      color-mix(in srgb, var(--plu-argentina-sky) 30%, transparent),
+      transparent 70%
+    );
+  }
+
+  .national-soon__plates {
+    height: auto;
+    right: -30vw;
+    top: 20%;
+    width: 120vw;
+  }
+
+  .national-soon__year {
+    font-size: clamp(7rem, 47vw, 24rem);
+    left: 2vw;
+    top: auto;
+    bottom: 6svh;
+  }
+
+  .national-soon__scrim {
+    background: linear-gradient(
+      0deg,
+      var(--plu-obsidian) 0%,
+      color-mix(in srgb, var(--plu-obsidian) 90%, transparent) 50%,
+      transparent 80%
+    );
+  }
+
 }
 
 /* Página completa: el reproductor discreto trae su propia regla arriba. */
@@ -586,45 +892,162 @@
   max-width: 44ch;
 }
 
-.national-prime__facts {
-  border-top: 1px solid var(--color-border);
+.national-prime__what {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  line-height: 1.65;
+  margin: 28px 0 0;
+  max-width: 46ch;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Dos filtros en orden: el riel une el corte del Nacional con el de
+   Prime Time, sin cards; cada filtro es una fila con su regla. */
+.national-prime__gates {
+  border-left: 1px solid var(--color-border);
   display: grid;
-  gap: 0;
+  gap: clamp(28px, 4vw, 44px);
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 clamp(20px, 3vw, 32px);
 }
 
-.national-prime__fact {
-  border-bottom: 1px solid var(--color-border-subtle);
-  display: grid;
-  gap: 8px;
-  padding: 22px 0;
+.national-prime__gate {
+  position: relative;
 }
 
-.national-prime__fact h3 {
-  color: var(--color-accent);
-  font-family: var(--font-headline);
-  font-size: 22px;
+.national-prime__gate::before {
+  background: var(--plu-carbon);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  content: '';
+  height: 11px;
+  left: calc(-1 * clamp(20px, 3vw, 32px) - 6px);
+  position: absolute;
+  top: 4px;
+  width: 11px;
+}
+
+.national-prime__gate:last-child::before {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.national-prime__gate-step {
+  color: var(--color-text-muted);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.14em;
   margin: 0;
   text-transform: uppercase;
 }
 
-.national-prime__fact p {
+.national-prime__gate-title {
+  color: var(--color-text-primary);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 8px 0 0;
+}
+
+.national-prime__gate-rule {
+  color: var(--color-accent);
+  font-family: var(--font-headline);
+  font-size: clamp(19px, 1.7vw, 24px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  margin: 10px 0 0;
+  text-transform: uppercase;
+}
+
+.national-prime__gate-text {
   color: var(--color-text-secondary);
   font-size: 15px;
   line-height: 1.6;
+  margin: 10px 0 0;
+  max-width: 48ch;
+}
+
+.national-prime__gate-meta {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+.national-prime__gate-meta span {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Importante: lo que no cambia frente a lo que cambia, como ficha de dos
+   columnas; el acento queda solo en "Cambia". */
+.national-prime__note {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 24px clamp(24px, 4vw, 56px);
+  padding-top: clamp(28px, 4vw, 40px);
+}
+
+.national-prime__note-title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(26px, 2.6vw, 36px);
+  font-weight: 700;
+  line-height: 1;
+  margin: 10px 0 0;
+  text-transform: uppercase;
+}
+
+.national-prime__note-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   margin: 0;
-  max-width: 46ch;
+  text-transform: uppercase;
+}
+
+.national-prime__note-col--changes .national-prime__note-label {
+  color: var(--color-accent);
+}
+
+.national-prime__note-col ul {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.national-prime__note-col li {
+  border-left: 2px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-left: 14px;
+}
+
+.national-prime__note-col--changes li {
+  border-left-color: var(--color-accent);
 }
 
 @media (min-width: 900px) {
   .national-prime__inner {
-    align-items: end;
+    align-items: start;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+
+  .national-prime__note {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 0.5fr);
+  }
+}
+
+#prime-time {
+  scroll-margin-top: var(--header-height);
 }
 
 /* ── Información oficial ─────────────────────────────────────────── */

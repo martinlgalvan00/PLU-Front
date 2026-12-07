@@ -12,6 +12,8 @@ import { runPaymentProofRetentionJob } from '../jobs/paymentProofRetentionJob.js
 import { runSecurityUserLifecycleJob } from '../jobs/securityUserLifecycleJob.js'
 import { runShopOrderExpiryJob } from '../jobs/shopOrderExpiryJob.js'
 import { HttpError } from '../lib/errors.js'
+import { getDocumentSigner } from '../lib/documentSigning.js'
+import { sealAuditLedger } from '../modules/audit/auditLedger.js'
 import { isPaymentProofRetentionJobEnabled } from '../modules/payments/paymentProofRetention.js'
 
 function hasValidCronAuthorization(request, secret) {
@@ -39,6 +41,8 @@ export function createInternalJobRoutes({
     paymentProofRetention: runners.paymentProofRetention ?? runPaymentProofRetentionJob,
     securityUserLifecycle: runners.securityUserLifecycle ?? runSecurityUserLifecycleJob,
     shopOrderExpiry: runners.shopOrderExpiry ?? runShopOrderExpiryJob,
+    auditLedgerSeal:
+      runners.auditLedgerSeal ?? ((context) => sealAuditLedger({ ...context, signer: getDocumentSigner() })),
   }
 
   router.use((req, res, next) => {
@@ -53,6 +57,17 @@ export function createInternalJobRoutes({
       return
     }
     next()
+  })
+
+  // Encadena y firma lo que la puerta y la auditoría registraron desde la
+  // última corrida. La verificación del panel también sella al abrirse.
+  router.get('/jobs/audit-ledger-seal', async (_req, res) => {
+    if (env.AUDIT_LEDGER_SEAL_JOB_ENABLED === 'false') {
+      res.json({ status: 'disabled', job: 'audit-ledger-seal' })
+      return
+    }
+    const result = await run.auditLedgerSeal({ client: getSupabaseAdmin?.(), env, limit: 50_000 })
+    res.json({ status: 'completed', job: 'audit-ledger-seal', result })
   })
 
   router.get('/jobs/payment-recovery', async (_req, res) => {

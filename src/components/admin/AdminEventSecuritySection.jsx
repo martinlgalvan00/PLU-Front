@@ -17,6 +17,7 @@ import {
   orderSecurityRoster,
   parseSecurityTeamImport,
   securityAccessEmailStatus,
+  suggestNameFromEmail,
   validateSecurityTeamMembers,
 } from '../../services/securityTeamService.js'
 import '../../styles/pages/admin-event-security.css'
@@ -136,7 +137,16 @@ export default function AdminEventSecuritySection({
 
   function handleMemberChange(id, field, value) {
     setMembers((current) =>
-      current.map((member) => (member.id === id ? { ...member, [field]: value } : member)),
+      current.map((member) => {
+        if (member.id !== id) return member
+        const next = { ...member, [field]: value }
+        // El nombre acompaña al mail mientras nadie lo haya escrito a mano:
+        // vacío, o igual a lo que el mail anterior proponía.
+        if (field === 'email' && (!member.name || member.name === suggestNameFromEmail(member.email))) {
+          next.name = suggestNameFromEmail(value)
+        }
+        return next
+      }),
     )
     setMemberErrors((current) => {
       if (!current[id]?.[field]) return current

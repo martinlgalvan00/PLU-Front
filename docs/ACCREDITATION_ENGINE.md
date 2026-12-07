@@ -340,7 +340,7 @@ Un replay no vuelve a la telemetría. Un veredicto técnico o un conflicto de cl
 
 Pendiente:
 - **Aplicar la migración** en la hosteada y poner `ACCREDITATION_ENGINE=on` en Vercel. Las dos cosas requieren OK.
-- **Escaneo en vivo del puesto** (`scanSecurityStation`): no manda clave porque no reintenta, cae al modo offline. Su sync ya es idempotente.
+- **Escaneo en vivo del puesto** (`scanSecurityStation`): manda `Idempotency-Key` y la reusa en el reescaneo de un código en duda (guardada en `sessionStorage`, `rememberStationPending`). Su sync ya es idempotente.
 - **`POST /checkin/by-ticket/:ticketId`** (lista v2): el cliente ya manda la clave, pero la ruta no está en `tickets.js` todavía. Cuando se agregue, tiene que pasar por `accreditWithEngine` (el motor necesita el `qr_token`: `findQrTokenByTicketId`).
 - **Job de retención** (`staff_purge_checkin_operations`).
 

@@ -205,7 +205,7 @@ Leyenda:
 | 12 | El operador reintenta una operación ya confirmada | ✅ No hay segundo ingreso; el estado se informa bien | Ídem 11 y 1 |
 | 13 | El servidor se reinicia en medio de una operación crítica | 🟡 Cada operación crítica es una sola RPC transaccional: se completa entera o no se completa. Las órdenes son idempotentes por clave | Funciones SQL, `concurrencyGuards` |
 | 14 | Latencia alta en la base | ✅ Supabase corta a los 20 s (antes no cortaba). Prisma tiene `pool_timeout` de 15 s | `supabaseAdminTimeout.test.js` |
-| 15 | La base no está disponible un rato | 🟡 `/ready` responde 503. El scanner del panel sigue con la lista offline; el puesto de seguridad no tiene lista offline y responde "incierto" | Runbook §3 |
+| 15 | La base no está disponible un rato | 🟡 `/ready` responde 503. El scanner del panel y el puesto de seguridad siguen con su lista offline (el puesto pasa a offline 30 s después de un "sin respuesta"). Sin señal, solo el QR: el código dictado no se valida | Runbook §3 |
 | 16 | Mercado Pago no responde | 🟡 La orden queda pendiente. La recuperan los jobs diarios `payment-recovery` y `payment-revalidation` o, en el momento, los botones Revalidar/Recuperar del panel | `paymentRecoveryWorkflow`, runbook |
 | 17 | Webhook duplicado | ✅ Se deduplica. La IPN sobre un evento ya procesado se reprocesa (por si trae un reembolso) | `mercadoPagoWebhook.integration`, `mercadoPagoIpnWebhook` |
 | 18 | Webhooks desordenados | 🟡 Se consulta el estado vigente del pago a MP, en vez de confiar en el cuerpo de la notificación, así que el orden de llegada no decide | `paymentWorkflow` |
@@ -228,7 +228,7 @@ Leyenda:
 | 35 | Reembolso concurrente con una validación | 🟡 Quedan en serie. El check-in bloquea la fila de la entrada (`lock_ticket_bundle`) y recién después lee su estado; el reembolso escribe esas mismas filas. Si el reembolso va primero, el check-in ve `cancelada` (PLU05); si va segundo, cancela una entrada ya usada | Funciones SQL |
 | 36 | Cambiar la capacidad de un evento con ventas | 🟡 La capacidad se valida solo al vender. Bajarla por debajo de lo vendido no revoca nada y cierra las ventas nuevas. ⚠️ El panel no avisa que quedó por debajo | `assert_ticket_capacity` |
 | 37 | Relojes desfasados entre dispositivos | 🟡 Manda el reloj del servidor: ventanas en `America/Argentina/Buenos_Aires` en SQL y `serverNow` en el replay | `doorClock.js`, `event_competitor_door_window` |
-| 38 | Retomar una operación pendiente después de un reinicio | ⚠️ El replay del puesto vive en memoria y se pierde si se recarga la página. Al reescanear se ve "ya usada", con hora y puerta | B-P1-1 |
+| 38 | Retomar una operación pendiente después de un reinicio | 🟡 La duda del puesto sobrevive a recargar la pestaña (`sessionStorage`, huella del código y la misma clave) durante 2 minutos, pero no a cerrar el navegador. Pasado eso, el reescaneo muestra "ya usada", con hora y puerta | B-P1-1 |
 | 39 | Varios operadores se desconectan a la vez | ⚠️ Cada uno trabaja con su lista offline. Una misma entrada puede entrar en dos puestos offline distintos y se detecta recién al sincronizar | B-P2-4 |
 | 40 | Restauración de emergencia | ❌ No ensayada. El procedimiento está en el runbook §6; los backups se verifican en el checklist | D-P2-5 |
 

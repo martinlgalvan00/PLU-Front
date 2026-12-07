@@ -244,6 +244,12 @@ export async function cancelTicketOrder(orderId, reason = '') {
   }
 }
 
+/** Traza completa de una orden (compra, pagos, mails y puerta). Solo staff de Finanzas. */
+export async function getTicketOrderTrace(orderId) {
+  const { trace } = await apiGet(`/api/tickets/orders/${encodeURIComponent(orderId)}/trace`)
+  return trace
+}
+
 /** Rechazada o cancelada vuelve a acreditarse; el server revalida el cupo. */
 export async function reinstateTicketOrder(orderId) {
   const result = await apiPost(`/api/tickets/orders/${orderId}/reinstate`, {})
@@ -258,6 +264,21 @@ export async function reinstateTicketOrder(orderId) {
 export async function listGuestTickets(eventSlug) {
   const { guests } = await apiGet(`/api/tickets/guests/${encodeURIComponent(eventSlug)}`)
   return guests ?? []
+}
+
+/**
+ * QR de cortesías vigentes (sin ingreso) para armar su PDF. Cada pedido queda
+ * en la auditoría del servidor. De a 200 órdenes, el tope de la ruta.
+ */
+export async function fetchGuestPasses(eventSlug, orderIds) {
+  const passes = []
+  for (let index = 0; index < orderIds.length; index += 200) {
+    const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}/passes`, {
+      orderIds: orderIds.slice(index, index + 200),
+    })
+    passes.push(...(Array.isArray(result?.passes) ? result.passes : []))
+  }
+  return passes
 }
 
 /**
@@ -289,6 +310,7 @@ function issuedPasses(item) {
     .filter((ticket) => ticket?.is_primary_credential !== false)
     .map((ticket) => ({
       orderId: order.id ?? null,
+      ticketId: ticket.id ?? null,
       reference: order.reference ?? null,
       email: order.buyer_email ?? null,
       attendeeName: ticket.attendee_name ?? '',

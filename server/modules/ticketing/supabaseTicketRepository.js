@@ -19,6 +19,7 @@ import {
 } from './accountTickets.js'
 import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
+import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -570,6 +571,7 @@ export function createSupabaseTicketRepository(client) {
       proof = null,
       from = null,
       to = null,
+      matchedOrderIds = [],
     } = {},
     { lifecycle = true } = {},
   ) {
@@ -601,8 +603,11 @@ export function createSupabaseTicketRepository(client) {
     if (query) {
       // Coma, paréntesis y asterisco son sintaxis del filtro de PostgREST.
       const like = `%${query.replace(/[,()*]/g, '').trim()}%`
+      // Las órdenes cuyas entradas coinciden (código, código de puerta o
+      // asistente) entran por id: Finanzas busca lo que tiene en la mano.
+      const byTicket = matchedOrderIds.length > 0 ? `,id.in.(${matchedOrderIds.join(',')})` : ''
       builder = builder.or(
-        `reference.ilike.${like},buyer_name.ilike.${like},buyer_email.ilike.${like}`,
+        `reference.ilike.${like},buyer_name.ilike.${like},buyer_email.ilike.${like}${byTicket}`,
       )
     }
 
@@ -621,6 +626,27 @@ export function createSupabaseTicketRepository(client) {
     // desempata para no repetir ni saltear filas entre páginas.
     if (limit == null) return builder.order('id', { ascending: true })
     return builder.limit(limit)
+  }
+
+  /**
+   * Órdenes cuyas entradas coinciden con el texto buscado: código de entrada,
+   * código de puerta (con o sin guion) o nombre del asistente, que no siempre
+   * es el comprador. Sin coincidencias, o si la lectura falla, la búsqueda
+   * sigue por los campos de la orden como siempre.
+   */
+  async function withTicketMatches(filters = {}) {
+    const query = String(filters.query ?? '').replace(/[,()*]/g, '').trim()
+    if (!query) return filters
+    const like = `%${query}%`
+    const gateCode = normalizeGateCode(query)
+    const conditions = [`ticket_code.ilike.${like}`, `attendee_name.ilike.${like}`]
+    if (gateCode) conditions.push(`gate_code.eq.${gateCode}`)
+    let builder = client.from('tickets').select('order_id').or(conditions.join(','))
+    if (filters.eventId) builder = builder.eq('event_id', filters.eventId)
+    const result = await builder.limit(200)
+    if (result?.error || !Array.isArray(result?.data)) return filters
+    const matchedOrderIds = [...new Set(result.data.map((row) => row.order_id).filter(Boolean))]
+    return matchedOrderIds.length > 0 ? { ...filters, matchedOrderIds } : filters
   }
 
   /**
@@ -1319,7 +1345,8 @@ export function createSupabaseTicketRepository(client) {
       )
       return rows.map(mapTicketOrderRow)
     },
-    async listOrders(filters = {}) {
+    async listOrders(rawFilters = {}) {
+      const filters = await withTicketMatches(rawFilters)
       if (filters.all) {
         let result = await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
           readAllOrders(columns, filters),
@@ -1345,8 +1372,8 @@ export function createSupabaseTicketRepository(client) {
       return rows.map(mapTicketOrderRow)
     },
     /** Totales del filtro completo del historial, no de las 200 filas listadas. */
-    async orderTotals(filters = {}) {
-      const result = await readAllOrders('id,status,amount,currency', filters)
+    async orderTotals(rawFilters = {}) {
+      const result = await readAllOrders('id,status,amount,currency', await withTicketMatches(rawFilters))
       return summarizeOrderTotals(
         assertSupabaseResult(result, 'No se pudieron sumar las ordenes de entradas.'),
       )
@@ -1628,6 +1655,61 @@ export function createSupabaseTicketRepository(client) {
           checkedInGate: checkIn?.gate ?? null,
         }
       })
+    },
+    /**
+     * QR de cortesías vigentes del evento (las elegidas). Solo entradas
+     * acreditadas y sin ingreso: lo que todavía abre la puerta.
+     */
+    async listGuestPasses(eventId, orderIds) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            `id, status, courtesy_label,
+             tickets(id, ticket_code, gate_code, qr_token, attendee_name, status,
+                     credential_label, is_primary_credential, check_ins(id), ticket_types(name))`,
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('manual_payment_channel', 'courtesy')
+          .eq('status', 'aprobado')
+          .in('id', orderIds),
+        'No se pudieron leer las entradas de los invitados.',
+      )
+      return (rows ?? []).flatMap((order) =>
+        (order.tickets ?? [])
+          // El ingreso no cambia el estado: el uso único vive en check_ins.
+          .filter(
+            (ticket) =>
+              ticket.status === 'pagada' && ticket.qr_token && (ticket.check_ins ?? []).length === 0,
+          )
+          .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
+          .map((ticket) => ({
+            orderId: order.id,
+            ticketId: ticket.id,
+            attendeeName: ticket.attendee_name ?? '',
+            ticketCode: ticket.ticket_code ?? '',
+            gateCode: ticket.gate_code ?? '',
+            qrToken: ticket.qr_token,
+            credentialLabel: ticket.credential_label ?? '',
+            ticketTypeName: ticket.ticket_types?.name ?? '',
+            label: order.courtesy_label ?? '',
+          })),
+      )
+    },
+    /** Asiento en `domain_audit_logs`. Lanza si no se pudo escribir. */
+    async recordAudit({ action, entityType, entityId, actorId, metadata = {} }) {
+      assertSupabaseResult(
+        await client.from('domain_audit_logs').insert({
+          action,
+          entity_type: entityType,
+          entity_id: String(entityId),
+          actor_type: 'staff',
+          actor_id: actorId ?? null,
+          metadata,
+        }),
+        'No se pudo registrar la descarga en la auditoría.',
+      )
     },
     async findOrderSummary(orderId) {
       return assertSupabaseResult(

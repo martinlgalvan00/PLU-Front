@@ -398,7 +398,8 @@
   text-transform: uppercase;
 }
 
-.ledger-composer__field input {
+.ledger-composer__field input,
+.ledger-composer__field select {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
   border-radius: 10px;
@@ -421,10 +422,46 @@
   opacity: 0.75;
 }
 
-.ledger-composer__field input:focus-visible {
+.ledger-composer__field input:focus-visible,
+.ledger-composer__field select:focus-visible {
   border-color: var(--admin-ink);
   outline: 2px solid var(--admin-focus);
   outline-offset: 1px;
+}
+
+/* Selector de evento: mismo campo que los demás, con el chevron de los
+   filtros en lugar de la flecha nativa del navegador. */
+/* El span de etiqueta (`__field > span`) es el rótulo en mayúsculas; el del
+   selector es un contenedor y no hereda ese estilo. */
+.ledger-composer__field > .ledger-composer__select {
+  color: var(--admin-muted);
+  display: block;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  line-height: normal;
+  position: relative;
+  text-transform: none;
+}
+
+.ledger-composer__field select {
+  appearance: none;
+  cursor: pointer;
+  padding-inline-end: 34px;
+  text-overflow: ellipsis;
+}
+
+.ledger-composer__field select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ledger-composer__select-icon {
+  inset-block-start: 50%;
+  inset-inline-end: 12px;
+  pointer-events: none;
+  position: absolute;
+  transform: translateY(-50%);
 }
 
 .ledger-composer__submit {
@@ -756,7 +793,7 @@
     width: 100%;
   }
 
-  /* Mobile: tipo → fecha e importe lado a lado → rubro → detalle → acción. */
+  /* Mobile: tipo → fecha e importe lado a lado → rubro → evento → detalle → acción. */
   .ledger-composer__kind {
     order: 1;
   }
@@ -779,16 +816,21 @@
     order: 4;
   }
 
+  .ledger-composer__field--event {
+    grid-column: 1 / -1;
+    order: 5;
+  }
+
   .ledger-composer__field--description {
     grid-column: 1 / -1;
     grid-row: auto;
-    order: 5;
+    order: 6;
   }
 
   .ledger-composer__submit {
     grid-row: auto;
     min-height: 44px;
-    order: 6;
+    order: 7;
   }
 
   .admin-finance__preset-list,
@@ -1230,6 +1272,15 @@
 
   .ledger-composer__field--event {
     grid-column: 1 / -1;
+  }
+}
+
+/* En mobile: va después del bloque anterior porque `:has(…--event)` pesa más
+   que `.ledger-composer` y, con selector de evento (lo normal), reimponía las
+   4 columnas y sacaba la fila de carga de la tarjeta. */
+@media (max-width: 640px) {
+  .ledger-composer:has(.ledger-composer__field--event) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

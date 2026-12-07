@@ -9,6 +9,13 @@ vi.mock('../src/services/ticketApi.js', () => ({
 }))
 vi.mock('../src/lib/adminToast.js', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
 
+// El armado real (html2canvas + jsPDF) se prueba aparte: acá importa qué
+// entrada se manda a la hoja, no rasterizarla en jsdom.
+const pdfRun = vi.fn()
+vi.mock('../src/hooks/useTicketPdfExport.js', () => ({
+  useTicketPdfExport: () => ({ job: null, stageRef: { current: null }, busy: false, failed: false, run: pdfRun }),
+}))
+
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
@@ -16,6 +23,9 @@ afterEach(() => {
 
 const event = {
   slug: 'pitbull-classic-2026',
+  title: 'Pitbull Classic 2026',
+  date: '12 y 13 de diciembre',
+  venue: 'Club Ejemplo',
   ticketTypes: [
     { id: 'type-general', name: 'Público general', active: true },
     { id: 'type-old', name: 'Preventa', active: false },
@@ -72,6 +82,67 @@ describe('AdminEventTicketIssue', () => {
     })
     expect(screen.getByText('Sin mail: dictale el código de puerta.')).toBeTruthy()
     expect(onIssued).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin token de QR no ofrece el PDF: sería una hoja con un código que no abre nada', async () => {
+    const { issueGuestTickets } = await import('../src/services/ticketApi.js')
+    issueGuestTickets.mockResolvedValue({
+      issued: 1,
+      emailed: 0,
+      skipped: [],
+      passes: [{ attendeeName: 'Prensa Uno', gateCode: 'K4M-7QP', ticketCode: 'TCK-1', email: null }],
+    })
+    renderIssue()
+
+    fireEvent.change(screen.getByLabelText('Nombre y apellido'), { target: { value: 'Prensa Uno' } })
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40111222' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
+
+    await waitFor(() => expect(screen.getByText('K4M-7QP')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull()
+  })
+
+  it('con DNI y nombre emite y baja el PDF de esa credencial: QR, código de puerta y tipo, sin DNI', async () => {
+    const { issueGuestTickets } = await import('../src/services/ticketApi.js')
+    issueGuestTickets.mockResolvedValue({
+      issued: 1,
+      emailed: 0,
+      skipped: [],
+      passes: [
+        {
+          attendeeName: 'Prensa Uno',
+          attendeeDni: '40111222',
+          gateCode: 'K4M-7QP',
+          ticketCode: 'TCK-1',
+          qrToken: 'tok-123',
+          credentialLabel: '',
+          email: null,
+        },
+      ],
+    })
+    renderIssue()
+
+    fireEvent.change(screen.getByLabelText('Nombre y apellido'), { target: { value: 'Prensa Uno' } })
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40111222' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
+
+    expect(pdfRun).toHaveBeenCalledTimes(1)
+    const request = pdfRun.mock.calls[0][0]
+    expect(request.filename).toBe('entrada-pitbull-classic-2026-prensa-uno-tck-1.pdf')
+    expect(request.items).toHaveLength(1)
+    const [item] = request.items
+    expect(item.qrText).toContain('tok-123')
+    expect(item.props).toMatchObject({
+      eventTitle: 'Pitbull Classic 2026',
+      date: '12 y 13 de diciembre',
+      venue: 'Club Ejemplo',
+      accessTitle: 'Público general',
+      holder: 'Prensa Uno',
+      gateCode: 'K4M-7QP',
+      ticketCode: 'TCK-1',
+    })
+    expect(JSON.stringify(item.props)).not.toContain('40111222')
   })
 
   it('si la persona ya tiene entrada, lo dice en el DNI en vez de fallar en silencio', async () => {

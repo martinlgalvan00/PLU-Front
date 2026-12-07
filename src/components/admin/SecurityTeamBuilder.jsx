@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ClipboardPaste, Mail, Plus, ShieldCheck, Trash2, Users } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { suggestNameFromEmail } from '../../services/securityTeamService.js'
 
 export default function SecurityTeamBuilder({
   members,
@@ -100,7 +101,13 @@ export default function SecurityTeamBuilder({
                   disabled={submitting}
                   aria-invalid={Boolean(rowErrors.name)}
                 />
-                {rowErrors.name && <small>{t('admin.users.errorName')}</small>}
+                {rowErrors.name ? (
+                  <small>{t('admin.users.errorName')}</small>
+                ) : member.name && member.name === suggestNameFromEmail(member.email) ? (
+                  <small className="security-team-builder__hint">
+                    {t('admin.eventEditor.security.nameFromEmailHint')}
+                  </small>
+                ) : null}
               </label>
               {hasZones && (
                 <label>

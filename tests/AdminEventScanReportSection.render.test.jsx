@@ -166,4 +166,72 @@ describe('AdminEventScanReportSection', () => {
     expect(payload.validUntil).toEqual(expect.any(String))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
+
+  describe('análisis y filtros', () => {
+    const ANALYZED = {
+      summary: {
+        total: 10,
+        admitted: 6,
+        rejected: 4,
+        byOutcome: [
+          { outcome: 'checked_in', count: 6 },
+          { outcome: 'already_used', count: 3 },
+          { outcome: 'expired', count: 1 },
+        ],
+      },
+      byGate: [
+        { gate: 'Puerta norte', count: 7 },
+        { gate: 'Puerta sur', count: 3 },
+      ],
+      byHour: [
+        { hour: '2026-08-15T13:00:00.000Z', count: 2 },
+        { hour: '2026-08-15T14:00:00.000Z', count: 8 },
+      ],
+      repeated: [],
+      recent: [
+        { ...REPORT_WITH_DATA.recent[0], id: 'a', outcome: 'checked_in', ticketCode: 'TCK-OK' },
+        { ...REPORT_WITH_DATA.recent[0], id: 'b', outcome: 'already_used', ticketCode: 'TCK-DUP' },
+        { ...REPORT_WITH_DATA.recent[0], id: 'c', outcome: 'checked_in', ticketCode: 'TCK-OFF', offline: true },
+      ],
+    }
+
+    it('resume el rechazo y su motivo principal, con el reparto por puesto', async () => {
+      renderSection(async () => ANALYZED)
+      await waitFor(() => screen.getByText('Escaneos totales'))
+
+      expect(screen.getByText(/40% de rechazo/)).toBeTruthy()
+      expect(screen.getByText(/Motivo principal: Ya ingresó \(3\)/)).toBeTruthy()
+      expect(screen.getByText('Escaneos por puesto')).toBeTruthy()
+      expect(screen.getAllByText('Puerta norte').length).toBeGreaterThan(1)
+      expect(screen.getByText(/Hora pico/)).toBeTruthy()
+    })
+
+    it('filtra los últimos intentos por resultado y los cuenta', async () => {
+      renderSection(async () => ANALYZED)
+      await waitFor(() => screen.getByText('Escaneos totales'))
+
+      const group = screen.getByRole('group', { name: 'Filtrar intentos' })
+      expect(group.textContent).toContain('Todos3')
+      expect(group.textContent).toContain('Rechazados1')
+      expect(group.textContent).toContain('Sin señal1')
+
+      fireEvent.click(screen.getByRole('button', { name: /Rechazados/ }))
+      expect(screen.getByRole('button', { name: /Rechazados/ }).getAttribute('aria-pressed')).toBe('true')
+      expect(screen.getAllByText(/TCK-DUP/).length).toBeGreaterThan(0)
+      expect(screen.queryByText(/TCK-OK/)).toBeNull()
+    })
+
+    it('busca por código sin tocar el resumen', async () => {
+      renderSection(async () => ANALYZED)
+      await waitFor(() => screen.getByText('Escaneos totales'))
+
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por código o entrada' }), {
+        target: { value: 'off' },
+      })
+      expect(screen.getAllByText(/TCK-OFF/).length).toBeGreaterThan(0)
+      expect(screen.queryByText(/TCK-DUP/)).toBeNull()
+      // Los contadores salen del informe completo, no de la búsqueda.
+      expect(screen.getByRole('group', { name: 'Filtrar intentos' }).textContent).toContain('Todos3')
+    })
+  })
 })

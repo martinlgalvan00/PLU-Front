@@ -39,6 +39,20 @@ export function deriveNameFromEmail(email) {
   return words ? `Personal ${words}` : 'Personal Seguridad'
 }
 
+/**
+ * Nombre y apellido que sugiere un mail, para autocompletar mientras se escribe:
+ * `juan.portero@…` propone "Juan Portero". Devuelve vacío si el mail no se parece
+ * a un nombre (solo números, símbolos), para no llenar el campo con basura. Es una
+ * sugerencia: la persona que da el alta siempre puede corregirla.
+ */
+export function suggestNameFromEmail(email) {
+  const local = String(email ?? '').trim().split('@')[0].split('+')[0]
+  if (!/^[\p{L}][\p{L}._-]*\d*$/u.test(local)) return ''
+  const words = local.replace(/\d+$/, '').split(/[._-]+/).filter(Boolean)
+  const name = words.map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ')
+  return name.length >= 3 ? name : ''
+}
+
 export function normalizeSecurityTeamMember(member) {
   const email = String(member.email ?? '').trim().toLowerCase()
   const explicitName = String(member.name ?? '').trim()

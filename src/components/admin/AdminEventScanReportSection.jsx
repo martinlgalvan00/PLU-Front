@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ScanSearch, ShieldAlert, ShieldPlus } from 'lucide-react'
+import { AlertTriangle, ScanSearch, Search, ShieldAlert, ShieldPlus } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AdminDataTable from './AdminDataTable.jsx'
 import AdminEmptyState from './AdminEmptyState.jsx'
@@ -38,6 +38,19 @@ const OUTCOME_TONE = Object.freeze({
   expired: 'danger',
 })
 
+const ADMITTED_OUTCOMES = new Set(['checked_in', 'ready'])
+
+function percent(part, total) {
+  return total > 0 ? Math.round((part / total) * 100) : 0
+}
+
+const ROW_FILTERS = [
+  ['all', () => true],
+  ['rejected', (row) => !ADMITTED_OUTCOMES.has(row.outcome)],
+  ['admitted', (row) => ADMITTED_OUTCOMES.has(row.outcome)],
+  ['offline', (row) => Boolean(row.offline)],
+]
+
 function outcomeLabel(t, outcome) {
   const key = `admin.checkin.scanner.outcome.${outcome}`
   const label = t(key)
@@ -57,6 +70,8 @@ export default function AdminEventScanReportSection({
   const [reloadKey, setReloadKey] = useState(0)
   const [range, setRange] = useState(null)
   const [rangeError, setRangeError] = useState(false)
+  const [rowFilter, setRowFilter] = useState('all')
+  const [rowSearch, setRowSearch] = useState('')
   const [overrideTarget, setOverrideTarget] = useState(null)
   const [overrideBusy, setOverrideBusy] = useState(false)
   const [overrideError, setOverrideError] = useState('')
@@ -110,6 +125,31 @@ export default function AdminEventScanReportSection({
 
   const summary = report?.summary ?? null
   const hasActivity = Boolean(summary?.total)
+  const outcomes = summary?.byOutcome ?? []
+  const topRejection = outcomes
+    .filter((entry) => !ADMITTED_OUTCOMES.has(entry.outcome))
+    .sort((a, b) => b.count - a.count)[0]
+  const byGate = report?.byGate ?? []
+  const gateTotal = byGate.reduce((sum, entry) => sum + entry.count, 0)
+  const byHour = report?.byHour ?? []
+  const hourPeak = byHour.reduce((best, entry) => (entry.count > (best?.count ?? 0) ? entry : best), null)
+  const hourMax = Math.max(1, ...byHour.map((entry) => entry.count))
+  const hourFormatter = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+  const recent = report?.recent ?? []
+  const needle = rowSearch.trim().toLowerCase()
+  const visibleRows = recent
+    .filter((row) => ROW_FILTERS.find(([id]) => id === rowFilter)[1](row))
+    .filter(
+      (row) =>
+        !needle ||
+        [row.ticketCode, row.credentialLabel, row.ticketTypeName, row.gate]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(needle)),
+    )
 
   function handleRange(event) {
     event.preventDefault()
@@ -202,26 +242,103 @@ export default function AdminEventScanReportSection({
             />
           </div>
 
-          {summary.byOutcome?.length ? (
-            <ul className="admin-event-scan-report__outcomes">
-              {summary.byOutcome
-                .filter((entry) => entry.outcome !== 'checked_in' && entry.outcome !== 'ready')
-                .map((entry) => (
-                  <li key={entry.outcome}>
-                    <Pill tone={OUTCOME_TONE[entry.outcome] ?? 'neutral'}>
-                      {outcomeLabel(t, entry.outcome)} · {entry.count}
-                    </Pill>
+          <div className="admin-event-scan-report__analysis">
+            <section className="admin-event-scan-report__distribution">
+              <h4>{t('admin.eventEditor.security.scanReport.distributionTitle')}</h4>
+              <div className="admin-event-scan-report__stack" aria-hidden>
+                {outcomes.map((entry) => (
+                  <span
+                    key={entry.outcome}
+                    data-tone={OUTCOME_TONE[entry.outcome] ?? 'neutral'}
+                    style={{ flexGrow: entry.count }}
+                    title={`${outcomeLabel(t, entry.outcome)} · ${entry.count}`}
+                  />
+                ))}
+              </div>
+              <ul className="admin-event-scan-report__outcomes">
+                {outcomes.map((entry) => (
+                  <li key={entry.outcome} data-tone={OUTCOME_TONE[entry.outcome] ?? 'neutral'}>
+                    <span>{outcomeLabel(t, entry.outcome)}</span>
+                    <strong>{entry.count}</strong>
                   </li>
                 ))}
-            </ul>
-          ) : null}
+              </ul>
+              <p className="admin-event-scan-report__insight">
+                {topRejection
+                  ? `${t('admin.eventEditor.security.scanReport.rejectionRate', {
+                      percent: percent(summary.rejected, summary.total),
+                    })} · ${t('admin.eventEditor.security.scanReport.topReason', {
+                      reason: outcomeLabel(t, topRejection.outcome),
+                      count: topRejection.count,
+                    })}`
+                  : t('admin.eventEditor.security.scanReport.noRejections')}
+              </p>
+            </section>
+
+            {byGate.length ? (
+              <section className="admin-command-center__gates">
+                <h4>{t('admin.eventEditor.security.scanReport.gatesTitle')}</h4>
+                <ul>
+                  {byGate.map((entry) => (
+                    <li key={entry.gate} style={{ '--share': percent(entry.count, gateTotal) / 100 }}>
+                      <span>{entry.gate}</span>
+                      <strong>{entry.count}</strong>
+                      <i aria-hidden />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {byHour.length > 1 ? (
+              <figure
+                className={`admin-command-center__rate admin-event-scan-report__hours${
+                  byHour.length <= 12 ? ' admin-event-scan-report__hours--cells' : ''
+                }`}
+              >
+                <figcaption>
+                  <span>{t('admin.eventEditor.security.scanReport.hoursTitle')}</span>
+                  {hourPeak ? (
+                    <em>
+                      {t('admin.eventEditor.security.scanReport.peakHour', {
+                        time: hourFormatter.format(new Date(hourPeak.hour)),
+                        count: hourPeak.count,
+                      })}
+                    </em>
+                  ) : null}
+                </figcaption>
+                <div className="admin-command-center__chart" aria-hidden>
+                  <div className="admin-command-center__bars">
+                    {byHour.map((entry) => (
+                      <span
+                        key={entry.hour}
+                        style={{ '--bar': entry.count / hourMax }}
+                        data-peak={entry === hourPeak || undefined}
+                        title={`${hourFormatter.format(new Date(entry.hour))} · ${entry.count}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="admin-command-center__axis" aria-hidden>
+                  {byHour.length <= 12
+                    ? byHour.map((entry) => (
+                        <span key={entry.hour}>{hourFormatter.format(new Date(entry.hour))}</span>
+                      ))
+                    : [byHour[0], byHour[Math.floor(byHour.length / 2)], byHour[byHour.length - 1]].map(
+                        (entry) => <span key={entry.hour}>{hourFormatter.format(new Date(entry.hour))}</span>,
+                      )}
+                </div>
+              </figure>
+            ) : null}
+          </div>
 
           {report.repeated?.length ? (
             <div className="admin-event-scan-report__repeated">
               <h4>
-                <ShieldAlert size={13} aria-hidden />
+                <ShieldAlert size={14} aria-hidden />
                 {t('admin.eventEditor.security.scanReport.repeatedTitle')}
               </h4>
+              <p>{t('admin.eventEditor.security.scanReport.repeatedLead')}</p>
               <ul>
                 {report.repeated.map((item) => (
                   <li key={item.qrFingerprint}>
@@ -242,9 +359,46 @@ export default function AdminEventScanReportSection({
             </div>
           ) : null}
 
+          <div className="admin-event-scan-report__tools">
+            <h4>{t('admin.eventEditor.security.scanReport.tableTitle')}</h4>
+            <div
+              className="admin-event-scan-report__chips"
+              role="group"
+              aria-label={t('admin.eventEditor.security.scanReport.filterLabel')}
+            >
+              {ROW_FILTERS.map(([id, test]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={rowFilter === id}
+                  className={rowFilter === id ? 'is-active' : undefined}
+                  onClick={() => setRowFilter(id)}
+                >
+                  {t(`admin.eventEditor.security.scanReport.filter${id[0].toUpperCase()}${id.slice(1)}`)}
+                  <span>{recent.filter(test).length}</span>
+                </button>
+              ))}
+            </div>
+            <label className="admin-event-scan-report__search">
+              <Search size={15} aria-hidden />
+              <input
+                type="search"
+                value={rowSearch}
+                autoComplete="off"
+                aria-label={t('admin.eventEditor.security.scanReport.searchLabel')}
+                placeholder={t('admin.eventEditor.security.scanReport.searchPlaceholder')}
+                onChange={(event) => setRowSearch(event.target.value)}
+              />
+            </label>
+          </div>
+
           <AdminDataTable
             className="admin-event-scan-report__table"
-            emptyMessage={t('admin.eventEditor.security.scanReport.recentEmpty')}
+            emptyMessage={t(
+              recent.length
+                ? 'admin.eventEditor.security.scanReport.noMatches'
+                : 'admin.eventEditor.security.scanReport.recentEmpty',
+            )}
             columns={[
               {
                 key: 'scannedAt',
@@ -319,7 +473,7 @@ export default function AdminEventScanReportSection({
                   ]
                 : []),
             ]}
-            rows={(report.recent ?? []).map((row) => ({ ...row }))}
+            rows={visibleRows.map((row) => ({ ...row }))}
           />
         </>
       ) : null}

@@ -662,10 +662,43 @@ button.admin-shell__account:hover,
 }
 
 .admin-shell__header-search {
+  /* El campo mide lo que le sobra a la barra: con el rail expandido a ~768px
+     quedaba en 57px y el texto y el atajo se montaban sobre los botones de la
+     derecha. Un mínimo útil, y contenedor propio para decidir qué mostrar. */
+  container: admin-search / inline-size;
   flex: 1 1 320px;
   margin-inline: auto;
   max-width: 560px;
-  min-width: 0;
+  min-width: 128px;
+}
+
+/* Sin lugar para «Ctrl K», el campo conserva ícono y texto. */
+@container admin-search (max-width: 240px) {
+  .admin-global-search__shortcut {
+    display: none;
+  }
+}
+
+/* Rail expandido en anchos medios: el breadcrumb completo come el lugar del
+   buscador. Queda solo la página actual (la ruta entera sigue en el DOM para
+   lectores de pantalla) y la barra respira un poco más. */
+@media (max-width: 1100px) {
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__header.ant-layout-header {
+    gap: 12px;
+  }
+
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__breadcrumb-item:not([aria-current='page']) {
+    block-size: 1px;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+  }
+
+  .admin-shell:not(.admin-shell--collapsed) .admin-shell__breadcrumb-item::before {
+    display: none;
+  }
 }
 
 .admin-shell__header-actions {
@@ -879,6 +912,9 @@ button.admin-shell__account:hover,
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
+  /* Con el campo angosto (rail expandido en tablet) el panel heredaba su ancho
+     y cortaba los nombres: se ensancha hacia la derecha, sin salirse. */
+  min-width: min(320px, calc(100vw - 32px));
   z-index: 80;
 }
 

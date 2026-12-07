@@ -415,6 +415,90 @@ describe('Lista de invitados', () => {
   })
 })
 
+describe('POST /api/tickets/guests/:eventSlug/passes', () => {
+  const PASS = {
+    orderId: ORDER_ID,
+    ticketId: 't1',
+    attendeeName: 'Prensa Uno',
+    ticketCode: 'TCK-1',
+    gateCode: 'K4M-7QP',
+    qrToken: 'tok-1',
+    credentialLabel: '',
+    label: 'Prensa',
+  }
+
+  it('entrega los QR de las invitaciones elegidas y deja la descarga en la auditoría', async () => {
+    await withApp(
+      async ({ post, repo }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/passes', {
+          orderIds: [ORDER_ID, ORDER_ID],
+        })
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toContain('no-store')
+        expect(await response.json()).toEqual({ passes: [PASS] })
+        expect(repo.listGuestPasses).toHaveBeenCalledWith(EVENT_ID, [ORDER_ID])
+        expect(repo.recordAudit).toHaveBeenCalledWith({
+          action: 'ticket.guest_passes_exported',
+          entityType: 'event',
+          entityId: EVENT_ID,
+          actorId: expect.stringContaining('admin_maximal@lifecycle.test'),
+          metadata: { eventSlug: 'pitbull-classic-2026', requested: 1, orders: 1, tickets: 1 },
+        })
+      },
+      {
+        repository: {
+          listGuestPasses: vi.fn().mockResolvedValue([PASS]),
+          recordAudit: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    )
+  })
+
+  it('sin asiento de auditoría no entrega ningún QR', async () => {
+    await withApp(
+      async ({ post }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/passes', {
+          orderIds: [ORDER_ID],
+        })
+        expect(response.status).toBeGreaterThanOrEqual(500)
+        expect(JSON.stringify(await response.json())).not.toContain('tok-1')
+      },
+      {
+        repository: {
+          listGuestPasses: vi.fn().mockResolvedValue([PASS]),
+          recordAudit: vi.fn().mockRejectedValue(new Error('audit down')),
+        },
+      },
+    )
+  })
+
+  it('valida el pedido: ids de orden, de 1 a 200', async () => {
+    await withApp(
+      async ({ post, repo }) => {
+        const empty = await post('/api/tickets/guests/pitbull-classic-2026/passes', { orderIds: [] })
+        const bad = await post('/api/tickets/guests/pitbull-classic-2026/passes', { orderIds: ['x'] })
+        expect(empty.status).toBe(400)
+        expect(bad.status).toBe(400)
+        expect(repo.listGuestPasses).not.toHaveBeenCalled()
+      },
+      { repository: { listGuestPasses: vi.fn(), recordAudit: vi.fn() } },
+    )
+  })
+
+  it('bloquea a seguridad: los QR de invitados son de la organización del evento', async () => {
+    await withApp(
+      async ({ post, repo }) => {
+        const response = await post('/api/tickets/guests/pitbull-classic-2026/passes', {
+          orderIds: [ORDER_ID],
+        })
+        expect(response.status).toBe(403)
+        expect(repo.listGuestPasses).not.toHaveBeenCalled()
+      },
+      { role: 'seguridad_plu_arg', repository: { listGuestPasses: vi.fn(), recordAudit: vi.fn() } },
+    )
+  })
+})
+
 describe('GET /api/tickets/mine', () => {
   it('exige sesión de atleta', async () => {
     await withApp(async ({ server }) => {

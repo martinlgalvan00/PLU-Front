@@ -886,6 +886,12 @@ export const NATIONAL_CHAMPIONSHIP = {
     credit: 'Versión instrumental · U.S. Navy Band',
     play: 'Escuchar',
     pause: 'Pausar',
+    seek: 'Posición del himno',
+    volume: 'Volumen',
+    mute: 'Silenciar',
+    unmute: 'Activar sonido',
+    error: 'No se pudo cargar el audio.',
+    retry: 'Reintentar',
   },
   manifesto: {
     eyebrow: 'El Nacional',
@@ -924,6 +930,7 @@ export const NATIONAL_CHAMPIONSHIP = {
         id: 'prime-time',
         title: 'Prime Time, para el nivel más alto',
         text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
+        action: { label: 'Cómo funciona', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
@@ -935,11 +942,37 @@ export const NATIONAL_CHAMPIONSHIP = {
   primeTime: {
     title: 'Prime Time',
     lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
-    facts: [
-      { label: 'Tanda especial', text: 'Reúne a los atletas Open de mayor rendimiento entre quienes ya clasificaron al Nacional.' },
-      { label: 'Ranking DOTS', text: 'Para llegar hay que terminar entre los mejores del ranking DOTS.' },
-      { label: 'No es otra categoría', text: 'Cada atleta sigue compitiendo en su categoría de peso por el título de Campeón Nacional. Solo cambia el escenario.' },
+    what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
+    gatesLabel: 'Cómo se llega a Prime Time',
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filtro 1',
+        title: 'Clasificar al Nacional',
+        rule: 'Totales Mínimos por categoría de peso',
+        text: 'Tu total se compara con la marca mínima de tu categoría. Alcanzarla te deja en el Nacional.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filtro 2',
+        title: 'Entrar a Prime Time',
+        rule: 'Ranking DOTS entre los clasificados Open',
+        text: 'DOTS pondera el total por el peso corporal, así se compara el rendimiento entre categorías distintas. Entran los mejores del ranking.',
+      },
     ],
+    slots: 'Cupo',
+    note: {
+      eyebrow: 'Importante',
+      title: 'No es una categoría diferente',
+      keeps: {
+        label: 'No cambia',
+        items: ['Competís en tu categoría de peso.', 'Disputás tu título de Campeón Nacional.'],
+      },
+      changes: {
+        label: 'Cambia',
+        items: ['La sesión: competís en una tanda especial, reservada para el nivel más alto.'],
+      },
+    },
   },
   info: {
     eyebrow: 'Información oficial',
