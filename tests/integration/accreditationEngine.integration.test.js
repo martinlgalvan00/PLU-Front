@@ -23,6 +23,28 @@ let otherEventId
 let ticketTypeId
 let orderId
 
+/**
+ * El gateway local de Supabase (Kong) en CI a veces corta con 502 ("An
+ * invalid response was received from the upstream server") el primer POST que
+ * sigue a una ronda de RPC concurrentes: reusa una conexión que PostgREST ya
+ * cerró y Kong no reintenta un POST. Pasó en I-6/J e I-6/K, siempre en el
+ * insert que prepara la ronda siguiente, nunca en la carrera.
+ *
+ * Solo la preparación (inserts de fixtures y conteos) reintenta, y solo ante
+ * ese error: las llamadas de la carrera y sus aserciones no pasan por acá.
+ * Si el insert fallido sí se escribió, queda una fila suelta del evento de
+ * prueba que el afterAll borra con el resto.
+ */
+const GATEWAY_FLAKE = /invalid response was received from the upstream server/i
+
+async function withGatewayRetry(request) {
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await request()
+    if (!result.error || attempt >= 3 || !GATEWAY_FLAKE.test(result.error.message ?? '')) return result
+    await new Promise((resolve) => setTimeout(resolve, 150 * attempt))
+  }
+}
+
 function key(label = 'k') {
   return `${label}-${randomUUID()}`
 }
@@ -51,7 +73,7 @@ async function insertEvent(title) {
 
 async function insertTicket({ bundleId = null, primary = true } = {}) {
   const now = Date.now()
-  const { data, error } = await admin
+  const { data, error } = await withGatewayRetry(() => admin
     .from('tickets')
     .insert({
       ticket_code: `AE-${randomUUID().slice(0, 8)}`,
@@ -71,17 +93,17 @@ async function insertTicket({ bundleId = null, primary = true } = {}) {
       access_override_valid_until: new Date(now + 86_400_000).toISOString(),
     })
     .select('id, qr_token')
-    .single()
+    .single())
   if (error) throw new Error(error.message)
   return data
 }
 
 async function insertOrderWithTicket() {
-  const { data: order, error } = await admin
+  const { data: order, error } = await withGatewayRetry(() => admin
     .from('ticket_orders')
     .insert({ event_id: eventId, amount: 1000, provider: 'manual', status: 'aprobado' })
     .select('id')
-    .single()
+    .single())
   if (error) throw new Error(error.message)
   created.orders.push(order.id)
   const previous = orderId
@@ -92,7 +114,9 @@ async function insertOrderWithTicket() {
 }
 
 async function countRows(table, column, value) {
-  const { count, error } = await admin.from(table).select('id', { count: 'exact', head: true }).eq(column, value)
+  const { count, error } = await withGatewayRetry(() =>
+    admin.from(table).select('id', { count: 'exact', head: true }).eq(column, value),
+  )
   if (error) throw new Error(error.message)
   return count
 }
