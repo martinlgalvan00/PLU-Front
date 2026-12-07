@@ -176,7 +176,11 @@ export const SinRespuestaConLista = {
     await waitFor(() => expect(canvas.getByText('Lucía Ferraro')).toBeInTheDocument(), { timeout: 15000 })
     await expect(canvas.getByText('Pasa · guardado sin señal')).toBeInTheDocument()
     await expect(canvas.getByText(/Se confirma cuando vuelva internet/)).toBeInTheDocument()
-    await expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument()
+    // La cola se relee de IndexedDB después de guardar el ingreso: la línea de estado llega un tick más tarde.
+    await waitFor(
+      () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso\(s\) por enviar/)).toBeInTheDocument(),
+      { timeout: 5000 },
+    )
   },
 }
 
