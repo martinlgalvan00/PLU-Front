@@ -1,8 +1,8 @@
-import { ArrowRight } from 'lucide-react'
 import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
 import { getStatusMeta } from '../../lib/status.js'
+import CueIcon from './CueIcon.jsx'
 
 /**
  * Proof del hero — invitación al próximo meet.
@@ -66,7 +66,7 @@ export default function HeroStatusCard({
               {isAction ? (
                 <span className="hero-meta__go" aria-hidden>
                   <span className="hero-meta__cue">{t('hero.statusViewEvent')}</span>
-                  <ArrowRight size={14} className="hero-meta__arrow" />
+                  <CueIcon size={12} />
                 </span>
               ) : null}
             </span>
@@ -80,7 +80,7 @@ export default function HeroStatusCard({
           {isAction ? (
             <span className="hero-meta__go" aria-hidden>
               <span className="hero-meta__cue">{cueLabel}</span>
-              <ArrowRight size={14} className="hero-meta__arrow" />
+              <CueIcon size={12} />
             </span>
           ) : null}
         </span>
