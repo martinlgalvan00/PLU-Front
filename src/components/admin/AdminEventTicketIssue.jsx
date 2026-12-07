@@ -49,7 +49,9 @@ export default function AdminEventTicketIssue({
   const [issued, setIssued] = useState(null)
 
   useEffect(() => {
-    if (!ticketTypeId && ticketTypes.length > 0) setTicketTypeId(ticketTypes[0].id)
+    // Con varios tipos se elige a propósito: preseleccionar el primero emitía
+    // cortesías del tipo equivocado sin que nadie lo notara.
+    if (!ticketTypeId && ticketTypes.length === 1) setTicketTypeId(ticketTypes[0].id)
   }, [ticketTypeId, ticketTypes])
 
   if (!canEdit || !eventSlug) return null
@@ -191,7 +193,10 @@ export default function AdminEventTicketIssue({
             value={ticketTypeId}
             error={errors.ticketTypeId ? t(errors.ticketTypeId) : undefined}
             onChange={(changeEvent) => setTicketTypeId(changeEvent.target.value)}
-            options={ticketTypes.map((type) => [type.id, type.name])}
+            options={[
+              ['', t('admin.guestList.ticketTypePlaceholder')],
+              ...ticketTypes.map((type) => [type.id, type.name]),
+            ]}
           />
           <Field
             name="ticket-issue-name"

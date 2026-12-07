@@ -19,7 +19,7 @@ vi.mock('../src/services/ticketApi.js', () => ({
   issueGuestTickets: (...args) => issueGuestTickets(...args),
   cancelGuestTicket: vi.fn(),
 }))
-vi.mock('../src/lib/adminToast.js', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
+vi.mock('../src/lib/adminToast.js', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn(), notifyWarning: vi.fn() }))
 
 const pdfRun = vi.fn()
 vi.mock('../src/hooks/useTicketPdfExport.js', () => ({
@@ -135,7 +135,7 @@ describe('AdminEventGuestList — PDF de invitados', () => {
     expect(pdfRun).not.toHaveBeenCalled()
   })
 
-  it('después de la carga masiva baja los PDF de lo emitido sin volver a pedir los QR', async () => {
+  it('después de la carga masiva baja los PDF de lo emitido por la misma ruta que la lista', async () => {
     issueGuestTickets.mockResolvedValue({
       issued: 2,
       emailed: 0,
@@ -151,9 +151,38 @@ describe('AdminEventGuestList — PDF de invitados', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /^Emitir/ }))
 
+    fetchGuestPasses.mockResolvedValue([pass(ID_A, 'Ana Pérez'), pass(ID_B, 'Bruno Díaz')])
     fireEvent.click(await screen.findByRole('button', { name: 'Bajar los 2 PDF' }))
-    expect(fetchGuestPasses).not.toHaveBeenCalled()
-    expect(pdfRun).toHaveBeenCalledTimes(1)
+    // Misma hoja que "PDF de todos" (con las jornadas) y la entrega queda auditada.
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
+    expect(fetchGuestPasses).toHaveBeenCalledWith('pitbull-classic-2026', [ID_A, ID_B])
     expect(pdfRun.mock.calls[0][0].zipName).toBe('invitados-pitbull-classic-2026.zip')
+  })
+
+  it('si no se emitió nada, avisa (no festeja) y dice quién quedó afuera y por qué', async () => {
+    const { notifySuccess, notifyWarning } = await import('../src/lib/adminToast.js')
+    issueGuestTickets.mockResolvedValue({
+      issued: 0,
+      emailed: 0,
+      emailFailed: 0,
+      passes: [],
+      skipped: [
+        { fullName: 'Ana Pérez', dni: '30111222', reason: 'already_has_ticket' },
+        { fullName: 'Ana Pérez', dni: '30111222', reason: 'duplicate_in_list' },
+      ],
+    })
+    renderList()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar invitados' }))
+    fireEvent.change(screen.getByLabelText('Pegá la lista'), {
+      target: { value: 'Ana Pérez, 30111222\nAna Pérez, 30111222' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^Emitir/ }))
+
+    await waitFor(() => expect(notifyWarning).toHaveBeenCalled())
+    expect(notifySuccess).not.toHaveBeenCalled()
+    expect(await screen.findByText('Ver los 2 omitidos')).toBeTruthy()
+    expect(screen.getByText(/ya tiene entrada para este evento/)).toBeTruthy()
+    expect(screen.getByText(/repetido en la lista/)).toBeTruthy()
   })
 })

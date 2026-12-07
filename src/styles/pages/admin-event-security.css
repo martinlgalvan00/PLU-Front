@@ -1009,6 +1009,32 @@
   margin: 0;
 }
 
+/* Quiénes no se cargaron y por qué: plegado, en tinta neutra. */
+.admin-guest-list__skipped {
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+}
+
+.admin-guest-list__skipped summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.admin-guest-list__skipped ul {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-xs) 0 0;
+  padding-left: var(--space-md);
+}
+
+.admin-guest-list__skipped strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
 /* Los PDF: acción secundaria, no compite con "Cargar invitados". */
 .admin-guest-list__result-pdf,
 .admin-guest-list__pdf-all {

@@ -306,8 +306,10 @@ export async function issueGuestTickets(eventSlug, { ticketTypeId, label = '', g
 
 function issuedPasses(item) {
   const order = item?.order ?? {}
-  return (Array.isArray(item?.tickets) ? item.tickets : [])
-    .filter((ticket) => ticket?.is_primary_credential !== false)
+  // Todas las credenciales del juego (ENTRENADOR = Espectador + ENTRENADOR),
+  // la principal primero: el invitado necesita cada QR, no sólo el de la puerta.
+  return [...(Array.isArray(item?.tickets) ? item.tickets : [])]
+    .sort((a, b) => Number(b?.is_primary_credential !== false) - Number(a?.is_primary_credential !== false))
     .map((ticket) => ({
       orderId: order.id ?? null,
       ticketId: ticket.id ?? null,
