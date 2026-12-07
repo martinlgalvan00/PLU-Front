@@ -241,6 +241,15 @@
   max-width: 60rem;
 }
 
+/* En horizontal la bandera vive a la derecha y el velo cubre hasta ~62% del
+   ancho: la columna no pasa de ahí, así "NACIONAL." no se monta sobre la
+   franja blanca ni el sol (a 1024px las últimas letras se perdían). */
+@media (min-aspect-ratio: 1/1) {
+  .national-soon__copy {
+    max-width: min(60rem, 60vw);
+  }
+}
+
 .national-soon__rule {
   transform-origin: left center;
 }
@@ -456,6 +465,15 @@
     );
   }
 
+  /* El texto arranca debajo de la tela, no encima del sol: la tela ocupa
+     ~la mitad del ancho del escenario (9:16) desde arriba. Si el teléfono es
+     bajo, la portada crece un poco en vez de montar el texto sobre la bandera. */
+  .national-soon .national-hero__inner {
+    padding-top: max(
+      calc(var(--header-height) + clamp(48px, 10vh, 120px)),
+      calc(max(100vw, 56.25svh) * 0.5)
+    );
+  }
 }
 
 /* Página completa: el reproductor discreto trae su propia regla arriba. */
@@ -842,6 +860,17 @@
 /* ── Prime Time ──────────────────────────────────────────────────── */
 .national-prime {
   padding-block: clamp(80px, 12vw, 160px);
+}
+
+/* El knurl con `cover` sobre una sección de ~3000px quedaba ampliado tres
+   veces: una trama borrosa detrás de la escalera y de la escena 3D. Acá vive
+   solo detrás del encabezado, a escala cercana a la nativa, y se desvanece
+   antes de la escalera: la escena queda sobre obsidiana limpia. */
+.national-prime.bg-surface--steel::before {
+  background-position: center, top center;
+  background-size: 100% 100%, max(100%, 1280px) auto;
+  mask-image: linear-gradient(180deg, #000 0, #000 min(40%, 520px), transparent min(70%, 1100px));
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 min(40%, 520px), transparent min(70%, 1100px));
 }
 
 /* El knurl es textura, no protagonista: un velo lo baja detrás del texto

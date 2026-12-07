@@ -21,8 +21,11 @@ import {
  *   2. Filtro 1   — una línea de luz (el Total Mínimo) barre de abajo hacia
  *                   arriba: quien no llega se apaga y cae; quien llega se
  *                   ordena en su categoría de peso (8 columnas).
- *   3. Filtro 2   — las columnas se funden en una fila ordenada por DOTS y los
- *                   primeros suben al escenario iluminado: Prime Time.
+ *   3. Filtro 2   — las columnas se funden en una franja ordenada por DOTS (de
+ *                   izquierda a derecha, los mejores primero: los doce de
+ *                   Prime Time ya se distinguen ahí).
+ *   4. Prime Time — los primeros suben al escenario iluminado y el resto queda
+ *                   en las gradas.
  *
  * Es una ilustración, no datos: ni la cantidad de discos ni la de columnas
  * representan atletas reales, y la escena no muestra ningún número.
@@ -39,6 +42,8 @@ const PRIME = 12
 const QUALIFY_RATE = 0.42
 const BOWL_SPACING = 0.11
 const BOWL_SPREAD = 0.8 // medio ángulo de cada grada, en radianes
+const RANK_LANES = 6
+const RANK_WIDTH = 4.4
 
 /** Asientos en gradas frente al escenario: filas en arco que bajan hacia la cámara. */
 function buildBowl(count) {
@@ -106,6 +111,8 @@ function buildLayout(count) {
   const a = new Float32Array(count * 3)
   const b = new Float32Array(count * 3)
   const c = new Float32Array(count * 3)
+  const r = new Float32Array(count * 3)
+  const rankColumns = Math.max(1, Math.ceil(ranked.length / RANK_LANES))
   const meta = new Float32Array(count * 4)
   athletes.forEach((athlete, index) => {
     const [fx, fy, fz] = athlete.field
@@ -114,6 +121,19 @@ function buildLayout(count) {
     if (athlete.qualifies) {
       const column = athlete.cls - (COLUMNS - 1) / 2
       b.set([column * 0.6, (athlete.stack - tallest / 2) * 0.09, 0], index * 3)
+
+      // Ranking DOTS: franja de pocas filas, el mejor arriba a la izquierda;
+      // se lee por columnas, como una tabla.
+      const rankColumn = Math.floor(athlete.rank / RANK_LANES)
+      const lane = athlete.rank % RANK_LANES
+      r.set(
+        [
+          -RANK_WIDTH / 2 + (rankColumns > 1 ? rankColumn / (rankColumns - 1) : 0.5) * RANK_WIDTH,
+          ((RANK_LANES - 1) / 2 - lane) * 0.12,
+          0,
+        ],
+        index * 3,
+      )
 
       const prime = athlete.rank < PRIME
       if (prime) {
@@ -131,16 +151,18 @@ function buildLayout(count) {
       // Quien no llega al Total Mínimo cae fuera de cuadro.
       b.set([fx * 0.9, fy - 2.6, fz - 0.6], index * 3)
       c.set([fx * 0.9, fy - 2.6, fz - 0.6], index * 3)
+      r.set([fx * 0.9, fy - 2.6, fz - 0.6], index * 3)
       meta.set([0, 0, athlete.jitter, 1], index * 4)
     }
   })
-  return { a, b, c, meta }
+  return { a, b, c, r, meta }
 }
 
 const discVertex = /* glsl */ `
   attribute vec3 aA;
   attribute vec3 aB;
   attribute vec3 aC;
+  attribute vec3 aR;
   attribute vec4 aMeta; // califica, prime, azar, ranking
   uniform float uProgress;
   uniform float uTime;
@@ -164,11 +186,15 @@ const discVertex = /* glsl */ `
     // Cada disco arranca su viaje con un pequeño desfase: la masa se mueve
     // como una multitud, no como un bloque.
     float passed = step(aA.y, uLine);
+    // Los tiempos siguen los actos de la escalera (NationalPrimeStage):
+    // temporada < 0.4, filtro 2 hasta 0.72, Prime Time después.
     float t1 = ease(0.16 + rnd * 0.08, 0.34 + rnd * 0.08, uProgress);
-    float t2 = ease(0.52 + rnd * 0.08, 0.68 + rnd * 0.08, uProgress);
+    float tR = ease(0.46 + rnd * 0.06, 0.6 + rnd * 0.06, uProgress);
+    float t2 = ease(0.74 + rnd * 0.03, 0.88 + rnd * 0.03, uProgress);
     float t3 = ease(0.74, 0.9, uProgress) * prime;
 
     vec3 pos = mix(aA, aB, t1);
+    pos = mix(pos, aR, tR * qualifies);
     pos = mix(pos, aC, t2 * qualifies + t1 * (1.0 - qualifies));
 
     // Respiración mínima: la nube está viva, nunca quieta del todo.
@@ -181,7 +207,8 @@ const discVertex = /* glsl */ `
     vAlpha = mix(0.5, 1.0, qualifies * passed) * (1.0 - gone);
     vAlpha *= 1.0 - (1.0 - prime) * qualifies * ease(0.74, 0.9, uProgress) * 0.78;
     vLit = qualifies * max(passed, t1);
-    vPrime = t3;
+    // En el ranking los doce ya se distinguen; en el escenario, del todo.
+    vPrime = max(t3, prime * tR * (1.0 - t2) * 0.9);
 
     // Cada disco gira apenas sobre sí mismo y crece al subir al escenario.
     float angle = rnd * 6.2831 + uTime * 0.2 * (1.0 - t1);
@@ -239,12 +266,14 @@ const coneFragment = /* glsl */ `
   uniform vec3 uColor;
   varying vec2 vUv;
   void main() {
-    // Haz de escenario de frente: angosto arriba, abierto abajo, con bordes
-    // difusos (sin silueta de cono) y más intenso cerca del piso.
-    float half = mix(0.48, 0.1, vUv.y);
-    float beam = smoothstep(half, half * 0.25, abs(vUv.x - 0.5));
-    float fall = smoothstep(1.0, 0.35, vUv.y) * smoothstep(0.0, 0.25, vUv.y);
-    gl_FragColor = vec4(uColor, beam * fall * 0.3 * uOpacity);
+    // Haz cenital: nace angosto arriba y se abre hasta apoyar su borde en la
+    // fila de los doce (el borde inferior del plano). Más intenso abajo, donde
+    // ilumina el escenario, y sin silueta dura a los costados.
+    // "half" es palabra reservada en GLSL ES: ANGLE (Chrome en Windows) no compila.
+    float halfWidth = mix(0.46, 0.08, vUv.y);
+    float beam = smoothstep(halfWidth, halfWidth * 0.35, abs(vUv.x - 0.5));
+    float fall = pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.06, vUv.y);
+    gl_FragColor = vec4(uColor, beam * fall * 0.22 * uOpacity);
   }
 `
 
@@ -281,6 +310,7 @@ export function createNationalPrimeScene({ stage, tier, pointer, onLost }) {
   geometry.setAttribute('aA', new InstancedBufferAttribute(layout.a, 3))
   geometry.setAttribute('aB', new InstancedBufferAttribute(layout.b, 3))
   geometry.setAttribute('aC', new InstancedBufferAttribute(layout.c, 3))
+  geometry.setAttribute('aR', new InstancedBufferAttribute(layout.r, 3))
   geometry.setAttribute('aMeta', new InstancedBufferAttribute(layout.meta, 4))
   const discUniforms = {
     uProgress: { value: 0 },
@@ -319,7 +349,7 @@ export function createNationalPrimeScene({ stage, tier, pointer, onLost }) {
   scene.add(line)
 
   // Luz del escenario de Prime Time.
-  const coneUniforms = { uOpacity: { value: 0 }, uColor: { value: [0.7, 0.88, 1.0] } }
+  const coneUniforms = { uOpacity: { value: 0 }, uColor: { value: [0.45, 0.74, 1.0] } }
   const coneMaterial = new ShaderMaterial({
     uniforms: coneUniforms,
     vertexShader: passVertex,
@@ -328,8 +358,10 @@ export function createNationalPrimeScene({ stage, tier, pointer, onLost }) {
     depthWrite: false,
     blending: AdditiveBlending,
   })
-  const cone = new Mesh(new PlaneGeometry(3.6, 3.4), coneMaterial)
-  cone.position.set(0, 2.2, 0.2)
+  // El borde inferior del haz queda justo debajo de la fila de los doce
+  // (y ≈ 1.05, ver buildLayout): la luz cae sobre ellos, no flota encima.
+  const cone = new Mesh(new PlaneGeometry(3.2, 3.2), coneMaterial)
+  cone.position.set(0, 0.9 + 1.6, 0.3)
   scene.add(cone)
 
   let progress = 0
