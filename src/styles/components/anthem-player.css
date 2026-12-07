@@ -1,8 +1,8 @@
 /* AnthemPlayer — una pista, integrada a la portada.
    Hereda el color de la superficie (pensado para .surface-dark-island):
    la acción usa --color-brand-action y el resto, tinta de la superficie.
-   Anatomía: medallón con anillo de progreso · título y crédito + espectro
-   real del audio · tiempo, pista con seek y volumen. */
+   Anatomía: medallón con anillo de progreso y halo con el espectro real
+   del audio · título y crédito · tiempo, pista con seek y volumen. */
 
 .anthem-player {
   align-items: center;
@@ -77,8 +77,37 @@
   grid-area: 1 / 1;
   height: calc(100% - 12px);
   place-items: center;
+  /* Late con los graves del himno (lo escribe el espectro por frame). */
+  transform: scale(calc(1 + var(--anthem-pulse, 0) * 0.07));
   transition: background-color var(--motion-fast) var(--ease-out);
   width: calc(100% - 12px);
+}
+
+/* Halo: el espectro real alrededor del medallón. Solo dibuja mientras suena;
+   el canvas desborda el botón y no recibe el puntero. */
+.anthem-player__halo {
+  color: var(--color-accent);
+  /* HALO_REACH (14px) + 2px, igual que en AnthemPlayer.jsx. */
+  height: calc(100% + 32px);
+  inset: -16px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  /* Entra y sale con un fundido: en pausa queda el último cuadro apagándose. */
+  transition: opacity var(--motion-base) var(--ease-out);
+  width: calc(100% + 32px);
+}
+
+.anthem-player[data-playing] .anthem-player__halo {
+  opacity: 1;
+}
+
+/* Al pausar, el disco vuelve a su tamaño con suavidad (sonando, lo mueve el
+   espectro por cuadro y no lleva transición). */
+.anthem-player:not([data-playing]) .anthem-player__disc {
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .anthem-player__toggle:hover .anthem-player__disc {
@@ -148,7 +177,7 @@
   stroke: var(--color-danger-text, #f08a8a);
 }
 
-/* ── Texto y espectro ─────────────────────────────────────────────────── */
+/* ── Texto ────────────────────────────────────────────────────────────── */
 .anthem-player__body {
   display: grid;
   gap: 12px;
@@ -165,9 +194,7 @@
 
 .anthem-player__text {
   display: grid;
-  flex: none;
   gap: 3px;
-  max-width: 60%;
   min-width: 0;
 }
 
@@ -189,14 +216,6 @@
 
 .anthem-player__credit--error {
   color: var(--color-danger-text, #f08a8a);
-}
-
-/* Barras con el espectro real del audio; en pausa, una línea base quieta. */
-.anthem-player__viz {
-  color: var(--color-accent);
-  flex: 1;
-  height: 2rem;
-  min-width: 4rem;
 }
 
 /* ── Pista, tiempo y volumen ──────────────────────────────────────────── */
@@ -534,25 +553,9 @@
 
   .anthem-player__toggle {
     height: 3.5rem;
+    /* El halo desborda 16px: que no toque el borde de la pantalla. */
+    margin-inline-start: 8px;
     width: 3.5rem;
-  }
-
-  /* El espectro ocupa su propia fila, a todo el ancho, bajo el título. */
-  .anthem-player__head {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .anthem-player__text {
-    max-width: none;
-  }
-
-  .anthem-player__viz {
-    flex: none;
-    height: 1.5rem;
-    min-width: 0;
-    width: 100%;
   }
 
   .anthem-player__level {
@@ -574,6 +577,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .anthem-player__disc,
+  .anthem-player:not([data-playing]) .anthem-player__disc {
+    transform: none;
+    transition: none;
+  }
+
+  .anthem-player__halo {
+    transition: none;
+  }
+
   .anthem-player__toggle,
   .anthem-player__ring-fill,
   .anthem-player__icon,

@@ -874,6 +874,8 @@ export const NATIONAL_CHAMPIONSHIP = {
   soon: {
     title: 'Próximamente.',
     lead: 'Estamos preparando la próxima edición. Fechas, sede y clasificación se anuncian por los canales oficiales de PLU Argentina.',
+    primeTimeLink: 'Qué es Prime Time',
+    closingTitle: 'El escenario se gana en la temporada.',
   },
   anthem: {
     title: 'Himno Nacional Argentino',
@@ -940,6 +942,7 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
     what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
     gatesLabel: 'Cómo se llega a Prime Time',
+    gatesTitle: 'No alcanza solo con clasificar al Nacional.',
     tiers: [
       { id: 'temporada', label: 'Temporada', sub: 'Atletas que compiten en el calendario PLU' },
       { id: 'nacional', label: 'Nacional', sub: 'Clasificados de todas las categorías de peso' },
@@ -973,6 +976,20 @@ export const NATIONAL_CHAMPIONSHIP = {
         label: 'Cambia',
         items: ['La sesión: competís en una tanda especial, reservada para el nivel más alto.'],
       },
+    },
+    why: {
+      title: '¿Por qué Prime Time?',
+      reasons: [
+        { verb: 'Jerarquizar', text: 'el Campeonato Nacional.' },
+        { verb: 'Premiar', text: 'el rendimiento deportivo.' },
+        { verb: 'Reunir', text: 'a los mejores atletas en una misma tanda.' },
+        { verb: 'Generar', text: 'mayor exposición y una experiencia profesional.' },
+        { verb: 'Crear', text: 'nuevos referentes dentro de PLU Argentina.' },
+        {
+          verb: 'Identificar',
+          text: 'atletas con potencial para representar a PLU Argentina en instancias superiores.',
+        },
+      ],
     },
   },
   info: {

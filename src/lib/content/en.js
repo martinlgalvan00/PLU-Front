@@ -851,6 +851,8 @@ export const NATIONAL_CHAMPIONSHIP = {
   soon: {
     title: 'Coming soon.',
     lead: "We're preparing the next edition. Dates, venue and qualification will be announced through PLU Argentina's official channels.",
+    primeTimeLink: 'What is Prime Time',
+    closingTitle: 'The stage is earned during the season.',
   },
   anthem: {
     title: 'Argentine National Anthem',
@@ -917,6 +919,7 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Where performance makes the difference. More competition, more exposure, more level.',
     what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
     gatesLabel: 'How to reach Prime Time',
+    gatesTitle: 'Qualifying for the National is not enough.',
     tiers: [
       { id: 'temporada', label: 'Season', sub: 'Athletes competing on the PLU calendar' },
       { id: 'nacional', label: 'National', sub: 'Qualifiers from every weight class' },
@@ -950,6 +953,20 @@ export const NATIONAL_CHAMPIONSHIP = {
         label: 'Changes',
         items: ['The session: you compete in a special flight reserved for the highest level.'],
       },
+    },
+    why: {
+      title: 'Why Prime Time?',
+      reasons: [
+        { verb: 'Elevate', text: 'the National Championship.' },
+        { verb: 'Reward', text: 'athletic performance.' },
+        { verb: 'Bring together', text: 'the best athletes in a single flight.' },
+        { verb: 'Create', text: 'more exposure and a professional experience.' },
+        { verb: 'Build', text: 'new role models within PLU Argentina.' },
+        {
+          verb: 'Identify',
+          text: 'athletes with the potential to represent PLU Argentina at higher levels.',
+        },
+      ],
     },
   },
   info: {
