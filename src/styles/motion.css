@@ -382,7 +382,6 @@
 .site-header__cta svg,
 .site-header__drawer-foot-btn svg,
 .hero__cta-icon,
-.hero__secondary-link-icon,
 .motion-icon-shift svg,
 .motion-icon-shift__target {
   transition: transform var(--motion-fast) var(--ease-emphasized);
@@ -446,26 +445,6 @@
   transform: translateX(2px);
 }
 
-/* ── Hero proof strip ───────────────────────── */
-
-.hero--design.is-animate .hero-meta__date,
-.hero--design.is-animate .hero-meta__copy,
-.hero--design.is-animate .hero-meta__go {
-  animation: motion-fade-up 0.34s var(--ease-emphasized) both;
-}
-
-.hero--design.is-animate .hero-meta__date {
-  animation-delay: 0.36s;
-}
-
-.hero--design.is-animate .hero-meta__copy {
-  animation-delay: 0.42s;
-}
-
-.hero--design.is-animate .hero-meta__go {
-  animation-delay: 0.5s;
-}
-
 /* ── Event / membership cards ───────────────── */
 
 .event-card,
@@ -514,9 +493,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero--design.is-animate .hero-meta__date,
-  .hero--design.is-animate .hero-meta__copy,
-  .hero--design.is-animate .hero-meta__go,
   .site-header__drawer.is-open .site-header__drawer-foot {
     animation: none;
     opacity: 1;
