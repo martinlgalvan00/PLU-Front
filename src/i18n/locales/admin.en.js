@@ -4219,6 +4219,12 @@ export default {
     errorFallback: 'The ticket could not be issued.',
   },
   guestList: {
+    pdfOne: 'PDF of {{name}}’s ticket',
+    pdfAll: 'PDF for everyone ({{count}})',
+    pdfBusy: 'Building the PDFs…',
+    pdfIssued: 'Download the {{count}} PDFs',
+    pdfNone: 'No valid tickets to download: they already entered or were cancelled.',
+    pdfFailed: 'Couldn’t build the PDFs. Try again.',
     eyebrow: 'Access',
     title: 'Guest list',
     lead: 'Press, sponsors or external staff: each person gets a free ticket with its own QR, scanned at the gate like any other. It uses capacity.',

@@ -999,10 +999,41 @@
 }
 
 .admin-guest-list__result {
+  align-items: center;
   color: var(--admin-status-success);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 13px;
   font-weight: 600;
+  gap: var(--space-sm) var(--space-md);
   margin: 0;
+}
+
+/* Los PDF: acción secundaria, no compite con "Cargar invitados". */
+.admin-guest-list__result-pdf,
+.admin-guest-list__pdf-all {
+  font-size: 13px;
+  min-height: 36px;
+  padding-inline: 14px;
+}
+
+.admin-guest-list__pdf-all {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Nombre arriba, DNI y mail abajo. La pila se estiliza en admin-payments.css,
+   que la página del evento no carga: sin esto quedaban pegados en una línea. */
+.admin-guest-list .admin-orders-block__stack {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-guest-list .admin-orders-block__ref {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .admin-guest-list__toolbar {
@@ -1232,6 +1263,25 @@
   line-height: 1.1;
 }
 
+/* PDF de la entrada recién emitida: fila propia bajo quién y código, para
+   que el botón no compita con el código de puerta que se dicta. */
+.admin-ticket-issue__result-pdf {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.admin-ticket-issue__result-pdf small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  max-width: 52ch;
+}
+
 @media (max-width: 1100px) {
   .admin-ticket-issue__form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1263,25 +1313,6 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
-/* PDF de la entrada recién emitida: fila propia bajo quién y código, para
-   que el botón no compita con el código de puerta que se dicta. */
-.admin-ticket-issue__result-pdf {
-  align-items: center;
-  border-top: 1px solid var(--admin-hairline);
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-md);
-  padding-top: var(--space-md);
-}
-
-.admin-ticket-issue__result-pdf small {
-  color: var(--admin-muted);
-  font-size: 12px;
-  line-height: 1.45;
-  max-width: 52ch;
-}
-
 
 .admin-door-roster__actions .btn {
   min-height: 44px;

@@ -261,6 +261,21 @@ export async function listGuestTickets(eventSlug) {
 }
 
 /**
+ * QR de cortesías vigentes (sin ingreso) para armar su PDF. Cada pedido queda
+ * en la auditoría del servidor. De a 200 órdenes, el tope de la ruta.
+ */
+export async function fetchGuestPasses(eventSlug, orderIds) {
+  const passes = []
+  for (let index = 0; index < orderIds.length; index += 200) {
+    const result = await apiPost(`/api/tickets/guests/${encodeURIComponent(eventSlug)}/passes`, {
+      orderIds: orderIds.slice(index, index + 200),
+    })
+    passes.push(...(Array.isArray(result?.passes) ? result.passes : []))
+  }
+  return passes
+}
+
+/**
  * Emite entradas de cortesía. `guests`: [{fullName, dni, email?}]. Devuelve
  * cuántas se emitieron, cuáles se omitieron (DNI repetido en la lista o con
  * entrada vigente en el evento) y cuántos mails salieron.
@@ -289,6 +304,7 @@ function issuedPasses(item) {
     .filter((ticket) => ticket?.is_primary_credential !== false)
     .map((ticket) => ({
       orderId: order.id ?? null,
+      ticketId: ticket.id ?? null,
       reference: order.reference ?? null,
       email: order.buyer_email ?? null,
       attendeeName: ticket.attendee_name ?? '',

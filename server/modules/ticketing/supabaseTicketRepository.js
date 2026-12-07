@@ -1629,6 +1629,61 @@ export function createSupabaseTicketRepository(client) {
         }
       })
     },
+    /**
+     * QR de cortesías vigentes del evento (las elegidas). Solo entradas
+     * acreditadas y sin ingreso: lo que todavía abre la puerta.
+     */
+    async listGuestPasses(eventId, orderIds) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            `id, status, courtesy_label,
+             tickets(id, ticket_code, gate_code, qr_token, attendee_name, status,
+                     credential_label, is_primary_credential, check_ins(id), ticket_types(name))`,
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('manual_payment_channel', 'courtesy')
+          .eq('status', 'aprobado')
+          .in('id', orderIds),
+        'No se pudieron leer las entradas de los invitados.',
+      )
+      return (rows ?? []).flatMap((order) =>
+        (order.tickets ?? [])
+          // El ingreso no cambia el estado: el uso único vive en check_ins.
+          .filter(
+            (ticket) =>
+              ticket.status === 'pagada' && ticket.qr_token && (ticket.check_ins ?? []).length === 0,
+          )
+          .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
+          .map((ticket) => ({
+            orderId: order.id,
+            ticketId: ticket.id,
+            attendeeName: ticket.attendee_name ?? '',
+            ticketCode: ticket.ticket_code ?? '',
+            gateCode: ticket.gate_code ?? '',
+            qrToken: ticket.qr_token,
+            credentialLabel: ticket.credential_label ?? '',
+            ticketTypeName: ticket.ticket_types?.name ?? '',
+            label: order.courtesy_label ?? '',
+          })),
+      )
+    },
+    /** Asiento en `domain_audit_logs`. Lanza si no se pudo escribir. */
+    async recordAudit({ action, entityType, entityId, actorId, metadata = {} }) {
+      assertSupabaseResult(
+        await client.from('domain_audit_logs').insert({
+          action,
+          entity_type: entityType,
+          entity_id: String(entityId),
+          actor_type: 'staff',
+          actor_id: actorId ?? null,
+          metadata,
+        }),
+        'No se pudo registrar la descarga en la auditoría.',
+      )
+    },
     async findOrderSummary(orderId) {
       return assertSupabaseResult(
         await client

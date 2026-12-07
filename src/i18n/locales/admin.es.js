@@ -4277,6 +4277,12 @@ export default {
     errorFallback: 'No se pudo emitir la entrada.',
   },
   guestList: {
+    pdfOne: 'PDF de la entrada de {{name}}',
+    pdfAll: 'PDF de todos ({{count}})',
+    pdfBusy: 'Armando los PDF…',
+    pdfIssued: 'Bajar los {{count}} PDF',
+    pdfNone: 'No hay entradas vigentes para bajar: ya ingresaron o se dieron de baja.',
+    pdfFailed: 'No se pudieron armar los PDF. Probá de nuevo.',
     eyebrow: 'Acceso',
     title: 'Lista de invitados',
     lead: 'Prensa, sponsors o staff externo: cada persona recibe una entrada sin cargo con QR propio, que la puerta escanea como cualquier otra. Ocupa cupo.',
