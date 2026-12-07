@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isPdfExportable,
-  pdfSecurityLine,
+  maskDocument,
   pdfTitleSize,
   ticketPdfFilename,
   ticketQrText,
@@ -85,14 +85,15 @@ describe('pdfTitleSize con nombres largos', () => {
   })
 })
 
-describe('pdfSecurityLine', () => {
-  it('repite rótulo, evento y código en mayúsculas', () => {
-    const line = pdfSecurityLine({ label: 'Entrada oficial', eventTitle: 'Pitbull Classic', ticketCode: 'TCK-1' })
-    expect(line.startsWith('ENTRADA OFICIAL · PITBULL CLASSIC · TCK-1')).toBe(true)
-    expect(line.split('TCK-1').length - 1).toBeGreaterThan(5)
+describe('maskDocument', () => {
+  it('deja solo los últimos cuatro dígitos', () => {
+    expect(maskDocument('44545980')).toBe('••••5980')
+    expect(maskDocument('30.111.222')).toBe('••••1222')
   })
 
-  it('sin datos no hay banda', () => {
-    expect(pdfSecurityLine({})).toBe('')
+  it('sin un documento que enmascarar no imprime nada', () => {
+    expect(maskDocument('')).toBe('')
+    expect(maskDocument(null)).toBe('')
+    expect(maskDocument('1234')).toBe('')
   })
 })

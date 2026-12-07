@@ -26,7 +26,7 @@ import { ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { describeBuyerBundle } from '../../lib/ticketBundle.js'
 import { groupCredentialsByBundle } from '../../lib/ticketCredentials.js'
 import { formatTicketRevealShort } from '../../lib/ticketReveal.js'
-import { isPdfExportable, ticketPdfFilename, ticketQrText } from '../../lib/ticketPdf.js'
+import { isPdfExportable, maskDocument, ticketPdfFilename, ticketQrText } from '../../lib/ticketPdf.js'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { canSharePdf } from '../../services/ticketPdfService.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
@@ -287,6 +287,7 @@ export default function BuyerTicketsWallet({
       accessTitle: access.title,
       zones,
       holder: ticket.attendeeName,
+      holderDocument: maskDocument(ticket.attendeeDni),
       gateCode: ticket.gateCode || '',
       ticketCode: ticket.ticketCode || '',
       position,
