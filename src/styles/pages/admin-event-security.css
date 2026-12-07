@@ -1263,6 +1263,25 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
+/* PDF de la entrada recién emitida: fila propia bajo quién y código, para
+   que el botón no compita con el código de puerta que se dicta. */
+.admin-ticket-issue__result-pdf {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.admin-ticket-issue__result-pdf small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  max-width: 52ch;
+}
+
 
 .admin-door-roster__actions .btn {
   min-height: 44px;
