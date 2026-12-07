@@ -3040,3 +3040,124 @@
 .checkin-app__aside-export .security-pdf-action__range {
   justify-content: center;
 }
+
+/* ── Tutorial del puesto ───────────────────────────────────────────────────
+   Reusa el reproductor de la puerta (.door-guide). El puesto se ensancha solo
+   mientras el tutorial está abierto; la cámara está apagada. */
+.checkin-app__station--guide {
+  max-width: 1120px;
+}
+
+.door-guide__reference--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.door-guide__reference--single .door-guide__results {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+/* Aviso de primera vez: una línea, sin competir con el "Listo". */
+.station-tutorial-hint {
+  align-items: center;
+  border: 1px dashed var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-tutorial-hint > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-tutorial-hint > span {
+  flex: 1 1 200px;
+}
+
+/* En el teléfono el encabezado no tiene lugar para el rótulo: queda el ícono. */
+@media (max-width: 479px) {
+  .station-tutorial-toggle > span {
+    display: none;
+  }
+}
+
+/* Cómo se ven las credenciales: la captura real y qué mirar, lado a lado. */
+.station-credentials {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+}
+
+.station-credentials h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.station-credentials__lead {
+  color: var(--admin-muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+.station-credentials__grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+}
+
+.station-credentials__item {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
+  margin: 0;
+}
+
+.station-credentials__item img {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.station-credentials__item figcaption {
+  display: grid;
+  gap: 8px;
+}
+
+.station-credentials__item strong {
+  font-size: 15px;
+}
+
+.station-credentials__item ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.station-credentials__item li {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (max-width: 479px) {
+  .station-credentials__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station-credentials__item img {
+    margin: 0 auto;
+    max-width: 240px;
+  }
+}

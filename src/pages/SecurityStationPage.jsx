@@ -2,6 +2,8 @@ import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  ArrowLeft,
+  BookOpen,
   CheckCircle2,
   CircleAlert,
   Clock,
@@ -12,9 +14,12 @@ import {
   UserCheck,
   WifiOff,
   X,
+  XCircle,
 } from 'lucide-react'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
+import DoorTutorial from '../components/admin/DoorTutorial.jsx'
+import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import LanguageToggle from '../components/ui/LanguageToggle.jsx'
@@ -50,6 +55,31 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
+// Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
+const STATION_TUTORIAL = Object.freeze({
+  chapters: Object.freeze(['scan', 'manual', 'reject', 'offline']),
+  videoBase: '/tutorials/seguridad',
+  guidePath: 'securityGate.station.guide',
+  watchedKey: 'plu:station-tutorial:watched',
+  // Los colores y sonidos reales del resultado del puesto.
+  results: Object.freeze([
+    { outcome: 'identified', sound: 'ready', Icon: UserCheck, tone: 'action' },
+    { outcome: 'checkin_ok', Icon: CheckCircle2, tone: 'success' },
+    { outcome: 'queued_offline', Icon: Clock, tone: 'success' },
+    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
+    { outcome: 'wrong_zone', Icon: CircleAlert, tone: 'warning' },
+    { outcome: 'not_found', Icon: XCircle, tone: 'danger' },
+  ]),
+})
+
+function readTutorialWatched() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(STATION_TUTORIAL.watchedKey) ?? '[]')
+    return Array.isArray(saved) ? saved.length : 0
+  } catch {
+    return 0
+  }
+}
 // Sin señal, el puesto valida contra la lista descargada (modo C). La zona se
 // recuerda en la pestaña para poder abrirlo sin señal después de recargar.
 const ZONE_KEY = (eventSlug) => `plu:station-zone:${eventSlug}`
@@ -99,6 +129,10 @@ export default function SecurityStationPage({
   const [busy, setBusy] = useState(false)
   const [gate, setGate] = useState('idle')
   const [exitOpen, setExitOpen] = useState(false)
+  // El tutorial reemplaza la vista del escáner: la cámara se apaga mientras.
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [tutorialWatched, setTutorialWatched] = useState(readTutorialWatched)
+  const onTutorialWatched = useCallback((count) => setTutorialWatched(count), [])
   // Escaneo identificado que espera "Confirmar ingreso" (fuera del molinete).
   const [candidate, setCandidate] = useState(null)
   const candidateRef = useRef(null)
@@ -476,6 +510,8 @@ export default function SecurityStationPage({
         }
         if (!activeRef.current || lockedRef.current) return
         if (result.outcome === 'identified') {
+          // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
+          playCheckinFeedback('ready', feedback)
           openCandidate(code, feedback, result)
           return
         }
@@ -608,6 +644,19 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {!candidate && (
+            <button
+              type="button"
+              className="checkin-app__exit station-tutorial-toggle"
+              aria-pressed={tutorialOpen}
+              onClick={() => setTutorialOpen((open) => !open)}
+            >
+              {tutorialOpen ? <ArrowLeft size={16} aria-hidden /> : <BookOpen size={16} aria-hidden />}
+              <span>
+                {t(tutorialOpen ? 'securityGate.station.tutorial.back' : 'securityGate.station.tutorial.open')}
+              </span>
+            </button>
+          )}
           <LanguageToggle compact />
           <ThemeToggle compact />
           <button
@@ -621,6 +670,21 @@ export default function SecurityStationPage({
           </button>
         </div>
       </header>
+      {tutorialOpen ? (
+        <main className="checkin-app__station checkin-app__station--guide">
+          <DoorTutorial
+            chapters={STATION_TUTORIAL.chapters}
+            videoBase={STATION_TUTORIAL.videoBase}
+            guidePath={STATION_TUTORIAL.guidePath}
+            watchedKey={STATION_TUTORIAL.watchedKey}
+            results={STATION_TUTORIAL.results}
+            states={null}
+            onWatchedChange={onTutorialWatched}
+          >
+            <StationCredentialGuide />
+          </DoorTutorial>
+        </main>
+      ) : (
       <main className="checkin-app__station">
         <h1 className="visually-hidden">
           <ShieldCheck size={22} aria-hidden />
@@ -674,6 +738,15 @@ export default function SecurityStationPage({
             </p>
           </div>
         )}
+        {status === 'ready' && tutorialWatched === 0 && (
+          <p className="station-tutorial-hint">
+            <BookOpen size={18} aria-hidden />
+            <span>{t('securityGate.station.tutorial.hint')}</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTutorialOpen(true)}>
+              {t('securityGate.station.tutorial.hintAction')}
+            </button>
+          </p>
+        )}
         {syncLine && (
           <p className="checkin-app__station-sync" role="status">
             {syncLine}
@@ -704,7 +777,7 @@ export default function SecurityStationPage({
         {scannerVisible && (
           <AdminQrScanner
             busy={busy || gate === 'opening'}
-            disabled={Boolean(candidate)}
+            paused={Boolean(candidate)}
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
@@ -713,6 +786,7 @@ export default function SecurityStationPage({
           />
         )}
       </main>
+      )}
       {exitOpen ? (
         <CheckInExitDialog
           pendingCount={offline.pending}

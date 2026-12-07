@@ -91,6 +91,28 @@ export default {
 
 export const Listo = {}
 
+/**
+ * Tutorial: primera vez, el aviso lo ofrece; abierto, la cámara se apaga y
+ * están los capítulos, los colores y las credenciales. Volver deja el puesto
+ * como estaba.
+ */
+export const Tutorial = {
+  beforeEach: () => {
+    window.localStorage.removeItem('plu:station-tutorial:watched')
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
+    await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
+    await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
+    await expect(canvas.getByText('Cuando algo no coincide')).toBeInTheDocument()
+    await expect(canvas.getByRole('heading', { name: 'Cómo se ven las credenciales' })).toBeInTheDocument()
+    await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(2)
+    await userEvent.click(canvas.getByRole('button', { name: 'Volver al puesto' }))
+    await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-scanner')).not.toBeNull())
+  },
+}
+
 /** Competidor que compite hoy: veredicto, quién es y la entrada en calor. */
 export const EscaneoCompetidor = {
   beforeEach: mockStation({

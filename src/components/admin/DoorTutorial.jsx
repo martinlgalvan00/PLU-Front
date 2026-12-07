@@ -44,13 +44,18 @@ const SCAN_RESULTS = Object.freeze([
   { outcome: 'not_found', Icon: XCircle, tone: 'danger' },
 ])
 
-function readWatched() {
+function readWatched(key, chapters) {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(WATCHED_KEY) ?? '[]')
-    return new Set(Array.isArray(saved) ? saved.filter((id) => DOOR_TUTORIAL_CHAPTERS.includes(id)) : [])
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    return new Set(Array.isArray(saved) ? saved.filter((id) => chapters.includes(id)) : [])
   } catch {
     return new Set()
   }
+}
+
+/** Lee un objeto anidado de los mensajes por su ruta ('admin.checkinApp.guide'). */
+function messagesAt(messages, path) {
+  return path.split('.').reduce((node, key) => node?.[key], messages) ?? {}
 }
 
 /**
@@ -62,13 +67,27 @@ function readWatched() {
  * en la pantalla real: las pastillas de la lista y las tarjetas del escaneo,
  * cada una con su sonido.
  */
-export default function DoorTutorial() {
+export default function DoorTutorial({
+  // El puesto de Seguridad reusa este reproductor con sus propios capítulos,
+  // videos, textos y resultados. Sin props es la puerta del panel, como antes.
+  chapters = DOOR_TUTORIAL_CHAPTERS,
+  videoBase = VIDEO_BASE,
+  guidePath = 'admin.checkinApp.guide',
+  watchedKey = WATCHED_KEY,
+  results = SCAN_RESULTS,
+  states = LIST_STATE_TONES,
+  onWatchedChange,
+  children,
+}) {
   const { t, messages } = useI18n()
-  const guide = messages?.admin?.checkinApp?.guide ?? {}
+  const guide = messagesAt(messages, guidePath)
+  // Los textos del reproductor (siguiente, repetir, capítulo N de M) son los mismos.
+  const g = (key, vars) =>
+    guide[key] !== undefined ? t(`${guidePath}.${key}`, vars) : t(`admin.checkinApp.guide.${key}`, vars)
   const videoRef = useRef(null)
-  const [active, setActive] = useState(DOOR_TUTORIAL_CHAPTERS[0])
+  const [active, setActive] = useState(chapters[0])
   const [failed, setFailed] = useState(() => new Set())
-  const [watched, setWatched] = useState(readWatched)
+  const [watched, setWatched] = useState(() => readWatched(watchedKey, chapters))
   const [ended, setEnded] = useState(false)
   // Solo arranca solo cuando lo pidió un toque (capítulo o "Siguiente"):
   // abrir la pestaña no reproduce nada.
@@ -76,17 +95,18 @@ export default function DoorTutorial() {
 
   const chapter = guide.chapters?.[active] ?? {}
   const videoFailed = failed.has(active)
-  const activeIndex = DOOR_TUTORIAL_CHAPTERS.indexOf(active)
-  const nextId = DOOR_TUTORIAL_CHAPTERS[activeIndex + 1] ?? null
-  const total = DOOR_TUTORIAL_CHAPTERS.length
+  const activeIndex = chapters.indexOf(active)
+  const nextId = chapters[activeIndex + 1] ?? null
+  const total = chapters.length
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(WATCHED_KEY, JSON.stringify([...watched]))
+      window.localStorage.setItem(watchedKey, JSON.stringify([...watched]))
     } catch {
       // Sin almacenamiento (modo privado): el avance vive solo en esta visita.
     }
-  }, [watched])
+    onWatchedChange?.(watched.size, total)
+  }, [watched, watchedKey, onWatchedChange, total])
 
   function selectChapter(id) {
     setActive(id)
@@ -114,15 +134,15 @@ export default function DoorTutorial() {
   return (
     <section className="door-guide" aria-labelledby="door-guide-title">
       <header className="door-guide__head">
-        <h1 id="door-guide-title">{t('admin.checkinApp.guide.title')}</h1>
-        <p>{t('admin.checkinApp.guide.lead')}</p>
+        <h1 id="door-guide-title">{g('title')}</h1>
+        <p>{g('lead')}</p>
       </header>
 
       <div className="door-guide__body">
         <div className="door-guide__frame">
           {videoFailed ? (
             <p className="door-guide__unavailable" role="status">
-              {t('admin.checkinApp.guide.unavailable')}
+              {g('unavailable')}
             </p>
           ) : (
             <video
@@ -135,24 +155,24 @@ export default function DoorTutorial() {
               playsInline
               autoPlay={autoplay}
               preload="metadata"
-              poster={`${VIDEO_BASE}/${active}.jpg`}
+              poster={`${videoBase}/${active}.jpg`}
               aria-labelledby="door-guide-chapter"
               onPlay={() => setEnded(false)}
               onEnded={handleEnded}
               onError={markFailed}
             >
-              <source src={`${VIDEO_BASE}/${active}.webm`} type="video/webm" onError={markFailed} />
+              <source src={`${videoBase}/${active}.webm`} type="video/webm" onError={markFailed} />
             </video>
           )}
 
           {ended && !videoFailed ? (
             <div className="door-guide__end">
               <p className="door-guide__end-status" role="status">
-                {nextId ? t('admin.checkinApp.guide.ended', { title: chapter.title }) : null}
+                {nextId ? g('ended', { title: chapter.title }) : null}
                 {!nextId ? (
                   <>
                     <CheckCircle2 size={28} aria-hidden />
-                    {t('admin.checkinApp.guide.allDone')}
+                    {g('allDone')}
                   </>
                 ) : null}
               </p>
@@ -166,14 +186,14 @@ export default function DoorTutorial() {
                     <Play size={18} />
                   </span>
                   <span className="door-guide__end-copy">
-                    <small>{t('admin.checkinApp.guide.next')}</small>
+                    <small>{g('next')}</small>
                     <strong>{guide.chapters?.[nextId]?.title}</strong>
                   </span>
                 </button>
               ) : null}
               <button type="button" className="door-guide__end-replay" onClick={replay}>
                 <RotateCcw size={15} aria-hidden />
-                {t('admin.checkinApp.guide.replay')}
+                {g('replay')}
               </button>
             </div>
           ) : null}
@@ -182,7 +202,7 @@ export default function DoorTutorial() {
         <div className="door-guide__side">
           <div className="door-guide__now">
             <div className="door-guide__progress" aria-hidden>
-              {DOOR_TUTORIAL_CHAPTERS.map((id) => (
+              {chapters.map((id) => (
                 <span
                   key={id}
                   className={`door-guide__progress-seg${watched.has(id) ? ' is-watched' : ''}${
@@ -192,10 +212,10 @@ export default function DoorTutorial() {
               ))}
             </div>
             <p className="door-guide__kicker">
-              {t('admin.checkinApp.guide.chapterOf', { current: activeIndex + 1, total })}
+              {g('chapterOf', { current: activeIndex + 1, total })}
               {watched.size > 0 ? (
                 <span className="door-guide__watched">
-                  {t('admin.checkinApp.guide.watched', { count: watched.size, total })}
+                  {g('watched', { count: watched.size, total })}
                 </span>
               ) : null}
             </p>
@@ -203,9 +223,9 @@ export default function DoorTutorial() {
             <p className="door-guide__summary">{chapter.summary}</p>
           </div>
 
-          <nav className="door-guide__chapters" aria-label={t('admin.checkinApp.guide.title')}>
+          <nav className="door-guide__chapters" aria-label={g('title')}>
             <ol>
-              {DOOR_TUTORIAL_CHAPTERS.map((id, index) => {
+              {chapters.map((id, index) => {
                 const isActive = active === id
                 const isWatched = watched.has(id)
                 return (
@@ -232,7 +252,7 @@ export default function DoorTutorial() {
                         {isWatched ? (
                           <span className="visually-hidden">
                             {' '}
-                            ({t('admin.checkinApp.guide.watchedMark')})
+                            ({g('watchedMark')})
                           </span>
                         ) : null}
                       </span>
@@ -244,8 +264,8 @@ export default function DoorTutorial() {
           </nav>
 
           <details className="door-guide__steps-toggle" open={videoFailed || undefined}>
-            <summary>{t('admin.checkinApp.guide.stepsToggle')}</summary>
-            <ol className="door-guide__steps" aria-label={t('admin.checkinApp.guide.stepsLabel')}>
+            <summary>{g('stepsToggle')}</summary>
+            <ol className="door-guide__steps" aria-label={g('stepsLabel')}>
               {(chapter.steps ?? []).map((step) => (
                 <li key={step}>{step}</li>
               ))}
@@ -254,12 +274,12 @@ export default function DoorTutorial() {
         </div>
       </div>
 
-      <div className="door-guide__reference">
+      <div className={`door-guide__reference${states ? '' : ' door-guide__reference--single'}`}>
         <section className="door-guide__ref-block" aria-labelledby="door-guide-sounds">
-          <h2 id="door-guide-sounds">{t('admin.checkinApp.guide.soundsTitle')}</h2>
-          <p className="door-guide__ref-lead">{t('admin.checkinApp.guide.soundsLead')}</p>
+          <h2 id="door-guide-sounds">{g('soundsTitle')}</h2>
+          <p className="door-guide__ref-lead">{g('soundsLead')}</p>
           <ul className="door-guide__results">
-            {SCAN_RESULTS.map(({ outcome, Icon, tone }) => {
+            {results.map(({ outcome, sound, Icon, tone }) => {
               const [label, meaning] = guide.sounds?.[outcome] ?? []
               return (
                 <li key={outcome}>
@@ -269,12 +289,12 @@ export default function DoorTutorial() {
                     // Siempre suena, aunque el puesto tenga el sonido apagado:
                     // es para aprenderlo.
                     onClick={() =>
-                      playCheckinFeedback(outcome, { soundEnabled: true, vibrateEnabled: true })
+                      playCheckinFeedback(sound ?? outcome, { soundEnabled: true, vibrateEnabled: true })
                     }
                   >
                     <Icon size={22} className="door-guide__result-icon" aria-hidden />
                     <span className="door-guide__result-copy">
-                      <span className="visually-hidden">{t('admin.checkinApp.guide.soundPlay')} </span>
+                      <span className="visually-hidden">{g('soundPlay')} </span>
                       <strong>{label}</strong>
                       <small>{meaning}</small>
                     </span>
@@ -286,10 +306,11 @@ export default function DoorTutorial() {
           </ul>
         </section>
 
+        {states ? (
         <section className="door-guide__ref-block" aria-labelledby="door-guide-states">
-          <h2 id="door-guide-states">{t('admin.checkinApp.guide.statesTitle')}</h2>
+          <h2 id="door-guide-states">{g('statesTitle')}</h2>
           <dl className="door-guide__states">
-            {Object.entries(LIST_STATE_TONES).map(([key, tone]) => {
+            {Object.entries(states).map(([key, tone]) => {
               const [label, meaning] = guide.states?.[key] ?? []
               return (
                 <div key={key} className="door-guide__state">
@@ -302,7 +323,10 @@ export default function DoorTutorial() {
             })}
           </dl>
         </section>
+        ) : null}
       </div>
+
+      {children}
     </section>
   )
 }

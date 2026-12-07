@@ -1246,6 +1246,90 @@ export default {
       manualLabel: 'Credential code',
       manualHint: 'Enter the short ticket code or paste the QR link.',
       admit: 'Record admission',
+      tutorial: {
+        open: 'Tutorial',
+        back: 'Back to the station',
+        hint: 'First time at the station? Watch the tutorial: four short videos.',
+        hintAction: 'Watch tutorial',
+      },
+      guide: {
+        title: 'How the station works',
+        lead: 'Four short videos on the real screen. Below, what each credential looks like and what each color means.',
+        chapters: {
+          scan: {
+            title: 'Scan and confirm',
+            summary: 'Reading the QR lets nobody in: they enter when you confirm.',
+            steps: [
+              'Point the camera at the QR. A short beep means it was read.',
+              'The card shows up in blue: they have not entered yet.',
+              'Check the face, the name and the credential type.',
+              'If it matches, tap Confirm entry. Green: they are in.',
+            ],
+          },
+          manual: {
+            title: 'When the QR does not scan',
+            summary: 'Ask for the six-character code shown under their QR.',
+            steps: [
+              'Tap Code.',
+              'Type the code. Dashes and capitals are added for you.',
+              'Tap Verify: the same card as with the QR shows up.',
+              'Confirm the entry.',
+            ],
+          },
+          reject: {
+            title: 'When something does not match',
+            summary: 'If the face or the name are not theirs, they do not get in.',
+            steps: [
+              'The card shows someone else.',
+              'Tap Deny: nothing is recorded.',
+              'If the credential does not open your gate, the station denies it on its own.',
+              'Send them to the accreditation desk.',
+            ],
+          },
+          offline: {
+            title: 'Working without signal',
+            summary: 'The station keeps going with the list saved on the phone.',
+            steps: [
+              'The signal drops: the list line shows up.',
+              'Scan the QR: the card comes from the saved list.',
+              'Confirm: it is saved on the phone.',
+              'When the signal is back, it is sent on its own.',
+            ],
+          },
+        },
+        soundsTitle: 'What each color means',
+        soundsLead: 'Tap each one to hear how it sounds at the station.',
+        sounds: {
+          identified: ['Blue · check and confirm', 'The code was read. Nobody has entered yet.'],
+          checkin_ok: ['Green · entry recorded', 'They are in. Scan the next person.'],
+          queued_offline: ['Dashed green · saved offline', 'Let in. Confirmed when internet is back.'],
+          already_used: ['Red · already entered', 'Shows when and through which gate. Not let in.'],
+          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate.'],
+          not_found: ['Red · not found', 'Not from this event or does not exist. Send them to the desk.'],
+        },
+        credentialsTitle: 'What the credentials look like',
+        credentialsLead: 'What people will show you in line and what to check on each one.',
+        credentials: {
+          athlete: {
+            title: 'Competitor',
+            alt: 'Competitor gate pass: verdict, name, QR with the PLU logo and live clock',
+            checks: [
+              'The QR has the PLU logo in the middle and a ring moving around it.',
+              'Below, "Live" with the time ticking. If the time is frozen, it may be a screenshot: ask them to open their account.',
+              'If the QR does not scan, the code to read out loud is at the bottom.',
+            ],
+          },
+          ticket: {
+            title: 'Spectator or coach ticket',
+            alt: 'Ticket with its QR, ticket type and code',
+            checks: [
+              'It shows the ticket type: general, both days or coach.',
+              'Only the coach ticket opens the warm-up area.',
+              'It can also be printed or in the email PDF: it scans the same.',
+            ],
+          },
+        },
+      },
       verify: 'Verify',
       identified: 'Check the person and confirm entry',
       rejected: 'Denied · no entry was recorded',

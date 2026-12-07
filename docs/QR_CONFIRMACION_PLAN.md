@@ -58,6 +58,20 @@ sin OK del usuario.**
   - Es un cotejo visual, no una medida de seguridad.
 - El código para dictar ya no se parte en dos renglones.
 
+### 5. Tutorial del puesto
+
+- Botón **Tutorial** en el encabezado del puesto (y aviso la primera vez). Mientras está
+  abierto la cámara se apaga.
+- Reusa `DoorTutorial` (ahora parametrizable) con cuatro capítulos: escanear y confirmar,
+  código dictado, cuando algo no coincide, sin señal. Videos en `public/tutorials/seguridad/`.
+- "Qué significa cada color" con el sonido real de cada resultado, y "Cómo se ven las
+  credenciales" con capturas del pase del atleta y de la entrada (personas ficticias).
+- Regrabar: `npx storybook dev -p 6007` y `node scripts/record-station-tutorial.mjs`
+  (`--only=scan,manual,reject,offline,credentials`). Los helpers comunes con el grabador de
+  la puerta quedaron en `scripts/lib/tutorialRecorder.mjs`.
+- Con la ficha abierta, el escáner queda en `paused` (cámara prendida, sin leer): el mismo
+  QR sigue retenido y no reabre la ficha al confirmar.
+
 ## Pendiente
 
 - Registrar "No pasa" en la auditoría. Necesita ampliar el check de outcomes de

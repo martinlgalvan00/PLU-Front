@@ -1259,6 +1259,90 @@ export default {
       manualLabel: 'Código de la credencial',
       manualHint: 'Ingresá el código corto de la entrada o pegá el enlace del QR.',
       admit: 'Registrar',
+      tutorial: {
+        open: 'Tutorial',
+        back: 'Volver al puesto',
+        hint: '¿Primera vez en el puesto? Mirá el tutorial: son cuatro videos cortos.',
+        hintAction: 'Ver tutorial',
+      },
+      guide: {
+        title: 'Cómo funciona el puesto',
+        lead: 'Cuatro videos cortos sobre la pantalla real. Abajo, cómo se ve cada credencial y qué significa cada color.',
+        chapters: {
+          scan: {
+            title: 'Escanear y confirmar',
+            summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
+            steps: [
+              'Apuntá la cámara al QR. Suena un pitido corto cuando lo lee.',
+              'Aparece la ficha en azul: todavía no entró.',
+              'Mirá la cara, el nombre y el tipo de credencial.',
+              'Si coincide, tocá Confirmar ingreso. Verde: entró.',
+            ],
+          },
+          manual: {
+            title: 'Cuando el QR no se lee',
+            summary: 'Pedile el código de seis caracteres que figura debajo de su QR.',
+            steps: [
+              'Tocá Código.',
+              'Escribí el código. Los guiones y las mayúsculas se ponen solos.',
+              'Tocá Verificar: aparece la misma ficha que con el QR.',
+              'Confirmá el ingreso.',
+            ],
+          },
+          reject: {
+            title: 'Cuando algo no coincide',
+            summary: 'Si la cara o el nombre no son los de la persona, no pasa.',
+            steps: [
+              'La ficha muestra a otra persona.',
+              'Tocá No pasa: no se registra nada.',
+              'Si la credencial no abre tu puerta, el puesto la rechaza solo.',
+              'Derivá a la mesa de acreditación.',
+            ],
+          },
+          offline: {
+            title: 'Trabajar sin señal',
+            summary: 'El puesto sigue con la lista guardada en el teléfono.',
+            steps: [
+              'Se corta la señal: aparece la línea de la lista.',
+              'Escaneá el QR: la ficha sale de la lista guardada.',
+              'Confirmá: queda guardado en el teléfono.',
+              'Al volver la señal, se envía solo.',
+            ],
+          },
+        },
+        soundsTitle: 'Qué significa cada color',
+        soundsLead: 'Tocá cada uno para escuchar cómo suena en el puesto.',
+        sounds: {
+          identified: ['Azul · cotejá y confirmá', 'Se leyó el código. Todavía no entró nadie.'],
+          checkin_ok: ['Verde · ingreso registrado', 'Entró. Ya podés escanear al siguiente.'],
+          queued_offline: ['Verde punteado · guardado sin señal', 'Pasa. Se confirma cuando vuelva internet.'],
+          already_used: ['Rojo · ya ingresó', 'Muestra a qué hora y por qué puerta. No pasa.'],
+          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta.'],
+          not_found: ['Rojo · no encontrada', 'No es de este evento o no existe. Derivá a la mesa.'],
+        },
+        credentialsTitle: 'Cómo se ven las credenciales',
+        credentialsLead: 'Lo que te van a mostrar en la fila y qué mirar en cada una.',
+        credentials: {
+          athlete: {
+            title: 'Competidor',
+            alt: 'Pase de puerta de un competidor: verdicto, nombre, QR con el logo de PLU y reloj en vivo',
+            checks: [
+              'El QR tiene el logo de PLU al centro y un anillo que gira alrededor.',
+              'Debajo, "En vivo" con la hora corriendo. Si la hora está quieta, puede ser una captura: pedile que abra su cuenta.',
+              'Si el QR no lee, el código para cantar está abajo de todo.',
+            ],
+          },
+          ticket: {
+            title: 'Entrada de público o entrenador',
+            alt: 'Entrada con su QR, el tipo de entrada y el código',
+            checks: [
+              'Dice el tipo de entrada: general, ambos días o entrenador.',
+              'Solo la de entrenador abre la entrada en calor.',
+              'También puede venir impresa o en el PDF del mail: se escanea igual.',
+            ],
+          },
+        },
+      },
       verify: 'Verificar',
       identified: 'Cotejá y confirmá el ingreso',
       rejected: 'No pasa · el ingreso no se registró',
