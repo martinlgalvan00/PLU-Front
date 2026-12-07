@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'Estándar internacional' },
 ]
 
-/** Banda de accesos rápidos bajo el hero — IA federativa */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'Quiénes somos',
   title: 'Un estándar para afiliar, competir y publicar.',

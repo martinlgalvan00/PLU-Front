@@ -9,7 +9,6 @@ import heroPhotoWebp from '../../assets/DSC00346-display.webp'
 import heroPhotoWebp640 from '../../assets/DSC00346-display-640.webp'
 import heroPhotoWebp1280 from '../../assets/DSC00346-display-1280.webp'
 import HeroStatusCard from '../ui/HeroStatusCard.jsx'
-import HomeQuickBand from '../ui/HomeQuickBand.jsx'
 import HomeSeasonActions from '../ui/HomeSeasonActions.jsx'
 import ResponsivePhoto from '../ui/ResponsivePhoto.jsx'
 import { env } from '../../config/env.js'
@@ -347,8 +346,6 @@ export default function HeroSection({
           )}
         </div>
       </div>
-
-      <HomeQuickBand onNavigate={onNavigate} variant="dock" />
     </section>
   )
 }

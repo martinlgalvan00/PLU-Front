@@ -204,9 +204,3 @@
   height: 0;
   min-height: 0;
 }
-
-/* La tira de accesos al pie del hero de la portada repetía los destinos de
-   la barra, apilada justo encima. */
-:root[data-tab-bar='on'] .home-quick-band--dock {
-  display: none;
-}

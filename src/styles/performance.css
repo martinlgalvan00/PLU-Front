@@ -156,8 +156,7 @@
     -webkit-backdrop-filter: none;
   }
 
-  .hero-status-card,
-  .home-quick-band__chip {
+  .hero-status-card {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -225,8 +224,7 @@
   will-change: auto;
 }
 
-[data-motion-tier='low'] .hero-status-card,
-[data-motion-tier='low'] .home-quick-band__chip {
+[data-motion-tier='low'] .hero-status-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
