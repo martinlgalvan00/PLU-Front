@@ -110,7 +110,19 @@ jobs:
             echo "::error title=Versiones de migración duplicadas::$dupes. Renombrá el archivo más nuevo con un timestamp libre."
             exit 1
           fi
-      - run: supabase start
+      - name: Start Supabase (con reintentos)
+        run: |
+          # El pull de imágenes a veces choca con "error from registry: Rate
+          # exceeded" o con el networking del contenedor de la base: no es el
+          # código, así que se reintenta limpio antes de dar el job por caído.
+          for attempt in 1 2 3; do
+            if supabase start; then exit 0; fi
+            echo "::warning title=supabase start::intento $attempt falló; reintentando"
+            supabase stop --no-backup || true
+            sleep $((attempt * 20))
+          done
+          echo "::error title=supabase start::no levantó en 3 intentos"
+          exit 1
       - run: supabase db reset
       - name: Lint Supabase schemas
         run: supabase db lint --local --fail-on warning
