@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlaskConical, LoaderCircle, Receipt, Ticket } from 'lucide-react'
+import { FileDown, FlaskConical, LoaderCircle, Receipt, Ticket } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
 import { Field, Select } from '../ui/FormFields.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { formatDayMonth } from '../../lib/format.js'
+import { ticketTypeNameParts } from '../../lib/eventPricing.js'
+import { ticketPdfFilename, ticketQrText } from '../../lib/ticketPdf.js'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { validateGuestPerson } from '../../services/guestListService.js'
 import { issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
@@ -17,7 +22,12 @@ const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
  * queda en su "Mis tickets" para recorrer QR → puerta.
  *
  * Lo emitido se muestra al instante con su código de puerta: quien la carga en
- * la mesa de acreditación puede dictarlo sin esperar el mail.
+ * la mesa de acreditación puede dictarlo sin esperar el mail, o bajar el PDF
+ * de esa entrada (la misma hoja que descarga el comprador: QR, código de
+ * puerta y código de entrada, sin DNI) para imprimirlo o mandarlo.
+ *
+ * El QR del PDF sale del token que devuelve la emisión: la lista de invitados
+ * no lo trae a propósito, así que el PDF se baja acá, al emitir.
  */
 export default function AdminEventTicketIssue({
   event,
@@ -25,7 +35,8 @@ export default function AdminEventTicketIssue({
   onIssued,
   onOpenManualSale,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const pdf = useTicketPdfExport()
   const eventSlug = event?.slug ?? ''
   const ticketTypes = useMemo(
     () => (event?.ticketTypes ?? []).filter((type) => type.active !== false),
@@ -81,7 +92,12 @@ export default function AdminEventTicketIssue({
         notifyError(message)
         return
       }
-      setIssued({ kind: 'guest', pass: outcome.passes[0] ?? null, emailed: outcome.emailed > 0 })
+      setIssued({
+        kind: 'guest',
+        pass: outcome.passes[0] ?? null,
+        emailed: outcome.emailed > 0,
+        typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
+      })
       setPerson(EMPTY_PERSON)
       notifySuccess(t('admin.ticketIssue.issuedToast'))
       onIssued?.()
@@ -97,7 +113,12 @@ export default function AdminEventTicketIssue({
     setBusy('test')
     try {
       const pass = await issueTestTicket(eventSlug, { ticketTypeId: ticketTypeId || undefined })
-      setIssued({ kind: 'test', pass, emailed: false })
+      setIssued({
+        kind: 'test',
+        pass,
+        emailed: false,
+        typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
+      })
       notifySuccess(t('admin.ticketIssue.testToast'))
       onIssued?.()
     } catch (error) {
@@ -106,6 +127,38 @@ export default function AdminEventTicketIssue({
       setBusy('')
     }
   }
+
+  function downloadPdf() {
+    const pass = issued?.pass
+    const qrText = ticketQrText({ qrToken: pass?.qrToken, eventSlug })
+    if (!qrText || pdf.busy) return
+    const holder = pass.attendeeName || ''
+    const filename = ticketPdfFilename({ eventSlug, holders: [holder], code: pass.ticketCode })
+    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(event.dateISO ?? '')) ? event.dateISO : ''
+    return pdf.run({
+      items: [
+        {
+          ticket: { id: pass.ticketCode || 'pass' },
+          qrText,
+          filename,
+          props: {
+            eventTitle: event.title || '',
+            date: event.date || (isoDate ? formatDayMonth(isoDate.slice(0, 10), locale) : ''),
+            venue: event.venue || event.location || '',
+            accessTitle: ticketTypeNameParts(pass.credentialLabel || issued.typeName, locale).title,
+            holder,
+            gateCode: pass.gateCode || '',
+            ticketCode: pass.ticketCode || '',
+          },
+        },
+      ],
+      heroUrl: event.heroImageUrl ?? null,
+      filename,
+      title: event.title || '',
+    })
+  }
+
+  const canDownloadPdf = Boolean(issued?.pass?.qrToken)
 
   return (
     <section
@@ -230,6 +283,31 @@ export default function AdminEventTicketIssue({
             <strong className="data-table__mono">{issued.pass.gateCode || '—'}</strong>
             <small className="data-table__mono">{issued.pass.ticketCode}</small>
           </div>
+          {canDownloadPdf ? (
+            <div className="admin-ticket-issue__result-pdf">
+              <Button variant="outline" onClick={downloadPdf} disabled={pdf.busy} aria-busy={pdf.busy}>
+                {pdf.busy ? (
+                  <LoaderCircle size={15} aria-hidden className="is-spinning" />
+                ) : (
+                  <FileDown size={15} aria-hidden />
+                )}
+                {pdf.busy ? t('admin.ticketIssue.pdfBusy') : t('admin.ticketIssue.pdf')}
+              </Button>
+              {pdf.failed ? (
+                <small role="alert">{t('admin.ticketIssue.pdfFailed')}</small>
+              ) : (
+                <small>{t('admin.ticketIssue.pdfHint')}</small>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {pdf.job ? (
+        <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+          {pdf.job.items.map((item) => (
+            <TicketPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+          ))}
         </div>
       ) : null}
     </section>
