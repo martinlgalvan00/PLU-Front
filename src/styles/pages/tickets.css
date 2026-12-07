@@ -25,10 +25,10 @@
   box-sizing: border-box;
   margin-inline: auto;
   /* Una sola columna para toda la página (portada, compra, entradas, vista
-     previa y zonas): el ancho del checkout de dos columnas. Antes cada
-     sección tenía el suyo (680, 1040 o 1480 px) y los bordes no coincidían. */
-  max-width: calc(1040px + 2 * clamp(24px, 5vw, 72px));
-  padding-inline: clamp(24px, 5vw, 72px);
+     previa y zonas), la misma del sitio y del footer. Antes cada sección
+     tenía la suya (680, 1040 o 1480 px) y los bordes no coincidían. */
+  max-width: var(--max-width-content);
+  padding-inline: var(--institution-gutter);
   width: 100%;
 }
 
@@ -342,7 +342,6 @@
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
-
 
 .tickets-page__hero-cta:hover .tickets-page__hero-cta-icon {
   transform: translateX(2px);
@@ -1122,17 +1121,6 @@
 .tickets-page__checkout-inner {
   display: grid;
   gap: clamp(18px, 2.4vw, 24px);
-  /* El shell ya trae padding: el formulario conserva los 680px de lectura. */
-  max-width: calc(680px + 2 * clamp(24px, 5vw, 72px));
-}
-
-/* El checkout por pasos es de dos columnas (formulario + resumen) desde 1024px.
-   Con los 680px de lectura de arriba la columna del formulario quedaba en ~210px
-   y el resumen la pisaba. Mientras el formulario está en pantalla el contenedor
-   suma lugar para las dos columnas (~570px de formulario + 340px de resumen),
-   sin heredar el ancho de --max-width-content (1480px en pantallas grandes). */
-.tickets-page__checkout-inner:has(.ticket-purchase--wizard) {
-  max-width: calc(1040px + 2 * clamp(24px, 5vw, 72px));
 }
 
 .tickets-page__checkout-head {
@@ -1224,9 +1212,19 @@
   border-radius: 0;
   box-sizing: border-box;
   margin-inline: 0;
-  max-width: none;
+  max-width: 680px;
   padding: clamp(20px, 3vw, 32px) var(--ticket-panel-pad-x);
   width: 100%;
+}
+
+/* La sección usa la columna del sitio; el panel limita su propio ancho y
+   queda alineado a la izquierda con el resto. Sin formulario (orden en curso,
+   venta cerrada) conserva los 680 px de lectura. El checkout por pasos es de
+   dos columnas (formulario + resumen) desde 1024px: necesita ~570px de
+   formulario + 340px de resumen, sin estirarse a los 1480px de pantallas
+   grandes. */
+.tickets-page__checkout-panel:has(.ticket-purchase--wizard) {
+  max-width: 1040px;
 }
 
 .tickets-page__checkout .ticket-purchase--editorial {
@@ -1356,7 +1354,6 @@
   .tickets-page__hero-frame {
     align-content: start;
   }
-
 
   .tickets-page__hero h1 {
     font-size: clamp(2.75rem, 13vw, 3.8rem);

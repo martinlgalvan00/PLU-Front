@@ -53,7 +53,9 @@
   display: grid;
   gap: clamp(32px, 6vw, 88px);
   margin: 0 auto;
-  max-width: 1240px;
+  /* La columna del sitio: el titular arranca en el mismo borde que las
+     secciones y el footer (con 1240 fijos quedaba 4 px corrido). */
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
   position: relative;
   width: 100%;
 }
