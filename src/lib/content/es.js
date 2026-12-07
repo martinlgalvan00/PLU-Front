@@ -875,6 +875,9 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerStatus: 'Estado',
     ledgerDate: 'Fecha',
     ledgerVenue: 'Sede',
+    ledgerDateVenue: 'Fecha y sede',
+    ledgerQualification: 'Clasificación',
+    ledgerQualificationValue: 'Totales Mínimos',
     countdown: 'Faltan {days} días',
   },
   soon: {
@@ -928,12 +931,14 @@ export const NATIONAL_CHAMPIONSHIP = {
       },
       {
         id: 'prime-time',
+        tag: 'Opcional · los mejores Open por DOTS',
         title: 'Prime Time, para el nivel más alto',
         text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
         action: { label: 'Cómo funciona', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
+        tag: 'La meta',
         title: 'Competí por el título de Campeón Nacional',
         text: 'Cada atleta compite en su categoría de peso por el título de Campeón Nacional, esté o no en Prime Time.',
       },

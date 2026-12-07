@@ -237,21 +237,38 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                 {copy.phases[phase]}
               </dd>
             </div>
-            <div>
-              <dt>{copy.hero.ledgerDate}</dt>
-              <dd className={dates ? undefined : 'is-pending'}>
-                {dates ?? pending}
-                {days != null ? (
-                  <span className="national-hero__countdown">
-                    {fill(copy.hero.countdown, { days })}
-                  </span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{copy.hero.ledgerVenue}</dt>
-              <dd className={venue ? undefined : 'is-pending'}>{venue ?? pending}</dd>
-            </div>
+            {dates || venue ? (
+              <>
+                <div>
+                  <dt>{copy.hero.ledgerDate}</dt>
+                  <dd className={dates ? undefined : 'is-pending'}>
+                    {dates ?? pending}
+                    {days != null ? (
+                      <span className="national-hero__countdown">
+                        {fill(copy.hero.countdown, { days })}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{copy.hero.ledgerVenue}</dt>
+                  <dd className={venue ? undefined : 'is-pending'}>{venue ?? pending}</dd>
+                </div>
+              </>
+            ) : (
+              // Sin fecha ni sede publicadas, una sola casilla pendiente y la
+              // otra para lo que ya está confirmado.
+              <>
+                <div>
+                  <dt>{copy.hero.ledgerQualification}</dt>
+                  <dd>{copy.hero.ledgerQualificationValue}</dd>
+                </div>
+                <div>
+                  <dt>{copy.hero.ledgerDateVenue}</dt>
+                  <dd className="is-pending">{pending}</dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
       </header>
@@ -308,11 +325,19 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
             <RoadProgress targetRef={roadRef} still={reducedMotion} />
             <ol className="national-road__steps" aria-labelledby="national-road-title">
               {copy.road.steps.map((step, index) => (
-                <Reveal as="li" key={step.id} className="national-road__step" variant="up">
+                <Reveal
+                  as="li"
+                  key={step.id}
+                  className={`national-road__step${
+                    step.id === 'prime-time' ? ' national-road__step--branch' : ''
+                  }${index === copy.road.steps.length - 1 ? ' national-road__step--goal' : ''}`}
+                  variant="up"
+                >
                   <span className="national-road__index" aria-hidden>
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="national-road__body">
+                    {step.tag ? <p className="national-road__tag">{step.tag}</p> : null}
                     <h3 className="national-road__title">{step.title}</h3>
                     <p className="national-road__text">{step.text}</p>
                     {step.action ? (

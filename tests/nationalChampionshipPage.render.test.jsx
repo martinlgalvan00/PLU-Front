@@ -34,14 +34,16 @@ beforeAll(() => {
 
 // La edición vigente se publica como "Próximamente"; el resto de la suite
 // cubre la página completa forzando comingSoon en false.
-const edition = vi.hoisted(() => ({ comingSoon: false }))
+const edition = vi.hoisted(() => ({ comingSoon: false, venue: null }))
 vi.mock('../src/services/nationalChampionshipService.js', async (importOriginal) => {
   const original = await importOriginal()
   return {
     ...original,
     getCurrentNationalEdition: (...args) => {
       const current = original.getCurrentNationalEdition(...args)
-      return current ? { ...current, comingSoon: edition.comingSoon } : current
+      return current
+        ? { ...current, comingSoon: edition.comingSoon, venue: edition.venue ?? current.venue }
+        : current
     },
   }
 })
@@ -63,6 +65,7 @@ function renderPage() {
 afterEach(() => {
   cleanup()
   edition.comingSoon = false
+  edition.venue = null
   window.sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -185,7 +188,15 @@ describe('Campeonato Nacional', () => {
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/La fuerza de un país/i)
-    expect(screen.getAllByText('A confirmar').length).toBeGreaterThanOrEqual(4)
+    // Sin fecha ni sede, la portada las junta en una casilla y muestra la clasificación.
+    const ledger = document.querySelector('.national-hero__ledger')
+    expect([...ledger.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Edición',
+      'Estado',
+      'Clasificación',
+      'Fecha y sede',
+    ])
+    expect(ledger.querySelector('dd.is-pending').textContent).toBe('A confirmar')
     expect(screen.queryByRole('button', { name: /Inscribirme/i })).toBeNull()
     expect(screen.getByRole('button', { name: /Cómo participar/i })).toBeTruthy()
   })
@@ -260,5 +271,30 @@ describe('Campeonato Nacional', () => {
     expect(onNavigate).not.toHaveBeenCalled()
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(scrollIntoView.mock.contexts[0].id).toBe('prime-time')
+  })
+
+  it('con la sede publicada, la portada vuelve a mostrar fecha y sede por separado', () => {
+    edition.venue = 'Sede de prueba'
+    renderPage()
+
+    const ledger = document.querySelector('.national-hero__ledger')
+    expect([...ledger.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Edición',
+      'Estado',
+      'Fecha',
+      'Sede',
+    ])
+    expect(ledger.textContent).toContain('Sede de prueba')
+  })
+
+  it('el camino marca Prime Time como desvío opcional y el título como la meta', () => {
+    renderPage()
+
+    const steps = within(screen.getByRole('list', { name: /El camino al Nacional/i })).getAllByRole('listitem')
+    expect(steps).toHaveLength(5)
+    expect(steps[3].className).toContain('national-road__step--branch')
+    expect(steps[3].textContent).toMatch(/Opcional · los mejores Open por DOTS/)
+    expect(steps[4].className).toContain('national-road__step--goal')
+    expect(steps[4].textContent).toMatch(/La meta/)
   })
 })

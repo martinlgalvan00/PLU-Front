@@ -715,7 +715,7 @@
   display: grid;
   gap: clamp(16px, 2.4vw, 32px);
   grid-template-columns: var(--road-index-size) minmax(0, 1fr);
-  padding-block: clamp(20px, 3vw, 32px);
+  padding-block: clamp(12px, 1.6vw, 18px);
   position: relative;
 }
 
@@ -736,19 +736,54 @@
   z-index: 1;
 }
 
-.national-road__step:last-child .national-road__index {
-  border-color: var(--color-accent);
-  color: var(--color-accent-ink);
-}
-
 .national-road__body {
   border-bottom: 1px solid var(--color-border-subtle);
   max-width: 64ch;
-  padding-bottom: clamp(20px, 3vw, 32px);
+  padding-bottom: clamp(16px, 2vw, 24px);
 }
 
 .national-road__step:last-child .national-road__body {
   border-bottom: 0;
+}
+
+/* Marca de un paso: el desvío de Prime Time y la meta. */
+.national-road__tag {
+  color: var(--color-accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin: 10px 0 -4px;
+  text-transform: uppercase;
+}
+
+/* Prime Time no es para todos: se dibuja como desvío del camino, con el
+   índice punteado y el texto corrido sobre una línea punteada. */
+.national-road__step--branch .national-road__index {
+  border-color: var(--color-accent);
+  border-style: dashed;
+  color: var(--color-text-secondary);
+}
+
+.national-road__step--branch .national-road__body {
+  border-left: 1px dashed var(--color-accent);
+  margin-left: clamp(8px, 2vw, 24px);
+  padding-left: clamp(16px, 2vw, 24px);
+}
+
+/* La meta: el índice lleno y el título en display, como cierre del recorrido. */
+.national-road__step--goal .national-road__index {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.national-road__step--goal .national-road__title {
+  font-family: var(--font-headline);
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.02;
+  text-transform: uppercase;
 }
 
 .national-road__title {
