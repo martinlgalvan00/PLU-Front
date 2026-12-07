@@ -24,7 +24,10 @@
 .tickets-page__shell {
   box-sizing: border-box;
   margin-inline: auto;
-  max-width: var(--max-width-content, 1120px);
+  /* Una sola columna para toda la página (portada, compra, entradas, vista
+     previa y zonas): el ancho del checkout de dos columnas. Antes cada
+     sección tenía el suyo (680, 1040 o 1480 px) y los bordes no coincidían. */
+  max-width: calc(1040px + 2 * clamp(24px, 5vw, 72px));
   padding-inline: clamp(24px, 5vw, 72px);
   width: 100%;
 }
@@ -372,6 +375,27 @@
   text-align: center;
 }
 
+/* Escritorio: el texto a la izquierda, en la columna de la página, y la
+   entrada a la derecha como pieza. */
+@media (min-width: 900px) {
+  .tickets-page__pass {
+    align-items: center;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    justify-items: start;
+    text-align: left;
+  }
+
+  .tickets-page__pass .tickets-page__pass-head,
+  .tickets-page__pass .tickets-page__pass-head .tickets-page__eyebrow {
+    justify-items: start;
+    justify-self: start;
+  }
+
+  .tickets-page__pass .tickets-page__pass-stage {
+    justify-self: end;
+  }
+}
+
 .tickets-page__pass-head {
   display: grid;
   gap: 10px;
@@ -385,12 +409,13 @@
 
 .tickets-page__pass-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 4vw, 2.6rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__pass-head p {
@@ -489,12 +514,13 @@
 
 .tickets-page__event-picker-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3.2vw, 2.15rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__event-picker-head p {
@@ -613,12 +639,13 @@
 
 .tickets-page__offers-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__offers-head > p {
@@ -788,12 +815,13 @@
 
 .tickets-page__access-head h3 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.8vw, 1.75rem);
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1.08;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__access-head p {
@@ -997,7 +1025,6 @@
 .tickets-page__my-tickets-inner {
   display: grid;
   gap: clamp(16px, 2.4vw, 22px);
-  max-width: calc(680px + 2 * clamp(24px, 5vw, 72px));
 }
 
 .tickets-page__my-tickets-head {
@@ -1007,12 +1034,13 @@
 
 .tickets-page__my-tickets-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__my-tickets-head p {
@@ -1119,12 +1147,13 @@
 
 .tickets-page__checkout-head h2 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .tickets-page__checkout-lead {
