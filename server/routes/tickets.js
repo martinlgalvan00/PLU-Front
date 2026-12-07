@@ -248,6 +248,7 @@ import {
   verifyStationPortraitToken,
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
+import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
 
 const attendeeSchema = z.object({
   fullName: z.string().trim().min(3),
@@ -2896,7 +2897,12 @@ export function createTicketRoutes({
       const matchesEvent = found.ticket?.event_id === event.id
       doorCodeAttempts.record(req.auth.user.id, matchesEvent)
       return matchesEvent
-        ? { ticketId: found.ticket.id, qrToken: found.qrToken, holder: found.ticket.holder ?? null }
+        ? {
+            ticketId: found.ticket.id,
+            qrToken: found.qrToken,
+            holder: found.ticket.holder ?? null,
+            ticketStatus: found.ticket.status ?? null,
+          }
         : null
     }
     if (!found) return null
@@ -2909,6 +2915,8 @@ export function createTicketRoutes({
         qrToken: found.qrToken,
         holder: found.ticket.holder ?? null,
         signedGeneration: found.signedGeneration ?? null,
+        // Sólo para el veredicto de lectura del preview; no va a la telemetría.
+        ticketStatus: found.ticket.status ?? null,
       }
     }
     return found.eventId === event.id
@@ -3237,7 +3245,13 @@ export function createTicketRoutes({
             outcome = 'not_found'
           } else {
             // Ni el titular ni la credencial van a la telemetría.
-            const { credential: _credential, holder: _holder, signedGeneration, ...located } = target
+            const {
+              credential: _credential,
+              holder: _holder,
+              ticketStatus: _ticketStatus,
+              signedGeneration,
+              ...located
+            } = target
             Object.assign(scan, located, { kind: target.ticketId ? 'ticket' : 'registration' })
             // En paralelo con el ingreso: no le suma espera al veredicto. El
             // rechazo no la necesita: la ficha ya está en la pantalla.
@@ -3249,9 +3263,10 @@ export function createTicketRoutes({
                 })
             if (preview) {
               // Solo lectura: lo que se puede decidir sin escribir (evento,
-              // otro evento, zona) ya cortó arriba o corta acá. Uso único,
-              // ventanas de acceso y estado de la entrada los decide el ingreso
-              // confirmado; el preview no los adelanta para no prometer de más.
+              // otro evento, zona) ya cortó arriba o corta acá. Más abajo
+              // `stationPreviewVerdict` adelanta sólo los rechazos seguros (sin
+              // pago, ya entró hoy, sin turno); vigencia y ventanas de acceso
+              // del tipo las sigue decidiendo el ingreso confirmado.
               if (target.registrationId && zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
                 throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
               }
@@ -3259,7 +3274,22 @@ export function createTicketRoutes({
                 outcome = 'denied_by_staff'
                 // Lo decidió la persona del puesto, no el servidor.
                 scan.evidence = 'operator'
-              } else outcome = 'identified'
+              } else {
+                // Lo que el ingreso rechazaría seguro (sin pago, otra zona, ya
+                // entró hoy, sin turno en la entrada en calor) se dice acá: la
+                // ficha "Cotejá y confirmá" con el sonido de éxito no puede
+                // abrirse para una credencial que no pasa.
+                const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
+                  target,
+                  ticket: { status: target.ticketStatus ?? null },
+                  zoneScope,
+                  person: target.registrationId ? await personRead : null,
+                })
+                if (early) {
+                  outcome = early.outcome
+                  scan.errorCode = early.errorCode
+                } else outcome = 'identified'
+              }
             } else if (target.ticketId) {
               // La generación del PT1 verificado: una reemisión que commitea
               // mientras este ingreso espera el lock sale REVOKED, rote o no el token.
@@ -3293,7 +3323,7 @@ export function createTicketRoutes({
           scan.errorCode = code ?? null
         }
         timing.mark('checkin')
-        const [person, previous] = await Promise.all([
+        const [person, previous, recorded] = await Promise.all([
           personRead,
           outcome === 'already_used'
             ? describeExistingCheckIn(getSupabaseAdmin?.(), {
@@ -3322,6 +3352,10 @@ export function createTicketRoutes({
         res.set('Server-Timing', timing.header())
         res.json({
           outcome,
+          // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
+          // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
+          // tiene que enterarse en vez de recibir un 200 mudo.
+          ...(outcome === 'denied_by_staff' ? { audited: recorded === true } : {}),
           ...(person ? { person } : {}),
           ...(previous
             ? {

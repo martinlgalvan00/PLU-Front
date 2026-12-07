@@ -1,6 +1,12 @@
 import { apiGetMeta, apiRequest } from '../lib/api.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
-import { enqueueCheckin, findInAllowlist, getAllowlist } from '../lib/offlineCheckinDb.js'
+import {
+  enqueueCheckin,
+  findInAllowlist,
+  getAllowlist,
+  markCheckedInLocally,
+  ticketLocalWindowKey,
+} from '../lib/offlineCheckinDb.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
 import { buildOfflineScanResult } from './offlineScanVerdict.js'
@@ -209,6 +215,43 @@ export const STATION_SYNC_API = Object.freeze({
   ticket: syncStationCheckin,
   registration: syncStationCheckin,
 })
+
+/**
+ * Ingreso confirmado EN VIVO: se anota en la lista de este teléfono. Sin esto,
+ * si la señal se cortaba enseguida, la misma captura del QR volvía a pasar
+ * contra la lista local (que todavía no lo tenía) y el doble ingreso se
+ * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
+ * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
+ */
+export async function rememberStationAdmission(eventSlug, code) {
+  try {
+    const allowlist = await getAllowlist(eventSlug)
+    if (!allowlist || !code) return false
+    let found = null
+    if (looksLikeSignedTicketCredential(code)) {
+      const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist)
+      found = judged?.outcome ? null : (judged?.found ?? null)
+    } else {
+      found = await findInAllowlist(eventSlug, code)
+    }
+    const row = found?.entry
+    if (!row) return false
+    if (found.kind === 'registration') {
+      if (!row.registrationId) return false
+      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId })
+    } else {
+      if (!row.qrToken && !row.qrHash) return false
+      await markCheckedInLocally(eventSlug, {
+        qrToken: row.qrToken ?? null,
+        qrHash: row.qrHash ?? null,
+        windowKey: ticketLocalWindowKey(row),
+      })
+    }
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Lo que el puesto muestra de la lista local: sin foto ni entrada en calor (los decide el servidor). */
 function offlinePerson(found) {

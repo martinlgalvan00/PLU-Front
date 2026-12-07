@@ -57,7 +57,12 @@ export default function CheckInExitDialog({
               ) : (
                 <>
                   <p className="admin-status-dialog__lead">
-                    {t('admin.checkinApp.exitDialog.pending', { count: pendingCount })}
+                    {t(
+                      pendingCount === 1
+                        ? 'admin.checkinApp.exitDialog.pendingOne'
+                        : 'admin.checkinApp.exitDialog.pending',
+                      { count: pendingCount },
+                    )}
                   </p>
                   <p className="admin-status-dialog__lead">
                     {isOnline

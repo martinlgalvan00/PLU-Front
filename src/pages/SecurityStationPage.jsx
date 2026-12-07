@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
+import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
@@ -29,7 +30,13 @@ import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFe
 import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime } from '../lib/eventSchedule.js'
-import { getAllowlist, listPending, purgeDoorAllowlists } from '../lib/offlineCheckinDb.js'
+import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import {
+  getAllowlist,
+  listPending,
+  purgeDoorAllowlists,
+  reopenExhaustedCheckins,
+} from '../lib/offlineCheckinDb.js'
 import { newDoorIdempotencyKey } from '../services/doorRetry.js'
 import { downloadAllowlist, syncPendingCheckins } from '../services/offlineCheckinSync.js'
 import {
@@ -40,6 +47,7 @@ import {
   loadStationAllowlist,
   normalizeStationScan,
   recallStationPending,
+  rememberStationAdmission,
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
@@ -57,15 +65,16 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
-// Primero uno por tipo de QR (qué abre y qué se mira), después uno por acción.
+// Primero lo básico (escanear y confirmar), después uno por tipo de QR y uno
+// por situación.
 const STATION_TUTORIAL = Object.freeze({
-  chapters: Object.freeze(['athlete', 'coach', 'spectator', 'scan', 'manual', 'reject', 'offline']),
+  chapters: Object.freeze(['scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'offline']),
   videoBase: '/tutorials/seguridad',
   guidePath: 'securityGate.station.guide',
   watchedKey: 'plu:station-tutorial:watched',
   // Los colores y sonidos reales del resultado del puesto.
   results: Object.freeze([
-    { outcome: 'identified', sound: 'ready', Icon: UserCheck, tone: 'action' },
+    { outcome: 'identified', sound: 'identified', Icon: UserCheck, tone: 'action' },
     { outcome: 'checkin_ok', Icon: CheckCircle2, tone: 'success' },
     { outcome: 'queued_offline', Icon: Clock, tone: 'success' },
     { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
@@ -150,6 +159,8 @@ export default function SecurityStationPage({
   const clearTimerRef = useRef(null)
   const zoneScopeRef = useRef(readZoneScope(eventSlug))
   const syncingRef = useRef(false)
+  const [stationSyncing, setStationSyncing] = useState(false)
+  const pendingRef = useRef(0)
   const degradedUntilRef = useRef(0)
 
   const markDegraded = useCallback((on) => {
@@ -168,6 +179,7 @@ export default function SecurityStationPage({
       listAt: list?.downloadedAt ?? null,
       pending: pending.filter((entry) => !entry.force).length,
     }
+    pendingRef.current = next.pending
     if (activeRef.current) setOffline(next)
     return next
   }, [eventSlug])
@@ -177,10 +189,14 @@ export default function SecurityStationPage({
    * Nunca bloquea el escaneo ni lo frena si falla: lo que no salió queda en la
    * cola con su espera y se reintenta en la próxima pasada.
    */
-  const syncOffline = useCallback(async () => {
+  const syncOffline = useCallback(async ({ reopen = false } = {}) => {
     if (syncingRef.current || !navigator.onLine || lockedRef.current) return
     syncingRef.current = true
+    setStationSyncing(true)
     try {
+      // Lo que agotó sus intentos vuelve a la cola cuando alguien pide
+      // mandarlo o vuelve la señal: si no, quedaba contado y sin salir nunca.
+      if (reopen) await reopenExhaustedCheckins(eventSlug).catch(() => 0)
       await syncPendingCheckins({ eventSlug, api: STATION_SYNC_API, skipForced: true }).catch(
         () => {},
       )
@@ -189,7 +205,10 @@ export default function SecurityStationPage({
       }
     } finally {
       syncingRef.current = false
-      if (activeRef.current) void readOffline()
+      if (activeRef.current) {
+        setStationSyncing(false)
+        void readOffline()
+      }
     }
   }, [eventSlug, readOffline])
 
@@ -286,7 +305,11 @@ export default function SecurityStationPage({
     }
     const onConnectivity = () => {
       setOnline(navigator.onLine)
-      if (navigator.onLine) void refresh()
+      if (navigator.onLine) {
+        void reopenExhaustedCheckins(eventSlug)
+          .catch(() => 0)
+          .then(() => refresh())
+      }
       else {
         clearTimeout(clearTimerRef.current)
         setScan(NO_SCAN)
@@ -309,6 +332,16 @@ export default function SecurityStationPage({
       window.removeEventListener('offline', onConnectivity)
     }
   }, [eventSlug, readOffline, refresh])
+
+  // Con ingresos en el teléfono y señal, la cola sale cada ~25 s (como en el
+  // panel) y no sólo con el latido de un minuto. Cada ingreso conserva su
+  // espera propia (backoff): esto no martilla al servidor.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) void syncOffline()
+    }, CHECKIN_SYNC.intervalMs)
+    return () => clearInterval(timer)
+  }, [syncOffline])
 
   useEffect(() => {
     setDoorBusy(busy)
@@ -386,12 +419,24 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
+        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code)
+        // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
+        // al próximo latido.
+        if (pendingRef.current > 0) void syncOffline()
         if (kiosk && result.outcome === 'checked_in') await pulseTurnstile()
       } catch (error) {
         if (!activeRef.current || lockedRef.current) return
         const reason = securityStationAccessError(error)
         const outcome =
           error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
+        // 429: el servidor no registró nada (límite de pedidos de la cuenta,
+        // típico al vaciarse colas de varios teléfonos). Con lista guardada la
+        // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
+        if (outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
+          markDegraded(true)
+          await scanOffline(code, feedback)
+          return
+        }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
         const pendingAt = pending?.at ?? Date.now()
@@ -419,6 +464,7 @@ export default function SecurityStationPage({
       pulseTurnstile,
       scanOffline,
       showScan,
+      syncOffline,
       updateDeadline,
     ],
   )
@@ -508,17 +554,22 @@ export default function SecurityStationPage({
             }
             const outcome =
               error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
-            // Nada se escribió: sin respuesta y con lista guardada, se identifica con la lista.
-            if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
+            // Nada se escribió: sin respuesta (o con 429) y con lista guardada,
+            // se identifica con la lista.
+            if ((outcome === 'uncertain' || outcome === 'rate_limited') && (await getAllowlist(eventSlug).catch(() => null))) {
               markDegraded(true)
               result = await previewOffline()
-            } else result = { ...NO_SCAN, outcome }
+            } else {
+              // La ficha no se pudo pedir y no hay lista: no se registró nada.
+              // No es el "no pudimos confirmar" de un ingreso en duda.
+              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+            }
           }
         }
         if (!activeRef.current || lockedRef.current) return
         if (result.outcome === 'identified') {
           // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
-          playCheckinFeedback('ready', feedback)
+          playCheckinFeedback('identified', feedback)
           openCandidate(code, feedback, result)
           return
         }
@@ -548,17 +599,41 @@ export default function SecurityStationPage({
   // La ficha abierta toma el teclado: Enter confirma y Esc cancela, también
   // con un lector USB conectado, salvo que se esté escribiendo en un campo.
   useEffect(() => {
-    if (!candidate) return undefined
+    if (!candidate || exitOpen) return undefined
     confirmRef.current?.focus({ preventScroll: true })
+    const openedAt = performance.now()
+    let lastPrintableAt = -Infinity
+    // Antes que el botón: un lector USB/BT "tipea" el código de OTRA persona
+    // y cierra con Enter; ese Enter (o uno mantenido) no puede confirmar a la
+    // persona que está en pantalla. Sólo vale un Enter suelto, con la ficha
+    // abierta hace un momento.
+    const guardEnter = (event) => {
+      const now = performance.now()
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        lastPrintableAt = now
+        return
+      }
+      if (event.key !== 'Enter') return
+      if (event.repeat || now - lastPrintableAt < 150 || now - openedAt < 400) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
     const onKey = (event) => {
+      // El Esc que cerró otro diálogo (Salir) no es un "No pasa".
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         event.preventDefault()
         rejectCandidate()
       }
     }
+    window.addEventListener('keydown', guardEnter, true)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [candidate, rejectCandidate])
+    return () => {
+      window.removeEventListener('keydown', guardEnter, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [candidate, exitOpen, rejectCandidate])
 
   const accessClosed = access === 'closed' || access === 'session_expired'
   // Sin red, o con red y el servidor sin responder: se opera con la lista.
@@ -595,6 +670,7 @@ export default function SecurityStationPage({
     'ready',
     'unavailable',
     'uncertain',
+    'preview_uncertain',
   ].includes(status)
   const passed = status === 'checked_in'
   const waiting = status === 'ready' || status === 'loading'
@@ -630,12 +706,16 @@ export default function SecurityStationPage({
   const syncLine = accessClosed
     ? ''
     : usingList
-      ? t(online ? 'securityGate.station.sync.degraded' : 'securityGate.station.sync.offline', {
-          count: offline.pending,
-          time: listTime,
-        })
+      ? t(
+          `securityGate.station.sync.${online ? 'degraded' : 'offline'}${
+            offline.pending === 0 ? 'None' : offline.pending === 1 ? 'One' : ''
+          }`,
+          { count: offline.pending, time: listTime },
+        )
       : online && offline.pending > 0
-        ? t('securityGate.station.sync.sending', { count: offline.pending })
+        ? t(`securityGate.station.sync.sending${offline.pending === 1 ? 'One' : ''}`, {
+            count: offline.pending,
+          })
         : ''
 
   return (
@@ -651,6 +731,15 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          <DoorPendingSync
+            eventSlug={eventSlug}
+            isOnline={online}
+            pendingCount={offline.pending}
+            syncing={stationSyncing}
+            revision={offline}
+            includeForced={false}
+            onSync={() => syncOffline({ reopen: true })}
+          />
           {!candidate && (
             <button
               type="button"
@@ -798,7 +887,7 @@ export default function SecurityStationPage({
         <CheckInExitDialog
           pendingCount={offline.pending}
           isOnline={online}
-          onSync={() => void syncOffline()}
+          onSync={() => void syncOffline({ reopen: true })}
           lead={t('securityGate.station.exitLead')}
           onCancel={() => setExitOpen(false)}
           onConfirm={() => {

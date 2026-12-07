@@ -2649,11 +2649,11 @@ export default {
     },
     scopeHint: {
       gate_tickets:
-        'Lee entradas de público, inscripciones y credenciales de afiliación. Es el alcance de la puerta.',
+        'Pasan entradas de público, atletas inscriptos y credenciales de afiliación.',
       athletes_only:
-        'Lee solo credenciales de atletas inscriptos al meet. No abre entradas de público.',
+        'Pasan solo atletas inscriptos al torneo. Las entradas de público no.',
       athletes_coaches:
-        'Lee credenciales de atletas inscriptos y de entrenadores con entrada paga. Ya no abre por afiliación sola.',
+        'Pasan atletas inscriptos y entrenadores con entrada paga. La afiliación sola no alcanza.',
       staff_only: 'No escanea credenciales: la zona es de control interno.',
     },
     memberStatus: {
@@ -2966,6 +2966,21 @@ export default {
         notPaid: 'Sin pago acreditado',
         notValidNow: 'Fuera de su vigencia',
         wrongZone: 'No habilita esta zona',
+      },
+      door: {
+        chipOffline: 'Sin conexión · {{count}} por sincronizar',
+        chipPending: '{{count}} por sincronizar',
+        chipSending: 'Enviando {{count}}…',
+        title: 'Por sincronizar ({{count}})',
+        hintOffline:
+          'Sin señal. Seguí escaneando: cada ingreso queda guardado en este teléfono y se registra solo cuando vuelva la conexión.',
+        hintOnline: 'Volvió la señal. Estos ingresos se están enviando solos.',
+        empty: 'No hay ingresos esperando en este teléfono.',
+        document: 'DNI ···{{last4}}',
+        athlete: 'Atleta',
+        ticket: 'Entrada',
+        syncNow: 'Enviar ahora',
+        close: 'Cerrar lista',
       },
       savedOnDevice:
         'Sin internet. El ingreso queda en este teléfono y se registra solo cuando vuelva la señal.',
@@ -7878,7 +7893,7 @@ export default {
     guideTab: 'Tutorial',
     guide: {
       title: 'Cómo trabajar en la puerta',
-      lead: 'Cuatro videos cortos. Miralos antes de abrir la puerta.',
+      lead: 'Cuatro videos cortos sobre la pantalla real. Miralos antes de abrir la puerta: el primero ya alcanza para empezar.',
       stepsLabel: 'Paso a paso',
       stepsToggle: 'Ver los pasos en texto',
       chapterOf: 'Capítulo {{current}} de {{total}}',
@@ -7887,7 +7902,7 @@ export default {
       next: 'Siguiente',
       replay: 'Ver de nuevo',
       play: 'Ver video',
-      allDone: 'Listo: viste los cuatro.',
+      allDone: 'Listo: viste todos los videos.',
       ended: 'Terminó «{{title}}».',
       unavailable: 'El video no se puede ver en este dispositivo. Abajo están los pasos en texto.',
       chapters: {
@@ -7923,12 +7938,13 @@ export default {
         },
         offline: {
           title: 'Trabajar sin señal',
-          summary: 'La puerta valida con la lista guardada.',
+          summary: 'La puerta sigue andando con la lista guardada y envía cada ingreso cuando vuelve la señal.',
           steps: [
-            'Antes de abrir, guardá la lista sin conexión.',
-            'Sin señal, los escaneos se validan contra esa lista.',
-            'Los ingresos quedan en el teléfono y se envían solos cuando vuelve la señal.',
-            'No salgas de la puerta con ingresos pendientes de enviar.',
+            'Antes de abrir, la lista tiene que estar guardada en el teléfono (dice la hora de la lista).',
+            'Se corta la señal: arriba a la derecha aparece Sin conexión.',
+            'Seguí escaneando y registrando: la puerta valida con la lista guardada.',
+            'Cada ingreso queda en el teléfono. Tocá el número de arriba para ver quiénes faltan enviar.',
+            'Al volver la señal se envían solos. No salgas de la puerta hasta que el número desaparezca.',
           ],
         },
       },
@@ -7949,13 +7965,24 @@ export default {
         not_ready: ['Revisá la pantalla', 'Dos notas que bajan.'],
         not_found: ['No entra', 'Zumbido grave doble.'],
       },
+      troubleTitle: 'Si pasa esto, hacé esto',
+      trouble: [
+        ['La cámara no lee el QR', 'Pasá a Código y pedí el código de puerta de seis caracteres. Si no lo tiene, sirve el número de compra o el DNI.'],
+        ['El botón Registrar está apagado', 'Debajo dice por qué: sin pagar, otro día u otro sector. No pasa; si hay reclamo, derivá a la mesa.'],
+        ['Arriba a la derecha: Sin conexión y un número', 'Son los ingresos guardados en el teléfono. Seguí trabajando: se envían solos al volver la señal. Tocalo para ver quiénes son.'],
+        ['Dice que la lista no está guardada', 'Con señal, tocá Guardar lista sin conexión antes de abrir la puerta. Sin lista, sin señal no se puede validar.'],
+        ['La sesión venció', 'Volvé a entrar. Lo guardado sin señal no se pierde: se envía al volver.'],
+        ['Se termina tu turno', 'Esperá a tener señal y a que el número de arriba desaparezca antes de salir.'],
+      ],
     },
     exitDialog: {
       title: '¿Salir del control de ingreso?',
-      pending: 'Hay {{count}} ingreso(s) guardados en este teléfono que todavía no se enviaron.',
-      pendingOnline: 'Si salís ahora se borran de este teléfono. Sincronizalos antes de salir.',
+      pending: 'Todavía no se enviaron {{count}} ingresos guardados en este teléfono.',
+      pendingOne: 'Todavía no se envió 1 ingreso guardado en este teléfono.',
+      pendingOnline:
+        'No se borran, pero sólo se envían cuando alguien vuelva a entrar al puesto en este mismo teléfono. Envialos antes de salir.',
       pendingOffline:
-        'Sin señal no se pueden enviar. Para no perderlos, salí recién cuando vuelva internet.',
+        'Sin señal no se pueden enviar, así que todavía no podés salir. Seguí en la puerta: cuando vuelva internet se envían solos y vas a poder salir.',
       confirm: 'Salir igual',
       sync: 'Sincronizar ahora',
       cancel: 'Seguir en la puerta',

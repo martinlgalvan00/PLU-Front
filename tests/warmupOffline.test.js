@@ -69,6 +69,21 @@ describe('entrada en calor sin señal (lista con el dato)', () => {
     expect(buildOfflineScanResult(admittedHere, 'athletes_coaches').outcome).toBe('already_used')
   })
 
+  it('el ingreso de ayer a la entrada en calor no frena el de hoy (lista de 36 h)', () => {
+    // Lista bajada el 12 después de que entró; el 13 entrena a un atleta.
+    const DAY_2 = new Date('2026-12-13T13:00:00.000Z')
+    const listFromYesterday = {
+      competesDay: '2026-12-12',
+      coachingDays: ['2026-12-13'],
+      checkedInAt: '2026-12-12T12:30:00.000Z',
+    }
+    const access = offlineWarmupAccess(listFromYesterday, DAY_2)
+    expect(access).toMatchObject({ allowed: true, reason: WARMUP_REASON.COACH, checkedInAt: null })
+    // El de hoy sí cuenta.
+    expect(offlineWarmupAccess({ ...listFromYesterday, checkedInAt: '2026-12-13T12:00:00.000Z' }, DAY_2).checkedInAt)
+      .toBe('2026-12-13T12:00:00.000Z')
+  })
+
   it('lista sin el dato: sigue pidiendo conexión', () => {
     expect(buildOfflineScanResult(registration(undefined), 'athletes_coaches').outcome).toBe('needs_online')
   })

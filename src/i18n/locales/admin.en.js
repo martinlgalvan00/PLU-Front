@@ -2619,11 +2619,11 @@ export default {
     },
     scopeHint: {
       gate_tickets:
-        'Reads spectator tickets, registrations and membership credentials. This is the gate scope.',
+        'Spectator tickets, registered athletes and membership credentials get in.',
       athletes_only:
-        'Reads only credentials of athletes registered for the meet. Does not open spectator tickets.',
+        'Only athletes registered for the meet get in. Spectator tickets do not.',
       athletes_coaches:
-        'Reads credentials of registered athletes and coaches with a paid ticket. Membership alone no longer opens it.',
+        'Registered athletes and coaches with a paid ticket get in. Membership alone is not enough.',
       staff_only: 'Does not scan credentials: the zone is internal control.',
     },
     memberStatus: {
@@ -2929,6 +2929,21 @@ export default {
         notPaid: 'Payment not confirmed',
         notValidNow: 'Outside its valid period',
         wrongZone: 'Not valid for this zone',
+      },
+      door: {
+        chipOffline: 'Offline · {{count}} to sync',
+        chipPending: '{{count}} to sync',
+        chipSending: 'Sending {{count}}…',
+        title: 'Waiting to sync ({{count}})',
+        hintOffline:
+          'No signal. Keep scanning: each entry is saved on this phone and recorded automatically when the connection comes back.',
+        hintOnline: 'Back online. These entries are being sent automatically.',
+        empty: 'No entries waiting on this phone.',
+        document: 'ID ···{{last4}}',
+        athlete: 'Athlete',
+        ticket: 'Ticket',
+        syncNow: 'Send now',
+        close: 'Close list',
       },
       savedOnDevice:
         'No internet. The entry stays on this phone and is recorded when the signal comes back.',
@@ -7755,7 +7770,7 @@ export default {
     guideTab: 'Tutorial',
     guide: {
       title: 'How to work the gate',
-      lead: 'Four short videos. Watch them before the gate opens.',
+      lead: 'Four short videos on the real screen. Watch them before the gate opens: the first one is enough to get started.',
       stepsLabel: 'Step by step',
       stepsToggle: 'Show the steps as text',
       chapterOf: 'Chapter {{current}} of {{total}}',
@@ -7764,7 +7779,7 @@ export default {
       next: 'Next',
       replay: 'Watch again',
       play: 'Play video',
-      allDone: 'Done: you watched all four.',
+      allDone: 'Done: you watched every video.',
       ended: '“{{title}}” finished.',
       unavailable: 'The video cannot play on this device. The steps are below as text.',
       chapters: {
@@ -7800,12 +7815,13 @@ export default {
         },
         offline: {
           title: 'Working without signal',
-          summary: 'The gate validates against the saved list.',
+          summary: 'The gate keeps working with the saved list and sends each entry when the signal is back.',
           steps: [
-            'Before opening, save the list for offline use.',
-            'Without signal, scans are checked against that list.',
-            'Admissions stay on the phone and are sent on their own once signal returns.',
-            'Do not leave the gate with admissions still waiting to be sent.',
+            'Before opening, the list has to be saved on the phone (it shows the time of the list).',
+            'The signal drops: Offline shows up at the top right.',
+            'Keep scanning and recording: the gate checks against the saved list.',
+            'Each entry stays on the phone. Tap the number at the top to see who is left to send.',
+            'When the signal is back they are sent on their own. Do not leave the gate until the number disappears.',
           ],
         },
       },
@@ -7826,13 +7842,24 @@ export default {
         not_ready: ['Check the screen', 'Two falling notes.'],
         not_found: ['Cannot enter', 'Low double buzz.'],
       },
+      troubleTitle: 'If this happens, do this',
+      trouble: [
+        ['The camera does not read the QR', 'Switch to Code and ask for the six-character gate code. Without it, the order number or ID number works.'],
+        ['The Record button is off', 'The reason is right below: unpaid, another day or another area. Not let in; if they complain, send them to the desk.'],
+        ['Top right: Offline and a number', 'Those are the entries saved on the phone. Keep working: they are sent on their own when the signal is back. Tap it to see who they are.'],
+        ['It says the list is not saved', 'With signal, tap Save offline list before opening the gate. Without a list, nothing can be checked offline.'],
+        ['The session expired', 'Sign in again. Entries saved offline are not lost: they are sent when you are back.'],
+        ['Your shift ends', 'Wait for signal and for the number at the top to disappear before leaving.'],
+      ],
     },
     exitDialog: {
       title: 'Leave entry control?',
-      pending: '{{count}} admission(s) saved on this phone have not been sent yet.',
-      pendingOnline: 'Leaving now deletes them from this phone. Sync them before you leave.',
+      pending: '{{count}} admissions saved on this phone have not been sent yet.',
+      pendingOne: '1 admission saved on this phone has not been sent yet.',
+      pendingOnline:
+        'They are not deleted, but they are only sent when someone signs in to the gate on this same phone again. Send them before you leave.',
       pendingOffline:
-        'They cannot be sent without a connection. To keep them, leave only once you are back online.',
+        'They cannot be sent offline, so you cannot leave yet. Stay at the gate: when internet is back they are sent on their own and you will be able to leave.',
       confirm: 'Leave anyway',
       sync: 'Sync now',
       cancel: 'Stay at the gate',

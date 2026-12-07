@@ -72,7 +72,12 @@ export function offlineWarmupAccess(listWarmup, now = new Date()) {
         : competesDay
           ? WARMUP_REASON.NOT_TODAY
           : WARMUP_REASON.NO_SCHEDULE
-  const checkedInAt = typeof listWarmup.checkedInAt === 'string' ? listWarmup.checkedInAt : null
+  // El ingreso a la entrada en calor es uno POR DÍA. La lista vale 36 h: bajada
+  // el 12 después de que entró, el 13 seguía diciendo "ya entró" y frenaba a
+  // un entrenador que el servidor dejaba pasar. Sólo cuenta el de hoy.
+  const rawCheckedInAt = typeof listWarmup.checkedInAt === 'string' ? listWarmup.checkedInAt : null
+  const checkedInAt =
+    rawCheckedInAt && calendarDateInTimeZone(rawCheckedInAt) === today ? rawCheckedInAt : null
   return { allowed: reason !== WARMUP_REASON.NOT_TODAY, reason, competesDay, coaching: [], checkedInAt }
 }
 

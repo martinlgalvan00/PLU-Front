@@ -365,6 +365,22 @@ export default function DoorTutorial({
         ) : null}
       </div>
 
+      {/* Lo que más se pregunta en la puerta, en una línea cada uno: qué ves
+          y qué hacés. Sirve también sin video (sin señal o sin sonido). */}
+      {Array.isArray(guide.trouble) && guide.trouble.length > 0 ? (
+        <section className="door-guide__trouble" aria-labelledby="door-guide-trouble">
+          <h2 id="door-guide-trouble">{guide.troubleTitle}</h2>
+          <dl className="door-guide__trouble-list">
+            {guide.trouble.map(([when, what]) => (
+              <div key={when} className="door-guide__trouble-item">
+                <dt>{when}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
       {children}
     </section>
   )

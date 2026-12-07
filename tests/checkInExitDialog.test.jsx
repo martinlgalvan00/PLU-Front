@@ -20,13 +20,20 @@ describe('salir de la puerta con ingresos sin enviar', () => {
     const handlers = renderDialog()
 
     expect(screen.getByRole('alertdialog')).toBeTruthy()
-    expect(screen.getByText(/hay 3 ingreso\(s\) guardados en este teléfono/i)).toBeTruthy()
+    expect(screen.getByText(/todavía no se enviaron 3 ingresos guardados en este teléfono/i)).toBeTruthy()
+    // Salir no los borra: el aviso no puede asustar con algo falso.
+    expect(screen.getByText(/no se borran/i)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /sincronizar ahora/i }))
     expect(handlers.onSync).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: /salir igual/i }))
     expect(handlers.onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('con un solo ingreso lo dice en singular', () => {
+    renderDialog({ pendingCount: 1 })
+    expect(screen.getByText(/todavía no se envió 1 ingreso guardado/i)).toBeTruthy()
   })
 
   it('sin señal no deja salir: esos ingresos no tienen otra copia', () => {
