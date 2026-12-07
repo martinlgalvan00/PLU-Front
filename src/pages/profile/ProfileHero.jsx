@@ -1,6 +1,6 @@
 import { Pencil, AlertCircle, QrCode, ChevronRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatShortDate } from '../../lib/format.js'
+import { formatShortDate, initials } from '../../lib/format.js'
 import { isProfileComplete } from '../../lib/athleteProfile.js'
 import { resolveSessionIdentity } from '../../lib/roles.js'
 
@@ -98,7 +98,16 @@ export default function ProfileHero({
       <div className="account-hero__inner">
         <div className="account-hero__identity-col">
           <div className="account-hero__copy">
-            <span className="account-hero__eyebrow">{roleEyebrow}</span>
+            <div className="account-hero__who">
+              <span className="account-hero__avatar" aria-hidden>
+                {athlete.photoUrl ? (
+                  <img src={athlete.photoUrl} alt="" />
+                ) : (
+                  <span>{initials(athlete.fullName)}</span>
+                )}
+              </span>
+              <span className="account-hero__eyebrow">{roleEyebrow}</span>
+            </div>
             <h1 className="account-hero__name">{athlete.fullName}</h1>
             {identity.staffAccess ? (
               <p className="account-hero__role">{t('nav.roleStaffAccess')}</p>

@@ -4400,30 +4400,34 @@ body:has(.national-page) .institutional-footer__cta {
 
 .plu-profile-menu__header {
   align-items: center;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--institution-gold) 28%, var(--institution-border));
+  border-bottom: 1px solid var(--institution-border);
   display: flex;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 14px;
+  padding: 16px 18px;
 }
 
+/* Mismo monograma que la ficha de la cuenta: obsidiana, aro fino celeste. */
 .plu-profile-menu__avatar {
   align-items: center;
-  background: color-mix(in srgb, var(--institution-surface-raised) 80%, transparent);
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 50%, var(--institution-border));
+  background:
+    radial-gradient(120% 90% at 30% 15%, rgba(185, 227, 250, 0.16), transparent 60%),
+    linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
   border-radius: 999px;
-  color: var(--institution-text);
+  box-shadow:
+    0 0 0 1px rgba(185, 227, 250, 0.22),
+    0 0 0 4px rgba(185, 227, 250, 0.06);
+  color: var(--plu-ice-white, #f5faff);
   display: flex;
   flex: none;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  height: 40px;
+  font-family: var(--font-headline);
+  font-size: 18px;
+  font-weight: var(--font-headline-weight);
+  height: 44px;
   justify-content: center;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.06em;
   overflow: hidden;
   text-transform: uppercase;
-  width: 40px;
+  width: 44px;
 }
 
 .plu-profile-menu__avatar img {
@@ -4440,7 +4444,7 @@ body:has(.national-page) .institutional-footer__cta {
 }
 
 .plu-profile-menu__eyebrow {
-  color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-text-muted));
+  color: var(--institution-text-muted);
   font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
