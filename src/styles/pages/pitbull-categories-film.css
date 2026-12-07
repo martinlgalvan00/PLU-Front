@@ -392,8 +392,10 @@
     top: max(calc(var(--header-height, 72px) + 24px), calc(50vh - 220px));
   }
 
+  /* Filas al ritmo de la lectura, no de un scroll largo: con 15 filas a
+     150 px la sección ocupaba casi tres pantallas para quince palabras. */
   .pitbull-film__row {
-    min-height: clamp(96px, 17vh, 150px);
+    min-height: clamp(72px, 10vh, 96px);
   }
 
   .film-screen {

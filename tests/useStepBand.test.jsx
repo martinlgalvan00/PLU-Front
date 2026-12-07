@@ -83,6 +83,36 @@ describe('useStepBand', () => {
     expect(active(container)).toBe(0)
   })
 
+  it('tras un salto hacia arriba reubica los pasos que el observador no reporta', () => {
+    const { container } = render(<Steps />)
+
+    report(['above', 'above', 'in'])
+    expect(active(container)).toBe(2)
+
+    // Salto al primero: solo cambian de estado el 0 (entra) y el 2 (sale por abajo).
+    // El 1 pasó de "arriba" a "abajo" sin cruzar la franja y no llega en el lote.
+    const [first, second, third] = observer.nodes
+    second.getBoundingClientRect = () => ({ top: 700 })
+    const bounds = { top: 0, height: 800 }
+    act(() =>
+      observer.callback([
+        {
+          target: first,
+          isIntersecting: true,
+          boundingClientRect: { top: 400 },
+          rootBounds: bounds,
+        },
+        {
+          target: third,
+          isIntersecting: false,
+          boundingClientRect: { top: 1100 },
+          rootBounds: bounds,
+        },
+      ]),
+    )
+    expect(active(container)).toBe(0)
+  })
+
   it('no observa nada cuando está deshabilitado', () => {
     render(<Steps enabled={false} />)
 
