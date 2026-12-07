@@ -1377,14 +1377,24 @@
   padding-inline: 30px;
 }
 
-.hero--statement .hero__proof {
-  max-width: 22rem;
+/* 22rem partía la sede en tres líneas y la ficha quedaba más alta que el
+   titular; con 23.5rem cada carril lee en dos y la ficha cierra con el CTA. */
+.hero--statement .hero__proof,
+.hero--statement .home-season-actions {
+  max-width: 23.5rem;
 }
 
 [data-theme='light'] .hero--statement .hero-meta__panel {
   background: var(--plu-pure-white);
   border-color: rgba(16, 30, 48, 0.1);
   box-shadow: 0 16px 36px -22px rgba(16, 30, 48, 0.22);
+}
+
+/* La ficha de temporada se apoya sobre la foto: en light va opaca. Al 72%
+   la foto se transparentaba detrás de fechas y sedes y el texto quedaba sucio. */
+[data-theme='light'] .hero--statement .home-season-actions {
+  background: var(--plu-pure-white);
+  box-shadow: 0 18px 40px -24px rgba(16, 30, 48, 0.28);
 }
 
 [data-theme='light'] .hero--statement .hero-meta__tickets {
@@ -1395,7 +1405,7 @@
 @media (min-width: 900px) {
   .hero--statement .hero__copy-inner {
     align-items: end;
-    grid-template-columns: minmax(0, 1.5fr) minmax(240px, 320px);
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 23.5rem);
   }
 
   .hero--statement .hero__main {
