@@ -33,6 +33,7 @@ import AdminEventOrganizersSection from '../../components/admin/AdminEventOrgani
 import AdminEventSecurityChapters from '../../components/admin/AdminEventSecurityChapters.jsx'
 import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBoard.jsx'
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
+import AdminEventTeamLive from '../../components/admin/AdminEventTeamLive.jsx'
 import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
 import AdminEventDocuments from '../../components/admin/AdminEventDocuments.jsx'
 import AdminEventExports from '../../components/admin/AdminEventExports.jsx'
@@ -2138,6 +2139,23 @@ export default function EventsSection({
                             <AdminEventCommandCenter
                               key={`command-${selectedEvent.id}`}
                               eventSlug={selectedEvent.slug}
+                            />
+                          ),
+                        },
+                        {
+                          id: 'team',
+                          label: t('admin.eventEditor.security.chapterTeam'),
+                          hint: t('admin.eventEditor.security.chapterTeamHint'),
+                          content: (
+                            <AdminEventTeamLive
+                              key={`team-${selectedEvent.id}`}
+                              canManageUsers={teamAccess}
+                              eventId={selectedEvent.id}
+                              eventSlug={selectedEvent.slug}
+                              onAssignMember={onAssignSecurityZone}
+                              onListSecurityUsers={onListSecurityUsers}
+                              onListZones={onListSecurityZones}
+                              reloadToken={zonesReloadToken}
                             />
                           ),
                         },
