@@ -86,31 +86,60 @@ describe('Campeonato Nacional · Próximamente', () => {
     return { play, pause }
   }
 
-  it('muestra solo la portada y el himno suena con la pausa a la vista', () => {
+  it('muestra solo la portada y el himno no suena solo', () => {
     edition.comingSoon = true
     const { play } = stubAudio()
     renderPage()
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Próximamente/)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Campeonato Nacional/)
+    expect(screen.getByText('Próximamente')).toBeTruthy()
     expect(screen.queryByRole('list', { name: /El camino al Nacional/i })).toBeNull()
-    expect(play).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: /Pausar/i })).toBeTruthy()
+    expect(play).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Escuchar/i })).toBeTruthy()
   })
 
-  it('pausar se respeta: no vuelve a sonar solo en la misma sesión', () => {
+  it('el himno empieza y se pausa solo por acción de la persona', () => {
     edition.comingSoon = true
     const { play, pause } = stubAudio()
     renderPage()
 
+    fireEvent.click(screen.getByRole('button', { name: /Escuchar/i }))
+    expect(play).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Pausar/i }))
     expect(pause).toHaveBeenCalled()
     expect(screen.getByRole('button', { name: /Escuchar/i })).toBeTruthy()
+  })
 
-    cleanup()
-    play.mockClear()
+  it('al salir de la página el himno se detiene', () => {
+    edition.comingSoon = true
+    const { pause } = stubAudio()
     renderPage()
-    expect(play).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: /Escuchar/i })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Escuchar/i }))
+    pause.mockClear()
+    cleanup()
+    expect(pause).toHaveBeenCalled()
+  })
+
+  it('si el audio no carga lo dice y deja reintentar', () => {
+    edition.comingSoon = true
+    stubAudio()
+    renderPage()
+
+    fireEvent.error(document.querySelector('audio'))
+    expect(screen.getByRole('alert').textContent).toMatch(/No se pudo cargar el audio/)
+    expect(screen.getByRole('button', { name: /Reintentar/i })).toBeTruthy()
+  })
+
+  it('expone seek y volumen con nombre accesible', () => {
+    edition.comingSoon = true
+    stubAudio()
+    renderPage()
+
+    expect(screen.getByRole('slider', { name: 'Posición del himno' })).toBeTruthy()
+    expect(screen.getByRole('slider', { name: 'Volumen' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }))
+    expect(screen.getByRole('button', { name: 'Activar sonido' })).toBeTruthy()
   })
 
   it('con la edición publicada el himno sigue en la portada de la página completa', () => {
@@ -118,8 +147,8 @@ describe('Campeonato Nacional · Próximamente', () => {
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/La fuerza de un país/i)
-    expect(play).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: /^Pausar$/i })).toBeTruthy()
+    expect(play).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /^Escuchar$/i })).toBeTruthy()
   })
 
   it('si suena y el reproductor quedó fuera de pantalla, la pausa sigue a mano', () => {
@@ -140,6 +169,7 @@ describe('Campeonato Nacional · Próximamente', () => {
     }
     try {
       renderPage()
+      fireEvent.click(screen.getByRole('button', { name: /^Escuchar$/i }))
       const dock = screen.getByRole('region', { name: 'Himno Nacional Argentino' })
       fireEvent.click(within(dock).getByRole('button', { name: /Pausar: Himno/i }))
       expect(pause).toHaveBeenCalled()
