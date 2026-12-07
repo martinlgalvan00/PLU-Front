@@ -342,11 +342,6 @@
   border-color: color-mix(in oklab, var(--color-accent) 38%, var(--home-hero-status-panel-border));
 }
 
-.hero-meta--action:hover .hero-meta__arrow {
-  opacity: 1;
-  transform: translateX(3px);
-}
-
 .hero-meta--action:focus-visible {
   outline: 2px solid var(--color-brand-celeste);
   outline-offset: 3px;
@@ -544,26 +539,6 @@
   text-transform: none;
 }
 
-.hero-meta__tickets .hero-meta__arrow {
-  opacity: 0.72;
-  transition:
-    opacity var(--motion-fast, 160ms) var(--ease-out, ease),
-    transform var(--motion-fast, 160ms) var(--ease-out, ease);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-meta__tickets .hero-meta__arrow {
-    transition: none;
-  }
-}
-
-.hero-meta__arrow {
-  opacity: 0.5;
-  transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast);
-}
-
 .hero-meta__sr-date {
   height: 1px;
   overflow: hidden;
@@ -623,13 +598,6 @@
   scale: 0.985;
 }
 
-.home-season-actions__lane--tickets:hover .home-season-actions__arrow,
-.home-season-actions__lane--registration_soon:hover .home-season-actions__arrow,
-.home-season-actions__register:hover .home-season-actions__arrow {
-  opacity: 1;
-  transform: translateX(3px);
-}
-
 .home-season-actions__lane--registration_soon:hover .home-season-actions__go {
   color: var(--home-hero-status-year, var(--color-text-primary));
 }
@@ -660,7 +628,8 @@
   display: grid;
   gap: 3px;
   justify-items: start;
-  min-width: 4.6rem;
+  /* Ancho común a todos los carriles: los títulos arrancan en la misma columna. */
+  min-width: 5.9rem;
   padding: 1px 12px 0 0;
 }
 
@@ -708,11 +677,25 @@
 }
 
 .home-season-actions__place {
+  align-items: flex-start;
   color: var(--home-hero-status-value, var(--color-text-secondary));
+  display: flex;
   font-size: 12.5px;
+  gap: 6px;
   line-height: 1.35;
   margin-top: 6px;
   min-width: 0;
+}
+
+.home-season-actions__place-text {
+  min-width: 0;
+}
+
+/* Pin de sede: alineado a la primera línea y apagado, la sede es la que lee. */
+.home-season-actions__pin {
+  flex: none;
+  margin-top: 0.14em;
+  opacity: 0.6;
 }
 
 .home-season-actions__venue + .home-season-actions__locality::before {
@@ -730,7 +713,10 @@
 }
 
 .home-season-actions__status {
+  align-items: center;
   color: var(--home-hero-status-label, var(--color-text-muted));
+  display: inline-flex;
+  gap: 7px;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -740,8 +726,41 @@
 .home-season-actions__go {
   align-items: center;
   display: inline-flex;
-  gap: 7px;
+  gap: 10px;
   line-height: 1.18;
+}
+
+/* Estado vivo (venta o inscripción abierta). El aro late tres veces al
+   aparecer la ficha y queda quieto: avisa, no distrae. */
+.home-season-actions__live {
+  background: var(--color-success-text);
+  border-radius: 50%;
+  flex: none;
+  height: 6px;
+  position: relative;
+  width: 6px;
+}
+
+.home-season-actions__live::after {
+  animation: season-live-ring 1.8s var(--ease-out) 0.9s 3 both;
+  border: 1px solid var(--color-success-text);
+  border-radius: 50%;
+  content: '';
+  inset: -1px;
+  opacity: 0;
+  position: absolute;
+}
+
+@keyframes season-live-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
 }
 
 .home-season-actions__lane--tickets .home-season-actions__go,
@@ -767,14 +786,6 @@
   letter-spacing: -0.018em;
   line-height: 1.18;
   white-space: nowrap;
-}
-
-.home-season-actions__arrow {
-  flex: none;
-  opacity: 0.62;
-  transition:
-    opacity var(--motion-fast, 160ms) var(--ease-out, ease),
-    transform var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 
 /* El verbo cierra el carril. En inscripción, "Página oficial" queda junto al
@@ -832,18 +843,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-season-actions__arrow,
+  .home-season-actions__live::after {
+    animation: none;
+  }
+
   .home-season-actions__page,
   .home-season-actions__register,
   .home-season-actions__cue,
   .home-season-actions__lane--tickets {
     transition: none;
-  }
-
-  .home-season-actions__lane--tickets:hover .home-season-actions__arrow,
-  .home-season-actions__lane--registration_soon:hover .home-season-actions__arrow,
-  .home-season-actions__register:hover .home-season-actions__arrow {
-    transform: none;
   }
 
   .home-season-actions__lane--tickets:active {
@@ -2112,10 +2120,6 @@
 
   .hero__cta:hover,
   .hero__cta:active {
-    transform: none;
-  }
-
-  .hero-meta--action:hover .hero-meta__arrow {
     transform: none;
   }
 }
