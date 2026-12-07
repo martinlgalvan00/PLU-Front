@@ -34,14 +34,16 @@ beforeAll(() => {
 
 // La edición vigente se publica como "Próximamente"; el resto de la suite
 // cubre la página completa forzando comingSoon en false.
-const edition = vi.hoisted(() => ({ comingSoon: false }))
+const edition = vi.hoisted(() => ({ comingSoon: false, venue: null }))
 vi.mock('../src/services/nationalChampionshipService.js', async (importOriginal) => {
   const original = await importOriginal()
   return {
     ...original,
     getCurrentNationalEdition: (...args) => {
       const current = original.getCurrentNationalEdition(...args)
-      return current ? { ...current, comingSoon: edition.comingSoon } : current
+      return current
+        ? { ...current, comingSoon: edition.comingSoon, venue: edition.venue ?? current.venue }
+        : current
     },
   }
 })
@@ -63,6 +65,7 @@ function renderPage() {
 afterEach(() => {
   cleanup()
   edition.comingSoon = false
+  edition.venue = null
   window.sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -185,7 +188,15 @@ describe('Campeonato Nacional', () => {
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/La fuerza de un país/i)
-    expect(screen.getAllByText('A confirmar').length).toBeGreaterThanOrEqual(4)
+    // Sin fecha ni sede, la portada las junta en una casilla y muestra la clasificación.
+    const ledger = document.querySelector('.national-hero__ledger')
+    expect([...ledger.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Edición',
+      'Estado',
+      'Clasificación',
+      'Fecha y sede',
+    ])
+    expect(ledger.querySelector('dd.is-pending').textContent).toBe('A confirmar')
     expect(screen.queryByRole('button', { name: /Inscribirme/i })).toBeNull()
     expect(screen.getByRole('button', { name: /Cómo participar/i })).toBeTruthy()
   })
@@ -209,21 +220,46 @@ describe('Campeonato Nacional', () => {
     expect(onNavigate.mock.calls.map(([view]) => view)).toEqual(['members', 'standards'])
   })
 
-  it('Prime Time: dos filtros en orden y lo que cambia frente a lo que no', () => {
+  it('Prime Time: escalera de tres niveles con los dos filtros entre medio', () => {
     renderPage()
 
-    const gates = screen.getByRole('list', { name: 'Cómo se llega a Prime Time' })
-    const steps = within(gates).getAllByRole('listitem')
-    expect(steps).toHaveLength(2)
-    expect(steps[0].textContent).toMatch(/Clasificar al Nacional.*Totales Mínimos por categoría de peso/)
-    expect(steps[1].textContent).toMatch(/Entrar a Prime Time.*Ranking DOTS entre los clasificados Open/)
-    // El cupo no está publicado: no se inventa un número.
-    expect(steps[1].textContent).toMatch(/Cupo: A confirmar/)
+    const ladder = screen.getByRole('list', { name: 'Cómo se llega a Prime Time' })
+    const tiers = within(ladder).getAllByRole('listitem')
+    expect(tiers.map((tier) => tier.querySelector('.national-prime__tier-label').textContent)).toEqual([
+      'Temporada',
+      'Nacional',
+      'Prime Time',
+    ])
+    expect(tiers[0].textContent).toMatch(/Clasificar al Nacional.*Totales Mínimos por categoría de peso/)
+    expect(tiers[1].textContent).toMatch(/Entrar a Prime Time.*Ranking DOTS entre los clasificados Open/)
+    // La cima no tiene filtro debajo y el cupo no se inventa.
+    expect(tiers[2].querySelector('.national-prime__gate')).toBeNull()
+    expect(tiers[2].textContent).toMatch(/Cupo: A confirmar/)
 
     expect(screen.getByRole('heading', { level: 3, name: 'No es una categoría diferente' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 4, name: 'No cambia' })).toBeTruthy()
     expect(screen.getByText('Disputás tu título de Campeón Nacional.')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 4, name: 'Cambia' })).toBeTruthy()
+  })
+
+  it('datos de la edición: lo confirmado en la tabla y lo pendiente en una sola lista', () => {
+    renderPage()
+
+    const table = document.querySelector('.national-info__table')
+    expect([...table.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Clasificación',
+      'Prime Time',
+      'Reglamento',
+    ])
+    const pending = screen.getByRole('list', { name: /Se publica con la convocatoria/ })
+    expect(within(pending).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Fechas',
+      'Sede',
+      'Inscripciones',
+      'Tabla de Totales Mínimos',
+      'Competencias clasificatorias',
+      'Cupo de Prime Time',
+    ])
   })
 
   it('el paso de Prime Time del camino lleva a su explicación, sin cambiar de página', () => {
@@ -235,5 +271,30 @@ describe('Campeonato Nacional', () => {
     expect(onNavigate).not.toHaveBeenCalled()
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(scrollIntoView.mock.contexts[0].id).toBe('prime-time')
+  })
+
+  it('con la sede publicada, la portada vuelve a mostrar fecha y sede por separado', () => {
+    edition.venue = 'Sede de prueba'
+    renderPage()
+
+    const ledger = document.querySelector('.national-hero__ledger')
+    expect([...ledger.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'Edición',
+      'Estado',
+      'Fecha',
+      'Sede',
+    ])
+    expect(ledger.textContent).toContain('Sede de prueba')
+  })
+
+  it('el camino marca Prime Time como desvío opcional y el título como la meta', () => {
+    renderPage()
+
+    const steps = within(screen.getByRole('list', { name: /El camino al Nacional/i })).getAllByRole('listitem')
+    expect(steps).toHaveLength(5)
+    expect(steps[3].className).toContain('national-road__step--branch')
+    expect(steps[3].textContent).toMatch(/Opcional · los mejores Open por DOTS/)
+    expect(steps[4].className).toContain('national-road__step--goal')
+    expect(steps[4].textContent).toMatch(/La meta/)
   })
 })
