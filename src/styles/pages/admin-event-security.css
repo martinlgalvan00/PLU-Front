@@ -1289,10 +1289,88 @@
   flex: none;
 }
 
+/* Ocupación: la lectura principal del operativo. Número grande, avance y cuenta. */
+.admin-command-center__occupancy {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+
+.admin-command-center__meter {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px 16px;
+}
+
+.admin-command-center__meter--spectators {
+  --meter-tone: var(--admin-brand);
+}
+
+.admin-command-center__meter--competitors {
+  --meter-tone: var(--admin-status-success);
+}
+
+.admin-command-center__meter-label,
+.admin-command-center__meter-hint {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.admin-command-center__meter-label {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-command-center__meter-value {
+  align-items: baseline;
+  color: var(--admin-ink);
+  display: flex;
+  font-family: var(--font-headline);
+  font-size: clamp(2.4rem, 4.4vw, 3.4rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight, 700);
+  gap: 10px;
+  line-height: 1;
+  margin: 2px 0 6px;
+}
+
+.admin-command-center__meter-track {
+  background: var(--admin-hairline);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.admin-command-center__meter-track > span {
+  background: var(--meter-tone);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-command-center__meter-track > span {
+    animation: admin-command-fill 720ms var(--ease-out) both;
+  }
+}
+
+@keyframes admin-command-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Intentos que no pasaron: tres lecturas en una sola fila. */
 .admin-command-center__kpis {
   display: grid;
   gap: var(--space-sm);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 
 .admin-command-center__note {
@@ -1301,9 +1379,14 @@
   margin: 0;
 }
 
+.admin-command-center__notes {
+  display: grid;
+  gap: 4px;
+}
+
 .admin-command-center__grid {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1329,48 +1412,150 @@
   margin: 0;
 }
 
+.admin-command-center__rate figcaption {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-md);
+  justify-content: space-between;
+}
+
+.admin-command-center__rate figcaption em {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.admin-command-center__chart {
+  position: relative;
+}
+
 .admin-command-center__bars {
   align-items: end;
   border-bottom: 1px solid var(--admin-hairline-strong);
   display: flex;
-  gap: 2px;
-  height: 96px;
+  gap: 3px;
+  height: 120px;
 }
 
 .admin-command-center__bars > span {
-  background: var(--color-brand-celeste);
-  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--admin-brand) 55%, transparent);
+  border-radius: 3px 3px 0 0;
   flex: 1 1 0;
   /* Un minuto sin ingresos deja una marca mínima para que se lea el hueco. */
   height: max(2px, calc(var(--bar, 0) * 100%));
   min-width: 2px;
+  transform-origin: bottom;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.admin-command-center__bars > span:hover {
+  background: var(--admin-brand);
+}
+
+.admin-command-center__bars > span[data-peak] {
+  background: var(--admin-brand);
+}
+
+.admin-command-center__bars > span[data-empty] {
+  background: var(--admin-hairline-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-command-center__bars > span {
+    animation: admin-command-rise 520ms var(--ease-out) both;
+  }
+}
+
+@keyframes admin-command-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Línea del promedio de los últimos 10 minutos. */
+.admin-command-center__avg {
+  border-top: 1px dashed var(--admin-muted);
+  bottom: calc(var(--avg, 0) * 120px);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+.admin-command-center__avg b {
+  background: var(--admin-surface);
+  border-radius: 4px;
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  padding: 1px 6px;
+  position: absolute;
+  left: 0;
+  top: -9px;
+}
+
+.admin-command-center__axis {
+  color: var(--admin-muted);
+  display: flex;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
 }
 
 .admin-command-center__gates {
+  align-content: start;
   display: grid;
   gap: var(--space-sm);
-  align-content: start;
 }
 
 .admin-command-center__gates ul {
   display: grid;
+  gap: 14px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+/* Puerta con su participación: la barra mide qué parte del total entró por ella. */
 .admin-command-center__gates li {
-  border-top: 1px solid var(--admin-hairline);
-  display: flex;
+  align-items: baseline;
+  display: grid;
   font-size: 13px;
-  gap: var(--space-sm);
-  justify-content: space-between;
-  padding: 8px 0;
+  gap: 6px var(--space-sm);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-command-center__gates li span {
+  color: var(--admin-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .admin-command-center__gates li strong {
   color: var(--admin-ink);
   font-variant-numeric: tabular-nums;
+}
+
+.admin-command-center__gates li i {
+  background: var(--admin-hairline);
+  border-radius: 999px;
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.admin-command-center__gates li i::after {
+  background: var(--admin-brand);
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform: scaleX(var(--share, 0));
+  transform-origin: left center;
 }
 
 .admin-command-center__stations {
@@ -1415,10 +1600,20 @@
 
 /* ---- Digitalizar planilla en papel ---- */
 
+/* La planilla es un objeto: un panel con su número arriba y las filas en un
+   cuadro rayado como la hoja de papel que se está pasando en limpio. */
 .admin-paper-digitization__form {
+  background: var(--admin-surface-muted, transparent);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
   display: grid;
-  gap: var(--space-sm);
-  max-width: 40rem;
+  gap: var(--space-md);
+  max-width: 44rem;
+  padding: var(--space-lg);
+}
+
+.admin-paper-digitization__form > :first-child {
+  max-width: 22rem;
 }
 
 .admin-paper-digitization__lines {
@@ -1433,20 +1628,36 @@
 }
 
 .admin-paper-digitization__lines textarea {
-  background: var(--admin-control-bg);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(1.6em - 1px),
+      var(--admin-hairline) calc(1.6em - 1px),
+      var(--admin-hairline) 1.6em
+    ),
+    var(--admin-control-bg);
+  background-attachment: local;
+  background-origin: content-box;
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--admin-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 14px;
   line-height: 1.6;
-  min-height: 9rem;
-  padding: 10px 12px;
+  min-height: 11rem;
+  padding: 10px 14px;
   resize: vertical;
+  transition: border-color var(--motion-fast) var(--ease-out);
   width: 100%;
 }
 
+.admin-paper-digitization__lines textarea:hover:not(:disabled) {
+  border-color: var(--admin-muted);
+}
+
 .admin-paper-digitization__lines textarea:focus-visible {
+  border-color: var(--admin-brand, var(--admin-focus));
   outline: 2px solid var(--admin-focus);
   outline-offset: 2px;
 }
@@ -1454,16 +1665,18 @@
 .admin-paper-digitization__lines small {
   color: var(--admin-muted);
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-paper-digitization__form > .btn {
-  justify-self: start;
+  justify-self: end;
   min-height: 44px;
 }
 
 .admin-paper-digitization__result {
   display: grid;
   gap: var(--space-sm);
+  max-width: 44rem;
 }
 
 .admin-paper-digitization__result p {

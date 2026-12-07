@@ -1,0 +1,107 @@
+import { useEffect, useId, useRef, useState } from 'react'
+
+/**
+ * La pestaña Seguridad de un evento, partida en capítulos: cada uno responde a
+ * un momento distinto (preparar el equipo, operar el día, contingencia en papel,
+ * documentos, responsables). Antes eran hasta ocho bloques apilados en una
+ * columna; ahora se ve uno por vez y la persona elige dónde está.
+ *
+ * Solo presenta: cada capítulo trae su contenido ya armado. Los que declaran
+ * `keepAlive` quedan montados al salir (conservan formularios y lo cargado);
+ * el resto se desmonta, así la consola en vivo no sigue consultando oculta.
+ */
+export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
+  const baseId = useId()
+  const listRef = useRef(null)
+  const movedRef = useRef(false)
+  const [selected, setSelected] = useState(chapters[0]?.id ?? null)
+  const [visited, setVisited] = useState(() => new Set([chapters[0]?.id]))
+
+  // Si el capítulo elegido dejó de existir (cambió el permiso), vuelve al primero.
+  const activeId = chapters.some((chapter) => chapter.id === selected)
+    ? selected
+    : (chapters[0]?.id ?? null)
+
+  // En pantallas angostas la tira scrollea: la pestaña elegida tiene que quedar a la vista.
+  useEffect(() => {
+    if (!movedRef.current) return
+    listRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [activeId])
+
+  if (!chapters.length) return null
+  // Con un solo capítulo no hay nada que elegir: va directo el contenido.
+  if (chapters.length === 1) return <>{chapters[0].content}</>
+
+  function select(id) {
+    movedRef.current = true
+    setSelected(id)
+    setVisited((current) => (current.has(id) ? current : new Set(current).add(id)))
+  }
+
+  function onKeyDown(event) {
+    const keys = { ArrowRight: 1, ArrowLeft: -1 }
+    const home = event.key === 'Home'
+    const end = event.key === 'End'
+    if (!(event.key in keys) && !home && !end) return
+    event.preventDefault()
+    const index = chapters.findIndex((chapter) => chapter.id === activeId)
+    const next = home
+      ? 0
+      : end
+        ? chapters.length - 1
+        : (index + keys[event.key] + chapters.length) % chapters.length
+    select(chapters[next].id)
+    listRef.current?.querySelectorAll('[role="tab"]')[next]?.focus()
+  }
+
+  return (
+    <div className="admin-event-security-chapters">
+      <div
+        ref={listRef}
+        className="admin-event-workspace__chapters admin-event-security-chapters__tabs"
+        role="tablist"
+        aria-label={ariaLabel}
+        onKeyDown={onKeyDown}
+      >
+        {chapters.map((chapter) => {
+          const isActive = chapter.id === activeId
+          return (
+            <button
+              key={chapter.id}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${chapter.id}`}
+              aria-controls={`${baseId}-panel-${chapter.id}`}
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              className={`admin-event-workspace__chapter${isActive ? ' is-active' : ''}`}
+              onClick={() => select(chapter.id)}
+            >
+              <strong>{chapter.label}</strong>
+              {chapter.hint ? <em>{chapter.hint}</em> : null}
+            </button>
+          )
+        })}
+      </div>
+
+      {chapters.map((chapter) => {
+        const isActive = chapter.id === activeId
+        if (!isActive && !(chapter.keepAlive && visited.has(chapter.id))) return null
+        return (
+          <div
+            key={chapter.id}
+            id={`${baseId}-panel-${chapter.id}`}
+            role="tabpanel"
+            aria-labelledby={`${baseId}-tab-${chapter.id}`}
+            hidden={!isActive}
+            className="admin-event-security-chapters__panel"
+          >
+            {chapter.content}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
