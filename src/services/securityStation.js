@@ -20,6 +20,18 @@ export function loadSecurityStation(eventSlug) {
  * `preview: true` identifica a la persona sin registrar nada (`identified`):
  * Seguridad coteja la ficha y confirma con un envío normal, que revalida.
  */
+/**
+ * "No pasa" sobre la ficha: el servidor lo registra en la auditoría
+ * (`denied_by_staff`) sin tocar el ingreso.
+ */
+export function denySecurityStation(eventSlug, code) {
+  return apiRequest('/api/tickets/checkin/station', {
+    method: 'POST',
+    body: JSON.stringify({ eventSlug, code, mode: 'deny' }),
+    timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+  })
+}
+
 export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
@@ -268,13 +280,24 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const doorCode = prepareCheckinScan(code).kind === 'door'
     return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
   }
-  const person = offlinePerson(found)
   const verdict = buildOfflineScanResult(found, zoneScope)
+  // La entrada en calor resuelta con la lista se muestra igual que con señal.
+  const person = verdict.warmup
+    ? { ...offlinePerson(found), warmup: { allowed: verdict.warmup.allowed, reason: verdict.warmup.reason } }
+    : offlinePerson(found)
   if (verdict.outcome !== 'ready') {
     return {
       outcome: verdict.outcome,
       person,
-      previous: verdict.outcome === 'already_used' ? offlinePrevious(found) : null,
+      previous:
+        verdict.outcome !== 'already_used'
+          ? null
+          : verdict.warmup
+            ? // En la entrada en calor cuenta su ingreso de hoy ahí, no el de la puerta general.
+              verdict.warmup.checkedInAt
+              ? { at: verdict.warmup.checkedInAt, gate: null }
+              : null
+            : offlinePrevious(found),
       local: true,
       listAt,
     }

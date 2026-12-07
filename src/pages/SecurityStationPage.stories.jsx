@@ -23,11 +23,14 @@ const PREVIEW_FINAL = new Set(['wrong_zone', 'not_found', 'other_event', 'invali
 
 /** Ingresos confirmados que llegaron al servidor en la historia actual. */
 const stationCommits = []
+/** "No pasa" que el puesto reportó a la auditoría. */
+const stationDenials = []
 
 function mockStation(scanResponse) {
   return () => {
     const original = globalThis.fetch
     stationCommits.length = 0
+    stationDenials.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       const snapshot = { closesAt: '2099-12-07T03:00:00.000Z', serverNow: new Date().toISOString() }
@@ -38,6 +41,10 @@ function mockStation(scanResponse) {
       }
       if (url.endsWith('/api/tickets/checkin/station')) {
         const body = JSON.parse(init?.body ?? '{}')
+        if (body.mode === 'deny') {
+          stationDenials.push(body.code)
+          return json({ outcome: 'denied_by_staff', ...snapshot })
+        }
         if (body.mode === 'preview' && !PREVIEW_FINAL.has(scanResponse.outcome)) {
           return json({ outcome: 'identified', person: scanResponse.person, ...snapshot })
         }
@@ -341,6 +348,8 @@ export const FichaRechazada = {
       expect(canvas.getByRole('status')).toHaveTextContent('No pasa · el ingreso no se registró'),
     )
     await expect(stationCommits).toHaveLength(0)
+    // Queda en la auditoría como decisión del puesto.
+    await waitFor(() => expect(stationDenials).toHaveLength(1))
   },
 }
 

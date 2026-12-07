@@ -2713,7 +2713,10 @@ export function createTicketRoutes({
     // coteja la ficha y confirma con un segundo envío sin `mode` (o `commit`),
     // que revalida todo desde cero. Sin `mode` es el ingreso directo de
     // siempre (molinete y puestos con la versión anterior).
-    mode: z.enum(['preview', 'commit']).optional(),
+    // `deny`: Seguridad tocó "No pasa" sobre la ficha. Identifica igual que el
+    // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
+    // registrar ingreso.
+    mode: z.enum(['preview', 'commit', 'deny']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3078,7 +3081,8 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         const { code, eventSlug, mode } = req.validatedBody
-        const preview = mode === 'preview'
+        const deny = mode === 'deny'
+        const preview = mode === 'preview' || deny
         const idempotencyKey = readIdempotencyKey(req)
         const timing = serverTiming()
         const user = req.auth.user
@@ -3112,11 +3116,14 @@ export function createTicketRoutes({
             // Ni el titular ni la credencial van a la telemetría.
             const { credential: _credential, holder: _holder, signedGeneration, ...located } = target
             Object.assign(scan, located, { kind: target.ticketId ? 'ticket' : 'registration' })
-            // En paralelo con el ingreso: no le suma espera al veredicto.
-            personRead = stationPerson(req, event, target).catch((error) => {
-              console.warn('station: no se pudo leer la persona escaneada:', error?.message)
-              return null
-            })
+            // En paralelo con el ingreso: no le suma espera al veredicto. El
+            // rechazo no la necesita: la ficha ya está en la pantalla.
+            personRead = deny
+              ? null
+              : stationPerson(req, event, target).catch((error) => {
+                  console.warn('station: no se pudo leer la persona escaneada:', error?.message)
+                  return null
+                })
             if (preview) {
               // Solo lectura: lo que se puede decidir sin escribir (evento,
               // otro evento, zona) ya cortó arriba o corta acá. Uso único,
@@ -3125,7 +3132,11 @@ export function createTicketRoutes({
               if (target.registrationId && zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
                 throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
               }
-              outcome = 'identified'
+              if (deny) {
+                outcome = 'denied_by_staff'
+                // Lo decidió la persona del puesto, no el servidor.
+                scan.evidence = 'operator'
+              } else outcome = 'identified'
             } else if (target.ticketId) {
               // La generación del PT1 verificado: una reemisión que commitea
               // mientras este ingreso espera el lock sale REVOKED, rote o no el token.

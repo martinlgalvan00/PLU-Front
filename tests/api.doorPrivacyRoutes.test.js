@@ -179,6 +179,47 @@ describe('puesto de Seguridad en vivo', () => {
     }
   })
 
+  it('deny: "No pasa" queda en la auditoría como decisión del operador, sin ingreso', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const checkIn = vi.fn()
+    const inserts = []
+    const supabase = supabaseDouble(null, openEvent)
+    const from = supabase.from
+    supabase.from = (table) => {
+      const builder = from(table)
+      if (table === 'check_ins' || table === 'events') return builder
+      return {
+        upsert: (rows) => {
+          inserts.push(...[rows].flat())
+          return { select: async () => ({ data: [], error: null }) }
+        },
+      }
+    }
+    const server = listen(appWith({
+      locateTicketForCheckIn: vi.fn(async () => ({ id: 'ticket-1', event_id: EVENT_ID })),
+      checkIn,
+    }, { supabase }))
+    try {
+      const response = await scan(server, QR_TOKEN, 'torneo-a', { mode: 'deny' })
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.outcome).toBe('denied_by_staff')
+      expect(body.person).toBeUndefined()
+      expect(checkIn).not.toHaveBeenCalled()
+      expect(inserts).toHaveLength(1)
+      expect(inserts[0]).toMatchObject({
+        outcome: 'denied_by_staff',
+        evidence: 'operator',
+        kind: 'ticket',
+        ticket_id: 'ticket-1',
+      })
+      // Nunca el token crudo: solo su huella.
+      expect(JSON.stringify(inserts[0])).not.toContain(QR_TOKEN)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('rechaza un mode desconocido', async () => {
     readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
     const server = listen(appWith({}, { supabase: supabaseDouble(null, openEvent) }))

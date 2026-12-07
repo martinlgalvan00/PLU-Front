@@ -34,6 +34,7 @@ import { newDoorIdempotencyKey } from '../services/doorRetry.js'
 import { downloadAllowlist, syncPendingCheckins } from '../services/offlineCheckinSync.js'
 import {
   STATION_SYNC_API,
+  denySecurityStation,
   forgetStationPending,
   loadSecurityStation,
   loadStationAllowlist,
@@ -455,7 +456,12 @@ export default function SecurityStationPage({
     if (!current) return
     closeCandidate()
     showScan({ outcome: 'rejected', person: current.person, previous: null, local: true })
-  }, [closeCandidate, showScan])
+    // Queda en la auditoría como decisión del puesto. Sin esperar ni avisar
+    // si falla: la persona ya no pasa. Sin señal no se reporta.
+    if (!current.local && navigator.onLine) {
+      void denySecurityStation(eventSlug, current.code).catch(() => {})
+    }
+  }, [closeCandidate, eventSlug, showScan])
 
   /**
    * Fuera del molinete, leer un código no registra nada: identifica a la

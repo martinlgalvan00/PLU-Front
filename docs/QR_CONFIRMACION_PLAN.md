@@ -72,9 +72,34 @@ sin OK del usuario.**
 - Con la ficha abierta, el escáner queda en `paused` (cámara prendida, sin leer): el mismo
   QR sigue retenido y no reabre la ficha al confirmar.
 
+### 6. "No pasa" en la auditoría
+
+- `mode: 'deny'` en `POST /api/tickets/checkin/station`: identifica igual que el preview y
+  guarda en `checkin_scan_events` `outcome: 'denied_by_staff'`, `evidence: 'operator'`. No
+  toca el ingreso. El puesto lo manda al tocar "No pasa" (o Esc), sin esperar la respuesta.
+- Sin señal no se reporta. El cierre solo de la ficha a los 45 s tampoco.
+- Migración `20280108100000_scan_events_denied_by_staff.sql`: amplía el check. **Sin
+  aplicar en la hosteada.** Mientras no esté, el insert falla y el recorder lo loguea sin
+  cortar nada.
+- El informe de escaneos lo muestra como "Seguridad no lo dejó pasar". El resumen del
+  command center no lo cuenta en ningún grupo salvo el total.
+
+### 7. Entrada en calor sin señal
+
+- Decisión del usuario: la lista del teléfono decide, como en la puerta general.
+- Migración `20280107100000_checkin_allowlist_warmup.sql` (**sin aplicar**): cada
+  inscripción de la lista trae `warmup: { competesDay, coachingDays, checkedInAt }`, y la
+  revisión de la lista cuenta los vínculos de entrenador.
+- `offlineWarmupAccess` aplica la regla de `registration_warmup_access` con el día de
+  Argentina. "Ya ingresó" en la entrada en calor mira su propia ventana (`warmup:`), no la
+  puerta general.
+- Con una lista sin el dato (servidor anterior) sigue pidiendo conexión (`needs_online`).
+- Al sincronizar, `staff_check_in_registration` vuelve a aplicar la regla en el servidor.
+- `ALLOWLIST_SHAPE_REVISION` pasó a `…-warmup1`, para que los teléfonos bajen la lista nueva.
+
 ## Pendiente
 
-- Registrar "No pasa" en la auditoría. Necesita ampliar el check de outcomes de
-  `scan_events`, es decir, una migración.
+- Aplicar `20280107100000` y `20280108100000` en la hosteada al mergear (orden: migración
+  antes que el deploy del código).
 - Llevar la confirmación al escáner del panel admin, si el usuario la quiere ahí.
 - Probarlo en un iPhone y un Android reales en la puerta, con luz de estadio.

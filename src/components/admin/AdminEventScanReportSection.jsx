@@ -30,6 +30,7 @@ const OUTCOME_TONE = Object.freeze({
   already_used: 'warning',
   not_ready: 'warning',
   no_registration: 'warning',
+  denied_by_staff: 'warning',
   wrong_zone: 'warning',
   not_yet_valid: 'warning',
   not_found: 'danger',

@@ -251,15 +251,17 @@ function readCredential(code, slug, staff, timeoutMs) {
 
 /**
  * Resultado para un competidor en el puesto, también al consultar la lista
- * local. Sólo la lista local (`offline`) no puede decidir la entrada en
- * calor. Con respuesta del servidor sin `warmup` (servidor sin el dato) la
- * credencial sigue su estado y el ingreso lo decide la RPC al registrar.
+ * local. La lista local (`offline`) decide la entrada en calor solo si trae
+ * el dato (`offlineWarmupAccess`); sin él pide conexión. Con respuesta del
+ * servidor sin `warmup` (servidor sin el dato) la credencial sigue su estado
+ * y el ingreso lo decide la RPC al registrar.
  */
 export function registrationZoneOutcome(status, zoneScope, warmup, { offline = false } = {}) {
   const outcome = checkinOutcomeFromStatus(status)
   if (outcome === 'not_ready') return outcome
   if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) return 'wrong_zone'
-  if (zoneScope === WARMUP_ZONE_SCOPE && offline) return 'needs_online'
+  // Sin el dato de la lista (servidor anterior) la entrada en calor no se decide offline.
+  if (zoneScope === WARMUP_ZONE_SCOPE && offline && !warmup) return 'needs_online'
   if (outcome === 'ready' && !warmupAdmits(warmup, zoneScope)) return 'wrong_zone'
   return outcome
 }
