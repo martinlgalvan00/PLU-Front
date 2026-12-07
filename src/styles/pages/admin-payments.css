@@ -37,6 +37,7 @@
 .admin-payments-ops-pulse-group {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 12px 24px;
 }
 
@@ -86,9 +87,10 @@
   font-size: 12px;
 }
 
-.admin-payments-ops-top__actions {
+.admin-shell .admin-payments-ops-top .admin-payments-ops-top__actions {
   align-items: center;
   display: flex;
+  flex-wrap: nowrap;
   gap: 6px;
 }
 
@@ -124,6 +126,35 @@
 .admin-payments-ops-top__find:hover,
 .admin-payments-ops-top__find.is-open {
   color: var(--admin-ink);
+}
+
+/* En la cabecera (submenú): botón con borde, a la par del refresco. */
+.admin-payments-ops-top__find--action {
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  min-height: 36px;
+  padding: 0 14px;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+@media (max-width: 720px) {
+  .admin-shell .admin-payments-ops-top .admin-payments-ops-top__actions {
+    width: 100%;
+  }
+
+  .admin-payments-ops-top__find--action {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
+
+.admin-payments-ops-top__find--action:hover,
+.admin-payments-ops-top__find--action.is-open {
+  border-color: var(--admin-ink);
 }
 
 .admin-payments-ops-top__find:focus-visible {
@@ -355,52 +386,80 @@
   }
 }
 
-/* Ventas de entradas: búsqueda y alta arriba; estado, canal y evento abajo.
-   El número de la cola sigue en el encabezado. No se suma otro contador. */
-.admin-orders-block--tickets .admin-orders-block__toolbar {
+/* Filtros de las colas de Cobros (atletas y entradas): tres bandas, mismo orden
+   en las dos. 1) búsqueda y alta; 2) estado a la izquierda, canal y evento a la
+   derecha; 3) recuento (período, concepto, evento) y exportación. Es una grilla
+   de una columna: antes la de Entradas era `flex` en columna con `wrap`, y la
+   tercera banda saltaba a una segunda columna fuera de pantalla, con el período
+   y el export inalcanzables. Las otras vistas que reusan `__toolbar` (entradas
+   vendidas del evento, buscador cruzado) no pasan por acá. */
+.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar {
   align-items: stretch;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-primary {
+.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-primary {
   flex: none;
   max-width: none;
+  order: 1;
   width: 100%;
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-primary .admin-filters__search {
+.admin-payments-operations
+  .admin-orders-block--athlete
+  .admin-orders-block__toolbar-primary
+  .admin-filters__search {
   flex: 1 1 280px;
   max-width: 440px;
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-facets {
+.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-facets {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
+  order: 2;
   width: 100%;
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-facets > .admin-filter-group {
+/* El estado ocupa lo que sobra; canal y evento quedan pegados a la derecha. */
+.admin-payments-operations
+  .admin-orders-block--athlete
+  .admin-orders-block__toolbar-facets
+  > .admin-filter-group {
   flex: 1 1 auto;
   order: 0;
   width: auto;
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-facets > .admin-filters__select {
+.admin-payments-operations
+  .admin-orders-block--athlete
+  .admin-orders-block__toolbar-facets
+  > .admin-filters__select {
   order: 1;
 }
 
-.admin-orders-block--tickets .admin-orders-block__toolbar-facets > .admin-filters__select:first-of-type {
-  margin-left: auto;
+.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__toolbar-recount {
+  align-items: flex-end;
+  flex: none;
+  order: 3;
 }
 
+/* Gana a la regla general de facetas (grupo al 100%): el estado ocupa lo que
+   sobra y deja lugar a los selectores en la misma línea. */
 .admin-shell
-  .admin-orders-block--tickets
+  .admin-payments-operations
+  .admin-orders-block--athlete
   .admin-orders-block__toolbar-facets
   .admin-filter-group.admin-filter-group--rail.admin-filter-group--labeled {
   width: auto;
+}
+
+/* Misma altura que los campos de la banda (42px), no una píldora más baja. */
+.admin-payments-operations .admin-orders-block--athlete .admin-orders-block__export {
+  min-height: 42px;
 }
 
 .admin-shell .admin-orders-block__toolbar .admin-orders-block__search-row {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, Ban, Download, Eye, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
+import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
 import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
@@ -15,6 +16,7 @@ import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
 import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
+import { isFilterActive } from '../../lib/adminFilterValue.js'
 import { createSpreadsheet } from '../../services/exportService.js'
 import { AdminTableActions, AdminTableActionsEmpty } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
@@ -691,8 +693,12 @@ export default function TicketOrdersSection({
     setManualSaleOpen(true)
   }
 
+  const periodActive = isFilterActive({ variant: 'dateRange', value: period })
   const otherNarrowing =
-    channel !== 'all' || (eventSlug !== 'all' && Boolean(eventSlug)) || Boolean(query.trim())
+    channel !== 'all' ||
+    (eventSlug !== 'all' && Boolean(eventSlug)) ||
+    periodActive ||
+    Boolean(query.trim())
   const narrowingFilters =
     otherNarrowing || (status !== 'toValidate' && status !== 'pending' && status !== 'all')
   const openingCatalog =
@@ -729,6 +735,7 @@ export default function TicketOrdersSection({
             setStatus('all')
             setChannel('all')
             setEventSlug('all')
+            setPeriod(EMPTY_DATE_RANGE)
           }}
         />
       )
@@ -871,6 +878,40 @@ export default function TicketOrdersSection({
     )
   }
 
+  // Las mismas opciones alimentan los selectores y las etiquetas de criterios
+  // aplicados: así no pueden decir cosas distintas.
+  const channelOptions = CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])
+  const appliedFilters = [
+    {
+      id: 'ticket-orders-channel',
+      label: t('admin.ticketOrders.channelLabel'),
+      value: channel,
+      onChange: setChannel,
+      defaultValue: 'all',
+      options: channelOptions,
+    },
+    ...(eventFilterOptions.length > 1
+      ? [
+          {
+            id: 'ticket-orders-event',
+            label: t('admin.filters.event'),
+            value: eventSlug,
+            onChange: setEventSlug,
+            defaultValue: 'all',
+            options: eventFilterOptions,
+          },
+        ]
+      : []),
+    {
+      id: 'ticket-orders-period',
+      label: t('admin.ticketOrders.recount.periodLabel'),
+      variant: 'dateRange',
+      value: period,
+      onChange: setPeriod,
+      defaultValue: EMPTY_DATE_RANGE,
+    },
+  ]
+
   return (
     <section
       id="admin-ticket-orders"
@@ -939,7 +980,7 @@ export default function TicketOrdersSection({
             value={channel}
             onChange={setChannel}
             defaultValue="all"
-            options={CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])}
+            options={channelOptions}
           />
           {eventFilterOptions.length > 1 ? (
             <AdminFilterSelect
@@ -972,6 +1013,8 @@ export default function TicketOrdersSection({
           </button>
         </div>
       </div>
+
+      <AdminAppliedFilters filters={appliedFilters} query={query} onQueryChange={setQuery} />
 
       <AdminOrderTotals totals={totals} />
 
