@@ -496,7 +496,6 @@ export default {
     ctaPitbullShort: 'Pitbull Classic',
     ctaPitbullHint: 'Dec 2026 · official event',
     ctaPitbullAction: 'Register',
-    quickNavLabel: 'Quick links',
     ctaLogin: 'Access admin panel',
     ctaAccount: 'Access my account',
     ctaEvents: 'Browse upcoming events',

@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'International standard' },
 ]
 
-/** Quick-access band under the hero — federation IA */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'About us',
   title: 'One standard to affiliate, compete and publish.',
@@ -234,7 +225,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2847',
   season: '26/27 season',
   status: 'Active membership',
@@ -543,7 +534,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2609',
 }
 

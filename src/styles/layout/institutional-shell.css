@@ -2968,24 +2968,46 @@ body:has(.national-page) .institutional-footer__cta {
   text-transform: uppercase;
 }
 
+/* Correo como secundaria: rótulo chico arriba y dirección debajo, con la
+   regla bajo la dirección. Queda a la altura del botón (52px). */
 .institutional-footer__mail-editorial {
-  align-items: center;
-  border-bottom: 1px solid var(--color-border);
   color: var(--color-text-secondary);
-  display: inline-flex;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  display: inline-grid;
+  gap: 4px;
   min-height: 44px;
   text-decoration: none;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.institutional-footer__mail-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.institutional-footer__mail-address {
+  border-bottom: 1px solid var(--color-border);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding-bottom: 4px;
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 .institutional-footer__mail-editorial:hover {
-  border-color: var(--color-accent);
   color: var(--color-text-primary);
+}
+
+.institutional-footer__mail-editorial:hover .institutional-footer__mail-address {
+  border-color: var(--color-accent);
+}
+
+.institutional-footer__mail-editorial:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
 }
 
 .institutional-footer__directory {
