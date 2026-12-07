@@ -852,6 +852,9 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerStatus: 'Status',
     ledgerDate: 'Date',
     ledgerVenue: 'Venue',
+    ledgerDateVenue: 'Dates & venue',
+    ledgerQualification: 'Qualification',
+    ledgerQualificationValue: 'Minimum Totals',
     countdown: '{days} days to go',
   },
   soon: {
@@ -905,12 +908,14 @@ export const NATIONAL_CHAMPIONSHIP = {
       },
       {
         id: 'prime-time',
+        tag: 'Optional · the top Open by DOTS',
         title: 'Prime Time, for the highest level',
         text: 'Among qualified Open athletes, the best placed in the DOTS ranking compete in a special flight.',
         action: { label: 'How it works', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
+        tag: 'The goal',
         title: 'Compete for the National Champion title',
         text: 'Every athlete competes in their weight class for the National Champion title, in Prime Time or not.',
       },
@@ -921,6 +926,11 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Where performance makes the difference. More competition, more exposure, more level.',
     what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
     gatesLabel: 'How to reach Prime Time',
+    tiers: [
+      { id: 'temporada', label: 'Season', sub: 'Athletes competing on the PLU calendar' },
+      { id: 'nacional', label: 'National', sub: 'Qualifiers from every weight class' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'The special flight at the highest level' },
+    ],
     gates: [
       {
         id: 'nacional',
@@ -970,6 +980,7 @@ export const NATIONAL_CHAMPIONSHIP = {
       rulebookValue: 'Current PLU rulebook',
     },
     openDocument: 'Open document',
+    pendingTitle: 'Published with the official call',
     openRulebook: 'See rulebook',
   },
   history: {

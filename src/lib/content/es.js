@@ -875,6 +875,9 @@ export const NATIONAL_CHAMPIONSHIP = {
     ledgerStatus: 'Estado',
     ledgerDate: 'Fecha',
     ledgerVenue: 'Sede',
+    ledgerDateVenue: 'Fecha y sede',
+    ledgerQualification: 'Clasificación',
+    ledgerQualificationValue: 'Totales Mínimos',
     countdown: 'Faltan {days} días',
   },
   soon: {
@@ -928,12 +931,14 @@ export const NATIONAL_CHAMPIONSHIP = {
       },
       {
         id: 'prime-time',
+        tag: 'Opcional · los mejores Open por DOTS',
         title: 'Prime Time, para el nivel más alto',
         text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
         action: { label: 'Cómo funciona', anchor: 'prime-time' },
       },
       {
         id: 'campeon',
+        tag: 'La meta',
         title: 'Competí por el título de Campeón Nacional',
         text: 'Cada atleta compite en su categoría de peso por el título de Campeón Nacional, esté o no en Prime Time.',
       },
@@ -944,6 +949,11 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
     what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
     gatesLabel: 'Cómo se llega a Prime Time',
+    tiers: [
+      { id: 'temporada', label: 'Temporada', sub: 'Atletas que compiten en el calendario PLU' },
+      { id: 'nacional', label: 'Nacional', sub: 'Clasificados de todas las categorías de peso' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'La tanda especial de mayor nivel' },
+    ],
     gates: [
       {
         id: 'nacional',
@@ -994,6 +1004,7 @@ export const NATIONAL_CHAMPIONSHIP = {
     },
     openDocument: 'Abrir documento',
     openRulebook: 'Ver reglamento',
+    pendingTitle: 'Se publica con la convocatoria',
   },
   history: {
     eyebrow: 'Historial',
