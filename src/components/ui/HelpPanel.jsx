@@ -17,6 +17,7 @@ import { useAssist } from '../../providers/AssistProvider.jsx'
 import { formatShortDate } from '../../lib/format.js'
 import { JOURNEY_STATES } from '../../lib/athleteJourney.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
+import MotionPreferenceChoice from './MotionPreferenceChoice.jsx'
 import {
   overlayPanelTransition,
   overlayScrimTransition,
@@ -369,6 +370,7 @@ function HelpPanelBody({
             simple es la palanca más importante para el público de esta ayuda
             y tiene que estar a la vista aunque el cuerpo sea largo. */}
         <footer className="help-panel__settings">
+          <MotionPreferenceChoice className="help-panel__motion" />
           <div className="help-panel__bar">
             {showLocation ? (
               <p className="help-panel__location">

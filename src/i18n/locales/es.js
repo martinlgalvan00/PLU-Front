@@ -868,6 +868,16 @@ export default {
     optOut: 'No medir mi navegación',
     optOutActive: 'Navegación sin medir',
   },
+  motionPreference: {
+    label: 'Animaciones',
+    auto: 'Automático',
+    performance: 'Rendimiento',
+    aesthetic: 'Estética',
+    hintAuto: 'El sitio se adapta a tu equipo y respeta si tu sistema pide menos movimiento.',
+    hintPerformance:
+      'Todo quieto: sin animaciones, escenas 3D ni efectos. Más liviano y gasta menos batería.',
+    hintAesthetic: 'Todas las animaciones encendidas, aunque tu equipo sea lento.',
+  },
   cookies: {
     regionLabel: 'Preferencias de cookies',
     title: 'Cookies y medición',

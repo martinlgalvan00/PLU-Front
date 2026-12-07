@@ -364,10 +364,35 @@
   white-space: nowrap;
 }
 
-.help-panel__settings:focus-within .help-panel__assist-hint {
+/* Solo el interruptor del modo simple: la fila de animaciones trae su propia
+   explicación, siempre visible. */
+.help-panel__bar:focus-within ~ .help-panel__assist-hint {
   margin-bottom: 6px;
   max-height: 1.4em;
   opacity: 1;
+}
+
+.help-panel__motion {
+  border-bottom: 1px solid var(--color-border);
+  padding-block: 6px 10px;
+}
+
+/* El panel es angosto: rótulo arriba y las tres opciones debajo, a lo ancho. */
+.help-panel__motion .pref-choice {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.help-panel__motion .pref-choice__options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.help-panel__motion .pref-choice__option {
+  min-height: 36px;
+  padding-inline: 6px;
 }
 
 .help-panel__settings {

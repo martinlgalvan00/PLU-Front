@@ -33,6 +33,7 @@
 @import './components/admin-tour.css';
 @import './components/help-dock.css';
 @import './components/assist-mode.css';
+@import './motion-preference.css';
 @import './pages/page.css';
 @import url('/src/styles/layout/institutional-shell.css');
 @import './components/hero-band.css';

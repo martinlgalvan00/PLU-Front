@@ -40,6 +40,19 @@
           document.documentElement.style.colorScheme = 'dark'
         }
       })()
+      /* Preferencia de animaciones antes del primer paint: en "Rendimiento" el
+         CSS congela todo desde la primera regla (ver src/lib/motionPreference.js). */
+      ;(function () {
+        try {
+          var motion = localStorage.getItem('plu-motion-preference')
+          document.documentElement.setAttribute(
+            'data-motion-preference',
+            motion === 'performance' || motion === 'aesthetic' ? motion : 'auto',
+          )
+        } catch (error) {
+          document.documentElement.setAttribute('data-motion-preference', 'auto')
+        }
+      })()
     </script>
   </head>
   <body>

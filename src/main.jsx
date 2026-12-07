@@ -1,3 +1,5 @@
+// Primero: la preferencia de animaciones decide antes que cualquier módulo.
+import './lib/installMotionPreference.js'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'

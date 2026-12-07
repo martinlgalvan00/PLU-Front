@@ -1,0 +1,33 @@
+/* =============================================
+   PREFERENCIA DE ANIMACIONES — modo Rendimiento
+
+   `html[data-motion-preference='performance']` (ver src/lib/motionPreference.js)
+   congela todo lo que el CSS anima: animaciones y transiciones llegan a su
+   estado final al instante y los loops se detienen. Lo que anima JavaScript
+   (motion, WebGL, video) ya lo apaga la consulta de movimiento reducido, que
+   en este modo responde "reduce", y el nivel de motion queda en `low`.
+
+   No se usa `animation: none`: una entrada con `opacity: 0` de base y
+   `fill-mode: forwards` quedaría invisible. Con duración mínima, termina.
+   ============================================= */
+
+html[data-motion-preference='performance'] *,
+html[data-motion-preference='performance'] *::before,
+html[data-motion-preference='performance'] *::after {
+  animation-delay: 0s !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-delay: 0s !important;
+  transition-duration: 0s !important;
+}
+
+html[data-motion-preference='performance'] {
+  scroll-behavior: auto !important;
+}
+
+html[data-motion-preference='performance']::view-transition-group(*),
+html[data-motion-preference='performance']::view-transition-old(*),
+html[data-motion-preference='performance']::view-transition-new(*) {
+  animation: none !important;
+}
