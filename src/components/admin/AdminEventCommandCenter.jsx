@@ -1,35 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, RefreshCw, Repeat, WifiOff } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AnalyticsStatTile from './AnalyticsStatTile.jsx'
 import Button from '../ui/Button.jsx'
 import Pill from '../ui/Pill.jsx'
-import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
+import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
+import { stationState } from '../../services/securityTeamLive.js'
 import '../../styles/pages/admin-event-security.css'
-
-// Con Realtime conectado el aviso de cada ingreso relee (agrupado); el sondeo
-// queda de respaldo. Sin Realtime, el sondeo es lo único que actualiza.
-const POLL_LIVE_MS = 30_000
-const POLL_FALLBACK_MS = 15_000
-// Más viejo que esto, el tablero se marca "desactualizado" aunque se vea.
-const STALE_AFTER_MS = 45_000
-const STATION_ACTIVE_MS = 5 * 60_000
-const STATION_IDLE_MS = 30 * 60_000
 
 function percent(part, total) {
   return total > 0 ? Math.round((part / total) * 100) : 0
-}
-
-/** Estado del puesto según su último escaneo. No afirma "conectado": no se sabe. */
-function stationState(lastScanAt, serverNow) {
-  const age = serverNow - Date.parse(lastScanAt)
-  if (!Number.isFinite(age)) return 'silent'
-  if (age <= STATION_ACTIVE_MS) return 'active'
-  if (age <= STATION_IDLE_MS) return 'idle'
-  return 'silent'
 }
 
 const STATION_TONE = { active: 'success', idle: 'warning', silent: 'neutral' }
@@ -57,59 +39,14 @@ function OccupancyMeter({ label, value, total, hint, tone, locale }) {
  */
 export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCommandCenter }) {
   const { t, locale } = useI18n()
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [loadedAt, setLoadedAt] = useState(null)
-  const [now, setNow] = useState(() => Date.now())
-  const inflightRef = useRef(false)
-  const skewRef = useRef(0)
-
-  const load = useCallback(async () => {
-    if (inflightRef.current || document.visibilityState === 'hidden') return
-    inflightRef.current = true
-    try {
-      const next = await onLoad(eventSlug)
-      const serverNow = Date.parse(next?.serverNow)
-      skewRef.current = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
-      setData(next)
-      setError(null)
-      setLoadedAt(Date.now())
-    } catch (loadError) {
-      // Se conserva la última foto: el aviso de desactualizado lo deja claro.
-      setError(loadError)
-    } finally {
-      inflightRef.current = false
-      setLoading(false)
-    }
-  }, [eventSlug, onLoad])
-
-  const { connected } = useBroadcastTopic(
-    eventSlug ? `event-checkin:${eventSlug}` : null,
-    ['checkin-changed', 'tickets-changed', 'registrations-changed'],
-    load,
-    { debounceMs: 800, maxWaitMs: 3000 },
-  )
-
-  useEffect(() => {
-    void load()
-    const poll = setInterval(() => void load(), connected ? POLL_LIVE_MS : POLL_FALLBACK_MS)
-    return () => clearInterval(poll)
-  }, [connected, load])
-
-  // Reloj de la pantalla para "hace X s" y el aviso de desactualizado.
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 5_000)
-    return () => clearInterval(tick)
-  }, [])
+  const { data, error, loading, loadedAt, connected, reload, serverNow, stale } =
+    useEventCommandCenter(eventSlug, onLoad)
 
   const timeFormatter = new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'America/Argentina/Buenos_Aires',
   })
-  const serverNow = now + skewRef.current
-  const stale = Boolean(loadedAt) && now - loadedAt > STALE_AFTER_MS
   const people = data?.people ?? {}
   const attempts = data?.attempts ?? {}
   const series = data?.rate?.series ?? []
@@ -158,7 +95,7 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
             variant="outline"
             className="btn--small"
             disabled={loading}
-            onClick={() => void load()}
+            onClick={() => void reload()}
           >
             <RefreshCw size={14} aria-hidden />
             {t('admin.eventEditor.security.commandCenter.refresh')}
@@ -174,7 +111,7 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
               : error
           }
           retrying={loading}
-          onRetry={() => void load()}
+          onRetry={() => void reload()}
         />
       )}
 

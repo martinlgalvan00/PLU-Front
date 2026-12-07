@@ -1,0 +1,352 @@
+import { useMemo, useState } from 'react'
+import { Activity, RefreshCw, ShieldCheck, Users, WifiOff } from 'lucide-react'
+import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
+import AdminEmptyState from './AdminEmptyState.jsx'
+import AnalyticsStatTile from './AnalyticsStatTile.jsx'
+import { AdminIdentityCell } from './AdminTableCells.jsx'
+import Button from '../ui/Button.jsx'
+import Pill from '../ui/Pill.jsx'
+import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
+import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
+import { useEventSecurityDirectory } from '../../hooks/useEventSecurityDirectory.js'
+import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { buildTeamLive } from '../../services/securityTeamLive.js'
+import { getEventCommandCenter } from '../../services/ticketApi.js'
+import '../../styles/pages/admin-event-security.css'
+
+const STATE_TONE = { active: 'success', idle: 'warning', silent: 'neutral', none: 'neutral' }
+
+function share(part, total) {
+  return total > 0 ? part / total : 0
+}
+
+/**
+ * Equipo de seguridad del evento en vivo: quién escanea, en qué puesto, cuántos
+ * ingresos lleva cada zona hoy, y el cambio de puesto en el momento. Lee el mismo
+ * Command Center y el mismo listado de equipo y zonas que el resto de la pestaña;
+ * el cambio de puesto usa la misma acción que la lista de Preparar.
+ */
+export default function AdminEventTeamLive({
+  canManageUsers = false,
+  eventId,
+  eventSlug,
+  onAssignMember,
+  onListSecurityUsers,
+  onListZones,
+  onLoad = getEventCommandCenter,
+  reloadToken = 0,
+}) {
+  const { t, locale } = useI18n()
+  const directory = useEventSecurityDirectory({ eventId, onListSecurityUsers, onListZones, reloadToken })
+  const feed = useEventCommandCenter(eventSlug, onLoad)
+  const [assigningId, setAssigningId] = useState(null)
+  const [message, setMessage] = useState(null)
+
+  const live = useMemo(
+    () =>
+      buildTeamLive({
+        users: directory.users,
+        zones: directory.zones,
+        stations: feed.data?.stations ?? [],
+        serverNow: feed.serverNow,
+      }),
+    [directory.users, directory.zones, feed.data, feed.serverNow],
+  )
+
+  const timeFormatter = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+  const canAssign = canManageUsers && Boolean(onAssignMember) && directory.zones.length > 0
+  const { totals } = live
+  const topAdmitted = Math.max(1, ...live.people.map((person) => person.admittedToday))
+  const numberLocale = locale === 'en' ? 'en-US' : 'es-AR'
+  const zoneLabel = (scope) => t(`admin.eventZones.scope.${scope}`)
+
+  async function handleAssign(person, zoneId) {
+    const user = person.user
+    const nextZoneId = zoneId || null
+    setAssigningId(user.id)
+    setMessage(null)
+    try {
+      await onAssignMember(user.id, nextZoneId)
+      const zone = directory.zones.find((item) => item.id === nextZoneId) ?? null
+      directory.setUsers((current) =>
+        current.map((item) =>
+          item.id === user.id
+            ? {
+                ...item,
+                securityZoneId: nextZoneId,
+                securityZone: zone ? { id: zone.id, name: zone.name } : null,
+              }
+            : item,
+        ),
+      )
+      setMessage({
+        tone: 'ok',
+        text: t('admin.eventEditor.security.teamLive.moved', {
+          name: user.name,
+          zone: zone?.name ?? t('admin.eventEditor.security.rosterNoZone'),
+        }),
+      })
+    } catch {
+      setMessage({ tone: 'error', text: t('admin.eventZones.saveError') })
+    } finally {
+      setAssigningId(null)
+    }
+  }
+
+  const stateLabel = (person) => {
+    if (!person.enabled) return t('admin.eventEditor.security.teamLive.state.disabled')
+    if (person.state === 'none') return t('admin.eventEditor.security.teamLive.state.none')
+    return t(`admin.eventEditor.security.teamLive.state.${person.state}`, {
+      time: timeFormatter.format(new Date(person.lastScanAt)),
+    })
+  }
+
+  const error = directory.error ?? feed.error
+  const loading = directory.loading && !directory.users.length
+
+  return (
+    <section className="admin-event-security admin-team-live" aria-labelledby="admin-team-live-title">
+      <header className="admin-event-security__head">
+        <div className="admin-event-security__head-copy">
+          <h3 id="admin-team-live-title">{t('admin.eventEditor.security.teamLive.title')}</h3>
+          <p className="admin-event-security__lead">{t('admin.eventEditor.security.teamLive.lead')}</p>
+        </div>
+        <div className="admin-command-center__live" role="status">
+          {feed.stale ? (
+            <Pill tone="warning">
+              {t('admin.eventEditor.security.commandCenter.stale', {
+                time: timeFormatter.format(new Date(feed.loadedAt)),
+              })}
+            </Pill>
+          ) : feed.loadedAt ? (
+            <Pill tone={feed.connected ? 'success' : 'neutral'}>
+              {t(
+                feed.connected
+                  ? 'admin.eventEditor.security.commandCenter.live'
+                  : 'admin.eventEditor.security.commandCenter.polling',
+                { time: timeFormatter.format(new Date(feed.loadedAt)) },
+              )}
+            </Pill>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="btn--small"
+            disabled={feed.loading}
+            onClick={() => {
+              directory.reload()
+              void feed.reload()
+            }}
+          >
+            <RefreshCw size={14} aria-hidden />
+            {t('admin.eventEditor.security.commandCenter.refresh')}
+          </Button>
+        </div>
+      </header>
+
+      {error ? (
+        <AdminApiConnectionNotice
+          error={
+            error?.body?.code === 'command_center_unavailable'
+              ? { status: error.status, message: t('admin.eventEditor.security.commandCenter.unavailable') }
+              : error
+          }
+          retrying={feed.loading || directory.loading}
+          onRetry={() => {
+            directory.reload()
+            void feed.reload()
+          }}
+        />
+      ) : null}
+
+      {message ? (
+        <p
+          className={`admin-event-security__notice${message.tone === 'error' ? ' admin-event-security__notice--error' : ''}`}
+          role={message.tone === 'error' ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <p className="admin-event-security__empty">{t('admin.eventEditor.security.teamLive.loading')}</p>
+      ) : !directory.users.length ? (
+        <AdminEmptyState
+          icon={Users}
+          title={t('admin.eventEditor.security.teamLive.emptyTitle')}
+          lead={t('admin.eventEditor.security.teamLive.empty')}
+        />
+      ) : (
+        <>
+          <div className="admin-command-center__kpis" role="group" aria-label={t('admin.eventEditor.security.teamLive.summary')}>
+            <AnalyticsStatTile
+              icon={ShieldCheck}
+              label={t('admin.eventEditor.security.teamLive.kpiTeam')}
+              value={totals.enabled}
+              hint={t('admin.eventEditor.security.teamLive.kpiTeamHint', {
+                enabled: totals.enabled,
+                team: totals.team,
+              })}
+            />
+            <AnalyticsStatTile
+              icon={Activity}
+              label={t('admin.eventEditor.security.teamLive.kpiActive')}
+              value={totals.activeNow}
+              tone={totals.activeNow > 0 ? 'celeste' : 'default'}
+              hint={t('admin.eventEditor.security.teamLive.kpiActiveHint')}
+            />
+            <AnalyticsStatTile
+              label={t('admin.eventEditor.security.teamLive.kpiAdmitted')}
+              value={totals.admittedToday}
+              tone="celeste"
+              hint={t('admin.eventEditor.security.teamLive.kpiAdmittedHint', { scans: totals.scansToday })}
+            />
+            <AnalyticsStatTile
+              icon={WifiOff}
+              label={t('admin.eventEditor.security.teamLive.kpiOffline')}
+              value={totals.offlineToday}
+              tone={totals.offlineToday > 0 ? 'alert' : 'default'}
+              hint={t('admin.eventEditor.security.teamLive.kpiOfflineHint')}
+            />
+          </div>
+
+          <div className="admin-team-live__zones" role="list" aria-label={t('admin.eventEditor.security.teamLive.zonesTitle')}>
+            {[
+              ...live.zones.map((group) => ({
+                key: group.zone.id,
+                name: group.zone.name,
+                scope: zoneLabel(group.zone.scope),
+                group,
+              })),
+              ...(live.withoutZone.members.length
+                ? [
+                    {
+                      key: 'none',
+                      name: t('admin.eventEditor.security.rosterNoZone'),
+                      scope: t('admin.eventEditor.security.teamLive.noZoneHint'),
+                      group: live.withoutZone,
+                      muted: true,
+                    },
+                  ]
+                : []),
+            ].map(({ key, name, scope, group, muted }) => (
+              <article
+                key={key}
+                role="listitem"
+                className={`admin-team-live__zone${muted ? ' is-muted' : ''}`}
+                style={{ '--share': share(group.admittedToday, totals.admittedToday) }}
+              >
+                <header>
+                  <strong>{name}</strong>
+                  <small>{scope}</small>
+                </header>
+                <p className="admin-team-live__zone-value">
+                  <AnimatedNumber value={group.admittedToday} locale={numberLocale} />
+                  <span>{t('admin.eventEditor.security.teamLive.zoneIn')}</span>
+                </p>
+                <div className="admin-team-live__track" aria-hidden>
+                  <span />
+                </div>
+                <p className="admin-team-live__zone-meta">
+                  {t('admin.eventEditor.security.teamLive.zoneMeta', {
+                    people: group.members.length,
+                    active: group.activeNow,
+                  })}
+                </p>
+              </article>
+            ))}
+          </div>
+          <p className="admin-command-center__note">{t('admin.eventEditor.security.teamLive.egressNote')}</p>
+
+          <div className="admin-team-live__people">
+            <h4>{t('admin.eventEditor.security.teamLive.peopleTitle')}</h4>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t('admin.eventEditor.security.teamLive.person')}</th>
+                  <th scope="col">{t('admin.eventEditor.security.teamLive.zone')}</th>
+                  <th scope="col">{t('admin.eventEditor.security.teamLive.status')}</th>
+                  <th scope="col">{t('admin.eventEditor.security.commandCenter.last15')}</th>
+                  <th scope="col">{t('admin.eventEditor.security.commandCenter.today')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.people.map((person) => (
+                  <tr key={person.user.id} className={person.enabled ? undefined : 'is-disabled'}>
+                    <th scope="row">
+                      <AdminIdentityCell
+                        accent={person.enabled ? 'celeste' : 'gold'}
+                        name={person.user.name}
+                        sub={person.user.email}
+                      />
+                    </th>
+                    <td data-label={t('admin.eventEditor.security.teamLive.zone')}>
+                      {canAssign ? (
+                        <select
+                          className={`admin-event-security__zone-select${person.user.securityZoneId ? '' : ' is-unassigned'}`}
+                          value={person.user.securityZoneId ?? ''}
+                          disabled={assigningId === person.user.id}
+                          aria-label={t('admin.eventZones.assignMember', { name: person.user.name })}
+                          onChange={(event) => void handleAssign(person, event.target.value)}
+                        >
+                          <option value="">{t('admin.eventEditor.security.rosterNoZone')}</option>
+                          {directory.zones.map((zone) => (
+                            <option key={zone.id} value={zone.id}>
+                              {zone.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="admin-event-security__zone">
+                          {person.user.securityZone?.name || t('admin.eventEditor.security.rosterNoZone')}
+                        </span>
+                      )}
+                    </td>
+                    <td data-label={t('admin.eventEditor.security.teamLive.status')}>
+                      <Pill tone={person.enabled ? STATE_TONE[person.state] : 'neutral'}>
+                        {stateLabel(person)}
+                      </Pill>
+                    </td>
+                    <td data-label={t('admin.eventEditor.security.commandCenter.last15')}>{person.scansLast15}</td>
+                    <td data-label={t('admin.eventEditor.security.commandCenter.today')}>
+                      <span className="admin-team-live__today">
+                        <strong>{person.admittedToday}</strong>
+                        {person.offlineToday ? (
+                          <small>
+                            {t('admin.eventEditor.security.commandCenter.offlineCount', {
+                              count: person.offlineToday,
+                            })}
+                          </small>
+                        ) : null}
+                        <i aria-hidden style={{ '--share': share(person.admittedToday, topAdmitted) }} />
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {live.unlinked.length ? (
+            <div className="admin-team-live__unlinked">
+              <h4>{t('admin.eventEditor.security.teamLive.unlinkedTitle')}</h4>
+              <p>{t('admin.eventEditor.security.teamLive.unlinkedLead')}</p>
+              <ul>
+                {live.unlinked.map((station) => (
+                  <li key={station.station}>
+                    <span>{station.label || station.station}</span>
+                    <strong>{station.admittedToday ?? 0}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  )
+}

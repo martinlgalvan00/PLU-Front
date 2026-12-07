@@ -12,6 +12,7 @@ import {
   listen,
   markTicketReadyForCheckin,
 } from './helpers/supabaseTestClient.js'
+import { stationEmail } from '../../src/services/securityTeamLive.js'
 
 const EVENT_SLUG = 'pitbull-classic-2026'
 
@@ -215,6 +216,18 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
       const allowedBody = await allowed.json()
       expect(allowed.status, JSON.stringify(allowedBody)).toBe(200)
       expect(allowedBody.outcome).toBe('checked_in')
+
+      // El tablero de Equipo en vivo une el puesto con la persona por el mail de
+      // la etiqueta que queda guardada: tiene que poder leerse de un escaneo real.
+      const { data: stored, error: storedError } = await supabaseAdmin
+        .from('checkin_scan_events')
+        .select('actor_label')
+        .eq('event_id', ticketEventId)
+        .ilike('actor_label', `%${rightEventStaff.email}%`)
+        .limit(1)
+      expect(storedError).toBeNull()
+      expect(stored).toHaveLength(1)
+      expect(stationEmail({ label: stored[0].actor_label })).toBe(rightEventStaff.email)
     } finally {
       await target.close()
     }
