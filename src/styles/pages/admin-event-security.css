@@ -1859,6 +1859,98 @@
   font-weight: 600;
 }
 
+/* Acceso: cómo entró la persona (sesiones, dispositivos, último ingreso). */
+.admin-team-live__access {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+/* Solo en la tabla: en la tarjeta mobile el ancho lo da la tarjeta. Un mínimo acá
+   ensanchaba la tarjeta y sacaba el selector de zona de su borde. */
+@media (min-width: 721px) {
+  .admin-team-live__access {
+    min-width: 190px;
+  }
+}
+
+.admin-team-live__access-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.admin-team-live__access-main strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.admin-team-live__access-main small,
+.admin-team-live__access-none {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-team-live__access-review {
+  margin-top: 2px;
+}
+
+.admin-team-live__access-details {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.admin-team-live__access-details summary {
+  color: var(--admin-muted);
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--admin-muted) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.admin-team-live__access-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-team-live__access-details summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.admin-team-live__access-details ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 6px;
+  padding: 0;
+}
+
+.admin-team-live__access-details li {
+  display: grid;
+  gap: 1px;
+}
+
+.admin-team-live__access-details li > span {
+  color: var(--admin-muted);
+}
+
+.admin-team-live__access-details li.is-open > span {
+  color: var(--admin-ink);
+}
+
+.admin-team-live__access-details p {
+  color: var(--admin-muted);
+  line-height: 1.4;
+  margin: 0 0 4px;
+  max-width: min(34ch, 100%);
+}
+
 .admin-team-live__today i {
   display: block;
   height: 3px;
@@ -1941,9 +2033,12 @@
     border: 0;
   }
 
+  /* Acceso va a lo ancho (como el puesto): lleva el detalle de sesiones y el
+     botón de credencial, que en media tarjeta quedaban apretados. */
   .admin-team-live__people tbody th,
   .admin-team-live__people td:nth-child(2),
-  .admin-team-live__people td:nth-child(3) {
+  .admin-team-live__people td:nth-child(3),
+  .admin-team-live__people td:nth-child(6) {
     grid-column: 1 / -1;
   }
 

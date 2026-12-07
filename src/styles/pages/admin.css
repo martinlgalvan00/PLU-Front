@@ -17058,6 +17058,22 @@ button.action-queue__proof:focus-visible {
   justify-content: center;
 }
 
+.security-credential-modal__confirm {
+  background: color-mix(in srgb, var(--plu-red-500) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plu-red-500) 40%, transparent);
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.security-credential-modal__confirm p {
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .security-credential-modal__note {
   color: var(--color-text-muted);
   font-size: 13px;
