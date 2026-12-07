@@ -1331,6 +1331,18 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* La tabla "fit" pagina para entrar en pantalla: no necesita scroll vertical.
+   Un sobrante de fracción de píxel dibujaba una barra completa con dos filas. */
+.admin-shell .admin-list-section .admin-list-shell__body:has(.admin-data-table-shell--fit) {
+  overflow-y: hidden;
+}
+
+/* Barras de desplazamiento finas y discretas: una guía, no un riel de 15px. */
+.admin-shell :is(.admin-shell__content, .admin-list-shell__body, .ant-table-body, .ant-table-content) {
+  scrollbar-color: var(--admin-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
 .admin-shell
   .admin-page
   > .admin-list-section--rails
