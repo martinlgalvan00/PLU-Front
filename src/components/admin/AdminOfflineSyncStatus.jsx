@@ -15,9 +15,27 @@ function formatTime(iso) {
  * Barra compacta de estado para el scanner: conectividad, cola pendiente,
  * y descarga de la allow-list offline del evento activo.
  */
+const CONFLICT_REASON_KEYS = {
+  PLU06: 'admin.checkin.offline.conflictReason.alreadyIn',
+  previous_day: 'admin.checkin.offline.previousDay',
+  offline_review: 'admin.checkin.offline.offlineReview',
+  event_scope: 'admin.checkin.offline.conflictReason.otherEvent',
+  not_found: 'admin.checkin.offline.queueStatus.not_found',
+  PLU05: 'admin.checkin.offline.conflictReason.notPaid',
+  PLU14: 'admin.checkin.offline.conflictReason.notValidNow',
+  PLU15: 'admin.checkin.offline.conflictReason.notValidNow',
+  PLU16: 'admin.checkin.offline.conflictReason.wrongZone',
+}
+
+/** Por qué no entró, en el idioma de la puerta. */
+function conflictReasonKey(reason) {
+  return CONFLICT_REASON_KEYS[reason] ?? 'admin.checkin.offline.queueStatus.rejected'
+}
+
 export default function AdminOfflineSyncStatus({
   compact = false,
   conflictCount,
+  conflicts = [],
   downloadAllowlist,
   failedCount = 0,
   isOnline,
@@ -216,7 +234,12 @@ export default function AdminOfflineSyncStatus({
         <ul className="admin-offline-sync-status__queue">
           {queueLog.map((item) => {
             const when = formatTime(item.at)
-            const reason = item.reason === 'previous_day' ? t('admin.checkin.offline.previousDay') : null
+            const reason =
+              item.reason === 'previous_day'
+                ? t('admin.checkin.offline.previousDay')
+                : item.reason === 'offline_review'
+                  ? t('admin.checkin.offline.offlineReview')
+                  : null
             const detail = [item.gate, when, reason].filter(Boolean).join(' · ')
             return (
               <li key={item.localId} className="admin-offline-sync-status__queue-item">
@@ -281,9 +304,29 @@ export default function AdminOfflineSyncStatus({
       )}
 
       {showConflicts && conflictCount > 0 && (
-        <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning">
-          {t('admin.checkin.offline.conflictsHint')}
-        </p>
+        <>
+          <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning">
+            {t('admin.checkin.offline.conflictsHint')}
+          </p>
+          {conflicts.length > 0 ? (
+            <ul className="admin-offline-sync-status__queue">
+              {conflicts.map((item) => {
+                const detail = [item.gate, formatTime(item.queuedAt ?? item.resolvedAt)]
+                  .filter(Boolean)
+                  .join(' · ')
+                return (
+                  <li key={item.localId} className="admin-offline-sync-status__queue-item">
+                    <span className="admin-offline-sync-status__queue-label">{item.label}</span>
+                    <span>{t(conflictReasonKey(item.reason))}</span>
+                    {detail ? (
+                      <span className="admin-offline-sync-status__queue-meta">{detail}</span>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+        </>
       )}
     </div>
   )

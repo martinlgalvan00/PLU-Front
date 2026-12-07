@@ -3,7 +3,7 @@ import '../styles/pages/members.css'
 import '../styles/layout/design-page-notebook.css'
 import '../styles/pages/members-sections.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, RefreshCw } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, CircleAlert, RefreshCw } from 'lucide-react'
 import { m } from 'motion/react'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
 import FeatureComingSoon from '../components/ui/FeatureComingSoon.jsx'
@@ -351,8 +351,10 @@ export default function MembersPage({
                     actionIcon={plansError ? RefreshCw : undefined}
                     actionLabel={plansError ? t('pages.members.plansRetry') : undefined}
                     className="members-plans-feedback members-plans-feedback--notice"
-                    eyebrow={t('pages.members.plansComingSoonEyebrow')}
-                    icon={CalendarClock}
+                    eyebrow={
+                      plansError ? undefined : t('pages.members.plansComingSoonEyebrow')
+                    }
+                    icon={plansError ? CircleAlert : CalendarClock}
                     lead={
                       plansError
                         ? t('pages.members.plansLoadErrorLead')
@@ -370,23 +372,23 @@ export default function MembersPage({
                 ) : null}
               </div>
 
-              {/* Condiciones del plan: cada dato en su columna en vez de un párrafo
-                  corrido separado por puntos. */}
-              <div className="members-plu-offer__terms">
-                <p className="members-plu-offer__term">
-                  <span className="members-plu-offer__terms-label">
+              {/* Condiciones del plan: rótulo y dato en filas, debajo de la acción. */}
+              <dl className="members-plu-offer__terms">
+                <div className="members-plu-offer__term">
+                  <dt className="members-plu-offer__terms-label">
                     {t('pages.members.validityTitle')}
-                  </span>
-                  <span className="members-plu-offer__terms-text">
+                  </dt>
+                  <dd className="members-plu-offer__terms-text">
                     {t('pages.members.validityText')}
-                  </span>
-                </p>
+                  </dd>
+                </div>
                 {validityNotes.map((note) => (
-                  <p key={note} className="members-plu-offer__term">
-                    <span className="members-plu-offer__terms-text">{note}</span>
-                  </p>
+                  <div key={note.label} className="members-plu-offer__term">
+                    <dt className="members-plu-offer__terms-label">{note.label}</dt>
+                    <dd className="members-plu-offer__terms-text">{note.text}</dd>
+                  </div>
                 ))}
-              </div>
+              </dl>
             </div>
 
             <div className="members-plu-offer__includes">
@@ -399,14 +401,12 @@ export default function MembersPage({
                 {...railListProps}
               >
                 {MEMBERSHIP_BENEFITS.map((benefit) => (
-                  <RailItem
-                    key={benefit.id}
-                    className="members-plu-offer__item"
-                    aria-label={`${benefit.title}. ${benefit.text}`}
-                    {...railItemProps}
-                  >
-                    <Check size={15} strokeWidth={2} aria-hidden className="members-plu-offer__check" />
-                    <span className="members-plu-offer__item-title">{benefit.title}</span>
+                  <RailItem key={benefit.id} className="members-plu-offer__item" {...railItemProps}>
+                    <Check size={16} strokeWidth={2} aria-hidden className="members-plu-offer__check" />
+                    <span className="members-plu-offer__item-copy">
+                      <span className="members-plu-offer__item-title">{benefit.title}</span>
+                      <span className="members-plu-offer__item-text">{benefit.text}</span>
+                    </span>
                   </RailItem>
                 ))}
               </ReqList>
@@ -489,37 +489,37 @@ export default function MembersPage({
           />
           <FlowList className="members-flow" {...railListProps}>
             <RailItem className="members-flow__door" {...railItemProps}>
-              <span className="members-flow__index" aria-hidden>
-                01
-              </span>
               <h3 className="members-flow__title">
                 {canOpenFeaturedEvent ? featuredEvent.title : t('pages.members.flowCalendarTitle')}
               </h3>
               <p className="members-flow__text">{t('pages.members.flowEventLead')}</p>
               <button
                 type="button"
-                className="members-flow__link motion-icon-shift"
+                className="members-flow__link"
                 onClick={goToEvent}
               >
-                {canOpenFeaturedEvent
-                  ? t('pages.members.flowEventCta')
-                  : t('pages.members.flowCalendarCta')}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
+                <span>
+                  {canOpenFeaturedEvent
+                    ? t('pages.members.flowEventCta')
+                    : t('pages.members.flowCalendarCta')}
+                </span>
+                <span className="members-flow__arrow" aria-hidden>
+                  <ArrowRight size={18} />
+                </span>
               </button>
             </RailItem>
             <RailItem className="members-flow__door" {...railItemProps}>
-              <span className="members-flow__index" aria-hidden>
-                02
-              </span>
               <h3 className="members-flow__title">{t('pages.members.flowShopTitle')}</h3>
               <p className="members-flow__text">{t('pages.shop.heroDesc')}</p>
               <button
                 type="button"
-                className="members-flow__link motion-icon-shift"
+                className="members-flow__link"
                 onClick={() => onNavigate?.('shop')}
               >
-                {t('pages.members.flowShopCta')}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
+                <span>{t('pages.members.flowShopCta')}</span>
+                <span className="members-flow__arrow" aria-hidden>
+                  <ArrowRight size={18} />
+                </span>
               </button>
             </RailItem>
           </FlowList>
@@ -534,7 +534,7 @@ export default function MembersPage({
           <header className="members-plu-block__head members-plu-block__head--faq">
             <h2 className="members-plu-block__title">{t('pages.members.faqTitle')}</h2>
           </header>
-          <FAQAccordion items={MEMBERSHIP_FAQ} variant="ref" numbered />
+          <FAQAccordion items={MEMBERSHIP_FAQ} variant="ref" />
           <p className="members-plu-faq__note">
             <span className="members-plu-note__eyebrow">{MEMBERSHIP_INSTITUTIONAL.eyebrow}</span>
             {MEMBERSHIP_INSTITUTIONAL.text}

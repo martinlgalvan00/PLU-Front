@@ -34,8 +34,9 @@ export function createSecurityAccessNotificationService({
     accessUrl = null,
     idempotencyKey,
   }) {
-    const loginUrl =
-      appUrl && event?.slug ? `${appUrl}${buildSecurityGatePath(event.slug)}` : ''
+    const loginUrl = appUrl && event?.slug
+      ? `${appUrl}${buildSecurityGatePath(event.slug)}`
+      : accessUrl?.split('#')[0] ?? ''
     // accessUrl (link con código de acceso directo) tiene prioridad sobre el
     // link de puerta "pelado" — si viene, el mail deja entrar con un toque.
     const gateUrl = accessUrl || loginUrl

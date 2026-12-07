@@ -43,6 +43,7 @@ export default function CheckInSection({
   onCheckInTicket,
   onReauthenticate = null,
   onRedeemTicketAddon,
+  onRefreshRegistrations,
   onRefreshTickets,
   onRejectPayment,
   onRejectTicketOrder,
@@ -70,6 +71,7 @@ export default function CheckInSection({
     onCheckInRegistration,
     onCheckInTicket,
     onRedeemTicketAddon,
+    onRefreshRegistrations,
     onRefreshTickets,
     onRejectTicketOrder,
     memberships,
@@ -114,6 +116,7 @@ export default function CheckInSection({
 
           <AdminOfflineSyncStatus
             conflictCount={workspace.offlineSync.conflictCount}
+            conflicts={workspace.offlineSync.conflicts}
             downloadAllowlist={workspace.downloadWorkspaceAllowlist}
             isOnline={workspace.offlineSync.isOnline}
             lastDownloadedAt={workspace.offlineSync.lastDownloadedAt}
@@ -135,7 +138,7 @@ export default function CheckInSection({
             canEnableTickets={canEnableTickets}
             canForceCheckIn={canForceCheckIn}
             locale={locale}
-            onDismiss={() => workspace.setScanResult(null)}
+            onDismiss={workspace.dismissScanResult}
             onEnableTicket={workspace.handleEnableTicket}
             onForceCheckIn={workspace.handleForceCheckIn}
             onRedeemAddon={workspace.handleRedeemAddon}

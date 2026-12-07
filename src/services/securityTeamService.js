@@ -1,7 +1,24 @@
-export const SECURITY_TEAM_MAX = 50
+import { SECURITY_USERS_BULK_MAX, securityUserEmailSchema } from '../lib/schemas/auth.js'
 
-const EMAIL_RE = /^\S+@\S+\.\S+$/
+export const SECURITY_TEAM_MAX = SECURITY_USERS_BULK_MAX
+
 const EMAIL_TOKEN_RE = /[^\s,;<>()"']+@[^\s,;<>()"']+\.[^\s,;<>()"']+/g
+const isEmail = (value) => securityUserEmailSchema.safeParse(value).success
+
+export function securityAccessEmailStatus(result) {
+  return result?.emailStatus ?? (result?.emailed ? 'accepted' : 'failed')
+}
+
+// Estados donde volver a pedir el envío puede servir. `blocked` no (el
+// proveedor rechaza la dirección) y `processing` ya está en camino.
+const RETRYABLE_EMAIL_STATUSES = new Set(['failed', 'unavailable', 'not_requested', 'missing_access'])
+
+/** Altas del lote a las que todavía no les salió el mail con su acceso. */
+export function securityEmailRetryCandidates(created = []) {
+  return created.filter(
+    (item) => item?.user?.id && !item.emailed && RETRYABLE_EMAIL_STATUSES.has(securityAccessEmailStatus(item)),
+  )
+}
 
 export function createSecurityTeamMember(id, values = {}) {
   return {
@@ -45,9 +62,11 @@ export function validateSecurityTeamMembers(members) {
     const explicitName = String(row.name ?? '').trim()
 
     if (explicitName && explicitName.length < 3) rowErrors.name = 'name'
-    if (!EMAIL_RE.test(member.email)) rowErrors.email = 'email'
-    if (EMAIL_RE.test(member.email) && seenEmails.has(member.email)) rowErrors.email = 'duplicate'
-    if (EMAIL_RE.test(member.email)) seenEmails.add(member.email)
+    if (!isEmail(member.email)) rowErrors.email = 'email'
+    else {
+      if (seenEmails.has(member.email)) rowErrors.email = 'duplicate'
+      seenEmails.add(member.email)
+    }
 
     if (Object.keys(rowErrors).length) errors[row.id] = rowErrors
   })
@@ -66,14 +85,14 @@ export function parseSecurityTeamImport(raw) {
 
   String(raw ?? '')
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .forEach((line, index) => {
+    .forEach((rawLine, index) => {
+      const line = rawLine.trim()
+      if (!line) return
       const emailMatches = [...line.matchAll(EMAIL_TOKEN_RE)]
         .map((match) => match[0].toLowerCase())
-        .filter((candidate) => EMAIL_RE.test(candidate))
+        .filter(isEmail)
 
-      if (emailMatches.length === 0) {
+      if (emailMatches.length === 0 || emailMatches.length !== (line.match(/@/g)?.length ?? 0)) {
         invalid.push({ line: index + 1, value: line })
         return
       }
@@ -91,12 +110,14 @@ export function parseSecurityTeamImport(raw) {
       if (seen.has(email)) return
       seen.add(email)
 
-      const parts = line
-        .split(/[\t,;]/)
-        .map((part) => part.replace(/<[^>]*>/g, '').trim())
-        .filter(Boolean)
+      // Primera columna no vacía que quede sin el email. Una fila de Excel trae
+      // más columnas (puesto, teléfono): no forman parte del nombre.
       const namePart =
-        parts.find((part) => !EMAIL_RE.test(part.toLowerCase()) && part.toLowerCase() !== email) ?? ''
+        line
+          .replace(EMAIL_TOKEN_RE, '')
+          .split(/[\t,;]/)
+          .map((part) => part.replace(/[<>"]/g, '').trim())
+          .find(Boolean) ?? ''
       members.push(normalizeSecurityTeamMember({ name: namePart, email }))
     })
 

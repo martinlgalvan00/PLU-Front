@@ -3,21 +3,15 @@ import { buildSecurityGatePath } from '../../src/lib/securityGateRoute.js'
 import { generateGateCode, normalizeGateCode } from '../../src/lib/ticketGateCode.js'
 import { HttpError } from '../lib/errors.js'
 import { createAccessToken } from './securityAccessToken.js'
+import { assertSecurityEventOpen } from './securityEventService.js'
 
-// Vigencia de una credencial de acceso de puerta. Si el evento tiene fin
-// conocido, la credencial dura hasta 7 días después (margen operativo);
-// si no, un default de 30 días.
-const ACCESS_LINK_POST_EVENT_MS = 1000 * 60 * 60 * 24 * 7
 const ACCESS_LINK_DEFAULT_TTL_MS = 1000 * 60 * 60 * 24 * 30
 const CODE_ATTEMPTS = 8
 const secureRandom = () => randomInt(2 ** 32) / 2 ** 32
 
 export function resolveAccessLinkExpiry(event, requestedExpiresAt = null, now = new Date()) {
-  const eventEnd = event?.endsAt ? new Date(event.endsAt) : null
-  const latestAllowed =
-    eventEnd && !Number.isNaN(eventEnd.getTime()) && eventEnd > now
-      ? new Date(eventEnd.getTime() + ACCESS_LINK_POST_EVENT_MS)
-      : new Date(now.getTime() + ACCESS_LINK_DEFAULT_TTL_MS)
+  const latestAllowed = assertSecurityEventOpen(event, now) ??
+    new Date(now.getTime() + ACCESS_LINK_DEFAULT_TTL_MS)
 
   if (!requestedExpiresAt) return latestAllowed
 
@@ -31,9 +25,14 @@ export function resolveAccessLinkExpiry(event, requestedExpiresAt = null, now = 
   return requested
 }
 
+/**
+ * El código va en el fragmento (`#c=`): el navegador no lo manda al servidor,
+ * así que no queda en los logs del hosting ni en el Referer. La puerta sigue
+ * aceptando `?c=` para los mails ya enviados.
+ */
 export function buildSecurityAccessUrl(appUrl, eventSlug, code) {
   const base = String(appUrl || '').replace(/\/$/, '')
-  return `${base}${buildSecurityGatePath(eventSlug)}?c=${encodeURIComponent(code)}`
+  return `${base}${buildSecurityGatePath(eventSlug)}#c=${encodeURIComponent(code)}`
 }
 
 /**
@@ -84,20 +83,24 @@ export async function ensureSecurityAccess({
   appUrl,
   requestedExpiresAt = null,
   rotate = false,
+  passwordHash = null,
   now = new Date(),
   random = secureRandom,
   secret,
 }) {
+  const closesAt = assertSecurityEventOpen(event, now)
   const current = readStoredSecurityAccess(user, { appUrl, now })
   // Aunque esté vencida, sin `rotate` se devuelve la misma: el mail y el modal
   // no pueden mostrar un código distinto del que acaba de salir.
-  if (current && !rotate) {
+  if (current && !rotate && !passwordHash) {
+    const expiresAt = closesAt && closesAt < current.expiresAt ? closesAt : current.expiresAt
     return {
       ...current,
+      expiresAt,
       token: createAccessToken({
         userId: user.id,
         eventId: user.eventId,
-        expiresAt: current.expiresAt,
+        expiresAt,
         version: current.version,
         secret,
       }),
@@ -121,6 +124,7 @@ export async function ensureSecurityAccess({
           securityAccessCode: code,
           securityAccessExpiresAt: expiresAt,
           securityAccessVersion: version + 1,
+          ...(passwordHash ? { passwordHash, mustChangePassword: false, passwordExpiresAt: null } : {}),
         },
       })
       return {
@@ -145,6 +149,7 @@ export async function ensureSecurityAccess({
         throw new HttpError(
           409,
           'El acceso cambió mientras se emitía. Volvé a abrir la credencial.',
+          { code: 'security_access_changed' },
         )
       }
       throw error

@@ -22,14 +22,14 @@
   /* Espejo de promotion-reveal.css. Local y no global: el rol es "documento del
      paquete", no un color de marca nuevo. */
   --ticket-face: linear-gradient(158deg, #161820 0%, #0c0d12 52%, #08090c 100%);
-  --ticket-wash-gold: color-mix(in oklab, var(--plu-gold-500) 15%, transparent);
+  --ticket-wash-gold: color-mix(in oklab, var(--color-accent) 15%, transparent);
   --ticket-wash-celeste: color-mix(in oklab, var(--color-brand-celeste) 8%, transparent);
-  --ticket-edge: color-mix(in oklab, var(--plu-gold-500) 34%, rgba(255, 255, 255, 0.1));
+  --ticket-edge: color-mix(in oklab, var(--color-accent) 34%, rgba(255, 255, 255, 0.1));
   --ticket-frame: color-mix(in oklab, #fff 7%, transparent);
   --ticket-lip: rgba(255, 255, 255, 0.08);
   --ticket-grain-a: rgba(255, 255, 255, 0.03);
   --ticket-grain-b: rgba(255, 255, 255, 0.01);
-  --ticket-ink: color-mix(in oklab, var(--plu-gold-400) 88%, #fff);
+  --ticket-ink: color-mix(in oklab, var(--color-accent-hover) 88%, #fff);
   --ticket-label: color-mix(in oklab, #fff 38%, transparent);
   --ticket-copy: color-mix(in oklab, #fff 92%, transparent);
   --ticket-body: color-mix(in oklab, #fff 62%, transparent);
@@ -57,9 +57,9 @@
    Mismos valores que `[data-theme='light'] .promotion-reveal`. */
 [data-theme='light'] .bundle-ticket {
   --ticket-face: linear-gradient(158deg, #fdfbf6 0%, #f6f1e6 54%, #efe7d7 100%);
-  --ticket-wash-gold: color-mix(in oklab, var(--plu-gold-500) 18%, transparent);
+  --ticket-wash-gold: color-mix(in oklab, var(--color-accent) 18%, transparent);
   --ticket-wash-celeste: color-mix(in oklab, var(--color-brand-celeste) 10%, transparent);
-  --ticket-edge: color-mix(in oklab, var(--plu-gold-600) 42%, rgba(0, 0, 0, 0.08));
+  --ticket-edge: color-mix(in oklab, var(--color-accent-ink) 42%, rgba(0, 0, 0, 0.08));
   --ticket-frame: color-mix(in oklab, #1c1a15 8%, transparent);
   --ticket-lip: rgba(255, 255, 255, 0.7);
   --ticket-grain-a: rgba(28, 26, 21, 0.028);

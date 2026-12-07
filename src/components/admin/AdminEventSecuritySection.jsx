@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mail, Plus, QrCode, Shield, ShieldOff, UserPlus } from 'lucide-react'
 import Pill from '../ui/Pill.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
@@ -9,12 +9,14 @@ import SecurityPdfButton from './SecurityPdfButton.jsx'
 import SecurityTeamBuilder from './SecurityTeamBuilder.jsx'
 import SecurityTeamDelivery from './SecurityTeamDelivery.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { securityEventClosesAt } from '../../lib/securityEventWindow.js'
 import {
   SECURITY_TEAM_MAX,
   countUnassignedActive,
   createSecurityTeamMember,
   orderSecurityRoster,
   parseSecurityTeamImport,
+  securityAccessEmailStatus,
   validateSecurityTeamMembers,
 } from '../../services/securityTeamService.js'
 import '../../styles/pages/admin-event-security.css'
@@ -29,6 +31,8 @@ export default function AdminEventSecuritySection({
   eventSlug,
   eventTitle,
   eventEndsAt,
+  eventStartsAt,
+  eventDays,
   onCreateSecurityUser,
   onCreateSecurityUsersBulk,
   onCreateSecurityAccessLink,
@@ -46,6 +50,7 @@ export default function AdminEventSecuritySection({
 }) {
   const { t } = useI18n()
   const memberIdRef = useRef(1)
+  const teamSubmittingRef = useRef(false)
   const shared = directory != null
   const [ownUsers, setOwnUsers] = useState([])
   const [ownZones, setOwnZones] = useState([])
@@ -71,14 +76,29 @@ export default function AdminEventSecuritySection({
   const [operationNotice, setOperationNotice] = useState('')
   const [pendingStatusId, setPendingStatusId] = useState(null)
   const [sendingEmailId, setSendingEmailId] = useState(null)
+  const [retryProgress, setRetryProgress] = useState(null)
   const [confirmingDeactivateAll, setConfirmingDeactivateAll] = useState(false)
   const [deactivatingAll, setDeactivatingAll] = useState(false)
   const [credentialUser, setCredentialUser] = useState(null)
+  const [checkedAt, setCheckedAt] = useState(Date.now)
+  const credentialUserId = credentialUser?.id
+  const generateCredential = useCallback(
+    (options) => onCreateSecurityAccessLink(credentialUserId, options),
+    [onCreateSecurityAccessLink, credentialUserId],
+  )
 
   const activeCount = users.filter((user) => user.status === 'active').length
   const unassignedActive = countUnassignedActive(users)
   const roster = orderSecurityRoster(users)
-  const eventEnded = Boolean(eventEndsAt) && new Date(eventEndsAt).getTime() < Date.now()
+  const closesAt = securityEventClosesAt({ endsAt: eventEndsAt, startsAt: eventStartsAt, eventDays })?.getTime()
+  const eventEnded = closesAt != null && closesAt <= Math.max(checkedAt, Date.now())
+
+  useEffect(() => {
+    if (closesAt == null || eventEnded) return undefined
+    const delay = Math.max(0, closesAt - Date.now())
+    const timer = setTimeout(() => setCheckedAt(Date.now()), Math.min(delay, 2_147_483_647))
+    return () => clearTimeout(timer)
+  }, [checkedAt, closesAt, eventEnded])
 
   function nextMember(values = {}) {
     memberIdRef.current += 1
@@ -174,39 +194,13 @@ export default function AdminEventSecuritySection({
     return { ok: true }
   }
 
-  async function createPersonalAccess(created) {
-    if (!onCreateSecurityAccessLink || created.every((item) => item.accessUrl)) return created
-
-    const settled = await Promise.allSettled(
-      created.map((item) =>
-        item.accessUrl
-          ? Promise.resolve({
-              url: item.accessUrl,
-              expiresAt: item.expiresAt,
-              emailed: item.emailed,
-            })
-          : onCreateSecurityAccessLink(item.user.id, { sendEmail }),
-      ),
-    )
-
-    return created.map((item, index) => {
-      const credential = settled[index]
-      if (credential.status !== 'fulfilled') return { ...item, accessError: true }
-      return {
-        ...item,
-        accessUrl: credential.value.url,
-        accessCode: credential.value.code,
-        expiresAt: credential.value.expiresAt,
-        emailed: credential.value.emailed,
-      }
-    })
-  }
-
   async function handleCreateTeam() {
+    if (eventEnded || teamSubmittingRef.current) return
     const validation = validateSecurityTeamMembers(members)
     setMemberErrors(validation.errors)
     if (!validation.isValid) return
 
+    teamSubmittingRef.current = true
     setTeamSubmitting(true)
     setTeamSubmitError(null)
     setTeamResult(null)
@@ -229,13 +223,12 @@ export default function AdminEventSecuritySection({
         })
       }
 
-      const createdWithAccess = await createPersonalAccess(result.created)
-      const createdUsers = createdWithAccess.map((item) => item.user)
+      const createdUsers = result.created.map((item) => item.user)
       setUsers((current) => [
         ...createdUsers,
         ...current.filter((user) => !createdUsers.some((created) => created.id === user.id)),
       ])
-      setTeamResult({ created: createdWithAccess, skipped: result.skipped, sendEmail })
+      setTeamResult({ ...result, sendEmail })
       setMembers([nextMember()])
       setMemberErrors({})
       setBuilderOpen(false)
@@ -243,6 +236,7 @@ export default function AdminEventSecuritySection({
     } catch (error) {
       setTeamSubmitError(error)
     } finally {
+      teamSubmittingRef.current = false
       setTeamSubmitting(false)
     }
   }
@@ -251,6 +245,7 @@ export default function AdminEventSecuritySection({
     const nextStatus = user.status === 'active' ? 'disabled' : 'active'
     setPendingStatusId(user.id)
     setOperationError('')
+    setOperationNotice('')
     try {
       const updated = await onUpdateSecurityUserStatus(user.id, nextStatus)
       setUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)))
@@ -268,6 +263,7 @@ export default function AdminEventSecuritySection({
     const nextZoneId = zoneId || null
     setAssigningId(user.id)
     setOperationError('')
+    setOperationNotice('')
     try {
       await onAssignMember(user.id, nextZoneId)
       const zone = zones.find((item) => item.id === nextZoneId) ?? null
@@ -291,19 +287,18 @@ export default function AdminEventSecuritySection({
   }
 
   async function handleResendEmail(user) {
-    if (!onCreateSecurityAccessLink) return
+    if (!onCreateSecurityAccessLink || sendingEmailId || eventEnded) return
     setSendingEmailId(user.id)
     setOperationError('')
     setOperationNotice('')
     try {
-      const { emailed } = await onCreateSecurityAccessLink(user.id, {
-        sendEmail: true,
-        resetPassword: true,
-      })
-      if (emailed) {
-        setOperationNotice(t('admin.eventEditor.security.resendSuccess', { email: user.email }))
+      const result = await onCreateSecurityAccessLink(user.id, { sendEmail: true })
+      const status = securityAccessEmailStatus(result)
+      const message = t(`admin.eventEditor.security.deliveryEmail.${status}`)
+      if (result.emailed || status === 'processing') {
+        setOperationNotice(`${user.email} · ${message}`)
       } else {
-        setOperationError(t('admin.eventEditor.security.credentialEmailError'))
+        setOperationError(`${user.email} · ${message}`)
       }
     } catch {
       setOperationError(t('admin.eventEditor.security.credentialEmailError'))
@@ -312,9 +307,55 @@ export default function AdminEventSecuritySection({
     }
   }
 
+  // Reenvío en lote desde el panel de entrega. Usa el mismo endpoint que
+  // "Reenviar" de cada fila: no rota el código, así que el link que ya se copió
+  // sigue sirviendo. De a 3, para no frenar el panel ni apilar pedidos.
+  async function handleRetryEmails(items) {
+    if (!onCreateSecurityAccessLink || retryProgress || eventEnded || !items.length) return
+    let done = 0
+    setRetryProgress({ done, count: items.length })
+    const queue = [...items]
+    async function worker() {
+      while (queue.length) {
+        const item = queue.shift()
+        let delivery
+        try {
+          const result = await onCreateSecurityAccessLink(item.user.id, { sendEmail: true })
+          delivery = {
+            emailed: Boolean(result.emailed),
+            emailStatus: securityAccessEmailStatus(result),
+            accessUrl: item.accessUrl ?? result.url ?? null,
+            accessCode: item.accessCode ?? result.code ?? null,
+          }
+        } catch {
+          delivery = { emailed: false, emailStatus: 'failed' }
+        }
+        done += 1
+        setRetryProgress({ done, count: items.length })
+        setTeamResult((current) =>
+          current
+            ? {
+                ...current,
+                sendEmail: true,
+                created: current.created.map((entry) =>
+                  entry.user.id === item.user.id ? { ...entry, ...delivery } : entry,
+                ),
+              }
+            : current,
+        )
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, items.length) }, worker))
+    } finally {
+      setRetryProgress(null)
+    }
+  }
+
   async function handleDeactivateAll() {
     setDeactivatingAll(true)
     setOperationError('')
+    setOperationNotice('')
     try {
       await onDeactivateAllSecurityUsers(eventId)
       setUsers((current) => current.map((user) => ({ ...user, status: 'disabled' })))
@@ -346,6 +387,7 @@ export default function AdminEventSecuritySection({
             type="button"
             className="admin-event-security__toggle"
             aria-expanded={builderOpen}
+            disabled={teamSubmitting}
             onClick={() => setBuilderOpen((open) => !open)}
           >
             {builderOpen ? null : <Plus size={14} aria-hidden />}
@@ -369,11 +411,13 @@ export default function AdminEventSecuritySection({
         />
       )}
 
-      {canManageUsers && !loadError && teamResult ? (
+      {canManageUsers && !eventEnded && !loadError && teamResult ? (
         <SecurityTeamDelivery
           result={teamResult}
           onOpenCredential={setCredentialUser}
           onClose={() => setTeamResult(null)}
+          onRetryEmails={onCreateSecurityAccessLink && !eventEnded ? handleRetryEmails : null}
+          retryProgress={retryProgress}
         />
       ) : null}
 
@@ -533,7 +577,7 @@ export default function AdminEventSecuritySection({
                           <AdminIconButton
                             icon={Mail}
                             label={t('admin.eventEditor.security.resendFor', { name: user.name })}
-                            disabled={sendingEmailId === user.id || Boolean(pendingStatusId) || deactivatingAll}
+                            disabled={Boolean(sendingEmailId || pendingStatusId) || deactivatingAll}
                             onClick={() => void handleResendEmail(user)}
                           />
                           <AdminIconButton
@@ -563,10 +607,11 @@ export default function AdminEventSecuritySection({
         </div>
       ) : null}
 
-      {credentialUser && (
+      {credentialUser && !eventEnded && (
         <SecurityCredentialModal
           user={credentialUser}
-          onGenerate={(options) => onCreateSecurityAccessLink(credentialUser.id, options)}
+          key={credentialUser.id}
+          onGenerate={generateCredential}
           onClose={() => setCredentialUser(null)}
         />
       )}

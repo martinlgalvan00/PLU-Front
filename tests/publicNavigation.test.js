@@ -46,7 +46,7 @@ describe('navegación pública', () => {
     const competition = PUBLIC_NAVIGATION.primary.find(({ key }) => key === 'competition')
     const more = PUBLIC_NAVIGATION.primary.find(({ key }) => key === 'more')
 
-    expect(competition.views).toEqual(['events', 'pitbull'])
+    expect(competition.views).toEqual(['events', 'national', 'pitbull'])
     expect(competition.views).toContain('pitbull')
 
     // La tienda es un acceso propio y queda marcada en las dos vistas del

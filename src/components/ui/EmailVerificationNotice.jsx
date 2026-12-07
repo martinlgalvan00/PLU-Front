@@ -5,7 +5,6 @@ import {
   readEmailVerificationToken,
 } from '../../lib/emailVerificationRoute.js'
 import { verifyAthleteEmail } from '../../services/athleteApi.js'
-import PluGlassMark from './PluGlassMark.jsx'
 
 /**
  * EmailVerificationNotice — PLU ARG
@@ -93,17 +92,15 @@ export default function EmailVerificationNotice() {
   return (
     <div className="email-verification-notice" role="status" aria-live="polite">
       <div className={`email-verification-notice__card email-verification-notice__card--${contenido.tone}`}>
-        <PluGlassMark className="email-verification-notice__mark" size={36}>
-          <span className="email-verification-notice__icon">
-            {state === 'verificando' ? (
-              <LoaderCircle size={11} className="email-verification-notice__spin" />
-            ) : state === 'confirmado' ? (
-              <CheckCircle2 size={11} />
-            ) : (
-              <CircleAlert size={11} />
-            )}
-          </span>
-        </PluGlassMark>
+        <span className="email-verification-notice__icon" aria-hidden>
+          {state === 'verificando' ? (
+            <LoaderCircle size={18} strokeWidth={1.8} className="email-verification-notice__spin" />
+          ) : state === 'confirmado' ? (
+            <CheckCircle2 size={18} strokeWidth={1.8} />
+          ) : (
+            <CircleAlert size={18} strokeWidth={1.8} />
+          )}
+        </span>
         <p className="email-verification-notice__text">{contenido.text}</p>
         {state === 'error' && retryableError ? (
           <button

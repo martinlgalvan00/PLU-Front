@@ -10,6 +10,7 @@ import { listen } from './integration/helpers/supabaseTestClient.js'
 
 const QR = '6ba7b810-9dad-11d1-80b4-00c04fd430c8'
 const EVENT_ID = '11111111-1111-4111-8111-111111111111'
+const OTHER_EVENT_ID = '22222222-2222-4222-8222-222222222222'
 
 describe('POST /api/tickets/checkin/preview', () => {
   it('resuelve código de puerta y token en una sola llamada, y el verify público no', async () => {
@@ -99,6 +100,56 @@ describe('POST /api/tickets/checkin/preview', () => {
       const publicBody = await publicVerify.json()
       expect(publicBody.ticket.ticket.qr_token).toBe(QR)
       expect(publicBody.ticket).not.toHaveProperty('bundle')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('vincula el scan y ambos tipos de ingreso al evento abierto en un puesto global', async () => {
+    const registrationId = '33333333-3333-4333-8333-333333333333'
+    const verify = vi.fn(async () => ({
+      ticket: { id: 't1', qr_token: QR, event_id: EVENT_ID, status: 'pagada' },
+      event: { id: EVENT_ID, slug: 'pitbull' },
+    }))
+    const checkIn = vi.fn(async () => ({ checkIn: { id: 'ticket-in' } }))
+    const checkInRegistration = vi.fn(async () => ({ checkIn: { id: 'registration-in' } }))
+    const staff = await buildStaffUser({ email: 'puesto-global@plu.test' })
+    const app = createApp({
+      prisma: createPrismaDouble([staff]),
+      supabaseAdmin: null,
+      ticketRepository: {
+        verify,
+        checkIn,
+        checkInRegistration,
+        getRegistrationEventId: async () => EVENT_ID,
+        resolveEventIdBySlug: async (slug) => slug === 'pitbull' ? EVENT_ID : OTHER_EVENT_ID,
+      },
+      env: { ...process.env, NODE_ENV: 'test' },
+    })
+    const server = listen(app)
+    try {
+      const { cookie } = await loginStaff(server.url, { email: staff.email })
+      const post = (path, eventSlug) => fetch(`${server.url}/api/tickets/${path}`, {
+        method: 'POST',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ code: QR, eventSlug }),
+      })
+
+      for (const path of ['checkin/preview', `checkin/${QR}`, `registrations/${registrationId}/checkin`]) {
+        const response = await post(path, 'otro-torneo')
+        expect(response.status).toBe(403)
+        const body = await response.json()
+        expect(body).toMatchObject({ code: 'event_scope' })
+        expect(body).not.toHaveProperty('ticket')
+      }
+      expect(checkIn).not.toHaveBeenCalled()
+      expect(checkInRegistration).not.toHaveBeenCalled()
+
+      expect((await post('checkin/preview', 'pitbull')).status).toBe(200)
+      expect((await post(`checkin/${QR}`, 'pitbull')).status).toBe(200)
+      expect((await post(`registrations/${registrationId}/checkin`, 'pitbull')).status).toBe(200)
+      expect(checkIn).toHaveBeenCalledTimes(1)
+      expect(checkInRegistration).toHaveBeenCalledTimes(1)
     } finally {
       await server.close()
     }

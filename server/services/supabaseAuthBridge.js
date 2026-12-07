@@ -90,7 +90,56 @@ export async function ensureSupabaseSessionToken({
 
     return { email: normalizedEmail, tokenHash }
   } catch (error) {
-    console.warn('No se pudo preparar la sesion de Supabase Auth para', normalizedEmail, error)
+    // Sin el email: los logs no son lugar para datos personales.
+    console.warn('No se pudo preparar la sesion de Supabase Auth de una cuenta de staff:', error?.message)
     return null
+  }
+}
+
+/**
+ * Retira el rol de Supabase Auth que el login le dio a una cuenta puenteada.
+ *
+ * Revocar la cookie de Express no alcanza: el navegador guarda el refresh token
+ * de Supabase y, con la anon key, seguía pasando is_admin() /
+ * can_view_admin_data() en PostgREST después de una suspensión, un cambio de
+ * rol o un borrado. Ambas leen public.profiles en cada consulta, así que borrar
+ * la fila corta el acceso al instante aunque el token siga vivo. No se borra el
+ * usuario de Auth: check_ins.scanned_by_id lo referencia y perdería quién
+ * escaneó. El próximo login legítimo vuelve a crear la fila.
+ *
+ * Devuelve true si retiró el rol; false si no correspondía o no se pudo (queda
+ * en el log como error, porque deja un acceso abierto).
+ */
+export async function revokeSupabaseBridge({
+  email,
+  role,
+  admin: injectedAdmin,
+  env = process.env,
+}) {
+  if (!email || !BRIDGED_ROLES.has(role)) return false
+  const admin =
+    injectedAdmin === undefined
+      ? isSupabaseAdminConfigured(env)
+        ? getSupabaseAdmin()
+        : null
+      : injectedAdmin
+  if (!admin?.auth?.admin) return false
+
+  try {
+    // Mismo camino que el login para resolver el usuario por email sin
+    // recorrer la lista de Auth. No manda ningún mail.
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email: email.trim().toLowerCase(),
+    })
+    if (error) throw error
+    const userId = data?.user?.id
+    if (!userId) return false
+    const { error: deleteError } = await admin.from('profiles').delete().eq('id', userId)
+    if (deleteError) throw deleteError
+    return true
+  } catch (error) {
+    console.error('No se pudo retirar el rol de Supabase Auth de una cuenta de staff:', error?.message)
+    return false
   }
 }

@@ -36,3 +36,85 @@ describe('runDoorAttempts', () => {
     expect(task).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('withDoorDeadline', () => {
+  it('corta la espera con la misma falla de red que un timeout de api.js', async () => {
+    vi.useFakeTimers()
+    try {
+      const { withDoorDeadline } = await import('../src/services/doorRetry.js')
+      const never = new Promise(() => {})
+      const raced = withDoorDeadline(never, 4_000)
+      const assertion = expect(raced).rejects.toMatchObject({ status: 0, body: { timeoutMs: 4_000 } })
+      await vi.advanceTimersByTimeAsync(4_000)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('deja pasar la respuesta si llega antes del tope', async () => {
+    const { withDoorDeadline } = await import('../src/services/doorRetry.js')
+    await expect(withDoorDeadline(Promise.resolve({ outcome: 'ok' }), 4_000)).resolves.toEqual({
+      outcome: 'ok',
+    })
+  })
+})
+
+describe('runDoorAdmission', () => {
+  const sleep = async () => {}
+
+  it('un reintento que choca con su propio ingreso (PLU06 de esta cuenta) se informa como registrado', async () => {
+    const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(network())
+      .mockResolvedValueOnce({
+        outcome: 'already_used',
+        checkIn: { at: '2026-12-04T12:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
+      })
+
+    const result = await runDoorAdmission(call, { sleep })
+
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(result).toMatchObject({ outcome: 'ok', recovered: true })
+  })
+
+  it('si el ingreso lo hizo otra cuenta, sigue siendo "ya ingresó" con hora y puesto', async () => {
+    const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+    const checkIn = { at: '2026-12-04T12:00:00.000Z', gate: 'Puerta 2', byCurrentAccount: false }
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(network())
+      .mockResolvedValueOnce({ outcome: 'already_used', checkIn })
+
+    await expect(runDoorAdmission(call, { sleep })).resolves.toMatchObject({
+      outcome: 'already_used',
+      checkIn,
+    })
+  })
+
+  it('al primer intento, un PLU06 de esta misma cuenta no se reescribe: es un QR leído dos veces', async () => {
+    const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+    const call = vi.fn().mockResolvedValueOnce({
+      outcome: 'already_used',
+      checkIn: { at: '2026-12-04T12:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true },
+    })
+
+    await expect(runDoorAdmission(call, { sleep })).resolves.toMatchObject({ outcome: 'already_used' })
+  })
+
+  it('un pedido que agotó el tope no se repite: la fila sigue por la vía offline', async () => {
+    vi.useFakeTimers()
+    try {
+      const { runDoorAdmission } = await import('../src/services/doorRetry.js')
+      const call = vi.fn(() => new Promise(() => {}))
+      const pending = runDoorAdmission(call, { timeoutMs: 4_000, sleep })
+      const assertion = expect(pending).rejects.toMatchObject({ status: 0 })
+      await vi.advanceTimersByTimeAsync(4_000)
+      await assertion
+      expect(call).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

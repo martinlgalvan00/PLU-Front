@@ -91,6 +91,13 @@ vi.mock('../src/services/membershipCertificateService.js', () => ({
   fetchMembershipCertificate: certificateApi.fetchMembershipCertificate,
 }))
 
+const officialDocumentApi = vi.hoisted(() => ({ issueMyOfficialDocument: vi.fn() }))
+
+vi.mock('../src/services/officialDocumentService.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  issueMyOfficialDocument: officialDocumentApi.issueMyOfficialDocument,
+}))
+
 vi.mock('../src/lib/credentialQr.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -678,7 +685,43 @@ describe('sección de afiliación de la cuenta', () => {
     expect(screen.queryByText(/necesitás una afiliación vigente/i)).toBeNull()
   })
 
-  it('arma la constancia con el documento y el QR que devuelve el servidor', async () => {
+  it('emite la constancia firmada y verificable cuando la base la soporta', async () => {
+    officialDocumentApi.issueMyOfficialDocument.mockResolvedValueOnce({
+      reused: false,
+      document: {
+        id: 'd1',
+        kind: 'membership_certificate',
+        serial: '000007',
+        version: 1,
+        verificationCode: 'ABCD-EFGH-JKMN-PQRS',
+        verifyUrl: 'https://plu.test/verificar/ABCDEFGHJKMNPQRS',
+        issuedAt: '2026-11-16T15:00:00.000Z',
+        keyId: 'k1',
+        snapshot: {
+          holder: { fullName: 'Ana Torres', documentSuffix: '222' },
+          membership: { memberCode: 'PLU-ARG-2026-014', startDate: '2026-01-01', expirationDate: '2027-12-31' },
+        },
+      },
+    })
+    renderPurchaseSection(membership(), {
+      athlete: { ...ATHLETE, documents: [] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir constancia' }))
+
+    expect(await screen.findByRole('heading', { name: 'Constancia de afiliación' })).toBeTruthy()
+    expect(screen.getByText('Ana Torres')).toBeTruthy()
+    expect(screen.getByText('ABCD-EFGH-JKMN-PQRS')).toBeTruthy()
+    expect(screen.getByText('Documento terminado en 222')).toBeTruthy()
+    expect(officialDocumentApi.issueMyOfficialDocument).toHaveBeenCalledWith({ kind: 'membership_certificate' })
+    expect(certificateApi.fetchMembershipCertificate).not.toHaveBeenCalled()
+  })
+
+  it('sin documentos oficiales en la base (503) cae a la constancia simple', async () => {
+    const { ApiError } = await import('../src/lib/api.js')
+    officialDocumentApi.issueMyOfficialDocument.mockRejectedValueOnce(
+      new ApiError('no disponible', { status: 503, body: { code: 'DOCUMENTS_UNAVAILABLE' } }),
+    )
     certificateApi.fetchMembershipCertificate.mockResolvedValueOnce({
       fullName: 'Ana Torres',
       documentId: '30111222',

@@ -1,18 +1,27 @@
 import { CHECKIN_SYNC, nextRetryDelayMs } from '../lib/checkinSyncConfig.js'
+import { doorNow } from '../lib/doorClock.js'
 import { competitorAccessWindowKey } from '../lib/ticketValidityPolicy.js'
 import {
   addResolvedConflict,
   downloadAllowlist as saveAllowlist,
+  forgetLocalAdmission,
   getAllowlist,
   listPending,
   noteSyncJournal,
+  purgeDoorAllowlists,
   removePending,
   touchAllowlistDownload,
   updatePending,
 } from '../lib/offlineCheckinDb.js'
 import { checkInRegistration, getEventCheckinAllowlist } from './athleteApi.js'
-import { checkInTicket } from './ticketApi.js'
-import { classifyCheckinFailure, isAlreadyAdmittedConflict } from './checkinFailure.js'
+import { checkInTicket, checkInTicketById } from './ticketApi.js'
+import {
+  classifyCheckinFailure,
+  existingCheckIn,
+  isAlreadyAdmittedConflict,
+  isOfflineReviewRejection,
+  isOwnLostAdmission,
+} from './checkinFailure.js'
 import { runDoorAttempts } from './doorRetry.js'
 
 /**
@@ -36,24 +45,32 @@ function asAllowlistResponse(result) {
 const allowlistDownloads = new Map()
 const checkinDrains = new Map()
 
-async function downloadAllowlistOnce(eventSlug) {
+async function downloadAllowlistOnce(eventSlug, fetchList) {
   const cached = await getAllowlist(eventSlug)
-  const result = asAllowlistResponse(
-    await runDoorAttempts(() =>
-      getEventCheckinAllowlist(eventSlug, { etag: cached?.etag ?? null }),
-    ),
-  )
+  let response
+  try {
+    response = await runDoorAttempts(() => fetchList(eventSlug, { etag: cached?.etag ?? null }))
+  } catch (error) {
+    // Sin sesión o sin permiso, la lista que identifica personas no se queda.
+    if (classifyCheckinFailure(error) === 'auth') await purgeDoorAllowlists().catch(() => {})
+    throw error
+  }
+  const result = asAllowlistResponse(response)
   if (result.notModified) {
     return (await touchAllowlistDownload(eventSlug, result.etag)) ?? cached
   }
   return saveAllowlist(eventSlug, result.data ?? {}, { etag: result.etag ?? null })
 }
 
-/** Una sola descarga por evento aunque el puesto y el aviso en vivo la pidan juntos. */
-export function downloadAllowlist(eventSlug) {
+/**
+ * Una sola descarga por evento aunque el puesto y el aviso en vivo la pidan
+ * juntos. `fetchList` cambia la ruta (el puesto de Seguridad tiene la suya);
+ * la lista y lo que se guarda son los mismos.
+ */
+export function downloadAllowlist(eventSlug, { fetchList = getEventCheckinAllowlist } = {}) {
   const current = allowlistDownloads.get(eventSlug)
   if (current) return current
-  const task = downloadAllowlistOnce(eventSlug).finally(() => {
+  const task = downloadAllowlistOnce(eventSlug, fetchList).finally(() => {
     if (allowlistDownloads.get(eventSlug) === task) allowlistDownloads.delete(eventSlug)
   })
   allowlistDownloads.set(eventSlug, task)
@@ -62,7 +79,8 @@ export function downloadAllowlist(eventSlug) {
 
 function pendingKey(entry) {
   if (entry?.kind === 'registration') return `r:${entry.registrationId ?? ''}`
-  return `t:${entry?.qrToken ?? ''}`
+  // Lista v2: las filas sin token se distinguen por su clave local (huella).
+  return `t:${entry?.ticketKey ?? entry?.qrToken ?? entry?.ticketId ?? ''}`
 }
 
 function isDue(entry, now) {
@@ -72,7 +90,33 @@ function isDue(entry, now) {
   return Number.isNaN(at) || at <= now
 }
 
+/**
+ * Sin señal, timeout, 5xx o 429 no dicen nada del ingreso: esperan con
+ * backoff, pero no gastan intentos. Un corte de un par de minutos no puede
+ * dejar la cola "agotada". Sólo lo que el servidor contestó y no se entiende
+ * (`other`) cuenta para el tope.
+ */
+const TRANSIENT_FAILURES = new Set(['network', 'server', 'rate_limited'])
+
 async function scheduleRetry(entry, failure, now) {
+  if (TRANSIENT_FAILURES.has(failure)) {
+    const transientCount = (entry.transientCount ?? 0) + 1
+    const nextAttemptAt = new Date(now + nextRetryDelayMs(transientCount)).toISOString()
+    await updatePending(entry.localId, {
+      transientCount,
+      status: 'pending',
+      nextAttemptAt,
+      lastError: failure,
+    })
+    return {
+      localId: entry.localId,
+      outcome: 'retry',
+      transient: true,
+      nextAttemptAt,
+      attemptCount: entry.attemptCount ?? 0,
+    }
+  }
+
   const attemptCount = (entry.attemptCount ?? 0) + 1
   if (attemptCount >= CHECKIN_SYNC.maxAttempts) {
     await updatePending(entry.localId, {
@@ -95,30 +139,85 @@ async function scheduleRetry(entry, failure, now) {
   return { localId: entry.localId, outcome: 'retry', nextAttemptAt, attemptCount }
 }
 
-async function syncEntry(entry, now) {
+/**
+ * Día que consumió el ingreso encolado. Los nuevos lo guardan; los viejos de
+ * un competidor se deducen de la hora del escaneo. Una entrada vieja sin día
+ * no se juzga acá (lo hace el servidor con `offlineScannedAt`).
+ */
+function entryDayKey(entry) {
+  if (typeof entry.windowKey === 'string') {
+    return entry.windowKey.startsWith('event_day:') ? entry.windowKey : null
+  }
+  if (entry.kind !== 'registration') return null
   const queuedAt = Date.parse(entry.queuedAt)
-  if (
-    entry.kind === 'registration' &&
-    Number.isFinite(queuedAt) &&
-    competitorAccessWindowKey(new Date(queuedAt)) !== competitorAccessWindowKey(new Date(now))
-  ) {
+  return Number.isFinite(queuedAt) ? competitorAccessWindowKey(new Date(queuedAt)) : null
+}
+
+// Margen para relojes y latencia entre el teléfono y el servidor.
+const OWN_ADMISSION_SKEW_MS = 60_000
+
+/**
+ * El PLU06 es este mismo ingreso (llegó antes y se perdió la respuesta) solo si
+ * lo registró esta cuenta DESPUÉS del escaneo offline. Uno anterior es otro
+ * ingreso: la misma captura del QR escaneada en vivo y después sin señal. Eso
+ * es un doble ingreso y va a conflictos. El servidor guarda su propia hora al
+ * sincronizar; `queuedAt` ya es la hora del teléfono corregida con la del servidor.
+ */
+function isSameQueuedAdmission(checkIn, entry) {
+  if (!isOwnLostAdmission(checkIn, { retried: true })) return false
+  const at = Date.parse(checkIn?.at ?? '')
+  const queued = Date.parse(entry?.queuedAt ?? '')
+  if (!Number.isFinite(at) || !Number.isFinite(queued)) return false
+  return at >= queued - OWN_ADMISSION_SKEW_MS
+}
+
+// Mismo formato que acepta el servidor (Idempotency-Key).
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/
+
+/** Rutas del escáner del panel. El puesto de Seguridad pasa las suyas. */
+export const PANEL_SYNC_API = Object.freeze({
+  // Escaneada: con su token. Fila de la lista v2 (sin token): por id, sin
+  // ingreso forzado; el servidor aplica las mismas reglas.
+  ticket: (entry, options) =>
+    entry.qrToken
+      ? checkInTicket(entry.qrToken, entry.gate, options)
+      : checkInTicketById(entry.ticketId, entry.gate, options),
+  registration: (entry, options) => checkInRegistration(entry.registrationId, entry.gate, options),
+})
+
+async function syncEntry(entry, now, api = PANEL_SYNC_API) {
+  const day = entryDayKey(entry)
+  if (day && day !== competitorAccessWindowKey(new Date(now))) {
     return closeEntry(entry, 'rejected', 'previous_day')
   }
 
   let outcome = 'ok'
   let reason = null
+  // El id local del ingreso es su clave de idempotencia: el mismo en cada
+  // reenvío, así una respuesta perdida no vuelve como "ya usada".
+  const idempotencyKey = IDEMPOTENCY_KEY.test(String(entry.localId ?? '')) ? entry.localId : undefined
+  // El ingreso se escaneó sin señal: el servidor recibe cuándo, y si fue otra
+  // jornada lo deja para revisión (PLU17) en vez de quemar el de hoy.
+  const offlineScannedAt = typeof entry.queuedAt === 'string' ? entry.queuedAt : undefined
   try {
     if (entry.kind === 'ticket') {
       const reason = typeof entry.reason === 'string' ? entry.reason.trim() : ''
       const forced =
         (entry.force === 'validity' || entry.force === 'zone') && reason.length >= 8
-      await checkInTicket(
-        entry.qrToken,
-        entry.gate,
-        forced ? { force: entry.force, reason } : {},
-      )
+      await api.ticket(entry, {
+        eventSlug: entry.eventSlug,
+        offlineScannedAt,
+        timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+        ...(forced ? { force: entry.force, reason } : {}),
+      })
     } else {
-      await checkInRegistration(entry.registrationId, entry.gate)
+      await api.registration(entry, {
+        eventSlug: entry.eventSlug,
+        offlineScannedAt,
+        timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      })
     }
   } catch (error) {
     const failure = classifyCheckinFailure(error)
@@ -128,13 +227,24 @@ async function syncEntry(entry, now) {
         reason = 'event_scope'
         break
       case 'rejected':
-        outcome = isAlreadyAdmittedConflict(error) ? 'conflict' : 'rejected'
-        reason = error?.body?.code ?? null
+        if (isOfflineReviewRejection(error)) {
+          outcome = 'rejected'
+          reason = 'offline_review'
+        } else if (isAlreadyAdmittedConflict(error)) {
+          // Ya estaba registrado por esta misma cuenta: es este ingreso, que
+          // llegó antes y cuya respuesta se perdió. Queda sincronizado.
+          outcome = isSameQueuedAdmission(existingCheckIn(error), entry) ? 'ok' : 'conflict'
+          reason = outcome === 'ok' ? null : (error?.body?.code ?? null)
+        } else {
+          outcome = 'rejected'
+          reason = error?.body?.code ?? null
+        }
         break
       case 'not_found':
         outcome = 'not_found'
         break
       case 'auth':
+        await purgeDoorAllowlists().catch(() => {})
         return { localId: entry.localId, outcome: 'auth' }
       default:
         return scheduleRetry(entry, failure, now)
@@ -144,8 +254,19 @@ async function syncEntry(entry, now) {
 }
 
 async function closeEntry(entry, outcome, reason = null) {
-  if (outcome === 'conflict' || outcome === 'rejected') {
-    await addResolvedConflict({ ...entry, reason })
+  // Todo lo que no entró queda a la vista de quién fue y por qué, también la
+  // credencial que el servidor ya no encuentra (borrada o reemplazada).
+  if (outcome === 'conflict' || outcome === 'rejected' || outcome === 'not_found') {
+    await addResolvedConflict({ ...entry, reason: reason ?? (outcome === 'not_found' ? 'not_found' : null) })
+  }
+  // No entró: la marca local deja de bloquear la credencial en este puesto.
+  if (outcome === 'rejected' || outcome === 'not_found') {
+    await forgetLocalAdmission(entry.eventSlug, {
+      qrToken: entry.kind === 'ticket' ? entry.qrToken : null,
+      ticketKey: entry.kind === 'ticket' ? (entry.ticketKey ?? null) : null,
+      registrationId: entry.kind === 'registration' ? entry.registrationId : null,
+      windowKey: entry.windowKey ?? null,
+    }).catch(() => {})
   }
   await noteSyncJournal({ ...entry, status: outcome === 'ok' ? 'synced' : outcome, reason })
   await removePending(entry.localId)
@@ -155,19 +276,26 @@ async function closeEntry(entry, outcome, reason = null) {
 /**
  * Drena la cola contra el servidor. El orden de arranque es FIFO. A la vez
  * salen como máximo `concurrency` ingresos, y nunca dos del mismo QR.
- * Con la sesión vencida no se arrancan más: el resto recibiría lo mismo.
- * Lo que ya está en vuelo puede terminar.
+ * Con la sesión vencida, o ante la primera falla de red o del servidor, no se
+ * arrancan más: el resto recibiría lo mismo, y cada uno ocuparía la conexión
+ * que necesitan los escaneos en vivo. Lo que no salió queda con su espera de
+ * siempre para la próxima pasada. Lo que ya está en vuelo puede terminar.
  */
 async function drainCheckins({
   eventSlug,
-  now = Date.now(),
+  now = doorNow(),
   concurrency = CHECKIN_SYNC.concurrency,
+  api = PANEL_SYNC_API,
+  // El puesto de Seguridad no fuerza ingresos: una excepción encolada por el
+  // escáner del panel en este mismo teléfono la manda el panel.
+  skipForced = false,
 } = {}) {
   const queue = await listPending(eventSlug)
   const due = []
   const seen = new Set()
   for (const entry of queue) {
     if (!isDue(entry, now)) continue
+    if (skipForced && entry.force) continue
     const key = pendingKey(entry)
     if (seen.has(key)) continue
     seen.add(key)
@@ -178,16 +306,16 @@ async function drainCheckins({
 
   const results = []
   let cursor = 0
-  let authStopped = false
+  let stopped = false
 
   async function worker() {
-    while (!authStopped) {
+    while (!stopped) {
       const index = cursor
       cursor += 1
       if (index >= due.length) return
-      const result = await syncEntry(due[index], now)
+      const result = await syncEntry(due[index], now, api)
       results.push(result)
-      if (result.outcome === 'auth') authStopped = true
+      if (result.outcome === 'auth' || result.transient) stopped = true
     }
   }
 

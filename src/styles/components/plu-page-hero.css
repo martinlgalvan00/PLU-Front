@@ -117,7 +117,7 @@
 }
 
 [data-theme='dark'] .plu-page-hero__chapter {
-  color: color-mix(in srgb, var(--plu-gold-500) 70%, transparent);
+  color: color-mix(in srgb, var(--color-accent) 70%, transparent);
   text-shadow: none;
 }
 
@@ -269,5 +269,82 @@
 
   .plu-page-hero--index .plu-page-hero__breadcrumb {
     margin-bottom: 12px;
+  }
+}
+
+/* ── Banda (prop `material`) ─────────────────────────────────────────────
+   Argentine Strength, "audaz pero controlado": banda oscura a sangre en los
+   dos temas (.surface-dark-island redeclara texto y acento), un material de
+   ambiente por página (.bg-surface--*), titular display en Barlow y la regla
+   nacional como firma al pie. El material es el único efecto de la sección. */
+.plu-page-hero.plu-page-hero--banded {
+  background: var(--plu-obsidian);
+  border-bottom: 0;
+  padding: calc(var(--header-height) + clamp(36px, 6vw, 88px)) var(--institution-gutter)
+    clamp(36px, 5vw, 72px);
+}
+
+.plu-page-hero.plu-page-hero--banded::after {
+  background: var(--gradient-national);
+  bottom: 0;
+  content: '';
+  height: 3px;
+  inset: auto 0 0;
+  opacity: 0.9;
+  position: absolute;
+  z-index: 0;
+}
+
+/* El material acompaña, no compite: se apaga para que miga, eyebrow y bajada
+   lean sobre cualquier zona de la textura (la seda y la manga tienen brillos).
+   `filter` y no `opacity`: la animación de la seda fija la opacidad al final. */
+.plu-page-hero.plu-page-hero--banded::before {
+  filter: brightness(0.58) saturate(0.95);
+}
+
+.plu-page-hero--banded .plu-page-hero__breadcrumb {
+  margin-bottom: clamp(18px, 3vw, 36px);
+}
+
+.plu-page-hero--banded .plu-page-hero__chapter {
+  color: var(--color-accent);
+  margin-bottom: clamp(10px, 1.4vw, 16px);
+}
+
+.plu-page-hero.plu-page-hero--banded .plu-page-hero__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  max-width: 14ch;
+  text-transform: uppercase;
+}
+
+.plu-page-hero--banded .plu-page-hero__desc {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.4vw, 18px);
+  margin-top: clamp(14px, 1.8vw, 22px);
+  max-width: 46ch;
+}
+
+/* Entrada one-shot de la banda: el material llega con un leve acercamiento
+   (la seda ya trae su deriva). La regla nacional, el titular por palabras y
+   el parallax viven en hero-band.css, compartidos con la portada
+   institucional. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-tier='low']) .plu-page-hero--banded:not(.bg-surface--silk)::before {
+    animation: plu-media-reveal 1.4s var(--ease-premium) both;
+  }
+}
+
+@media (max-width: 900px) {
+  .plu-page-hero.plu-page-hero--banded {
+    padding: calc(var(--header-height) + 28px) var(--institution-gutter) 36px;
+  }
+
+  .plu-page-hero.plu-page-hero--banded .plu-page-hero__title {
+    font-size: clamp(44px, 13vw, 64px);
   }
 }

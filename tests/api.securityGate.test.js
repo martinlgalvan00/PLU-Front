@@ -155,7 +155,7 @@ const gateToken = (guard, ttlMs = 60_000) =>
     secret: SECRET,
   })
 
-function createSupabaseEventDouble() {
+function createSupabaseEventDouble(eventDays = []) {
   return {
     from: () => ({
       select: () => ({
@@ -166,6 +166,7 @@ function createSupabaseEventDouble() {
               slug: 'pitbull-classic-2026',
               title: 'Pitbull Classic',
               ends_at: '2099-12-16T22:00:00.000Z',
+              event_days: eventDays,
             },
             error: null,
           }),
@@ -179,7 +180,9 @@ function createSupabaseEventDouble() {
 describe('security-gate (login por credencial de acceso)', () => {
   it('deja entrar con un token válido y setea la cookie de sesión', async () => {
     const guard = await buildGuard()
-    const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
+    const target = listen(createApp({
+      prisma: createPrismaDouble([guard]), supabaseAdmin: createSupabaseEventDouble(), env: ENV,
+    }))
 
     try {
       const response = await fetch(`${target.url}/api/auth/security-gate`, {
@@ -195,12 +198,45 @@ describe('security-gate (login por credencial de acceso)', () => {
         id: 'usr-guard',
         role: 'seguridad_plu_arg',
         eventSlug: 'pitbull-classic-2026',
+        permissions: ['admin.checkin.execute'],
         securityZone: {
           id: 'zone-door',
           name: 'Puerta principal',
           scope: 'door',
         },
       })
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('cierra el acceso por contraseña, código y link firmado aunque la cuenta siga activa', async () => {
+    const guard = await buildGuard({
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + 60_000),
+    })
+    const target = listen(createApp({
+      prisma: createPrismaDouble([guard]),
+      supabaseAdmin: createSupabaseEventDouble([{ date: '2020-01-01' }]),
+      env: ENV,
+    }))
+    try {
+      const eventSlug = guard.eventSlug
+      for (const [path, body] of [
+        ['login', { eventSlug, email: guard.email, password: ADMIN_PASSWORD }],
+        ['security-gate', { eventSlug, code: guard.securityAccessCode }],
+        ['security-gate', { token: gateToken(guard) }],
+      ]) {
+        const response = await fetch(`${target.url}/api/auth/${path}`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify(body),
+        })
+        expect(response.status, path).toBe(410)
+        expect(response.headers.get('set-cookie')).toBeNull()
+        expect(await response.json()).toMatchObject({ code: 'security_event_closed' })
+      }
     } finally {
       await target.close()
     }
@@ -263,6 +299,44 @@ describe('cuenta de puerta en el login general', () => {
     }
   })
 
+  it.each([
+    ['vencido, la contraseña tampoco entra', -60_000, 401],
+    ['vigente, la contraseña entra', 60 * 60_000, 200],
+  ])('con el acceso personal %s', async (_label, offsetMs, status) => {
+    const guard = await buildGuard({
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + offsetMs),
+      securityAccessVersion: 1,
+    })
+    const target = listen(createApp({
+      prisma: createPrismaDouble([guard]), supabaseAdmin: createSupabaseEventDouble(), env: ENV,
+    }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          email: guard.email,
+          password: ADMIN_PASSWORD,
+          eventSlug: 'pitbull-classic-2026',
+        }),
+      })
+      const body = await response.json()
+
+      expect(response.status).toBe(status)
+      if (status === 401) {
+        expect(body.code).toBe('security_access_expired')
+        expect(response.headers.get('set-cookie')).toBeNull()
+      } else {
+        expect(body.user.eventSlug).toBe('pitbull-classic-2026')
+      }
+    } finally {
+      await target.close()
+    }
+  })
+
   it('con la clave incorrecta no revela que la cuenta es de puerta', async () => {
     const guard = await buildGuard()
     const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
@@ -308,7 +382,7 @@ describe('access-link (generación de credencial)', () => {
       const link = await linkResponse.json()
 
       expect(linkResponse.status).toBe(200)
-      expect(link.url).toContain('/evento/pitbull-classic-2026/seguridad?c=')
+      expect(link.url).toContain('/evento/pitbull-classic-2026/seguridad#c=')
       expect(link.code).toMatch(/^[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}$/)
       expect(link.emailed).toBe(false)
       expect(typeof link.token).toBe('string')
@@ -429,6 +503,101 @@ describe('access-link (generación de credencial)', () => {
     }
   })
 
+  it('la sesión de puerta se corta cuando vence el acceso, aunque se haya abierto antes', async () => {
+    const guard = await buildGuard({
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + 60_000),
+      securityAccessVersion: 1,
+    })
+    const prisma = createPrismaDouble([guard])
+    const target = listen(createApp({ prisma, supabaseAdmin: createSupabaseEventDouble(), env: ENV }))
+
+    try {
+      const session = await fetch(`${target.url}/api/auth/security-gate`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ code: 'AB2-K4M', eventSlug: guard.eventSlug }),
+      })
+      expect(session.status).toBe(200)
+      const headers = authHeaders(session.headers.get('set-cookie').split(';')[0])
+      const me = async () => (await (await fetch(`${target.url}/api/auth/me`, { headers })).json()).user
+      expect((await me())?.id).toBe(guard.id)
+
+      const stored = prisma._state?.users?.find((user) => user.id === guard.id) ?? guard
+      stored.securityAccessExpiresAt = new Date(Date.now() - 1_000)
+      expect(await me()).toBeNull()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('la sesión del puesto dura lo que su acceso y la cookie sobrevive a reiniciar el navegador', async () => {
+    const accessMs = 30 * 60 * 60_000
+    const guard = await buildGuard({
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + accessMs),
+      securityAccessVersion: 1,
+    })
+    const prisma = createPrismaDouble([guard])
+    const created = []
+    const createSession = prisma.session.create
+    prisma.session.create = async (args) => {
+      created.push(args.data)
+      return createSession(args)
+    }
+    const target = listen(createApp({ prisma, supabaseAdmin: createSupabaseEventDouble(), env: ENV }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/security-gate`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ code: 'AB2-K4M', eventSlug: guard.eventSlug }),
+      })
+      expect(response.status).toBe(200)
+
+      const maxAge = Number(/Max-Age=(\d+)/i.exec(response.headers.get('set-cookie'))?.[1])
+      expect(maxAge).toBeGreaterThan(accessMs / 1000 - 60)
+      expect(maxAge).toBeLessThanOrEqual(accessMs / 1000)
+      // La fila vence con el acceso, no a las 8 h del login.
+      expect(created[0].expiresAt.getTime()).toBeLessThanOrEqual(guard.securityAccessExpiresAt.getTime())
+      expect(created[0].expiresAt.getTime()).toBeGreaterThan(Date.now() + 8 * 60 * 60_000)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('si Supabase falla, /me igual restaura la sesión del puesto', async () => {
+    const guard = await buildGuard({
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + 60 * 60_000),
+      securityAccessVersion: 1,
+    })
+    const supabase = createSupabaseEventDouble()
+    const target = listen(createApp({ prisma: createPrismaDouble([guard]), supabaseAdmin: supabase, env: ENV }))
+
+    try {
+      const session = await fetch(`${target.url}/api/auth/security-gate`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ code: 'AB2-K4M', eventSlug: guard.eventSlug }),
+      })
+      expect(session.status).toBe(200)
+      const headers = authHeaders(session.headers.get('set-cookie').split(';')[0])
+
+      supabase.from = () => ({
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'timeout' } }) }),
+        }),
+        insert: async () => ({ error: null }),
+      })
+      const me = await fetch(`${target.url}/api/auth/me`, { headers })
+      expect(me.status).toBe(200)
+      expect((await me.json()).user?.id).toBe(guard.id)
+    } finally {
+      await target.close()
+    }
+  })
+
   it('un código vencido no entra', async () => {
     const guard = await buildGuard({
       securityAccessCode: 'AB2-K4M',
@@ -495,7 +664,7 @@ describe('alta de equipo con acceso personal', () => {
       const body = await response.json()
       expect(response.status).toBe(201)
       expect(body.created).toHaveLength(2)
-      expect(body.created.every((item) => item.accessUrl.includes('?c='))).toBe(true)
+      expect(body.created.every((item) => item.accessUrl.includes('#c='))).toBe(true)
       expect(body.created.every((item) => item.expiresAt)).toBe(true)
       expect(body.skipped).toEqual([])
     } finally {
@@ -532,9 +701,21 @@ describe('alta de equipo con acceso personal', () => {
       const body = await response.json()
 
       expect(response.status).toBe(201)
-      expect(body).toMatchObject({ reused: true, tempPassword: null })
+      // Reactivada: sale con contraseña temporal nueva, como un alta.
+      expect(body.reused).toBe(true)
+      expect(body.tempPassword).toEqual(expect.any(String))
+      const login = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          email: legacyGuard.email,
+          password: body.tempPassword,
+          eventSlug: 'pitbull-classic-2026',
+        }),
+      })
+      expect(login.status).toBe(200)
       expect(body.accessUrl).toMatch(
-        /^http:\/\/localhost:5173\/evento\/pitbull-classic-2026\/seguridad\?c=/,
+        /^http:\/\/localhost:5173\/evento\/pitbull-classic-2026\/seguridad#c=/,
       )
       expect(legacyGuard).toMatchObject({
         status: 'active',

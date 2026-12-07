@@ -9,6 +9,7 @@
 @import './animations.css';
 @import './motion.css';
 @import './effects.css';
+@import './backgrounds.css';
 @import './performance.css';
 @import './layout/sections.css';
 @import './components/buttons.css';
@@ -34,6 +35,7 @@
 @import './components/assist-mode.css';
 @import './pages/page.css';
 @import url('/src/styles/layout/institutional-shell.css');
+@import './components/hero-band.css';
 @import './themes/dark-atmosphere.css';
 
 /* El CSS de páginas lazy y de componentes acotados se importa junto a su

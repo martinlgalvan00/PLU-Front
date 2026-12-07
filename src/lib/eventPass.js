@@ -1,5 +1,7 @@
+import { getDaysUntilEvent } from './eventNavigation.js'
 import { resolveRequiresMembership } from './gateAccess.js'
 import { isGateAccessReady, isRegistrationAdmitted } from './status.js'
+import { isDeadRegistration } from './athleteEventStatus.js'
 
 /**
  * Pase de un atleta para UN evento: lo que va a decir la puerta al escanear su
@@ -25,7 +27,8 @@ export const EVENT_PASS_ORDER = [
 
 const DAY_MS = 86_400_000
 
-function eventEnded(registration, now) {
+/** ¿El torneo de esta inscripción ya terminó? Un día de margen tras el cierre. */
+export function hasEventEnded(registration, now = new Date()) {
   if (registration?.upcoming === false) return true
   const end = registration?.eventEndsAt ?? registration?.eventStartsAt
   const time = end ? new Date(end).getTime() : Number.NaN
@@ -38,8 +41,11 @@ export function describeEventPass(
   { membershipCurrent = false, events, now = new Date() } = {},
 ) {
   if (!registration?.status) return null
+  // Antes que el ingreso: una inscripción cancelada después de entrar no se
+  // muestra como "ingresó" (la cuenta no muestra lo cancelado).
+  if (isDeadRegistration(registration)) return null
   if (registration.checkedInAt) return { state: 'checked_in', registration }
-  if (eventEnded(registration, now)) return null
+  if (hasEventEnded(registration, now)) return null
 
   if (isRegistrationAdmitted(registration.status)) {
     const requiresMembership = resolveRequiresMembership(registration, events)
@@ -66,4 +72,45 @@ export function listEventPasses(registrations = [], options = {}) {
     .map((registration) => describeEventPass(registration, options))
     .filter(Boolean)
     .sort((a, b) => used(a) - used(b) || startsAt(a) - startsAt(b))
+}
+
+function findPassEvent(registration, events = []) {
+  return (
+    events.find(
+      (event) =>
+        (registration.eventId && event.id === registration.eventId) ||
+        (registration.eventSlug && event.slug === registration.eventSlug),
+    ) ?? null
+  )
+}
+
+/**
+ * Próximo torneo del atleta para la cuenta: el pase vigente más cercano que
+ * todavía no usó, con los días que faltan. Si el evento ya empezó y el pase
+ * sigue vivo (torneo de dos jornadas), es hoy. Sin fecha cargada no hay cuenta
+ * regresiva: devuelve null antes que inventar una.
+ */
+export function resolveNextMeet(
+  registrations = [],
+  { events = [], membershipCurrent = false, now = new Date() } = {},
+) {
+  const passes = listEventPasses(registrations, { events, membershipCurrent, now })
+  for (const pass of passes) {
+    if (pass.state === 'checked_in') continue
+    const registration = pass.registration
+    const event = findPassEvent(registration, events)
+    const startsAt =
+      registration.eventStartsAt ?? event?.startsAt ?? event?.dateISO ?? event?.startDate ?? null
+    const time = Date.parse(String(startsAt).includes('T') ? startsAt : `${startsAt}T12:00:00`)
+    if (!Number.isFinite(time)) continue
+    const days = getDaysUntilEvent({ startsAt }, now) ?? 0
+    return {
+      title: registration.event ?? event?.title ?? null,
+      eventSlug: registration.eventSlug ?? event?.slug ?? null,
+      startsAt,
+      days,
+      state: pass.state,
+    }
+  }
+  return null
 }

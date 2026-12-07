@@ -112,7 +112,7 @@
     ),
     radial-gradient(
       ellipse 65% 58% at 88% 12%,
-      color-mix(in oklab, var(--plu-gold-500) 12%, transparent),
+      color-mix(in oklab, var(--color-accent) 12%, transparent),
       transparent 62%
     );
   inset: 0;
@@ -183,7 +183,7 @@
 .tickets-page__hero-stripe {
   background: var(
     --plu-gradient-stripe,
-    linear-gradient(90deg, #1f5f9e 0%, #1f5f9e 42%, rgba(201, 185, 120, 0.55) 58%, #f2b705 100%)
+    linear-gradient(90deg, #1f5f9e 0%, #1f5f9e 42%, rgba(201, 185, 120, 0.55) 58%, var(--color-accent) 100%)
   );
   display: block;
   height: 1px;
@@ -245,7 +245,7 @@
 }
 
 .tickets-page__sales-paused svg {
-  color: var(--plu-gold-400, var(--plu-gold-500));
+  color: var(--color-accent-hover, var(--color-accent));
   flex: none;
   margin-top: 2px;
 }
@@ -253,7 +253,7 @@
 .tickets-page__hero-copy::before {
   background: var(
     --home-hero-editorial-rule,
-    linear-gradient(180deg, var(--plu-celeste-500), #fff 50%, var(--plu-gold-500))
+    linear-gradient(180deg, var(--plu-celeste-500), #fff 50%, var(--color-accent))
   );
   border-radius: 99px;
   bottom: 4px;
@@ -266,7 +266,7 @@
 }
 
 .tickets-page__brand {
-  color: var(--home-hero-title-accent-fg, var(--plu-gold-400));
+  color: var(--home-hero-title-accent-fg, var(--color-accent-hover));
   font-family: var(--font-display);
   font-size: clamp(1.35rem, 3.2vw, 2rem);
   font-weight: 700;
@@ -277,7 +277,7 @@
 }
 
 .tickets-page__eyebrow {
-  color: color-mix(in oklab, var(--plu-gold-500) 78%, var(--color-text-muted));
+  color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text-muted));
   display: inline-flex;
   font-size: 11px;
   font-weight: 600;
@@ -361,9 +361,9 @@
 
 .tickets-page__hero-cta {
   align-items: center;
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   border-radius: 2px;
-  color: #14181f;
+  color: var(--color-brand-action-text);
   display: inline-flex;
   font-family: var(--font-display);
   font-size: 15px;
@@ -383,7 +383,7 @@
 }
 
 .tickets-page__hero-cta:hover {
-  background: var(--plu-gold-400, #ffd23f);
+  background: var(--color-accent-hover, var(--color-accent-hover));
   color: #14181f;
   gap: 14px;
 }
@@ -528,7 +528,7 @@
 
 .tickets-page__checkout .ticket-purchase--editorial .ticket-purchase__submit,
 .tickets-page__checkout .ticket-purchase--editorial .ticket-purchase__submit--primary {
-  background: var(--color-brand-action, var(--plu-gold-500));
+  background: var(--color-brand-action, var(--color-accent));
   border-color: transparent;
   color: var(--color-brand-action-text, #14181f);
   font-weight: 550;
@@ -539,7 +539,7 @@
 
 .tickets-page__checkout .ticket-purchase--editorial .ticket-purchase__submit:hover,
 .tickets-page__checkout .ticket-purchase--editorial .ticket-purchase__submit--primary:hover {
-  background: color-mix(in oklab, var(--plu-gold-500) 88%, #fff);
+  background: color-mix(in oklab, var(--color-accent) 88%, #fff);
   box-shadow: none;
   color: var(--color-brand-action-text, #14181f);
   filter: none;
@@ -710,7 +710,7 @@
 }
 
 .tickets-page__offers-save {
-  color: color-mix(in oklab, var(--plu-gold-500) 82%, var(--color-text-primary));
+  color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text-primary));
   font-family: var(--font-display);
   font-size: clamp(15px, 1.8vw, 18px);
   font-weight: 600;
@@ -1161,7 +1161,7 @@
 .tickets-page__checkout::before {
   background: var(
     --gradient-brand,
-    linear-gradient(90deg, var(--plu-celeste-500), var(--plu-gold-500))
+    linear-gradient(90deg, var(--plu-celeste-500), var(--color-accent))
   );
   content: '';
   height: 1.5px;
@@ -1352,7 +1352,7 @@
     ),
     radial-gradient(
       ellipse 55% 48% at 90% 10%,
-      color-mix(in oklab, var(--plu-gold-500) 14%, transparent),
+      color-mix(in oklab, var(--color-accent) 14%, transparent),
       transparent 66%
     );
 }
@@ -1366,7 +1366,7 @@
 }
 
 [data-theme='light'] .tickets-page__brand {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .tickets-page__hero .tickets-page__eyebrow {
@@ -1399,11 +1399,11 @@
 [data-theme='light'] .tickets-page__event-option--active,
 [data-theme='light'] .tickets-page__event-option--active:hover {
   border-color: rgba(15, 17, 23, 0.08);
-  border-top-color: color-mix(in srgb, var(--plu-gold-600) 65%, transparent);
+  border-top-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
 }
 
 [data-theme='light'] .tickets-page__offers-save {
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 /* ── Responsive ──────────────────────────────── */

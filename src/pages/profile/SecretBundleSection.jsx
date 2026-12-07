@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, KeyRound, LoaderCircle } from 'lucide-react'
+import { ArrowRight, LoaderCircle } from 'lucide-react'
 import BundleTicket, { bundleChannels, bundlePrice } from '../../components/ui/BundleTicket.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import TransferReceipt from '../../components/checkout/TransferReceipt.jsx'
@@ -465,9 +465,6 @@ export default function SecretBundleSection({
 function BundleHeading({ t }) {
   return (
     <header className="account-section__heading">
-      <span className="account-section__icon account-section__icon--gold" aria-hidden>
-        <KeyRound size={19} />
-      </span>
       <span className="account-section__heading-copy">
         <span className="account-section__eyebrow">{t('account.bundle.eyebrow')}</span>
         <h2>{t('account.bundle.title')}</h2>

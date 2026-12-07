@@ -1,7 +1,6 @@
 import { jsPDF } from 'jspdf'
-import { getStatusMeta } from '../lib/status.js'
 import { checkinTypeLabel } from './checkinScanService.js'
-import { formatCheckinRowDay } from './checkinWorkspaceService.js'
+import { checkinRowDoorState, formatCheckinRowDay } from './checkinWorkspaceService.js'
 import { downloadBlob } from './exportService.js'
 
 const MARGIN = 12
@@ -17,7 +16,8 @@ function pdfText(value) {
       .normalize('NFC')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/[–—]/g, '-')
+      .replace(/[–—−]/g, '-')
+      .replace(/…/g, '...')
       .replace(/[^\x20-\x7e\xa0-\xff]/gu, '?') || '-'
   )
 }
@@ -41,84 +41,358 @@ function fileName(prefix, eventSlug) {
   return `${prefix}-${slug || 'evento'}.pdf`
 }
 
-function createSecurityTablePdf({ title, event, columns, rows, locale, snapshot, offline, pendingCount, t }) {
+/**
+ * Tabla de seguridad en A4 apaisado. `rows` admite arreglos de celdas o, para
+ * la planilla de control, objetos `{ cells, mark, muted }` y separadores
+ * `{ divider: 'A' }`. Con `checkbox`, la primera columna es un casillero para
+ * tildar en papel: `mark: 'done'` lo dibuja tildado (ya entró) y
+ * `mark: 'blocked'` lo tacha (no entra).
+ */
+function createSecurityTablePdf({
+  title,
+  event,
+  columns,
+  rows,
+  locale,
+  snapshot,
+  offline,
+  pendingCount,
+  summary,
+  notes = [],
+  checkbox = false,
+  footerNote = null,
+  badge = null,
+  footerRef = null,
+  blankTable = null,
+  t,
+}) {
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
   const { width, height } = pdf.internal.pageSize
   const usableWidth = width - 2 * MARGIN
   pdf.setProperties({ title, subject: event, creator: BRAND })
 
-  function drawRow(values, y, { header = false, shade = false } = {}) {
+  function drawBox(x, y, mark) {
+    const size = 4.2
+    const left = x + (columns[0][1] - size) / 2
+    const top = y + 1.4
+    pdf.setLineWidth(0.3).setDrawColor(mark === 'blocked' ? '#9aa5b1' : '#222c37')
+    pdf.rect(left, top, size, size)
+    if (mark === 'done') {
+      pdf.setLineWidth(0.5).setDrawColor('#222c37')
+      pdf.line(left + 0.8, top + 2.2, left + 1.8, top + 3.3)
+      pdf.line(left + 1.8, top + 3.3, left + 3.5, top + 0.9)
+    } else if (mark === 'blocked') {
+      pdf.line(left, top + size, left + size, top)
+    }
+  }
+
+  function drawRow(
+    values,
+    y,
+    { header = false, shade = false, mark = null, muted = false, cols = columns, boxed = checkbox, minHeight = 0 } = {},
+  ) {
     pdf.setFont('helvetica', header ? 'bold' : 'normal')
     pdf.setFontSize(header ? 9 : 9.5)
-    const cells = columns.map(([, columnWidth], index) =>
-      pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING),
+    // En la planilla, el casillero y lo vacío quedan en blanco para escribir.
+    const cells = cols.map(([, columnWidth], index) =>
+      boxed && (index === 0 || values[index] === '')
+        ? ['']
+        : pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING),
     )
-    const rowHeight = Math.max(...cells.map((cell) => cell.length)) * LINE_HEIGHT + 3
+    const rowHeight = Math.max(minHeight, Math.max(...cells.map((cell) => cell.length)) * LINE_HEIGHT + 3)
     if (y + rowHeight > height - 17) return null
 
     if (header || shade) {
       pdf.setFillColor(header ? '#222c37' : '#f1f4f6')
       pdf.rect(MARGIN, y, usableWidth, rowHeight, 'F')
     }
-    pdf.setTextColor(header ? '#ffffff' : '#222c37')
+    pdf.setTextColor(header ? '#ffffff' : muted ? '#66727f' : '#222c37')
     let x = MARGIN
     cells.forEach((cell, index) => {
-      pdf.text(cell, x + CELL_PADDING, y + 4.6, { lineHeightFactor: 1.16 })
-      x += columns[index][1]
+      if (boxed && !header && index === 0) drawBox(x, y, mark)
+      else pdf.text(cell, x + CELL_PADDING, y + 4.6, { lineHeightFactor: 1.16 })
+      x += cols[index][1]
     })
+    // Planilla para escribir: filas con línea de base, para que la letra no se cruce.
+    if (minHeight > 0 && !header) {
+      pdf.setLineWidth(0.15).setDrawColor('#c9d1d9')
+      pdf.line(MARGIN, y + rowHeight, MARGIN + usableWidth, y + rowHeight)
+    }
     return y + rowHeight
   }
 
+  function drawDivider(label, y) {
+    const rowHeight = 6
+    if (y + rowHeight + LINE_HEIGHT + 3 > height - 17) return null
+    pdf.setFont('helvetica', 'bold').setFontSize(9).setTextColor('#445367')
+    pdf.text(pdfText(label), MARGIN + CELL_PADDING, y + 4.4)
+    pdf.setLineWidth(0.2).setDrawColor('#c9d1d9')
+    pdf.line(MARGIN + 8, y + 3.2, MARGIN + usableWidth, y + 3.2)
+    return y + rowHeight
+  }
+
+  // Recuadro de identificación arriba a la derecha, en todas las hojas:
+  // número de listado, versión, corte y QR de verificación.
+  const badgeWidth = badge ? 100 : 0
+  function drawBadge() {
+    if (!badge) return
+    const qrSize = badge.qrDataUrl ? 24 : 0
+    if (qrSize) {
+      try {
+        pdf.addImage(badge.qrDataUrl, 'PNG', width - MARGIN - qrSize, 7, qrSize, qrSize)
+      } catch {
+        // Sin QR el listado sigue sirviendo: el código va impreso igual.
+      }
+    }
+    const right = width - MARGIN - (qrSize ? qrSize + 3 : 0)
+    badge.lines.forEach((line, index) => {
+      pdf
+        .setFont('helvetica', index === 0 ? 'bold' : 'normal')
+        .setFontSize(index === 0 ? 10 : 8)
+        .setTextColor(index === 0 ? '#222c37' : '#445367')
+      pdf.text(pdfText(line), right, 11 + index * 4.2, { align: 'right' })
+    })
+  }
+
   function drawHeader() {
+    drawBadge()
     pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor('#445367')
     pdf.text(BRAND, MARGIN, 13)
     pdf.setFont('helvetica', 'bold').setFontSize(18).setTextColor('#222c37')
     pdf.text(title, MARGIN, 23)
     pdf.setFont('helvetica', 'normal').setFontSize(11)
-    const eventLines = pdf.splitTextToSize(pdfText(event).slice(0, 240), usableWidth)
+    const eventLines = pdf.splitTextToSize(pdfText(event).slice(0, 240), usableWidth - badgeWidth)
     pdf.text(eventLines, MARGIN, 31)
     const dateY = 31 + eventLines.length * 5
     pdf.setFontSize(9).setTextColor('#445367')
     pdf.text(
-      t('admin.securityPdf.summary', {
-        count: rows.length,
-        date: dateLabel(snapshot ?? new Date(), locale),
-      }),
+      summary ??
+        t('admin.securityPdf.summary', {
+          count: rows.filter((row) => !row?.divider).length,
+          date: dateLabel(snapshot ?? new Date(), locale),
+        }),
       MARGIN,
       dateY,
     )
     const notices = [
       offline && t('admin.securityPdf.offline'),
       pendingCount > 0 && t('admin.securityPdf.pending', { count: pendingCount }),
+      ...notes,
     ].filter(Boolean)
-    notices.forEach((notice, index) => pdf.text(notice, MARGIN, dateY + (index + 1) * 5))
+    const noticeLines = notices.flatMap((notice) => pdf.splitTextToSize(pdfText(notice), usableWidth))
+    noticeLines.forEach((line, index) => pdf.text(line, MARGIN, dateY + (index + 1) * 4.6))
     return drawRow(
       columns.map(([label]) => label),
-      dateY + (notices.length + 1) * 5,
+      Math.max(dateY + noticeLines.length * 4.6 + 6, badge ? 36 : 0),
       { header: true },
     )
   }
 
   let y = drawHeader()
-  rows.forEach((row, index) => {
-    const options = { shade: index % 2 === 1 }
-    let nextY = drawRow(row, y, options)
+  let shadeIndex = 0
+  rows.forEach((row) => {
+    if (row?.divider) {
+      let nextY = drawDivider(row.divider, y)
+      if (nextY === null) {
+        pdf.addPage()
+        y = drawHeader()
+        nextY = drawDivider(row.divider, y)
+      }
+      y = nextY
+      shadeIndex = 0
+      return
+    }
+    const values = Array.isArray(row) ? row : row.cells
+    const options = {
+      shade: shadeIndex % 2 === 1,
+      mark: row?.mark ?? null,
+      muted: Boolean(row?.muted),
+    }
+    shadeIndex += 1
+    let nextY = drawRow(values, y, options)
     if (nextY === null) {
       pdf.addPage()
       y = drawHeader()
-      nextY = drawRow(row, y, options)
+      nextY = drawRow(values, y, options)
       if (nextY === null) throw new Error('A PDF row exceeds the printable page.')
     }
     y = nextY
   })
 
+  // Hoja final para anotar a mano (incidencias y excepciones), con renglones.
+  if (blankTable) {
+    pdf.addPage()
+    drawBadge()
+    pdf.setFont('helvetica', 'bold').setFontSize(16).setTextColor('#222c37')
+    pdf.text(pdfText(blankTable.title), MARGIN, 23)
+    pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor('#445367')
+    const lead = pdf.splitTextToSize(pdfText(blankTable.lead), usableWidth - badgeWidth)
+    pdf.text(lead, MARGIN, 30)
+    let blankY = drawRow(
+      blankTable.columns.map(([label]) => label),
+      Math.max(30 + lead.length * 4.2 + 4, badge ? 36 : 0),
+      { header: true, cols: blankTable.columns, boxed: false },
+    )
+    const empty = blankTable.columns.map(() => '')
+    for (;;) {
+      const next = drawRow(empty, blankY, { cols: blankTable.columns, boxed: false, minHeight: 9 })
+      if (next === null) break
+      blankY = next
+    }
+  }
+
   const pageCount = pdf.getNumberOfPages()
   for (let page = 1; page <= pageCount; page += 1) {
     pdf.setPage(page).setFont('helvetica', 'normal').setFontSize(8).setTextColor('#445367')
     pdf.text(t('admin.securityPdf.internalUse'), MARGIN, height - 9)
-    pdf.text(`${page} / ${pageCount}`, width - MARGIN, height - 9, { align: 'right' })
+    if (footerNote) pdf.text(pdfText(footerNote), width / 2, height - 9, { align: 'center' })
+    const pageLabel = footerRef ? `${pdfText(footerRef)} · ${page} / ${pageCount}` : `${page} / ${pageCount}`
+    pdf.text(pageLabel, width - MARGIN, height - 9, { align: 'right' })
   }
   return pdf
+}
+
+function timeLabel(value, locale, now = new Date()) {
+  const date = value ? new Date(value) : null
+  if (!date || !Number.isFinite(date.getTime())) return ''
+  const zone = { timeZone: 'America/Argentina/Buenos_Aires' }
+  const day = (input) => new Intl.DateTimeFormat('en-CA', { ...zone, dateStyle: 'short' }).format(input)
+  const sameDay = day(date) === day(now)
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {
+    ...zone,
+    ...(sameDay ? {} : { day: '2-digit', month: '2-digit' }),
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)
+}
+
+function initialOf(name) {
+  const letter = String(name ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .charAt(0)
+    .toLocaleUpperCase('es')
+  return /[A-Z]/.test(letter) ? letter : '#'
+}
+
+/** Referencia por fila que no abre la puerta: ticket_code o el prefijo de la inscripción. */
+export function checklistRowReference(row) {
+  if (row?.ticketCode) return String(row.ticketCode)
+  const registrationId = String(row?.id ?? '').replace(/^reg-/, '')
+  const prefix = registrationId.replace(/[^0-9a-f]/gi, '').slice(0, 8)
+  return row?.type === 'atleta' && prefix.length === 8 ? `INS-${prefix.toUpperCase()}` : ''
+}
+
+/**
+ * ¿La fila entra en la partición A–Z pedida? Lo que no empieza con letra
+ * (`#`) va con la partición que arranca en A, para que nadie quede fuera de
+ * todos los listados.
+ */
+export function inChecklistPartition(row, partition) {
+  if (!partition?.from || !partition?.to) return true
+  const initial = initialOf(row.name)
+  if (initial === '#') return partition.from === 'A'
+  return initial >= partition.from && initial <= partition.to
+}
+
+/**
+ * Planilla de control para la puerta: la lista completa en papel, para validar
+ * a mano si se corta la señal o para ir cotejando. Va de la A a la Z con un
+ * separador por letra (se busca por nombre, no por estado), un casillero para
+ * tildar, número de orden, referencia de la fila (ticket o inscripción, nunca
+ * el QR ni el código de puerta) y la hora, iniciales del operador y
+ * observaciones en blanco para anotar. Quien ya entró sale tildado con su
+ * hora y quien no puede entrar, tachado: el papel no deja pasar dos veces ni
+ * deja pasar a quien la app frenaría. Lleva solo los 4 últimos del documento
+ * (el padrón con DNI completo se baja auditado desde el panel).
+ *
+ * Celdas: 0 casillero · 1 N.º · 2 nombre · 3 ref. · 4 doc. · 5 tipo ·
+ * 6 categoría · 7 día · 8 estado · 9 hora · 10 iniciales · 11 observaciones.
+ */
+export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Date(), partition = null }) {
+  const sorted = rows
+    .filter((row) => inChecklistPartition(row, partition))
+    .sort((left, right) =>
+      (left.name ?? '').localeCompare(right.name ?? '', 'es', { sensitivity: 'base' }),
+    )
+  const counts = { done: 0, ready: 0, unpaid: 0, blocked: 0 }
+  const tableRows = []
+  const digestRows = []
+  let letter = null
+  let order = 0
+  for (const row of sorted) {
+    // Un ingreso hecho sin señal todavía no volvió del servidor, pero ya entró.
+    const local = row.checkedInAt === 'offline'
+    const state = local ? 'done' : checkinRowDoorState(row)
+    counts[state] += 1
+    const initial = initialOf(row.name)
+    if (initial !== letter) {
+      letter = initial
+      tableRows.push({ divider: initial })
+    }
+    order += 1
+    const reference = checklistRowReference(row)
+    const documentTail = String(row.document ?? '')
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(-4)
+    tableRows.push({
+      mark: state === 'done' ? 'done' : state === 'ready' ? null : 'blocked',
+      muted: state === 'unpaid' || state === 'blocked',
+      cells: [
+        '',
+        String(order),
+        row.name,
+        reference,
+        documentTail,
+        checkinTypeLabel(row, t),
+        row.meta,
+        formatCheckinRowDay(row, eventDays, t),
+        local ? t('admin.securityPdf.localAdmission') : t(`admin.checkinApp.rowState.${state}`),
+        state === 'done' && !local ? timeLabel(row.checkedInAt, locale, now) : '',
+        '',
+        '',
+      ],
+    })
+    digestRows.push([order, row.name ?? '', reference, documentTail, state].join('\t'))
+  }
+  return { tableRows, counts, digestRows, total: order }
+}
+
+/** SHA-256 en hex de las filas impresas: permite comprobar después que una copia no se editó. */
+export async function checklistDigest(digestRows) {
+  const bytes = new TextEncoder().encode(digestRows.join('\n'))
+  const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function stampForReference(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${value.year}${value.month}${value.day}${value.hour}${value.minute}`
+}
+
+/**
+ * Referencia de un listado que no se pudo registrar (sin señal): se imprime
+ * igual, marcada como local, para no dejar a la puerta sin papel.
+ */
+export function localListReference({ eventSlug, partition, now = new Date() }) {
+  const slug = String(eventSlug ?? 'evento')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40)
+  const part = partition?.from && partition?.to ? `${partition.from}${partition.to}` : 'AZ'
+  return `LOCAL-${slug}-${part}-${stampForReference(now)}`
 }
 
 export function createCheckinListPdf({
@@ -130,33 +404,78 @@ export function createCheckinListPdf({
   snapshot,
   offline,
   pendingCount,
+  partition = null,
+  listMeta = null,
   t,
+  now = new Date(),
 }) {
+  const { tableRows, counts, total } = buildCheckinChecklist({ rows, eventDays, locale, t, now, partition })
+  const cutoff = snapshot ?? now
+  const rangeLabel = partition?.from && partition?.to ? `${partition.from}-${partition.to}` : 'A-Z'
+  const badge = listMeta
+    ? {
+        qrDataUrl: listMeta.qrDataUrl ?? null,
+        lines: [
+          listMeta.reference,
+          listMeta.registered
+            ? t('admin.securityPdf.listVersion', { version: listMeta.version, range: rangeLabel })
+            : t('admin.securityPdf.listUnregistered', { range: rangeLabel }),
+          t('admin.securityPdf.listGenerated', { date: dateLabel(now, locale) }),
+          t('admin.securityPdf.listCutoff', { date: dateLabel(cutoff, locale) }),
+          listMeta.verificationCode
+            ? t('admin.securityPdf.listCode', { code: listMeta.verificationCode })
+            : t('admin.securityPdf.listCodeMissing'),
+        ],
+      }
+    : null
   return createSecurityTablePdf({
-    title: t('admin.securityPdf.entryTitle'),
+    title: listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle'),
     event: eventTitle || eventSlug,
+    checkbox: true,
     columns: [
-      [t('admin.columns.attendee'), 62],
-      [t('admin.securityPdf.documentSuffix'), 26],
-      [t('admin.checkin.type'), 27],
-      [t('admin.columns.category'), 63],
-      [t('admin.checkin.dayLabel'), 37],
-      [t('admin.columns.status'), 30],
-      [t('admin.checkinApp.admitted'), 28],
+      ['', 8],
+      [t('admin.securityPdf.order'), 9],
+      [t('admin.columns.attendee'), 46],
+      [t('admin.securityPdf.reference'), 25],
+      [t('admin.securityPdf.documentSuffix'), 13],
+      [t('admin.checkin.type'), 19],
+      [t('admin.columns.category'), 30],
+      [t('admin.checkin.dayLabel'), 32],
+      [t('admin.columns.status'), 25],
+      [t('admin.securityPdf.time'), 14],
+      [t('admin.securityPdf.initials'), 14],
+      [t('admin.securityPdf.observations'), 38],
     ],
-    rows: rows.map((row) => [
-      row.name,
-      String(row.document ?? '')
-        .replace(/[^a-z0-9]/gi, '')
-        .slice(-4),
-      checkinTypeLabel(row, t),
-      row.meta,
-      formatCheckinRowDay(row, eventDays, t),
-      row.checkedInAt === 'offline' ? t('admin.securityPdf.localAdmission') : getStatusMeta(row.status, t).label,
-      dateLabel(row.checkedInAt, locale),
-    ]),
+    rows: tableRows,
+    summary: t('admin.securityPdf.checklistSummary', {
+      count: total,
+      done: counts.done,
+      ready: counts.ready,
+      blocked: counts.unpaid + counts.blocked,
+      date: dateLabel(cutoff, locale),
+    }),
+    notes: [
+      t('admin.securityPdf.checklistHowTo'),
+      listMeta ? t('admin.securityPdf.listRestricted') : null,
+    ].filter(Boolean),
+    footerNote: t('admin.securityPdf.checklistTally'),
+    footerRef: listMeta?.reference ?? null,
+    badge,
+    blankTable: listMeta
+      ? {
+          title: t('admin.securityPdf.incidentsTitle'),
+          lead: t('admin.securityPdf.incidentsLead'),
+          columns: [
+            [t('admin.securityPdf.time'), 18],
+            [t('admin.securityPdf.reference'), 34],
+            [t('admin.columns.attendee'), 52],
+            [t('admin.securityPdf.incidentType'), 40],
+            [t('admin.securityPdf.incidentDetail'), 77],
+            [t('admin.securityPdf.incidentSupervisor'), 52],
+          ],
+        }
+      : null,
     locale,
-    snapshot,
     offline,
     pendingCount,
     t,
@@ -188,11 +507,88 @@ export function createSecurityRosterPdf({ users, eventTitle, eventSlug, locale, 
   })
 }
 
-export function downloadCheckinListPdf(options) {
-  return downloadBlob(
-    createCheckinListPdf(options).output('blob'),
-    fileName('lista-ingreso', options.eventSlug),
-  )
+/**
+ * Padrón de competidores para seguridad (doorRosterExport.js arma columnas y
+ * filas). A diferencia de la lista de ingreso, lleva el DNI completo: es la
+ * planilla para cotejar identidad sin señal.
+ */
+export function createAthleteRosterPdf({ columns, rows, eventTitle, locale, t }) {
+  return createSecurityTablePdf({
+    title: t('admin.doorRoster.pdfTitle'),
+    event: eventTitle,
+    columns,
+    rows,
+    locale,
+    t,
+  })
+}
+
+/**
+ * Tabla genérica de exportación (participantes, ingresos, incidencias): A4
+ * apaisado, encabezado repetido en cada hoja, "uso interno" y numeración.
+ * `columns` = [[etiqueta, peso]]: el ancho útil se reparte por peso.
+ */
+export function createExportTablePdf({ title, eventTitle, columns, rows, summary, notes = [], locale, t }) {
+  const usableWidth = 297 - 2 * MARGIN
+  const totalWeight = columns.reduce((sum, [, weight]) => sum + weight, 0) || 1
+  return createSecurityTablePdf({
+    title,
+    event: eventTitle,
+    columns: columns.map(([label, weight]) => [label, (weight / totalWeight) * usableWidth]),
+    rows,
+    summary,
+    notes,
+    locale,
+    t,
+  })
+}
+
+/**
+ * Listado oficial de contingencia: arma las filas de la partición, calcula su
+ * huella, lo registra en el servidor (número, versión, código de
+ * verificación; reemplaza al anterior de la misma partición) y descarga el
+ * PDF. Sin señal o sin permiso para registrar, sale igual con referencia
+ * LOCAL y la leyenda "no registrado": el papel es justamente para cuando
+ * falla todo lo demás.
+ */
+export async function downloadCheckinListPdf(options) {
+  const now = options.now ?? new Date()
+  const { digestRows, total } = buildCheckinChecklist({ ...options, now })
+  const cutoffAt = new Date(options.snapshot ?? now).toISOString()
+  let listMeta = {
+    reference: localListReference({ eventSlug: options.eventSlug, partition: options.partition, now }),
+    registered: false,
+    version: null,
+    verificationCode: null,
+    qrDataUrl: null,
+  }
+  if (!options.offline && options.eventSlug && options.registerList) {
+    try {
+      const digest = await checklistDigest(digestRows)
+      const registered = await options.registerList(options.eventSlug, {
+        ...(options.partition?.from ? { partition: options.partition } : {}),
+        rowCount: total,
+        digest,
+        cutoffAt,
+      })
+      listMeta = {
+        reference: registered.reference,
+        registered: true,
+        version: registered.version,
+        verificationCode: registered.document?.verificationCode ?? null,
+        qrDataUrl: null,
+      }
+      if (registered.document?.verifyUrl && options.makeQr) {
+        listMeta.qrDataUrl = await options.makeQr(registered.document.verifyUrl).catch(() => null)
+      }
+    } catch {
+      // Se imprime como LOCAL: mejor un papel sin registrar que ningún papel.
+    }
+  }
+  const pdf = createCheckinListPdf({ ...options, now, listMeta })
+  const partSuffix = options.partition?.from ? `-${options.partition.from}${options.partition.to}` : ''
+  downloadBlob(pdf.output('blob'), fileName(`listado-oficial${partSuffix}`.toLowerCase(), options.eventSlug))
+  return listMeta
 }
 
 export function downloadSecurityRosterPdf(options) {

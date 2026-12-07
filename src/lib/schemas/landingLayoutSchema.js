@@ -1,10 +1,13 @@
 import {
   CORE_BLOCK_ORDER,
   CUSTOM_BLOCK_TYPES,
+  isSafeLandingFilePath,
   isSafeLandingHref,
   isSafeLandingImagePath,
+  isSafeLandingSocialHref,
   isSafeLandingVideoUrl,
   LANDING_BLOCK_LIMITS,
+  LANDING_SOCIAL_KEYS,
 } from '../eventLandingLayout.js'
 import { LANDING_MOTION_PRESETS } from '../eventLandingMotion.js'
 
@@ -20,34 +23,28 @@ export function buildLandingLayoutSchema(z) {
   const text = (max) => z.string().trim().max(max)
   const blockTypes = [...CORE_BLOCK_ORDER, ...Object.keys(CUSTOM_BLOCK_TYPES)]
 
-  const props = z
-    .object({
-      eyebrow: text(LANDING_BLOCK_LIMITS.eyebrow).optional(),
-      title: text(LANDING_BLOCK_LIMITS.title).optional(),
-      body: text(LANDING_BLOCK_LIMITS.body).optional(),
-      label: text(LANDING_BLOCK_LIMITS.label).optional(),
-      href: text(LANDING_BLOCK_LIMITS.href)
-        .refine(isSafeLandingHref, 'landingLayoutHrefInvalid')
-        .optional(),
-      path: text(LANDING_BLOCK_LIMITS.path)
-        .refine(isSafeLandingImagePath, 'landingHeroImagePathInvalid')
-        .optional(),
-      alt: text(LANDING_BLOCK_LIMITS.alt).optional(),
-      caption: text(LANDING_BLOCK_LIMITS.caption).optional(),
-      video: text(LANDING_BLOCK_LIMITS.video)
-        .refine(isSafeLandingVideoUrl, 'landingLayoutVideoInvalid')
-        .optional(),
-      // Galería y sponsors: una ruta por foto o logo.
-      ...Object.fromEntries(
-        Array.from({ length: LANDING_BLOCK_LIMITS.sponsorLogos }, (_, index) => [
-          `path${index + 1}`,
-          text(LANDING_BLOCK_LIMITS.path)
-            .refine(isSafeLandingImagePath, 'landingHeroImagePathInvalid')
-            .optional(),
-        ]),
-      ),
-    })
-    .strict()
+  // Una regla por clave, derivada de los tipos de bloque: una clave nueva en
+  // `CUSTOM_BLOCK_TYPES` entra acá con su tope sin tocar este archivo.
+  const socialKeys = new Set(LANDING_SOCIAL_KEYS)
+  const rule = (key, limitKey) => {
+    const base = text(LANDING_BLOCK_LIMITS[limitKey])
+    if (limitKey === 'href') {
+      return socialKeys.has(key)
+        ? base.refine(isSafeLandingSocialHref, 'landingLayoutSocialInvalid')
+        : base.refine(isSafeLandingHref, 'landingLayoutHrefInvalid')
+    }
+    if (limitKey === 'path') return base.refine(isSafeLandingImagePath, 'landingHeroImagePathInvalid')
+    if (limitKey === 'file') return base.refine(isSafeLandingFilePath, 'landingLayoutFileInvalid')
+    if (limitKey === 'video') return base.refine(isSafeLandingVideoUrl, 'landingLayoutVideoInvalid')
+    return base
+  }
+  const shape = {}
+  for (const blockProps of Object.values(CUSTOM_BLOCK_TYPES)) {
+    for (const [key, limitKey] of Object.entries(blockProps)) {
+      shape[key] ??= rule(key, limitKey).optional()
+    }
+  }
+  const props = z.object(shape).strict()
 
   const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'landingLayoutColorInvalid')
 

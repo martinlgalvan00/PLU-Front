@@ -1170,3 +1170,169 @@
     min-height: 40px;
   }
 }
+
+/* ---- Comparación, otras monedas y exportación ---- */
+
+.admin-finance__compare,
+.admin-finance__foreign {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 0;
+}
+
+.admin-finance__compare-delta::before {
+  content: ' · ';
+}
+
+.admin-finance__export-xlsx {
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.admin-finance__export-xlsx:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.admin-finance__export-xlsx:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-finance__export-xlsx:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Con selector de evento la fila de carga suma una columna; debajo de 1180px
+   el evento baja a la fila del detalle. */
+.ledger-composer:has(.ledger-composer__field--event) {
+  grid-template-columns: auto 148px minmax(140px, 0.7fr) minmax(180px, 1.4fr) 130px minmax(150px, 0.8fr) auto;
+}
+
+.ledger-composer__field--event select {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .ledger-composer:has(.ledger-composer__field--event) {
+    grid-template-columns: auto 148px minmax(140px, 1fr) 140px;
+  }
+
+  .ledger-composer__field--event {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Resultado por mes y por evento ---- */
+
+.ledger-breakdown {
+  display: grid;
+  gap: var(--space-lg) var(--space-2xl);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  margin-block: var(--space-md);
+}
+
+.ledger-breakdown__panel {
+  min-width: 0;
+}
+
+.ledger-breakdown__title {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+}
+
+.ledger-breakdown__table {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+.ledger-breakdown__table th,
+.ledger-breakdown__table td {
+  border-bottom: 1px solid var(--admin-hairline);
+  padding: 7px 6px;
+  text-align: start;
+}
+
+.ledger-breakdown__table thead th {
+  color: var(--admin-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ledger-breakdown__table tbody th {
+  color: var(--admin-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ledger-breakdown__num {
+  text-align: end !important;
+  white-space: nowrap;
+}
+
+.ledger-breakdown__num.is-negative {
+  color: var(--color-danger-text);
+}
+
+.ledger-breakdown__link {
+  background: none;
+  border: 0;
+  color: var(--admin-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--admin-hairline);
+  text-underline-offset: 3px;
+}
+
+.ledger-breakdown__link:hover {
+  text-decoration-color: currentColor;
+}
+
+.ledger-breakdown__link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.ledger-breakdown__muted,
+.ledger-breakdown__note {
+  color: var(--admin-muted);
+  font-weight: 400;
+}
+
+.ledger-breakdown__note {
+  font-size: 11.5px;
+  margin: 6px 0 0;
+}
+
+@media (max-width: 640px) {
+  .ledger-breakdown__table th,
+  .ledger-breakdown__table td {
+    padding-inline: 4px;
+  }
+
+  .ledger-breakdown__table {
+    font-size: 12.5px;
+  }
+}

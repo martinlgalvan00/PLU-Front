@@ -217,6 +217,10 @@ export function createPaymentNotificationService({
 
     if (payment.status !== 'aprobado') return []
 
+    // Pago tardío sobre una reserva vencida sin cupo: no hay entradas que
+    // confirmar. La orden queda para devolver y el aviso es el del reembolso.
+    if (result?.needsRefund) return []
+
     // Una aprobación es un único hecho para la persona. El comprobante y los
     // derechos que habilitó viajan juntos; antes un combo generaba cuatro
     // correos consecutivos desde el mismo webhook.

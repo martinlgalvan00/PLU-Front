@@ -28,6 +28,7 @@ export function useOfflineCheckinSync(eventSlug, enabled = true) {
   const [pendingCount, setPendingCount] = useState(0)
   const [failedCount, setFailedCount] = useState(0)
   const [conflictCount, setConflictCount] = useState(0)
+  const [conflicts, setConflicts] = useState([])
   const [queueLog, setQueueLog] = useState([])
   const [syncing, setSyncing] = useState(false)
   const [lastSyncedAt, setLastSyncedAt] = useState(null)
@@ -47,6 +48,7 @@ export function useOfflineCheckinSync(eventSlug, enabled = true) {
       setPendingCount(log.filter((item) => item.status === 'pending').length)
       setFailedCount(log.filter((item) => item.status === 'exhausted').length)
       setConflictCount(conflicts.length)
+      setConflicts(conflicts)
       setQueueLog(log)
     } catch {
       setSyncIssue('storage')
@@ -139,7 +141,10 @@ export function useOfflineCheckinSync(eventSlug, enabled = true) {
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true)
-      void reloadAndSync().catch(() => {})
+      // Lo que se agotó durante el corte vuelve a la cola: volvió la señal.
+      const reopen =
+        enabled && eventSlug ? reopenExhaustedCheckins(eventSlug).catch(() => 0) : Promise.resolve(0)
+      void reopen.then(() => reloadAndSync()).catch(() => {})
     }
     function handleOffline() {
       setIsOnline(false)
@@ -151,7 +156,7 @@ export function useOfflineCheckinSync(eventSlug, enabled = true) {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [reloadAndSync])
+  }, [enabled, eventSlug, reloadAndSync])
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -165,6 +170,7 @@ export function useOfflineCheckinSync(eventSlug, enabled = true) {
     pendingCount,
     failedCount,
     conflictCount,
+    conflicts,
     queueLog,
     syncing,
     syncIssue,

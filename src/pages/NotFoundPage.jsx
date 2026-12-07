@@ -1,8 +1,7 @@
 import '../styles/pages/institutional-pages.css'
 import '../styles/pages/not-found.css'
-import { ArrowRight, Compass, Mail } from 'lucide-react'
+import { ArrowRight, Mail } from 'lucide-react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
-import Reveal from '../components/ui/Reveal.jsx'
 import Button from '../components/ui/Button.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 
@@ -25,39 +24,16 @@ export default function NotFoundPage({ onNavigate }) {
 
   return (
     <main className="institutional-page not-found-page">
+      {/* Una sola banda: la foto del peso muerto es ambiente (decorativa, en
+          ::before), no se presenta como atleta de PLU. */}
       <InstitutionalPageHero
-        aside={
-          <dl className="institutional-hero__ledger">
-            <div>
-              <dt>{t('pages.notFound.heroLedgerCode')}</dt>
-              <dd>404</dd>
-            </div>
-            <div>
-              <dt>{t('pages.notFound.heroLedgerChannel')}</dt>
-              <dd>{t('pages.notFound.heroLedgerChannelValue')}</dd>
-            </div>
-          </dl>
-        }
-        breadcrumb={t('pages.notFound.heroBreadcrumb')}
-        description={t('pages.notFound.heroDesc')}
-        eyebrow={t('pages.notFound.heroChapter')}
-        index="404"
-        onHome={goHome}
-        title={t('pages.notFound.heroTitle')}
-      />
-
-      <div className="institutional-page__inner not-found-page__inner">
-        <Reveal as="section" variant="fade" className="not-found-page__panel" aria-labelledby="not-found-panel-title">
-          <Compass className="not-found-page__icon" size={28} aria-hidden />
-          <p className="institutional-kicker">01 / {t('pages.notFound.panelEyebrow')}</p>
-          <h2 id="not-found-panel-title">{t('pages.notFound.panelTitle')}</h2>
-          <p className="not-found-page__lead">{t('pages.notFound.panelLead')}</p>
+        actions={
           <div
             className="not-found-page__actions"
             role="group"
             aria-label={t('pages.notFound.actionsAria')}
           >
-            <Button type="button" onClick={goHome}>
+            <Button type="button" className="not-found-page__primary" onClick={goHome}>
               {t('pages.notFound.ctaHome')}
               <ArrowRight size={16} aria-hidden />
             </Button>
@@ -66,8 +42,15 @@ export default function NotFoundPage({ onNavigate }) {
               {t('pages.notFound.ctaContact')}
             </Button>
           </div>
-        </Reveal>
-      </div>
+        }
+        breadcrumb={t('pages.notFound.heroBreadcrumb')}
+        className="not-found-hero surface-dark-island bg-surface bg-surface--deadlift"
+        description={t('pages.notFound.heroDesc')}
+        eyebrow={t('pages.notFound.heroChapter')}
+        index="404"
+        onHome={goHome}
+        title={t('pages.notFound.heroTitle')}
+      />
     </main>
   )
 }

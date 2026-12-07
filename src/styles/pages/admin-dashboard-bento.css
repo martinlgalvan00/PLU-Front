@@ -286,54 +286,71 @@
   padding: 0;
 }
 
-.admin-ops__focus-item {
-  align-items: center;
+/* Cada tema es un botón de fila completa: ícono de severidad en su círculo,
+   la cifra adentro de la frase y la salida a la derecha. La severidad vive
+   solo en el ícono; la cifra va en tinta. */
+.admin-ops__focus-list > li + li {
   border-top: 1px solid var(--admin-hairline);
-  column-gap: 12px;
+}
+
+.admin-ops__focus-list {
+  border-top: 1px solid var(--admin-hairline);
+}
+
+.admin-ops__focus-item {
+  --focus-tone: var(--admin-muted);
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--admin-ink);
+  column-gap: 14px;
+  cursor: pointer;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  font: inherit;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 4px -10px;
   min-height: 60px;
-  padding: 8px 0;
+  padding: 8px 10px;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+  width: calc(100% + 20px);
+}
+
+.admin-ops__focus-item--urgent {
+  --focus-tone: var(--admin-status-danger);
+}
+
+.admin-ops__focus-item--warning {
+  --focus-tone: var(--admin-status-warning);
+}
+
+.admin-ops__focus-item--info {
+  --focus-tone: var(--admin-accent);
 }
 
 .admin-ops__focus-icon {
   align-items: center;
+  background: color-mix(in srgb, var(--focus-tone) 14%, transparent);
+  border-radius: 50%;
+  color: var(--focus-tone);
   display: inline-flex;
-  height: 28px;
+  height: 34px;
   justify-content: center;
-  width: 20px;
-}
-
-/* Severidad en ícono y dato; el resto de la fila es tinta. */
-.admin-ops__focus-item--urgent .admin-ops__focus-icon,
-.admin-ops__focus-item--urgent .admin-ops__focus-stat {
-  color: var(--admin-status-danger);
-}
-
-.admin-ops__focus-item--warning .admin-ops__focus-icon,
-.admin-ops__focus-item--warning .admin-ops__focus-stat {
-  color: var(--admin-status-warning);
-}
-
-.admin-ops__focus-item--info .admin-ops__focus-icon,
-.admin-ops__focus-item--info .admin-ops__focus-stat {
-  color: var(--admin-accent);
+  width: 34px;
 }
 
 .admin-ops__focus-stat {
   font-family: var(--font-display, var(--font-family));
-  font-size: 22px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  min-width: 2ch;
-  text-align: right;
+  letter-spacing: -0.02em;
 }
 
 .admin-ops__focus-copy {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -341,13 +358,13 @@
   color: var(--admin-ink);
   font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.01em;
   line-height: 1.3;
 }
 
 .admin-ops__focus-meta {
   color: var(--admin-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -356,19 +373,11 @@
 
 .admin-ops__focus-open {
   align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: var(--border-radius-pill);
-  color: var(--admin-accent);
-  cursor: pointer;
+  color: var(--admin-muted);
   display: inline-flex;
-  font: inherit;
   font-size: 12.5px;
   font-weight: 650;
   gap: 5px;
-  justify-content: flex-end;
-  min-height: 44px;
-  padding: 0 6px 0 10px;
 }
 
 .admin-ops__focus-open svg,
@@ -377,19 +386,23 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .admin-ops__focus-open:hover {
+  .admin-ops__focus-item:hover {
+    background: var(--admin-control-hover);
+  }
+
+  .admin-ops__focus-item:hover .admin-ops__focus-open {
     color: var(--admin-ink);
   }
 
-  .admin-ops__focus-open:hover svg,
+  .admin-ops__focus-item:hover .admin-ops__focus-open svg,
   .admin-ops__work-cta:hover svg {
     transform: translateX(2px);
   }
 }
 
-.admin-ops__focus-open:focus-visible {
+.admin-ops__focus-item:focus-visible {
   outline: 2px solid var(--admin-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .admin-ops__focus-clear {
@@ -412,17 +425,14 @@
   margin: 0;
 }
 
+/* Angosto: la flecha sola alcanza para decir que la fila lleva a algún lado. */
 @container ops-focus (max-width: 380px) {
   .admin-ops__focus-item {
     column-gap: 10px;
-    grid-template-columns: auto auto minmax(0, 1fr);
   }
 
-  .admin-ops__focus-open {
-    grid-column: 3;
-    justify-content: flex-start;
-    min-height: 36px;
-    padding: 0;
+  .admin-ops__focus-open > span {
+    display: none;
   }
 }
 
@@ -619,6 +629,53 @@
   .admin-ops__work .action-queue__card .action-queue__btn {
     min-height: 36px;
   }
+}
+
+/* Fila de la cola: "Validar" es la única acción llena; "Ver" queda como
+   enlace; ocultar aparece al pasar o al llegar con el teclado. */
+.admin-ops__work .action-queue__btn--primary.action-queue__btn {
+  background: var(--admin-ink);
+  border: 0;
+  border-radius: 8px;
+  color: var(--admin-surface) !important;
+  font-weight: 650;
+  padding-inline: 14px;
+}
+
+.admin-ops__work .action-queue__btn--primary.action-queue__btn:hover {
+  background: color-mix(in srgb, var(--admin-ink) 86%, var(--admin-surface));
+  color: var(--admin-surface) !important;
+}
+
+.admin-ops__work .action-queue__btn--ghost {
+  color: var(--admin-muted);
+  font-weight: 600;
+}
+
+.admin-ops__work .action-queue__btn--ghost:hover {
+  color: var(--admin-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-ops__work .action-queue__btn--dismiss {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+  }
+
+  .admin-ops__work .action-queue__card:hover .action-queue__btn--dismiss,
+  .admin-ops__work .action-queue__card:focus-within .action-queue__btn--dismiss {
+    opacity: 1;
+  }
+}
+
+.action-queue__tag {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-text-secondary, var(--admin-muted));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 8px;
 }
 
 .admin-ops__pending-list {

@@ -198,7 +198,7 @@
 .staff-rail__step[data-state='done'] .staff-rail__dot {
   background: var(--color-brand-gold);
   border-color: var(--color-brand-gold);
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
 }
 
 .staff-rail__step a:focus-visible {

@@ -173,11 +173,12 @@
 
 .institutional-closing h2 {
   color: inherit;
-  font-family: var(--font-display);
-  font-size: clamp(26px, 3.6vw, 46px);
-  font-weight: 760;
-  letter-spacing: -0.045em;
-  line-height: 1.02;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
+  text-transform: uppercase;
   margin: 0;
   max-width: 18ch;
   text-wrap: balance;
@@ -189,8 +190,8 @@
 }
 
 .institutional-closing__kicker {
-  color: var(--plu-gold-400);
-  font-size: 10px;
+  color: var(--color-accent-hover);
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.18em;
   margin: 0;
@@ -307,10 +308,10 @@
 }
 
 .standards-page--institutional .standards-grid__list h3 {
-  font-size: clamp(24px, 3vw, 36px);
-  font-weight: 760;
-  letter-spacing: -0.045em;
-  line-height: 1.04;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 
 .standards-page--institutional .standards-grid__list p {
@@ -365,9 +366,9 @@
 .standards-page--institutional .standards-lookup__search input {
   color: var(--institution-text);
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.6vw, 30px);
-  font-weight: 620;
-  letter-spacing: -0.03em;
+  font-size: clamp(17px, 1.6vw, 20px);
+  font-weight: 500;
+  letter-spacing: -0.005em;
   min-height: 44px;
 }
 
@@ -412,10 +413,12 @@
 }
 
 .faq-page--institutional .faq-finder__intro h2 {
-  font-size: clamp(30px, 4.4vw, 56px);
-  font-weight: 760;
-  letter-spacing: -0.05em;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
   line-height: 1;
+  text-transform: uppercase;
   max-width: 16ch;
   text-wrap: balance;
 }
@@ -446,9 +449,9 @@
 .faq-page--institutional .faq-search input {
   color: var(--institution-text);
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.6vw, 30px);
-  font-weight: 620;
-  letter-spacing: -0.03em;
+  font-size: clamp(17px, 1.6vw, 20px);
+  font-weight: 500;
+  letter-spacing: -0.005em;
 }
 
 .faq-page--institutional .faq-search button {
@@ -536,23 +539,14 @@
   top: calc(var(--header-height-scrolled, 64px) + 24px);
 }
 
-.faq-page--institutional .faq-institutional-section > header > span {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
 .faq-page--institutional .faq-institutional-section > header h2 {
-  font-family: var(--font-display);
-  font-size: clamp(24px, 2.8vw, 34px);
-  font-weight: 740;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
+  text-transform: uppercase;
   text-wrap: balance;
-}
-
-.faq-page--institutional .faq-institutional-section > header small {
-  font-size: 11px;
-  letter-spacing: 0.06em;
 }
 
 /* Acordeón: filas abiertas, sin fondos ni bordes laterales */
@@ -641,7 +635,6 @@
   }
 
   .faq-page--institutional .faq-institutional-section > header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
     position: static;
   }
 }

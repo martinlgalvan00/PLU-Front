@@ -220,7 +220,29 @@ describe('RegisterPage — divisiones', () => {
     expect(document.querySelector('.register-competition-ticket__picks').textContent).toMatch(
       /Junior \+ Open/,
     )
-    expect(document.querySelector('.plu-checkout__pill-price').textContent).toMatch(/112\.500/)
+    expect(document.querySelector('.register-competition-ticket__total').textContent).toMatch(/112\.500/)
+  })
+
+  it('con un solo medio, el resumen lo nombra como dato; con varios, lista el precio de cada uno', () => {
+    const { unmount } = renderCompetition()
+    const single = document.querySelector('.register-competition-ticket__method')
+    expect(single.textContent).toMatch(/Mercado Pago/)
+    expect(document.querySelector('.register-competition-ticket__methods')).toBeNull()
+    unmount()
+
+    renderCompetition({
+      checkoutAvailability: {
+        paymentChannels: {
+          registration: { mercado_pago: true, bank_transfer: true },
+        },
+      },
+    })
+    const rows = [...document.querySelectorAll('.register-competition-ticket__methods dl > div')]
+    expect(rows.length).toBeGreaterThan(1)
+    expect(rows.every((row) => row.querySelector('dd'))).toBe(true)
+    expect(document.querySelector('.register-competition-ticket__methods .is-selected').textContent).toMatch(
+      /Mercado Pago/,
+    )
   })
 
   it('solo Open paga el precio completo y no muestra el recargo', () => {
