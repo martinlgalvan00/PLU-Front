@@ -222,7 +222,9 @@
   display: grid;
   gap: clamp(72px, 10vw, 136px);
   margin: 0 auto;
-  max-width: 1240px;
+  /* Columna del sitio: con 1240 fijos el cuerpo arrancaba 60 px más adentro
+     que el titular de la portada. */
+  max-width: var(--max-width-content);
   padding: clamp(64px, 9vw, 120px) var(--institution-gutter) clamp(72px, 10vw, 128px);
   width: 100%;
 }
@@ -423,7 +425,7 @@
   gap: 36px clamp(32px, 6vw, 96px);
   grid-template-columns: minmax(0, 1fr) minmax(260px, auto);
   margin: 0 auto;
-  max-width: 1240px;
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
 }
 
 .team-close .team-head__eyebrow {

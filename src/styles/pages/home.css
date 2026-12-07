@@ -2697,6 +2697,49 @@
    (siempre claras, como el artifact HTML)
    ============================================= */
 
+/* Una sola columna en toda la portada, la misma del resto del sitio y del
+   footer: cada sección arrancaba en un borde distinto (40, 64, 66, 72 u 82 px
+   a 1440) según su gutter y su ancho máximo. */
+.home-page .home-section {
+  padding-inline: var(--institution-gutter);
+}
+
+.home-page .home-section__inner {
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+}
+
+/* Piezas a sangre: el texto arranca en el borde de la columna, no en un
+   gutter propio. La banda del Pitbull mide la columna sobre su propio ancho
+   (container query: 100vw sumaría la barra de scroll). */
+@media (min-width: 960px) {
+  .home-page .pitbull-spotlight--home-bleed {
+    container-type: inline-size;
+  }
+
+  .home-page .pitbull-spotlight--home-bleed .pitbull-spotlight__home-overlay {
+    justify-self: stretch;
+    max-width: none;
+    padding-left: max(
+      var(--institution-gutter),
+      calc((100cqw - var(--max-width-content)) / 2 + var(--institution-gutter))
+    );
+  }
+}
+
+@media (min-width: 769px) {
+  .home-page .hero__copy {
+    padding-inline: var(--institution-gutter);
+  }
+
+  .home-page .hero__shell {
+    max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+  }
+
+  .home-page .hero__copy-inner {
+    max-width: none;
+  }
+}
+
 .home-section--canvas-light {
   background: var(--home-canvas-bg);
   border-block: none;
