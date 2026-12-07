@@ -9,6 +9,7 @@ import mapWebp from '../assets/atmosphere/map-1280.webp'
 import mapWebp720 from '../assets/atmosphere/map-720.webp'
 import AnthemPlayer from '../components/ui/AnthemPlayer.jsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
+import NationalPrimeTime from '../components/ui/NationalPrimeTime.jsx'
 import NationalSoonHero from '../components/ui/NationalSoonHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import ResponsivePhoto from '../components/ui/ResponsivePhoto.jsx'
@@ -27,7 +28,11 @@ import {
 } from '../services/nationalChampionshipService.js'
 
 function scrollToId(id) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Con "reducir movimiento" el salto es directo, sin desplazamiento animado.
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
 }
 
 function fill(template, values) {
@@ -50,6 +55,52 @@ function RoadProgress({ targetRef, still }) {
   const scaleY = useSpring(scrollYProgress, { stiffness: 140, damping: 30, mass: 0.4 })
   if (still) return <span className="national-road__progress is-still" aria-hidden />
   return <m.span className="national-road__progress" style={{ scaleY }} aria-hidden />
+}
+
+/**
+ * Cierre de la página: la acción para llegar al Nacional (afiliarse) y los
+ * estándares. Va en la página completa y también debajo de Prime Time en
+ * "Próximamente": después de contar a dónde se llega, dice cómo empezar.
+ */
+function NationalClosing({ copy, year, title, onNavigate }) {
+  return (
+    <section
+      className="national-closing surface-dark-island bg-surface bg-surface--midnight"
+      aria-labelledby="national-closing-title"
+    >
+      {year ? (
+        <span className="national-closing__year" aria-hidden>
+          {year}
+        </span>
+      ) : null}
+      <Reveal className="national-closing__inner" variant="up">
+        <h2 id="national-closing-title" className="national-closing__title">
+          {title ?? copy.closing.title}
+        </h2>
+        <p className="national-closing__lead">{copy.closing.lead}</p>
+        <div className="national-closing__actions">
+          <button
+            type="button"
+            className="btn btn--gold national-closing__cta"
+            onClick={() => onNavigate?.('members')}
+          >
+            {copy.closing.primary}
+          </button>
+          <button
+            type="button"
+            className="national-hero__link"
+            onClick={() => onNavigate?.('standards')}
+          >
+            {copy.closing.secondary}
+            <ArrowRight size={14} aria-hidden />
+          </button>
+        </div>
+        <p className="national-closing__signature">
+          <strong>{copy.closing.signature}</strong> {copy.closing.signatureSub}
+        </p>
+      </Reveal>
+    </section>
+  )
 }
 
 export default function NationalChampionshipPage({ onNavigate, onSelectEvent, events = [] }) {
@@ -102,7 +153,8 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     retryLabel: copy.anthem.retry,
   }
 
-  // Edición sin publicar: solo la portada, con el himno y su pausa a la vista.
+  // Edición sin publicar: la portada con el himno y, debajo, Prime Time, que
+  // ya está confirmado oficialmente. Fechas, sede y tabla esperan la edición.
   if (edition?.comingSoon) {
     return (
       <main className="national-page national-page--soon">
@@ -114,6 +166,15 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
           year={edition.year}
           anthemSrc={anthemSrc}
           anthemCopy={anthemCopy}
+          moreLabel={copy.soon.primeTimeLink}
+          onMore={() => scrollToId('prime-time')}
+        />
+        <NationalPrimeTime copy={copy} edition={edition} sources={sources} />
+        <NationalClosing
+          copy={copy}
+          year={edition.year}
+          title={copy.soon.closingTitle}
+          onNavigate={onNavigate}
         />
       </main>
     )
@@ -362,88 +423,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
         </div>
       </section>
 
-      {/* ── Prime Time ── */}
-      <section
-        className="national-prime surface-dark-island bg-surface bg-surface--steel"
-        id="prime-time"
-        aria-labelledby="national-prime-title"
-      >
-        <div className="national-prime__inner">
-          <Reveal className="national-prime__head" variant="up">
-            <div className="national-prime__head-title">
-              <p className="national-eyebrow">
-                {fill(copy.meta.edition, { year: edition?.year ?? '' })}
-              </p>
-              <h2 id="national-prime-title" className="national-prime__title">
-                {copy.primeTime.title}
-              </h2>
-              <p className="national-prime__lead">{copy.primeTime.lead}</p>
-            </div>
-            <p className="national-prime__what">{copy.primeTime.what}</p>
-          </Reveal>
-
-          {/* Escalera de selección: cada nivel se angosta y entre nivel y
-              nivel va el filtro que lo separa. Sin números inventados. */}
-          <ol className="national-prime__ladder" aria-label={copy.primeTime.gatesLabel}>
-            {copy.primeTime.tiers.map((tier, index) => {
-              const gate = copy.primeTime.gates[index]
-              const top = index === copy.primeTime.tiers.length - 1
-              return (
-                <Reveal
-                  as="li"
-                  key={tier.id}
-                  className={`national-prime__tier national-prime__tier--${index + 1}`}
-                  variant="up"
-                >
-                  <div className="national-prime__bar">
-                    <span className="national-prime__tier-label">{tier.label}</span>
-                    <span className="national-prime__tier-sub">{tier.sub}</span>
-                    {top ? (
-                      <span className="national-prime__tier-meta">
-                        {copy.primeTime.slots}:{' '}
-                        <strong>
-                          {edition?.primeTime?.slots != null
-                            ? String(edition.primeTime.slots)
-                            : pending}
-                        </strong>
-                      </span>
-                    ) : null}
-                  </div>
-                  {gate ? (
-                    <div className="national-prime__gate">
-                      <h3 className="national-prime__gate-title">
-                        <span>{gate.step}</span> {gate.title}
-                      </h3>
-                      <p className="national-prime__gate-rule">{gate.rule}</p>
-                      <p className="national-prime__gate-text">{gate.text}</p>
-                    </div>
-                  ) : null}
-                </Reveal>
-              )
-            })}
-          </ol>
-
-          <Reveal className="national-prime__note" variant="up">
-            <div className="national-prime__note-head">
-              <p className="national-eyebrow">{copy.primeTime.note.eyebrow}</p>
-              <h3 className="national-prime__note-title">{copy.primeTime.note.title}</h3>
-            </div>
-            {[copy.primeTime.note.keeps, copy.primeTime.note.changes].map((group, index) => (
-              <div
-                key={group.label}
-                className={`national-prime__note-col${index === 1 ? ' national-prime__note-col--changes' : ''}`}
-              >
-                <h4 className="national-prime__note-label">{group.label}</h4>
-                <ul>
-                  {group.items.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </Reveal>
-        </div>
-      </section>
+      <NationalPrimeTime copy={copy} edition={edition} />
 
       {/* ── Información oficial ── */}
       <section className="national-info" aria-labelledby="national-info-title">
@@ -542,43 +522,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
         </div>
       </section>
 
-      {/* ── Cierre ── */}
-      <section
-        className="national-closing surface-dark-island bg-surface bg-surface--midnight"
-        aria-labelledby="national-closing-title"
-      >
-        {edition?.year ? (
-          <span className="national-closing__year" aria-hidden>
-            {edition.year}
-          </span>
-        ) : null}
-        <Reveal className="national-closing__inner" variant="up">
-          <h2 id="national-closing-title" className="national-closing__title">
-            {copy.closing.title}
-          </h2>
-          <p className="national-closing__lead">{copy.closing.lead}</p>
-          <div className="national-closing__actions">
-            <button
-              type="button"
-              className="btn btn--gold national-closing__cta"
-              onClick={() => onNavigate?.('members')}
-            >
-              {copy.closing.primary}
-            </button>
-            <button
-              type="button"
-              className="national-hero__link"
-              onClick={() => onNavigate?.('standards')}
-            >
-              {copy.closing.secondary}
-              <ArrowRight size={14} aria-hidden />
-            </button>
-          </div>
-          <p className="national-closing__signature">
-            <strong>{copy.closing.signature}</strong> {copy.closing.signatureSub}
-          </p>
-        </Reveal>
-      </section>
+      <NationalClosing copy={copy} year={edition?.year} onNavigate={onNavigate} />
     </main>
   )
 }

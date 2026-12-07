@@ -5,9 +5,17 @@ import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 
 const DEFAULT_VOLUME = 0.8
 const SKIP_SECONDS = 10
-const BARS = 48
+// Bandas del espectro. El halo las dibuja espejadas: 2 × BANDS barras alrededor del medallón.
+const BANDS = 28
 // Hasta ~12 kHz: arriba de eso la música casi no tiene energía y las barras quedarían vacías.
 const SPECTRUM_BINS = 70
+// Las primeras bandas son los graves (timbales, bronces bajos): marcan el pulso.
+const BASS_BANDS = 6
+// Distancia del halo al borde del medallón y largo máximo de cada barra (px CSS).
+const HALO_GAP = 4
+const HALO_REACH = 14
+// Al dar play el volumen entra con un fundido corto, no de golpe.
+const FADE_IN_SECONDS = 0.9
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '0:00'
@@ -118,84 +126,130 @@ function useOutOfView(ref) {
 }
 
 /**
- * Dibuja el espectro real del audio. Parado, en pausa o sin Web Audio queda
- * una línea base quieta: nunca una onda inventada. Devuelve el nivel (0..1)
- * por `onLevel` para que la portada module su luz ambiental.
+ * Halo con el espectro real del audio alrededor del medallón: barras radiales
+ * espejadas (graves arriba, agudos abajo), así la forma es simétrica como un
+ * sol. Parado, en pausa, con "reducir movimiento" o sin Web Audio no dibuja
+ * nada: nunca una onda inventada. Devuelve el nivel general y el de graves
+ * (0..1) por `onLevel`, y deja el pulso de graves en `--anthem-pulse` del
+ * reproductor, sin estado de React (no re-renderiza por frame).
  */
-function useSpectrum({ canvasRef, graphRef, active, onLevelRef }) {
+function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
   useEffect(() => {
     const canvas = canvasRef.current
-    // Sin Canvas 2D (entornos sin render) no hay visualizador: el reproductor funciona igual.
+    const root = rootRef.current
+    // Sin Canvas 2D (entornos sin render) no hay halo: el reproductor funciona igual.
     if (!canvas || typeof window.CanvasRenderingContext2D === 'undefined') return undefined
     const context = canvas.getContext('2d')
     if (!context) return undefined
 
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    let frame = 0
-    let level = 0
-    const notify = (value) => onLevelRef.current?.(value)
-
-    function fit() {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2)
-      const width = Math.round(canvas.clientWidth * ratio)
-      const height = Math.round(canvas.clientHeight * ratio)
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width
-        canvas.height = height
-      }
-      return { width, height, ratio }
-    }
-
-    function paint(values) {
-      const { width, height, ratio } = fit()
-      if (!width || !height) return
-      context.clearRect(0, 0, width, height)
-      context.fillStyle = getComputedStyle(canvas).color
-      const slot = width / BARS
-      const barWidth = Math.max(1, Math.round(1.5 * ratio))
-      for (let index = 0; index < BARS; index += 1) {
-        const amount = values ? values[index] : 0
-        const barHeight = Math.max(Math.round(1.5 * ratio), amount * height)
-        const x = Math.round(index * slot + (slot - barWidth) / 2)
-        context.globalAlpha = values ? 0.4 + amount * 0.6 : 0.3
-        context.fillRect(x, Math.round((height - barHeight) / 2), barWidth, Math.round(barHeight))
-      }
-      context.globalAlpha = 1
+    // Solo se escribe cuando el valor se movió de verdad: cada escritura de
+    // una variable CSS recalcula estilos del bloque que la usa.
+    const written = { level: -1, bass: -1 }
+    const notify = (nextLevel, nextBass) => {
+      if (Math.abs(nextLevel - written.level) < 0.004 && Math.abs(nextBass - written.bass) < 0.004) return
+      written.level = nextLevel
+      written.bass = nextBass
+      onLevelRef.current?.(nextLevel, nextBass)
+      root?.style.setProperty('--anthem-pulse', nextBass.toFixed(3))
     }
 
     const graph = graphRef.current
     if (!active || !graph || reduced) {
-      paint(null)
-      notify(0)
+      // En pausa el halo no se borra: el CSS lo funde con el último cuadro.
+      notify(0, 0)
       return undefined
     }
 
-    const values = new Float32Array(BARS)
+    // Todo lo que no cambia por cuadro se calcula una vez: el color, el tamaño
+    // (lo actualiza un ResizeObserver, no una lectura de layout por cuadro) y
+    // la geometría de cada barra.
+    const color = getComputedStyle(canvas).color
+    const size = { width: 0, height: 0, ratio: 1 }
+    function measure() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2)
+      size.ratio = ratio
+      size.width = Math.round(canvas.clientWidth * ratio)
+      size.height = Math.round(canvas.clientHeight * ratio)
+      if (canvas.width !== size.width || canvas.height !== size.height) {
+        canvas.width = size.width
+        canvas.height = size.height
+      }
+    }
+    measure()
+    const resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    resizer?.observe(canvas)
+
+    const total = BANDS * 2
+    const rays = Array.from({ length: total }, (_, index) => {
+      const angle = -Math.PI / 2 + ((index + 0.5) / total) * Math.PI * 2
+      // Espejo: la banda 0 (graves) arriba al centro, los agudos se juntan abajo.
+      return { band: index < BANDS ? index : total - 1 - index, cos: Math.cos(angle), sin: Math.sin(angle) }
+    })
+    const ranges = Array.from({ length: BANDS }, (_, index) => {
+      // Escala logarítmica: los graves ocupan más barras, como se escuchan.
+      const from = Math.floor(Math.pow(index / BANDS, 1.7) * SPECTRUM_BINS)
+      const to = Math.max(from + 1, Math.floor(Math.pow((index + 1) / BANDS, 1.7) * SPECTRUM_BINS))
+      return [from, to]
+    })
+
+    function paint(values) {
+      const { width, height, ratio } = size
+      if (!width || !height) return
+      context.clearRect(0, 0, width, height)
+      const cx = width / 2
+      const cy = height / 2
+      const inner = cx - (HALO_REACH + 2) * ratio + HALO_GAP * ratio
+      const reach = HALO_REACH * ratio
+      context.strokeStyle = color
+      context.lineCap = 'round'
+      context.lineWidth = Math.max(1, 2 * ratio)
+      for (const ray of rays) {
+        const amount = values[ray.band]
+        if (amount < 0.02) continue
+        const length = Math.max(1.5 * ratio, amount * reach)
+        context.globalAlpha = 0.35 + amount * 0.65
+        context.beginPath()
+        context.moveTo(cx + ray.cos * inner, cy + ray.sin * inner)
+        context.lineTo(cx + ray.cos * (inner + length), cy + ray.sin * (inner + length))
+        context.stroke()
+      }
+      context.globalAlpha = 1
+    }
+
+    const values = new Float32Array(BANDS)
+    let frame = 0
+    let level = 0
+    let bass = 0
     function tick() {
       frame = requestAnimationFrame(tick)
       graph.analyser.getByteFrequencyData(graph.data)
       let energy = 0
-      for (let index = 0; index < BARS; index += 1) {
-        // Escala logarítmica: los graves ocupan más barras, como se escuchan.
-        const from = Math.floor(Math.pow(index / BARS, 1.7) * SPECTRUM_BINS)
-        const to = Math.max(from + 1, Math.floor(Math.pow((index + 1) / BARS, 1.7) * SPECTRUM_BINS))
+      let low = 0
+      for (let index = 0; index < BANDS; index += 1) {
+        const [from, to] = ranges[index]
         let sum = 0
         for (let bin = from; bin < to; bin += 1) sum += graph.data[bin]
         const target = Math.pow(sum / (to - from) / 255, 1.2)
-        values[index] += (target - values[index]) * 0.5
+        // Sube rápido y baja lento: se lee como un pulso, no como ruido.
+        const rate = target > values[index] ? 0.55 : 0.18
+        values[index] += (target - values[index]) * rate
         energy += values[index]
+        if (index < BASS_BANDS) low += values[index]
       }
       paint(values)
-      level += (Math.min(1, (energy / BARS) * 1.6) - level) * 0.15
-      notify(level)
+      level += (Math.min(1, (energy / BANDS) * 1.6) - level) * 0.15
+      bass += (Math.min(1, (low / BASS_BANDS) * 1.15) - bass) * 0.3
+      notify(level, bass)
     }
     tick()
 
     return () => {
       cancelAnimationFrame(frame)
-      notify(0)
+      resizer?.disconnect()
+      notify(0, 0)
     }
-  }, [active, canvasRef, graphRef, onLevelRef])
+  }, [active, canvasRef, rootRef, graphRef, onLevelRef])
 }
 
 /**
@@ -209,7 +263,8 @@ function useSpectrum({ canvasRef, graphRef, active, onLevelRef }) {
  * - Seek y volumen son controles nativos (range) con teclado y nombre accesible.
  *
  * `quiet`: el medallón no compite con la acción principal del bloque.
- * `onLevel(0..1)`: nivel real del audio, para luz ambiental de la portada.
+ * `onLevel(level, bass)`: nivel real del audio y de sus graves (0..1), para
+ * que la portada module su luz y la bandera.
  */
 export default function AnthemPlayer({
   src,
@@ -246,7 +301,11 @@ export default function AnthemPlayer({
   const applyVolume = useCallback((next) => {
     const audio = audioRef.current
     const graph = graphRef.current
-    if (graph) graph.gain.gain.value = next.muted ? 0 : next.level
+    if (graph) {
+      const { gain } = graph.gain
+      gain.cancelScheduledValues(graph.ctx.currentTime)
+      gain.value = next.muted ? 0 : next.level
+    }
     if (audio) {
       audio.volume = graph ? 1 : next.level
       audio.muted = graph ? false : next.muted
@@ -278,7 +337,16 @@ export default function AnthemPlayer({
       graphRef.current = createAudioGraph(audio)
       applyVolume(volume)
     }
-    graphRef.current?.ctx.resume().catch(() => {})
+    const graph = graphRef.current
+    if (graph && audio.paused) {
+      // Entrada con fundido: el himno aparece, no irrumpe.
+      const { gain } = graph.gain
+      const now = graph.ctx.currentTime
+      gain.cancelScheduledValues(now)
+      gain.setValueAtTime(0, now)
+      gain.linearRampToValueAtTime(volume.muted ? 0 : volume.level, now + FADE_IN_SECONDS)
+    }
+    graph?.ctx.resume().catch(() => {})
     setFailed(false)
     if (audio.paused && audio.readyState < 3) setLoading(true)
     if (audio.error) audio.load()
@@ -290,7 +358,7 @@ export default function AnthemPlayer({
   }, [])
 
   useMediaSession({ audioRef, title, credit, onPlay: play, onPause: pause })
-  useSpectrum({ canvasRef, graphRef, active: playing && !outOfView, onLevelRef })
+  useSpectrum({ canvasRef, rootRef, graphRef, active: playing && !outOfView, onLevelRef })
 
   function toggle() {
     const audio = audioRef.current
@@ -354,6 +422,7 @@ export default function AnthemPlayer({
         onClick={toggle}
         aria-busy={loading || undefined}
       >
+        <canvas ref={canvasRef} className="anthem-player__halo" aria-hidden />
         <svg className="anthem-player__ring" viewBox="0 0 56 56" aria-hidden focusable="false">
           <circle className="anthem-player__ring-track" cx="28" cy="28" r="26" />
           <circle
@@ -385,7 +454,6 @@ export default function AnthemPlayer({
               <p className="anthem-player__credit">{credit}</p>
             )}
           </div>
-          <canvas ref={canvasRef} className="anthem-player__viz" aria-hidden />
         </div>
 
         <div className="anthem-player__scrub">

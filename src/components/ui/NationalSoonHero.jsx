@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
+import { ArrowDown } from 'lucide-react'
 import { m, useScroll, useTransform } from 'motion/react'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER_BY_TIER } from '../../motion/tokens.ts'
@@ -48,8 +49,10 @@ function Plates() {
  *
  * Capas, de fondo a frente: obsidiana, luz celeste, discos, la bandera (tela en
  * vivo o cuadro quieto), un velo que protege la lectura del texto, el año en
- * gran escala (por encima del velo, para que no se apague) y grano. El himno vive en la misma composición y su
- * nivel real de audio modula, apenas, la luz ambiental.
+ * gran escala (por encima del velo, para que no se apague) y grano. El himno
+ * vive en la misma composición: mientras suena, su nivel real enciende la luz
+ * ambiental y sus graves hacen flamear la bandera y brillar el Sol de Mayo.
+ * En pausa todo vuelve a reposo; con "reducir movimiento" nada reacciona.
  */
 export default function NationalSoonHero({
   eyebrow,
@@ -59,6 +62,8 @@ export default function NationalSoonHero({
   year,
   anthemSrc,
   anthemCopy,
+  moreLabel,
+  onMore,
 }) {
   const { reducedMotion, tier } = useMotionConfig()
   const heroRef = useRef(null)
@@ -72,9 +77,14 @@ export default function NationalSoonHero({
     return { hidden: {}, visible: { transition: { staggerChildren: step, delayChildren } } }
   }, [tier])
 
-  // Nivel real del audio → variable CSS. Sin estado de React: no re-renderiza por frame.
-  const onLevel = useCallback((level) => {
+  // Nivel real del audio → variables CSS y la escena de la bandera. Sin estado
+  // de React: no re-renderiza por frame.
+  const audioRef = useRef({ level: 0, bass: 0 })
+  const onLevel = useCallback((level, bass = 0) => {
+    audioRef.current.level = level
+    audioRef.current.bass = bass
     heroRef.current?.style.setProperty('--anthem-level', level.toFixed(3))
+    heroRef.current?.style.setProperty('--anthem-bass', bass.toFixed(3))
   }, [])
 
   const Layer = reducedMotion ? 'div' : m.div
@@ -105,7 +115,7 @@ export default function NationalSoonHero({
           <Plates />
         </Layer>
         <Layer className="national-soon__flag" style={layerStyle(flagY)}>
-          <NationalFlag />
+          <NationalFlag audioRef={audioRef} />
         </Layer>
         <span className="national-soon__scrim" />
         <Layer className="national-soon__year" style={layerStyle(yearY)}>
@@ -152,6 +162,14 @@ export default function NationalSoonHero({
           <Actions className="national-soon__anthem" {...motionOf(heroSequenceItem)}>
             <AnthemPlayer src={anthemSrc} onLevel={onLevel} {...anthemCopy} />
           </Actions>
+          {moreLabel && onMore ? (
+            <Item className="national-soon__more" {...motionOf(heroSequenceItem)}>
+              <button type="button" className="national-hero__link motion-icon-shift" onClick={onMore}>
+                {moreLabel}
+                <ArrowDown size={14} aria-hidden className="motion-icon-shift__target" />
+              </button>
+            </Item>
+          ) : null}
         </Copy>
       </div>
     </header>

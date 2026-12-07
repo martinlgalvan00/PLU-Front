@@ -124,9 +124,9 @@
 }
 
 /* ── Próximamente ────────────────────────────────────────────────────
-   La portada es la página entera. Capas (de fondo a frente): obsidiana,
+   La portada ocupa la pantalla; debajo sigue Prime Time. Capas (de fondo a frente): obsidiana,
    luz celeste, discos, el año, la bandera, grano (backgrounds.css) y un
-   velo que cuida la lectura. El himno es la única acción. */
+   velo que cuida la lectura. El himno es la acción; Prime Time, un link. */
 .national-soon {
   /* La barra inferior mobile (si está montada) no tapa el reproductor. */
   background-color: var(--plu-obsidian);
@@ -159,7 +159,8 @@
   inset: 0;
 }
 
-/* Nivel real del himno: casi imperceptible, solo da vida a la luz. */
+/* Nivel real del himno: la luz respira con la música y los graves la
+   empujan un poco más. En pausa vuelve a 0. */
 .national-soon__pulse {
   background: radial-gradient(
     ellipse 45% 55% at 78% 44%,
@@ -167,7 +168,7 @@
     transparent 70%
   );
   inset: 0;
-  opacity: calc(var(--anthem-level, 0) * 0.55);
+  opacity: min(1, calc(var(--anthem-level, 0) * 0.6 + var(--anthem-bass, 0) * 0.35));
   transition: opacity 180ms linear;
 }
 
@@ -322,6 +323,10 @@
   margin-top: clamp(28px, 4.5vh, 44px);
   max-width: 38rem;
   width: 100%;
+}
+
+.national-soon__more {
+  margin: clamp(20px, 3vh, 28px) 0 0;
 }
 
 /* ── Bandera: cuadro quieto + escena en vivo ─────────────────────────
@@ -845,9 +850,9 @@
   background:
     linear-gradient(
       90deg,
-      rgba(5, 7, 10, 0.55) 0%,
-      rgba(5, 7, 10, 0.2) 38%,
-      rgba(5, 7, 10, 0.82) 62%
+      rgba(5, 7, 10, 0.62) 0%,
+      rgba(5, 7, 10, 0.42) 38%,
+      rgba(5, 7, 10, 0.85) 62%
     ),
     linear-gradient(
       180deg,
@@ -934,6 +939,25 @@
   margin: 24px 0 0;
   max-width: 46ch;
   padding-top: 24px;
+}
+
+/* Título de la selección: la idea de la placa oficial, antes de la escalera. */
+.national-prime__selection {
+  display: grid;
+  gap: clamp(28px, 4vw, 44px);
+}
+
+.national-prime__gates-title {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  line-height: 1;
+  margin: 0 auto;
+  max-width: 30ch;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
 
 /* ── Escalera de selección ──
@@ -1049,6 +1073,38 @@
   margin-top: 14px;
 }
 
+/* Los conectores se dibujan al bajar: crecen desde el nivel de arriba hacia
+   el filtro y del filtro al nivel siguiente, atados al scroll (transform,
+   sin JS). Sin soporte de view timelines o con "reducir", quedan completos. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .national-prime__gate::before,
+    .national-prime__gate::after {
+      animation: national-gate-draw linear both;
+      animation-timeline: view();
+      transform-origin: top center;
+    }
+
+    .national-prime__gate::before {
+      animation-range: entry 30% cover 35%;
+    }
+
+    .national-prime__gate::after {
+      animation-range: cover 30% cover 50%;
+    }
+  }
+}
+
+@keyframes national-gate-draw {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
 .national-prime__gate-title {
   color: var(--color-text-primary);
   font-size: 14px;
@@ -1098,6 +1154,128 @@
     display: grid;
     gap: 48px;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  }
+}
+
+/* La cima recibe un único reflejo de luz que la cruza al entrar en
+   pantalla, atado al scroll (transform, sin JS). Es el remate de la
+   escalera; con "reducir" o sin view timelines no existe. */
+.national-prime__tier--3 .national-prime__bar {
+  overflow: hidden;
+  position: relative;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .national-prime__tier--3 .national-prime__bar::after {
+      animation: national-sheen linear both;
+      animation-range: entry 60% cover 55%;
+      animation-timeline: view();
+      background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in srgb, var(--plu-ice-white) 16%, transparent) 50%,
+        transparent 70%
+      );
+      content: '';
+      inset: 0;
+      pointer-events: none;
+      position: absolute;
+      transform: translateX(-110%);
+    }
+  }
+}
+
+@keyframes national-sheen {
+  to {
+    transform: translateX(110%);
+  }
+}
+
+/* ── Escena 3D de la selección ──
+   Solo existe en pantallas anchas con la escena en vivo: la escalera pasa a
+   la columna izquierda y cada nivel ocupa buena parte de la pantalla, así el
+   scroll tiene recorrido para contar la historia a la derecha, fija. */
+.national-prime-stage {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .national-prime__selection[data-stage='live'] {
+    align-items: start;
+    column-gap: clamp(32px, 4vw, 72px);
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime-stage {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: calc(100vh - var(--header-height));
+    height: calc(100svh - var(--header-height));
+    pointer-events: none;
+    position: sticky;
+    top: var(--header-height);
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime__gates-title {
+    grid-column: 1;
+    margin: 0;
+    text-align: left;
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime__ladder {
+    --tier-2: 90%;
+    --tier-3: 80%;
+
+    grid-column: 1;
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime__tier {
+    align-content: center;
+    min-height: 58vh;
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime__tier--3 {
+    min-height: 62vh;
+  }
+
+  /* El nivel que la escena cuenta queda pleno; los otros, en segundo plano.
+     Solo opacidad, con transición corta: acompaña, no distrae. */
+  .national-prime__selection[data-act] .national-prime__bar,
+  .national-prime__selection[data-act] .national-prime__gate {
+    opacity: 0.42;
+    transition: opacity var(--motion-slow) var(--ease-out);
+  }
+
+  .national-prime__selection[data-act='1'] .national-prime__tier--1 :is(.national-prime__bar, .national-prime__gate),
+  .national-prime__selection[data-act='2'] .national-prime__tier--2 :is(.national-prime__bar, .national-prime__gate),
+  .national-prime__selection[data-act='3'] .national-prime__tier--3 .national-prime__bar {
+    opacity: 1;
+  }
+}
+
+.national-prime-stage__frame {
+  height: 100%;
+  width: 100%;
+}
+
+/* El canvas entra con un fundido cuando la escena ya dibujó su primer cuadro. */
+.national-prime-stage__canvas {
+  animation: national-stage-in var(--motion-slow, 480ms) var(--ease-out) both;
+  display: block;
+  height: 100%;
+  /* Bordes que se funden con la sección: la escena no tiene marco. */
+  mask-image:
+    linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent),
+    linear-gradient(180deg, transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+  width: 100%;
+}
+
+@keyframes national-stage-in {
+  from {
+    opacity: 0;
   }
 }
 
@@ -1159,8 +1337,98 @@
   }
 }
 
+/* ── Por qué Prime Time ──
+   Lista editorial: el verbo manda (Barlow, acento) y la frase lo completa.
+   Encabezado a la izquierda y razones en dos columnas: sin cards ni íconos. */
+.national-prime__why {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 28px clamp(24px, 4vw, 56px);
+  padding-top: clamp(28px, 4vw, 40px);
+}
+
+.national-prime__reasons {
+  display: grid;
+  gap: 0 clamp(24px, 3vw, 40px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.national-prime__reason {
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.55;
+  padding: 16px 0 18px;
+}
+
+.national-prime__reason strong {
+  color: var(--color-accent);
+  display: block;
+  font-family: var(--font-headline);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+@media (min-width: 640px) {
+  .national-prime__reasons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .national-prime__why {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  /* La primera fila de razones arranca sin regla: la del bloque ya separa. */
+  .national-prime__reason:nth-child(-n + 2) {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+.national-prime__source {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.national-prime__source a {
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.national-prime__source a:hover {
+  color: var(--color-text-primary);
+}
+
+.national-prime__source a:focus-visible {
+  border-radius: 2px;
+  outline: var(--institution-focus-width) solid var(--institution-focus);
+  outline-offset: var(--institution-focus-offset);
+}
+
 #prime-time {
   scroll-margin-top: var(--header-height);
+}
+
+/* En "Próximamente" el cierre viene después de Prime Time (negro): una
+   línea fina marca el paso a midnight en vez de un corte de color seco. */
+.national-page--soon .national-closing {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Debajo de "Próximamente" la portada ya deja aire al pie: Prime Time no
+   suma el suyo entero, así el link "Qué es Prime Time" no cae en un vacío. */
+.national-page--soon .national-prime {
+  padding-top: clamp(40px, 6vw, 88px);
 }
 
 /* ── Información oficial ─────────────────────────────────────────── */
@@ -1535,4 +1803,42 @@
   .national-hero__link {
     align-self: flex-start;
   }
+}
+
+/* ── Footer del Nacional ──
+   La página es de noche en los dos temas: el footer la continúa en vez de
+   cortarla con el canvas claro. Se redeclaran los tokens que usa el footer
+   con sus valores de dark (como hace .surface-dark-island); el componente no
+   cambia y en el resto del sitio el footer sigue el tema. */
+body:has(.national-page) .site-footer--institutional {
+  /* Mismos valores que design-pages-theme.css da al footer en dark. */
+  --footer-bg: var(--plu-cool-950);
+  --footer-border: rgba(255, 255, 255, 0.05);
+  --footer-border-subtle: rgba(255, 255, 255, 0.04);
+  --footer-text: rgba(255, 255, 255, 0.72);
+  --footer-text-hover: rgba(255, 255, 255, 0.96);
+  --footer-text-muted: rgba(255, 255, 255, 0.52);
+  --footer-heading: rgba(255, 255, 255, 0.5);
+  --institution-canvas: #070a0f;
+  --institution-border: rgba(255, 255, 255, 0.09);
+  --institution-border-strong: rgba(255, 255, 255, 0.17);
+  --institution-text: var(--plu-ice-white);
+  --institution-text-secondary: #c3cfdc;
+  --institution-text-muted: #95a5b7;
+  --institution-focus: var(--plu-blue-300);
+  --color-text-primary: var(--plu-ice-white);
+  --color-text-secondary: #cdd8e4;
+  --color-text-muted: var(--plu-titanium);
+  --color-border: rgba(220, 231, 240, 0.14);
+  --color-border-subtle: rgba(220, 231, 240, 0.08);
+  --color-accent: var(--plu-argentina-sky);
+
+  color-scheme: dark;
+}
+
+/* El letterhead en claro se pinta negro (brand-logo.css): sobre la noche va
+   en su blanco original, como en dark. */
+[data-theme='light'] body:has(.national-page) .site-footer--institutional .brand-logo-letterhead {
+  filter: none;
+  opacity: 1;
 }

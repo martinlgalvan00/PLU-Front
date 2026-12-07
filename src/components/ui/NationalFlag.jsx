@@ -37,8 +37,11 @@ function whenIdle(callback) {
  * "reducir movimiento", ahorro de datos, equipo de gama baja, sin WebGL, o si
  * la escena falla o pierde el contexto. La escena corre solo mientras la
  * sección está en pantalla y la pestaña visible, y libera su GPU al salir.
+ *
+ * `audioRef.current = { level, bass }`: el himno, si suena, hace flamear la
+ * tela con más viento y brillar el Sol de Mayo. Se lee por frame, sin estado.
  */
-export default function NationalFlag() {
+export default function NationalFlag({ audioRef }) {
   const layerRef = useRef(null)
   const stageRef = useRef(null)
   const { reducedMotion, tier } = useMotionConfig()
@@ -91,6 +94,8 @@ export default function NationalFlag() {
           layout: orientation.matches ? 'portrait' : 'landscape',
           tier,
           pointer: finePointer,
+          // Nivel del himno (0..1) mientras suena; la escena lo suaviza.
+          getAudio: () => audioRef?.current,
           onLost: () => setLive(false),
         })
         if (cancelled || mine !== generation) {
@@ -139,8 +144,11 @@ export default function NationalFlag() {
       window.removeEventListener('scroll', onScroll)
       handle?.dispose()
       handle = null
+      // Sin escena vuelve el cuadro quieto: si el efecto no arranca de nuevo
+      // (bajó el nivel del equipo, "reducir movimiento"), no queda la capa vacía.
+      setLive(false)
     }
-  }, [enabled, tier])
+  }, [enabled, tier, audioRef])
 
   return (
     <div ref={layerRef} className="national-flag" data-live={live || undefined} aria-hidden="true">
