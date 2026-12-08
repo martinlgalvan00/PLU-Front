@@ -897,6 +897,12 @@ html[data-motion-tier='low'] .admin-shell__sidebar-component.ant-layout-sider {
   color: var(--admin-muted);
 }
 
+/* En tablet el campo se angosta: el texto de ayuda terminaba cortado en seco
+   ("Buscar sección, atle"). Con puntos suspensivos se lee como recortado. */
+.admin-global-search__field input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 .admin-global-search__shortcut {
   border: 1px solid var(--admin-hairline);
   border-radius: 5px;
