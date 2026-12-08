@@ -96,10 +96,10 @@ Cada uno fue verificado en el código o en la base antes de entrar a este inform
 Lo que reduce riesgo sin tocar producción:
 
 1. **Sincronizar antes de la medianoche del sábado (H2).** Cada puesto que trabajó sin señal tiene
-   que vaciar su cola de pendientes antes de la medianoche del sábado 12 al domingo 13 (las entradas de 1 día del Pitbull son `first_entry_day`, verificado en la base). Sumarlo al cierre de la jornada
-   en `docs/PLAN_B_PUERTA.md`.
+   que vaciar su cola de pendientes antes de la medianoche del sábado 12 al domingo 13 (las entradas de 1 día del Pitbull son `first_entry_day`, verificado en la base). **Hecho (08/12):** está en
+   `docs/PLAN_B_PUERTA.md` (Nivel 2, Nivel 3, Prohibido y "Cierre de cada jornada").
 2. **No forzar vigencia sobre entradas de 1 día (H3)** sin pedir al supervisor que verifique que no
-   ingresó el otro día.
+   ingresó el otro día. **Hecho:** en "Prohibido" del plan B.
 3. Correr `scripts/ticket-reconciliation.mjs --event pitbull-classic-2026` el viernes 11 y al
    cierre de cada jornada.
 4. Decidir qué hacer con TCK-00001045: pasarla a `cancelada` libera un lugar.
