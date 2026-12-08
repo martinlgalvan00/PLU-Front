@@ -7,7 +7,7 @@
  *   2. Grabar:              node scripts/record-station-tutorial.mjs
  *
  * Sale a public/tutorials/seguridad/:
- * - <capítulo>.webm + <capítulo>.jpg (póster): athlete, coach, spectator
+ * - <capítulo>.webm + .mp4 (H.264, para iPhone) + <capítulo>.jpg (póster): athlete, coach, spectator
  *   (uno por tipo de QR) y scan, manual, reject, offline (uno por acción).
  * - credencial-atleta.jpg, credencial-entrenador.jpg y
  *   credencial-espectador.jpg: lo que muestra la gente en la fila (sección
@@ -677,6 +677,8 @@ async function record(name, chapter, index, cameraFor) {
   // crf 36 en dos pasadas: el texto se ve igual que antes y las transiciones
   // no inflan el archivo.
   encode(capture, webm, SIZE, { crf: 36 })
+  // El mismo capítulo en H.264: el iPhone no reproduce WebM.
+  encode(capture, path.join(OUT_DIR, `${name}.mp4`), SIZE, { codec: 'h264', crf: 24 })
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', posterAt.toFixed(2), '-i', webm,
     '-frames:v', '1', '-q:v', '3', path.join(OUT_DIR, `${name}.jpg`),

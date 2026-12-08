@@ -17,7 +17,8 @@ import Pill from '../ui/Pill.jsx'
 /**
  * Capítulos del tutorial de la puerta. Los videos los graba
  * `scripts/record-door-tutorial.mjs` sobre la pantalla real con datos
- * ficticios y ya traen los pasos subtitulados; viven en /public y no entran
+ * ficticios y ya traen los pasos subtitulados. Cada capítulo va en .mp4
+ * (H.264, el que lee Safari/iPhone) y .webm; viven en /public y no entran
  * al precache del service worker (solo se piden cuando alguien abre el
  * tutorial).
  */
@@ -183,6 +184,11 @@ export default function DoorTutorial({
               onEnded={handleEnded}
               onError={markFailed}
             >
+              {/* MP4 (H.264) primero: el iPhone no reproduce WebM y era el
+                  "no se puede ver en este dispositivo" del puesto. El error
+                  va solo en la última fuente: el navegador prueba la que
+                  sigue antes de darse por vencido. */}
+              <source src={`${videoBase}/${active}.mp4`} type="video/mp4" />
               <source src={`${videoBase}/${active}.webm`} type="video/webm" onError={markFailed} />
             </video>
           )}
