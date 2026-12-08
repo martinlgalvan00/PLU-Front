@@ -25,14 +25,12 @@ export const HOME_MEMBERSHIP = {
   description:
     'Pay online, get a QR credential on your profile, and access the official calendar under the PLU USA standard.',
   cta: 'View plans',
-  planLabel: 'Annual membership',
   seasonNote: '26/27 season',
   cardCta: 'Join',
 }
 
 export const HOME_RESULTS = {
   eyebrow: 'Results',
-  status: 'Pending',
   title: 'Official ranking, after each meet closes.',
   description: 'Categories, totals and season archive — with export ready for PLU USA.',
   metaEvent: 'Pitbull Classic',
@@ -1022,6 +1020,23 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Check the participation requirements, review the competitive standards and get ready to be part of the National.',
     primary: 'Become a member',
     secondary: 'See standards',
+    path: {
+      label: 'How to reach the National',
+      steps: [
+        {
+          title: 'Join PLU Argentina',
+          text: 'Your athlete credential. Events that require membership check it at the door.',
+        },
+        {
+          title: 'Compete during the season',
+          text: 'Your total is recorded at meets on the PLU calendar.',
+        },
+        {
+          title: 'Hit the minimum total',
+          text: 'The official table by weight class is published with the call for entries.',
+        },
+      ],
+    },
     signature: 'United by Strength.',
     signatureSub: 'Powerlifting United Argentina.',
   },

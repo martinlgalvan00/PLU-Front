@@ -745,6 +745,10 @@ export default function SecurityStationPage({
               type="button"
               className="checkin-app__exit station-tutorial-toggle"
               aria-pressed={tutorialOpen}
+              // En mobile el texto se oculta y queda sólo el ícono.
+              aria-label={t(
+                tutorialOpen ? 'securityGate.station.tutorial.back' : 'securityGate.station.tutorial.open',
+              )}
               onClick={() => setTutorialOpen((open) => !open)}
             >
               {tutorialOpen ? <ArrowLeft size={16} aria-hidden /> : <BookOpen size={16} aria-hidden />}

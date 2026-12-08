@@ -82,6 +82,7 @@ import {
   getTransitionDirection,
   resolveAfterLoginDestination,
   resolveMembershipCheckout,
+  restoreScrollWhenReady,
   scrollWindowTo,
 } from './lib/navigation.js'
 import {
@@ -409,6 +410,9 @@ export default function App() {
     ignoreScrollSaveRef.current = true
     scrollWindowTo(top)
     ignoreScrollSaveRef.current = false
+    // Atrás: la página que vuelve puede no tener altura todavía (sigue el
+    // fundido de la saliente o carga su chunk); se reintenta hasta que alcance.
+    return top > 0 ? restoreScrollWhenReady(top) : undefined
   }, [routeKey])
 
   useEffect(() => {

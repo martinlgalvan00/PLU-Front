@@ -5,38 +5,50 @@
  * interruptor a la derecha. Encendido toma la acción de la marca y el pulgar
  * muestra un check; el cambio es solo transform/color.
  */
+
+/* El bloque lleva el borde: adentro van el interruptor y, encendido, la
+   vista previa de cómo te ven en el buscador. */
+.coach-switch-block {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-md);
+  display: grid;
+  grid-column: 1 / -1;
+  /* En desktop la grilla tiene dos columnas: el switch no se aleja del texto. */
+  max-width: 36rem;
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+  width: 100%;
+}
+
+.coach-switch-block:hover {
+  border-color: var(--color-border);
+}
+
+.coach-switch-block.is-on {
+  border-color: color-mix(in srgb, var(--color-brand-action) 55%, var(--color-border-subtle));
+}
+
 .coach-switch {
   align-items: center;
   background: transparent;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--border-radius-md);
+  border: 0;
+  border-radius: inherit;
   color: inherit;
   cursor: pointer;
   display: flex;
   font: inherit;
   gap: var(--space-md);
-  grid-column: 1 / -1;
   justify-content: space-between;
-  /* En desktop la grilla tiene dos columnas: el switch no se aleja del texto. */
-  max-width: 36rem;
   min-height: 64px;
   padding: 14px 16px;
   text-align: left;
-  transition: border-color var(--transition-fast);
   width: 100%;
 }
 
-.coach-switch:hover {
-  border-color: var(--color-border);
-}
-
-.coach-switch[aria-checked='true'] {
-  border-color: color-mix(in srgb, var(--color-brand-action) 55%, var(--color-border-subtle));
-}
-
+/* Dentro del bloque (overflow oculto): el anillo de foco va hacia adentro. */
 .coach-switch:focus-visible {
   outline: 3px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .coach-switch:disabled {
@@ -110,7 +122,48 @@
   transform: none;
 }
 
+/* Encendido: la fila tal como aparece en el buscador de otros atletas. */
+.coach-switch__preview {
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 14px;
+}
+
+.coach-switch__preview-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.coach-switch__note {
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0;
+  padding: 10px 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-switch__preview {
+    animation: coach-switch-preview-in var(--motion-base, 240ms) var(--ease-out, ease-out);
+  }
+}
+
+@keyframes coach-switch-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .coach-switch-block,
   .coach-switch__track,
   .coach-switch__thumb,
   .coach-switch__check {

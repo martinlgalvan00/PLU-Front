@@ -27,6 +27,7 @@ import { useAgeDivisionOptions } from '../../hooks/useAgeDivisionOptions.js'
 import { fetchGyms, searchCoachCandidates } from '../../services/athleteApi.js'
 import CoachField from '../../components/ui/CoachField.jsx'
 import CoachAvailabilitySwitch from '../../components/ui/CoachAvailabilitySwitch.jsx'
+import CoachPerson from '../../components/ui/CoachPerson.jsx'
 import {
   coachAnswerFromAthlete,
   coachAnswerPayload,
@@ -233,7 +234,13 @@ export default function PersonalDataSection({
     t('account.personalData.competitionSummaryFallback'),
   )
   const teamSummary = filledSummary(
-    [form.gym, form.sex],
+    [
+      form.gym,
+      form.sex,
+      athlete.coachAvailabilityEnabled && form.isCoach
+        ? t('account.personalData.coachSummary')
+        : '',
+    ],
     t('account.personalData.sportsSummary'),
   )
   const missingOfficialFields = ['fullName', 'birthDate', 'country'].filter(
@@ -322,11 +329,7 @@ export default function PersonalDataSection({
 
   function ensureGymNameConfirmed() {
     const gymName = String(form.gym ?? '').trim()
-    if (
-      !gymsReady ||
-      !isNewGymName(gyms, gymName) ||
-      confirmedGymNameRef.current === gymName
-    ) {
+    if (!gymsReady || !isNewGymName(gyms, gymName) || confirmedGymNameRef.current === gymName) {
       return true
     }
     pendingGymSaveRef.current = true
@@ -388,7 +391,9 @@ export default function PersonalDataSection({
       nextErrors.category = t('account.personalData.errorCategory')
     }
     const estimatedWeight = Number(
-      String(form.estimatedWeight).replace(',', '.').replace(/\s*kg$/i, ''),
+      String(form.estimatedWeight)
+        .replace(',', '.')
+        .replace(/\s*kg$/i, ''),
     )
     if (!Number.isFinite(estimatedWeight) || estimatedWeight < 10 || estimatedWeight > 250) {
       nextErrors.estimatedWeight = t('account.personalData.errorEstimatedWeight')
@@ -679,9 +684,7 @@ export default function PersonalDataSection({
                 <span className="account-data-group__title">
                   {t('account.personalData.contactGroup')}
                 </span>
-                <span className="account-data-group__summary-note">
-                  {contactSummary}
-                </span>
+                <span className="account-data-group__summary-note">{contactSummary}</span>
               </span>
             </span>
             <span className="account-data-group__summary-side">
@@ -894,6 +897,18 @@ export default function PersonalDataSection({
                 label={t('account.personalData.coachSwitchLabel')}
                 onHint={t('account.personalData.coachSwitchOn')}
                 offHint={t('account.personalData.coachSwitchOff')}
+                previewLabel={t('account.personalData.coachSwitchPreview')}
+                preview={
+                  <CoachPerson
+                    fullName={athlete.fullName}
+                    meta={[form.gym, form.city].filter(Boolean).join(' · ')}
+                  />
+                }
+                note={
+                  form.isCoach !== savedForm.isCoach
+                    ? t('account.personalData.coachSwitchPending')
+                    : ''
+                }
                 onChange={(isCoach) => setForm((current) => ({ ...current, isCoach }))}
               />
             ) : null}

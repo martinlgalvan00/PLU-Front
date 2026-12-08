@@ -23,7 +23,7 @@
   --plu-map-marker-label-bg: color-mix(in srgb, var(--plu-warm-50) 96%, transparent);
   --plu-map-marker-label-border: color-mix(in srgb, var(--plu-ink-900) 18%, transparent);
   --plu-map-marker-label-text: var(--plu-ink-900);
-  animation: competition-map-enter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: competition-map-enter 320ms var(--ease-cinematic) both;
   background: var(--color-bg-primary);
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   border-radius: 12px;

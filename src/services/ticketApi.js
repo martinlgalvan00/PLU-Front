@@ -465,6 +465,15 @@ export async function resolveTicketGateCode(code) {
 }
 
 /**
+ * El XXX-XXX de un atleta inscripto en este evento → el token de su QR
+ * (20280112100000). La mesa lo pide sólo si el código no era de una entrada.
+ */
+export async function resolveAthleteGateCode(code, eventSlug) {
+  const result = await apiPost('/api/tickets/door-code/athlete', { code, eventSlug })
+  return result.credentialToken ?? null
+}
+
+/**
  * Puerta con sesión: token o código dictado en un solo viaje. Misma lectura
  * que `verify`, sin acreditar el ingreso.
  */

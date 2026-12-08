@@ -229,6 +229,33 @@ export default function PaymentValidationDialog({
     }
   }, [reviewEnabled, reviewOrderId])
 
+  // Entradas: con el comprobante ya abierto el foco pasa a Confirmar, así la
+  // cola se valida mirando y apretando Enter (arrancaba en Cancelar: un Enter
+  // cerraba el diálogo). Una vez por orden; si la persona movió el foco o abrió
+  // rechazar, no se lo saca.
+  const ticketQueueItem =
+    mode === 'validate' &&
+    (item?.type === 'ticket' || item?.type === 'ticket_order') &&
+    !item?.requiresProofOverride
+  const ticketProofReady =
+    (hasProof && !proofLoading && Boolean(proofUrl) && !proofError) || Boolean(item?.cashAtPitbull)
+  const confirmFocusedRef = useRef(false)
+  useEffect(() => {
+    if (!ticketQueueItem || !ticketProofReady || pendingAction || busy) return
+    if (confirmFocusedRef.current) return
+    const panel = panelRef.current
+    const active = document.activeElement
+    // Sólo si el foco sigue donde lo dejó la apertura (el pie o el panel).
+    if (active && panel?.contains(active) && !active.closest('.payment-validation-dialog__actions')) {
+      return
+    }
+    const confirm = panel?.querySelector('[data-approve-action]')
+    if (confirm && !confirm.disabled) {
+      confirmFocusedRef.current = true
+      confirm.focus()
+    }
+  }, [busy, pendingAction, ticketProofReady, ticketQueueItem])
+
   if (!item) return null
 
   const isView = mode === 'view'
@@ -831,6 +858,7 @@ export default function PaymentValidationDialog({
                 ) : null}
                 <Button
                   type="button"
+                  data-approve-action
                   disabled={busy || !canApprove}
                   aria-describedby={checklistRequired ? `${checklistId}-hint` : undefined}
                   onClick={() =>

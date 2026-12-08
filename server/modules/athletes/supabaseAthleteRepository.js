@@ -2139,6 +2139,37 @@ export function createSupabaseAthleteRepository(
       ),
 
     /**
+     * Código XXX-XXX del atleta (20280112100000): alias dictable de su
+     * `credential_token`. Sólo para el titular. Sin la migración, null: la
+     * cuenta sigue mostrando el número de socio.
+     */
+    async getAthleteGateCode(athleteId) {
+      const result = await client
+        .from('athlete_gate_codes')
+        .select('gate_code')
+        .eq('athlete_id', athleteId)
+        .maybeSingle()
+      if (result.error && (isMissingRelation(result.error) || result.error.code === '42P01')) return null
+      const row = assertSupabaseResult(result, 'No se pudo leer el código de puerta.')
+      return row?.gate_code ?? null
+    },
+
+    /**
+     * La puerta traduce el código dictado al token del QR del atleta. Devuelve
+     * sólo el token: los derechos se resuelven después, como con el QR.
+     */
+    async findCredentialTokenByGateCode(gateCode) {
+      const result = await client
+        .from('athlete_gate_codes')
+        .select('athlete:athletes(credential_token)')
+        .eq('gate_code', gateCode)
+        .maybeSingle()
+      if (result.error && (isMissingRelation(result.error) || result.error.code === '42P01')) return null
+      const row = assertSupabaseResult(result, 'No se pudo resolver el código de puerta.')
+      return row?.athlete?.credential_token ?? null
+    },
+
+    /**
      * Proyección de credencial para el scanner de staff: la pública no trae
      * documento (el member_code es enumerable), pero en la puerta el operador
      * tiene que cotejar el DNI físico.

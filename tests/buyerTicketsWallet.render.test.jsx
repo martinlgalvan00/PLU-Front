@@ -87,7 +87,8 @@ describe('BuyerTicketsWallet', () => {
     // Fecha corta, con espacios no cortables para que no se parta en mobile.
     expect(screen.getByText(/Se habilita el lun\s1\sjun\s·\s00:00/)).toBeTruthy()
     // Cuenta regresiva y línea de tiempo con las fechas reales de la entrada.
-    expect(screen.getByLabelText(/Faltan \d+ días, \d+ horas y \d+ minutos para que se habilite tu QR/)).toBeTruthy()
+    // Texto oculto a la vista, no aria-label: un <p> no lo admite.
+    expect(screen.getByText(/Faltan \d+ días, \d+ horas y \d+ minutos para que se habilite tu QR/)).toBeTruthy()
     expect(screen.getByText('Hoy')).toBeTruthy()
     expect(screen.getByText('Tu QR')).toBeTruthy()
   })

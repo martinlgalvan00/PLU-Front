@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Clock3, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock3, ShieldCheck } from 'lucide-react'
 import { m } from 'motion/react'
 import heroPhoto from '../assets/DSC00392-display.jpg'
 import heroPhotoAvif from '../assets/DSC00392-display.avif'
@@ -211,10 +211,12 @@ export default function TicketsPage({
 
   // Precio "desde" de la portada: el tipo más barato del evento elegido.
   const heroFromPrice = ticketSalesOpen ? cheapestTicketTypePrice(pricing) : null
-  // "Mis tickets" va arriba solo si hay algo que mostrar: con la sesión abierta
-  // (sus entradas) o con una compra recuperada. Si es solo el buscador, va
-  // después de la compra: quien llega a comprar no tiene que pasar por él.
-  const mineFirst = Boolean(session || pageOrder)
+  // "Mis tickets" va arriba con una compra recuperada (es lo que la persona
+  // vino a ver) o con la sesión abierta cuando no hay venta. Con la venta
+  // abierta, primero la compra: quien ya tiene entradas llega a las suyas con
+  // el link de la portada, y quien viene a comprar no scrollea por encima de
+  // una billetera (o de un "todavía no tenés entradas").
+  const mineFirst = Boolean(pageOrder || (session && !ticketSalesOpen))
 
   // `visibleCreatedOrder` matchea por evento seleccionado: si la entrada
   // recuperada es de otro evento en venta (dos eventos con venta simultánea),
@@ -400,6 +402,16 @@ export default function TicketsPage({
 
               <Item {...itemProps}>
                 <div className="tickets-page__hero-actions">
+                  {ticketSalesOpen && !holdingPass ? (
+                    <a className="tickets-page__hero-cta motion-icon-shift" href="#checkout">
+                      {t('pages.ticketsPage.heroCta')}
+                      <ArrowRight
+                        size={15}
+                        aria-hidden
+                        className="tickets-page__hero-cta-icon motion-icon-shift__target"
+                      />
+                    </a>
+                  ) : null}
                   {heroFromPrice ? (
                     <p className="tickets-page__hero-price">
                       <span>{t('pages.ticketsPage.heroFrom')}</span>

@@ -100,3 +100,37 @@ export const SinQr = {
     await expect(document.querySelector('.door-pass__live')).toBeNull()
   },
 }
+
+/**
+ * Dos eventos: al cambiar, sólo se renueva lo que cambió (veredicto y datos
+ * de la inscripción). El QR es el mismo —identifica a la persona— y no se
+ * mueve.
+ */
+export const DosEventos = {
+  args: {
+    passes: [
+      { registration: REGISTRATION, state: 'ready' },
+      {
+        registration: {
+          ...REGISTRATION,
+          id: 'reg-2',
+          event: 'Copa Otoño 2027',
+          eventSlug: 'copa-otono-2027',
+          eventStartsAt: '2027-04-17T12:00:00.000Z',
+          category: 'Equipado',
+          declaredWeightClass: '82.5',
+        },
+        state: 'payment_pending',
+      },
+    ],
+  },
+  play: async () => {
+    const page = within(document.body)
+    const img = await page.findByAltText(/QR/i, {}, { timeout: 15000 })
+    await expect(await page.findByText('Habilitado para ingresar')).toBeInTheDocument()
+    ;(await page.findByRole('button', { name: 'Copa Otoño 2027' })).click()
+    await expect(await page.findByText('Pago pendiente')).toBeInTheDocument()
+    // Mismo nodo de imagen: el QR no se vuelve a montar al cambiar de evento.
+    await expect(page.getByAltText(/QR/i)).toBe(img)
+  },
+}

@@ -84,6 +84,27 @@ describe('BuyerTicketsWallet — modo puerta', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('imprime los QR de toda la compra de entrada y pasa de una a otra con las flechas', async () => {
+    renderWallet({
+      tickets: [
+        ticket(),
+        ticket({ id: 'tk-2', attendeeName: 'Agustín Pérez', qrToken: 'qr-2', gateCode: 'ZX98YW', ticketCode: 'TCK-2' }),
+      ],
+    })
+    // Precarga: el siguiente en la fila ya está impreso antes de pedirlo.
+    expect(generateCredentialQr).toHaveBeenCalledWith(expect.stringContaining('qr-1'))
+    expect(generateCredentialQr).toHaveBeenCalledWith(expect.stringContaining('qr-2'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar en la puerta' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(within(dialog).getByText('Camila Rearte'), { key: 'ArrowRight' })
+    expect(within(dialog).getByText('Entrada 2 de 2')).toBeTruthy()
+    expect(await within(dialog).findByRole('img', { name: 'QR de ingreso de Agustín Pérez' })).toBeTruthy()
+
+    fireEvent.keyDown(within(dialog).getByText('Entrada 2 de 2'), { key: 'ArrowLeft' })
+    expect(within(dialog).getByText('Entrada 1 de 2')).toBeTruthy()
+  })
+
   it('sin QR vivo no ofrece el modo puerta', () => {
     renderWallet({ orderStatus: 'pendiente' })
     expect(screen.queryByRole('button', { name: 'Mostrar en la puerta' })).toBeNull()

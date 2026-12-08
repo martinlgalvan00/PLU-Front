@@ -27,6 +27,7 @@ import { describeBuyerBundle } from '../../lib/ticketBundle.js'
 import { groupCredentialsByBundle } from '../../lib/ticketCredentials.js'
 import { formatTicketRevealShort } from '../../lib/ticketReveal.js'
 import { isPdfExportable, maskDocument, ticketPdfFilename, ticketQrText } from '../../lib/ticketPdf.js'
+import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { canSharePdf } from '../../services/ticketPdfService.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
@@ -308,6 +309,19 @@ export default function BuyerTicketsWallet({
     }
   })
 
+  // Los QR vivos de la compra se imprimen una vez, al montar: pasar de una
+  // entrada a otra (acá o en modo puerta) los pinta en el primer cuadro en vez
+  // de mostrar la trama de carga cada vez. Es la misma caché que usan el pase
+  // y el PDF; nada de esto se muestra hasta que la entrada está a la vista.
+  const doorQrKey = doorPasses.map((pass) => pass.qrText).join('|')
+  useEffect(() => {
+    doorPasses.forEach((pass) => {
+      if (pass.qrText) generateCredentialQr(pass.qrText).catch(() => {})
+    })
+    // doorQrKey resume `doorPasses`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doorQrKey])
+
   function exportPdf(list, { share = false, separate = false } = {}) {
     const ready = list.filter((ticket) => isPdfExportable(ticket))
     if (ready.length === 0) return
@@ -584,6 +598,7 @@ export default function BuyerTicketsWallet({
               <TicketPassPreview
                 live
                 interactive={false}
+                entrance={false}
                 attendeeName={selected.attendeeName}
                 credentialLabel={selectedMulti ? selectedAccess.title : ''}
                 date={displayEventDate(selected, event, locale)}

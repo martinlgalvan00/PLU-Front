@@ -197,8 +197,18 @@ export const Tutorial = {
     ).toBeVisible()
     // Al terminar un video, el siguiente capítulo queda a un toque y el
     // anterior se marca como visto.
-    canvasElement.querySelector('.door-guide__video').dispatchEvent(new Event('ended'))
-    await userEvent.click(await canvas.findByRole('button', { name: /siguiente.*buscar en la lista/i }))
+    // El capítulo arranca solo: si el video empezara a reproducirse después
+    // del "ended" simulado, onPlay escondería el cierre. Se frena antes.
+    // Un "play" ya encolado puede llegar igual: se repite el final hasta que
+    // el cierre queda en pantalla.
+    const video = canvasElement.querySelector('.door-guide__video')
+    video.autoplay = false
+    video.pause()
+    const next = await waitFor(() => {
+      video.dispatchEvent(new Event('ended'))
+      return canvas.getByRole('button', { name: /siguiente.*buscar en la lista/i })
+    })
+    await userEvent.click(next)
     await expect(
       canvas.getByRole('heading', { level: 2, name: /buscar en la lista/i }),
     ).toBeVisible()

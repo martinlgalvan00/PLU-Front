@@ -248,11 +248,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .cookie-consent__card {
-    animation: cookie-consent-in 520ms var(--ease-premium, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation: cookie-consent-in 520ms var(--ease-premium, var(--ease-out)) both;
   }
 
   .cookie-consent__card::before {
-    animation: cookie-consent-rule 700ms var(--ease-premium, cubic-bezier(0.22, 1, 0.36, 1))
+    animation: cookie-consent-rule 700ms var(--ease-premium, var(--ease-out))
       180ms both;
   }
 

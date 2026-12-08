@@ -1289,7 +1289,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .admin-donut__svg {
     animation: admin-donut-in var(--motion-slow, 420ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+      var(--ease-out, var(--ease-out)) both;
   }
 }
 

@@ -321,20 +321,11 @@
   width: min(100%, 168px);
 }
 
-.ticket-pass-preview__qr-img {
-  display: block;
-  height: 100%;
-  image-rendering: auto;
-  object-fit: contain;
-  width: 100%;
-}
-
-.ticket-pass-preview__qr-fallback {
-  align-items: center;
-  color: var(--ticket-pass-qr-ink, #0c0e12);
-  display: inline-flex;
-  justify-content: center;
-  opacity: 0.5;
+/* La placa de la credencial (CredentialQr fill) llena el blanco: trama
+   mientras se genera, una impresión al llegar. Laminado neutro: el oro es de
+   la credencial, no de una entrada. */
+.ticket-pass-preview__qr > .credential-qr {
+  --credential-qr-sweep-tint: rgba(216, 236, 250, 0.3);
 }
 
 .ticket-pass-preview__qr-hint {
@@ -480,5 +471,67 @@
 
   .ticket-pass-preview--live .ticket-pass-preview__qr {
     width: min(72vw, 280px);
+  }
+}
+
+/* ── Código de puerta bajo el QR ──
+   Lo lleva también la imagen descargada (captura del pase): grande, en mono
+   y con qué hacer con él. Colores planos: html2canvas no rasteriza
+   color-mix() ni filtros. */
+
+.ticket-pass-preview__gate {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.ticket-pass-preview__gate-code {
+  color: #f4f1ea;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1.1;
+  /* El espaciado queda también después de la última letra: se compensa. */
+  padding-left: 0.16em;
+  white-space: nowrap;
+}
+
+.ticket-pass-preview__gate-hint {
+  color: rgba(244, 244, 245, 0.72);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 20ch;
+}
+
+@media (max-width: 560px) {
+  .ticket-pass-preview__gate {
+    grid-column: 2;
+    justify-items: start;
+  }
+
+  .ticket-pass-preview__gate-code {
+    padding-left: 0;
+  }
+
+  .ticket-pass-preview__gate-hint {
+    max-width: none;
+  }
+
+  /* El pase vivo (billetera) apila el QR arriba en una sola columna centrada. */
+  .ticket-pass-preview--live .ticket-pass-preview__gate {
+    grid-column: 1;
+    grid-row: auto;
+    justify-items: center;
+  }
+
+  .ticket-pass-preview--live .ticket-pass-preview__gate-code {
+    padding-left: 0.16em;
+  }
+
+  .ticket-pass-preview--live .ticket-pass-preview__gate-hint {
+    max-width: 28ch;
   }
 }

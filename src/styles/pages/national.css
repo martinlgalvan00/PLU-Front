@@ -351,9 +351,13 @@
   position: absolute;
 }
 
+/* Apaisado: el escenario se ajusta al ancho (no cubre la sección). En
+   pantallas más cuadradas que 16:9 (1024×768, 1440×900) cubrir lo agrandaba
+   y la tela se metía debajo del titular; el cuadro tiene fondo negro y la capa
+   compone con `lighten`, así que los bordes del escenario no se ven. */
 .national-flag__stage {
   aspect-ratio: 16 / 9;
-  height: max(100cqh, 56.25cqw);
+  height: 56.25cqw;
   position: absolute;
   right: 0;
   top: 50%;
@@ -383,8 +387,13 @@
   opacity: 1;
 }
 
+/* El cuadro quieto se queda entero debajo mientras la tela aparece y se va
+   recién cuando el canvas ya cubre: si se cruzaban los dos a medias, la
+   bandera bajaba de brillo a mitad del fundido. La tela arranca quieta
+   (nationalFlagScene.js), así que durante el fundido son la misma imagen. */
 .national-flag[data-live] .national-flag__still {
   opacity: 0;
+  transition: opacity 240ms linear 700ms;
 }
 
 /* Luz y discos entran despacio, una sola vez. */
@@ -1077,60 +1086,120 @@
 /* El filtro cuelga del nivel de arriba con una línea que lo une al de
    abajo: se lee como un corte, no como una card. */
 .national-prime__gate {
-  display: grid;
-  justify-items: center;
+  align-items: center;
+  display: flex;
+  flex-direction: column;
   max-width: 54ch;
-  padding: 18px 8px;
+  padding: 0 8px;
   position: relative;
   text-align: center;
 }
 
-.national-prime__gate::before,
-.national-prime__gate::after {
-  background: var(--color-border-strong);
-  content: '';
-  height: 18px;
-  width: 1px;
+/* ── Línea de selección ──
+   Un tramo une el nivel con su filtro y otro el filtro con el nivel
+   siguiente. La base (borde) marca el camino; el trazo de acento lo recorre
+   con un nodo en la punta. Estado de reposo = recorrido completo: así se ve
+   con "reducir movimiento", en modo Rendimiento y sin view timelines. */
+.national-prime__link {
+  background: linear-gradient(var(--color-border-strong), var(--color-border-strong)) center / 1px 100% no-repeat;
+  display: block;
+  flex: none;
+  height: 32px;
+  margin-bottom: 14px;
+  overflow: clip;
+  position: relative;
+  width: 13px;
 }
 
-.national-prime__gate::before {
-  margin-bottom: 12px;
+.national-prime__link--out {
+  height: 40px;
+  margin: 16px 0 0;
 }
 
-.national-prime__gate::after {
+.national-prime__link-fill {
+  background: linear-gradient(var(--color-accent), var(--color-accent)) center / 2px 100% no-repeat;
+  display: block;
+  inset: 0;
+  position: absolute;
+}
+
+/* El nodo: la punta del trazo. En reposo queda apoyado donde el tramo
+   termina (el filtro o el nivel siguiente). */
+.national-prime__link-fill::after {
   background: var(--color-accent);
-  margin-top: 14px;
+  border-radius: 50%;
+  bottom: 3px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 24%, transparent);
+  content: '';
+  height: 7px;
+  left: 3px;
+  position: absolute;
+  width: 7px;
 }
 
-/* Los conectores se dibujan al bajar: crecen desde el nivel de arriba hacia
-   el filtro y del filtro al nivel siguiente, atados al scroll (transform,
-   sin JS). Sin soporte de view timelines o con "reducir", quedan completos. */
+/* El trazo sigue a la línea media de la pantalla: cada tramo se llena
+   mientras cruza el centro del viewport (inset 50% / 50%), así la punta va
+   donde se está leyendo. Solo `transform`, atado al scroll y sin JS: corre
+   en el compositor. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .national-prime__gate::before,
-    .national-prime__gate::after {
-      animation: national-gate-draw linear both;
-      animation-timeline: view();
-      transform-origin: top center;
+    html:not([data-motion-preference='performance']) .national-prime__link {
+      view-timeline: --prime-link block;
+      view-timeline-inset: 50% 50%;
     }
 
-    .national-prime__gate::before {
-      animation-range: entry 30% cover 35%;
-    }
-
-    .national-prime__gate::after {
-      animation-range: cover 30% cover 50%;
+    html:not([data-motion-preference='performance']) .national-prime__link-fill {
+      animation: national-link-flow linear both;
+      animation-range: cover 0% cover 100%;
+      animation-timeline: --prime-link;
     }
   }
 }
 
-@keyframes national-gate-draw {
+@keyframes national-link-flow {
   from {
-    transform: scaleY(0);
+    transform: translateY(calc(-100% - 3px));
   }
 
   to {
-    transform: scaleY(1);
+    transform: translateY(0);
+  }
+}
+
+/* Al llegar la línea, el borde superior del nivel siguiente se enciende
+   desde el centro hacia los costados: la línea "entra" en el nivel. */
+.national-prime__tier--2 .national-prime__bar {
+  position: relative;
+}
+
+.national-prime__tier--2 .national-prime__bar::before {
+  background: var(--color-accent);
+  content: '';
+  height: 2px;
+  left: -1px;
+  pointer-events: none;
+  position: absolute;
+  right: -1px;
+  top: -1px;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-motion-preference='performance']) .national-prime__tier--2 .national-prime__bar::before {
+      animation: national-link-arrive linear both;
+      animation-range: cover 0% cover 35%;
+      animation-timeline: view(block 50% 50%);
+    }
+  }
+}
+
+@keyframes national-link-arrive {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
   }
 }
 
@@ -1186,9 +1255,10 @@
   }
 }
 
-/* La cima recibe un único reflejo de luz que la cruza al entrar en
-   pantalla, atado al scroll (transform, sin JS). Es el remate de la
-   escalera; con "reducir" o sin view timelines no existe. */
+/* La cima recibe un único reflejo de luz que la cruza cuando la línea de
+   selección llega a ella (la misma línea media de la pantalla), atado al
+   scroll (transform, sin JS). Es el remate de la escalera; con "reducir",
+   modo Rendimiento o sin view timelines no existe. */
 .national-prime__tier--3 .national-prime__bar {
   overflow: hidden;
   position: relative;
@@ -1196,10 +1266,10 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .national-prime__tier--3 .national-prime__bar::after {
+    html:not([data-motion-preference='performance']) .national-prime__tier--3 .national-prime__bar::after {
       animation: national-sheen linear both;
-      animation-range: entry 60% cover 55%;
-      animation-timeline: view();
+      animation-range: cover 0% cover 70%;
+      animation-timeline: view(block 50% 50%);
       background: linear-gradient(
         100deg,
         transparent 30%,
@@ -1260,9 +1330,18 @@
     grid-column: 1;
   }
 
+  /* Cada nivel arriba y su filtro llenando el resto: el tramo de salida se
+     estira hasta el nivel siguiente, así la línea de selección es continua
+     y no quedan huecos mudos entre filtro y nivel. */
   .national-prime__selection[data-stage='live'] .national-prime__tier {
-    align-content: center;
+    align-content: stretch;
+    grid-template-rows: auto 1fr;
     min-height: 58vh;
+  }
+
+  .national-prime__selection[data-stage='live'] .national-prime__link--out {
+    flex: 1 1 auto;
+    min-height: 40px;
   }
 
   .national-prime__selection[data-stage='live'] .national-prime__tier--3 {
@@ -1810,6 +1889,89 @@
 .national-closing__signature strong {
   color: var(--color-text-primary);
   font-weight: 600;
+}
+
+/* "Próximamente": los tres pasos que no dependen de la edición ocupan la
+   mitad derecha (en vez del año en contorno, que ya está en la portada).
+   Lista editorial, sin cajas: regla, número de orden y texto. */
+.national-closing__path {
+  border-top: 1px solid var(--color-border-subtle);
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+}
+
+.national-closing__step {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  padding: 18px 0;
+}
+
+.national-closing__step-index {
+  color: var(--color-accent);
+  font-family: var(--font-headline);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+.national-closing__step-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.national-closing__step-title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.national-closing__step-text {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 42ch;
+}
+
+@media (min-width: 900px) {
+  .national-closing--path .national-closing__inner {
+    align-items: start;
+    column-gap: clamp(48px, 7vw, 120px);
+    display: grid;
+    grid-template-areas:
+      'title path'
+      'lead path'
+      'actions path'
+      'signature signature';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+  }
+
+  .national-closing--path .national-closing__title {
+    grid-area: title;
+  }
+
+  .national-closing--path .national-closing__lead {
+    grid-area: lead;
+  }
+
+  .national-closing--path .national-closing__actions {
+    grid-area: actions;
+  }
+
+  .national-closing--path .national-closing__path {
+    grid-area: path;
+    margin-top: 0;
+  }
+
+  .national-closing--path .national-closing__signature {
+    grid-area: signature;
+  }
 }
 
 @media (max-width: 639px) {

@@ -92,7 +92,7 @@ function drawQrVector(pdf, qr, box) {
 // Lo que la hoja dice con texto real además de la imagen: el evento, el
 // titular, el código de puerta y el número de entrada (el DNI enmascarado no:
 // no sirve buscarlo).
-const TEXT_LAYER_SELECTOR = '.ticket-pdf__title, .ticket-pdf__date, .ticket-pdf__cell dd, .ticket-pdf__holder-name, .ticket-pdf__code, .ticket-pdf__number-value'
+export const TEXT_LAYER_SELECTOR = '.ticket-pdf__title, .ticket-pdf__date, .ticket-pdf__banner-title, .ticket-pdf__banner-date, .ticket-pdf__cell dd, .ticket-pdf__holder-name, .ticket-pdf__code, .ticket-pdf__number-value'
 
 /**
  * Capa de texto invisible sobre la imagen, en la misma posición que cada dato.
@@ -107,14 +107,30 @@ function drawTextLayer(pdf, sheet) {
     const text = String(element.textContent ?? '').replace(/\s+/g, ' ').trim()
     if (!text) continue
     const rect = element.getBoundingClientRect()
-    const heightMm = rect.height * mmPerPx
-    // Un renglón de la altura del bloque (en puntos) para que seleccionar con
-    // el mouse caiga encima del dato.
-    pdf.setFontSize(Math.max(6, Math.min(48, (heightMm / 0.3528) * 0.8)))
+    const widthMm = rect.width * mmPerPx
+    // Cuántos renglones ocupa en la hoja: un dato de un renglón no se parte
+    // (el código de puerta partido en dos no aparecía al buscarlo).
+    const lineHeightPx = Number.parseFloat(getComputedStyle(element).lineHeight)
+    const lines = Number.isFinite(lineHeightPx) && lineHeightPx > 0
+      ? Math.max(1, Math.round(rect.height / lineHeightPx))
+      : 1
+    // Un renglón de la altura del dato (en puntos) para que seleccionar con
+    // el mouse caiga encima.
+    let fontSize = Math.max(6, Math.min(48, ((rect.height / lines) * mmPerPx / 0.3528) * 0.8))
+    pdf.setFontSize(fontSize)
+    if (lines === 1) {
+      // La fuente estándar es más ancha que la de la hoja: se achica hasta
+      // que entra en el ancho del dato, en vez de partirlo.
+      const textWidth = pdf.getTextWidth(text)
+      if (textWidth > widthMm && textWidth > 0) {
+        fontSize = Math.max(2, fontSize * (widthMm / textWidth))
+        pdf.setFontSize(fontSize)
+      }
+    }
     pdf.text(text, (rect.left - sheetRect.left) * mmPerPx, (rect.top - sheetRect.top) * mmPerPx, {
       baseline: 'top',
       renderingMode: 'invisible',
-      maxWidth: rect.width * mmPerPx,
+      ...(lines > 1 ? { maxWidth: widthMm } : {}),
     })
   }
 }

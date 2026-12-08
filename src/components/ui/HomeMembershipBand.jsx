@@ -184,16 +184,8 @@ export default function HomeMembershipBand({
 
         {showCombo ? null : (
           <CopyItem {...subtleItemProps}>
-            <p
-              className="home-membership-band__meta"
-              aria-label={t('pages.home.membershipMetaAria')}
-            >
-              <span>{HOME_MEMBERSHIP.seasonNote}</span>
-              <span aria-hidden className="home-membership-band__meta-sep">
-                ·
-              </span>
-              <span>{HOME_MEMBERSHIP.planLabel}</span>
-            </p>
+            {/* Sólo la temporada: "Afiliación anual" ya es el rótulo de arriba. */}
+            <p className="home-membership-band__meta">{HOME_MEMBERSHIP.seasonNote}</p>
           </CopyItem>
         )}
       </LedeShell>

@@ -1815,8 +1815,28 @@ export function createAthleteRoutes({
       )
       const credentialToken = result?.athlete?.credential_token ?? null
       if (!credentialToken) throw new HttpError(502, 'No se pudo regenerar el QR.')
+      // El código dictado rota con el QR (trigger athletes_sync_gate_code).
+      const gateCode = await repo()
+        .getAthleteGateCode?.(auth.athleteId)
+        .catch(() => null)
       res.set('Cache-Control', 'private, no-store')
-      res.json({ credentialToken })
+      res.json({ credentialToken, gateCode: gateCode ?? null })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * El código XXX-XXX de la credencial, para dictarlo en la puerta si el QR no
+   * se lee. Es un alias del QR: lo ve sólo el titular y nunca viaja en la
+   * fila del atleta (ver 20280112100000_athlete_gate_code.sql).
+   */
+  router.get('/me/door-code', async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const gateCode = (await repo().getAthleteGateCode?.(auth.athleteId)) ?? null
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ gateCode })
     } catch (error) {
       next(error)
     }

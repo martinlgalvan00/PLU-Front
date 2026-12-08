@@ -46,11 +46,13 @@ describe('POST /api/athletes/me/credential/rotate', () => {
     const rotateAthleteCredentialToken = vi.fn().mockResolvedValue({
       athlete: { id: ATHLETE_ID, full_name: 'Ana', credential_token: NEW_TOKEN },
     })
+    // El código dictado rota con el QR (trigger de 20280112100000).
+    const getAthleteGateCode = vi.fn().mockResolvedValue('KPR-7XM')
     const target = listen(
       createApp({
         env: ENV,
         supabaseAdmin: supabaseWithAthleteSession(),
-        athleteRepository: { rotateAthleteCredentialToken },
+        athleteRepository: { rotateAthleteCredentialToken, getAthleteGateCode },
       }),
     )
     try {
@@ -61,7 +63,7 @@ describe('POST /api/athletes/me/credential/rotate', () => {
       })
       expect(response.status).toBe(200)
       expect(response.headers.get('cache-control')).toBe('private, no-store')
-      expect(await response.json()).toEqual({ credentialToken: NEW_TOKEN })
+      expect(await response.json()).toEqual({ credentialToken: NEW_TOKEN, gateCode: 'KPR-7XM' })
       expect(rotateAthleteCredentialToken).toHaveBeenCalledWith(
         ATHLETE_ID,
         `athlete:${ATHLETE_ID}`,
@@ -89,6 +91,67 @@ describe('POST /api/athletes/me/credential/rotate', () => {
       })
       expect(response.status).toBe(401)
       expect(rotateAthleteCredentialToken).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+})
+
+describe('GET /api/athletes/me/door-code', () => {
+  it('devuelve el XXX-XXX sólo al titular de la sesión, sin caché', async () => {
+    const getAthleteGateCode = vi.fn().mockResolvedValue('KPR-7XM')
+    const target = listen(
+      createApp({
+        env: ENV,
+        supabaseAdmin: supabaseWithAthleteSession(),
+        athleteRepository: { getAthleteGateCode },
+      }),
+    )
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me/door-code`, {
+        headers: { Cookie: 'plu_athlete_session=test-session-token' },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(await response.json()).toEqual({ gateCode: 'KPR-7XM' })
+      expect(getAthleteGateCode).toHaveBeenCalledWith(ATHLETE_ID)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('sin sesión de atleta no lo revela', async () => {
+    const getAthleteGateCode = vi.fn()
+    const target = listen(
+      createApp({
+        env: ENV,
+        supabaseAdmin: supabaseWithAthleteSession(),
+        athleteRepository: { getAthleteGateCode },
+      }),
+    )
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me/door-code`)
+      expect(response.status).toBe(401)
+      expect(getAthleteGateCode).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('sin la migración aplicada responde null, no un error', async () => {
+    const target = listen(
+      createApp({
+        env: ENV,
+        supabaseAdmin: supabaseWithAthleteSession(),
+        athleteRepository: { getAthleteGateCode: vi.fn().mockResolvedValue(null) },
+      }),
+    )
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me/door-code`, {
+        headers: { Cookie: 'plu_athlete_session=test-session-token' },
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ gateCode: null })
     } finally {
       await target.close()
     }

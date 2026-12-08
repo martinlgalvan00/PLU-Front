@@ -216,12 +216,21 @@ export async function renderCredentialImage({ name, code, qrSrc, labels, facts =
   })
 }
 
-export function credentialImageFilename(code) {
+function credentialFilename(code, extension) {
   const safe = String(code ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
   // El número ya empieza con "PLU-ARG": no repetir "plu" en el nombre.
-  if (!safe) return 'credencial-plu-atleta.png'
-  return safe.startsWith('plu-') ? `credencial-${safe}.png` : `credencial-plu-${safe}.png`
+  if (!safe) return `credencial-plu-atleta.${extension}`
+  return safe.startsWith('plu-') ? `credencial-${safe}.${extension}` : `credencial-plu-${safe}.${extension}`
+}
+
+export function credentialImageFilename(code) {
+  return credentialFilename(code, 'png')
+}
+
+/** Mismo nombre que la imagen, en PDF: las dos descargas se reconocen juntas. */
+export function credentialPdfFilename(code) {
+  return credentialFilename(code, 'pdf')
 }

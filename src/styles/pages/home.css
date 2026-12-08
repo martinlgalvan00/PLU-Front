@@ -96,15 +96,18 @@
   transition: background var(--transition-base);
 }
 
-/* Barra vertical roja que crece desde arriba */
+/* Barra vertical que crece desde arriba: escala en Y (transform), no height,
+   para no recalcular layout en cada cuadro del hover. */
 .stat-block::before {
   background: var(--color-brand-action);
   content: '';
-  height: 0;
+  height: 100%;
   left: 0;
   position: absolute;
   top: 0;
-  transition: height var(--transition-slow) var(--ease-out);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--transition-slow);
   width: 2px;
 }
 
@@ -113,7 +116,7 @@
 }
 
 .stat-block:hover::before {
-  height: 100%;
+  transform: scaleY(1);
 }
 
 .stat-block:first-child {
@@ -624,10 +627,18 @@
   min-width: 0;
 }
 
-.about-section__label {
+/* Rótulo de sección de la portada: uno solo para Quiénes somos, Afiliación,
+   Resultados, Reglamento y Comunidad (antes eran cinco tratamientos: gris en
+   minúscula, dorado, celeste con filete vertical…). El oro no va acá: es
+   distinción, no rótulo. */
+.about-section__label,
+.home-membership-band__eyebrow,
+.home-teaser-card__eyebrow,
+.community-spotlight__eyebrow {
   align-items: center;
   color: var(--home-canvas-eyebrow, var(--color-text-muted));
   display: inline-flex;
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
   gap: 10px;
@@ -638,7 +649,10 @@
   width: fit-content;
 }
 
-.about-section__label::before {
+.about-section__label::before,
+.home-membership-band__eyebrow::before,
+.home-teaser-card__eyebrow::before,
+.community-spotlight__eyebrow::before {
   background: var(--home-hero-editorial-rule, var(--plu-celeste-500));
   border-radius: 99px;
   content: '';
@@ -843,7 +857,10 @@
   color: rgba(255, 255, 255, 0.72);
 }
 
-[data-theme='dark'] .home-section--about .about-section__label {
+[data-theme='dark'] .home-section--about .about-section__label,
+[data-theme='dark'] .home-page .home-membership-band__eyebrow,
+[data-theme='dark'] .home-page .home-teaser-card__eyebrow,
+[data-theme='dark'] .home-page .community-spotlight__eyebrow {
   color: rgba(255, 255, 255, 0.56);
 }
 
@@ -930,48 +947,16 @@
   flex-direction: column;
   gap: clamp(14px, 2vw, 18px);
   min-height: 100%;
-  padding: 0 0 0 clamp(18px, 2.4vw, 26px);
+  padding: 0;
   position: relative;
 }
 
-.home-teaser-card::before {
-  background: var(--home-hero-editorial-rule, var(--plu-celeste-500));
-  border-radius: 99px;
-  bottom: 4px;
-  content: '';
-  left: 0;
-  opacity: 0.88;
-  position: absolute;
-  top: 4px;
-  transition: opacity var(--motion-base, 0.24s) var(--ease-out);
-  width: 2px;
-}
-
 /* Hover del bloque entero — nunca eleva la columna como una card: solo
-   acentúa el rasgo propio (línea, podio) y adelanta la flecha del CTA. */
-.home-teaser-card:hover::before {
-  opacity: 1;
-}
-
+   adelanta la flecha del CTA. El filete vertical de color se fue: el rótulo
+   ya lleva el suyo y dos adornos por bloque superaban el presupuesto. */
 .home-teaser-card:hover .home-teaser-card__link-icon {
   opacity: 1;
   transform: translateX(2px);
-}
-
-.home-teaser-card--results::before {
-  background: linear-gradient(
-    180deg,
-    var(--plu-celeste-500) 0%,
-    color-mix(in oklab, var(--plu-celeste-500) 35%, transparent) 100%
-  );
-}
-
-.home-teaser-card--rulebook::before {
-  background: linear-gradient(
-    180deg,
-    var(--color-accent) 0%,
-    color-mix(in oklab, var(--color-accent) 35%, transparent) 100%
-  );
 }
 
 .home-teaser-card--rulebook {
@@ -979,11 +964,13 @@
   padding-left: clamp(28px, 3.4vw, 40px);
 }
 
-@media (max-width: 720px) {
+/* Mismo corte que el apilado del dúo (860px): entre 721 y 860 el
+   Reglamento quedaba apilado pero con sangría y filete lateral. */
+@media (max-width: 860px) {
   .home-teaser-card--rulebook {
     border-left: none;
     border-top: 1px solid var(--home-canvas-border);
-    padding-left: clamp(18px, 2.4vw, 26px);
+    padding-left: 0;
     padding-top: clamp(20px, 4vw, 28px);
   }
 }
@@ -995,19 +982,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
-}
-
-.home-teaser-card__status {
-  border: 1px solid color-mix(in oklab, var(--plu-celeste-500) 36%, transparent);
-  border-radius: 0;
-  color: color-mix(in oklab, var(--plu-celeste-500) 82%, var(--home-canvas-fg));
-  display: inline-block;
-  font-size: 9.5px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  padding: 3px 8px;
-  text-transform: uppercase;
-  transform-origin: left center;
 }
 
 .home-teaser-card__sheet {
@@ -1210,35 +1184,12 @@
   display: grid;
   font-size: 12.5px;
   font-weight: 550;
-  gap: 18px;
-  grid-template-columns: auto minmax(40px, 1fr);
   letter-spacing: -0.01em;
   min-height: 42px;
 }
 
 .home-teaser-card__rulebook-item + .home-teaser-card__rulebook-item {
   border-top: 1px solid color-mix(in srgb, var(--home-canvas-fg) 7%, transparent);
-}
-
-.home-teaser-card__rulebook-line {
-  background: linear-gradient(
-    90deg,
-    color-mix(in oklab, var(--color-accent) 52%, transparent),
-    color-mix(in srgb, var(--home-canvas-fg) 7%, transparent)
-  );
-  height: 1px;
-  justify-self: stretch;
-}
-
-.home-teaser-card__eyebrow {
-  color: var(--home-canvas-fg-muted);
-  display: block;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  margin: 0;
-  text-transform: uppercase;
 }
 
 .home-teaser-card__body {
@@ -1371,14 +1322,6 @@
   );
   position: relative;
   width: 1px;
-}
-
-.home-membership-band__eyebrow {
-  color: color-mix(in srgb, var(--home-canvas-fg) 52%, transparent);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  margin: 0;
 }
 
 .home-membership-band__title {
@@ -1567,21 +1510,11 @@
 }
 
 .home-membership-band__meta {
-  align-items: baseline;
   color: color-mix(in srgb, var(--home-canvas-fg) 48%, transparent);
-  display: inline-flex;
-  flex-wrap: wrap;
   font-size: 12px;
   font-weight: 500;
-  gap: 6px 8px;
   letter-spacing: -0.01em;
   margin: 0;
-  padding: 0;
-  width: fit-content;
-}
-
-.home-membership-band__meta-sep {
-  opacity: 0.55;
 }
 
 [data-theme='light'] .home-membership-band__title-accent {
@@ -1623,32 +1556,7 @@
   display: grid;
   gap: clamp(14px, 2vw, 18px);
   max-width: 34rem;
-  padding-left: clamp(14px, 2vw, 18px);
-  position: relative;
   width: 100%;
-}
-
-.community-spotlight__intro::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-brand-gold) 88%, transparent) 0%,
-    color-mix(in srgb, var(--color-text-primary) 18%, transparent) 100%
-  );
-  bottom: 12%;
-  content: '';
-  left: 0;
-  position: absolute;
-  top: 12%;
-  width: 2px;
-}
-
-.community-spotlight__eyebrow {
-  color: color-mix(in srgb, var(--color-brand-gold) 82%, transparent);
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  margin: 0;
 }
 
 .community-spotlight__title {
@@ -2002,14 +1910,6 @@
 
 [data-theme='light'] .home-section--community {
   background: var(--home-spotlight-section-bg);
-}
-
-[data-theme='light'] .community-spotlight__intro::before {
-  background: linear-gradient(180deg, rgba(160, 128, 48, 0.9) 0%, rgba(15, 17, 23, 0.3) 100%);
-}
-
-[data-theme='light'] .community-spotlight__eyebrow {
-  color: #8a6d28;
 }
 
 [data-theme='light'] .community-spotlight__title,

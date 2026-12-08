@@ -1366,6 +1366,15 @@ export async function getMembershipByCodeOrToken(code, eventSlug) {
 }
 
 /**
+ * El código XXX-XXX de mi credencial, para dictarlo en la puerta si el QR no
+ * se lee. Alias del QR: rota con él. Null si la base todavía no lo tiene.
+ */
+export async function fetchMyDoorCode() {
+  const { gateCode } = await apiGet('/api/athletes/me/door-code')
+  return gateCode ?? null
+}
+
+/**
  * El atleta regenera su QR. El anterior (y el QR legado de sus afiliaciones)
  * deja de abrir la credencial y la puerta. Avisa a esta pestaña y a las demás
  * para que la card y Mi QR relean el snapshot en el acto: el QR viejo ya no

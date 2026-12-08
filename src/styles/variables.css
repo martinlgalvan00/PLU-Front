@@ -131,6 +131,10 @@
   --admin-content-max: min(1280px, 100%);
   --header-height: 62px;
   --header-height-scrolled: 52px;
+  /* Borde inferior real de la cápsula scrolleada (top 8px + alto del shell),
+     medido en el render: para barras sticky que van justo debajo del header.
+     Con la barra de pestañas mobile el header no existe (mobile-tab-bar.css). */
+  --header-bottom-scrolled: 62px;
   --admin-sidebar-width: 248px;
   --admin-sidebar-rail-width: 72px;
   --border-radius-sm: 6px;

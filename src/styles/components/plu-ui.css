@@ -727,14 +727,21 @@
   gap: 6px;
   letter-spacing: 0.01em;
   padding: 0;
-  transition:
-    color var(--transition-fast),
-    gap var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
 .membership-card__link:hover {
   color: var(--color-brand-celeste);
-  gap: 9px;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.membership-card__link svg {
+  transition: transform var(--transition-fast);
+}
+
+.membership-card__link:hover svg {
+  transform: translateX(3px);
 }
 
 .membership-card__link:focus-visible {

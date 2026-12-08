@@ -43,9 +43,39 @@
   font-size: 14px;
 }
 
+/* Escenario del paso entre entradas: saliente y entrante comparten la misma
+   celda, así el alto no salta y la navegación queda quieta. */
+.ticket-door-pass__stage {
+  display: grid;
+}
+
+.ticket-door-pass__stage > .ticket-door-pass__slide {
+  display: grid;
+  gap: 18px;
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* Con varias entradas el gesto horizontal es nuestro; el vertical sigue
+   siendo del scroll. */
+.ticket-door-pass__stage.is-swipeable {
+  touch-action: pan-y;
+}
+
+/* Después del primer cambio el QR ya no espera el settle de apertura: lo que
+   se mueve es el panel entero, y la placa imprime el código nuevo. */
+.ticket-door-pass__stage.is-swapped .door-pass__qr-frame {
+  animation: none;
+}
+
+/* Laminado neutro: el oro es de la credencial, no de una entrada general. */
+.ticket-door-pass .credential-qr {
+  --credential-qr-sweep-tint: rgba(216, 236, 250, 0.3);
+}
+
 /* El QR ocupa todo el ancho útil del teléfono: en la fila se lee de lejos. */
-.ticket-door-pass .door-pass__qr {
-  width: min(100%, 360px);
+.ticket-door-pass .door-pass__qr-frame {
+  width: min(100%, 368px);
 }
 
 .ticket-door-pass__nav {

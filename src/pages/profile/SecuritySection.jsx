@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useTheme } from '../../providers/ThemeProvider.jsx'
 import { Field } from '../../components/ui/FormFields.jsx'
 import PreferenceChoice from '../../components/ui/PreferenceChoice.jsx'
-import MotionPreferenceChoice from '../../components/ui/MotionPreferenceChoice.jsx'
+import MotionPreferencePicker from '../../components/ui/MotionPreferencePicker.jsx'
 
 const EMPTY_FORM = { currentPassword: '', newPassword: '', confirmPassword: '' }
 const LOCALES = [
@@ -80,7 +80,7 @@ export default function SecuritySection({ session }) {
             value={theme}
             onChange={setTheme}
           />
-          <MotionPreferenceChoice />
+          <MotionPreferencePicker />
         </section>
 
         <section className="account-settings__block" aria-labelledby="account-settings-access">

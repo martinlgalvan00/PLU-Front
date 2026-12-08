@@ -40,4 +40,30 @@ describe('CoachAvailabilitySwitch', () => {
     )
     expect(screen.getByRole('switch').getAttribute('type')).toBe('button')
   })
+
+  it('encendido muestra cómo te ven en el buscador; apagado, no', () => {
+    function WithPreview() {
+      const [checked, setChecked] = useState(false)
+      return (
+        <CoachAvailabilitySwitch
+          checked={checked}
+          onChange={setChecked}
+          label="Soy entrenador/a"
+          onHint="Aparecés en el buscador."
+          offHint="Activalo si entrenás."
+          previewLabel="Así te ven en el buscador"
+          preview={<span>Agustín Di Santo</span>}
+          note={checked ? 'Se aplica cuando guardes los cambios.' : ''}
+        />
+      )
+    }
+    render(<WithPreview />)
+    expect(screen.queryByText('Así te ven en el buscador')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByText('Así te ven en el buscador')).toBeTruthy()
+    expect(screen.getByText('Agustín Di Santo')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Se aplica cuando guardes los cambios.')
+  })
 })

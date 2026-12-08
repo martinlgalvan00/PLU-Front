@@ -116,7 +116,19 @@ describe('TicketOrdersSection · venta manual', () => {
   it('efectivo: arma el payload con el canal elegido y avisa que ya se emitió', async () => {
     const onCreateManualTicketOrder = vi
       .fn()
-      .mockResolvedValue({ order: { status: 'aprobado' }, approved: true })
+      .mockResolvedValue({
+        order: { status: 'aprobado', amount: 17000, currency: 'ARS' },
+        tickets: [
+          {
+            id: 't-1',
+            attendeeName: 'Camila Rearte',
+            ticketTypeId: 'tt-general',
+            ticketCode: 'TCK-0001',
+            gateCode: 'ABC-123',
+          },
+        ],
+        approved: true,
+      })
     const onRefresh = vi.fn().mockResolvedValue()
 
     renderSection({ onCreateManualTicketOrder, onRefresh })
@@ -139,7 +151,8 @@ describe('TicketOrdersSection · venta manual', () => {
     fireEvent.change(nameInputs[0], { target: { value: 'Camila Rearte' } })
     fireEvent.change(nameInputs[nameInputs.length - 1], { target: { value: 'Juan Operador' } })
 
-    fireEvent.click(dialog.getByRole('button', { name: /^cargar venta$/i }))
+    // Efectivo (por defecto): el botón dice lo que pasa, cobrar y emitir.
+    fireEvent.click(dialog.getByRole('button', { name: /^cobrar y emitir$/i }))
 
     await waitFor(() => expect(onCreateManualTicketOrder).toHaveBeenCalledTimes(1))
     const [payload] = onCreateManualTicketOrder.mock.calls[0]
@@ -160,8 +173,13 @@ describe('TicketOrdersSection · venta manual', () => {
         true,
       ),
     )
-    // El diálogo se cierra sólo después de un alta exitosa.
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // No se cierra: entrega la entrada en el acto (código de puerta) y
+    // ofrece vender otra.
+    const done = within(screen.getByRole('dialog'))
+    expect(done.getByRole('heading', { name: /entrada emitida/i })).toBeTruthy()
+    expect(done.getByText('ABC-123')).toBeTruthy()
+    expect(done.getByText('Camila Rearte')).toBeTruthy()
+    expect(done.getByRole('button', { name: /vender otra/i })).toBeTruthy()
     stop()
   })
 
@@ -209,10 +227,45 @@ describe('TicketOrdersSection · venta manual', () => {
       return openDialog()
     })()
 
-    fireEvent.click(dialog.getByRole('button', { name: /^cargar venta$/i }))
+    fireEvent.click(dialog.getByRole('button', { name: /^cobrar y emitir$/i }))
 
     expect(onCreateManualTicketOrder).not.toHaveBeenCalled()
     expect(dialog.getByText(/elegí un evento/i)).toBeTruthy()
+  })
+
+  it('sin nombre de comprador usa el del asistente 1, y "Vender otra" deja evento y tipo', async () => {
+    const onCreateManualTicketOrder = vi.fn().mockResolvedValue({
+      order: { status: 'aprobado', amount: 17000 },
+      tickets: [{ id: 't-1', attendeeName: 'Camila Rearte', ticketTypeId: 'tt-general' }],
+      approved: true,
+    })
+
+    renderSection({ onCreateManualTicketOrder })
+    let dialog = openDialog()
+
+    fireEvent.change(dialog.getByLabelText(/^Evento$/), {
+      target: { value: 'pitbull-classic-2026' },
+    })
+    // Un solo tipo activo: se elige solo.
+    await waitFor(() => expect(dialog.getByLabelText(/tipo de entrada/i).value).toBe('tt-general'))
+    fireEvent.change(dialog.getAllByLabelText(/nombre y apellido/i)[0], {
+      target: { value: 'Camila Rearte' },
+    })
+    fireEvent.change(dialog.getByLabelText(/^DNI$/), { target: { value: '30111222' } })
+    fireEvent.change(dialog.getByLabelText(/email/i), { target: { value: 'compra@example.com' } })
+    fireEvent.click(dialog.getByRole('button', { name: /^cobrar y emitir$/i }))
+
+    await waitFor(() => expect(onCreateManualTicketOrder).toHaveBeenCalledTimes(1))
+    expect(onCreateManualTicketOrder.mock.calls[0][0].buyer.name).toBe('Camila Rearte')
+
+    dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(await dialog.findByRole('button', { name: /vender otra/i }))
+
+    dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByLabelText(/^Evento$/).value).toBe('pitbull-classic-2026')
+    expect(dialog.getByLabelText(/tipo de entrada/i).value).toBe('tt-general')
+    expect(dialog.getAllByLabelText(/nombre y apellido/i)[0].value).toBe('')
+    expect(dialog.getByLabelText(/^DNI$/).value).toBe('')
   })
 })
 

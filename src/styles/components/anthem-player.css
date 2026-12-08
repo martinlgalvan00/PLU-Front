@@ -1,10 +1,13 @@
 /* AnthemPlayer — una pista, integrada a la portada.
    Hereda el color de la superficie (pensado para .surface-dark-island):
    la acción usa --color-brand-action y el resto, tinta de la superficie.
-   Anatomía: medallón con anillo de progreso y halo con el espectro real
-   del audio · título y crédito · tiempo, pista con seek y volumen. */
+   Anatomía: medallón con anillo de progreso y Sol de Mayo movido por el
+   espectro real del audio · título y crédito · tiempo, pista con la forma
+   del himno, seek y volumen. */
 
 .anthem-player {
+  /* Lo que el sol desborda al botón: HALO_PAD en AnthemPlayer.jsx. */
+  --anthem-halo-pad: 23px;
   align-items: center;
   display: grid;
   gap: 14px 22px;
@@ -83,23 +86,21 @@
   width: calc(100% - 12px);
 }
 
-/* Halo: el espectro real alrededor del medallón. Solo dibuja mientras suena;
-   el canvas desborda el botón y no recibe el puntero. */
+/* Sol de Mayo: quieto y tenue en reposo, movido por el espectro mientras
+   suena (lo dibuja AnthemPlayer.jsx; al pausar, los rayos se retraen solos).
+   El canvas desborda el botón y no recibe el puntero. */
 .anthem-player__halo {
   color: var(--color-accent);
-  /* HALO_REACH (14px) + 2px, igual que en AnthemPlayer.jsx. */
-  height: calc(100% + 32px);
-  inset: -16px;
-  opacity: 0;
+  height: calc(100% + 2 * var(--anthem-halo-pad));
+  inset: calc(-1 * var(--anthem-halo-pad));
   pointer-events: none;
   position: absolute;
-  /* Entra y sale con un fundido: en pausa queda el último cuadro apagándose. */
-  transition: opacity var(--motion-base) var(--ease-out);
-  width: calc(100% + 32px);
+  width: calc(100% + 2 * var(--anthem-halo-pad));
 }
 
-.anthem-player[data-playing] .anthem-player__halo {
-  opacity: 1;
+/* Con error no hay sol: el anillo rojo es el mensaje. */
+.anthem-player[data-state='error'] .anthem-player__halo {
+  opacity: 0;
 }
 
 /* Al pausar, el disco vuelve a su tamaño con suavidad (sonando, lo mueve el
@@ -259,6 +260,49 @@
   height: 100%;
   transform-origin: left center;
   transition: transform 250ms linear;
+}
+
+/* Forma real del himno: las barras tenues son la pista completa y las
+   escuchadas se pintan encima con un recorte que avanza con el tiempo. */
+.anthem-player__wave {
+  display: grid;
+  height: 22px;
+}
+
+.anthem-player__wave svg {
+  display: block;
+  grid-area: 1 / 1;
+  height: 100%;
+  width: 100%;
+}
+
+.anthem-player__wave-base {
+  fill: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+}
+
+.anthem-player__wave-played {
+  fill: var(--color-brand-action);
+  transform-origin: 50% 50%;
+  transition: clip-path 250ms linear;
+}
+
+/* Sonando, lo escuchado late con los graves (el mismo pulso que el disco). */
+.anthem-player[data-playing] .anthem-player__wave-played {
+  transform: scaleY(calc(0.9 + var(--anthem-pulse, 0) * 0.16));
+}
+
+/* Con la forma de onda, el pulgar del seek es una línea vertical: un punto
+   flotando sobre las barras se pierde. */
+.anthem-player__bar--wave .anthem-player__seek::-webkit-slider-thumb {
+  border-radius: 1px;
+  height: 26px;
+  width: 2px;
+}
+
+.anthem-player__bar--wave .anthem-player__seek::-moz-range-thumb {
+  border-radius: 1px;
+  height: 26px;
+  width: 2px;
 }
 
 .anthem-player__seek,
@@ -439,12 +483,15 @@
 }
 
 /* ── Mini reproductor fijo ─────────────────────────────────────────────
-   Solo existe mientras suena y el reproductor quedó fuera de la pantalla.
-   Abajo a la izquierda (la ayuda vive a la derecha), por encima de la barra
-   inferior mobile y del aviso de cookies. */
+   Aparece cuando la persona ya le dio play y el reproductor quedó fuera de
+   la pantalla; sigue ahí aunque pause desde él. Abajo a la izquierda (la
+   ayuda vive a la derecha), por encima de la barra inferior mobile y del
+   aviso de cookies.
+   [play/pausa] [ecualizador · título / "Volver al himno" · tiempo] [cerrar]
+                [──────────── progreso ────────────]                        */
 .anthem-dock {
   align-items: center;
-  animation: anthem-dock-in 240ms var(--ease-out) both;
+  animation: anthem-dock-in 260ms var(--ease-out) both;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -453,13 +500,19 @@
   );
   box-shadow: 0 12px 32px color-mix(in srgb, #000 32%, transparent);
   display: grid;
-  gap: 2px 12px;
-  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   left: calc(var(--space-lg) + env(safe-area-inset-left, 0px));
-  max-width: min(20rem, calc(100vw - 2 * var(--space-lg) - 72px));
-  padding: 6px 18px 6px 6px;
+  max-width: min(23rem, calc(100vw - 2 * var(--space-lg) - 72px));
+  padding: 6px 6px 6px 6px;
   position: fixed;
+  width: max-content;
   z-index: 115;
+}
+
+.anthem-dock[data-leaving] {
+  animation: anthem-dock-out 200ms var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .anthem-dock__toggle {
@@ -473,6 +526,8 @@
   grid-row: span 2;
   height: 44px;
   justify-content: center;
+  /* El botón late con los graves, igual que el disco del reproductor. */
+  transform: scale(calc(1 + var(--anthem-dock-pulse, 0) * 0.06));
   transition: transform var(--motion-fast) var(--ease-out);
   width: 44px;
 }
@@ -481,36 +536,135 @@
   fill: currentColor;
 }
 
+/* El triángulo de play se ve corrido a la izquierda si se centra la caja. */
+.anthem-dock__icon--play {
+  translate: 1px 0;
+}
+
 .anthem-dock__toggle:active {
   transform: scale(0.94);
 }
 
-.anthem-dock__toggle:focus-visible {
+.anthem-dock__toggle:focus-visible,
+.anthem-dock__return:focus-visible,
+.anthem-dock__close:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 3px;
 }
 
+/* Todo el centro es un solo botón: lleva de vuelta al reproductor. */
+.anthem-dock__return {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 32px;
+  padding: 0 2px;
+  text-align: start;
+}
+
+/* Ecualizador: lo mueve el espectro real (escritura directa de transform). */
+.anthem-dock__eq {
+  align-items: flex-end;
+  display: inline-flex;
+  gap: 2px;
+  height: 16px;
+}
+
+.anthem-dock__eq span {
+  background: var(--color-accent);
+  border-radius: 1px;
+  height: 100%;
+  transform: scaleY(0.18);
+  transform-origin: 50% 100%;
+  width: 3px;
+}
+
+.anthem-dock:not([data-playing]) .anthem-dock__eq span {
+  background: var(--color-text-muted);
+}
+
 .anthem-dock__title {
-  color: var(--color-text-primary);
-  font-size: 13px;
-  font-weight: 600;
+  display: grid;
+  min-width: 0;
+}
+
+.anthem-dock__name,
+.anthem-dock__hint {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.anthem-dock__name {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.anthem-dock__hint {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.anthem-dock__return:hover .anthem-dock__hint {
+  color: var(--color-text-primary);
+}
+
+.anthem-dock__time {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.anthem-dock__close {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  grid-row: span 2;
+  height: 44px;
+  justify-content: center;
+  transition: color var(--motion-fast) var(--ease-out);
+  width: 36px;
+}
+
+.anthem-dock__close:hover {
+  color: var(--color-text-primary);
 }
 
 .anthem-dock__track {
   background: var(--color-border);
   border-radius: 2px;
   display: block;
+  grid-column: 2;
   height: 2px;
+  margin-inline: 2px;
   overflow: hidden;
 }
 
 @keyframes anthem-dock-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px) scale(0.96);
+  }
+}
+
+@keyframes anthem-dock-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
   }
 }
 
@@ -553,8 +707,8 @@
 
   .anthem-player__toggle {
     height: 3.5rem;
-    /* El halo desborda 16px: que no toque el borde de la pantalla. */
-    margin-inline-start: 8px;
+    /* El sol desborda --anthem-halo-pad: los rayos llenos no tocan el borde. */
+    margin-inline-start: 14px;
     width: 3.5rem;
   }
 
@@ -583,14 +737,11 @@
     transition: none;
   }
 
-  .anthem-player__halo {
-    transition: none;
-  }
-
   .anthem-player__toggle,
   .anthem-player__ring-fill,
   .anthem-player__icon,
   .anthem-player__fill,
+  .anthem-player__wave-played,
   .anthem-player__seek::-webkit-slider-thumb,
   .anthem-dock__toggle {
     transition: none;
@@ -610,7 +761,13 @@
     transform: none;
   }
 
-  .anthem-dock {
+  .anthem-dock,
+  .anthem-dock[data-leaving] {
     animation: none;
+  }
+
+  .anthem-dock__toggle,
+  .anthem-player[data-playing] .anthem-player__wave-played {
+    transform: none;
   }
 }

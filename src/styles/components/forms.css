@@ -58,7 +58,7 @@
 }
 
 .field-autocomplete__option[aria-selected='true'] {
-  background: var(--plu-red-alpha-16, rgba(200, 16, 46, 0.16));
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -257,7 +257,9 @@
 .filters input:focus,
 .filters select:focus,
 .admin-toolbar select:focus {
-  border-color: var(--color-brand-red);
+  /* Acento, no rojo: el rojo queda para el error (aria-invalid, abajo). Con
+     el foco en rojo, tipear en un campo correcto parecía un error. */
+  border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-focus-ring);
   outline: none;
 }
@@ -654,15 +656,20 @@
 
 /* "Tus medios de pago preferidos" es marketing del Brick. La nota de
    redirección debajo ya dice qué implica pagar con la cuenta. */
-.mp-embedded-checkout [class*='mp-checkout-bricks__selector'] [class*='value-prop']:not(
-    [class*='success']
-  ) {
+.mp-embedded-checkout
+  [class*='mp-checkout-bricks__selector']
+  [class*='value-prop']:not([class*='success']) {
   display: none !important;
 }
 
 /* "Cuotas disponibles" sí informa. Se deja como apoyo muted, no como badge. */
-.mp-embedded-checkout [class*='mp-checkout-bricks__selector'] [class*='value-prop'][class*='success'],
-.mp-embedded-checkout [class*='mp-checkout-bricks__selector'] [class*='value-prop'][class*='success'] *,
+.mp-embedded-checkout
+  [class*='mp-checkout-bricks__selector']
+  [class*='value-prop'][class*='success'],
+.mp-embedded-checkout
+  [class*='mp-checkout-bricks__selector']
+  [class*='value-prop'][class*='success']
+  *,
 .mp-embedded-checkout [class*='mp-checkout-bricks__selector'] [class*='installment'],
 .mp-embedded-checkout [class*='mp-checkout-bricks__selector'] [class*='badge'] {
   background: transparent !important;
@@ -1203,47 +1210,200 @@
   padding-left: 18px;
 }
 
-/* "Entrenador/a" del perfil (CoachField): sugerencias con equipo y ciudad. */
-.coach-field__option {
+/* "Entrenador/a" (CoachField). El panel cuelga del input (`__combo`), no
+   de todo el bloque: antes colgaba debajo de "Me entreno solo/a" y de la
+   aclaración del pesaje, lejos de lo que se estaba escribiendo. */
+.coach-field__combo {
   display: grid;
-  gap: 2px;
-}
-
-.coach-field__option.is-active {
-  background: var(--color-bg-muted, rgba(255, 255, 255, 0.06));
-}
-
-.coach-field__meta {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-/* Ícono "vinculado" dentro del input, a la derecha, en cualquier formulario
-   (en el registro el input ocupa todo el ancho y el ícono saltaba de línea). */
-.coach-field .field__control-shell {
   position: relative;
 }
 
-.coach-field .field--has-trailing input {
-  padding-right: 40px;
+.coach-field__combo.is-open {
+  z-index: 40;
 }
 
-.coach-field__linked-icon {
-  color: var(--color-brand-celeste);
-  pointer-events: none;
+.coach-field__panel {
+  background: var(--color-bg-elevated, var(--color-bg-input));
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--elevation-md);
+  left: 0;
+  overflow: hidden;
   position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 2;
+  right: 0;
+  top: calc(100% + 6px);
+  transform-origin: top center;
 }
 
-.coach-field__hint {
+/* Con el panel abierto, lo que queda debajo (casilla y aclaración del pesaje)
+   se retira: un aviso corto como "Buscando…" dejaba asomar media línea por
+   debajo. Opacidad, no display: no salta el layout y el lector de pantalla
+   sigue leyendo la aclaración (aria-describedby). */
+.coach-field__self,
+.coach-field__verify {
+  transition: opacity var(--motion-fast, 140ms) var(--ease-standard, ease);
+}
+
+.coach-field:has(.coach-field__combo.is-open) :is(.coach-field__self, .coach-field__verify) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-field__panel {
+    animation: coach-field-panel-in var(--motion-fast, 140ms) var(--ease-out, ease-out);
+  }
+}
+
+@keyframes coach-field-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.coach-field__list {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  max-height: min(288px, 44vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  scroll-padding-block: 6px;
+}
+
+.coach-field__option {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--border-radius-md) - 3px);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 12px;
+  text-align: left;
+  transition: background-color var(--motion-fast, 120ms) var(--ease-standard, ease);
+  width: 100%;
+}
+
+/* Hover y flechas marcan lo mismo (`is-active` sigue al puntero): un solo
+   resaltado a la vez, nunca dos. */
+.coach-field__option.is-active {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
+/* Cada opción es una CoachPerson (iniciales, nombre, equipo · ciudad). */
+.coach-field__option .coach-person {
+  width: 100%;
+}
+
+/* Lo tipeado, en peso y color de texto pleno; el resto del nombre un paso
+   atrás. Sin fondo amarillo de <mark>. */
+.coach-field__match {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+
+.coach-field__status {
+  align-items: center;
   color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-  margin: 6px 0 0;
+  display: flex;
+  font-size: 12.5px;
+  gap: 10px;
+  line-height: 1.4;
+  margin: 0;
+  min-height: 48px;
+  padding: 10px 14px;
+}
+
+/* "Buscando…": un punto que respira mientras dura el pedido (estado real,
+   corta apenas llega la respuesta). */
+.coach-field__pulse {
+  background: var(--color-accent);
+  border-radius: 50%;
+  flex: 0 0 6px;
+  height: 6px;
+  width: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-field__pulse {
+    animation: coach-field-pulse 900ms var(--ease-standard, ease) infinite alternate;
+  }
+}
+
+@keyframes coach-field-pulse {
+  from {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-field__option,
+  .coach-field__self,
+  .coach-field__verify {
+    transition: none;
+  }
+}
+
+/* Persona elegida: su tarjeta ocupa el lugar del input, con "Cambiar" a la
+   derecha. Borde de acento suave: está resuelto. */
+.coach-field__picked-card {
+  align-items: center;
+  background: var(--color-bg-input, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 38%, var(--color-border));
+  border-radius: var(--border-radius-md);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 5px 6px 5px 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-field__picked-card {
+    animation: coach-field-picked-in var(--motion-base, 240ms) var(--ease-out, ease-out);
+  }
+}
+
+@keyframes coach-field-picked-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.coach-field__change {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--border-radius-md) - 3px);
+  color: var(--color-accent-ink, var(--color-accent));
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 14px;
+  transition: background-color var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.coach-field__change:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+.coach-field__change:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-accent));
+  outline-offset: 2px;
 }
 
 /* "Me entreno solo/a": respuesta válida, con target táctil completo. */
@@ -1259,7 +1419,7 @@
 
 /* `.field__error` es absoluto (cuelga ~20px bajo el input): sin este margen
    pisaba la fila de "Me entreno solo/a". */
-.coach-field > .field.is-invalid {
+.coach-field__combo > .field.is-invalid {
   margin-bottom: 20px;
 }
 

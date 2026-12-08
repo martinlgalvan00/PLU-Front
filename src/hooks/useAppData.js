@@ -2445,7 +2445,8 @@ export function useAppData() {
           idempotencyKey: manualSaleAttemptRef.current.idempotencyKey,
         })
         manualSaleAttemptRef.current = null
-        await refreshPendingTicketOrders()
+        // Detrás: en la puerta la próxima venta no espera a que se relea la cola.
+        void refreshPendingTicketOrders()
         return result
       } catch (error) {
         console.error('createManualTicketSale:', error)

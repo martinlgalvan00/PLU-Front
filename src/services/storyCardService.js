@@ -19,6 +19,10 @@ import { BRAND } from '../lib/brand.js'
  * vista previa del modal es el mismo PNG (lo que ves es lo que subís).
  * Las zonas que tapa Instagram (arriba ~220px, abajo ~260px) quedan libres
  * de texto.
+ *
+ * Imagen y video son la MISMA escena (`prepareStoryScene` + `drawStoryFrame`):
+ * el PNG es el cuadro final y el video (storyVideoService) recorre la línea de
+ * tiempo hasta llegar a él. Así nunca pueden decir cosas distintas.
  */
 
 const WIDTH = 1080
@@ -31,6 +35,19 @@ const SKY = '#75bfea'
 const ICE = '#f5faff'
 const GOLD = '#ffd23f'
 const MUTED = 'rgba(245, 250, 255, 0.66)'
+const TINTS = [ICE, SKY, GOLD]
+const TINT_ICE = 0
+const TINT_SKY = 1
+const TINT_GOLD = 2
+
+export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
+
+/**
+ * Línea de tiempo del video, en segundos. El magnesio se junta entre ~0.2 y
+ * ~3.4 s, el cartel se revela entre 0.7 y 3.6 s, la corriente respira hasta
+ * `settle` y desde ahí queda quieta: los últimos cuadros son el PNG.
+ */
+export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 8, settle: 7.55 })
 
 function readToken(name, fallback) {
   if (typeof document === 'undefined') return fallback
@@ -58,6 +75,13 @@ async function ensureFonts(display, body) {
   ]).catch(() => {})
 }
 
+function makeCanvas(width = WIDTH, height = HEIGHT) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas
+}
+
 /** PRNG con semilla: la misma pieza sale igual cada vez que se genera. */
 function seeded(seedText) {
   let h = 2166136261
@@ -73,6 +97,32 @@ function seeded(seedText) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+
+// ---- Curvas de tiempo -------------------------------------------------------
+
+const clamp01 = (value) => (value < 0 ? 0 : value > 1 ? 1 : value)
+const easeOutCubic = (p) => 1 - (1 - p) ** 3
+const easeOutQuint = (p) => 1 - (1 - p) ** 5
+const easeInOutCubic = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
+const easeInOutSine = (p) => -(Math.cos(Math.PI * p) - 1) / 2
+
+/** Avance 0..1 de un tramo. Sin tiempo (`null`) es la pieza quieta: todo en 1. */
+function phase(time, start, duration) {
+  if (time == null) return 1
+  return clamp01((time - start) / duration)
+}
+
+/**
+ * "Respiración" de la corriente una vez armada: 0 al llegar, 1 en el medio
+ * del reposo y otra vez 0 en `settle`, para que el último cuadro sea el PNG.
+ */
+function breathEnvelope(time) {
+  if (time == null) return 0
+  const p = clamp01((time - 3.5) / (STORY_TIMELINE.settle - 3.5))
+  return Math.sin(Math.PI * p)
+}
+
+// ---- Texto -------------------------------------------------------------------
 
 function tracked(ctx, text, x, y, spacing) {
   if ('letterSpacing' in ctx) {
@@ -116,6 +166,8 @@ function fitHeadline(ctx, text, { family, maxSize, minSize, maxWidth, maxLines }
   return { size: minSize, lines: wrapWords(ctx, text, maxWidth) }
 }
 
+// ---- Fondo -------------------------------------------------------------------
+
 function drawBackground(ctx, { obsidian, atlantic, midnight }) {
   ctx.fillStyle = obsidian
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
@@ -136,9 +188,7 @@ function drawPortrait(ctx, img, { obsidian }) {
   const x = (WIDTH - w) / 2
   const y = Math.min(0, (areaH - h) * 0.3)
 
-  const layer = document.createElement('canvas')
-  layer.width = WIDTH
-  layer.height = areaH
+  const layer = makeCanvas(WIDTH, areaH)
   const lctx = layer.getContext('2d')
   lctx.drawImage(img, x, y, w, h)
   // B/N a mano (ctx.filter no existe en todos los Safari).
@@ -170,150 +220,366 @@ function drawPortrait(ctx, img, { obsidian }) {
   ctx.fillRect(0, 0, WIDTH, 320)
 }
 
+// ---- Magnesio ----------------------------------------------------------------
+
+/** Curva en S por la derecha del lienzo (la columna de texto vive a la izquierda). */
+const CURVE = [
+  [WIDTH * 0.7, HEIGHT * 1.04],
+  [WIDTH * 1.02, HEIGHT * 0.7],
+  [WIDTH * 0.42, HEIGHT * 0.42],
+  [WIDTH * 0.9, HEIGHT * -0.04],
+]
+
+function bezier(t, axis) {
+  const it = 1 - t
+  return (
+    it * it * it * CURVE[0][axis] +
+    3 * it * it * t * CURVE[1][axis] +
+    3 * it * t * t * CURVE[2][axis] +
+    t * t * t * CURVE[3][axis]
+  )
+}
+
+/** Sprites de grano: dibujar miles de `drawImage` es mucho más barato que `arc`. */
+function buildSprites() {
+  const dot = TINTS.map((color) => {
+    const canvas = makeCanvas(32, 32)
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(16, 16, 16, 0, Math.PI * 2)
+    ctx.fill()
+    return canvas
+  })
+  const bokeh = TINTS.map((color) => {
+    const canvas = makeCanvas(128, 128)
+    const ctx = canvas.getContext('2d')
+    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+    gradient.addColorStop(0, color)
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 128, 128)
+    return canvas
+  })
+  return { dot, bokeh }
+}
+
 /**
- * Corriente de magnesio: un halo luminoso y miles de granos sobre una curva en
- * S por la derecha del lienzo (la columna de texto vive a la izquierda),
+ * Corriente de magnesio: un halo luminoso y miles de granos sobre la curva,
  * abiertos a medida que suben. Granos finos nítidos y pocos grandes
- * desenfocados.
+ * desenfocados. Devuelve los datos (posición final, tamaño, tinte, alfa); el
+ * movimiento de cada grano usa otro generador para que la pieza quieta no
+ * dependa de él.
  */
-function drawChalk(ctx, random, { dense }) {
-  const p0 = [WIDTH * 0.7, HEIGHT * 1.04]
-  const p1 = [WIDTH * 1.02, HEIGHT * 0.7]
-  const p2 = [WIDTH * 0.42, HEIGHT * 0.42]
-  const p3 = [WIDTH * 0.9, HEIGHT * -0.04]
-  const bezier = (t, i) => {
-    const it = 1 - t
-    return (
-      it * it * it * p0[i] + 3 * it * it * t * p1[i] + 3 * it * t * t * p2[i] + t * t * t * p3[i]
-    )
-  }
+function buildChalk(random, motion, { dense }) {
   const gauss = () => {
     const u = Math.max(random(), 1e-6)
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random())
   }
 
-  ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-
-  // Halo: la nube que se lee de lejos, antes que el grano.
+  // Halo: la nube que se lee de lejos, antes que el grano. Va a su propia capa.
+  const halo = makeCanvas()
+  const hctx = halo.getContext('2d')
+  hctx.globalCompositeOperation = 'lighter'
   for (let i = 0; i < 70; i += 1) {
     const t = i / 69
     const x = bezier(t, 0) + gauss() * 30
     const y = bezier(t, 1) + gauss() * 30
     const r = 140 + t * 220
-    const halo = ctx.createRadialGradient(x, y, 0, x, y, r)
-    halo.addColorStop(0, 'rgba(117, 191, 234, 0.042)')
-    halo.addColorStop(1, 'rgba(117, 191, 234, 0)')
-    ctx.globalAlpha = dense ? 1 : 0.75
-    ctx.fillStyle = halo
-    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    const glow = hctx.createRadialGradient(x, y, 0, x, y, r)
+    glow.addColorStop(0, 'rgba(117, 191, 234, 0.042)')
+    glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
+    hctx.globalAlpha = dense ? 1 : 0.75
+    hctx.fillStyle = glow
+    hctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
 
   const count = dense ? 7000 : 4800
+  const grains = new Array(count)
   for (let i = 0; i < count; i += 1) {
-    const t = Math.pow(random(), 0.85)
+    const t = random() ** 0.85
     const spread = 26 + t * 230
     const x = bezier(t, 0) + gauss() * spread
     const y = bezier(t, 1) + gauss() * spread * 0.75
     const big = random() < 0.02
-    const r = big ? 7 + random() * 14 : 0.5 + Math.pow(random(), 3.4) * 2.6
-    const tint = random()
-    const color = tint > 0.994 ? GOLD : tint > 0.4 ? ICE : SKY
-    if (big) {
-      const bokeh = ctx.createRadialGradient(x, y, 0, x, y, r)
-      bokeh.addColorStop(0, color)
-      bokeh.addColorStop(1, 'rgba(0, 0, 0, 0)')
-      ctx.globalAlpha = 0.06 + random() * 0.1
-      ctx.fillStyle = bokeh
-    } else {
-      ctx.globalAlpha = (0.3 + random() * 0.65) * (0.45 + (1 - t) * 0.55)
-      ctx.fillStyle = color
+    const r = big ? 7 + random() * 14 : 0.5 + random() ** 3.4 * 2.6
+    const tintRoll = random()
+    const tint = tintRoll > 0.994 ? TINT_GOLD : tintRoll > 0.4 ? TINT_ICE : TINT_SKY
+    const alpha = big ? 0.06 + random() * 0.1 : (0.3 + random() * 0.65) * (0.45 + (1 - t) * 0.55)
+
+    // De dónde viene en el video: polvo suelto por todo el lienzo que la
+    // corriente va juntando de abajo hacia arriba, por una trayectoria curva.
+    const sx = motion() * WIDTH * 1.2 - WIDTH * 0.1
+    const sy = HEIGHT * (0.04 + motion() * 1.06)
+    const bend = (motion() - 0.5) * 560
+    const dx = x - sx
+    const dy = y - sy
+    const length = Math.hypot(dx, dy) || 1
+    grains[i] = {
+      x,
+      y,
+      r,
+      big,
+      tint,
+      alpha,
+      sx,
+      sy,
+      // Punto de control: el medio del viaje desplazado en perpendicular.
+      cx: (sx + x) / 2 + (-dy / length) * bend,
+      cy: (sy + y) / 2 + (dx / length) * bend,
+      delay: 0.2 + t * 1.35 + motion() * 0.4,
+      travel: 1.35 + motion() * 0.6,
+      wave: motion() * Math.PI * 2,
+      rate: 0.7 + motion() * 1.4,
+      // Un tercio de los granos (y todo el bokeh) titila mientras la
+      // corriente respira; el resto, una vez quieto, va a una capa fija.
+      live: big || motion() < 0.32,
     }
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
   }
+  const settledAt = grains.reduce(
+    (latest, grain) => (grain.live ? latest : Math.max(latest, grain.delay + grain.travel)),
+    0,
+  )
 
   // Polvo ambiente, muy tenue, en todo el lienzo.
-  for (let i = 0; i < 420; i += 1) {
-    ctx.globalAlpha = 0.06 + random() * 0.18
-    ctx.fillStyle = random() > 0.5 ? ICE : SKY
-    ctx.beginPath()
-    ctx.arc(random() * WIDTH, random() * HEIGHT, 0.5 + random() * 1.4, 0, Math.PI * 2)
-    ctx.fill()
+  const dust = new Array(420)
+  for (let i = 0; i < dust.length; i += 1) {
+    const alpha = 0.06 + random() * 0.18
+    const tint = random() > 0.5 ? TINT_ICE : TINT_SKY
+    dust[i] = {
+      alpha,
+      tint,
+      x: random() * WIDTH,
+      y: random() * HEIGHT,
+      r: 0.5 + random() * 1.4,
+      drift: 10 + motion() * 22,
+    }
+  }
+
+  // Chispas que suben por la corriente mientras respira (sólo en el video).
+  const embers = Array.from({ length: 7 }, (_, index) => ({
+    start: 3.35 + index * 0.36,
+    travel: 1.7 + motion() * 0.5,
+    offset: (motion() - 0.5) * 120,
+    tint: index === 3 ? TINT_GOLD : TINT_ICE,
+    r: 5 + motion() * 4,
+  }))
+
+  return { halo, grains, dust, embers, settledAt, still: null }
+}
+
+/** Capa con los granos quietos ya en su lugar: un `drawImage` en vez de miles. */
+function stillLayer(chalk, sprites) {
+  if (chalk.still) return chalk.still
+  const layer = makeCanvas()
+  const ctx = layer.getContext('2d')
+  ctx.globalCompositeOperation = 'lighter'
+  for (const grain of chalk.grains) {
+    if (!grain.live) drawGrain(ctx, sprites, grain, grain.x, grain.y, grain.alpha)
+  }
+  chalk.still = layer
+  return layer
+}
+
+function drawGrain(ctx, sprites, grain, x, y, alpha) {
+  if (alpha <= 0.002) return
+  ctx.globalAlpha = Math.min(1, alpha)
+  const sprite = grain.big ? sprites.bokeh[grain.tint] : sprites.dot[grain.tint]
+  const r = grain.r
+  ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2)
+}
+
+function drawChalk(ctx, scene, time) {
+  const { chalk, sprites } = scene
+  const breath = breathEnvelope(time)
+  const fieldIn = easeOutCubic(phase(time, 0, 0.5))
+
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+
+  ctx.globalAlpha = easeInOutSine(phase(time, 0.45, 2.9))
+  if (ctx.globalAlpha > 0) ctx.drawImage(chalk.halo, 0, 0)
+
+  // La imagen fija y todo cuadro posterior a la llegada usan la capa quieta;
+  // así el PNG y el final del video salen del mismo dibujo.
+  const useStill = time == null || time >= chalk.settledAt
+  if (useStill) {
+    ctx.globalAlpha = 1
+    ctx.drawImage(stillLayer(chalk, sprites), 0, 0)
+  }
+
+  for (const grain of chalk.grains) {
+    if (useStill && !grain.live) continue
+    const p = easeInOutCubic(phase(time, grain.delay, grain.travel))
+    let x = grain.x
+    let y = grain.y
+    let alpha = grain.alpha
+    if (p < 1) {
+      const ip = 1 - p
+      x = ip * ip * grain.sx + 2 * ip * p * grain.cx + p * p * grain.x
+      y = ip * ip * grain.sy + 2 * ip * p * grain.cy + p * p * grain.y
+      // Suelto se ve como polvo en suspensión; al llegar toma su brillo.
+      alpha *= (0.55 + 0.45 * p) * fieldIn
+    }
+    if (breath > 0 && grain.live) {
+      const wave = Math.sin(grain.wave + time * grain.rate * Math.PI * 2)
+      alpha *= 1 + 0.5 * breath * wave
+      y -= breath * 7 * Math.sin(grain.wave + time * 0.9)
+    }
+    drawGrain(ctx, scene.sprites, grain, x, y, alpha)
+  }
+
+  // El polvo sube despacio y se detiene exactamente en su lugar en `settle`.
+  const left = time == null ? 0 : Math.max(0, STORY_TIMELINE.settle - time)
+  const dustIn = easeOutCubic(phase(time, 0, 1))
+  for (const mote of chalk.dust) {
+    ctx.globalAlpha = mote.alpha * dustIn
+    const r = mote.r
+    ctx.drawImage(sprites.dot[mote.tint], mote.x - r, mote.y + left * mote.drift - r, r * 2, r * 2)
+  }
+
+  if (time != null) {
+    for (const ember of chalk.embers) {
+      const p = phase(time, ember.start, ember.travel)
+      if (p <= 0 || p >= 1) continue
+      const fade = Math.sin(Math.PI * p)
+      // Estela corta: la chispa y cuatro ecos detrás, cada vez más tenues.
+      for (let echo = 4; echo >= 0; echo -= 1) {
+        const t = clamp01(easeInOutSine(p) - echo * 0.012)
+        const x = bezier(t, 0) + ember.offset * (0.4 + t)
+        const y = bezier(t, 1)
+        const r = ember.r * (1 - echo * 0.16)
+        ctx.globalAlpha = fade * (echo === 0 ? 0.9 : 0.22 / echo)
+        ctx.drawImage(sprites.bokeh[ember.tint], x - r * 2, y - r * 2, r * 4, r * 4)
+      }
+    }
   }
   ctx.restore()
 }
 
-/** Regla nacional: celeste · blanco · celeste. */
-function drawNationalRule(ctx, x, y) {
+// ---- Cartel ------------------------------------------------------------------
+//
+// Cada pieza de texto es un ítem con su entrada en la línea de tiempo:
+//   rise: sube 24px y aparece · mask: sale de abajo de su propia línea
+//   wipe: la regla se dibuja de izquierda a derecha.
+// Sin tiempo, todos los ítems se dibujan completos (la imagen fija).
+
+function item(start, duration, effect, draw, extra = {}) {
+  return { start, duration, effect, draw, ...extra }
+}
+
+function nationalRule(x, y) {
   const w = 64
   const h = 8
-  ctx.fillStyle = SKY
-  ctx.fillRect(x, y, w, h)
-  ctx.fillStyle = ICE
-  ctx.fillRect(x + w, y, w, h)
-  ctx.fillStyle = SKY
-  ctx.fillRect(x + w * 2, y, w, h)
+  return (ctx, p = 1) => {
+    // Los tres tramos se dibujan en orden, cada uno en su tercio del avance.
+    ;[SKY, ICE, SKY].forEach((color, index) => {
+      const local = clamp01(p * 3 - index)
+      if (local <= 0) return
+      ctx.fillStyle = color
+      ctx.fillRect(x + w * index, y, w * local, h)
+    })
+  }
 }
 
-async function drawHeader(ctx, { body, labels }) {
+function headerItems({ body, labels, logo }) {
   const y = SAFE_TOP
-  try {
-    const logo = await loadImage(BRAND.logoArgentinaUrl)
-    ctx.drawImage(logo, PAD, y, 104, 104)
-  } catch {
-    // Sin emblema queda la marca en texto.
-  }
-  ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = ICE
-  ctx.font = `700 26px ${body}`
-  tracked(ctx, labels.brandTop, PAD + 132, y + 46, 5)
-  ctx.fillStyle = SKY
-  tracked(ctx, labels.brandBottom, PAD + 132, y + 84, 5)
-
+  const items = [
+    item(0.7, 0.9, 'rise', (ctx) => {
+      if (logo) ctx.drawImage(logo, PAD, y, 104, 104)
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillStyle = ICE
+      ctx.font = `700 26px ${body}`
+      tracked(ctx, labels.brandTop, PAD + 132, y + 46, 5)
+      ctx.fillStyle = SKY
+      tracked(ctx, labels.brandBottom, PAD + 132, y + 84, 5)
+    }),
+  ]
   if (labels.season) {
-    ctx.textAlign = 'right'
-    ctx.fillStyle = MUTED
-    ctx.font = `600 24px ${body}`
-    tracked(ctx, labels.season, WIDTH - PAD, y + 66, 4)
-    ctx.textAlign = 'left'
+    items.push(
+      item(0.85, 0.9, 'rise', (ctx) => {
+        ctx.textAlign = 'right'
+        ctx.fillStyle = MUTED
+        ctx.font = `600 24px ${body}`
+        tracked(ctx, labels.season, WIDTH - PAD, y + 66, 4)
+        ctx.textAlign = 'left'
+      }),
+    )
   }
+  return items
 }
 
-function drawFooter(ctx, { body, labels }) {
+function footerItems({ body, labels }, start) {
   const y = SAFE_BOTTOM
-  ctx.fillStyle = 'rgba(245, 250, 255, 0.16)'
-  ctx.fillRect(PAD, y - 64, WIDTH - PAD * 2, 2)
-  ctx.font = `600 28px ${body}`
-  ctx.fillStyle = ICE
-  tracked(ctx, labels.footerLeft, PAD, y, 2)
-  ctx.textAlign = 'right'
-  ctx.fillStyle = SKY
-  tracked(ctx, labels.footerRight, WIDTH - PAD, y, 2)
-  ctx.textAlign = 'left'
+  return [
+    item(start, 0.9, 'wipe', (ctx, p = 1) => {
+      ctx.fillStyle = 'rgba(245, 250, 255, 0.16)'
+      ctx.fillRect(PAD, y - 64, (WIDTH - PAD * 2) * p, 2)
+    }),
+    item(start + 0.2, 0.8, 'rise', (ctx) => {
+      ctx.font = `600 28px ${body}`
+      ctx.fillStyle = ICE
+      tracked(ctx, labels.footerLeft, PAD, y, 2)
+      ctx.textAlign = 'right'
+      ctx.fillStyle = SKY
+      tracked(ctx, labels.footerRight, WIDTH - PAD, y, 2)
+      ctx.textAlign = 'left'
+    }),
+  ]
 }
 
-/** Nombre + línea de datos, desde `y` hacia abajo. Devuelve la y final. */
-function drawAthlete(ctx, { body, name, detail }, y) {
-  ctx.fillStyle = ICE
+/** Nombre + línea de datos, desde `y` hacia abajo. */
+function athleteItems(ctx, { body, name, detail }, y, start) {
   let size = 58
   ctx.font = `600 ${size}px ${body}`
   while (ctx.measureText(name).width > WIDTH - PAD * 2 && size > 38) {
     size -= 2
     ctx.font = `600 ${size}px ${body}`
   }
-  ctx.fillText(name, PAD, y)
+  const items = [
+    item(start, 0.9, 'rise', (c) => {
+      c.fillStyle = ICE
+      c.font = `600 ${size}px ${body}`
+      c.fillText(name, PAD, y)
+    }),
+  ]
   if (detail) {
-    ctx.fillStyle = MUTED
-    ctx.font = `500 32px ${body}`
-    ctx.fillText(detail, PAD, y + 56)
-    return y + 56
+    items.push(
+      item(start + 0.14, 0.9, 'rise', (c) => {
+        c.fillStyle = MUTED
+        c.font = `500 32px ${body}`
+        c.fillText(detail, PAD, y + 56)
+      }),
+    )
   }
-  return y
+  return items
 }
 
-function drawEventPiece(ctx, data, fonts) {
+/** Líneas del titular con su máscara: cada una sale de abajo de su propio renglón. */
+function headlineItems(lines, { family, size, color }, firstBaseline, start) {
+  return lines.map((line, index) => {
+    const baseline = firstBaseline + index * size * 0.9
+    const lineColor = typeof color === 'function' ? color(index) : color
+    return item(
+      start + index * 0.16,
+      1.05,
+      'mask',
+      (c) => {
+        c.fillStyle = lineColor
+        c.font = `600 ${size}px ${family}`
+        c.fillText(line, PAD, baseline)
+      },
+      {
+        clipTop: baseline - size * 0.98,
+        clipBottom: baseline + size * 0.14,
+        lift: size * 0.9,
+        headline: true,
+      },
+    )
+  })
+}
+
+function eventItems(ctx, data, fonts) {
   const { display, body } = fonts
   const { labels, event } = data
   const maxWidth = WIDTH - PAD * 2
@@ -330,43 +596,60 @@ function drawEventPiece(ctx, data, fonts) {
   const blockHeight = 60 + 50 + titleBlock + 116 + 54 + 112 + 56
   let y = Math.max(SAFE_TOP + 300, SAFE_BOTTOM - 120 - blockHeight)
 
-  drawNationalRule(ctx, PAD, y)
+  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
   y += 70
-  ctx.fillStyle = SKY
-  ctx.font = `700 30px ${body}`
-  tracked(ctx, labels.eyebrow, PAD, y, 7)
+  const eyebrowY = y
+  items.push(
+    item(1.5, 0.8, 'rise', (c) => {
+      c.fillStyle = SKY
+      c.font = `700 30px ${body}`
+      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
+    }),
+  )
   y += 30
 
-  ctx.fillStyle = ICE
-  ctx.font = `600 ${title.size}px ${display}`
-  for (const line of title.lines) {
-    y += title.size * 0.9
-    ctx.fillText(line, PAD, y)
-  }
+  const titleStart = 1.7
+  items.push(
+    ...headlineItems(title.lines, { family: display, size: title.size, color: ICE }, y + title.size * 0.9, titleStart),
+  )
+  y += titleBlock
+  let next = titleStart + title.lines.length * 0.16 + 0.35
 
   if (event.dateLine) {
     y += 116
-    ctx.fillStyle = ICE
-    ctx.font = `600 76px ${display}`
-    tracked(ctx, event.dateLine.toUpperCase(), PAD, y, 3)
+    const dateY = y
+    items.push(
+      item(next, 0.9, 'rise', (c) => {
+        c.fillStyle = ICE
+        c.font = `600 76px ${display}`
+        tracked(c, event.dateLine.toUpperCase(), PAD, dateY, 3)
+      }),
+    )
+    next += 0.14
   }
   if (event.place) {
     y += 54
-    ctx.fillStyle = MUTED
-    ctx.font = `500 32px ${body}`
-    ctx.fillText(event.place, PAD, y)
+    const placeY = y
+    items.push(
+      item(next, 0.9, 'rise', (c) => {
+        c.fillStyle = MUTED
+        c.font = `500 32px ${body}`
+        c.fillText(event.place, PAD, placeY)
+      }),
+    )
+    next += 0.14
   }
 
   y += 112
-  drawAthlete(ctx, { body, name: data.athleteName, detail: event.detail }, y)
+  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: event.detail }, y, next + 0.12))
+  return { items, footerStart: next + 0.4 }
 }
 
-function drawPluPiece(ctx, data, fonts) {
+function pluItems(ctx, data, fonts) {
   const { display, body } = fonts
   const { labels } = data
   const maxWidth = WIDTH - PAD * 2
 
-  ctx.font = `600 230px ${display}`
   const top = fitHeadline(ctx, labels.headlineTop.toUpperCase(), {
     family: display,
     maxSize: 230,
@@ -384,66 +667,207 @@ function drawPluPiece(ctx, data, fonts) {
   const size = Math.min(top.size, bottom.size)
   ctx.font = `600 ${size}px ${display}`
   const bottomLines = wrapWords(ctx, labels.headlineBottom.toUpperCase(), maxWidth)
-  const blockHeight = 60 + 50 + (1 + bottomLines.length) * size * 0.9 + 110 + 56 + 120
+  const lines = [labels.headlineTop.toUpperCase(), ...bottomLines]
+  const blockHeight = 60 + 50 + lines.length * size * 0.9 + 110 + 56 + 120
   let y = Math.max(SAFE_TOP + 300, SAFE_BOTTOM - 120 - blockHeight)
 
-  drawNationalRule(ctx, PAD, y)
+  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
   y += 70
-  ctx.fillStyle = SKY
-  ctx.font = `700 30px ${body}`
-  tracked(ctx, labels.eyebrow, PAD, y, 7)
+  const eyebrowY = y
+  items.push(
+    item(1.5, 0.8, 'rise', (c) => {
+      c.fillStyle = SKY
+      c.font = `700 30px ${body}`
+      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
+    }),
+  )
   y += 30
 
-  ctx.font = `600 ${size}px ${display}`
-  y += size * 0.9
-  ctx.fillStyle = ICE
-  ctx.fillText(labels.headlineTop.toUpperCase(), PAD, y)
-  ctx.fillStyle = SKY
-  for (const line of bottomLines) {
-    y += size * 0.9
-    ctx.fillText(line, PAD, y)
-  }
+  const titleStart = 1.7
+  items.push(
+    ...headlineItems(
+      lines,
+      { family: display, size, color: (index) => (index === 0 ? ICE : SKY) },
+      y + size * 0.9,
+      titleStart,
+    ),
+  )
+  y += lines.length * size * 0.9
+  const next = titleStart + lines.length * 0.16 + 0.35
 
   y += 110
-  drawAthlete(ctx, { body, name: data.athleteName, detail: labels.detail }, y)
+  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: labels.detail }, y, next))
+  return { items, footerStart: next + 0.4 }
 }
 
+function drawItem(ctx, entry, time) {
+  const p = phase(time, entry.start, entry.duration)
+  if (p <= 0) return
+  ctx.save()
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if (p >= 1) {
+    entry.draw(ctx, 1)
+  } else if (entry.effect === 'wipe') {
+    entry.draw(ctx, easeOutQuint(p))
+  } else if (entry.effect === 'mask') {
+    ctx.beginPath()
+    ctx.rect(0, entry.clipTop, WIDTH, entry.clipBottom - entry.clipTop)
+    ctx.clip()
+    ctx.globalAlpha = clamp01(p * 1.8)
+    ctx.translate(0, (1 - easeOutQuint(p)) * entry.lift)
+    entry.draw(ctx, 1)
+  } else {
+    ctx.globalAlpha = easeOutCubic(p)
+    ctx.translate(0, (1 - easeOutQuint(p)) * 24)
+    entry.draw(ctx, 1)
+  }
+  ctx.restore()
+}
+
+// ---- Reflejo -----------------------------------------------------------------
+//
+// Cierre del video: con el cartel ya armado, una franja de luz cruza el titular
+// una sola vez, recortada a la forma de las letras (como luz sobre metal). Es
+// dorado claro y no blanco: sobre las letras hielo un reflejo blanco no se ve.
+// Termina mucho antes de `settle`: la imagen fija y el último cuadro no lo
+// llevan.
+
+const SHEEN = Object.freeze({ start: 4.35, duration: 1.35, width: 230 })
+
+/** Máscara con la forma del titular (una vez por escena). */
+function buildSheen(items) {
+  const lines = items.filter((entry) => entry.headline)
+  if (!lines.length) return null
+  const top = Math.floor(Math.min(...lines.map((entry) => entry.clipTop)))
+  const bottom = Math.ceil(Math.max(...lines.map((entry) => entry.clipBottom)))
+  const height = bottom - top
+  const mask = makeCanvas(WIDTH, height)
+  const mctx = mask.getContext('2d')
+  if (!mctx) return null
+  mctx.translate(0, -top)
+  mctx.textAlign = 'left'
+  mctx.textBaseline = 'alphabetic'
+  for (const entry of lines) entry.draw(mctx, 1)
+  return { mask, top, height, layer: makeCanvas(WIDTH, height) }
+}
+
+function drawSheen(ctx, scene, time) {
+  const sheen = scene.sheen
+  if (!sheen || time == null) return
+  const p = (time - SHEEN.start) / SHEEN.duration
+  if (p <= 0 || p >= 1) return
+  const lctx = sheen.layer.getContext('2d')
+  if (!lctx) return
+
+  // La franja va inclinada: avanza en x y baja un poco en y, como un brillo
+  // que recorre el bloque en diagonal.
+  const travel = easeInOutSine(p)
+  const half = SHEEN.width
+  const center = -half * 2 + travel * (WIDTH + half * 4)
+  const tilt = sheen.height * 0.42
+  const gradient = lctx.createLinearGradient(center - half, 0, center + half, tilt)
+  gradient.addColorStop(0, 'rgba(255, 236, 170, 0)')
+  gradient.addColorStop(0.42, 'rgba(255, 228, 140, 0.32)')
+  gradient.addColorStop(0.5, 'rgba(255, 246, 214, 0.92)')
+  gradient.addColorStop(0.58, 'rgba(255, 228, 140, 0.32)')
+  gradient.addColorStop(1, 'rgba(255, 236, 170, 0)')
+
+  lctx.globalCompositeOperation = 'source-over'
+  lctx.clearRect(0, 0, WIDTH, sheen.height)
+  lctx.fillStyle = gradient
+  lctx.fillRect(0, 0, WIDTH, sheen.height)
+  lctx.globalCompositeOperation = 'destination-in'
+  lctx.drawImage(sheen.mask, 0, 0)
+
+  ctx.save()
+  // Entra y sale con suavidad: ni el primer ni el último cuadro del cruce
+  // tienen un corte.
+  ctx.globalAlpha = Math.sin(Math.PI * p)
+  ctx.drawImage(sheen.layer, 0, sheen.top)
+  ctx.restore()
+}
+
+// ---- Escena ------------------------------------------------------------------
+
 /**
+ * Prepara una vez todo lo que no cambia entre cuadros: fuentes, foto, fondo,
+ * halo, granos y la maqueta del cartel.
+ *
  * @param {object} data
  * @param {'event' | 'plu'} data.kind
  * @param {string} data.athleteName
  * @param {string | null} [data.photoDataUrl]  foto ya inlineada (data: URL)
  * @param {{ title: string, dateLine?: string, place?: string, detail?: string }} [data.event]
  * @param {object} data.labels  textos ya traducidos
- * @returns {Promise<Blob>}
  */
-export async function renderStoryCard(data) {
+export async function prepareStoryScene(data) {
   const display = readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
   const body = readToken('--font-family', "'Poppins', system-ui, sans-serif")
+  const fonts = { display, body }
   const palette = {
     obsidian: readToken('--plu-obsidian', '#05070a'),
     midnight: readToken('--plu-midnight', '#101e30'),
     atlantic: readToken('--plu-atlantic', '#102c49'),
   }
 
-  const [photo] = await Promise.all([
+  const [photo, logo] = await Promise.all([
     data.photoDataUrl ? loadImage(data.photoDataUrl).catch(() => null) : null,
+    // Sin emblema queda la marca en texto.
+    loadImage(BRAND.logoArgentinaUrl).catch(() => null),
     ensureFonts(display, body),
   ])
 
-  const canvas = document.createElement('canvas')
-  canvas.width = WIDTH
-  canvas.height = HEIGHT
+  const base = makeCanvas()
+  const bctx = base.getContext('2d')
+  if (!bctx) throw new Error('canvas_unavailable')
+  drawBackground(bctx, palette)
+  if (photo) drawPortrait(bctx, photo, palette)
+
+  const seed = `${data.kind}:${data.athleteName}`
+  const chalk = buildChalk(seeded(seed), seeded(`${seed}:motion`), { dense: !photo })
+
+  // La maqueta se mide en un lienzo aparte con las fuentes ya cargadas.
+  const measure = makeCanvas(8, 8).getContext('2d')
+  const piece =
+    data.kind === 'event' && data.event?.title
+      ? eventItems(measure, data, fonts)
+      : pluItems(measure, data, fonts)
+  const items = [
+    ...headerItems({ body, labels: data.labels, logo }),
+    ...piece.items,
+    ...footerItems({ body, labels: data.labels }, piece.footerStart),
+  ]
+
+  return { palette, base, chalk, sprites: buildSprites(), items, sheen: buildSheen(items) }
+}
+
+/**
+ * Dibuja la escena en `time` segundos de la línea de tiempo. Con `time`
+ * `null` (o pasado `settle`) es la pieza quieta, idéntica al PNG.
+ */
+export function drawStoryFrame(ctx, scene, time = null) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1
+  ctx.fillStyle = scene.palette.obsidian
+  ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  ctx.globalAlpha = easeOutCubic(phase(time, 0, 1.2))
+  ctx.drawImage(scene.base, 0, 0)
+  ctx.restore()
+
+  drawChalk(ctx, scene, time)
+  for (const entry of scene.items) drawItem(ctx, entry, time)
+  drawSheen(ctx, scene, time)
+}
+
+/** @returns {Promise<Blob>} el PNG 1080×1920 de la pieza quieta. */
+export async function renderStoryCard(data) {
+  const scene = await prepareStoryScene(data)
+  const canvas = makeCanvas()
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas_unavailable')
-
-  drawBackground(ctx, palette)
-  if (photo) drawPortrait(ctx, photo, palette)
-  drawChalk(ctx, seeded(`${data.kind}:${data.athleteName}`), { dense: !photo })
-  await drawHeader(ctx, { body, labels: data.labels })
-  if (data.kind === 'event' && data.event?.title) drawEventPiece(ctx, data, { display, body })
-  else drawPluPiece(ctx, data, { display, body })
-  drawFooter(ctx, { body, labels: data.labels })
+  drawStoryFrame(ctx, scene, null)
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(

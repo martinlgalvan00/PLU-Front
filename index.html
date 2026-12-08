@@ -53,9 +53,141 @@
           document.documentElement.setAttribute('data-motion-preference', 'auto')
         }
       })()
+      /* Arranque (ver src/lib/bootReveal.js): el escudo se pinta antes que el
+         JS. La primera carga de la sesión hace la entrada completa (el escudo
+         viaja al header); las siguientes, un fundido. El header espera en su
+         primer cuadro mientras `data-boot` sea 'hold'. */
+      ;(function () {
+        var root = document.documentElement
+        root.setAttribute('data-boot', 'hold')
+        var mode = 'full'
+        try {
+          if (sessionStorage.getItem('plu:header-intro') === '1') mode = 'quiet'
+        } catch (error) {}
+        root.setAttribute('data-boot-mode', mode)
+        /* Tope: si la app no arranca, el arranque no tapa nada. */
+        setTimeout(function () {
+          var boot = document.getElementById('plu-boot')
+          if (boot) boot.remove()
+          root.setAttribute('data-boot', 'done')
+        }, 8000)
+      })()
     </script>
+    <style>
+      #plu-boot {
+        display: grid;
+        inset: 0;
+        pointer-events: none;
+        place-items: center;
+        position: fixed;
+        z-index: 2147483000;
+      }
+      .plu-boot__veil {
+        background: #05070a;
+        inset: 0;
+        position: absolute;
+      }
+      [data-theme='light'] .plu-boot__veil {
+        background: #f5faff;
+      }
+      .plu-boot__mark {
+        display: grid;
+        gap: 22px;
+        justify-items: center;
+        position: relative;
+      }
+      .plu-boot__seal {
+        animation: plu-boot-seal 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+        height: 76px;
+        transform-origin: center;
+        width: 76px;
+      }
+      /* Solo si la carga tarda: una línea indeterminada bajo el escudo. */
+      .plu-boot__line {
+        animation: plu-boot-line-in 240ms ease-out 900ms both;
+        background: color-mix(in srgb, #75bfea 18%, transparent);
+        border-radius: 1px;
+        height: 1px;
+        overflow: hidden;
+        position: relative;
+        width: 64px;
+      }
+      .plu-boot__line::after {
+        animation: plu-boot-line 1.2s cubic-bezier(0.65, 0, 0.35, 1) 900ms infinite;
+        background: #75bfea;
+        content: '';
+        inset: 0;
+        position: absolute;
+        transform: translateX(-100%);
+      }
+      [data-theme='light'] .plu-boot__line {
+        background: color-mix(in srgb, #194f91 16%, transparent);
+      }
+      [data-theme='light'] .plu-boot__line::after {
+        background: #194f91;
+      }
+      @keyframes plu-boot-seal {
+        from {
+          opacity: 0;
+          transform: scale(0.92);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes plu-boot-line-in {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes plu-boot-line {
+        to {
+          transform: translateX(100%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .plu-boot__seal,
+        .plu-boot__line::after {
+          animation: none;
+        }
+        .plu-boot__line::after {
+          transform: none;
+        }
+      }
+      [data-motion-preference='performance'] .plu-boot__seal,
+      [data-motion-preference='performance'] .plu-boot__line,
+      [data-motion-preference='performance'] .plu-boot__line::after {
+        animation: none;
+      }
+    </style>
+    <noscript><style>#plu-boot { display: none; }</style></noscript>
   </head>
   <body>
+    <div id="plu-boot" aria-hidden="true">
+      <div class="plu-boot__veil"></div>
+      <div class="plu-boot__mark">
+        <img
+          class="plu-boot__seal"
+          src="/src/assets/brand/plu-argentina-emblem-ui.png"
+          alt=""
+          width="76"
+          height="76"
+          fetchpriority="high"
+          decoding="async"
+        />
+        <span class="plu-boot__line"></span>
+      </div>
+    </div>
+    <script>
+      document.getElementById('plu-boot').setAttribute(
+        'data-mode',
+        document.documentElement.getAttribute('data-boot-mode') || 'full',
+      )
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

@@ -3,6 +3,7 @@ import '../../styles/components/credential-door-pass.css'
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import CompetitorFacts from './CompetitorFacts.jsx'
+import CredentialQr from './CredentialQr.jsx'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -65,6 +66,13 @@ function DoorPassBody({
 }) {
   const { locale, t } = useI18n()
   const [index, setIndex] = useState(() => initialDoorPassIndex(passes))
+  // Al cambiar de evento se renuevan veredicto y datos (el QR es el mismo: la
+  // credencial identifica a la persona, no a la inscripción).
+  const [switched, setSwitched] = useState(false)
+  // Con el QR ya impreso al abrir (lo normal: es el mismo de la credencial),
+  // se muestra nítido desde el primer cuadro. En la fila no se espera a una
+  // animación para poder escanear.
+  const [qrAtOpen] = useState(() => Boolean(qrSrc))
   useScreenWakeLock()
 
   const pass = passes[Math.min(index, Math.max(passes.length - 1, 0))] ?? null
@@ -97,7 +105,7 @@ function DoorPassBody({
   const verdict = pass ? t(`account.qr.passState.${pass.state}`) : t('account.qr.door.verdictMember')
 
   return (
-    <div className="door-pass__inner">
+    <div className="door-pass__inner" data-switched={switched || undefined}>
       <header className="door-pass__head">
         <p className="door-pass__brand">
           <span>PLU</span>
@@ -123,7 +131,11 @@ function DoorPassBody({
               key={item.registration.id ?? item.registration.eventSlug ?? itemIndex}
               type="button"
               aria-pressed={itemIndex === index}
-              onClick={() => setIndex(itemIndex)}
+              onClick={() => {
+                if (itemIndex === index) return
+                setSwitched(true)
+                setIndex(itemIndex)
+              }}
             >
               {item.registration.event}
             </button>
@@ -132,10 +144,12 @@ function DoorPassBody({
       ) : null}
 
       <section className="door-pass__verdict" data-tone={tone} aria-live="polite">
-        <span className="door-pass__verdict-icon" aria-hidden>
+        <span className="door-pass__verdict-icon" aria-hidden key={`icon-${index}`}>
           <Icon size={26} strokeWidth={1.8} />
         </span>
-        <p>
+        {/* La clave vuelve a montar el texto para que el cambio se vea; la
+            sección (región anunciada) queda fija. */}
+        <p key={`verdict-${index}`}>
           <span className="door-pass__role">
             {competing
               ? cleared
@@ -159,9 +173,13 @@ function DoorPassBody({
           <div>
             <p className="door-pass__name">{athlete?.fullName}</p>
             {memberCode ? <p className="door-pass__member">{memberCode}</p> : null}
-            {summary ? <p className="door-pass__summary">{summary}</p> : null}
+            {summary ? (
+              <p className="door-pass__summary" key={`summary-${index}`}>
+                {summary}
+              </p>
+            ) : null}
             {facts ? (
-              <p className="door-pass__when">
+              <p className="door-pass__when" key={`when-${index}`}>
                 <span>{t('account.qr.door.facts.schedule')}</span>
                 <strong>{facts.schedule || t('account.qr.door.scheduleTbd')}</strong>
                 {facts.sessionDetail ? <small>{facts.sessionDetail}</small> : null}
@@ -171,13 +189,22 @@ function DoorPassBody({
         </section>
 
         <section className="door-pass__qr-block">
-          <div className="door-pass__qr" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
-            {qrSrc ? (
-              <img src={qrSrc} alt={t('account.qr.imageAlt')} />
-            ) : (
-              <p>{qrFailed ? t('account.qr.door.qrFailed') : t('account.qr.door.qrLoading')}</p>
-            )}
+          <div className="door-pass__qr-frame" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
+            <div className="door-pass__qr" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
+              <CredentialQr
+                size="fill"
+                src={qrSrc || null}
+                failed={qrFailed}
+                instant={qrAtOpen}
+                alt={t('account.qr.imageAlt')}
+              />
+            </div>
           </div>
+          {qrFailed ? (
+            <p className="door-pass__qr-note">{t('account.qr.door.qrFailed')}</p>
+          ) : !qrSrc ? (
+            <p className="visually-hidden">{t('account.qr.door.qrLoading')}</p>
+          ) : null}
           <p className="door-pass__qr-caption">{t('account.qr.door.qrCaption')}</p>
           {qrSrc ? <DoorPassLiveClock /> : null}
           {spokenCode ? (
@@ -188,7 +215,7 @@ function DoorPassBody({
           ) : null}
         </section>
 
-        <section className="door-pass__info">
+        <section className="door-pass__info" key={`info-${index}`}>
           {registration ? (
             <>
               <div className="door-pass__event">

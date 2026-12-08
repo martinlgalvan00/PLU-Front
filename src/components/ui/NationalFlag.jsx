@@ -46,6 +46,11 @@ export default function NationalFlag({ audioRef }) {
   const stageRef = useRef(null)
   const { reducedMotion, tier } = useMotionConfig()
   const [live, setLive] = useState(false)
+  // La escena se crea con el nivel del momento y después solo ajusta su
+  // resolución (setTier): el nivel se mide en vivo los primeros segundos y
+  // rehacerla por un 'high' → 'mid' volvía a mostrar el cuadro quieto.
+  const tierRef = useRef(tier)
+  const handleRef = useRef(null)
 
   const enabled =
     !reducedMotion &&
@@ -92,7 +97,7 @@ export default function NationalFlag({ audioRef }) {
           stage,
           flagUrl,
           layout: orientation.matches ? 'portrait' : 'landscape',
-          tier,
+          tier: tierRef.current,
           pointer: finePointer,
           // Nivel del himno (0..1) mientras suena; la escena lo suaviza.
           getAudio: () => audioRef?.current,
@@ -103,6 +108,8 @@ export default function NationalFlag({ audioRef }) {
           return
         }
         handle = next
+        handleRef.current = next
+        next.setTier(tierRef.current)
         sync()
         // Un frame después, así el canvas ya tiene su primera imagen al revelarse.
         requestAnimationFrame(() => !cancelled && setLive(true))
@@ -116,6 +123,7 @@ export default function NationalFlag({ audioRef }) {
       generation += 1
       handle?.dispose()
       handle = null
+      handleRef.current = null
       stopIdle()
       stopIdle = whenIdle(start)
     }
@@ -144,11 +152,19 @@ export default function NationalFlag({ audioRef }) {
       window.removeEventListener('scroll', onScroll)
       handle?.dispose()
       handle = null
+      handleRef.current = null
       // Sin escena vuelve el cuadro quieto: si el efecto no arranca de nuevo
       // (bajó el nivel del equipo, "reducir movimiento"), no queda la capa vacía.
       setLive(false)
     }
-  }, [enabled, tier, audioRef])
+    // `enabled` ya cubre el paso a 'low' (sin escena); el resto del nivel va
+    // por setTier, sin rehacer nada.
+  }, [enabled, audioRef])
+
+  useEffect(() => {
+    tierRef.current = tier
+    handleRef.current?.setTier(tier)
+  }, [tier])
 
   return (
     <div ref={layerRef} className="national-flag" data-live={live || undefined} aria-hidden="true">

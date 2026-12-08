@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react'
 import { m, useScroll, useSpring } from 'motion/react'
 import anthemSrc from '../assets/audio/himno-nacional-argentino.mp3'
+import { ANTHEM_PEAKS } from '../components/ui/anthemPeaks.js'
 import mapAvif from '../assets/atmosphere/map-1280.avif'
 import mapAvif720 from '../assets/atmosphere/map-720.avif'
 import mapWebp from '../assets/atmosphere/map-1280.webp'
@@ -61,14 +62,22 @@ function RoadProgress({ targetRef, still }) {
  * Cierre de la página: la acción para llegar al Nacional (afiliarse) y los
  * estándares. Va en la página completa y también debajo de Prime Time en
  * "Próximamente": después de contar a dónde se llega, dice cómo empezar.
+ *
+ * `showPath` ("Próximamente"): la mitad derecha lleva los tres pasos que no
+ * dependen de la edición (afiliarse, competir en la temporada, alcanzar el
+ * total mínimo). Con la edición publicada ese recorrido ya está más arriba
+ * (`national-road`), así que ahí queda el año de la edición en contorno.
  */
-function NationalClosing({ copy, year, title, onNavigate }) {
+function NationalClosing({ copy, year, title, showPath = false, onNavigate }) {
+  const path = showPath ? copy.closing.path : null
   return (
     <section
-      className="national-closing surface-dark-island bg-surface bg-surface--midnight"
+      className={`national-closing surface-dark-island bg-surface bg-surface--midnight${
+        path ? ' national-closing--path' : ''
+      }`}
       aria-labelledby="national-closing-title"
     >
-      {year ? (
+      {year && !path ? (
         <span className="national-closing__year" aria-hidden>
           {year}
         </span>
@@ -78,6 +87,21 @@ function NationalClosing({ copy, year, title, onNavigate }) {
           {title ?? copy.closing.title}
         </h2>
         <p className="national-closing__lead">{copy.closing.lead}</p>
+        {path ? (
+          <ol className="national-closing__path" aria-label={path.label}>
+            {path.steps.map((step, index) => (
+              <li key={step.title} className="national-closing__step">
+                <span className="national-closing__step-index" aria-hidden>
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span className="national-closing__step-body">
+                  <strong className="national-closing__step-title">{step.title}</strong>
+                  <span className="national-closing__step-text">{step.text}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
         <div className="national-closing__actions">
           <button
             type="button"
@@ -165,6 +189,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
           lead={copy.soon.lead}
           year={edition.year}
           anthemSrc={anthemSrc}
+          anthemPeaks={ANTHEM_PEAKS}
           anthemCopy={anthemCopy}
           moreLabel={copy.soon.primeTimeLink}
           onMore={() => scrollToId('prime-time')}
@@ -174,6 +199,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
           copy={copy}
           year={edition.year}
           title={copy.soon.closingTitle}
+          showPath
           onNavigate={onNavigate}
         />
       </main>
@@ -282,7 +308,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
             {/* El himno acompaña la edición publicada: discreto para no
                 disputarle la portada a la acción principal. */}
             <Actions className="national-hero__anthem" {...itemProps}>
-              <AnthemPlayer src={anthemSrc} quiet {...anthemCopy} />
+              <AnthemPlayer src={anthemSrc} peaks={ANTHEM_PEAKS} quiet {...anthemCopy} />
             </Actions>
           </Copy>
 

@@ -8,6 +8,19 @@ function fill(template, values) {
 }
 
 /**
+ * Tramo de la línea de selección: une un nivel con su filtro (`out` = del
+ * filtro al nivel siguiente). El trazo y el nodo de la punta se mueven solo
+ * con CSS atado al scroll (ver national.css); es decoración, no contenido.
+ */
+function PrimeLink({ out = false }) {
+  return (
+    <span className={`national-prime__link${out ? ' national-prime__link--out' : ''}`} aria-hidden="true">
+      <span className="national-prime__link-fill" />
+    </span>
+  )
+}
+
+/**
  * Prime Time del Campeonato Nacional: qué es, cómo se llega (escalera de
  * selección con los dos filtros), qué cambia y qué no, y por qué existe.
  *
@@ -81,11 +94,13 @@ export default function NationalPrimeTime({ copy, edition, sources = [] }) {
                   </div>
                   {gate ? (
                     <div className="national-prime__gate">
+                      <PrimeLink />
                       <h4 className="national-prime__gate-title">
                         <span>{gate.step}</span> {gate.title}
                       </h4>
                       <p className="national-prime__gate-rule">{gate.rule}</p>
                       <p className="national-prime__gate-text">{gate.text}</p>
+                      <PrimeLink out />
                     </div>
                   ) : null}
                 </Reveal>

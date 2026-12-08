@@ -29,17 +29,6 @@ const fadeUp = (delay = 0) => ({
   },
 })
 
-/** Badge de estado: settle one-shot (no loop) — comunica “Pendiente”. */
-const statusVariants = {
-  hidden: { opacity: 0, scale: 0.92, y: 4 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: { duration: MOTION_DURATION.base, ease: MOTION_EASE.spring },
-  },
-}
-
 const sheetVariants = {
   hidden: {
     opacity: 0,
@@ -134,7 +123,6 @@ export default function HomeResultsTeaser({ onNavigate, orchestrated = false }) 
 
   const Group = reducedMotion ? 'article' : m.article
   const Eyebrow = reducedMotion ? 'p' : m.p
-  const Status = reducedMotion ? 'span' : m.span
   const Title = reducedMotion ? 'h2' : m.h2
   const Sheet = reducedMotion ? 'div' : m.div
   const Rule = reducedMotion ? 'span' : m.span
@@ -166,9 +154,6 @@ export default function HomeResultsTeaser({ onNavigate, orchestrated = false }) 
         <Eyebrow {...withVariant(fadeUp())} className="home-teaser-card__eyebrow">
           {HOME_RESULTS.eyebrow}
         </Eyebrow>
-        <Status {...withVariant(statusVariants)} className="home-teaser-card__status">
-          {HOME_RESULTS.status}
-        </Status>
       </div>
 
       <div className="home-teaser-card__body">

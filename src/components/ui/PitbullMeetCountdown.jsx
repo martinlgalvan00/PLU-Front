@@ -58,7 +58,12 @@ function Digits({ value }) {
  *
  * Solo transform + opacity, sin loops. Superficie grafito fija en ambos temas.
  */
-export default function PitbullMeetCountdown({ event, dateLabel, onScrollToInscription }) {
+export default function PitbullMeetCountdown({
+  event,
+  dateLabel,
+  onScrollToInscription,
+  ctaLabel,
+}) {
   const { t } = useI18n()
   const { reducedMotion, tier } = useMotionConfig()
   const startsAt = useMemo(() => resolveEventStartsAt(event), [event])
@@ -196,7 +201,7 @@ export default function PitbullMeetCountdown({ event, dateLabel, onScrollToInscr
             className="meet-clock__cta motion-icon-shift"
             onClick={onScrollToInscription}
           >
-            {t('pages.pitbull.meetCountdownCta')}
+            {ctaLabel || t('pages.pitbull.meetCountdownCta')}
             <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
           </button>
         ) : null}

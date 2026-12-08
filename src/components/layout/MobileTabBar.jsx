@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarDays, Home, Menu, ShoppingBag, Trophy } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { MOBILE_MENU_STATE_EVENT, requestMobileMenuToggle } from '../../lib/mobileMenu.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
+import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import { useAssist } from '../../providers/AssistProvider.jsx'
 import '../../styles/components/mobile-tab-bar.css'
 
@@ -79,6 +80,15 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
   const narrow = useMatchMedia(TAB_BAR_QUERY)
   const menuOpen = useMobileMenuOpen()
   const visible = narrow && !assist && !HIDDEN_VIEWS.has(view)
+  const listRef = useRef(null)
+  // "Más" se marca cuando el menú está abierto o la página actual vive ahí.
+  const moreActive = menuOpen || !TAB_VIEWS.has(view)
+  // Una sola pastilla que viaja hasta el destino activo: dice de dónde se vino.
+  useActiveIndicator(
+    listRef,
+    visible ? `${moreActive ? 'more' : view}` : null,
+    '.mobile-tab-bar__item.is-active .mobile-tab-bar__icon',
+  )
 
   // Antes del primer pintado: con useEffect el navbar de arriba salía un
   // cuadro y después desaparecía, corriendo toda la página 58 px (CLS).
@@ -94,16 +104,17 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
   if (!visible) return null
 
   function go(target) {
+    // Tocar la pestaña en la que ya se está sube con suavidad, como en una app.
+    // Al cambiar de página el scroll lo resuelve App en seco, detrás del
+    // fundido: un scroll suave acá arrastraba las dos páginas.
+    const samePage = target === view
     onNavigate?.(target)
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+    if (samePage) window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
   }
-
-  // "Más" se marca cuando el menú está abierto o la página actual vive ahí.
-  const moreActive = menuOpen || !TAB_VIEWS.has(view)
 
   return (
     <nav className="mobile-tab-bar" aria-label={t('nav.tabBarAria')}>
-      <ul className="mobile-tab-bar__list">
+      <ul ref={listRef} className="mobile-tab-bar__list">
         {TABS.map(({ key, icon: Icon, labelKey, views }) => {
           const current = views.includes(view)
           const active = current && !menuOpen

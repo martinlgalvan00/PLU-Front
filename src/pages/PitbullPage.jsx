@@ -173,11 +173,48 @@ function PitbullDossierSection({
 }
 
 function PitbullSectionNav({ items, t }) {
-  const [activeId, setActiveId] = useState(items[0]?.id ?? null)
+  // Ninguno hasta que la lectura llega al primer capítulo: sobre la portada y
+  // la cuenta regresiva no se está "en" Inscripción todavía.
+  const [activeId, setActiveId] = useState(null)
+  const [stuck, setStuck] = useState(false)
+  const navRef = useRef(null)
   const trackRef = useRef(null)
   const { reducedMotion } = useMotionConfig()
-  // Los ids son estables; los labels cambian con el locale. Observar por key
-  // evita reconectar el IntersectionObserver en cada render de la página.
+
+  // Fija bajo el header: la franja de arriba se cubre con el lienzo (CSS
+  // `[data-stuck]`). El observador recorta la raíz justo por encima del borde
+  // donde se fija la barra: si su borde superior lo cruza, está pegada. El
+  // borde sale del CSS (`top`), así que se mide de nuevo al cambiar el ancho.
+  useEffect(() => {
+    const nav = navRef.current
+    if (!nav || typeof IntersectionObserver === 'undefined') return undefined
+    let observer = null
+    let frame = 0
+    function observe() {
+      observer?.disconnect()
+      const top = Number.parseFloat(getComputedStyle(nav).top) || 0
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          setStuck(entry.intersectionRatio < 1 && entry.boundingClientRect.top <= top + 1)
+        },
+        { rootMargin: `-${Math.ceil(top) + 1}px 0px 0px 0px`, threshold: [1] },
+      )
+      observer.observe(nav)
+    }
+    function onResize() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(observe)
+    }
+    observe()
+    window.addEventListener('resize', onResize)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize', onResize)
+      observer?.disconnect()
+    }
+  }, [])
+  // Los ids son estables; los labels cambian con el locale. Escuchar por key
+  // evita reengancharse al scroll en cada render de la página.
   const itemIdsKey = items.map((item) => item.id).join('|')
 
   useEffect(() => {
@@ -185,18 +222,34 @@ function PitbullSectionNav({ items, t }) {
     const sections = ids.map((id) => document.getElementById(id)).filter(Boolean)
     if (!sections.length) return undefined
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const topmost = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
-        if (topmost) setActiveId(topmost.target.id)
-      },
-      // Banda de lectura: la sección que cruza el tercio superior manda.
-      { rootMargin: '-18% 0px -58% 0px' },
-    )
-    sections.forEach((section) => observer.observe(section))
-    return () => observer.disconnect()
+    // Capítulo activo = el último cuyo borde superior ya cruzó la línea de
+    // lectura (30% de la pantalla); ninguno sobre la portada. Se recalcula
+    // por cuadro mientras se scrollea. Con IntersectionObserver el estado
+    // quedaba viejo tras un salto (Inicio, tecla Home, volver arriba): si
+    // ninguna sección entraba ni salía de la banda no había aviso y seguía
+    // marcado "Espectadores" sobre la portada.
+    let frame = 0
+    function update() {
+      frame = 0
+      const line = window.innerHeight * 0.3
+      let current = null
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > line) break
+        current = section.id
+      }
+      setActiveId(current)
+    }
+    function schedule() {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
   }, [itemIdsKey])
 
   function handleSelect(id) {
@@ -212,7 +265,12 @@ function PitbullSectionNav({ items, t }) {
   }
 
   return (
-    <nav className="pitbull-section-nav" aria-label={t('pages.pitbull.pageNavAria')}>
+    <nav
+      ref={navRef}
+      className="pitbull-section-nav"
+      data-stuck={stuck || undefined}
+      aria-label={t('pages.pitbull.pageNavAria')}
+    >
       <div className="pitbull-section-nav__inner">
         <span className="pitbull-section-nav__label">{t('pages.pitbull.pageNavLabel')}</span>
         <div className="pitbull-section-nav__track" ref={trackRef}>
@@ -1494,7 +1552,14 @@ export default function PitbullPage({
             <PitbullMeetCountdown
               dateLabel={eventDateLabel}
               event={pitbullEvent}
-              onScrollToInscription={() => scrollToSection('inscripcion')}
+              {...(canRegister || !showTickets
+                ? { onScrollToInscription: () => scrollToSection('inscripcion') }
+                : {
+                    // Inscripción cerrada: "Ir a inscripción" llevaba a un
+                    // cartel de cerrado. Lo que sí se puede hacer es ir a verlo.
+                    ctaLabel: t('pages.pitbull.meetCountdownTicketsCta'),
+                    onScrollToInscription: () => scrollToSection('entradas'),
+                  })}
             />
           ) : null}
 

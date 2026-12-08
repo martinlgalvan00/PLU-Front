@@ -448,7 +448,7 @@
 
 /* Cada sección de tab entra con fade-up cuando cambia el tab activo */
 .rulebook-section--tab {
-  animation: rulebook-tab-in 0.24s var(--ease-design, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: rulebook-tab-in 0.24s var(--ease-design, var(--ease-out)) both;
   border-bottom: none;
 }
 
@@ -751,7 +751,7 @@
 /* ── PDF viewer modal ───────────────────────────── */
 .rulebook-pdf-modal-overlay {
   align-items: center;
-  animation: rulebook-modal-fade-in 200ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+  animation: rulebook-modal-fade-in 200ms var(--ease-out, var(--ease-out)) forwards;
   background: rgba(8, 10, 14, 0.88);
   display: flex;
   inset: 0;
@@ -771,7 +771,7 @@
 }
 
 .rulebook-pdf-modal {
-  animation: rulebook-modal-slide-up 260ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+  animation: rulebook-modal-slide-up 260ms var(--ease-out, var(--ease-out)) forwards;
   background:
     radial-gradient(ellipse 90% 45% at 50% 0%, rgba(116, 172, 223, 0.08) 0%, transparent 62%),
     #12141a;

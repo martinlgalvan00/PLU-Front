@@ -897,9 +897,132 @@
 }
 
 .admin-manual-ticket-sale__actions {
+  align-items: center;
   display: flex;
   gap: 10px;
   justify-content: flex-end;
+}
+
+/* Total a cobrar: a la izquierda del pie, siempre a la vista con el botón. */
+.admin-manual-ticket-sale__total {
+  display: grid;
+  gap: 2px;
+  margin: 0 auto 0 0;
+}
+
+.admin-manual-ticket-sale__total span,
+.admin-manual-ticket-sale__sold-amount span,
+.admin-manual-ticket-sale__sold-code span {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.admin-manual-ticket-sale__total strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.admin-manual-ticket-sale__icon--done {
+  background: color-mix(in srgb, var(--admin-status-success, var(--color-status-success)) 14%, transparent);
+  color: var(--admin-status-success, var(--color-status-success));
+}
+
+/* Entrega en el acto: una fila por entrada con QR, quién y código de puerta. */
+.admin-manual-ticket-sale__sold {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.admin-manual-ticket-sale__sold-amount {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.admin-manual-ticket-sale__sold-amount strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.admin-manual-ticket-sale__sold-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-manual-ticket-sale__sold-ticket {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 12px 0;
+}
+
+.admin-manual-ticket-sale__sold-ticket:last-child {
+  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+}
+
+/* Sin QR (transferencia pendiente) la columna del código no existe. */
+.admin-manual-ticket-sale__sold-ticket:not(:has(.credential-qr)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-manual-ticket-sale__sold-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-manual-ticket-sale__sold-who strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-manual-ticket-sale__sold-who small {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+}
+
+.admin-manual-ticket-sale__sold-code {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: end;
+}
+
+/* Se dicta en voz alta en la puerta: grande y con cifras parejas. */
+.admin-manual-ticket-sale__sold-code strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 620px) {
+  .admin-manual-ticket-sale__total {
+    margin: 0;
+    text-align: center;
+  }
+
+  .admin-manual-ticket-sale__sold-ticket {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .admin-manual-ticket-sale__sold-code {
+    grid-column: 2;
+    justify-items: start;
+    text-align: start;
+  }
 }
 
 @media (max-width: 620px) {

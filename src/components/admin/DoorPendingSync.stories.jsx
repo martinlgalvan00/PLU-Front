@@ -50,7 +50,7 @@ export default {
           </div>
           <div className="checkin-app__top-actions">
             <Story />
-            <button type="button" className="checkin-app__exit">
+            <button type="button" className="checkin-app__exit" aria-label="Salir">
               <LogOut size={16} aria-hidden />
               <span>Salir</span>
             </button>

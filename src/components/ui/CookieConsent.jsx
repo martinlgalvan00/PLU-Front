@@ -7,6 +7,7 @@ import {
   hasDecided,
   onOpenPreferences,
 } from '../../services/cookieConsentService.js'
+import { isIntroSettled, onIntroSettled } from '../../lib/bootReveal.js'
 
 /**
  * CookieConsent — PLU ARG
@@ -28,12 +29,19 @@ import {
  *
  * El footer conserva el acceso: "Cookies" reabre esta banda con la opción de
  * cerrarla sin cambiar la decisión anterior.
+ *
+ * En la primera carga espera a que termine la entrada del sitio (escudo y
+ * header, src/lib/bootReveal.js, ~2 s): la primera impresión no es un
+ * aviso legal. En las cargas siguientes aparece apenas se ve el sitio.
  */
 export default function CookieConsent() {
   const { t } = useI18n()
   const [mode, setMode] = useState(() => (hasDecided() ? 'hidden' : 'banner'))
+  const [introDone, setIntroDone] = useState(isIntroSettled)
   const rootRef = useRef(null)
-  const showing = Boolean(env.analytics?.enabled) && mode !== 'hidden'
+  const showing = Boolean(env.analytics?.enabled) && mode !== 'hidden' && introDone
+
+  useEffect(() => onIntroSettled(() => setIntroDone(true)), [])
 
   useEffect(() => onOpenPreferences(() => setMode('banner')), [])
 

@@ -21,6 +21,14 @@ import {
  *
  * - La tela es un plano cuyo desplazamiento vive en el vertex shader: por
  *   frame solo cambian uniforms. Movimiento lento, sin sacudidas.
+ * - El viento arranca desde la calma: la tela parte quieta (idéntica al cuadro
+ *   quieto) y gana velocidad en ~2 s, así el fundido de uno a otra no muestra
+ *   dos banderas desfasadas.
+ * - Brisa: una variación lenta y no periódica de velocidad y amplitud, más una
+ *   onda corta con frecuencia no entera. El ciclo de 8 s deja de leerse como
+ *   loop. Todo eso nace en 0 con el arranque: no altera el primer frame.
+ * - En pantallas de 120/144 Hz se dibuja un cuadro de cada dos: la tela lenta
+ *   no gana nada y la GPU trabaja la mitad.
  * - Fondo transparente: la bandera se compone sobre la luz, los discos y el
  *   número de la portada; el asta se funde con el fondo por alpha.
  * - Respuesta ambiental: el puntero (solo con mouse) y el scroll inclinan la
@@ -46,23 +54,31 @@ const SEGMENTS = {
 }
 const TEXTURE_WIDTH = { high: 2400, mid: 1600, low: 1024 }
 const MAX_PIXEL_RATIO = { high: 1.75, mid: 1.25, low: 1 }
+// Por debajo de esto entre cuadros no se dibuja: a 120 Hz queda en 60 fps y a
+// 144 Hz en 72; a 60, 75 y 90 Hz se dibujan todos (el margen evita saltear
+// cuadros por el jitter del vsync).
+const MIN_FRAME_MS = 10
 
 const COMPOSITION = {
+  // La tela entra entera, con el extremo libre (lo que más flamea) dentro de
+  // cuadro y aire a la derecha; el asta se funde antes de llegar al texto.
   landscape: {
     fov: 28,
     camera: [0, -0.25, 3.3],
     target: [0.2, 0.05, 0],
-    flag: { position: [0.98, -0.02, 0], rotation: [0.16, -0.58, 0.1], scale: 1.04 },
-    spot: [1.0, 0.05],
-    spotRadius: 1.25,
+    flag: { position: [0.84, 0.02, 0], rotation: [0.14, -0.34, 0.07], scale: 0.84 },
+    spot: [0.86, 0.05],
+    spotRadius: 1.15,
   },
+  // En un teléfono el escenario 9:16 se recorta a los costados: la bandera
+  // termina antes del 90% del ancho para que el extremo libre se vea.
   portrait: {
     fov: 30,
     camera: [0, 0, 3.6],
     target: [0, 0.35, 0],
-    flag: { position: [0.04, 0.99, 0], rotation: [0.16, -0.48, 0.12], scale: 0.6 },
-    spot: [0.12, 0.99],
-    spotRadius: 0.95,
+    flag: { position: [-0.05, 1.0, 0], rotation: [0.15, -0.36, 0.1], scale: 0.52 },
+    spot: [-0.02, 1.0],
+    spotRadius: 0.9,
   },
 }
 
@@ -76,11 +92,36 @@ const STILL_SECOND = 2.7
 const GUST_AMPLITUDE = 0.45
 const GUST_SPEED = 0.5
 const GUST_SPOT = 0.12
+// Arranque del viento (s) y alcance de la brisa sobre amplitud y velocidad.
+const WIND_IN = 2.2
+const BREEZE_AMPLITUDE = 0.14
+const BREEZE_SPEED = 0.16
+// Velocidad de la onda corta, en ciclos por segundo: no es múltiplo del ciclo
+// de 8 s, así el dibujo de la tela nunca se repite igual.
+const RIPPLE_RATE = 0.29
+const TAU = Math.PI * 2
+
+/** Brisa lenta en -1..1: tres senos de períodos no conmensurables. */
+function breezeAt(seconds) {
+  return (
+    0.55 * Math.sin(seconds * 0.23) +
+    0.3 * Math.sin(seconds * 0.41 + 1.7) +
+    0.15 * Math.sin(seconds * 0.67 + 0.4)
+  )
+}
+
+function smoothstep(edge0, edge1, value) {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uLoop;
   uniform float uGust;
+  uniform float uBreeze;
+  uniform float uRipple;
+  uniform float uPhase;
   uniform vec2 uSize;
   varying vec2 vUv;
   varying vec3 vWorld;
@@ -93,11 +134,15 @@ const vertexShader = /* glsl */ `
     float x = uv.x;
     float y = uv.y;
     float t = uTime / uLoop;
-    float amp = (0.02 + 0.27 * pow(x, 1.05)) * (1.0 + uGust);
+    float amp = (0.02 + 0.27 * pow(x, 1.05)) * (1.0 + uGust + uBreeze);
     float w = 0.60 * sin(TAU * (1.55 * x - 2.0 * t) + 0.9 * y)
             + 0.30 * sin(TAU * (3.1 * x + 0.45 * y - 3.0 * t) + 1.1)
             + 0.22 * sin(TAU * (0.7 * x - 1.1 * y - 1.0 * t) + 2.3)
             + 0.10 * sin(TAU * (5.2 * x - 0.6 * y - 5.0 * t) + 0.4);
+    // Brisa: una onda corta fuera del ciclo y un aleteo que crece hacia el
+    // extremo libre. uPhase da la vuelta en TAU; 3.0 * uPhase también, sin salto.
+    w += uRipple * (0.14 * sin(TAU * (2.35 * x + 0.35 * y) - uPhase)
+                  + 0.08 * x * x * sin(TAU * (6.4 * x - 0.5 * y) - 3.0 * uPhase + 0.7));
     float z = amp * w;
     float dy = -0.06 * pow(x, 1.5) + 0.03 * x * sin(TAU * (1.0 * x - 2.0 * t) + 0.5);
     float dx = -0.22 * x * amp * w * w;
@@ -224,10 +269,13 @@ export async function createNationalFlagScene({
   const composition = COMPOSITION[layout] ?? COMPOSITION.landscape
   const level = SEGMENTS[tier] ? tier : 'mid'
 
+  let pixelLevel = level
   const renderer = new WebGLRenderer({
     alpha: true,
     antialias: level !== 'low',
-    powerPreference: 'high-performance',
+    // Es un fondo: la GPU integrada alcanza y no despierta la dedicada
+    // (batería, calor, y el salto de GPU en laptops con dos).
+    powerPreference: 'low-power',
     premultipliedAlpha: false,
   })
   renderer.setClearColor(0x000000, 0)
@@ -252,6 +300,9 @@ export async function createNationalFlagScene({
     uTime: { value: 0 },
     uLoop: { value: LOOP },
     uGust: { value: 0 },
+    uBreeze: { value: 0 },
+    uRipple: { value: 0 },
+    uPhase: { value: 0 },
     uSun: { value: 0 },
     uSize: { value: new Vector2(FLAG_W, FLAG_H) },
     uMap: { value: texture },
@@ -284,6 +335,12 @@ export async function createNationalFlagScene({
   let last = 0
   // Arranca en el segundo del cuadro quieto: el cambio de uno a otra no se nota.
   let clock = STILL_SECOND
+  // Segundos de viento real desde el primer play (arranque y brisa).
+  let life = 0
+  let phase = 0
+  // Último puntero visto; se convierte a coordenadas del escenario una vez por
+  // cuadro, no en cada evento.
+  let pointerAt = null
 
   function applyPose() {
     mesh.rotation.set(base[0] + look.y * 0.05, base[1] + look.x * 0.09, base[2])
@@ -307,8 +364,10 @@ export async function createNationalFlagScene({
 
   function tick(now) {
     frame = requestAnimationFrame(tick)
+    if (now - last < MIN_FRAME_MS) return
     const delta = Math.min(0.05, (now - last) / 1000)
     last = now
+    life += delta
     // El viento sigue al himno con inercia: sube en un golpe de bronces y
     // tarda en calmarse, como una ráfaga real.
     const audio = getAudio?.()
@@ -319,7 +378,23 @@ export async function createNationalFlagScene({
     uniforms.uGust.value = wind.gust * GUST_AMPLITUDE
     uniforms.uSun.value = wind.sun
     uniforms.uSpotRadius.value = composition.spotRadius * (1 + wind.gust * GUST_SPOT)
-    clock += delta * (1 + wind.gust * GUST_SPEED)
+    // Desde la calma: en 0 la tela es exactamente el cuadro quieto.
+    const calm = smoothstep(0, WIND_IN, life)
+    const breeze = breezeAt(life) * calm
+    uniforms.uBreeze.value = breeze * BREEZE_AMPLITUDE
+    uniforms.uRipple.value = calm
+    const speed = calm * (1 + breeze * BREEZE_SPEED) * (1 + wind.gust * GUST_SPEED)
+    clock += delta * speed
+    phase = (phase + delta * speed * TAU * RIPPLE_RATE) % TAU
+    uniforms.uPhase.value = phase
+    if (pointerAt) {
+      const rect = stage.getBoundingClientRect()
+      if (rect.width && rect.height) {
+        target.x = ((pointerAt.x - rect.left) / rect.width - 0.5) * 2
+        target.y = ((pointerAt.y - rect.top) / rect.height - 0.5) * 2
+      }
+      pointerAt = null
+    }
     // Suaviza la respuesta: la bandera nunca "salta" detrás del puntero.
     const ease = 1 - Math.exp(-delta * 2.4)
     look.x += (target.x - look.x) * ease
@@ -328,9 +403,7 @@ export async function createNationalFlagScene({
   }
 
   function onPointer(event) {
-    const rect = stage.getBoundingClientRect()
-    target.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2
-    target.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2
+    pointerAt = { x: event.clientX, y: event.clientY }
   }
 
   function onContextLost(event) {
@@ -342,7 +415,7 @@ export async function createNationalFlagScene({
   function resize() {
     const { clientWidth: width, clientHeight: height } = stage
     if (!width || !height) return
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO[level]))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO[pixelLevel]))
     renderer.setSize(width, height, false)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
@@ -352,13 +425,25 @@ export async function createNationalFlagScene({
   function play() {
     if (running || disposed) return
     running = true
-    last = performance.now()
+    // Un intervalo de cuadro hacia atrás: el primer tick ya dibuja.
+    last = performance.now() - 1000 / 60
     frame = requestAnimationFrame(tick)
   }
 
   function pause() {
     running = false
     cancelAnimationFrame(frame)
+  }
+
+  /**
+   * El nivel del equipo se mide en vivo los primeros segundos (MotionProvider).
+   * Entre 'high' y 'mid' solo cambia la resolución: rehacer la escena volvía
+   * a mostrar el cuadro quieto y la tela saltaba al primer frame.
+   */
+  function setTier(next) {
+    if (!MAX_PIXEL_RATIO[next] || next === pixelLevel) return
+    pixelLevel = next
+    resize()
   }
 
   /** 0..1: cuánto avanzó el scroll sobre la sección. */
@@ -387,5 +472,5 @@ export async function createNationalFlagScene({
   stage.append(renderer.domElement)
   resize()
 
-  return { play, pause, resize, setScroll, dispose }
+  return { play, pause, resize, setScroll, setTier, dispose }
 }

@@ -45,6 +45,28 @@
   margin: 0 auto;
   max-width: 640px;
   padding: 0 4px;
+  /* Referencia de la pastilla viajera (offsetLeft/Top de useActiveIndicator). */
+  position: relative;
+}
+
+/* Una sola pastilla que viaja hasta el destino activo (useActiveIndicator):
+   el fondo no aparece de golpe en otra pestaña, se desliza desde la anterior.
+   Sin medición (data-indicator ausente) cada ícono conserva su fondo. */
+.mobile-tab-bar__list[data-indicator]::before {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-radius: 999px;
+  content: '';
+  height: var(--indicator-h, 30px);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform: translate3d(var(--indicator-x, 0), var(--indicator-y, 0), 0);
+  width: calc(var(--indicator-w, 52) * 1px);
+}
+
+.mobile-tab-bar__list[data-indicator] .mobile-tab-bar__item.is-active .mobile-tab-bar__icon {
+  background: transparent;
 }
 
 .mobile-tab-bar__slot {
@@ -144,6 +166,10 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion-tier='low']) .mobile-tab-bar {
     animation: mobile-tab-bar-in 420ms var(--ease-premium) both;
+  }
+
+  .mobile-tab-bar__list[data-indicator='ready']::before {
+    transition: transform var(--motion-slow) var(--ease-cinematic);
   }
 
   .mobile-tab-bar__item:active .mobile-tab-bar__icon {

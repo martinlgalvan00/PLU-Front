@@ -1,0 +1,222 @@
+/* =============================================
+   MOTION PREFERENCE PICKER (perfil → Ajustes)
+   Tres opciones como escala de "más liviano" a "más animado". Solo tokens
+   semánticos; la opción elegida va en tinta, igual que `.pref-choice`, para
+   que las preferencias del bloque se lean como una familia.
+   ============================================= */
+
+.motion-picker {
+  border: 0;
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.motion-picker__legend {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  margin-bottom: 2px; /* la legend renderizada queda fuera de la grilla del fieldset */
+  padding: 0;
+}
+
+.motion-picker__lead {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 60ch;
+}
+
+/* Extremos de la escala, sobre las opciones. */
+.motion-picker__scale {
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: 11px;
+  font-weight: 600;
+  justify-content: space-between;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.motion-picker__scale span:first-child::before {
+  content: '← ';
+}
+
+.motion-picker__scale span:last-child::after {
+  content: ' →';
+}
+
+.motion-picker__options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.motion-picker__option {
+  border: 1px solid var(--color-border-light);
+  border-radius: 10px;
+  cursor: pointer;
+  display: grid;
+  gap: 8px;
+  grid-template-rows: auto 1fr auto;
+  min-height: 44px;
+  padding: 14px 14px 12px;
+  position: relative;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.motion-picker__option:hover {
+  border-color: var(--color-border-strong);
+}
+
+.motion-picker__option.is-checked {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-text-primary);
+}
+
+/* Radio nativo: invisible pero presente (teclado, lector de pantalla). */
+.motion-picker__input {
+  appearance: none;
+  border: 0;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.motion-picker__option:has(.motion-picker__input:focus-visible) {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.motion-picker__title {
+  align-items: center;
+  color: var(--color-text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.motion-picker__radio {
+  border: 1.5px solid var(--color-text-muted);
+  border-radius: 50%;
+  flex: none;
+  height: 14px;
+  position: relative;
+  width: 14px;
+}
+
+.motion-picker__radio::after {
+  background: var(--color-text-primary);
+  border-radius: 50%;
+  content: '';
+  inset: 2px;
+  position: absolute;
+  transform: scale(0);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.is-checked .motion-picker__radio {
+  border-color: var(--color-text-primary);
+}
+
+.is-checked .motion-picker__radio::after {
+  transform: scale(1);
+}
+
+.motion-picker__tag {
+  border: 1px solid var(--color-border-light);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 8px;
+}
+
+.motion-picker__desc {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Cuánto movimiento deja la opción: tres marcas, de quieto a todo. */
+.motion-picker__meter {
+  align-items: center;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.motion-picker__meter-label {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+}
+
+.motion-picker__ticks {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.motion-picker__ticks span {
+  background: var(--color-border-light);
+  border-radius: 2px;
+  height: 6px;
+  width: 14px;
+}
+
+.motion-picker__ticks span.is-on {
+  background: var(--color-text-secondary);
+}
+
+.is-checked .motion-picker__ticks span.is-on {
+  background: var(--color-text-primary);
+}
+
+.motion-picker__meter-value {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-size: 11.5px;
+  margin-left: auto;
+}
+
+.motion-picker__status {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 64ch;
+}
+
+/* Si el bloque no da para tres columnas cómodas (mobile, tablet, columna
+   angosta del perfil): una opción por fila, de más liviano a más animado. */
+@container (max-width: 760px) {
+  .motion-picker__options {
+    grid-template-columns: 1fr;
+  }
+
+  .motion-picker__scale {
+    display: none;
+  }
+
+  .motion-picker__option {
+    grid-template-rows: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-picker__option,
+  .motion-picker__radio::after {
+    transition: none;
+  }
+}

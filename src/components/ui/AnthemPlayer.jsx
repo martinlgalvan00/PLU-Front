@@ -1,21 +1,46 @@
 import '../../styles/components/anthem-player.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import { Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
+import { useI18n } from '../../i18n/I18nProvider.jsx'
 
 const DEFAULT_VOLUME = 0.8
 const SKIP_SECONDS = 10
-// Bandas del espectro. El halo las dibuja espejadas: 2 × BANDS barras alrededor del medallón.
-const BANDS = 28
-// Hasta ~12 kHz: arriba de eso la música casi no tiene energía y las barras quedarían vacías.
+// El halo es el Sol de Mayo de la bandera: 32 rayos que alternan rectos y
+// flamígeros. Espejado izquierda/derecha, así que lo mueven 17 bandas: la 0
+// (graves) es el rayo de arriba y la última, el de abajo.
+const SUN_RAYS = 32
+const BANDS = SUN_RAYS / 2 + 1
+// Hasta ~12 kHz: arriba de eso la música casi no tiene energía y los rayos quedarían quietos.
 const SPECTRUM_BINS = 70
 // Las primeras bandas son los graves (timbales, bronces bajos): marcan el pulso.
-const BASS_BANDS = 6
-// Distancia del halo al borde del medallón y largo máximo de cada barra (px CSS).
-const HALO_GAP = 4
-const HALO_REACH = 14
-// Al dar play el volumen entra con un fundido corto, no de golpe.
+const BASS_BANDS = 4
+// Distancia del sol al borde del medallón, largo de reposo y recorrido de cada
+// rayo (px CSS). HALO_PAD es lo que el canvas desborda al botón: el mismo
+// valor vive en --anthem-halo-pad (anthem-player.css).
+const HALO_GAP = 3
+const HALO_REST = 3
+const HALO_REACH = 18
+const HALO_PAD = HALO_GAP + HALO_REACH + 2
+// Ondas de un rayo flamígero y su amplitud (px CSS).
+const FLAME_WAVES = 1.5
+const FLAME_AMPLITUDE = 1.6
+// El himno entra con un fundido y, al pausar, se va con otro más corto: nunca
+// arranca ni se corta de golpe.
 const FADE_IN_SECONDS = 0.9
+const FADE_OUT_SECONDS = 0.35
+// Ecualizador del mini reproductor: cuatro barras, cada una el promedio de un
+// grupo de bandas del mismo espectro que mueve el sol (graves a la izquierda).
+const EQ_GROUPS = [
+  [0, 2],
+  [2, 5],
+  [5, 9],
+  [9, BANDS],
+]
+// Altura mínima de una barra (fracción): en silencio se ve el ecualizador, no un hueco.
+const EQ_REST = 0.18
+// Lo que tarda el mini reproductor en irse (coincide con anthem-dock-out en el CSS).
+const DOCK_EXIT_MS = 200
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '0:00'
@@ -112,6 +137,22 @@ function useMediaSession({ audioRef, title, credit, onPlay, onPause }) {
   }, [audioRef, title, credit, onPlay, onPause])
 }
 
+/**
+ * Mantiene montado algo un rato después de cerrarlo, para que salga con su
+ * animación en vez de desaparecer de golpe. `leaving` marca ese tramo.
+ */
+function usePresence(open, exitMs) {
+  const [shown, setShown] = useState(open)
+  // Ajuste en render (no en efecto): al abrir se monta en este mismo cuadro.
+  if (open && !shown) setShown(true)
+  useEffect(() => {
+    if (open || !shown) return undefined
+    const id = window.setTimeout(() => setShown(false), exitMs)
+    return () => window.clearTimeout(id)
+  }, [open, shown, exitMs])
+  return { mounted: open || shown, leaving: !open && shown }
+}
+
 /** true mientras el nodo está fuera de la pantalla (la persona scrolleó). */
 function useOutOfView(ref) {
   const [outOfView, setOutOfView] = useState(false)
@@ -126,23 +167,38 @@ function useOutOfView(ref) {
 }
 
 /**
- * Halo con el espectro real del audio alrededor del medallón: barras radiales
- * espejadas (graves arriba, agudos abajo), así la forma es simétrica como un
- * sol. Parado, en pausa, con "reducir movimiento" o sin Web Audio no dibuja
- * nada: nunca una onda inventada. Devuelve el nivel general y el de graves
- * (0..1) por `onLevel`, y deja el pulso de graves en `--anthem-pulse` del
- * reproductor, sin estado de React (no re-renderiza por frame).
+ * Sol de Mayo alrededor del medallón, movido por el espectro real del audio.
+ *
+ * - En reposo se dibuja quieto y tenue: es el sol de la bandera, no una onda.
+ * - Sonando, cada rayo crece con su banda (graves arriba, agudos abajo,
+ *   espejado como el sol). Sube rápido y baja lento: se lee como pulso.
+ * - Al pausar, salir de pantalla o terminar, los rayos se retraen hasta el
+ *   reposo y el loop se detiene. Nunca dibuja movimiento que no suena.
+ * - Con "reducir movimiento" el sol queda quieto; sonando, más presente.
+ *
+ * Devuelve el nivel general y el de graves (0..1) por `onLevel` y deja el
+ * pulso de graves en `--anthem-pulse`, sin estado de React (no re-renderiza
+ * por cuadro).
+ *
+ * El análisis sigue mientras suena aunque el reproductor quede fuera de la
+ * pantalla: alimenta el ecualizador del mini reproductor (`eqRef`, escritura
+ * directa de transform). El sol, que no se ve, deja de dibujarse (`visible`).
  */
-function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
+function useSunHalo({ canvasRef, rootRef, graphRef, eqRef, active, visible, onLevelRef }) {
+  // Persisten entre efectos: al pausar, la retracción arranca de donde estaba.
+  const valuesRef = useRef(null)
+  if (!valuesRef.current) valuesRef.current = new Float32Array(BANDS)
+
   useEffect(() => {
     const canvas = canvasRef.current
     const root = rootRef.current
-    // Sin Canvas 2D (entornos sin render) no hay halo: el reproductor funciona igual.
+    // Sin Canvas 2D (entornos sin render) no hay sol: el reproductor funciona igual.
     if (!canvas || typeof window.CanvasRenderingContext2D === 'undefined') return undefined
     const context = canvas.getContext('2d')
     if (!context) return undefined
 
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const values = valuesRef.current
     // Solo se escribe cuando el valor se movió de verdad: cada escritura de
     // una variable CSS recalcula estilos del bloque que la usa.
     const written = { level: -1, bass: -1 }
@@ -152,20 +208,92 @@ function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
       written.bass = nextBass
       onLevelRef.current?.(nextLevel, nextBass)
       root?.style.setProperty('--anthem-pulse', nextBass.toFixed(3))
+      eqRef.current?.closest('.anthem-dock')?.style.setProperty('--anthem-dock-pulse', nextBass.toFixed(3))
     }
 
-    const graph = graphRef.current
-    if (!active || !graph || reduced) {
-      // En pausa el halo no se borra: el CSS lo funde con el último cuadro.
-      notify(0, 0)
-      return undefined
-    }
-
-    // Todo lo que no cambia por cuadro se calcula una vez: el color, el tamaño
-    // (lo actualiza un ResizeObserver, no una lectura de layout por cuadro) y
-    // la geometría de cada barra.
+    // Lo que no cambia por cuadro se calcula una vez: color, tamaño (lo
+    // actualiza un ResizeObserver, no una lectura de layout por cuadro) y la
+    // geometría de cada rayo.
     const color = getComputedStyle(canvas).color
     const size = { width: 0, height: 0, ratio: 1 }
+    const rays = Array.from({ length: SUN_RAYS }, (_, index) => {
+      const angle = -Math.PI / 2 + (index / SUN_RAYS) * Math.PI * 2
+      return {
+        band: index <= SUN_RAYS / 2 ? index : SUN_RAYS - index,
+        // Como en la bandera: rayo recto en el eje, flamígero entre dos rectos.
+        flame: index % 2 === 1,
+        cos: Math.cos(angle),
+        sin: Math.sin(angle),
+      }
+    })
+    const ranges = Array.from({ length: BANDS }, (_, index) => {
+      // Escala logarítmica: los graves ocupan más rayos, como se escuchan.
+      const from = Math.floor(Math.pow(index / BANDS, 1.7) * SPECTRUM_BINS)
+      const to = Math.max(from + 1, Math.floor(Math.pow((index + 1) / BANDS, 1.7) * SPECTRUM_BINS))
+      return [from, to]
+    })
+    const graph = graphRef.current
+    const sounding = active && Boolean(graph)
+
+    // Ecualizador del mini reproductor: si está montado, sigue a las bandas.
+    function paintEq() {
+      const bars = eqRef.current?.children
+      if (!bars) return
+      for (let index = 0; index < bars.length && index < EQ_GROUPS.length; index += 1) {
+        const [from, to] = EQ_GROUPS[index]
+        let sum = 0
+        for (let band = from; band < to; band += 1) sum += values[band]
+        const amount = reduced ? (sounding ? 0.5 : 0) : Math.min(1, (sum / (to - from)) * 1.1)
+        bars[index].style.transform = `scaleY(${(EQ_REST + amount * (1 - EQ_REST)).toFixed(3)})`
+      }
+    }
+
+    function paint() {
+      paintEq()
+      if (!visible) return
+      const { width, height, ratio } = size
+      if (!width || !height) return
+      context.clearRect(0, 0, width, height)
+      const cx = width / 2
+      const cy = height / 2
+      const inner = cx - (HALO_PAD - HALO_GAP) * ratio
+      const rest = HALO_REST * ratio
+      const reach = HALO_REACH * ratio
+      const amplitude = FLAME_AMPLITUDE * ratio
+      context.strokeStyle = color
+      context.lineCap = 'round'
+      context.lineJoin = 'round'
+      for (const ray of rays) {
+        // Quieto: sol tenue. Con "reducir movimiento" sonando: sol pleno, sin moverse.
+        const amount = reduced ? (sounding ? 0.35 : 0) : values[ray.band]
+        // Los flamígeros son un poco más cortos, como en el sol de la bandera.
+        const length = (rest + amount * reach) * (ray.flame ? 0.86 : 1)
+        context.globalAlpha = Math.min(1, 0.3 + amount * 1.1)
+        context.lineWidth = (ray.flame ? 1.25 : 1.75) * ratio
+        const startX = cx + ray.cos * inner
+        const startY = cy + ray.sin * inner
+        context.beginPath()
+        context.moveTo(startX, startY)
+        if (!ray.flame) {
+          context.lineTo(startX + ray.cos * length, startY + ray.sin * length)
+        } else {
+          // Onda perpendicular al rayo, que se afina hacia la punta.
+          const steps = 10
+          for (let step = 1; step <= steps; step += 1) {
+            const t = step / steps
+            const along = t * length
+            const swing = Math.sin(t * Math.PI * 2 * FLAME_WAVES) * amplitude * (1 - t * 0.5)
+            context.lineTo(
+              startX + ray.cos * along - ray.sin * swing,
+              startY + ray.sin * along + ray.cos * swing,
+            )
+          }
+        }
+        context.stroke()
+      }
+      context.globalAlpha = 1
+    }
+
     function measure() {
       const ratio = Math.min(window.devicePixelRatio || 1, 2)
       size.ratio = ratio
@@ -175,54 +303,19 @@ function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
         canvas.width = size.width
         canvas.height = size.height
       }
+      paint()
     }
     measure()
     const resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
     resizer?.observe(canvas)
 
-    const total = BANDS * 2
-    const rays = Array.from({ length: total }, (_, index) => {
-      const angle = -Math.PI / 2 + ((index + 0.5) / total) * Math.PI * 2
-      // Espejo: la banda 0 (graves) arriba al centro, los agudos se juntan abajo.
-      return { band: index < BANDS ? index : total - 1 - index, cos: Math.cos(angle), sin: Math.sin(angle) }
-    })
-    const ranges = Array.from({ length: BANDS }, (_, index) => {
-      // Escala logarítmica: los graves ocupan más barras, como se escuchan.
-      const from = Math.floor(Math.pow(index / BANDS, 1.7) * SPECTRUM_BINS)
-      const to = Math.max(from + 1, Math.floor(Math.pow((index + 1) / BANDS, 1.7) * SPECTRUM_BINS))
-      return [from, to]
-    })
-
-    function paint(values) {
-      const { width, height, ratio } = size
-      if (!width || !height) return
-      context.clearRect(0, 0, width, height)
-      const cx = width / 2
-      const cy = height / 2
-      const inner = cx - (HALO_REACH + 2) * ratio + HALO_GAP * ratio
-      const reach = HALO_REACH * ratio
-      context.strokeStyle = color
-      context.lineCap = 'round'
-      context.lineWidth = Math.max(1, 2 * ratio)
-      for (const ray of rays) {
-        const amount = values[ray.band]
-        if (amount < 0.02) continue
-        const length = Math.max(1.5 * ratio, amount * reach)
-        context.globalAlpha = 0.35 + amount * 0.65
-        context.beginPath()
-        context.moveTo(cx + ray.cos * inner, cy + ray.sin * inner)
-        context.lineTo(cx + ray.cos * (inner + length), cy + ray.sin * (inner + length))
-        context.stroke()
-      }
-      context.globalAlpha = 1
-    }
-
-    const values = new Float32Array(BANDS)
     let frame = 0
     let level = 0
     let bass = 0
-    function tick() {
-      frame = requestAnimationFrame(tick)
+
+    // Sonando: el espectro manda.
+    function listen() {
+      frame = requestAnimationFrame(listen)
       graph.analyser.getByteFrequencyData(graph.data)
       let energy = 0
       let low = 0
@@ -231,25 +324,77 @@ function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
         let sum = 0
         for (let bin = from; bin < to; bin += 1) sum += graph.data[bin]
         const target = Math.pow(sum / (to - from) / 255, 1.2)
-        // Sube rápido y baja lento: se lee como un pulso, no como ruido.
         const rate = target > values[index] ? 0.55 : 0.18
         values[index] += (target - values[index]) * rate
         energy += values[index]
         if (index < BASS_BANDS) low += values[index]
       }
-      paint(values)
+      paint()
       level += (Math.min(1, (energy / BANDS) * 1.6) - level) * 0.15
       bass += (Math.min(1, (low / BASS_BANDS) * 1.15) - bass) * 0.3
       notify(level, bass)
     }
-    tick()
+
+    // En pausa: los rayos vuelven al reposo y el loop se apaga solo.
+    function settle() {
+      let moving = false
+      for (let index = 0; index < BANDS; index += 1) {
+        values[index] *= 0.82
+        if (values[index] < 0.004) values[index] = 0
+        else moving = true
+      }
+      paint()
+      if (moving) frame = requestAnimationFrame(settle)
+    }
+
+    if (sounding && !reduced) {
+      listen()
+    } else {
+      notify(0, 0)
+      if (reduced) values.fill(0)
+      settle()
+    }
 
     return () => {
       cancelAnimationFrame(frame)
       resizer?.disconnect()
       notify(0, 0)
     }
-  }, [active, canvasRef, rootRef, graphRef, onLevelRef])
+  }, [active, visible, canvasRef, rootRef, graphRef, eqRef, onLevelRef])
+}
+
+/**
+ * La forma real del himno como pista: `peaks` (0..100 por tramo, ver
+ * scripts/generate-anthem-peaks.mjs) dibujados como barras. Lo escuchado se
+ * pinta encima con un recorte, sin redibujar. Sin `peaks`, la línea simple.
+ */
+function Waveform({ peaks, progress }) {
+  const path = useMemo(() => {
+    if (!peaks?.length) return ''
+    return peaks
+      .map((peak, index) => {
+        const height = Math.max(6, Math.min(100, peak))
+        return `M${index + 0.2} ${(100 - height) / 2}h0.6v${height}h-0.6z`
+      })
+      .join('')
+  }, [peaks])
+  const viewBox = `0 0 ${peaks.length} 100`
+  return (
+    <span className="anthem-player__wave" aria-hidden>
+      <svg className="anthem-player__wave-base" viewBox={viewBox} preserveAspectRatio="none" focusable="false">
+        <path d={path} />
+      </svg>
+      <svg
+        className="anthem-player__wave-played"
+        viewBox={viewBox}
+        preserveAspectRatio="none"
+        focusable="false"
+        style={{ clipPath: `inset(0 ${((1 - progress) * 100).toFixed(2)}% 0 0)` }}
+      >
+        <path d={path} />
+      </svg>
+    </span>
+  )
 }
 
 /**
@@ -258,11 +403,15 @@ function useSpectrum({ canvasRef, rootRef, graphRef, active, onLevelRef }) {
  * - Nunca suena solo: la reproducción empieza con una acción de la persona.
  * - Se detiene al desmontar, así no sigue sonando al cambiar de página, y
  *   libera el contexto de audio.
- * - Mientras suena y el reproductor quedó fuera de la pantalla, un mini
- *   reproductor fijo mantiene la pausa a la vista (WCAG 1.4.2).
+ * - Una vez que la persona le dio play, si el reproductor queda fuera de la
+ *   pantalla aparece un mini reproductor fijo con pausa/play (WCAG 1.4.2),
+ *   un ecualizador vivo, el tiempo y el atajo para volver. Sigue ahí aunque
+ *   se pause desde él (si no, no habría cómo retomar); se va al volver al
+ *   reproductor, al cerrarlo o cuando el himno termina.
  * - Seek y volumen son controles nativos (range) con teclado y nombre accesible.
  *
  * `quiet`: el medallón no compite con la acción principal del bloque.
+ * `peaks`: forma de onda precalculada de la pista (opcional) para dibujarla.
  * `onLevel(level, bass)`: nivel real del audio y de sus graves (0..1), para
  * que la portada module su luz y la bandera.
  */
@@ -279,19 +428,27 @@ export default function AnthemPlayer({
   errorLabel,
   retryLabel,
   quiet = false,
+  peaks,
   onLevel,
 }) {
   const rootRef = useRef(null)
   const audioRef = useRef(null)
   const canvasRef = useRef(null)
+  const toggleRef = useRef(null)
+  const eqRef = useRef(null)
   const graphRef = useRef(null)
+  // Pausa en curso: el volumen está bajando y el <audio> todavía suena.
+  const fadeOutRef = useRef(0)
   const onLevelRef = useRef(onLevel)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const [time, setTime] = useState({ current: 0, duration: 0 })
   const [volume, setVolume] = useState({ level: DEFAULT_VOLUME, muted: false })
+  // La persona empezó el himno en esta visita: habilita el mini reproductor.
+  const [engaged, setEngaged] = useState(false)
   const outOfView = useOutOfView(rootRef)
+  const { t } = useI18n()
 
   useEffect(() => {
     onLevelRef.current = onLevel
@@ -325,6 +482,7 @@ export default function AnthemPlayer({
   useEffect(() => {
     const audio = audioRef.current
     return () => {
+      window.clearTimeout(fadeOutRef.current)
       audio?.pause()
       closeGraph()
     }
@@ -338,15 +496,23 @@ export default function AnthemPlayer({
       applyVolume(volume)
     }
     const graph = graphRef.current
-    if (graph && audio.paused) {
-      // Entrada con fundido: el himno aparece, no irrumpe.
+    const fadingOut = Boolean(fadeOutRef.current)
+    window.clearTimeout(fadeOutRef.current)
+    fadeOutRef.current = 0
+    if (graph && (audio.paused || fadingOut)) {
+      // Entrada con fundido: el himno aparece, no irrumpe. Si se estaba
+      // yendo, vuelve desde donde quedó el volumen.
       const { gain } = graph.gain
       const now = graph.ctx.currentTime
       gain.cancelScheduledValues(now)
-      gain.setValueAtTime(0, now)
+      gain.setValueAtTime(fadingOut ? gain.value : 0, now)
       gain.linearRampToValueAtTime(volume.muted ? 0 : volume.level, now + FADE_IN_SECONDS)
     }
+    // Retomado a mitad del fundido de salida: el <audio> nunca paró, así que
+    // no llega un evento play.
+    if (fadingOut && !audio.paused) setPlaying(true)
     graph?.ctx.resume().catch(() => {})
+    setEngaged(true)
     setFailed(false)
     if (audio.paused && audio.readyState < 3) setLoading(true)
     if (audio.error) audio.load()
@@ -354,17 +520,58 @@ export default function AnthemPlayer({
   }, [applyVolume, volume])
 
   const pause = useCallback(() => {
-    audioRef.current?.pause()
+    const audio = audioRef.current
+    if (!audio || audio.paused || fadeOutRef.current) return
+    const graph = graphRef.current
+    if (!graph) {
+      audio.pause()
+      return
+    }
+    // Salida con fundido corto. La interfaz pasa a pausa ya (el sol se
+    // retrae mientras el sonido se apaga); el <audio> para al final.
+    const { gain } = graph.gain
+    const now = graph.ctx.currentTime
+    gain.cancelScheduledValues(now)
+    gain.setValueAtTime(gain.value, now)
+    gain.linearRampToValueAtTime(0, now + FADE_OUT_SECONDS)
+    setPlaying(false)
+    fadeOutRef.current = window.setTimeout(() => {
+      fadeOutRef.current = 0
+      audio.pause()
+    }, FADE_OUT_SECONDS * 1000)
   }, [])
 
   useMediaSession({ audioRef, title, credit, onPlay: play, onPause: pause })
-  useSpectrum({ canvasRef, rootRef, graphRef, active: playing && !outOfView, onLevelRef })
+  useSunHalo({
+    canvasRef,
+    rootRef,
+    graphRef,
+    eqRef,
+    active: playing,
+    visible: !outOfView,
+    onLevelRef,
+  })
 
   function toggle() {
     const audio = audioRef.current
     if (!audio) return
-    if (failed || audio.paused) play()
+    if (failed || audio.paused || fadeOutRef.current) play()
     else pause()
+  }
+
+  // Cerrar el mini reproductor: el himno se va con su fundido y el foco vuelve
+  // al botón principal (sin scrollear: la persona sigue donde estaba).
+  function dismissDock() {
+    pause()
+    setEngaged(false)
+    toggleRef.current?.focus({ preventScroll: true })
+  }
+
+  // Volver al reproductor: lo trae al centro de la pantalla y le pasa el foco.
+  function returnToPlayer() {
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    rootRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+    toggleRef.current?.focus({ preventScroll: true })
   }
 
   function syncTime(event) {
@@ -379,7 +586,7 @@ export default function AnthemPlayer({
 
   const progress = time.duration ? Math.min(1, time.current / time.duration) : 0
   const fillStyle = { transform: `scaleX(${progress})` }
-  const docked = playing && outOfView
+  const dock = usePresence(engaged && outOfView && !failed, DOCK_EXIT_MS)
   const state = failed ? 'error' : loading ? 'loading' : playing ? 'playing' : 'idle'
   const mainLabel = failed ? retryLabel : playing ? pauseLabel : playLabel
   const volumeShown = volume.muted ? 0 : volume.level
@@ -406,7 +613,10 @@ export default function AnthemPlayer({
           setPlaying(false)
           setLoading(false)
         }}
-        onEnded={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false)
+          setEngaged(false)
+        }}
         onError={() => {
           setFailed(true)
           setPlaying(false)
@@ -417,6 +627,7 @@ export default function AnthemPlayer({
         onTimeUpdate={syncTime}
       />
       <button
+        ref={toggleRef}
         type="button"
         className="anthem-player__toggle"
         onClick={toggle}
@@ -460,10 +671,14 @@ export default function AnthemPlayer({
           <span className="anthem-player__time" aria-hidden>
             {elapsed}
           </span>
-          <span className="anthem-player__bar">
-            <span className="anthem-player__track" aria-hidden>
-              <span className="anthem-player__fill" style={fillStyle} />
-            </span>
+          <span className={`anthem-player__bar${peaks?.length ? ' anthem-player__bar--wave' : ''}`}>
+            {peaks?.length ? (
+              <Waveform peaks={peaks} progress={progress} />
+            ) : (
+              <span className="anthem-player__track" aria-hidden>
+                <span className="anthem-player__fill" style={fillStyle} />
+              </span>
+            )}
             <input
               type="range"
               className="anthem-player__seek"
@@ -509,20 +724,50 @@ export default function AnthemPlayer({
         </div>
       </div>
 
-      {docked
+      {dock.mounted
         ? createPortal(
-            <div className="anthem-dock surface-dark-island" role="region" aria-label={title}>
+            <div
+              className="anthem-dock surface-dark-island"
+              role="region"
+              aria-label={title}
+              data-playing={playing || undefined}
+              data-leaving={dock.leaving || undefined}
+            >
               <button
                 type="button"
                 className="anthem-dock__toggle"
                 onClick={toggle}
-                aria-label={`${pauseLabel}: ${title}`}
+                aria-label={`${playing ? pauseLabel : playLabel}: ${title}`}
               >
-                <Pause size={16} aria-hidden className="anthem-dock__icon" />
+                {playing ? (
+                  <Pause size={16} aria-hidden className="anthem-dock__icon" />
+                ) : (
+                  <Play size={16} aria-hidden className="anthem-dock__icon anthem-dock__icon--play" />
+                )}
               </button>
-              <span className="anthem-dock__title" aria-hidden>
-                {title}
-              </span>
+              <button type="button" className="anthem-dock__return" onClick={returnToPlayer}>
+                <span className="anthem-dock__eq" ref={eqRef} aria-hidden>
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="anthem-dock__title">
+                  <span className="anthem-dock__name">{title}</span>
+                  <span className="anthem-dock__hint">{t('anthemDock.back')}</span>
+                </span>
+                <span className="anthem-dock__time" aria-hidden>
+                  {elapsed}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="anthem-dock__close"
+                onClick={dismissDock}
+                aria-label={t('anthemDock.close')}
+              >
+                <X size={16} aria-hidden />
+              </button>
               <span className="anthem-dock__track" aria-hidden>
                 <span className="anthem-player__fill" style={fillStyle} />
               </span>

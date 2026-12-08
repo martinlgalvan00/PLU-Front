@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, Share2, X } from 'lucide-react'
+import { Check, Download, ImageDown, Share2, X } from 'lucide-react'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
+import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { renderStoryCard } from '../../services/storyCardService.js'
+import {
+  canRenderStoryVideo,
+  renderStoryVideo,
+  storyVideoFilename,
+} from '../../services/storyVideoService.js'
 import { downloadCard, inlineImageAsDataUrl } from '../../services/eventCardService.js'
+import { resolveSaveTarget, saveToDevice } from '../../services/saveToDeviceService.js'
 import '../../styles/components/share-story.css'
 
 function canShareFile(file) {
@@ -20,7 +28,12 @@ function canShareFile(file) {
  * Galería de piezas 9:16 listas para Instagram. Cada diseño se dibuja una vez
  * al abrir (canvas, storyCardService) y la vista previa ES el PNG final: lo
  * que se ve es lo que se sube. "Compartir" abre la hoja nativa del teléfono
- * (Instagram, WhatsApp…) con la imagen adjunta; donde no existe, descarga.
+ * (Instagram, WhatsApp…) con el archivo adjunto; donde no existe, descarga.
+ *
+ * Formato: imagen (PNG) o video (MP4, storyVideoService). El video se genera
+ * recién cuando alguien lo pide (tarda unos segundos), una vez por diseño, y
+ * termina en el mismo cuadro que la imagen. Donde el navegador no codifica
+ * video, no se ofrece.
  *
  * Props:
  *   open, onClose
@@ -31,11 +44,22 @@ function canShareFile(file) {
  */
 export default function ShareStoryModal({ open, onClose, designs = [], photoUrl = null }) {
   const { t } = useI18n()
+  const { reducedMotion } = useMotionConfig()
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
+  const [format, setFormat] = useState('image')
   const [renders, setRenders] = useState({})
+  // Por diseño: { status: 'working' | 'ready' | 'error', progress, url, blob, extension }
+  const [videos, setVideos] = useState({})
   const [status, setStatus] = useState('idle') // idle | busy | shared | saved | error
   const blobsRef = useRef({})
+  const photoDataUrlRef = useRef(null)
+  const videoUrlsRef = useRef([])
+  // Estado de cada video fuera de React, para no relanzar ni cortar un trabajo
+  // por el re-render que produce su propio progreso.
+  const videoStatusRef = useRef({})
+  const videoJobRef = useRef(null)
   const designsKey = designs.map((design) => design.id).join('|')
+  const videoAvailable = canRenderStoryVideo()
 
   useEffect(() => {
     if (!open) return undefined
@@ -43,13 +67,18 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
     const urls = []
     setStatus('idle')
     setRenders({})
+    setVideos({})
+    videoStatusRef.current = {}
+    setFormat('image')
     blobsRef.current = {}
+    photoDataUrlRef.current = null
     setActiveId((current) =>
-      designs.some((design) => design.id === current) ? current : designs[0]?.id ?? null,
+      designs.some((design) => design.id === current) ? current : (designs[0]?.id ?? null),
     )
 
     ;(async () => {
       const photoDataUrl = photoUrl ? await inlineImageAsDataUrl(photoUrl) : null
+      photoDataUrlRef.current = photoDataUrl
       for (const design of designs) {
         if (cancelled) return
         try {
@@ -68,6 +97,8 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
     return () => {
       cancelled = true
       urls.forEach((url) => URL.revokeObjectURL(url))
+      videoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+      videoUrlsRef.current = []
     }
     // designsKey resume `designs`: se regenera solo si cambian los diseños.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,14 +106,88 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
 
   const active = designs.find((design) => design.id === activeId) ?? designs[0]
   const activeSrc = active ? renders[active.id] : null
-  const ready = Boolean(activeSrc) && activeSrc !== 'error'
+  const imageReady = Boolean(activeSrc) && activeSrc !== 'error'
+  const activeVideo = active ? videos[active.id] : null
+  const wantsVideo = format === 'video' && videoAvailable
+
+  // El video del diseño elegido se genera al pedirlo, después de su PNG (la
+  // foto ya está inlineada). Volver a "Imagen" no lo corta: sigue de fondo y
+  // queda listo. Lo cancelan elegir otro diseño o cerrar.
+  useEffect(() => {
+    if (!open || !wantsVideo || !active || !imageReady) return
+    const id = active.id
+    if (videoStatusRef.current[id]) return
+    if (videoJobRef.current && videoJobRef.current.id !== id) videoJobRef.current.controller.abort()
+
+    const controller = new AbortController()
+    videoJobRef.current = { id, controller }
+    const update = (value) => {
+      videoStatusRef.current[id] = value?.status
+      setVideos((current) => {
+        const next = { ...current }
+        if (value) next[id] = value
+        else delete next[id]
+        return next
+      })
+    }
+    update({ status: 'working', progress: 0 })
+    renderStoryVideo(
+      { ...active.data, photoDataUrl: photoDataUrlRef.current },
+      {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (!controller.signal.aborted) update({ status: 'working', progress })
+        },
+      },
+    )
+      .then(({ blob, extension }) => {
+        if (controller.signal.aborted) return
+        const url = URL.createObjectURL(blob)
+        videoUrlsRef.current.push(url)
+        update({ status: 'ready', url, blob, extension })
+      })
+      // Cancelado: vuelve a estar sin generar y se retoma si lo piden otra vez.
+      .catch((error) => update(error?.name === 'AbortError' ? null : { status: 'error' }))
+      .finally(() => {
+        if (videoJobRef.current?.controller === controller) videoJobRef.current = null
+      })
+    // `active` cambia de identidad en cada render del padre; alcanza con su id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, wantsVideo, active?.id, imageReady])
+
+  // Cerrar el modal corta el video que se esté generando.
+  useEffect(() => {
+    if (!open) return undefined
+    return () => {
+      videoJobRef.current?.controller.abort()
+      videoJobRef.current = null
+    }
+  }, [open])
+
+  const videoReady = wantsVideo && activeVideo?.status === 'ready'
+  const videoWorking = wantsVideo && activeVideo?.status === 'working'
+  const videoFailed = wantsVideo && activeVideo?.status === 'error'
+  const ready = wantsVideo ? videoReady : imageReady
+
+  function currentFile() {
+    if (!active) return null
+    if (wantsVideo) {
+      if (!videoReady) return null
+      return {
+        blob: activeVideo.blob,
+        filename: storyVideoFilename(active.filename, activeVideo.extension),
+      }
+    }
+    const blob = blobsRef.current[active.id]
+    return blob ? { blob, filename: active.filename } : null
+  }
 
   async function handleShare() {
-    const blob = blobsRef.current[active.id]
-    if (!blob) return
-    const file = new File([blob], active.filename, { type: 'image/png' })
+    const current = currentFile()
+    if (!current) return
+    const file = new File([current.blob], current.filename, { type: current.blob.type })
     if (!canShareFile(file)) {
-      downloadCard(blob, active.filename)
+      downloadCard(current.blob, current.filename)
       setStatus('saved')
       return
     }
@@ -96,21 +201,45 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
     }
   }
 
-  function handleDownload() {
-    const blob = blobsRef.current[active.id]
-    if (!blob) return
-    downloadCard(blob, active.filename)
-    setStatus('saved')
+  // Dónde termina "Guardar" en este dispositivo: Fotos (iPhone), la galería
+  // (Android) o una descarga común. Se resuelve con el tipo de archivo real,
+  // porque un iOS viejo comparte imágenes pero no videos.
+  const pending = currentFile()
+  const saveTarget = resolveSaveTarget(
+    pending ? new File([pending.blob], pending.filename, { type: pending.blob.type }) : null,
+  )
+
+  async function handleSave() {
+    const current = currentFile()
+    if (!current) return
+    // Sin `await` antes de esta llamada: iOS exige que el toque siga activo
+    // para abrir la hoja nativa.
+    const { target, outcome } = await saveToDevice(current)
+    if (outcome === 'cancelled') {
+      setStatus('idle')
+      return
+    }
+    setStatus(target === 'photos' ? 'photos' : target === 'gallery' ? 'gallery' : 'saved')
   }
 
-  const feedback =
-    status === 'saved'
-      ? t('shareStory.saved')
-      : status === 'shared'
-        ? t('shareStory.shared')
-        : status === 'error' || activeSrc === 'error'
-          ? t('shareStory.error')
-          : t('shareStory.hint')
+  const percent = Math.round((activeVideo?.progress ?? 0) * 100)
+  const feedback = videoFailed
+    ? t('shareStory.videoError')
+    : videoWorking
+      ? t('shareStory.videoWorking')
+      : status === 'photos'
+        ? t(wantsVideo ? 'shareStory.photosOpenedVideo' : 'shareStory.photosOpenedImage')
+        : status === 'gallery'
+          ? t(wantsVideo ? 'shareStory.gallerySavedVideo' : 'shareStory.gallerySavedImage')
+          : status === 'saved'
+            ? t(wantsVideo ? 'shareStory.videoSaved' : 'shareStory.saved')
+            : status === 'shared'
+              ? t('shareStory.shared')
+              : status === 'error' || activeSrc === 'error'
+                ? t('shareStory.error')
+                : saveTarget === 'photos'
+                  ? t(wantsVideo ? 'shareStory.photosHintVideo' : 'shareStory.photosHintImage')
+                  : t(wantsVideo ? 'shareStory.videoHint' : 'shareStory.hint')
 
   return (
     <PublicDialogFrame
@@ -122,8 +251,24 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
       portal
     >
       <div className="share-story__stage">
-        <div className={`share-story__preview${ready ? ' is-ready' : ''}`}>
-          {ready ? (
+        <div className={`share-story__preview${imageReady ? ' is-ready' : ''}`}>
+          {videoReady ? (
+            <video
+              key={`${active.id}:video`}
+              src={activeVideo.url}
+              poster={activeSrc}
+              className="share-story__image share-story__video"
+              width={1080}
+              height={1920}
+              muted
+              loop
+              playsInline
+              // Con movimiento reducido no arranca solo: queda el póster y los controles.
+              autoPlay={!reducedMotion}
+              controls={reducedMotion}
+              aria-label={t('shareStory.previewVideoAlt', { design: active.label })}
+            />
+          ) : imageReady ? (
             <img
               key={active.id}
               src={activeSrc}
@@ -135,6 +280,19 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
           ) : (
             <span className="share-story__skeleton" aria-hidden />
           )}
+          {/* El porcentaje es sólo visual: la región de estado anuncia una vez
+              "Generando el video…" en vez de cada número. */}
+          {videoWorking ? (
+            <span className="share-story__progress" aria-hidden>
+              <span className="share-story__progress-value">{percent}%</span>
+              <span className="share-story__progress-track">
+                <span
+                  className="share-story__progress-bar"
+                  style={{ transform: `scaleX(${activeVideo.progress ?? 0})` }}
+                />
+              </span>
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -157,7 +315,11 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
         </div>
 
         {designs.length > 1 ? (
-          <div className="share-story__designs" role="radiogroup" aria-label={t('shareStory.designsAria')}>
+          <div
+            className="share-story__designs"
+            role="radiogroup"
+            aria-label={t('shareStory.designsAria')}
+          >
             {designs.map((design) => {
               const selected = design.id === active?.id
               const thumb = renders[design.id]
@@ -189,13 +351,30 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
           </div>
         ) : null}
 
+        {videoAvailable ? (
+          <div className="share-story__format">
+            <SegmentedSwitch
+              active={format}
+              ariaLabel={t('shareStory.formatAria')}
+              onChange={(next) => {
+                setFormat(next)
+                setStatus('idle')
+              }}
+              options={[
+                ['image', t('shareStory.formatImage')],
+                ['video', t('shareStory.formatVideo')],
+              ]}
+            />
+          </div>
+        ) : null}
+
         <div className="share-story__actions">
           <button
             type="button"
             className="btn btn--gold share-story__primary"
             onClick={handleShare}
             disabled={!ready || status === 'busy'}
-            aria-busy={status === 'busy' || undefined}
+            aria-busy={status === 'busy' || videoWorking || undefined}
           >
             <Share2 size={17} aria-hidden />
             {t('shareStory.share')}
@@ -203,15 +382,23 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
           <button
             type="button"
             className="btn btn--outline share-story__secondary"
-            onClick={handleDownload}
+            onClick={handleSave}
             disabled={!ready}
           >
-            <Download size={17} aria-hidden />
-            {t('shareStory.download')}
+            {saveTarget === 'download' ? (
+              <Download size={17} aria-hidden />
+            ) : (
+              <ImageDown size={17} aria-hidden />
+            )}
+            {saveTarget === 'photos'
+              ? t('shareStory.saveToPhotos')
+              : saveTarget === 'gallery'
+                ? t('shareStory.saveToGallery')
+                : t('shareStory.download')}
           </button>
         </div>
         <p
-          className={`share-story__feedback${status === 'error' ? ' is-error' : ''}`}
+          className={`share-story__feedback${status === 'error' || videoFailed ? ' is-error' : ''}`}
           role="status"
         >
           {feedback}

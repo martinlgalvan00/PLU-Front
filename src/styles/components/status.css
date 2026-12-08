@@ -76,7 +76,7 @@
 }
 
 .status-pill--pending::before {
-  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  animation: pulse-ring 2s var(--ease-in-out) infinite;
   background-color: var(--color-warning-text);
   border-radius: 50%;
   content: '';
@@ -549,7 +549,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .admin-toasts__item {
-    animation: admin-toast-in var(--motion-base, 240ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation: admin-toast-in var(--motion-base, 240ms) var(--ease-out, var(--ease-out)) both;
   }
 
   .admin-toasts__item[data-leaving] {

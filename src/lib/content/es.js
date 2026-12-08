@@ -25,14 +25,12 @@ export const HOME_MEMBERSHIP = {
   description:
     'Pago online, credencial QR en tu perfil y calendario oficial bajo el estándar PLU USA.',
   cta: 'Ver planes',
-  planLabel: 'Afiliación anual',
   seasonNote: 'Temporada 26/27',
   cardCta: 'Afiliarme',
 }
 
 export const HOME_RESULTS = {
   eyebrow: 'Resultados',
-  status: 'Pendiente',
   title: 'Ranking oficial, al cierre de cada meet.',
   description:
     'Categorías, totales y archivo histórico del calendario — con exportación lista para PLU USA.',
@@ -1045,6 +1043,25 @@ export const NATIONAL_CHAMPIONSHIP = {
     lead: 'Conocé los requisitos de participación, consultá los estándares competitivos y preparate para formar parte del Nacional.',
     primary: 'Afiliarme',
     secondary: 'Ver estándares',
+    // "Próximamente": lo que no depende de la edición. Sin requisitos nuevos:
+    // resume Prime Time y las preguntas frecuentes de esta misma página.
+    path: {
+      label: 'Cómo llegar al Nacional',
+      steps: [
+        {
+          title: 'Afiliate a PLU Argentina',
+          text: 'Tu credencial de atleta. Los eventos que exigen afiliación la piden en el check-in.',
+        },
+        {
+          title: 'Competí en la temporada',
+          text: 'Tu total se registra en los torneos del calendario PLU.',
+        },
+        {
+          title: 'Alcanzá el total mínimo',
+          text: 'La tabla oficial por categoría de peso se publica con la convocatoria.',
+        },
+      ],
+    },
     signature: 'United by Strength.',
     signatureSub: 'Powerlifting United Argentina.',
   },

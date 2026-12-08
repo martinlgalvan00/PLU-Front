@@ -2824,6 +2824,56 @@ export function createTicketRoutes({
   )
 
 
+  const athleteDoorCodeBodySchema = z.object({
+    code: z.string().trim().min(1).max(80),
+    eventSlug: z.string().trim().min(1).max(200),
+  })
+
+  /**
+   * La mesa, cuando un XXX-XXX no es de ninguna entrada: ¿es el código de un
+   * atleta inscripto en ESTE evento? Devuelve el token de su QR y la mesa sigue
+   * el camino de siempre (`resolveRegistrationScan`). Mismo freno y misma
+   * respuesta para "no existe" y "es de otro evento" que en `/door-code`.
+   */
+  router.post(
+    '/door-code/athlete',
+    ...guard,
+    doorCodeLookupLimiter,
+    validateBody(athleteDoorCodeBodySchema),
+    async (req, res, next) => {
+      try {
+        const gateCode = normalizeGateCode(req.validatedBody.code)
+        if (!gateCode) throw new HttpError(400, 'Código de puerta inválido.')
+        const accountKey = req.auth?.user?.id ? String(req.auth.user.id) : ''
+        if (!doorCodeAttempts.check(accountKey).ok) {
+          throw new HttpError(429, 'Demasiados códigos incorrectos. Esperá un momento y reintentá.')
+        }
+        const eventSlug = req.validatedBody.eventSlug
+        const found = await findAthleteByDoorCode(gateCode, eventSlug)
+        let allowed = false
+        if (found?.registrationId && found.eventId) {
+          try {
+            // Compara con el `eventSlug` del cuerpo (obligatorio): un atleta
+            // inscripto en otro evento queda afuera igual que uno inexistente.
+            await assertScannerEvent(req, found.eventId, null)
+            allowed = true
+          } catch (error) {
+            if (!['event_scope', 'event_not_assigned'].includes(error?.details?.code)) throw error
+          }
+        }
+        doorCodeAttempts.record(accountKey, allowed)
+        if (!allowed) {
+          logger.info('checkin.door_code_miss', { userId: accountKey || null })
+          throw new HttpError(404, 'Credencial no encontrada.')
+        }
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ credentialToken: found.credentialToken })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   const previewBodySchema = z.object({
     code: z.string().trim().min(1).max(500),
     eventSlug: scannerEventSlugSchema,
@@ -2866,6 +2916,27 @@ export function createTicketRoutes({
    * de esto acredita; `matchStationCredential` decide recién con el evento
    * validado. Sólo lee.
    */
+  /**
+   * Código XXX-XXX de un atleta → su credencial en este evento. Sólo lee; no
+   * toca el freno (lo registra quien decide si el evento coincide). Null si
+   * no es de ningún atleta o la base todavía no tiene la tabla.
+   */
+  async function findAthleteByDoorCode(gateCode, eventSlug) {
+    const credentialToken = await athleteRepo().findCredentialTokenByGateCode?.(gateCode)
+    if (!credentialToken) return null
+    const credential = await athleteRepo()
+      .staffCredential(credentialToken, eventSlug)
+      .catch((error) => {
+        if (error.status !== 404) throw error
+        return null
+      })
+    const registrationId = credential?.registration?.id ?? null
+    const eventId = registrationId
+      ? credential.registration.event_id ?? (await repo().getRegistrationEventId(registrationId))
+      : null
+    return { athleteDoor: true, credentialToken, registrationId, credential, eventId }
+  }
+
   async function lookupStationCredential(req, eventSlug, rawCode) {
     const prepared = prepareCheckinScan(rawCode)
     if (prepared.kind === 'door') {
@@ -2873,8 +2944,14 @@ export function createTicketRoutes({
         throw new HttpError(429, 'Demasiados códigos incorrectos. Esperá un momento.')
       }
       const qrToken = await repo().findQrTokenByGateCode(prepared.display)
-      const ticket = qrToken ? (await loadTicketBeforeCheckIn(repo(), qrToken)).ticket : null
-      return { door: true, ticket, qrToken }
+      if (qrToken) {
+        const ticket = (await loadTicketBeforeCheckIn(repo(), qrToken)).ticket
+        return { door: true, ticket, qrToken }
+      }
+      // El atleta también tiene su XXX-XXX (20280112100000): alias del token de
+      // su QR. Se resuelve igual que el QR y cuenta en el mismo freno.
+      const athlete = await findAthleteByDoorCode(prepared.display, eventSlug)
+      return athlete ? { door: true, ...athlete } : { door: true, ticket: null, qrToken: null }
     }
 
     if (prepared.parsed?.signed) {
@@ -2905,6 +2982,13 @@ export function createTicketRoutes({
   }
 
   function matchStationCredential(req, event, found) {
+    if (found?.door && found.athleteDoor) {
+      // Un código de atleta de otro evento (o sin inscripción) responde igual
+      // que uno inexistente y suma al freno: no confirma que el código existe.
+      const matchesEvent = Boolean(found.registrationId) && found.eventId === event.id
+      doorCodeAttempts.record(req.auth.user.id, matchesEvent)
+      return matchesEvent ? { registrationId: found.registrationId, credential: found.credential } : null
+    }
     if (found?.door) {
       const matchesEvent = found.ticket?.event_id === event.id
       doorCodeAttempts.record(req.auth.user.id, matchesEvent)

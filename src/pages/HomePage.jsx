@@ -1,5 +1,5 @@
 import { m } from 'motion/react'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import '../styles/pages/home.css'
 import '../styles/pages/home-hero.css'
 import '../styles/pages/home-showcase.css'
@@ -122,6 +122,8 @@ export default function HomePage({
       .softLaunch
   const { openHelp } = useHelp()
   const guideAutoOpenedRef = useRef(false)
+  const [communityEmpty, setCommunityEmpty] = useState(false)
+  const handleCommunityEmpty = useCallback(() => setCommunityEmpty(true), [])
 
   // Primera visita en mobile: la ayuda se ofrece sola una vez, cuando la barra
   // fija aparece. Es el único auto-abrir de la app y existe porque el público
@@ -231,13 +233,18 @@ export default function HomePage({
         </div>
       </section>
 
-      <section className="home-section home-section--immersive home-section--community">
-        <div className="home-section__inner">
-          <CommunitySpotlight onNavigate={onNavigate} />
-        </div>
-      </section>
+      {communityEmpty ? null : (
+        <section className="home-section home-section--immersive home-section--community">
+          <div className="home-section__inner">
+            <CommunitySpotlight onNavigate={onNavigate} onEmpty={handleCommunityEmpty} />
+          </div>
+        </section>
+      )}
 
-      <StickyMobileCta onBecameVisible={handleStickyVisible} onNavigate={onNavigate} />
+      {/* "Afiliarme" fijo no tiene sentido para quien ya está afiliado. */}
+      {hasActiveMembership ? null : (
+        <StickyMobileCta onBecameVisible={handleStickyVisible} onNavigate={onNavigate} />
+      )}
     </main>
   )
 }

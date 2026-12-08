@@ -216,6 +216,12 @@
   }
 }
 
+/* Oscuro: el grafito del panel es casi el del lienzo y el bloque se leía
+   como un hueco de 600px. Un filo fino lo vuelve pieza, sin sombra ni glow. */
+.meet-clock {
+  box-shadow: 0 0 0 1px var(--meet-border);
+}
+
 /* Claro: el panel se apoya sobre el papel con un filo fino y una sombra larga. */
 [data-theme='light'] .meet-clock {
   box-shadow:

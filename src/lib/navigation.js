@@ -9,10 +9,14 @@ export const VIEW_RANK = {
   tickets: 21,
   events: 30,
   competition: 31,
+  // El Nacional vive en la pestaña Calendario y la Tienda va después de
+  // Resultados: así, en mobile, la página entra del lado de su pestaña.
+  national: 32,
   results: 40,
   records: 45,
   resources: 48,
   rulebook: 50,
+  shop: 55,
   community: 60,
   faq: 70,
   contact: 80,
@@ -36,8 +40,51 @@ export function scrollWindowTo(top) {
   const root = document.documentElement
   const previous = root.style.scrollBehavior
   root.style.scrollBehavior = 'auto'
-  window.scrollTo({ top, left: 0 })
+  // `instant` explícito: el estilo inline de arriba no alcanza en Chrome, que
+  // no recalcula estilos antes del scrollTo y usaba el `smooth` del documento
+  // (medido: ~700ms de scroll arrastrando la página saliente y la entrante).
+  // El estilo queda para navegadores sin `instant`.
+  window.scrollTo({ top, left: 0, behavior: 'instant' })
   root.style.scrollBehavior = previous
+}
+
+/** Tope de espera a que la página que vuelve tenga altura (chunk lazy + salida). */
+const RESTORE_WAIT_MS = 1500
+
+/**
+ * Vuelve a la posición guardada al navegar hacia atrás. Mientras la página
+ * saliente sigue montada (su fundido) o la que vuelve todavía carga, el
+ * documento puede ser más corto que esa posición y el navegador la recorta:
+ * se volvía a 997 en vez de 1400. Reintenta por cuadro hasta que alcance; la
+ * corrección cae mientras la página entrante todavía está en opacidad 0.
+ * Si la persona scrollea o toca una tecla, se respeta y no se reintenta.
+ * Devuelve una función que cancela la espera.
+ */
+export function restoreScrollWhenReady(top) {
+  if (typeof window === 'undefined') return () => {}
+  const deadline = performance.now() + RESTORE_WAIT_MS
+  let frame = 0
+  let done = false
+  const inputs = ['wheel', 'touchstart', 'keydown']
+  function stop() {
+    if (done) return
+    done = true
+    window.cancelAnimationFrame(frame)
+    for (const type of inputs) window.removeEventListener(type, stop)
+  }
+  function step() {
+    if (done) return
+    const room = document.documentElement.scrollHeight - window.innerHeight
+    scrollWindowTo(top)
+    if (room >= top || performance.now() > deadline) {
+      stop()
+      return
+    }
+    frame = window.requestAnimationFrame(step)
+  }
+  for (const type of inputs) window.addEventListener(type, stop, { passive: true })
+  step()
+  return stop
 }
 
 /**

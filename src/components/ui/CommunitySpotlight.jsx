@@ -152,7 +152,12 @@ function RosterList({ members, recentLabel, emptyLabel, locale, reducedMotion, l
   )
 }
 
-export default function CommunitySpotlight({ onNavigate }) {
+/**
+ * `onEmpty`: se llama una vez si, ya cargado, no hay afiliados publicados ni
+ * cifras con valor. La portada lo usa para no mostrar la sección: sin padrón
+ * ni cifras, el titular repetía el pilar "Comunidad" de Quiénes somos.
+ */
+export default function CommunitySpotlight({ onNavigate, onEmpty }) {
   const { HOME_COMMUNITY } = useContent()
   const { locale, t } = useI18n()
   const { reducedMotion } = useMotionConfig()
@@ -197,6 +202,11 @@ export default function CommunitySpotlight({ onNavigate }) {
   // Sin afiliados publicados, la columna del padrón solo decía "todavía no
   // hay": la sección queda en una columna y la invitación se lee sola.
   const rosterEmpty = loaded && members.length === 0
+  const nothingToShow = rosterEmpty && visibleStats.length === 0
+
+  useEffect(() => {
+    if (nothingToShow) onEmpty?.()
+  }, [nothingToShow, onEmpty])
 
   return (
     <article

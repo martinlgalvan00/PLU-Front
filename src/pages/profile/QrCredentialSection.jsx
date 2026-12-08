@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Clock, Download, Lock, ScanLine, Share2 } from 'lucide-react'
+import { Box, Clock, FileText, ImageDown, Lock, ScanLine, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
 import ConfirmationSeal from '../../components/ui/ConfirmationSeal.jsx'
@@ -12,8 +12,10 @@ import CredentialRotateControl from './CredentialRotateControl.jsx'
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/credential-door-pass.css'
 import { supportsCredential3D } from '../../components/ui/credential3d/supportsCredential3D.js'
-import { credentialDisplayCode } from '../../lib/credentialQr.js'
+import { buildAthleteCredentialUrl, credentialDisplayCode } from '../../lib/credentialQr.js'
 import { useAthleteCredentialQr } from '../../hooks/useAthleteCredentialQr.js'
+import { useAthleteDoorCode } from '../../hooks/useAthleteDoorCode.js'
+import { gateCodeUtterance } from '../../lib/doorSpokenCode.js'
 import { hasCelebrated, markCelebrated } from '../../lib/celebration.js'
 import { hasPlayedCredentialMerge } from '../../lib/credentialMerge.js'
 import { describeAthleteCredential } from '../../lib/athleteCredential.js'
@@ -22,8 +24,11 @@ import { computeFinancingRemaining, formatFinancingCountdown } from '../../lib/f
 import { competitorFacts } from '../../lib/doorPass.js'
 import {
   credentialImageFilename,
+  credentialPdfFilename,
   renderCredentialImage,
 } from '../../services/credentialImageService.js'
+import CredentialPdfSheet from '../../components/ui/CredentialPdfSheet.jsx'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { downloadCard } from '../../services/eventCardService.js'
 import { formatStoryDateRange, storyCardFilename } from '../../services/storyCardService.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
@@ -103,29 +108,64 @@ function CredentialStanding({ createdAt, hasCredential, locale, scans, t, waitin
  * puerta (principal), guardarla en el teléfono (secundaria) y, como enlace,
  * compartirla en redes o verla en 3D.
  */
-function CredentialActions({ downloadState, onDoor, onDownload, onShare, qrReady, t, view3d }) {
-  const busy = downloadState === 'busy'
+function CredentialActions({
+  downloadState,
+  onDoor,
+  onDownload,
+  onDownloadPdf,
+  onShare,
+  pdfState,
+  qrReady,
+  t,
+  view3d,
+}) {
+  const imageBusy = downloadState === 'busy'
+  const pdfBusy = pdfState === 'busy'
+  const anyBusy = imageBusy || pdfBusy
+  const hint =
+    pdfState === 'error'
+      ? t('account.qr.downloadPdfError')
+      : downloadState === 'error'
+        ? t('account.qr.downloadError')
+        : t('account.qr.downloadFormatsHint')
+  const hintIsError = pdfState === 'error' || downloadState === 'error'
   return (
     <div className="account-qr__actions">
       <button type="button" className="account-qr__door" onClick={onDoor}>
         <ScanLine size={18} aria-hidden />
         {t('account.qr.door.action')}
       </button>
-      <button
-        type="button"
-        className="account-qr__download"
-        onClick={onDownload}
-        disabled={!qrReady || busy}
-        aria-busy={busy || undefined}
-      >
-        <Download size={17} aria-hidden />
-        {busy ? t('account.qr.downloadBusy') : t('account.qr.download')}
-      </button>
+      {/* Dos formatos, mismo QR: PDF (hoja A4, como una entrada de estadio)
+          para imprimir o reenviar, e imagen para la galería del teléfono. */}
+      <div className="account-qr__downloads" role="group" aria-label={t('account.qr.downloadGroup')}>
+        <button
+          type="button"
+          className="account-qr__download"
+          onClick={onDownloadPdf}
+          disabled={!qrReady || anyBusy}
+          aria-busy={pdfBusy || undefined}
+          aria-label={pdfBusy ? undefined : t('account.qr.downloadPdfAria')}
+        >
+          <FileText size={17} aria-hidden />
+          {pdfBusy ? t('account.qr.downloadPdfBusy') : t('account.qr.downloadPdf')}
+        </button>
+        <button
+          type="button"
+          className="account-qr__download"
+          onClick={onDownload}
+          disabled={!qrReady || anyBusy}
+          aria-busy={imageBusy || undefined}
+          aria-label={imageBusy ? undefined : t('account.qr.downloadImageAria')}
+        >
+          <ImageDown size={17} aria-hidden />
+          {imageBusy ? t('account.qr.downloadBusy') : t('account.qr.downloadImage')}
+        </button>
+      </div>
       <p
-        className={`account-qr__actions-hint${downloadState === 'error' ? ' account-qr__actions-hint--error' : ''}`}
+        className={`account-qr__actions-hint${hintIsError ? ' account-qr__actions-hint--error' : ''}`}
         role="status"
       >
-        {downloadState === 'error' ? t('account.qr.downloadError') : t('account.qr.downloadHint')}
+        {hint}
       </p>
       {onShare || view3d ? (
         <div className="account-qr__links">
@@ -143,9 +183,29 @@ function CredentialActions({ downloadState, onDoor, onDownload, onShare, qrReady
 }
 
 /** El respaldo de la puerta: el código para dictar si el QR no se lee. */
-function VerifyCode({ locale, memberCode, t }) {
-  if (!memberCode) return null
-  const spoken = spokenMemberCode(memberCode, locale)
+/**
+ * Lo que se dicta en la puerta. El XXX-XXX propio del atleta es lo que el
+ * puesto de Seguridad valida; el número de socio cantado («26 865») queda
+ * para quien todavía no tiene código (la mesa de acreditación lo entiende).
+ */
+function athleteSpokenCode({ doorCode, memberCode, locale }) {
+  if (doorCode) {
+    const plain = doorCode.replace('-', '')
+    return {
+      kind: 'door',
+      display: doorCode,
+      utterance:
+        locale === 'en'
+          ? `${[...plain.slice(0, 3)].join(' ')}, ${[...plain.slice(3)].join(' ')}`
+          : gateCodeUtterance(doorCode),
+    }
+  }
+  const member = memberCode ? spokenMemberCode(memberCode, locale) : null
+  return member ? { ...member, kind: 'member' } : null
+}
+
+function VerifyCode({ spoken, memberCode, t }) {
+  if (!spoken && !memberCode) return null
   return (
     <p className="account-qr__verify account-qr__verify--inline">
       <span>{t('account.qr.verifyLabel')}</span>
@@ -274,6 +334,7 @@ export default function QrCredentialSection({
     Boolean(primaryMeet) &&
     !hasPlayedCredentialMerge(athlete?.id, membership.id) &&
     !mergeDone
+  const doorCode = useAthleteDoorCode(hasCredential ? athlete?.credentialToken : null)
   const { qrSrc, qrFailed, qrBusy } = useAthleteCredentialQr(
     hasCredential ? credentialCode : null,
   )
@@ -405,7 +466,8 @@ export default function QrCredentialSection({
     validUntil,
   ])
 
-  const spokenCode = memberCode ? spokenMemberCode(memberCode, locale) : null
+  // Lo que se dicta: el XXX-XXX del atleta y, si todavía no llegó, el socio.
+  const spokenCode = athleteSpokenCode({ doorCode, memberCode, locale })
   // La imagen para el teléfono: lo mismo que el modo puerta, sin red.
   async function downloadCredential() {
     if (!qrSrc || downloadState === 'busy') return
@@ -443,8 +505,45 @@ export default function QrCredentialSection({
     }
   }
 
+  // El PDF: la misma credencial en una hoja A4 con anatomía de entrada de
+  // estadio. Comparte el armado con las entradas (QR vectorial, capa de texto).
+  const pdf = useTicketPdfExport()
+  const pdfState = pdf.busy ? 'busy' : pdf.failed ? 'error' : 'idle'
+  function downloadCredentialPdf() {
+    if (!qrSrc || !credentialCode || pdf.busy || downloadState === 'busy') return
+    const meetFacts = competitorFacts(primaryMeet, { locale })
+    const name = athlete?.fullName ?? ''
+    return pdf.run({
+      items: [
+        {
+          ticket: { id: credentialCode },
+          // Byte a byte lo mismo que el QR de la pantalla (useAthleteCredentialQr).
+          qrText: buildAthleteCredentialUrl(credentialCode),
+          props: {
+            name,
+            season: credentialSeasonYear,
+            memberCode: displayCode ?? memberCode ?? '',
+            spokenCode: spokenCode?.display ?? '',
+            spokenKind: spokenCode?.kind ?? null,
+            status: t(credential.statusKey),
+            validUntil: validUntil ?? '',
+            eventTitle: primaryMeet?.event ?? '',
+            division: meetFacts?.division ?? '',
+            categories: meetFacts?.categories?.join(' · ') ?? '',
+          },
+        },
+      ],
+      heroUrl: null,
+      filename: credentialPdfFilename(memberCode ?? displayCode),
+      title: t('account.qr.pdf.shareTitle', { name }),
+    })
+  }
+
   // Con la credencial de meet sin afiliación el token no se imprime: sólo el número de socio.
   const verifyCode = showDual ? (memberCode ?? '') : (memberCode ?? displayCode ?? '')
+  // El XXX-XXX se muestra siempre que exista (es justo lo que le faltaba al
+  // inscripto sin afiliación); el socio cantado, sólo si hay número.
+  const verifySpoken = spokenCode?.kind === 'door' || verifyCode ? spokenCode : null
 
   function openShare() {
     setModalOpen(true)
@@ -540,12 +639,14 @@ export default function QrCredentialSection({
                     downloadState={downloadState}
                     onDoor={() => setDoorOpen(true)}
                     onDownload={downloadCredential}
+                    onDownloadPdf={downloadCredentialPdf}
+                    pdfState={pdfState}
                     onShare={storyDesigns.length > 0 ? openShare : null}
                     qrReady={Boolean(qrSrc)}
                     t={t}
                     view3d={view3dButton}
                   />
-                  <VerifyCode locale={locale} memberCode={verifyCode} t={t} />
+                  <VerifyCode spoken={verifySpoken} memberCode={verifyCode} t={t} />
                 </div>
                 <aside
                   className="account-qr__aside"
@@ -583,12 +684,14 @@ export default function QrCredentialSection({
                     downloadState={downloadState}
                     onDoor={() => setDoorOpen(true)}
                     onDownload={downloadCredential}
+                    onDownloadPdf={downloadCredentialPdf}
+                    pdfState={pdfState}
                     onShare={storyDesigns.length > 0 ? openShare : null}
                     qrReady={Boolean(qrSrc)}
                     t={t}
                     view3d={view3dButton}
                   />
-                  <VerifyCode locale={locale} memberCode={verifyCode} t={t} />
+                  <VerifyCode spoken={verifySpoken} memberCode={verifyCode} t={t} />
                 </div>
 
                 <div className="account-qr__preview-col">
@@ -647,6 +750,16 @@ export default function QrCredentialSection({
               spokenCode={spokenCode}
               validUntil={validUntil}
             />
+
+            {/* La hoja del PDF existe solo mientras se arma: fuera de pantalla,
+                con layout real para que html2canvas la capture. */}
+            {pdf.job ? (
+              <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+                {pdf.job.items.map((item) => (
+                  <CredentialPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+                ))}
+              </div>
+            ) : null}
 
             {view3dOpen ? (
               <Suspense fallback={null}>

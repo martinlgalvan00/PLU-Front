@@ -8,6 +8,7 @@ import { resolveTicketDoorCredential } from '../lib/ticketGateCode.js'
 import {
   mapApiTicket,
   previewTicketScan,
+  resolveAthleteGateCode,
   resolveTicketGateCode,
   verifyTicketByQrToken,
 } from './ticketApi.js'
@@ -405,6 +406,18 @@ export async function resolveTicketScan(
   }
 }
 
+async function resolveAthleteDoorCode(gateCode, ctx) {
+  let credentialToken = null
+  try {
+    credentialToken = await resolveAthleteGateCode(gateCode, ctx.defaultEventSlug)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+  if (!credentialToken) return null
+  return resolveRegistrationScan({ code: credentialToken, eventSlug: ctx.defaultEventSlug }, ctx)
+}
+
 /**
  * Resuelve un escaneo QR a atleta inscripto o entrada general.
  * @param {{ code: string, eventSlug: string | null, type: string | null }} parsed
@@ -413,7 +426,13 @@ export async function resolveCredentialScan(parsed, ctx = {}) {
   if (!parsed?.code) return { outcome: 'invalid' }
 
   if (parsed.type === 'ticket') {
-    return resolveTicketScan(parsed.code, ctx)
+    const ticketResult = await resolveTicketScan(parsed.code, ctx)
+    // Un XXX-XXX dictado que no es de ninguna entrada puede ser el de un
+    // atleta (20280112100000): se resuelve a su QR y sigue como un escaneo.
+    if (!parsed.door || ticketResult.outcome !== 'not_found' || !ctx.defaultEventSlug) {
+      return ticketResult
+    }
+    return (await resolveAthleteDoorCode(parsed.code, ctx)) ?? ticketResult
   }
 
   const registrationResult = await resolveRegistrationScan(parsed, ctx)

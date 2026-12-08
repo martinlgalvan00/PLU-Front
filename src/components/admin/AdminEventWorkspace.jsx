@@ -818,27 +818,32 @@ export default function AdminEventWorkspace({
                 if (manualSale.busy) return
                 setManualSale({ open: false, busy: false, error: '' })
               }}
+              // Devuelve la venta: el diálogo queda abierto con el código de
+              // puerta y el QR, y ofrece vender otra.
               onConfirm={async (payload) => {
                 setManualSale((current) => ({ ...current, busy: true, error: '' }))
                 try {
                   const result = await onCreateManualTicketOrder?.(payload)
-                  if (result?.error) {
-                    setManualSale((current) => ({ ...current, busy: false, error: result.error }))
-                    notifyError(result.error)
-                    return
+                  if (!result || result.error) {
+                    const message = result?.error ?? t('admin.ticketOrders.approveErrorFallback')
+                    setManualSale((current) => ({ ...current, busy: false, error: message }))
+                    notifyError(message)
+                    return null
                   }
                   notifySuccess(
-                    result?.approved
+                    result.approved
                       ? t('admin.toasts.manualTicketSaleApproved')
                       : t('admin.toasts.manualTicketSalePending'),
                   )
-                  setManualSale({ open: false, busy: false, error: '' })
+                  setManualSale((current) => ({ ...current, busy: false, error: '' }))
                   // Lo que se lee del evento (lista e indicadores) se vuelve a pedir.
                   setIssueVersion((value) => value + 1)
+                  return result
                 } catch (error) {
                   const message = error?.message ?? t('admin.ticketOrders.approveErrorFallback')
                   setManualSale((current) => ({ ...current, busy: false, error: message }))
                   notifyError(message)
+                  return null
                 }
               }}
             />

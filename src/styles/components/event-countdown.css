@@ -98,29 +98,25 @@
   text-transform: uppercase;
 }
 
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 70%, transparent);
-    transform: scale(0.95);
-  }
-  70% {
-    box-shadow: 0 0 0 6px color-mix(in oklab, currentColor 0%, transparent);
-    transform: scale(1.05);
-  }
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 0%, transparent);
-    transform: scale(0.95);
-  }
-}
-
+/* Punto firme + halo compuesto (`plu-live-ring`, animations.css). Acá había
+   otro `@keyframes pulse-ring` con box-shadow que pisaba al global. */
 .event-countdown__pulse-dot {
-  animation: pulse-ring 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
   background-color: currentColor;
   border-radius: 50%;
   display: inline-block;
   height: 6px;
   margin-right: 5px;
+  position: relative;
   width: 6px;
+}
+
+.event-countdown__pulse-dot::after {
+  animation: plu-live-ring 2s var(--ease-out) infinite;
+  background: inherit;
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  position: absolute;
 }
 
 .event-countdown__badge--success {

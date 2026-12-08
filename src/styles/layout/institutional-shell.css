@@ -89,7 +89,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 /* Prefijo .site-header para ganar a reglas genéricas de header.css. */
 .site-header.site-header--institutional {
-  animation: institutional-header-enter 340ms var(--ease-out) backwards;
   /* Liquid glass: blur estático (barato). El settle es background/sombra inset,
      no borde duro ni blur animado por frame. */
   backdrop-filter: none;
@@ -293,7 +292,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-global-nav__brand {
   --brand-emblem-hover: 1;
-  animation: institutional-header-item-enter 320ms var(--ease-out) 30ms both;
   align-items: center;
   display: inline-grid;
   flex: none;
@@ -422,7 +420,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 }
 
 .plu-global-nav__desktop {
-  animation: institutional-header-item-enter 320ms var(--ease-out) 60ms both;
   align-items: stretch;
   display: flex;
   flex: 1 1 auto;
@@ -1014,7 +1011,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 }
 
 .plu-global-nav__actions {
-  animation: institutional-header-item-enter 320ms var(--ease-out) 95ms both;
   align-items: center;
   display: flex;
   flex: none;
@@ -1154,16 +1150,18 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   outline-offset: 2px;
 }
 
-/* Acceder: único uppercase del rail — ancla de acción sin pelear con los links */
+/* Acceder: la acción del rail. Sólida, con el color de acción de la marca
+   (celeste en dark, azul nacional en light): antes era un contorno tenue que
+   se perdía entre los links. Único uppercase del rail. */
 .plu-global-nav__login {
   align-items: center;
-  background: color-mix(in srgb, var(--institution-gold) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 52%, var(--institution-border));
-  border-top-color: color-mix(in srgb, #fff 36%, var(--institution-gold));
-  border-bottom-color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-border));
+  background: var(--color-brand-action);
+  border: 1px solid transparent;
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent);
-  color: var(--institution-text);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent),
+    0 6px 16px -10px color-mix(in srgb, var(--color-brand-action) 70%, transparent);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   flex: none;
@@ -1197,17 +1195,9 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-global-nav__login:hover,
 .plu-global-nav__login.is-active {
-  background: color-mix(in srgb, var(--institution-gold) 18%, transparent);
-  border-color: color-mix(in srgb, var(--institution-gold) 82%, var(--institution-border));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 42%, transparent);
-  color: var(--institution-text);
+  background: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
   text-decoration: none;
-}
-
-[data-theme='light'] .plu-global-nav__login:hover,
-[data-theme='light'] .plu-global-nav__login.is-active {
-  background: color-mix(in srgb, var(--institution-gold) 12%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 65%, transparent);
 }
 
 .plu-global-nav__login:active {
@@ -1233,18 +1223,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   }
 }
 
-.site-header--institutional.site-header--over-hero:not(.site-header--scrolled)
-  .plu-global-nav__login {
-  background: color-mix(in srgb, var(--institution-gold) 14%, transparent);
-  border-color: color-mix(in srgb, var(--institution-gold) 68%, transparent);
-  color: var(--institution-text);
-}
-
-[data-theme='light']
-  .site-header--institutional.site-header--over-hero:not(.site-header--scrolled)
-  .plu-global-nav__login {
-  border-color: color-mix(in srgb, var(--institution-gold) 55%, rgba(15, 17, 23, 0.18));
-}
 
 .plu-global-nav__account {
   align-items: center;
@@ -1431,34 +1409,12 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   outline-offset: var(--institution-focus-offset);
 }
 
-@keyframes institutional-header-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes institutional-session-shimmer {
   from {
     background-position: 130% 0;
   }
   to {
     background-position: -90% 0;
-  }
-}
-
-@keyframes institutional-header-item-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -4702,9 +4658,9 @@ body:has(.national-page) .institutional-footer__cta {
   }
 }
 
-/* Barrido de luz: pasa una vez al montar y no vuelve. */
+/* Barrido de luz: lo dispara la intro (ver "Header · intro"); en reposo no se ve. */
 .site-header.site-header--institutional::after {
-  animation: institutional-header-sheen 1400ms var(--ease-cinematic) 420ms 1 both;
+  opacity: 0;
   background: linear-gradient(
     105deg,
     transparent 38%,
@@ -4732,56 +4688,9 @@ body:has(.national-page) .institutional-footer__cta {
   );
 }
 
-/* Rail: cada link entra con su propio retardo, sin mover el layout. */
-.plu-global-nav__desktop > * {
-  animation: institutional-header-item-enter 460ms var(--ease-cinematic) both;
-}
-
-.plu-global-nav__desktop > :nth-child(1) {
-  animation-delay: 140ms;
-}
-.plu-global-nav__desktop > :nth-child(2) {
-  animation-delay: 190ms;
-}
-.plu-global-nav__desktop > :nth-child(3) {
-  animation-delay: 240ms;
-}
-.plu-global-nav__desktop > :nth-child(4) {
-  animation-delay: 290ms;
-}
-.plu-global-nav__desktop > :nth-child(5) {
-  animation-delay: 340ms;
-}
-.plu-global-nav__desktop > :nth-child(n + 6) {
-  animation-delay: 390ms;
-}
-
 /* Hover del emblema: el sello respira un poco más y el rail dorado se enciende. */
 .plu-global-nav__brand:hover ~ .plu-global-nav__rail {
   opacity: 0.9;
-}
-
-/* Acceder: brillo dorado que cruza el botón al pasar el cursor. */
-.plu-global-nav__login {
-  background-image: linear-gradient(
-    110deg,
-    transparent 35%,
-    color-mix(in srgb, var(--institution-gold) 34%, transparent) 50%,
-    transparent 65%
-  );
-  background-position: 160% 0;
-  background-repeat: no-repeat;
-  background-size: 260% 100%;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    background-position 720ms var(--ease-cinematic),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.plu-global-nav__login:hover {
-  background-position: -60% 0;
 }
 
 @keyframes institutional-header-sheen {
@@ -4843,4 +4752,211 @@ body:has(.national-page) .institutional-footer__cta {
   .site-header.site-header--institutional::before {
     display: none;
   }
+}
+
+/* ── Header · intro ─────────────────────────────────
+   La cápsula nace del sello: arranca como un círculo alrededor del escudo, que
+   se estampa, y se despliega hacia la derecha como un telón. Lo de adentro
+   aparece en orden de lectura (wordmark → divisor → secciones → preferencias y
+   cuenta → Acceder) y un único brillo cierra la secuencia.
+
+   - Una vez por sesión de navegador (`data-intro="full"`, lo decide
+     NavbarPublic). Las cargas siguientes entran con un fundido corto
+     (`data-intro="quiet"`): el show no se repite en cada recarga.
+   - Todo con `animation-fill-mode: backwards`: al terminar no queda ningún
+     clip-path ni transform aplicado (los menús desplegables no se recortan y el
+     hover del sello sigue funcionando).
+   - Sólo transform, opacity y clip-path. Sin intro con "reducir movimiento" ni
+     con el nivel de motion bajo (modo Rendimiento o equipo lento).
+   ────────────────────────────────────────────────── */
+
+.site-header-shell--institutional {
+  /* Círculo inicial: centrado en el sello (emblema de 40px con 15px de margen). */
+  --intro-seal-start: 5px;
+  --intro-seal-end: 65px;
+}
+
+.site-header-shell[data-intro='full'] .site-header.site-header--institutional {
+  animation: plu-header-unfurl 680ms var(--ease-cinematic) 80ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__emblem {
+  animation: plu-header-seal 560ms var(--ease-out) backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__wordmark {
+  animation: plu-header-wipe 520ms var(--ease-cinematic) 300ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__rail {
+  animation: plu-header-rail 360ms var(--ease-out) 380ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > * {
+  animation: plu-header-rise 440ms var(--ease-out) backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(1) {
+  animation-delay: 340ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(2) {
+  animation-delay: 390ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(3) {
+  animation-delay: 440ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(4) {
+  animation-delay: 490ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(5) {
+  animation-delay: 540ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(n + 6) {
+  animation-delay: 590ms;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__actions > *,
+.site-header-shell[data-intro='full'] .plu-global-nav__mobile-actions {
+  animation: plu-header-rise 440ms var(--ease-out) 600ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__actions > :last-child {
+  animation-delay: 660ms;
+}
+
+/* Acceder aterriza último: la acción es lo que la secuencia deja servido. */
+.site-header-shell[data-intro='full'] .plu-global-nav__login {
+  animation: plu-header-cta 520ms var(--ease-cinematic) 720ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .site-header.site-header--institutional::after {
+  animation: institutional-header-sheen 1300ms var(--ease-cinematic) 760ms 1 both;
+}
+
+.site-header-shell[data-intro='quiet'] .site-header.site-header--institutional {
+  animation: plu-header-quiet 260ms var(--ease-out) backwards;
+}
+
+/* Solo recorte, sin desplazamiento: el escudo del arranque aterriza sobre el
+   sello y nada se puede mover debajo de él (src/lib/bootReveal.js). */
+@keyframes plu-header-unfurl {
+  0% {
+    clip-path: inset(0 calc(100% - var(--intro-seal-end)) 0 var(--intro-seal-start) round 999px);
+  }
+  100% {
+    /* Holgura negativa: al final del despliegue ya no recorta la sombra. */
+    clip-path: inset(-40px -40px -40px -40px round 999px);
+  }
+}
+
+@keyframes plu-header-seal {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes plu-header-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes plu-header-rail {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes plu-header-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes plu-header-cta {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes plu-header-quiet {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header-shell[data-intro] :is(
+      .site-header,
+      .plu-global-nav__emblem,
+      .plu-global-nav__wordmark,
+      .plu-global-nav__rail,
+      .plu-global-nav__desktop > *,
+      .plu-global-nav__actions > *,
+      .plu-global-nav__mobile-actions,
+      .plu-global-nav__login
+    ),
+  .site-header-shell[data-intro] .site-header.site-header--institutional::after {
+    animation: none;
+  }
+}
+
+/* ── Header · arranque ──────────────────────────────
+   Mientras index.html muestra el escudo de arranque (`data-boot='hold'`), la
+   intro del header espera en su primer cuadro: la cápsula es el círculo del
+   sello y el sello propio no se ve, porque el del arranque viaja hasta ahí
+   (src/lib/bootReveal.js). Al aterrizar, `data-boot='done'` suelta la intro y
+   la cápsula se despliega desde el escudo. Con el traspaso hecho
+   (`data-boot-handoff='seal'`) el sello ya llegó: no se vuelve a estampar. */
+
+html[data-boot='hold'] .site-header-shell[data-intro] :is(
+    .site-header,
+    .plu-global-nav__emblem,
+    .plu-global-nav__wordmark,
+    .plu-global-nav__rail,
+    .plu-global-nav__desktop > *,
+    .plu-global-nav__actions > *,
+    .plu-global-nav__mobile-actions,
+    .plu-global-nav__login
+  ),
+html[data-boot='hold'] .site-header-shell[data-intro] .site-header.site-header--institutional::after {
+  animation-play-state: paused;
+}
+
+html[data-boot='hold'] .plu-global-nav__emblem {
+  opacity: 0;
+}
+
+html[data-boot-handoff='seal'] .site-header-shell[data-intro='full'] .plu-global-nav__emblem {
+  animation: none;
 }

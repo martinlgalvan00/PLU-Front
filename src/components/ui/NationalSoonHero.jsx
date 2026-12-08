@@ -61,6 +61,7 @@ export default function NationalSoonHero({
   lead,
   year,
   anthemSrc,
+  anthemPeaks,
   anthemCopy,
   moreLabel,
   onMore,
@@ -160,7 +161,7 @@ export default function NationalSoonHero({
             {lead}
           </Item>
           <Actions className="national-soon__anthem" {...motionOf(heroSequenceItem)}>
-            <AnthemPlayer src={anthemSrc} onLevel={onLevel} {...anthemCopy} />
+            <AnthemPlayer src={anthemSrc} peaks={anthemPeaks} onLevel={onLevel} {...anthemCopy} />
           </Actions>
           {moreLabel && onMore ? (
             <Item className="national-soon__more" {...motionOf(heroSequenceItem)}>

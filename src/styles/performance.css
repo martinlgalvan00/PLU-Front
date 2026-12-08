@@ -247,10 +247,22 @@
 [data-motion-tier='low'] .register-intro__eyebrow-dot,
 [data-motion-tier='low'] .register-status__live-dot,
 [data-motion-tier='low'] .status-pill--pending::before,
-[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot {
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot,
+[data-motion-tier='low'] .event-countdown__pulse-dot::after,
+[data-motion-tier='low'] .register-intro__eyebrow-dot::after,
+[data-motion-tier='low'] .register-status__live-dot::after,
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot::after {
   animation: none !important;
   box-shadow: none;
   will-change: auto;
+}
+
+/* Halos quietos: sin animación no tienen que verse (serían un punto doble). */
+[data-motion-tier='low'] .event-countdown__pulse-dot::after,
+[data-motion-tier='low'] .register-intro__eyebrow-dot::after,
+[data-motion-tier='low'] .register-status__live-dot::after,
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot::after {
+  opacity: 0;
 }
 
 /* El navegador puede omitir layout/paint de bloques muy alejados del

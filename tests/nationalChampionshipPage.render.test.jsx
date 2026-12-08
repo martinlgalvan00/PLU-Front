@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import MotionProvider from '../src/motion/MotionProvider.tsx'
@@ -129,6 +129,13 @@ describe('Campeonato Nacional · Próximamente', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'El escenario se gana en la temporada.' }),
     ).toBeTruthy()
+    // Los pasos que no dependen de la edición, en orden.
+    const path = screen.getByRole('list', { name: 'Cómo llegar al Nacional' })
+    expect(within(path).getAllByRole('listitem').map((item) => item.querySelector('strong').textContent)).toEqual([
+      'Afiliate a PLU Argentina',
+      'Competí en la temporada',
+      'Alcanzá el total mínimo',
+    ])
     fireEvent.click(screen.getByRole('button', { name: 'Afiliarme' }))
     expect(onNavigate).toHaveBeenCalledWith('members')
     fireEvent.click(screen.getByRole('button', { name: /Ver estándares/ }))
@@ -216,14 +223,23 @@ describe('Campeonato Nacional · Próximamente', () => {
       unobserve() {}
       disconnect() {}
     }
+    vi.useFakeTimers()
     try {
       renderPage()
       fireEvent.click(screen.getByRole('button', { name: /^Escuchar$/i }))
       const dock = screen.getByRole('region', { name: 'Himno Nacional Argentino' })
       fireEvent.click(within(dock).getByRole('button', { name: /Pausar: Himno/i }))
       expect(pause).toHaveBeenCalled()
+      // Pausado, el mini reproductor sigue: si no, no habría cómo retomar sin volver arriba.
+      expect(within(dock).getByRole('button', { name: /Escuchar: Himno/i })).toBeTruthy()
+      // Cerrarlo sí lo saca (con su animación de salida).
+      fireEvent.click(within(dock).getByRole('button', { name: 'Cerrar el himno' }))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
       expect(screen.queryByRole('region', { name: 'Himno Nacional Argentino' })).toBeNull()
     } finally {
+      vi.useRealTimers()
       globalThis.IntersectionObserver = RealObserver
     }
   })
@@ -258,6 +274,9 @@ describe('Campeonato Nacional', () => {
 
   it('cada paso del recorrido lleva a su sección', () => {
     const { onNavigate } = renderPage()
+
+    // Con la edición publicada el recorrido es el de la página: el cierre no lo repite.
+    expect(screen.queryByRole('list', { name: 'Cómo llegar al Nacional' })).toBeNull()
 
     const steps = screen.getByRole('list', { name: /El camino al Nacional/i })
     const [toMembers, toStandards] = steps.querySelectorAll('.national-road__action')

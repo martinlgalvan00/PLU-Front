@@ -9,6 +9,23 @@ vi.mock('../src/services/storyCardService.js', async (importOriginal) => ({
   ...(await importOriginal()),
   renderStoryCard,
 }))
+const canRenderStoryVideo = vi.fn(() => false)
+// Como el real: asíncrono, con progreso y cortando si lo cancelan (un efecto
+// que se cancela a sí mismo al reportar progreso no termina nunca).
+const renderStoryVideo = vi.fn(async (data, { onProgress, signal } = {}) => {
+  for (const ratio of [0.25, 0.5, 1]) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    if (signal?.aborted) throw new DOMException('cancelado', 'AbortError')
+    onProgress?.(ratio)
+  }
+  return { blob: new Blob([`video:${data.kind}`], { type: 'video/mp4' }), extension: 'mp4' }
+})
+
+vi.mock('../src/services/storyVideoService.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  canRenderStoryVideo,
+  renderStoryVideo,
+}))
 vi.mock('../src/services/eventCardService.js', () => ({
   downloadCard,
   inlineImageAsDataUrl: vi.fn(async () => null),
@@ -17,6 +34,7 @@ vi.mock('../src/services/eventCardService.js', () => ({
 const { formatStoryDateRange, storyCardFilename } = await import(
   '../src/services/storyCardService.js'
 )
+const { storyVideoFilename } = await import('../src/services/storyVideoService.js')
 const ShareStoryModal = (await import('../src/components/ui/ShareStoryModal.jsx')).default
 
 const designs = [
@@ -73,6 +91,13 @@ describe('storyCardService', () => {
     expect(formatStoryDateRange(null)).toBe('')
   })
 
+  it('el video se llama igual que la imagen, con su extensión', () => {
+    expect(storyVideoFilename('plu-arg-historia-atleta-juan-perez.png', 'mp4')).toBe(
+      'plu-arg-historia-atleta-juan-perez.mp4',
+    )
+    expect(storyVideoFilename('evento.png', 'webm')).toBe('evento.webm')
+  })
+
   it('el nombre de archivo no lleva tildes ni espacios', () => {
     expect(storyCardFilename('event', 'María Gutiérrez', 'pitbull-classic-2026')).toBe(
       'plu-arg-historia-pitbull-classic-2026-maria-gutierrez.png',
@@ -119,5 +144,120 @@ describe('ShareStoryModal', () => {
     renderModal({ designs: [designs[0]] })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
     expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+
+  it('sin codificador de video no ofrece el formato video', async () => {
+    renderModal()
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(screen.queryByRole('tab', { name: /^Video/ })).toBeNull()
+    expect(renderStoryVideo).not.toHaveBeenCalled()
+  })
+
+  describe('en video', () => {
+    beforeEach(() => {
+      canRenderStoryVideo.mockReturnValue(true)
+    })
+
+    afterEach(() => {
+      canRenderStoryVideo.mockReturnValue(false)
+    })
+
+    it('genera el video recién cuando se elige y lo descarga como MP4', async () => {
+      renderModal()
+      await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+      expect(renderStoryVideo).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1))
+      expect(renderStoryVideo.mock.calls[0][0].kind).toBe('event')
+      expect(await screen.findByLabelText(/Video de la historia: Compito en Pitbull Classic/)).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Descargar' }))
+      const [blob, filename] = downloadCard.mock.calls[0]
+      expect(blob.type).toBe('video/mp4')
+      expect(filename).toBe('evento.mp4')
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toMatch(/el video quedó guardado/),
+      )
+    })
+
+    it('comparte el video por la hoja nativa y no lo vuelve a generar', async () => {
+      navigator.canShare = vi.fn(() => true)
+      navigator.share = vi.fn(async () => {})
+      renderModal()
+      await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+      fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+      await screen.findByLabelText(/Video de la historia/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
+      await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
+      const file = navigator.share.mock.calls[0][0].files[0]
+      expect(file.name).toBe('evento.mp4')
+      expect(file.type).toBe('video/mp4')
+
+      // Ida y vuelta a imagen: el video queda guardado para ese diseño.
+      fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
+      fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+      await screen.findByLabelText(/Video de la historia/)
+      expect(renderStoryVideo).toHaveBeenCalledTimes(1)
+    })
+
+    it('en iPhone guarda el video en Fotos por la hoja nativa, sin texto', async () => {
+      const ua = vi
+        .spyOn(navigator, 'userAgent', 'get')
+        .mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148')
+      navigator.canShare = vi.fn(() => true)
+      navigator.share = vi.fn(async () => {})
+      try {
+        renderModal()
+        await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+        fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+        await screen.findByLabelText(/Video de la historia/)
+
+        // La indicación está antes de tocar: la hoja se abre sobre el modal.
+        expect(screen.getByRole('status').textContent).toMatch(/tocá «Guardar video»/)
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar en Fotos' }))
+        await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
+        const payload = navigator.share.mock.calls[0][0]
+        expect(Object.keys(payload)).toEqual(['files'])
+        expect(payload.files[0].name).toBe('evento.mp4')
+        expect(downloadCard).not.toHaveBeenCalled()
+        await waitFor(() =>
+          expect(screen.getByRole('status').textContent).toMatch(/ya está en Fotos/),
+        )
+      } finally {
+        ua.mockRestore()
+      }
+    })
+
+    it('en Android el botón guarda en la galería', async () => {
+      const ua = vi
+        .spyOn(navigator, 'userAgent', 'get')
+        .mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile')
+      try {
+        renderModal()
+        await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar en la galería' }))
+        expect(downloadCard).toHaveBeenCalledWith(expect.any(Blob), 'evento.png')
+        await waitFor(() =>
+          expect(screen.getByRole('status').textContent).toMatch(/quedó en tu galería/),
+        )
+      } finally {
+        ua.mockRestore()
+      }
+    })
+
+    it('si el video falla, lo dice y deja la imagen disponible', async () => {
+      renderStoryVideo.mockRejectedValueOnce(new Error('story_video_unsupported'))
+      renderModal()
+      await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+      fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toMatch(/No pudimos generar el video/),
+      )
+      expect(screen.getByRole('button', { name: 'Descargar' }).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
+      expect(screen.getByRole('button', { name: 'Descargar' }).disabled).toBe(false)
+    })
   })
 })

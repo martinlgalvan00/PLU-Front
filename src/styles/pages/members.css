@@ -2977,7 +2977,6 @@
     border-color var(--transition-fast),
     box-shadow var(--transition-fast),
     color var(--transition-fast),
-    gap var(--transition-fast),
     transform var(--transition-fast);
   width: 100%;
 }
@@ -4621,7 +4620,8 @@
   min-width: 0;
   overflow-wrap: normal;
   text-wrap: pretty;
-  transition: letter-spacing var(--motion-base) var(--ease-out);
+  /* Sin transición de letter-spacing: animarla relayouteaba el texto en
+     cada cuadro y podía mover el corte de línea mientras abría el acordeón. */
   word-break: normal;
 }
 

@@ -6,6 +6,10 @@
  * Todas las ondas son periódicas en `LOOP` segundos (frecuencias enteras), así
  * el último cuadro empalma con el primero sin salto.
  *
+ * La escena en vivo (nationalFlagScene.js) suma brisa, onda corta y arranque
+ * desde la calma: todo vale 0 en el primer frame, así que el cuadro quieto que
+ * sale de acá sigue siendo idéntico a ese primer frame sin copiarlos.
+ *
  * Parámetros de URL: ?w=1600&h=1000&layout=landscape|portrait&ss=2
  * Expone `window.flagReady` (promesa) y `window.renderAt(segundos)`.
  */
@@ -128,23 +132,26 @@ async function flagTexture(renderer) {
 }
 
 const COMPOSITION = {
-  // Escritorio: la bandera ocupa la derecha, en diagonal; el texto vive a la izquierda.
+  // Escritorio: la bandera ocupa la derecha, entera y con el extremo libre en
+  // cuadro; el texto vive a la izquierda.
+  // Debe coincidir con COMPOSITION de src/components/ui/nationalFlagScene.js.
   landscape: {
     fov: 28,
     camera: [0, -0.25, 3.3],
     target: [0.2, 0.05, 0],
-    flag: { position: [0.98, -0.02, 0], rotation: [0.16, -0.58, 0.1], scale: 1.04 },
-    spot: [1.0, 0.05],
-    spotRadius: 1.25,
+    flag: { position: [0.84, 0.02, 0], rotation: [0.14, -0.34, 0.07], scale: 0.84 },
+    spot: [0.86, 0.05],
+    spotRadius: 1.15,
   },
-  // Teléfono: la bandera en el tercio de arriba; el texto queda abajo, sobre negro.
+  // Teléfono: la bandera en el tercio de arriba, antes del 90% del ancho (el
+  // escenario 9:16 se recorta a los costados); el texto queda abajo, sobre negro.
   portrait: {
     fov: 30,
     camera: [0, 0, 3.6],
     target: [0, 0.35, 0],
-    flag: { position: [0.04, 0.99, 0], rotation: [0.16, -0.48, 0.12], scale: 0.6 },
-    spot: [0.12, 0.99],
-    spotRadius: 0.95,
+    flag: { position: [-0.05, 1.0, 0], rotation: [0.15, -0.36, 0.1], scale: 0.52 },
+    spot: [-0.02, 1.0],
+    spotRadius: 0.9,
   },
 }
 

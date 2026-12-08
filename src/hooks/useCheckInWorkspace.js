@@ -926,14 +926,15 @@ export function useCheckInWorkspace({
         }
       }
 
-      // El código de puerta (XXX-XXX) existe sólo en `tickets.gate_code`: va
-      // directo a la entrada. Sin tipo, la puerta preguntaba primero si era la
-      // credencial de un atleta y comía un 404 en cada código tipeado.
+      // El código de puerta (XXX-XXX) va primero a la entrada: es el caso de
+      // casi toda la fila. Sin tipo, la puerta preguntaba primero si era la
+      // credencial de un atleta y comía un 404 en cada código tipeado. Si no
+      // es de ninguna entrada, `door` deja probar el XXX-XXX del atleta.
       const parsed =
         prepared.kind === 'credential' || prepared.kind === 'member'
           ? prepared.parsed
           : prepared.kind === 'door'
-            ? { code: prepared.display, eventSlug: null, type: 'ticket' }
+            ? { code: prepared.display, eventSlug: null, type: 'ticket', door: true }
             : parseCredentialScan(scanRaw)
       if (!parsed?.code) {
         const invalidResult = { outcome: 'invalid' }

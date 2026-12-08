@@ -99,8 +99,7 @@ export default function HomeRulebookTeaser({ onNavigate, orchestrated = false })
         >
           {HOME_RULEBOOK.topics.map((topic) => (
             <li key={topic} className="home-teaser-card__rulebook-item">
-              <span>{topic}</span>
-              <span className="home-teaser-card__rulebook-line" aria-hidden />
+              {topic}
             </li>
           ))}
         </Index>

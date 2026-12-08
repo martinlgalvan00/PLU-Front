@@ -213,6 +213,29 @@ function buildCompetitionNavItems(navEvents, { activeView, activeEventSlug, loca
 /** Calendario y Nacional son accesos fijos; el resto son eventos puntuales. */
 const FIXED_COMPETITION_KEYS = new Set(['events', 'national'])
 
+/**
+ * Intro del header (ver "Header · intro" en institutional-shell.css): la
+ * secuencia completa —la cápsula que nace del sello— pasa una vez por sesión
+ * de navegador; después, un fundido corto. Se decide a nivel módulo y una sola
+ * vez por carga: el doble render de StrictMode o un remonte del header (pasar
+ * por el panel y volver) no la repiten ni la apagan a mitad de camino.
+ */
+const HEADER_INTRO_KEY = 'plu:header-intro'
+let headerIntroMode = null
+
+function resolveHeaderIntro() {
+  if (headerIntroMode) return headerIntroMode
+  let seen = false
+  try {
+    seen = window.sessionStorage.getItem(HEADER_INTRO_KEY) === '1'
+    window.sessionStorage.setItem(HEADER_INTRO_KEY, '1')
+  } catch {
+    // Sin storage (modo privado estricto): se trata como primera visita.
+  }
+  headerIntroMode = seen ? 'quiet' : 'full'
+  return headerIntroMode
+}
+
 function SharedActiveIndicator() {
   const { reducedMotion } = useMotionConfig()
 
@@ -566,6 +589,11 @@ export default function NavbarPublic({
   coachQuestionPending = false,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [introMode] = useState(resolveHeaderIntro)
+  // Montado una vez, un header nuevo en esta misma carga entra con el fundido.
+  useEffect(() => {
+    headerIntroMode = 'quiet'
+  }, [])
   const [dropdown, setDropdown] = useState(null)
   const [hoveredNav, setHoveredNav] = useState(null)
   const shellRef = useRef(null)
@@ -644,10 +672,14 @@ export default function NavbarPublic({
   function go(view, options = {}) {
     restoreDrawerFocusRef.current = false
     if (drawerOpen) suppressScrollRestoreRef.current = true
+    // Misma página: volver arriba con suavidad es la respuesta al clic. Otra
+    // página: App sube en seco detrás del fundido (RouteTransition); un scroll
+    // suave acá arrastraba la saliente y la entrante durante ~700ms.
+    const samePage = view === activeView && !options?.eventSlug
     onNavigate?.(view, options)
     setDrawerOpen(false)
     setDropdown(null)
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+    if (samePage) window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
   }
 
   function toggleProfileMenu() {
@@ -868,6 +900,7 @@ export default function NavbarPublic({
     <div
       ref={shellRef}
       className={`site-header-shell site-header-shell--institutional${drawerOpen ? ' site-header-shell--menu-open' : ''}`}
+      data-intro={introMode}
     >
       <a className="skip-link" href="#main-content">
         {t('nav.skipContent')}

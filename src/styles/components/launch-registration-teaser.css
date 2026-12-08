@@ -293,7 +293,7 @@
 
 .launch-teaser--inauguration .launch-teaser__stage-mark::after {
   animation: launch-stage-shimmer var(--launch-shimmer-duration, 2.8s)
-    var(--ease-in-out, cubic-bezier(0.65, 0, 0.35, 1)) 0.5s infinite;
+    var(--ease-in-out, var(--ease-in-out)) 0.5s infinite;
   background: linear-gradient(
     105deg,
     transparent 35%,

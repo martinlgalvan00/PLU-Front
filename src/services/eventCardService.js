@@ -119,6 +119,14 @@ export async function generateEventCard(element, options = {}) {
     // Forzamos el tamaño exacto de la card
     width: element.offsetWidth,
     height: element.offsetHeight,
+    // html2canvas pinta una copia del documento, y en la copia las animaciones
+    // de entrada vuelven a empezar: la placa del QR salía a medio imprimir
+    // (módulos grises, legibles a duras penas). En la copia va quieta.
+    onclone: (doc) => {
+      doc.querySelectorAll('.credential-qr').forEach((plate) => {
+        plate.setAttribute('data-instant', '')
+      })
+    },
   })
 
   return new Promise((resolve, reject) => {

@@ -7,6 +7,7 @@ import AppProviders from './providers/AppProviders.jsx'
 import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import { registerCheckinServiceWorker } from './lib/registerCheckinServiceWorker.js'
 import { initTheme } from './lib/theme.js'
+import { startBootReveal } from './lib/bootReveal.js'
 import { purgeLegacyCreatedOrder } from './services/storageService.js'
 import './styles/index.css'
 
@@ -32,3 +33,6 @@ createRoot(document.getElementById('root')).render(
     </AppProviders>
   </StrictMode>,
 )
+
+// Del escudo de index.html al sitio, cuando la primera página tiene contenido.
+startBootReveal()

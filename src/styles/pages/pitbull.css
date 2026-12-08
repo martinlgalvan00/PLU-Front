@@ -1076,15 +1076,22 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
   text-underline-offset: 3px;
-  transition:
-    color var(--transition-fast),
-    gap var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
 .pitbull-dossier--minimal .pitbull-dossier__text-link:hover {
   color: var(--color-brand-celeste);
-  gap: 7px;
   text-decoration-color: currentColor;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.pitbull-dossier--minimal .pitbull-dossier__text-link svg {
+  transition: transform var(--transition-fast);
+}
+
+.pitbull-dossier--minimal .pitbull-dossier__text-link:hover svg {
+  transform: translateX(2px);
 }
 
 .pitbull-dossier--minimal .pitbull-spec-grid--dossier {
@@ -1462,14 +1469,21 @@
   font-weight: 600;
   gap: 6px;
   padding: 0;
-  transition:
-    gap var(--transition-fast),
-    color var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
 .pitbull-dossier__text-link:hover {
   color: var(--color-brand-celeste);
-  gap: 9px;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.pitbull-dossier__text-link svg {
+  transition: transform var(--transition-fast);
+}
+
+.pitbull-dossier__text-link:hover svg {
+  transform: translateX(3px);
 }
 
 .pitbull-spec-grid--dossier {
@@ -1831,7 +1845,7 @@
 }
 
 .pitbull-page--premium .pitbull-feature__visual.is-reorienting .pitbull-feature__visual-img {
-  animation: pitbull-feature-visual-settle 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: pitbull-feature-visual-settle 640ms var(--ease-out);
 }
 
 @keyframes pitbull-feature-visual-settle {
@@ -2126,14 +2140,21 @@
   gap: 7px;
   letter-spacing: 0.01em;
   padding: 0;
-  transition:
-    color var(--transition-fast),
-    gap var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
 .pitbull-page--premium .pitbull-feature__cta:hover {
   color: var(--color-brand-celeste);
-  gap: 9px;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.pitbull-page--premium .pitbull-feature__cta svg {
+  transition: transform var(--transition-fast);
+}
+
+.pitbull-page--premium .pitbull-feature__cta:hover svg {
+  transform: translateX(2px);
 }
 
 .pitbull-page--premium .pitbull-feature__text-link {
@@ -2768,14 +2789,21 @@
   gap: 6px;
   margin-top: 18px;
   padding: 0;
-  transition:
-    gap var(--transition-fast),
-    opacity var(--transition-fast);
+  transition: opacity var(--transition-fast);
 }
 
 .pitbull-section__rulebook-link:hover {
-  gap: 9px;
   opacity: 0.88;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.pitbull-section__rulebook-link svg {
+  transition: transform var(--transition-fast);
+}
+
+.pitbull-section__rulebook-link:hover svg {
+  transform: translateX(3px);
 }
 
 /* ── Inscripción (referencia #inscripcion) ─────── */
@@ -3595,14 +3623,21 @@
   font-weight: 600;
   gap: 7px;
   padding: 0;
-  transition:
-    color var(--transition-fast),
-    gap var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
 .pitbull-page--premium .pitbull-inscription__cta:hover {
   color: var(--color-brand-celeste);
-  gap: 9px;
+}
+
+/* La flecha avanza con transform (compositor), no con `gap`: animar el
+   gap recalculaba el layout de la línea en cada cuadro. */
+.pitbull-page--premium .pitbull-inscription__cta svg {
+  transition: transform var(--transition-fast);
+}
+
+.pitbull-page--premium .pitbull-inscription__cta:hover svg {
+  transform: translateX(2px);
 }
 
 .pitbull-page--premium .pitbull-inscription__grid {
@@ -8346,6 +8381,15 @@
   pointer-events: none;
 }
 
+/* Crédito del mapa (obligatorio) arriba a la izquierda: abajo a la derecha
+   quedaba debajo de "Abrir en Waze" y se leía como texto encimado. */
+.pitbull-venue__map .competition-map--venue .maplibregl-ctrl-bottom-right {
+  bottom: auto;
+  left: 0;
+  right: auto;
+  top: 0;
+}
+
 .pitbull-venue__dock {
   align-items: end;
   background: linear-gradient(
@@ -10393,30 +10437,26 @@
   width: 5px;
 }
 
-@keyframes pitbull-status-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--plu-success-500) 55%, transparent);
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50% {
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--plu-success-500) 0%, transparent);
-    opacity: 0.85;
-    transform: scale(1.15);
-  }
+/* "Inscripción abierta": punto firme + halo compuesto (`plu-live-ring`,
+   animations.css). Antes era un box-shadow animado (repinta por cuadro) con
+   `will-change: box-shadow`, que no promueve nada a GPU. */
+.pitbull-hero-masthead__status-badge--success .pitbull-hero-masthead__status-badge-dot {
+  position: relative;
 }
 
-.pitbull-hero-masthead__status-badge--success .pitbull-hero-masthead__status-badge-dot {
-  animation: pitbull-status-pulse 1.6s var(--ease-out) infinite;
-  will-change: transform, opacity, box-shadow;
+.pitbull-hero-masthead__status-badge--success .pitbull-hero-masthead__status-badge-dot::after {
+  animation: plu-live-ring 2s var(--ease-out) infinite;
+  background: inherit;
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  position: absolute;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pitbull-hero-masthead__status-badge--success .pitbull-hero-masthead__status-badge-dot {
+  .pitbull-hero-masthead__status-badge--success .pitbull-hero-masthead__status-badge-dot::after {
     animation: none;
-    will-change: auto;
+    opacity: 0;
   }
 }
 
@@ -11865,7 +11905,7 @@
   opacity: calc(0.35 + var(--tilt-active, 0) * 0.55);
   pointer-events: none;
   position: absolute;
-  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.4s var(--ease-out);
   z-index: 3;
 }
 
@@ -11891,7 +11931,7 @@
   padding: clamp(22px, 2.6vw, 28px);
   position: relative;
   transform: translate3d(calc(var(--tilt-px, 0) * 12px), calc(var(--tilt-py, 0) * 9px), 0);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.2s var(--ease-out);
   z-index: 5;
 }
 
@@ -11941,7 +11981,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pitbull-hero-card__body > * {
-    animation: pitbull-hero-card-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: pitbull-hero-card-rise 0.7s var(--ease-out) both;
     animation-delay: 0.12s;
   }
 }
@@ -11976,17 +12016,56 @@
   --pitbull-chapter-border: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
   --pitbull-chapter-surface: color-mix(in oklab, var(--color-text-primary) 2.5%, transparent);
   --pitbull-nav-clearance: 48px;
+  /* Borde inferior REAL de la píldora del header ya scrolleada (lo publica el
+     header). `--header-height-scrolled` (52px) quedaba 10px por encima de la
+     píldora: la barra de capítulos se fijaba debajo de ella y se pisaban. */
+  --pitbull-nav-top: var(--header-bottom-scrolled, var(--header-height, 62px));
   --pitbull-scroll-offset: calc(
-    var(--header-height-scrolled) + var(--pitbull-nav-clearance) + 12px
+    var(--pitbull-nav-top) + var(--pitbull-nav-clearance) + 12px
   );
   background: var(--color-page-canvas);
+}
+
+/* Con la barra inferior mobile el header de arriba se oculta: la barra de
+   capítulos sube hasta el borde (área segura incluida). */
+:root[data-tab-bar='on'] .pitbull-page--premium {
+  --pitbull-nav-top: var(--header-height-scrolled, 0px);
 }
 
 .pitbull-page--premium .pitbull-section-nav {
   background: var(--color-page-canvas);
   position: sticky;
-  top: var(--header-height-scrolled);
+  top: var(--pitbull-nav-top);
+  transition: border-top-color var(--motion-base) var(--ease-out);
   z-index: 4;
+}
+
+/* Fija, la barra y la franja del header son una sola banda: el lienzo sube
+   hasta el borde de la pantalla y la píldora flota sobre él. Sin esto la foto
+   de cada capítulo pasaba por la franja de arriba, alrededor de la píldora,
+   y la barra parecía cortada a la mitad del contenido. Solo mientras está
+   fija (data-stuck, PitbullSectionNav): en su lugar no tapa la portada. */
+.pitbull-page--premium .pitbull-section-nav::before {
+  background: var(--color-page-canvas);
+  bottom: 100%;
+  content: '';
+  /* +2px: el pseudo se mide desde el borde interno (deja afuera el borde
+     superior de la barra) y sin margen asomaba 1px de foto arriba. */
+  height: calc(var(--pitbull-nav-top) + 2px);
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+.pitbull-page--premium .pitbull-section-nav[data-stuck]::before {
+  opacity: 1;
+}
+
+.pitbull-page--premium .pitbull-section-nav[data-stuck] {
+  border-top-color: transparent;
 }
 
 /* Portada showcase */
@@ -12977,6 +13056,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pitbull-page--premium .pitbull-section-nav,
+  .pitbull-page--premium .pitbull-section-nav::before {
+    transition: none;
+  }
+
   .pitbull-section-nav__item,
   .pitbull-section-nav__item::after,
   .pitbull-page--premium .pitbull-hero-masthead__frame-img {
@@ -13213,6 +13297,33 @@
     font-size: 14px;
     grid-column: 3;
     max-width: 48ch;
+  }
+}
+
+/* Ancho: dos columnas de pilares. En una sola fila reglada la mitad derecha
+   de la sección quedaba vacía bajo una foto a todo el ancho. */
+@media (min-width: 1100px) {
+  .pitbull-experience__pillars {
+    column-gap: clamp(48px, 6vw, 96px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pitbull-experience__pillar {
+    grid-template-columns: 3ch minmax(0, 1fr);
+    row-gap: 8px;
+  }
+
+  .pitbull-experience__pillar::before {
+    grid-row: 1 / span 2;
+  }
+
+  .pitbull-experience__text {
+    grid-column: 2;
+    max-width: 44ch;
+  }
+
+  .pitbull-experience__pillar:nth-child(2) {
+    border-top: 0;
   }
 }
 

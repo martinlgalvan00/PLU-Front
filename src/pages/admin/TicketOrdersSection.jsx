@@ -542,13 +542,35 @@ export default function TicketOrdersSection({
   const showEventColumn =
     new Set(allRows.map((row) => row.eventSlug || row.event || '')).size > 1
 
+  // Una orden resuelta deja la cola en el acto y la lista se relee detrás:
+  // validar en tanda no espera lista + contadores + totales en cada orden.
+  function settleRowLocally(orderId) {
+    setOrders((current) =>
+      statusRef.current === 'toValidate' || statusRef.current === 'pending'
+        ? current.filter((order) => order.orderId !== orderId)
+        : current,
+    )
+    void refreshList()
+  }
+
+  // La siguiente orden para validar después de `orderId`, en el orden en que
+  // se ve la lista (y si era la última, la primera que quede).
+  function nextValidatableRow(orderId) {
+    const candidates = rows.filter(
+      (row) => row.id !== orderId && isOpenManualTicketOrder(row) && Boolean(row.paymentProofPath),
+    )
+    if (candidates.length === 0) return null
+    const index = rows.findIndex((row) => row.id === orderId)
+    return candidates.find((row) => rows.indexOf(row) > index) ?? candidates[0]
+  }
+
   async function handleApprove(orderId, { overrideReason } = {}) {
     if (!canEdit) return
     setApprovingId(orderId)
     setActionError(null)
     try {
       await onApproveTicketOrder?.(orderId, { overrideReason })
-      await refreshList()
+      settleRowLocally(orderId)
       notifySuccess(t('admin.toasts.ticketApproved'))
       return true
     } catch (error) {
@@ -626,7 +648,7 @@ export default function TicketOrdersSection({
         notifyError(result.error)
         return false
       }
-      await refreshList()
+      settleRowLocally(orderId)
       notifySuccess(t('admin.toasts.ticketRejected'))
       return true
     } catch (error) {
@@ -671,29 +693,34 @@ export default function TicketOrdersSection({
     }
   }
 
+  // Devuelve la venta al diálogo, que no se cierra: muestra el código de
+  // puerta y el QR para que la persona entre ya, y ofrece vender otra.
   async function handleCreateManualSale(payload) {
-    if (!canEdit) return
+    if (!canEdit) return null
     setManualSaleBusy(true)
     setManualSaleError('')
     try {
       const result = await onCreateManualTicketOrder?.(payload)
-      if (result?.error) {
-        setManualSaleError(result.error)
-        notifyError(result.error)
-        return
+      if (!result || result.error) {
+        const message = result?.error ?? t('admin.ticketOrders.approveErrorFallback')
+        setManualSaleError(message)
+        notifyError(message)
+        return null
       }
-      await refreshList()
+      // La lista se pone al día detrás: la fila de la puerta no la espera.
+      void refreshList()
       notifySuccess(
-        result?.approved
+        result.approved
           ? t('admin.toasts.manualTicketSaleApproved')
           : t('admin.toasts.manualTicketSalePending'),
       )
-      setManualSaleOpen(false)
+      return result
     } catch (error) {
       console.error('create manual ticket sale:', error)
       const message = error.message ?? t('admin.ticketOrders.approveErrorFallback')
       setManualSaleError(message)
       notifyError(message)
+      return null
     } finally {
       setManualSaleBusy(false)
     }
@@ -1229,7 +1256,11 @@ export default function TicketOrdersSection({
                         type="button"
                         className="admin-orders-block__proof"
                         aria-label={`${t('admin.ticketOrders.viewProof')} · ${row.proofStatus}`}
-                        onClick={() => openProof(row, 'view')}
+                        // Abierta: el clip es la forma natural de llegar, así
+                        // que abre para validar, no sólo para mirar.
+                        onClick={() =>
+                          openProof(row, canEdit && isOpenManualTicketOrder(row) ? 'validate' : 'view')
+                        }
                       >
                         <Paperclip size={13} aria-hidden />
                         {row.proofUploadedAt && row.proofUploadedAt !== '—'
@@ -1330,19 +1361,29 @@ export default function TicketOrdersSection({
 
       {reviewRow ? (
         <PaymentValidationDialog
+          // Otra orden = diálogo nuevo: el comprobante, el motivo y el foco
+          // no se arrastran de la anterior.
+          key={reviewRow.orderId}
           item={reviewRow}
           mode={reviewRow.mode ?? 'validate'}
           busy={approvingId === reviewRow.orderId}
           error={actionError ?? ''}
           onCancel={() => setReviewRow(null)}
           onConfirm={(payload) => {
+            const next = reviewRow.mode === 'validate' ? nextValidatableRow(reviewRow.orderId) : null
             void handleApprove(reviewRow.orderId, payload ?? {}).then((done) => {
-              if (done) setReviewRow(null)
+              if (!done) return
+              // En tanda: resuelta una, se abre la siguiente con comprobante.
+              if (next) openProof(next)
+              else setReviewRow(null)
             })
           }}
           onReject={(reason) => {
+            const next = reviewRow.mode === 'validate' ? nextValidatableRow(reviewRow.orderId) : null
             void handleReject(reviewRow.orderId, reason).then((done) => {
-              if (done) setReviewRow(null)
+              if (!done) return
+              if (next) openProof(next)
+              else setReviewRow(null)
             })
           }}
           onTrashProof={reviewRow.canTrashProof ? () => trashProof(reviewRow) : undefined}
