@@ -1,3 +1,5 @@
+import gateGuide from './gateGuide.es.js'
+
 export default {
   brand: {
     name: 'PLU ARG',
@@ -910,54 +912,7 @@ export default {
       statusAutoHigh: 'Ahora: tu equipo sostiene todas las animaciones y escenas 3D.',
     },
   },
-  ticketGuide: {
-    eyebrow: 'Antes de ir',
-    title: 'Cómo usar tu entrada',
-    lead: 'Tres videos cortos y sin sonido: cómo entrar, cuándo compite cada tanda y qué hacer sin señal.',
-    chaptersAria: 'Videos sobre tu entrada',
-    chapterOf: 'Video {{current}} de {{total}}',
-    watchedCount: '{{count}} de {{total}} vistos',
-    watched: 'visto',
-    play: 'Ver el video',
-    replay: 'Ver de nuevo',
-    next: 'Siguiente',
-    allDone: 'Listo: ya viste los tres.',
-    stepsToggle: 'Leer los pasos',
-    unavailable: 'El video no carga ahora. Los pasos están acá abajo.',
-    viewEvent: 'Ver el cronograma de {{event}}',
-    chapters: {
-      entrar: {
-        title: 'Entrar con tu QR',
-        summary: 'Dónde está, cómo mostrarlo y qué hacer si no se lee.',
-        steps: [
-          'Abrí Mi cuenta → Mis entradas. Si compraste para varias personas, tocá cada nombre: cada una tiene su QR.',
-          'En la fila, tocá «Mostrar en la puerta»: el QR queda grande y solo. Subí el brillo.',
-          'Si el lector no lo toma, decile a seguridad tu código de puerta. «Cantar código» lo dice en voz alta.',
-          'Tené el DNI a mano: seguridad puede pedírtelo.',
-        ],
-      },
-      cronograma: {
-        title: 'Tandas y horarios',
-        summary: 'Cuándo compite cada tanda y en qué tablado.',
-        steps: [
-          'Cuando la organización publica el cronograma, aparece en la página del torneo.',
-          'Elegí el día y, si hay más de un tablado, filtrá por tablado.',
-          'Cada tanda muestra su hora, el pesaje, cuántos atletas compiten y en qué categorías y pesos.',
-          'El cronograma no lista nombres: para ver a alguien, buscá su categoría y su peso.',
-          'Los horarios se pueden correr durante el día: llegá antes de la tanda que querés ver.',
-        ],
-      },
-      sinSenal: {
-        title: 'Sin señal o en papel',
-        summary: 'El PDF de tu entrada y el pase de un día.',
-        steps: [
-          '«Descargar PDF» guarda tu entrada con el mismo QR: sirve en el teléfono sin señal o impresa.',
-          'Si compraste para otras personas, cada una tiene su PDF: «Compartir» se lo manda.',
-          'Si tu entrada es de un día a elegir, podés cambiar el día hasta la fecha que indica. Si no elegís, lo fija tu primer ingreso.',
-        ],
-      },
-    },
-  },
+  ...gateGuide,
   cookies: {
     regionLabel: 'Preferencias de cookies',
     title: 'Cookies y medición',

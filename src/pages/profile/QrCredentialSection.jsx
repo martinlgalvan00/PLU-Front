@@ -36,6 +36,7 @@ import { formatStoryDateRange, storyCardFilename } from '../../services/storyCar
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 import { spokenMemberCode } from '../../../shared/spokenMemberCode.js'
+import AthleteGateGuide from '../../components/ui/AthleteGateGuide.jsx'
 
 // Three.js viaja en su propio chunk: solo se descarga al abrir la vista 3D.
 const Credential3DViewer = lazy(
@@ -895,6 +896,9 @@ export default function QrCredentialSection({
                 <span>{financingCountdownLabel}</span>
               </p>
             ) : null}
+
+            {/* Cómo es el ingreso: lo que te pide seguridad y qué hacer si algo falla. */}
+            <AthleteGateGuide />
         </>
       ) : (
         <>
