@@ -818,8 +818,6 @@ export function mapSupabaseEventRow(row) {
     capacityProgressPublic: row.capacity_progress_public !== false,
     // "¿Quién es tu entrenador/a?" obligatorio al inscribirse (20271204100000).
     // Sin la columna en la base, el panel no ofrece el interruptor.
-    registrationAsksCoach: row.registration_asks_coach === true,
-    registrationAsksCoachAvailable: Object.hasOwn(row, 'registration_asks_coach'),
     capacityTotalPublic: row.capacity_total_public !== false,
     logoPath: row.logo_path ?? null,
     logoUrl: row.logo_url ?? null,
@@ -1088,7 +1086,6 @@ export async function setEventStateRequest(
     registrationOpensAt,
     registrationClosesAt,
     ticketsEnabled,
-    registrationAsksCoach,
   } = {},
 ) {
   if (!slug) throw new Error('Falta el slug del evento.')
@@ -1102,9 +1099,6 @@ export async function setEventStateRequest(
   if (registrationOpensAt !== undefined) payload.registrationOpensAt = registrationOpensAt
   if (registrationClosesAt !== undefined) payload.registrationClosesAt = registrationClosesAt
   if (ticketsEnabled !== undefined) payload.ticketsEnabled = ticketsEnabled === true
-  if (registrationAsksCoach !== undefined) {
-    payload.registrationAsksCoach = registrationAsksCoach === true
-  }
 
   const response = await apiPost(`/api/events/${encodeURIComponent(slug)}/state`, payload)
 
