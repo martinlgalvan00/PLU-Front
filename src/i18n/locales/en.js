@@ -1,3 +1,5 @@
+import gateGuide from './gateGuide.en.js'
+
 export default {
   brand: {
     name: 'PLU ARG',
@@ -898,54 +900,7 @@ export default {
       statusAutoHigh: 'Now: your device handles every animation and 3D scene.',
     },
   },
-  ticketGuide: {
-    eyebrow: 'Before you go',
-    title: 'How to use your ticket',
-    lead: 'Three short silent videos: getting in, when each flight lifts and what to do without signal.',
-    chaptersAria: 'Videos about your ticket',
-    chapterOf: 'Video {{current}} of {{total}}',
-    watchedCount: '{{count}} of {{total}} watched',
-    watched: 'watched',
-    play: 'Watch the video',
-    replay: 'Watch again',
-    next: 'Next',
-    allDone: 'Done: you watched all three.',
-    stepsToggle: 'Read the steps',
-    unavailable: 'The video won’t load right now. The steps are below.',
-    viewEvent: 'See the {{event}} schedule',
-    chapters: {
-      entrar: {
-        title: 'Get in with your QR',
-        summary: 'Where it is, how to show it and what to do if it won’t scan.',
-        steps: [
-          'Open My account → My tickets. If you bought for several people, tap each name: each one has their own QR.',
-          'Tap “Show at the door”: the QR fills the screen. Turn the brightness up.',
-          'If the reader can’t take it, tell security your door code. “Speak code” says it aloud for you.',
-          'Keep your ID at hand: security may ask for it.',
-        ],
-      },
-      cronograma: {
-        title: 'Flights and times',
-        summary: 'When each flight lifts and on which platform.',
-        steps: [
-          'When the organizers publish the schedule, it shows up on the event page.',
-          'Pick the day and, if there is more than one platform, filter by platform.',
-          'Each flight shows its start time, weigh-in, how many lifters and which categories and weights.',
-          'The schedule lists no names: to watch someone, look for their category and weight.',
-          'Times can shift during the day: arrive before the flight you want to see.',
-        ],
-      },
-      sinSenal: {
-        title: 'No signal or on paper',
-        summary: 'Your ticket PDF and the one-day pass.',
-        steps: [
-          '“Download PDF” saves your ticket with the same QR: use it offline or printed.',
-          'If you bought for others, each person has their own PDF: “Share” sends it.',
-          'If your ticket is for one day of your choice, you can change the day until the date shown. If you don’t choose, your first entry sets it.',
-        ],
-      },
-    },
-  },
+  ...gateGuide,
   cookies: {
     regionLabel: 'Cookie preferences',
     title: 'Cookies and measurement',

@@ -80,6 +80,45 @@ export const Entrada = {
     ),
 }
 
+/**
+ * Entrada de entrenador: dos QR de la misma compra. Espectador abre la puerta
+ * general y ENTRENADOR la entrada en calor.
+ */
+export const Entrenador = {
+  render: () =>
+    frame(
+      <BuyerTicketsWallet
+        orderStatus="aprobado"
+        event={EVENT}
+        tickets={[
+          demoTicket({
+            id: 'guide-coach-2',
+            attendeeName: 'Tomás Gómez',
+            ticketCode: 'TCK-00031',
+            gateCode: 'K4M-7QP',
+            qrToken: 'c6666666-6666-4666-8666-666666666666',
+            bundleId: 'guide-coach',
+            ticketTypeName: 'ENTRENADOR 1 DÍA',
+            credentialLabel: 'ENTRENADOR',
+            credentialScopes: ['athletes_coaches'],
+          }),
+          demoTicket({
+            id: 'guide-coach-1',
+            attendeeName: 'Tomás Gómez',
+            ticketCode: 'TCK-00030',
+            gateCode: 'P9R-3XT',
+            qrToken: 'c5555555-5555-4555-8555-555555555555',
+            bundleId: 'guide-coach',
+            isPrimaryCredential: false,
+            ticketTypeName: 'ENTRENADOR 1 DÍA',
+            credentialLabel: 'Espectador',
+            credentialScopes: ['gate_tickets'],
+          }),
+        ]}
+      />,
+    ),
+}
+
 /** Pase de un día a elegir, todavía sin usar: PDF y cambio de día. */
 export const SinSenal = {
   render: () =>
