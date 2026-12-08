@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TicketHolderGuide from '../src/components/ui/TicketHolderGuide.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
-import es from '../src/i18n/locales/es.js'
+import es from '../src/i18n/locales/gateGuide.es.js'
 
 function renderGuide(props = {}) {
   return render(
@@ -31,12 +31,16 @@ describe('TicketHolderGuide', () => {
     expect(screen.getByText('Qué pasa en la puerta')).toBeTruthy()
     expect(screen.queryByText('Si sos entrenador')).toBeNull()
     expect(screen.getByText('Entrar con tu QR')).toBeTruthy()
-    expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrar.mp4')
-    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/entrar.jpg')
-    expect(video().getAttribute('preload')).toBe('none')
+    // Sin play no hay video ni pedido del .mp4: solo el póster en diferido.
+    expect(video()).toBeNull()
+    const poster = document.querySelector('.ticket-guide__player img')
+    expect(poster.getAttribute('src')).toBe('/tutorials/entradas/entrar.jpg')
+    expect(poster.getAttribute('loading')).toBe('lazy')
     expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
+    expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrar.mp4')
+    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/entrar.jpg')
     expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalled()
   })
 
@@ -90,6 +94,7 @@ describe('TicketHolderGuide', () => {
 
   it('si el video no carga, lo dice y abre los pasos', () => {
     renderGuide()
+    fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     fireEvent.error(video())
     expect(screen.getByRole('status').textContent).toMatch(/no carga/)
     expect(document.querySelector('details').open).toBe(true)

@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react'
-import { useI18n } from '../../i18n/I18nProvider.jsx'
 import GateGuide from './GateGuide.jsx'
+import { useGateGuideCopy } from './useGateGuideCopy.js'
 
 /**
  * "Cómo usar tu entrada": videos para quien ya tiene su QR de espectador o de
@@ -22,7 +22,7 @@ const PLAIN_CHAPTERS = TICKET_GUIDE_CHAPTERS.filter((chapter) => !chapter.coachO
  * - `coach`: la cuenta tiene una entrada de entrenador.
  */
 export default function TicketHolderGuide({ events = [], onNavigate = null, coach = false }) {
-  const { t } = useI18n()
+  const { t } = useGateGuideCopy()
   const scheduleEvents = onNavigate ? events.filter((event) => event?.slug) : []
 
   return (

@@ -32,12 +32,13 @@ import {
 import { formatStoryDateRange, storyCardFilename } from '../../services/storyCardService.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
-import AthleteGateGuide from '../../components/ui/AthleteGateGuide.jsx'
 
 // Three.js viaja en su propio chunk: solo se descarga al abrir la vista 3D.
 const Credential3DViewer = lazy(
   () => import('../../components/ui/credential3d/Credential3DViewer.jsx'),
 )
+// La guía de ingreso (videos + textos) baja recién con la credencial emitida.
+const AthleteGateGuide = lazy(() => import('../../components/ui/AthleteGateGuide.jsx'))
 
 function QrSectionHeading({ title, eyebrow }) {
   return (
@@ -723,7 +724,9 @@ export default function QrCredentialSection({
             ) : null}
 
             {/* Cómo es el ingreso: lo que te pide seguridad y qué hacer si algo falla. */}
-            <AthleteGateGuide />
+            <Suspense fallback={null}>
+              <AthleteGateGuide />
+            </Suspense>
         </>
       ) : (
         <>

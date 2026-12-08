@@ -132,6 +132,8 @@ describe('ficha Mis tickets de la cuenta', () => {
     )
 
     expect(await screen.findByText('Camila Rearte')).toBeTruthy()
+    // La guía de uso llega en diferido, con sus textos, debajo de las entradas.
+    expect(await screen.findByRole('heading', { name: 'Cómo usar tu entrada' })).toBeTruthy()
   })
 
   it('si la carga falla, ofrece reintentar en el mismo aviso', async () => {
