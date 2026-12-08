@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
-import { loginAsAdmin } from './admin-helpers.js'
+import { loginAsAdmin, openAdminNav } from './admin-helpers.js'
 
 let fixture
 
@@ -11,12 +11,6 @@ test.beforeAll(async () => {
 
 function adminCredentials() {
   return { email: fixture.adminEmail, password: fixture.adminPassword }
-}
-
-function adminNavItem(page, label) {
-  return page
-    .locator('.admin-shell .ant-menu-item')
-    .filter({ has: page.getByText(label, { exact: true }) })
 }
 
 const EXPIRY_UNIT_TAB = {
@@ -51,7 +45,7 @@ test.describe('Admin — plazos, abandono y analítica', () => {
     page,
   }) => {
     await loginAsAdmin(page, adminCredentials())
-    await adminNavItem(page, 'Cobros').click()
+    await openAdminNav(page, 'Cobros', 'Configuración')
     // Comprobantes reutiliza la clase: se elige el panel por su nombre accesible.
     const panel = page.getByRole('region', { name: 'Vencimiento de órdenes' })
     await expect(panel).toBeVisible({ timeout: 20_000 })
@@ -89,7 +83,7 @@ test.describe('Admin — plazos, abandono y analítica', () => {
 
   test('analítica abre sin error interno y muestra el informe', async ({ page }) => {
     await loginAsAdmin(page, adminCredentials())
-    await adminNavItem(page, 'Analítica').click()
+    await openAdminNav(page, 'Analítica')
     await expect(page.getByRole('heading', { name: /Analítica/i })).toBeVisible({
       timeout: 20_000,
     })
