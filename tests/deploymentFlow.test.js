@@ -17,7 +17,7 @@ describe('flujo de despliegue', () => {
       destination: 'https://tiles.openfreemap.org/:path*',
     })
     expect(vercelConfig.rewrites).toContainEqual({
-      source: '/((?!api(?:/|$)|map-tiles(?:/|$)).*)',
+      source: '/((?!api(?:/|$)|map-tiles(?:/|$)|assets/).*)',
       destination: '/index.html',
     })
   })

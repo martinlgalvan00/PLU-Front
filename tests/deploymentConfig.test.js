@@ -28,9 +28,18 @@ describe('Vercel deployment contract', () => {
     expect(apiIndex).toBeGreaterThanOrEqual(0)
     expect(spaIndex).toBeGreaterThan(apiIndex)
     expect(config.rewrites.at(-1)).toEqual({
-      source: '/((?!api(?:/|$)|map-tiles(?:/|$)).*)',
+      source: '/((?!api(?:/|$)|map-tiles(?:/|$)|assets/).*)',
       destination: '/index.html',
     })
+  })
+
+  // Un chunk de un deploy anterior no puede volver como el HTML del sitio:
+  // el navegador lo rechaza por MIME y el service worker lo guardaba como JS.
+  it('no reescribe /assets inexistentes al index (responden 404)', () => {
+    const spa = new RegExp(`^${config.rewrites.at(-1).source}$`)
+    expect(spa.test('/assets/api-D_I5xw1z.js')).toBe(false)
+    expect(spa.test('/checkin/pitbull-classic-2026')).toBe(true)
+    expect(spa.test('/assetsx')).toBe(true)
   })
 
   // La función corría en iad1 (default de Vercel) contra una base en
