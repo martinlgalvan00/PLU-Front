@@ -400,7 +400,10 @@ export async function resolveTicketScan(
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return { kind: 'ticket', outcome: 'not_found' }
+      // El servidor avisa cuando el XXX-XXX es de un atleta de este evento.
+      return error.body?.code === 'athlete_door_code'
+        ? { kind: 'ticket', outcome: 'not_found', athleteDoor: true }
+        : { kind: 'ticket', outcome: 'not_found' }
     }
     throw error
   }
@@ -411,7 +414,9 @@ async function resolveAthleteDoorCode(gateCode, ctx) {
   try {
     credentialToken = await resolveAthleteGateCode(gateCode, ctx.defaultEventSlug)
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null
+    // 404: no es de un atleta de este evento. 403: la cuenta no puede pedirlo;
+    // no es una sesión vencida, y tratarlo así borraría las listas offline.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null
     throw error
   }
   if (!credentialToken) return null
@@ -429,10 +434,11 @@ export async function resolveCredentialScan(parsed, ctx = {}) {
     const ticketResult = await resolveTicketScan(parsed.code, ctx)
     // Un XXX-XXX dictado que no es de ninguna entrada puede ser el de un
     // atleta (20280112100000): se resuelve a su QR y sigue como un escaneo.
-    if (!parsed.door || ticketResult.outcome !== 'not_found' || !ctx.defaultEventSlug) {
-      return ticketResult
-    }
-    return (await resolveAthleteDoorCode(parsed.code, ctx)) ?? ticketResult
+    // Sólo cuando el servidor dijo que es de un atleta: un typo no hace una
+    // segunda consulta (ni suma otro fallo al freno).
+    const { athleteDoor = false, ...result } = ticketResult
+    if (!parsed.door || !athleteDoor || !ctx.defaultEventSlug) return result
+    return (await resolveAthleteDoorCode(parsed.code, ctx)) ?? result
   }
 
   const registrationResult = await resolveRegistrationScan(parsed, ctx)

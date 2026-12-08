@@ -260,3 +260,104 @@ describe('mesa: POST /api/tickets/door-code/athlete', () => {
     }
   })
 })
+
+describe('mesa: un XXX-XXX que no es de una entrada', () => {
+  function preview(server, code) {
+    return fetch(`${server.url}/api/tickets/checkin/preview`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ code, eventSlug: 'torneo-a' }),
+    })
+  }
+
+  it('si es de un atleta del evento, el 404 lo avisa y no suma al freno', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const record = vi.spyOn(doorCodeAttempts, 'record')
+    const server = listen(appWith({ athleteRepository: athleteRepoFor(EVENT_ID) }))
+    try {
+      const response = await preview(server, ATHLETE_CODE)
+      const text = await response.text()
+      expect(response.status).toBe(404)
+      expect(JSON.parse(text).code).toBe('athlete_door_code')
+      // El aviso no entrega el token: lo pide la mesa por su ruta, con freno.
+      expect(text).not.toContain(ATHLETE_TOKEN)
+      expect(record).not.toHaveBeenCalled()
+    } finally {
+      record.mockRestore()
+      await server.close()
+    }
+  })
+
+  it('un typo suma un solo fallo y el 404 no menciona atletas', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const record = vi.spyOn(doorCodeAttempts, 'record')
+    const server = listen(appWith({ athleteRepository: athleteRepoFor(EVENT_ID) }))
+    try {
+      const response = await preview(server, 'ZZZ-ZZZ')
+      expect(response.status).toBe(404)
+      expect((await response.json()).code).toBeUndefined()
+      expect(record.mock.calls).toEqual([['puerta-1', false]])
+    } finally {
+      record.mockRestore()
+      await server.close()
+    }
+  })
+
+  it('el atleta de otro evento cuenta como typo', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const record = vi.spyOn(doorCodeAttempts, 'record')
+    const server = listen(appWith({ athleteRepository: athleteRepoFor(OTHER_EVENT_ID) }))
+    try {
+      const response = await preview(server, ATHLETE_CODE)
+      expect(response.status).toBe(404)
+      expect((await response.json()).code).toBeUndefined()
+      expect(record.mock.calls).toEqual([['puerta-1', false]])
+    } finally {
+      record.mockRestore()
+      await server.close()
+    }
+  })
+})
+
+describe('mesa operada por una cuenta por evento (coordinación de seguridad)', () => {
+  function coordinator(eventId, eventSlug) {
+    return doorSession({
+      id: 'coord-1',
+      role: 'coordinador_seguridad',
+      eventScoped: true,
+      eventAccess: [{ eventId, eventSlug }],
+    })
+  }
+
+  function lookup(server) {
+    return fetch(`${server.url}/api/tickets/door-code/athlete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ code: ATHLETE_CODE, eventSlug: 'torneo-a' }),
+    })
+  }
+
+  it('resuelve el código del atleta de su evento (antes: 403 y la mesa se cerraba)', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator(EVENT_ID, 'torneo-a'))
+    const server = listen(appWith({ athleteRepository: athleteRepoFor(EVENT_ID) }))
+    try {
+      const response = await lookup(server)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ credentialToken: ATHLETE_TOKEN })
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('el atleta de un evento que no le asignaron responde como inexistente', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator(OTHER_EVENT_ID, 'torneo-b'))
+    const server = listen(appWith({ athleteRepository: athleteRepoFor(EVENT_ID) }))
+    try {
+      const response = await lookup(server)
+      expect(response.status).toBe(404)
+      expect(await response.text()).not.toContain(ATHLETE_TOKEN)
+    } finally {
+      await server.close()
+    }
+  })
+})

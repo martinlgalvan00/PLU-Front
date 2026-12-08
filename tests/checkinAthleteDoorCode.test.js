@@ -30,9 +30,12 @@ const ctx = { defaultEventSlug: 'torneo-a', staff: true }
 
 afterEach(() => vi.clearAllMocks())
 
+const athleteMiss = () =>
+  new ApiError('Entrada no encontrada.', { status: 404, body: { code: 'athlete_door_code' } })
+
 describe('mesa: código dictado del atleta', () => {
-  it('si no es de una entrada, pide el token del atleta y lo resuelve como su QR', async () => {
-    ticketApi.previewTicketScan.mockRejectedValue(new ApiError('no', { status: 404 }))
+  it('si el servidor dice que es de un atleta, pide su token y lo resuelve como su QR', async () => {
+    ticketApi.previewTicketScan.mockRejectedValue(athleteMiss())
     ticketApi.resolveAthleteGateCode.mockResolvedValue(ATHLETE_TOKEN)
     athleteApi.getStaffMembershipCredential.mockResolvedValue({ athlete: null })
 
@@ -43,14 +46,35 @@ describe('mesa: código dictado del atleta', () => {
     expect(athleteApi.getStaffMembershipCredential.mock.calls[0][1]).toBe('torneo-a')
   })
 
-  it('si tampoco es de un atleta, queda "no encontrada" como antes', async () => {
+  it('un typo (404 sin aviso de atleta) queda "no encontrada" en un solo viaje', async () => {
+    // Una segunda consulta sumaría otro fallo al freno: 6 typos trababan la mesa.
     ticketApi.previewTicketScan.mockRejectedValue(new ApiError('no', { status: 404 }))
+
+    const result = await resolveCredentialScan(doorParsed, ctx)
+
+    expect(result).toEqual({ kind: 'ticket', outcome: 'not_found' })
+    expect(ticketApi.resolveAthleteGateCode).not.toHaveBeenCalled()
+    expect(athleteApi.getStaffMembershipCredential).not.toHaveBeenCalled()
+  })
+
+  it('si el atleta ya no resuelve (rotó el QR entre las dos consultas), queda "no encontrada"', async () => {
+    ticketApi.previewTicketScan.mockRejectedValue(athleteMiss())
     ticketApi.resolveAthleteGateCode.mockRejectedValue(new ApiError('no', { status: 404 }))
 
     const result = await resolveCredentialScan(doorParsed, ctx)
 
     expect(result).toEqual({ kind: 'ticket', outcome: 'not_found' })
     expect(athleteApi.getStaffMembershipCredential).not.toHaveBeenCalled()
+  })
+
+  it('un 403 de la consulta del atleta no se toma como sesión vencida', async () => {
+    // Un error de auth borra las listas offline de la mesa.
+    ticketApi.previewTicketScan.mockRejectedValue(athleteMiss())
+    ticketApi.resolveAthleteGateCode.mockRejectedValue(new ApiError('no', { status: 403 }))
+
+    const result = await resolveCredentialScan(doorParsed, ctx)
+
+    expect(result).toEqual({ kind: 'ticket', outcome: 'not_found' })
   })
 
   it('una entrada de tipo explícito (QR de entrada) nunca consulta atletas', async () => {

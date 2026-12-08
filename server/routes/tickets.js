@@ -2793,12 +2793,33 @@ export function createTicketRoutes({
         if (!['event_scope', 'event_not_assigned'].includes(error?.details?.code)) throw error
       }
     }
+    // Un XXX-XXX que no es de una entrada puede ser el de un atleta inscripto
+    // en este evento (20280112100000). No es un fallo: no suma al freno y el
+    // 404 lo dice, así la mesa pide su QR (`/door-code/athlete`) sólo en ese
+    // caso. Un typo suma una vez, no dos.
+    if (!allowed && (await isAthleteDoorCodeForEvent(req, gateCode))) {
+      throw new HttpError(404, 'Entrada no encontrada.', { code: 'athlete_door_code' })
+    }
     doorCodeAttempts.record(accountKey, allowed)
     if (!allowed) {
       logger.info('checkin.door_code_miss', { userId: accountKey || null })
       throw new HttpError(404, 'Entrada no encontrada.')
     }
     return { qrToken, ticket }
+  }
+
+  async function isAthleteDoorCodeForEvent(req, gateCode) {
+    const eventSlug = scannerEventSlugSchema.safeParse(req.body?.eventSlug)
+    if (!eventSlug.success || !eventSlug.data) return false
+    const found = await findAthleteByDoorCode(gateCode, eventSlug.data)
+    if (!found?.registrationId || !found.eventId) return false
+    try {
+      await assertScannerEvent(req, found.eventId, null)
+      return true
+    } catch (error) {
+      if (['event_scope', 'event_not_assigned'].includes(error?.details?.code)) return false
+      throw error
+    }
   }
 
   async function answerDoorCode(req, res, rawCode) {
@@ -2837,7 +2858,10 @@ export function createTicketRoutes({
    */
   router.post(
     '/door-code/athlete',
-    ...guard,
+    // Como `/checkin/preview`: la mesa también la opera un coordinador por
+    // evento. Con `guard` le daba 403 y la mesa lo tomaba como sesión vencida.
+    // `assertScannerEvent` vuelve a filtrar su evento.
+    ...doorGuard,
     doorCodeLookupLimiter,
     validateBody(athleteDoorCodeBodySchema),
     async (req, res, next) => {
