@@ -129,6 +129,11 @@ jobs:
       - run: supabase db reset
       - name: Lint Supabase schemas
         run: supabase db lint --local --fail-on warning
+      - name: Athlete gate code SQL flow
+        # Alta, rotación con el QR, espacio compartido con entradas y permisos
+        # del código XXX-XXX del atleta (20280112100000). Corre en una
+        # transacción con rollback: no deja datos para los tests de después.
+        run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/athlete_gate_code_flow.sql
       - name: Export Supabase local connection as env vars
         run: |
           # supabase:assert pide URL/key de servidor Y de browser (VITE_*).
