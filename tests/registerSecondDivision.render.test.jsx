@@ -217,10 +217,28 @@ describe('RegisterPage — divisiones', () => {
   it('con las dos elegidas el total suma el 50% y el resumen nombra ambas', () => {
     renderCompetition({ form: { secondaryDivision: 'Open' } })
     expect(screen.getAllByText(/112\.500/).length).toBeGreaterThan(0)
-    expect(document.querySelector('.register-competition-ticket__picks').textContent).toMatch(
+    expect(document.querySelector('.register-competition-ticket__rows').textContent).toMatch(
       /Junior \+ Open/,
     )
-    expect(document.querySelector('.plu-checkout__pill-price').textContent).toMatch(/112\.500/)
+    expect(document.querySelector('.register-competition-ticket__total').textContent).toMatch(/112\.500/)
+  })
+
+  // El resumen nombra solo el medio elegido. Antes listaba el precio base de
+  // cada medio, que no sumaba los recargos de división y modalidad: con Open o
+  // una modalidad extra decía un importe que no era el que se iba a cobrar.
+  it('el resumen nombra el medio elegido; los demás se eligen en el formulario', () => {
+    renderCompetition({
+      checkoutAvailability: {
+        paymentChannels: {
+          registration: { mercado_pago: true, bank_transfer: true },
+        },
+      },
+    })
+    const rows = document.querySelector('.register-competition-ticket__rows')
+    expect(rows.textContent).toMatch(/Mercado Pago/)
+    expect(rows.textContent).not.toMatch(/Transferencia/)
+    expect(screen.getByRole('radio', { name: 'Mercado Pago' }).checked).toBe(true)
+    expect(screen.getByRole('radio', { name: 'Transferencia bancaria' }).checked).toBe(false)
   })
 
   it('solo Open paga el precio completo y no muestra el recargo', () => {
@@ -395,12 +413,13 @@ describe('RegisterPage — lo que ofrece el evento', () => {
   it('solo lista las modalidades que el evento ofrece', () => {
     renderCompetition({ eventData: restricted })
     const group = screen.getByRole('group', { name: /^Modalidad$/i })
-    const labels = within(group).getAllByRole('checkbox').map((box) => box.parentElement.textContent)
-    // La libre lleva su recargo ("· +$ …"); acá importa qué se lista.
-    expect(labels.map((label) => label.replace(/ · \+.*$/, ''))).toEqual([
-      'Full Power',
-      'Especialista en banco',
-    ])
+    const values = within(group).getAllByRole('checkbox').map((box) => box.value)
+    expect(values).toEqual(['full_power', 'bench'])
+    // La libre lleva su recargo en el nombre ("· +$ …"), como antes.
+    expect(within(group).getByRole('checkbox', { name: 'Full Power' })).toBeTruthy()
+    expect(
+      within(group).getByRole('checkbox', { name: /^Especialista en banco · \+\$/ }),
+    ).toBeTruthy()
   })
 
   it('si el evento no ofrece su división por edad, solo queda Open', async () => {

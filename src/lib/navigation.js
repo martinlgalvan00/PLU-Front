@@ -9,10 +9,13 @@ export const VIEW_RANK = {
   tickets: 21,
   events: 30,
   competition: 31,
+  // La Tienda va después de Resultados: así, en mobile, la página entra del
+  // lado de su pestaña.
   results: 40,
   records: 45,
   resources: 48,
   rulebook: 50,
+  shop: 55,
   community: 60,
   faq: 70,
   contact: 80,
@@ -36,8 +39,51 @@ export function scrollWindowTo(top) {
   const root = document.documentElement
   const previous = root.style.scrollBehavior
   root.style.scrollBehavior = 'auto'
-  window.scrollTo({ top, left: 0 })
+  // `instant` explícito: el estilo inline de arriba no alcanza en Chrome, que
+  // no recalcula estilos antes del scrollTo y usaba el `smooth` del documento
+  // (medido: ~700ms de scroll arrastrando la página saliente y la entrante).
+  // El estilo queda para navegadores sin `instant`.
+  window.scrollTo({ top, left: 0, behavior: 'instant' })
   root.style.scrollBehavior = previous
+}
+
+/** Tope de espera a que la página que vuelve tenga altura (chunk lazy + salida). */
+const RESTORE_WAIT_MS = 1500
+
+/**
+ * Vuelve a la posición guardada al navegar hacia atrás. Mientras la página
+ * saliente sigue montada (su fundido) o la que vuelve todavía carga, el
+ * documento puede ser más corto que esa posición y el navegador la recorta:
+ * se volvía a 997 en vez de 1400. Reintenta por cuadro hasta que alcance; la
+ * corrección cae mientras la página entrante todavía está en opacidad 0.
+ * Si la persona scrollea o toca una tecla, se respeta y no se reintenta.
+ * Devuelve una función que cancela la espera.
+ */
+export function restoreScrollWhenReady(top) {
+  if (typeof window === 'undefined') return () => {}
+  const deadline = performance.now() + RESTORE_WAIT_MS
+  let frame = 0
+  let done = false
+  const inputs = ['wheel', 'touchstart', 'keydown']
+  function stop() {
+    if (done) return
+    done = true
+    window.cancelAnimationFrame(frame)
+    for (const type of inputs) window.removeEventListener(type, stop)
+  }
+  function step() {
+    if (done) return
+    const room = document.documentElement.scrollHeight - window.innerHeight
+    scrollWindowTo(top)
+    if (room >= top || performance.now() > deadline) {
+      stop()
+      return
+    }
+    frame = window.requestAnimationFrame(step)
+  }
+  for (const type of inputs) window.addEventListener(type, stop, { passive: true })
+  step()
+  return stop
 }
 
 /**
@@ -86,7 +132,15 @@ export function revealAccountStep(selector, { timeoutMs = 1800 } = {}) {
 
 const ATHLETE_DESTINATIONS = new Set(['profile', 'membership', 'competition'])
 
-export const DEFAULT_ACCOUNT_TAB = 'account-qr'
+/**
+ * Inicio: el resumen de la cuenta (credencial, pendientes, último resultado y
+ * accesos). Es donde aterriza quien entra a la cuenta sin un destino puntual.
+ * La credencial tiene su propia constante: los links que dicen "credencial"
+ * (emails, la barra de ayuda, el pago aprobado) siguen yendo a la credencial.
+ */
+export const ACCOUNT_HOME_TAB = 'account-home'
+export const ACCOUNT_CREDENTIAL_TAB = 'account-qr'
+export const DEFAULT_ACCOUNT_TAB = ACCOUNT_HOME_TAB
 export const ACCOUNT_BENEFITS_TAB = 'account-benefits'
 export const ACCOUNT_MEMBERSHIP_TAB = 'account-membership'
 export const ACCOUNT_EVENTS_TAB = 'account-events'
@@ -112,7 +166,8 @@ export const ACCOUNT_TICKETS_TAB = 'account-tickets'
  * el panel entrando por el lado contrario al del tab que lo abrió.
  */
 export const ACCOUNT_TAB_IDS = [
-  DEFAULT_ACCOUNT_TAB,
+  ACCOUNT_HOME_TAB,
+  ACCOUNT_CREDENTIAL_TAB,
   // Condicional: la ficha del código-paquete existe sólo para quien canjeó uno.
   // Está en el orden porque de acá sale la dirección de la transición del
   // panel; qué fichas se dibujan lo decide `visibleIds` en AccountNav.
@@ -154,8 +209,10 @@ const ACCOUNT_TAB_BY_SECTION = Object.freeze({
   history: 'account-history',
   security: 'account-security',
   profile: 'account-personal-data',
-  qr: DEFAULT_ACCOUNT_TAB,
-  credential: DEFAULT_ACCOUNT_TAB,
+  home: ACCOUNT_HOME_TAB,
+  inicio: ACCOUNT_HOME_TAB,
+  qr: ACCOUNT_CREDENTIAL_TAB,
+  credential: ACCOUNT_CREDENTIAL_TAB,
 })
 
 /**

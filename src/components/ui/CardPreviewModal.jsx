@@ -4,9 +4,9 @@ import EventShareCard from './EventShareCard.jsx'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { saveToDevice } from '../../services/saveToDeviceService.js'
 import {
   buildCardFilename,
-  downloadCard,
   generateEventCard,
   preloadEventCardCapture,
   shareCard,
@@ -80,8 +80,13 @@ export default function CardPreviewModal({
   ]
   const captureRef = useRef(null)
   const blobRef = useRef(null)
+  // La imagen en preparación: apoyar el dedo en "Descargar" ya la arma, y el
+  // toque la reusa en vez de rasterizar dos veces.
+  const pendingBlobRef = useRef(null)
   const captureWaitersRef = useRef([])
-  const [status, setStatus] = useState('idle') // 'idle' | 'generating' | 'done' | 'error'
+  // 'ready': iPhone, la imagen tardó más que el toque y hace falta uno más
+  // para abrir "Guardar imagen".
+  const [status, setStatus] = useState('idle') // 'idle' | 'generating' | 'ready' | 'done' | 'error'
   const [format, setFormat] = useState(initialFormat) // 'square' | 'story'
   /** Árbol 1080×(1080|1920) solo al generar — no al abrir el modal. */
   const [captureMounted, setCaptureMounted] = useState(false)
@@ -89,6 +94,7 @@ export default function CardPreviewModal({
 
   function clearGeneratedBlob() {
     blobRef.current = null
+    pendingBlobRef.current = null
   }
 
   function resolveCaptureWaiters(node) {
@@ -136,28 +142,43 @@ export default function CardPreviewModal({
     isStory ? 'historia' : '',
   )
 
-  async function ensureCardBlob() {
-    if (blobRef.current) return blobRef.current
+  function ensureCardBlob() {
+    if (blobRef.current) return Promise.resolve(blobRef.current)
+    if (pendingBlobRef.current) return pendingBlobRef.current
+    const pending = (async () => {
+      const node = await requestCaptureNode()
+      await waitForCaptureReady(node)
+      try {
+        const generated = await generateEventCard(node)
+        if (pendingBlobRef.current === pending) blobRef.current = generated
+        return generated
+      } finally {
+        // Liberar el DOM full-size de la memoria (mobile) tras rasterizar.
+        setCaptureMounted(false)
+        if (pendingBlobRef.current === pending) pendingBlobRef.current = null
+      }
+    })()
+    pendingBlobRef.current = pending
+    return pending
+  }
 
-    const node = await requestCaptureNode()
-    await waitForCaptureReady(node)
+  function primeDownload() {
+    if (status === 'generating') return
+    ensureCardBlob().catch(() => {})
+  }
 
-    try {
-      const generated = await generateEventCard(node)
-      blobRef.current = generated
-      return generated
-    } finally {
-      // Liberar el DOM full-size de la memoria (mobile) tras rasterizar.
-      setCaptureMounted(false)
-    }
+  // Fotos en iPhone, Descargas/Galería en Android, descarga en computadora.
+  async function saveCard(blob) {
+    const { outcome } = await saveToDevice({ blob, filename }, { retryOnGesture: true })
+    setStatus(outcome === 'needs-gesture' ? 'ready' : outcome === 'cancelled' ? 'idle' : 'done')
   }
 
   async function handleDownload() {
-    setStatus('generating')
     try {
-      const generated = await ensureCardBlob()
-      downloadCard(generated, filename)
-      setStatus('done')
+      // Con la imagen lista, la hoja de iOS se abre dentro del mismo toque.
+      if (blobRef.current) return await saveCard(blobRef.current)
+      setStatus('generating')
+      await saveCard(await ensureCardBlob())
     } catch (err) {
       console.error('CardPreviewModal:', err)
       setStatus('error')
@@ -257,9 +278,17 @@ export default function CardPreviewModal({
             </div>
           ) : (
             <div className="card-modal__actions">
-              <button type="button" className="btn" onClick={handleDownload} id="card-download-btn">
+              <button
+                type="button"
+                className="btn"
+                onClick={handleDownload}
+                onPointerDown={primeDownload}
+                onPointerEnter={primeDownload}
+                onFocus={primeDownload}
+                id="card-download-btn"
+              >
                 <Download size={15} aria-hidden />
-                {t('cardModal.download')}
+                {status === 'ready' ? t('cardModal.downloadReady') : t('cardModal.download')}
               </button>
 
               {canShare ? (

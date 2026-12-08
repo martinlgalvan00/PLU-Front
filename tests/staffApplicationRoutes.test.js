@@ -18,6 +18,15 @@ describe('rutas de postulación al Cuerpo de Staff', () => {
     expect(repository).toMatch(/submitStaffApplication: \(athleteId, data\) =>/)
   })
 
+  it('el alta solo acepta archivos subidos a la carpeta del propio postulante', () => {
+    expect(routes).toMatch(
+      /assertAthleteOwnsDocumentPath\(auth\.athleteId, 'photo', req\.validatedBody\.photoPath\)/,
+    )
+    expect(routes).toMatch(
+      /assertAthleteOwnsDocumentPath\(\s*auth\.athleteId,\s*'certificate',\s*req\.validatedBody\.backgroundCheckPath,?\s*\)/,
+    )
+  })
+
   it('la lectura y la revisión del panel usan permisos propios, no los de pagos', () => {
     expect(routes).toContain(
       "const staffApplicationsReadGuard = requirePermission('admin.staff_applications.read', { prisma })",

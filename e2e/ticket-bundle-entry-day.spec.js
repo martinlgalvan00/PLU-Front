@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
-import { resolveLocalSupabase } from './local-supabase.js'
+import { resolveLocalSupabase, seedHistoricalCheckIn } from './local-supabase.js'
 import {
   assertScanResult,
   loginSecurityGate,
@@ -290,16 +290,14 @@ test.describe('Pase de 1 día con dos QRs', () => {
       })
       .eq('id', spectator.id)
     if (locked.error) throw new Error(locked.error.message)
-    const checkIn = await admin.from('check_ins').insert({
-      event_id: fixture.ticketEventId,
-      organization_id: organizationId,
-      attendee_kind: 'spectator',
-      ticket_id: spectator.id,
+    await seedHistoricalCheckIn({
+      eventId: fixture.ticketEventId,
+      organizationId,
+      ticketId: spectator.id,
       gate: 'Tribuna',
-      access_window_key: `event_day:${yesterday}`,
-      scanned_at: activatedAt,
+      accessWindowKey: `event_day:${yesterday}`,
+      scannedAt: activatedAt,
     })
-    if (checkIn.error) throw new Error(checkIn.error.message)
 
     const coachPass = await readPass(coach.id)
     expect(coachPass.access_activated_at).toBeTruthy()

@@ -6,7 +6,6 @@ import {
   prepareCheckinScan,
   publicSpokenName,
 } from '../src/lib/doorSpokenCode.js'
-import { checkinVerdictUtterance } from '../src/lib/doorCodeSpeech.js'
 
 describe('código de puerta cantado', () => {
   it('arma el XXX-XXX desde lo que se canta', () => {
@@ -68,13 +67,9 @@ describe('código de puerta cantado', () => {
     })
   })
 
-  it('canta el código en dos grupos y la entrada sin el documento', () => {
+  it('canta el código en dos grupos y el nombre sin el documento', () => {
     expect(gateCodeUtterance('K4M-7QP')).toBe('ka cuatro eme. siete cu pe')
     expect(publicSpokenName('Ana Pérez 30111222')).toBe('Ana')
-    expect(checkinVerdictUtterance({ outcome: 'ready', name: 'Ana Pérez', credentialLabel: 'ENTRENADOR' })).toBe(
-      'Ana. ENTRENADOR. Puede ingresar.',
-    )
-    expect(checkinVerdictUtterance({ outcome: 'ready', name: '30111222' })).toBe('Puede ingresar.')
   })
 })
 

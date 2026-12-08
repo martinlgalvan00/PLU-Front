@@ -16,6 +16,8 @@ import {
   filterEventsForScope,
 } from '../modules/events/organizerEventPolicy.js'
 import { logger } from '../lib/logger.js'
+import { fetchSupabaseEvent } from '../services/securityEventService.js'
+import { syncSecurityAccessToEventClose } from '../services/securityAccessCredential.js'
 import { EVENT_LOGO_BUCKET, EVENT_MEDIA_BUCKET, PROOF_BUCKET } from '../lib/supabaseAdmin.js'
 import {
   assertSupabaseResult,
@@ -71,6 +73,7 @@ import { createSupabasePaymentProfileRepository } from '../modules/payments/supa
 import { createSupabaseAthleteRepository } from '../modules/athletes/supabaseAthleteRepository.js'
 import { createSupabaseTicketRepository } from '../modules/ticketing/supabaseTicketRepository.js'
 import { summarizeEventPayments } from '../modules/events/eventPaymentsSummary.js'
+import { loadDoorRoster } from '../modules/events/doorRoster.js'
 
 /** Tope de cuotas de un concepto: `null` = decide Mercado Pago. */
 const INSTALLMENT_CAP_SCHEMA = z
@@ -940,6 +943,14 @@ const logoUploadSchema = z.object({
   size: z.number().int().min(1).max(EVENT_LOGO_MAX_BYTES),
 })
 
+// Documento descargable de la landing (el reglamento): sólo PDF, con el tope
+// del bucket event-media.
+const EVENT_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+const documentUploadSchema = z.object({
+  contentType: z.literal('application/pdf'),
+  size: z.number().int().min(1).max(EVENT_DOCUMENT_MAX_BYTES),
+})
+
 const logoSetSchema = z.object({
   path: z
     .string()
@@ -1528,6 +1539,12 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
           }
         }
 
+        // Jornadas antes de guardar: si cambia el cierre, las credenciales de
+        // Seguridad que vencían con él se corren al nuevo (más abajo).
+        // Nunca frena el guardado: si la lectura falla, no se corre nada.
+        const readEventDays = (id) => fetchSupabaseEvent(client, id).catch(() => null)
+        const eventBeforeSave = mode === 'updated' ? await readEventDays(req.validatedBody.id) : null
+
         const savedEvent = assertSupabaseResult(
           await client.rpc('staff_save_event', {
             p_event: pEvent,
@@ -1535,6 +1552,24 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
           }),
           'No se pudo guardar el evento.',
         )
+
+        if (eventBeforeSave && savedEvent?.id) {
+          // Best-effort: el evento ya se guardó; un fallo acá no lo deshace,
+          // queda en el log y la credencial se puede regenerar a mano.
+          try {
+            const moved = await syncSecurityAccessToEventClose(prisma, {
+              eventId: savedEvent.id,
+              previousEvent: eventBeforeSave,
+              event: await readEventDays(savedEvent.id),
+            })
+            if (moved) logger.info('events.security_access_moved', { eventId: savedEvent.id, count: moved })
+          } catch (error) {
+            logger.warn('events.security_access_move_failed', {
+              eventId: savedEvent.id,
+              message: error?.message,
+            })
+          }
+        }
 
         // Si el evento cambió de slug, las asignaciones de organizadores (que guardan el slug
         // desnormalizado) se actualizan: si no, perderían acceso a su propio evento.
@@ -2148,6 +2183,42 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
   )
 
   /**
+   * URL firmada para un PDF de la landing (bloque "Documento"). Igual que el
+   * hero: acá sólo se emite la subida; la ruta queda en el bloque al guardar.
+   */
+  router.post(
+    '/:eventSlug/document/upload-url',
+    ...scopedEditGuard,
+    staffLimiter,
+    validateBody(documentUploadSchema),
+    async (req, res, next) => {
+      try {
+        const slug = parseEventSlug(req.params.eventSlug)
+        assertEventAccess(req, { slug })
+        const client = requireSupabaseClient(getSupabaseAdmin())
+        const found = assertSupabaseResult(
+          await client.from('events').select('id').eq('slug', slug).maybeSingle(),
+          'No se pudo leer el evento.',
+        )
+        if (!found) throw new HttpError(404, 'El evento no existe.')
+
+        const path = `${found.id}/doc-${Date.now()}.pdf`
+        const signed = assertSupabaseResult(
+          await client.storage.from(EVENT_MEDIA_BUCKET).createSignedUploadUrl(path),
+          'No se pudo preparar la carga del documento.',
+        )
+        res.json({
+          path,
+          token: signed.token,
+          url: eventHeroImagePublicUrl(client, path),
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
    * Impacto del borrado, sin borrar nada: cuántas inscripciones, entradas,
    * órdenes y acreditaciones se lleva puestas el evento. El panel lo pide al
    * abrir la confirmación para que el operador decida sobre números reales y
@@ -2228,6 +2299,13 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
       const securityUsers = await getPrisma().user.deleteMany({
         where: { role: SECURITY_ROLE, eventId: deletedEvent.id },
       })
+      // Las asignaciones de organizador viven en la base de Prisma: la baja del
+      // evento en Supabase no las arrastra. Varias rutas por evento comparan
+      // solo el slug, así que un evento nuevo que reusara el slug quedaba
+      // abierto para el organizador del evento borrado.
+      if (typeof getPrisma().userEventAccess?.deleteMany === 'function') {
+        await getPrisma().userEventAccess.deleteMany({ where: { eventId: deletedEvent.id } })
+      }
 
       const events = await readEvents(client)
       res.json({
@@ -2431,6 +2509,41 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
           'No se pudo leer el tablero del evento.',
         )
         res.json({ board })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Padrón de competidores para seguridad (PDF/Excel que se arma en el panel):
+   * nombre, DNI, nacimiento, entrenador y día/ronda/plataforma. Trae datos
+   * personales, así que es de admins con lectura de inscripciones (no del
+   * organizador por evento ni de la cuenta de puerta) y cada descarga queda
+   * en la auditoría con quién, cuándo, en qué formato y cuántas filas.
+   */
+  router.get(
+    '/:eventSlug/door-roster',
+    ...registrationsViewGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const slug = parseEventSlug(req.params.eventSlug)
+        const format = ['pdf', 'xlsx'].includes(req.query.format) ? req.query.format : 'pdf'
+        const client = requireSupabaseClient(getSupabaseAdmin())
+        const { eventId, event, rows } = await loadDoorRoster(client, slug)
+        const audit = await client.from('domain_audit_logs').insert({
+          action: 'event.door_roster_exported',
+          entity_type: 'event',
+          entity_id: eventId,
+          actor_type: 'staff',
+          actor_id: `${req.auth.user.id}:${req.auth.user.email}`,
+          metadata: { format, rows: rows.length, eventSlug: slug },
+        })
+        // Sin rastro no se entregan datos personales: si la auditoría falla, falla la descarga.
+        assertSupabaseResult(audit, 'No se pudo registrar la descarga del padrón.')
+        res.set('Cache-Control', 'no-store')
+        res.json({ event, rows })
       } catch (error) {
         next(error)
       }

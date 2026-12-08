@@ -142,7 +142,9 @@ export const TorneoPideEntrenadorRespondido = {
   beforeEach: () => mockCoachRequirementApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const coach = await canvas.findByRole('combobox', { name: /tu entrenador/i })
-    await expect(coach).toHaveValue('Emanuel Castelli')
+    // Vinculado a alguien de la base: su tarjeta (con "Cambiar"), no el input.
+    const coach = await canvas.findByRole('group', { name: /tu entrenador/i })
+    await expect(coach).toHaveTextContent('Emanuel Castelli')
+    await expect(within(coach).getByRole('button', { name: /Cambiar/ })).toBeInTheDocument()
   },
 }

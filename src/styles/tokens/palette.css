@@ -121,3 +121,28 @@
   --gradient-brand: var(--plu-gradient-brand-horizontal);
   --gradient-brand-diag: var(--plu-gradient-brand-diagonal);
 }
+
+/* Primitivos que usan el panel, la puerta y el área del atleta. Solo se suman
+   nombres: ningún valor de arriba cambia, así el sitio público se ve igual. */
+:root {
+  --plu-national-blue: #194f91;
+  --plu-argentina-sky: #75bfea;
+  --plu-ice-white: #f5faff;
+  --plu-steel: #52667d;
+  --plu-platinum: #dce7f0;
+  --plu-pure-white: #ffffff;
+  --plu-blue-200: #b9e3fa;
+  --plu-blue-300: #99d2f2;
+  --plu-blue-800: #173c68;
+  --plu-blue-950: #0a1728;
+  --plu-warning-400: #fbbf24;
+  --plu-gradient-national-silk: linear-gradient(
+    90deg,
+    var(--plu-argentina-sky) 0 33.333%,
+    var(--plu-pure-white) 33.333% 66.666%,
+    var(--plu-argentina-sky) 66.666% 100%
+  );
+
+  --color-brand-distinction: var(--plu-gold-500);
+  --gradient-national: var(--plu-gradient-national-silk);
+}

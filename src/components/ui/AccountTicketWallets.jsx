@@ -1,15 +1,38 @@
 import '../../styles/components/buyer-tickets-wallet.css'
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
 
-export default function AccountTicketWallets({ wallets = [], className = '', onChangeDay = null }) {
+export default function AccountTicketWallets({
+  wallets = [],
+  className = '',
+  onChangeDay = null,
+  events = [],
+  highlight = '',
+  // Buscador: `walletActions(key)` devuelve la ref de acciones de cada
+  // billetera, y `onExportStateChange(key, state)` avisa si su PDF se arma.
+  walletActions = null,
+  onExportStateChange = null,
+}) {
   if (!wallets.length) return null
   return (
-    <div className={['account-ticket-list', className].filter(Boolean).join(' ')}>
+    // `data-searching`: con una búsqueda escrita, la billetera que vuelve a
+    // aparecer entra con un fundido corto (las que ya estaban no se mueven).
+    <div
+      className={['account-ticket-list', className].filter(Boolean).join(' ')}
+      data-searching={highlight ? '' : undefined}
+    >
       {wallets.map((wallet) => (
         <BuyerTicketsWallet
           key={wallet.key}
           event={wallet.event}
+          heroImageUrl={
+            events.find((item) => item.slug === wallet.event?.slug)?.heroImageUrl ?? null
+          }
+          highlight={highlight}
+          actionsRef={walletActions ? walletActions(wallet.key) : null}
           onChangeDay={onChangeDay}
+          onExportStateChange={
+            onExportStateChange ? (state) => onExportStateChange(wallet.key, state) : null
+          }
           orderStatus={wallet.order?.status}
           tickets={wallet.tickets}
         />

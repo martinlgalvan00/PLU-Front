@@ -18,7 +18,7 @@
 
 import { hasCurrentMembership, isMembershipCurrent } from '../services/membershipService.js'
 import { resolveAthleteEventStatus } from './athleteEventStatus.js'
-import { ACCOUNT_EVENTS_TAB, DEFAULT_ACCOUNT_TAB } from './navigation.js'
+import { ACCOUNT_CREDENTIAL_TAB, ACCOUNT_EVENTS_TAB } from './navigation.js'
 
 /** Orden del trámite. El índice es el número que se muestra en pantalla. */
 export const JOURNEY_STEP_IDS = Object.freeze(['account', 'membership', 'registration'])
@@ -170,7 +170,7 @@ function resolveNextAction(steps) {
     step: null,
     intent: 'view',
     view: 'profile',
-    options: { tab: DEFAULT_ACCOUNT_TAB },
+    options: { tab: ACCOUNT_CREDENTIAL_TAB },
     actionKey: 'credential',
   }
 }

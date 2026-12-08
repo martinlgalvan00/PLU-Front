@@ -1,4 +1,4 @@
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, screen, userEvent, within } from 'storybook/test'
 import UsersSection from './UsersSection.jsx'
 import { AdminPreviewShell } from './adminPreviewShell.jsx'
 import { PREVIEW_ROLES } from './adminPreviewFixtures.js'
@@ -157,20 +157,21 @@ export const ConEnlaceDeInvitacion = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /Nuevo usuario/ }))
-    await userEvent.type(await canvas.findByLabelText('Nombre'), 'Lucía Fernández')
-    await userEvent.type(canvas.getByLabelText('Email'), 'lucia@pluarg.com.ar')
-    await userEvent.click(canvas.getByRole('button', { name: /Crear/ }))
+    // El alta se abre en una hoja lateral (portal): se busca en todo el documento.
+    await userEvent.type(await screen.findByLabelText('Nombre'), 'Lucía Fernández')
+    await userEvent.type(screen.getByLabelText('Email'), 'lucia@pluarg.com.ar')
+    await userEvent.click(screen.getByRole('button', { name: /Crear/ }))
     await expect(await canvas.findByLabelText('Enlace de activación')).toBeTruthy()
   },
 }
 
-// Alta abierta: datos a la izquierda; a la derecha el rol y lo que habilita.
+// Alta abierta: hoja lateral con los datos arriba y, debajo, el rol y lo que habilita.
 export const AltaAbierta = {
   render: () => <Screen users={USERS} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /Nuevo usuario/ }))
-    await expect(await canvas.findByText('Módulos')).toBeTruthy()
+    await expect(await screen.findByText('Módulos')).toBeTruthy()
   },
 }
 
@@ -192,7 +193,7 @@ export const InvitacionAbierta = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /Nuevo usuario/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: /Generar enlace/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Generar enlace/ }))
     await expect(await canvas.findByLabelText('Enlace de activación')).toBeTruthy()
   },
 }

@@ -4,6 +4,8 @@ import '../styles/pages/checkin-app.css'
 import {
   CalendarDays,
   CheckCircle2,
+  CirclePlay,
+  Download,
   LogOut,
   ScanLine,
   Search,
@@ -11,37 +13,109 @@ import {
   TicketCheck,
 } from 'lucide-react'
 import AdminCheckinScanHistory from '../components/admin/AdminCheckinScanHistory.jsx'
-import AdminDataTable, { StatusBadge } from '../components/admin/AdminDataTable.jsx'
+import AdminDataTable from '../components/admin/AdminDataTable.jsx'
 import AdminFilterChipGroup from '../components/admin/AdminFilterChipGroup.jsx'
 import AdminOfflineSyncStatus from '../components/admin/AdminOfflineSyncStatus.jsx'
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
+import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
+import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
 import CheckInScanResult from '../components/admin/CheckInScanResult.jsx'
+import DoorSyncLine from '../components/admin/DoorSyncLine.jsx'
+import DoorTutorial from '../components/admin/DoorTutorial.jsx'
+import SecurityPdfButton from '../components/admin/SecurityPdfButton.jsx'
 import { AdminIdentityCell } from '../components/admin/AdminTableCells.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
+import Pill from '../components/ui/Pill.jsx'
 import LanguageToggle from '../components/ui/LanguageToggle.jsx'
 import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useCheckInWorkspace } from '../hooks/useCheckInWorkspace.js'
 import { loadAdminMessagesForStoredLocale } from '../i18n/adminMessages.js'
+import { installCheckinAudioUnlock } from '../lib/checkinFeedback.js'
+import { setDoorBusy } from '../lib/doorActivity.js'
 import { formatDocumentWithKind } from '../lib/format.js'
-import { downloadCheckinListExcel } from '../services/checkinExport.js'
-import { checkinTypeLabel } from '../services/checkinScanService.js'
+import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
+import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
 import {
+  checkinRowDoorState,
   formatCheckinRowDay,
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
-function CheckinMetric({ label, tone = 'neutral', value }) {
+/**
+ * El avance de la puerta: cuatro cifras con su alcance escrito y una barra con
+ * las tres partes de la lista (adentro, pueden entrar, no pueden). Cada cifra
+ * cuenta credenciales de la lista, no escaneos: los intentos repetidos o
+ * rechazados no suman. "Por entrar" es lo que falta, no el total de
+ * habilitados, para que nadie lea a alguien habilitado como si ya estuviera
+ * adentro.
+ */
+function DoorProgress({ counts, t }) {
+  const { total = 0, ready = 0, done = 0, pending = 0, athletes = 0, spectators = 0 } = counts
+  const share = (value) => (total > 0 ? `${(value / total) * 100}%` : '0%')
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0
+  const enabled = done + ready
+  const metrics = [
+    ['done', done, 'admin.checkinApp.metric.done', t('admin.checkinApp.metric.doneHint', { total, percent })],
+    ['ready', ready, 'admin.checkinApp.metric.ready', t('admin.checkinApp.metric.readyHint', { enabled })],
+    ['pending', pending, 'admin.checkinApp.metric.pending', t('admin.checkinApp.metric.pendingHint')],
+    ['total', total, 'admin.checkinApp.metric.total', t('admin.checkinApp.metric.totalHint', { athletes, spectators })],
+  ]
   return (
-    <div className={`checkin-app__metric checkin-app__metric--${tone}`}>
-      <strong>{value}</strong>
-      <small>{label}</small>
-    </div>
+    <section className="checkin-app__overview" aria-label={t('admin.checkinApp.progressAria')}>
+      <div className="door-progress">
+        <dl className="door-progress__metrics">
+          {metrics.map(([tone, value, labelKey, hint]) => (
+            <div key={tone} className={`door-metric door-metric--${tone}`}>
+              {/* El rótulo corto reemplaza al largo en el teléfono (uno de
+                  los dos está siempre oculto, no se leen ambos). */}
+              <dt>
+                <span className="door-metric__label">{t(labelKey)}</span>
+                <span className="door-metric__label-short">{t(`${labelKey}Short`)}</span>
+              </dt>
+              <dd>
+                <strong>{value}</strong>
+                <span>{hint}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="door-progress__bar" aria-hidden>
+          {metrics.slice(0, 3).map(([tone, value]) => (
+            <span
+              key={tone}
+              className={`door-progress__seg door-progress__seg--${tone}`}
+              style={{ width: share(value) }}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
   )
 }
 
 const DAY_TAB_PREFIX = 'day-'
+
+/** Tono de cada estado de puerta (ver `checkinRowDoorState`). */
+const DOOR_STATE_TONES = Object.freeze({
+  done: 'info',
+  ready: 'success',
+  unpaid: 'warning',
+  blocked: 'neutral',
+})
+
+/** Hora del ingreso, en la del evento. `offline` o una fecha rota: nada. */
+function formatAdmissionTime(value, locale) {
+  const date = value ? new Date(value) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(date)
+}
 
 function useKioskGate({ enabled, scanResult, scanBusy, onAdmit }) {
   const admitted = useRef('')
@@ -54,7 +128,8 @@ function useKioskGate({ enabled, scanResult, scanBusy, onAdmit }) {
       if (scanResult?.outcome !== 'ready') admitted.current = ''
       return
     }
-    const token = scanResult.qrToken || scanResult.row?.qrToken || ''
+    // Entrada o credencial de atleta: las dos se registran solas en el kiosco.
+    const token = kioskAdmissionKey(scanResult)
     if (!token || admitted.current === token) return
     admitted.current = token
     onAdmit()
@@ -62,7 +137,7 @@ function useKioskGate({ enabled, scanResult, scanBusy, onAdmit }) {
 
   useEffect(() => {
     if (!enabled || !shouldPulseTurnstile(scanResult?.outcome)) return
-    const token = scanResult.qrToken || scanResult.row?.qrToken || scanResult.row?.id || ''
+    const token = kioskAdmissionKey(scanResult)
     if (!token || pulsed.current === token) return
     pulsed.current = token
     setGate('opening')
@@ -100,6 +175,7 @@ export default function CheckInAppPage({
   onExit,
   onReauthenticate = null,
   onRedeemTicketAddon,
+  onRefreshRegistrations,
   onRefreshTickets,
   onRejectTicketOrder,
   registrations,
@@ -126,6 +202,7 @@ export default function CheckInAppPage({
   }, [adminReady])
 
   const [listScannerOpen, setListScannerOpen] = useState(false)
+  const [exitOpen, setExitOpen] = useState(false)
   const workspace = useCheckInWorkspace({
     athletes,
     canCheckIn,
@@ -137,6 +214,7 @@ export default function CheckInAppPage({
     onCheckInRegistration,
     onCheckInTicket,
     onRedeemTicketAddon,
+    onRefreshRegistrations,
     onRefreshTickets,
     onRejectTicketOrder,
     registrations,
@@ -156,6 +234,25 @@ export default function CheckInAppPage({
   useEffect(() => {
     if (kiosk) setTab('scan')
   }, [kiosk])
+
+  // iOS y algunos Android no suenan hasta que el operador toca algo: el primer
+  // toque en la puerta habilita el audio de los escaneos siguientes.
+  useEffect(() => {
+    installCheckinAudioUnlock()
+  }, [])
+
+  // Un deploy nuevo espera a que no haya un ingreso en pantalla ni en vuelo.
+  const unsentCount = workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount
+  const doorBusy = Boolean(workspace.scanResult) || workspace.scanBusy || exitOpen
+  useEffect(() => {
+    setDoorBusy(doorBusy)
+  }, [doorBusy])
+  useEffect(() => () => setDoorBusy(false), [])
+
+  // Se sincronizó todo con el aviso abierto: no queda nada que perder.
+  useEffect(() => {
+    if (exitOpen && unsentCount === 0) setExitOpen(false)
+  }, [exitOpen, unsentCount])
 
   useEffect(() => {
     if (tab === 'scan' || !workspace.highlightRowId) return
@@ -185,6 +282,7 @@ export default function CheckInAppPage({
         label: t('admin.checkinApp.ticketsTab'),
         count: workspace.statusCounts.spectators,
       },
+      { id: 'guide', Icon: CirclePlay, label: t('admin.checkinApp.guideTab') },
     ],
     [eventDays, t, workspace.statusCounts.byDay, workspace.statusCounts.spectators],
   )
@@ -220,24 +318,42 @@ export default function CheckInAppPage({
     event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
   }
 
-  const handleDownloadAllowlist = useCallback(async () => {
-    await workspace.offlineSync.downloadAllowlist()
-    downloadCheckinListExcel({
-      rows: workspace.allRows,
-      eventDays,
-      eventSlug,
-      t,
-    })
-  }, [eventDays, eventSlug, t, workspace.allRows, workspace.offlineSync])
-
   const queueIsWork =
-    !workspace.offlineSync.isOnline || workspace.offlineSync.pendingCount > 0
+    !workspace.offlineSync.isOnline ||
+    workspace.offlineSync.pendingCount > 0 ||
+    workspace.offlineSync.failedCount > 0 ||
+    Boolean(workspace.offlineSync.syncIssue)
 
-  const offlineStatus = (
+  const hasLocalList = Boolean(workspace.offlineSync.lastDownloadedAt)
+
+  // Salir borra la cola del teléfono: con ingresos sin enviar se pregunta antes.
+  function handleExit() {
+    if (unsentCount > 0) {
+      setExitOpen(true)
+      return
+    }
+    onExit?.()
+  }
+  useEffect(() => {
+    if (canCheckIn && hasLocalList && workspace.offlineSync.isOnline) {
+      void loadSecurityPdf().catch(() => {})
+    }
+  }, [canCheckIn, hasLocalList, workspace.offlineSync.isOnline])
+
+  // Todo en orden (en línea, lista guardada, nada por enviar): una línea. El
+  // bloque completo vuelve apenas hay algo que hacer.
+  const syncQuiet = !queueIsWork && hasLocalList
+  const offlineStatus = syncQuiet ? (
+    <DoorSyncLine
+      lastDownloadedAt={workspace.offlineSync.lastDownloadedAt}
+      onRefresh={workspace.reloadAndSync}
+    />
+  ) : (
     <AdminOfflineSyncStatus
       compact
       conflictCount={workspace.offlineSync.conflictCount}
-      downloadAllowlist={handleDownloadAllowlist}
+      conflicts={workspace.offlineSync.conflicts}
+      downloadAllowlist={workspace.downloadWorkspaceAllowlist}
       failedCount={workspace.offlineSync.failedCount}
       isOnline={workspace.offlineSync.isOnline}
       lastDownloadedAt={workspace.offlineSync.lastDownloadedAt}
@@ -245,7 +361,7 @@ export default function CheckInAppPage({
       onReloadAndSync={workspace.reloadAndSync}
       pendingCount={workspace.offlineSync.pendingCount}
       queueLog={workspace.offlineSync.queueLog}
-      onReauthenticate={onReauthenticate}
+      onReauthenticate={onReauthenticate ? () => onReauthenticate(eventSlug) : null}
       onRetryExhausted={workspace.offlineSync.continueExhausted}
       syncIssue={workspace.offlineSync.syncIssue}
       syncNow={workspace.offlineSync.syncNow}
@@ -260,7 +376,7 @@ export default function CheckInAppPage({
       canEnableTickets={canEnableTickets}
       canForceCheckIn={canForceCheckIn}
       locale={locale}
-      onDismiss={() => workspace.setScanResult(null)}
+      onDismiss={workspace.dismissScanResult}
       onEnableTicket={workspace.handleEnableTicket}
       onForceCheckIn={workspace.handleForceCheckIn}
       onRedeemAddon={workspace.handleRedeemAddon}
@@ -314,13 +430,21 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          <DoorPendingSync
+            eventSlug={eventSlug}
+            isOnline={workspace.offlineSync.isOnline}
+            pendingCount={unsentCount}
+            syncing={workspace.offlineSync.syncing}
+            revision={workspace.offlineSync.queueLog}
+            onSync={workspace.offlineSync.syncNow}
+          />
           <LanguageToggle compact />
           <ThemeToggle compact />
           <button
             type="button"
             className="checkin-app__exit"
             aria-label={t('admin.checkinApp.exit')}
-            onClick={onExit}
+            onClick={handleExit}
           >
             <LogOut size={16} aria-hidden />
             <span>{t('admin.checkinApp.exit')}</span>
@@ -329,29 +453,7 @@ export default function CheckInAppPage({
       </header>
 
       <div className="checkin-app__ops">
-        <section className="checkin-app__overview" aria-label={t('admin.summary.aria')}>
-          <div className="checkin-app__metrics">
-            <CheckinMetric
-              label={t('admin.checkinApp.totalPeople')}
-              value={workspace.statusCounts.total}
-            />
-            <CheckinMetric
-              label={t('admin.checkin.statReady')}
-              tone="success"
-              value={workspace.statusCounts.ready}
-            />
-            <CheckinMetric
-              label={t('admin.checkin.statDone')}
-              tone="brand"
-              value={workspace.statusCounts.done}
-            />
-            <CheckinMetric
-              label={t('admin.checkin.statPending')}
-              tone="warning"
-              value={workspace.statusCounts.pending}
-            />
-          </div>
-        </section>
+        <DoorProgress counts={workspace.statusCounts} t={t} />
 
         {!kiosk && (
         <nav className="checkin-app__tabs" aria-label={t('admin.checkinApp.title')}>
@@ -359,7 +461,9 @@ export default function CheckInAppPage({
             <button
               key={id}
               type="button"
-              className={`checkin-app__tab${tab === id ? ' is-active' : ''}`}
+              className={`checkin-app__tab${id === 'guide' ? ' checkin-app__tab--guide' : ''}${
+                tab === id ? ' is-active' : ''
+              }`}
               aria-current={tab === id ? 'page' : undefined}
               onClick={(event) => handleTabChange(event, id)}
             >
@@ -407,6 +511,7 @@ export default function CheckInAppPage({
                 compact
                 disabled={!canCheckIn}
                 feedbackPrefs={workspace.feedbackPrefs}
+                holdRepeat={Boolean(workspace.scanResult)}
                 onFeedbackPrefsChange={workspace.persistFeedbackPrefs}
                 onScan={workspace.handleScan}
               />
@@ -414,6 +519,36 @@ export default function CheckInAppPage({
 
             <aside className="checkin-app__scan-aside">
               {queueIsWork ? null : offlineStatus}
+
+              {/* El PDF es el respaldo en papel de la lista offline: va junto
+                  al estado offline, no suelto al final de la columna. */}
+              {canCheckIn && eventSlug && (
+                <section
+                  className="checkin-app__aside-export"
+                  aria-labelledby="checkin-aside-paper-title"
+                >
+                  <div className="checkin-app__aside-head">
+                    <h2 id="checkin-aside-paper-title">{t('admin.checkinApp.paperTitle')}</h2>
+                    <p>{t('admin.checkinApp.paperHint')}</p>
+                  </div>
+                  <SecurityPdfButton
+                    kind="entry"
+                    disabled={!hasLocalList && !workspace.allRows.length}
+                    options={{
+                      rows: workspace.allRows,
+                      eventDays,
+                      eventSlug,
+                      eventTitle,
+                      snapshot: workspace.offlineSync.isOnline
+                        ? null
+                        : workspace.offlineSync.lastDownloadedAt,
+                      offline: !workspace.offlineSync.isOnline,
+                      pendingCount:
+                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                    }}
+                  />
+                </section>
+              )}
 
               <AdminCheckinScanHistory
                 items={workspace.scanHistory.map((item) => ({
@@ -428,133 +563,182 @@ export default function CheckInAppPage({
               />
             </aside>
           </div>
+        ) : tab === 'guide' ? (
+          <DoorTutorial />
         ) : (
           <section className="checkin-app__list" aria-labelledby="checkin-list-title">
-            <div className="checkin-app__scan-bar">
-              {offlineStatus}
-              <button
-                type="button"
-                className="btn btn--small checkin-app__scan-toggle"
-                aria-expanded={listScannerOpen}
-                onClick={() => setListScannerOpen((open) => !open)}
-              >
-                <ScanLine size={15} aria-hidden />
-                {listScannerOpen
-                  ? t('admin.checkinApp.hideScanOnList')
-                  : t('admin.checkinApp.scanOnList')}
-              </button>
-              {workspace.scanResult ? scanResultPanel : null}
-              {listScannerOpen ? (
-                <AdminQrScanner
-                  busy={workspace.scanBusy}
-                  compact
-                  disabled={!canCheckIn}
-                  feedbackPrefs={workspace.feedbackPrefs}
-                  onFeedbackPrefsChange={workspace.persistFeedbackPrefs}
-                  onScan={workspace.handleScan}
-                />
-              ) : null}
-            </div>
-            {tab === 'tickets' ? (
-              <div className="checkin-app__ticket-control" role="group" aria-label={listTitle}>
-                {[
-                  ['ready', 'ready', ticketControl.ready, 'admin.checkinApp.ticketReady'],
-                  ['done', 'inside', ticketControl.inside, 'admin.checkinApp.ticketInside'],
-                  ['unpaid', 'unpaid', ticketControl.unpaid, 'admin.checkinApp.ticketUnpaid'],
-                  ['blocked', 'blocked', ticketControl.blocked, 'admin.checkinApp.ticketBlocked'],
-                ].map(([status, tone, value, labelKey]) => (
+            {/* Una sola cabecera: dónde estoy y cuántos veo a la izquierda, las
+                descargas a la derecha y en chico. Con la lista guardada, su
+                línea va acá mismo en vez de ocupar una franja propia. Debajo,
+                la búsqueda y el escáner juntos: las dos formas de encontrar a
+                alguien. */}
+            <header className="checkin-app__list-head">
+              <div className="checkin-app__list-title">
+                <h1 id="checkin-list-title">
+                  {listTitle}
+                  <span className="checkin-app__result-count">
+                    {t(
+                      workspace.rows.length === 1
+                        ? 'admin.checkinApp.visiblePerson'
+                        : 'admin.checkinApp.visiblePeople',
+                      { count: workspace.rows.length },
+                    )}
+                  </span>
+                </h1>
+                {syncQuiet ? offlineStatus : null}
+              </div>
+              {canCheckIn && eventSlug ? (
+                <div
+                  className="checkin-app__list-exports"
+                  role="group"
+                  aria-label={t('admin.checkinApp.exports')}
+                >
+                  <SecurityPdfButton
+                    kind="entry"
+                    disabled={!hasLocalList && !workspace.allRows.length}
+                    options={{
+                      rows: workspace.allRows,
+                      eventDays,
+                      eventSlug,
+                      eventTitle,
+                      snapshot: workspace.offlineSync.isOnline
+                        ? null
+                        : workspace.offlineSync.lastDownloadedAt,
+                      offline: !workspace.offlineSync.isOnline,
+                      pendingCount:
+                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                    }}
+                  />
                   <button
-                    key={status}
                     type="button"
-                    className={`checkin-app__metric checkin-app__metric--${tone}${
-                      workspace.checkinStatus === status ? ' is-active' : ''
-                    }`}
-                    aria-pressed={workspace.checkinStatus === status}
+                    className="btn btn--ghost btn--small"
+                    disabled={!workspace.allRows.length}
                     onClick={() =>
-                      workspace.setCheckinStatus(workspace.checkinStatus === status ? 'all' : status)
+                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })
                     }
                   >
-                    <strong>{value}</strong>
-                    <small>{t(labelKey)}</small>
+                    <Download size={16} aria-hidden />
+                    {t('admin.securityPdf.excel')}
                   </button>
-                ))}
-              </div>
-            ) : null}
-
-            <header className="checkin-app__list-head">
-              <div>
-                <h1 id="checkin-list-title">{listTitle}</h1>
-                <p>
-                  {tab === 'tickets'
-                    ? t('admin.checkinApp.ticketsLead')
-                    : t('admin.checkinApp.listLead')}
-                </p>
-              </div>
-              <span className="checkin-app__result-count">
-                {t(
-                  workspace.rows.length === 1
-                    ? 'admin.checkinApp.visiblePerson'
-                    : 'admin.checkinApp.visiblePeople',
-                  { count: workspace.rows.length },
-                )}
-              </span>
+                </div>
+              ) : null}
             </header>
 
+            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
+
             <div className="checkin-app__list-toolbar">
-              <label className="checkin-app__search">
-                <Search size={16} aria-hidden />
-                <input
-                  type="search"
-                  value={workspace.query}
-                  placeholder={t('admin.checkin.searchPlaceholder')}
-                  aria-label={t('admin.checkin.searchPlaceholder')}
-                  onChange={(event) => workspace.setQuery(event.target.value)}
-                />
-              </label>
+              <div className="checkin-app__find">
+                <label className="checkin-app__search">
+                  <Search size={16} aria-hidden />
+                  <input
+                    type="search"
+                    value={workspace.query}
+                    placeholder={t('admin.checkin.searchPlaceholder')}
+                    aria-label={t('admin.checkin.searchPlaceholder')}
+                    onChange={(event) => workspace.setQuery(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={`checkin-app__scan-toggle${listScannerOpen ? ' is-active' : ''}`}
+                  aria-expanded={listScannerOpen}
+                  aria-controls="checkin-list-scanner"
+                  onClick={() => setListScannerOpen((open) => !open)}
+                >
+                  <ScanLine size={16} aria-hidden />
+                  <span>
+                    {listScannerOpen
+                      ? t('admin.checkinApp.hideScanOnList')
+                      : t('admin.checkinApp.scanOnList')}
+                  </span>
+                </button>
+              </div>
               <div className="checkin-app__filters">
                 {tab === 'tickets' ? (
-                  workspace.credentialOptions.length > 0 ? (
+                  <>
+                    {/* El estado de las entradas es el filtro: antes había una
+                        fila de cifras arriba y otra de chips abajo que hacían
+                        lo mismo. */}
                     <AdminFilterChipGroup
                       compact
-                      id="checkin-credential"
-                      label={t('admin.checkin.credentialFilter')}
-                      value={workspace.credential}
-                      onChange={workspace.setCredential}
-                      options={workspace.credentialOptions}
+                      id="checkin-ticket-status"
+                      label={t('admin.checkin.statusLabelShort')}
+                      value={workspace.checkinStatus}
+                      onChange={workspace.setCheckinStatus}
+                      options={[
+                        ['all', t('admin.checkin.filterAllStatuses'), ticketControl.total],
+                        ['ready', t('admin.checkinApp.ticketReady'), ticketControl.ready],
+                        ['done', t('admin.checkinApp.ticketInside'), ticketControl.inside],
+                        ['unpaid', t('admin.checkinApp.ticketUnpaid'), ticketControl.unpaid],
+                        ['blocked', t('admin.checkinApp.ticketBlocked'), ticketControl.blocked],
+                      ]}
                       omitNeutral
-                      allLabel={t('admin.checkin.filterAllCredentials')}
+                      allLabel={t('admin.filters.showingAll')}
                       clearable
                       hideEmpty
                     />
-                  ) : null
+                    {workspace.credentialOptions.length > 0 ? (
+                      <AdminFilterChipGroup
+                        compact
+                        id="checkin-credential"
+                        label={t('admin.checkin.credentialFilter')}
+                        value={workspace.credential}
+                        onChange={workspace.setCredential}
+                        options={workspace.credentialOptions}
+                        omitNeutral
+                        allLabel={t('admin.checkin.filterAllCredentials')}
+                        clearable
+                        hideEmpty
+                      />
+                    ) : null}
+                  </>
                 ) : (
-                  <AdminFilterChipGroup
-                    compact
-                    id="checkin-type"
-                    label={t('admin.checkin.type')}
-                    value={workspace.type}
-                    onChange={workspace.setType}
-                    options={workspace.typeOptions}
-                    omitNeutral
-                    allLabel={t('admin.filters.showingAll')}
-                    clearable
-                    hideEmpty
-                  />
+                  <>
+                    <AdminFilterChipGroup
+                      compact
+                      id="checkin-status"
+                      label={t('admin.checkin.statusLabelShort')}
+                      value={workspace.checkinStatus}
+                      onChange={workspace.setCheckinStatus}
+                      options={workspace.statusOptions}
+                      omitNeutral
+                      allLabel={t('admin.filters.showingAll')}
+                      clearable
+                      hideEmpty
+                    />
+                    <AdminFilterChipGroup
+                      compact
+                      id="checkin-type"
+                      label={t('admin.checkin.type')}
+                      value={workspace.type}
+                      onChange={workspace.setType}
+                      options={workspace.typeOptions}
+                      omitNeutral
+                      allLabel={t('admin.filters.showingAll')}
+                      clearable
+                      hideEmpty
+                    />
+                  </>
                 )}
-                <AdminFilterChipGroup
-                  compact
-                  id="checkin-status"
-                  label={t('admin.checkin.statusLabelShort')}
-                  value={workspace.checkinStatus}
-                  onChange={workspace.setCheckinStatus}
-                  options={workspace.statusOptions}
-                  omitNeutral
-                  allLabel={t('admin.filters.showingAll')}
-                  clearable
-                  hideEmpty
-                />
               </div>
             </div>
+
+            {listScannerOpen || workspace.scanResult ? (
+              <div id="checkin-list-scanner" className="checkin-app__list-scan">
+                {workspace.scanResult ? scanResultPanel : null}
+                {listScannerOpen ? (
+                  <AdminQrScanner
+                    busy={workspace.scanBusy}
+                    compact
+                    disabled={!canCheckIn}
+                    feedbackPrefs={workspace.feedbackPrefs}
+                    holdRepeat={Boolean(workspace.scanResult)}
+                    onFeedbackPrefsChange={workspace.persistFeedbackPrefs}
+                    onScan={workspace.handleScan}
+                  />
+                ) : null}
+              </div>
+            ) : null}
 
             <AdminDataTable
               ariaLabel={listTitle}
@@ -578,7 +762,7 @@ export default function CheckInAppPage({
                   label: t('admin.columns.attendee'),
                   mobile: 'primary',
                   fixed: 'left',
-                  width: 200,
+                  width: 220,
                   render: (row) => (
                     <AdminIdentityCell
                       name={row.name}
@@ -590,27 +774,30 @@ export default function CheckInAppPage({
                   ),
                 },
                 {
+                  // Tipo y categoría en una sola columna de dos renglones: por
+                  // separado, la categoría quedaba en 160 px y se cortaba.
                   key: 'type',
-                  label: t('admin.checkin.type'),
-                  className: 'data-table__column--clip',
-                  mobile: 'hidden',
-                  width: 120,
-                  render: (row) => <DoorClip>{checkinTypeLabel(row, t)}</DoorClip>,
-                },
-                {
-                  key: 'meta',
                   label: t('admin.columns.category'),
                   className: 'data-table__column--clip',
                   mobile: 'hidden',
-                  width: 180,
-                  render: (row) => <DoorClip>{row.meta}</DoorClip>,
+                  width: 240,
+                  render: (row) => (
+                    <span className="checkin-app__kind">
+                      <DoorClip>{checkinTypeLabel(row, t)}</DoorClip>
+                      {row.meta ? (
+                        <span className="checkin-app__kind-meta">
+                          <DoorClip>{row.meta}</DoorClip>
+                        </span>
+                      ) : null}
+                    </span>
+                  ),
                 },
                 {
                   key: 'day',
                   label: t('admin.checkin.dayLabel'),
                   className: 'data-table__column--clip',
                   mobile: tab === 'tickets' ? 'default' : 'hidden',
-                  width: 140,
+                  width: 120,
                   render: (row) => <DoorClip>{formatCheckinRowDay(row, eventDays, t)}</DoorClip>,
                 },
                 ...(tab === 'tickets'
@@ -620,7 +807,7 @@ export default function CheckInAppPage({
                         label: t('admin.checkin.validUntil'),
                         className: 'data-table__column--clip',
                         mobile: 'hidden',
-                        width: 140,
+                        width: 120,
                         render: (row) => (
                           <DoorClip>
                             {row.validUntil
@@ -645,32 +832,68 @@ export default function CheckInAppPage({
                   label: t('admin.columns.status'),
                   mobile: 'badge',
                   mobileLabel: '',
-                  width: 108,
-                  render: (row) => <StatusBadge value={row.status} />,
+                  // "Pendiente de pago" entero: a 108 px se cortaba.
+                  width: 140,
+                  render: (row) => {
+                    const state = checkinRowDoorState(row)
+                    return (
+                      <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
+                        {t(`admin.checkinApp.rowState.${state}`)}
+                      </Pill>
+                    )
+                  },
                 },
                 {
                   key: 'action',
                   label: t('admin.columns.action'),
                   mobile: 'action',
                   fixed: 'right',
-                  width: 132,
-                  render: (row) =>
-                    row.status === 'usada' ? (
-                      <span className="checkin-app__admitted">
-                        <CheckCircle2 size={14} aria-hidden />
-                        {t('admin.checkinApp.admitted')}
+                  width: 156,
+                  render: (row) => {
+                    if (row.status === 'usada') {
+                      // La pastilla ya dice "Ingresó": acá solo la hora, que
+                      // es lo que se pregunta ante un reclamo.
+                      const at = formatAdmissionTime(row.checkedInAt, locale)
+                      if (!at) return null
+                      return (
+                        <span className="checkin-app__admitted">
+                          <CheckCircle2 size={14} aria-hidden />
+                          <span aria-hidden>{at}</span>
+                          <span className="visually-hidden">
+                            {t('admin.checkinApp.admittedAt', { time: at })}
+                          </span>
+                        </span>
+                      )
+                    }
+                    // Pagado pero cerrado para este puesto o esta fecha: el
+                    // motivo va debajo del botón. Sin pagar, la pastilla de
+                    // estado ya lo dice y no se repite.
+                    const reason = workspace.admitBlockReason(row)
+                    const reasonText =
+                      reason && reason !== 'status' && reason !== 'permission'
+                        ? t(`admin.checkinApp.blockReason.${reason}`)
+                        : null
+                    const reasonId = reasonText ? `checkin-block-${row.id}` : undefined
+                    return (
+                      <span className="checkin-app__action">
+                        <button
+                          type="button"
+                          className="checkin-app__admit-btn"
+                          disabled={reason !== null}
+                          aria-describedby={reasonId}
+                          onClick={() => workspace.handleCheckIn(row)}
+                        >
+                          <ShieldCheck size={14} aria-hidden />
+                          {t('admin.checkin.markEntry')}
+                        </button>
+                        {reasonText ? (
+                          <small id={reasonId} className="checkin-app__block-reason">
+                            {reasonText}
+                          </small>
+                        ) : null}
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="checkin-app__admit-btn"
-                        disabled={!workspace.canAdmitRow(row)}
-                        onClick={() => workspace.handleCheckIn(row)}
-                      >
-                        <ShieldCheck size={14} aria-hidden />
-                        {t('admin.checkin.markEntry')}
-                      </button>
-                    ),
+                    )
+                  },
                 },
               ]}
               rows={workspace.rows}
@@ -679,6 +902,20 @@ export default function CheckInAppPage({
           </section>
         )}
       </main>
+
+      {exitOpen && unsentCount > 0 ? (
+        <CheckInExitDialog
+          isOnline={workspace.offlineSync.isOnline}
+          pendingCount={unsentCount}
+          syncing={workspace.offlineSync.syncing}
+          onCancel={() => setExitOpen(false)}
+          onConfirm={() => {
+            setExitOpen(false)
+            onExit?.()
+          }}
+          onSync={() => void workspace.offlineSync.syncNow()}
+        />
+      ) : null}
     </div>
   )
 }

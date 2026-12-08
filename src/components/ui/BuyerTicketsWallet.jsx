@@ -1,7 +1,7 @@
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/buyer-tickets-wallet.css'
-import { useEffect, useRef, useState } from 'react'
-import { Download, Lock, Printer } from 'lucide-react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Clock, FileText, Lock, QrCode, Share2 } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
@@ -9,6 +9,9 @@ import TicketSealedCard from './TicketSealedCard.jsx'
 import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
+import TicketPdfSheet from './TicketPdfSheet.jsx'
+import TicketHandoutList from './TicketHandoutList.jsx'
+import TicketDoorPass from './TicketDoorPass.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
@@ -23,6 +26,10 @@ import { ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { describeBuyerBundle } from '../../lib/ticketBundle.js'
 import { groupCredentialsByBundle } from '../../lib/ticketCredentials.js'
 import { formatTicketRevealShort } from '../../lib/ticketReveal.js'
+import { isPdfExportable, maskDocument, ticketPdfFilename, ticketQrText } from '../../lib/ticketPdf.js'
+import { generateCredentialQr } from '../../lib/credentialQr.js'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
+import { canSharePdf } from '../../services/ticketPdfService.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
 import { TICKET_ACCESS_POLICY_MODE } from '../../lib/ticketValidityPolicy.js'
 import {
@@ -31,6 +38,7 @@ import {
   generateEventCard,
   preloadEventCardCapture,
 } from '../../services/eventCardService.js'
+import { useDeviceSave } from '../../hooks/useDeviceSave.js'
 
 async function waitForPassImagesReady(node, { timeoutMs = 4000 } = {}) {
   if (!node) return
@@ -64,21 +72,35 @@ function displayEventDate(ticket, event, locale) {
  * el código se genera recién cuando esa fila está elegida y el pago está acreditado.
  */
 export default function BuyerTicketsWallet({
+  // Para el buscador de Mis entradas: `downloadPdf(ids)` y `show(id)`.
+  actionsRef = null,
   anchorId,
   catalogTypes = [],
   event = null,
+  heroImageUrl = null,
+  // Con una búsqueda escrita, la lista de resultados reemplaza a "Repartir
+  // entradas" (no se muestran dos listas de las mismas personas).
+  highlight = '',
   onChangeDay = null,
+  onExportStateChange = null,
   orderStatus,
+  renderTicketActions = null,
   tickets = [],
 }) {
   const { locale, t } = useI18n()
   const stageRef = useRef(null)
+  const rootRef = useRef(null)
   const switcherRef = useRef(null)
   const lastIndexRef = useRef(0)
   const [dayKey, setDayKey] = useState('all')
   const [pickedId, setPickedId] = useState(null)
-  const [downloading, setDownloading] = useState(false)
+  // `downloading` es la impresión; la imagen la lleva `passSave` (se arma al
+  // primer gesto y va a Fotos en iPhone, a Galería en Android).
+  const [printing, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
+  const passSave = useDeviceSave()
+  const downloading = printing || passSave.state === 'busy'
+  const [doorOpen, setDoorOpen] = useState(false)
   const qrReady = orderStatus === 'aprobado'
   const dayOptions = { locale, catalogTypes }
 
@@ -204,18 +226,35 @@ export default function BuyerTicketsWallet({
     return { blob, filename }
   }
 
-  async function handleDownload(ticket) {
-    setDownloading(true)
+  // Qué entrada y con qué datos: si cambia el QR o el titular, se arma de nuevo.
+  function passKey(ticket) {
+    return [
+      ticket?.id,
+      ticket?.ticketCode,
+      ticket?.gateCode,
+      ticket?.attendeeName,
+      ticket?.status,
+    ].join('|')
+  }
+
+  async function buildPassImage(ticket) {
+    const captured = await capturePass(ticket)
+    if (!captured) throw new Error('Sin pase para capturar')
+    return captured
+  }
+
+  function primeDownload(ticket) {
+    if (ticket) passSave.prime(passKey(ticket), () => buildPassImage(ticket))
+  }
+
+  function handleDownload(ticket) {
     setDownloadError('')
-    try {
-      const captured = await capturePass(ticket)
-      if (captured) downloadCard(captured.blob, captured.filename)
-    } catch (err) {
-      console.error('BuyerTicketsWallet: descarga de entrada', err)
-      setDownloadError(t('pages.tickets.downloadPassError'))
-    } finally {
-      setDownloading(false)
-    }
+    passSave
+      .save(passKey(ticket), () => buildPassImage(ticket))
+      .catch((err) => {
+        console.error('BuyerTicketsWallet: descarga de entrada', err)
+        setDownloadError(t('pages.tickets.downloadPassError'))
+      })
   }
 
   async function handlePrint(ticket) {
@@ -252,6 +291,116 @@ export default function BuyerTicketsWallet({
   }
 
   const eventTitle = selected?.eventTitle || event?.title || ''
+
+  // ── PDF para compartir ─────────────────────────────────────────────
+  // Una hoja por entrada, sin DNI: el archivo se reenvía a quien va a entrar.
+  const pdf = useTicketPdfExport()
+  const shareAvailable = useMemo(() => canSharePdf(), [])
+  const allDaysById = new Map(described.map((item) => [item.ticket.id, item.days]))
+  const exportableTickets = visibleTickets.filter((ticket) => isPdfExportable(ticket))
+
+  function pdfSheetProps(ticket, position) {
+    const multi =
+      (bundles.find((bundle) => bundle.credentials.some((item) => item.id === ticket.id))
+        ?.credentials.length ?? 0) > 1
+    const access = ticketTypeNameParts(ticketKindLabel(ticket, multi), locale)
+    const scopes = ticket.credentialScopes ?? []
+    const zones =
+      scopes.length > 0 && (multi || scopes.some((scope) => scope !== 'gate_tickets'))
+        ? zoneScopeList(scopes, t)
+        : ''
+    return {
+      eventTitle: ticket.eventTitle || event?.title || '',
+      date: displayEventDate(ticket, event, locale),
+      venue: ticket.eventVenue || event?.venue || '',
+      dayLabel: allDaysById.get(ticket.id)?.label ?? '',
+      accessTitle: access.title,
+      zones,
+      holder: ticket.attendeeName,
+      holderDocument: maskDocument(ticket.attendeeDni),
+      gateCode: ticket.gateCode || '',
+      ticketCode: ticket.ticketCode || '',
+      position,
+    }
+  }
+
+  // Modo puerta: las entradas con QR vivo de la compra, en el orden de la
+  // billetera. Mismo texto de QR que el pase y el PDF.
+  const doorPasses = exportableTickets.map((ticket) => {
+    const sheet = pdfSheetProps(ticket, null)
+    return {
+      id: ticket.id,
+      qrText: ticketQrText(ticket, event?.slug),
+      holder: ticket.attendeeName,
+      access: sheet.accessTitle,
+      dayLabel: sheet.dayLabel,
+      gateCode: ticket.gateCode || '',
+    }
+  })
+
+  // Los QR vivos de la compra se imprimen una vez, al montar: pasar de una
+  // entrada a otra (acá o en modo puerta) los pinta en el primer cuadro en vez
+  // de mostrar la trama de carga cada vez. Es la misma caché que usan el pase
+  // y el PDF; nada de esto se muestra hasta que la entrada está a la vista.
+  const doorQrKey = doorPasses.map((pass) => pass.qrText).join('|')
+  useEffect(() => {
+    doorPasses.forEach((pass) => {
+      if (pass.qrText) generateCredentialQr(pass.qrText).catch(() => {})
+    })
+    // doorQrKey resume `doorPasses`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doorQrKey])
+
+  function exportPdf(list, { share = false, separate = false } = {}) {
+    const ready = list.filter((ticket) => isPdfExportable(ticket))
+    if (ready.length === 0) return
+    const items = ready.map((ticket, index) => ({
+      ticket,
+      qrText: ticketQrText(ticket, event?.slug),
+      filename: ticketPdfFilename({
+        eventSlug: ticket.eventSlug || event?.slug || '',
+        holders: [ticket.attendeeName],
+        code: ticket.ticketCode,
+      }),
+      props: pdfSheetProps(ticket, ready.length > 1 ? { index: index + 1, total: ready.length } : null),
+    }))
+    return pdf.run({
+      items,
+      heroUrl: heroImageUrl ?? event?.heroImageUrl ?? null,
+      filename: ticketPdfFilename({
+        eventSlug: ready[0].eventSlug || event?.slug || '',
+        holders: ready.map((ticket) => ticket.attendeeName),
+      }),
+      title: t('pages.tickets.pdf.shareTitle', { event: ready[0].eventTitle || event?.title || '' }),
+      share,
+      separate,
+    })
+  }
+
+  // El buscador de Mis entradas baja PDFs y abre entradas de esta billetera
+  // sin duplicar el armado: usa este mismo exportPdf y este mismo pase.
+  useImperativeHandle(actionsRef, () => ({
+    downloadPdf(ids) {
+      return exportPdf(
+        tickets.filter((ticket) => ids.includes(ticket.id)),
+        { share: shareAvailable },
+      )
+    },
+    show(id) {
+      setDayKey('all')
+      setPickedId(id)
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      requestAnimationFrame(() =>
+        rootRef.current?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }),
+      )
+    },
+  }))
+
+  useEffect(() => {
+    onExportStateChange?.({ busy: pdf.busy, failed: pdf.failed })
+    // Sólo avisa cuando cambia el estado del PDF.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdf.busy, pdf.failed])
 
   /**
    * Quién es y qué abre esta entrada. Es la misma ficha sellada, habilitada o
@@ -304,7 +453,7 @@ export default function BuyerTicketsWallet({
   ) : null
 
   return (
-    <div className="buyer-tickets-wallet" id={anchorId || undefined}>
+    <div className="buyer-tickets-wallet" id={anchorId || undefined} ref={rootRef}>
       {filtersHelp ? (
         <div className="buyer-tickets-wallet__filters" role="group" aria-label={t('pages.tickets.wallet.filterAria')}>
           <button
@@ -375,7 +524,10 @@ export default function BuyerTicketsWallet({
             </header>
           ) : null}
           {/* Es igual para toda la compra: una vez arriba, no en cada fila. */}
-          <p className="buyer-tickets-wallet__order-status">{t('pages.tickets.qrHeldTicket')}</p>
+          <p className="buyer-tickets-wallet__order-status">
+            <Clock size={14} aria-hidden />
+            {t('pages.tickets.qrHeldTicket')}
+          </p>
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''
@@ -404,31 +556,39 @@ export default function BuyerTicketsWallet({
                             un botón que parezca hacer algo. */}
                         <div className="buyer-tickets-wallet__row">
                           <span className="buyer-tickets-wallet__row-main">
-                            <strong>{ticket.attendeeName}</strong>
                             {typeName.title ? (
                               <span className="buyer-tickets-wallet__row-type">{typeName.title}</span>
                             ) : null}
+                            <strong>{ticket.attendeeName}</strong>
+                            {dayLabel ? (
+                              <span className="buyer-tickets-wallet__row-meta">{dayLabel}</span>
+                            ) : null}
+                            {/* Lo que se pagó además de la entrada: con la compra
+                                pendiente era invisible hasta que se habilitaba el QR. */}
+                            {ticket.addons?.length ? (
+                              <span className="buyer-tickets-wallet__row-meta">
+                                {ticket.addons
+                                  .map((addon) => addon?.label)
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            ) : null}
+                            {showZones ? (
+                              <span className="buyer-tickets-wallet__row-meta">
+                                {t('pages.tickets.credentialOpens', {
+                                  zones: zoneScopeList(scopes, t),
+                                })}
+                              </span>
+                            ) : null}
                           </span>
-                          {dayLabel ? (
-                            <span className="buyer-tickets-wallet__row-meta">{dayLabel}</span>
-                          ) : null}
-                          {/* Lo que se pagó además de la entrada: con la compra
-                              pendiente era invisible hasta que se habilitaba el QR. */}
-                          {ticket.addons?.length ? (
-                            <span className="buyer-tickets-wallet__row-meta">
-                              {ticket.addons
-                                .map((addon) => addon?.label)
-                                .filter(Boolean)
-                                .join(' · ')}
+                          {/* El talón: dónde va a estar el QR. El estado ya
+                              se dice arriba, una vez para toda la compra. */}
+                          <span className="buyer-tickets-wallet__row-qr" aria-hidden>
+                            <span className="buyer-tickets-wallet__row-qr-mark">
+                              <Lock size={16} />
                             </span>
-                          ) : null}
-                          {showZones ? (
-                            <span className="buyer-tickets-wallet__row-meta">
-                              {t('pages.tickets.credentialOpens', {
-                                zones: zoneScopeList(scopes, t),
-                              })}
-                            </span>
-                          ) : null}
+                            <small>{t('pages.tickets.wallet.qrEyebrow')}</small>
+                          </span>
                         </div>
                       </li>
                     )
@@ -492,6 +652,7 @@ export default function BuyerTicketsWallet({
               <TicketPassPreview
                 live
                 interactive={false}
+                entrance={false}
                 attendeeName={selected.attendeeName}
                 credentialLabel={selectedMulti ? selectedAccess.title : ''}
                 date={displayEventDate(selected, event, locale)}
@@ -499,7 +660,7 @@ export default function BuyerTicketsWallet({
                 eventSlug={selected.eventSlug || event?.slug || ''}
                 eventTitle={selected.eventTitle || event?.title || ''}
                 displayCode={selected.gateCode || selected.ticketCode || ''}
-                qrCode={selected.qrToken}
+                qrCode={selected.signedCredential ?? selected.qrToken}
                 venue={selected.eventVenue || event?.venue || ''}
               />
             </div>
@@ -560,30 +721,80 @@ export default function BuyerTicketsWallet({
                   </p>
                 ) : null}
                 {qrLive ? (
-                  <div className="buyer-tickets-wallet__actions">
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={downloading}
-                      onClick={() => handleDownload(selected)}
-                    >
-                      <Download size={15} aria-hidden />
-                      {downloading ? t('pages.tickets.downloadingPass') : t('pages.tickets.downloadPass')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--outline"
-                      disabled={downloading}
-                      onClick={() => handlePrint(selected)}
-                    >
-                      <Printer size={15} aria-hidden />
-                      {t('pages.tickets.printPass')}
-                    </button>
-                  </div>
+                  <>
+                    <div className="buyer-tickets-wallet__actions">
+                      <button type="button" className="btn" onClick={() => setDoorOpen(true)}>
+                        <QrCode size={15} aria-hidden />
+                        {t('pages.tickets.doorPass.open')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--outline"
+                        disabled={pdf.busy || downloading}
+                        onClick={() => exportPdf([selected])}
+                      >
+                        <FileText size={15} aria-hidden />
+                        {pdf.busy ? t('pages.tickets.pdf.generating') : t('pages.tickets.pdf.download')}
+                      </button>
+                      {shareAvailable ? (
+                        <button
+                          type="button"
+                          className="btn btn--outline"
+                          disabled={pdf.busy || downloading}
+                          onClick={() => exportPdf([selected], { share: true })}
+                        >
+                          <Share2 size={15} aria-hidden />
+                          {t('pages.tickets.pdf.share')}
+                        </button>
+                      ) : null}
+                      {/* Acciones de otra pieza sobre esta entrada (por ejemplo,
+                          agregarla a una billetera del teléfono). */}
+                      {renderTicketActions ? renderTicketActions(selected) : null}
+                    </div>
+                    <p className="buyer-tickets-wallet__note">{t('pages.tickets.pdf.hint')}</p>
+                    <div className="buyer-tickets-wallet__more">
+                      <button
+                        type="button"
+                        className="buyer-tickets-wallet__text"
+                        disabled={pdf.busy || downloading}
+                        onClick={() => handleDownload(selected)}
+                        onPointerDown={() => primeDownload(selected)}
+                        onPointerEnter={() => primeDownload(selected)}
+                        onFocus={() => primeDownload(selected)}
+                      >
+                        {passSave.state === 'busy'
+                          ? t('pages.tickets.downloadingPass')
+                          : passSave.state === 'ready'
+                            ? t('pages.tickets.downloadPassReady')
+                            : t('pages.tickets.downloadPass')}
+                      </button>
+                      <button
+                        type="button"
+                        className="buyer-tickets-wallet__text"
+                        disabled={pdf.busy || downloading}
+                        onClick={() => handlePrint(selected)}
+                      >
+                        {t('pages.tickets.printPass')}
+                      </button>
+                    </div>
+                    {highlight ? null : (
+                    <TicketHandoutList
+                      tickets={visibleTickets}
+                      describe={(ticket) => pdfSheetProps(ticket, null).accessTitle}
+                      shareAvailable={shareAvailable}
+                      busy={pdf.busy || downloading}
+                      onDownload={(ticket) => exportPdf([ticket])}
+                      onShare={(ticket) => exportPdf([ticket], { share: true })}
+                      // Todas en un solo PDF, una hoja por entrada: un archivo
+                      // para imprimir o reenviar entero.
+                      onDownloadAll={() => exportPdf(exportableTickets, { share: shareAvailable })}
+                    />
+                    )}
+                  </>
                 ) : null}
-                {downloadError ? (
+                {downloadError || pdf.failed ? (
                   <p className="buyer-tickets-wallet__error" role="alert">
-                    {downloadError}
+                    {downloadError || t('pages.tickets.pdf.error')}
                   </p>
                 ) : null}
               </div>
@@ -592,6 +803,24 @@ export default function BuyerTicketsWallet({
         </div>
       ) : null}
           </MotionContentSwap>
+        </div>
+      ) : null}
+
+      {doorOpen && doorPasses.length > 0 ? (
+        <TicketDoorPass
+          open
+          onClose={() => setDoorOpen(false)}
+          eventTitle={eventTitle}
+          passes={doorPasses}
+          initialId={selected?.id ?? null}
+        />
+      ) : null}
+
+      {pdf.job ? (
+        <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+          {pdf.job.items.map((item) => (
+            <TicketPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+          ))}
         </div>
       ) : null}
     </div>

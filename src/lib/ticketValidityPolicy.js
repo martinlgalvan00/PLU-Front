@@ -182,6 +182,38 @@ export function pickCompetitorCheckInToday(checkIns, at = new Date()) {
   )
 }
 
+/**
+ * El ingreso que agota una ENTRADA en la jornada vigente (hoy, en Argentina),
+ * o null si todavía puede entrar hoy. Lee la misma llave que escribe
+ * `staff_check_in_ticket` (`resolve_ticket_type_access_window`):
+ *
+ * - `once_total` quema la entrada entera: cuenta cualquier día.
+ * - `event_day:<día>` quema sólo ese día: un ingreso de ayer no la agota hoy.
+ * - Pase de 1 día a elección (`first_entry_day`): el primer ingreso traba el
+ *   día, así que cualquier ingreso de la puerta la agota.
+ * - `warmup:…` es la entrada en calor, no la puerta: no cuenta.
+ * - Sin llave (lectura vieja): manda el día del escaneo; sin hora tampoco se
+ *   sabe, y se toma como usada (no se reentrega un QR dudoso).
+ */
+export function ticketEntryUsedToday(ticket, now = new Date()) {
+  const rows = ticket?.check_ins ?? ticket?.checkIns
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const today = competitorAccessWindowKey(now)
+  const mode = ticket?.qr_validity_mode ?? ticket?.qrValidityMode ?? ticket?.validityMode ?? null
+  const lockedOnFirstEntry = mode === TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY
+  const scannedAt = (row) => row?.scanned_at ?? row?.scannedAt ?? null
+  const spending = rows.filter((row) => {
+    const key = row?.access_window_key ?? row?.accessWindowKey ?? null
+    if (key && key.startsWith('warmup:')) return false
+    if (lockedOnFirstEntry || key === 'once_total') return true
+    if (key) return key === today
+    const scanned = scannedAt(row)
+    return !scanned || competitorAccessWindowKey(scanned) === today
+  })
+  if (spending.length === 0) return null
+  return [...spending].sort((a, b) => String(scannedAt(a) ?? '').localeCompare(String(scannedAt(b) ?? '')))[0]
+}
+
 /** Suma un día de calendario a un `YYYY-MM-DD` sin pasar por la zona local. */
 export function addCalendarDay(isoDate) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate ?? '').trim())

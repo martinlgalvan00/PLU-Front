@@ -22,6 +22,14 @@ describe('rutas de documentos de afiliación', () => {
     expect(routes).toContain("bucket: 'athlete-documents'")
   })
 
+  it('los documentos del panel solo los ven ficha de atleta y afiliaciones, no tablero ni pagos', () => {
+    expect(routes).toMatch(
+      /const documentsGuard = requirePermission\(\s*\['admin\.athletes\.read', 'admin\.memberships\.read'\],/,
+    )
+    expect(routes).toMatch(/'\/admin\/:athleteId\/documents',\s*\.\.\.documentsGuard,/)
+    expect(routes).toMatch(/'\/admin\/:athleteId\/documents\/:kind',\s*\.\.\.documentsGuard,/)
+  })
+
   it('el checkout de afiliación y combo siempre exige el pack; la inscripción respeta grandfathering', () => {
     expect(routes).toContain("await assertAthleteDocumentsComplete(auth.athleteId, 'membership')")
     expect(routes).toContain("await assertAthleteDocumentsComplete(auth.athleteId, 'combo')")

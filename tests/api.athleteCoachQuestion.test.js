@@ -181,4 +181,57 @@ describe('PATCH /api/athletes/me con entrenador', () => {
       await target.close()
     }
   })
+
+  it('"Soy entrenador/a" se guarda aparte y vuelve en el atleta', async () => {
+    const setIsCoach = vi.fn().mockResolvedValue(true)
+    const update = vi.fn().mockResolvedValue({ id: ATHLETE_ID })
+    const target = appWith({ setIsCoach, update })
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me`, {
+        method: 'PATCH',
+        headers: athleteHeaders,
+        body: JSON.stringify({ ...PROFILE, isCoach: true }),
+      })
+      expect(response.status).toBe(200)
+      expect(setIsCoach).toHaveBeenCalledWith(ATHLETE_ID, true)
+      expect((await response.json()).athlete.is_coach).toBe(true)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('sin isCoach en el cuerpo no lo toca (un cliente viejo no lo apaga)', async () => {
+    const setIsCoach = vi.fn()
+    const update = vi.fn().mockResolvedValue({ id: ATHLETE_ID })
+    const target = appWith({ setIsCoach, update })
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me`, {
+        method: 'PATCH',
+        headers: athleteHeaders,
+        body: JSON.stringify(PROFILE),
+      })
+      expect(response.status).toBe(200)
+      expect(setIsCoach).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('rechaza un isCoach que no es booleano', async () => {
+    const setIsCoach = vi.fn()
+    const update = vi.fn().mockResolvedValue({ id: ATHLETE_ID })
+    const target = appWith({ setIsCoach, update })
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me`, {
+        method: 'PATCH',
+        headers: athleteHeaders,
+        body: JSON.stringify({ ...PROFILE, isCoach: 'si' }),
+      })
+      expect(response.status).toBe(400)
+      expect(setIsCoach).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
 })

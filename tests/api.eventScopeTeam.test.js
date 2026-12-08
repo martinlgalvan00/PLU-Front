@@ -57,7 +57,7 @@ const guardB = {
   profile: { firstName: 'Puerta', lastName: 'B' },
 }
 
-async function setup({ role = 'organizer' } = {}) {
+async function setup({ role = 'organizer', extraUsers = [] } = {}) {
   const actor =
     role === 'organizer'
       ? await buildStaffUser({
@@ -65,7 +65,7 @@ async function setup({ role = 'organizer' } = {}) {
           eventAccess: [{ eventId: A.id, eventSlug: A.slug }],
         })
       : await buildStaffUser({ email: 'admin-equipo@plu.test' })
-  const users = [actor, { ...guardA }, { ...guardB }]
+  const users = [actor, { ...guardA }, { ...guardB }, ...extraUsers]
   const zones = [
     { id: 'zone-a', eventId: A.id, eventSlug: A.slug, name: 'Puerta A', scope: 'gate_tickets', sortOrder: 0 },
     { id: 'zone-b', eventId: B.id, eventSlug: B.slug, name: 'Puerta B', scope: 'gate_tickets', sortOrder: 0 },
@@ -80,7 +80,7 @@ async function setup({ role = 'organizer' } = {}) {
     }),
   )
   const { cookie } = await loginStaff(target.url, { email: actor.email })
-  return { target, cookie, users, zones }
+  return { target, cookie, users, zones, prisma }
 }
 
 async function call(ctx, method, path, body) {
@@ -99,6 +99,33 @@ async function call(ctx, method, path, body) {
 }
 
 const notAssigned = (result) => result.status === 403 && result.body?.code === 'event_not_assigned'
+
+it('un gestor por evento no puede tomar una cuenta de Seguridad global', async () => {
+  const existing = {
+    ...guardA,
+    id: 'global-guard',
+    email: 'seguridad-global@plu.test',
+    eventId: null,
+    eventSlug: null,
+  }
+  const ctx = await setup({ extraUsers: [existing] })
+  try {
+    const member = { name: 'Seguridad Global', email: existing.email }
+    const single = await call(ctx, 'POST', '/api/auth/security-users', {
+      ...member,
+      eventId: A.id,
+    })
+    expect(single.status).toBe(409)
+    const bulk = await call(ctx, 'POST', '/api/auth/security-users/bulk', {
+      eventId: A.id,
+      users: [member],
+    })
+    expect(bulk.body.created).toEqual([])
+    expect(existing.eventId).toBeNull()
+  } finally {
+    await ctx.target.close()
+  }
+})
 
 describe('organizador: zonas del evento', () => {
   it('lista y crea zonas en SU evento, y no en otro', async () => {
@@ -209,6 +236,28 @@ describe('organizador: cuentas de seguridad', () => {
       expect(propio.status).toBe(200)
       expect(propio.body.users.map((user) => user.email)).toEqual([guardA.email])
       expect(notAssigned(await call(ctx, 'GET', `/api/auth/security-users?eventId=${B.id}`))).toBe(true)
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
+  it('lee cómo entró el equipo de su evento y nunca el de otro', async () => {
+    const ctx = await setup()
+    try {
+      const open = { expiresAt: new Date(Date.now() + 3_600_000), revokedAt: null }
+      await ctx.prisma.session.create({ data: { ...open, userId: guardA.id, tokenHash: 'h-a', userAgent: 'ua-a' } })
+      await ctx.prisma.session.create({ data: { ...open, userId: guardB.id, tokenHash: 'h-b', userAgent: 'ua-b' } })
+
+      const propio = await call(ctx, 'GET', `/api/auth/security-users/access-activity?eventId=${A.id}`)
+      expect(propio.status).toBe(200)
+      // Solo la cuenta de SU evento, con SUS sesiones: nada de la puerta B.
+      expect(propio.body.activity.map((row) => row.userId)).toEqual([guardA.id])
+      expect(propio.body.activity[0].activeSessions).toBe(1)
+      expect(JSON.stringify(propio.body)).not.toContain('ua-b')
+
+      expect(
+        notAssigned(await call(ctx, 'GET', `/api/auth/security-users/access-activity?eventId=${B.id}`)),
+      ).toBe(true)
     } finally {
       await ctx.target.close()
     }

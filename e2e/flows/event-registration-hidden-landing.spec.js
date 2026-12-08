@@ -473,7 +473,7 @@ test.describe('atleta · checkout de competencia', () => {
     // El input está recortado a 1px: el click forzado no lo marca. Se toca la
     // pastilla, que es lo que usa el atleta, y se espera el estado de React.
     const cashPill = page
-      .locator('.register-competition-form label.plu-checkout__pill', { hasText: /efectivo/i })
+      .locator('.register-competition-form :is(label.plu-checkout__pill, label.sel-card)', { hasText: /efectivo/i })
       .first()
     await cashPill.click()
     await expect(cashPill.locator('input')).toBeChecked()

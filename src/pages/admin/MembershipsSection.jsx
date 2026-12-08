@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, PencilLine, QrCode, Trash2 } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, PencilLine, Plus, QrCode, Trash2 } from 'lucide-react'
+import Button from '../../components/ui/Button.jsx'
 import AdminListSection from '../../components/admin/AdminListSection.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminPaymentReconciliationAlert from '../../components/admin/AdminPaymentReconciliationAlert.jsx'
@@ -10,9 +11,9 @@ import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmD
 import AdminSavedViews from '../../components/admin/AdminSavedViews.jsx'
 import MembershipCredentialModal from '../../components/admin/MembershipCredentialModal.jsx'
 import MembershipManualStatusDialog from '../../components/admin/MembershipManualStatusDialog.jsx'
+import ManualMembershipDialog from '../../components/admin/ManualMembershipDialog.jsx'
 import { AdminAthleteDocumentsDialog } from '../../components/admin/AdminAthleteDocuments.jsx'
 import PaymentRecoveryAction from '../../components/admin/PaymentRecoveryAction.jsx'
-import Pill from '../../components/ui/Pill.jsx'
 import {
   AdminIdentityCell,
   AdminMonoCell,
@@ -112,6 +113,7 @@ export default function MembershipsSection({
   // diálogo y las dos exigen motivo. `{ id, athlete, status }`.
   const [manualTarget, setManualTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [documentsTarget, setDocumentsTarget] = useState(null)
   // Default abierto: si el GET falla no bloqueamos la pantalla. Un `false`
   // explícito del interruptor es lo único que congela Activar / Dar de baja.
@@ -410,6 +412,19 @@ export default function MembershipsSection({
         subtitle={t('admin.sections.memberships.subtitle')}
         readOnlyHint={!canManage ? t('admin.sections.memberships.readOnlyHint') : null}
         totalCount={memberships.length}
+        actions={
+          canManage ? (
+            <Button
+              type="button"
+              variant="gold"
+              className="btn--small"
+              onClick={() => setManualEntryOpen(true)}
+            >
+              <Plus size={15} aria-hidden />
+              {t('admin.manualEntry.open.membership')}
+            </Button>
+          ) : null
+        }
         filters={[
           {
             id: 'status',
@@ -548,10 +563,12 @@ export default function MembershipsSection({
                 <EntitlementStateCell
                   backing={row.stateBacking}
                   badge={
+                    // Dato de contexto, no un segundo estado: como pastilla con
+                    // punto se leía "Activa ● Torneo", dos estados seguidos.
                     row.hasTournamentRegistration ? (
-                      <Pill tone="info">
+                      <span className="admin-state-cell__tag">
                         {t('admin.sections.memberships.registeredToTournamentBadge')}
-                      </Pill>
+                      </span>
                     ) : null
                   }
                   status={row.operationalStatus}
@@ -682,6 +699,7 @@ export default function MembershipsSection({
                 return (
                   <AdminTableActions
                     className="admin-membership-actions"
+                    data-tour="membership-actions"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {actionList.slice(0, 1)}
@@ -753,6 +771,14 @@ export default function MembershipsSection({
             cancelLabel="Cancelar"
             confirmLabel="Eliminar definitivamente"
             busyLabel="Eliminando…"
+          />
+        ) : null}
+
+        {manualEntryOpen ? (
+          <ManualMembershipDialog
+            canSettle={canForceSettle}
+            onClose={() => setManualEntryOpen(false)}
+            onCreated={() => void onRefreshAthleteData?.()}
           />
         ) : null}
       </AdminListSection>

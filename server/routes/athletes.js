@@ -13,7 +13,7 @@ import {
 import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
 import { etagMatches, PRIVATE_REVALIDATE_CACHE, weakEtagFromParts } from '../lib/http.js'
 import { AUTH_PORTRAIT_CACHE_CONTROL, isSafeStoragePhotoPath } from '../lib/publicPortraitUrl.js'
-import { PUBLIC_PORTRAIT_CACHE_CONTROL, sendPortraitBinary } from '../lib/portraitBinaryCache.js'
+import { sendPortraitBinary } from '../lib/portraitBinaryCache.js'
 import { touchProofAccessed } from '../modules/payments/paymentProofRetention.js'
 import { resolveEventRegistrationOpensAt } from '../lib/registrationSchedule.js'
 import { promotionCodeAllowsChannel } from '../../shared/promotionPaymentChannels.js'
@@ -30,7 +30,7 @@ async function resolveScopedRegistrationOpensAt(env, supabase, eventSlug) {
   if (resolvePaidCheckoutOverride(env) !== null) return null
   return resolveEventRegistrationOpensAt(supabase, { eventSlug })
 }
-import { validateBody } from '../lib/validate.js'
+import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { REGISTRATION_IMPORT_BATCH_SIZE } from '../../shared/registrationSheet.js'
 import { runRegistrationSheetImport } from '../services/registrationSheetImport.js'
 import { requirePermission } from '../middleware/auth.js'
@@ -208,6 +208,7 @@ import {
   requireAthleteSession,
   revokeAthleteSession,
 } from '../services/athleteSessionService.js'
+import { listAthleteMeetResults } from '../services/athleteMeetResults.js'
 
 const COMPETITION_CATEGORIES = EQUIPMENT_TYPES
 
@@ -405,6 +406,9 @@ const updateSchema = z.object({
   // "me entreno solo/a" (selfCoached). Opcional: un cliente viejo que no lo
   // manda no lo borra.
   coach: coachAnswerSchema.optional(),
+  // "Soy entrenador/a": aparece en el buscador de entrenador de otros atletas
+  // (20280112120000). Opcional por lo mismo.
+  isCoach: z.boolean().optional(),
 })
 // Candidato a entrenador tal como lo ve el buscador: nombre, equipo, ciudad y
 // a cuántos atletas entrena (declarado o validado). Nunca DNI ni mail.
@@ -573,7 +577,12 @@ const proofUploadSchema = z.object({
     .max(2 * 1024 * 1024),
 })
 const proofSchema = z.object({
-  proofPath: z.string().trim().min(3).max(300),
+  proofPath: z
+    .string()
+    .trim()
+    .min(3)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
   notes: z.string().trim().max(300).optional(),
 })
 const staffApplicationUploadSchema = z.object({
@@ -600,7 +609,12 @@ const documentUploadSchema = z.object({
 })
 const registerDocumentSchema = z.object({
   kind: documentKindSchema,
-  storagePath: z.string().trim().min(8).max(300),
+  storagePath: z
+    .string()
+    .trim()
+    .min(8)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de documento inválida.'),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
   sizeBytes: z.number().int().positive().max(ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES),
   originalName: z.string().trim().max(120).optional(),
@@ -649,6 +663,24 @@ const forceSettlePaymentSchema = z.object({
 // transferencia/Wise sin evidencia de archivo. La RPC vuelve a exigir ≥ 8.
 const approvePaymentSchema = z.object({
   overrideReason: z.string().trim().min(8).max(500).optional(),
+  // Lo que la persona tildó antes de aprobar (monto, destinatario, fecha). Es
+  // opcional en la API —el efectivo y el override no lo usan— y queda en la
+  // bitácora con quién aprobó; solo se aceptan tildes en true.
+  checklist: z
+    .object({
+      amount: z.literal(true),
+      recipient: z.literal(true),
+      date: z.literal(true),
+    })
+    .strict()
+    .optional(),
+})
+// Revisión de transferencias (20271212100000). Cancelar y marcar falso usan el
+// mismo motivo que un rechazo; anular suma la opción de marcar el comprobante.
+const staffOrderReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+const revokeApprovalSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+  flagProof: z.boolean().optional(),
 })
 const registrationStatusSchema = z.object({
   status: z.enum(['confirmada', 'observada', 'cancelada']),
@@ -746,6 +778,20 @@ const paymentOrdersQuerySchema = z.object({
     .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
     .optional()
     .default(false),
+  // Recuento: días (hora argentina) sobre la creación de la orden y evento de
+  // la inscripción. `withTotals` suma el filtro completo; `all` lo exporta.
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  eventId: z.string().uuid().optional(),
+  athleteId: z.string().uuid().optional(),
+  withTotals: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
+  all: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional()
+    .default(false),
 })
 /**
  * Filtros/paginación opcionales del snapshot admin. Sin query params el
@@ -822,11 +868,13 @@ function athleteExistsError(availability) {
   return new HttpError(409, message, { code: 'ATHLETE_EXISTS', fields })
 }
 
-/** La UI manda `?v=` con la fecha de carga. Esa URL no cambia hasta el reemplazo. */
-function athleteDocumentCacheControl(req) {
-  return String(req.query?.v ?? '').trim()
-    ? 'private, max-age=86400, immutable'
-    : 'private, max-age=300, stale-while-revalidate=60'
+/**
+ * DNI y apto médico: nada en la caché de disco del navegador. En una PC
+ * compartida del staff, `max-age=86400` dejaba el documento un día entero al
+ * alcance de quien usara la máquina después, aun con la sesión cerrada.
+ */
+function athleteDocumentCacheControl() {
+  return 'private, no-store'
 }
 
 export function createAthleteRoutes({
@@ -993,6 +1041,14 @@ export function createAthleteRoutes({
   )
   const exportGuard = requirePermission(
     ['admin.exports.admin', 'admin.exports.plu_usa'],
+    { prisma },
+    { mode: 'any' },
+  )
+  // DNI y apto médico: solo quien ve la ficha del atleta o revisa afiliaciones,
+  // que son las dos pantallas que los muestran. El adminGuard general también
+  // deja pasar tablero y pagos, que no tienen por qué ver un documento.
+  const documentsGuard = requirePermission(
+    ['admin.athletes.read', 'admin.memberships.read'],
     { prisma },
     { mode: 'any' },
   )
@@ -1698,20 +1754,6 @@ export function createAthleteRoutes({
     }
   })
 
-  /**
-   * URL estable del retrato para verificación QR (JSON). El binario lo sirve
-   * `/public/credential-portrait` con ETag/LRU — sin signed URL de Storage.
-   */
-  router.get('/public/credential-photo', publicReadLimiter, async (req, res, next) => {
-    try {
-      const code = String(req.query.code ?? '').trim()
-      if (!code) throw new HttpError(400, 'Falta el código de credencial.')
-      res.json(await repo().signCredentialPhoto(code))
-    } catch (error) {
-      next(error)
-    }
-  })
-
   // Público: el link llega por email y se abre sin sesión iniciada.
   router.post(
     '/verify-email',
@@ -1754,6 +1796,61 @@ export function createAthleteRoutes({
         })
       }
       res.json({ ok: true, alreadyVerified: false })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * El atleta regenera su QR: el anterior (y el QR legado de sus afiliaciones)
+   * deja de abrir la credencial y la puerta. Para cuando compartió una captura
+   * o perdió el teléfono; queda en la auditoría como acción del atleta.
+   */
+  router.post('/me/credential/rotate', athleteWriteLimiter, async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const result = await repo().rotateAthleteCredentialToken(
+        auth.athleteId,
+        `athlete:${auth.athleteId}`,
+        'athlete',
+      )
+      const credentialToken = result?.athlete?.credential_token ?? null
+      if (!credentialToken) throw new HttpError(502, 'No se pudo regenerar el QR.')
+      // El código dictado rota con el QR (trigger athletes_sync_gate_code).
+      const gateCode = await repo()
+        .getAthleteGateCode?.(auth.athleteId)
+        .catch(() => null)
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ credentialToken, gateCode: gateCode ?? null })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * El código XXX-XXX de la credencial, para dictarlo en la puerta si el QR no
+   * se lee. Es un alias del QR: lo ve sólo el titular y nunca viaja en la
+   * fila del atleta (ver 20280112100000_athlete_gate_code.sql).
+   */
+  router.get('/me/door-code', async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const gateCode = (await repo().getAthleteGateCode?.(auth.athleteId)) ?? null
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ gateCode })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Sus resultados oficiales (para la historia "Mi resultado"): sólo de las
+  // planillas de torneos donde estuvo inscripto, emparejados por nombre.
+  router.get('/me/results', async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const results = await listAthleteMeetResults(client(), auth.athleteId)
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ results })
     } catch (error) {
       next(error)
     }
@@ -2047,6 +2144,9 @@ export function createAthleteRoutes({
           ? await repo().setCoach(auth.athleteId, req.validatedBody.coach)
           : undefined
       const row = await repo().update(auth.athleteId, req.validatedBody)
+      if (req.validatedBody.isCoach !== undefined && typeof repo().setIsCoach === 'function') {
+        row.is_coach = await repo().setIsCoach(auth.athleteId, req.validatedBody.isCoach)
+      }
       if (coach !== undefined) {
         row.coach_athlete_id = coach?.coach_athlete_id ?? null
         row.coach_name = coach?.coach_name ?? null
@@ -3022,14 +3122,17 @@ export function createAthleteRoutes({
         const auth = await athlete(req)
         const orderId = z.string().uuid().safeParse(req.params.orderId)
         if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
-        res.json(
-          await repo().registerPaymentProof(
-            auth.athleteId,
-            orderId.data,
-            req.validatedBody.proofPath,
-            req.validatedBody.notes,
-          ),
+        const registered = await repo().registerPaymentProof(
+          auth.athleteId,
+          orderId.data,
+          req.validatedBody.proofPath,
+          req.validatedBody.notes,
         )
+        // Huella del archivo para avisar si el mismo comprobante aparece en otra
+        // orden. Recién después de que la RPC validó que la ruta es de esta
+        // orden; best-effort, nunca frena el registro (no lanza).
+        await repo().fingerprintPaymentProof?.(req.validatedBody.proofPath, { logger })
+        res.json(registered)
       } catch (error) {
         next(error)
       }
@@ -3079,6 +3182,14 @@ export function createAthleteRoutes({
     async (req, res, next) => {
       try {
         const auth = await athlete(req)
+        // La RPC guarda las rutas tal cual: sin esto, un postulante podía
+        // adjuntar como propio el certificado de antecedentes de otro.
+        assertAthleteOwnsDocumentPath(auth.athleteId, 'photo', req.validatedBody.photoPath)
+        assertAthleteOwnsDocumentPath(
+          auth.athleteId,
+          'certificate',
+          req.validatedBody.backgroundCheckPath,
+        )
         res.json(await repo().submitStaffApplication(auth.athleteId, req.validatedBody))
       } catch (error) {
         next(error)
@@ -3194,7 +3305,7 @@ export function createAthleteRoutes({
         client: supabase,
         path,
         bucket: 'athlete-documents',
-        cacheControl: athleteDocumentCacheControl(req),
+        cacheControl: athleteDocumentCacheControl(),
       })
     } catch (error) {
       next(error)
@@ -3214,7 +3325,12 @@ export function createAthleteRoutes({
       }
 
       const staff = await readSessionFromRequest({ prisma, req })
-      const staffAllowed = staff?.user && hasPermission(staff.user, 'admin.athletes.read')
+      // Mismo criterio que requireAuth: con la contraseña temporal sin cambiar,
+      // la cuenta del panel todavía no opera.
+      const staffAllowed =
+        staff?.user &&
+        !staff.user.mustChangePassword &&
+        hasPermission(staff.user, 'admin.athletes.read')
       if (!staffAllowed) {
         const athleteAuth = await readAthleteSession({
           client: client(),
@@ -3243,38 +3359,6 @@ export function createAthleteRoutes({
         client: supabase,
         path,
         cacheControl: AUTH_PORTRAIT_CACHE_CONTROL,
-      })
-    } catch (error) {
-      next(error)
-    }
-  })
-
-  /**
-   * Retrato de verificación QR (público). URL estable por código: el browser
-   * cachea; ya no se firma Storage ni se manda el binario por URL de un solo uso.
-   */
-  router.get('/public/credential-portrait', publicReadLimiter, async (req, res, next) => {
-    try {
-      const code = String(req.query.code ?? '').trim()
-      if (!code) throw new HttpError(400, 'Falta el código de credencial.')
-
-      const supabase = getSupabaseAdmin?.()
-      if (!supabase) {
-        throw new HttpError(503, 'Supabase no está configurado en el servidor.')
-      }
-
-      const resolved = await repo().resolveCredentialPhotoPath(code)
-      if (!resolved?.photoPath) {
-        res.status(404).end()
-        return
-      }
-
-      await sendPortraitBinary({
-        req,
-        res,
-        client: supabase,
-        path: resolved.photoPath,
-        cacheControl: PUBLIC_PORTRAIT_CACHE_CONTROL,
       })
     } catch (error) {
       next(error)
@@ -3745,6 +3829,185 @@ export function createAthleteRoutes({
     },
   )
   /**
+   * Revisión de transferencias (20271212100000): las tres salidas que le
+   * faltaban a Finanzas además de aprobar y rechazar. Comparten forma —orden
+   * en el alcance del operador, RPC con guardas propias, bitácora de pagos y
+   * aviso al atleta con el motivo— y difieren en la RPC y en quién puede:
+   * cancelar y marcar falso van con el permiso de rechazar (un organizador lo
+   * hace sobre SUS eventos); anular una aprobación saca derechos ya otorgados y
+   * queda, como acreditar a mano, para Finanzas de toda la organización.
+   *
+   * El aviso reusa el mail de pago rechazado con el motivo escrito: para la
+   * persona es la misma noticia (no se acreditó) y la plantilla vive en un
+   * archivo compartido con otros cambios en curso.
+   */
+  function staffOrderAction({ stage, trailAction, severity, perform, validationToggle = false }) {
+    return async (req, res, next) => {
+      const orderId = z.string().uuid().safeParse(req.params.orderId)
+      try {
+        if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
+        await assertAthleteOrderInScope(req, getSupabaseAdmin?.(), orderId.data)
+        if (validationToggle) await assertOrderValidationEnabled(orderId.data)
+        const result = await perform(orderId.data, req.validatedBody, actorLabel(req))
+        if (!result?.duplicate) {
+          await paymentTrail().record({
+            action: trailAction,
+            entityType: 'athlete_payment_order',
+            entityId: orderId.data,
+            status: result?.order?.status ?? 'cancelado',
+            severity,
+            metadata: {
+              stage,
+              method: result?.order?.method ?? 'manual_link',
+              actor: actorLabel(req),
+              reason: req.validatedBody.reason,
+              flagProof: req.validatedBody.flagProof === true,
+              registrationsCancelled: result?.registrationsCancelled ?? 0,
+              membershipsCancelled: result?.membershipsCancelled ?? 0,
+              athleteDowngraded: result?.athleteDowngraded === true,
+            },
+          })
+          // Best-effort: la orden ya quedó cerrada, un fallo de email no lo revierte.
+          await notifyManualRejection(result?.order, req.validatedBody.reason).catch((error) =>
+            logger.warn(`payment.${stage}_email_failed`, { orderId: orderId.data, err: error }),
+          )
+        }
+        res.json(result)
+      } catch (error) {
+        await paymentTrail().recordFailure({
+          stage,
+          entityType: 'athlete_payment_order',
+          entityId: orderId.success ? orderId.data : String(req.params.orderId),
+          error,
+          metadata: { actor: req.auth?.user?.email ?? null },
+        })
+        next(error)
+      }
+    }
+  }
+
+  router.post(
+    '/admin/payment-orders/:orderId/cancel',
+    ...scopedFinanceGuard,
+    staffLimiter,
+    validateBody(staffOrderReasonSchema),
+    staffOrderAction({
+      stage: 'manual_cancellation',
+      trailAction: PAYMENT_TRAIL_ACTIONS.manualCancellation,
+      severity: 'warning',
+      perform: (orderId, body, actor) => repo().cancelPaymentOrderByStaff(orderId, body.reason, actor),
+    }),
+  )
+  router.post(
+    '/admin/payment-orders/:orderId/flag-proof',
+    ...scopedFinanceGuard,
+    staffLimiter,
+    validateBody(staffOrderReasonSchema),
+    staffOrderAction({
+      stage: 'proof_flagged',
+      trailAction: PAYMENT_TRAIL_ACTIONS.proofFlagged,
+      severity: 'warning',
+      // Es una decisión de validación de comprobantes: respeta el interruptor
+      // que apaga esa validación, igual que aprobar y rechazar.
+      validationToggle: true,
+      perform: (orderId, body, actor) => repo().flagPaymentProof(orderId, body.reason, actor),
+    }),
+  )
+  router.post(
+    '/admin/payment-orders/:orderId/revoke-approval',
+    ...financeGuard,
+    staffLimiter,
+    validateBody(revokeApprovalSchema),
+    staffOrderAction({
+      stage: 'approval_revoked',
+      trailAction: PAYMENT_TRAIL_ACTIONS.approvalRevoked,
+      severity: 'warning',
+      perform: (orderId, body, actor) =>
+        repo().revokePaymentApproval(
+          orderId,
+          { reason: body.reason, flagProof: body.flagProof === true },
+          actor,
+        ),
+    }),
+  )
+
+  /**
+   * Todo lo que hace falta al lado del comprobante para decidir: lo que la
+   * orden esperaba (monto, referencia, plazos, la cuenta que cobra), los otros
+   * archivos con la misma huella y el historial de transferencias de la
+   * persona. Se pide al abrir el diálogo, no en la bandeja.
+   *
+   * La cuenta se resuelve HOY con la misma regla que el checkout (perfil
+   * vinculado > columnas del evento > plataforma): la orden no guarda una foto
+   * de la cuenta, así que si cambió desde entonces lo dice la pantalla.
+   */
+  router.get(
+    '/admin/payment-orders/:orderId/review',
+    ...scopedFinanceReadGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = z.string().uuid().safeParse(req.params.orderId)
+        if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
+        const supabase = getSupabaseAdmin?.()
+        await assertAthleteOrderInScope(req, supabase, orderId.data)
+
+        let context = await repo().paymentReviewContext(orderId.data)
+        // Órdenes subidas antes de que existiera la huella: se calcula al
+        // revisarlas por primera vez y se relee para traer los repetidos.
+        if (context?.proof?.path && !context.proof.sha256) {
+          const fingerprint = await repo().fingerprintPaymentProof?.(context.proof.path, { logger })
+          if (fingerprint) context = await repo().paymentReviewContext(orderId.data)
+        }
+
+        const channel = context?.order?.manualPaymentChannel ?? 'bank_transfer'
+        let account = null
+        if (channel !== 'cash_pitbull') {
+          const event = context?.event ?? null
+          let bankProfile = null
+          if (event?.bankTransferProfileId && supabase) {
+            bankProfile = await createSupabasePaymentProfileRepository(supabase)
+              .findById(event.bankTransferProfileId)
+              .catch(() => null)
+          }
+          account = resolveBankTransferDetails(
+            event
+              ? {
+                  bank_transfer_alias: event.bankTransferAlias,
+                  bank_transfer_cbu: event.bankTransferCbu,
+                  bank_transfer_holder: event.bankTransferHolder,
+                }
+              : null,
+            env,
+            bankProfile,
+          )
+        }
+
+        res.json({
+          order: context?.order ?? null,
+          athlete: context?.athlete ?? null,
+          event: context?.event
+            ? {
+                id: context.event.id,
+                title: context.event.title,
+                slug: context.event.slug,
+                startsAt: context.event.startsAt,
+              }
+            : null,
+          proof: context?.proof
+            ? { sha256: context.proof.sha256 ?? null, bytes: context.proof.bytes ?? null }
+            : null,
+          duplicates: Array.isArray(context?.duplicates) ? context.duplicates : [],
+          history: context?.history ?? { counts: {}, recent: [] },
+          account,
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
    * Bandeja de órdenes de atleta. Antes la única forma de llegar a una orden
    * de afiliación pendiente era entrar atleta por atleta desde el padrón, y el
    * acceso directo del dashboard llevaba a una sección que ni siquiera las
@@ -3754,14 +4017,24 @@ export function createAthleteRoutes({
     try {
       const parsed = paymentOrdersQuerySchema.safeParse(req.query)
       if (!parsed.success) throw new HttpError(400, 'Filtros de pago inválidos.')
-      const { withCounts, ...filters } = parsed.data
+      const { withCounts, withTotals, ...filters } = parsed.data
+      if (filters.from && filters.to && filters.from > filters.to) {
+        throw new HttpError(400, 'El período está invertido.')
+      }
       // Los contadores viajan sólo si se piden: el listado se relee en cada
       // aprobación y los cuatro `count` de la bandeja no cambian por eso.
-      const [orders, counts] = await Promise.all([
+      const [orders, counts, totals] = await Promise.all([
         repo().listPaymentOrders(filters),
         withCounts ? repo().paymentOrderCounts() : Promise.resolve(null),
+        withTotals && repo().paymentOrderTotals
+          ? repo().paymentOrderTotals(filters)
+          : Promise.resolve(null),
       ])
-      res.json(counts ? { orders, counts } : { orders })
+      res.json({
+        orders,
+        ...(counts ? { counts } : {}),
+        ...(totals ? { totals } : {}),
+      })
     } catch (error) {
       next(error)
     }
@@ -3935,6 +4208,7 @@ export function createAthleteRoutes({
         await assertAthleteOrderInScope(req, getSupabaseAdmin?.(), orderId.data)
         await assertOrderValidationEnabled(orderId.data)
         const overrideReason = req.validatedBody?.overrideReason ?? null
+        const checklist = req.validatedBody?.checklist ?? null
         const result = await repo().approvePayment(orderId.data, actorLabel(req), {
           overrideReason,
         })
@@ -3953,6 +4227,7 @@ export function createAthleteRoutes({
             amount: result?.order?.amount ?? null,
             overrideWithoutProof: Boolean(overrideReason),
             overrideReason: overrideReason || null,
+            reviewChecklist: checklist,
           },
         })
         // Best-effort: el pago ya quedó acreditado, un fallo de email no lo revierte.
@@ -4492,6 +4767,245 @@ export function createAthleteRoutes({
       }
     },
   )
+
+  /**
+   * Altas manuales desde el panel: afiliación e inscripción para alguien que
+   * pagó en mano (efectivo o transferencia por privado).
+   *
+   * No hay atajo: la orden se crea con la misma RPC que usa el atleta, con su
+   * precio de lista manual, y si ya se cobró se aprueba por el mismo camino
+   * que la cola de validación (`approve_athlete_payment_order`, bitácora de
+   * pagos, mail de confirmación). Así la plata, el cupo y la auditoría quedan
+   * igual que con un pago del sitio.
+   *
+   * Lo que se saltea es lo propio del checkout público (interruptores del
+   * checkout, canales abiertos al público, códigos de acceso y de descuento,
+   * mail verificado): es el staff quien cobra. Las reglas de negocio no se
+   * saltean: ficha y documentación completas, perfil competitivo, padrón
+   * abierto, división y categoría de peso válidas.
+   */
+  const staffManualEntryFields = {
+    athleteId: z.string().uuid('Elegí un atleta.'),
+    channel: z.enum(['cash_pitbull', 'bank_transfer']),
+    // Cobrado ahora: se acredita en el acto. Si no, la orden queda pendiente
+    // en la cola de validación, como una del sitio.
+    collected: z.boolean(),
+    reason: z.string().trim().min(3, 'Indicá el motivo del alta manual.').max(500),
+    idempotencyKey: z
+      .string()
+      .uuid()
+      .default(() => randomUUID()),
+  }
+
+  function staffPaymentMethod(channel) {
+    return channel === 'cash_pitbull' ? 'cash_pitbull' : 'manual_link'
+  }
+
+  /** Antes de crear nada: quien marca "cobrado" tiene que poder acreditar. */
+  async function assertStaffCanSettle(req, concept) {
+    if (!req.validatedBody.collected) return
+    if (!hasPermission(req.auth.user, 'admin.payments.approve')) {
+      throw new HttpError(
+        403,
+        'Tu rol no puede acreditar pagos: cargá el alta como pendiente de validación.',
+      )
+    }
+    assertValidationEnabled(await platformSettingsRepo().get(), concept)
+  }
+
+  /**
+   * Cierra el alta: deja el motivo en el hilo de observaciones y, si se cobró,
+   * acredita la orden. Una transferencia sin comprobante se aprueba con el
+   * motivo como override auditado (la misma regla que en la cola).
+   */
+  async function settleStaffManualEntry(req, { concept, created, entityType, entityId }) {
+    const { channel, collected, reason } = req.validatedBody
+    const order = created?.paymentOrder ?? created?.order ?? null
+    if (entityId) {
+      await repo()
+        .addObservation(entityType, entityId, `Alta manual desde el panel: ${reason}`, actorLabel(req))
+        .catch((error) =>
+          logger.warn('staff.manual_entry_observation_failed', { concept, entityId, err: error }),
+        )
+    }
+    if (!collected || !order?.id) return { approved: false, result: null }
+    // Reintento con la misma clave: la RPC devuelve la orden que ya existía.
+    // Si ya quedó acreditada, no se aprueba (ni se avisa) dos veces.
+    if (order.status === 'aprobado') return { approved: true, result: null }
+
+    const overrideReason = channel === 'bank_transfer' ? `Alta manual: ${reason}` : null
+    const result = await repo().approvePayment(order.id, actorLabel(req), { overrideReason })
+    await paymentTrail().record({
+      action: PAYMENT_TRAIL_ACTIONS.applied,
+      entityType: 'athlete_payment_order',
+      entityId: order.id,
+      status: result?.order?.status ?? 'aprobado',
+      severity: overrideReason ? 'warning' : 'success',
+      metadata: {
+        stage: 'staff_manual_entry',
+        concept,
+        method: result?.order?.method ?? staffPaymentMethod(channel),
+        approvedBy: actorLabel(req),
+        amount: result?.order?.amount ?? order.amount ?? null,
+        overrideWithoutProof: Boolean(overrideReason),
+        reason,
+      },
+    })
+    await notifyManualApproval(result).catch((error) =>
+      logger.warn('payment.manual_approval_email_failed', { orderId: order.id, err: error }),
+    )
+    return { approved: true, result }
+  }
+
+  /** Buscador de atletas para las altas manuales (nombre, documento o email). */
+  router.get('/admin/lookup', ...adminGuard, staffLimiter, async (req, res, next) => {
+    try {
+      if (!hasPermission(req.auth.user, 'admin.athletes.read')) {
+        throw new HttpError(403, 'Tu rol no puede ver el padrón de atletas.')
+      }
+      const parsed = z
+        .object({ q: z.string().trim().min(2).max(80) })
+        .safeParse(req.query)
+      if (!parsed.success) {
+        res.json({ athletes: [] })
+        return
+      }
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ athletes: await repo().lookupAthletes(parsed.data.q) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post(
+    '/admin/manual-memberships',
+    ...membershipWriteGuard,
+    staffLimiter,
+    validateBody(
+      z.object({
+        ...staffManualEntryFields,
+        planCode: z.string().trim().min(2),
+      }),
+    ),
+    async (req, res, next) => {
+      const { athleteId, planCode, channel, idempotencyKey } = req.validatedBody
+      try {
+        await assertStaffCanSettle(req, 'membership')
+        await assertMembershipFileComplete(athleteId)
+        await assertAthleteDocumentsComplete(athleteId, 'membership')
+        const plan = await repo().findMembershipPlan(planCode)
+        if (!plan) throw new HttpError(404, 'Plan de afiliación no encontrado.')
+        if (isRecurringMembershipPlan(plan)) {
+          throw new HttpError(
+            400,
+            'Los planes con débito automático se contratan desde la cuenta del atleta.',
+          )
+        }
+        const paymentMethod = staffPaymentMethod(channel)
+        const created = await repo().createMembershipOrder(athleteId, {
+          paymentMethod: storagePaymentMethod(paymentMethod),
+          planCode: plan.code,
+          idempotencyKey,
+          defaultPrice: plan.price,
+          manualPrice: plan.manual_price,
+          manualPaymentChannel: manualPaymentChannel(paymentMethod),
+        })
+        await recordOrderCreated(req, { concept: 'membership', result: created, planCode: plan.code })
+        const membershipId = created?.membership?.id ?? null
+        const settled = await settleStaffManualEntry(req, {
+          concept: 'membership',
+          created,
+          entityType: 'membership',
+          entityId: membershipId,
+        })
+        res.status(201).json({
+          ...created,
+          ...(settled.result ?? {}),
+          approved: settled.approved,
+        })
+      } catch (error) {
+        await recordOrderFailure(req, { concept: 'membership', error, planCode })
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/admin/manual-registrations',
+    ...registrationWriteGuard,
+    staffLimiter,
+    validateBody(
+      registrationSchema
+        .omit({ paymentMethod: true, discountCode: true, accessCode: true, idempotencyKey: true })
+        .extend(staffManualEntryFields),
+    ),
+    async (req, res, next) => {
+      const { athleteId, eventSlug, channel } = req.validatedBody
+      try {
+        await assertStaffCanSettle(req, 'registration')
+        const competitionProfile = await repo().findCompetitionProfile(athleteId)
+        await assertCompetitionProfileComplete(competitionProfile)
+        const event = await repo().findEventPricing(eventSlug)
+        if (!event) throw new HttpError(404, 'Evento no encontrado.')
+        await assertAthleteDocumentsComplete(athleteId, 'registration', {
+          requiresMembership: event.requires_membership === true,
+        })
+        assertRosterOpen(event)
+        assertRegistrationNotAnnounceOnly(event)
+        if (req.validatedBody.coach) {
+          await assertRegistrationCoach(athleteId, eventSlug, req.validatedBody.coach)
+        }
+        const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
+        const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
+        const declaredWeightClass = assertDeclaredWeightClass(
+          competitionProfile?.sex,
+          req.validatedBody.declaredWeightClass,
+        )
+        const pricing = priceRegistrationSelection({
+          basePrice: event.price,
+          manualPrice: event.manual_price,
+          secondary: selection.secondaryDivision,
+          categoryCount: registrationCategoryCount(selection.categories),
+          modalities: selection.modalities,
+        })
+        const paymentMethod = staffPaymentMethod(channel)
+        const created = await repo().createRegistration(athleteId, {
+          ...req.validatedBody,
+          category: selection.category,
+          categories: selection.categories,
+          division: selection.division,
+          secondaryDivision: selection.secondaryDivision,
+          modalities: selection.modalities,
+          declaredWeightClass,
+          isFirstMeet: declaredTotals.isFirstMeet,
+          competitionBestTotalKg: declaredTotals.competitionBestTotalKg,
+          trainingBestTotalKg: declaredTotals.trainingBestTotalKg,
+          paymentMethod: storagePaymentMethod(paymentMethod),
+          discountCode: null,
+          defaultPrice: pricing.defaultPrice,
+          manualPrice: pricing.manualPrice,
+          manualPaymentChannel: manualPaymentChannel(paymentMethod),
+        })
+        await recordOrderCreated(req, { concept: 'registration', result: created, eventSlug })
+        const registrationId = created?.registration?.id ?? null
+        const settled = await settleStaffManualEntry(req, {
+          concept: 'registration',
+          created,
+          entityType: 'registration',
+          entityId: registrationId,
+        })
+        res.status(201).json({
+          ...created,
+          ...(settled.result ?? {}),
+          approved: settled.approved,
+        })
+      } catch (error) {
+        await recordOrderFailure(req, { concept: 'registration', error, eventSlug })
+        next(error)
+      }
+    },
+  )
+
   // Rota la credencial de la persona. Es la que hay que usar cuando un token
   // se filtró: la de afiliación solo alcanza a las cards del modelo viejo.
   router.post(
@@ -4867,6 +5381,8 @@ export function createAthleteRoutes({
           results: (rows ?? []).map((row) => ({
             ...toCoachCandidate(row),
             registrationId: row.registration_id ?? null,
+            // El pesaje ve a toda la base; marca a quien activó "Soy entrenador/a".
+            isCoach: row.is_coach === true,
           })),
         })
       } catch (error) {
@@ -5065,7 +5581,7 @@ export function createAthleteRoutes({
 
   router.get(
     '/admin/:athleteId/documents',
-    ...adminGuard,
+    ...documentsGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
@@ -5083,7 +5599,7 @@ export function createAthleteRoutes({
   )
   router.get(
     '/admin/:athleteId/documents/:kind',
-    ...adminGuard,
+    ...documentsGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
@@ -5100,7 +5616,7 @@ export function createAthleteRoutes({
           client: supabase,
           path,
           bucket: 'athlete-documents',
-          cacheControl: athleteDocumentCacheControl(req),
+          cacheControl: athleteDocumentCacheControl(),
         })
       } catch (error) {
         next(error)

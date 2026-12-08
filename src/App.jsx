@@ -8,6 +8,12 @@ import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import lazyWithRetry from './lib/lazyWithRetry.js'
 import { loadAdminMessagesForStoredLocale } from './i18n/adminMessages.js'
 import PageLoadFallback from './components/ui/PageLoadFallback.jsx'
+import {
+  listenForPreloadIntent,
+  prefetchViewsWhenIdle,
+  registerViewPreloads,
+  setViewDataPrefetcher,
+} from './lib/routePreload.js'
 import HelpLayer from './components/ui/HelpLayer.jsx'
 import { useAppData } from './hooks/useAppData.js'
 import { useScheduleClock } from './hooks/useScheduleClock.js'
@@ -39,11 +45,13 @@ import {
   readStaffEmailChangeToken,
 } from './lib/staffEmailChangeRoute.js'
 import { clearStaffInvitationToken, readStaffInvitationToken } from './lib/staffInvitationRoute.js'
+import { readVerifyDocumentRoute } from './services/officialDocumentService.js'
 import { previewStaffInvitationRequest } from './lib/api.js'
 import EmailVerificationNotice from './components/ui/EmailVerificationNotice.jsx'
 import SessionNotice from './components/ui/SessionNotice.jsx'
 import PaymentsMockBanner from './components/ui/PaymentsMockBanner.jsx'
 import CookieConsent from './components/ui/CookieConsent.jsx'
+import OfflinePassLauncher from './components/ui/OfflinePassLauncher.jsx'
 import {
   clearTicketsRoute,
   getTicketsRouteEventSlug,
@@ -75,11 +83,13 @@ import {
   ACCOUNT_EVENTS_TAB,
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_PAYMENTS_TAB,
+  ACCOUNT_CREDENTIAL_TAB,
   DEFAULT_ACCOUNT_TAB,
   accountTabFromSectionParam,
   getTransitionDirection,
   resolveAfterLoginDestination,
   resolveMembershipCheckout,
+  restoreScrollWhenReady,
   scrollWindowTo,
 } from './lib/navigation.js'
 import {
@@ -171,8 +181,7 @@ const OrganizerAppPage = lazyWithRetry(async () => {
 const SecurityGatePage = lazyWithRetry(async () => {
   const [{ default: Page }] = await Promise.all([
     import('./pages/SecurityGatePage.jsx'),
-    // La puerta monta CheckInAppPage directo: sin esto el scanner muestra
-    // claves crudas (admin.checkin.*), porque esos textos no van en el bundle público.
+    // Los textos del escáner también se usan en la puerta dedicada.
     loadAdminMessagesForStoredLocale(),
   ])
   return { default: Page }
@@ -181,6 +190,7 @@ const HomePage = lazyWithRetry(() => import('./pages/HomePage.jsx'))
 const AthleteProfilePage = lazyWithRetry(() => import('./pages/AthleteProfilePage.jsx'))
 const CommunityPage = lazyWithRetry(() => import('./pages/CommunityPage.jsx'))
 const CredentialPage = lazyWithRetry(() => import('./pages/CredentialPage.jsx'))
+const VerifyDocumentPage = lazyWithRetry(() => import('./pages/VerifyDocumentPage.jsx'))
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage.jsx'))
 const EventsPage = lazyWithRetry(() => import('./pages/EventsPage.jsx'))
 const FAQPage = lazyWithRetry(() => import('./pages/FAQPage.jsx'))
@@ -246,6 +256,27 @@ const PUBLIC_VIEWS = {
   thanks: ThankYouPage,
 }
 
+// Precarga: cada vista sabe bajar su chunk antes de que se pida (routePreload).
+registerViewPreloads({
+  ...PUBLIC_VIEWS,
+  profile: AthleteProfilePage,
+  membership: AthleteProfilePage,
+  competition: RegisterPage,
+  admin: AdminPage,
+})
+
+// Los datos de las páginas públicas viajan en su propio chunk: se cargan con
+// el primer gesto de intención, no en el arranque.
+const loadPublicViewData = () => import('./services/publicViewData.js')
+setViewDataPrefetcher(
+  (view) => loadPublicViewData().then((module) => module.prefetchViewData(view)),
+  { warm: loadPublicViewData },
+)
+
+// Lo que se baja en momentos ociosos: el menú principal, en el orden en que
+// más se abre. La cuenta y el panel, solo para quien tiene sesión.
+const IDLE_PREFETCH_VIEWS = ['events', 'results', 'members', 'records', 'tickets', 'shop', 'home']
+
 export default function App() {
   const [view, setView] = useState(() => {
     if (readPasswordResetToken()) return 'login'
@@ -291,6 +322,19 @@ export default function App() {
   const paymentReturnInFlightRef = useRef(null)
   const app = useAppData()
   const getSession = app.getSession
+  // Navegar sin esperar la descarga: un gesto de intención sobre un link baja
+  // su sección, y en momentos libres se bajan las del menú (routePreload).
+  useEffect(() => listenForPreloadIntent({ resolvePath: resolvePathnamePublicView }), [])
+  const sessionRole = app.session?.role ?? null
+  const sessionSeesAdmin = canViewAdmin(app.session)
+  useEffect(() => {
+    const views = [
+      ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
+      ...(sessionSeesAdmin ? ['admin'] : []),
+      ...IDLE_PREFETCH_VIEWS,
+    ]
+    return prefetchViewsWhenIdle(views)
+  }, [sessionRole, sessionSeesAdmin])
   // Re-renderiza cuando una ventana de inscripción abre o vence.
   useScheduleClock(app.adminEvents)
   // Frontera de lo público: todas las páginas leen el estado ya resuelto (cierre
@@ -405,6 +449,9 @@ export default function App() {
     ignoreScrollSaveRef.current = true
     scrollWindowTo(top)
     ignoreScrollSaveRef.current = false
+    // Atrás: la página que vuelve puede no tener altura todavía (sigue el
+    // fundido de la saliente o carga su chunk); se reintenta hasta que alcance.
+    return top > 0 ? restoreScrollWhenReady(top) : undefined
   }, [routeKey])
 
   useEffect(() => {
@@ -458,7 +505,7 @@ export default function App() {
               ? ACCOUNT_PAYMENTS_TAB
               : ['registration', 'combo'].includes(orderConcept)
                 ? ACCOUNT_EVENTS_TAB
-                : DEFAULT_ACCOUNT_TAB
+                : ACCOUNT_CREDENTIAL_TAB
           window.dispatchEvent(
             new CustomEvent('plu:payment-updated', {
               detail: {
@@ -808,7 +855,10 @@ export default function App() {
     underConstructionEvents,
   ])
 
-  async function reauthenticateKeepingQueue() {
+  async function reauthenticateKeepingQueue(eventSlug) {
+    if (typeof eventSlug === 'string' && eventSlug && !matchSecurityGateRoute()) {
+      window.history.pushState({}, '', buildSecurityGatePath(eventSlug))
+    }
     await app.logout({ notify: false, preserveOfflineQueue: true })
   }
 
@@ -834,11 +884,15 @@ export default function App() {
     )
   }
 
-  const securityRoute = matchSecurityGateRoute()
+  const securityRoute = matchSecurityGateRoute() ??
+    (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
+      ? { eventSlug: app.session.eventSlug }
+      : null)
   if (securityRoute) {
     return (
       <Suspense fallback={<PageLoadFallback />}>
         <SecurityGatePage
+          key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
@@ -852,10 +906,12 @@ export default function App() {
           onLoginWithToken={app.loginWithGateToken}
           onReauthenticate={reauthenticateKeepingQueue}
           onRedeemTicketAddon={app.redeemTicketAddonAction}
+          onRefreshRegistrations={app.refreshAthleteData}
           onRefreshTickets={app.refreshTickets}
           onRejectTicketOrder={app.rejectTicketPurchase}
           registrations={app.registrations}
           session={app.session}
+          sessionPending={app.sessionPending}
           tickets={app.tickets}
         />
       </Suspense>
@@ -918,6 +974,16 @@ export default function App() {
     )
   }
 
+  // Verificación pública de documentos oficiales (destino del QR impreso).
+  const verifyDocument = readVerifyDocumentRoute()
+  if (verifyDocument) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <VerifyDocumentPage code={verifyDocument.code} />
+      </Suspense>
+    )
+  }
+
   const credential = readCredentialParams()
   if (credential) {
     return (
@@ -937,8 +1003,9 @@ export default function App() {
     if (isCheckinOnly(app.session)) {
       const checkinEvent = resolveCheckinEvent(app.session, app.adminEvents)
       return (
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="admin" />}>
           <CheckInAppPage
+            key={checkinEvent?.slug}
             athletes={app.athletes}
             canCheckIn={canCheckIn(app.session)}
             canEnableTickets={canEnableTicketOrders(app.session)}
@@ -953,6 +1020,7 @@ export default function App() {
             onExit={() => navigate('home')}
             onReauthenticate={reauthenticateKeepingQueue}
             onRedeemTicketAddon={app.redeemTicketAddonAction}
+            onRefreshRegistrations={app.refreshAthleteData}
             onRefreshTickets={app.refreshTickets}
             onRejectTicketOrder={app.rejectTicketPurchase}
             registrations={app.registrations}
@@ -966,7 +1034,7 @@ export default function App() {
 
     if (isEventScopedSession(app.session)) {
       return (
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="admin" />}>
           <OrganizerAppPage
             adminEvents={app.adminEvents}
             adminEventsError={app.adminEventsError}
@@ -1024,7 +1092,7 @@ export default function App() {
     }
 
     return (
-      <Suspense fallback={<PageLoadFallback />}>
+      <Suspense fallback={<PageLoadFallback variant="admin" />}>
         <AdminPage
           canCheckIn={canCheckIn(app.session)}
           authorization={app.session}
@@ -1342,7 +1410,7 @@ export default function App() {
         navEvents={navEvents}
         onSelectEvent={selectEvent}
       >
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="account" />}>
           <AthleteProfilePage
             athlete={app.athletes.find((item) => item.id === app.session.athleteId)}
             memberships={app.memberships}
@@ -1433,6 +1501,9 @@ export default function App() {
       <SessionNotice onNavigate={navigate} />
       <PaymentsMockBanner />
       <CookieConsent />
+      {/* Sin sesión y con una copia del QR guardada en el teléfono: el botón
+          para mostrarla en la puerta sin señal (src/lib/offlinePassCopy.js). */}
+      <OfflinePassLauncher session={app.session} sessionPending={app.sessionPending} />
       <DocumentMetaSync
         view={view}
         eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding ? eventPageSlug : null}
@@ -1480,7 +1551,14 @@ export default function App() {
         </PageErrorBoundary>
       </PageTransition>
       {!['login', 'register'].includes(view) && (
-        <Footer onNavigate={navigate} navEvents={navEvents} />
+        <Footer
+          onNavigate={navigate}
+          navEvents={navEvents}
+          // El cierre a sangre depende de la página (Footer → CLOSING_BY_VIEW);
+          // en Gracias no hay cierre: recién pagó. La ficha de un evento es
+          // `events` con slug: tiene su propia acción, no la del calendario.
+          view={view === 'events' && eventPageSlug ? 'eventPage' : view}
+        />
       )}
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
           de pantalla, así que sigue estando donde la persona lo dejó. */}
@@ -1548,7 +1626,9 @@ function PrivateLayout({
       <Footer
         onNavigate={navigate}
         navEvents={navEvents}
-        checkoutFocus={view === 'competition'}
+        // Área logueada: "Afiliarme ahora" le habla a quien todavía no tiene
+        // cuenta, y adentro compite con la próxima acción del atleta.
+        checkoutFocus
       />
       <HelpLayer
         event={helpEvent}

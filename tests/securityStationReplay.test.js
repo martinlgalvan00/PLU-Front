@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { STATION_REPLAY_WINDOW_MS, resolveStationReplay } from '../src/services/securityStation.js'
+
+const NOW = Date.parse('2026-12-12T15:00:30Z')
+const CODE = 'ABC-DEF'
+
+function alreadyUsed(previous = {}) {
+  return {
+    outcome: 'already_used',
+    person: { kind: 'ticket', name: 'Persona Ficticia' },
+    previous: { at: '2026-12-12T15:00:20Z', gate: 'Principal', byCurrentAccount: true, ...previous },
+    serverNow: '2026-12-12T15:00:30Z',
+    closesAt: null,
+  }
+}
+
+describe('resolveStationReplay: la respuesta perdida no deja afuera al titular', () => {
+  it('el reintento del código en duda, acreditado por esta cuenta hace instantes, es un ingreso', () => {
+    const resolved = resolveStationReplay(alreadyUsed(), { code: CODE, at: NOW - 8000 }, CODE, NOW)
+    expect(resolved).toMatchObject({ outcome: 'checked_in', replayed: true })
+    expect(resolved.person.name).toBe('Persona Ficticia')
+    expect(resolved.previous).toBeUndefined()
+  })
+
+  it('sin un escaneo en duda, un ya usado sigue siendo ya usado', () => {
+    expect(resolveStationReplay(alreadyUsed(), null, CODE, NOW).outcome).toBe('already_used')
+  })
+
+  it('otro código no hereda la duda', () => {
+    const pending = { code: 'XYZ-123', at: NOW - 8000 }
+    expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW).outcome).toBe('already_used')
+  })
+
+  it('si el ingreso previo lo registró otra cuenta, sale en rojo (captura de pantalla)', () => {
+    const pending = { code: CODE, at: NOW - 8000 }
+    const result = alreadyUsed({ byCurrentAccount: false })
+    expect(resolveStationReplay(result, pending, CODE, NOW).outcome).toBe('already_used')
+  })
+
+  it('un ingreso previo viejo no se toma como el reintento', () => {
+    const pending = { code: CODE, at: NOW - 8000 }
+    const result = alreadyUsed({ at: new Date(NOW - STATION_REPLAY_WINDOW_MS - 1000).toISOString() })
+    expect(resolveStationReplay(result, pending, CODE, NOW).outcome).toBe('already_used')
+  })
+
+  it('una duda vencida no habilita nada', () => {
+    const pending = { code: CODE, at: NOW - STATION_REPLAY_WINDOW_MS - 1 }
+    expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW).outcome).toBe('already_used')
+  })
+
+  it('no toca los demás veredictos', () => {
+    const pending = { code: CODE, at: NOW - 8000 }
+    const notReady = { outcome: 'not_ready', serverNow: '2026-12-12T15:00:30Z' }
+    expect(resolveStationReplay(notReady, pending, CODE, NOW)).toBe(notReady)
+  })
+})
+
+describe('escaneo en duda guardado: sobrevive a recargar la pestaña', () => {
+  const SLUG = 'pitbull-classic-2026'
+
+  it('reconoce el mismo código dentro de la ventana y no guarda el código en claro', async () => {
+    const { rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 5000)
+    const stored = sessionStorage.getItem(`plu:station-pending:${SLUG}`)
+    expect(stored).not.toContain(CODE)
+
+    const pending = await recallStationPending(SLUG, CODE, NOW)
+    expect(pending).toEqual({ code: CODE, at: NOW - 5000, key: null })
+    expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW)).toMatchObject({
+      outcome: 'checked_in',
+    })
+  })
+
+  it('otro código o una duda vencida no se reconocen', async () => {
+    const { rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 5000)
+    expect(await recallStationPending(SLUG, 'XYZ-QRS', NOW)).toBeNull()
+    expect(await recallStationPending(SLUG, CODE, NOW + STATION_REPLAY_WINDOW_MS)).toBeNull()
+    // La vencida se borra al leerla.
+    expect(sessionStorage.getItem(`plu:station-pending:${SLUG}`)).toBeNull()
+  })
+
+  it('cada evento guarda su propia duda', async () => {
+    const { forgetStationPending, rememberStationPending, recallStationPending } = await import(
+      '../src/services/securityStation.js'
+    )
+    sessionStorage.clear()
+    await rememberStationPending(SLUG, CODE, NOW - 1000)
+    expect(await recallStationPending('otro-evento', CODE, NOW)).toBeNull()
+    forgetStationPending(SLUG)
+    expect(await recallStationPending(SLUG, CODE, NOW)).toBeNull()
+  })
+})

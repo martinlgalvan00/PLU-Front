@@ -1,5 +1,6 @@
 import { getRequestId, logger } from './logger.js'
 import { diagnosePaymentFailure } from '../modules/payments/paymentFailureCatalog.js'
+import { loggablePath } from '../middleware/requestContext.js'
 
 export class HttpError extends Error {
   constructor(status, message, details, options = {}) {
@@ -36,6 +37,17 @@ export function errorHandler(err, req, res, _next) {
   if (err.details?.code) body.code = err.details.code
   if (Array.isArray(err.details?.errors)) body.errors = err.details.errors
   if (err.details?.code === 'PLU06') body.alreadyUsed = true
+  // Ingreso con el que chocó: hora, puesto y si lo registró esta misma cuenta
+  // (una respuesta perdida no es "QR ya usado" para el titular).
+  if (err.details?.checkIn && typeof err.details.checkIn === 'object') {
+    body.checkIn = err.details.checkIn
+  }
+  // Veredicto canónico del motor de acreditación (sin PII, ver
+  // accreditationEngine.publicVerdict): el cliente distingue un rechazo de
+  // negocio de una falla técnica que se reintenta con la misma clave.
+  if (err.details?.accreditation && typeof err.details.accreditation === 'object') {
+    body.accreditation = err.details.accreditation
+  }
   // Opciones válidas cuando el pedido eligió una división que no corresponde.
   if (Array.isArray(err.details?.allowed)) body.allowed = err.details.allowed
   // Campos concretos del conflicto (ej. email/documento ya usados en el alta).
@@ -52,7 +64,7 @@ export function errorHandler(err, req, res, _next) {
 
   // Sin query string: ahi viajan tokens de verificacion y de acceso a ordenes.
   // El identificador del recurso ya queda en el asiento de auditoria.
-  const path = req?.path ?? req?.originalUrl?.split('?')[0] ?? ''
+  const path = loggablePath(req?.path ?? req?.originalUrl?.split('?')[0])
   const isPaymentPath = PAYMENT_PATH.test(String(path)) && !DOOR_PATH.test(String(path))
   // El diagnostico convierte el error en algo accionable: causa probable y
   // pasos concretos. Va al log, nunca al cliente.

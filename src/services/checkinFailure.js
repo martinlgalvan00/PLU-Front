@@ -20,8 +20,13 @@ export function classifyCheckinFailure(error) {
   if (status === 0 || status === 408) return 'network'
   // La sesión está bien: la entrada es de otro evento. Decir "volvé a
   // ingresar" hacía que el puesto cerrara sesión por nada.
-  if (status === 403 && error.body?.code === 'event_scope') return 'other_event'
+  if (status === 403 && ['event_scope', 'event_not_assigned'].includes(error.body?.code)) return 'other_event'
+  // Forzar sin el permiso: es un rechazo de este ingreso, no la sesión.
+  if (status === 403 && error.body?.code === 'override_forbidden') return 'rejected'
   if (status === 401 || status === 403) return 'auth'
+  // El primer envío de esta misma clave sigue en curso en la base: se
+  // reintenta con la misma clave (no es un veredicto sobre el QR).
+  if (status === 409 && error.body?.code === 'operation_pending') return 'server'
   if (status === 404) return 'not_found'
   if (status === 409) return 'rejected'
   if (status === 429) return 'rate_limited'
@@ -43,4 +48,35 @@ export function isAlreadyAdmittedConflict(error) {
   const code = error?.body?.code
   if (code) return code === 'PLU06'
   return Boolean(error?.body?.alreadyUsed)
+}
+
+/** El pedido no tuvo respuesta dentro de su tope (api.js o `withDoorDeadline`). */
+export function isDoorTimeout(error) {
+  return error instanceof ApiError && error.status === 0 && Number.isFinite(error.body?.timeoutMs)
+}
+
+/**
+ * Un ingreso que ya estaba registrado por ESTA cuenta, visto en un reintento
+ * del mismo intento o al reenviar la cola offline: es el propio ingreso cuya
+ * respuesta se perdió, no un QR usado por otro. `checkIn` es el detalle que
+ * manda el servidor con el PLU06 (`{ at, gate, byCurrentAccount }`).
+ */
+export function isOwnLostAdmission(checkIn, { retried = false } = {}) {
+  return Boolean(retried) && checkIn?.byCurrentAccount === true
+}
+
+/** Detalle del ingreso con el que chocó un PLU06, normalizado. */
+export function existingCheckIn(error) {
+  const raw = error?.body?.checkIn
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    at: typeof raw.at === 'string' ? raw.at : null,
+    gate: typeof raw.gate === 'string' ? raw.gate : null,
+    byCurrentAccount: raw.byCurrentAccount === true,
+  }
+}
+
+/** El servidor deja para revisión un ingreso offline de otra jornada (PLU17). */
+export function isOfflineReviewRejection(error) {
+  return error?.status === 409 && error?.body?.code === 'PLU17'
 }

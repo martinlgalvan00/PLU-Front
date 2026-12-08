@@ -116,7 +116,7 @@ describe('GET /api/tickets/sales-summary/:eventSlug', () => {
         expect(response.status).toBe(403)
         expect(capacitySummary).not.toHaveBeenCalled()
       },
-      { role: 'seguridad_plu_arg' },
+      { role: 'viewer_plu_usa' },
     )
   })
 })

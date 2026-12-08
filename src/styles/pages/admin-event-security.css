@@ -151,7 +151,11 @@
   align-items: end;
   display: grid;
   gap: 12px 16px;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.3fr) 40px;
+  grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 1fr) 40px;
+}
+
+.security-team-builder__row--with-zone {
+  grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 1fr) minmax(140px, 0.9fr) 40px;
 }
 
 .security-team-builder__index {
@@ -176,6 +180,7 @@
 }
 
 .security-team-builder__row input,
+.security-team-builder__row select,
 .security-team-builder__import textarea {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
@@ -185,7 +190,16 @@
   font-size: 14px;
   min-height: 44px;
   padding: 0 14px;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
   width: 100%;
+}
+
+.security-team-builder__row input:hover:not(:focus),
+.security-team-builder__row select:hover:not(:focus),
+.security-team-builder__import textarea:hover:not(:focus) {
+  border-color: var(--admin-ink);
 }
 
 .security-team-builder__import textarea {
@@ -194,6 +208,7 @@
 }
 
 .security-team-builder__row input:focus-visible,
+.security-team-builder__row select:focus-visible,
 .security-team-builder__import textarea:focus-visible,
 .security-team-builder__tools button:focus-visible,
 .security-team-builder__remove:focus-visible,
@@ -212,6 +227,11 @@
 }
 
 .security-team-builder__import small {
+  color: var(--admin-muted);
+}
+
+/* La sugerencia de nombre es una ayuda, no un error: va en tono neutro. */
+.security-team-builder__row small.security-team-builder__hint {
   color: var(--admin-muted);
 }
 
@@ -244,7 +264,8 @@
   gap: 8px;
 }
 
-.security-team-delivery__code {
+.security-team-delivery__code,
+.security-team-delivery__password {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -252,7 +273,8 @@
   margin: 0;
 }
 
-.security-team-delivery__code span {
+.security-team-delivery__code span,
+.security-team-delivery__password span {
   color: var(--admin-muted);
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -265,12 +287,27 @@
   letter-spacing: 0.08em;
 }
 
+.security-team-delivery__password code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.admin-event-security__notice {
+  color: var(--admin-status-success);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
 .security-team-builder__tools button,
 .security-team-builder__import button,
 .security-team-delivery__head > button,
 .security-team-delivery__copy-all,
 .security-team-delivery__access button,
 .security-team-delivery__code button,
+.security-team-delivery__password button,
 .security-team-delivery__fallback button {
   align-items: center;
   background: transparent;
@@ -293,6 +330,17 @@
 .security-team-builder__tools button:hover,
 .security-team-builder__import button:hover,
 .security-team-delivery__head > button:hover,
+.security-team-delivery__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.security-team-delivery__copy-all:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
 .security-team-delivery__copy-all:hover,
 .security-team-delivery__access button:hover,
 .security-team-delivery__code button:hover,
@@ -341,10 +389,27 @@
 }
 
 .security-team-builder__delivery input {
-  accent-color: var(--admin-ink);
+  accent-color: var(--color-brand-gold);
+  cursor: pointer;
   height: 18px;
   margin: 0;
   width: 18px;
+}
+
+.security-team-builder__recommended {
+  background: color-mix(in srgb, var(--color-brand-celeste) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-celeste) 28%, transparent);
+  border-radius: 999px;
+  color: var(--color-brand-celeste);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+}
+
+[data-theme='light'] .security-team-builder__recommended {
+  background: color-mix(in srgb, var(--plu-celeste-600) 10%, transparent);
+  border-color: color-mix(in srgb, var(--plu-celeste-600) 24%, transparent);
+  color: var(--plu-celeste-600);
 }
 
 .security-team-builder__delivery-icon {
@@ -452,7 +517,8 @@
 }
 
 .security-team-delivery__list > li {
-  align-items: center;
+  /* Arriba: centrado, el nombre flotaba a media altura del bloque de accesos. */
+  align-items: flex-start;
   border-top: 1px solid var(--admin-hairline);
   display: flex;
   flex-wrap: wrap;
@@ -471,6 +537,74 @@
 .security-team-delivery__identity span {
   color: var(--admin-muted);
   font-size: 12.5px;
+}
+
+.security-team-delivery__identity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.security-team-delivery__identity small {
+  align-items: baseline;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
+.security-team-delivery__identity small svg {
+  flex: none;
+}
+
+.security-team-delivery__access {
+  align-items: center;
+  column-gap: 12px;
+  display: grid;
+  flex: 0 1 36rem;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  min-width: 0;
+  row-gap: 6px;
+}
+
+/* El <p> agrupa etiqueta, valor y botón para el lector de pantalla; la grilla
+   los alinea entre filas sin tocar el marcado. */
+.security-team-delivery__access > .security-team-delivery__password,
+.security-team-delivery__access > .security-team-delivery__code {
+  display: contents;
+}
+
+.security-team-delivery__access > code {
+  color: var(--admin-text-secondary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  grid-column: 1 / -1;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.security-team-delivery__access > div {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  grid-column: 1 / -1;
+}
+
+.security-team-delivery__access > div > a {
+  align-items: center;
+  color: var(--admin-ink);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+
+.security-team-delivery__access > div > a:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
 }
 
 .security-team-delivery__fallback {
@@ -493,6 +627,24 @@
   display: grid;
   gap: var(--space-sm);
   min-width: 0;
+}
+
+.admin-event-scan-report__filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+}
+
+.admin-event-scan-report__filter > .field {
+  flex: 1 1 15rem;
+  min-width: min(100%, 14rem);
+  max-width: 20rem;
+  width: auto;
+}
+
+.admin-event-scan-report__filter > .btn {
+  min-height: 44px;
 }
 
 .admin-event-security__roster-head {
@@ -531,6 +683,10 @@
   margin-left: auto;
 }
 
+.admin-event-security__list-actions .security-pdf-action .btn {
+  min-height: 44px;
+}
+
 .admin-event-security__confirm-copy {
   color: var(--admin-text-secondary);
   font-size: 13px;
@@ -548,8 +704,71 @@
   border-top: 1px solid var(--admin-hairline);
   display: grid;
   gap: 12px 20px;
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto auto;
-  padding: 14px 0;
+  /* Cada fila es su propia grilla: con columnas `auto`, una persona dada de
+     baja (una sola acción) corría la zona y la pastilla respecto de las
+     activas. Anchos fijos para pastilla y acciones = columnas alineadas. */
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) 11rem calc(3 * 40px + 2 * 4px);
+  padding: 12px 0;
+}
+
+.admin-event-security__item > .pill,
+.admin-event-security__item > [class*='pill'] {
+  justify-self: start;
+}
+
+.admin-event-security__item .data-table__identity {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-event-security__item .data-table__avatar {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-brand-celeste) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-celeste) 28%, transparent);
+  border-radius: 50%;
+  color: var(--color-brand-celeste);
+  display: inline-flex;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+[data-theme='light'] .admin-event-security__item .data-table__avatar {
+  color: var(--plu-celeste-600);
+}
+
+.admin-event-security__item .data-table__avatar--gold {
+  background: color-mix(in srgb, var(--color-brand-gold) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-gold) 30%, transparent);
+  color: var(--color-brand-gold-ink, var(--plu-gold-600));
+}
+
+.admin-event-security__item .data-table__identity-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-event-security__item .data-table__identity-name {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-event-security__item .data-table__sub {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-event-security__zone {
@@ -590,6 +809,13 @@
   flex-wrap: wrap;
   gap: 4px;
   justify-content: flex-end;
+}
+
+/* Objetivo real de dedo: venían de 23-32 px. */
+.admin-event-security__item-actions .admin-icon-btn {
+  border-radius: 999px;
+  height: 40px;
+  min-width: 40px;
 }
 
 /* Acciones de fila: contorno fino; la baja se tiñe de rojo solo al pasar. */
@@ -671,9 +897,21 @@
 }
 
 .admin-guest-list__form-row {
+  align-items: start;
   display: grid;
   gap: var(--space-md);
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-guest-list__label {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-guest-list__label small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .admin-guest-list__paste {
@@ -773,10 +1011,67 @@
 }
 
 .admin-guest-list__result {
+  align-items: center;
   color: var(--admin-status-success);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 13px;
   font-weight: 600;
+  gap: var(--space-sm) var(--space-md);
   margin: 0;
+}
+
+/* Quiénes no se cargaron y por qué: plegado, en tinta neutra. */
+.admin-guest-list__skipped {
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+}
+
+.admin-guest-list__skipped summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.admin-guest-list__skipped ul {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-xs) 0 0;
+  padding-left: var(--space-md);
+}
+
+.admin-guest-list__skipped strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+/* Los PDF: acción secundaria, no compite con "Cargar invitados". */
+.admin-guest-list__result-pdf,
+.admin-guest-list__pdf-all {
+  font-size: 13px;
+  min-height: 36px;
+  padding-inline: 14px;
+}
+
+.admin-guest-list__pdf-all {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Nombre arriba, DNI y mail abajo. La pila se estiliza en admin-payments.css,
+   que la página del evento no carga: sin esto quedaban pegados en una línea. */
+.admin-guest-list .admin-orders-block__stack {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-guest-list .admin-orders-block__ref {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .admin-guest-list__toolbar {
@@ -828,18 +1123,30 @@
 
 @media (max-width: 960px) {
   .admin-event-security__item {
-    grid-template-columns: minmax(0, 1fr) 180px 96px 88px;
+    /* Pastilla y acciones al ancho de su contenido: con 96px y 88px fijos,
+       "Entra a la puerta" se salía de la pastilla y los íconos se partían. */
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 160px) 11rem calc(3 * 40px + 2 * 4px);
   }
 }
 
 @media (max-width: 720px) {
-  .security-team-builder__row {
+  .security-team-builder__row,
+  .security-team-builder__row--with-zone {
     grid-template-columns: 24px minmax(0, 1fr) 40px;
   }
 
-  .security-team-builder__row label:nth-of-type(2) {
+  .security-team-builder__row label:nth-of-type(2),
+  .security-team-builder__row label:nth-of-type(3) {
     grid-column: 2 / -1;
-    grid-row: 2;
+  }
+
+  /* Quitar va en la fila del email: si caía abajo quedaba sola en una fila y
+     el email perdía ancho. */
+  .security-team-builder__remove {
+    grid-column: 3;
+    grid-row: 1;
+    height: 44px;
+    width: 44px;
   }
 
   .security-team-builder__delivery {
@@ -855,23 +1162,61 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  /* Dos renglones por persona: nombre + acciones, y zona + pastilla. Con la
+     pastilla al lado del nombre se cortaba en "Lucía Fer…"; con las acciones
+     en un renglón propio cada persona ocupaba tres. */
+  .admin-event-security__item > .data-table__identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .admin-event-security__item > .pill,
   .admin-event-security__item > [class*='pill'] {
+    grid-column: 2;
+    grid-row: 2;
     justify-self: end;
   }
 
-  .admin-event-security__zone {
-    grid-column: 1;
+  .admin-event-security__list-actions {
+    margin-left: 0;
+    width: 100%;
   }
 
-  .admin-event-security__zone-select {
+  .admin-event-security__list-actions .security-pdf-action .btn {
+    width: auto;
+  }
+
+  .security-team-delivery__access {
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .security-team-delivery__access > p > span {
     grid-column: 1 / -1;
-    min-height: 44px;
+  }
+
+  .admin-event-security__zone,
+  .admin-event-security__zone-select {
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .admin-event-security__item-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
+    flex-wrap: nowrap;
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* En teléfono la inicial no suma (la pastilla ya dice si entra) y sus 48 px
+   son los que le faltaban al nombre al lado de las acciones. */
+@media (max-width: 479px) {
+  .admin-event-security__item {
+    column-gap: 12px;
+  }
+
+  .admin-event-security__item .data-table__avatar {
+    display: none;
   }
 }
 
@@ -879,6 +1224,11 @@
   .admin-event-security__toggle,
   .security-team-builder__tools button {
     min-height: 44px;
+  }
+
+  .admin-event-security__item-actions .admin-icon-btn {
+    height: 44px;
+    min-width: 44px;
   }
 }
 
@@ -893,18 +1243,54 @@
 }
 
 .admin-ticket-issue__form {
-  align-items: end;
+  align-items: start;
   display: grid;
   gap: var(--space-md);
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.4fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.admin-ticket-issue__mail {
+/* Primera fila: qué entrada y qué lee Seguridad al escanear, mitad y mitad.
+   Segunda: la persona, en tercios. Tercera: el mail y emitir. */
+.admin-ticket-issue__form > .field {
+  grid-column: span 2;
+}
+
+.admin-ticket-issue__form > .field:first-child {
   grid-column: 1 / span 3;
 }
 
+.admin-ticket-issue__mail {
+  align-self: center;
+  grid-column: 1 / span 4;
+}
+
+.admin-ticket-issue__label {
+  display: grid;
+  gap: 6px;
+  grid-column: 4 / span 3;
+}
+
+.admin-ticket-issue__label small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Rótulo con el que quedó: lo que va a leer Seguridad. */
+.admin-ticket-issue__result-label {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-weight: 600;
+  justify-self: start;
+  padding: 2px 10px;
+}
+
 .admin-ticket-issue__submit {
+  align-self: center;
   display: flex;
+  grid-column: 5 / span 2;
   justify-content: flex-end;
 }
 
@@ -951,9 +1337,40 @@
   line-height: 1.1;
 }
 
+/* PDF de la entrada recién emitida: fila propia bajo quién y código, para
+   que el botón no compita con el código de puerta que se dicta. */
+.admin-ticket-issue__result-pdf {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.admin-ticket-issue__result-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.admin-ticket-issue__result-pdf small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  max-width: 52ch;
+}
+
 @media (max-width: 1100px) {
   .admin-ticket-issue__form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-ticket-issue__form > .field,
+  .admin-ticket-issue__form > .field:first-child,
+  .admin-ticket-issue__label {
+    grid-column: auto;
   }
 
   .admin-ticket-issue__mail {
@@ -974,4 +1391,824 @@
     justify-items: start;
     text-align: left;
   }
+}
+
+/* Padrón de competidores (PDF / Excel) para el equipo de puerta. */
+.admin-door-roster__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.admin-door-roster__actions .btn {
+  min-height: 44px;
+}
+
+.admin-door-roster__note {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-width: 70ch;
+}
+
+.admin-event-security.admin-door-roster {
+  gap: var(--space-sm);
+}
+
+/* ---- Operativo en vivo (Command Center) ---- */
+
+.admin-command-center__live {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.admin-command-center__live .status-pill svg {
+  flex: none;
+}
+
+/* Ocupación: la lectura principal del operativo. Número grande, avance y cuenta. */
+.admin-command-center__occupancy {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+
+.admin-command-center__meter {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px 16px;
+}
+
+.admin-command-center__meter--spectators {
+  --meter-tone: var(--admin-brand);
+}
+
+.admin-command-center__meter--competitors {
+  --meter-tone: var(--admin-status-success);
+}
+
+.admin-command-center__meter-label,
+.admin-command-center__meter-hint {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.admin-command-center__meter-label {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-command-center__meter-value {
+  align-items: baseline;
+  color: var(--admin-ink);
+  display: flex;
+  font-family: var(--font-headline);
+  font-size: clamp(2.4rem, 4.4vw, 3.4rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight, 700);
+  gap: 10px;
+  line-height: 1;
+  margin: 2px 0 6px;
+}
+
+.admin-command-center__meter-track {
+  background: var(--admin-hairline);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.admin-command-center__meter-track > span {
+  background: var(--meter-tone);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-command-center__meter-track > span {
+    animation: admin-command-fill 720ms var(--ease-out) both;
+  }
+}
+
+@keyframes admin-command-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Intentos que no pasaron: tres lecturas en una sola fila. */
+.admin-command-center__kpis {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.admin-command-center__note {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.admin-command-center__notes {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-command-center__grid {
+  display: grid;
+  gap: var(--space-lg);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+  .admin-command-center__grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.admin-command-center__rate {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-command-center__rate figcaption,
+.admin-command-center__gates h4,
+.admin-command-center__stations h4 {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-command-center__rate figcaption {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-md);
+  justify-content: space-between;
+}
+
+.admin-command-center__rate figcaption em {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.admin-command-center__chart {
+  position: relative;
+}
+
+.admin-command-center__bars {
+  align-items: end;
+  border-bottom: 1px solid var(--admin-hairline-strong);
+  display: flex;
+  gap: 3px;
+  height: 120px;
+}
+
+.admin-command-center__bars > span {
+  background: color-mix(in srgb, var(--admin-brand) 55%, transparent);
+  border-radius: 3px 3px 0 0;
+  flex: 1 1 0;
+  /* Un minuto sin ingresos deja una marca mínima para que se lea el hueco. */
+  height: max(2px, calc(var(--bar, 0) * 100%));
+  min-width: 2px;
+  transform-origin: bottom;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.admin-command-center__bars > span:hover {
+  background: var(--admin-brand);
+}
+
+.admin-command-center__bars > span[data-peak] {
+  background: var(--admin-brand);
+}
+
+.admin-command-center__bars > span[data-empty] {
+  background: var(--admin-hairline-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-command-center__bars > span {
+    animation: admin-command-rise 520ms var(--ease-out) both;
+  }
+}
+
+@keyframes admin-command-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Línea del promedio de los últimos 10 minutos. */
+.admin-command-center__avg {
+  border-top: 1px dashed var(--admin-muted);
+  bottom: calc(var(--avg, 0) * 120px);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+.admin-command-center__avg b {
+  background: var(--admin-surface);
+  border-radius: 4px;
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  padding: 1px 6px;
+  position: absolute;
+  left: 0;
+  top: -9px;
+}
+
+.admin-command-center__axis {
+  color: var(--admin-muted);
+  display: flex;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
+}
+
+.admin-command-center__gates {
+  align-content: start;
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.admin-command-center__gates ul {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Puerta con su participación: la barra mide qué parte del total entró por ella. */
+.admin-command-center__gates li {
+  align-items: baseline;
+  display: grid;
+  font-size: 13px;
+  gap: 6px var(--space-sm);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-command-center__gates li span {
+  color: var(--admin-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.admin-command-center__gates li strong {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-command-center__gates li i {
+  background: var(--admin-hairline);
+  border-radius: 999px;
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.admin-command-center__gates li i::after {
+  background: var(--admin-brand);
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform: scaleX(var(--share, 0));
+  transform-origin: left center;
+}
+
+.admin-command-center__stations {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.admin-command-center__stations table {
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 36rem;
+  width: 100%;
+}
+
+.admin-command-center__stations th,
+.admin-command-center__stations td {
+  border-top: 1px solid var(--admin-hairline);
+  padding: 8px 10px 8px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-command-center__stations thead th {
+  border-top: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-command-center__stations tbody th {
+  color: var(--admin-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-command-center__stations td {
+  color: var(--admin-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Digitalizar planilla en papel ---- */
+
+/* La planilla es un objeto: un panel con su número arriba y las filas en un
+   cuadro rayado como la hoja de papel que se está pasando en limpio. */
+.admin-paper-digitization__form {
+  background: var(--admin-surface-muted, transparent);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  display: grid;
+  gap: var(--space-md);
+  max-width: 44rem;
+  padding: var(--space-lg);
+}
+
+.admin-paper-digitization__form > :first-child {
+  max-width: 22rem;
+}
+
+.admin-paper-digitization__lines {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-paper-digitization__lines label {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-paper-digitization__lines textarea {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(1.6em - 1px),
+      var(--admin-hairline) calc(1.6em - 1px),
+      var(--admin-hairline) 1.6em
+    ),
+    var(--admin-control-bg);
+  background-attachment: local;
+  background-origin: content-box;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 11rem;
+  padding: 10px 14px;
+  resize: vertical;
+  transition: border-color var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.admin-paper-digitization__lines textarea:hover:not(:disabled) {
+  border-color: var(--admin-muted);
+}
+
+.admin-paper-digitization__lines textarea:focus-visible {
+  border-color: var(--admin-brand, var(--admin-focus));
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-paper-digitization__lines small {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-paper-digitization__form > .btn {
+  justify-self: end;
+  min-height: 44px;
+}
+
+.admin-paper-digitization__result {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 44rem;
+}
+
+.admin-paper-digitization__result p {
+  color: var(--admin-ink);
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-paper-digitization__result ul {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-paper-digitization__result li {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 6px 10px;
+  padding: 8px 0;
+}
+
+.admin-paper-digitization__result code {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 8.5rem;
+}
+
+.admin-paper-digitization__result li > span:last-child:not(.status-pill) {
+  color: var(--admin-text-secondary);
+}
+
+/* ── Equipo en vivo ───────────────────────────────────────────────── */
+.admin-team-live {
+  display: grid;
+  gap: 20px;
+}
+
+.admin-team-live__zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.admin-team-live__zone {
+  display: grid;
+  gap: 6px;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+
+.admin-team-live__zone.is-muted {
+  border-style: dashed;
+  background: transparent;
+}
+
+.admin-team-live__zone header {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-team-live__zone strong {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-team-live__zone small,
+.admin-team-live__zone-meta {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-team-live__zone-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--admin-ink);
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.admin-team-live__zone-value span {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-team-live__track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--admin-hairline);
+}
+
+.admin-team-live__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--admin-brand);
+  transform: scaleX(var(--share, 0));
+  transform-origin: left center;
+  transition: transform 480ms var(--ease-out, ease-out);
+}
+
+.admin-team-live__people {
+  display: grid;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.admin-team-live__people h4,
+.admin-team-live__unlinked h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-team-live__people table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.admin-team-live__people th,
+.admin-team-live__people td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--admin-hairline);
+  color: var(--admin-ink);
+  font-size: 13px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-team-live__people thead th {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-team-live__people tbody th {
+  font-weight: 400;
+}
+
+.admin-team-live__people tr.is-disabled {
+  opacity: 0.6;
+}
+
+.admin-team-live__people td {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-team-live__today {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 96px;
+  color: var(--admin-muted);
+}
+
+.admin-team-live__today strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+/* Acceso: cómo entró la persona (sesiones, dispositivos, último ingreso). */
+.admin-team-live__access {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+/* Solo en la tabla: en la tarjeta mobile el ancho lo da la tarjeta. Un mínimo acá
+   ensanchaba la tarjeta y sacaba el selector de zona de su borde. */
+@media (min-width: 721px) {
+  .admin-team-live__access {
+    min-width: 190px;
+  }
+
+  /* El nombre del puesto se cortaba ("Puerta princ…") y es lo que se cambia. */
+  .admin-team-live__people .admin-event-security__zone-select {
+    min-width: 11rem;
+  }
+}
+
+.admin-team-live__access-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.admin-team-live__access-main strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.admin-team-live__access-main small,
+.admin-team-live__access-none {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-team-live__access-review {
+  margin-top: 2px;
+}
+
+.admin-team-live__access-details {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.admin-team-live__access-details summary {
+  color: var(--admin-muted);
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--admin-muted) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.admin-team-live__access-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-team-live__access-details summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.admin-team-live__access-details ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 6px;
+  padding: 0;
+}
+
+.admin-team-live__access-details li {
+  display: grid;
+  gap: 1px;
+}
+
+.admin-team-live__access-details li > span {
+  color: var(--admin-muted);
+}
+
+.admin-team-live__access-details li.is-open > span {
+  color: var(--admin-ink);
+}
+
+.admin-team-live__access-details p {
+  color: var(--admin-muted);
+  line-height: 1.4;
+  margin: 0 0 4px;
+  max-width: min(34ch, 100%);
+}
+
+.admin-team-live__today i {
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--admin-brand);
+  transform: scaleX(var(--share, 0));
+  transform-origin: left center;
+  transition: transform 480ms var(--ease-out, ease-out);
+}
+
+.admin-team-live__unlinked {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px dashed var(--admin-hairline-strong);
+  border-radius: 12px;
+}
+
+.admin-team-live__unlinked p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-team-live__unlinked ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-team-live__unlinked li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--admin-ink);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .admin-team-live__zone-value {
+    font-size: 26px;
+  }
+
+  /* En teléfono la tabla pasa a una tarjeta por persona: el puesto (lo que se
+     cambia) ocupa todo el ancho en vez de quedar aplastado en una columna. */
+  .admin-team-live__people {
+    overflow-x: visible;
+  }
+
+  .admin-team-live__people table,
+  .admin-team-live__people tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .admin-team-live__people thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-team-live__people tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    margin-bottom: 10px;
+    padding: 14px;
+    border: 1px solid var(--admin-hairline);
+    border-radius: 12px;
+    background: var(--admin-surface);
+  }
+
+  .admin-team-live__people tbody th,
+  .admin-team-live__people td {
+    padding: 0;
+    border: 0;
+  }
+
+  /* Acceso va a lo ancho (como el puesto): lleva el detalle de sesiones y el
+     botón de credencial, que en media tarjeta quedaban apretados. */
+  .admin-team-live__people tbody th,
+  .admin-team-live__people td:nth-child(2),
+  .admin-team-live__people td:nth-child(3),
+  .admin-team-live__people td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-team-live__people td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--admin-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .admin-team-live__people .admin-event-security__zone-select {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-team-live__track span,
+  .admin-team-live__today i {
+    transition: none;
+  }
+}
+
+.admin-team-live__today small {
+  color: var(--admin-muted);
+  font-size: 12px;
 }

@@ -212,10 +212,18 @@ describe('lectura del informe', () => {
   })
 
   it('bloquea a un rol operativo sin el permiso', async () => {
-    const { target, cookie } = await setup({ role: 'seguridad_plu_arg' })
+    const { target, cookie } = await setup({ role: 'viewer_plu_usa' })
 
     try {
-      for (const path of ['overview', 'pages', 'flows', 'funnel', 'timeseries', 'dashboard-summary']) {
+      for (const path of [
+        'overview',
+        'report',
+        'pages',
+        'flows',
+        'funnel',
+        'timeseries',
+        'dashboard-summary',
+      ]) {
         const response = await fetch(`${target.url}/api/analytics/${path}`, {
           headers: { Cookie: cookie },
         })
@@ -316,6 +324,72 @@ describe('lectura del informe', () => {
         }),
       )
     } finally {
+      await target.close()
+    }
+  })
+  it('el informe sale en un pedido, con el período anterior de igual largo', async () => {
+    const { target, cookie, analytics } = await setup()
+
+    try {
+      const response = await fetch(`${target.url}/api/analytics/report?days=7`, {
+        headers: { Cookie: cookie },
+      })
+      expect(response.status).toBe(200)
+      const report = await response.json()
+
+      expect(report.overview).toMatchObject({ visitors: 12 })
+      expect(report.pages).toEqual([{ path: '/', pageviews: 20, visitors: 10 }])
+      expect(report.timeseries.series).toHaveLength(1)
+
+      // El resumen se pide dos veces: el período y el inmediatamente anterior.
+      expect(analytics.overview).toHaveBeenCalledTimes(2)
+      const [[current], [previous]] = analytics.overview.mock.calls
+      expect(previous.to).toBe(current.from)
+      expect(Date.parse(previous.to) - Date.parse(previous.from)).toBe(
+        Date.parse(current.to) - Date.parse(current.from),
+      )
+      expect(Date.parse(current.to) - Date.parse(current.from)).toBe(7 * 24 * 60 * 60 * 1000)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('un bloque opcional caído vuelve vacío y se lista, sin tumbar el informe', async () => {
+    const { target, cookie, analytics } = await setup()
+    analytics.pages.mockRejectedValueOnce(new Error('timeout'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      const response = await fetch(`${target.url}/api/analytics/report?days=30`, {
+        headers: { Cookie: cookie },
+      })
+      expect(response.status).toBe(200)
+      const report = await response.json()
+
+      expect(report.overview).toMatchObject({ visitors: 12 })
+      expect(report.pages).toEqual([])
+      expect(report.unavailable).toContain('pages')
+      expect(report.funnel).toHaveLength(1)
+    } finally {
+      warn.mockRestore()
+      await target.close()
+    }
+  })
+
+  it('sin el resumen del período no hay informe', async () => {
+    const { target, cookie, analytics } = await setup()
+    analytics.overview.mockRejectedValue(new Error('base caída'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      const response = await fetch(`${target.url}/api/analytics/report?days=30`, {
+        headers: { Cookie: cookie },
+      })
+      expect(response.status).toBeGreaterThanOrEqual(500)
+    } finally {
+      error.mockRestore()
+      warn.mockRestore()
       await target.close()
     }
   })

@@ -1,4 +1,4 @@
--- Entrenadores y entrada en calor (20271204100000, 20271206100000) contra las RPC reales. Corre
+-- Entrenadores y entrada en calor (20271204100000, 20271206100000, 20280112120000) contra las RPC reales. Corre
 -- dentro de una transacción y hace rollback.
 --
 --   docker cp supabase/tests/competitor_coach_warmup_flow.sql supabase_db_PLU-Front:/tmp/t.sql
@@ -222,6 +222,11 @@ begin
   if not v_failed then raise exception '12: no se puede elegir a sí misma'; end if;
 
   -- 13. Buscador del perfil: 3 letras mínimo, sin sí misma, sin DNI ni mail, sin tildes.
+  -- Sólo aparece quien activó "Soy entrenador/a" (20280112120000): sin el
+  -- switch, Marco no sale aunque el nombre coincida.
+  v_result := public.athlete_coach_search(v_lola, 'marco entr', 8);
+  if jsonb_array_length(v_result) <> 0 then raise exception '13: sin el switch no aparece: %', v_result; end if;
+  update public.athletes set is_coach = true where id in (v_marco, v_ema, v_emilia);
   v_result := public.athlete_coach_search(v_lola, 'ma', 8);
   if jsonb_array_length(v_result) <> 0 then raise exception '13: con 2 letras no busca'; end if;
   v_result := public.athlete_coach_search(v_lola, 'marco entr', 8);
@@ -341,7 +346,25 @@ begin
     raise exception '22: confirmada sí figura: %', v_result;
   end if;
 
-  raise notice 'competitor_coach_warmup_flow: 22 escenarios OK';
+  -- 23. El pesaje ve a toda la base (Nina no activó el switch) y marca a los entrenadores.
+  v_result := public.staff_event_coach_search(v_event.id, r_lola, 'nina sol');
+  if v_result -> 0 ->> 'id' <> v_nina::text or (v_result -> 0 ->> 'is_coach')::boolean then
+    raise exception '23: el pesaje encuentra a quien no es entrenador/a: %', v_result;
+  end if;
+  if (public.staff_event_coach_search(v_event.id, r_nina, 'emanuel') -> 0 ->> 'is_coach')::boolean is not true then
+    raise exception '23: el pesaje marca a los entrenadores';
+  end if;
+  -- Apagarlo saca a la persona del buscador del perfil, sin tocar a quien ya la eligió.
+  update public.athletes set is_coach = false where id = v_ema;
+  if exists (select 1 from jsonb_array_elements(public.athlete_coach_search(v_lola, 'castel', 8)) x
+             where x ->> 'id' = v_ema::text) then
+    raise exception '23: apagado, no aparece en el buscador del perfil';
+  end if;
+  if (select coach_athlete_id from public.athletes where id = v_nina) is distinct from v_ema then
+    raise exception '23: apagarlo no borra a quien ya lo eligió';
+  end if;
+
+  raise notice 'competitor_coach_warmup_flow: 23 escenarios OK';
 end;
 $flow$;
 

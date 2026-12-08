@@ -12,6 +12,8 @@ const VALID_OUTCOMES = new Set([
   'not_yet_valid',
   'expired',
   'no_registration',
+  // "No pasa" del puesto de Seguridad (20280108100000).
+  'denied_by_staff',
 ])
 const VALID_KINDS = new Set(['ticket', 'registration', 'unknown'])
 
@@ -71,6 +73,32 @@ function overrideMetadata(value) {
 }
 
 /**
+ * Origen papel (planilla de contingencia digitalizada): referencia del
+ * listado, iniciales del operador y observación. Sin nombre ni documento.
+ */
+function paperMetadata(value) {
+  const paper = value?.paper
+  if (!paper || typeof paper !== 'object') return {}
+  const clean = (text, max) =>
+    typeof text === 'string' ? text.replace(/\p{Cc}/gu, '').trim().slice(0, max) : ''
+  const listReference = clean(paper.listReference, 80)
+  if (!listReference) return {}
+  const markedAt = new Date(paper.markedAt)
+  return {
+    paper: {
+      listReference,
+      listStatus: ['current', 'superseded', 'unregistered', 'unknown'].includes(paper.listStatus)
+        ? paper.listStatus
+        : 'unknown',
+      ref: clean(paper.ref, 24),
+      markedAt: Number.isFinite(markedAt.getTime()) ? markedAt.toISOString() : null,
+      operator: clean(paper.operator, 12) || null,
+      note: clean(paper.note, 200) || null,
+    },
+  }
+}
+
+/**
  * Fila lista para insertar en `checkin_scan_events`. Nunca guarda el token
  * crudo del QR (es una credencial al portador) ni nombre/DNI -- sólo el
  * fingerprint y los FKs, en la misma lógica que dejó de exponer DNI en la
@@ -115,8 +143,13 @@ export function buildScanEventRow({
     offline: Boolean(offline),
     error_code: errorCode ? String(errorCode).slice(0, 20) : null,
     scanned_at: clampScannedAt(scannedAt),
-    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata) },
+    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata), ...paperMetadata(metadata) },
   }
+}
+
+function legacyDeniedByStaffRow(row) {
+  if (row.outcome !== 'denied_by_staff') return row
+  return { ...row, outcome: 'invalid', error_code: row.error_code ?? 'denied_by_staff' }
 }
 
 /**
@@ -134,10 +167,19 @@ export async function recordScanEvents(client, rows) {
     // `checkin_scan_events_device_client_idx` es el target de ON CONFLICT.
     // Las filas server-autoritativas van con device_id/client_id nulos, y en
     // Postgres cada NULL es distinto de cualquier otro: nunca chocan entre sí.
-    const result = await client
-      .from('checkin_scan_events')
-      .upsert(built, { onConflict: 'device_id,client_id', ignoreDuplicates: true })
-      .select('id')
+    const write = (rowsToWrite) =>
+      client
+        .from('checkin_scan_events')
+        .upsert(rowsToWrite, { onConflict: 'device_id,client_id', ignoreDuplicates: true })
+        .select('id')
+    let result = await write(built)
+    // Base sin 20280108100000: el CHECK de `outcome` todavía no conoce
+    // `denied_by_staff` (23514) y tiraba el lote entero. El "No pasa" se
+    // guarda como rechazo (`invalid`) con el motivo en `error_code`, para que
+    // la decisión del puesto no se pierda de la auditoría.
+    if (result?.error?.code === '23514' && built.some((row) => row.outcome === 'denied_by_staff')) {
+      result = await write(built.map(legacyDeniedByStaffRow))
+    }
     if (result?.error) throw result.error
     return true
   } catch (error) {

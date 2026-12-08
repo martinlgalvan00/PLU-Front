@@ -41,12 +41,19 @@ describe('AdminQrScanner: cámara', () => {
   const named = (name) => Object.assign(new Error(name), { name })
   const renderScanner = () => withI18n(<AdminQrScanner onScan={() => {}} />)
 
-  it('sin permiso da la instrucción de permisos y no ofrece reintentar', async () => {
+  it('sin permiso explica cómo habilitarla y no la vuelve a pedir sola', async () => {
     getUserMedia.mockRejectedValue(named('NotAllowedError'))
     renderScanner()
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/permisos del navegador/i)
-    expect(screen.queryByRole('button', { name: /reintentar/i })).toBeNull()
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/bloqueada/i)
+    expect(alert.textContent).toMatch(/permitir/i)
+    // Pedirla de nuevo no muestra ningún cartel: el reintento es del operador,
+    // después de habilitarla, nunca un bucle de la pantalla.
+    expect(getUserMedia).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: /^reintentar$/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /ya la permití/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /escribir código/i })).toBeTruthy()
   })
 
   it('sin cámara en el equipo lo dice, en vez de pedir permisos que ya están bien', async () => {

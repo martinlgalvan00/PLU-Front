@@ -86,15 +86,26 @@ propias usan `ON DELETE CASCADE`, las referencias operativas e históricas usan
 `ON DELETE SET NULL`, y el asiento `user.deleted` se confirma en la misma
 transacción.
 
-El portal `/evento/:slug/seguridad` no compara nombres de rol. Exige
-`admin.checkin.execute`: una cuenta sin evento asignado puede operar cualquier
-evento y una cuenta con `User.eventId/eventSlug` sólo puede operar el evento
-asignado. La API de tickets aplica la misma regla antes de leer listas,
-registrar ingresos o canjear adicionales.
+El portal `/evento/:slug/seguridad` exige `admin.checkin.execute`. Las cuentas
+`seguridad_plu_arg` quedan limitadas al escáner en vivo de su
+`User.eventId/eventSlug`. El escáner valida y registra con una sola solicitud
+a `POST /api/tickets/checkin/station`. La respuesta trae el veredicto y, sólo si
+la credencial es de ese evento, un bloque `person` acotado: nombre, credencial o
+categoría, acceso de hoy a la entrada en calor y, ante un ingreso repetido, hora y
+puerta del primero. Nunca lleva DNI, nacimiento, email ni el token del QR. La foto
+del competidor va por `GET /api/tickets/checkin/station/portrait` con un enlace
+firmado de dos minutos, atado a la cuenta y al evento del puesto. La pantalla
+vuelve a "Listo" a los 8 segundos para no dejar los datos a la vista.
+La API limita las listas, exportaciones y operaciones de back office al staff
+autorizado. El servidor aplica el cierre a las 00:00 de Argentina posteriores
+a la última jornada de `event_days`, con `ends_at` o `starts_at` como respaldo.
+El barrido revoca los códigos y desactiva las cuentas temporales tras ese corte.
 
 El token Supabase del staff sólo se emite cuando la matriz coincide exactamente
 con una plantilla base conocida; las matrices modificadas y los roles
-personalizados operan exclusivamente por la API Express.
+personalizados operan exclusivamente por la API Express. Los accesos
+personales de puerta por evento también pasan por Express, que relee sus
+sesiones para aplicar bajas y cambios de zona entre instancias.
 
 ## Runtime y entornos
 
@@ -115,6 +126,34 @@ Las tareas que sólo modifican PostgreSQL (vencimiento de afiliaciones, reservas
 y órdenes) corren con `pg_cron` dentro de Supabase. Las tareas que llaman
 servicios externos se exponen como endpoints internos protegidos por
 `CRON_SECRET`; no usan `setInterval` en la Function serverless.
+
+## Sincronización en vivo
+
+Vercel no sostiene conexiones largas, así que los avisos en vivo salen de
+triggers de PostgreSQL con `realtime.send`. El mensaje nunca lleva datos de
+una persona: trae sólo el slug del evento, que ya es público, o nada. El
+navegador relee por la API con su sesión y sus permisos. Si Realtime falla, el
+cambio se guarda igual y el sondeo lo cubre.
+
+| Tópico | Evento | Lo emite | Quién relee |
+|---|---|---|---|
+| `public-catalog` | `catalog-changed` | `events`, interruptores de checkout | todo visitante: catálogo y disponibilidad |
+| `event-capacity:<slug>` | `capacity-changed` | `event_registrations` | página del evento |
+| `event-checkin:<slug>` | `checkin-changed`, `tickets-changed`, `registrations-changed` | ingresos, entradas, inscripciones, grilla, QR regenerado | puertas del evento: lista viva y offline |
+| `ticket-orders` | `orders-changed` | `ticket_orders` | Cobros |
+| `event-schedule:<slug>` | `schedule-changed` | tandas, días, tablados | grilla pública |
+| `account-sync:<clave>` | `account-changed` | afiliación, inscripción, orden, cobro, observación, ingreso, tanda | la cuenta del atleta |
+
+`<clave>` es `athletes.live_sync_key`, un UUID aleatorio que sólo recibe el
+dueño en su snapshot. No es el id ni el token del QR. Los avisos son por
+sentencia: cargar 200 filas emite uno por destinatario, no 200.
+
+La cuenta del atleta relee el snapshot con `ETag`. La huella
+(`get_athlete_snapshot_revision`) cubre todo lo que el snapshot muestra, ingreso
+de hoy, evento y tanda incluidos, en una sola consulta. Con el aviso conectado,
+el sondeo de respaldo baja de 60 s a 5 min, y lo mismo pasa con la grilla
+pública. La puerta mantiene su sondeo de 30 s porque sus contadores también
+cuentan los ingresos de las otras puertas.
 
 ## Integraciones
 
@@ -168,7 +207,13 @@ un torneo. Su payload contiene solamente `athletes.credential_token`, que no
 cambia al acreditar el combo o renovar. Al escanear, Supabase proyecta la
 afiliación y las inscripciones vigentes; el puesto de seguridad aporta el evento
 que está acreditando. Las entradas generales conservan un token opaco separado,
-con `tipo=ticket` y contexto de evento. La lectura compartida está en
+con `tipo=ticket` y contexto de evento. La proyección pública
+(`public.get_membership_by_code_or_token`, `security definer`) sólo acepta el
+token y recorta DNI, nacimiento, foto y puesto; la implementación en
+`plu_private` es sólo `service_role` y la usa la puerta por
+`staff_get_membership_by_code_or_token`
+(`supabase/migrations/20271207100000_door_privacy_hardening.sql`). Los paths
+con tokens al portador se enmascaran en los logs (`loggablePath`). La lectura compartida está en
 `src/lib/athleteCredential.js`: la card y Mi QR usan `describeAthleteCredential` (si se abre desde un torneo, `focusEventSlug` elige esa inscripción),
 la página pública del QR usa `describeDoorCredential`, y el escáner junto con
 la lista de check-in usan `applyAthleteCheckinGate`. `parseCredentialScan` normaliza

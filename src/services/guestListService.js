@@ -95,7 +95,9 @@ export function parseGuestList(raw) {
 
 /**
  * Estado de una invitación para el panel: dada de baja manda sobre todo; si
- * no, el ingreso registrado; si no, vigente.
+ * no, el ingreso registrado; si no, vigente. `checkedInAt` lo manda el
+ * servidor sólo si el ingreso agota la jornada vigente (un pase de 2 días que
+ * entró ayer vuelve a estar vigente y se puede bajar su PDF).
  * @returns {'cancelled' | 'checked_in' | 'active'}
  */
 export function guestStatus(guest) {

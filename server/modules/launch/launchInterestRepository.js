@@ -131,7 +131,8 @@ export function createLaunchInterestRepository({ getSupabaseAdmin }) {
 
           notifiedCount++
         } catch (err) {
-          console.error(`Failed to notify ${record.email} for ${source}:`, err)
+          // Sin el email en el log: el logger enmascara, console.error no.
+          console.error(`Failed to notify launch interest ${record.id} for ${source}:`, err?.message ?? err)
           // Continúa con el siguiente, no rompemos el batch entero
         }
       }

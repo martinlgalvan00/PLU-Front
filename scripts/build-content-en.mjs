@@ -13,14 +13,6 @@ export const HOME_STATS = [
   { value: '100%', label: 'Digital management' },
 ]
 
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'pitbull', labelKey: 'nav.pitbull' },
-  { key: 'events', labelKey: 'nav.events' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'What is PLU ARG',
   title: 'The federation that organizes Argentine powerlifting.',

@@ -51,6 +51,19 @@ describe('modal de transferencia', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('con la orden creada muestra su referencia, copiable, para el motivo de la transferencia', () => {
+    render(
+      <I18nProvider>
+        <TransferPayModal amount={75000} reference="MORD-4a91c2f0" onClose={() => {}} />
+      </I18nProvider>,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: /^transferencia$/i })
+    expect(dialog.textContent).toContain('MORD-4a91c2f0')
+    expect(dialog.textContent).toContain('Escribila en el motivo de la transferencia')
+    expect(screen.getByRole('button', { name: 'Copiar Referencia' })).toBeTruthy()
+  })
+
   it('no corta el diálogo en el mismo frame al cerrar', async () => {
     const view = render(
       <MotionProvider>

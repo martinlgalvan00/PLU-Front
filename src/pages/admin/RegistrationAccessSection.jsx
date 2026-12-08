@@ -558,7 +558,7 @@ export default function RegistrationAccessSection({
 
   return (
     <section className="admin-access" aria-labelledby="access-gates-title">
-      <header className="admin-access__header">
+      <header className="admin-access__header" data-tour="access-header">
         <div className="admin-access__intro">
           <h1 id="access-gates-title">{t('admin.sections.accessGates.title')}</h1>
           <p>{t('admin.sections.accessGates.subtitle')}</p>
@@ -595,7 +595,7 @@ export default function RegistrationAccessSection({
         <p className="admin-access__loading">{t('admin.sections.accessGates.loading')}</p>
       ) : null}
 
-      <section className="admin-access__block" aria-labelledby="access-toggles-title">
+      <section className="admin-access__block" aria-labelledby="access-toggles-title" data-tour="access-toggles">
         <header className="admin-access__block-head">
           <div>
             <h2 id="access-toggles-title">{t('admin.sections.accessGates.togglesTitle')}</h2>
@@ -827,7 +827,7 @@ export default function RegistrationAccessSection({
         <PaymentAccountsPanel t={t} locale={locale} canEdit={canEditPaymentAccounts} />
       ) : null}
 
-      <section className="admin-access__block" aria-labelledby="access-gates-private-title">
+      <section className="admin-access__block" aria-labelledby="access-gates-private-title" data-tour="access-private-gates">
         <header className="admin-access__block-head">
           <div>
             <h2 id="access-gates-private-title">{t('admin.sections.accessGates.gatesTitle')}</h2>

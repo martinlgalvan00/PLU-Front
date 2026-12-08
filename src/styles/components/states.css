@@ -52,8 +52,40 @@
 }
 
 .loading-state--page {
-  min-height: 40vh;
+  gap: 14px;
+  /* Ocupa el alto de una sección: el footer no salta hacia arriba mientras
+     llega la página. */
+  min-height: 62vh;
   padding: var(--space-lg);
+}
+
+/* En el sitio público, la pantalla entera: con 62vh el footer asomaba en el
+   primer pintado de un teléfono y saltaba al llegar la portada (CLS 0,38).
+   El admin no tiene footer y ahí un 100svh sumaba scroll vacío. */
+:root:not([data-surface='admin']) .loading-state--page {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+/* Entre secciones la marca es protagonista: Barlow grande y la regla con los
+   colores nacionales; arriba corre la barra de progreso (route-progress.css). */
+.loading-state--page .loading-state__mark {
+  font-family: var(--font-headline);
+  font-size: clamp(34px, 5vw, 48px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.12em;
+  padding-inline-start: 0.12em;
+}
+
+.loading-state--page .loading-state__rail {
+  background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  height: 2px;
+  width: 7.5rem;
+}
+
+.loading-state--page .loading-state__rule {
+  background: var(--gradient-national, var(--color-accent));
+  width: 45%;
 }
 
 .loading-state__mark {
@@ -173,6 +205,14 @@
   }
 }
 
+/* Ícono de carga (`<LoaderCircle className="is-spinning" />`), en el panel y
+   en lo público. Antes vivía en credential.css, que es lazy de /credencial:
+   si no se había abierto esa ruta, el ícono quedaba quieto y "procesando"
+   parecía una app colgada. */
+.is-spinning {
+  animation: plu-spinner-rotate 900ms linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* El spinner comunica una operación real en curso, pero sin giro: queda
      el anillo estático con el acento visible. Mismo criterio que el CTA
@@ -180,6 +220,10 @@
   .plu-spinner {
     animation: none;
     transform: rotate(40deg);
+  }
+
+  .is-spinning {
+    animation: none;
   }
 
   .loading-state,
@@ -245,8 +289,7 @@
 
 .table-skeleton__label,
 .table-skeleton__cell {
-  --skeleton-bar: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
-  --skeleton-bar-active: color-mix(in oklab, var(--color-text-primary) 16%, transparent);
+  --skeleton-bar: color-mix(in oklab, var(--color-text-primary) 11%, transparent);
 
   background: var(--skeleton-bar);
   border-radius: 999px;
@@ -280,17 +323,19 @@
   }
 }
 
+/* Opacidad, no color de fondo: el pulso corre en el compositor y no repinta
+   cada cuadro. */
 @keyframes table-skeleton-shimmer {
   from {
-    background: var(--skeleton-bar);
+    opacity: 1;
   }
 
   40% {
-    background: var(--skeleton-bar-active);
+    opacity: 0.55;
   }
 
   to {
-    background: var(--skeleton-bar);
+    opacity: 1;
   }
 }
 
@@ -454,7 +499,6 @@
   --locale-track-h: 32px;
   --locale-thumb-w: 30px;
   --locale-travel: calc(var(--locale-track-w) - (var(--locale-pad) * 2) - var(--locale-thumb-w));
-  --locale-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --locale-track-bg: rgba(255, 255, 255, 0.04);
   --locale-track-border: rgba(255, 255, 255, 0.1);
   --locale-track-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.18);
@@ -485,7 +529,6 @@
 /* Segmento ES | EN — thumb CSS (mismo patrón que segmented-switch) */
 .locale-switch--segment {
   --locale-segment-pad: 2px;
-  --locale-segment-ease: cubic-bezier(0.34, 1.12, 0.64, 1);
   align-items: stretch;
   background: var(--locale-track-bg);
   border: 1px solid var(--locale-track-border);
@@ -500,9 +543,9 @@
   padding: var(--locale-segment-pad);
   position: relative;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out);
   width: 68px;
 }
 
@@ -537,10 +580,10 @@
   top: var(--locale-segment-pad);
   transform: translateX(calc(var(--locale-active-index, 0) * 100%));
   transition:
-    transform 320ms var(--locale-segment-ease),
-    background 220ms ease,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--motion-moderate) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
   width: calc((100% - (var(--locale-segment-pad) * 2)) / 2);
   z-index: 0;
 }
@@ -565,7 +608,7 @@
   padding: 0;
   position: relative;
   text-transform: uppercase;
-  transition: color 220ms ease;
+  transition: color var(--motion-base) var(--ease-out);
   width: 100%;
   z-index: 1;
 }
@@ -607,10 +650,10 @@
   min-width: 32px;
   padding: 0;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease,
-    color 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
   width: 32px;
 }
 
@@ -656,9 +699,9 @@
   padding: var(--locale-pad);
   position: relative;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out);
   width: var(--locale-track-w);
 }
 
@@ -674,8 +717,8 @@
   top: 50%;
   transform: translateY(-50%);
   transition:
-    color 220ms ease,
-    opacity 220ms ease;
+    color var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
   z-index: 1;
 }
 
@@ -709,10 +752,10 @@
   position: absolute;
   top: var(--locale-pad);
   transition:
-    transform 300ms var(--locale-ease),
-    background 220ms ease,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--motion-moderate) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
   width: var(--locale-thumb-w);
   z-index: 0;
 }

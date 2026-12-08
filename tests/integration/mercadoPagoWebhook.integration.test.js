@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomInt, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../server/app.js'
 import { createSupabaseTestClient, listen } from './helpers/supabaseTestClient.js'
@@ -107,7 +107,9 @@ async function readOrder() {
 }
 
 beforeAll(async () => {
-  paymentId = `webhook-int-${randomUUID().slice(0, 12)}`
+  // Numérico como los de MP: la IPN sin firma rechaza (400) cualquier id de
+  // pago con otra forma antes de guardarlo.
+  paymentId = `9${Date.now()}${String(randomInt(1000, 9999))}`
 
   const athlete = await admin
     .from('athletes')

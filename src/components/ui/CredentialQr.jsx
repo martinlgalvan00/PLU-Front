@@ -20,6 +20,10 @@ import { QrCode } from 'lucide-react'
  *
  * Bajo `prefers-reduced-motion` no hay reveal ni barrido: el código aparece
  * en su estado final (ver credential-qr.css).
+ *
+ * `instant`: el código ya existe y lo que se mueve es la pieza entera (pasar
+ * de una entrada a otra). Se muestra quieto, sin trama ni impresión: una
+ * segunda animación encima del deslizamiento se leía como un parpadeo.
  */
 export default function CredentialQr({
   src = null,
@@ -28,6 +32,7 @@ export default function CredentialQr({
   spent = false,
   size = 'md',
   className = '',
+  instant = false,
 }) {
   const [revealed, setRevealed] = useState(false)
   const imgRef = useRef(null)
@@ -57,7 +62,11 @@ export default function CredentialQr({
         : 'pending'
 
   return (
-    <span className={`credential-qr credential-qr--${size} ${className}`.trim()} data-state={state}>
+    <span
+      className={`credential-qr credential-qr--${size} ${className}`.trim()}
+      data-state={instant && src && !spent ? 'ready' : state}
+      data-instant={instant || undefined}
+    >
       <span className="credential-qr__plate" aria-hidden="true">
         <span className="credential-qr__grid" />
         <span className="credential-qr__eye credential-qr__eye--tl" />

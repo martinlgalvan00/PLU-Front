@@ -23,6 +23,26 @@ function rangeQuery({ days = 30, from, to, limit, path, deviceType } = {}) {
   return params.toString()
 }
 
+/**
+ * El informe completo en un pedido (resumen, periodo anterior, paginas,
+ * embudo, accesos, operacion, alertas y serie). `unavailable` lista los
+ * bloques opcionales que el servidor no pudo leer: llegan vacios.
+ */
+export async function fetchAnalyticsReport(range, { signal } = {}) {
+  const report = await apiGet(`/api/analytics/report?${rangeQuery(range)}`, { signal })
+  return {
+    overview: report?.overview ?? null,
+    previousOverview: report?.previousOverview ?? null,
+    pages: report?.pages ?? [],
+    funnel: report?.funnel ?? [],
+    access: report?.access ?? null,
+    operational: report?.operational ?? null,
+    alerts: report?.alerts ?? [],
+    timeseries: report?.timeseries ?? null,
+    unavailable: report?.unavailable ?? [],
+  }
+}
+
 export async function fetchAnalyticsOverview(range) {
   return apiGet(`/api/analytics/overview?${rangeQuery(range)}`)
 }
@@ -75,8 +95,8 @@ export async function fetchAnalyticsFlows(range) {
   return result?.flows ?? []
 }
 
-export async function fetchAnalyticsHeatmap(range) {
-  return apiGet(`/api/analytics/heatmap?${rangeQuery(range)}`)
+export async function fetchAnalyticsHeatmap(range, { signal } = {}) {
+  return apiGet(`/api/analytics/heatmap?${rangeQuery(range)}`, { signal })
 }
 
 export async function fetchAnalyticsFunnel(range) {

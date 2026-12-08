@@ -378,3 +378,17 @@
   --color-text-muted: #8f8f8f;
   --theme-atmosphere-stack-admin: none;
 }
+
+/* Acento y estados del panel, la puerta y el área del atleta (oscuro). */
+:root,
+[data-theme='dark'] {
+  --color-accent: var(--plu-argentina-sky);
+  --color-accent-hover: var(--plu-blue-300);
+  --color-accent-ink: var(--plu-argentina-sky);
+  --color-accent-soft: rgba(117, 191, 234, 0.12);
+  --color-accent-border: rgba(117, 191, 234, 0.3);
+  --color-brand-distinction-ink: var(--plu-gold-ink-on-dark);
+  --admin-selected: rgba(117, 191, 234, 0.14);
+  --admin-disabled: #6e8197;
+  --admin-status-pending: #9fb4cc;
+}

@@ -3,14 +3,21 @@ import { Clock, ScanLine, XCircle } from 'lucide-react'
 import AdminTicketAddonRedemption from './AdminTicketAddonRedemption.jsx'
 import DoorTicketDecision from './DoorTicketDecision.jsx'
 import { StatusBadge } from '../ui/DataTable.jsx'
-import { formatScheduleSummary, formatSessionDetail } from '../../lib/eventSchedule.js'
+import {
+  formatScheduleDate,
+  formatScheduleTime,
+  hasScheduledDay,
+} from '../../lib/eventSchedule.js'
 import { formatDocumentWithKind } from '../../lib/format.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { checkinTypeLabel } from '../../services/checkinScanService.js'
+import { isCoachCheckinCredential, ticketEntryAllowance } from '../../services/checkinScanService.js'
+import { credentialOpensZone, ZONE_SCOPES } from '../../services/securityZoneService.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityTiming } from '../../lib/ticketValidity.js'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
 import { bundleSiblings, formatBundleDay } from '../../lib/ticketBundle.js'
-import { describeWarmupAccess } from '../../lib/warmupAccess.js'
+import { describeWarmupAccess, WARMUP_REASON } from '../../lib/warmupAccess.js'
+import { doorNow } from '../../lib/doorClock.js'
+import { ageOn, formatDoorDay, formatTournamentDays } from '../../lib/athleteDoorProfile.js'
 
 // Decisiones que se leen de pie. El resto (sesión, cola, servidor) es un aviso
 // y no tiene que ocupar el mismo cuerpo tipográfico.
@@ -24,15 +31,71 @@ const DECISION_OUTCOMES = new Set([
   'not_yet_valid',
   'expired',
   'needs_online',
+  'storage_failed',
 ])
 
-function formatRelativeValidityTime(milliseconds, direction, locale) {
+// Rechazos que llevan debajo qué hacer (admin.checkin.scanner.next.*): el
+// título dice qué pasó, la línea dice a dónde mandarlo.
+const NEXT_STEP_OUTCOMES = new Set([
+  'already_used',
+  'wrong_zone',
+  'not_found',
+  'invalid',
+  'other_event',
+  'not_ready',
+  'no_registration',
+  'expired',
+])
+
+function isValidDate(value) {
+  return Boolean(value) && Number.isFinite(Date.parse(value))
+}
+
+function formatRelativeValidityTime(milliseconds, direction, locale, { coarse = false } = {}) {
   const absolute = Math.max(0, Number(milliseconds) || 0)
-  const unit = absolute < 60_000 ? ['second', 1_000] : absolute < 60 * 60_000 ? ['minute', 60_000] : ['hour', 60 * 60_000]
+  // `coarse`: sin segundos. Es lo que se anuncia al lector de pantalla: cambia
+  // una vez por minuto, no en cada tic del reloj.
+  const unit =
+    absolute < 60_000 && !coarse
+      ? ['second', 1_000]
+      : absolute < 60 * 60_000
+        ? ['minute', 60_000]
+        : ['hour', 60 * 60_000]
   const amount = Math.max(1, Math.ceil(absolute / unit[1]))
   return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
     direction === 'future' ? amount : -amount,
     unit[0],
+  )
+}
+
+/**
+ * Día de la grilla contra la fecha de hoy en Buenos Aires (reloj de la puerta):
+ * 'today' | 'other' | null si no hay fecha.
+ */
+function scheduleDayStatus(schedule) {
+  const day = String(schedule?.dayDate ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(new Date(doorNow()))
+  return day === today ? 'today' : 'other'
+}
+
+/** Foto para cotejar la cara. Si no carga (sin foto, sin red), no ocupa lugar. */
+function DoorPortrait({ alt, src }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return (
+    <img
+      className="admin-checkin-result__portrait"
+      src={src}
+      alt={alt}
+      width={88}
+      height={88}
+      loading="eager"
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
   )
 }
 
@@ -61,7 +124,8 @@ export default function CheckInScanResult({
   onRetryTurnstile = null,
 }) {
   const { t } = useI18n()
-  const [clockNow, setClockNow] = useState(() => Date.now())
+  // Hora corregida con la del servidor: el reloj del teléfono no decide.
+  const [clockNow, setClockNow] = useState(() => doorNow())
   const [decision, setDecision] = useState(null)
   const [decisionError, setDecisionError] = useState('')
   const hasTicketWindow = Boolean(
@@ -70,8 +134,8 @@ export default function CheckInScanResult({
 
   useEffect(() => {
     if (!hasTicketWindow) return undefined
-    setClockNow(Date.now())
-    const intervalId = window.setInterval(() => setClockNow(Date.now()), 1_000)
+    setClockNow(doorNow())
+    const intervalId = window.setInterval(() => setClockNow(doorNow()), 1_000)
     return () => window.clearInterval(intervalId)
   }, [hasTicketWindow, scanResult?.row?.validFrom, scanResult?.row?.validUntil])
 
@@ -96,40 +160,83 @@ export default function CheckInScanResult({
 
   const ScanVerdictIcon = effectiveVerdict.Icon
   const isAthleteScan = scanResult.kind === 'registration' && scanResult.row?.type === 'atleta'
-  const scheduleSummary = formatScheduleSummary(scanResult.row?.schedule, locale)
-  const sessionDetail = formatSessionDetail(scanResult.row?.schedule, locale, {
-    weighIn: t('admin.checkin.weighIn'),
-    starts: t('admin.checkin.sessionStarts'),
-  })
+  const credentialLabel = scanResult.row?.credentialLabel
+  const audienceLabel = isAthleteScan
+    ? t(scanResult.row.warmup?.reason === WARMUP_REASON.COACH ? 'admin.checkin.athleteCoach' : 'admin.checkin.athlete')
+    : t(isCoachCheckinCredential(credentialLabel) ? 'admin.checkin.coach' : 'admin.checkin.spectator')
+  // Entrada de público: cuántos ingresos da y si le queda el de ahora.
+  // Recién registrado, la fila todavía no trae el ingreso: el veredicto ya lo dice.
+  const allowance = isTicket ? ticketEntryAllowance(scanResult.row) : null
+  const entryAllowance = allowance
+    ? {
+        ...allowance,
+        used:
+          allowance.used || effectiveOutcome === 'checked_in' || effectiveOutcome === 'already_used',
+      }
+    : null
+  const showCredentialLabel = credentialLabel && credentialLabel.toLowerCase() !== audienceLabel.toLowerCase()
+  const ticketZones = isTicket && scanResult.row
+    ? ZONE_SCOPES.filter((zone) => credentialOpensZone(scanResult.row.credentialScopes, zone))
+    : []
+  // Cuándo compite, en piezas: el día (con fecha y plataforma) se lee
+  // primero y grande; tanda, inicio y pesaje van en columnas debajo.
+  const schedule = scanResult.row?.schedule
+  const scheduleDay = hasScheduledDay(schedule)
+    ? [schedule.dayLabel, formatScheduleDate(schedule, locale), schedule.platform]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const scheduleFacts = schedule?.sessionId
+    ? [
+        ['session', t('admin.checkin.sessionLabel'), schedule.sessionName],
+        ['starts', t('admin.checkin.sessionStarts'), formatScheduleTime(schedule.startsAt, locale)],
+        ['weighIn', t('admin.checkin.weighIn'), formatScheduleTime(schedule.weighInAt, locale)],
+      ].filter(([, , value]) => Boolean(value))
+    : []
+  // Ficha del competidor: lo que seguridad coteja contra la persona y su DNI.
+  const athleteAge = isAthleteScan ? ageOn(scanResult.row.birthDate, new Date(doorNow())) : null
+  const athleteCoaches = isAthleteScan ? scanResult.row.coaches : null
+  const competesToday = isAthleteScan ? scheduleDayStatus(scanResult.row.schedule) : null
   const validityFormatter = new Intl.DateTimeFormat(locale, {
     dateStyle: 'short',
     timeStyle: 'short',
   })
 
-  const liveValidityLabel =
+  const validityLabel = (options) =>
     timing?.status === TICKET_VALIDITY_STATUS.VALID
       ? timing.isExpiringSoon
         ? t('admin.checkin.validity.expiresIn', {
-            time: formatRelativeValidityTime(timing.remainingMs, 'future', locale),
+            time: formatRelativeValidityTime(timing.remainingMs, 'future', locale, options),
           })
         : t('admin.checkin.validity.validUntil', {
             time: validityFormatter.format(new Date(scanResult.row.validUntil)),
           })
       : timing?.status === TICKET_VALIDITY_STATUS.EXPIRED
         ? t('admin.checkin.validity.expiredAgo', {
-            time: formatRelativeValidityTime(timing.expiredForMs, 'past', locale),
+            time: formatRelativeValidityTime(timing.expiredForMs, 'past', locale, options),
           })
         : timing?.status === TICKET_VALIDITY_STATUS.UPCOMING
           ? t('admin.checkin.validity.startsIn', {
-              time: formatRelativeValidityTime(timing.startsInMs, 'future', locale),
+              time: formatRelativeValidityTime(timing.startsInMs, 'future', locale, options),
             })
           : null
+  const liveValidityLabel = validityLabel()
+  const announcedValidityLabel = validityLabel({ coarse: true })
 
   // La fecha se resuelve pegada a la decisión sólo cuando el motivo del
   // veredicto ES la vigencia -- si no, sigue como un dato más entre los
   // metadatos generales de la entrada.
+  // Credencial del competidor: abre la puerta sólo los días del torneo.
+  const doorWindow = isAthleteScan ? scanResult.row.doorWindow : null
+  const tournamentDays = doorWindow ? formatTournamentDays(doorWindow, locale) : ''
   const validityReason =
-    scanResult.kind === 'ticket' && effectiveOutcome === 'expired' && scanResult.row?.validUntil
+    isAthleteScan && doorWindow && effectiveOutcome === 'expired'
+      ? t('admin.checkin.tournamentEnded', { date: formatDoorDay(doorWindow.lastDay, locale) })
+      : isAthleteScan && doorWindow && effectiveOutcome === 'not_yet_valid'
+        ? t('admin.checkin.tournamentNotStarted', {
+            date: formatDoorDay(doorWindow.firstDay, locale),
+          })
+        : scanResult.kind === 'ticket' && effectiveOutcome === 'expired' && scanResult.row?.validUntil
       ? t('admin.checkin.expiredOn', {
           date: validityFormatter.format(new Date(scanResult.row.validUntil)),
         })
@@ -140,6 +247,20 @@ export default function CheckInScanResult({
             date: validityFormatter.format(new Date(scanResult.row.validFrom)),
           })
         : null
+
+  // El molinete no tiene a nadie a quien indicarle nada. Una búsqueda por DNI
+  // sin resultado ya trae su propia línea, y lo pendiente de sincronizar
+  // también.
+  const nextStepKey =
+    kiosk || !NEXT_STEP_OUTCOMES.has(effectiveOutcome)
+      ? null
+      : effectiveOutcome === 'not_found'
+        ? scanResult.manualQuery
+          ? null
+          : 'admin.checkin.scanner.next.not_found_search'
+        : effectiveOutcome === 'already_used' && scanResult.localPending
+          ? null
+          : `admin.checkin.scanner.next.${effectiveOutcome}`
 
   const resultKey = `${effectiveOutcome}:${scanResult.row?.id ?? ''}:${scanResult.offline ? 'local' : 'net'}`
   const doorCode = scanResult.gateCode || scanResult.row?.gateCode || scanResult.ticket?.gateCode || ''
@@ -171,8 +292,28 @@ export default function CheckInScanResult({
           {validityReason ? (
             <span className="admin-checkin-result__reason">{validityReason}</span>
           ) : null}
+          {/* Habilitado todavía no es ingreso: lo que falta es el toque. */}
+          {effectiveOutcome === 'ready' && scanResult.canCheckIn && canCheckIn && !kiosk ? (
+            <span className="admin-checkin-result__reason">{t('admin.checkin.scanner.readyHint')}</span>
+          ) : null}
+          {effectiveOutcome === 'already_used' && scanResult.localPending ? (
+            <span className="admin-checkin-result__reason">
+              {t('admin.checkin.scanner.alreadyUsedLocal')}
+            </span>
+          ) : null}
+          {nextStepKey ? (
+            <span className="admin-checkin-result__reason admin-checkin-result__next">
+              {t(nextStepKey)}
+            </span>
+          ) : null}
         </div>
       </div>
+
+      {/* La decisión salió de la lista guardada en el teléfono, no del
+          servidor: se dice en texto, no sólo con el borde punteado. */}
+      {scanResult.offline && scanResult.localList && scanResult.row ? (
+        <p className="admin-checkin-result__source">{t('admin.checkin.scanner.localVerdict')}</p>
+      ) : null}
 
       {scanResult.manualQuery && effectiveOutcome === 'not_found' ? (
         <p className="admin-checkin-result__reason admin-checkin-result__manual-hint">
@@ -217,37 +358,131 @@ export default function CheckInScanResult({
       ) : null}
 
       {scanPersonName ? (
-        <p className="admin-checkin-result__person">
-          <strong className="admin-checkin-result__person-name">{scanPersonName}</strong>
-          {scanPersonDoc ? (
-            <span className="admin-checkin-result__person-doc">
-              {formatDocumentWithKind(scanPersonDoc)}
-            </span>
+        <div className="admin-checkin-result__identity">
+          {isAthleteScan && scanResult.row?.portraitUrl ? (
+            <DoorPortrait
+              alt={t('admin.checkin.portraitAlt', { name: scanPersonName })}
+              src={scanResult.row.portraitUrl}
+            />
           ) : null}
-        </p>
+          <p className="admin-checkin-result__person">
+            <strong className="admin-checkin-result__person-name">{scanPersonName}</strong>
+            {/* DNI y edad en piezas que no se parten: "DNI 40111222 ·" en un
+                renglón y "28 años" en otro se leía como un número cortado. */}
+            {scanPersonDoc || athleteAge !== null ? (
+              <span className="admin-checkin-result__person-doc">
+                {scanPersonDoc ? <span>{formatDocumentWithKind(scanPersonDoc)}</span> : null}
+                {athleteAge !== null ? (
+                  <span>{t('admin.checkin.ageYears', { count: athleteAge })}</span>
+                ) : null}
+              </span>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Lo primero que se resuelve con un competidor: si hoy le toca, en qué
+          tanda y a qué hora. Sale del cronograma importado a la grilla. Sin
+          grilla se dice explícitamente en vez de omitirse. */}
+      {isAthleteScan && scanResult.row ? (
+        <section
+          className={`admin-checkin-result__compete${
+            competesToday ? ` admin-checkin-result__compete--${competesToday}` : ''
+          }`}
+          aria-labelledby={`compete-${scanResult.row.id}`}
+        >
+          <div className="admin-checkin-result__compete-head">
+            <h3 id={`compete-${scanResult.row.id}`}>{t('admin.checkin.scheduleLabel')}</h3>
+            {competesToday ? (
+              <span
+                className={`admin-checkin-result__day-chip admin-checkin-result__day-chip--${competesToday}`}
+              >
+                {t(`admin.checkin.competes_${competesToday}`)}
+              </span>
+            ) : null}
+          </div>
+          <p className="admin-checkin-result__compete-day">
+            {scheduleDay || t('admin.checkin.scheduleUnassigned')}
+          </p>
+          {scheduleFacts.length > 0 ? (
+            <dl className="admin-checkin-result__compete-facts">
+              {scheduleFacts.map(([key, label, value]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </section>
       ) : null}
 
       {scanResult.row && (
         <dl className="admin-checkin-result__meta">
           <div>
             <dt>{t('admin.checkin.type')}</dt>
-            {/* La credencial concreta antes que la categoría: una compra de
-                entrenador emite dos con el mismo nombre y el mismo DNI, y
-                "Espectador" en las dos era justo lo que impedía diferenciarlas
-                en la puerta.
-                Cuando lo que se leyó ES una credencial nombrada, se marca para
-                que el estilo la destaque: es el dato sobre el que actúa quien
-                está en la puerta, y estaba siendo el más chico de la tarjeta. */}
-            <dd
-              className={
-                scanResult.row.type !== 'atleta' && scanResult.row.credentialLabel
-                  ? 'admin-checkin-result__credential'
-                  : undefined
-              }
-            >
-              {checkinTypeLabel(scanResult.row, t)}
+            <dd className="admin-checkin-result__credential">
+              {audienceLabel}
+              {entryAllowance ? (
+                <span className="admin-checkin-result__allowance">
+                  {t(entryAllowance.perDay ? 'admin.checkin.allowance.perDay' : 'admin.checkin.allowance.once')}
+                  {' · '}
+                  {t(
+                    `admin.checkin.allowance.${entryAllowance.perDay ? 'today' : 'total'}_${
+                      entryAllowance.used ? 'used' : 'available'
+                    }`,
+                  )}
+                </span>
+              ) : null}
             </dd>
           </div>
+          {showCredentialLabel ? (
+            <div>
+              <dt>{t('admin.checkin.credentialFilter')}</dt>
+              <dd>{credentialLabel}</dd>
+            </div>
+          ) : null}
+          {/* Torneo, qué día y en qué ronda compite, y quién lo entrena: lo
+              primero que seguridad necesita resolver en la puerta. Sin grilla
+              se dice explícitamente en vez de omitirse. */}
+          {isAthleteScan && scanResult.row?.eventTitle ? (
+            <div className="admin-checkin-result__wide">
+              <dt>{t('admin.checkin.tournamentLabel')}</dt>
+              <dd>
+                {scanResult.row.eventTitle}
+                {tournamentDays ? (
+                  <span className="admin-checkin-result__schedule-detail">
+                    {t('admin.checkin.tournamentDays', { days: tournamentDays })}
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+          ) : null}
+          {isAthleteScan && athleteCoaches ? (
+            <div className="admin-checkin-result__wide">
+              <dt>{t('admin.checkin.coachLabel')}</dt>
+              <dd>
+                {athleteCoaches.names.length > 0 ? (
+                  <>
+                    {athleteCoaches.names.join(', ')}
+                    <span className="admin-checkin-result__schedule-detail">
+                      {t(`admin.checkin.coachSource_${athleteCoaches.source}`)}
+                    </span>
+                  </>
+                ) : athleteCoaches.selfCoached ? (
+                  t('admin.checkin.coachSelf')
+                ) : (
+                  t('admin.checkin.coachNone')
+                )}
+              </dd>
+            </div>
+          ) : null}
+          {ticketZones.length > 0 ? (
+            <div>
+              <dt>{t('admin.checkin.allowedZones')}</dt>
+              <dd>{ticketZones.map((zone) => t(`admin.eventZones.scope.${zone}`)).join(' · ')}</dd>
+            </div>
+          ) : null}
           {scanResult.kind === 'ticket' &&
           (scanResult.row.ticketTypeName || scanResult.row.meta) ? (
             <div>
@@ -332,7 +567,7 @@ export default function CheckInScanResult({
           {/* "Ya ingresó" sin decir cuándo ni por dónde obliga al guardia a
               discutir en la puerta. Con la hora y el puesto, la discusión se
               resuelve sola: la misma persona dos veces, o un QR compartido. */}
-          {effectiveOutcome === 'already_used' && scanResult.row?.checkedInAt ? (
+          {effectiveOutcome === 'already_used' && isValidDate(scanResult.row?.checkedInAt) ? (
             <div>
               <dt>{t('admin.checkin.admittedAt')}</dt>
               <dd>
@@ -353,26 +588,6 @@ export default function CheckInScanResult({
               <dd>{validityFormatter.format(new Date(scanResult.row.validUntil))}</dd>
             </div>
           ) : null}
-          {/* Qué día compite: es lo que seguridad necesita resolver en la
-              puerta, y sin asignar se dice explícitamente en vez de omitirse. */}
-          {isAthleteScan && (
-            <div>
-              <dt>{t('admin.checkin.scheduleLabel')}</dt>
-              <dd>
-                {scheduleSummary ? (
-                  <>
-                    <strong>{scheduleSummary}</strong>
-                    {sessionDetail && (
-                      <span className="admin-checkin-result__schedule-detail">{sessionDetail}</span>
-                    )}
-                  </>
-                ) : (
-                  t('admin.checkin.scheduleUnassigned')
-                )}
-              </dd>
-            </div>
-          )}
-
           {scanResult.kind === 'registration' && scanResult.row?.membershipStatus && (
             <div>
               <dt>{t('admin.checkin.membershipLabel')}</dt>
@@ -389,10 +604,12 @@ export default function CheckInScanResult({
           className={`admin-checkin-result__live-validity${timing?.isExpiringSoon ? ' is-expiring' : ''}${
             timing?.status === TICKET_VALIDITY_STATUS.EXPIRED ? ' is-expired' : ''
           }`}
-          role="status"
-        >
+>
           <Clock size={16} aria-hidden />
-          <span>{liveValidityLabel}</span>
+          {/* El reloj corre cada segundo y no se anuncia; lo que se anuncia
+              (dentro de la tarjeta, que ya es región viva) cambia por minuto. */}
+          <span aria-hidden="true">{liveValidityLabel}</span>
+          <span className="visually-hidden">{announcedValidityLabel}</span>
         </p>
       ) : null}
 

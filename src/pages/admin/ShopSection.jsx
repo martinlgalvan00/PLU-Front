@@ -1343,9 +1343,31 @@ const SHOP_TABS = ['catalog', 'orders', 'settings']
  * configuración de cobro. Cada pestaña es independiente; el catálogo sigue
  * siendo la primera y la que abre por defecto.
  */
-export default function ShopSection({ canEdit, events = [] }) {
+export default function ShopSection({ canEdit, events = [], activeTab = null }) {
   const { t } = useI18n()
-  const [tab, setTab] = useState('catalog')
+  const [localTab, setTab] = useState('catalog')
+  // Con `activeTab` la vista la elige el submenú de la barra lateral y las
+  // pestañas no se dibujan; sin él (stories, tests) la sección se maneja sola.
+  const navDriven = SHOP_TABS.includes(activeTab)
+  const tab = navDriven ? activeTab : localTab
+
+  if (navDriven) {
+    return (
+      <div className="admin-shop-view">
+        {/* El catálogo trae su propio encabezado; las otras dos vistas, no. */}
+        {tab === 'catalog' ? null : (
+          <header className="admin-list-shell__intro admin-shop-view__head">
+            <h1 className="admin-list-shell__title">
+              {t(tab === 'orders' ? 'admin.nav.shopOrders' : 'admin.nav.shopSettings')}
+            </h1>
+          </header>
+        )}
+        {tab === 'catalog' ? <ShopCatalogPanel canEdit={canEdit} events={events} /> : null}
+        {tab === 'orders' ? <ShopOrdersPanel canEdit={canEdit} /> : null}
+        {tab === 'settings' ? <ShopCheckoutSettingsPanel canEdit={canEdit} /> : null}
+      </div>
+    )
+  }
 
   return (
     <>

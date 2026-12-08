@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canAttachTransferProof,
   canChangePaymentMethod,
   derivePaymentProgress,
   isPaymentActionable,
@@ -293,5 +294,34 @@ describe('cobro cancelado que igual terminó otorgado', () => {
 
     expect(progress.resolvedElsewhere).toBe(false)
     expect(progress.outcome.granted).toBe(true)
+  })
+})
+
+describe('canAttachTransferProof', () => {
+  const NOW = Date.parse('2026-08-21T12:00:00.000Z')
+  function declared(order = {}, extra = {}) {
+    const full = { status: 'validacion_manual', method: 'manual_link', manualPaymentChannel: 'bank_transfer', ...order }
+    return { method: full.method, status: full.status, ...full, ...extra, progress: derivePaymentProgress({ order: full }) }
+  }
+
+  it('ofrece el comprobante a una transferencia avisada sin archivo', () => {
+    expect(canAttachTransferProof(declared(), NOW)).toBe(true)
+    expect(canAttachTransferProof(declared({ manualPaymentChannel: 'wise_transfer' }), NOW)).toBe(true)
+  })
+
+  it('no lo ofrece si ya hay comprobante, si es efectivo o si la orden venció', () => {
+    expect(canAttachTransferProof(declared({ paymentProofUploadedAt: '2026-08-21T10:00:00.000Z' }), NOW)).toBe(false)
+    expect(canAttachTransferProof(declared({ manualPaymentChannel: 'cash_pitbull' }), NOW)).toBe(false)
+    expect(canAttachTransferProof(declared({ expiresAt: '2026-08-21T11:59:00.000Z' }), NOW)).toBe(false)
+  })
+
+  it('no lo ofrece fuera de la revisión manual ni en Mercado Pago', () => {
+    expect(canAttachTransferProof(declared({ status: 'aprobado' }), NOW)).toBe(false)
+    expect(canAttachTransferProof(declared({ status: 'pendiente' }), NOW)).toBe(false)
+    expect(canAttachTransferProof(declared({ method: 'mercado_pago', manualPaymentChannel: null }), NOW)).toBe(false)
+  })
+
+  it('no cuenta como "necesita acción": la orden ya está en revisión', () => {
+    expect(isPaymentActionable(declared().progress)).toBe(false)
   })
 })

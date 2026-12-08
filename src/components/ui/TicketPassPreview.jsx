@@ -1,10 +1,12 @@
 import '../../styles/components/ticket-pass-preview.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { m } from 'motion/react'
-import { QrCode } from 'lucide-react'
 import BrandLogo from './BrandLogo.jsx'
+import CredentialQr from './CredentialQr.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { buildCredentialUrl, generateCredentialQr } from '../../lib/credentialQr.js'
+import { buildCredentialUrl, generateCredentialQr, peekCredentialQr } from '../../lib/credentialQr.js'
+import { normalizeGateCode } from '../../lib/ticketGateCode.js'
+import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { getDeviceTier } from '../../motion/deviceTier.ts'
 import { MOTION_DURATION, MOTION_EASE, MOTION_TIER_SCALE, TILT_MAX_DEG } from '../../motion/tokens.ts'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
@@ -30,12 +32,20 @@ function buildPreviewCode(seed) {
 /**
  * Preview 3D de entrada digital.
  * Si no hay `qrCode`, genera un QR real de vista previa (no habilita ingreso).
+ *
+ * El QR usa la placa de la credencial (CredentialQr): trama mientras se
+ * genera y una sola impresión al llegar. Si ya estaba generado (la billetera
+ * los precarga) se pinta en el primer cuadro, sin ícono de por medio.
+ * `entrance={false}` apaga la entrada propia cuando quien la monta ya anima
+ * el cambio (el paso entre entradas de la billetera): dos entradas encimadas
+ * se leían como un parpadeo.
  */
 export default function TicketPassPreview({
   attendeeName = '',
   credentialLabel = '',
   date = '',
   dayPassLabel = '',
+  entrance = true,
   eventSlug = '',
   displayCode = '',
   eventTitle = '',
@@ -49,12 +59,10 @@ export default function TicketPassPreview({
   const { t } = useI18n()
   const labelId = useId()
   const stageRef = useRef(null)
-  const [qrSrc, setQrSrc] = useState('')
-  const [tilt, setTilt] = useState(RESTING_TILT)
-  const reducedMotion = useMemo(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  }, [])
+  const cardRef = useRef(null)
+  const frameRef = useRef(0)
+  // La preferencia del sitio (y del sistema), viva: antes se leía una sola vez.
+  const { reducedMotion } = useMotionConfig()
   // Igual criterio que TiltCard: sin puntero fino no hay tracking (touch ya
   // tiene su propio gesto de scroll), y la amplitud se escala por tier para
   // no sostener el tracking a pleno en equipos limitados.
@@ -68,28 +76,54 @@ export default function TicketPassPreview({
     [qrCode, seed],
   )
   const isPreviewQr = !qrCode
-  const printedCode = displayCode || (isPreviewQr ? previewCode : '')
+  // El código de puerta real va grande bajo el QR, con qué hacer con él: es
+  // lo que lleva la imagen descargada (una captura de este pase) cuando el QR
+  // no se lee. El de muestra y el número de entrada siguen chicos en el pie.
+  const gateCode = isPreviewQr ? null : normalizeGateCode(displayCode)
+  const printedCode = gateCode ? '' : displayCode || (isPreviewQr ? previewCode : '')
+  const qrUrl = useMemo(
+    () => buildCredentialUrl({ code: previewCode, eventSlug: eventSlug || 'preview', type: 'ticket' }),
+    [eventSlug, previewCode],
+  )
+  // `url` acompaña a la imagen: si cambia el código, la imagen anterior deja
+  // de valer en el mismo render (nunca se ve el QR de otra entrada).
+  const [qr, setQr] = useState(() => ({ url: qrUrl, src: peekCredentialQr(qrUrl) ?? '', failed: false }))
+  // Montada dentro de un cambio de entrada (sin entrada propia) y con el QR ya
+  // impreso: llega quieto con su tarjeta, sin volver a imprimirse.
+  const [qrInstant] = useState(() => !entrance && Boolean(peekCredentialQr(qrUrl)))
 
   useEffect(() => {
     let cancelled = false
-    const url = buildCredentialUrl({
-      code: previewCode,
-      eventSlug: eventSlug || 'preview',
-      type: 'ticket',
-    })
-
-    generateCredentialQr(url)
+    generateCredentialQr(qrUrl)
       .then((dataUrl) => {
-        if (!cancelled) setQrSrc(dataUrl)
+        if (!cancelled) setQr({ url: qrUrl, src: dataUrl, failed: false })
       })
       .catch(() => {
-        if (!cancelled) setQrSrc('')
+        if (!cancelled) setQr({ url: qrUrl, src: '', failed: true })
       })
 
     return () => {
       cancelled = true
     }
-  }, [eventSlug, previewCode])
+  }, [qrUrl])
+
+  const qrSrc = qr.url === qrUrl ? qr.src : (peekCredentialQr(qrUrl) ?? '')
+  const qrFailed = qr.url === qrUrl && qr.failed
+
+  // La inclinación va directo a las variables CSS de la tarjeta, una vez por
+  // cuadro: con estado de React, cada movimiento del puntero volvía a
+  // renderizar la entrada entera (decenas de veces por segundo).
+  function applyTilt({ rx, ry }) {
+    cancelAnimationFrame(frameRef.current)
+    frameRef.current = requestAnimationFrame(() => {
+      const card = cardRef.current
+      if (!card) return
+      card.style.setProperty('--ticket-rx', `${rx.toFixed(2)}deg`)
+      card.style.setProperty('--ticket-ry', `${ry.toFixed(2)}deg`)
+    })
+  }
+
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
 
   function handlePointerMove(event) {
     if (!interactive || !canTilt || !stageRef.current) return
@@ -101,7 +135,7 @@ export default function TicketPassPreview({
     const clampedY = Math.min(1, Math.max(0, py))
     // Amplitud tope TILT_MAX_DEG (6°) a cada lado del centro — pieza
     // protagonista, pero sin pasarse del presupuesto de 3D contenido.
-    setTilt({
+    applyTilt({
       rx: (0.5 - clampedY) * TILT_MAX_DEG * 2 * tiltScale,
       ry: (clampedX - 0.5) * TILT_MAX_DEG * 2 * tiltScale,
     })
@@ -109,18 +143,19 @@ export default function TicketPassPreview({
 
   function handlePointerLeave() {
     if (!interactive || !canTilt) return
-    setTilt(RESTING_TILT)
+    applyTilt(RESTING_TILT)
   }
 
   const cardStyle = reducedMotion
     ? undefined
     : {
-        '--ticket-rx': `${tilt.rx.toFixed(2)}deg`,
-        '--ticket-ry': `${tilt.ry.toFixed(2)}deg`,
+        '--ticket-rx': `${RESTING_TILT.rx.toFixed(2)}deg`,
+        '--ticket-ry': `${RESTING_TILT.ry.toFixed(2)}deg`,
       }
 
-  const Root = reducedMotion ? 'div' : m.div
-  const rootMotionProps = reducedMotion
+  const animateEntrance = entrance && !reducedMotion
+  const Root = animateEntrance ? m.div : 'div'
+  const rootMotionProps = !animateEntrance
     ? {}
     : {
         initial: { opacity: 0, y: 24, scale: 0.96 },
@@ -146,7 +181,12 @@ export default function TicketPassPreview({
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       >
-        <article className="ticket-pass-preview__card" style={cardStyle} aria-labelledby={labelId}>
+        <article
+          ref={cardRef}
+          className="ticket-pass-preview__card"
+          style={cardStyle}
+          aria-labelledby={labelId}
+        >
           <div className="ticket-pass-preview__stub">
             <header className="ticket-pass-preview__stub-head">
               <div className="ticket-pass-preview__brand-row">
@@ -218,21 +258,30 @@ export default function TicketPassPreview({
               {t('pages.ticketsPage.passQrLabel')}
             </span>
             <div className="ticket-pass-preview__qr" aria-hidden>
-              {qrSrc ? (
-                <img src={qrSrc} alt="" className="ticket-pass-preview__qr-img" decoding="async" />
-              ) : (
-                <span className="ticket-pass-preview__qr-fallback">
-                  <QrCode size={44} strokeWidth={1.5} />
-                </span>
-              )}
+              <CredentialQr
+                size="fill"
+                src={qrSrc || null}
+                failed={qrFailed}
+                instant={qrInstant}
+                className="ticket-pass-preview__qr-plate"
+              />
             </div>
-            <span className="ticket-pass-preview__qr-hint">
-              {isPreviewQr
-                ? live
-                  ? t('pages.ticketsPage.passQrLive')
-                  : t('pages.ticketsPage.passQrTeaser')
-                : t('pages.ticketsPage.passQrReady')}
-            </span>
+            {gateCode ? (
+              <span className="ticket-pass-preview__gate">
+                <span className="ticket-pass-preview__gate-code">{gateCode}</span>
+                <span className="ticket-pass-preview__gate-hint">
+                  {t('pages.ticketsPage.passGateHint')}
+                </span>
+              </span>
+            ) : (
+              <span className="ticket-pass-preview__qr-hint">
+                {isPreviewQr
+                  ? live
+                    ? t('pages.ticketsPage.passQrLive')
+                    : t('pages.ticketsPage.passQrTeaser')
+                  : t('pages.ticketsPage.passQrReady')}
+              </span>
+            )}
           </div>
         </article>
       </div>

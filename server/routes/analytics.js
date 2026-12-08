@@ -259,6 +259,64 @@ export function createAnalyticsRoutes({
   })
 
   /**
+   * El informe entero de una vez: lo que el panel pedia en nueve idas y
+   * vueltas (resumen, periodo anterior, paginas, embudo, accesos, resumen
+   * operativo, alertas y serie) sale en una sola respuesta, con las RPC en
+   * paralelo del lado del servidor. Una sola pasada por la sesion y el
+   * limitador en vez de nueve.
+   *
+   * El resumen es obligatorio: si falla, falla el informe. El resto es
+   * opcional, como antes en el panel: un bloque caido vuelve vacio y su clave
+   * queda en `unavailable`, sin tumbar lo demas.
+   */
+  router.get('/report', ...analyticsGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const query = parseRange(req)
+      const range = resolveRange(query)
+      const spanMs = Date.parse(range.to) - Date.parse(range.from)
+      const previous = {
+        from: new Date(Date.parse(range.from) - spanMs).toISOString(),
+        to: range.from,
+      }
+      const optional = {
+        previousOverview: [() => repo().overview(previous), null],
+        pages: [() => repo().pages({ ...range, limit: query.limit }), []],
+        funnel: [() => repo().funnel({ ...range, steps: [...MEMBERSHIP_FUNNEL_STEPS] }), []],
+        access: [() => repo().accessMetrics(range), null],
+        operational: [() => repo().operationalSummary(range), null],
+        alerts: [() => repo().operationalAlerts(), []],
+        timeseries: [() => repo().timeseries(range), null],
+      }
+      const keys = Object.keys(optional)
+      const [overview, ...settled] = await Promise.all([
+        repo().overview(range),
+        ...keys.map((key) =>
+          Promise.resolve()
+            .then(optional[key][0])
+            .then(
+              (value) => ({ ok: true, value }),
+              (error) => ({ ok: false, error }),
+            ),
+        ),
+      ])
+      const report = { range, overview, unavailable: [] }
+      settled.forEach((result, index) => {
+        const key = keys[index]
+        if (result.ok) {
+          report[key] = result.value ?? optional[key][1]
+        } else {
+          report[key] = optional[key][1]
+          report.unavailable.push(key)
+          console.warn(`[analytics:report] ${key} no disponible`, result.error?.message ?? result.error)
+        }
+      })
+      res.json(report)
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
    * Serie diaria perpetua con pico historico. Alimenta el grafico de trafico y
    * el calendario de visitas: es la unica lectura del informe que puede pedir
    * hasta 365 dias atras, porque los dias cerrados salen de los rollups y no

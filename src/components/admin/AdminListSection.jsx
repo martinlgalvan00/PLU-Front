@@ -142,10 +142,12 @@ export default function AdminListSection({
           ? resultLabel
           : null
 
+  // La entrada de filas marca que se aplicó un filtro (chip). La búsqueda no
+  // entra en la firma: con ella cada tecla volvía a fundir toda la tabla
+  // (escribir "garcia" la hacía parpadear seis veces).
   const filterSignature = useMemo(
-    () =>
-      `${query ?? ''}|${filters.map((filter) => `${filter.id}:${JSON.stringify(filter.value)}`).join('|')}`,
-    [filters, query],
+    () => filters.map((filter) => `${filter.id}:${JSON.stringify(filter.value)}`).join('|'),
+    [filters],
   )
 
   useEffect(() => {
@@ -156,10 +158,23 @@ export default function AdminListSection({
     const body = bodyRef.current
     if (!body) return
     body.classList.remove('is-filter-animating')
-    void body.offsetWidth
-    body.classList.add('is-filter-animating')
-    const timer = window.setTimeout(() => body.classList.remove('is-filter-animating'), 480)
-    return () => window.clearTimeout(timer)
+    // Con muchas filas la entrada escalonada no se llega a leer y cuesta un
+    // cuadro largo: la lista aparece directa.
+    if (body.querySelectorAll('tbody tr, .data-table-card--admin').length > 30) return
+    // La clase vuelve dos cuadros después: el navegador ya pintó la tabla sin
+    // ella, así que la animación reinicia sin forzar un layout sincrónico de
+    // toda la tabla (`offsetWidth`).
+    let timer = 0
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        body.classList.add('is-filter-animating')
+        timer = window.setTimeout(() => body.classList.remove('is-filter-animating'), 480)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
   }, [filterSignature])
 
   const isToolbar = filterLayout === 'toolbar'
@@ -222,7 +237,7 @@ export default function AdminListSection({
                 )}
               </div>
               {headerActionsVisible ? (
-                <div className="admin-list-shell__actions">
+                <div className="admin-list-shell__actions" data-tour="list-actions">
                   <AdminReadOnlyTag hint={readOnlyHint} />
                   {actions}
                 </div>
@@ -238,7 +253,7 @@ export default function AdminListSection({
                 </span>
               )}
               {headerActionsVisible ? (
-                <div className="admin-list-shell__actions">
+                <div className="admin-list-shell__actions" data-tour="list-actions">
                   <AdminReadOnlyTag hint={readOnlyHint} />
                   {actions}
                 </div>
@@ -282,6 +297,7 @@ export default function AdminListSection({
             {statsExpanded && (
               <div
                 className="admin-list-shell__stats-strip"
+                data-tour="list-stats"
                 aria-label={t('admin.summary.aria')}
                 ref={statsScrollRef}
               >
@@ -303,7 +319,7 @@ export default function AdminListSection({
           </div>
         )}
 
-        <div ref={bodyRef} className="admin-list-shell__body">
+        <div ref={bodyRef} className="admin-list-shell__body" data-tour="list-body">
           {children}
         </div>
       </section>

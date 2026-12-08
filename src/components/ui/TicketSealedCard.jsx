@@ -57,14 +57,16 @@ export default function TicketSealedCard({ eventTitle = '', revealAt, dayAt, rev
       ) : (
         <div className="ticket-sealed__when">
           <span className="ticket-sealed__label">{t('pages.tickets.wallet.timeline.remaining')}</span>
-          <p
-            className="ticket-sealed__count"
-            aria-label={t('pages.tickets.wallet.timeline.countAria', {
-              days: count.days,
-              hours: count.hours,
-              minutes: count.minutes,
-            })}
-          >
+          <p className="ticket-sealed__count">
+            {/* Un <p> no admite aria-label: el lector lee este texto y salta
+                los números animados. */}
+            <span className="visually-hidden">
+              {t('pages.tickets.wallet.timeline.countAria', {
+                days: count.days,
+                hours: count.hours,
+                minutes: count.minutes,
+              })}
+            </span>
             {count.days > 0 ? (
               <span className="ticket-sealed__unit" aria-hidden>
                 <TickNumber value={count.days} duration={0.8} delay={0.15} />

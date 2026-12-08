@@ -40,7 +40,32 @@ function submissionLanding(motion) {
   })
 }
 
-async function open(page, event) {
+/**
+ * Simula un equipo potente. `MotionProvider` mide la fluidez real al arrancar
+ * (rAF + long tasks) y en el runner de CI (headless, sin GPU, compartido) a
+ * veces baja `data-motion-tier` a `low` en medio del test: Profundidad cae al
+ * fundido plano y los checks de 3D fallan de forma intermitente. Lo que se
+ * prueba acá es el preset en un equipo que lo sostiene; la caída a gama baja
+ * tiene su propio test.
+ */
+async function pinHighMotionTier(page) {
+  await page.addInitScript(() => {
+    const pin = () => {
+      const root = document.documentElement
+      if (root && root.getAttribute('data-motion-tier') !== 'high') {
+        root.setAttribute('data-motion-tier', 'high')
+      }
+    }
+    new MutationObserver(pin).observe(document, {
+      attributes: true,
+      attributeFilter: ['data-motion-tier'],
+      subtree: true,
+    })
+  })
+}
+
+async function open(page, event, { tier } = {}) {
+  if (tier === 'high') await pinHighMotionTier(page)
   await mockApi(page, { events: [event, openEvent()] })
   await page.goto(`/evento/${event.slug}`)
   await acceptCookies(page)
@@ -66,7 +91,7 @@ const transformOf = (locator) =>
 test.describe('Profundidad · landing del Constructor', () => {
   test('las escenas esperan con perspectiva y llegan de frente al scrollear', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, builderLanding('depth'))
+    await open(page, builderLanding('depth'), { tier: 'high' })
 
     const main = page.locator('main.event-builder')
     await expect(main).toHaveAttribute('data-motion', 'depth')
@@ -87,7 +112,7 @@ test.describe('Profundidad · landing del Constructor', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, builderLanding('depth'))
+    await open(page, builderLanding('depth'), { tier: 'high' })
 
     const heroContent = page.locator('.lb-hero__inner[data-scene-content]')
     await expect(heroContent).toHaveCSS('opacity', '1')
@@ -136,7 +161,7 @@ test.describe('Profundidad · landing del Constructor', () => {
 test.describe('Profundidad · landing de Submission', () => {
   test('las secciones también son escenas con paso en 3D', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, submissionLanding('depth'))
+    await open(page, submissionLanding('depth'), { tier: 'high' })
 
     const main = page.locator('main.submission-landing')
     await expect(main).toHaveAttribute('data-motion', 'depth')

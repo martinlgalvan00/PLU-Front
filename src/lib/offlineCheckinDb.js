@@ -1,7 +1,17 @@
 import { createStore, del, get, keys, set } from 'idb-keyval'
 import { memberCodeLookupCandidates, spokenMemberCode } from '../../shared/spokenMemberCode.js'
-import { credentialLookupKeys } from './credentialQr.js'
-import { competitorAccessWindowKey, competitorCheckInCountsToday } from './ticketValidityPolicy.js'
+import { hashDoorDocument, hashDoorToken } from '../../shared/doorPrivacy.js'
+import { normalizeDoorWindow } from './athleteDoorProfile.js'
+import { credentialLookupKeys, parseCredentialScan } from './credentialQr.js'
+import { CHECKIN_SYNC } from './checkinSyncConfig.js'
+import { doorDate, doorNow } from './doorClock.js'
+import { offlineDocumentLabel } from './offlineDocument.js'
+import { getOfflineCheckinOwner, isHeldForOtherOwner, isQueuedForOwner } from './offlineCheckinOwner.js'
+import {
+  competitorAccessWindowKey,
+  competitorCheckInCountsToday,
+  TICKET_ACCESS_USAGE_MODE,
+} from './ticketValidityPolicy.js'
 import { normalizeGateCode } from './ticketGateCode.js'
 
 /**
@@ -46,13 +56,117 @@ function invalidateAllowlistIndex(eventSlug) {
   else allowlistIndex.clear()
 }
 
+// Huellas ya calculadas de lo que se escaneó o tipeó: el mismo QR leído dos
+// veces no vuelve a pasar por WebCrypto. Sólo en memoria.
+const hashMemo = new Map()
+const HASH_MEMO_MAX = 256
+
+function memoDoorHash(kind, salt, value) {
+  const key = `${kind}\n${salt}\n${value}`
+  let hit = hashMemo.get(key)
+  if (!hit) {
+    if (hashMemo.size >= HASH_MEMO_MAX) hashMemo.clear()
+    const compute = kind === 'document' ? hashDoorDocument : hashDoorToken
+    hit = Promise.resolve()
+      .then(() => compute(salt, value))
+      .catch(() => null)
+    hashMemo.set(key, hit)
+  }
+  return hit
+}
+
+/**
+ * Identidad local de una entrada de la lista. La lista v2 no trae el token
+ * (`qrHash` en su lugar, sin código dictado): una lista robada no deja clonar
+ * QRs. La v1 todavía trae el token en claro.
+ */
+function itemTicketKey(item) {
+  return item?.qrHash ?? item?.qrToken ?? null
+}
+
+/** ¿La lista guardada trae las entradas como huella? */
+function hashesTickets(allowlist) {
+  return Boolean(allowlist?.privacy?.salt) && Number(allowlist.privacy.version ?? 1) >= 2
+}
+
+/**
+ * La misma identidad, a partir de lo que tiene quien llama: la huella de una
+ * fila de la lista o el token de un escaneo. Con lista v2 el token se pasa a
+ * huella con la sal del evento; con la v1 queda el token.
+ */
+async function ticketLocalKey(eventSlug, { qrToken = null, qrHash = null } = {}) {
+  if (qrHash) return qrHash
+  const canonical = qrToken ? credentialLookupKeys(qrToken).at(-1) : null
+  if (!canonical) return null
+  const allowlist = allowlistMemory.get(eventSlug) ?? (await getAllowlist(eventSlug))
+  if (!hashesTickets(allowlist)) return canonical
+  return (await memoDoorHash('token', allowlist.privacy.salt, canonical)) ?? null
+}
+
 function forgetAllowlist(eventSlug) {
   if (eventSlug) allowlistMemory.delete(eventSlug)
   else allowlistMemory.clear()
   invalidateAllowlistIndex(eventSlug)
+  if (!eventSlug) hashMemo.clear()
 }
 
-function todayRegistrationIds(entries, now = new Date()) {
+/**
+ * Día que consume un ingreso de entrada. Un pase por jornadas se consume una
+ * vez por día (`event_day:YYYY-MM-DD`); el resto, una vez en total. El
+ * ingreso offline del día 1 no puede bloquear el día 2.
+ */
+export function ticketLocalWindowKey(entry, now = doorDate()) {
+  const perDay =
+    entry?.accessUsageMode === TICKET_ACCESS_USAGE_MODE.ONCE_PER_EVENT_DAY ||
+    String(entry?.accessWindowKey ?? '').startsWith('event_day:')
+  if (!perDay) return 'once_total'
+  return competitorAccessWindowKey(now) ?? 'once_total'
+}
+
+/**
+ * Ingresos de entradas guardados en el teléfono, por identidad local
+ * (`itemTicketKey`). Los viejos eran sólo el QR, sin día, o `{ qrToken }`.
+ */
+function ticketAdmits(admits) {
+  return (admits?.tickets ?? [])
+    .map((item) => {
+      if (typeof item === 'string') return { key: item, windowKey: null }
+      const key = item && typeof item === 'object' ? (item.key ?? item.qrToken ?? null) : null
+      return key ? { key, windowKey: item.windowKey ?? null } : null
+    })
+    .filter(Boolean)
+}
+
+// Índice QR → días con ingreso local. `hasTicketAdmit` corre por cada entrada
+// de la lista al encolar y al bajar la lista: recorrer todas las marcas en
+// cada llamada era O(entradas × marcas), segundos en un teléfono de gama baja
+// a mitad de un evento grande. Se arma una vez por arreglo de marcas (y se
+// rearma si ese arreglo creció).
+const ticketAdmitIndexes = new WeakMap()
+
+function ticketAdmitIndex(admits) {
+  const list = admits?.tickets
+  if (!Array.isArray(list)) return null
+  const cached = ticketAdmitIndexes.get(list)
+  if (cached && cached.size === list.length) return cached.index
+  const index = new Map()
+  for (const item of ticketAdmits(admits)) {
+    const days = index.get(item.key) ?? new Set()
+    days.add(item.windowKey)
+    index.set(item.key, days)
+  }
+  ticketAdmitIndexes.set(list, { size: list.length, index })
+  return index
+}
+
+function hasTicketAdmit(admits, ticketKey, windowKey) {
+  if (!ticketKey) return false
+  const days = ticketAdmitIndex(admits)?.get(ticketKey)
+  // Una marca vieja sin día (null) bloquea cualquier jornada.
+  return Boolean(days && (days.has(null) || days.has(windowKey)))
+}
+
+function todayRegistrationIds(entries, now = doorDate()) {
   const today = competitorAccessWindowKey(now)
   const ids = new Set()
   for (const entry of entries ?? []) {
@@ -64,12 +178,24 @@ function todayRegistrationIds(entries, now = new Date()) {
 }
 
 /** El ingreso de ayer no sigue bloqueando la credencial. */
-function refreshCompetitorDay(allowlist, now = new Date()) {
+function refreshCompetitorDay(allowlist, now = doorDate()) {
   if (!allowlist) return false
   const today = competitorAccessWindowKey(now)
   if (!today || allowlist.competitorDay === today) return false
   allowlist.competitorDay = today
   let changed = false
+  // Pase por jornadas: el ingreso de otro día no consume el de hoy.
+  for (const item of allowlist.tickets ?? []) {
+    if (ticketLocalWindowKey(item, now) !== today) continue
+    if (item.checkedInAt && item.accessWindowKey && item.accessWindowKey !== today) {
+      item.checkedInAt = null
+      changed = true
+    }
+    if (item.checkedInLocally && item.localWindowKey !== today) {
+      item.checkedInLocally = false
+      changed = true
+    }
+  }
   for (const item of allowlist.registrations ?? []) {
     if (
       item.checkedInAt &&
@@ -88,13 +214,17 @@ function refreshCompetitorDay(allowlist, now = new Date()) {
   return changed
 }
 
-function applyLocalAdmits(allowlist, admits, now = new Date()) {
+function applyLocalAdmits(allowlist, admits, now = doorDate()) {
   if (!allowlist || !admits) return
-  const tickets = new Set(admits.tickets ?? [])
+  const tickets = new Set(ticketAdmits(admits).map((item) => item.key))
   const registrations = todayRegistrationIds(admits.registrations, now)
   const today = competitorAccessWindowKey(now)
   for (const item of allowlist.tickets ?? []) {
-    if (item.qrToken && tickets.has(item.qrToken) && !item.checkedInAt) item.checkedInLocally = true
+    const windowKey = ticketLocalWindowKey(item, now)
+    if (!item.checkedInAt && hasTicketAdmit(admits, itemTicketKey(item), windowKey)) {
+      item.checkedInLocally = true
+      item.localWindowKey = windowKey
+    }
   }
   for (const item of allowlist.registrations ?? []) {
     const marked =
@@ -108,8 +238,15 @@ function applyLocalAdmits(allowlist, admits, now = new Date()) {
 }
 
 function targetKey(entry) {
-  if (entry?.kind === 'registration') return `r:${entry.registrationId ?? ''}`
-  return `t:${entry?.qrToken ?? ''}`
+  if (entry.kind === 'registration') {
+    const day = entry.windowKey ?? competitorAccessWindowKey(new Date(entry.queuedAt))
+    return `${entry.eventSlug}:r:${entry.registrationId}:${day}`
+  }
+  // Una entrada de una sola vez conserva la llave de siempre; la de un pase
+  // por jornadas lleva el día, así el pendiente de ayer no se come el de hoy.
+  const window = entry.windowKey && entry.windowKey !== 'once_total' ? `:${entry.windowKey}` : ''
+  // Las encoladas antes de la lista v2 no tienen `ticketKey`: su token.
+  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}`
 }
 
 function rememberMemberCode(map, memberCode, item) {
@@ -146,9 +283,12 @@ function readOpaqueToken(map, code) {
 
 function buildAllowlistIndex(allowlist) {
   const ticketsByQr = new Map()
+  const ticketsByHash = new Map()
   const ticketsByCode = new Map()
   for (const item of allowlist.tickets ?? []) {
+    // Lista v1: token y código dictado en claro. v2: sólo la huella.
     indexOpaqueToken(ticketsByQr, item.qrToken, item)
+    if (item.qrHash) ticketsByHash.set(item.qrHash, item)
     const code = (item.ticketCode ?? '').toLowerCase()
     if (code) ticketsByCode.set(code, item)
     indexGateCode(ticketsByCode, item)
@@ -156,10 +296,14 @@ function buildAllowlistIndex(allowlist) {
 
   const registrationsByCredential = new Map()
   const registrationsByQr = new Map()
+  const registrationsByHash = new Map()
   const registrationsByMember = new Map()
   for (const item of allowlist.registrations ?? []) {
+    // Lista vieja: tokens en claro. Lista nueva: sólo sus huellas.
     indexOpaqueToken(registrationsByCredential, item.credentialToken, item)
     indexOpaqueToken(registrationsByQr, item.qrToken, item)
+    if (item.credentialHash) registrationsByHash.set(item.credentialHash, item)
+    if (item.qrHash && !registrationsByHash.has(item.qrHash)) registrationsByHash.set(item.qrHash, item)
     rememberMemberCode(registrationsByMember, item.memberCode, item)
   }
 
@@ -167,9 +311,11 @@ function buildAllowlistIndex(allowlist) {
     etag: allowlist.etag ?? null,
     revision: allowlist.revision ?? 0,
     ticketsByQr,
+    ticketsByHash,
     ticketsByCode,
     registrationsByCredential,
     registrationsByQr,
+    registrationsByHash,
     registrationsByMember,
   }
 }
@@ -202,9 +348,12 @@ export function getDeviceId() {
 
 /**
  * Borra del dispositivo lo que identifica personas: las listas descargadas
- * (nombre y documento de cada entrada o inscripción) y el log de conflictos.
- * La cola de ingresos pendientes NO se toca: sólo lleva el código del QR y el
- * puesto, y borrarla perdería ingresos que todavía no llegaron al servidor.
+ * (nombre y documento de cada entrada o inscripción), la bitácora y la
+ * telemetría. La cola de ingresos pendientes NO se toca: sólo lleva el código
+ * del QR y el puesto, y borrarla perdería ingresos que todavía no llegaron al
+ * servidor. Cada ingreso guarda su dueño: otra cuenta no lo manda (H9).
+ * El log de conflictos tampoco se borra: es de la cuenta que los sincronizó y
+ * lo vuelve a ver al entrar (H9). Se queda sin QR ni huella (`conflictRecord`).
  * Se llama al cerrar sesión: el teléfono de la puerta se presta y se pierde.
  */
 export async function purgeOfflineCheckinData() {
@@ -220,8 +369,38 @@ export async function purgeOfflineCheckinData() {
       )
       .map((key) => del(key, store)),
   )
-  await del(CONFLICTS_KEY, store)
+  // Los conflictos anotados antes de este cambio traían el QR: se limpian.
+  await withStoreWrite(async () => {
+    const conflicts = (await get(CONFLICTS_KEY, store)) ?? []
+    if (conflicts.length > 0) await set(CONFLICTS_KEY, conflicts.map(conflictRecord), store)
+  })
   await del(JOURNAL_KEY, store)
+  // La telemetría guarda el QR de cada escaneo: tampoco se queda.
+  await del(SCAN_TELEMETRY_KEY, store)
+  forgetAllowlist()
+}
+
+/**
+ * La sesión del puesto venció o perdió el permiso (401/403): se borran las
+ * listas descargadas, que identifican personas. La cola, la bitácora y las
+ * marcas de ingreso local se quedan para sincronizar al volver a entrar.
+ */
+export async function purgeDoorAllowlists(eventSlug) {
+  if (eventSlug) {
+    forgetAllowlist(eventSlug)
+    await Promise.all([del(ALLOWLIST_KEY(eventSlug), store), del(ALLOWLIST_META_KEY(eventSlug), store)])
+    return
+  }
+  const stored = await keys(store)
+  await Promise.all(
+    stored
+      .filter(
+        (key) =>
+          typeof key === 'string' &&
+          (key.startsWith('allowlist:') || key.startsWith('allowlist-meta:')),
+      )
+      .map((key) => del(key, store)),
+  )
   forgetAllowlist()
 }
 
@@ -249,29 +428,70 @@ function mergeLocalAdmissions(nextItems, previousItems, idOf, admittedIds) {
   })
 }
 
-/** Guarda el snapshot descargado de un evento, reemplazando el anterior. */
-export async function downloadAllowlist(eventSlug, data, { etag = null } = {}) {
+function mergeTicketAdmissions(nextItems, previousItems, admits, now) {
+  const previous = new Map()
+  for (const item of previousItems ?? []) {
+    const key = itemTicketKey(item)
+    if (item?.checkedInLocally && key) previous.set(key, item.localWindowKey ?? null)
+  }
+  return (nextItems ?? []).map((item) => {
+    const key = itemTicketKey(item)
+    const windowKey = ticketLocalWindowKey(item, now)
+    const previousKey = previous.get(key)
+    const local =
+      hasTicketAdmit(admits, key, windowKey) ||
+      (previous.has(key) && (previousKey == null || previousKey === windowKey))
+    const keep = Boolean(key) && local && !item.checkedInAt
+    return keep
+      ? { ...item, checkedInLocally: true, localWindowKey: windowKey }
+      : { ...item, checkedInLocally: false }
+  })
+}
+
+/**
+ * Guarda el snapshot descargado de un evento, reemplazando el anterior. La
+ * lista nueva (con `privacy`) trae huellas en lugar de tokens de atleta y
+ * documentos: se guarda tal cual vino y no arrastra nada de la vieja más que
+ * las marcas de ingreso local (por id de inscripción o QR de entrada).
+ */
+/**
+ * Guarda la lista descargada. Va en la misma fila que los ingresos locales
+ * (`withStoreWrite`): un ingreso encolado mientras se mezclaba la lista nueva
+ * marcaba la vista vieja y la nueva salía sin su marca (la persona volvía a
+ * figurar como "habilitada" en el mismo teléfono).
+ */
+export function downloadAllowlist(eventSlug, data, { etag = null } = {}) {
+  return withStoreWrite(() => writeAllowlist(eventSlug, data, { etag }))
+}
+
+async function writeAllowlist(eventSlug, data, { etag = null } = {}) {
   const previous = await get(ALLOWLIST_KEY(eventSlug), store)
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {}
-  const downloadedAt = new Date().toISOString()
+  const now = doorDate()
+  const downloadedAt = new Date(doorNow()).toISOString()
+  const privacy =
+    data?.privacy && typeof data.privacy.salt === 'string' && data.privacy.salt
+      ? { version: data.privacy.version ?? null, salt: data.privacy.salt }
+      : null
   const payload = {
     eventSlug,
     downloadedAt,
     revision: 0,
     etag,
-    tickets: mergeLocalAdmissions(
-      data.tickets,
-      previous?.tickets,
-      (item) => item.qrToken,
-      admits.tickets,
-    ),
+    ...(privacy ? { privacy } : {}),
+    // Días del torneo: sin señal, la credencial del competidor tampoco abre
+    // fuera de ellos.
+    competitorDoorWindow: normalizeDoorWindow(data?.competitorDoorWindow),
+    tickets: mergeTicketAdmissions(data?.tickets, previous?.tickets, admits, now),
     registrations: mergeLocalAdmissions(
-      data.registrations,
+      data?.registrations,
       (previous?.registrations ?? []).filter(
-        (item) => item?.localWindowKey === competitorAccessWindowKey(),
+        (item) => item?.localWindowKey === competitorAccessWindowKey(now),
       ),
       (item) => item.registrationId,
-      [...todayRegistrationIds(admits.registrations)],
+      [...todayRegistrationIds(admits.registrations, now)],
+    ).map((item) =>
+      item.checkedInLocally ? { ...item, localWindowKey: competitorAccessWindowKey(now) } : item,
     ),
   }
   await set(ALLOWLIST_KEY(eventSlug), payload, store)
@@ -294,7 +514,7 @@ export async function touchAllowlistDownload(eventSlug, etag = null) {
   const cached = allowlistMemory.get(eventSlug)
   if (cached) {
     const meta = {
-      downloadedAt: new Date().toISOString(),
+      downloadedAt: new Date(doorNow()).toISOString(),
       etag: etag ?? cached.etag ?? null,
     }
     await set(ALLOWLIST_META_KEY(eventSlug), meta, store)
@@ -306,7 +526,7 @@ export async function touchAllowlistDownload(eventSlug, etag = null) {
   const payload = await get(ALLOWLIST_KEY(eventSlug), store)
   if (!payload) return null
   const meta = {
-    downloadedAt: new Date().toISOString(),
+    downloadedAt: new Date(doorNow()).toISOString(),
     etag: etag ?? payload.etag ?? null,
   }
   await set(ALLOWLIST_META_KEY(eventSlug), meta, store)
@@ -316,9 +536,28 @@ export async function touchAllowlistDownload(eventSlug, etag = null) {
   return view
 }
 
+/** Una foto de hace más de 36 h no describe el evento de hoy. */
+export function isAllowlistExpired(downloadedAt, now = doorNow()) {
+  const at = Date.parse(String(downloadedAt ?? ''))
+  if (!Number.isFinite(at)) return true
+  return now - at > CHECKIN_SYNC.allowlistMaxAgeMs
+}
+
+async function discardAllowlist(eventSlug) {
+  forgetAllowlist(eventSlug)
+  await Promise.all([
+    del(ALLOWLIST_KEY(eventSlug), store),
+    del(ALLOWLIST_META_KEY(eventSlug), store),
+  ])
+}
+
 export async function getAllowlist(eventSlug) {
   const cached = allowlistMemory.get(eventSlug)
   if (cached) {
+    if (isAllowlistExpired(cached.downloadedAt)) {
+      await discardAllowlist(eventSlug)
+      return null
+    }
     if (refreshCompetitorDay(cached)) indexFor(cached)
     return cached
   }
@@ -333,6 +572,10 @@ export async function getAllowlist(eventSlug) {
     ...payload,
     downloadedAt: meta?.downloadedAt ?? payload.downloadedAt,
     etag: meta?.etag ?? payload.etag ?? null,
+  }
+  if (isAllowlistExpired(view.downloadedAt)) {
+    await discardAllowlist(eventSlug)
+    return null
   }
   refreshCompetitorDay(view)
   applyLocalAdmits(view, admits)
@@ -360,19 +603,45 @@ export async function findInAllowlist(eventSlug, code) {
     (gate ? index.ticketsByCode.get(gate.toLowerCase()) : undefined)
   if (ticket) return { kind: 'ticket', entry: ticket }
 
+  // Huella de lo escaneado, una sola vez para entradas y credenciales. El
+  // puesto pasa el texto crudo de la cámara (puede ser el link del QR): se
+  // hashea el token que trae, no la URL.
+  const salt = allowlist.privacy?.salt
+  const canonical = credentialLookupKeys(parseCredentialScan(code)?.code ?? code).at(-1)
+  const scannedHash =
+    salt && canonical && (index.ticketsByHash.size > 0 || index.registrationsByHash.size > 0)
+      ? await memoDoorHash('token', salt, canonical)
+      : null
+
+  // Lista v2: la entrada se encuentra por huella. El token canónico de lo
+  // escaneado viaja con ella: la cola sincroniza con eso, no con el texto
+  // crudo (un link entero no es un token y la sincronización lo rechaza).
+  const hashedTicket = scannedHash ? index.ticketsByHash.get(scannedHash) : undefined
+  if (hashedTicket) return { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } }
+
   // `credentialToken` es el QR del perfil (uno por persona); `qrToken`, la
-  // credencial impresa de la membresía, que se sigue aceptando.
+  // credencial impresa de la membresía, que se sigue aceptando. La lista
+  // nueva trae sólo sus huellas: se compara la huella de lo escaneado.
   let registration =
     readOpaqueToken(index.registrationsByCredential, code) ??
     readOpaqueToken(index.registrationsByQr, code) ??
     null
+  if (!registration && scannedHash) {
+    registration = index.registrationsByHash.get(scannedHash) || null
+  }
   if (!registration) {
     for (const key of memberKeys) {
       registration = index.registrationsByMember.get(key)
       if (registration) break
     }
   }
-  if (registration) return { kind: 'registration', entry: registration }
+  if (registration) {
+    return {
+      kind: 'registration',
+      entry: registration,
+      doorWindow: allowlist.competitorDoorWindow ?? null,
+    }
+  }
 
   return null
 }
@@ -391,11 +660,16 @@ export async function findMatchesInAllowlist(
   if (!allowlist) return null
 
   const code = (ticketCode ?? '').toLowerCase()
-  const tickets = allowlist.tickets
+  const salt = allowlist.privacy?.salt
+  // Lista nueva: el DNI tipeado se compara por huella; la vieja, en claro.
+  const dniHash = dni && salt ? await memoDoorHash('document', salt, dni) : null
+  const sameDocument = (raw, hash) =>
+    Boolean(dni) && ((raw != null && String(raw) === dni) || (Boolean(dniHash) && hash === dniHash))
+  const tickets = (allowlist.tickets ?? [])
     .filter((item) =>
       ticketCode
         ? (item.ticketCode ?? '').toLowerCase() === code
-        : String(item.attendeeDni ?? '') === dni,
+        : sameDocument(item.attendeeDni, item.attendeeDocumentHash),
     )
     .map((entry) => ({
       kind: 'ticket',
@@ -403,24 +677,26 @@ export async function findMatchesInAllowlist(
       ticketCode: entry.ticketCode ?? null,
       gateCode: entry.gateCode ?? null,
       name: entry.attendeeName,
-      document: entry.attendeeDni,
+      document: offlineDocumentLabel(entry),
       label: entry.credentialLabel ?? entry.ticketTypeName ?? null,
       status: entry.status,
       entry,
     }))
 
   const registrations = dni
-    ? allowlist.registrations
-        .filter((item) => String(item.athleteDocument ?? '') === dni)
+    ? (allowlist.registrations ?? [])
+        .filter((item) => sameDocument(item.athleteDocument, item.documentHash))
         .map((entry) => ({
           kind: 'registration',
-          code: entry.qrToken,
+          // Sin token en la lista nueva: el número de socio también la encuentra.
+          code: entry.qrToken ?? entry.credentialToken ?? entry.memberCode ?? null,
           ticketCode: null,
           name: entry.athleteName,
-          document: entry.athleteDocument,
+          document: offlineDocumentLabel(entry),
           label: null,
           status: entry.status,
           entry,
+          doorWindow: allowlist.competitorDoorWindow ?? null,
         }))
     : []
 
@@ -432,8 +708,20 @@ export async function findMatchesInAllowlist(
  * offline -- evita que ESTE dispositivo deje pasar dos veces el mismo QR
  * antes de poder sincronizar contra el servidor.
  */
-export function markCheckedInLocally(eventSlug, { qrToken, registrationId } = {}) {
-  return withStoreWrite(async () => {
+export function markCheckedInLocally(
+  eventSlug,
+  { qrToken = null, qrHash = null, registrationId, windowKey = null } = {},
+) {
+  return withStoreWrite(async () =>
+    recordLocalAdmission(eventSlug, {
+      ticketKey: await ticketLocalKey(eventSlug, { qrToken, qrHash }),
+      registrationId,
+      ticketWindowKey: windowKey,
+    }),
+  )
+}
+
+async function recordLocalAdmission(eventSlug, { ticketKey: localKey, registrationId, ticketWindowKey = null }) {
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {
     tickets: [],
     registrations: [],
@@ -442,8 +730,15 @@ export function markCheckedInLocally(eventSlug, { qrToken, registrationId } = {}
   if (!Array.isArray(admits.tickets)) admits.tickets = []
   // Inscripciones por id: un atleta sin membresía no tiene `qrToken`, y
   // comparar `null === null` marcaba como ingresados a todos los que tampoco.
-  if (qrToken && !admits.tickets.includes(qrToken)) admits.tickets.push(qrToken)
-  const windowKey = competitorAccessWindowKey()
+  // Entradas: el QR con el día que consumió.
+  const ticketWindow = ticketWindowKey ?? 'once_total'
+  if (
+    localKey &&
+    !ticketAdmits(admits).some((item) => item.key === localKey && item.windowKey === ticketWindow)
+  ) {
+    admits.tickets.push({ key: localKey, windowKey: ticketWindow })
+  }
+  const windowKey = competitorAccessWindowKey(doorDate())
   const alreadyAdmitted = (admits.registrations ?? []).some(
     (entry) => entry?.registrationId === registrationId && entry?.windowKey === windowKey,
   )
@@ -454,7 +749,6 @@ export function markCheckedInLocally(eventSlug, { qrToken, registrationId } = {}
 
   const allowlist = allowlistMemory.get(eventSlug) ?? (await getAllowlist(eventSlug))
   applyLocalAdmits(allowlist, admits)
-  })
 }
 
 async function getPendingQueue() {
@@ -465,26 +759,81 @@ async function setPendingQueue(queue) {
   await set(PENDING_KEY, queue, store)
 }
 
+// Un IndexedDB trabado (Safari privado, cuota llena) no puede dejar colgada
+// la puerta: cada escritura tiene tope, falla con un error propio y la cola
+// de escrituras sigue con la próxima.
+const STORE_WRITE_TIMEOUT_MS = 5_000
+
+export class OfflineStoreError extends Error {
+  constructor(message = 'No se pudo guardar en este teléfono.', { cause } = {}) {
+    super(message)
+    this.name = 'OfflineStoreError'
+    this.cause = cause
+  }
+}
+
+function withStoreTimeout(promise, ms) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new OfflineStoreError('El almacenamiento local no respondió.')), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+// Tope de cuánto puede retener la cola una escritura que no termina. Quien la
+// pidió ya recibió su error a los 5 s; esto solo evita que un IndexedDB
+// colgado del todo trabe para siempre a las demás.
+const STORE_WRITE_LOCK_MAX_MS = 30_000
+
+const ignore = () => {}
+
+function asStoreError(error) {
+  return error instanceof OfflineStoreError ? error : new OfflineStoreError(undefined, { cause: error })
+}
+
 // IndexedDB cede el hilo entre el get y el set. Sin esta cola, dos ingresos
 // a la vez leen la misma foto y el último write pisa al otro.
+//
+// La cola se libera cuando la escritura termina DE VERDAD, no cuando vence el
+// plazo de quien la pidió. Antes, una escritura lenta (miles de entradas en un
+// teléfono de gama baja) soltaba el lock a los 5 s mientras seguía corriendo:
+// la siguiente leía la cola vieja en paralelo y una de las dos perdía un
+// ingreso. Y una escritura que venció esperando turno ya no corre después: a
+// quien la pidió se le dijo que falló.
 let storeWrite = Promise.resolve()
-let storeWriteDepth = 0
-
 function withStoreWrite(task) {
-  if (storeWriteDepth > 0) return task()
-  const run = storeWrite.then(async () => {
-    storeWriteDepth += 1
-    try {
-      return await task()
-    } finally {
-      storeWriteDepth -= 1
-    }
+  let abandoned = false
+  let didStart = false
+  let started = null
+  const startedPromise = new Promise((resolve) => {
+    started = resolve
   })
-  storeWrite = run.then(
-    () => {},
-    () => {},
-  )
-  return run
+
+  const holdLock = () => {
+    if (abandoned) return undefined
+    didStart = true
+    const work = Promise.resolve().then(task)
+    // Envuelta: resolver con la promesa misma la adoptaría, y el plazo de
+    // quien espera recién arrancaría cuando la escritura ya terminó.
+    started({ work })
+    return withStoreTimeout(work, STORE_WRITE_LOCK_MAX_MS).then(ignore, ignore)
+  }
+
+  const locks = globalThis.navigator?.locks
+  const released = storeWrite.then(() => (locks ? locks.request('plu-checkin-store', holdLock) : holdLock()))
+  storeWrite = released.then(ignore, ignore)
+  // Si el lock en sí falla, quien espera no queda colgado hasta el plazo.
+  released.catch((error) => {
+    if (!didStart) started({ work: Promise.reject(error) })
+  })
+
+  return withStoreTimeout(
+    startedPromise.then(({ work }) => withStoreTimeout(work, STORE_WRITE_TIMEOUT_MS)),
+    STORE_WRITE_TIMEOUT_MS * 2,
+  ).catch((error) => {
+    abandoned = true
+    throw asStoreError(error)
+  })
 }
 
 function forcedEntry(force, reason) {
@@ -498,23 +847,64 @@ function forcedEntry(force, reason) {
 export function enqueueCheckin({
   eventSlug,
   kind,
-  qrToken,
+  qrToken = null,
+  // Lista v2: la fila no trae token. La huella es su identidad local y el id
+  // es con lo que se sincroniza (nunca se escanea).
+  qrHash = null,
+  ticketId = null,
+  // QR firmado (PT1) escaneado contra la lista v2: con eso sincroniza el
+  // puesto (el servidor lo verifica). Equivale al token: no sale del teléfono
+  // más que hacia la API.
+  signedCredential = null,
   registrationId,
   gate,
   label,
   force = null,
   reason = null,
+  // De la entrada: para saber si consume el ingreso del día o el único.
+  accessUsageMode = null,
+  accessWindowKey = null,
 }) {
+  // Una entrada se sincroniza con su token (escaneada) o con su id (fila de la
+  // lista v2). Sin ninguno de los dos no hay con qué acreditarla después:
+  // mejor no dejarla pasar como "en cola" (el veredicto ya pide señal). Va
+  // antes de abrir el almacén para no confundirse con un fallo de guardado.
+  if (kind === 'ticket' && !qrToken && !ticketId) {
+    return Promise.reject(
+      Object.assign(new Error('Esta entrada necesita señal para registrarse.'), {
+        code: 'ticket_not_syncable',
+      }),
+    )
+  }
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
-  const key = targetKey({ kind, qrToken, registrationId })
+  // Hora corregida con la del servidor: viaja como `offlineScannedAt` y el
+  // servidor decide con ella de qué jornada es el ingreso. Con la hora cruda,
+  // un teléfono con la fecha mal mandaba a revisión ingresos válidos.
+  const now = doorDate()
+  const queuedAt = now.toISOString()
+  const windowKey =
+    kind === 'registration'
+      ? competitorAccessWindowKey(now)
+      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
+  const ticketKey = kind === 'ticket' ? await ticketLocalKey(eventSlug, { qrToken, qrHash }) : null
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey })
   const exception = forcedEntry(force, reason)
   const existing = queue.find((item) => targetKey(item) === key)
   if (existing) {
-    if (!exception) return existing
+    // Ya estaba en la cola: esta persona ya entró por este teléfono hoy. Quien
+    // llama no puede darlo por un ingreso nuevo (un QR reenviado entraría dos
+    // veces sin aviso).
+    if (!exception) return { ...existing, duplicate: true }
     const patched = {
       ...existing,
       ...exception,
+      // Otro pedido (con excepción), otra clave de idempotencia. Con la misma,
+      // si el envío anterior ya había quedado guardado en el servidor, el
+      // reenvío volvía como idempotency_conflict y la excepción se perdía.
+      localId: crypto.randomUUID(),
+      // La excepción la decide quien la suma: es su pedido y sale con su sesión.
+      ownerId: getOfflineCheckinOwner() ?? existing.ownerId ?? null,
       status: 'pending',
       attemptCount: 0,
       nextAttemptAt: null,
@@ -528,33 +918,137 @@ export function enqueueCheckin({
     eventSlug,
     kind,
     qrToken,
+    ...(kind === 'ticket' ? { ticketId, ticketKey, ...(signedCredential ? { signedCredential } : {}) } : {}),
     registrationId,
     gate: gate ?? null,
-    label: doorSyncLabel({ label, qrToken, registrationId }),
+    label: doorSyncLabel({ label, qrToken: qrToken ?? ticketId, registrationId }),
     deviceId: getDeviceId(),
-    queuedAt: new Date().toISOString(),
+    // Quién lo registró (H9): sólo esa cuenta lo manda al servidor, que es
+    // idempotente por clave y actor. `null` = sin sesión conocida.
+    ownerId: getOfflineCheckinOwner(),
+    queuedAt,
+    windowKey,
     attemptCount: 0,
     nextAttemptAt: null,
     status: 'pending',
     ...(exception ?? {}),
   }
   await setPendingQueue([...queue, entry])
-  await markCheckedInLocally(eventSlug, { qrToken, registrationId })
-  await noteSyncJournal({ ...entry, status: 'pending' })
+  // Desde acá el ingreso YA está en la cola y se va a sincronizar. Si la
+  // marca local o la bitácora fallan, decir "no se pudo guardar" mandaba a la
+  // persona a la mesa con un ingreso que igual se registraba (y el reescaneo
+  // salía "ya ingresó"). La cola alcanza para bloquear el QR en este teléfono
+  // (findLocalAdmission la mira primero): las otras dos escrituras son extra.
+  try {
+    await recordLocalAdmission(eventSlug, {
+      ticketKey,
+      registrationId,
+      ticketWindowKey: kind === 'registration' ? null : windowKey,
+    })
+  } catch {
+    // La marca vuelve al bajar la lista: el ingreso sigue en la cola.
+  }
+  try {
+    await recordSyncJournal({ ...entry, status: 'pending' })
+  } catch {
+    // Bitácora: sólo para mirar.
+  }
   return entry
+  })
+}
+
+/**
+ * ¿Este puesto ya dejó pasar esta credencial hoy y todavía no lo confirmó el
+ * servidor? Sirve para no creerle un "habilitado" a un servidor que todavía no
+ * recibió el ingreso que está en la cola de este teléfono.
+ */
+export async function findLocalAdmission(
+  eventSlug,
+  {
+    kind,
+    qrToken = null,
+    qrHash = null,
+    registrationId = null,
+    accessUsageMode = null,
+    accessWindowKey = null,
+  } = {},
+) {
+  if (!eventSlug || (!qrToken && !qrHash && !registrationId)) return false
+  const now = doorDate()
+  const windowKey =
+    kind === 'registration'
+      ? competitorAccessWindowKey(now)
+      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
+  const ticketKey = kind === 'registration' ? null : await ticketLocalKey(eventSlug, { qrToken, qrHash })
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, windowKey })
+  const queue = await getPendingQueue()
+  if (queue.some((item) => item.eventSlug === eventSlug && targetKey(item) === key)) return true
+  const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {}
+  if (kind === 'registration') {
+    return todayRegistrationIds(admits.registrations, now).has(registrationId)
+  }
+  return hasTicketAdmit(admits, ticketKey, windowKey)
+}
+
+/**
+ * El servidor rechazó el ingreso offline (o lo dejó para revisión): la marca
+ * local deja de bloquear la credencial en este puesto.
+ */
+export function forgetLocalAdmission(
+  eventSlug,
+  { qrToken = null, ticketKey = null, registrationId = null, windowKey = null } = {},
+) {
+  return withStoreWrite(async () => {
+    // La cola guarda su `ticketKey`; lo viejo, sólo el token.
+    const localKey = ticketKey ?? (qrToken ? await ticketLocalKey(eventSlug, { qrToken }) : null)
+    const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? null
+    if (admits) {
+      const next = {
+        tickets: (admits.tickets ?? []).filter((item) => {
+          const stored = typeof item === 'string' ? item : (item?.key ?? item?.qrToken)
+          const key = typeof item === 'string' ? null : (item?.windowKey ?? null)
+          const sameTicket = Boolean(stored) && (stored === localKey || stored === qrToken)
+          return !(sameTicket && (!windowKey || key == null || key === windowKey))
+        }),
+        registrations: (admits.registrations ?? []).filter(
+          (item) =>
+            !(registrationId && item?.registrationId === registrationId && (!windowKey || item?.windowKey === windowKey)),
+        ),
+      }
+      await set(LOCAL_ADMITS_KEY(eventSlug), next, store)
+    }
+    const allowlist = allowlistMemory.get(eventSlug)
+    if (!allowlist) return
+    for (const item of allowlist.tickets ?? []) {
+      const key = itemTicketKey(item)
+      if (key && (key === localKey || key === qrToken)) item.checkedInLocally = false
+    }
+    for (const item of allowlist.registrations ?? []) {
+      const match =
+        (qrToken && item.qrToken === qrToken) || (registrationId && item.registrationId === registrationId)
+      if (match) item.checkedInLocally = false
+    }
+    // Lo que sigue guardado vuelve a marcarse: rechazar el pendiente de ayer
+    // no puede reabrir a quien ya entró hoy por este teléfono.
+    applyLocalAdmits(allowlist, (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? null)
   })
 }
 
 /** Bitácora del puesto: qué QR quedó en el teléfono y en qué terminó. */
 export function noteSyncJournal(entry) {
-  return withStoreWrite(async () => {
+  return withStoreWrite(() => recordSyncJournal(entry))
+}
+
+async function recordSyncJournal(entry) {
   const journal = (await get(JOURNAL_KEY, store)) ?? []
   const next = {
     localId: entry.localId,
+    eventSlug: entry.eventSlug,
     label: doorSyncLabel(entry),
     gate: entry.gate ?? null,
     status: entry.status,
     reason: entry.reason ?? null,
+    ownerId: entry.ownerId ?? null,
     at: new Date().toISOString(),
   }
   await set(
@@ -562,7 +1056,6 @@ export function noteSyncJournal(entry) {
     [next, ...journal.filter((item) => item.localId !== next.localId)].slice(0, JOURNAL_MAX),
     store,
   )
-  })
 }
 
 export async function listSyncJournal() {
@@ -573,8 +1066,8 @@ export async function listSyncJournal() {
  * Lo que el puesto puede mirar. La cola manda mientras el ingreso no salió:
  * al sincronizar, queda la bitácora (registrado, ya ingresado, rechazado).
  */
-export async function listDoorSyncStatus() {
-  const [pending, journal] = await Promise.all([getPendingQueue(), listSyncJournal()])
+export async function listDoorSyncStatus(eventSlug) {
+  const [pending, journal] = await Promise.all([listPending(eventSlug), listSyncJournal()])
   const pendingIds = new Set(pending.map((item) => item.localId))
   const open = pending.map((item) => ({
     localId: item.localId,
@@ -583,8 +1076,65 @@ export async function listDoorSyncStatus() {
     status: item.status === 'exhausted' ? 'exhausted' : 'pending',
     at: item.queuedAt,
   }))
-  const closed = journal.filter((item) => !pendingIds.has(item.localId))
+  const owner = getOfflineCheckinOwner()
+  const closed = journal.filter(
+    (item) =>
+      (!eventSlug || item.eventSlug === eventSlug) &&
+      !pendingIds.has(item.localId) &&
+      isQueuedForOwner(item, owner),
+  )
   return [...open, ...closed]
+}
+
+const personText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null)
+
+/**
+ * Quiénes esperan sincronizar en este teléfono, para la lista del puesto. La
+ * cola guarda sólo un código corto: el nombre y los últimos cuatro del
+ * documento salen de la lista descargada, en memoria. Si esa lista ya no está
+ * (venció o se borró con la sesión), queda el código: la persona no se pierde.
+ */
+export async function listPendingPeople(eventSlug) {
+  if (!eventSlug) return []
+  const pending = await listPending(eventSlug)
+  if (pending.length === 0) return []
+  const allowlist = await getAllowlist(eventSlug).catch(() => null)
+  const registrations = new Map()
+  for (const row of allowlist?.registrations ?? []) {
+    if (row?.registrationId) registrations.set(row.registrationId, row)
+  }
+  const tickets = new Map()
+  for (const row of allowlist?.tickets ?? []) {
+    const key = itemTicketKey(row)
+    if (key) tickets.set(`k:${key}`, row)
+    if (row?.ticketId) tickets.set(`i:${row.ticketId}`, row)
+  }
+  return pending
+    .map((item) => {
+      const athlete = item.kind === 'registration'
+      const row = athlete
+        ? registrations.get(item.registrationId)
+        : (item.ticketKey && tickets.get(`k:${item.ticketKey}`)) ||
+          (item.ticketId && tickets.get(`i:${item.ticketId}`)) ||
+          null
+      return {
+        localId: item.localId,
+        kind: athlete ? 'athlete' : 'ticket',
+        name: personText(athlete ? row?.athleteName : row?.attendeeName),
+        documentLast4: personText(athlete ? row?.documentLast4 : row?.attendeeDocumentLast4),
+        detail: personText(
+          athlete
+            ? [row?.category, row?.division].filter(Boolean).join(' · ')
+            : (row?.ticketTypeName ?? row?.credentialLabel),
+        ),
+        label: doorSyncLabel(item),
+        gate: item.gate ?? null,
+        at: item.queuedAt ?? null,
+        status: item.status === 'exhausted' ? 'exhausted' : 'pending',
+        forced: Boolean(item.force),
+      }
+    })
+    .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')))
 }
 
 /** Actualiza intentos, backoff o el tope de una entrada que sigue en la cola. */
@@ -597,17 +1147,61 @@ export function updatePending(localId, patch) {
   })
 }
 
-export async function listPending() {
-  return getPendingQueue()
+/**
+ * Lo que la cuenta con sesión puede mandar: lo suyo y lo que todavía no tiene
+ * dueño. Lo de otra cuenta queda retenido para ella (`countHeldCheckins`).
+ * `findLocalAdmission` mira la cola entera: lo retenido sigue bloqueando el QR.
+ */
+export async function listPending(eventSlug) {
+  const queue = await getPendingQueue()
+  const owner = getOfflineCheckinOwner()
+  return queue.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isQueuedForOwner(item, owner),
+  )
+}
+
+/**
+ * Cuántos ingresos de este teléfono son de otra cuenta y esperan a que esa
+ * cuenta vuelva a entrar. Sólo el número: ni nombres ni códigos.
+ */
+export async function countHeldCheckins(eventSlug) {
+  const queue = await getPendingQueue()
+  const owner = getOfflineCheckinOwner()
+  return queue.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isHeldForOtherOwner(item, owner),
+  ).length
+}
+
+/**
+ * Ingresos encolados antes de que la cola tuviera dueño: los adopta la cuenta
+ * que sincroniza el evento por primera vez, y quedan suyos (una cuenta que
+ * entre después ya no se los lleva). Ver H9 en ACCREDITATION_PHASE04_AUDIT.md.
+ */
+export function adoptUnownedCheckins(eventSlug, ownerId) {
+  if (!ownerId) return Promise.resolve(0)
+  return withStoreWrite(async () => {
+    const queue = await getPendingQueue()
+    let adopted = 0
+    const next = queue.map((item) => {
+      if ((item.ownerId ?? null) !== null || (eventSlug && item.eventSlug !== eventSlug)) return item
+      adopted += 1
+      return { ...item, ownerId, ownerAdopted: true }
+    })
+    if (adopted > 0) await setPendingQueue(next)
+    return adopted
+  })
 }
 
 /** Vuelve a dejar en cola los ingresos que ya fallaron tres veces. */
-export function reopenExhaustedCheckins() {
+export function reopenExhaustedCheckins(eventSlug) {
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
   let reopened = 0
+  const owner = getOfflineCheckinOwner()
   const next = queue.map((item) => {
-    if (item.status !== 'exhausted') return item
+    if (item.status !== 'exhausted' || (eventSlug && item.eventSlug !== eventSlug)) return item
+    // Lo de otra cuenta lo reabre su dueño.
+    if (!isQueuedForOwner(item, owner)) return item
     reopened += 1
     return { ...item, status: 'pending', attemptCount: 0, nextAttemptAt: null }
   })
@@ -623,17 +1217,44 @@ export function removePending(localId) {
   })
 }
 
-export async function listResolvedConflicts() {
+async function readResolvedConflicts() {
   return (await get(CONFLICTS_KEY, store)) ?? []
+}
+
+/**
+ * Lo que queda anotado de un conflicto: lo que muestra el puesto (código corto,
+ * puerta, motivo, hora) y de quién es. Sin el QR, el QR firmado ni la huella:
+ * el log sobrevive al cierre de sesión en un teléfono que se presta.
+ */
+function conflictRecord(entry) {
+  const record = { ...entry }
+  delete record.qrToken
+  delete record.signedCredential
+  delete record.ticketKey
+  return record
+}
+
+/** Los conflictos de la cuenta con sesión (y los viejos, sin dueño). */
+export async function listResolvedConflicts(eventSlug) {
+  const conflicts = await readResolvedConflicts()
+  const owner = getOfflineCheckinOwner()
+  return conflicts.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isQueuedForOwner(item, owner),
+  )
 }
 
 /** Log corto de auditoría: check-ins offline que perdieron la carrera contra otro dispositivo. */
 export function addResolvedConflict(entry) {
   return withStoreWrite(async () => {
-  const conflicts = await listResolvedConflicts()
+  // Todas las cuentas: el log de otra no se pisa al anotar uno de esta.
+  const conflicts = await readResolvedConflicts()
   await set(
     CONFLICTS_KEY,
-    [{ ...entry, resolvedAt: new Date().toISOString() }, ...conflicts].slice(0, 50),
+    // Hasta 200: en un envío de cientos de ingresos, los rechazos del
+    // principio no pueden perderse de vista en la misma pasada.
+    [conflictRecord({ ...entry, resolvedAt: new Date().toISOString() }), ...conflicts.filter(
+      (item) => item.localId !== entry.localId,
+    )].slice(0, 200),
     store,
   )
   })
@@ -648,6 +1269,8 @@ export function addResolvedConflict(entry) {
 export function enqueueScanEvent(attempt) {
   return withStoreWrite(async () => {
   const queue = (await get(SCAN_TELEMETRY_KEY, store)) ?? []
+  // Un lote que vuelve a fallar no duplica los intentos que ya estaban.
+  if (attempt?.clientId && queue.some((item) => item?.clientId === attempt.clientId)) return
   const next = [...queue, attempt].slice(-SCAN_TELEMETRY_MAX)
   await set(SCAN_TELEMETRY_KEY, next, store)
   })
