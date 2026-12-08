@@ -120,6 +120,9 @@ export const SCAN_VERDICT_META = {
   // del puesto venció. Se muestran como lo que son, nunca como "no encontrada".
   service_unavailable: { Icon: AlertTriangle, tone: 'warning' },
   session_expired: { Icon: XCircle, tone: 'danger' },
+  // La búsqueda manual con una cuenta sin permiso para este evento (403 de
+  // alcance): no es un veredicto sobre el número tipeado.
+  no_event_access: { Icon: XCircle, tone: 'danger' },
   door_malformed: { Icon: HelpCircle, tone: 'warning' },
   // Búsqueda por DNI con más de una credencial (entrenador, o entrada +
   // inscripción): no es un veredicto, es "elegí cuál".
@@ -272,6 +275,24 @@ function purgeListsOnAuth(error, onPurged) {
   onPurged?.()
 }
 
+/**
+ * Qué veredicto mostrar ante un error NO reintentable de la puerta. Lo usan el
+ * escaneo (`publishFailure`) y la búsqueda manual por DNI o número de compra.
+ *
+ * En la búsqueda (`lookup`) no hay ninguna credencial de la que decir "es de
+ * otro evento": el 403 de alcance (`event_scope` / `event_not_assigned`) es
+ * que ESTA cuenta no tiene permiso para el evento, y un 400 es un código mal
+ * formado. Antes los dos salían como "no encontrada" con la pista "ninguna
+ * entrada tiene ese código", y el guardia buscaba un error de tipeo que no había.
+ */
+function checkinFailureOutcome(error, { lookup = false } = {}) {
+  const failure = classifyCheckinFailure(error)
+  if (failure === 'auth') return 'session_expired'
+  if (failure === 'other_event') return lookup ? 'no_event_access' : 'other_event'
+  if (lookup && error instanceof ApiError && error.status === 400) return 'invalid'
+  return 'not_found'
+}
+
 function readFeedbackPrefs() {
   if (typeof window === 'undefined') {
     return { soundEnabled: true, vibrateEnabled: true }
@@ -290,6 +311,15 @@ function readFeedbackPrefs() {
 function looksLikeTypedDni(raw) {
   const value = String(raw ?? '').trim()
   return /^\d{7,8}$/.test(value) || /^\d{1,2}\.\d{3}\.\d{3}$/.test(value)
+}
+
+/**
+ * `2412` o `26865`: dígitos pegados, sin `TCK-` ni `#`. Es el número impreso de
+ * una compra (`parseManualCheckinCode`) y a la vez un socio cantado sin espacio
+ * (año 2024, serial 12). El socio con separador (`24 12`, `24-12`) no entra.
+ */
+function looksLikeBareTicketNumber(raw) {
+  return /^\d{1,5}$/.test(String(raw ?? '').trim())
 }
 
 function buildHistoryEntry(resolved, raw) {
@@ -875,8 +905,12 @@ export function useCheckInWorkspace({
       } catch (error) {
         if (isStale()) return true
         console.error('checkin manual lookup:', error)
-        if (fallbackOnEmpty) return false
-        showLookupOutcome({ outcome: 'not_found', manualQuery: manual }, raw)
+        // Mismo criterio que el escaneo: un 403 o un 400 no son "no encontrada".
+        const outcome = checkinFailureOutcome(error, { lookup: true })
+        // Sin permiso para el evento no depende de cómo se lea el número:
+        // probarlo como socio chocaría con el mismo 403, leído como "otro evento".
+        if (fallbackOnEmpty && outcome !== 'no_event_access') return false
+        showLookupOutcome(outcome === 'not_found' ? { outcome, manualQuery: manual } : { outcome }, raw)
         return true
       } finally {
         if (!isStale()) setScanBusy(false)
@@ -933,6 +967,21 @@ export function useCheckInWorkspace({
         const manual = parseManualCheckinCode(raw)
         if (manual?.kind === 'dni') {
           const handled = await runManualLookup(manual, scanRaw, { fallbackOnEmpty: true })
+          if (handled) return
+          setScanBusy(false)
+        }
+      }
+      // Lo mismo con el número de compra tipeado sin `TCK-` (`2412`): también
+      // es un socio pegado ("24 12"), y se tomaba siempre como socio, así que
+      // la entrada 2412 no aparecía nunca. Primero la entrada de ESTE evento
+      // (coincidencia exacta, con nombre y DNI para cotejar); si no hay
+      // ninguna, sigue como socio. Al revés no alcanza: un socio 24 12 que
+      // existe pero no está inscripto contesta "sin inscripción", no "no
+      // encontrado", y la entrada no se buscaría nunca.
+      if (prepared.kind === 'member' && looksLikeBareTicketNumber(prepared.raw)) {
+        const manual = parseManualCheckinCode(prepared.raw)
+        if (manual?.kind === 'ticket_code') {
+          const handled = await runManualLookup(manual, prepared.raw, { fallbackOnEmpty: true })
           if (handled) return
           setScanBusy(false)
         }
@@ -1009,13 +1058,10 @@ export function useCheckInWorkspace({
       }
 
       const publishFailure = (error) => {
-        const failure = classifyCheckinFailure(error)
         if (isRetryableCheckinFailure(error)) return false
         console.error('checkin scan:', error)
         purgeListsOnAuth(error, () => setAllowlistSources(null))
-        const failedOutcome =
-          failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'not_found'
-        publish({ outcome: failedOutcome })
+        publish({ outcome: checkinFailureOutcome(error) })
         return true
       }
 

@@ -241,6 +241,7 @@ import { checkRequiredRegistrationFields } from '../../shared/registrationRequir
 import { selectionFromForm } from '../../shared/registrationSelection.js'
 import { matchesRegistrationEventFilter } from '../lib/athleteEventStatus.js'
 import { clearOfflinePassCopy } from '../lib/offlinePassCopy.js'
+import { setOfflineCheckinOwner } from '../lib/offlineCheckinOwner.js'
 import { fetchResource } from '../lib/resourceCache.js'
 import { PUBLIC_RESOURCE_KEYS } from '../services/publicResourceKeys.js'
 
@@ -320,6 +321,9 @@ export function useAppData() {
   const setSession = useCallback((next) => {
     sessionWriteRef.current += 1
     sessionRef.current = next
+    // La cola de ingresos sin señal sabe quién está (H9): cada ingreso sale
+    // con la sesión de quien lo registró. Un updater no cambia la cuenta.
+    if (typeof next !== 'function') setOfflineCheckinOwner(next)
     setSessionState(next)
   }, [])
   const getSession = useCallback(() => sessionRef.current, [])

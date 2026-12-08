@@ -2911,6 +2911,7 @@ export default {
         needs_online: 'Esta credencial se confirma con internet. No se puede dejar pasar sin señal.',
         service_unavailable: 'Sin conexión con el servidor: no se pudo validar este QR',
         session_expired: 'La sesión del puesto venció: volvé a ingresar',
+        no_event_access: 'Esta cuenta no tiene permiso para buscar en este evento. Pedile acceso al organizador.',
         other_event: 'Esta credencial es de otro evento',
         door_malformed: 'No se entendió el código de puerta',
         rate_limited: 'Demasiados códigos seguidos. Esperá un momento.',
@@ -2973,6 +2974,12 @@ export default {
         chipOffline: 'Sin conexión · {{count}} por sincronizar',
         chipPending: '{{count}} por sincronizar',
         chipSending: 'Enviando {{count}}…',
+        chipHeld_one: '1 ingreso de otra cuenta',
+        chipHeld_other: '{{count}} ingresos de otra cuenta',
+        heldOtherAccount_one:
+          'Hay 1 ingreso que registró otra cuenta en este teléfono. Se envía cuando esa cuenta vuelva a entrar.',
+        heldOtherAccount_other:
+          'Hay {{count}} ingresos que registró otra cuenta en este teléfono. Se envían cuando esa cuenta vuelva a entrar.',
         title: 'Por sincronizar ({{count}})',
         hintOffline:
           'Sin señal. Seguí escaneando: cada ingreso queda guardado en este teléfono y se registra solo cuando vuelva la conexión.',

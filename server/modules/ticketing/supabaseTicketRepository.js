@@ -21,6 +21,7 @@ import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/led
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
+import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -1656,8 +1657,13 @@ export function createSupabaseTicketRepository(client) {
     /**
      * Invitaciones del evento, vigentes y dadas de baja: el panel muestra las
      * dos para que una baja no parezca un invitado que nunca se cargó.
+     *
+     * `checkedInAt` es el ingreso que agota la invitación en la jornada
+     * vigente (`ticketEntryUsedToday`): en una cortesía de 2 días, el ingreso
+     * del sábado no la marca como usada el domingo.
      */
     async listGuestOrders(eventId) {
+      const now = new Date()
       const rows = assertSupabaseResult(
         await client
           .from('ticket_orders')
@@ -1665,7 +1671,8 @@ export function createSupabaseTicketRepository(client) {
             `id, buyer_name, buyer_email, status, reference, courtesy_label, created_at,
              cancelled_at, cancellation_reason,
              tickets(id, ticket_code, attendee_name, attendee_dni, status, credential_label,
-                     is_primary_credential, check_ins(scanned_at, gate))`,
+                     is_primary_credential, qr_validity_mode,
+                     check_ins(scanned_at, gate, access_window_key))`,
           )
           .eq('event_id', eventId)
           .eq('provider', 'manual')
@@ -1678,7 +1685,8 @@ export function createSupabaseTicketRepository(client) {
         const tickets = order.tickets ?? []
         const primary = tickets.find((ticket) => ticket.is_primary_credential) ?? tickets[0]
         const checkIn = tickets
-          .flatMap((ticket) => ticket.check_ins ?? [])
+          .map((ticket) => ticketEntryUsedToday(ticket, now))
+          .filter(Boolean)
           .sort((a, b) => String(a.scanned_at).localeCompare(String(b.scanned_at)))[0]
         return {
           orderId: order.id,
@@ -1700,9 +1708,11 @@ export function createSupabaseTicketRepository(client) {
     },
     /**
      * QR de cortesías vigentes del evento (las elegidas). Solo entradas
-     * acreditadas y sin ingreso: lo que todavía abre la puerta.
+     * acreditadas y sin ingreso en la jornada vigente: lo que todavía abre la
+     * puerta hoy. Un pase de 2 días que entró ayer vuelve a salir.
      */
     async listGuestPasses(eventId, orderIds) {
+      const now = new Date()
       const rows = assertSupabaseResult(
         await client
           .from('ticket_orders')
@@ -1710,7 +1720,8 @@ export function createSupabaseTicketRepository(client) {
             `id, status, courtesy_label,
              tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
                      credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
-                     chosen_event_day_id, access_activated_at, check_ins(id),
+                     chosen_event_day_id, access_activated_at,
+                     check_ins(id, scanned_at, access_window_key),
                      ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`,
           )
           .eq('event_id', eventId)
@@ -1722,10 +1733,11 @@ export function createSupabaseTicketRepository(client) {
       )
       return (rows ?? []).flatMap((order) =>
         (order.tickets ?? [])
-          // El ingreso no cambia el estado: el uso único vive en check_ins.
+          // El ingreso no cambia el estado: el uso vive en check_ins, una llave
+          // por jornada (`access_window_key`). Sólo agota el ingreso de hoy.
           .filter(
             (ticket) =>
-              ticket.status === 'pagada' && ticket.qr_token && (ticket.check_ins ?? []).length === 0,
+              ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
           )
           .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
           .map((ticket) => {

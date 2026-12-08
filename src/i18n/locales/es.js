@@ -2141,6 +2141,7 @@ export default {
         category: 'Categoría',
         spokenHint: 'Si no se puede escanear el QR, cantale este código a seguridad.',
         codeHint: 'Si no se puede escanear el QR, mostrá este número en la mesa de acreditación.',
+        noCodeHint: 'Si no se puede escanear el QR, andá a la mesa de acreditación con tu DNI.',
         memberSpokenHint: 'Si no se puede escanear el QR, dictá este número en la mesa de acreditación.',
         stepShow: 'En el acceso, mostrá este QR desde el celular, con el brillo alto, o impreso.',
         rulePersonal: 'Es personal e intransferible: no lo publiques en redes.',

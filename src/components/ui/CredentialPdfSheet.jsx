@@ -94,11 +94,15 @@ export default function CredentialPdfSheet({
           <div className="ticket-pdf__qr" data-ticket-qr />
           {printedCode ? <p className="ticket-pdf__code">{printedCode}</p> : null}
           <p className="ticket-pdf__code-hint">
-            {!spokenCode
-              ? t('account.qr.pdf.codeHint')
-              : spokenKind === 'member'
-                ? t('account.qr.pdf.memberSpokenHint')
-                : t('account.qr.pdf.spokenHint')}
+            {/* Sin código de puerta ni de socio no hay número que mostrar: el
+                texto deriva a la mesa con el DNI en vez de "este número". */}
+            {!printedCode
+              ? t('account.qr.pdf.noCodeHint')
+              : !spokenCode
+                ? t('account.qr.pdf.codeHint')
+                : spokenKind === 'member'
+                  ? t('account.qr.pdf.memberSpokenHint')
+                  : t('account.qr.pdf.spokenHint')}
           </p>
         </section>
 

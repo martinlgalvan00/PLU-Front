@@ -1,8 +1,10 @@
 import { CHECKIN_SYNC, nextRetryDelayMs } from '../lib/checkinSyncConfig.js'
 import { doorNow } from '../lib/doorClock.js'
 import { competitorAccessWindowKey } from '../lib/ticketValidityPolicy.js'
+import { getOfflineCheckinOwner, isQueuedForOwner } from '../lib/offlineCheckinOwner.js'
 import {
   addResolvedConflict,
+  adoptUnownedCheckins,
   downloadAllowlist as saveAllowlist,
   forgetLocalAdmission,
   getAllowlist,
@@ -304,10 +306,17 @@ async function drainCheckins({
   // escáner del panel en este mismo teléfono la manda el panel.
   skipForced = false,
 } = {}) {
+  // Cada ingreso sale con la sesión de quien lo registró (H9): el servidor es
+  // idempotente por clave y actor, y con otra cuenta el reenvío sería otro
+  // pedido de otro actor. Lo de otra cuenta queda retenido para ella. Lo viejo
+  // sin dueño lo adopta esta cuenta antes de mandarlo, y queda suyo.
+  const owner = getOfflineCheckinOwner()
+  if (owner) await adoptUnownedCheckins(eventSlug, owner)
   const queue = await listPending(eventSlug)
   const due = []
   const seen = new Set()
   for (const entry of queue) {
+    if (!isQueuedForOwner(entry, owner)) continue
     if (!isDue(entry, now)) continue
     if (skipForced && entry.force) continue
     const key = pendingKey(entry)

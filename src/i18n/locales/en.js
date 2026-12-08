@@ -2117,6 +2117,7 @@ export default {
         category: 'Category',
         spokenHint: 'If the QR cannot be scanned, read this code out to security.',
         codeHint: 'If the QR cannot be scanned, show this number at the accreditation desk.',
+        noCodeHint: 'If the QR cannot be scanned, go to the accreditation desk with your ID.',
         memberSpokenHint: 'If the QR cannot be scanned, read this number out at the accreditation desk.',
         stepShow: 'At the entrance, show this QR on your phone with the brightness up, or printed.',
         rulePersonal: 'It is personal and non-transferable: do not post it on social media.',

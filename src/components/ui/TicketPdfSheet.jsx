@@ -43,7 +43,11 @@ export default function TicketPdfSheet({
   position = null,
 }) {
   const { t } = useI18n()
-  const printedCode = gateCode || ticketCode
+  // Bajo el QR va sólo lo que Seguridad acepta dictado: el código XXX-XXX. El
+  // número de entrada (TCK-…) el puesto no lo busca; queda abajo, como
+  // número. Sin código de puerta (entradas viejas), el QR es la vía y el
+  // texto deriva a la mesa.
+  const printedCode = gateCode
   // «Día 1» en el tipo de entrada y otra vez en la jornada es el mismo dato.
   const typeRepeatsDay =
     accessTitle && dayLabel && dayLabel.toLowerCase().includes(accessTitle.toLowerCase())
@@ -115,7 +119,9 @@ export default function TicketPdfSheet({
         <section className="ticket-pdf__scan">
           <div className="ticket-pdf__qr" data-ticket-qr />
           {printedCode ? <p className="ticket-pdf__code">{printedCode}</p> : null}
-          <p className="ticket-pdf__code-hint">{t('pages.tickets.pdf.gateHint')}</p>
+          <p className="ticket-pdf__code-hint">
+            {printedCode ? t('pages.tickets.pdf.gateHint') : t('pages.tickets.pdf.noGateCodeHint')}
+          </p>
         </section>
 
         <div className="ticket-pdf__perforation" aria-hidden />

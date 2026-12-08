@@ -6,6 +6,7 @@ import { credentialLookupKeys, parseCredentialScan } from './credentialQr.js'
 import { CHECKIN_SYNC } from './checkinSyncConfig.js'
 import { doorDate, doorNow } from './doorClock.js'
 import { offlineDocumentLabel } from './offlineDocument.js'
+import { getOfflineCheckinOwner, isHeldForOtherOwner, isQueuedForOwner } from './offlineCheckinOwner.js'
 import {
   competitorAccessWindowKey,
   competitorCheckInCountsToday,
@@ -347,9 +348,12 @@ export function getDeviceId() {
 
 /**
  * Borra del dispositivo lo que identifica personas: las listas descargadas
- * (nombre y documento de cada entrada o inscripción) y el log de conflictos.
- * La cola de ingresos pendientes NO se toca: sólo lleva el código del QR y el
- * puesto, y borrarla perdería ingresos que todavía no llegaron al servidor.
+ * (nombre y documento de cada entrada o inscripción), la bitácora y la
+ * telemetría. La cola de ingresos pendientes NO se toca: sólo lleva el código
+ * del QR y el puesto, y borrarla perdería ingresos que todavía no llegaron al
+ * servidor. Cada ingreso guarda su dueño: otra cuenta no lo manda (H9).
+ * El log de conflictos tampoco se borra: es de la cuenta que los sincronizó y
+ * lo vuelve a ver al entrar (H9). Se queda sin QR ni huella (`conflictRecord`).
  * Se llama al cerrar sesión: el teléfono de la puerta se presta y se pierde.
  */
 export async function purgeOfflineCheckinData() {
@@ -365,7 +369,11 @@ export async function purgeOfflineCheckinData() {
       )
       .map((key) => del(key, store)),
   )
-  await del(CONFLICTS_KEY, store)
+  // Los conflictos anotados antes de este cambio traían el QR: se limpian.
+  await withStoreWrite(async () => {
+    const conflicts = (await get(CONFLICTS_KEY, store)) ?? []
+    if (conflicts.length > 0) await set(CONFLICTS_KEY, conflicts.map(conflictRecord), store)
+  })
   await del(JOURNAL_KEY, store)
   // La telemetría guarda el QR de cada escaneo: tampoco se queda.
   await del(SCAN_TELEMETRY_KEY, store)
@@ -895,6 +903,8 @@ export function enqueueCheckin({
       // si el envío anterior ya había quedado guardado en el servidor, el
       // reenvío volvía como idempotency_conflict y la excepción se perdía.
       localId: crypto.randomUUID(),
+      // La excepción la decide quien la suma: es su pedido y sale con su sesión.
+      ownerId: getOfflineCheckinOwner() ?? existing.ownerId ?? null,
       status: 'pending',
       attemptCount: 0,
       nextAttemptAt: null,
@@ -913,6 +923,9 @@ export function enqueueCheckin({
     gate: gate ?? null,
     label: doorSyncLabel({ label, qrToken: qrToken ?? ticketId, registrationId }),
     deviceId: getDeviceId(),
+    // Quién lo registró (H9): sólo esa cuenta lo manda al servidor, que es
+    // idempotente por clave y actor. `null` = sin sesión conocida.
+    ownerId: getOfflineCheckinOwner(),
     queuedAt,
     windowKey,
     attemptCount: 0,
@@ -1035,6 +1048,7 @@ async function recordSyncJournal(entry) {
     gate: entry.gate ?? null,
     status: entry.status,
     reason: entry.reason ?? null,
+    ownerId: entry.ownerId ?? null,
     at: new Date().toISOString(),
   }
   await set(
@@ -1062,8 +1076,12 @@ export async function listDoorSyncStatus(eventSlug) {
     status: item.status === 'exhausted' ? 'exhausted' : 'pending',
     at: item.queuedAt,
   }))
+  const owner = getOfflineCheckinOwner()
   const closed = journal.filter(
-    (item) => (!eventSlug || item.eventSlug === eventSlug) && !pendingIds.has(item.localId),
+    (item) =>
+      (!eventSlug || item.eventSlug === eventSlug) &&
+      !pendingIds.has(item.localId) &&
+      isQueuedForOwner(item, owner),
   )
   return [...open, ...closed]
 }
@@ -1129,9 +1147,49 @@ export function updatePending(localId, patch) {
   })
 }
 
+/**
+ * Lo que la cuenta con sesión puede mandar: lo suyo y lo que todavía no tiene
+ * dueño. Lo de otra cuenta queda retenido para ella (`countHeldCheckins`).
+ * `findLocalAdmission` mira la cola entera: lo retenido sigue bloqueando el QR.
+ */
 export async function listPending(eventSlug) {
   const queue = await getPendingQueue()
-  return eventSlug ? queue.filter((item) => item.eventSlug === eventSlug) : queue
+  const owner = getOfflineCheckinOwner()
+  return queue.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isQueuedForOwner(item, owner),
+  )
+}
+
+/**
+ * Cuántos ingresos de este teléfono son de otra cuenta y esperan a que esa
+ * cuenta vuelva a entrar. Sólo el número: ni nombres ni códigos.
+ */
+export async function countHeldCheckins(eventSlug) {
+  const queue = await getPendingQueue()
+  const owner = getOfflineCheckinOwner()
+  return queue.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isHeldForOtherOwner(item, owner),
+  ).length
+}
+
+/**
+ * Ingresos encolados antes de que la cola tuviera dueño: los adopta la cuenta
+ * que sincroniza el evento por primera vez, y quedan suyos (una cuenta que
+ * entre después ya no se los lleva). Ver H9 en ACCREDITATION_PHASE04_AUDIT.md.
+ */
+export function adoptUnownedCheckins(eventSlug, ownerId) {
+  if (!ownerId) return Promise.resolve(0)
+  return withStoreWrite(async () => {
+    const queue = await getPendingQueue()
+    let adopted = 0
+    const next = queue.map((item) => {
+      if ((item.ownerId ?? null) !== null || (eventSlug && item.eventSlug !== eventSlug)) return item
+      adopted += 1
+      return { ...item, ownerId, ownerAdopted: true }
+    })
+    if (adopted > 0) await setPendingQueue(next)
+    return adopted
+  })
 }
 
 /** Vuelve a dejar en cola los ingresos que ya fallaron tres veces. */
@@ -1139,8 +1197,11 @@ export function reopenExhaustedCheckins(eventSlug) {
   return withStoreWrite(async () => {
   const queue = await getPendingQueue()
   let reopened = 0
+  const owner = getOfflineCheckinOwner()
   const next = queue.map((item) => {
     if (item.status !== 'exhausted' || (eventSlug && item.eventSlug !== eventSlug)) return item
+    // Lo de otra cuenta lo reabre su dueño.
+    if (!isQueuedForOwner(item, owner)) return item
     reopened += 1
     return { ...item, status: 'pending', attemptCount: 0, nextAttemptAt: null }
   })
@@ -1156,20 +1217,42 @@ export function removePending(localId) {
   })
 }
 
+async function readResolvedConflicts() {
+  return (await get(CONFLICTS_KEY, store)) ?? []
+}
+
+/**
+ * Lo que queda anotado de un conflicto: lo que muestra el puesto (código corto,
+ * puerta, motivo, hora) y de quién es. Sin el QR, el QR firmado ni la huella:
+ * el log sobrevive al cierre de sesión en un teléfono que se presta.
+ */
+function conflictRecord(entry) {
+  const record = { ...entry }
+  delete record.qrToken
+  delete record.signedCredential
+  delete record.ticketKey
+  return record
+}
+
+/** Los conflictos de la cuenta con sesión (y los viejos, sin dueño). */
 export async function listResolvedConflicts(eventSlug) {
-  const conflicts = (await get(CONFLICTS_KEY, store)) ?? []
-  return eventSlug ? conflicts.filter((item) => item.eventSlug === eventSlug) : conflicts
+  const conflicts = await readResolvedConflicts()
+  const owner = getOfflineCheckinOwner()
+  return conflicts.filter(
+    (item) => (!eventSlug || item.eventSlug === eventSlug) && isQueuedForOwner(item, owner),
+  )
 }
 
 /** Log corto de auditoría: check-ins offline que perdieron la carrera contra otro dispositivo. */
 export function addResolvedConflict(entry) {
   return withStoreWrite(async () => {
-  const conflicts = await listResolvedConflicts()
+  // Todas las cuentas: el log de otra no se pisa al anotar uno de esta.
+  const conflicts = await readResolvedConflicts()
   await set(
     CONFLICTS_KEY,
     // Hasta 200: en un envío de cientos de ingresos, los rechazos del
     // principio no pueden perderse de vista en la misma pasada.
-    [{ ...entry, resolvedAt: new Date().toISOString() }, ...conflicts.filter(
+    [conflictRecord({ ...entry, resolvedAt: new Date().toISOString() }), ...conflicts.filter(
       (item) => item.localId !== entry.localId,
     )].slice(0, 200),
     store,

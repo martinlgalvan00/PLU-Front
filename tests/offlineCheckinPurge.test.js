@@ -28,7 +28,7 @@ it('al entrar al escáner en vivo elimina el padrón anterior del evento del pue
 })
 
 describe('purgeOfflineCheckinData', () => {
-  it('borra las listas descargadas (nombre y DNI) de todos los eventos y el log de conflictos', async () => {
+  it('borra las listas descargadas (nombre y DNI) de todos los eventos; el log de conflictos queda sin el QR', async () => {
     await db.downloadAllowlist('evento-a', {
       tickets: [{ qrToken: 'q1', attendeeName: 'Ana', attendeeDni: '30111222' }],
     })
@@ -39,7 +39,11 @@ describe('purgeOfflineCheckinData', () => {
 
     expect(await db.getAllowlist('evento-a')).toBeNull()
     expect(await db.getAllowlist('evento-b')).toBeNull()
-    expect(await db.listResolvedConflicts()).toEqual([])
+    // H9: el log es de la cuenta que sincronizó y lo vuelve a ver al entrar
+    // (tests/offlineCheckinOwner.test.js); en el teléfono no queda el QR.
+    const conflicts = await db.listResolvedConflicts()
+    expect(conflicts).toEqual([expect.objectContaining({ localId: 'x' })])
+    expect(conflicts[0]).not.toHaveProperty('qrToken')
   })
 
   it('no toca la cola de ingresos pendientes: perderla perdería ingresos sin sincronizar', async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { CloudOff, CloudUpload, RefreshCw, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { listPendingPeople } from '../../lib/offlineCheckinDb.js'
+import { countHeldCheckins, listPendingPeople } from '../../lib/offlineCheckinDb.js'
 
 function formatTime(iso, locale) {
   const at = Date.parse(String(iso ?? ''))
@@ -23,6 +23,10 @@ function formatTime(iso, locale) {
  *
  * `revision` cambia cada vez que la cola cambia (otro escaneo, otra pasada de
  * sincronización) para releer la lista abierta.
+ *
+ * Ingresos que registró otra cuenta en este teléfono no salen con esta sesión
+ * (H9): el chip dice cuántos son, sin nombres ni códigos, y que se envían
+ * cuando esa cuenta vuelva a entrar.
  */
 export default function DoorPendingSync({
   eventSlug,
@@ -39,11 +43,26 @@ export default function DoorPendingSync({
   const [open, setOpen] = useState(false)
   const [people, setPeople] = useState([])
   const [loadFailed, setLoadFailed] = useState(false)
+  const [heldCount, setHeldCount] = useState(0)
   const rootRef = useRef(null)
   const toggleRef = useRef(null)
   const panelId = useId()
 
-  const visible = !isOnline || pendingCount > 0
+  useEffect(() => {
+    let live = true
+    // Un IndexedDB trabado no puede tirar el chip: sin el número, no se muestra.
+    Promise.resolve()
+      .then(() => countHeldCheckins(eventSlug))
+      .then((count) => {
+        if (live) setHeldCount(count)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [eventSlug, pendingCount, revision])
+
+  const visible = !isOnline || pendingCount > 0 || heldCount > 0
 
   const load = useCallback(async () => {
     try {
@@ -89,11 +108,15 @@ export default function DoorPendingSync({
 
   // El número de la cola manda: la lista puede tardar un instante en releerse.
   const count = Math.max(pendingCount, people.length)
-  const chipLabel = !isOnline
-    ? t('admin.checkin.offline.door.chipOffline', { count })
-    : syncing
-      ? t('admin.checkin.offline.door.chipSending', { count })
-      : t('admin.checkin.offline.door.chipPending', { count })
+  const onlyHeld = isOnline && count === 0 && heldCount > 0
+  const heldPlural = heldCount === 1 ? 'one' : 'other'
+  const chipLabel = onlyHeld
+    ? t(`admin.checkin.offline.door.chipHeld_${heldPlural}`, { count: heldCount })
+    : !isOnline
+      ? t('admin.checkin.offline.door.chipOffline', { count })
+      : syncing
+        ? t('admin.checkin.offline.door.chipSending', { count })
+        : t('admin.checkin.offline.door.chipPending', { count })
   const Icon = !isOnline ? CloudOff : syncing ? RefreshCw : CloudUpload
 
   return (
@@ -126,20 +149,24 @@ export default function DoorPendingSync({
         <section
           id={panelId}
           className="door-pending-sync__panel"
-          aria-label={t('admin.checkin.offline.door.title', { count })}
+          aria-label={onlyHeld ? chipLabel : t('admin.checkin.offline.door.title', { count })}
         >
           <header className="door-pending-sync__head">
             <div>
+              {/* Solo hay ingresos de otra cuenta: no hay nada propio por
+                  sincronizar ni "enviándose solo"; el panel dice eso y nada más. */}
               <p className="door-pending-sync__title">
-                {t('admin.checkin.offline.door.title', { count })}
+                {onlyHeld ? chipLabel : t('admin.checkin.offline.door.title', { count })}
               </p>
-              <p className="door-pending-sync__hint">
-                {t(
-                  isOnline
-                    ? 'admin.checkin.offline.door.hintOnline'
-                    : 'admin.checkin.offline.door.hintOffline',
-                )}
-              </p>
+              {onlyHeld ? null : (
+                <p className="door-pending-sync__hint">
+                  {t(
+                    isOnline
+                      ? 'admin.checkin.offline.door.hintOnline'
+                      : 'admin.checkin.offline.door.hintOffline',
+                  )}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -151,12 +178,20 @@ export default function DoorPendingSync({
             </button>
           </header>
 
+          {heldCount > 0 ? (
+            <p className="door-pending-sync__hint">
+              {t(`admin.checkin.offline.door.heldOtherAccount_${heldPlural}`, { count: heldCount })}
+            </p>
+          ) : null}
+
           {loadFailed ? (
             <p className="door-pending-sync__empty" role="alert">
               {t('admin.checkin.offline.storageFailed')}
             </p>
           ) : people.length === 0 ? (
-            <p className="door-pending-sync__empty">{t('admin.checkin.offline.door.empty')}</p>
+            heldCount > 0 ? null : (
+              <p className="door-pending-sync__empty">{t('admin.checkin.offline.door.empty')}</p>
+            )
           ) : (
             <ul className="door-pending-sync__list">
               {people.map((person) => {
@@ -172,9 +207,7 @@ export default function DoorPendingSync({
                   .join(' · ')
                 return (
                   <li key={person.localId} className="door-pending-sync__item">
-                    <span className="door-pending-sync__name">
-                      {person.name ?? person.label}
-                    </span>
+                    <span className="door-pending-sync__name">{person.name ?? person.label}</span>
                     <span className="door-pending-sync__kind">
                       {t(
                         person.kind === 'athlete'

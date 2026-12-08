@@ -2874,6 +2874,7 @@ export default {
         needs_online: 'This credential has to be confirmed online. It cannot be admitted offline.',
         service_unavailable: 'No connection to the server: this QR could not be validated',
         session_expired: 'This station session expired: sign in again',
+        no_event_access: 'This account is not allowed to search this event. Ask the organizer for access.',
         other_event: 'This credential belongs to another event',
         door_malformed: 'The door code was not understood',
         rate_limited: 'Too many codes in a row. Wait a moment.',
@@ -2936,6 +2937,12 @@ export default {
         chipOffline: 'Offline · {{count}} to sync',
         chipPending: '{{count}} to sync',
         chipSending: 'Sending {{count}}…',
+        chipHeld_one: '1 entry from another account',
+        chipHeld_other: '{{count}} entries from another account',
+        heldOtherAccount_one:
+          'There is 1 entry recorded on this phone by another account. It is sent when that account signs in again.',
+        heldOtherAccount_other:
+          'There are {{count}} entries recorded on this phone by another account. They are sent when that account signs in again.',
         title: 'Waiting to sync ({{count}})',
         hintOffline:
           'No signal. Keep scanning: each entry is saved on this phone and recorded automatically when the connection comes back.',

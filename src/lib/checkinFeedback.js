@@ -25,6 +25,9 @@ const FEEDBACK_BY_OUTCOME = {
   not_yet_valid: 'warning',
   service_unavailable: 'warning',
   session_expired: 'error',
+  // Búsqueda manual con una cuenta sin permiso para el evento: no se arregla
+  // esperando, como session_expired.
+  no_event_access: 'error',
   door_malformed: 'warning',
   rate_limited: 'warning',
   needs_online: 'warning',
