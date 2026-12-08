@@ -31,7 +31,7 @@ import {
 } from '../../services/credentialImageService.js'
 import CredentialPdfSheet from '../../components/ui/CredentialPdfSheet.jsx'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
-import { downloadCard } from '../../services/eventCardService.js'
+import { useDeviceSave } from '../../hooks/useDeviceSave.js'
 import { formatStoryDateRange, storyCardFilename } from '../../services/storyCardService.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
@@ -114,6 +114,7 @@ function CredentialActions({
   downloadState,
   onDoor,
   onDownload,
+  onDownloadIntent,
   onDownloadPdf,
   onShare,
   pdfState,
@@ -122,6 +123,9 @@ function CredentialActions({
   view3d,
 }) {
   const imageBusy = downloadState === 'busy'
+  // iPhone: la imagen tardó más que el toque y Safari pide uno nuevo para
+  // abrir la hoja de guardar.
+  const imageReady = downloadState === 'ready'
   const pdfBusy = pdfState === 'busy'
   const anyBusy = imageBusy || pdfBusy
   const hint =
@@ -129,7 +133,9 @@ function CredentialActions({
       ? t('account.qr.downloadPdfError')
       : downloadState === 'error'
         ? t('account.qr.downloadError')
-        : t('account.qr.downloadFormatsHint')
+        : downloadState === 'ready'
+          ? t('account.qr.downloadReadyHint')
+          : t('account.qr.downloadFormatsHint')
   const hintIsError = pdfState === 'error' || downloadState === 'error'
   return (
     <div className="account-qr__actions">
@@ -155,12 +161,19 @@ function CredentialActions({
           type="button"
           className="account-qr__download"
           onClick={onDownload}
+          onPointerDown={onDownloadIntent}
+          onPointerEnter={onDownloadIntent}
+          onFocus={onDownloadIntent}
           disabled={!qrReady || anyBusy}
           aria-busy={imageBusy || undefined}
-          aria-label={imageBusy ? undefined : t('account.qr.downloadImageAria')}
+          aria-label={imageBusy || imageReady ? undefined : t('account.qr.downloadImageAria')}
         >
           <ImageDown size={17} aria-hidden />
-          {imageBusy ? t('account.qr.downloadBusy') : t('account.qr.downloadImage')}
+          {imageBusy
+            ? t('account.qr.downloadBusy')
+            : imageReady
+              ? t('account.qr.downloadReady')
+              : t('account.qr.downloadImage')}
         </button>
       </div>
       <p
@@ -300,7 +313,10 @@ export default function QrCredentialSection({
   const [mergeDone, setMergeDone] = useState(false)
   const [can3d] = useState(supportsCredential3D)
   const [view3dOpen, setView3dOpen] = useState(false)
-  const [downloadState, setDownloadState] = useState('idle')
+  // Imagen de la credencial: se arma al primer gesto sobre el botón y se
+  // guarda donde corresponde (Fotos en iPhone, Galería en Android).
+  const imageSave = useDeviceSave()
+  const downloadState = imageSave.state
   // La decisión de mostrar el acuse de emisión se toma una sola vez, cuando el
   // código existe: la ráfaga marca la clave al dispararse, así que releer
   // `hasCelebrated` en cada render haría desaparecer el sello a mitad del
@@ -529,48 +545,62 @@ export default function QrCredentialSection({
   // "Pesaje 08:30 · Inicio 09:00 · Plataforma 1" en el PDF y la imagen.
   const scheduleLabels = { weighIn: t('account.qr.door.weighIn'), starts: t('account.qr.door.starts') }
   // La imagen para el teléfono: lo mismo que el modo puerta, sin red.
-  async function downloadCredential() {
+  async function buildCredentialImage() {
+    const meetFacts = competitorFacts(primaryMeet, { locale, labels: scheduleLabels })
+    const facts = [
+      primaryMeet?.event ? { label: t('account.qr.imageEvent'), value: primaryMeet.event } : null,
+      // Cuándo compite, pegado al evento: es lo que el atleta busca en la imagen.
+      primaryMeet?.event
+        ? {
+            label: t('account.qr.door.facts.schedule'),
+            value: meetFacts?.schedule || t('account.qr.door.scheduleTbd'),
+            note: meetFacts?.sessionDetail || '',
+          }
+        : null,
+      meetFacts?.division
+        ? { label: t('account.qr.door.facts.division'), value: meetFacts.division }
+        : null,
+      meetFacts?.categories?.length
+        ? { label: t('account.qr.door.facts.category'), value: meetFacts.categories.join(' · ') }
+        : null,
+      validUntil ? { label: t('account.credential.expiration'), value: validUntil } : null,
+    ].filter(Boolean)
+    const blob = await renderCredentialImage({
+      name: athlete.fullName,
+      code: displayCode ?? memberCode ?? '',
+      qrSrc,
+      spoken: spokenCode,
+      facts,
+      labels: {
+        org: t('account.qr.imageOrg'),
+        title: t('account.qr.imageTitle'),
+        codeLabel: t('account.qr.cardCodeLabel'),
+        spokenLabel: t(verifyLabelKey(spokenCode)),
+        footer: t('account.qr.imageFooter'),
+      },
+    })
+    return { blob, filename: credentialImageFilename(memberCode ?? displayCode) }
+  }
+
+  // Qué datos lleva la imagen: si cambian (otra tanda, otro QR), se arma de nuevo.
+  const credentialImageKey = [
+    qrSrc,
+    athlete?.fullName,
+    displayCode,
+    memberCode,
+    primaryMeet?.event,
+    primaryMeet?.eventSlug,
+    validUntil,
+    locale,
+    doorCode,
+  ].join('|')
+  function primeCredentialImage() {
+    if (qrSrc) imageSave.prime(credentialImageKey, buildCredentialImage)
+  }
+  function downloadCredential() {
     if (!qrSrc || downloadState === 'busy') return
-    setDownloadState('busy')
-    try {
-      const meetFacts = competitorFacts(primaryMeet, { locale, labels: scheduleLabels })
-      const facts = [
-        primaryMeet?.event ? { label: t('account.qr.imageEvent'), value: primaryMeet.event } : null,
-        // Cuándo compite, pegado al evento: es lo que el atleta busca en la imagen.
-        primaryMeet?.event
-          ? {
-              label: t('account.qr.door.facts.schedule'),
-              value: meetFacts?.schedule || t('account.qr.door.scheduleTbd'),
-              note: meetFacts?.sessionDetail || '',
-            }
-          : null,
-        meetFacts?.division
-          ? { label: t('account.qr.door.facts.division'), value: meetFacts.division }
-          : null,
-        meetFacts?.categories?.length
-          ? { label: t('account.qr.door.facts.category'), value: meetFacts.categories.join(' · ') }
-          : null,
-        validUntil ? { label: t('account.credential.expiration'), value: validUntil } : null,
-      ].filter(Boolean)
-      const blob = await renderCredentialImage({
-        name: athlete.fullName,
-        code: displayCode ?? memberCode ?? '',
-        qrSrc,
-        spoken: spokenCode,
-        facts,
-        labels: {
-          org: t('account.qr.imageOrg'),
-          title: t('account.qr.imageTitle'),
-          codeLabel: t('account.qr.cardCodeLabel'),
-          spokenLabel: t(verifyLabelKey(spokenCode)),
-          footer: t('account.qr.imageFooter'),
-        },
-      })
-      downloadCard(blob, credentialImageFilename(memberCode ?? displayCode))
-      setDownloadState('idle')
-    } catch {
-      setDownloadState('error')
-    }
+    // El error ya queda en `downloadState` (lo dice la línea de ayuda).
+    imageSave.save(credentialImageKey, buildCredentialImage).catch(() => {})
   }
 
   // El PDF: la misma credencial en una hoja A4 con anatomía de entrada de
@@ -709,6 +739,7 @@ export default function QrCredentialSection({
                     downloadState={downloadState}
                     onDoor={() => setDoorOpen(true)}
                     onDownload={downloadCredential}
+                    onDownloadIntent={primeCredentialImage}
                     onDownloadPdf={downloadCredentialPdf}
                     pdfState={pdfState}
                     onShare={storyDesigns.length > 0 ? openShare : null}
@@ -754,6 +785,7 @@ export default function QrCredentialSection({
                     downloadState={downloadState}
                     onDoor={() => setDoorOpen(true)}
                     onDownload={downloadCredential}
+                    onDownloadIntent={primeCredentialImage}
                     onDownloadPdf={downloadCredentialPdf}
                     pdfState={pdfState}
                     onShare={storyDesigns.length > 0 ? openShare : null}
