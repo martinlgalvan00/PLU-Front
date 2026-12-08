@@ -2435,6 +2435,11 @@ export default {
       coachSelf: 'Me entreno solo/a',
       coachCoachedOne: 'entrena a 1 atleta',
       coachCoachedMany: 'entrena a {{count}} atletas',
+      coachSwitchLabel: 'Soy entrenador/a',
+      coachSwitchOff:
+        'Activalo si entrenás a otros atletas: van a poder encontrarte cuando elijan a su entrenador/a.',
+      coachSwitchOn:
+        'Aparecés cuando otros atletas buscan a su entrenador/a. Se ve tu nombre, tu equipo y tu ciudad.',
       errorCoach: 'Contanos quién te entrena, o marcá "Me entreno solo/a".',
       emergencyGroup: 'Contacto de emergencia',
       emergencyNote: 'Opcional, recomendable ante una urgencia en competencia.',

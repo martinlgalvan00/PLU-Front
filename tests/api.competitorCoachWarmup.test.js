@@ -295,6 +295,7 @@ describe('entrenadores en el pesaje (admin)', () => {
         city: 'CABA',
         coached_count: 12,
         registration_id: 'reg-ema',
+        is_coach: true,
         document_id: '30111222',
         email: 'ema@example.test',
       },
@@ -324,6 +325,7 @@ describe('entrenadores en el pesaje (admin)', () => {
           city: 'CABA',
           coachedCount: 12,
           registrationId: 'reg-ema',
+          isCoach: true,
         },
       ])
     } finally {

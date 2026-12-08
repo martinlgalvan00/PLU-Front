@@ -68,6 +68,12 @@ export function toCamelAthlete(row) {
     coachQuestionEnabled:
       Object.prototype.hasOwnProperty.call(row, 'coach_answered_at') ||
       Boolean(row.coachQuestionEnabled),
+    // "Soy entrenador/a": aparece en el buscador de entrenador de otros atletas.
+    isCoach: Boolean(row.is_coach ?? row.isCoach ?? false),
+    // Sin la columna (20280112120000) el switch no se muestra: guardar fallaría.
+    coachAvailabilityEnabled:
+      Object.prototype.hasOwnProperty.call(row, 'is_coach') ||
+      Boolean(row.coachAvailabilityEnabled),
     status: row.status,
     createdAt: row.created_at ?? row.createdAt ?? null,
     updatedAt: row.updated_at ?? row.updatedAt ?? null,

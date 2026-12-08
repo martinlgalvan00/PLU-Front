@@ -608,6 +608,27 @@ export function createSupabaseAthleteRepository(
       }
       return data
     },
+    /**
+     * "Soy entrenador/a" (20280112120000): si aparece en el buscador de
+     * entrenador de otros atletas. Devuelve el valor guardado.
+     */
+    async setIsCoach(athleteId, isCoach) {
+      const { data, error } = await client
+        .from('athletes')
+        .update({ is_coach: isCoach === true, is_coach_updated_at: new Date().toISOString() })
+        .eq('organization_id', organizationId)
+        .eq('id', athleteId)
+        .select('is_coach')
+        .maybeSingle()
+      if (error) {
+        if (isMissingSchemaColumn(error)) {
+          throw new HttpError(503, 'Falta aplicar la migración de entrenadores en la base.')
+        }
+        throw new HttpError(500, 'No se pudo guardar si sos entrenador/a.')
+      }
+      if (!data) throw new HttpError(404, 'Atleta no encontrado.')
+      return data.is_coach === true
+    },
     /** Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin columnas = null. */
     async findCoachAnswer(athleteId) {
       const { data, error } = await client

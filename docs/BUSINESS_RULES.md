@@ -522,11 +522,18 @@ fuentes** (`20271204100000_competitor_coach_warmup`):
    solo/a") el servidor no crea la orden (`422 COACH_REQUIRED`), también en
    el combo afiliación + inscripción. La respuesta se guarda en el perfil: es
    la misma fuente 1, no un dato aparte de la inscripción.
+
+   **Quién aparece en el buscador** (`20280112120000_athlete_is_coach`): sólo
+   quien activó **"Soy entrenador/a"** en Datos personales → Deportivo
+   (`athletes.is_coach`, opt-in, arranca apagado para todos). Muestra nombre,
+   equipo y ciudad; nunca DNI ni mail. Apagarlo no borra a quien ya lo eligió,
+   y el nombre escrito a mano sigue sirviendo para quien no lo activó.
 2. **Lo que valida el staff en el pesaje.** En Inscripciones → Pesaje, junto
    al peso, la pregunta "¿Quién es tu entrenador actual?" es obligatoria:
    hasta 3 personas o "Sin entrenador". Se busca en **toda la base** (no sólo
    inscriptos), sin importar tildes ni mayúsculas, por cualquier palabra del
-   nombre y por parecido ("emma" encuentra "Emanuel"). Primero aparecen quienes
+   nombre y por parecido ("emma" encuentra "Emanuel"), tengan o no "Soy
+   entrenador/a" activado (quien lo activó sube primero). Primero aparecen quienes
    más atletas nombran como entrenador. `%` y `_` se buscan como texto, no
    como comodines. Lo declarado se propone con un toque ("Confirmar"); si lo
    escribió a mano, se propone la persona con ese nombre sólo si hay **una

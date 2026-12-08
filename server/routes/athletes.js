@@ -405,6 +405,9 @@ const updateSchema = z.object({
   // "me entreno solo/a" (selfCoached). Opcional: un cliente viejo que no lo
   // manda no lo borra.
   coach: coachAnswerSchema.optional(),
+  // "Soy entrenador/a": aparece en el buscador de entrenador de otros atletas
+  // (20280112120000). Opcional por lo mismo.
+  isCoach: z.boolean().optional(),
 })
 // Candidato a entrenador tal como lo ve el buscador: nombre, equipo, ciudad y
 // a cuántos atletas entrena (declarado o validado). Nunca DNI ni mail.
@@ -2107,6 +2110,9 @@ export function createAthleteRoutes({
           ? await repo().setCoach(auth.athleteId, req.validatedBody.coach)
           : undefined
       const row = await repo().update(auth.athleteId, req.validatedBody)
+      if (req.validatedBody.isCoach !== undefined && typeof repo().setIsCoach === 'function') {
+        row.is_coach = await repo().setIsCoach(auth.athleteId, req.validatedBody.isCoach)
+      }
       if (coach !== undefined) {
         row.coach_athlete_id = coach?.coach_athlete_id ?? null
         row.coach_name = coach?.coach_name ?? null
@@ -5102,6 +5108,8 @@ export function createAthleteRoutes({
           results: (rows ?? []).map((row) => ({
             ...toCoachCandidate(row),
             registrationId: row.registration_id ?? null,
+            // El pesaje ve a toda la base; marca a quien activó "Soy entrenador/a".
+            isCoach: row.is_coach === true,
           })),
         })
       } catch (error) {

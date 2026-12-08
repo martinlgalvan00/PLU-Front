@@ -26,6 +26,7 @@ import { getFormOptions } from '../../lib/formOptions.js'
 import { useAgeDivisionOptions } from '../../hooks/useAgeDivisionOptions.js'
 import { fetchGyms, searchCoachCandidates } from '../../services/athleteApi.js'
 import CoachField from '../../components/ui/CoachField.jsx'
+import CoachAvailabilitySwitch from '../../components/ui/CoachAvailabilitySwitch.jsx'
 import {
   coachAnswerFromAthlete,
   coachAnswerPayload,
@@ -107,6 +108,7 @@ function formFromAthlete(athlete) {
     emergencyContactPhone: athlete.emergencyContactPhone ?? '',
     instagramHandle: athlete.instagramHandle ?? '',
     coach: coachAnswerFromAthlete(athlete),
+    isCoach: athlete.isCoach === true,
     ...(() => {
       const carried = carryDeclaredTotalOnModeChange({
         competition:
@@ -406,10 +408,14 @@ export default function PersonalDataSection({
     const trainingBestTotalKg = optionalDeclaredTotalKg(form.trainingBestTotalKg)
     // El entrenador viaja sólo si cambió: así un guardado no lo reescribe.
     const coachChanged = !sameCoachAnswer(form.coach, coachAnswerFromAthlete(athlete))
-    const { coach: _coach, ...profileFields } = form
+    const { coach: _coach, isCoach, ...profileFields } = form
+    // "Soy entrenador/a" también viaja sólo si cambió (y si la base ya lo tiene).
+    const isCoachChanged =
+      athlete.coachAvailabilityEnabled && isCoach !== (athlete.isCoach === true)
     const result = await onUpdateProfile(athlete.id, {
       ...profileFields,
       ...(coachChanged ? { coach: coachAnswerPayload(form.coach) } : {}),
+      ...(isCoachChanged ? { isCoach } : {}),
       instagramHandle,
       bestTotalKg,
       firstMeet: form.firstMeet === true,
@@ -882,6 +888,15 @@ export default function PersonalDataSection({
                 if (errors.coach) setErrors((current) => ({ ...current, coach: '' }))
               }}
             />
+            {athlete.coachAvailabilityEnabled ? (
+              <CoachAvailabilitySwitch
+                checked={form.isCoach === true}
+                label={t('account.personalData.coachSwitchLabel')}
+                onHint={t('account.personalData.coachSwitchOn')}
+                offHint={t('account.personalData.coachSwitchOff')}
+                onChange={(isCoach) => setForm((current) => ({ ...current, isCoach }))}
+              />
+            ) : null}
             <Field
               label={t('account.personalData.instagram')}
               name="instagramHandle"
