@@ -132,3 +132,57 @@ describe('findUnreconciledApprovedPayments', () => {
     expect(result[0]).toMatchObject({ missingMembership: false, missingRegistration: true })
   })
 })
+
+describe('diagnóstico de pagos de inscripción sin inscripción', () => {
+  const order = (id, reference) => ({
+    id,
+    athleteId: 'athlete-1',
+    conceptType: 'registration',
+    status: 'aprobado',
+    amount: 85000,
+    reference,
+  })
+
+  it('posible cobro doble: la inscripción ya está cubierta por otro pago aprobado', () => {
+    const result = findUnreconciledApprovedPayments({
+      payments: [order('order-1', 'RORD-1'), order('order-2', 'RORD-2')],
+      registrations: [{ athleteId: 'athlete-1', paymentOrderId: 'order-2', status: 'confirmada' }],
+      athletes,
+    })
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({
+      id: 'order-1',
+      gap: 'duplicate_charge',
+      otherReference: 'RORD-2',
+    })
+  })
+
+  it('inscripción ligada a otra orden sin cobrar: este pago es el que la cubre', () => {
+    const result = findUnreconciledApprovedPayments({
+      payments: [
+        order('order-1', 'RORD-1'),
+        { ...order('order-2', 'RORD-2'), status: 'cancelado' },
+      ],
+      registrations: [{ athleteId: 'athlete-1', paymentOrderId: 'order-2', status: 'confirmada' }],
+      athletes,
+    })
+    expect(result[0]).toMatchObject({ id: 'order-1', gap: 'linked_elsewhere' })
+  })
+
+  it('sin inscripción viva: se borró o nunca se creó', () => {
+    const result = findUnreconciledApprovedPayments({
+      payments: [order('order-1', 'RORD-1')],
+      registrations: [{ athleteId: 'athlete-1', paymentOrderId: 'order-9', status: 'cancelada' }],
+      athletes,
+    })
+    expect(result[0]).toMatchObject({ id: 'order-1', gap: 'no_registration' })
+  })
+
+  it('un pago de afiliación no lleva diagnóstico de inscripción', () => {
+    const result = findUnreconciledApprovedPayments({
+      payments: [{ ...order('order-1', 'MORD-1'), conceptType: 'membership' }],
+      athletes,
+    })
+    expect(result[0]).toMatchObject({ gap: null })
+  })
+})
