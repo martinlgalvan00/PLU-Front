@@ -1,5 +1,3 @@
-import gateGuide from './gateGuide.es.js'
-
 export default {
   brand: {
     name: 'PLU ARG',
@@ -912,7 +910,6 @@ export default {
       statusAutoHigh: 'Ahora: tu equipo sostiene todas las animaciones y escenas 3D.',
     },
   },
-  ...gateGuide,
   cookies: {
     regionLabel: 'Preferencias de cookies',
     title: 'Cookies y medición',

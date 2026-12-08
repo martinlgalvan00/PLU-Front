@@ -18,6 +18,16 @@ function renderRedeemer(props = {}) {
   )
 }
 
+// El reveal registra `Escape` en un efecto pasivo que corre después de que el
+// diálogo ya está en el DOM. Bajo la carga de la suite completa ese efecto puede
+// llegar tarde: el foco dentro del diálogo lo pone el mismo efecto, así que
+// esperarlo garantiza que el listener ya existe antes de apretar `Escape`.
+async function findReadyDialog() {
+  const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+  return dialog
+}
+
 async function openAndSubmit(code = 'only-pitbull') {
   fireEvent.click(screen.getByRole('button', { name: /Tengo un código/i }))
   fireEvent.change(screen.getByLabelText(/^Código$/i), { target: { value: code } })
@@ -179,7 +189,7 @@ describe('reveal del canje', () => {
     renderRedeemer()
 
     await openAndSubmit('combo-pitbull')
-    await screen.findByRole('dialog')
+    await findReadyDialog()
     // Con el reveal abierto la acción existe una sola vez.
     expect(screen.getAllByRole('button', { name: /Usar en Afiliación/i })).toHaveLength(1)
 
@@ -198,7 +208,7 @@ describe('reveal del canje', () => {
     renderRedeemer()
 
     await openAndSubmit('combo-pitbull')
-    await screen.findByRole('dialog')
+    await findReadyDialog()
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 })
 

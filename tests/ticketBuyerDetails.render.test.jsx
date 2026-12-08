@@ -264,3 +264,22 @@ describe('elegir tipos de entrada', () => {
     expect(card.textContent).toContain('18.000')
   })
 })
+
+describe('DNI de quien usa la entrada', () => {
+  it('pegado con puntos queda con sus ocho dígitos', () => {
+    renderSection(() => {})
+    submitStep()
+    // Con maxLength=8 el navegador cortaba "40.555.666" en "40.555.6" antes
+    // de que se sacaran los puntos: quedaba un DNI de seis dígitos.
+    expect(input('attendee-0-dni').getAttribute('maxlength')).toBeNull()
+    fireEvent.change(input('attendee-0-dni'), { target: { value: '40.555.666' } })
+    expect(input('attendee-0-dni').value).toBe('40555666')
+  })
+
+  it('no pasa de ocho dígitos', () => {
+    renderSection(() => {})
+    submitStep()
+    fireEvent.change(input('attendee-0-dni'), { target: { value: '123456789' } })
+    expect(input('attendee-0-dni').value).toBe('12345678')
+  })
+})

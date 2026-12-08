@@ -11,6 +11,8 @@ import {
   openSecurityGate,
   scanCredential,
   ticketCredentialScanValue,
+  IDENTIFIED,
+  assertMarkEntryHidden,
 } from './security-gate-helpers.js'
 import { navigateToTickets } from './ticket-purchase-helpers.js'
 
@@ -193,11 +195,6 @@ async function enterGate(page) {
   await loginSecurityGate(page, { email: fixture.gateEmail, password: fixture.gatePassword })
 }
 
-/** El bloque "Misma entrada · 2 QRs" de la tarjeta de la puerta. */
-function bundleBlock(page) {
-  return page.locator('.admin-checkin-result__bundle')
-}
-
 test.describe('Pase de 1 día con dos QRs', () => {
   test.describe.configure({ timeout: 120_000, retries: 1 })
 
@@ -219,10 +216,10 @@ test.describe('Pase de 1 día con dos QRs', () => {
     // Antes del primer ingreso, la puerta avisa que este escaneo fija el día.
     await enterGate(page)
     await scanCredential(page, ticketCredentialScanValue(spectator.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /habilitado para ingresar/i, name: 'Coach Juego' })
-    await expect(bundleBlock(page)).toContainText('Misma entrada · 2 QRs')
-    await expect(bundleBlock(page)).toContainText('ENTRENADOR · sin ingresar')
-    await expect(bundleBlock(page)).toContainText('Este ingreso fija el día de los 2 QRs')
+    await assertScanResult(page, { outcome: IDENTIFIED, name: 'Coach Juego' })
+    // El puesto de Seguridad no dibuja el bloque "Misma entrada · 2 QRs" de la
+    // mesa: lo que importa del juego —que este ingreso fija el día de los dos—
+    // se verifica en la base.
     await markGateEntry(page)
 
     // El QR de entrenador —que nadie escaneó— quedó fijado HOY, foto incluida.
@@ -231,10 +228,12 @@ test.describe('Pase de 1 día con dos QRs', () => {
     expect(new Date(coachPass.valid_from).getTime()).toBe(argentinaMidnight(today))
     expect(new Date(coachPass.valid_until).getTime()).toBe(argentinaMidnight(tomorrow))
 
-    // Escaneado en la puerta, explica el juego: el par ya entró y fijó el día.
+    // El de entrenador abre su zona (entrada en calor), no la puerta del
+    // público: acá el puesto lo frena por zona antes de abrir la ficha. Que
+    // entra hoy con el día fijado por el par se prueba al final, en su zona.
     await scanCredential(page, coach.gate_code)
-    await expect(bundleBlock(page)).toContainText(/Espectador · ingresó/)
-    await expect(bundleBlock(page)).toContainText(/Día fijado: .*\(con Espectador\)/)
+    await assertScanResult(page, { outcome: /no abre esta zona/i, name: 'Coach Juego' })
+    await assertMarkEntryHidden(page)
 
     // El comprador, con sólo el espectador escaneado: el QR de ENTRENADOR
     // sigue a la vista (todavía tiene que mostrarlo) y el juego dice el día.
@@ -314,13 +313,12 @@ test.describe('Pase de 1 día con dos QRs', () => {
     await expect(confirmation).toContainText(/credencial vencida/i)
     await expect(confirmation.locator('.ticket-pass-preview--live')).toHaveCount(0)
 
-    // La puerta lo rechaza y dice por qué: el día lo fijó el espectador.
+    // La puerta del público tampoco le abre la ficha: no es su zona. Que el
+    // día ya pasó lo dice su zona, abajo.
     await enterGate(page)
     await scanCredential(page, ticketCredentialScanValue(coach.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /vencida/i, name: 'Coach Ayer' })
-    await expect(page.getByRole('button', { name: /registrar ingreso/i })).toHaveCount(0)
-    await expect(bundleBlock(page)).toContainText(/Espectador · ingresó .*Tribuna/)
-    await expect(bundleBlock(page)).toContainText(/Día fijado: .*\(con Espectador\)/)
+    await assertScanResult(page, { outcome: /no abre esta zona/i, name: 'Coach Ayer' })
+    await assertMarkEntryHidden(page)
 
     // Y la RPC, aunque alguien la llame directo, tampoco lo deja pasar.
     const warmUp = await admin.rpc('staff_check_in_ticket', {
