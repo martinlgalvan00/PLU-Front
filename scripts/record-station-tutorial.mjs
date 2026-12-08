@@ -678,7 +678,7 @@ async function record(name, chapter, index, cameraFor) {
   // no inflan el archivo.
   encode(capture, webm, SIZE, { crf: 36 })
   // El mismo capítulo en H.264: el iPhone no reproduce WebM.
-  encode(capture, path.join(OUT_DIR, `${name}.mp4`), SIZE, { codec: 'h264', crf: 24 })
+  encode(capture, path.join(OUT_DIR, `${name}.mp4`), SIZE, { codec: 'h264' })
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', posterAt.toFixed(2), '-i', webm,
     '-frames:v', '1', '-q:v', '3', path.join(OUT_DIR, `${name}.jpg`),
