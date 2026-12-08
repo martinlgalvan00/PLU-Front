@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import MotionPreferencePicker from '../src/components/ui/MotionPreferencePicker.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { installMotionPreferenceMedia, writeMotionPreference } from '../src/lib/motionPreference.js'
@@ -26,6 +26,7 @@ beforeAll(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   act(() => writeMotionPreference('auto'))
 })
@@ -52,6 +53,9 @@ describe('MotionPreferencePicker (perfil)', () => {
   })
 
   it('en Automático dice qué está haciendo ahora el sitio', () => {
+    // El nivel sale del equipo (núcleos): se fija para que no dependa de la
+    // máquina que corre el test (el runner del CI tiene 4 núcleos → "mid").
+    vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8)
     renderPicker()
     expect(screen.getByText(/^Ahora: tu equipo sostiene todas las animaciones/)).toBeTruthy()
   })

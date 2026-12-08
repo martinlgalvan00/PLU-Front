@@ -1753,11 +1753,15 @@ export function createAuthRoutes({
         // persiste. Antes, reiniciar el navegador o una noche con la pantalla
         // apagada dejaba la puerta deslogueada a la mañana. Cortar el acceso
         // (baja, reemisión, fin del evento) sigue revocando al instante.
-        const stationLifetimeMs = securityStationLifetimeMs(user, closesAt)
+        // Un solo reloj para la vigencia y la sesión: medido dos veces, la
+        // sesión vencía un milisegundo después que el acceso que la sostiene.
+        const stationNow = new Date()
+        const stationLifetimeMs = securityStationLifetimeMs(user, closesAt, stationNow.getTime())
         const session = await createSession({
           prisma,
           userId: user.id,
           req,
+          now: stationNow,
           durationMs: stationLifetimeMs,
         })
         const serialized = serializeUser(user)
