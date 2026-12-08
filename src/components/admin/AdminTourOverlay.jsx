@@ -1,3 +1,5 @@
+// Overlay lazy del panel: su CSS viaja con él, no en el CSS global.
+import '../../styles/components/admin-tour.css'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'

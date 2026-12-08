@@ -1,3 +1,5 @@
+// Solo lo usan Home, Pitbull y Registro: no viaja en el CSS global.
+import '../../styles/components/launch-registration-teaser.css'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Bell, Check, ChevronRight, Share2 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
