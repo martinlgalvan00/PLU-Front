@@ -199,7 +199,7 @@ const OFFLINE_QR = 'b2222222-2222-4222-8222-222222222222'
  * La lista es la v2 que manda el servidor: la huella del QR y el id de la
  * entrada, sin el token ni el código dictado en claro.
  */
-function mockServerDown() {
+function mockServerDown({ rateLimited = false } = {}) {
   const original = globalThis.fetch
   const salt = doorPrivacySalt(OFFLINE_SLUG)
   globalThis.fetch = async (input, init) => {
@@ -229,6 +229,12 @@ function mockServerDown() {
         closesAt: '2099-12-07T03:00:00.000Z',
         serverNow: new Date().toISOString(),
         zoneScope: 'gate_tickets',
+      })
+    }
+    if (rateLimited && url.endsWith('/api/tickets/checkin/station')) {
+      return new Response(JSON.stringify({ error: 'rate_limited' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json' },
       })
     }
     if (url.includes('/api/tickets/checkin/station')) throw new TypeError('Failed to fetch')
@@ -454,5 +460,22 @@ export const NumeroDeSocioALaMesa = {
     const canvas = await scanByCode(canvasElement, '26 865')
     await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no busca por número de socio'))
     await expect(stationPosts).toHaveLength(0)
+  },
+}
+
+
+/**
+ * Con señal pero frenado por el límite de pedidos (429), con la lista
+ * guardada: un código dictado pide esperar, no dice "sin señal".
+ */
+export const CodigoDictadoLimiteDePedidos = {
+  args: { eventSlug: OFFLINE_SLUG, zoneName: 'Puerta Norte' },
+  beforeEach: () => mockServerDown({ rateLimited: true }),
+  play: async ({ canvasElement }) => {
+    await waitFor(async () => expect(await getAllowlist(OFFLINE_SLUG)).toBeTruthy(), { timeout: 15000 })
+    await scanByCode(canvasElement, 'K4M-7QP')
+    const verdict = () => canvasElement.querySelector('.station-result__verdict')
+    await waitFor(() => expect(verdict()).toHaveTextContent(/Esperá un momento/), { timeout: 15000 })
+    await expect(verdict()).not.toHaveTextContent(/Sin señal/)
   },
 }

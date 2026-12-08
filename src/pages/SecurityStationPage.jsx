@@ -626,9 +626,14 @@ export default function SecurityStationPage({
             const outcome =
               error.status === 429 ? 'rate_limited' : error.status === 400 ? 'invalid' : 'uncertain'
             // Nada se escribió: sin respuesta (o con 429) y con lista guardada,
-            // se identifica con la lista.
-            if ((outcome === 'uncertain' || outcome === 'rate_limited') && (await getAllowlist(eventSlug).catch(() => null))) {
-              markDegraded(true)
+            // se identifica con la lista. Con 429 el servidor sí contesta: no
+            // se pasa a "sin respuesta" por 30 s, y un código dictado (que la
+            // lista no valida) dice "esperá un momento", no "sin señal".
+            const listFallback =
+              outcome === 'uncertain' ||
+              (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door')
+            if (listFallback && (await getAllowlist(eventSlug).catch(() => null))) {
+              if (outcome === 'uncertain') markDegraded(true)
               result = await previewOffline()
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.
