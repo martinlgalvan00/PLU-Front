@@ -378,7 +378,23 @@ describe('puesto de Seguridad en vivo', () => {
       athleteRepository: {
         staffCredential: async () => ({
           athlete: { full_name: 'Atleta Ficticia', document_id: '30123456', birth_date: '2000-01-01' },
-          registration: { id: REGISTRATION_ID, event_id: EVENT_ID, category: 'Raw', division: 'Open' },
+          registration: {
+            id: REGISTRATION_ID,
+            event_id: EVENT_ID,
+            category: 'Raw',
+            division: 'Open',
+            schedule: {
+              day_id: 'dia-interno-1',
+              day_index: 0,
+              day_label: 'Día 1',
+              day_date: '2099-12-05',
+              session_id: 'tanda-interna-1',
+              session_name: 'Ronda 4.A',
+              platform: 'Plataforma 1',
+              starts_at: '2099-12-05T14:00:00-03:00',
+              weigh_in_at: 'no-es-una-fecha',
+            },
+          },
         }),
       },
     }))
@@ -387,6 +403,9 @@ describe('puesto de Seguridad en vivo', () => {
       const text = await response.text()
       expect(text).not.toContain('30123456')
       expect(text).not.toContain('2000-01-01')
+      // Cuándo compite sale con los datos de la grilla, sin ids internos.
+      expect(text).not.toContain('tanda-interna-1')
+      expect(text).not.toContain('dia-interno-1')
       expect(JSON.parse(text)).toMatchObject({
         outcome: 'already_used',
         person: {
@@ -394,6 +413,14 @@ describe('puesto de Seguridad en vivo', () => {
           name: 'Atleta Ficticia',
           detail: 'Raw · Open',
           warmup: { allowed: false, reason: 'not_today' },
+          schedule: {
+            day: 'Día 1',
+            date: '2099-12-05',
+            session: 'Ronda 4.A',
+            platform: 'Plataforma 1',
+            startsAt: '2099-12-05T14:00:00-03:00',
+            weighInAt: null,
+          },
           portrait: null,
         },
         // Lo registró otra cuenta: el puesto no puede tomarlo como su reintento.
