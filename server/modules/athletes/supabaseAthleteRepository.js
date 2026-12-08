@@ -2654,7 +2654,10 @@ export function createSupabaseAthleteRepository(
         athletes: scope.athletes !== false,
         memberships: scope.memberships !== false,
         registrations: scope.registrations !== false,
-        payments: scope.payments !== false,
+        // La ruta manda `paymentOrders` (como adminData y adminDataRevision).
+        // Leía `scope.payments`, que nunca llega: los conteos y montos de
+        // cobros se calculaban y viajaban aun a roles sin admin.payments.read.
+        payments: scope.paymentOrders !== false,
       }
       const skip = { data: [], error: null, count: 0 }
       const membershipScoped = () =>

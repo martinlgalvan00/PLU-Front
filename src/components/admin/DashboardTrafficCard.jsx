@@ -3,6 +3,8 @@ import { ArrowRight } from 'lucide-react'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatDayMonth } from '../../lib/format.js'
+import { adminResourceKey } from '../../lib/adminResources.js'
+import { fetchResource, peekResource } from '../../lib/resourceCache.js'
 import {
   fetchAnalyticsDashboardSummary,
   fetchAnalyticsLive,
@@ -24,10 +26,20 @@ import {
 const SUMMARY_MS = 60_000
 const LIVE_MS = 30_000
 const SERIES_DAYS = 14
+// La curva de 14 días solo cambia en el día en curso: no hace falta pedirla
+// en cada vuelta del resumen.
+const SERIES_MAX_AGE_MS = 10 * 60_000
 const LIVE_WINDOW_MINUTES = 5
 
-function settledValue(result) {
-  return result.status === 'fulfilled' ? result.value : null
+// Lo último leído queda en memoria: volver al tablero lo pinta al instante
+// (y se actualiza detrás) en vez de arrancar vacío.
+const SUMMARY_KEY = adminResourceKey('traffic', 'summary')
+const SERIES_KEY = adminResourceKey('traffic', 'series', SERIES_DAYS)
+const LIVE_KEY = adminResourceKey('traffic', 'live', LIVE_WINDOW_MINUTES)
+
+function seriesOf(result) {
+  const series = result?.series
+  return Array.isArray(series) && series.length > 0 ? series : null
 }
 
 function sparkDotStyle(coord, height) {
@@ -103,11 +115,10 @@ function HistorySparkline({ series, label, startLabel, endLabel }) {
 
 export default function DashboardTrafficCard({ onNavigate }) {
   const { locale, t } = useI18n()
-  const [summary, setSummary] = useState(null)
-  const [live, setLive] = useState(null)
-  const [series, setSeries] = useState(null)
+  const [summary, setSummary] = useState(() => peekResource(SUMMARY_KEY) ?? null)
+  const [live, setLive] = useState(() => peekResource(LIVE_KEY) ?? null)
+  const [series, setSeries] = useState(() => seriesOf(peekResource(SERIES_KEY)))
   const [liveStale, setLiveStale] = useState(false)
-  const [ready, setReady] = useState(false)
   const summaryTimerRef = useRef(null)
   const liveTimerRef = useRef(null)
   const mountedRef = useRef(true)
@@ -117,22 +128,30 @@ export default function DashboardTrafficCard({ onNavigate }) {
     hasLiveRef.current = Boolean(live)
   }, [live])
 
+  // Cada lectura se pinta cuando llega: una lenta no demora a las otras.
   const loadSnapshot = useCallback(async () => {
-    const [summaryResult, seriesResult] = await Promise.allSettled([
-      fetchAnalyticsDashboardSummary(),
-      fetchAnalyticsTimeseries({ days: SERIES_DAYS }),
+    await Promise.allSettled([
+      fetchResource(SUMMARY_KEY, fetchAnalyticsDashboardSummary, { force: true }).then(
+        (nextSummary) => {
+          if (mountedRef.current && nextSummary) setSummary(nextSummary)
+        },
+      ),
+      fetchResource(SERIES_KEY, () => fetchAnalyticsTimeseries({ days: SERIES_DAYS }), {
+        maxAgeMs: SERIES_MAX_AGE_MS,
+      }).then((result) => {
+        const nextSeries = seriesOf(result)
+        if (mountedRef.current && nextSeries) setSeries(nextSeries)
+      }),
     ])
-    if (!mountedRef.current) return
-
-    const nextSummary = settledValue(summaryResult)
-    const nextSeries = settledValue(seriesResult)?.series ?? null
-    if (nextSummary) setSummary(nextSummary)
-    if (Array.isArray(nextSeries) && nextSeries.length > 0) setSeries(nextSeries)
   }, [])
 
   const loadLive = useCallback(async () => {
     try {
-      const result = await fetchAnalyticsLive({ windowMinutes: LIVE_WINDOW_MINUTES })
+      const result = await fetchResource(
+        LIVE_KEY,
+        () => fetchAnalyticsLive({ windowMinutes: LIVE_WINDOW_MINUTES }),
+        { force: true },
+      )
       if (!mountedRef.current) return
       setLive(result)
       setLiveStale(false)
@@ -145,10 +164,7 @@ export default function DashboardTrafficCard({ onNavigate }) {
   useEffect(() => {
     mountedRef.current = true
 
-    const start = async () => {
-      await Promise.all([loadSnapshot(), loadLive()])
-      if (mountedRef.current) setReady(true)
-    }
+    const start = () => Promise.all([loadSnapshot(), loadLive()])
 
     const tickSnapshot = async () => {
       if (document.visibilityState === 'visible') await loadSnapshot()
@@ -185,7 +201,7 @@ export default function DashboardTrafficCard({ onNavigate }) {
   }, [])
 
   const hasLive = Boolean(live)
-  if (!ready || (!summary && !hasLive && !series)) return null
+  if (!summary && !hasLive && !series) return null
 
   const todayVisitors = Number(summary?.today?.visitors ?? 0)
   const yesterdayVisitors = Number(summary?.yesterday?.visitors ?? 0)

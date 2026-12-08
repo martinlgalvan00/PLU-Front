@@ -43,6 +43,34 @@ vi.mock('../src/services/analyticsReportService.js', async () => {
     fetchAccessMetrics: (...args) => accessMetrics(...args),
     fetchAnalyticsLive: (...args) => live(...args),
     fetchAnalyticsTimeseries: (...args) => timeseries(...args),
+    // El informe llega en un solo pedido: se arma con los mismos dobles que
+    // antes respondían cada bloque, en el orden del servidor (período actual
+    // primero, después el anterior). Los opcionales que fallan vuelven vacíos.
+    fetchAnalyticsReport: async (range) => {
+      const optional = (promise, fallback) => Promise.resolve(promise).catch(() => fallback)
+      const current = await overview(range)
+      const [previousOverview, pagesResult, funnelResult, access, operational, alerts, series] =
+        await Promise.all([
+          optional(overview({ ...range, previous: true }), null),
+          optional(pages(range), []),
+          optional(funnel(range), []),
+          optional(accessMetrics(range), null),
+          optional(operationalSummary(range), null),
+          optional(operationalAlerts(), []),
+          optional(timeseries({ days: range.days }), null),
+        ])
+      return {
+        overview: current,
+        previousOverview,
+        pages: pagesResult,
+        funnel: funnelResult,
+        access,
+        operational,
+        alerts,
+        timeseries: series,
+        unavailable: [],
+      }
+    },
   }
 })
 
@@ -51,6 +79,7 @@ vi.mock('../src/services/paymentService.js', () => ({
 }))
 
 const AnalyticsSection = (await import('../src/pages/admin/AnalyticsSection.jsx')).default
+const { resetResourceCache } = await import('../src/lib/resourceCache.js')
 
 const ATHLETES = [{ id: 'a-1', fullName: 'Camila Ruiz', documentId: '30111222' }]
 
@@ -82,6 +111,8 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  // La sección guarda el informe en caché por período: cada caso arranca limpio.
+  resetResourceCache()
   overview.mockResolvedValue({ visitors: 40, pageviews: 120, sessions: 55, bounceRate: 0.4 })
   pages.mockResolvedValue([{ path: '/', pageviews: 90, visitors: 30, clicks: 12, exits: 5 }])
   flows.mockResolvedValue([])
@@ -161,6 +192,58 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+describe('carga del informe', () => {
+  const pulse = () => document.querySelector('.admin-analytics__pulse')
+
+  it('volver a la sección muestra el informe al instante, sin pedirlo de nuevo', async () => {
+    const first = renderSection()
+    await waitFor(() => expect(pulse()).toBeTruthy())
+    expect(overview).toHaveBeenCalledTimes(2)
+    first.unmount()
+
+    renderSection()
+    // Sin "Cargando…": el informe está en memoria y es reciente.
+    expect(screen.queryByText('Cargando analítica…')).toBeNull()
+    expect(pulse()).toBeTruthy()
+    await waitFor(() => expect(overview).toHaveBeenCalledTimes(2))
+  })
+
+  it('al cambiar de período conserva lo anterior atenuado hasta que llega el nuevo', async () => {
+    renderSection()
+    await waitFor(() => expect(pulse()).toBeTruthy())
+
+    let release
+    overview.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        release = () => resolve({ visitors: 77, pageviews: 300, sessions: 90, bounceRate: 0.3 })
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Últimos 7 días' }))
+
+    await waitFor(() =>
+      expect(document.querySelector('.admin-analytics.is-updating')).toBeTruthy(),
+    )
+    expect(screen.queryByText('Cargando analítica…')).toBeNull()
+    expect(pulse()).toBeTruthy()
+
+    release()
+    await waitFor(() =>
+      expect(document.querySelector('.admin-analytics.is-updating')).toBeNull(),
+    )
+  })
+
+  it('si falla la actualización, deja lo que había y lo avisa', async () => {
+    renderSection()
+    await waitFor(() => expect(pulse()).toBeTruthy())
+
+    overview.mockRejectedValueOnce(new Error('No se pudo leer el resumen.'))
+    fireEvent.click(screen.getByRole('button', { name: /actualizar/i }))
+
+    expect(await screen.findByText('No se pudo leer el resumen.')).toBeTruthy()
+    expect(pulse()).toBeTruthy()
+  })
 })
 
 describe('cabecera y cifras', () => {
@@ -377,7 +460,10 @@ describe('geometría del mapa de calor', () => {
     mobileButton.click()
 
     await waitFor(() =>
-      expect(heatmap).toHaveBeenCalledWith(expect.objectContaining({ deviceType: 'mobile' })),
+      expect(heatmap).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceType: 'mobile' }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
     )
   })
 })
