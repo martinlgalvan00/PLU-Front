@@ -241,6 +241,8 @@ import { checkRequiredRegistrationFields } from '../../shared/registrationRequir
 import { selectionFromForm } from '../../shared/registrationSelection.js'
 import { matchesRegistrationEventFilter } from '../lib/athleteEventStatus.js'
 import { clearOfflinePassCopy } from '../lib/offlinePassCopy.js'
+import { fetchResource } from '../lib/resourceCache.js'
+import { PUBLIC_RESOURCE_KEYS } from '../services/publicResourceKeys.js'
 
 // Los derechos de una persona se confirman en el backend (webhook de Mercado
 // Pago, validación manual o staff). Esta frecuencia es el respaldo seguro para
@@ -523,7 +525,11 @@ export function useAppData() {
         return Promise.resolve()
       }
       const epoch = eventsEpochRef.current
-      const request = fetchPublishedEvents()
+      // Por la caché de la visita: la página de Eventos lee esta misma respuesta
+      // y no repite el pedido al entrar.
+      const request = fetchResource(PUBLIC_RESOURCE_KEYS.eventsCatalog, fetchPublishedEvents, {
+        force: true,
+      })
         .then((remoteEvents) => {
           if (!active) return
           if (eventsEpochRef.current !== epoch) {

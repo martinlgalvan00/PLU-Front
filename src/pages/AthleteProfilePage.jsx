@@ -18,7 +18,6 @@ import { isPaymentActionable } from '../lib/paymentProgress.js'
 import { isMembershipCurrent } from '../services/membershipService.js'
 import { affiliationAccountStep } from '../../shared/accountAffiliationStep.js'
 import { isProfileComplete, visibleProfileNotice } from '../lib/athleteProfile.js'
-import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import EmailVerificationBanner from '../components/ui/EmailVerificationBanner.jsx'
 import GateMembershipBanner from '../components/ui/GateMembershipBanner.jsx'
@@ -67,6 +66,8 @@ function scrollAccountTabIntoView(navEl) {
   }
 }
 
+const SWAP_ATTRIBUTE = { 1: 'forward', [-1]: 'back' }
+
 export default function AthleteProfilePage({
   athlete,
   memberships,
@@ -107,8 +108,8 @@ export default function AthleteProfilePage({
    */
   const [bundleOffers, setBundleOffers] = useState(null)
 
-  // El panel entra desde el lado de la cinta por el que se movió el foco: hacia
-  // adelante entra por la derecha, hacia atrás por la izquierda. No es adorno —
+  // El contenido del panel entra desde el lado de la cinta por el que se movió
+  // el foco: hacia adelante por la derecha, hacia atrás por la izquierda. No es adorno —
   // es lo único que ata el panel al tab que lo abrió. Antes todos los cambios
   // eran el mismo fade y la cinta y el contenido parecían dos cosas sueltas.
   //
@@ -415,6 +416,7 @@ export default function AthleteProfilePage({
         pendingFinancedPayment={pendingFinancedPayment}
         onNavigateSection={openTab}
         onNavigate={onNavigate}
+        loadMyResults={!demoMode}
       />
     ),
     'account-offer': (
@@ -445,6 +447,7 @@ export default function AthleteProfilePage({
     'account-tickets': (
       <AccountTicketsSection
         events={events}
+        holderName={athlete?.fullName ?? ''}
         onNavigate={onNavigate}
         session={demoMode ? null : session}
       />
@@ -569,19 +572,18 @@ export default function AthleteProfilePage({
               onCompleteMembership={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
             />
           ) : null}
-          {/* `sync` y no `wait`: el panel saliente sigue montado mientras entra
-              el nuevo, así el contenedor no colapsa un frame y la página no da
-              un salto de scroll en los tabs altos. Los dos paneles comparten la
-              celda de la grilla (ver .account-sections en account.css). */}
+          {/* Una sola hoja: el panel se remonta con la clave de la pestaña y
+              sólo sus bloques entran, desde el lado de la cinta por el que se
+              movió el foco (ver .account-tab-panel[data-swap] en account.css).
+              Sin panel saliente superpuesto: no hay dos tarjetas a la vez. */}
           <div className="account-sections">
-            <MotionContentSwap
+            <div
+              key={resolvedTab}
               className="account-tab-panel"
-              swapKey={resolvedTab}
-              direction={swapDirection}
-              mode="sync"
+              data-swap={SWAP_ATTRIBUTE[swapDirection]}
             >
               {tabContent[resolvedTab]}
-            </MotionContentSwap>
+            </div>
           </div>
         </div>
       </div>

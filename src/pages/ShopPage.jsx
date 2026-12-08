@@ -15,6 +15,7 @@ import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.js
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { useShopCart } from '../hooks/useShopCart.js'
 import { useShopProducts } from '../hooks/useShopProducts.js'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import { usePublicTicketOffer, useTicketAvailability } from '../hooks/useTicketAvailability.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import {
@@ -457,11 +458,7 @@ export default function ShopPage({ events = [], onNavigate }) {
   function renderProducts(tab) {
     const items = groups[tab]
     if (status === 'loading') {
-      return (
-        <p className="shop-state" role="status">
-          {t('pages.shop.catalog.loading')}
-        </p>
-      )
+      return <ListSkeleton rows={3} label={t('pages.shop.catalog.loading')} />
     }
     if (items.length === 0) {
       return <ShopComingSoon tab={tab} stale={status === 'error'} onRetry={retry} t={t} />

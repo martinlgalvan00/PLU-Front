@@ -55,8 +55,9 @@ import {
   ticketPricingFromEvent,
 } from '../lib/eventPricing.js'
 import { money } from '../lib/format.js'
-import { fetchPublishedEvents } from '../services/eventAdminService.js'
-import { fetchSiteTeaser } from '../services/siteTeaserService.js'
+import { useResource } from '../lib/resourceCache.js'
+import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import { env } from '../config/env.js'
 import { canBuyEventTickets, isEventRegistrationOpen } from '../lib/eventPublicActions.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
@@ -504,49 +505,31 @@ export default function EventsPage({
   // (localStorage/mock); acá lo enriquecemos con lo que ya es real en
   // Supabase (calendario/directo) matcheando por slug — sin bloquear el
   // render si Supabase no responde (queda el evento tal cual vino).
-  const [supabaseBySlug, setSupabaseBySlug] = useState({})
+  // Caché de la visita (resourceCache): volver al calendario, o llegar desde un
+  // link precargado, lo pinta sin esperar y lo actualiza detrás.
+  const remoteCatalog = useResource(
+    PUBLIC_RESOURCES.eventsCatalog.key,
+    PUBLIC_RESOURCES.eventsCatalog.fetcher,
+    { maxAgeMs: PUBLIC_RESOURCES.eventsCatalog.maxAgeMs, enabled: !disableRemote },
+  )
+  const supabaseBySlug = useMemo(
+    () =>
+      Array.isArray(remoteCatalog.data)
+        ? Object.fromEntries(remoteCatalog.data.map((row) => [row.slug, row]))
+        : {},
+    [remoteCatalog.data],
+  )
   // La consulta ya respondió (bien o mal): recién ahí un slug ausente es "no existe"
   // y no "todavía no llegó".
-  const [catalogSettled, setCatalogSettled] = useState(false)
-
-  useEffect(() => {
-    if (disableRemote) {
-      setCatalogSettled(true)
-      return undefined
-    }
-    let active = true
-    fetchPublishedEvents()
-      .then((rows) => {
-        if (!active) return
-        setSupabaseBySlug(Object.fromEntries(rows.map((row) => [row.slug, row])))
-      })
-      .catch((error) => {
-        console.warn('No se pudieron cargar los eventos de Supabase.', error)
-      })
-      .finally(() => {
-        if (active) setCatalogSettled(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [disableRemote])
+  const catalogSettled = remoteCatalog.status !== 'loading'
 
   // Anuncio "Pronto habrá novedades". Arranca apagado y así se queda si la
   // lectura falla: un anuncio de hype no puede aparecer por un error de red.
-  const [teaserEnabled, setTeaserEnabled] = useState(false)
-
-  useEffect(() => {
-    if (disableRemote) return undefined
-    let active = true
-    fetchSiteTeaser()
-      .then((teaser) => {
-        if (active) setTeaserEnabled(teaser.eventsEnabled)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [disableRemote])
+  const teaser = useResource(PUBLIC_RESOURCES.siteTeaser.key, PUBLIC_RESOURCES.siteTeaser.fetcher, {
+    maxAgeMs: PUBLIC_RESOURCES.siteTeaser.maxAgeMs,
+    enabled: !disableRemote,
+  })
+  const teaserEnabled = teaser.data?.eventsEnabled === true
 
   const dateFormatter = useMemo(
     () =>
@@ -799,6 +782,7 @@ export default function EventsPage({
   return (
     <main className="page page--design page--plu-ref events-page--design events-page--plu-ref events-page--list-first">
       <PluPageHero
+        compact
         material="sleeve"
         align="start"
         className="events-page__hero"
@@ -844,11 +828,7 @@ export default function EventsPage({
           </section>
         ) : null}
 
-        {catalogLoading ? (
-          <p className="events-page__loading" role="status">
-            {t('pages.events.catalogLoading')}
-          </p>
-        ) : null}
+        {catalogLoading ? <ListSkeleton rows={3} label={t('pages.events.catalogLoading')} /> : null}
 
         {seasonEmpty || catalogLoading ? null : (
           <>

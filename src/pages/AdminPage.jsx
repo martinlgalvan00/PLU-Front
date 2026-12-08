@@ -16,7 +16,7 @@ import AccountDialog from '../components/admin/AccountDialog.jsx'
 import AdminActionToasts from '../components/admin/AdminActionToasts.jsx'
 import AdminLiveSyncBadge from '../components/admin/AdminLiveSyncBadge.jsx'
 import PageLoadFallback from '../components/ui/PageLoadFallback.jsx'
-import LoadingState from '../components/ui/LoadingState.jsx'
+import PageSkeleton from '../components/ui/PageSkeleton.jsx'
 import ErrorState from '../components/ui/ErrorState.jsx'
 import lazyWithRetry from '../lib/lazyWithRetry.js'
 // `DashboardSection` es la vista de entrada para casi todos los roles, así
@@ -434,7 +434,7 @@ export default function AdminPage({
   function renderSection() {
     const athleteDataSections = ['dashboard', 'people', 'plu-usa']
     if (athleteDataSections.includes(section)) {
-      if (athleteDataLoading) return <LoadingState />
+      if (athleteDataLoading) return <PageSkeleton variant="admin" />
       if (athleteDataError) {
         return <ErrorState message={athleteDataError} onRetry={onRefreshAthleteData} />
       }
@@ -936,7 +936,7 @@ export default function AdminPage({
         className="admin-page admin-section-enter"
         key={`${section}-${section === 'people' ? peopleTab : ''}-${selectedAthleteId ?? 'list'}`}
       >
-        <Suspense fallback={<PageLoadFallback />}>{renderSection()}</Suspense>
+        <Suspense fallback={<PageLoadFallback variant="admin" />}>{renderSection()}</Suspense>
       </div>
       <AdminActionToasts />
     </AdminShell>

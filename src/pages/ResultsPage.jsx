@@ -10,7 +10,9 @@ import ResultsArchiveToolbar from '../components/ui/ResultsArchiveToolbar.jsx'
 import ResultsSpotlight from '../components/ui/ResultsSpotlight.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
-import { listPublishedMeetSlugs } from '../services/publicResultsService.js'
+import { useResource } from '../lib/resourceCache.js'
+import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import {
   filterResultsArchive,
   getResultsArchive,
@@ -30,25 +32,18 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('recent')
   const [selectedSlug, setSelectedSlug] = useState(null)
-  const [publishedSlugs, setPublishedSlugs] = useState([])
-  const [slugsSettled, setSlugsSettled] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    listPublishedMeetSlugs()
-      .then((payload) => {
-        if (!cancelled) setPublishedSlugs(Array.isArray(payload?.slugs) ? payload.slugs : [])
-      })
-      .catch(() => {
-        if (!cancelled) setPublishedSlugs([])
-      })
-      .finally(() => {
-        if (!cancelled) setSlugsSettled(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  // Caché de la visita: volver a Resultados (o llegar desde un link precargado)
+  // pinta el archivo al instante y lo actualiza detrás.
+  const published = useResource(
+    PUBLIC_RESOURCES.publishedResults.key,
+    PUBLIC_RESOURCES.publishedResults.fetcher,
+    { maxAgeMs: PUBLIC_RESOURCES.publishedResults.maxAgeMs },
+  )
+  const publishedSlugs = useMemo(
+    () => (Array.isArray(published.data?.slugs) ? published.data.slugs : []),
+    [published.data],
+  )
+  const slugsSettled = published.status !== 'loading'
 
   function handleSelectSlug(slug) {
     setSelectedSlug((current) => (current === slug ? null : slug))
@@ -91,6 +86,7 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   return (
     <main className="page page--design page--plu-ref results-page">
       <PluPageHero
+        compact
         material="steel"
         align="start"
         breadcrumbLabel={t('pages.results.heroBreadcrumb')}
@@ -102,9 +98,7 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
 
       <div className="results-page__inner">
         {loading ? (
-          <p className="results-page__loading" role="status">
-            {t('pages.results.archiveLoading')}
-          </p>
+          <ListSkeleton rows={4} label={t('pages.results.archiveLoading')} />
         ) : latestPublished ? (
           <Reveal>
             <ResultsSpotlight entry={latestPublished} onOpen={openFromSpotlight} />

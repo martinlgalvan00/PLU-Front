@@ -102,6 +102,11 @@ export default function MembershipCertificateRequest({ canIssue = false }) {
 
   return (
     <div className="membership-certificate-request">
+      {/* Rótulo de la fila, no encabezado: el título de la constancia emitida
+          (OfficialDocumentSheet) es el que lleva el heading. */}
+      <p className="membership-certificate-request__title">
+        {t('account.membership.certificate.title')}
+      </p>
       <p className="membership-certificate-request__lead">
         {t('account.membership.certificate.lead')}
       </p>

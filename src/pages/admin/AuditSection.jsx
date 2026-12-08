@@ -15,7 +15,7 @@ import PaymentIntegrityCallout from '../../components/admin/PaymentIntegrityCall
 import PaymentTraceDialog from '../../components/admin/PaymentTraceDialog.jsx'
 import TicketSalesAnalyticsPanel from '../../components/admin/TicketSalesAnalyticsPanel.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
-import LoadingState from '../../components/ui/LoadingState.jsx'
+import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { auditLabels } from '../../i18n/adminHelpers.js'
 import es from '../../i18n/locales/esFull.js'
 import { translate } from '../../i18n/translate.js'
@@ -695,7 +695,7 @@ export default function AuditSection({ canEdit = false, ticketEvents = [] }) {
           ) : null}
 
           {loading ? (
-            <LoadingState label={t('admin.audit.loading')} />
+            <TableSkeleton rows={6} columns={3} label={t('admin.audit.loading')} />
           ) : (
             <>
               {dayGroups.length === 0 ? (

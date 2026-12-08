@@ -47,9 +47,8 @@ describe('cinta de la cuenta como fuente única del orden', () => {
     ])
   })
 
-  it('la página deriva la dirección del swap de ese orden', () => {
+  it('la página deriva la dirección del cambio de ese orden', () => {
     const page = readFileSync('src/pages/AthleteProfilePage.jsx', 'utf8')
-    expect(page).toContain("import MotionContentSwap from '../motion/MotionContentSwap.tsx'")
     // Lo que se está resguardando es de dónde sale el orden, no cómo quedó
     // formateada la línea de import: la lista de constantes crece y Prettier la
     // parte en varias líneas.
@@ -57,17 +56,15 @@ describe('cinta de la cuenta como fuente única del orden', () => {
       /import \{[^}]*\bACCOUNT_TAB_IDS\b[^}]*\} from '\.\.\/lib\/navigation\.js'/s,
     )
     expect(page).toContain('ACCOUNT_TAB_IDS.indexOf(activeTab)')
-    // `sync` y no `wait`: con `wait` el contenedor colapsa un frame entre el
-    // panel que sale y el que entra, y la página da un salto de scroll.
-    expect(page).toMatch(/mode="sync"/)
-    expect(page).toContain('direction={swapDirection}')
+    // Una sola hoja: sin panel saliente superpuesto (dos tarjetas con sus
+    // textos a la vez); entra sólo el contenido, con la dirección de la cinta.
+    expect(page).not.toContain('MotionContentSwap')
+    expect(page).toContain('data-swap={SWAP_ATTRIBUTE[swapDirection]}')
     // `resolvedTab` y no `activeTab`: con fichas condicionales, el tab activo
     // puede dejar de existir entre renders (la consulta de ofertas todavía no
     // volvió, o el código venció) y el panel quedaría vacío.
-    expect(page).toContain('swapKey={resolvedTab}')
+    expect(page).toContain('key={resolvedTab}')
     expect(page).toContain('visibleTabIds.includes(activeTab)')
-    // El fade sin dirección que había en CSS no puede seguir corriendo encima.
-    expect(page).not.toContain('key={activeTab} className="account-tab-panel"')
   })
 
   it('la dirección se conserva si el mismo tab vuelve a renderizar', () => {
@@ -94,12 +91,13 @@ describe('CSS del panel de la cuenta', () => {
     expect(css).not.toContain('@keyframes account-tab-fade')
   })
 
-  it('el settle interno respeta reduced motion', () => {
+  it('la entrada del contenido corre sólo sin reduced motion y sólo al cambiar de pestaña', () => {
     expect(css).toContain('@keyframes account-panel-settle')
-    const reducedBlocks = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\}[^}]*\}/g)
-    expect((reducedBlocks ?? []).some((block) => block.includes('account-section__heading'))).toBe(
-      true,
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s+:where\(\.account-tab-panel\[data-swap\]/,
     )
+    // La hoja (.account-section) no se anima: sólo sus bloques.
+    expect(css).not.toMatch(/\.account-tab-panel[^{]*> \.account-section \{[^}]*animation/)
   })
 
   it('anima sólo transform y opacity, sin transition: all', () => {
@@ -144,8 +142,6 @@ describe('AccountNav sigue anunciando el tab activo', () => {
         </MotionProvider>
       </I18nProvider>,
     )
-    expect(screen.getByRole('tab', { name: 'Ajustes' }).getAttribute('aria-selected')).toBe(
-      'true',
-    )
+    expect(screen.getByRole('tab', { name: 'Ajustes' }).getAttribute('aria-selected')).toBe('true')
   })
 })

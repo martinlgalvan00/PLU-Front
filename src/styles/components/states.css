@@ -277,8 +277,7 @@
 
 .table-skeleton__label,
 .table-skeleton__cell {
-  --skeleton-bar: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
-  --skeleton-bar-active: color-mix(in oklab, var(--color-text-primary) 16%, transparent);
+  --skeleton-bar: color-mix(in oklab, var(--color-text-primary) 11%, transparent);
 
   background: var(--skeleton-bar);
   border-radius: 999px;
@@ -312,17 +311,19 @@
   }
 }
 
+/* Opacidad, no color de fondo: el pulso corre en el compositor y no repinta
+   cada cuadro. */
 @keyframes table-skeleton-shimmer {
   from {
-    background: var(--skeleton-bar);
+    opacity: 1;
   }
 
   40% {
-    background: var(--skeleton-bar-active);
+    opacity: 0.55;
   }
 
   to {
-    background: var(--skeleton-bar);
+    opacity: 1;
   }
 }
 

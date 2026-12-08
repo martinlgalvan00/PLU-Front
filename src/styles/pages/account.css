@@ -1033,38 +1033,50 @@
   min-width: 0;
 }
 
-/* Un solo tab de cuenta a la vez (ver AccountNav.jsx). La entrada y la salida
-   las maneja MotionContentSwap desde AthleteProfilePage.jsx: entra por el lado
-   de la cinta desde el que se movió el foco, en vez del fade sin dirección que
-   había acá. */
-/* Settle interno: el encabezado y la bajada llegan un instante antes que el
-   cuerpo, así el panel no aparece como un bloque único. Son dos elementos y una
-   sola secuencia one-shot por sección — se replantea en cada cambio de tab
-   porque el panel se remonta con la clave del tab. */
-.account-tab-panel .account-section__heading,
-.account-tab-panel .account-section__lead {
-  animation: account-panel-settle var(--motion-base, 240ms) var(--ease-out, ease) both;
+/* Cambio de pestaña: la hoja queda quieta y cambia lo de adentro.
+   Antes se deslizaba el panel entero (borde y fondo incluidos) y durante
+   ~250 ms convivían dos tarjetas superpuestas con sus textos. Ahora el panel
+   se remonta con la clave de la pestaña (AthleteProfilePage.jsx) y sólo sus
+   bloques entran: desde el lado de la cinta por el que se movió el foco
+   (`data-swap`), escalonados y una sola vez. La primera carga no lleva
+   `data-swap`: ahí la entrada es la de la página.
+
+   `:where()` deja la regla en especificidad cero: un bloque que ya tiene su
+   propia entrada (la credencial, los avisos) conserva la suya. */
+.account-tab-panel[data-swap='forward'] {
+  --account-swap-x: 10px;
 }
 
-.account-tab-panel .account-section__lead {
-  animation-delay: 70ms;
+.account-tab-panel[data-swap='back'] {
+  --account-swap-x: -10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.account-tab-panel[data-swap] > .account-section) > * {
+    animation: account-panel-settle var(--motion-base, 240ms) var(--ease-out, ease) both;
+  }
+
+  :where(.account-tab-panel[data-swap] > .account-section) > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+
+  :where(.account-tab-panel[data-swap] > .account-section) > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+
+  :where(.account-tab-panel[data-swap] > .account-section) > :nth-child(n + 4) {
+    animation-delay: 120ms;
+  }
 }
 
 @keyframes account-panel-settle {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(var(--account-swap-x, 0), 0, 0);
   }
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .account-tab-panel .account-section__heading,
-  .account-tab-panel .account-section__lead {
-    animation: none;
   }
 }
 
@@ -5631,6 +5643,33 @@
     padding: 0;
   }
 
+  /* El panel llega por lo menos hasta el pie de la columna lateral: una
+     pestaña corta (Torneos, Pagos) ya no queda como tarjeta suelta arriba a la
+     derecha, y pasar entre pestañas cortas no cambia el tamaño del lienzo (antes
+     la tarjeta saltaba de 1358 a 264 px al terminar el cambio). Una pestaña más
+     alta que la columna sigue creciendo. */
+  .account-dashboard {
+    align-items: stretch;
+  }
+
+  .account-sidebar {
+    align-self: start;
+  }
+
+  .account-main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .account-main > .account-sections {
+    flex: 1 0 auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .account-sections > .account-tab-panel {
+    display: grid;
+  }
+
   /* En el tablero los avisos viven dentro de la columna: mismo ancho que el
      panel que tienen debajo. */
   .account-main > .account-verify {
@@ -6122,4 +6161,89 @@
 
 [data-theme='light'] .account-inline-alert__action {
   border-color: color-mix(in srgb, var(--color-brand-gold-ink) 48%, transparent);
+}
+
+/* ── Afiliación: lo que se hace con la afiliación, en filas ──
+   "Tu card de socio" era una tarjeta dentro de la hoja y "Pedir constancia" un
+   botón suelto a todo el ancho: dos tratamientos para dos acciones del mismo
+   nivel. Ahora son filas con regla fina, como Historial y Pagos: qué es a la
+   izquierda, la acción a la derecha y a su medida. Lo que aparece después
+   (la constancia emitida, un error) ocupa la fila entera. */
+.account-tab-panel .account-card-share,
+.account-tab-panel .membership-certificate-request {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  column-gap: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 22px 0;
+  row-gap: 6px;
+}
+
+.account-tab-panel .account-card-share {
+  margin-top: 26px;
+}
+
+.account-tab-panel .account-card-share > *,
+.account-tab-panel .membership-certificate-request > * {
+  grid-column: 1 / -1;
+}
+
+.account-tab-panel .account-card-share > .account-card-share__label,
+.account-tab-panel .account-card-share > h2,
+.account-tab-panel .account-card-share > p,
+.account-tab-panel .membership-certificate-request > .membership-certificate-request__title,
+.account-tab-panel .membership-certificate-request > .membership-certificate-request__lead {
+  grid-column: 1;
+}
+
+.account-tab-panel .membership-certificate-request > .membership-certificate-request__title {
+  color: var(--color-text-primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.account-tab-panel .account-card-share > p {
+  margin: 0;
+}
+
+/* Las dos filas se leen igual: título y bajada. El rótulo "Compartí tu
+   afiliación" repetía lo que ya dice la bajada. */
+.account-tab-panel .account-card-share > .account-card-share__label {
+  display: none;
+}
+
+.account-tab-panel .account-card-share > .card-trigger-btn,
+.account-tab-panel .membership-certificate-request > .card-trigger-btn {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  justify-self: end;
+  margin: 0;
+  width: auto;
+}
+
+.account-tab-panel .membership-certificate-request > .card-trigger-btn {
+  grid-row: 1 / span 2;
+}
+
+@media (max-width: 640px) {
+  .account-tab-panel .account-card-share,
+  .account-tab-panel .membership-certificate-request {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-tab-panel .account-card-share > .card-trigger-btn,
+  .account-tab-panel .membership-certificate-request > .card-trigger-btn {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 8px;
+  }
 }
