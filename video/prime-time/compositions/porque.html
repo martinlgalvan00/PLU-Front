@@ -1,0 +1,185 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-600.woff2") format("woff2");
+      font-weight: 600;
+    }
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+    }
+    #s3-all {
+      position: absolute;
+      inset: 0;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      color: #f5faff;
+      font-family: "Poppins", sans-serif;
+    }
+    #s3-title {
+      position: absolute;
+      left: 192px;
+      top: 128px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 110px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    #s3-spine {
+      position: absolute;
+      left: 229px;
+      top: 290px;
+      width: 3px;
+      height: 582px;
+      background: #75bfea;
+    }
+    .s3-row {
+      position: absolute;
+      left: 192px;
+      width: 1536px;
+      display: grid;
+      grid-template-columns: 76px 400px 1fr;
+      align-items: baseline;
+    }
+    .s3-node {
+      width: 17px;
+      height: 17px;
+      margin-left: 30px;
+      border-radius: 50%;
+      background: #75bfea;
+      align-self: center;
+    }
+    .s3-verb {
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 600;
+      font-size: 68px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    /* v5 · "vos" (núcleo r 12 + halo r 18 al 24 %): llega desde el nodo de CAMBIA de la
+       regla y baja por la espina con el nodo en la punta. */
+    #s3-vos {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+    }
+    #s3-vos i {
+      position: absolute;
+      border-radius: 50%;
+    }
+    #s3-vos .halo {
+      left: -18px;
+      top: -18px;
+      width: 36px;
+      height: 36px;
+      background: rgba(117, 191, 234, 0.24);
+    }
+    #s3-vos .core {
+      left: -12px;
+      top: -12px;
+      width: 24px;
+      height: 24px;
+      background: #75bfea;
+    }
+    .s3-text {
+      font-size: 34px;
+      line-height: 1.3;
+      color: rgba(220, 231, 240, 0.86);
+    }
+  </style>
+
+  <div id="root" data-composition-id="porque" data-width="1920" data-height="1080">
+    <div id="s3-all">
+    <div id="s3-title" data-copy="primeTime.why.title">¿Por qué Prime Time?</div>
+    <div id="s3-spine"></div>
+    <div class="s3-row" id="s3-r0" style="top: 318px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.0.verb">Jerarquizar</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.0.text">el Campeonato Nacional.</div>
+    </div>
+    <div class="s3-row" id="s3-r1" style="top: 422px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.1.verb">Premiar</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.1.text">el rendimiento deportivo.</div>
+    </div>
+    <div class="s3-row" id="s3-r2" style="top: 526px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.2.verb">Reunir</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.2.text">a los mejores atletas en una misma tanda.</div>
+    </div>
+    <div class="s3-row" id="s3-r3" style="top: 630px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.3.verb">Generar</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.3.text">mayor exposición y una experiencia profesional.</div>
+    </div>
+    <div class="s3-row" id="s3-r4" style="top: 734px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.4.verb">Crear</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.4.text">nuevos referentes dentro de PLU Argentina.</div>
+    </div>
+    <div class="s3-row" id="s3-r5" style="top: 838px">
+      <div class="s3-node"></div>
+      <div class="s3-verb" data-copy="primeTime.why.reasons.5.verb">Identificar</div>
+      <div class="s3-text" data-copy="primeTime.why.reasons.5.text">atletas con potencial para representar a PLU Argentina en instancias superiores.</div>
+    </div>
+    </div>
+    <div id="s3-vos"><i class="halo"></i><i class="core"></i></div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s3-title", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 0.1);
+
+      // La línea baja por la izquierda. Cada motivo aparece grande en el espacio libre
+      // de la derecha, se sostiene un instante y viaja a su nodo, donde se ancla: ahí
+      // llega su texto. Nodo i en y = 318 + i·104 + 34; la línea va de 290 a 872.
+      tl.fromTo("#s3-spine", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 1, duration: 5.4, ease: "none" }, 0.7);
+      // v5 · "vos" empieza donde lo dejó regla.html (nodo de CAMBIA, x 561,5 · y 789,5), sube a
+      // la cabeza de esta línea (x 230,5 · y 290) y baja con ella, siempre en la punta.
+      gsap.set("#s3-vos", { x: 561.5, y: 789.5 });
+      tl.fromTo("#s3-vos", { x: 561.5, y: 789.5 }, { x: 230.5, y: 290, duration: 0.7, ease: "power2.inOut" }, 0);
+      tl.fromTo("#s3-vos", { y: 290 }, { y: 872, duration: 5.4, ease: "none", immediateRender: false }, 0.7);
+      const BIG = 2.3; // 68 px → 156 px
+      for (let i = 0; i < 6; i += 1) {
+        const rowCenter = 318 + i * 104 + 34;
+        const at = 0.7 + ((rowCenter - 290) / 582) * 5.4;
+        const row = "#s3-r" + i;
+        const verb = row + " .s3-verb";
+        // En grande, justo debajo de su lugar (x 880): ocupa la zona de las filas que
+        // todavía no aparecieron, nunca las ya leídas. Sube y se ancla en su nodo.
+        const from = { x: 880 - 268, y: 78, scale: BIG };
+        tl.fromTo(verb, Object.assign({ opacity: 0, filter: "blur(10px)", transformOrigin: "0% 50%" }, from), { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power2.out" }, at - 0.8);
+        tl.fromTo(verb, from, { x: 0, y: 0, scale: 1, duration: 0.5, ease: "power3.inOut", immediateRender: false }, at - 0.32);
+        tl.fromTo(row + " .s3-node", { scale: 0 }, { scale: 1, duration: 0.45, ease: "expo.out" }, at);
+        tl.fromTo(row + " .s3-text", { opacity: 0, color: "rgba(220,231,240,0.2)" }, { opacity: 1, color: "rgba(220,231,240,0.9)", duration: 0.35, ease: "none" }, at + 0.08);
+      }
+
+      // Salida (v5; en v6 sale 1,0 s antes: 8,78 en vez de 9,78): la espina se recoge hacia abajo, hasta "vos", y cada motivo se va
+      // cuando el borde de la línea pasa por su fila. Solo queda "vos", que cierre.html usa
+      // para dibujar la barra del logo.
+      const blurOut = { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in", immediateRender: false };
+      tl.fromTo("#s3-title", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in", immediateRender: false }, 8.78);
+      tl.fromTo("#s3-spine", { scaleY: 1, transformOrigin: "50% 100%" }, { scaleY: 0, duration: 0.6, ease: "power2.in", immediateRender: false }, 8.8);
+      const inEase = gsap.parseEase("power2.in");
+      for (let i = 0; i < 6; i += 1) {
+        // Momento en que el borde superior de la línea (290 → 872) cruza el centro de la fila.
+        const frac = (318 + i * 104 + 34 - 290) / 582;
+        let p = 0;
+        for (let k = 0; k <= 60; k += 1) { if (inEase(k / 60) <= frac) p = k / 60; }
+        const at = Math.min(8.8 + p * 0.6 - 0.06, 9.27);
+        tl.fromTo("#s3-r" + i, { opacity: 1, filter: "blur(0px)" }, Object.assign({}, blurOut, { immediateRender: true }), at);
+      }
+      window.__timelines["porque"] = tl;
+    })();
+  </script>
+</template>
