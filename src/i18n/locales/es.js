@@ -1507,6 +1507,8 @@ export default {
       turnstileFailed: 'El ingreso quedó registrado, pero el molinete no respondió.',
       retryTurnstile: 'Reintentar apertura',
       athlete: 'Competidor',
+      // Compite y además entrena a alguien de este torneo (vínculo del pesaje).
+      athleteCoach: 'Competidor · Entrenador/a',
       unnamed: 'Sin nombre cargado',
       // Rótulo sobre la puerta asignada, en el encabezado del puesto.
       zoneLabel: 'Tu puesto',
@@ -1519,6 +1521,10 @@ export default {
         otherDay: 'Otro día',
         starts: 'Inicio',
         weighIn: 'Pesaje',
+      },
+      coaching: {
+        label: 'Entrena a',
+        today: 'Hoy',
       },
       warmup: {
         label: 'Entrada en calor',

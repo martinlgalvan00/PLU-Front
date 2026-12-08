@@ -31,7 +31,7 @@ const todayInArgentina = () =>
     new Date(),
   )
 
-function station(schedule) {
+function station(schedule, coaching = []) {
   return render(
     <I18nProvider>
       <SecurityStationResult
@@ -39,7 +39,7 @@ function station(schedule) {
         label="Pasa"
         Icon={CheckCircle2}
         scanId={1}
-        person={{ kind: 'athlete', name: 'Lucía Ferraro', detail: 'Raw · Open', schedule }}
+        person={{ kind: 'athlete', name: 'Lucía Ferraro', detail: 'Raw · Open', schedule, coaching }}
       />
     </I18nProvider>,
   )
@@ -75,6 +75,44 @@ describe('puesto de Seguridad: cuándo compite', () => {
   it('sin día no dice nada', () => {
     const { container } = station(null)
     expect(container.querySelector('.station-result__schedule')).toBeNull()
+  })
+})
+
+describe('puesto de Seguridad: a quién entrena', () => {
+  it('rotula competidor y entrenador, y lista tanda y hora de cada atleta', () => {
+    const { container } = station(null, [
+      {
+        name: 'Tomás Ibarra',
+        today: true,
+        schedule: {
+          day: 'Día 1',
+          date: todayInArgentina(),
+          session: 'Ronda 2.A',
+          platform: 'Plataforma 2',
+          startsAt: `${todayInArgentina()}T10:30:00-03:00`,
+          weighInAt: null,
+        },
+      },
+      {
+        name: 'Paula Medina',
+        today: false,
+        schedule: { day: 'Día 2', date: '2099-12-13', session: 'Ronda 5.B' },
+      },
+    ])
+    expect(screen.getByText('Competidor · Entrenador/a')).toBeTruthy()
+    const items = container.querySelectorAll('.station-result__coaching-list li')
+    expect(items).toHaveLength(2)
+    expect(items[0].getAttribute('data-today')).toBe('true')
+    expect(within(items[0]).getByText('Hoy')).toBeTruthy()
+    expect(items[0].textContent).toContain('Ronda 2.A · 10:30 · Plataforma 2')
+    expect(items[1].getAttribute('data-today')).toBeNull()
+    expect(items[1].textContent).toContain('Ronda 5.B')
+  })
+
+  it('sin atletas a cargo queda el rótulo de competidor y no hay lista', () => {
+    const { container } = station(null)
+    expect(screen.getByText('Competidor')).toBeTruthy()
+    expect(container.querySelector('.station-result__coaching')).toBeNull()
   })
 })
 

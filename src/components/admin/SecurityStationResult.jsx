@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, Flame, GraduationCap, History, Ticket, UserRound } from 'lucide-react'
+import { CalendarDays, Flame, GraduationCap, History, Ticket, UserRound, Users } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatScheduleDate, formatScheduleTime } from '../../lib/eventSchedule.js'
 
@@ -49,6 +49,50 @@ function StationSchedule({ schedule, locale, t }) {
 }
 
 /**
+ * A quién entrena en este torneo (vínculo validado en el pesaje) y cuándo
+ * compite cada uno: en la entrada en calor el entrenador entra por sus
+ * atletas, y quien escanea ve al instante si alguno compite hoy y en qué tanda.
+ */
+function StationCoaching({ coaching, locale, t }) {
+  const today = todayInArgentina()
+  return (
+    <div className="station-result__fact station-result__coaching">
+      <Users size={18} aria-hidden />
+      <div>
+        <p className="station-result__coaching-label">{t('securityGate.station.coaching.label')}</p>
+        <ul className="station-result__coaching-list">
+          {coaching.map((item, index) => {
+            const schedule = item.schedule
+            const isToday = item.today || (schedule?.date ? schedule.date === today : false)
+            const when = schedule
+              ? [
+                  formatScheduleDate({ dayDate: schedule.date }, locale) || schedule.day,
+                  schedule.session,
+                  formatScheduleTime(schedule.startsAt, locale),
+                  schedule.platform,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : ''
+            return (
+              <li key={`${item.name}-${index}`} data-today={isToday ? 'true' : undefined}>
+                <strong>{item.name}</strong>
+                {isToday ? (
+                  <span className="station-result__schedule-day">
+                    {t('securityGate.station.coaching.today')}
+                  </span>
+                ) : null}
+                {when ? <span className="station-result__schedule-detail">{when}</span> : null}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Resultado del puesto de Seguridad: el veredicto a escala y, debajo, a quién
  * se escaneó para cotejarlo (foto, nombre, credencial), si entra a la entrada
  * en calor y, si ya había entrado, cuándo y por dónde.
@@ -75,9 +119,10 @@ export default function SecurityStationResult({
 }) {
   const { t, locale } = useI18n()
   const name = person?.name ?? t('securityGate.station.unnamed')
+  const coaching = person?.coaching ?? []
   const kind = person
     ? person.kind === 'athlete'
-      ? t('securityGate.station.athlete')
+      ? t(`securityGate.station.${coaching.length ? 'athleteCoach' : 'athlete'}`)
       : person.credential
     : null
   // Qué credencial es va aparte y arriba del nombre: es lo primero que
@@ -151,6 +196,9 @@ export default function SecurityStationResult({
           </div>
           {person.schedule ? (
             <StationSchedule schedule={person.schedule} locale={locale} t={t} />
+          ) : null}
+          {coaching.length ? (
+            <StationCoaching coaching={coaching} locale={locale} t={t} />
           ) : null}
           {person.warmup && (
             <p className="station-result__fact" data-allowed={String(person.warmup.allowed)}>

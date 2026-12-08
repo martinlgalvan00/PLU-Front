@@ -55,6 +55,7 @@ describe('normalizeStationScan', () => {
         detail: 'Raw · Open',
         warmup: null,
         schedule: null,
+        coaching: [],
         portraitUrl: stationPortraitUrl('abc.def'),
       },
       previous: null,

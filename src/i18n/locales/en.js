@@ -1490,6 +1490,7 @@ export default {
       turnstileFailed: 'Admission was recorded, but the turnstile did not respond.',
       retryTurnstile: 'Try opening again',
       athlete: 'Competitor',
+      athleteCoach: 'Competitor · Coach',
       unnamed: 'No name on file',
       zoneLabel: 'Your post',
       portraitAlt: 'Photo of {{name}} for identity check',
@@ -1501,6 +1502,10 @@ export default {
         otherDay: 'Another day',
         starts: 'Starts',
         weighIn: 'Weigh-in',
+      },
+      coaching: {
+        label: 'Coaches',
+        today: 'Today',
       },
       warmup: {
         label: 'Warm-up area',
