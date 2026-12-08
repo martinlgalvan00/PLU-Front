@@ -15,6 +15,7 @@ import {
   touchAllowlistDownload,
   updatePending,
 } from '../lib/offlineCheckinDb.js'
+import { requestDurableStorage } from '../lib/durableStorage.js'
 import { checkInRegistration, getEventCheckinAllowlist } from './athleteApi.js'
 import { checkInTicket, checkInTicketById } from './ticketApi.js'
 import {
@@ -70,6 +71,9 @@ async function downloadAllowlistOnce(eventSlug, fetchList) {
  * la lista y lo que se guarda son los mismos.
  */
 export function downloadAllowlist(eventSlug, { fetchList = getEventCheckinAllowlist } = {}) {
+  // Bajar la lista es preparar el teléfono para operar sin señal: es el
+  // momento de pedir que el navegador no desaloje la cola. No bloquea.
+  void requestDurableStorage()
   const current = allowlistDownloads.get(eventSlug)
   if (current) return current
   const task = downloadAllowlistOnce(eventSlug, fetchList).finally(() => {

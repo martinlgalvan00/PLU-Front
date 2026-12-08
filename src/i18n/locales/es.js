@@ -1,3 +1,5 @@
+import gateGuide from './gateGuide.es.js'
+
 export default {
   brand: {
     name: 'PLU ARG',
@@ -910,54 +912,7 @@ export default {
       statusAutoHigh: 'Ahora: tu equipo sostiene todas las animaciones y escenas 3D.',
     },
   },
-  ticketGuide: {
-    eyebrow: 'Antes de ir',
-    title: 'Cómo usar tu entrada',
-    lead: 'Tres videos cortos y sin sonido: cómo entrar, cuándo compite cada tanda y qué hacer sin señal.',
-    chaptersAria: 'Videos sobre tu entrada',
-    chapterOf: 'Video {{current}} de {{total}}',
-    watchedCount: '{{count}} de {{total}} vistos',
-    watched: 'visto',
-    play: 'Ver el video',
-    replay: 'Ver de nuevo',
-    next: 'Siguiente',
-    allDone: 'Listo: ya viste los tres.',
-    stepsToggle: 'Leer los pasos',
-    unavailable: 'El video no carga ahora. Los pasos están acá abajo.',
-    viewEvent: 'Ver el cronograma de {{event}}',
-    chapters: {
-      entrar: {
-        title: 'Entrar con tu QR',
-        summary: 'Dónde está, cómo mostrarlo y qué hacer si no se lee.',
-        steps: [
-          'Abrí Mi cuenta → Mis entradas. Si compraste para varias personas, tocá cada nombre: cada una tiene su QR.',
-          'En la fila, tocá «Mostrar en la puerta»: el QR queda grande y solo. Subí el brillo.',
-          'Si el lector no lo toma, decile a seguridad tu código de puerta. «Cantar código» lo dice en voz alta.',
-          'Tené el DNI a mano: seguridad puede pedírtelo.',
-        ],
-      },
-      cronograma: {
-        title: 'Tandas y horarios',
-        summary: 'Cuándo compite cada tanda y en qué tablado.',
-        steps: [
-          'Cuando la organización publica el cronograma, aparece en la página del torneo.',
-          'Elegí el día y, si hay más de un tablado, filtrá por tablado.',
-          'Cada tanda muestra su hora, el pesaje, cuántos atletas compiten y en qué categorías y pesos.',
-          'El cronograma no lista nombres: para ver a alguien, buscá su categoría y su peso.',
-          'Los horarios se pueden correr durante el día: llegá antes de la tanda que querés ver.',
-        ],
-      },
-      sinSenal: {
-        title: 'Sin señal o en papel',
-        summary: 'El PDF de tu entrada y el pase de un día.',
-        steps: [
-          '«Descargar PDF» guarda tu entrada con el mismo QR: sirve en el teléfono sin señal o impresa.',
-          'Si compraste para otras personas, cada una tiene su PDF: «Compartir» se lo manda.',
-          'Si tu entrada es de un día a elegir, podés cambiar el día hasta la fecha que indica. Si no elegís, lo fija tu primer ingreso.',
-        ],
-      },
-    },
-  },
+  ...gateGuide,
   cookies: {
     regionLabel: 'Preferencias de cookies',
     title: 'Cookies y medición',
@@ -1553,6 +1508,8 @@ export default {
       retryTurnstile: 'Reintentar apertura',
       athlete: 'Competidor',
       unnamed: 'Sin nombre cargado',
+      // Rótulo sobre la puerta asignada, en el encabezado del puesto.
+      zoneLabel: 'Tu puesto',
       portraitAlt: 'Foto de {{name}} para cotejar',
       previous: 'Ingresó a las {{time}} por {{gate}}',
       previousNoGate: 'Ingresó a las {{time}}',
@@ -2123,6 +2080,9 @@ export default {
         scheduleTbd: 'A confirmar',
         weighIn: 'Pesaje',
         starts: 'Inicio',
+        day: 'Día',
+        session: 'Tanda',
+        platform: 'Plataforma',
         membershipActive: 'Vigente',
         modality: {
           full_power: 'Full Power',
@@ -5178,8 +5138,44 @@ export default {
         'División, categoría, modalidad y peso. El máximo es un solo número. La clase de peso sale de tu peso corporal.',
       competitionEntryTitle: 'Cómo competís',
       competitionEntryDesc: 'División, categoría y modalidad. Esto arma el precio.',
-      coachTitle: 'Tu entrenador/a',
-      coachDesc: 'Este torneo pide saber quién te entrena. Si no aparece en la búsqueda, escribilo.',
+      coachTitle: '¿Quién te entrena?',
+      coachDesc:
+        'Este torneo pide saberlo. Buscá a tu entrenador o entrenadora; si no aparece, escribí su nombre. Queda guardado en tu perfil.',
+      stagesAria: 'Etapas de la inscripción',
+      stages: {
+        athlete: 'Atleta',
+        entry: 'Competición',
+        platform: 'Tarima',
+        payment: 'Pago',
+      },
+      stageStatus: {
+        complete: 'completa',
+        current: 'en curso',
+        review: 'para revisar',
+        pending: 'pendiente',
+      },
+      stageAthleteTitle: 'Tu perfil deportivo',
+      stageAthleteDesc: 'Lo que el torneo toma de tu cuenta.',
+      competitionOpenBadge: 'Inscripción abierta',
+      liftNames: { squat: 'Sentadilla', bench: 'Banco', deadlift: 'Peso muerto' },
+      optionIncluded: 'Incluida',
+      optionAdds: '+{{amount}}',
+      divisionAgeCardDesc: 'Tu división por edad',
+      divisionOpenCardDesc: 'Sin límite de edad',
+      experienceLegend: 'Experiencia',
+      firstMeetNo: 'Ya competí',
+      firstMeetNoDesc: 'Declarás tu máximo en competencia.',
+      firstMeetDesc: 'Declarás tu máximo entrenando.',
+      summaryTitle: 'Tu inscripción',
+      summaryRows: {
+        division: 'División',
+        category: 'Categoría',
+        modality: 'Modalidad',
+        weightClass: 'Categoría de peso',
+        bodyweight: 'Peso corporal',
+        coach: 'Entrenador/a',
+      },
+      breakdownRegistrationCategories: 'Inscripción · {{division}} · {{modality}} · {{count}} categorías',
       coachRequired: 'Contanos quién te entrena.',
       competitionPlatformTitle: 'Para la tarima',
       competitionPlatformDesc:
@@ -5214,9 +5210,9 @@ export default {
       divisionsOpenOnlyHint: 'Por tu edad competís en Open.',
       divisionsEventOpenOnly: 'Este evento solo ofrece Open para tu edad.',
       modality: 'Modalidad',
-      modalityHint: 'Full Power viene marcada. Podés sumar otras: cada modalidad extra suma el 50% de la inscripción.',
+      modalityHint: 'Full Power está incluida. Cada modalidad extra suma el 50% de la inscripción.',
       modalityFeeHint:
-        'Full Power viene marcada. Podés sumar otras: cada modalidad extra suma {{amount}} (50% de la inscripción).',
+        'Full Power está incluida. Cada modalidad extra suma {{amount}} (50% de la inscripción).',
       modalityOptionFee: '{{modality}} · +{{amount}}',
       categoryMultipleHint:
         'Podés competir en más de una. Cada categoría suma el valor de una inscripción.',
@@ -5287,6 +5283,8 @@ export default {
       // Wise es para pagos del exterior: precio fijo en USD, sin el desglose
       // ARS del resto de los medios.
       paymentWiseLabel: 'Wise (pagos del exterior)',
+      paymentCashCardDesc: 'Pagás en la sede del evento.',
+      paymentWiseCardDesc: 'Monto fijo en dólares.',
       paymentWisePriceHint: 'Monto fijo en USD, ver detalle al confirmar',
       changePaymentMethod: 'Elegir otro medio',
       payByTransfer: 'Pagar por transferencia',

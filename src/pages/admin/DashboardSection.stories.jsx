@@ -64,6 +64,7 @@ const REGISTRATIONS = [
 const TICKET_ORDERS = [
   {
     id: 't1',
+    orderId: 't1',
     status: 'pendiente_pago',
     provider: 'manual',
     buyerName: 'Simón Graziano',
@@ -73,6 +74,7 @@ const TICKET_ORDERS = [
   },
   {
     id: 't2',
+    orderId: 't2',
     status: 'pendiente_pago',
     provider: 'manual',
     buyerName: 'Daiana Galarza',

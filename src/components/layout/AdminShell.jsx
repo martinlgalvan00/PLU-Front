@@ -494,6 +494,16 @@ export default function AdminShell({
         </div>
       )}
 
+      {/* En el teléfono el idioma vive acá: la cabecera no tiene ancho para
+          cuatro controles al lado del título (en "Roles y permisos" la ayuda
+          quedaba cortada fuera de la pantalla). */}
+      {isPhoneViewport ? (
+        <div className="admin-prefs__row">
+          <span className="admin-prefs__label">{t('locale.label')}</span>
+          <LanguageToggle compact variant="segment" />
+        </div>
+      ) : null}
+
       <div className="admin-prefs__row">
         <span className="admin-prefs__label" id={`${prefsTitleId}-density`}>
           {t('admin.prefs.density')}
@@ -751,7 +761,7 @@ export default function AdminShell({
           ) : null}
 
           <div className="admin-shell__header-actions">
-            <LanguageToggle compact variant="segment" />
+            {isPhoneViewport ? null : <LanguageToggle compact variant="segment" />}
             <ThemeToggle compact />
             <Popover
               content={prefsPanel}

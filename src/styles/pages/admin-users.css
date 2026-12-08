@@ -1158,6 +1158,12 @@ tr:hover .admin-users__role-select svg,
   .admin-users__toolbar-actions {
     gap: var(--space-sm);
   }
+
+  /* El total se lee como dato de la lista, a la izquierda; las acciones
+     quedan juntas a la derecha en vez de dejar un hueco al costado. */
+  .admin-users__count {
+    margin-right: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

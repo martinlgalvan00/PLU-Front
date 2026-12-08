@@ -49,18 +49,49 @@ export default {
     categories: '-63 kg · Powerlifting',
     schedule: 'Día 1 · sáb 12 dic · Ronda 3.A',
     sessionDetail: 'Inicio 14:00 · Plataforma 1',
+    slots: [
+      { key: 'day', label: 'Día', value: '1', note: 'sáb 12 dic' },
+      { key: 'session', label: 'Ronda', value: '3.A', note: '' },
+      { key: 'starts', label: 'Inicio', value: '14:00', note: '' },
+      { key: 'platform', label: 'Plataforma', value: '1', note: '' },
+    ],
   },
 }
 
 /** Con tanda asignada: cuándo compite va primero en los datos. */
 export const ConTanda = {}
 
-/** Inscripta sin tanda todavía: dice "A confirmar". */
+/** Tanda con pesaje y un nombre que no es "Ronda N": el rótulo genérico. */
+export const ConPesaje = {
+  args: {
+    eventTitle: 'Campeonato Nacional de Powerlifting 2026',
+    slots: [
+      { key: 'day', label: 'Día', value: '2', note: 'dom 13 dic' },
+      { key: 'session', label: 'Tanda', value: 'B', note: '' },
+      { key: 'starts', label: 'Inicio', value: '17:15', note: 'Pesaje 15:15' },
+      { key: 'platform', label: 'Plataforma', value: '2', note: '' },
+    ],
+  },
+}
+
+/** Con día pero sin tanda todavía: un solo casillero. */
+export const SoloDia = {
+  args: { slots: [{ key: 'day', label: 'Día', value: '1', note: 'sáb 12 dic' }] },
+}
+
+/** Inscripta sin día todavía: dice "A confirmar". */
 export const TandaAConfirmar = {
-  args: { schedule: '', sessionDetail: '' },
+  args: { schedule: '', sessionDetail: '', slots: [] },
 }
 
 /** Sin torneo por delante: solo la credencial, sin día ni tanda. */
 export const SinTorneo = {
-  args: { eventTitle: '', division: '', categories: '', schedule: '', sessionDetail: '' },
+  args: {
+    eventTitle: '',
+    division: '',
+    categories: '',
+    schedule: '',
+    sessionDetail: '',
+    slots: [],
+  },
 }

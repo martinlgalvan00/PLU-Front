@@ -4729,6 +4729,8 @@
   max-width: 56ch;
 }
 
+/* Misma escala que "Me entreno solo/a": casilla de la marca, rótulo de 14px
+   y nota debajo. Antes era una casilla nativa más grande y en otro color. */
 .account-first-meet {
   align-items: flex-start;
   cursor: pointer;
@@ -4736,14 +4738,11 @@
   gap: 10px;
   grid-column: 1 / -1;
   max-width: 40rem;
+  min-height: 44px;
 }
 
-.account-first-meet input {
-  accent-color: var(--color-brand-gold);
-  block-size: 1.25rem;
-  flex: 0 0 auto;
-  inline-size: 1.25rem;
-  margin-top: 0.2rem;
+.account-first-meet input.check-input {
+  margin-top: 1px;
 }
 
 .account-first-meet__label,
@@ -4753,7 +4752,9 @@
 
 .account-first-meet__label {
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
 }
 
 .account-first-meet__note {
@@ -4898,6 +4899,36 @@
 @media (min-width: 640px) {
   #account-personal-data .form-grid--account {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * Campos de Datos personales: rótulo más liviano que el valor (el dato es lo
+ * que se lee, no el rótulo) y campos de 48px con texto de 15px. En mobile el
+ * texto va a 16px: con menos, iOS hace zoom al enfocar el campo.
+ */
+#account-personal-data .field__label {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#account-personal-data .field input:not([type='checkbox']):not([type='radio']),
+#account-personal-data .field select {
+  font-size: 16px;
+  min-height: 48px;
+  padding: 12px 14px;
+}
+
+#account-personal-data .field__select select {
+  padding-right: 40px;
+}
+
+@media (min-width: 640px) {
+  #account-personal-data .field input:not([type='checkbox']):not([type='radio']),
+  #account-personal-data .field select {
+    font-size: 15px;
   }
 }
 

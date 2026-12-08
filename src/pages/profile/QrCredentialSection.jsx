@@ -36,6 +36,7 @@ import { formatStoryDateRange, storyCardFilename } from '../../services/storyCar
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 import { spokenMemberCode } from '../../../shared/spokenMemberCode.js'
+import AthleteGateGuide from '../../components/ui/AthleteGateGuide.jsx'
 
 // Three.js viaja en su propio chunk: solo se descarga al abrir la vista 3D.
 const Credential3DViewer = lazy(
@@ -543,7 +544,13 @@ export default function QrCredentialSection({
   // Lo que se dicta: el XXX-XXX del atleta y, si todavía no llegó, el socio.
   const spokenCode = athleteSpokenCode({ doorCode, memberCode, locale })
   // "Pesaje 08:30 · Inicio 09:00 · Plataforma 1" en el PDF y la imagen.
-  const scheduleLabels = { weighIn: t('account.qr.door.weighIn'), starts: t('account.qr.door.starts') }
+  const scheduleLabels = {
+    weighIn: t('account.qr.door.weighIn'),
+    starts: t('account.qr.door.starts'),
+    day: t('account.qr.door.day'),
+    session: t('account.qr.door.session'),
+    platform: t('account.qr.door.platform'),
+  }
   // La imagen para el teléfono: lo mismo que el modo puerta, sin red.
   async function buildCredentialImage() {
     const meetFacts = competitorFacts(primaryMeet, { locale, labels: scheduleLabels })
@@ -590,6 +597,8 @@ export default function QrCredentialSection({
     memberCode,
     primaryMeet?.event,
     primaryMeet?.eventSlug,
+    // Otra tanda u otro horario también cambian la imagen.
+    JSON.stringify(primaryMeet?.schedule ?? null),
     validUntil,
     locale,
     doorCode,
@@ -630,6 +639,7 @@ export default function QrCredentialSection({
             categories: meetFacts?.categories?.join(' · ') ?? '',
             schedule: meetFacts?.schedule ?? '',
             sessionDetail: meetFacts?.sessionDetail ?? '',
+            slots: meetFacts?.slots ?? [],
           },
         },
       ],
@@ -886,6 +896,9 @@ export default function QrCredentialSection({
                 <span>{financingCountdownLabel}</span>
               </p>
             ) : null}
+
+            {/* Cómo es el ingreso: lo que te pide seguridad y qué hacer si algo falla. */}
+            <AthleteGateGuide />
         </>
       ) : (
         <>

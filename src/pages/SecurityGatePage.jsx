@@ -27,7 +27,22 @@ import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
 import { securityStationAccessError } from '../services/securityStation.js'
 
-const CheckInAppPage = lazy(() => import('./CheckInAppPage.jsx'))
+// Con el ConfigProvider de antd, igual que la ruta /checkin de App.jsx: sin él
+// la tabla de la lista toma el tema claro por defecto aunque la puerta esté
+// en oscuro (filas blancas con la tinta clara del tema, ilegibles).
+const CheckInAppPage = lazy(async () => {
+  const [{ default: Page }, { AppConfigProvider }] = await Promise.all([
+    import('./CheckInAppPage.jsx'),
+    import('../providers/AppConfigProvider.jsx'),
+  ])
+  return {
+    default: (props) => (
+      <AppConfigProvider>
+        <Page {...props} />
+      </AppConfigProvider>
+    ),
+  }
+})
 // Diferido como la app de check-in: el login de la puerta no baja la hoja del
 // panel (admin.css) hasta que hay una sesión de puesto.
 const SecurityStationPage = lazy(() => import('./SecurityStationPage.jsx'))

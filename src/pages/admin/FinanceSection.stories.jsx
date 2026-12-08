@@ -1,5 +1,6 @@
 import FinanceSection from './FinanceSection.jsx'
 import '../../styles/pages/admin.css'
+import '../../styles/pages/admin-minimal.css'
 
 /**
  * Libro de caja. El service está mockeado por historia interceptando
@@ -210,7 +211,13 @@ function withReport(rows) {
       if (/\/api\/events(\?|$)/.test(url)) return json({ events: [] })
       return original ? original(input, init) : new Response('{}', { status: 200 })
     }
-    return <Story />
+    // Sin el shell, las reglas del panel (`.admin-shell ...`) no aplican y el
+    // buscador y el selector de categoría se veían nativos en la captura.
+    return (
+      <div className="admin-shell" style={{ background: 'var(--admin-canvas)', padding: '24px' }}>
+        <Story />
+      </div>
+    )
   }
 }
 

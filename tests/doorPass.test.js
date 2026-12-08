@@ -7,6 +7,7 @@ import {
   formatWeightClass,
   initialDoorPassIndex,
 } from '../src/lib/doorPass.js'
+import { competitionSlots } from '../src/lib/eventSchedule.js'
 
 describe('categoría de peso', () => {
   it('se lee como en la plataforma', () => {
@@ -104,5 +105,50 @@ describe('monograma y pase inicial', () => {
     ).toBe(1)
     expect(initialDoorPassIndex([{ state: 'payment_pending' }])).toBe(0)
     expect(initialDoorPassIndex([])).toBe(0)
+  })
+})
+
+describe('casilleros de día y tanda', () => {
+  const schedule = {
+    dayId: 'd1',
+    dayIndex: 0,
+    dayLabel: 'Día 1',
+    dayDate: '2026-12-12',
+    sessionId: 's1',
+    sessionName: 'Ronda 3.A',
+    startsAt: '2026-12-12T14:00:00-03:00',
+    weighInAt: null,
+    platform: 'Plataforma 1',
+  }
+  const pick = (slots) => slots.map(({ key, label, value, note }) => [key, label, value, note])
+
+  it('parte la tanda del cronograma en rótulo y valor corto', () => {
+    expect(pick(competitionSlots(schedule))).toEqual([
+      ['day', 'Día', '1', 'sáb 12 dic'],
+      ['session', 'Ronda', '3.A', ''],
+      ['starts', 'Inicio', '14:00', ''],
+      ['platform', 'Plataforma', '1', ''],
+    ])
+  })
+
+  it('con pesaje lo anota bajo el inicio; un nombre sin prefijo usa el rótulo genérico', () => {
+    const slots = competitionSlots(
+      { ...schedule, sessionName: 'B', weighInAt: '2026-12-12T12:00:00-03:00' },
+      'es',
+      { session: 'Tanda', weighIn: 'Pesaje' },
+    )
+    expect(pick(slots)[1]).toEqual(['session', 'Tanda', 'B', ''])
+    expect(pick(slots)[2]).toEqual(['starts', 'Inicio', '14:00', 'Pesaje 12:00'])
+  })
+
+  it('con día y sin tanda queda solo el día; sin día, nada', () => {
+    const dayOnly = { ...schedule, sessionId: null, sessionName: null, startsAt: null, platform: null }
+    expect(pick(competitionSlots(dayOnly))).toEqual([['day', 'Día', '1', 'sáb 12 dic']])
+    expect(competitionSlots({ ...schedule, dayId: null })).toEqual([])
+    expect(competitionSlots(null)).toEqual([])
+  })
+
+  it('competitorFacts los trae listos para la credencial', () => {
+    expect(competitorFacts({ schedule }).slots).toHaveLength(4)
   })
 })

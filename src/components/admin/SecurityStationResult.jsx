@@ -15,6 +15,9 @@ const ZERO_WIDTH = String.fromCharCode(0x200b)
  *
  * `clearMs` dibuja una barra que se vacía hasta que la pantalla vuelve a
  * "Listo": quien está en la puerta sabe cuánto le queda para cotejar la foto.
+ *
+ * `next` es qué hacer ahora (pasa y sigue, o a dónde derivar): el veredicto
+ * solo dice qué pasó, y en la puerta no hay tiempo de deducir el resto.
  */
 export default function SecurityStationResult({
   status,
@@ -25,6 +28,7 @@ export default function SecurityStationResult({
   scanId = 0,
   clearMs = 0,
   note = '',
+  next = '',
 }) {
   const { t, locale } = useI18n()
   const name = person?.name ?? t('securityGate.station.unnamed')
@@ -61,6 +65,7 @@ export default function SecurityStationResult({
         <Icon className="station-result__icon" size={34} aria-hidden />
         <strong>{label}</strong>
       </div>
+      {next && <p className="station-result__next">{next}</p>}
       {/* QR de la hoja de práctica: la ficha es real, el ingreso no. */}
       {person?.practice && (
         <p className="station-result__practice">

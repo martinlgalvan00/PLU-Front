@@ -108,6 +108,20 @@
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
+/* El campo a la altura del botón (48px), con la misma escala que Datos
+   personales; 16px en mobile para que iOS no haga zoom al enfocarlo. */
+.coach-card .account-coach-question .coach-field input[role='combobox'] {
+  font-size: 16px;
+  min-height: 48px;
+  padding: 12px 14px;
+}
+
+@media (min-width: 640px) {
+  .coach-card .account-coach-question .coach-field input[role='combobox'] {
+    font-size: 15px;
+  }
+}
+
 .coach-card .account-coach-question__row .account-verify__otp-submit:hover:not(:disabled) {
   background: var(--color-brand-action-hover);
 }
