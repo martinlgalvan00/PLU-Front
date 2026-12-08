@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets.jsx'
-import TicketHolderGuide from '../../components/ui/TicketHolderGuide.jsx'
 import { WARMUP_ZONE_SCOPE } from '../../lib/warmupAccess.js'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
@@ -10,6 +9,9 @@ import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
 import { ticketStoryDesigns } from '../../services/ticketStoryService.js'
 import { meRequest } from '../../lib/api.js'
 import { hasPermission } from '../../lib/permissions.js'
+
+// La guía (reproductor + textos) baja recién cuando hay entradas para mostrarla.
+const TicketHolderGuide = lazy(() => import('../../components/ui/TicketHolderGuide.jsx'))
 import { eventsAcceptingGuests } from '../../services/guestListService.js'
 import { issueTestTicket } from '../../services/ticketApi.js'
 
@@ -213,11 +215,13 @@ export default function AccountTicketsSection({
       />
       {/* Con al menos una entrada: cómo usarla (QR, puerta, tandas, sin señal). */}
       {accountTickets.status === 'ready' && accountTickets.wallets.length > 0 ? (
-        <TicketHolderGuide
-          events={guideEvents(accountTickets.wallets)}
-          onNavigate={onNavigate}
-          coach={hasCoachCredential(accountTickets.wallets)}
-        />
+        <Suspense fallback={null}>
+          <TicketHolderGuide
+            events={guideEvents(accountTickets.wallets)}
+            onNavigate={onNavigate}
+            coach={hasCoachCredential(accountTickets.wallets)}
+          />
+        </Suspense>
       ) : null}
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
       {storyDesigns.length > 0 ? (

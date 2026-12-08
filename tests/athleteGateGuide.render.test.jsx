@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AthleteGateGuide, { ATHLETE_GUIDE_CHAPTERS } from '../src/components/ui/AthleteGateGuide.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
-import es from '../src/i18n/locales/es.js'
-import en from '../src/i18n/locales/en.js'
+import es from '../src/i18n/locales/gateGuide.es.js'
+import en from '../src/i18n/locales/gateGuide.en.js'
 
 function renderGuide() {
   return render(
