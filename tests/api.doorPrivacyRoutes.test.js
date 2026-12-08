@@ -434,6 +434,64 @@ describe('puesto de Seguridad en vivo', () => {
     }
   })
 
+  it('a quien entrena le lista sus atletas con día y tanda, sin ids internos', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    const registrationSessions = vi.fn(async () => new Map([
+      ['inscripcion-interna-a', { id: 'tanda-interna-a', name: 'Ronda 2.A', platform: 'Plataforma 2', starts_at: '2099-12-05T10:30:00-03:00' }],
+    ]))
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration: vi.fn(async () => ({ checkIn: { id: 'in-1' } })),
+      registrationWarmupAccess: async () => ({
+        reason: 'coach',
+        coaching: [
+          { registration_id: 'inscripcion-interna-a', name: 'Tomás Ibarra', day: '2099-12-05', day_label: 'Día 1', today: true },
+          { registration_id: 'inscripcion-interna-b', name: 'Paula Medina', day: '2099-12-06', day_label: 'Día 2', today: false },
+        ],
+      }),
+      registrationSessions,
+    }, {
+      supabase: supabaseDouble(null, openEvent),
+      athleteRepository: {
+        staffCredential: async () => ({
+          athlete: { full_name: 'Coach Ficticio' },
+          registration: { id: REGISTRATION_ID, event_id: EVENT_ID },
+        }),
+      },
+    }))
+    try {
+      const response = await scan(server, ATHLETE_TOKEN)
+      const text = await response.text()
+      expect(text).not.toContain('inscripcion-interna')
+      expect(text).not.toContain('tanda-interna')
+      expect(JSON.parse(text).person.coaching).toEqual([
+        {
+          name: 'Tomás Ibarra',
+          today: true,
+          schedule: {
+            day: 'Día 1',
+            date: '2099-12-05',
+            session: 'Ronda 2.A',
+            platform: 'Plataforma 2',
+            startsAt: '2099-12-05T10:30:00-03:00',
+            weighInAt: null,
+          },
+        },
+        {
+          name: 'Paula Medina',
+          today: false,
+          schedule: { day: 'Día 2', date: '2099-12-06', session: null, platform: null, startsAt: null, weighInAt: null },
+        },
+      ])
+      expect(registrationSessions).toHaveBeenCalledWith(['inscripcion-interna-a', 'inscripcion-interna-b'])
+    } finally {
+      await server.close()
+    }
+  })
+
   it('la foto del competidor sale por un enlace firmado para esta cuenta y este evento', async () => {
     vi.stubEnv('AUTH_SECRET', 'secreto-de-prueba')
     readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))

@@ -106,6 +106,50 @@ export const CompetidorYaIngreso = {
 }
 
 /** Entrenador con credencial de calentamiento. */
+/** Compite otro día y hoy entra a la entrada en calor por los atletas que entrena. */
+export const CompetidorQueEntrena = {
+  args: {
+    status: 'checked_in',
+    label: 'Ingreso registrado',
+    Icon: CheckCircle2,
+    scanId: 1,
+    person: {
+      kind: 'athlete',
+      name: 'Diego Ferrari',
+      detail: 'Raw · Open',
+      credential: null,
+      warmup: { allowed: true, reason: 'coach' },
+      schedule: { day: 'Día 2', date: '2099-12-13', session: 'Ronda 7.B', platform: 'Plataforma 1' },
+      coaching: [
+        {
+          name: 'Tomás Ibarra',
+          today: true,
+          schedule: {
+            day: 'Día 1',
+            date: TODAY,
+            session: 'Ronda 2.A',
+            platform: 'Plataforma 2',
+            startsAt: `${TODAY}T10:30:00-03:00`,
+          },
+        },
+        {
+          name: 'Paula Medina',
+          today: false,
+          schedule: { day: 'Día 2', date: '2099-12-13', session: 'Ronda 5.B' },
+        },
+      ],
+      portraitUrl: PORTRAIT,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Competidor · Entrenador/a')).toBeInTheDocument()
+    await expect(canvas.getByText('Entrena a')).toBeInTheDocument()
+    await expect(canvas.getByText('Tomás Ibarra')).toBeInTheDocument()
+    await expect(canvas.getByText(/Ronda 2.A · 10:30 · Plataforma 2/)).toBeInTheDocument()
+  },
+}
+
 export const Entrenador = {
   args: {
     status: 'checked_in',
