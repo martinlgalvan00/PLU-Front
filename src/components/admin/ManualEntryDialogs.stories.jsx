@@ -191,8 +191,10 @@ export const AfiliacionFaltanDatos = {
   play: async () => {
     await screen.findByRole('radio', { name: /Afiliación anual/ })
     await userEvent.click(screen.getByRole('button', { name: 'Dar de alta' }))
-    await expect(await screen.findByText('Elegí un atleta.')).toBeVisible()
-    await expect(screen.getByRole('combobox', { name: 'Atleta' })).toHaveFocus()
+    // Se vuelve a buscar en cada intento: si la story se monta de nuevo, el
+    // nodo que encontró `findByText` queda fuera del documento y no es visible.
+    await waitFor(() => expect(screen.getByText('Elegí un atleta.')).toBeVisible())
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Atleta' })).toHaveFocus())
   },
 }
 
