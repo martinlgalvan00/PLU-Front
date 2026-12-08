@@ -134,6 +134,11 @@ jobs:
         # del código XXX-XXX del atleta (20280112100000). Corre en una
         # transacción con rollback: no deja datos para los tests de después.
         run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/athlete_gate_code_flow.sql
+      - name: Ticket expiry and reopen SQL flow
+        # El vencimiento no se come un comprobante, la reapertura acredita la
+        # orden vencida y no rehabilita una que canceló el staff
+        # (20280113100000). Transacción con rollback.
+        run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/ticket_expiry_holds_proof.sql
       - name: Export Supabase local connection as env vars
         run: |
           # supabase:assert pide URL/key de servidor Y de browser (VITE_*).

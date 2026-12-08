@@ -1,5 +1,7 @@
 -- El vencimiento de entradas no se come un comprobante, y una orden ya
 -- cancelada con comprobante se puede reabrir para que Finanzas la acredite.
+-- Una orden que canceló el staff no se reabre por este camino
+-- (20280113100000): vuelve solo por "Rehabilitar".
 -- Abre transacción y hace rollback: no deja fixtures.
 
 begin;
@@ -11,6 +13,7 @@ declare
   v_bare uuid := gen_random_uuid();
   v_held uuid := gen_random_uuid();
   v_rejected uuid := gen_random_uuid();
+  v_staff_cancelled uuid := gen_random_uuid();
   v_target uuid := gen_random_uuid();
   v_settle uuid := gen_random_uuid();
   v_status text;
@@ -98,6 +101,37 @@ begin
     raise exception 'Se reabrió una orden que Finanzas ya rechazó.';
   exception when sqlstate 'PLU03' then null;
   end;
+
+  -- Cancelada a propósito por el staff (cancelled_at), con comprobante: la
+  -- reapertura con permiso de puerta no la vuelve a habilitar.
+  insert into public.ticket_orders (
+    id, event_id, buyer_name, buyer_email, amount, currency, provider,
+    manual_payment_channel, status, reference, payment_proof_path,
+    payment_proof_uploaded_at, cancelled_at
+  ) values (
+    v_staff_cancelled, v_event, 'Cancelada por staff', 'staff-cancel@example.invalid', 15000, 'ARS',
+    'manual', 'bank_transfer', 'cancelado', 'SMOKE-STAFF-' || v_staff_cancelled,
+    v_staff_cancelled::text || '/comprobante.jpg', now(), now()
+  );
+  insert into public.tickets (
+    ticket_code, order_id, event_id, attendee_name, attendee_dni,
+    ticket_type_id, unit_price, status, is_primary_credential,
+    valid_from, valid_until
+  ) values (
+    'SMOKE-STAFF-' || v_staff_cancelled, v_staff_cancelled, v_event, 'Cancelada Staff', '40111666',
+    v_type, 15000, 'cancelada', true, now(), now() + interval '2 days'
+  );
+  begin
+    perform public.staff_reopen_cancelled_ticket_order(
+      v_staff_cancelled, 'smoke', 'transferencia revertida por el banco'
+    );
+    raise exception 'Se reabrió una orden que el staff canceló a propósito.';
+  exception when sqlstate 'PLU03' then null;
+  end;
+  select status into v_status from public.tickets where order_id = v_staff_cancelled;
+  if v_status <> 'cancelada' then
+    raise exception 'La entrada de la orden cancelada por el staff quedó %.', v_status;
+  end if;
 
   insert into public.ticket_orders (
     id, event_id, buyer_name, buyer_email, amount, currency, provider,
