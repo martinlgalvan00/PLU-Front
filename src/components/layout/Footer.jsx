@@ -80,7 +80,10 @@ export default function Footer({ onNavigate, navEvents = [], checkoutFocus = fal
       {/* Cierre a sangre: banda oscura en los dos temas con el magnesio como
           único material. Vive fuera de __inner para cubrir todo el ancho. */}
       {checkoutFocus ? null : (
-        <div className="institutional-footer__cta surface-dark-island bg-surface bg-surface--chalk">
+        <div
+          className="institutional-footer__cta surface-dark-island bg-surface bg-surface--chalk"
+          data-photo="deferred"
+        >
           <ChalkField />
           <div className="institutional-footer__cta-inner">
             <p className="institutional-footer__kicker">{t('footer.actionEyebrow')}</p>

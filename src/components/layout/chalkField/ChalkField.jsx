@@ -49,6 +49,39 @@ function observeSettled(element, onChange, { threshold = 0, margin = 0 } = {}) {
   }
 }
 
+/**
+ * Llama a `run` la primera vez que la persona scrollea (o ya está
+ * scrolleada). Al cargar una ruta, sus secciones diferidas dejan la página
+ * corta un rato y el footer queda "cerca" sin que nadie haya bajado: eso no
+ * alcanza para pedir 140 KB de Three.js en medio del primer render.
+ */
+function afterFirstScroll(run) {
+  if (window.scrollY > 0) {
+    run()
+    return () => {}
+  }
+  const onScroll = () => {
+    window.removeEventListener('scroll', onScroll)
+    run()
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
+  return () => window.removeEventListener('scroll', onScroll)
+}
+
+/** Después del `load` de la página y de un respiro: lo diferible no compite con el primer render. */
+function afterPageSettles(run, delay = 1500) {
+  let timer = 0
+  const schedule = () => {
+    timer = window.setTimeout(run, delay)
+  }
+  if (document.readyState === 'complete') schedule()
+  else window.addEventListener('load', schedule, { once: true })
+  return () => {
+    window.clearTimeout(timer)
+    window.removeEventListener('load', schedule)
+  }
+}
+
 function cssVar(element, name, fallback) {
   const value = getComputedStyle(element).getPropertyValue(name).trim()
   return value || fallback
@@ -65,11 +98,55 @@ function cssVar(element, name, fallback) {
  *   del magnesio, que queda como fallback (sin WebGL, gama baja o reducir
  *   movimiento).
  *
- * Three.js se pide recién cuando el cierre está a 400px de la pantalla, en su
- * propio chunk, y el loop corre solo mientras se ve y la pestaña está visible.
+ * Three.js se pide recién cuando la persona scrolleó y el cierre está a 400px
+ * de la pantalla, en su propio chunk, y el loop corre solo mientras se ve y la
+ * pestaña está visible.
  */
 export default function ChalkField() {
   const layerRef = useRef(null)
+
+  // La foto del magnesio (fallback de la escena) arranca diferida
+  // (data-photo="deferred" en Footer.jsx): se pide cuando el cierre está cerca
+  // y la página ya asentó, o apenas la persona scrollea hacia él.
+  useEffect(() => {
+    const host = layerRef.current?.parentElement
+    if (!host || host.dataset.photo !== 'deferred') return undefined
+    if (typeof IntersectionObserver === 'undefined') {
+      host.dataset.photo = 'ready'
+      return undefined
+    }
+    let near = false
+    let settled = false
+    let scrolled = false
+    const show = () => {
+      if (near && (settled || scrolled)) {
+        host.dataset.photo = 'ready'
+        cleanup()
+      }
+    }
+    const stopNear = observeSettled(
+      host,
+      (isNear) => {
+        near = isNear
+        show()
+      },
+      { margin: 600 },
+    )
+    const stopSettled = afterPageSettles(() => {
+      settled = true
+      show()
+    })
+    const stopScroll = afterFirstScroll(() => {
+      scrolled = true
+      show()
+    })
+    function cleanup() {
+      stopNear()
+      stopSettled()
+      stopScroll()
+    }
+    return cleanup
+  }, [])
 
   useEffect(() => {
     const host = layerRef.current?.parentElement
@@ -126,15 +203,27 @@ export default function ChalkField() {
         })
     }
 
+    let near = false
+    let scrolled = false
+    let requested = false
+    const maybeLoad = () => {
+      if (requested || !near || !scrolled) return
+      requested = true
+      stopNear()
+      load()
+    }
     const stopNear = observeSettled(
       host,
-      (near) => {
-        if (!near) return
-        stopNear()
-        load()
+      (isNear) => {
+        near = isNear
+        maybeLoad()
       },
       { margin: 400 },
     )
+    const stopScroll = afterFirstScroll(() => {
+      scrolled = true
+      maybeLoad()
+    })
     const stopVisible = observeSettled(host, (inView) => {
       visible = inView
       sync()
@@ -144,6 +233,7 @@ export default function ChalkField() {
     return () => {
       cancelled = true
       stopNear()
+      stopScroll()
       stopVisible()
       document.removeEventListener('visibilitychange', sync)
       scene?.dispose()

@@ -39,6 +39,13 @@
   position: absolute;
 }
 
+/* Foto diferida (ChalkField): hasta que el cierre está cerca queda solo el
+   obsidiana del scrim, sin pedir la imagen en el primer render. */
+.bg-surface--chalk[data-photo='deferred']::before {
+  animation: none;
+  background: var(--plu-obsidian);
+}
+
 /* Con la escena viva, la foto se va y queda una luz fría muy baja detrás. */
 .bg-surface--chalk[data-scene='live']::before {
   animation: none;
