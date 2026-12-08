@@ -134,3 +134,30 @@ punta, solo cuadros.
 ## Sonido
 Sin audio. Para sumarlo, poné un tema con derechos en `assets/music.mp3` y agregá un
 `<audio id="musica" ...>` en index.html. Ver la guía de sonido de HyperFrames.
+
+## Ronda 6 (08/12) · ritmo y versión vertical
+**Qué cambió.**
+- 16:9 (renders/prime-time-16x9-v6.mp4, 47,7 s, 15,5 MB): sin los ~3,5 s quietos al final
+  de la regla ni los ~2,5 s al final de porque.
+- El hueco de 19,5–19,7 s (anillos que desaparecían y volvían a 20,6 s) y el cuadro de caja
+  vacía de 22,6 s ya no existen: los diez viajan redondos de la caja a su fila y se pliegan
+  con el escenario.
+- Vertical (vertical/renders/prime-time-9x16-v1.mp4): recompuesta para Reels e historias.
+  Ver SPEC, "v6 y vertical".
+
+**Medido vs. mirado.**
+- `check` 0 errores en las dos. Quedan los mismos avisos de siempre: contraste transitorio a
+  los 13,25 s (texto entintándose), seleccion.html largo y sin audio (elegido).
+- 16:9: miré el pago cuadro a cuadro (19,38–23 s), los cortes de 30,7 y 40,2 s, el cierre, y
+  ocho cuadros del MP4 final. "vos" queda en el mismo píxel a los dos lados de cada corte.
+- Vertical: 20 cuadros de 0,6 a 47,5 s. La primera prueba mostró dos fallas que ya
+  arreglé: los bloques de texto habían quedado dentro del envoltorio escalado y salían del
+  cuadro, y la caja Nacional subía a la zona del texto.
+
+**Lo más flojo ahora.**
+- En la vertical, el texto chico de porque (30 px) es el mínimo legible: no se puede achicar
+  más.
+- La bandera ocupa la franja de abajo, donde Instagram dibuja la descripción. Es decorativa
+  y no se pierde nada, pero en el feed se va a ver tapada en parte.
+- No miré ninguna de las dos a velocidad real en un teléfono.
+

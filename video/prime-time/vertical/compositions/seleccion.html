@@ -17,6 +17,15 @@
       color: #f5faff;
       font-family: "Poppins", sans-serif;
     }
+    /* Vertical: el diagrama vive en su franja, debajo del texto. Lo que la cámara sube
+       por encima (la caja Nacional, la línea de selección) se apaga antes de llegar al
+       texto, como en 16:9 salía por el borde superior del cuadro. */
+    #s1-band {
+      position: absolute;
+      inset: 0;
+      -webkit-mask-image: linear-gradient(180deg, transparent 640px, #000 720px);
+      mask-image: linear-gradient(180deg, transparent 640px, #000 720px);
+    }
     /* Vertical: el diagrama de la versión 16:9 al 80 %, debajo del texto. Pantalla =
        0,8·mundo + (−492, 554): el carril de "vos" (x 1290) queda en x 540 y el campo
        (y 170–930 con la cámara en 0) en y 690–1298. Transform fijo en CSS: GSAP anima
@@ -223,6 +232,7 @@
   </style>
 
   <div id="root" data-composition-id="seleccion" data-width="1080" data-height="1920">
+    <div id="s1-band">
     <div id="s1-shift">
     <div id="s1-world">
       <svg id="s1-svg" viewBox="0 0 1920 3240" xmlns="http://www.w3.org/2000/svg">
@@ -241,6 +251,8 @@
         <circle id="s1-vos-halo" cx="1290" cy="330" r="0" fill="rgba(117,191,234,0.24)" />
         <circle id="s1-vos" cx="1290" cy="330" r="10" fill="#75bfea" />
       </svg>
+    </div>
+    </div>
     </div>
 
     <div class="s1-block" id="s1-b-temporada">
@@ -264,7 +276,6 @@
       <div class="s1-text w-split" data-copy="primeTime.gates.1.text">DOTS pondera el total por el peso corporal, así se compara el rendimiento entre categorías distintas. Entran los mejores del ranking.</div>
     </div>
 
-    </div>
     <div id="s1-stage">
       <div id="s1-sheen"></div>
       <div id="s1-pt" data-copy="primeTime.tiers.2.label">Prime Time</div>

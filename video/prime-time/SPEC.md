@@ -4,8 +4,8 @@ GOAL:    que quien lo vea termine entendiendo que a Prime Time no se llega solo
          clasificando al Nacional: hay dos filtros, Totales Mínimos y Ranking DOTS.
 OUTPUT:  HyperFrames, 1920 × 1080, 30 fps. Sin audio (no hay pista con derechos;
          nada pago de catálogo sin OK del usuario).
-TIME:    49,5 s × 30 = 1485 cuadros. Escenas: seleccion 23 s · regla 8,5 s ·
-         porque 10,5 s · cierre 7,5 s. Capas: fondo (moleteado + bandera) · particulas ·
+TIME:    (v6) 47,7 s × 30 = 1431 cuadros. Escenas: seleccion 0–23 s · regla 23–30,7 s ·
+         porque 30,7–40,2 s · cierre 40,2–47,7 s. (v5: 49,5 s; regla 8,5 s y porque 10,5 s.) Capas: fondo (moleteado + bandera) · particulas ·
          escenas.
 
 FUENTE:  todo texto con `data-copy="<ruta>"` sale de `NATIONAL_CHAMPIONSHIP` en
@@ -97,7 +97,7 @@ PARTÍCULAS (pedido del usuario, ronda 4): magnesio/tiza, motas nítidas sin glo
          magnesio en el choque PRIME/TIME · polvo dorado de la barra del logo (v5: 46,2 s) ·
          (v5) estela de "vos" en sus viajes entre escenas (semilla propia, 5050, para no
          alterar las ráfagas de v4).
-BANDERA: loop de seda del equipo (assets/flag.mp4) en fondo.html desde 42 s, `lighten`.
+BANDERA: loop de seda del equipo (assets/flag.mp4) en fondo.html desde 40,2 s (v6; 42 s en v5), `lighten`.
          (v5) El `lighten` y una máscara van en un envoltorio (#fondo-flagwrap): la bandera
          entra con un barrido de luz de izquierda a derecha (borde suave 30 %, 42,0–43,5,
          power2.inOut), no con un fundido.
@@ -110,3 +110,23 @@ QA:      1,0 (miniatura y vos) · 4,8 (barrido a mitad) · 8,9 (llegada a NACION
          15,2 (corte DOTS) · 21,0 (PRIME TIME) · 27,0 (regla) · 39,5 (seis verbos) ·
          46,5 (logo). (v5) Cortes, cuadro a cuadro: 22,93 · 22,97 · 23,0 · 31,43 · 31,47 ·
          31,5 · 41,93 · 41,97 · 42,0 (el anillo en el mismo píxel a los dos lados).
+
+## v6 y vertical 9:16 (08/12)
+- v6 16:9: mismas escenas, sin tramos quietos. La regla sale 0,8 s antes y porque 1,0 s
+  antes; todo lo posterior se corre (cierre arranca en 40,2 s). Los diez de la tanda viajan
+  en coordenadas de pantalla (#s1-pt-leaders) desde la caja hasta su fila mientras crece
+  el escenario, y bajan con él al plegarse: ya no hay cuadro de caja vacía.
+- Vertical (`vertical/`, 1080 × 1920, mismos tiempos que v6): recompuesta, no achicada.
+  - Texto en la franja 190–670; nada en los 168 px de arriba (barra de la app).
+  - Diagrama al 80 % debajo del texto: pantalla = 0,8·mundo + (−492, 554), con máscara
+    640→720 px para que lo que sube la cámara no pise el texto. particulas.html usa la
+    misma cuenta.
+  - Pago: PRIME sobre TIME, escenario 972 × 1140 (y 180–1320).
+  - Regla y porque en una columna: espina en x 111,5, la misma en las dos escenas, así
+    "vos" sube y baja en línea recta. Los verbos de porque nacen grandes (×1,7) en su
+    lugar, porque no hay hueco a la derecha.
+  - Cierre: logo a 900 px; su barra dorada en y 737,5, la misma altura que el subrayado
+    de la regla. La bandera flamea en la mitad de abajo y entra con un barrido de abajo
+    hacia arriba.
+  - Textos: `npm run sync` dentro de `vertical/` (su script apunta un nivel más arriba).
+
