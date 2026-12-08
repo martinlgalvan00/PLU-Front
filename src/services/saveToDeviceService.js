@@ -64,10 +64,14 @@ export function resolveSaveTarget(probe = null) {
 /**
  * Guarda el archivo según la plataforma.
  * @param {{ blob: Blob, filename: string }} file
- * @returns {Promise<{ target: SaveTarget, outcome: 'saved' | 'opened' | 'cancelled' }>}
+ * @param {{ retryOnGesture?: boolean }} [options]
+ *   `retryOnGesture`: si iOS rechaza la hoja porque el toque ya no está activo
+ *   (el archivo se armó después del clic), devolver `needs-gesture` en vez de
+ *   descargar a Archivos: la pantalla pide un segundo toque y ahí sí va a Fotos.
+ * @returns {Promise<{ target: SaveTarget, outcome: 'saved' | 'opened' | 'cancelled' | 'needs-gesture' }>}
  *   `opened`: se abrió la hoja de iOS (la persona termina eligiendo "Guardar").
  */
-export async function saveToDevice({ blob, filename }) {
+export async function saveToDevice({ blob, filename }, { retryOnGesture = false } = {}) {
   const file = new File([blob], filename, { type: blob.type })
   const target = resolveSaveTarget(file)
   if (target === 'photos') {
@@ -76,6 +80,9 @@ export async function saveToDevice({ blob, filename }) {
       return { target, outcome: 'opened' }
     } catch (error) {
       if (error?.name === 'AbortError') return { target, outcome: 'cancelled' }
+      if (retryOnGesture && error?.name === 'NotAllowedError') {
+        return { target, outcome: 'needs-gesture' }
+      }
       // La hoja no se pudo abrir (permiso, tipo): queda la descarga a Archivos.
       downloadCard(blob, filename)
       return { target: 'download', outcome: 'saved' }

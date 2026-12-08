@@ -93,3 +93,25 @@ describe('saveToDevice', () => {
     expect(downloadCard).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('saveToDevice con retryOnGesture', () => {
+  it('iOS rechaza la hoja por tiempo: pide un segundo toque en vez de mandar a Archivos', async () => {
+    const share = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('gesto'), { name: 'NotAllowedError' }))
+    setDevice({ ua: IPHONE, touch: 5, share, canShare: () => true })
+    const result = await saveToDevice(video, { retryOnGesture: true })
+    expect(result).toEqual({ target: 'photos', outcome: 'needs-gesture' })
+    expect(downloadCard).not.toHaveBeenCalled()
+  })
+
+  it('sin la opción conserva el comportamiento de siempre: descarga a Archivos', async () => {
+    const share = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('gesto'), { name: 'NotAllowedError' }))
+    setDevice({ ua: IPHONE, touch: 5, share, canShare: () => true })
+    const result = await saveToDevice(video)
+    expect(result).toEqual({ target: 'download', outcome: 'saved' })
+    expect(downloadCard).toHaveBeenCalledTimes(1)
+  })
+})

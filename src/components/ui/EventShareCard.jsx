@@ -421,13 +421,13 @@ export default function EventShareCard({
         )}
 
         <div className="share-card__footer-col">
-          <span className="share-card__qr-caption">
-            {qrSrc
-              ? isMembership
-                ? t('shareCard.qrScanMembership')
-                : t('shareCard.qrScan')
-              : t('shareCard.issued', { date: issuedDate })}
-          </span>
+          {/* Sin QR no hay nada que escanear: queda solo la fecha de emisión
+              (antes salía dos veces seguidas). */}
+          {qrSrc ? (
+            <span className="share-card__qr-caption">
+              {isMembership ? t('shareCard.qrScanMembership') : t('shareCard.qrScan')}
+            </span>
+          ) : null}
           <span className="share-card__issued">{t('shareCard.issued', { date: issuedDate })}</span>
         </div>
 

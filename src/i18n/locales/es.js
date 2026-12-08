@@ -2113,6 +2113,9 @@ export default {
       passDirections: 'Cómo llegar',
       download: 'Descargar credencial',
       downloadBusy: 'Preparando la imagen…',
+      // iPhone: la imagen tardó más que el toque; uno más abre "Guardar imagen".
+      downloadReady: 'Guardar',
+      downloadReadyHint: 'La imagen está lista: tocá «Guardar» para pasarla a Fotos.',
       downloadHint: 'Guardala en el teléfono: en la puerta sirve aunque no haya señal.',
       downloadError: 'No se pudo armar la imagen. Probá de nuevo o usá "Mostrar en la puerta".',
       downloadGroup: 'Descargar la credencial',
@@ -4885,6 +4888,7 @@ export default {
         'Transferí el monto y adjuntá el comprobante dentro de las 24 horas: pasado ese plazo la orden se cancela. Administración lo valida en hasta 48 horas antes de habilitar tu QR.',
       viewTicket: 'Ver mi entrada',
       downloadPass: 'Descargar imagen',
+      downloadPassReady: 'Guardar imagen',
       printPass: 'Imprimir entrada',
       gateCodeLabel: 'Código de puerta',
       gateCodeHint:
@@ -5578,6 +5582,7 @@ export default {
     hintSquare: 'PNG 1080×1080 · Listo para Instagram y redes sociales',
     hintStory: 'PNG 1080×1920 · Formato historia de Instagram',
     generating: 'Generando imagen…',
+    downloadReady: 'Guardar imagen',
     download: 'Descargar PNG',
     share: 'Compartir',
     errorMessage: 'Ocurrió un error al generar la imagen. Intentá de nuevo.',

@@ -38,6 +38,7 @@ import {
   generateEventCard,
   preloadEventCardCapture,
 } from '../../services/eventCardService.js'
+import { useDeviceSave } from '../../hooks/useDeviceSave.js'
 
 async function waitForPassImagesReady(node, { timeoutMs = 4000 } = {}) {
   if (!node) return
@@ -86,8 +87,12 @@ export default function BuyerTicketsWallet({
   const lastIndexRef = useRef(0)
   const [dayKey, setDayKey] = useState('all')
   const [pickedId, setPickedId] = useState(null)
-  const [downloading, setDownloading] = useState(false)
+  // `downloading` es la impresión; la imagen la lleva `passSave` (se arma al
+  // primer gesto y va a Fotos en iPhone, a Galería en Android).
+  const [printing, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
+  const passSave = useDeviceSave()
+  const downloading = printing || passSave.state === 'busy'
   const [doorOpen, setDoorOpen] = useState(false)
   const qrReady = orderStatus === 'aprobado'
   const dayOptions = { locale, catalogTypes }
@@ -214,18 +219,35 @@ export default function BuyerTicketsWallet({
     return { blob, filename }
   }
 
-  async function handleDownload(ticket) {
-    setDownloading(true)
+  // Qué entrada y con qué datos: si cambia el QR o el titular, se arma de nuevo.
+  function passKey(ticket) {
+    return [
+      ticket?.id,
+      ticket?.ticketCode,
+      ticket?.gateCode,
+      ticket?.attendeeName,
+      ticket?.status,
+    ].join('|')
+  }
+
+  async function buildPassImage(ticket) {
+    const captured = await capturePass(ticket)
+    if (!captured) throw new Error('Sin pase para capturar')
+    return captured
+  }
+
+  function primeDownload(ticket) {
+    if (ticket) passSave.prime(passKey(ticket), () => buildPassImage(ticket))
+  }
+
+  function handleDownload(ticket) {
     setDownloadError('')
-    try {
-      const captured = await capturePass(ticket)
-      if (captured) downloadCard(captured.blob, captured.filename)
-    } catch (err) {
-      console.error('BuyerTicketsWallet: descarga de entrada', err)
-      setDownloadError(t('pages.tickets.downloadPassError'))
-    } finally {
-      setDownloading(false)
-    }
+    passSave
+      .save(passKey(ticket), () => buildPassImage(ticket))
+      .catch((err) => {
+        console.error('BuyerTicketsWallet: descarga de entrada', err)
+        setDownloadError(t('pages.tickets.downloadPassError'))
+      })
   }
 
   async function handlePrint(ticket) {
@@ -704,8 +726,15 @@ export default function BuyerTicketsWallet({
                         className="buyer-tickets-wallet__text"
                         disabled={pdf.busy || downloading}
                         onClick={() => handleDownload(selected)}
+                        onPointerDown={() => primeDownload(selected)}
+                        onPointerEnter={() => primeDownload(selected)}
+                        onFocus={() => primeDownload(selected)}
                       >
-                        {downloading ? t('pages.tickets.downloadingPass') : t('pages.tickets.downloadPass')}
+                        {passSave.state === 'busy'
+                          ? t('pages.tickets.downloadingPass')
+                          : passSave.state === 'ready'
+                            ? t('pages.tickets.downloadPassReady')
+                            : t('pages.tickets.downloadPass')}
                       </button>
                       <button
                         type="button"

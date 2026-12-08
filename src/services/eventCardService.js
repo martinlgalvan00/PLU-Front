@@ -100,6 +100,72 @@ function yieldToMain() {
  * @param {{ scale?: number }} [options]
  * @returns {Promise<Blob>}
  */
+// Colores que html2canvas no sabe leer: Chrome devuelve `color-mix(in srgb…)`
+// como `color(srgb …)` en el estilo computado, y oklch/oklab tal cual. Uno solo
+// en un degradé hace fallar la captura entera ("unsupported color function").
+const MODERN_COLOR = /\b(?:color|oklch|oklab|lch|lab)\([^()]*\)/g
+const COLOR_PROPS = [
+  'color',
+  'background-color',
+  'background-image',
+  'border-top-color',
+  'border-right-color',
+  'border-bottom-color',
+  'border-left-color',
+  'outline-color',
+  'text-decoration-color',
+  'box-shadow',
+  'text-shadow',
+  'fill',
+  'stroke',
+]
+
+/** El color, pintado en un píxel y leído de vuelta como rgba(). */
+function rgbaProbe(doc) {
+  const canvas = doc.createElement('canvas')
+  canvas.width = 1
+  canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const cache = new Map()
+  return (value) => {
+    if (!ctx) return value
+    if (cache.has(value)) return cache.get(value)
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = '#000'
+    ctx.fillStyle = value
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+    const rgba = `rgba(${r}, ${g}, ${b}, ${Math.round((a / 255) * 1000) / 1000})`
+    cache.set(value, rgba)
+    return rgba
+  }
+}
+
+/**
+ * En la copia que pinta html2canvas, reemplaza los colores modernos por su
+ * rgba equivalente. El documento real no se toca.
+ * @returns {number} cuántas propiedades se reescribieron
+ */
+export function flattenModernColors(root) {
+  const doc = root?.ownerDocument
+  const view = doc?.defaultView
+  if (!view) return 0
+  const toRgba = rgbaProbe(doc)
+  let rewritten = 0
+  for (const node of [root, ...root.querySelectorAll('*')]) {
+    const style = view.getComputedStyle(node)
+    for (const prop of COLOR_PROPS) {
+      const value = style.getPropertyValue(prop)
+      if (!value || !MODERN_COLOR.test(value)) continue
+      MODERN_COLOR.lastIndex = 0
+      node.style.setProperty(prop, value.replace(MODERN_COLOR, toRgba), 'important')
+      rewritten += 1
+    }
+    MODERN_COLOR.lastIndex = 0
+  }
+  return rewritten
+}
+
 export async function generateEventCard(element, options = {}) {
   if (!element) throw new Error('eventCardService: elemento no encontrado.')
 
@@ -122,10 +188,11 @@ export async function generateEventCard(element, options = {}) {
     // html2canvas pinta una copia del documento, y en la copia las animaciones
     // de entrada vuelven a empezar: la placa del QR salía a medio imprimir
     // (módulos grises, legibles a duras penas). En la copia va quieta.
-    onclone: (doc) => {
+    onclone: (doc, clonedElement) => {
       doc.querySelectorAll('.credential-qr').forEach((plate) => {
         plate.setAttribute('data-instant', '')
       })
+      flattenModernColors(clonedElement ?? doc.body)
     },
   })
 
