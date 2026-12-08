@@ -46,6 +46,7 @@ import EmailVerificationNotice from './components/ui/EmailVerificationNotice.jsx
 import SessionNotice from './components/ui/SessionNotice.jsx'
 import PaymentsMockBanner from './components/ui/PaymentsMockBanner.jsx'
 import CookieConsent from './components/ui/CookieConsent.jsx'
+import OfflinePassLauncher from './components/ui/OfflinePassLauncher.jsx'
 import {
   clearTicketsRoute,
   getTicketsRouteEventSlug,
@@ -1462,6 +1463,9 @@ export default function App() {
       <SessionNotice onNavigate={navigate} />
       <PaymentsMockBanner />
       <CookieConsent />
+      {/* Sin sesión y con una copia del QR guardada en el teléfono: el botón
+          para mostrarla en la puerta sin señal (src/lib/offlinePassCopy.js). */}
+      <OfflinePassLauncher session={app.session} sessionPending={app.sessionPending} />
       <DocumentMetaSync
         view={view}
         eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding ? eventPageSlug : null}

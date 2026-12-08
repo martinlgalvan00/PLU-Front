@@ -240,6 +240,7 @@ import { findGatePendingRegistrations } from '../lib/gateAccess.js'
 import { checkRequiredRegistrationFields } from '../../shared/registrationRequirements.js'
 import { selectionFromForm } from '../../shared/registrationSelection.js'
 import { matchesRegistrationEventFilter } from '../lib/athleteEventStatus.js'
+import { clearOfflinePassCopy } from '../lib/offlinePassCopy.js'
 
 // Los derechos de una persona se confirman en el backend (webhook de Mercado
 // Pago, validación manual o staff). Esta frecuencia es el respaldo seguro para
@@ -3386,6 +3387,9 @@ export function useAppData() {
       // El nombre del toast se captura antes de limpiar la sesión: el aviso
       // tiene que decir quién salió, no un genérico.
       if (notify) markSignedOut(sessionDisplayName(currentSession ?? {}, { short: true }))
+      // La copia del QR para usar sin señal tampoco se queda: el teléfono
+      // puede ser prestado (src/lib/offlinePassCopy.js).
+      clearOfflinePassCopy()
       // Las listas de la puerta (nombre y DNI) no se quedan en el equipo al salir.
       // Quien vuelve a entrar para sincronizar una cola no tiene que perderla.
       if (!preserveOfflineQueue) {

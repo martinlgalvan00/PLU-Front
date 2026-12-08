@@ -1563,6 +1563,21 @@ export default {
     noDeadline: 'Complete the payment to have it credited.',
     settle: 'Finish paying',
   },
+  // Copy of the QR saved on this phone for use without signal
+  // (src/components/ui/OfflinePassLauncher.jsx).
+  offlinePass: {
+    launcher: 'View my saved QR',
+    launcherOffline: 'No signal · View my saved QR',
+    title: 'Your QR saved on this phone',
+    savedAt: 'Copy saved {{when}}',
+    close: 'Close',
+    athleteKicker: 'Athlete credential',
+    ticketKicker: 'Ticket',
+    memberCode: 'Member {{code}}',
+    gateHint: "If the QR won't scan, read this code out to security.",
+    staleNote:
+      'This is the last version this phone saw with signal. If you changed your QR on another device, this copy will not work: go to the accreditation desk with your ID.',
+  },
   account: {
     eyebrow: 'My account',
     membershipActive: 'Active membership',

@@ -1579,6 +1579,21 @@ export default {
     noDeadline: 'Completá el pago para dejarla acreditada.',
     settle: 'Terminar de pagar',
   },
+  // Copia del QR guardada en el teléfono para usar sin señal
+  // (src/components/ui/OfflinePassLauncher.jsx).
+  offlinePass: {
+    launcher: 'Ver mi QR guardado',
+    launcherOffline: 'Sin señal · Ver mi QR guardado',
+    title: 'Tu QR guardado en este teléfono',
+    savedAt: 'Copia guardada el {{when}}',
+    close: 'Cerrar',
+    athleteKicker: 'Credencial de atleta',
+    ticketKicker: 'Entrada',
+    memberCode: 'Socio {{code}}',
+    gateHint: 'Si no lee el QR, cantale este código a seguridad.',
+    staleNote:
+      'Es la última versión que este teléfono vio con señal. Si cambiaste el QR en otro dispositivo, esta copia no sirve: andá a la mesa de acreditación con tu DNI.',
+  },
   account: {
     eyebrow: 'Mi cuenta',
     membershipActive: 'Afiliación activa',

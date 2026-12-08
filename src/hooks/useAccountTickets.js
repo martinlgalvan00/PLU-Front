@@ -6,6 +6,8 @@ import {
   isCancelledTicket,
   isClosedTicketOrder,
 } from '../lib/cancelledPurchases.js'
+import { buildCredentialUrl } from '../lib/credentialQr.js'
+import { offlineCopyOwner, saveOfflinePassCopy } from '../lib/offlinePassCopy.js'
 
 function purchaseEvent(order) {
   return {
@@ -61,8 +63,33 @@ export function walletsFromMine(mine) {
   return [...wallets.values()]
 }
 
+/**
+ * Lo que la copia sin señal guarda de cada entrada habilitada: el mismo QR que
+ * muestra la billetera (el servidor sólo manda `qrToken` cuando la entrada
+ * tiene QR) y el código para dictar.
+ */
+export function offlineTicketsFromWallets(wallets) {
+  const out = []
+  for (const wallet of wallets ?? []) {
+    for (const ticket of wallet.tickets ?? []) {
+      if (!ticket.qrToken) continue
+      out.push({
+        id: ticket.id,
+        qrText: buildCredentialUrl({ code: ticket.qrToken, eventSlug: ticket.eventSlug, type: 'ticket' }),
+        gateCode: ticket.gateCode,
+        ticketCode: ticket.ticketCode,
+        attendeeName: ticket.attendeeName,
+        eventTitle: ticket.eventTitle || wallet.event?.title,
+        ticketTypeName: ticket.credentialLabel || ticket.ticketTypeName,
+      })
+    }
+  }
+  return out
+}
+
 export function useAccountTickets(session) {
   const enabled = Boolean(session) && !isDemoSession(session)
+  const copyOwner = offlineCopyOwner(session)
   const [state, setState] = useState({
     status: enabled ? 'loading' : 'idle',
     wallets: [],
@@ -88,11 +115,14 @@ export function useAccountTickets(session) {
     listMyTickets()
       .then((mine) => {
         if (!cancelled) {
+          const wallets = walletsFromMine(mine)
           setState({
             status: 'ready',
-            wallets: walletsFromMine(mine),
+            wallets,
             closed: closedTicketPurchases(mine),
           })
+          // Copia para mostrar el QR sin señal (src/lib/offlinePassCopy.js).
+          saveOfflinePassCopy({ owner: copyOwner, tickets: offlineTicketsFromWallets(wallets) })
         }
       })
       .catch(() => {
@@ -101,7 +131,7 @@ export function useAccountTickets(session) {
     return () => {
       cancelled = true
     }
-  }, [enabled, session?.role, session?.athleteId, session?.email, version])
+  }, [copyOwner, enabled, session?.role, session?.athleteId, session?.email, version])
 
   // Cambiar el día de una entrada y volver a leer la lista: la jornada que se
   // ve (y el plazo) vienen del servidor, no se reconstruyen acá.

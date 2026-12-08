@@ -17,6 +17,7 @@ import { useAthleteCredentialQr } from '../../hooks/useAthleteCredentialQr.js'
 import { useAthleteDoorCode } from '../../hooks/useAthleteDoorCode.js'
 import { gateCodeUtterance } from '../../lib/doorSpokenCode.js'
 import { hasCelebrated, markCelebrated } from '../../lib/celebration.js'
+import { offlineCopyOwner, saveOfflinePassCopy } from '../../lib/offlinePassCopy.js'
 import { hasPlayedCredentialMerge } from '../../lib/credentialMerge.js'
 import { describeAthleteCredential } from '../../lib/athleteCredential.js'
 import { listEventPasses } from '../../lib/eventPass.js'
@@ -384,6 +385,26 @@ export default function QrCredentialSection({
     issueSealRef.current = false
     markCelebrated(credentialIssueKey)
   }, [credentialIssueKey, shouldPlayMerge])
+
+  // Copia para mostrar este QR sin señal (src/lib/offlinePassCopy.js): el
+  // mismo texto que el QR de la pantalla y el código para dictar.
+  const offlineQrText = hasCredential && credentialCode ? buildAthleteCredentialUrl(credentialCode) : null
+  const offlineEventTitle = typeof primaryMeet?.event === 'string' ? primaryMeet.event : null
+  useEffect(() => {
+    if (!athlete?.id) return
+    saveOfflinePassCopy({
+      owner: offlineCopyOwner({ athleteId: athlete.id }),
+      athlete: offlineQrText
+        ? {
+            name: athlete.fullName,
+            qrText: offlineQrText,
+            gateCode: doorCode,
+            memberCode: displayCode,
+            eventTitle: offlineEventTitle,
+          }
+        : null,
+    })
+  }, [athlete?.id, athlete?.fullName, displayCode, doorCode, offlineEventTitle, offlineQrText])
 
   // Piezas para historias: públicas, sin QR ni número de socio. La del evento
   // usa los datos reales de la inscripción y del calendario; la de PLU, solo
