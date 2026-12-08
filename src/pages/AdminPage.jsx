@@ -586,6 +586,7 @@ export default function AdminPage({
               onScheduleAssigned={onScheduleAssigned}
               onSelectAthlete={handleSelectAthlete}
               onSetFilters={onSetFilters}
+              manualEntryEvents={adminEvents}
             />
           )}
         </PeopleSection>

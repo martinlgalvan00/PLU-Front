@@ -44,30 +44,45 @@ import { useI18n } from '../i18n/I18nProvider.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
- * El avance de la puerta en una línea: cuántos entraron sobre el total y una
- * barra con las tres partes (adentro, pueden entrar, no pueden). Reemplaza las
- * cuatro cifras sueltas, que competían con lo único que importa en la puerta:
- * el resultado del escaneo.
+ * El avance de la puerta: cuatro cifras con su alcance escrito y una barra con
+ * las tres partes de la lista (adentro, pueden entrar, no pueden). Cada cifra
+ * cuenta credenciales de la lista, no escaneos: los intentos repetidos o
+ * rechazados no suman. "Por entrar" es lo que falta, no el total de
+ * habilitados, para que nadie lea a alguien habilitado como si ya estuviera
+ * adentro.
  */
 function DoorProgress({ counts, t }) {
-  const { total = 0, ready = 0, done = 0, pending = 0 } = counts
+  const { total = 0, ready = 0, done = 0, pending = 0, athletes = 0, spectators = 0 } = counts
   const share = (value) => (total > 0 ? `${(value / total) * 100}%` : '0%')
-  const parts = [
-    ['done', done, 'admin.checkin.statDone'],
-    ['ready', ready, 'admin.checkin.statReady'],
-    ['pending', pending, 'admin.checkin.statPending'],
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0
+  const enabled = done + ready
+  const metrics = [
+    ['done', done, 'admin.checkinApp.metric.done', t('admin.checkinApp.metric.doneHint', { total, percent })],
+    ['ready', ready, 'admin.checkinApp.metric.ready', t('admin.checkinApp.metric.readyHint', { enabled })],
+    ['pending', pending, 'admin.checkinApp.metric.pending', t('admin.checkinApp.metric.pendingHint')],
+    ['total', total, 'admin.checkinApp.metric.total', t('admin.checkinApp.metric.totalHint', { athletes, spectators })],
   ]
   return (
     <section className="checkin-app__overview" aria-label={t('admin.checkinApp.progressAria')}>
       <div className="door-progress">
-        <p className="door-progress__headline">
-          <strong>{done}</strong>
-          <span>
-            {t('admin.checkinApp.progressDone')} {t('admin.checkinApp.progressOf', { total })}
-          </span>
-        </p>
+        <dl className="door-progress__metrics">
+          {metrics.map(([tone, value, labelKey, hint]) => (
+            <div key={tone} className={`door-metric door-metric--${tone}`}>
+              {/* El rótulo corto reemplaza al largo en el teléfono (uno de
+                  los dos está siempre oculto, no se leen ambos). */}
+              <dt>
+                <span className="door-metric__label">{t(labelKey)}</span>
+                <span className="door-metric__label-short">{t(`${labelKey}Short`)}</span>
+              </dt>
+              <dd>
+                <strong>{value}</strong>
+                <span>{hint}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
         <div className="door-progress__bar" aria-hidden>
-          {parts.map(([tone, value]) => (
+          {metrics.slice(0, 3).map(([tone, value]) => (
             <span
               key={tone}
               className={`door-progress__seg door-progress__seg--${tone}`}
@@ -75,14 +90,6 @@ function DoorProgress({ counts, t }) {
             />
           ))}
         </div>
-        <dl className="door-progress__legend">
-          {parts.map(([tone, value, labelKey]) => (
-            <div key={tone} className={`door-progress__item door-progress__item--${tone}`}>
-              <dt>{t(labelKey)}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
       </div>
     </section>
   )
@@ -454,7 +461,9 @@ export default function CheckInAppPage({
             <button
               key={id}
               type="button"
-              className={`checkin-app__tab${tab === id ? ' is-active' : ''}`}
+              className={`checkin-app__tab${id === 'guide' ? ' checkin-app__tab--guide' : ''}${
+                tab === id ? ' is-active' : ''
+              }`}
               aria-current={tab === id ? 'page' : undefined}
               onClick={(event) => handleTabChange(event, id)}
             >
@@ -514,7 +523,14 @@ export default function CheckInAppPage({
               {/* El PDF es el respaldo en papel de la lista offline: va junto
                   al estado offline, no suelto al final de la columna. */}
               {canCheckIn && eventSlug && (
-                <div className="checkin-app__aside-export">
+                <section
+                  className="checkin-app__aside-export"
+                  aria-labelledby="checkin-aside-paper-title"
+                >
+                  <div className="checkin-app__aside-head">
+                    <h2 id="checkin-aside-paper-title">{t('admin.checkinApp.paperTitle')}</h2>
+                    <p>{t('admin.checkinApp.paperHint')}</p>
+                  </div>
                   <SecurityPdfButton
                     kind="entry"
                     disabled={!hasLocalList && !workspace.allRows.length}
@@ -531,7 +547,7 @@ export default function CheckInAppPage({
                         workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
                     }}
                   />
-                </div>
+                </section>
               )}
 
               <AdminCheckinScanHistory

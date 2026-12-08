@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
@@ -250,7 +250,9 @@ describe('RegisterPage — lo que el torneo fija', () => {
     renderEntry()
     await waitForAccessValidation()
     expect(screen.getByRole('textbox', { name: /Máximo en competencia/i })).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox', { name: /Es mi primer torneo/i }))
+    // Dos respuestas a la misma pregunta: un par de radios, no una casilla.
+    expect(screen.getByRole('radio', { name: /Ya competí/i }).checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: /Es mi primer torneo/i }))
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: /Máximo entrenando/i })).toBeTruthy(),
     )
@@ -259,11 +261,13 @@ describe('RegisterPage — lo que el torneo fija', () => {
 })
 
 describe('RegisterPage — perfil de competencia', () => {
-  it('completo: es una línea con el resumen y el enlace a revisar', async () => {
+  it('completo: es una ficha con nombre, resumen y el enlace a revisar', async () => {
     const { container } = renderEntry()
     await waitForAccessValidation()
     expect(container.querySelector('.register-profile-readiness')).toBeNull()
-    expect(screen.getByText(/Ana Torres · 21 años · Femenino/)).toBeTruthy()
+    const card = container.querySelector('.register-profile-ready')
+    expect(card.querySelector('.register-profile-ready__name').textContent).toBe('Ana Torres')
+    expect(within(card).getByText(/^21 años · Femenino/)).toBeTruthy()
     expect(screen.getByRole('button', { name: /Revisar perfil/i })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Perfil de competencia/i })).toBeNull()
   })

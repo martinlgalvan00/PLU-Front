@@ -86,7 +86,7 @@ async function openMercadoPagoCheckout(page) {
   const mercadoPago = page.getByRole('radio', { name: /mercado pago/i })
   await expect(mercadoPago).toBeVisible({ timeout: 15_000 })
   if (!(await mercadoPago.isChecked())) {
-    await page.locator('label.plu-checkout__pill', { hasText: 'Mercado Pago' }).click()
+    await page.locator(':is(label.plu-checkout__pill, label.sel-card)', { hasText: 'Mercado Pago' }).click()
   }
   await expect(mercadoPago).toBeChecked()
 

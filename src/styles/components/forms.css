@@ -249,7 +249,9 @@
 .field select:hover:not(:focus),
 .filters input:hover:not(:focus),
 .filters select:hover:not(:focus) {
-  border-color: rgba(255, 255, 255, 0.22);
+  /* Token y no blanco fijo: en el tema claro el blanco aclaraba el borde al
+     pasar el mouse, como si el campo se apagara. */
+  border-color: var(--color-border-strong);
 }
 
 .field input:focus,
@@ -1412,8 +1414,8 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   display: inline-flex;
-  font-size: 13px;
-  gap: 8px;
+  font-size: 14px;
+  gap: 10px;
   min-height: 44px;
 }
 
@@ -1423,23 +1425,103 @@
   margin-bottom: 20px;
 }
 
+/*
+ * Casilla de la marca (`.check-input`): reemplaza la nativa, que cambiaba de
+ * tamaño y color según el navegador y no seguía el tema. Marcada toma la
+ * acción de la marca y dibuja el tilde con bordes (color por token, sin SVG).
+ * Sigue siendo un checkbox: teclado, label y lectores de pantalla no cambian.
+ */
+input.check-input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--color-bg-input);
+  block-size: 20px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 6px;
+  box-shadow: none;
+  cursor: pointer;
+  display: inline-grid;
+  flex: 0 0 20px;
+  inline-size: 20px;
+  margin: 0;
+  min-block-size: 20px;
+  min-inline-size: 20px;
+  padding: 0;
+  place-content: center;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+input.check-input[type='checkbox']::after {
+  block-size: 10px;
+  border: solid var(--color-brand-action-text);
+  border-width: 0 2px 2px 0;
+  content: '';
+  inline-size: 5px;
+  margin-top: -2px;
+  opacity: 0;
+  transform: rotate(45deg) scale(0.6);
+  transition:
+    opacity var(--transition-fast),
+    transform 200ms var(--ease-premium, ease-out);
+}
+
+input.check-input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--color-brand-action);
+}
+
+input.check-input[type='checkbox']:checked {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+}
+
+input.check-input[type='checkbox']:checked::after {
+  opacity: 1;
+  transform: rotate(45deg) scale(1);
+}
+
+input.check-input[type='checkbox']:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+input.check-input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* Selector reforzado: el registro estiliza todo `.register-card input` como
    campo de texto (ancho completo, 48px de alto, borde inferior) y le ganaba
-   al checkbox. */
-.coach-field .coach-field__self input[type='checkbox'] {
-  accent-color: var(--color-brand-celeste);
-  background: none;
-  block-size: 16px;
-  border: 0;
+   a la casilla. Se repiten solo medidas y estados, no el dibujo. */
+.coach-field .coach-field__self input.check-input[type='checkbox'] {
+  background: var(--color-bg-input);
+  block-size: 20px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 6px;
   box-shadow: none;
-  flex: 0 0 16px;
-  height: 16px;
-  inline-size: 16px;
-  margin: 0;
-  min-height: 16px;
-  min-width: 16px;
+  height: 20px;
+  inline-size: 20px;
+  min-height: 20px;
+  min-width: 20px;
   padding: 0;
-  width: 16px;
+  width: 20px;
+}
+
+.coach-field .coach-field__self input.check-input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--color-brand-action);
+}
+
+.coach-field .coach-field__self input.check-input[type='checkbox']:checked {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input.check-input[type='checkbox'],
+  input.check-input[type='checkbox']::after {
+    transition: none;
+  }
 }
 
 /* "Lo validamos en el pesaje": ícono de información + una línea, siempre visible. */

@@ -64,6 +64,19 @@ const ACCESS_REFRESH_MS = 60_000
 // para el siguiente de la fila: vuelve a "Listo" si nadie escanea.
 const RESULT_CLEAR_MS = 8_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
+
+/** Veredictos que llevan debajo qué hacer (admin.checkin.scanner.next.*). */
+const STATION_NEXT_STEPS = new Set([
+  'checked_in',
+  'already_used',
+  'wrong_zone',
+  'not_found',
+  'invalid',
+  'other_event',
+  'not_ready',
+  'no_registration',
+  'expired',
+])
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
@@ -803,9 +816,10 @@ export default function SecurityStationPage({
         <div className="checkin-app__brand">
           <BrandLogo variant="argentina" height={28} />
           {/* La puerta asignada es lo que el personal necesita confirmar de un
-              vistazo; "Área de seguridad" queda como rótulo. */}
+              vistazo. El rótulo es corto ("Tu puesto"): "Área de seguridad"
+              se cortaba con puntos suspensivos en el teléfono. */}
           <div className="checkin-app__brand-copy">
-            <span className="checkin-app__station-area">{t('securityGate.areaLabel')}</span>
+            <span className="checkin-app__station-area">{t('securityGate.station.zoneLabel')}</span>
             <strong>{zoneName || t('securityGate.station.title')}</strong>
           </div>
         </div>
@@ -864,11 +878,16 @@ export default function SecurityStationPage({
           </DoorTutorial>
         </main>
       ) : (
-      <main className="checkin-app__station">
+      <main
+        className={`checkin-app__station${candidate || showPerson ? ' checkin-app__station--verdict' : ''}`}
+      >
         <h1 className="visually-hidden">
           <ShieldCheck size={22} aria-hidden />
           {t('securityGate.station.title')}
         </h1>
+        {/* "Listo" lo dice el visor (punto verde y "Cámara lista"): una tarjeta
+            más arriba sólo empujaba la cámara hacia abajo. */}
+        {status !== 'ready' && (
         <SecurityStationResult
           status={status}
           Icon={StatusIcon}
@@ -887,7 +906,13 @@ export default function SecurityStationPage({
           scanId={candidate || showPerson ? scanId : 0}
           clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
+          next={
+            !candidate && STATION_NEXT_STEPS.has(status)
+              ? t(`admin.checkin.scanner.next.${status}`)
+              : ''
+          }
         />
+        )}
         {candidate && (
           <div
             className="station-confirm"
@@ -921,15 +946,6 @@ export default function SecurityStationPage({
               </span>
             </p>
           </div>
-        )}
-        {status === 'ready' && tutorialWatched === 0 && (
-          <p className="station-tutorial-hint">
-            <BookOpen size={18} aria-hidden />
-            <span>{t('securityGate.station.tutorial.hint')}</span>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTutorialOpen(true)}>
-              {t('securityGate.station.tutorial.hintAction')}
-            </button>
-          </p>
         )}
         {syncLine && (
           <p className="checkin-app__station-sync" role="status">
@@ -968,6 +984,15 @@ export default function SecurityStationPage({
             privateStation
             onScan={handleScan}
           />
+        )}
+        {status === 'ready' && tutorialWatched === 0 && (
+          <p className="station-tutorial-hint">
+            <BookOpen size={18} aria-hidden />
+            <span>{t('securityGate.station.tutorial.hint')}</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTutorialOpen(true)}>
+              {t('securityGate.station.tutorial.hintAction')}
+            </button>
+          </p>
         )}
       </main>
       )}

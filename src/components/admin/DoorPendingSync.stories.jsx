@@ -85,7 +85,7 @@ export default {
         <header className="checkin-app__top">
           <div className="checkin-app__brand">
             <div className="checkin-app__brand-copy">
-              <span className="checkin-app__station-area">Área de seguridad</span>
+              <span className="checkin-app__station-area">Tu puesto</span>
               <strong>Puerta 1</strong>
             </div>
           </div>
@@ -159,8 +159,12 @@ export const IngresosDeOtraCuenta = {
     await userEvent.click(
       await canvas.findByRole('button', { name: /otra cuenta|another account/i }),
     )
+    // El chip y el título del panel dicen lo mismo: se verifica el panel
+    // abierto y la explicación de cuándo se envían.
+    const panel = await canvas.findByRole('region', { name: /otra cuenta|another account/i })
+    await expect(panel).toBeVisible()
     await expect(
-      await canvas.findByText(/otra cuenta|another account/i, { selector: 'p, span, li' }),
+      within(panel).getByText(/esa cuenta vuelva a entrar|that account signs in again/i),
     ).toBeVisible()
   },
 }

@@ -53,7 +53,14 @@ export const CopiaAbierta = {
   },
 }
 
+/** Sin credencial de atleta: la copia muestra solo la entrada, con su código. */
 export const SoloEntrada = {
   loaders: [async () => seed({ athlete: null })],
-  play: CopiaAbierta.play,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: /QR guardado/ }))
+    await expect(await canvas.findByRole('dialog')).toBeInTheDocument()
+    await expect(await canvas.findByText('K7M-2QD')).toBeInTheDocument()
+    await expect(canvas.queryByText('KPR-7XM')).not.toBeInTheDocument()
+  },
 }
