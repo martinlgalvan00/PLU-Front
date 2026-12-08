@@ -3016,7 +3016,9 @@ export default {
         chipReview_other: '{{count}} para revisar',
         reviewTitle: 'Para revisar ({{count}})',
         reviewHint:
-          'Entraron sin señal y el sistema no registró el ingreso. Buscá a la persona en el lugar y verificá su credencial.',
+          'Entraron sin señal y, al enviarlos, el ingreso no se pudo confirmar. Buscá a la persona en el lugar y verificá su credencial.',
+        reviewTruncated: 'Se muestran los {{shown}} más recientes.',
+        reasonUnknown: 'No se sabe si quedó registrado: verificalo en el panel',
         admittedAt: 'Pasó a las {{time}}',
         retryAt: 'Reintenta a las {{time}}',
         allSent: 'Todo enviado',

@@ -98,22 +98,72 @@ describe('DoorPendingSync: para revisar', () => {
     expect(screen.getByRole('button', { name: 'Para revisar (2)' })).toBeTruthy()
   })
 
-  it('abrir la lista la da por vista: al volver a montar ya no está en rojo', async () => {
+  it('vista y cerrada, la lista se puede volver a abrir y el foco vuelve al chip', async () => {
+    const { container } = renderChip()
+    fireEvent.click(await screen.findByRole('button', { name: /2 para revisar/i }))
+    await screen.findByRole('region', { name: 'Todo enviado' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    // Sigue ahí, sin rojo, para volver a buscar a esas personas.
+    const chip = await screen.findByRole('button', { name: 'Para revisar (2)' })
+    expect(container.querySelector('.door-pending-sync--review')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+    fireEvent.click(chip)
+    expect(await screen.findByText('Lucía Ferraro')).toBeTruthy()
+  })
+
+  it('lo visto queda guardado por cuenta: al volver a montar no está en rojo', async () => {
     const first = renderChip()
     fireEvent.click(await screen.findByRole('button', { name: /2 para revisar/i }))
     await screen.findByRole('region', { name: 'Todo enviado' })
-    await waitFor(() =>
-      expect(Number(window.localStorage.getItem('plu.door.reviewSeen.pitbull'))).toBeGreaterThan(0),
-    )
     first.unmount()
 
     renderChip()
-    await waitFor(() => expect(listResolvedConflicts).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('button', { name: 'Para revisar (2)' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('el aviso para lector de pantalla está montado aunque no haya chip', async () => {
+    listResolvedConflicts.mockResolvedValue([])
+    renderChip()
+    await waitFor(() => expect(listResolvedConflicts).toHaveBeenCalled())
     expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('si no se sabe si quedó registrado, lo dice en vez de "rechazado"', async () => {
+    listResolvedConflicts.mockResolvedValue([
+      { localId: 'c-9', kind: 'ticket', label: 'TCK-AAA111', resolvedAt: minutesAgo(1), reason: 'idempotency_conflict' },
+    ])
+    renderChip()
+    fireEvent.click(await screen.findByRole('button', { name: /1 para revisar/i }))
+    expect(await screen.findByText(/No se sabe si quedó registrado/)).toBeTruthy()
+  })
+
+  it('con más de 30, la cifra cuenta todos y la lista avisa que muestra los últimos', async () => {
+    listResolvedConflicts.mockResolvedValue(
+      Array.from({ length: 35 }, (_, index) => ({
+        localId: `c-${index}`, kind: 'ticket', label: `TCK-${index}`, resolvedAt: minutesAgo(index + 1), reason: 'PLU06',
+      })),
+    )
+    renderChip()
+    fireEvent.click(await screen.findByRole('button', { name: /35 para revisar/i }))
+    const panel = await screen.findByRole('region', { name: 'Todo enviado' })
+    expect(within(panel).getByText('Para revisar (35)')).toBeTruthy()
+    expect(within(panel).getByText('Se muestran los 30 más recientes.')).toBeTruthy()
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(30)
+  })
+
+  it('con ingresos de otra cuenta y algo para revisar, el panel no dice "por sincronizar (0)"', async () => {
+    countHeldCheckins.mockResolvedValue(2)
+    renderChip()
+    fireEvent.click(await screen.findByRole('button', { name: /2 para revisar/i }))
+    const panel = await screen.findByRole('region', { name: 'Todo enviado' })
+    expect(within(panel).queryByText(/por sincronizar/i)).toBeNull()
+    expect(within(panel).getByText(/registró otra cuenta en este teléfono/)).toBeTruthy()
   })
 
   it('un rechazo nuevo vuelve a poner el chip en rojo', async () => {
-    window.localStorage.setItem('plu.door.reviewSeen.pitbull', String(Date.now() - 4.5 * 60_000))
+    window.localStorage.setItem('plu.door.reviewSeen.pitbull.sin-cuenta', String(Date.now() - 4.5 * 60_000))
     renderChip()
     expect(await screen.findByRole('button', { name: /1 para revisar/i })).toBeTruthy()
   })

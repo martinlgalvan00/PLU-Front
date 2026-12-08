@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { CloudOff, CloudUpload, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { countHeldCheckins, listPending, listPendingPeople } from '../../lib/offlineCheckinDb.js'
 import {
-  countHeldCheckins,
-  getAllowlist,
-  listPending,
-  listPendingPeople,
-  listResolvedConflicts,
-} from '../../lib/offlineCheckinDb.js'
+  DOOR_REVIEW_LIST_LIMIT,
+  loadDoorReview,
+  readDoorReviewSeen,
+  writeDoorReviewSeen,
+} from '../../services/doorReview.js'
+
+const NO_REVIEW = { items: [], times: [] }
+// Mientras la lista está abierta, "Reintenta a las…" no puede quedar viejo.
+const RETRY_TICK_MS = 15_000
 
 function formatTime(iso, locale) {
   const at = Date.parse(String(iso ?? ''))
@@ -17,86 +21,6 @@ function formatTime(iso, locale) {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(at))
-}
-
-/** Por qué el servidor no registró un ingreso hecho sin señal. */
-const REVIEW_REASON_KEYS = {
-  PLU06: 'admin.checkin.offline.conflictReason.alreadyIn',
-  previous_day: 'admin.checkin.offline.previousDay',
-  offline_review: 'admin.checkin.offline.offlineReview',
-  event_scope: 'admin.checkin.offline.conflictReason.otherEvent',
-  not_found: 'admin.checkin.offline.queueStatus.not_found',
-  PLU05: 'admin.checkin.offline.conflictReason.notPaid',
-  PLU14: 'admin.checkin.offline.conflictReason.notValidNow',
-  PLU15: 'admin.checkin.offline.conflictReason.notValidNow',
-  PLU16: 'admin.checkin.offline.conflictReason.wrongZone',
-}
-
-// Lo de "para revisar" es de la jornada: lo de ayer ya se resolvió en la puerta.
-const REVIEW_WINDOW_MS = 24 * 60 * 60 * 1000
-const REVIEW_LIMIT = 30
-
-function reviewSeenKey(eventSlug) {
-  return `plu.door.reviewSeen.${eventSlug}`
-}
-
-function readReviewSeen(eventSlug) {
-  try {
-    return Number(window.localStorage.getItem(reviewSeenKey(eventSlug))) || 0
-  } catch {
-    return 0
-  }
-}
-
-function writeReviewSeen(eventSlug, at) {
-  try {
-    window.localStorage.setItem(reviewSeenKey(eventSlug), String(at))
-  } catch {
-    // Sin almacenamiento el aviso vuelve a salir: mejor de más que de menos.
-  }
-}
-
-/**
- * Ingresos hechos sin señal que el servidor no registró, con el nombre de la
- * lista descargada (la cola guarda sólo el código). Los de las últimas 24 h,
- * del más nuevo al más viejo.
- */
-async function loadReview(eventSlug, now = Date.now()) {
-  const conflicts = await listResolvedConflicts(eventSlug)
-  const recent = (conflicts ?? [])
-    .map((item) => ({ item, at: Date.parse(String(item?.resolvedAt ?? '')) }))
-    .filter(({ at }) => Number.isFinite(at) && now - at <= REVIEW_WINDOW_MS)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, REVIEW_LIMIT)
-  if (!recent.length) return []
-  const allowlist = await getAllowlist(eventSlug).catch(() => null)
-  const registrations = new Map()
-  for (const row of allowlist?.registrations ?? []) {
-    if (row?.registrationId) registrations.set(row.registrationId, row)
-  }
-  const tickets = new Map()
-  for (const row of allowlist?.tickets ?? []) {
-    if (row?.ticketId) tickets.set(`i:${row.ticketId}`, row)
-    if (row?.ticketCode) tickets.set(`c:${row.ticketCode}`, row)
-  }
-  return recent.map(({ item, at }) => {
-    const athlete = item.kind === 'registration'
-    const row = athlete
-      ? registrations.get(item.registrationId)
-      : (item.ticketId && tickets.get(`i:${item.ticketId}`)) ||
-        (item.label && tickets.get(`c:${item.label}`)) ||
-        null
-    const name = String((athlete ? row?.athleteName : row?.attendeeName) ?? '').trim()
-    return {
-      localId: item.localId,
-      kind: athlete ? 'athlete' : 'ticket',
-      name: name || item.label || '—',
-      reasonKey: REVIEW_REASON_KEYS[item.reason] ?? 'admin.checkin.offline.queueStatus.rejected',
-      admittedAt: item.queuedAt ?? null,
-      gate: item.gate ?? null,
-      resolvedAt: at,
-    }
-  })
 }
 
 /**
@@ -117,7 +41,8 @@ async function loadReview(eventSlug, now = Date.now()) {
  * "Para revisar": lo que entró sin señal y el servidor no registró al volver
  * (ya había entrado por otra puerta, fuera de vigencia…). Es lo único que
  * pide una acción en la puerta, así que el chip se pone en rojo hasta que
- * alguien abre la lista. No se borra nada desde acá.
+ * alguien abre la lista; después queda neutro mientras haya algo de las
+ * últimas 24 h, para poder volver a buscar a esas personas. No se borra nada.
  */
 export default function DoorPendingSync({
   eventSlug,
@@ -135,9 +60,10 @@ export default function DoorPendingSync({
   const [people, setPeople] = useState([])
   const [loadFailed, setLoadFailed] = useState(false)
   const [heldCount, setHeldCount] = useState(0)
-  const [review, setReview] = useState([])
-  const [reviewSeen, setReviewSeen] = useState(() => readReviewSeen(eventSlug))
+  const [review, setReview] = useState(NO_REVIEW)
+  const [reviewSeen, setReviewSeen] = useState(() => readDoorReviewSeen(eventSlug))
   const [retryAt, setRetryAt] = useState(() => new Map())
+  const [now, setNow] = useState(() => Date.now())
   const rootRef = useRef(null)
   const toggleRef = useRef(null)
   const panelId = useId()
@@ -159,11 +85,11 @@ export default function DoorPendingSync({
   // Lo rechazado aparece después de una pasada de envío: se relee con la cola.
   useEffect(() => {
     let live = true
-    setReviewSeen(readReviewSeen(eventSlug))
+    setReviewSeen(readDoorReviewSeen(eventSlug))
     Promise.resolve()
-      .then(() => loadReview(eventSlug))
+      .then(() => loadDoorReview(eventSlug))
       .then((next) => {
-        if (live) setReview(next)
+        if (live) setReview(next ?? NO_REVIEW)
       })
       .catch(() => {})
     return () => {
@@ -171,10 +97,12 @@ export default function DoorPendingSync({
     }
   }, [eventSlug, pendingCount, revision, syncing])
 
-  const unseenReview = review.filter((item) => item.resolvedAt > reviewSeen).length
-  // Abierta con algo para revisar sigue a la vista aunque ya se haya visto.
-  const visible =
-    !isOnline || pendingCount > 0 || heldCount > 0 || unseenReview > 0 || (open && review.length > 0)
+  const reviewTotal = review.times.length
+  const unseenReview = review.times.filter((at) => at > reviewSeen).length
+  const reviewing = isOnline && unseenReview > 0
+  const reviewPlural = unseenReview === 1 ? 'one' : 'other'
+  // Lo de revisar mantiene el chip: visto o no, hay que poder volver a abrirlo.
+  const visible = !isOnline || pendingCount > 0 || heldCount > 0 || reviewTotal > 0
 
   const load = useCallback(async () => {
     try {
@@ -202,13 +130,20 @@ export default function DoorPendingSync({
 
   // Abrir la lista es haber visto lo que había para revisar.
   useEffect(() => {
-    if (!open || !review.length) return
-    const latest = review[0].resolvedAt
+    if (!open || !reviewTotal) return
+    const latest = Math.max(...review.times)
     if (latest > reviewSeen) {
-      writeReviewSeen(eventSlug, latest)
+      writeDoorReviewSeen(eventSlug, latest)
       setReviewSeen(latest)
     }
-  }, [open, review, reviewSeen, eventSlug])
+  }, [open, review, reviewTotal, reviewSeen, eventSlug])
+
+  useEffect(() => {
+    if (!open) return undefined
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), RETRY_TICK_MS)
+    return () => clearInterval(timer)
+  }, [open])
 
   useEffect(() => {
     if (!visible) {
@@ -240,47 +175,50 @@ export default function DoorPendingSync({
     }
   }, [open, close])
 
-  if (!visible) return null
+  // El rojo solo no alcanza: quien usa lector de pantalla se entera igual.
+  // Va fuera del chip y siempre montada: una región viva que nace con texto
+  // no se anuncia, y el chip se desmonta un instante entre pasadas de envío.
+  const announcement = (
+    <p className="visually-hidden" role="status" aria-live="polite">
+      {reviewing
+        ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
+        : ''}
+    </p>
+  )
+
+  if (!visible) return announcement
 
   // El número de la cola manda: la lista puede tardar un instante en releerse.
   const count = Math.max(pendingCount, people.length)
-  const onlyHeld = isOnline && count === 0 && heldCount > 0 && unseenReview === 0
-  const reviewPlural = unseenReview === 1 ? 'one' : 'other'
   const heldPlural = heldCount === 1 ? 'one' : 'other'
-  const reviewing = isOnline && unseenReview > 0
-  // Todo salió y sólo queda lo rechazado: no hay "por sincronizar" que mostrar.
-  const onlyReview = isOnline && count === 0 && heldCount === 0 && review.length > 0
+  // Con señal y nada propio por mandar: el panel no habla de "por sincronizar".
+  const ownEmpty = isOnline && count === 0
+  const heldLabel = t(`admin.checkin.offline.door.chipHeld_${heldPlural}`, { count: heldCount })
   const chipLabel = reviewing
     ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
-    : onlyReview
-      ? t('admin.checkin.offline.door.reviewTitle', { count: review.length })
-      : onlyHeld
-      ? t(`admin.checkin.offline.door.chipHeld_${heldPlural}`, { count: heldCount })
-      : !isOnline
-        ? t('admin.checkin.offline.door.chipOffline', { count })
-        : syncing
-          ? t('admin.checkin.offline.door.chipSending', { count })
-          : t('admin.checkin.offline.door.chipPending', { count })
-  const Icon = reviewing || onlyReview ? TriangleAlert : !isOnline ? CloudOff : syncing ? RefreshCw : CloudUpload
-  const chipCount = reviewing ? unseenReview : onlyReview ? review.length : count
-  const panelTitle = onlyHeld
-    ? chipLabel
-    : onlyReview
+    : !isOnline
+      ? t('admin.checkin.offline.door.chipOffline', { count })
+      : count > 0
+        ? t(`admin.checkin.offline.door.${syncing ? 'chipSending' : 'chipPending'}`, { count })
+        : reviewTotal > 0
+          ? t('admin.checkin.offline.door.reviewTitle', { count: reviewTotal })
+          : heldLabel
+  const alertIcon = reviewing || (ownEmpty && reviewTotal > 0)
+  const Icon = alertIcon ? TriangleAlert : !isOnline ? CloudOff : syncing ? RefreshCw : CloudUpload
+  const chipCount = reviewing ? unseenReview : !ownEmpty ? count : reviewTotal
+  const panelTitle = !ownEmpty
+    ? t('admin.checkin.offline.door.title', { count })
+    : reviewTotal > 0
       ? t('admin.checkin.offline.door.allSent')
-      : t('admin.checkin.offline.door.title', { count })
-  const now = Date.now()
+      : heldLabel
 
   return (
+    <>
+    {announcement}
     <div
       ref={rootRef}
       className={`door-pending-sync door-pending-sync--${isOnline ? 'online' : 'offline'}${reviewing ? ' door-pending-sync--review' : ''}`}
     >
-      {/* El rojo solo no alcanza: quien usa lector de pantalla se entera igual. */}
-      <p className="visually-hidden" role="status" aria-live="polite">
-        {reviewing
-          ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
-          : ''}
-      </p>
       <button
         ref={toggleRef}
         type="button"
@@ -292,7 +230,7 @@ export default function DoorPendingSync({
         <Icon
           size={15}
           aria-hidden
-          className={syncing && isOnline && !reviewing ? 'door-pending-sync__spin' : undefined}
+          className={syncing && !alertIcon && isOnline ? 'door-pending-sync__spin' : undefined}
         />
         <span className="door-pending-sync__chip-text">{chipLabel}</span>
         {chipCount > 0 ? (
@@ -313,7 +251,7 @@ export default function DoorPendingSync({
               {/* Solo hay ingresos de otra cuenta: no hay nada propio por
                   sincronizar ni "enviándose solo"; el panel dice eso y nada más. */}
               <p className="door-pending-sync__title">{panelTitle}</p>
-              {onlyHeld || onlyReview ? null : (
+              {ownEmpty ? null : (
                 <p className="door-pending-sync__hint">
                   {t(
                     isOnline
@@ -333,15 +271,20 @@ export default function DoorPendingSync({
             </button>
           </header>
 
-          {review.length > 0 ? (
+          {reviewTotal > 0 ? (
             <div className="door-pending-sync__review">
               <p className="door-pending-sync__review-title">
                 <TriangleAlert size={15} aria-hidden />
-                {t('admin.checkin.offline.door.reviewTitle', { count: review.length })}
+                {t('admin.checkin.offline.door.reviewTitle', { count: reviewTotal })}
               </p>
               <p className="door-pending-sync__hint">{t('admin.checkin.offline.door.reviewHint')}</p>
+              {reviewTotal > review.items.length ? (
+                <p className="door-pending-sync__hint">
+                  {t('admin.checkin.offline.door.reviewTruncated', { shown: DOOR_REVIEW_LIST_LIMIT })}
+                </p>
+              ) : null}
               <ul className="door-pending-sync__list">
-                {review.map((item) => {
+                {review.items.map((item) => {
                   const meta = [
                     formatTime(item.admittedAt, locale)
                       ? t('admin.checkin.offline.door.admittedAt', {
@@ -382,7 +325,7 @@ export default function DoorPendingSync({
               {t('admin.checkin.offline.storageFailed')}
             </p>
           ) : people.length === 0 ? (
-            heldCount > 0 || onlyReview ? null : (
+            heldCount > 0 || (ownEmpty && reviewTotal > 0) ? null : (
               <p className="door-pending-sync__empty">{t('admin.checkin.offline.door.empty')}</p>
             )
           ) : (
@@ -442,5 +385,6 @@ export default function DoorPendingSync({
         </section>
       ) : null}
     </div>
+    </>
   )
 }

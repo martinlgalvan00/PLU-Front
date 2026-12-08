@@ -2973,7 +2973,9 @@ export default {
         chipReview_other: '{{count}} to review',
         reviewTitle: 'To review ({{count}})',
         reviewHint:
-          'They got in without signal and the system did not record the entry. Find the person on site and check their credential.',
+          'They got in without signal and, when sent, the entry could not be confirmed. Find the person on site and check their credential.',
+        reviewTruncated: 'Showing the {{shown}} most recent.',
+        reasonUnknown: 'Unknown whether it was recorded: check it in the panel',
         admittedAt: 'Let in at {{time}}',
         retryAt: 'Retries at {{time}}',
         allSent: 'Everything sent',

@@ -180,7 +180,7 @@ const REVIEW_EVENT = 'storybook-door-review'
 async function seedReview() {
   setOfflineCheckinOwner(null)
   for (const entry of await listPending(REVIEW_EVENT)) await removePending(entry.localId)
-  window.localStorage.removeItem(`plu.door.reviewSeen.${REVIEW_EVENT}`)
+  window.localStorage.removeItem(`plu.door.reviewSeen.${REVIEW_EVENT}.sin-cuenta`)
   await downloadAllowlist(REVIEW_EVENT, {
     tickets: [
       {
