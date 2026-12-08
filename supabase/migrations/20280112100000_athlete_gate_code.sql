@@ -82,10 +82,15 @@ $$;
 revoke all on function plu_private.gate_code_in_use(text) from public, anon, authenticated;
 revoke all on function plu_private.new_unique_gate_code() from public, anon, authenticated;
 
--- Las entradas nuevas también esquivan los códigos de atletas.
+-- Las entradas nuevas también esquivan los códigos de atletas. Security
+-- definer como athletes_sync_gate_code: el generador sólo lo ejecuta el dueño,
+-- y un INSERT en tickets que no viniera de una RPC del dueño (service_role, un
+-- test de integración) fallaría con "permission denied" al llamarlo.
 create or replace function public.tickets_assign_gate_code()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
 begin
   if new.gate_code is not null then
@@ -95,6 +100,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.tickets_assign_gate_code() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Alta y rotación
