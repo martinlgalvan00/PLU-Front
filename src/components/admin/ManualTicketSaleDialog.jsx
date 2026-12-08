@@ -395,12 +395,11 @@ export default function ManualTicketSaleDialog({
                       required
                       inputMode="numeric"
                       pattern="[0-9]*"
-                      maxLength={8}
                       autoComplete="off"
                       disabled={busy}
                       value={attendee.dni}
                       onChange={(event) =>
-                        patchAttendee(index, 'dni', event.target.value.replace(/\D/g, ''))
+                        patchAttendee(index, 'dni', event.target.value.replace(/\D/g, '').slice(0, 8))
                       }
                     />
                     {formErrors[`attendee-${index}-dni`] ? (

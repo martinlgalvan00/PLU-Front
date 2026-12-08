@@ -105,7 +105,7 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
           ) : !started ? (
             <img
               className="ticket-guide__video"
-              src={`${src}.jpg`}
+              src={`${src}.webp`}
               alt=""
               width={540}
               height={960}
@@ -121,7 +121,7 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
               playsInline
               muted
               autoPlay
-              poster={`${src}.jpg`}
+              poster={`${src}.webp`}
               aria-label={copy.title}
               onEnded={handleEnded}
               src={`${src}.mp4`}

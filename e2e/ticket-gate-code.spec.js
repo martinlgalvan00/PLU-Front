@@ -12,6 +12,7 @@ import {
   openSecurityGate,
   scanCredential,
   ticketCredentialScanValue,
+  IDENTIFIED,
 } from './security-gate-helpers.js'
 import { navigateToTickets } from './ticket-purchase-helpers.js'
 
@@ -25,6 +26,10 @@ import { navigateToTickets } from './ticket-purchase-helpers.js'
 
 let fixture
 let admin
+// Tipos que crea esta spec: se apagan al final para que las de compra, que
+// corren después sobre el mismo evento, no vean un "Pase dos días E2E" de más
+// (con un reintento quedaban dos con el mismo nombre).
+const createdTypeIds = []
 
 test.beforeAll(async () => {
   fixture = JSON.parse(await readFile(FIXTURE_PATH, 'utf8'))
@@ -32,6 +37,11 @@ test.beforeAll(async () => {
   admin = createClient(supabase.url, supabase.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
+})
+
+test.afterAll(async () => {
+  if (createdTypeIds.length === 0) return
+  await admin.from('ticket_types').update({ active: false }).in('id', createdTypeIds)
 })
 
 function argentinaDate(offsetDays = 0) {
@@ -132,7 +142,7 @@ test.describe('Código de puerta', () => {
     const spoken = pass.gate_code.toLowerCase().replace('-', ' ')
     await scanCredential(page, spoken)
     await assertScanResult(page, {
-      outcome: /habilitado para ingresar/i,
+      outcome: IDENTIFIED,
       name: 'Sol Puerta',
       label: 'Entrada general',
     })
@@ -170,6 +180,7 @@ test.describe('Código de puerta', () => {
       .select('id')
       .single()
     if (typeError) throw new Error(typeError.message)
+    createdTypeIds.push(type.id)
 
     const existingDay = await admin
       .from('event_days')
@@ -251,7 +262,7 @@ test.describe('Código de puerta', () => {
 
     await scanCredential(page, pass.gate_code.replace('-', ''))
     await assertScanResult(page, {
-      outcome: /habilitado para ingresar/i,
+      outcome: IDENTIFIED,
       name: 'Día Dos',
       label: 'Pase dos días',
     })

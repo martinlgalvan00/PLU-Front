@@ -2873,12 +2873,6 @@
   transform: scale(0.97);
 }
 
-.door-guide__cover-time {
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  opacity: 0.78;
-}
-
 .door-guide__video {
   display: block;
   height: 100%;
