@@ -6,6 +6,7 @@ import { loginAsAdmin, openAdminEventSecurity } from './admin-helpers.js'
 import { deleteEventsByIds } from './fixture-cleanup.js'
 import { FIXTURE_PATH } from './global-setup.js'
 import { ORG_ID, resolveLocalSupabase } from './local-supabase.js'
+import { assertGateZone } from './security-gate-helpers.js'
 import { acceptCookies } from './ticket-purchase-helpers.js'
 
 let fixture
@@ -192,7 +193,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     })
 
     const accessUrl = await createDoorPerson(page, person)
-    expect(accessUrl).toMatch(/\?c=/)
+    // El código viaja en el fragmento: no llega al servidor ni a los logs.
+    expect(accessUrl).toMatch(/#c=/)
     await finishDelivery(page)
 
     await expect(page.locator('.admin-event-security__list')).toContainText(person.email, {
@@ -220,7 +222,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     await openAdminEventSecurity(page, event.slug)
     await ensureStandardZones(page)
     const accessUrl = await createDoorPerson(page, person)
-    expect(accessUrl).toMatch(/\?c=/)
+    // El código viaja en el fragmento: no llega al servidor ni a los logs.
+    expect(accessUrl).toMatch(/#c=/)
     await finishDelivery(page)
 
     await expect(page.locator('.admin-event-security__list')).toContainText(person.email, {
@@ -238,7 +241,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
 
     const { context, gatePage } = await openGateInFreshContext(browser, accessUrl)
     await expect(gatePage.locator('.checkin-app')).toBeVisible({ timeout: 20_000 })
-    await expect(gatePage.locator('.checkin-app__zone-notice')).toContainText('Puerta principal')
+    // El puesto dice en el encabezado a qué zona quedó asignada la cuenta.
+    await assertGateZone(gatePage, 'Puerta principal')
     await context.close()
 
     const row = page.locator('.admin-event-security__item', { hasText: person.email })
@@ -247,7 +251,7 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     await expect(row).toContainText(/no entra/i)
 
     const closed = await openGateInFreshContext(browser, accessUrl)
-    await expect(closed.gatePage.getByRole('alert')).toContainText(/no es válida o venció/i)
+    await expect(closed.gatePage.getByRole('alert')).toContainText(/no es válid[oa] o venció/i)
     await expect(closed.gatePage.locator('.checkin-app')).toHaveCount(0)
     await closed.context.close()
   })

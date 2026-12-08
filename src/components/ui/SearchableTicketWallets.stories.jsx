@@ -161,8 +161,8 @@ export const VerDesdeResultados = {
     await userEvent.click(
       within(results).getByRole('button', { name: 'Ver la entrada de José Rearte' }),
     )
-    await expect(
-      await canvas.findByRole('button', { name: /José Rearte/, pressed: true }),
-    ).toBeVisible()
+    // La billetera entra con un fundido corto: se espera a que termine.
+    const chip = await canvas.findByRole('button', { name: /José Rearte/, pressed: true })
+    await waitFor(() => expect(chip).toBeVisible())
   },
 }
