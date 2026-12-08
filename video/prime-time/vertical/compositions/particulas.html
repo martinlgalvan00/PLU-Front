@@ -1,0 +1,298 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    #fx-canvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1080px;
+      height: 1920px;
+    }
+  </style>
+  <!--
+    Partículas = magnesio (tiza): el material real del powerlifting. Cada sistema
+    tiene una causa en pantalla; ninguno es un loop decorativo.
+      1. Ambiente: polvo de tiza en la luz, con profundidad (parallax con la cámara).
+      2. Filtro 1: los que no llegan a la marca se deshacen en polvo que cae.
+      3. "Vos": estela fina de chispas celestes mientras recorre la línea.
+      4. Llegadas: el borde de Nacional y de Prime Time se enciende soltando chispas.
+      5. Pago: PRIME y TIME chocan y sale una nube de magnesio; queda polvo en la luz.
+      6. Cierre: la barra del logo se vuelve dorada y suelta polvo dorado.
+      (v5) 3b. La estela de "vos" también lo sigue entre escenas, fuera del diagrama.
+    Todo se dibuja desde el tiempo t (semilla fija): cualquier cuadro se calcula solo.
+    Va entre el fondo y las escenas: nunca tapa texto.
+    Los tiempos copian los de compositions/seleccion.html y cierre.html (+40,2 s en v6).
+  -->
+  <div id="root" data-composition-id="particulas" data-width="1080" data-height="1920">
+    <canvas id="fx-canvas" width="1080" height="1920"></canvas>
+  </div>
+  <script>
+    (function () {
+      const W = 1080;
+      const H = 1920;
+      // Vertical: el diagrama va al 80 % (seleccion.html, #s1-shift). Pantalla = 0,8·mundo + (−492, 554).
+      const WS = 0.8;
+      const wx = (x) => WS * x - 492;
+      const wy = (y) => WS * y + 554;
+      const canvas = document.getElementById("fx-canvas");
+      const ctx = canvas.getContext("2d");
+      const tl = gsap.timeline({ paused: true });
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32(19800);
+      const between = (a, b) => a + rand() * (b - a);
+      const clamp01 = (x) => Math.max(0, Math.min(1, x));
+      const inOut = gsap.parseEase("power2.inOut");
+
+      // ── Cámara y "vos" de la escena de selección (mismos tramos que seleccion.html) ──
+      function seg(t, t0, t1, a, b) {
+        if (t <= t0) return a;
+        if (t >= t1) return b;
+        return a + (b - a) * inOut((t - t0) / (t1 - t0));
+      }
+      function camY(t) {
+        return t < 12.9 ? seg(t, 6.8, 8.8, 0, -910) : seg(t, 12.9, 14.7, -910, -1580);
+      }
+      function vosY(t) {
+        if (t < 12.9) return seg(t, 6.8, 8.8, 330, 1260);
+        if (t < 16.2) return seg(t, 12.9, 14.7, 1260, 1878);
+        return seg(t, 16.2, 17.6, 1878, 2140);
+      }
+      // El diagrama se desvanece al llegar el pago (19,45 → 19,75).
+      function worldAlpha(t) {
+        return 1 - clamp01((t - 19.45) / 0.3);
+      }
+
+      // Dibuja una mota. Sin glow ni blur: solo tamaño y opacidad.
+      function dot(x, y, r, color, alpha) {
+        if (alpha <= 0.004 || x < -10 || x > W + 10 || y < -10 || y > H + 10) return;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 6.2832);
+        ctx.fill();
+      }
+      // Posición con arrastre (el polvo frena en el aire): p0 + v/k·(1 − e^(−kτ)).
+      function drag(v, k, tau) {
+        return (v / k) * (1 - Math.exp(-k * tau));
+      }
+
+      // ── 1. Ambiente: polvo de tiza en la luz (selección y cierre) ──
+      const motes = [];
+      for (let i = 0; i < 170; i += 1) {
+        const z = between(0.3, 1);
+        motes.push({ x: between(-40, 1120), y: between(0, H), z: z, r: 0.8 + z * 1.9, a: between(0.1, 0.38) * z, rise: between(6, 18) * z, sway: between(0, 6.28), swayAmp: between(6, 16) * z });
+      }
+      function ambient(t) {
+        // Presente durante la selección; vuelve, más tenue, en el cierre junto a la bandera.
+        let fade = 0;
+        if (t < 23) fade = clamp01(t / 0.6) * (1 - clamp01((t - 22.3) / 0.5));
+        else if (t > 40.2) fade = 0.85 * clamp01((t - 40.4) / 1.2);
+        if (fade <= 0) return;
+        const cam = camY(Math.min(t, 19.4));
+        motes.forEach(function (m) {
+          const span = H + 40;
+          let y = (m.y - t * m.rise + cam * 0.18 * m.z) % span;
+          if (y < 0) y += span;
+          y -= 20;
+          const x = (t > 40.2 ? m.x + 60 : m.x) + Math.sin(t * 0.35 + m.sway) * m.swayAmp;
+          dot(x, y, m.r, "#dce7f0", m.a * fade);
+        });
+      }
+
+      // ── 2. Filtro 1: polvo de los que no llegan ──
+      // Mismo campo con la misma semilla que seleccion.html, para que el polvo salga de cada anillo.
+      const field = mulberry32(20270);
+      const pts = [];
+      let guard = 0;
+      while (pts.length < 120 && guard < 20000) {
+        guard += 1;
+        const x = 880 + field() * 820;
+        const y = 170 + field() * 760;
+        if (Math.abs(x - 1290) < 30 && y < 420) continue;
+        if (pts.every(function (p) { return (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > 42 * 42; })) pts.push({ x: x, y: y });
+      }
+      const crumbs = [];
+      pts.filter(function (p) { return p.y >= 480; }).forEach(function (p) {
+        const tc = 3.8 + ((960 - p.y) / 480) * 1.8;
+        for (let k = 0; k < 9; k += 1) {
+          const ang = between(0, 6.28);
+          const rr = between(2, 12);
+          crumbs.push({ t0: tc + between(0, 0.12), x: p.x + Math.cos(ang) * rr, y: p.y + Math.sin(ang) * rr, vx: between(-26, 26), vy: between(-14, 30), life: between(1.0, 1.8), r: between(0.7, 1.7) });
+        }
+      });
+      function filterDust(t) {
+        if (t < 3.8 || t > 8) return;
+        const cam = camY(t);
+        crumbs.forEach(function (c) {
+          const tau = t - c.t0;
+          if (tau < 0 || tau > c.life) return;
+          const x = c.x + drag(c.vx, 1.6, tau);
+          const y = c.y + drag(c.vy, 1.6, tau) + 34 * tau * tau + cam;
+          dot(wx(x), wy(y), c.r * WS, "#9fb1c4", 0.7 * (1 - tau / c.life));
+        });
+      }
+
+      // ── 3. Estela de "vos" en cada tramo de la línea ──
+      const trail = [];
+      [[6.8, 8.8], [12.9, 14.7], [16.2, 17.6]].forEach(function (s) {
+        for (let te = s[0]; te < s[1]; te += 1 / 50) {
+          trail.push({ t0: te, jitter: between(-3, 3), vx: between(-14, 14), vy: between(-10, 6), life: between(0.45, 0.85), r: between(0.8, 1.9) });
+        }
+      });
+      function vosTrail(t) {
+        if (t < 6.8 || t > 18.5) return;
+        const cam = camY(t);
+        trail.forEach(function (s) {
+          const tau = t - s.t0;
+          if (tau < 0 || tau > s.life) return;
+          const x = 1290 + s.jitter + s.vx * tau;
+          const y = vosY(s.t0) + s.vy * tau + cam;
+          dot(wx(x), wy(y), s.r * WS, "#75bfea", 0.85 * (1 - tau / s.life) * worldAlpha(t));
+        });
+      }
+
+      // ── 3b. (v5) Estela de "vos" fuera del diagrama: sigue al anillo en sus viajes nuevos
+      // entre escenas (mismos tramos y eases que seleccion, regla, porque y cierre). Coordenadas
+      // de pantalla. Cada tramo: [t0, t1, x0, y0, x1, y1, ease, motas por segundo].
+      const vosLegs = [
+        [19.4, 20.05, 540, 1003, 540, 181, "power2.inOut", 50],
+        [22.5, 22.74, 540, 181, 540, 750.5, "power3.in", 50],
+        [22.74, 22.99, 540, 750.5, 111.5, 737.5, "power3.out", 50],
+        [24.1, 24.6, 111.5, 737.5, 111.5, 818, "power2.inOut", 50],
+        [26.0, 27.0, 111.5, 818, 111.5, 1098, "power2.inOut", 50],
+        [30.7, 31.4, 111.5, 1098, 111.5, 480, "power2.inOut", 50],
+        [31.4, 36.8, 111.5, 480, 111.5, 1174, "none", 22],
+        [43.45, 44.0, 111.5, 1174, 115, 737.5, "power2.inOut", 50],
+        [44.0, 44.58, 115, 737.5, 965, 737.5, "power1.inOut", 50],
+      ].map(function (l) { return { t0: l[0], t1: l[1], x0: l[2], y0: l[3], x1: l[4], y1: l[5], ease: gsap.parseEase(l[6]), rate: l[7] }; });
+      // Semilla propia: no consume el PRNG compartido, así las ráfagas siguientes quedan
+      // idénticas a las de v4.
+      const legRand = mulberry32(5050);
+      const lb = (a, b) => a + legRand() * (b - a);
+      const legTrail = [];
+      vosLegs.forEach(function (l) {
+        for (let te = l.t0; te < l.t1; te += 1 / l.rate) {
+          const p = l.ease((te - l.t0) / (l.t1 - l.t0));
+          legTrail.push({ t0: te, x: l.x0 + (l.x1 - l.x0) * p + lb(-3, 3), y: l.y0 + (l.y1 - l.y0) * p + lb(-3, 3), vx: lb(-14, 14), vy: lb(-10, 6), life: lb(0.45, 0.85), r: lb(0.8, 1.9) });
+        }
+      });
+      function vosLegTrail(t) {
+        if (t < 19.4 || t > 45.5) return;
+        legTrail.forEach(function (s) {
+          const tau = t - s.t0;
+          if (tau < 0 || tau > s.life) return;
+          dot(s.x + s.vx * tau, s.y + s.vy * tau, s.r, "#75bfea", 0.85 * (1 - tau / s.life));
+        });
+      }
+
+      // ── 4. Llegadas: chispas que corren por el borde que se enciende ──
+      function makeBurst(t0, x, y, n) {
+        const list = [];
+        for (let i = 0; i < n; i += 1) {
+          const dir = i % 2 === 0 ? 1 : -1;
+          list.push({ t0: t0 + between(0, 0.08), x: x, y: y, vx: dir * between(90, 420), vy: between(-40, 26), life: between(0.6, 1.1), r: between(0.8, 2), c: rand() < 0.7 ? "#75bfea" : "#f5faff" });
+        }
+        return list;
+      }
+      const arrivals = makeBurst(8.78, 1290, 1260, 34).concat(makeBurst(17.58, 1290, 2140, 30));
+      function arrivalSparks(t) {
+        const cam = camY(t);
+        arrivals.forEach(function (s) {
+          const tau = t - s.t0;
+          if (tau < 0 || tau > s.life) return;
+          const x = s.x + drag(s.vx, 3.2, tau);
+          const y = s.y + drag(s.vy, 3.2, tau) + cam;
+          dot(wx(x), wy(y), s.r * WS, s.c, 0.9 * (1 - tau / s.life) * worldAlpha(t));
+        });
+      }
+
+      // ── 5. Pago: nube de magnesio en el choque de PRIME y TIME, y polvo en la luz ──
+      const LOCK = 20.3;
+      const clap = [];
+      for (let i = 0; i < 320; i += 1) {
+        const side = rand() < 0.5 ? 0 : Math.PI;
+        const ang = side + between(-0.62, 0.62) + (rand() < 0.15 ? between(-1.4, 1.4) : 0);
+        const sp = between(160, 980) * (rand() < 0.2 ? 0.45 : 1);
+        clap.push({ t0: LOCK + between(0, 0.07), vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.7, rise: between(4, 22), life: between(1.3, 2.6), r: between(0.7, 2.6), c: rand() < 0.8 ? "#f5faff" : "#75bfea" });
+      }
+      const stageDust = [];
+      for (let i = 0; i < 190; i += 1) {
+        const z = between(0.3, 1);
+        stageDust.push({ x: between(70, 1010), y: between(200, 1300), z: z, rise: between(8, 26) * z, r: 0.7 + z * 2, a: between(0.12, 0.4) * z, sway: between(0, 6.28) });
+      }
+      function payoff(t) {
+        if (t < LOCK - 0.05 || t > 23) return;
+        const out = 1 - clamp01((t - 22.35) / 0.3);
+        clap.forEach(function (p) {
+          const tau = t - p.t0;
+          if (tau < 0 || tau > p.life) return;
+          const k = 2.6;
+          // Vertical: PRIME sobre TIME, centro del bloque en (540, 668).
+          const x = 540 + drag(p.vx, k, tau);
+          const y = 668 + drag(p.vy, k, tau) - p.rise * tau;
+          const life = 1 - tau / p.life;
+          dot(x, y, p.r, p.c, 0.85 * life * life * out);
+        });
+        const fadeIn = clamp01((t - LOCK) / 0.8);
+        stageDust.forEach(function (d) {
+          const x = d.x + Math.sin((t - LOCK) * 0.4 + d.sway) * 10 * d.z;
+          const y = d.y - (t - LOCK) * d.rise;
+          dot(x, y, d.r, "#f5faff", d.a * fadeIn * out);
+        });
+      }
+
+      // ── 6. Cierre: polvo dorado que suelta la barra del logo (cierre empieza en 40,2 s en v6; 42 en v5) ──
+      const BAR = 40.2 + 4.2; // la línea se vuelve dorada (cierre.html, v5; en v4 era 3.85)
+      const gold = [];
+      for (let i = 0; i < 240; i += 1) {
+        const up = rand() < 0.55 ? -1 : 1;
+        gold.push({ t0: BAR + between(0, 0.35), x: between(115, 965), vx: between(-30, 30), vy: up * between(20, 150), rise: between(6, 20), life: between(1.4, 2.8), r: between(0.7, 2.3), c: rand() < 0.7 ? "#c9a86a" : "#a28452" });
+      }
+      function goldDust(t) {
+        if (t < BAR || t > BAR + 3) return;
+        gold.forEach(function (g) {
+          const tau = t - g.t0;
+          if (tau < 0 || tau > g.life) return;
+          const x = g.x + drag(g.vx, 2, tau);
+          const y = 737.5 + drag(g.vy, 2.4, tau) - g.rise * tau;
+          const life = 1 - tau / g.life;
+          dot(x, y, g.r, g.c, 0.9 * life * life);
+        });
+      }
+
+      function draw(t) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.clearRect(0, 0, W, H);
+        ambient(t);
+        filterDust(t);
+        vosTrail(t);
+        vosLegTrail(t);
+        arrivalSparks(t);
+        payoff(t);
+        goldDust(t);
+        ctx.globalAlpha = 1;
+      }
+
+      // El reloj es la línea de tiempo: un proxy de 0 a 49,5 s, lineal, redibuja en cada seek.
+      const clock = { t: 0 };
+      tl.fromTo(clock, { t: 0 }, { t: 47.7, duration: 47.7, ease: "none", onUpdate: function () { draw(clock.t); } }, 0);
+      draw(0);
+      window.__timelines["particulas"] = tl;
+    })();
+  </script>
+</template>

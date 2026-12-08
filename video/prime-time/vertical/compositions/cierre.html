@@ -1,0 +1,140 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      color: #f5faff;
+      font-family: "Poppins", sans-serif;
+    }
+    #s4-claim {
+      position: absolute;
+      left: 90px;
+      top: 300px;
+      width: 900px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 140px;
+      line-height: 0.98;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .w {
+      display: inline-block;
+      white-space: pre;
+    }
+    /* Logo a 760 px: su barra dorada queda en y 580, x 213–931.
+       Vertical: logo a 900 px (x 90, y 560): la barra queda en y 737,5, x 115–965. */
+    #s4-line {
+      position: absolute;
+      left: 115px;
+      top: 735.5px;
+      width: 850px;
+      height: 4px;
+      background: #75bfea;
+    }
+    /* v5 · "vos" (núcleo r 12 + halo r 18 al 24 %): llega desde el pie de la línea de
+       porque.html (x 230,5 · y 872) y dibuja la barra del logo con el nodo en la punta. */
+    #s4-vos {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+    }
+    #s4-vos i {
+      position: absolute;
+      border-radius: 50%;
+    }
+    #s4-vos .halo {
+      left: -18px;
+      top: -18px;
+      width: 36px;
+      height: 36px;
+      background: rgba(117, 191, 234, 0.24);
+    }
+    #s4-vos .core {
+      left: -12px;
+      top: -12px;
+      width: 24px;
+      height: 24px;
+      background: #75bfea;
+    }
+    #s4-logo {
+      position: absolute;
+      left: 90px;
+      top: 560px;
+      width: 900px;
+      height: 262px;
+    }
+    #s4-meta {
+      position: absolute;
+      left: 90px;
+      right: 90px;
+      top: 880px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 30px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #dce7f0;
+    }
+    #s4-meta .sep {
+      display: inline-block;
+      color: #75bfea;
+      margin: 0 18px;
+    }
+  </style>
+
+  <div id="root" data-composition-id="cierre" data-width="1080" data-height="1920">
+    <div id="s4-claim" data-copy="primeTime.gatesTitle">No alcanza solo con clasificar al Nacional.</div>
+    <div id="s4-line"></div>
+    <img id="s4-logo" src="assets/plu-logo.png" alt="PLU Argentina" />
+    <div id="s4-vos"><i class="halo"></i><i class="core"></i></div>
+    <div id="s4-meta"><span data-copy="meta.eyebrow">Campeonato Nacional</span><span class="sep">·</span><span data-copy="meta.edition">Edición 2027</span></div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      function splitWords(el) {
+        const parts = el.textContent.trim().split(/\s+/);
+        el.textContent = "";
+        parts.forEach(function (word, i) {
+          const s = document.createElement("span");
+          s.className = "w";
+          s.textContent = i < parts.length - 1 ? word + " " : word;
+          el.appendChild(s);
+        });
+      }
+      splitWords(document.getElementById("s4-claim"));
+      document.querySelectorAll("#s4-meta [data-copy]").forEach(splitWords);
+
+      // La bandera flamea detrás (vive en fondo.html para mezclarse con el moleteado).
+      // La idea, de gris a tinta palabra por palabra, junto a la bandera; después se va.
+      tl.fromTo("#s4-claim .w", { color: "rgba(220,231,240,0.16)" }, { color: "#f5faff", duration: 0.12, stagger: 0.09, ease: "none" }, 0.35);
+      tl.fromTo("#s4-claim", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 3.2);
+
+      // v5 · "vos" esperó al pie, donde terminó la línea de porque.html. Sube hasta el
+      // extremo izquierdo de la barra del logo y la dibuja con el nodo siempre en la punta;
+      // la línea se vuelve dorada (el color de la barra), "vos" se funde en ella y de esa
+      // barra se abre la marca. La bandera sigue flameando al lado (fondo.html).
+      gsap.set("#s4-vos", { x: 111.5, y: 1174 });
+      tl.fromTo("#s4-vos", { x: 111.5, y: 1174 }, { x: 115, y: 737.5, duration: 0.55, ease: "power2.inOut" }, 3.25);
+      tl.fromTo("#s4-line", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.6, ease: "power1.inOut" }, 3.8);
+      tl.fromTo("#s4-vos", { x: 115 }, { x: 965, duration: 0.6, ease: "power1.inOut", immediateRender: false }, 3.8);
+      tl.fromTo("#s4-line", { backgroundColor: "#75bfea" }, { backgroundColor: "#a28452", duration: 0.35, ease: "none", immediateRender: false }, 4.2);
+      tl.fromTo("#s4-vos .core", { backgroundColor: "#75bfea" }, { backgroundColor: "#a28452", duration: 0.25, ease: "none" }, 4.25);
+      tl.fromTo("#s4-vos", { scale: 1 }, { scale: 0, duration: 0.25, ease: "power3.in" }, 4.38);
+      tl.fromTo("#s4-logo", { clipPath: "inset(68% 0% 32% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.75, ease: "expo.out" }, 4.45);
+      tl.fromTo("#s4-line", { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, 4.6);
+      tl.fromTo("#s4-meta .w, #s4-meta .sep", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, stagger: 0.067, ease: "power2.out" }, 5.0);
+
+      window.__timelines["cierre"] = tl;
+    })();
+  </script>
+</template>
