@@ -273,17 +273,29 @@ async function readRows(promise) {
  * Lee todas las fuentes de una orden. `null` si la orden no existe.
  * @returns {Promise<{ trace: object, eventId: string } | null>}
  */
+const TRACE_ORDER_COLUMNS =
+  'id, event_id, reference, status, provider, manual_payment_channel, amount, currency, buyer_name, ' +
+  'created_at, payment_proof_uploaded_at, approved_at, rejected_at, rejection_reason, cancelled_at, ' +
+  'cancellation_reason, reinstated_at, pass_revealed_at, event:events(slug,title)'
+// La marca de reembolso llegó con 20271211: sin esa migración la traza se
+// arma igual, sin ese hito, en vez de responder 500.
+const TRACE_REFUND_COLUMNS = ', refund_flagged_at, needs_refund'
+
+function isMissingColumn(error) {
+  return (
+    error?.code === '42703' ||
+    error?.code === 'PGRST204' ||
+    /column .* does not exist/i.test(String(error?.message ?? ''))
+  )
+}
+
 export async function fetchTicketOrderTrace(client, orderId) {
-  const orderResult = await client
-    .from('ticket_orders')
-    .select(
-      'id, event_id, reference, status, provider, manual_payment_channel, amount, currency, buyer_name, ' +
-        'created_at, payment_proof_uploaded_at, approved_at, rejected_at, rejection_reason, cancelled_at, ' +
-        'cancellation_reason, reinstated_at, refund_flagged_at, needs_refund, pass_revealed_at, ' +
-        'event:events(slug,title)',
-    )
-    .eq('id', orderId)
-    .maybeSingle()
+  const readOrder = (columns) =>
+    client.from('ticket_orders').select(columns).eq('id', orderId).maybeSingle()
+  let orderResult = await readOrder(TRACE_ORDER_COLUMNS + TRACE_REFUND_COLUMNS)
+  if (orderResult?.error && isMissingColumn(orderResult.error)) {
+    orderResult = await readOrder(TRACE_ORDER_COLUMNS)
+  }
   if (orderResult?.error) throw orderResult.error
   const order = orderResult?.data
   if (!order) return null

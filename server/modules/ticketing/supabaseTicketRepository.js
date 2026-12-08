@@ -136,6 +136,14 @@ const TICKET_ORDER_LIFECYCLE_COLUMNS = `
   cancelled_from_status, reinstated_at, courtesy_label, needs_refund
 `
 const TICKET_ORDER_SELECT = `${TICKET_ORDER_BASE_COLUMNS}, ${TICKET_ORDER_LIFECYCLE_COLUMNS}`
+// `needs_refund` llegó después (20271211): sin esa migración se lee todo lo
+// demás (rótulo de cortesía incluido) antes de caer a las columnas base.
+const TICKET_ORDER_SELECT_WITHOUT_REFUND_FLAG = TICKET_ORDER_SELECT.replace(/,\s*needs_refund\b/, '')
+const TICKET_ORDER_SELECT_TIERS = Object.freeze([
+  TICKET_ORDER_SELECT,
+  TICKET_ORDER_SELECT_WITHOUT_REFUND_FLAG,
+  TICKET_ORDER_BASE_COLUMNS,
+])
 const PENDING_MANUAL_ORDER_SELECT = TICKET_ORDER_BASE_COLUMNS
 const OPEN_TICKET_ORDER_STATUSES = ['creado', 'pendiente']
 // "Por validar" también muestra la transferencia que el vencimiento canceló
@@ -1355,17 +1363,21 @@ export function createSupabaseTicketRepository(client) {
      */
     /** Órdenes de entradas de UN evento (panel de cobros del organizador). */
     async listOrdersForEvent(eventId, { limit = 200 } = {}) {
-      const rows = assertSupabaseResult(
-        await readOrdersWithDays(TICKET_ORDER_SELECT, (columns) =>
+      // Una columna de una migración sin aplicar no puede dejar al organizador
+      // sin la lista de cobros: se prueba de la proyección completa a la base.
+      let result = null
+      for (const select of TICKET_ORDER_SELECT_TIERS) {
+        result = await readOrdersWithDays(select, (columns) =>
           client
             .from('ticket_orders')
             .select(columns)
             .eq('event_id', eventId)
             .order('created_at', { ascending: false })
             .limit(limit),
-        ),
-        'No se pudieron listar las ordenes de entradas del evento.',
-      )
+        )
+        if (!result?.error || !isMissingSchemaColumn(result.error)) break
+      }
+      const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas del evento.')
       return rows.map(mapTicketOrderRow)
     },
     async listOrders(rawFilters = {}) {
@@ -1386,6 +1398,11 @@ export function createSupabaseTicketRepository(client) {
       // API desplegada antes que la migración de trazabilidad: se lee con la
       // proyección y los filtros de siempre en vez de dejar a Finanzas sin
       // la lista de cobros.
+      if (result.error && isMissingSchemaColumn(result.error)) {
+        result = await readOrdersWithDays(TICKET_ORDER_SELECT_WITHOUT_REFUND_FLAG, (columns) =>
+          queryOrders(columns, filters, { lifecycle: true }),
+        )
+      }
       if (result.error && isMissingSchemaColumn(result.error)) {
         result = await readOrdersWithDays(TICKET_ORDER_BASE_COLUMNS, (columns) =>
           queryOrders(columns, filters, { lifecycle: false }),

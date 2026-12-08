@@ -147,6 +147,11 @@ export function buildScanEventRow({
   }
 }
 
+function legacyDeniedByStaffRow(row) {
+  if (row.outcome !== 'denied_by_staff') return row
+  return { ...row, outcome: 'invalid', error_code: row.error_code ?? 'denied_by_staff' }
+}
+
 /**
  * Inserta filas de telemetría de escaneo. Nunca lanza -- un rastro de puerta
  * perdido es un incidente observable (queda en el log), no un motivo para
@@ -162,10 +167,19 @@ export async function recordScanEvents(client, rows) {
     // `checkin_scan_events_device_client_idx` es el target de ON CONFLICT.
     // Las filas server-autoritativas van con device_id/client_id nulos, y en
     // Postgres cada NULL es distinto de cualquier otro: nunca chocan entre sí.
-    const result = await client
-      .from('checkin_scan_events')
-      .upsert(built, { onConflict: 'device_id,client_id', ignoreDuplicates: true })
-      .select('id')
+    const write = (rowsToWrite) =>
+      client
+        .from('checkin_scan_events')
+        .upsert(rowsToWrite, { onConflict: 'device_id,client_id', ignoreDuplicates: true })
+        .select('id')
+    let result = await write(built)
+    // Base sin 20280108100000: el CHECK de `outcome` todavía no conoce
+    // `denied_by_staff` (23514) y tiraba el lote entero. El "No pasa" se
+    // guarda como rechazo (`invalid`) con el motivo en `error_code`, para que
+    // la decisión del puesto no se pierda de la auditoría.
+    if (result?.error?.code === '23514' && built.some((row) => row.outcome === 'denied_by_staff')) {
+      result = await write(built.map(legacyDeniedByStaffRow))
+    }
     if (result?.error) throw result.error
     return true
   } catch (error) {

@@ -103,6 +103,35 @@ describe('buildScanEventRow', () => {
 })
 
 describe('recordScanEvents', () => {
+  it('sin la migración de denied_by_staff guarda el "No pasa" como rechazo con el motivo', async () => {
+    const select = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { code: '23514', message: 'violates check constraint' } })
+      .mockResolvedValueOnce({ error: null })
+    const upsert = vi.fn().mockReturnValue({ select })
+    const client = { from: vi.fn().mockReturnValue({ upsert }) }
+
+    const ok = await recordScanEvents(client, [
+      { eventId: 'evt-1', outcome: 'denied_by_staff', evidence: 'operator' },
+      { eventId: 'evt-1', outcome: 'expired', evidence: 'server' },
+    ])
+
+    expect(ok).toBe(true)
+    expect(upsert).toHaveBeenCalledTimes(2)
+    const retried = upsert.mock.calls[1][0]
+    expect(retried[0]).toMatchObject({ outcome: 'invalid', error_code: 'denied_by_staff' })
+    expect(retried[1]).toMatchObject({ outcome: 'expired' })
+  })
+
+  it('otro error de escritura no se reintenta', async () => {
+    const select = vi.fn().mockResolvedValue({ error: { code: '23514', message: 'otro check' } })
+    const upsert = vi.fn().mockReturnValue({ select })
+    const client = { from: vi.fn().mockReturnValue({ upsert }) }
+    const ok = await recordScanEvents(client, [{ eventId: 'evt-1', outcome: 'expired', evidence: 'server' }])
+    expect(ok).toBe(false)
+    expect(upsert).toHaveBeenCalledTimes(1)
+  })
+
   it('nunca lanza, aunque el insert falle', async () => {
     const { client } = fakeClient({ error: new Error('boom') })
     await expect(
