@@ -78,7 +78,7 @@ describe('DoorPendingSync: para revisar', () => {
     const { container } = renderChip()
     const chip = await screen.findByRole('button', { name: /2 para revisar/i })
     expect(container.querySelector('.door-pending-sync--review')).not.toBeNull()
-    expect(screen.getByRole('status').textContent).toMatch(/2 para revisar/i)
+    expect(document.querySelector('.door-pending-sync__announce').textContent).toMatch(/2 para revisar/i)
 
     fireEvent.click(chip)
     const panel = await screen.findByRole('region', { name: 'Todo enviado' })
@@ -119,7 +119,7 @@ describe('DoorPendingSync: para revisar', () => {
 
     renderChip()
     expect(await screen.findByRole('button', { name: 'Para revisar (2)' })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(document.querySelector('.door-pending-sync__announce').textContent).toBe('')
   })
 
   it('el aviso para lector de pantalla está montado aunque no haya chip', async () => {
@@ -127,7 +127,7 @@ describe('DoorPendingSync: para revisar', () => {
     renderChip()
     await waitFor(() => expect(listResolvedConflicts).toHaveBeenCalled())
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(document.querySelector('.door-pending-sync__announce').textContent).toBe('')
   })
 
   it('si no se sabe si quedó registrado, lo dice en vez de "rechazado"', async () => {

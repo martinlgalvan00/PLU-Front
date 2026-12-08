@@ -178,8 +178,9 @@ export default function DoorPendingSync({
   // El rojo solo no alcanza: quien usa lector de pantalla se entera igual.
   // Va fuera del chip y siempre montada: una región viva que nace con texto
   // no se anuncia, y el chip se desmonta un instante entre pasadas de envío.
+  // Sin role="status": ese rol es el del veredicto del escaneo en el puesto.
   const announcement = (
-    <p className="visually-hidden" role="status" aria-live="polite">
+    <p className="visually-hidden door-pending-sync__announce" aria-live="polite" aria-atomic="true">
       {reviewing
         ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
         : ''}
