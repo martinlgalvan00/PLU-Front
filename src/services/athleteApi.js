@@ -843,7 +843,7 @@ export async function createCompetitionRegistration({
     idempotencyKey,
     discountCode: discountCode || undefined,
     accessCode: accessCode || undefined,
-    // Sólo en torneos que piden el entrenador: se guarda en el perfil.
+    // Toda inscripción a torneo lo pide: se guarda en el perfil.
     coach: coach || undefined,
   })
   return {

@@ -1323,25 +1323,31 @@ export function createAthleteRoutes({
   }
 
   /**
-   * Torneo que pide "¿Quién es tu entrenador/a?" (`events.registration_asks_coach`).
-   * La respuesta que viene con la inscripción se guarda en el perfil (es lo
-   * declarado: no habilita accesos; se valida en el pesaje). Sin respuesta nueva
-   * alcanza con una ya dada antes. Sin la migración, ningún torneo lo pide.
+   * "¿Quién es tu entrenador/a?" es obligatorio en toda inscripción a torneo:
+   * el día de la competencia habilita a ese entrenador en la entrada en calor.
+   * "Me entreno solo/a" es una respuesta válida. La respuesta que viene con la
+   * inscripción se guarda en el perfil (es lo declarado: no habilita accesos;
+   * se valida en el pesaje). Sin respuesta nueva alcanza con una ya dada antes.
+   *
+   * Valida ahora y devuelve con qué guardarla (o null): la ruta la guarda recién
+   * antes de crear la orden, para que un pedido rechazado por otra causa (cupo,
+   * canal, combo) no cambie el entrenador del perfil. Sin las columnas del
+   * entrenador en la base (20271204100000) no se pide: no hay dónde guardarlo.
    */
-  async function assertRegistrationCoach(athleteId, eventSlug, coach) {
-    if (typeof repo().eventAsksCoach !== 'function') return
-    if (!(await repo().eventAsksCoach(eventSlug))) return
-    if (isCoachAnswerGiven(coach)) {
-      await repo().setCoach(athleteId, {
-        athleteId: coach.athleteId ?? null,
-        name: coach.selfCoached ? null : (coach.name ?? null),
-        selfCoached: coach.selfCoached === true,
-      })
-      return
-    }
+  async function assertRegistrationCoach(athleteId, coach) {
+    if (typeof repo().setCoach !== 'function') return null
     const saved =
       typeof repo().findCoachAnswer === 'function' ? await repo().findCoachAnswer(athleteId) : null
-    if (saved?.coach_answered_at && isCoachAnswerGiven(saved)) return
+    if (saved?.unavailable) return null
+    if (isCoachAnswerGiven(coach)) {
+      return () =>
+        repo().setCoach(athleteId, {
+          athleteId: coach.athleteId ?? null,
+          name: coach.selfCoached ? null : (coach.name ?? null),
+          selfCoached: coach.selfCoached === true,
+        })
+    }
+    if (saved?.coach_answered_at && isCoachAnswerGiven(saved)) return null
     throw new HttpError(422, 'Contanos quién es tu entrenador/a para inscribirte a este torneo.', {
       code: 'COACH_REQUIRED',
     })
@@ -2339,13 +2345,10 @@ export function createAthleteRoutes({
         if (eventSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
           throw new HttpError(400, 'El identificador del evento es inválido.')
         }
-        const [codeRequirements, toggles, event, asksCoach] = await Promise.all([
+        const [codeRequirements, toggles, event] = await Promise.all([
           resolveRegistrationAccessRequirements(accessRepo(), { eventSlug }),
           platformSettingsRepo().get(),
           eventSlug ? repo().findEventPricing(eventSlug) : Promise.resolve(null),
-          eventSlug && typeof repo().eventAsksCoach === 'function'
-            ? repo().eventAsksCoach(eventSlug).catch(() => false)
-            : Promise.resolve(false),
         ])
         const platformAvailability = resolvePublicCheckoutAvailability(
           applyEventChannelOpens(toggles, event?.payment_channel_overrides),
@@ -2366,8 +2369,9 @@ export function createAthleteRoutes({
         }
         res.json({
           ...codeRequirements,
-          // "¿Quién es tu entrenador/a?" obligatorio antes de crear la orden.
-          asksCoach: asksCoach === true,
+          // "¿Quién es tu entrenador/a?" obligatorio en todo torneo, antes de
+          // crear la orden.
+          asksCoach: Boolean(eventSlug) && typeof repo().setCoach === 'function',
           membershipEnabled: availability.membershipEnabled,
           registrationEnabled: availability.registrationEnabled,
           // Sin esto la pantalla ofrecía transferencia/efectivo y recién al
@@ -2539,7 +2543,7 @@ export function createAthleteRoutes({
         })
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
-        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
+        const saveCoach = await assertRegistrationCoach(auth.athleteId, req.validatedBody.coach)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
         const declaredWeightClass = assertDeclaredWeightClass(
@@ -2592,6 +2596,7 @@ export function createAthleteRoutes({
               modalities: selection.modalities,
             }).defaultPrice
           : null
+        await saveCoach?.()
         const created = await repo().createRegistration(auth.athleteId, {
           ...req.validatedBody,
           category: selection.category,
@@ -2676,7 +2681,7 @@ export function createAthleteRoutes({
         if (!event) throw new HttpError(404, 'Evento no encontrado.')
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
-        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
+        const saveCoach = await assertRegistrationCoach(auth.athleteId, req.validatedBody.coach)
         assertComboModuleOn(event)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
@@ -2763,6 +2768,7 @@ export function createAthleteRoutes({
         // del precio de la inscripción suelta del evento, en cada canal.
         const comboSelectionPricing = comboSelectionPrices(event, comboOffer, selection)
         const comboCategoryCount = registrationCategoryCount(selection.categories)
+        await saveCoach?.()
         const created = await repo().createRegistrationCombo(auth.athleteId, {
           ...req.validatedBody,
           category: selection.category,
@@ -4952,9 +4958,10 @@ export function createAthleteRoutes({
         })
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
-        if (req.validatedBody.coach) {
-          await assertRegistrationCoach(athleteId, eventSlug, req.validatedBody.coach)
-        }
+        // El staff puede cargarla sin entrenador; si lo manda, se valida igual.
+        const saveCoach = req.validatedBody.coach
+          ? await assertRegistrationCoach(athleteId, req.validatedBody.coach)
+          : null
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
         const declaredWeightClass = assertDeclaredWeightClass(
@@ -4969,6 +4976,7 @@ export function createAthleteRoutes({
           modalities: selection.modalities,
         })
         const paymentMethod = staffPaymentMethod(channel)
+        await saveCoach?.()
         const created = await repo().createRegistration(athleteId, {
           ...req.validatedBody,
           category: selection.category,

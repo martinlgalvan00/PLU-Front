@@ -115,6 +115,33 @@ describe('scanStationOffline', () => {
     )
   })
 
+  it('sin señal el competidor sale con el día que compite (la lista sólo sabe la fecha)', async () => {
+    db.found = {
+      kind: 'registration',
+      entry: {
+        credentialToken: QR,
+        registrationId: 'd4444444-4444-4444-8444-444444444444',
+        athleteName: 'Atleta Ficticia',
+        category: 'Raw',
+        division: 'Open',
+        status: 'confirmada',
+        warmup: { competesDay: '2026-12-12', coachingDays: [], checkedInAt: null },
+      },
+    }
+    const result = await scanStationOffline({
+      eventSlug: 'torneo-a',
+      code: QR,
+      zoneScope: 'gate_tickets',
+      gate: 'Puerta Norte',
+      preview: true,
+    })
+    expect(result.person).toMatchObject({
+      kind: 'athlete',
+      name: 'Atleta Ficticia',
+      schedule: { date: '2026-12-12', day: null, session: null },
+    })
+  })
+
   it('lo que ya pasó por este teléfono sale "ya ingresó", no un ingreso nuevo', async () => {
     db.found = { kind: 'ticket', entry: ticketEntry() }
     db.enqueue.mockResolvedValue({ localId: 'l-1', duplicate: true })

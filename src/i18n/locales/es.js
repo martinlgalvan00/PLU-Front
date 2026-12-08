@@ -1504,12 +1504,26 @@ export default {
       turnstileFailed: 'El ingreso quedó registrado, pero el molinete no respondió.',
       retryTurnstile: 'Reintentar apertura',
       athlete: 'Competidor',
+      // Compite y además entrena a alguien de este torneo (vínculo del pesaje).
+      athleteCoach: 'Competidor · Entrenador/a',
       unnamed: 'Sin nombre cargado',
       // Rótulo sobre la puerta asignada, en el encabezado del puesto.
       zoneLabel: 'Tu puesto',
       portraitAlt: 'Foto de {{name}} para cotejar',
       previous: 'Ingresó a las {{time}} por {{gate}}',
       previousNoGate: 'Ingresó a las {{time}}',
+      schedule: {
+        label: 'Compite',
+        today: 'Hoy',
+        otherDay: 'Otro día',
+        starts: 'Inicio',
+        weighIn: 'Pesaje',
+      },
+      coaching: {
+        label: 'Entrena a',
+        today: 'Compite hoy',
+        more: 'y {{count}} más de otro día',
+      },
       warmup: {
         label: 'Entrada en calor',
         yes: 'Sí',
@@ -2249,6 +2263,11 @@ export default {
       emptyLead:
         'Cuando compres con esta cuenta, o cuando una entrada esté a tu nombre, va a aparecer acá con su QR y un código de puerta por si no se puede escanear.',
       emptyAction: 'Ver eventos',
+      competitor: {
+        eyebrow: 'Tu credencial de competidor',
+        qrAlt: 'QR de la credencial de competidor de {{name}}',
+        open: 'Ver la credencial completa en Mi QR',
+      },
       testLead:
         'Para probar el QR y la puerta: una entrada sin cargo, rotulada "Prueba", a tu nombre y válida por 24 horas desde que la generás. Ocupa un lugar hasta que la des de baja en Venta → Emitir.',
       testEvent: 'Evento',
