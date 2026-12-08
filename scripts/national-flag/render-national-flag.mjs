@@ -56,7 +56,9 @@ async function renderFrames(baseUrl, layout, size, dir, posterOnly) {
   try {
     const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 })
     const query = new URLSearchParams({ w: size.width, h: size.height, layout, ss: 2 })
-    await page.goto(`${baseUrl}scripts/national-flag/scene.html?${query}`)
+    // La primera carga prepara las dependencias de Vite: con la máquina
+    // ocupada pasa de los 30 s por defecto.
+    await page.goto(`${baseUrl}scripts/national-flag/scene.html?${query}`, { timeout: 120_000 })
     await page.waitForFunction(() => window.flagReady, null, { timeout: 60_000 })
     await page.evaluate(() => window.flagReady)
     const loop = await page.evaluate(() => window.flagLoop)

@@ -20,7 +20,10 @@ import { createFlagRig, FLAG_H, FLAG_W, LOOP, SEGMENTS, STILL_SECOND } from './n
  * - Fondo transparente: la bandera se compone sobre la luz y el número de la
  *   portada; el mástil se pierde hacia abajo por alpha.
  * - Respuesta ambiental: el puntero (solo con mouse) y el scroll inclinan la
- *   bandera unos grados, suavizados. Sin scroll hijacking.
+ *   bandera unos grados, suavizados. Sin scroll hijacking. Mover el puntero
+ *   rápido sopla viento sobre la tela.
+ * - Ráfaga de bienvenida: una vez, al cobrar vida, la tela se despliega y se
+ *   calma (WELCOME_*).
  * - Himno: mientras suena, su nivel real sopla más viento sobre la tela
  *   (ondas más amplias y algo más rápidas) y sus graves encienden el Sol de
  *   Mayo con sus 32 rayos. Sin audio el valor es 0 y la escena es la de siempre:
@@ -47,8 +50,18 @@ const MIN_FRAME_MS = 10
 
 // Respuesta al himno: cuánto más amplia y más rápida se vuelve la onda con
 // viento pleno, y cuánto se abre la luz de escenario.
-const GUST_AMPLITUDE = 0.45
-const GUST_SPEED = 0.5
+const GUST_AMPLITUDE = 0.6
+const GUST_SPEED = 0.55
+// Ráfaga de bienvenida: cuando la tela ya ganó viento, una ráfaga la despliega
+// y se calma. Una sola vez por escena (segundos de vida: sube y baja).
+const WELCOME_PEAK = 0.85
+const WELCOME_RISE = [1.4, 2.6]
+const WELCOME_FALL = [3.6, 7.5]
+// El puntero sopla: pantallas por segundo de movimiento → viento (0..1).
+const POINTER_WIND = 0.35
+const POINTER_WIND_DECAY = 1.4
+// Tope: con más, la punta se dobla sobre sí misma y la tela parece de goma.
+const POINTER_WIND_MAX = 0.75
 const GUST_SPOT = 0.12
 // Arranque del viento (s) y alcance de la brisa sobre amplitud y velocidad.
 const WIND_IN = 2.2
@@ -159,6 +172,9 @@ export async function createNationalFlagScene({
   // Último puntero visto; se convierte a coordenadas del escenario una vez por
   // cuadro, no en cada evento.
   let pointerAt = null
+  // Viento del puntero (0..1) y su último registro, para medir la velocidad.
+  let pointerWind = 0
+  let lastPointer = null
   // Muestra de fluidez para el ajuste automático.
   let sampleMs = 0
   let sampleFrames = 0
@@ -195,7 +211,11 @@ export async function createNationalFlagScene({
     // El viento sigue al himno con inercia: sube en un golpe de bronces y
     // tarda en calmarse, como una ráfaga real.
     const audio = getAudio?.()
-    const gustTarget = audio ? Math.min(1, audio.level * 0.6 + audio.bass * 0.6) : 0
+    const anthemGust = audio ? Math.min(1, audio.level * 0.6 + audio.bass * 0.6) : 0
+    const welcome =
+      WELCOME_PEAK * smoothstep(...WELCOME_RISE, life) * (1 - smoothstep(...WELCOME_FALL, life))
+    pointerWind *= Math.exp(-delta * POINTER_WIND_DECAY)
+    const gustTarget = Math.max(anthemGust, welcome, pointerWind)
     const sunTarget = audio ? Math.min(1, audio.bass * 1.2) : 0
     wind.gust += (gustTarget - wind.gust) * (1 - Math.exp(-delta * (gustTarget > wind.gust ? 3 : 0.9)))
     wind.sun += (sunTarget - wind.sun) * (1 - Math.exp(-delta * (sunTarget > wind.sun ? 8 : 2.5)))
@@ -227,7 +247,16 @@ export async function createNationalFlagScene({
   }
 
   function onPointer(event) {
-    pointerAt = { x: event.clientX, y: event.clientY }
+    // Fuera de pantalla no se acumula viento para cuando vuelva.
+    if (!running) return
+    if (pointer) pointerAt = { x: event.clientX, y: event.clientY }
+    const now = event.timeStamp || performance.now()
+    if (lastPointer && now > lastPointer.t) {
+      const travel = Math.hypot(event.clientX - lastPointer.x, event.clientY - lastPointer.y)
+      const screensPerSecond = travel / (window.innerWidth || 1) / ((now - lastPointer.t) / 1000)
+      pointerWind = Math.max(pointerWind, Math.min(POINTER_WIND_MAX, screensPerSecond * POINTER_WIND))
+    }
+    lastPointer = { x: event.clientX, y: event.clientY, t: now }
   }
 
   function onContextLost(event) {
@@ -314,7 +343,8 @@ export async function createNationalFlagScene({
   }
 
   renderer.domElement.addEventListener('webglcontextlost', onContextLost)
-  if (pointer) window.addEventListener('pointermove', onPointer, { passive: true })
+  // Con mouse además inclina la bandera; con el dedo solo sopla.
+  window.addEventListener('pointermove', onPointer, { passive: true })
 
   stage.append(renderer.domElement)
   resize()

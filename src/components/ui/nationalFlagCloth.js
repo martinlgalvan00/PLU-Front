@@ -150,7 +150,10 @@ const clothFragmentShader = /* glsl */ `
   varying float vDepth;
 
   void main() {
-    vec3 base = pow(texture2D(uMap, vUv).rgb, vec3(2.2));
+    vec3 texel = texture2D(uMap, vUv).rgb;
+    vec3 base = pow(texel, vec3(2.2));
+    // Sol de Mayo: el amarillo del SVG (no el contorno marrón ni el celeste).
+    float gold = smoothstep(0.3, 0.55, texel.r - texel.b) * smoothstep(0.45, 0.62, texel.g);
 
     // Trama del tejido: apenas modula la luz y se desvanece con la distancia
     // (fwidth) para no generar muaré.
@@ -176,7 +179,15 @@ const clothFragmentShader = /* glsl */ `
     vec3 color = base * (0.02 + 1.22 * wrap)
                + vec3(1.0, 0.98, 0.95) * satin
                + base * fill * 0.12
-               + vec3(0.46, 0.75, 0.92) * fresnel * 0.07;
+               // Contraluz fría: recorta la silueta contra el negro de la portada.
+               + vec3(0.46, 0.75, 0.92) * fresnel * 0.16;
+
+    // Sol bordado en hilo de oro: más oscuro en la sombra y un destello cálido
+    // y angosto que corre sobre los rayos cuando pasa un pliegue.
+    vec3 thread = base * (0.42 + 1.05 * wrap)
+                + vec3(1.0, 0.82, 0.45) * (pow(nh, 14.0) * 1.3 + pow(nh, 4.0) * 0.22)
+                + vec3(1.0, 0.86, 0.55) * fresnel * 0.3;
+    color = mix(color, thread, gold * 0.9);
 
     // Los pliegues hondos van hacia el azul de la noche, no hacia el gris.
     color *= mix(vec3(0.14, 0.19, 0.31), vec3(1.0), smoothstep(-0.24, 0.07, vDepth));
