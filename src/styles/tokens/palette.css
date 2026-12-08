@@ -136,6 +136,11 @@
   --plu-blue-800: #173c68;
   --plu-blue-950: #0a1728;
   --plu-warning-400: #fbbf24;
+  --plu-titanium: #a8b7c8;
+  --plu-carbon: #0c1118;
+  --plu-midnight: #101e30;
+  --plu-obsidian: #05070a;
+  --plu-blue-500: #489fd8;
   --plu-gradient-national-silk: linear-gradient(
     90deg,
     var(--plu-argentina-sky) 0 33.333%,
