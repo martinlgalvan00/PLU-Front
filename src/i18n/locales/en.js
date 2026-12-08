@@ -2287,6 +2287,8 @@ export default {
         emptyLead:
           'Try another part of the name, the ID number without dots or the door code (for example R8T-2WX).',
         showAll: 'Show all tickets',
+        resultsAria: 'Tickets found',
+        viewFor: 'Show {{name}}’s ticket',
       },
       testGenerating: 'Creating…',
       testIssued: 'Done. Door code {{code}}: it now shows above.',

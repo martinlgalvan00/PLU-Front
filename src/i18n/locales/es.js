@@ -2312,6 +2312,8 @@ export default {
         emptyLead:
           'Probá con otra parte del nombre, el DNI sin puntos o el código de puerta (por ejemplo R8T-2WX).',
         showAll: 'Ver todas las entradas',
+        resultsAria: 'Entradas encontradas',
+        viewFor: 'Ver la entrada de {{name}}',
       },
       testGenerating: 'Generando…',
       testIssued: 'Lista. Código de puerta {{code}}: ya aparece acá arriba.',

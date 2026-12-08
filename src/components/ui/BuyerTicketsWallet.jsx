@@ -1,6 +1,6 @@
 import '../../styles/components/luxe-palette.css'
 import '../../styles/components/buyer-tickets-wallet.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Clock, FileText, Lock, QrCode, Share2 } from 'lucide-react'
 import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
@@ -72,19 +72,24 @@ function displayEventDate(ticket, event, locale) {
  * el código se genera recién cuando esa fila está elegida y el pago está acreditado.
  */
 export default function BuyerTicketsWallet({
+  // Para el buscador de Mis entradas: `downloadPdf(ids)` y `show(id)`.
+  actionsRef = null,
   anchorId,
   catalogTypes = [],
   event = null,
   heroImageUrl = null,
-  // Lo buscado en Mis entradas: se resalta en la lista para repartir.
+  // Con una búsqueda escrita, la lista de resultados reemplaza a "Repartir
+  // entradas" (no se muestran dos listas de las mismas personas).
   highlight = '',
   onChangeDay = null,
+  onExportStateChange = null,
   orderStatus,
   renderTicketActions = null,
   tickets = [],
 }) {
   const { locale, t } = useI18n()
   const stageRef = useRef(null)
+  const rootRef = useRef(null)
   const switcherRef = useRef(null)
   const lastIndexRef = useRef(0)
   const [dayKey, setDayKey] = useState('all')
@@ -372,6 +377,31 @@ export default function BuyerTicketsWallet({
     })
   }
 
+  // El buscador de Mis entradas baja PDFs y abre entradas de esta billetera
+  // sin duplicar el armado: usa este mismo exportPdf y este mismo pase.
+  useImperativeHandle(actionsRef, () => ({
+    downloadPdf(ids) {
+      return exportPdf(
+        tickets.filter((ticket) => ids.includes(ticket.id)),
+        { share: shareAvailable },
+      )
+    },
+    show(id) {
+      setDayKey('all')
+      setPickedId(id)
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      requestAnimationFrame(() =>
+        rootRef.current?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }),
+      )
+    },
+  }))
+
+  useEffect(() => {
+    onExportStateChange?.({ busy: pdf.busy, failed: pdf.failed })
+    // Sólo avisa cuando cambia el estado del PDF.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdf.busy, pdf.failed])
+
   /**
    * Quién es y qué abre esta entrada. Es la misma ficha sellada, habilitada o
    * usada; el titular sólo se repite cuando el pase no lo muestra ya.
@@ -423,7 +453,7 @@ export default function BuyerTicketsWallet({
   ) : null
 
   return (
-    <div className="buyer-tickets-wallet" id={anchorId || undefined}>
+    <div className="buyer-tickets-wallet" id={anchorId || undefined} ref={rootRef}>
       {filtersHelp ? (
         <div className="buyer-tickets-wallet__filters" role="group" aria-label={t('pages.tickets.wallet.filterAria')}>
           <button
@@ -747,6 +777,7 @@ export default function BuyerTicketsWallet({
                         {t('pages.tickets.printPass')}
                       </button>
                     </div>
+                    {highlight ? null : (
                     <TicketHandoutList
                       tickets={visibleTickets}
                       describe={(ticket) => pdfSheetProps(ticket, null).accessTitle}
@@ -754,11 +785,11 @@ export default function BuyerTicketsWallet({
                       busy={pdf.busy || downloading}
                       onDownload={(ticket) => exportPdf([ticket])}
                       onShare={(ticket) => exportPdf([ticket], { share: true })}
-                      highlight={highlight}
                       // Todas en un solo PDF, una hoja por entrada: un archivo
                       // para imprimir o reenviar entero.
                       onDownloadAll={() => exportPdf(exportableTickets, { share: shareAvailable })}
                     />
+                    )}
                   </>
                 ) : null}
                 {downloadError || pdf.failed ? (

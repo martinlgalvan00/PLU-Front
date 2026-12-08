@@ -1,4 +1,4 @@
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import SearchableTicketWallets from './SearchableTicketWallets.jsx'
 
 const pitbull = {
@@ -110,7 +110,7 @@ export const PorNombre = {
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByRole('searchbox', { name: 'Buscar entradas' }), 'camila')
     await expect(await canvas.findByText('2 entradas en 2 eventos')).toBeVisible()
-    await expect(canvas.queryByText('Copa Otoño 2027')).not.toBeNull()
+    await expect(canvas.getAllByText('Copa Otoño 2027').length).toBeGreaterThan(0)
   },
 }
 
@@ -142,9 +142,27 @@ export const SinResultados = {
     const canvas = within(canvasElement)
     const field = canvas.getByRole('searchbox', { name: 'Buscar entradas' })
     await userEvent.type(field, 'zzz')
-    await expect(await canvas.findByText('Ninguna entrada coincide')).toBeVisible()
+    const empty = await canvas.findByText('Ninguna entrada coincide')
+    // Entra con un fundido corto: se espera a que termine.
+    await waitFor(() => expect(empty).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(field).toHaveValue('')
     await expect(await canvas.findByText('5 entradas')).toBeVisible()
+  },
+}
+
+/** La fila abre el pase de esa persona; la lista de resultados va arriba. */
+export const VerDesdeResultados = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(canvas.getByRole('searchbox', { name: 'Buscar entradas' }), 'rearte')
+    const results = await canvas.findByRole('region', { name: 'Entradas encontradas' })
+    await expect(within(results).getAllByRole('listitem')).toHaveLength(4)
+    await userEvent.click(
+      within(results).getByRole('button', { name: 'Ver la entrada de José Rearte' }),
+    )
+    await expect(
+      await canvas.findByRole('button', { name: /José Rearte/, pressed: true }),
+    ).toBeVisible()
   },
 }

@@ -161,8 +161,181 @@
   outline-offset: 2px;
 }
 
+/* ─── Resultados ────────────────────────────────────────────────────
+   Lista abierta con filetes, agrupada por evento: se recorre, no se compara.
+   La fila entera abre el pase; el PDF va aparte, a la derecha. */
+.ticket-results {
+  display: grid;
+  gap: var(--space-lg, 24px);
+  margin-bottom: clamp(28px, 4vw, 40px);
+}
+
+.ticket-results__group {
+  display: grid;
+  gap: 4px;
+}
+
+.ticket-results__head {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  padding-bottom: 8px;
+}
+
+.ticket-results__event {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.ticket-results__all {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.ticket-results__all:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-results__list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-results__row {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  gap: 8px;
+}
+
+.ticket-results__row:last-child {
+  border-bottom: 0;
+}
+
+.ticket-results__open {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex: 1 1 auto;
+  font: inherit;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 56px;
+  min-width: 0;
+  padding: 8px 10px 8px 0;
+  text-align: start;
+}
+
+.ticket-results__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ticket-results__name {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ticket-results__detail {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-results__chevron {
+  color: var(--color-text-muted);
+  flex: none;
+  transition:
+    color var(--motion-fast, 150ms) var(--ease-out, ease),
+    transform var(--motion-fast, 150ms) var(--ease-out, ease);
+}
+
+.ticket-results__open:hover .ticket-results__chevron {
+  color: var(--color-accent);
+  transform: translate3d(2px, 0, 0);
+}
+
+.ticket-results__pdf {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill, 999px);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  transition: border-color var(--motion-fast, 150ms) var(--ease-out, ease);
+}
+
+.ticket-results__pdf:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.ticket-results__pdf:active:not(:disabled),
+.ticket-results__all:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ticket-results__open:focus-visible,
+.ticket-results__pdf:focus-visible,
+.ticket-results__all:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ticket-results__pdf:disabled,
+.ticket-results__all:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ticket-results__pending {
+  color: var(--color-text-secondary);
+  flex: none;
+  font-size: 12.5px;
+}
+
+.ticket-results__error {
+  color: var(--color-danger-text);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
 /* Lo buscado, marcado en el nombre: tinta del acento, sin fondo amarillo. */
-.ticket-handout__mark {
+.ticket-results__mark {
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
   border-radius: 3px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -176,21 +349,26 @@
 
   /* Entra lo que aparece al filtrar: las filas montadas de nuevo (las que
      siguen no se vuelven a montar) y la billetera que reaparece. */
-  .ticket-handout__list[data-searching] > .ticket-handout__row,
+  .ticket-results__row,
   .account-ticket-list[data-searching] > * {
     animation: ticket-search-enter var(--motion-base, 220ms) var(--ease-out, ease) both;
   }
 
-  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(2) {
+  .ticket-results__row:nth-child(2) {
     animation-delay: 30ms;
   }
 
-  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(3) {
+  .ticket-results__row:nth-child(3) {
     animation-delay: 60ms;
   }
 
-  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(n + 4) {
+  .ticket-results__row:nth-child(n + 4) {
     animation-delay: 90ms;
+  }
+
+  .ticket-results__pdf,
+  .ticket-results__all {
+    transition-property: border-color, transform;
   }
 
   .ticket-search-empty {

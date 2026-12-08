@@ -7,6 +7,10 @@ export default function AccountTicketWallets({
   onChangeDay = null,
   events = [],
   highlight = '',
+  // Buscador: `walletActions(key)` devuelve la ref de acciones de cada
+  // billetera, y `onExportStateChange(key, state)` avisa si su PDF se arma.
+  walletActions = null,
+  onExportStateChange = null,
 }) {
   if (!wallets.length) return null
   return (
@@ -20,9 +24,15 @@ export default function AccountTicketWallets({
         <BuyerTicketsWallet
           key={wallet.key}
           event={wallet.event}
-          heroImageUrl={events.find((item) => item.slug === wallet.event?.slug)?.heroImageUrl ?? null}
+          heroImageUrl={
+            events.find((item) => item.slug === wallet.event?.slug)?.heroImageUrl ?? null
+          }
           highlight={highlight}
+          actionsRef={walletActions ? walletActions(wallet.key) : null}
           onChangeDay={onChangeDay}
+          onExportStateChange={
+            onExportStateChange ? (state) => onExportStateChange(wallet.key, state) : null
+          }
           orderStatus={wallet.order?.status}
           tickets={wallet.tickets}
         />
