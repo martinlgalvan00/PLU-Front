@@ -174,3 +174,23 @@ export const EntrenadorVinculado = {
     },
   },
 }
+
+/** Grupo Deportivo abierto: "Entrenador/a" y, debajo, el switch "Soy entrenador/a". */
+export const SoyEntrenador = {
+  args: {
+    athlete: {
+      ...athlete,
+      coachQuestionEnabled: true,
+      coachAvailabilityEnabled: true,
+      isCoach: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const sports = canvasElement.querySelector('[aria-controls="account-sports-fields"]')
+    await userEvent.click(sports)
+    const canvas = within(canvasElement)
+    await waitFor(() =>
+      expect(canvas.getByRole('switch', { name: 'Soy entrenador/a' })).toBeVisible(),
+    )
+  },
+}

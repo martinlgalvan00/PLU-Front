@@ -77,10 +77,12 @@ describe('TicketsPage con ventas habilitadas', () => {
     )
 
     expect(screen.queryByRole('status')).toBeNull()
-    // La compra arranca en la misma pantalla: no hay un CTA que mande a
-    // buscar el formulario más abajo. El tipo se elige dentro del checkout
-    // (primer paso), no en una vidriera aparte.
-    expect(screen.queryByRole('link', { name: /comprar entradas/i })).toBeNull()
+    // La portada ocupa la primera pantalla y el checkout arranca debajo: un
+    // solo CTA lleva directo al formulario. El tipo se sigue eligiendo dentro
+    // del checkout (primer paso), no en una vidriera aparte.
+    expect(
+      screen.getByRole('link', { name: /comprar entradas/i }).getAttribute('href'),
+    ).toBe('#checkout')
     expect(screen.queryByRole('radio', { name: /general/i })).toBeNull()
     expect(screen.getByText(/reservá tu lugar/i)).toBeTruthy()
     expect(screen.getByTestId('ticket-purchase')).toBeTruthy()

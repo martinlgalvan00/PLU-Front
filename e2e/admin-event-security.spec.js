@@ -6,6 +6,7 @@ import { loginAsAdmin, openAdminEventSecurity } from './admin-helpers.js'
 import { deleteEventsByIds } from './fixture-cleanup.js'
 import { FIXTURE_PATH } from './global-setup.js'
 import { ORG_ID, resolveLocalSupabase } from './local-supabase.js'
+import { assertGateZone } from './security-gate-helpers.js'
 import { acceptCookies } from './ticket-purchase-helpers.js'
 
 let fixture
@@ -68,7 +69,7 @@ async function ensureStandardZones(page) {
     timeout: 15_000,
   })
   await expect(page.locator('.admin-event-zones')).toContainText('Pesaje')
-  await expect(page.locator('.admin-event-zones')).toContainText('Calentamiento')
+  await expect(page.locator('.admin-event-zones')).toContainText('Entrada en calor')
   await expect(page.locator('.admin-event-zones')).toContainText('Plataforma')
 }
 
@@ -109,15 +110,17 @@ async function assignToZone(page, zoneName, person) {
 
 async function createDoorPerson(page, person) {
   await openTeamBuilder(page)
-  const sendEmail = page.getByRole('checkbox', { name: /enviar el acceso personal/i })
+  const sendEmail = page.getByRole('checkbox', { name: /enviar bienvenida y acceso temporal/i })
   if (await sendEmail.isChecked()) await sendEmail.uncheck()
   await fillTeamMember(page, person)
   await page.getByRole('button', { name: /^crear acceso$/i }).click()
   const delivery = page.locator('.security-team-delivery')
   await expect(delivery).toBeVisible({ timeout: 20_000 })
   await expect(delivery).toContainText(person.email)
-  await expect(delivery.locator('code')).toBeVisible()
-  const accessUrl = (await delivery.locator('code').innerText()).trim()
+  // Puede haber otro <code> con la clave temporal; el link es el de acceso.
+  const accessCode = delivery.locator('.security-team-delivery__access > code')
+  await expect(accessCode).toBeVisible()
+  const accessUrl = (await accessCode.innerText()).trim()
   return accessUrl
 }
 
@@ -190,7 +193,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     })
 
     const accessUrl = await createDoorPerson(page, person)
-    expect(accessUrl).toMatch(/\?c=/)
+    // El código viaja en el fragmento: no llega al servidor ni a los logs.
+    expect(accessUrl).toMatch(/#c=/)
     await finishDelivery(page)
 
     await expect(page.locator('.admin-event-security__list')).toContainText(person.email, {
@@ -218,7 +222,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     await openAdminEventSecurity(page, event.slug)
     await ensureStandardZones(page)
     const accessUrl = await createDoorPerson(page, person)
-    expect(accessUrl).toMatch(/\?c=/)
+    // El código viaja en el fragmento: no llega al servidor ni a los logs.
+    expect(accessUrl).toMatch(/#c=/)
     await finishDelivery(page)
 
     await expect(page.locator('.admin-event-security__list')).toContainText(person.email, {
@@ -236,7 +241,8 @@ test.describe('Admin — zonas y equipo de puerta', () => {
 
     const { context, gatePage } = await openGateInFreshContext(browser, accessUrl)
     await expect(gatePage.locator('.checkin-app')).toBeVisible({ timeout: 20_000 })
-    await expect(gatePage.locator('.checkin-app__zone-notice')).toContainText('Puerta principal')
+    // El puesto dice en el encabezado a qué zona quedó asignada la cuenta.
+    await assertGateZone(gatePage, 'Puerta principal')
     await context.close()
 
     const row = page.locator('.admin-event-security__item', { hasText: person.email })
@@ -245,7 +251,7 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     await expect(row).toContainText(/no entra/i)
 
     const closed = await openGateInFreshContext(browser, accessUrl)
-    await expect(closed.gatePage.getByRole('alert')).toContainText(/no es válida o venció/i)
+    await expect(closed.gatePage.getByRole('alert')).toContainText(/no es válid[oa] o venció/i)
     await expect(closed.gatePage.locator('.checkin-app')).toHaveCount(0)
     await closed.context.close()
   })
@@ -264,7 +270,7 @@ test.describe('Admin — zonas y equipo de puerta', () => {
     await page.getByRole('button', { name: /agregar otra persona/i }).click()
     await fillTeamMember(page, { name: 'E2E Puerta', email: fixture.gateEmail }, 0)
     await fillTeamMember(page, extra, 1)
-    const sendEmail = page.getByRole('checkbox', { name: /enviar el acceso personal/i })
+    const sendEmail = page.getByRole('checkbox', { name: /enviar bienvenida y acceso temporal/i })
     if (await sendEmail.isChecked()) await sendEmail.uncheck()
     await page.getByRole('button', { name: /crear 2 accesos/i }).click()
 

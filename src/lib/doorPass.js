@@ -1,4 +1,4 @@
-import { formatScheduleSummary, formatSessionDetail } from './eventSchedule.js'
+import { competitionSlots, formatScheduleSummary, formatSessionDetail } from './eventSchedule.js'
 
 /**
  * Lo que seguridad necesita ver, de un vistazo, en la credencial del atleta:
@@ -40,6 +40,8 @@ export function competitorFacts(registration, { locale = 'es', labels = {} } = {
     modalities: Array.isArray(registration.modalities) ? registration.modalities.filter(Boolean) : [],
     schedule: formatScheduleSummary(registration.schedule, locale),
     sessionDetail: formatSessionDetail(registration.schedule, locale, labels),
+    // Los mismos datos en casilleros (Día · Ronda · Inicio · Plataforma).
+    slots: competitionSlots(registration.schedule, locale, labels),
     weighedInKg: Number.isFinite(weighedIn) ? weighedIn : null,
   }
 }

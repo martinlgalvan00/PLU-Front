@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Layout, Menu, Drawer, Dropdown } from 'antd'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { Layout, Menu, Drawer, Dropdown, Popover, Segmented } from 'antd'
 import {
+  Pin,
+  RotateCcw,
+  SlidersHorizontal,
   Activity,
   BadgeDollarSign,
   ArrowLeft,
@@ -38,6 +41,15 @@ import { TOUR_MODES, useAdminTour } from '../../providers/AdminTourProvider.jsx'
 import { getAdminIntroTourSteps, getTourForSection } from '../../lib/adminTourSteps.js'
 import { ADMIN_NAV_GROUPS } from '../../lib/content.js'
 import { initials } from '../../lib/format.js'
+import {
+  MAX_PINNED_SECTIONS,
+  readAdminDensity,
+  readPinnedSections,
+  resetAdminPreferences,
+  togglePinnedSection,
+  writeAdminDensity,
+  writePinnedSections,
+} from '../../lib/adminPreferences.js'
 
 const { Header, Sider, Content } = Layout
 
@@ -73,16 +85,58 @@ const NAV_BADGE_ALIASES = { people: 'registrations' }
 // evento (Eventos → Consola → Check-in), no como sección de navegación propia.
 const HIDDEN_NAV_KEYS = new Set(['results', 'exports', 'checkin'])
 const PINNED_NAV_KEY = 'dashboard'
+/**
+ * Secciones con submenú en la barra: tocar el padre lo despliega y cada hijo
+ * abre su vista (`padre:vista`), en lugar de una fila de pestañas adentro de
+ * la página. En Personas los hijos son además permisos propios
+ * (`allowedSections`), así que se filtran uno por uno.
+ */
+const NAV_CHILDREN = {
+  people: [
+    ['athletes', 'admin.nav.athletes'],
+    ['memberships', 'admin.nav.memberships'],
+    ['registrations', 'admin.nav.registrations'],
+  ],
+  payments: [
+    ['athletes', 'admin.nav.paymentsAthletes'],
+    ['tickets', 'admin.nav.paymentsTickets'],
+    ['settings', 'admin.nav.paymentsSettings'],
+  ],
+  shop: [
+    ['catalog', 'admin.nav.shopCatalog'],
+    ['orders', 'admin.nav.shopOrders'],
+    ['settings', 'admin.nav.shopSettings'],
+  ],
+}
+const CHILDREN_ARE_PERMISSIONS = new Set(['people'])
+
+function navChildrenFor(key, allowedSections) {
+  const children = NAV_CHILDREN[key]
+  if (!children) return null
+  if (!CHILDREN_ARE_PERMISSIONS.has(key) || !allowedSections?.length) return children
+  const allowed = children.filter(([sub]) => allowedSections.includes(sub))
+  // Con un solo hijo permitido el submenú no suma nada: queda el ítem solo.
+  return allowed.length > 1 ? allowed : null
+}
 const SIDEBAR_MODE_STORAGE_KEY = 'plu-admin-sidebar-mode'
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'plu-admin-sidebar-collapsed'
 const SIDEBAR_MODES = ['expanded', 'collapsed', 'hidden']
 const PHONE_DRAWER_MQ = '(max-width: 767px)'
+const WIDE_DESKTOP_MQ = '(min-width: 1280px)'
 const SIDEBAR_WIDTH = 248
 const SIDEBAR_RAIL_WIDTH = 72
 
-function splitPinnedNav(groups) {
+/**
+ * Resumen queda anclado arriba, fuera del scroll. Las secciones que la persona
+ * fijó (Personalizar → Secciones fijadas) salen de su grupo y forman el primero
+ * de la lista, en el orden en que se fijaron. Salen y no se duplican porque
+ * antd Menu necesita claves únicas para marcar el ítem activo.
+ */
+function splitPinnedNav(groups, favoriteKeys = []) {
   let pinnedItem = null
   const scrollGroups = []
+  const favorites = new Map()
+  const favoriteSet = new Set(favoriteKeys)
   for (const group of groups) {
     const items = []
     for (const item of group.items) {
@@ -90,20 +144,38 @@ function splitPinnedNav(groups) {
         pinnedItem = item
         continue
       }
+      if (favoriteSet.has(item[0])) {
+        favorites.set(item[0], item)
+        continue
+      }
       items.push(item)
     }
     if (items.length > 0) scrollGroups.push({ ...group, items })
   }
+  const favoriteItems = favoriteKeys.map((key) => favorites.get(key)).filter(Boolean)
+  if (favoriteItems.length > 0) {
+    scrollGroups.unshift({ labelKey: 'admin.prefs.pinnedGroup', items: favoriteItems })
+  }
   return { pinnedItem, scrollGroups }
 }
 
-function toMenuItem([key, labelKey, iconName], navBadges, t) {
+function toMenuItem([key, labelKey, iconName], navBadges, t, allowedSections) {
   const Icon = ICONS[iconName]
   const badgeCount = Number(navBadges[key] ?? navBadges[NAV_BADGE_ALIASES[key]]) || 0
   const isAlert = ALERT_BADGE_KEYS.has(key)
+  const children = navChildrenFor(key, allowedSections)
 
   return {
     key,
+    ...(children
+      ? {
+          popupClassName: 'admin-shell__submenu-popup',
+          children: children.map(([sub, childLabelKey]) => ({
+            key: `${key}:${sub}`,
+            label: <span className="admin-shell__submenu-text">{t(childLabelKey)}</span>,
+          })),
+        }
+      : {}),
     title: t(labelKey),
     // En el rail colapsado no entra el número: el ícono lleva un punto y el
     // contador completo queda para la barra expandida.
@@ -149,16 +221,26 @@ function useMatchMedia(query) {
   return matches
 }
 
+/**
+ * Sin preferencia guardada, la barra arranca con nombres en escritorio
+ * amplio: el rail de solo íconos obligaba a adivinar qué era cada sección.
+ * Entre tablet y escritorio angosto sigue arrancando como rail.
+ */
+function defaultSidebarMode() {
+  if (typeof window === 'undefined') return 'collapsed'
+  return window.matchMedia?.(WIDE_DESKTOP_MQ).matches ? 'expanded' : 'collapsed'
+}
+
 function readStoredSidebarMode() {
   if (typeof window === 'undefined') return 'collapsed'
   try {
     const stored = window.localStorage.getItem(SIDEBAR_MODE_STORAGE_KEY)
     if (SIDEBAR_MODES.includes(stored)) return stored
     const legacy = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)
-    if (legacy === null) return 'collapsed'
+    if (legacy === null) return defaultSidebarMode()
     return legacy === '1' ? 'collapsed' : 'expanded'
   } catch {
-    return 'collapsed'
+    return defaultSidebarMode()
   }
 }
 
@@ -170,6 +252,8 @@ function nextSidebarMode(mode) {
 
 export default function AdminShell({
   activeSection,
+  // Vista dentro de la sección (`payments:tickets`) cuando tiene submenú.
+  activeNavKey = null,
   onSectionChange,
   onExit,
   navBadges = {},
@@ -182,11 +266,37 @@ export default function AdminShell({
   events = [],
   onSelectAthlete,
   onSelectEvent,
+  onSearchPayments,
+  onSelectPayment,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarMode, setSidebarMode] = useState(readStoredSidebarMode)
+  const [density, setDensity] = useState(readAdminDensity)
+  const [pinnedKeys, setPinnedKeys] = useState(readPinnedSections)
+  const [prefsOpen, setPrefsOpen] = useState(false)
+  const prefsTitleId = useId()
   const { t } = useI18n()
+
+  function changeDensity(next) {
+    setDensity(next)
+    writeAdminDensity(next)
+  }
+
+  function togglePinned(key) {
+    setPinnedKeys((current) => {
+      const next = togglePinnedSection(current, key)
+      writePinnedSections(next)
+      return next
+    })
+  }
+
+  function resetPreferences() {
+    resetAdminPreferences()
+    setDensity(readAdminDensity())
+    setPinnedKeys([])
+    setSidebarMode(defaultSidebarMode())
+  }
   const { replayTour, tourMode, setTourMode } = useAdminTour()
 
   function handleReplayTour() {
@@ -234,6 +344,19 @@ export default function AdminShell({
   const sidebarHidden = sidebarMode === 'hidden'
   const isPhoneViewport = useMatchMedia(PHONE_DRAWER_MQ)
   const showLabels = !collapsed || isPhoneViewport
+  const selectedNavKey = activeNavKey ?? activeSection
+  // El submenú de la sección activa arranca abierto y se abre solo al llegar
+  // a ella desde otro lado (un atajo del resumen, la consola de un evento).
+  const [openNavKeys, setOpenNavKeys] = useState(() =>
+    NAV_CHILDREN[activeSection] ? [activeSection] : [],
+  )
+  useEffect(() => {
+    if (!NAV_CHILDREN[activeSection]) return
+    setOpenNavKeys((keys) => (keys.includes(activeSection) ? keys : [...keys, activeSection]))
+  }, [activeSection])
+  // En el rail los submenús salen como flotante; controlarlos ahí los dejaría
+  // abiertos encima del contenido.
+  const openKeysProps = showLabels ? { openKeys: openNavKeys, onOpenChange: setOpenNavKeys } : {}
 
   const navGroups = useMemo(() => {
     let groups
@@ -261,11 +384,29 @@ export default function AdminShell({
       .filter((group) => group.items.length > 0)
   }, [allowedSections, restrictedNav])
 
-  const { pinnedItem, scrollGroups } = useMemo(() => splitPinnedNav(navGroups), [navGroups])
+  // Todas las secciones que esta persona puede abrir, en orden de la barra:
+  // alimentan la lista de "Secciones fijadas" y el salto a sección del buscador.
+  const reachableItems = useMemo(() => navGroups.flatMap((group) => group.items), [navGroups])
+  const reachableKeys = useMemo(() => new Set(reachableItems.map(([key]) => key)), [reachableItems])
+  // Una sección fijada que el rol ya no ve no aparece (las preferencias no dan permisos).
+  const visiblePinnedKeys = useMemo(
+    () => pinnedKeys.filter((key) => key !== PINNED_NAV_KEY && reachableKeys.has(key)),
+    [pinnedKeys, reachableKeys],
+  )
+
+  const { pinnedItem, scrollGroups } = useMemo(
+    () => splitPinnedNav(navGroups, visiblePinnedKeys),
+    [navGroups, visiblePinnedKeys],
+  )
+
+  const searchSections = useMemo(
+    () => reachableItems.map(([key, labelKey]) => ({ key, label: t(labelKey) })),
+    [reachableItems, t],
+  )
 
   const pinnedMenuItems = useMemo(
-    () => (pinnedItem ? [toMenuItem(pinnedItem, navBadges, t)] : []),
-    [pinnedItem, navBadges, t],
+    () => (pinnedItem ? [toMenuItem(pinnedItem, navBadges, t, allowedSections)] : []),
+    [pinnedItem, navBadges, t, allowedSections],
   )
 
   const menuItems = useMemo(() => {
@@ -273,9 +414,9 @@ export default function AdminShell({
       type: 'group',
       label: t(group.labelKey),
       key: group.labelKey,
-      children: group.items.map((item) => toMenuItem(item, navBadges, t)),
+      children: group.items.map((item) => toMenuItem(item, navBadges, t, allowedSections)),
     }))
-  }, [scrollGroups, navBadges, t])
+  }, [scrollGroups, navBadges, t, allowedSections])
 
   const canSearchAthletes =
     typeof onSelectAthlete === 'function' &&
@@ -287,6 +428,12 @@ export default function AdminShell({
     )
     return match?.[1] ? t(match[1]) : t('admin.shell.defaultSection')
   }, [activeSection, t])
+
+  const activeChildLabel = useMemo(() => {
+    const [parent, sub] = String(selectedNavKey).split(':')
+    const child = sub ? NAV_CHILDREN[parent]?.find(([key]) => key === sub) : null
+    return child ? t(child[1]) : null
+  }, [selectedNavKey, t])
 
   // El ícono muestra a dónde lleva el próximo click: expandido → rail →
   // oculto → expandido. Vive en la barra superior (no flotando sobre el borde
@@ -313,6 +460,109 @@ export default function AdminShell({
     onSectionChange(key)
     setSidebarOpen(false)
   }
+
+  // Lo que se puede fijar: toda sección visible salvo Resumen, que ya está anclado.
+  const pinnableItems = reachableItems.filter(([key]) => key !== PINNED_NAV_KEY)
+  const pinnedFull = visiblePinnedKeys.length >= MAX_PINNED_SECTIONS
+
+  const prefsPanel = (
+    <div className="admin-prefs" role="group" aria-labelledby={prefsTitleId}>
+      <div className="admin-prefs__head">
+        <p id={prefsTitleId} className="admin-prefs__title">
+          {t('admin.prefs.title')}
+        </p>
+        <p className="admin-prefs__hint">{t('admin.prefs.hint')}</p>
+      </div>
+
+      {!isPhoneViewport && (
+        <div className="admin-prefs__row">
+          <span className="admin-prefs__label" id={`${prefsTitleId}-sidebar`}>
+            {t('admin.prefs.sidebar')}
+          </span>
+          <Segmented
+            block
+            size="small"
+            aria-labelledby={`${prefsTitleId}-sidebar`}
+            value={sidebarMode}
+            onChange={setSidebarMode}
+            options={[
+              { value: 'expanded', label: t('admin.prefs.sidebarExpanded') },
+              { value: 'collapsed', label: t('admin.prefs.sidebarCollapsed') },
+              { value: 'hidden', label: t('admin.prefs.sidebarHidden') },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* En el teléfono el idioma vive acá: la cabecera no tiene ancho para
+          cuatro controles al lado del título (en "Roles y permisos" la ayuda
+          quedaba cortada fuera de la pantalla). */}
+      {isPhoneViewport ? (
+        <div className="admin-prefs__row">
+          <span className="admin-prefs__label">{t('locale.label')}</span>
+          <LanguageToggle compact variant="segment" />
+        </div>
+      ) : null}
+
+      <div className="admin-prefs__row">
+        <span className="admin-prefs__label" id={`${prefsTitleId}-density`}>
+          {t('admin.prefs.density')}
+        </span>
+        <Segmented
+          block
+          size="small"
+          aria-labelledby={`${prefsTitleId}-density`}
+          value={density}
+          onChange={changeDensity}
+          options={[
+            { value: 'auto', label: t('admin.prefs.densityAuto') },
+            { value: 'compact', label: t('admin.prefs.densityCompact') },
+            { value: 'comfortable', label: t('admin.prefs.densityComfortable') },
+          ]}
+        />
+        <p className="admin-prefs__hint">{t('admin.prefs.densityHint')}</p>
+      </div>
+
+      {pinnableItems.length > 0 && (
+        <div className="admin-prefs__row">
+          <span className="admin-prefs__label" id={`${prefsTitleId}-pinned`}>
+            {t('admin.prefs.pinned')}
+          </span>
+          <p className="admin-prefs__hint" aria-live="polite">
+            {pinnedFull
+              ? t('admin.prefs.pinnedFull', { max: MAX_PINNED_SECTIONS })
+              : t('admin.prefs.pinnedHint', { max: MAX_PINNED_SECTIONS })}
+          </p>
+          <ul className="admin-prefs__pins" aria-labelledby={`${prefsTitleId}-pinned`}>
+            {pinnableItems.map(([key, labelKey, iconName]) => {
+              const Icon = ICONS[iconName]
+              const isPinned = visiblePinnedKeys.includes(key)
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    className="admin-prefs__pin"
+                    aria-pressed={isPinned}
+                    disabled={!isPinned && pinnedFull}
+                    onClick={() => togglePinned(key)}
+                  >
+                    <Icon size={15} strokeWidth={1.5} aria-hidden />
+                    <span className="admin-prefs__pin-label">{t(labelKey)}</span>
+                    <Pin size={14} strokeWidth={1.5} className="admin-prefs__pin-mark" aria-hidden />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      <button type="button" className="admin-prefs__reset" onClick={resetPreferences}>
+        <RotateCcw size={14} strokeWidth={1.5} aria-hidden />
+        {t('admin.prefs.reset')}
+      </button>
+    </div>
+  )
 
   const PanelToggleIcon = panelToggleMeta.icon
   const accountLabel = accountName || roleLabel
@@ -362,7 +612,7 @@ export default function AdminShell({
               className="admin-shell__pin-menu"
               mode="inline"
               inlineCollapsed={!showLabels}
-              selectedKeys={[activeSection]}
+              selectedKeys={[selectedNavKey]}
               items={pinnedMenuItems}
               onClick={({ key }) => handleSectionChange(key)}
             />
@@ -373,7 +623,8 @@ export default function AdminShell({
             className="admin-shell__scroll-menu"
             mode="inline"
             inlineCollapsed={!showLabels}
-            selectedKeys={[activeSection]}
+            selectedKeys={[selectedNavKey]}
+            {...openKeysProps}
             items={menuItems}
             onClick={({ key }) => handleSectionChange(key)}
           />
@@ -411,6 +662,7 @@ export default function AdminShell({
   return (
     <Layout
       className={`admin-shell${sidebarHidden ? ' admin-shell--sidebar-hidden' : ''}${collapsed && !isPhoneViewport ? ' admin-shell--collapsed' : ''}`}
+      data-density={density}
     >
       <a className="admin-shell__skip-link" href="#admin-main-content">
         {t('admin.shell.skipToContent')}
@@ -476,28 +728,60 @@ export default function AdminShell({
                   <li className="admin-shell__breadcrumb-item">
                     {t('admin.shell.breadcrumbRoot')}
                   </li>
-                  <li className="admin-shell__breadcrumb-item" aria-current="page">
-                    {activeLabel}
-                  </li>
+                  {activeChildLabel ? (
+                    <>
+                      <li className="admin-shell__breadcrumb-item">{activeLabel}</li>
+                      <li className="admin-shell__breadcrumb-item" aria-current="page">
+                        {activeChildLabel}
+                      </li>
+                    </>
+                  ) : (
+                    <li className="admin-shell__breadcrumb-item" aria-current="page">
+                      {activeLabel}
+                    </li>
+                  )}
                 </ol>
               </nav>
             </div>
           </div>
 
-          {canSearchAthletes && !isPhoneViewport ? (
+          {!isPhoneViewport && (canSearchAthletes || searchSections.length > 1) ? (
             <div className="admin-shell__header-search">
               <AdminGlobalSearch
-                athletes={athletes}
-                events={events}
-                onSelectAthlete={onSelectAthlete}
-                onSelectEvent={onSelectEvent}
+                sections={searchSections}
+                onSelectSection={handleSectionChange}
+                athletes={canSearchAthletes ? athletes : []}
+                events={canSearchAthletes ? events : []}
+                onSelectAthlete={canSearchAthletes ? onSelectAthlete : undefined}
+                onSelectEvent={canSearchAthletes ? onSelectEvent : undefined}
+                onSearchPayments={onSearchPayments}
+                onSelectPayment={onSelectPayment}
               />
             </div>
           ) : null}
 
           <div className="admin-shell__header-actions">
-            <LanguageToggle compact variant="segment" />
+            {isPhoneViewport ? null : <LanguageToggle compact variant="segment" />}
             <ThemeToggle compact />
+            <Popover
+              content={prefsPanel}
+              trigger="click"
+              placement="bottomRight"
+              open={prefsOpen}
+              onOpenChange={setPrefsOpen}
+              classNames={{ root: 'admin-prefs-popover' }}
+              arrow={false}
+            >
+              <button
+                type="button"
+                className="admin-shell__icon-button"
+                aria-label={t('admin.shell.prefsAria')}
+                aria-expanded={prefsOpen}
+                title={t('admin.prefs.open')}
+              >
+                <SlidersHorizontal size={18} strokeWidth={1.5} aria-hidden />
+              </button>
+            </Popover>
             <Dropdown
               menu={{ items: tourMenuItems, onClick: handleTourMenuClick }}
               trigger={['click']}

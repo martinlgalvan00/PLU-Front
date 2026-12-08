@@ -18,7 +18,6 @@ import { isPaymentActionable } from '../lib/paymentProgress.js'
 import { isMembershipCurrent } from '../services/membershipService.js'
 import { affiliationAccountStep } from '../../shared/accountAffiliationStep.js'
 import { isProfileComplete, visibleProfileNotice } from '../lib/athleteProfile.js'
-import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import EmailVerificationBanner from '../components/ui/EmailVerificationBanner.jsx'
 import GateMembershipBanner from '../components/ui/GateMembershipBanner.jsx'
@@ -26,6 +25,7 @@ import ProfileIncompleteNoticeBanner from '../components/ui/ProfileIncompleteNot
 import DocumentsPendingBanner from '../components/ui/DocumentsPendingBanner.jsx'
 import CoachQuestionBanner from '../components/ui/CoachQuestionBanner.jsx'
 import { isCoachQuestionPending } from '../lib/athleteCoach.js'
+import AccountHomeSection from './profile/AccountHomeSection.jsx'
 import AccountNav from './profile/AccountNav.jsx'
 import ProfileHero from './profile/ProfileHero.jsx'
 import QrCredentialSection from './profile/QrCredentialSection.jsx'
@@ -38,6 +38,7 @@ import PersonalDataSection from './profile/PersonalDataSection.jsx'
 import SecretBundleSection from './profile/SecretBundleSection.jsx'
 import SecuritySection from './profile/SecuritySection.jsx'
 import { fetchOfferUnlocks, searchCoachCandidates } from '../services/athleteApi.js'
+import { resolveNextMeet } from '../lib/eventPass.js'
 
 /** Posición Y en documento (layout), sin el clamp visual de `position: sticky`. */
 function getDocumentOffsetTop(el) {
@@ -65,6 +66,8 @@ function scrollAccountTabIntoView(navEl) {
     window.scrollTo({ top: y, behavior: 'auto' })
   }
 }
+
+const SWAP_ATTRIBUTE = { 1: 'forward', [-1]: 'back' }
 
 export default function AthleteProfilePage({
   athlete,
@@ -106,8 +109,8 @@ export default function AthleteProfilePage({
    */
   const [bundleOffers, setBundleOffers] = useState(null)
 
-  // El panel entra desde el lado de la cinta por el que se movió el foco: hacia
-  // adelante entra por la derecha, hacia atrás por la izquierda. No es adorno —
+  // El contenido del panel entra desde el lado de la cinta por el que se movió
+  // el foco: hacia adelante por la derecha, hacia atrás por la izquierda. No es adorno —
   // es lo único que ata el panel al tab que lo abrió. Antes todos los cambios
   // eran el mismo fade y la cinta y el contenido parecían dos cosas sueltas.
   //
@@ -176,6 +179,12 @@ export default function AthleteProfilePage({
     (event) => event.status !== 'finalizado',
   )
   const nextEvent = availableEvents[0]
+  // El torneo en el que la persona sí está anotada, con fecha: la cuenta
+  // regresiva de la cabecera. `nextEvent` es sólo el próximo del calendario.
+  const nextMeet = resolveNextMeet(athleteRegistrations, {
+    events: availableEvents,
+    membershipCurrent: Boolean(membership),
+  })
   const gateEvent =
     getPitbullClassicEvent(events.length ? events : UPCOMING_EVENTS) ??
     getFeaturedEvent(events.length ? events : UPCOMING_EVENTS)
@@ -397,6 +406,19 @@ export default function AthleteProfilePage({
       : DEFAULT_ACCOUNT_TAB
 
   const tabContent = {
+    'account-home': (
+      <AccountHomeSection
+        athlete={athlete}
+        membership={membership}
+        latestMembership={storedMembership}
+        registrations={athleteRegistrations}
+        payments={athletePayments}
+        events={events}
+        attentionIds={navAttentionIds}
+        onNavigateSection={openTab}
+        loadMyResults={!demoMode}
+      />
+    ),
     'account-qr': (
       <QrCredentialSection
         athlete={athlete}
@@ -408,6 +430,7 @@ export default function AthleteProfilePage({
         pendingFinancedPayment={pendingFinancedPayment}
         onNavigateSection={openTab}
         onNavigate={onNavigate}
+        loadMyResults={!demoMode}
       />
     ),
     'account-offer': (
@@ -438,6 +461,7 @@ export default function AthleteProfilePage({
     'account-tickets': (
       <AccountTicketsSection
         events={events}
+        holderName={athlete?.fullName ?? ''}
         onNavigate={onNavigate}
         session={demoMode ? null : session}
       />
@@ -505,11 +529,13 @@ export default function AthleteProfilePage({
               membership={membership}
               latestMembership={storedMembership}
               athleteRegistrations={athleteRegistrations}
-              events={events}
-              focusEventSlug={credentialEventSlug}
               nextEvent={nextEvent}
+              nextMeet={nextMeet}
               onNavigateSection={openTab}
               session={session}
+              // En Inicio la credencial ya está a un toque (primera franja):
+              // el enlace de la cabecera la repetía.
+              credentialOpen={resolvedTab === 'account-qr' || resolvedTab === 'account-home'}
             />
           </Reveal>
           <AccountNav
@@ -562,19 +588,18 @@ export default function AthleteProfilePage({
               onCompleteMembership={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
             />
           ) : null}
-          {/* `sync` y no `wait`: el panel saliente sigue montado mientras entra
-              el nuevo, así el contenedor no colapsa un frame y la página no da
-              un salto de scroll en los tabs altos. Los dos paneles comparten la
-              celda de la grilla (ver .account-sections en account.css). */}
+          {/* Una sola hoja: el panel se remonta con la clave de la pestaña y
+              sólo sus bloques entran, desde el lado de la cinta por el que se
+              movió el foco (ver .account-tab-panel[data-swap] en account.css).
+              Sin panel saliente superpuesto: no hay dos tarjetas a la vez. */}
           <div className="account-sections">
-            <MotionContentSwap
+            <div
+              key={resolvedTab}
               className="account-tab-panel"
-              swapKey={resolvedTab}
-              direction={swapDirection}
-              mode="sync"
+              data-swap={SWAP_ATTRIBUTE[swapDirection]}
             >
               {tabContent[resolvedTab]}
-            </MotionContentSwap>
+            </div>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { apiGet } from '../lib/api.js'
+import { apiGet, apiGetMeta } from '../lib/api.js'
 import { operatorFailureMessage, synthesizeAuditDiagnosis } from '../lib/auditPresentation.js'
 
 /**
@@ -33,6 +33,10 @@ const ACTION_TONES = {
   'payment_brick.error': 'danger',
   'payment.approved_manually': 'success',
   'payment.rejected_manually': 'danger',
+  // Revisión de transferencias (20271212100000).
+  'payment_order.cancelled_by_staff': 'warning',
+  'payment.proof_flagged_fraudulent': 'danger',
+  'payment.approval_revoked': 'danger',
   // El reloj del financiamiento corta igual que un rechazo, pero no es uno:
   // la fila tiene que poder distinguirse para explicarle al atleta que lo dio
   // de baja el plazo y no una persona (20260923100000).
@@ -391,6 +395,8 @@ export async function fetchAuditEntries(filters = {}) {
     'search',
     'before',
     'beforeId',
+    'from',
+    'to',
   ]) {
     if (filters[key]) params.set(key, filters[key])
   }
@@ -436,4 +442,11 @@ export function relatedEntityIds({
     ...registrations.map((item) => item.id),
     ...payments.map((item) => item.id),
   ].filter(Boolean)
+}
+
+/** Sella lo pendiente y verifica el libro encadenado de punta a punta. */
+export async function verifyAuditLedger() {
+  // La cadena se recorre entera: puede tardar más que el timeout por defecto.
+  const { data } = await apiGetMeta('/api/audit/ledger/verify', { timeoutMs: 60_000 })
+  return data
 }

@@ -10,6 +10,8 @@ import { useEffect } from 'react'
 import AdminShell from '../../components/layout/AdminShell.jsx'
 import AdminActionToasts from '../../components/admin/AdminActionToasts.jsx'
 import { AppConfigProvider } from '../../providers/AppConfigProvider.jsx'
+import { ADMIN_RESOURCE_PREFIX } from '../../lib/adminResources.js'
+import { clearResources } from '../../lib/resourceCache.js'
 import '../../styles/layout/admin-shell.css'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-institutional.css'
@@ -83,6 +85,8 @@ export function installAdminMockApi(overrides = {}) {
   const originalFetch = globalThis.fetch
   const auditRows = overrides.auditRows ?? PREVIEW_AUDIT_ROWS
   const auditOverview = overrides.auditOverview ?? PREVIEW_AUDIT_OVERVIEW_ATTENTION
+  // Cada historia arranca sin la caché de la anterior.
+  clearResources(ADMIN_RESOURCE_PREFIX)
 
   globalThis.fetch = async (input, init) => {
     const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
@@ -113,6 +117,20 @@ export function installAdminMockApi(overrides = {}) {
       return json({ summary: { health: { healthy: true } }, blockers: [] })
     }
 
+    if (url.includes('/api/analytics/report')) {
+      return json({
+        range: { from: null, to: null },
+        overview: PREVIEW_ANALYTICS.overview,
+        previousOverview: PREVIEW_ANALYTICS.previousOverview,
+        pages: PREVIEW_ANALYTICS.pages,
+        funnel: PREVIEW_ANALYTICS.funnel,
+        access: PREVIEW_ANALYTICS.access,
+        operational: PREVIEW_ANALYTICS.operational,
+        alerts: PREVIEW_ANALYTICS.alerts,
+        timeseries: overrides.timeseries ?? previewTimeseries(days),
+        unavailable: [],
+      })
+    }
     if (url.includes('/api/analytics/overview')) {
       return json(
         params.get('from') ? PREVIEW_ANALYTICS.previousOverview : PREVIEW_ANALYTICS.overview,

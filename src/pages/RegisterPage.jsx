@@ -1,6 +1,7 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
 import '../styles/pages/register.css'
+import '../styles/pages/register-competition.css'
 import '../styles/components/exclusive-offer.css'
 import '../styles/components/code-band.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,15 +27,19 @@ import {
   Sparkles,
   Tag,
   CalendarClock,
+  CalendarDays,
 } from 'lucide-react'
 import FormSection from '../components/ui/FormSection.jsx'
+import SelectableCardGroup from '../components/ui/SelectableCardGroup.jsx'
+import LiftSetGlyph from '../components/ui/LiftSetGlyph.jsx'
+import { MODALITY_LIFTS } from '../lib/modalityLifts.js'
+import RegisterStageRail from '../components/checkout/RegisterStageRail.jsx'
 import {
   AutocompleteField,
   DateField,
   Field,
   Select,
   ChoiceField,
-  CheckboxGroupField,
 } from '../components/ui/FormFields.jsx'
 import StatusPill from '../components/ui/StatusPill.jsx'
 import CashPaymentPlace from '../components/ui/CashPaymentPlace.jsx'
@@ -478,6 +483,29 @@ function RegisterFixedChoice({ hint, label, value }) {
 }
 
 /**
+ * Lo mismo que `competitionPicksLabel`, en filas etiquetadas para el resumen
+ * lateral: cada dato con su nombre se lee de un vistazo y no en una sola línea.
+ */
+function competitionPickRows(form, t) {
+  // Sin lista se compite Full Power: lo mismo que cobra el precio.
+  const modalities = (form.modalities ?? ['full_power'])
+    .map((value) => t(`pages.register.modalityOptions.${value}`))
+    .join(' + ')
+  return [
+    ['division', [form.division, form.secondaryDivision].filter(Boolean).join(' + ')],
+    [
+      'category',
+      (form.categories?.includes(form.category) ? form.categories : [form.category])
+        .filter(Boolean)
+        .join(' + '),
+    ],
+    ['modality', modalities],
+    ['weightClass', form.declaredWeightClass ? `${form.declaredWeightClass} kg` : ''],
+    ['bodyweight', form.estimatedWeight ? `${form.estimatedWeight} kg` : ''],
+  ].map(([key, value]) => ({ key, label: t(`pages.register.summaryRows.${key}`), value }))
+}
+
+/**
  * Lo que eligió para este torneo, en una línea: divisiones, categoría,
  * modalidades y clase. Lo comparten el aside, el resumen mobile y la
  * confirmación, para que las tres digan lo mismo.
@@ -503,6 +531,7 @@ function competitionPicksLabel(form, t, { withBodyweight = true } = {}) {
 
 function RegisterCompetitionAside({
   athlete,
+  coachLabel = '',
   form,
   locale,
   packageLabel,
@@ -510,42 +539,44 @@ function RegisterCompetitionAside({
   paymentMethod,
   t,
   total,
+  totalLabel = null,
   breakdown = null,
 }) {
   const pending = t('pages.register.competitionSummaryPending')
-  const picks = competitionPicksLabel(form, t)
+  const rows = competitionPickRows(form, t)
+  // El medio se elige en el formulario ("Cómo pagás"), con su importe en cada
+  // tarjeta. Acá queda solo el elegido, como un dato más de la inscripción.
+  const selectedMethod = paymentMethods.find((method) => method.value === paymentMethod)
 
   return (
     <aside className="register-competition-aside" aria-label={t('pages.register.competitionTitle')}>
       <div className="register-competition-ticket">
+        <p className="register-competition-ticket__eyebrow">{t('pages.register.summaryTitle')}</p>
         <p className="register-competition-ticket__athlete">
           {athlete?.fullName?.trim() || pending}
         </p>
+        {coachLabel ? (
+          <p className="register-competition-ticket__coach">
+            <span>{t('pages.register.summaryRows.coach')}</span> {coachLabel}
+          </p>
+        ) : null}
         {packageLabel ? (
           <p className="register-competition-ticket__package">{packageLabel}</p>
         ) : null}
-        <p className={`register-competition-ticket__picks${picks ? '' : ' is-pending'}`.trim()}>
-          {picks || pending}
-        </p>
-        {paymentMethods.length ? (
-          <fieldset className="register-competition-ticket__methods" aria-hidden="true">
-            <legend>{t('pages.register.paymentMethod')}</legend>
-            <div className="register-competition-ticket__methods-list">
-              {paymentMethods.map((method) => (
-                <div
-                  key={method.value}
-                  className={`plu-checkout__pill${paymentMethod === method.value ? ' is-selected' : ''}${method.disabled ? ' is-disabled' : ''}`}
-                  aria-current={paymentMethod === method.value ? 'true' : undefined}
-                >
-                  {method.priceLabel ? (
-                    <strong className="plu-checkout__pill-price">{method.priceLabel}</strong>
-                  ) : null}
-                  <span className="plu-checkout__pill-label">{method.label}</span>
-                </div>
-              ))}
+        <dl className="register-competition-ticket__rows">
+          {rows.map((row) => (
+            <div key={row.key} className={row.value ? undefined : 'is-pending'}>
+              <dt>{row.label}</dt>
+              <dd>{row.value || pending}</dd>
             </div>
-          </fieldset>
-        ) : null}
+          ))}
+          {selectedMethod ? (
+            <div>
+              <dt>{t('pages.register.paymentMethod')}</dt>
+              <dd>{selectedMethod.label}</dd>
+            </div>
+          ) : null}
+        </dl>
         {breakdown?.length ? (
           <dl className="register-competition-ticket__breakdown">
             {breakdown.map((line) => (
@@ -556,12 +587,38 @@ function RegisterCompetitionAside({
             ))}
           </dl>
         ) : null}
-        <div className="register-competition-ticket__total">
+        <div className="register-competition-ticket__total" aria-live="polite">
           <span>{t('pages.register.total')}</span>
-          <strong>{money(total, locale)}</strong>
+          {/* Wise cobra en USD: el total es su etiqueta, nunca el número en
+              pesos. El `key` reinicia la entrada breve cuando cambia el importe. */}
+          {(() => {
+            const label = typeof totalLabel === 'string' ? totalLabel : money(total, locale)
+            return <strong key={label}>{label}</strong>
+          })()}
         </div>
       </div>
     </aside>
+  )
+}
+
+/** Foto del perfil o, si no hay o no carga, las iniciales. Decorativa: el nombre va al lado. */
+function RegisterAthleteAvatar({ name = '', photoUrl = '' }) {
+  const [failed, setFailed] = useState(false)
+  const initials = String(name)
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? '')
+    .join('')
+    .toUpperCase()
+  return (
+    <span className="register-profile-ready__avatar" aria-hidden>
+      {photoUrl && !failed ? (
+        <img src={photoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+      ) : (
+        initials
+      )}
+    </span>
   )
 }
 
@@ -999,6 +1056,18 @@ export default function RegisterPage({
     const age = ageOnDate(athlete.birthDate, competitionEventDate)
     return [
       athlete.fullName,
+      age === null ? '' : `${age} ${t('pages.register.competitionProfileYears')}`,
+      athlete.sex,
+      athlete.gym,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }, [athlete, competitionEventDate, flow, t])
+  // Lo mismo sin el nombre, que en la ficha del atleta ya va como titular.
+  const competitionProfileMeta = useMemo(() => {
+    if (flow !== 'competition' || !athlete) return ''
+    const age = ageOnDate(athlete.birthDate, competitionEventDate)
+    return [
       age === null ? '' : `${age} ${t('pages.register.competitionProfileYears')}`,
       athlete.sex,
       athlete.gym,
@@ -1672,16 +1741,24 @@ export default function RegisterPage({
     }),
     amount: modalityUnitFee,
   }))
+  // Varias categorías (Submission) multiplican la base: sin desglose, el total
+  // duplicado no decía de dónde salía. La línea base nombra cuántas son.
   const checkoutBreakdown =
-    (secondDivisionSelected || extraModalityLines.length > 0) &&
+    (secondDivisionSelected || extraModalityLines.length > 0 || registrationCategoryCount > 1) &&
     form.paymentMethod !== 'wise_transfer'
       ? [
           {
             key: 'base',
-            label: t('pages.register.breakdownRegistrationModality', {
-              division: form.division,
-              modality: t(`pages.register.modalityOptions.${includedModality}`),
-            }),
+            label: t(
+              registrationCategoryCount > 1
+                ? 'pages.register.breakdownRegistrationCategories'
+                : 'pages.register.breakdownRegistrationModality',
+              {
+                division: form.division,
+                modality: t(`pages.register.modalityOptions.${includedModality}`),
+                count: registrationCategoryCount,
+              },
+            ),
             amount: checkoutListTotal - secondDivisionFee - modalityFee,
           },
           ...(secondDivisionSelected
@@ -1794,6 +1871,14 @@ export default function RegisterPage({
     : ''
   const showEligibilityNote = membershipGatePending && effectivePurchaseType !== 'combo'
   const isPaidCheckout = flow === 'competition' || flow === 'membership'
+  // Una inscripción por categoría: lo que suma elegir otra (Submission).
+  const registrationUnitPrice = registrationChannelPrice / registrationCategoryCount
+  const coachSummaryLabel =
+    flow === 'competition' && isCoachAnswerComplete(coachAnswer)
+      ? coachAnswer.selfCoached
+        ? t('account.personalData.coachSelf')
+        : String(coachAnswer.name ?? '').trim()
+      : ''
   const emailVerifiedLocally = resendState === 'verified' || verificationCodeState === 'verified'
   const showEmailVerify =
     isPaidCheckout && !emailVerifiedLocally && (emailBlocked || athlete?.emailVerifiedAt === null)
@@ -2992,11 +3077,27 @@ export default function RegisterPage({
             <strong className="register-intro__athlete">{athlete.fullName}</strong>
           ) : null}
           {competitionEventDay ? (
-            <span>{formatShortDate(competitionEventDay, locale)}</span>
+            <span className="register-intro__fact">
+              <CalendarDays size={14} strokeWidth={1.75} aria-hidden />
+              {formatShortDate(competitionEventDay, locale)}
+            </span>
           ) : null}
-          {event?.venue || event?.location ? <span>{event?.venue || event?.location}</span> : null}
+          {event?.venue || event?.location ? (
+            <span className="register-intro__fact">
+              <MapPin size={14} strokeWidth={1.75} aria-hidden />
+              {event?.venue || event?.location}
+            </span>
+          ) : null}
         </div>
       )}
+      {/* Solo con el formulario a la vista: la inscripción está abierta para
+          este atleta. Con orden o con la venta cerrada, el estado lo dice otro bloque. */}
+      {!visibleOrder && !checkoutFlowsLocked && !competitionOrderConfirmed ? (
+        <p className="register-intro__status">
+          <span className="register-intro__status-dot" aria-hidden />
+          {t('pages.register.competitionOpenBadge')}
+        </p>
+      ) : null}
     </header>
   ) : (
     <header
@@ -3394,6 +3495,9 @@ export default function RegisterPage({
       ) : null}
       <div className="register-competition-fields">
         <FormSection
+          className="register-stage"
+          id="register-stage-entry"
+          step={changingMethod ? undefined : '02'}
           title={t('pages.register.competitionEntryTitle')}
           description={t(
             changingMethod
@@ -3413,34 +3517,52 @@ export default function RegisterPage({
                 {t('pages.register.divisionsEventOpenOnly')}
               </p>
             ) : (
-              <CheckboxGroupField
+              <SelectableCardGroup
                 className="register-competition-choice register-competition-choice--division"
+                columns="wide"
                 disabled={Boolean(committedCompetitionRegistration)}
                 error={errors.division}
                 hint={t('pages.register.divisionsHint')}
                 label={t('pages.register.divisions')}
                 name="divisions"
+                type="checkbox"
                 values={[
                   ...(divisionChoices.age ? ['age'] : []),
                   ...(divisionChoices.open ? ['open'] : []),
                 ]}
                 onChange={changeDivisionChoice}
                 options={[
-                  ['age', t('pages.register.divisionAgeOption', { division: ageDivision.suggested })],
-                  [
-                    'open',
-                    divisionChoices.age
+                  {
+                    value: 'age',
+                    title: ageDivision.suggested,
+                    ariaLabel: t('pages.register.divisionAgeOption', {
+                      division: ageDivision.suggested,
+                    }),
+                    description: t('pages.register.divisionAgeCardDesc'),
+                  },
+                  {
+                    value: 'open',
+                    title: t('pages.register.divisionOpenOption'),
+                    // Con la de edad marcada, Open es la segunda y paga el 50%.
+                    ariaLabel: divisionChoices.age
                       ? t('pages.register.divisionOpenFee', {
                           amount: money(secondDivisionSurcharge(registrationChannelPrice), locale),
                         })
                       : t('pages.register.divisionOpenOption'),
-                  ],
+                    description: t('pages.register.divisionOpenCardDesc'),
+                    meta: divisionChoices.age
+                      ? t('pages.register.optionAdds', {
+                          amount: money(secondDivisionSurcharge(registrationChannelPrice), locale),
+                        })
+                      : '',
+                    metaTone: 'add',
+                  },
                 ]}
               />
             )}
           </div>
         ) : (
-          <ChoiceField
+          <SelectableCardGroup
             className="register-competition-choice register-competition-choice--division"
             disabled={Boolean(committedCompetitionRegistration)}
             error={errors.division}
@@ -3449,22 +3571,42 @@ export default function RegisterPage({
             value={form.division}
             onBlur={blurField}
             onChange={changeField}
-            options={divisionOptions}
+            options={divisionOptions
+              .filter((option) => optionValue(option) !== '')
+              .map((option) => ({ value: optionValue(option), title: optionLabel(option) }))}
           />
         )}
         {/* Con la inscripción ya asentada se muestra lo que eligió (controles
             deshabilitados), aunque el torneo después haya acotado la oferta. */}
         {submissionCategoriesEnabled ? (
-          <CheckboxGroupField
+          <SelectableCardGroup
             className="register-competition-choice register-competition-choice--category"
+            columns="compact"
             disabled={Boolean(committedCompetitionRegistration)}
             error={errors.category}
             hint={t('pages.register.categoryMultipleHint')}
             label={t('pages.register.category')}
             name="categories"
+            type="checkbox"
             values={selectedRegistrationCategories}
             onChange={changeRegistrationCategory}
-            options={categoryOptions.map((option) => [optionValue(option), optionLabel(option)])}
+            options={categoryOptions.map((option) => {
+              const value = optionValue(option)
+              // Cada categoría más es otra inscripción completa.
+              const adds =
+                registrationUnitPrice > 0 &&
+                selectedRegistrationCategories.length > 0 &&
+                !selectedRegistrationCategories.includes(value)
+              return {
+                value,
+                title: optionLabel(option),
+                ariaLabel: optionLabel(option),
+                meta: adds
+                  ? t('pages.register.optionAdds', { amount: money(registrationUnitPrice, locale) })
+                  : '',
+                metaTone: 'add',
+              }
+            })}
           />
         ) : categoryOptions.length === 1 && !committedCompetitionRegistration ? (
           <RegisterFixedChoice
@@ -3473,8 +3615,9 @@ export default function RegisterPage({
             value={optionLabel(categoryOptions[0])}
           />
         ) : (
-          <ChoiceField
+          <SelectableCardGroup
             className="register-competition-choice register-competition-choice--category"
+            columns="compact"
             disabled={Boolean(committedCompetitionRegistration)}
             error={errors.category}
             label={t('pages.register.category')}
@@ -3482,7 +3625,9 @@ export default function RegisterPage({
             value={form.category}
             onBlur={blurField}
             onChange={changeField}
-            options={categoryOptions}
+            options={categoryOptions
+              .filter((option) => optionValue(option) !== '')
+              .map((option) => ({ value: optionValue(option), title: optionLabel(option) }))}
           />
         )}
         {modalityValues.length === 1 && !committedCompetitionRegistration ? (
@@ -3492,8 +3637,9 @@ export default function RegisterPage({
             value={t(`pages.register.modalityOptions.${modalityValues[0]}`)}
           />
         ) : (
-          <CheckboxGroupField
+          <SelectableCardGroup
             className="register-competition-choice register-competition-choice--modality"
+            columns="wide"
             disabled={Boolean(committedCompetitionRegistration)}
             error={errors.modalities}
             hint={
@@ -3503,28 +3649,47 @@ export default function RegisterPage({
             }
             label={t('pages.register.modality')}
             name="modalities"
+            type="checkbox"
             values={form.modalities ?? ['full_power']}
             onChange={changeModalities}
             options={modalityValues.map((value) => {
               const label = t(`pages.register.modalityOptions.${value}`)
-              // Con una ya marcada, cada casilla libre dice cuánto suma.
               const chosen = form.modalities ?? ['full_power']
+              // Con una ya marcada, cada tarjeta libre dice cuánto suma; la
+              // primera de las elegidas va incluida y las demás suman el 50%.
               const adds = modalityUnitFee > 0 && chosen.length > 0 && !chosen.includes(value)
-              return [
+              const selectedExtra =
+                modalityUnitFee > 0 && chosen.includes(value) && value !== includedModality
+              return {
                 value,
-                adds
+                title: label,
+                ariaLabel: adds
                   ? t('pages.register.modalityOptionFee', {
                       modality: label,
                       amount: money(modalityUnitFee, locale),
                     })
                   : label,
-              ]
+                icon: <LiftSetGlyph modality={value} />,
+                description: (MODALITY_LIFTS[value] ?? [])
+                  .map((lift) => t(`pages.register.liftNames.${lift}`))
+                  .join(' · '),
+                meta:
+                  adds || selectedExtra
+                    ? t('pages.register.optionAdds', { amount: money(modalityUnitFee, locale) })
+                    : chosen.includes(value)
+                      ? t('pages.register.optionIncluded')
+                      : '',
+                metaTone: adds || selectedExtra ? 'add' : 'included',
+              }
             })}
           />
         )}
           </div>
         </FormSection>
         <FormSection
+          className="register-stage"
+          id="register-stage-platform"
+          step={changingMethod ? undefined : '03'}
           title={t('pages.register.competitionPlatformTitle')}
           description={t('pages.register.competitionPlatformDesc')}
         >
@@ -3540,6 +3705,7 @@ export default function RegisterPage({
             label={t('pages.register.bodyWeight')}
             name="estimatedWeight"
             placeholder={t('pages.register.bodyWeightPlaceholder')}
+            trailing={<span className="field__unit" aria-hidden>kg</span>}
             value={form.estimatedWeight}
             onBlur={blurField}
             onChange={changeField}
@@ -3557,23 +3723,49 @@ export default function RegisterPage({
           />
         </div>
         {suggestedWeightClass && !committedCompetitionRegistration ? (
-          <p className="register-competition-division-hint" role="status">
-            {suggestedWeightClass === form.declaredWeightClass
-              ? t('pages.register.weightClassAuto')
-              : t('pages.register.weightClassSuggestion', { className: suggestedWeightClass })}
+          <p
+            className={`register-weight-advice${
+              suggestedWeightClass === form.declaredWeightClass ? ' is-match' : ' is-override'
+            }`}
+            role="status"
+          >
+            <span className="register-weight-advice__class" aria-hidden>
+              {suggestedWeightClass} kg
+            </span>
+            <span>
+              {suggestedWeightClass === form.declaredWeightClass
+                ? t('pages.register.weightClassAuto')
+                : t('pages.register.weightClassSuggestion', { className: suggestedWeightClass })}
+            </span>
           </p>
         ) : null}
         <div className="register-competition-total">
-          <label className="register-first-meet">
-            <input
-              type="checkbox"
-              name="firstMeet"
-              checked={form.firstMeet === true}
-              disabled={Boolean(committedCompetitionRegistration)}
-              onChange={changeFirstMeet}
-            />
-            <span className="register-first-meet__label">{t('pages.register.firstMeet')}</span>
-          </label>
+          {/* Dos respuestas a la misma pregunta: radios, no una casilla suelta.
+              El cambio pasa por `changeFirstMeet`, que mueve el número entre
+              los dos totales sin perderlo. */}
+          <SelectableCardGroup
+            className="register-first-meet"
+            columns="two"
+            disabled={Boolean(committedCompetitionRegistration)}
+            label={t('pages.register.experienceLegend')}
+            name="firstMeet"
+            value={form.firstMeet === true ? 'first' : 'experienced'}
+            onChange={(event) =>
+              changeFirstMeet({ target: { checked: event.target.value === 'first' } })
+            }
+            options={[
+              {
+                value: 'experienced',
+                title: t('pages.register.firstMeetNo'),
+                description: t('pages.register.firstMeetNoDesc'),
+              },
+              {
+                value: 'first',
+                title: t('pages.register.firstMeet'),
+                description: t('pages.register.firstMeetDesc'),
+              },
+            ]}
+          />
           <Field
             key={form.firstMeet === true ? 'training-total' : 'competition-total'}
             aria-required="true"
@@ -3592,6 +3784,7 @@ export default function RegisterPage({
                 ? t('pages.register.trainingBestTotalPlaceholder')
                 : t('pages.register.competitionBestTotalPlaceholder')
             }
+            trailing={<span className="field__unit" aria-hidden>kg</span>}
             value={
               form.firstMeet === true
                 ? (form.trainingBestTotalKg ?? '')
@@ -3608,41 +3801,109 @@ export default function RegisterPage({
         </div>
           </div>
         </FormSection>
-        {asksCoach && !committedCompetitionRegistration ? (
-          <FormSection
-            title={t('pages.register.coachTitle')}
-            description={t('pages.register.coachDesc')}
-          >
-            <div className="register-competition-fields__group register-competition-coach">
-              <CoachField
-                label={t('account.personalData.coach')}
-                name="coach"
-                placeholder={t('account.personalData.coachPlaceholder')}
-                linkedNote={t('account.personalData.coachLinked')}
-                verifyNote={t('account.personalData.coachVerify')}
-                selfCoachedLabel={t('account.personalData.coachSelf')}
-                coachedLabel={(count) =>
-                  count === 1
-                    ? t('account.personalData.coachCoachedOne')
-                    : t('account.personalData.coachCoachedMany', { count })
-                }
-                error={errors.coach}
-                value={coachAnswer}
-                onSearch={searchCoachCandidates}
-                onChange={(next) => {
-                  coachTouchedRef.current = true
-                  setCoachAnswer(next)
-                  if (errors.coach) {
-                    setErrors(({ coach: _coach, ...rest }) => rest)
-                  }
-                }}
-              />
-            </div>
-          </FormSection>
-        ) : null}
       </div>
     </>
   )
+
+  /**
+   * "¿Quién te entrena?": parte de la identidad deportiva, así que vive en la
+   * etapa del atleta, junto al perfil. Solo aparece si el torneo lo pide; la
+   * respuesta se guarda en el perfil (BUSINESS_RULES, "Entrenadores").
+   */
+  const coachSection =
+    asksCoach && !committedCompetitionRegistration ? (
+      <div className="register-coach" id="register-coach">
+        <div className="register-coach__header">
+          <h3 className="register-coach__title">{t('pages.register.coachTitle')}</h3>
+          <p className="register-coach__desc">{t('pages.register.coachDesc')}</p>
+        </div>
+        <div className="register-competition-coach">
+          <CoachField
+            label={t('account.personalData.coach')}
+            name="coach"
+            placeholder={t('account.personalData.coachPlaceholder')}
+            linkedNote={t('account.personalData.coachLinked')}
+            verifyNote={t('account.personalData.coachVerify')}
+            selfCoachedLabel={t('account.personalData.coachSelf')}
+            coachedLabel={(count) =>
+              count === 1
+                ? t('account.personalData.coachCoachedOne')
+                : t('account.personalData.coachCoachedMany', { count })
+            }
+            error={errors.coach}
+            value={coachAnswer}
+            onSearch={searchCoachCandidates}
+            onChange={(next) => {
+              coachTouchedRef.current = true
+              setCoachAnswer(next)
+              if (errors.coach) {
+                setErrors(({ coach: _coach, ...rest }) => rest)
+              }
+            }}
+          />
+        </div>
+      </div>
+    ) : null
+
+  // Estado de cada etapa con lo que ya está cargado: completa, para revisar
+  // (hay un error o falta un dato del perfil), en curso (la primera sin
+  // completar) o pendiente. Ningún porcentaje: solo lo que se puede verificar.
+  const stageErrors = (keys) => keys.some((key) => Boolean(errors[key]))
+  const competitionStages = (() => {
+    const declaredTotal =
+      form.firstMeet === true ? form.trainingBestTotalKg : form.competitionBestTotalKg
+    const raw = [
+      {
+        id: 'register-stage-athlete',
+        key: 'athlete',
+        done:
+          competitionProfileMissing.length === 0 &&
+          (!asksCoach || isCoachAnswerComplete(coachAnswer)),
+        review: competitionProfileMissing.length > 0 || stageErrors(['coach']),
+      },
+      {
+        id: 'register-stage-entry',
+        key: 'entry',
+        done:
+          Boolean(form.division) &&
+          (selectedRegistrationCategories.length > 0 || Boolean(form.category)) &&
+          (form.modalities ?? ['full_power']).length > 0,
+        review: stageErrors(['division', 'category', 'modalities']),
+      },
+      {
+        id: 'register-stage-platform',
+        key: 'platform',
+        done:
+          String(form.estimatedWeight ?? '').trim() !== '' &&
+          Boolean(form.declaredWeightClass) &&
+          String(declaredTotal ?? '').trim() !== '',
+        review: stageErrors([
+          'estimatedWeight',
+          'declaredWeightClass',
+          'competitionBestTotalKg',
+          'trainingBestTotalKg',
+        ]),
+      },
+      {
+        id: 'register-stage-payment',
+        key: 'payment',
+        done: Boolean(form.paymentMethod),
+        review: stageErrors(['paymentMethod']),
+      },
+    ]
+    const currentIndex = raw.findIndex((stage) => !stage.done || stage.review)
+    return raw.map((stage, index) => ({
+      id: stage.id,
+      label: t(`pages.register.stages.${stage.key}`),
+      status: stage.review
+        ? 'review'
+        : stage.done
+          ? 'complete'
+          : index === currentIndex
+            ? 'current'
+            : 'pending',
+    }))
+  })()
 
   /**
    * "Cancelar esta orden" y su confirmación, compartidas por las dos barras del
@@ -3742,6 +4003,7 @@ export default function RegisterPage({
           {flow === 'competition' && (!visibleOrder || changingMethod) && (
             <RegisterCompetitionAside
               athlete={athlete}
+              coachLabel={coachSummaryLabel}
               form={form}
               locale={locale}
               packageLabel={packageLabel}
@@ -3749,6 +4011,7 @@ export default function RegisterPage({
               paymentMethod={form.paymentMethod}
               t={t}
               total={checkoutTotal}
+              totalLabel={checkoutTotalLabel}
               breakdown={checkoutBreakdown}
             />
           )}
@@ -3982,16 +4245,22 @@ export default function RegisterPage({
                       <ArrowLeft size={15} aria-hidden />
                       {t('pages.register.changePaymentMethod')}
                     </button>
-                    <button
-                      type="button"
-                      className="register-topbar__link register-settle__alt"
-                      onClick={() => {
-                        setTransferOrderId(visibleOrder?.paymentId ?? visibleOrder?.id ?? null)
-                        setTransferOpen(true)
-                      }}
-                    >
-                      {t('pages.register.transferOpen')}
-                    </button>
+                    {/* En la inscripción, "Ver datos de transferencia" es la acción
+                        principal de la tarjeta del resumen: repetirla acá dejaba
+                        tres acciones del mismo peso. La afiliación no tiene esa
+                        tarjeta y la conserva. */}
+                    {flow === 'competition' ? null : (
+                      <button
+                        type="button"
+                        className="register-topbar__link register-settle__alt"
+                        onClick={() => {
+                          setTransferOrderId(visibleOrder?.paymentId ?? visibleOrder?.id ?? null)
+                          setTransferOpen(true)
+                        }}
+                      >
+                        {t('pages.register.transferOpen')}
+                      </button>
+                    )}
                     {cancelOrderControl}
                   </div>
                 </div>
@@ -4335,8 +4604,11 @@ export default function RegisterPage({
                       ? t('pages.register.backToTransfer')
                       : t('pages.register.backToMercadoPago')}
                   </button>
+                  {coachSection}
                   {competitionFieldsSection}
                   <FormSection
+                    className="register-stage register-stage--payment"
+                    id="register-stage-payment"
                     title={t('pages.register.competitionPaymentTitle')}
                     description={t('pages.register.changePaymentLead')}
                   >
@@ -4358,10 +4630,35 @@ export default function RegisterPage({
                 </div>
               ) : flow === 'competition' ? (
                 <div className="register-competition-form">
+                  <RegisterStageRail
+                    ariaLabel={t('pages.register.stagesAria')}
+                    stages={competitionStages}
+                    statusLabels={{
+                      complete: t('pages.register.stageStatus.complete'),
+                      current: t('pages.register.stageStatus.current'),
+                      review: t('pages.register.stageStatus.review'),
+                      pending: t('pages.register.stageStatus.pending'),
+                    }}
+                  />
+                  <FormSection
+                    className="register-stage"
+                    id="register-stage-athlete"
+                    step="01"
+                    title={t('pages.register.stageAthleteTitle')}
+                    description={t('pages.register.stageAthleteDesc')}
+                  >
+                  <div className="register-competition-fields__group">
                   {athlete && competitionProfileMissing.length === 0 ? (
-                    <p className="register-profile-ready">
-                      <span className="register-profile-ready__summary" title={competitionProfileSummary}>
-                        {competitionProfileSummary}
+                    <div className="register-profile-ready">
+                      <RegisterAthleteAvatar name={athlete.fullName} photoUrl={athlete.photoUrl} />
+                      <span className="register-profile-ready__identity">
+                        <strong className="register-profile-ready__name">{athlete.fullName}</strong>
+                        <span
+                          className="register-profile-ready__summary"
+                          title={competitionProfileSummary}
+                        >
+                          {competitionProfileMeta}
+                        </span>
                       </span>
                       <button
                         type="button"
@@ -4370,7 +4667,7 @@ export default function RegisterPage({
                       >
                         {t('pages.register.competitionProfileReview')}
                       </button>
-                    </p>
+                    </div>
                   ) : (
                   <section
                     aria-labelledby="competition-profile-title"
@@ -4384,9 +4681,9 @@ export default function RegisterPage({
                             ? t('pages.register.competitionProfileStateIncomplete')
                             : t('pages.register.competitionProfileStateReady')}
                         </span>
-                        <h2 id="competition-profile-title">
+                        <h3 id="competition-profile-title">
                           {t('pages.register.competitionProfileTitle')}
-                        </h2>
+                        </h3>
                         <p>
                           {competitionProfileMissing.length
                             ? t('pages.register.competitionProfileMissing')
@@ -4439,9 +4736,21 @@ export default function RegisterPage({
                     ) : null}
                   </section>
                   )}
-                  {/* Dos bloques, un solo envío. Sin numerar: no hay un paso intermedio. */}
+                  {coachSection}
+                  </div>
+                  </FormSection>
+                  {/* Cuatro etapas en una sola página y un solo envío: el riel
+                      ubica, no obliga a pasar por pantallas intermedias. */}
                   {competitionFieldsSection}
 
+                  <FormSection
+                    className="register-stage register-stage--payment"
+                    id="register-stage-payment"
+                    step="04"
+                    title={t('pages.register.competitionPaymentTitle')}
+                    description={t('pages.register.competitionPaymentDesc')}
+                  >
+                  <div className="register-competition-fields__group">
                   {showComboChoice || (isPaidCheckout && flow === 'competition') ? (
                     <RegisterSettle
                       comboComingSoon={comboComingSoon}
@@ -4497,6 +4806,8 @@ export default function RegisterPage({
                       )}
                     </div>
                   )}
+                  </div>
+                  </FormSection>
                 </div>
               ) : null}
 
@@ -4719,6 +5030,7 @@ export default function RegisterPage({
             (form.paymentMethod === 'wise_transfer' ? 'wise_transfer' : 'bank_transfer')
           }
           orderId={transferOrderId ?? visibleOrder?.paymentId ?? visibleOrder?.id ?? null}
+          reference={visibleOrder?.reference ?? null}
           financingAllowed={visibleOrder?.financingAllowed === true}
           manualPaymentDeclaredAt={visibleOrder?.manualPaymentDeclaredAt ?? null}
           financedEntitlementsAt={visibleOrder?.financedEntitlementsAt ?? null}

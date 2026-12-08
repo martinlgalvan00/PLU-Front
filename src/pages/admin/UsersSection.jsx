@@ -25,6 +25,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatRecordCount } from '../../i18n/adminHelpers.js'
 import { isEventScopedRole } from '../../lib/permissions.js'
 import { getRoleLabel } from '../../lib/roles.js'
+import { securityUserEmailSchema } from '../../lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvitationRoute.js'
 import {
   indexAthletesByEmail,
@@ -34,6 +35,10 @@ import {
 import { isBulkRoleTarget, summarizeBulkRoleResults } from '../../services/userService.js'
 import UsersInviteForm from './UsersInviteForm.jsx'
 import UsersRowMenu from './UsersRowMenu.jsx'
+// El buscador y los selectores comparten caja con el resto del panel desde
+// admin-toolbar.css: sin este import solo se veían así si antes se había
+// abierto otra sección que la cargara (entrando directo, salían subrayados).
+import '../../styles/components/admin-toolbar.css'
 import '../../styles/pages/admin-users.css'
 
 const EMPTY_DRAFT = {
@@ -253,20 +258,6 @@ export default function UsersSection({
     return () => window.cancelAnimationFrame(frame)
   }, [isCreating])
 
-  useEffect(() => {
-    if (!isCreating) return undefined
-
-    function handleKeyDown(event) {
-      if (event.key !== 'Escape' || isSubmitting) return
-      event.preventDefault()
-      setIsCreating(false)
-      setDraft(EMPTY_DRAFT)
-      setFormError('')
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isCreating, isSubmitting])
 
   function updateDraft(patch) {
     setDraft((current) => ({ ...current, ...patch }))
@@ -297,22 +288,21 @@ export default function UsersSection({
     event.preventDefault()
     const name = draft.name.trim()
     const email = draft.email.trim().toLowerCase()
-    // Seguridad es nominal (credencial de puerta). El resto puede ser una
-    // invitación abierta: sin email, la persona completa sus datos al abrir el
-    // enlace. Con email hace falta también el nombre; con nombre, un nombre real.
-    const needsIdentity = isSecurityRole || Boolean(email)
-    if ((needsIdentity || name) && name.length < 3) {
+    // Seguridad se da de alta en base al email (el nombre es opcional y se deriva
+    // del mail si se deja vacío). El resto puede ser una invitación abierta.
+    const needsName = Boolean(email) && !isSecurityRole
+    if ((needsName || name) && name.length < 3) {
       setFieldErrors({ name: true })
       setFormError(t('admin.users.errorName'))
       return
     }
-    if ((isSecurityRole || email) && !/^\S+@\S+\.\S+$/.test(email)) {
+    if (isSecurityRole ? !securityUserEmailSchema.safeParse(email).success : email && !/^\S+@\S+\.\S+$/.test(email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmail'))
       return
     }
     // Mismo chequeo que hace el servidor, pero antes de ir y volver.
-    if (email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
+    if (!isSecurityRole && email && users.some((user) => user.email?.trim().toLowerCase() === email)) {
       setFieldErrors({ email: true })
       setFormError(t('admin.users.errorEmailTaken'))
       return
@@ -353,13 +343,27 @@ export default function UsersSection({
         return
       }
 
-      const { user, tempPassword: password } = await onCreateSecurityUser(draft)
-      setTempPassword({ email: user.email, password, emailed: false, mode: 'security' })
+      const { user, tempPassword: password, emailed, emailStatus, accessUrl, accessCode, expiresAt } =
+        await onCreateSecurityUser(draft)
+      setTempPassword({
+        name: user?.name ?? name,
+        email: user?.email ?? email,
+        password,
+        emailed: Boolean(emailed),
+        emailStatus,
+        emailRequested: Boolean(draft.sendEmail),
+        invitationUrl: accessUrl ?? null,
+        accessCode: accessCode ?? null,
+        expiresAt: expiresAt ?? null,
+        mode: 'security',
+      })
       setDraft(EMPTY_DRAFT)
       setIsCreating(false)
     } catch (error) {
       setFormError(
-        error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
+        isSecurityRole && [409, 410].includes(error?.status)
+          ? error.message
+          : error?.status === 409 ? t('admin.users.errorEmailTaken') : t('admin.users.errorCreate'),
       )
     } finally {
       setIsSubmitting(false)
@@ -889,26 +893,13 @@ export default function UsersSection({
               <span>{t('admin.users.managePermissions')}</span>
             </button>
           ) : null}
-          {canManageUsers && isCreating ? (
-            <button
-              type="button"
-              className="admin-users__link"
-              aria-controls={formId}
-              aria-expanded
-              onClick={toggleCreateForm}
-            >
-              <X size={15} aria-hidden />
-              <span>{t('admin.users.cancel')}</span>
-            </button>
-          ) : null}
           {canManageUsers && !isCreating ? (
             <Button
               ref={newButtonRef}
               type="button"
               variant="gold"
               className="btn--small admin-users__new-btn"
-              aria-controls={formId}
-              aria-expanded={false}
+              aria-haspopup="dialog"
               onClick={toggleCreateForm}
             >
               <UserPlus size={15} aria-hidden />
@@ -924,10 +915,14 @@ export default function UsersSection({
           draft={draft}
           eventOptions={eventOptions}
           fieldErrors={fieldErrors}
+          formError={formError}
           formId={formId}
           formRef={formRef}
           isSecurityRole={isSecurityRole}
           isSubmitting={isSubmitting}
+          onCancel={() => {
+            if (!isSubmitting) closeCreateForm()
+          }}
           onDraftChange={updateDraft}
           onSubmit={handleAddUser}
           permissionCatalog={permissionCatalog}
@@ -936,7 +931,7 @@ export default function UsersSection({
         />
       ) : null}
 
-      {formError ? (
+      {formError && !isCreating ? (
         <p className="admin-users__notice admin-users__notice--error" role="alert">
           {formError}
         </p>

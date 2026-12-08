@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import MotionProvider from '../src/motion/MotionProvider.tsx'
+import { resetResourceCache } from '../src/lib/resourceCache.js'
 
 /**
  * Las claves de i18n de este panel viven en `admin.ticketSalesAnalysis.*`
@@ -33,6 +34,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   fetchSummary.mockReset()
+  // El panel guarda lo leído por evento: cada caso arranca sin caché.
+  resetResourceCache()
 })
 
 const EVENTS = [

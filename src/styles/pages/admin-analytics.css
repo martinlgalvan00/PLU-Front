@@ -13,6 +13,22 @@
   gap: var(--space-lg);
 }
 
+/* Cambio de período: lo anterior queda a la vista, atenuado, hasta que llega
+   el informe nuevo. La presencia en vivo no se atenúa: no depende del período. */
+.admin-analytics > :not(.admin-analytics__page-header, .admin-live) {
+  transition: opacity var(--transition-base);
+}
+
+.admin-analytics.is-updating > :not(.admin-analytics__page-header, .admin-live) {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-analytics > :not(.admin-analytics__page-header, .admin-live) {
+    transition: none;
+  }
+}
+
 .admin-analytics__page-header.admin-page-toolbar {
   align-items: flex-start;
   gap: var(--space-sm) var(--space-md);
@@ -931,7 +947,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .admin-analytics__bar-list-fill {
     animation: admin-analytics-bar-in var(--motion-slow, 420ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+      var(--ease-out, var(--ease-out)) both;
     transform-origin: left center;
   }
 
@@ -1068,7 +1084,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .admin-analytics__page-rank-fill {
     animation: admin-analytics-bar-in var(--motion-slow, 420ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+      var(--ease-out, var(--ease-out)) both;
     transform-origin: left center;
   }
 }
@@ -2288,6 +2304,22 @@
 .admin-ticket-sales-analytics {
   display: grid;
   gap: 28px;
+}
+
+/* Cambio de evento sin datos en memoria: lo anterior queda atenuado hasta
+   que llega el nuevo (mismo criterio que el informe de Analítica). */
+.admin-ticket-sales-analytics > :not(.admin-ticket-sales-analytics__head) {
+  transition: opacity var(--transition-base);
+}
+
+.admin-ticket-sales-analytics.is-updating > :not(.admin-ticket-sales-analytics__head) {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-ticket-sales-analytics > :not(.admin-ticket-sales-analytics__head) {
+    transition: none;
+  }
 }
 
 .admin-ticket-sales-analytics__head {

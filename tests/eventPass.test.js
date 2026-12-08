@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeEventPass, listEventPasses } from '../src/lib/eventPass.js'
+import { describeEventPass, listEventPasses, resolveNextMeet } from '../src/lib/eventPass.js'
 
 const NOW = new Date('2026-11-20T12:00:00Z')
 const base = {
@@ -38,6 +38,12 @@ describe('describeEventPass', () => {
     expect(pass.state).toBe('checked_in')
   })
 
+  it('una inscripción cancelada después de ingresar tampoco muestra "ya ingresaste"', () => {
+    const cancelled = { ...base, status: 'cancelada', checkedInAt: '2026-12-11T13:00:00Z' }
+    expect(describeEventPass(cancelled, { now: NOW })).toBeNull()
+    expect(describeEventPass({ ...cancelled, status: 'reembolsada' }, { now: NOW })).toBeNull()
+  })
+
   it('canceladas y eventos terminados no generan pase', () => {
     expect(describeEventPass({ ...base, status: 'cancelada' }, { now: NOW })).toBeNull()
     expect(
@@ -67,5 +73,46 @@ describe('listEventPasses', () => {
       { now: NOW },
     )
     expect(passes.map((pass) => pass.registration.id)).toEqual(['a', 'b', 'u'])
+  })
+})
+
+describe('resolveNextMeet', () => {
+  it('el pase vigente más cercano, con los días que faltan', () => {
+    const meet = resolveNextMeet(
+      [
+        { ...base, id: 'r2', event: 'Copa Sur', eventSlug: 'copa-sur', eventStartsAt: '2027-02-10T12:00:00Z', status: 'confirmada' },
+        { ...base, status: 'pendiente_pago' },
+      ],
+      { now: NOW },
+    )
+    expect(meet).toMatchObject({ title: 'Pitbull Classic', days: 21, state: 'payment_pending' })
+  })
+
+  it('sin fecha en la inscripción usa la del evento del catálogo', () => {
+    const meet = resolveNextMeet([{ ...base, eventStartsAt: null, status: 'confirmada' }], {
+      events: [{ slug: 'pitbull-classic-2026', title: 'Pitbull Classic', dateISO: '2026-11-22' }],
+      now: NOW,
+    })
+    expect(meet?.days).toBe(2)
+  })
+
+  it('sin fecha confirmada no inventa una cuenta regresiva', () => {
+    expect(resolveNextMeet([{ ...base, eventStartsAt: null, status: 'confirmada' }], { now: NOW })).toBeNull()
+  })
+
+  it('torneo en curso: es hoy; ya usado o cancelado: no cuenta', () => {
+    const live = resolveNextMeet([{ ...base, status: 'confirmada' }], {
+      now: new Date('2026-12-11T18:00:00Z'),
+    })
+    expect(live?.days).toBe(0)
+    expect(
+      resolveNextMeet(
+        [
+          { ...base, status: 'confirmada', checkedInAt: '2026-12-11T13:00:00Z' },
+          { ...base, id: 'r3', status: 'cancelada' },
+        ],
+        { now: NOW },
+      ),
+    ).toBeNull()
   })
 })

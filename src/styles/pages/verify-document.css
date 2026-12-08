@@ -1,0 +1,205 @@
+/*
+ * verify-document.css — PLU ARG
+ * Verificación pública de documentos oficiales (/verificar/:código).
+ *
+ * Familia operativa-institucional: un panel centrado, el veredicto como
+ * único bloque con escala propia y una banda de tono por estado. Sin efecto
+ * atmosférico: quien verifica tiene un papel en la mano y quiere una
+ * respuesta, no ambiente.
+ */
+
+.verify-doc {
+  background: var(--color-bg-canvas, var(--color-bg-surface));
+  color: var(--color-text-primary);
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--space-xl) var(--space-md);
+}
+
+.verify-doc__panel {
+  align-self: flex-start;
+  display: grid;
+  gap: var(--space-lg);
+  max-width: 620px;
+  width: 100%;
+}
+
+.verify-doc__brand {
+  align-items: center;
+  display: flex;
+  gap: var(--space-md);
+}
+
+.verify-doc__brand img {
+  flex: none;
+  height: 44px;
+  object-fit: contain;
+  width: 44px;
+}
+
+.verify-doc__org {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.verify-doc__title {
+  font-size: clamp(24px, 4.2vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 2px 0 0;
+}
+
+.verify-doc__form {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.verify-doc__form label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.verify-doc__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.verify-doc__row input {
+  background: var(--color-bg-elevated, var(--color-bg-surface));
+  border: 1px solid var(--color-border-strong, var(--color-border-subtle));
+  border-radius: 10px;
+  color: inherit;
+  flex: 1 1 240px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  min-height: 48px;
+  padding: 0 var(--space-md);
+  text-transform: uppercase;
+}
+
+.verify-doc__row input:focus-visible {
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.verify-doc__row .btn {
+  min-height: 48px;
+}
+
+.verify-doc__hint {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.verify-doc__verdict {
+  --verdict-tone: var(--color-text-muted);
+
+  background: var(--color-bg-elevated, var(--color-bg-surface));
+  border: 1px solid var(--color-border-subtle);
+  border-left: 4px solid var(--verdict-tone);
+  border-radius: 12px;
+  display: grid;
+  gap: var(--space-md);
+  outline: none;
+  padding: var(--space-lg);
+}
+
+.verify-doc__verdict:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.verify-doc__verdict[data-tone='ok'] {
+  --verdict-tone: var(--color-success-text, var(--color-accent));
+}
+
+.verify-doc__verdict[data-tone='warn'] {
+  --verdict-tone: var(--color-warning-text, var(--color-brand-distinction));
+}
+
+.verify-doc__verdict[data-tone='bad'] {
+  --verdict-tone: var(--color-danger-text);
+}
+
+.verify-doc__verdict-head {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-md);
+}
+
+.verify-doc__verdict-head svg {
+  color: var(--verdict-tone);
+  flex: none;
+  margin-top: 2px;
+}
+
+.verify-doc__verdict-head h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.verify-doc__verdict-head p {
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+
+.verify-doc__reason {
+  font-weight: 600;
+}
+
+.verify-doc__facts {
+  display: grid;
+  gap: var(--space-sm) var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  margin: 0;
+}
+
+.verify-doc__facts div {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.verify-doc__facts dt {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.verify-doc__facts dd {
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.verify-doc__technical,
+.verify-doc__footer p {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.verify-doc__footer {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: var(--space-xs);
+  padding-top: var(--space-md);
+}

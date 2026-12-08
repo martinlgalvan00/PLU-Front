@@ -3,7 +3,9 @@ import '../../styles/components/credential-door-pass.css'
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import CompetitorFacts from './CompetitorFacts.jsx'
+import CredentialQr from './CredentialQr.jsx'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
+import { useScreenWakeLock } from '../../hooks/useScreenWakeLock.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   DOOR_PASS_TONE,
@@ -12,7 +14,6 @@ import {
   doorPassTone,
   initialDoorPassIndex,
 } from '../../lib/doorPass.js'
-import { formatScheduleDate } from '../../lib/eventSchedule.js'
 
 const TONE_ICON = {
   [DOOR_PASS_TONE.READY]: ShieldCheck,
@@ -22,37 +23,34 @@ const TONE_ICON = {
 }
 
 /**
- * Mantiene la pantalla encendida mientras se muestra la credencial: en la fila
- * de la puerta nadie quiere que el teléfono se bloquee con el QR a medias. Si
- * el navegador no lo soporta, o lo niega, no pasa nada: es una ayuda.
+ * Hora con segundos que corre mientras el pase está abierto. Es la señal de
+ * "pantalla en vivo" para Seguridad: una captura reenviada queda congelada.
+ * No es una medida de seguridad (el QR se valida en el servidor), es un
+ * cotejo visual rápido. Con movimiento reducido el reloj sigue: cambia texto,
+ * no se mueve nada.
  */
-function useScreenWakeLock() {
+function DoorPassLiveClock() {
+  const { locale, t } = useI18n()
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    let lock = null
-    let released = false
-
-    async function acquire() {
-      try {
-        lock = (await navigator.wakeLock?.request?.('screen')) ?? null
-        if (released) lock?.release?.().catch(() => {})
-      } catch {
-        lock = null
-      }
-    }
-
-    // El sistema libera el bloqueo al ocultar la pestaña: se vuelve a pedir.
-    function handleVisibility() {
-      if (document.visibilityState === 'visible' && (!lock || lock.released)) acquire()
-    }
-
-    acquire()
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      released = true
-      document.removeEventListener('visibilitychange', handleVisibility)
-      lock?.release?.().catch(() => {})
-    }
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
   }, [])
+  const time = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(now)
+  return (
+    <p className="door-pass__live" title={t('account.qr.door.liveHint')}>
+      <span className="door-pass__live-dot" aria-hidden />
+      <span>{t('account.qr.door.live')}</span>
+      {/* Sin aria-live: un lector de pantalla no tiene que anunciar cada segundo. */}
+      <time className="door-pass__live-time">{time}</time>
+    </p>
+  )
 }
 
 function DoorPassBody({
@@ -68,6 +66,13 @@ function DoorPassBody({
 }) {
   const { locale, t } = useI18n()
   const [index, setIndex] = useState(() => initialDoorPassIndex(passes))
+  // Al cambiar de evento se renuevan veredicto y datos (el QR es el mismo: la
+  // credencial identifica a la persona, no a la inscripción).
+  const [switched, setSwitched] = useState(false)
+  // Con el QR ya impreso al abrir (lo normal: es el mismo de la credencial),
+  // se muestra nítido desde el primer cuadro. En la fila no se espera a una
+  // animación para poder escanear.
+  const [qrAtOpen] = useState(() => Boolean(qrSrc))
   useScreenWakeLock()
 
   const pass = passes[Math.min(index, Math.max(passes.length - 1, 0))] ?? null
@@ -78,8 +83,13 @@ function DoorPassBody({
   // "Competidor" sólo cuando la inscripción ya está habilitada: con el pago
   // pendiente o en revisión es una inscripción, no un competidor acreditado.
   const cleared = tone === DOOR_PASS_TONE.READY || tone === DOOR_PASS_TONE.USED
-  // Lo esencial en una línea, a la vista sin desplazarse: división · categoría · peso.
-  const facts = registration ? competitorFacts(registration, { locale }) : null
+  // Lo esencial a la vista sin desplazarse: división · categoría · peso, y cuándo compite.
+  const facts = registration
+    ? competitorFacts(registration, {
+        locale,
+        labels: { weighIn: t('account.qr.door.weighIn'), starts: t('account.qr.door.starts') },
+      })
+    : null
   const summary = facts
     ? [facts.division, facts.categories.join(' + '), facts.weightClass?.label]
         .filter(Boolean)
@@ -92,11 +102,10 @@ function DoorPassBody({
         timeZone: 'America/Argentina/Buenos_Aires',
       }).format(new Date(registration.eventStartsAt))
     : ''
-  const dayLabel = registration?.schedule ? formatScheduleDate(registration.schedule, locale) : ''
   const verdict = pass ? t(`account.qr.passState.${pass.state}`) : t('account.qr.door.verdictMember')
 
   return (
-    <div className="door-pass__inner">
+    <div className="door-pass__inner" data-switched={switched || undefined}>
       <header className="door-pass__head">
         <p className="door-pass__brand">
           <span>PLU</span>
@@ -122,7 +131,11 @@ function DoorPassBody({
               key={item.registration.id ?? item.registration.eventSlug ?? itemIndex}
               type="button"
               aria-pressed={itemIndex === index}
-              onClick={() => setIndex(itemIndex)}
+              onClick={() => {
+                if (itemIndex === index) return
+                setSwitched(true)
+                setIndex(itemIndex)
+              }}
             >
               {item.registration.event}
             </button>
@@ -131,10 +144,12 @@ function DoorPassBody({
       ) : null}
 
       <section className="door-pass__verdict" data-tone={tone} aria-live="polite">
-        <span className="door-pass__verdict-icon" aria-hidden>
+        <span className="door-pass__verdict-icon" aria-hidden key={`icon-${index}`}>
           <Icon size={26} strokeWidth={1.8} />
         </span>
-        <p>
+        {/* La clave vuelve a montar el texto para que el cambio se vea; la
+            sección (región anunciada) queda fija. */}
+        <p key={`verdict-${index}`}>
           <span className="door-pass__role">
             {competing
               ? cleared
@@ -158,19 +173,40 @@ function DoorPassBody({
           <div>
             <p className="door-pass__name">{athlete?.fullName}</p>
             {memberCode ? <p className="door-pass__member">{memberCode}</p> : null}
-            {summary ? <p className="door-pass__summary">{summary}</p> : null}
+            {summary ? (
+              <p className="door-pass__summary" key={`summary-${index}`}>
+                {summary}
+              </p>
+            ) : null}
+            {facts ? (
+              <p className="door-pass__when" key={`when-${index}`}>
+                <span>{t('account.qr.door.facts.schedule')}</span>
+                <strong>{facts.schedule || t('account.qr.door.scheduleTbd')}</strong>
+                {facts.sessionDetail ? <small>{facts.sessionDetail}</small> : null}
+              </p>
+            ) : null}
           </div>
         </section>
 
         <section className="door-pass__qr-block">
-          <div className="door-pass__qr" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
-            {qrSrc ? (
-              <img src={qrSrc} alt={t('account.qr.imageAlt')} />
-            ) : (
-              <p>{qrFailed ? t('account.qr.door.qrFailed') : t('account.qr.door.qrLoading')}</p>
-            )}
+          <div className="door-pass__qr-frame" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
+            <div className="door-pass__qr" data-state={qrSrc ? 'ready' : qrFailed ? 'failed' : 'loading'}>
+              <CredentialQr
+                size="fill"
+                src={qrSrc || null}
+                failed={qrFailed}
+                instant={qrAtOpen}
+                alt={t('account.qr.imageAlt')}
+              />
+            </div>
           </div>
+          {qrFailed ? (
+            <p className="door-pass__qr-note">{t('account.qr.door.qrFailed')}</p>
+          ) : !qrSrc ? (
+            <p className="visually-hidden">{t('account.qr.door.qrLoading')}</p>
+          ) : null}
           <p className="door-pass__qr-caption">{t('account.qr.door.qrCaption')}</p>
+          {qrSrc ? <DoorPassLiveClock /> : null}
           {spokenCode ? (
             <p className="door-pass__spoken">
               <span>{t('account.qr.verifyLabel')}</span>
@@ -179,15 +215,16 @@ function DoorPassBody({
           ) : null}
         </section>
 
-        <section className="door-pass__info">
+        <section className="door-pass__info" key={`info-${index}`}>
           {registration ? (
             <>
               <div className="door-pass__event">
                 <span>{t('account.qr.door.facts.event')}</span>
                 <strong>{registration.event}</strong>
-                {dayLabel || eventDate ? <small>{dayLabel || eventDate}</small> : null}
+                {/* Con día asignado la fecha ya va en "Día y tanda", junto al nombre. */}
+                {!facts?.schedule && eventDate ? <small>{eventDate}</small> : null}
               </div>
-              <CompetitorFacts registration={registration} />
+              <CompetitorFacts registration={registration} omit={['schedule']} />
             </>
           ) : null}
 

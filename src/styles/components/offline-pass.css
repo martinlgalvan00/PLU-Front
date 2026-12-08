@@ -1,0 +1,202 @@
+/* =============================================
+   QR GUARDADO EN EL TELÉFONO (sin señal)
+
+   Botón fijo abajo + hoja a pantalla completa con los QR de la copia
+   (src/lib/offlinePassCopy.js). El QR va siempre sobre blanco: es lo que lee
+   la puerta, en claro y en oscuro. `--tab-bar-clearance` sólo existe con la
+   barra inferior montada (mobile-tab-bar.css).
+   ============================================= */
+
+.offline-pass-launcher {
+  align-items: center;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-pill);
+  bottom: calc(var(--tab-bar-clearance, 0px) + var(--space-md));
+  box-shadow: 0 10px 28px color-mix(in srgb, #000 22%, transparent);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: var(--space-sm);
+  left: 50%;
+  max-width: calc(100vw - 2 * var(--space-md));
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: var(--z-dropdown);
+}
+
+.offline-pass-launcher span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offline-pass-launcher--offline {
+  border-color: var(--color-accent-border);
+}
+
+.offline-pass-launcher--offline svg {
+  color: var(--color-accent);
+}
+
+.offline-pass-launcher:hover {
+  border-color: var(--color-accent-border);
+}
+
+.offline-pass-launcher:focus-visible,
+.offline-pass__close:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.offline-pass {
+  background: var(--color-bg-primary);
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: fixed;
+  z-index: var(--z-modal);
+}
+
+.offline-pass__panel {
+  margin: 0 auto;
+  max-width: 460px;
+  padding: max(var(--space-lg), env(safe-area-inset-top, 0px)) var(--space-md)
+    max(var(--space-xl), env(safe-area-inset-bottom, 0px));
+}
+
+.offline-pass__head {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-md);
+  justify-content: space-between;
+  margin-bottom: var(--space-lg);
+}
+
+.offline-pass__heading {
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.offline-pass__saved {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  margin: var(--space-xs) 0 0;
+}
+
+.offline-pass__close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.offline-pass__list {
+  display: grid;
+  gap: var(--space-lg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.offline-pass__card {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-xl);
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+
+.offline-pass__card-head {
+  display: grid;
+  gap: 2px;
+}
+
+.offline-pass__kicker {
+  color: var(--color-text-accent);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.offline-pass__title {
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  margin: 2px 0 0;
+}
+
+.offline-pass__holder {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  margin: 0;
+}
+
+.offline-pass__detail {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.offline-pass__qr-frame {
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: var(--border-radius-lg);
+  justify-self: center;
+  padding: var(--space-sm);
+  width: min(100%, 300px);
+}
+
+.offline-pass__qr {
+  height: 100%;
+  width: 100%;
+}
+
+.offline-pass__gate {
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: center;
+  margin: 0;
+  text-align: center;
+}
+
+.offline-pass__gate-code {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  padding-left: 0.16em;
+  white-space: nowrap;
+}
+
+.offline-pass__gate-hint {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  max-width: 30ch;
+}
+
+.offline-pass__note {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: var(--space-lg) 0 0;
+  text-align: center;
+}

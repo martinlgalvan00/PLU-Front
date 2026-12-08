@@ -1,4 +1,5 @@
 import { env } from '../config/env.js'
+import { noteServerNow } from './doorClock.js'
 
 class ApiError extends Error {
   constructor(message, { status, body, requestId = null } = {}) {
@@ -18,6 +19,7 @@ class ApiError extends Error {
  */
 function isExpectedAuthFailure(path) {
   if (path === '/api/athletes/session') return true
+  if (path === '/api/tickets/checkin/station' || path.startsWith('/api/tickets/checkin/station/')) return true
   if (!path.startsWith('/api/auth/')) return false
   // /api/auth/me/password y /api/auth/me/email sí operan con la sesión viva:
   // un 401 ahí es una sesión muerta de verdad.
@@ -43,6 +45,23 @@ async function parseResponse(response) {
 // creación de una orden) sin cortar de más.
 const DEFAULT_TIMEOUT_MS = 30000
 
+/**
+ * La primera de dos señales que se cancele. `AbortSignal.any` falta en Safari
+ * anterior a 17.4 (teléfonos de la puerta): ahí se reenvía a mano.
+ */
+function anySignal(a, b) {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b])
+  const controller = new AbortController()
+  for (const source of [a, b]) {
+    if (source.aborted) {
+      controller.abort(source.reason)
+      break
+    }
+    source.addEventListener('abort', () => controller.abort(source.reason), { once: true })
+  }
+  return controller.signal
+}
+
 export async function apiRequest(path, options = {}) {
   const url = `${env.apiUrl}${path}`
   const method = options.method ?? 'GET'
@@ -52,6 +71,9 @@ export async function apiRequest(path, options = {}) {
     // 'blob' devuelve `{ blob, headers }` en lugar del JSON: para descargar archivos.
     responseType = 'json',
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    // Cancelación de quien pidió (cambió el rango, se desmontó la pantalla).
+    // Se suma al plazo propio: cualquiera de los dos corta el pedido.
+    signal: callerSignal,
     ...requestOptions
   } = options
   const mutationHeaders = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())
@@ -60,103 +82,131 @@ export async function apiRequest(path, options = {}) {
 
   const timeoutController = new AbortController()
   const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs)
-
-  let response
-  try {
-    response = await fetch(url, {
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...mutationHeaders,
-        ...(headers ?? {}),
-      },
-      signal: timeoutController.signal,
-      ...requestOptions,
+  const signal = callerSignal
+    ? anySignal(timeoutController.signal, callerSignal)
+    : timeoutController.signal
+  const sentAt = Date.now()
+  const timeoutError = () =>
+    new ApiError('El servicio está tardando más de lo esperado. Reintentá en unos segundos.', {
+      status: 0,
+      body: { apiUrl: env.apiUrl, timeoutMs },
     })
+
+  // El plazo cubre también la lectura del body: con el wifi del estadio, una
+  // respuesta grande (la lista de la puerta) puede quedar a medio bajar con
+  // los headers ya recibidos. Si el timer se limpiara al llegar los headers,
+  // ese `text()` no terminaría nunca y todo lo que espera esa promesa (la
+  // descarga deduplicada de la lista, la cola de ingresos) quedaría trabado
+  // en silencio hasta recargar.
+  try {
+    return await readApiResponse()
   } catch (error) {
-    if (error?.name === 'AbortError') {
-      throw new ApiError(
-        'El servicio está tardando más de lo esperado. Reintentá en unos segundos.',
-        { status: 0, body: { apiUrl: env.apiUrl, timeoutMs } },
-      )
-    }
-    throw new ApiError(
-      'El servicio no está disponible en este momento. Reintentá en unos segundos.',
-      {
-        status: 0,
-        body: {
-          apiUrl: env.apiUrl,
-          cause: error instanceof Error ? error.message : String(error),
-          developmentCommand: 'npm run dev:services',
-        },
-      },
-    )
+    // Lo canceló quien lo pidió: no es una falla del servicio y no se avisa.
+    if (callerSignal?.aborted) throw callerSignal.reason ?? error
+    if (timeoutController.signal.aborted && !(error instanceof ApiError)) throw timeoutError()
+    throw error
   } finally {
     clearTimeout(timeoutId)
   }
 
-  // 304 sin body: el poll del panel/atleta reusa el snapshot en memoria.
-  if (response.status === 304 && allowNotModified) {
-    return {
-      notModified: true,
-      etag: response.headers?.get?.('ETag') ?? headers?.['If-None-Match'] ?? null,
-      data: null,
+  async function readApiResponse() {
+    let response
+    try {
+      response = await fetch(url, {
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...mutationHeaders,
+          ...(headers ?? {}),
+        },
+        signal,
+        ...requestOptions,
+      })
+    } catch (error) {
+      if (callerSignal?.aborted) throw callerSignal.reason ?? error
+      if (error?.name === 'AbortError') throw timeoutError()
+      throw new ApiError(
+        'El servicio no está disponible en este momento. Reintentá en unos segundos.',
+        {
+          status: 0,
+          body: {
+            apiUrl: env.apiUrl,
+            cause: error instanceof Error ? error.message : String(error),
+            developmentCommand: 'npm run dev:services',
+          },
+        },
+      )
     }
-  }
 
-  if (responseType === 'blob' && response.ok) {
-    return { blob: await response.blob(), headers: response.headers }
-  }
-
-  const body = await parseResponse(response)
-
-  if (!response.ok) {
-    // Vite proxyea /api; si la API no está arriba responde 502 con HTML.
-    // Traducimos a un mensaje accionable en vez de "Error 502".
-    const unavailable =
-      (response.status === 502 || response.status === 503 || response.status === 504) &&
-      (!body || typeof body !== 'object' || !body.error || body.error === 'Error interno')
-    const unavailableMessage = env.isDev
-      ? 'El servicio no esta disponible en este momento. En local levanta la API con npm run dev:api (o npm run dev:services).'
-      : 'No pudimos iniciar el servicio en este momento. Intenta nuevamente o contacta soporte.'
-    const requestId = body?.requestId ?? response.headers?.get?.('X-Request-Id') ?? null
-    // Se loguea aca y no en cada llamador: los `console.error` de los hooks
-    // imprimen el ApiError, y su mensaje es deliberadamente opaco -- sin esta
-    // linea el id de correlacion que la API si manda se pierde en el browser y
-    // un 5xx reportado por un operador no se puede buscar en los logs.
-    if (response.status >= 500 && requestId) {
-      console.error(`[api] ${method} ${path} -> ${response.status} (requestId ${requestId})`)
+    // 304 sin body: el poll del panel/atleta reusa el snapshot en memoria.
+    if (response.status === 304 && allowNotModified) {
+      return {
+        notModified: true,
+        etag: response.headers?.get?.('ETag') ?? headers?.['If-None-Match'] ?? null,
+        data: null,
+      }
     }
-    // Sesión caída a mitad de camino: los polls y los submit la descubren
-    // acá, una sola vez por origen, para que la UI pueda reaccionar en vez de
-    // quedarse mirando datos congelados. Los endpoints donde el 401 es parte
-    // del flujo quedan fuera.
-    if (response.status === 401 && !isExpectedAuthFailure(path)) {
-      window.dispatchEvent(new CustomEvent('plu:auth-expired', { detail: { path } }))
-    }
-    throw new ApiError(
-      unavailable ? unavailableMessage : (body?.error ?? `Error ${response.status}`),
-      {
-        status: response.status,
-        body: typeof body === 'object' && body ? body : { error: body },
-        requestId,
-      },
-    )
-  }
 
-  if (allowNotModified) {
-    return {
-      notModified: false,
-      etag: response.headers?.get?.('ETag') ?? null,
-      data: body,
+    if (responseType === 'blob' && response.ok) {
+      return { blob: await response.blob(), headers: response.headers }
     }
-  }
 
-  return body
+    const body = await parseResponse(response)
+    // Las respuestas de la puerta traen la hora del servidor: corrige el reloj
+    // del teléfono para vigencias y días (ver doorClock.js).
+    if (body && typeof body === 'object' && typeof body.serverNow === 'string') {
+      noteServerNow(body.serverNow, { sentAt, receivedAt: Date.now() })
+    }
+
+    if (!response.ok) {
+      // Vite proxyea /api; si la API no está arriba responde 502 con HTML.
+      // Traducimos a un mensaje accionable en vez de "Error 502".
+      const unavailable =
+        (response.status === 502 || response.status === 503 || response.status === 504) &&
+        (!body || typeof body !== 'object' || !body.error || body.error === 'Error interno')
+      const unavailableMessage = env.isDev
+        ? 'El servicio no esta disponible en este momento. En local levanta la API con npm run dev:api (o npm run dev:services).'
+        : 'No pudimos iniciar el servicio en este momento. Intenta nuevamente o contacta soporte.'
+      const requestId = body?.requestId ?? response.headers?.get?.('X-Request-Id') ?? null
+      // Se loguea aca y no en cada llamador: los `console.error` de los hooks
+      // imprimen el ApiError, y su mensaje es deliberadamente opaco -- sin esta
+      // linea el id de correlacion que la API si manda se pierde en el browser y
+      // un 5xx reportado por un operador no se puede buscar en los logs.
+      if (response.status >= 500 && requestId) {
+        console.error(`[api] ${method} ${path} -> ${response.status} (requestId ${requestId})`)
+      }
+      // Sesión caída a mitad de camino: los polls y los submit la descubren
+      // acá, una sola vez por origen, para que la UI pueda reaccionar en vez de
+      // quedarse mirando datos congelados. Los endpoints donde el 401 es parte
+      // del flujo quedan fuera.
+      if (response.status === 401 && !isExpectedAuthFailure(path)) {
+        window.dispatchEvent(new CustomEvent('plu:auth-expired', { detail: { path } }))
+      }
+      throw new ApiError(
+        unavailable ? unavailableMessage : (body?.error ?? `Error ${response.status}`),
+        {
+          status: response.status,
+          body: typeof body === 'object' && body ? body : { error: body },
+          requestId,
+        },
+      )
+    }
+
+    if (allowNotModified) {
+      return {
+        notModified: false,
+        etag: response.headers?.get?.('ETag') ?? null,
+        data: body,
+      }
+    }
+
+    return body
+  }
 }
 
-export function apiPost(path, payload) {
+export function apiPost(path, payload, options = {}) {
   return apiRequest(path, {
+    ...options,
     method: 'POST',
     body: JSON.stringify(payload),
   })
@@ -180,17 +230,17 @@ export function apiDelete(path) {
   return apiRequest(path, { method: 'DELETE' })
 }
 
-export function apiGet(path) {
-  return apiRequest(path)
+export function apiGet(path, { signal } = {}) {
+  return apiRequest(path, signal ? { signal } : {})
 }
 
 /**
  * GET con revalidación condicional. Si el servidor responde 304,
  * `notModified` queda true y `data` es null (el caller retiene el cache).
  */
-export function apiGetMeta(path, { etag = null } = {}) {
+export function apiGetMeta(path, { etag = null, timeoutMs } = {}) {
   const headers = etag ? { 'If-None-Match': etag } : {}
-  return apiRequest(path, { headers, allowNotModified: true })
+  return apiRequest(path, { headers, allowNotModified: true, ...(timeoutMs ? { timeoutMs } : {}) })
 }
 
 export { ApiError }
@@ -214,12 +264,23 @@ export function acceptStaffInvitationRequest({ token, password, name, email }) {
   })
 }
 
-export function createSecurityUserRequest({ name, email, eventId, sendEmail = false }) {
-  return apiPost('/api/auth/security-users', { name, email, eventId, sendEmail })
+export function createSecurityUserRequest({ name, email, eventId, zoneId, sendEmail = false }) {
+  return apiPost('/api/auth/security-users', {
+    ...(name ? { name } : {}),
+    email,
+    eventId,
+    ...(zoneId ? { zoneId } : {}),
+    sendEmail,
+  })
 }
 
-export function createSecurityUsersBulkRequest({ eventId, users, sendEmail = false }) {
-  return apiPost('/api/auth/security-users/bulk', { eventId, users, sendEmail })
+export function createSecurityUsersBulkRequest({ eventId, users, zoneId, sendEmail = false }) {
+  return apiPost('/api/auth/security-users/bulk', {
+    eventId,
+    users,
+    ...(zoneId ? { zoneId } : {}),
+    sendEmail,
+  })
 }
 
 export function deactivateAllSecurityUsersRequest(eventId) {
@@ -232,11 +293,12 @@ export function getSecurityAccessLinkRequest(userId) {
 
 export function createSecurityAccessLinkRequest(
   userId,
-  { sendEmail = false, expiresAt, rotate = false } = {},
+  { sendEmail = false, expiresAt, rotate = false, resetPassword = false } = {},
 ) {
   return apiPost(`/api/auth/security-users/${encodeURIComponent(userId)}/access-link`, {
     sendEmail,
     rotate,
+    resetPassword,
     ...(expiresAt ? { expiresAt } : {}),
   })
 }
@@ -248,6 +310,10 @@ export function securityGateRequest(credential) {
 
 export function listSecurityUsersRequest(eventId) {
   return apiGet(`/api/auth/security-users?eventId=${encodeURIComponent(eventId)}`)
+}
+
+export function getSecurityAccessActivityRequest(eventId) {
+  return apiGet(`/api/auth/security-users/access-activity?eventId=${encodeURIComponent(eventId)}`)
 }
 
 export function updateSecurityUserStatusRequest(userId, status) {

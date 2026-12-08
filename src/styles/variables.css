@@ -138,3 +138,21 @@
   --z-drawer: 290;
   --z-modal: 400;
 }
+
+/* Tipografía y motion del panel, la puerta y el área del atleta. Los titulares
+   usan la familia display vigente (sin Barlow): interlineado y tracking van
+   ajustados a esa familia, no a una condensada. */
+:root {
+  --font-headline: var(--font-display);
+  --font-headline-weight: 700;
+  --font-headline-tracking: -0.01em;
+  --font-headline-leading: 1.08;
+  --type-display-lg: clamp(36px, 5.2vw, 72px);
+  --type-display-md: clamp(30px, 3.8vw, 52px);
+  --type-display-sm: clamp(24px, 2.8vw, 38px);
+  --type-eyebrow: 11px;
+  --type-eyebrow-tracking: 0.22em;
+  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-moderate: 300ms;
+}

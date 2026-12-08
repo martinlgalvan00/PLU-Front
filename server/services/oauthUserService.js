@@ -42,14 +42,18 @@ export async function resolveOAuthUser({ prisma, payload }) {
   })
 
   if (identity?.user) {
-    if (identity.user.status !== 'active') {
+    if (identity.user.status !== 'active' || identity.user.role === 'seguridad_plu_arg') {
       throw new HttpError(403, 'Usuario OAuth no habilitado.')
     }
 
     return identity.user
   }
 
-  if (!email) {
+  // Vincular por email es entregar la cuenta: sin `email_verified === true` del
+  // proveedor, quien se diera de alta en Auth0 con el email de un admin (sin
+  // poder verificarlo) heredaba su cuenta. La identidad ya vinculada por `sub`
+  // sigue entrando arriba, sin depender de este dato.
+  if (!email || payload.email_verified !== true) {
     throw new HttpError(403, 'Usuario OAuth no habilitado.')
   }
 
@@ -62,7 +66,7 @@ export async function resolveOAuthUser({ prisma, payload }) {
     },
   })
 
-  if (!user || user.status !== 'active') {
+  if (!user || user.status !== 'active' || user.role === 'seguridad_plu_arg') {
     throw new HttpError(403, 'Usuario OAuth no habilitado.')
   }
 

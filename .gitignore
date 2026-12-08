@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-*/
 .env
 .env.local
 .env.bak*
@@ -53,3 +54,13 @@ e2e/.test-results-flows/
 test-results/
 playwright-report/
 blob-report/
+
+# Artefactos locales de QA (capturas, fixtures, trazas)
+/tmp/
+/.tmp/
+/.playwright-mcp/
+
+# Planillas operativas (cronogramas, listas): traen datos personales de atletas.
+/*.xlsx
+/*.xlsm
+/*.xls

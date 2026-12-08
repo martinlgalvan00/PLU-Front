@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
+import { createClient } from '@supabase/supabase-js'
 import { expect } from '@playwright/test'
 import { TICKETS_PATH } from '../src/lib/ticketsRoute.js'
 import { FIXTURE_PATH } from './global-setup.js'
+import { resolveLocalSupabase } from './local-supabase.js'
 
 /**
  * ticket-purchase-helpers.js — PLU ARG
@@ -27,6 +29,15 @@ export async function acceptCookies(page) {
     .waitFor({ state: 'visible', timeout: 5_000 })
     .then(() => cookieAcceptAll.click())
     .catch(() => {})
+}
+
+/** Si el menú mobile quedó abierto, tapa el checkout y los clicks no llegan. */
+export async function ensureMobileDrawerClosed(page) {
+  const close = page.getByRole('button', { name: /cerrar menú/i })
+  if (await close.isVisible().catch(() => false)) {
+    await close.click()
+  }
+  await expect(page.locator('#plu-mobile-drawer')).toHaveCount(0)
 }
 
 async function waitForTicketsHero(page, timeout) {
@@ -95,6 +106,10 @@ export async function navigateToTickets(page, eventSlug, { title, expectCheckout
     await page
       .locator('#checkout .ticket-type-options--picker')
       .waitFor({ state: 'visible', timeout: 10_000 })
+    // La disponibilidad puede remontar el form al llegar: esperamos a que el
+    // CTA del paso 1 quede estable (habilitado o no) antes de tocar cantidades.
+    await expect(checkoutAction(page)).toBeVisible({ timeout: 10_000 })
+    await ensureMobileDrawerClosed(page)
   }
 }
 
@@ -210,7 +225,14 @@ export async function assertCheckoutStep(page, step) {
 
 /** Avanza un paso con el botón del resumen (en el último paso, envía la compra). */
 export async function continueCheckout(page) {
-  await checkoutAction(page).click()
+  await ensureMobileDrawerClosed(page)
+  const action = checkoutAction(page)
+  // Sin entradas el CTA está disabled: un click a ciegas no avanza y en mobile
+  // puede pegarle al menú. Esperamos enabled con mensaje claro.
+  await expect(action, 'Continuar sigue deshabilitado: no hay entradas elegidas').toBeEnabled({
+    timeout: 10_000,
+  })
+  await action.click()
 }
 
 /** Vuelve a un paso ya hecho desde la barra de pasos. */
@@ -235,15 +257,24 @@ function quantityGroup(page, typeName) {
  * Sin `typeName` usa el primer tipo del catálogo.
  */
 export async function setTicketQuantity(page, quantity, typeName) {
-  const group = quantityGroup(page, typeName)
-  await group.waitFor({ state: 'visible', timeout: 5_000 })
-  const output = group.locator('output')
-  const current = Number.parseInt((await output.textContent()) ?? '0', 10) || 0
-  const add = group.getByRole('button', { name: /^sumar/i })
-  const remove = group.getByRole('button', { name: /^restar/i })
-  for (let i = current; i < quantity; i++) await add.click()
-  for (let i = current; i > quantity; i--) await remove.click()
-  await expect(output).toHaveText(String(quantity))
+  await ensureMobileDrawerClosed(page)
+  await expect(async () => {
+    const group = quantityGroup(page, typeName)
+    await group.waitFor({ state: 'visible', timeout: 5_000 })
+    const output = group.locator('output')
+    const current = Number.parseInt((await output.textContent()) ?? '0', 10) || 0
+    const add = group.getByRole('button', { name: /^sumar/i })
+    const remove = group.getByRole('button', { name: /^restar/i })
+    for (let i = current; i < quantity; i++) await add.click()
+    for (let i = current; i > quantity; i--) await remove.click()
+    await expect(output).toHaveText(String(quantity), { timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  // Si el form se remontó al llegar el catálogo, el contador vuelve a 0: se
+  // reintenta arriba. Acá confirmamos que el resumen ya refleja la elección.
+  if (quantity > 0) {
+    await expect(checkoutAction(page)).toBeEnabled({ timeout: 5_000 })
+    await expect(liveTotal(page)).not.toHaveText(/\$\s*0\b/)
+  }
 }
 
 /** Nombres de los tipos en el orden del selector (el mismo de las tarjetas). */
@@ -618,6 +649,23 @@ function countBy(values) {
   return counts
 }
 
+let adminClient
+async function storedQrTokens(ticketIds) {
+  if (!adminClient) {
+    const supabase = resolveLocalSupabase()
+    adminClient = createClient(supabase.url, supabase.serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  }
+  const { data, error } = await adminClient
+    .from('tickets')
+    .select('id, qr_token')
+    .in('id', ticketIds)
+  if (error) throw new Error(`No se pudieron leer los QR de la orden: ${error.message}`)
+  const byId = new Map(data.map((row) => [row.id, row.qr_token]))
+  return ticketIds.map((id) => byId.get(id) ?? null)
+}
+
 /**
  * Verifica las credenciales de la confirmación y devuelve sus QR.
  *
@@ -677,7 +725,13 @@ export async function assertPassesOnConfirmation(page, { labels } = {}) {
   } else {
     const pass = confirmation.locator('.ticket-pass-preview')
     await expect(pass).toBeVisible()
-    const code = (await pass.locator('.ticket-pass-preview__code').textContent())?.trim() ?? ''
+    // Con código de puerta (XXX-XXX), el pase imprime ese y no el TCK-: es el
+    // que la persona dicta si el QR no lee.
+    const code =
+      (await pass
+        .locator('.ticket-pass-preview__gate-code, .ticket-pass-preview__code')
+        .first()
+        .textContent())?.trim() ?? ''
     expect(code, 'el código de confirmación no puede ser un preview PREV-').not.toMatch(/^PREV-/i)
     expect(code.length).toBeGreaterThan(0)
     const guest = (await pass.locator('.ticket-pass-preview__guest').innerText()).trim()
@@ -690,7 +744,21 @@ export async function assertPassesOnConfirmation(page, { labels } = {}) {
     }
   }
 
-  const tokens = shownTickets.map((ticket) => ticket.qrToken)
+  // Sin acreditar, la orden que recibe el navegador no trae el QR
+  // (`presentTicket`: viaja sólo con la entrada pagada). El token se lee de la
+  // base para que la prueba pueda abrir la verificación de una pendiente.
+  if (!approved) {
+    for (const ticket of shownTickets) {
+      expect(ticket.qrToken ?? null, 'una orden sin acreditar no recibe el QR').toBeNull()
+    }
+  }
+  // Acreditada, la copia guardada en el navegador puede no traer todavía el
+  // token (la pantalla lo recibe al refrescar la orden): el que falte se lee
+  // de la base, igual que en una pendiente.
+  const fromBrowser = shownTickets.map((ticket) => (approved ? ticket.qrToken ?? null : null))
+  const tokens = fromBrowser.every(Boolean)
+    ? fromBrowser
+    : await storedQrTokens(shownTickets.map((ticket) => ticket.id))
   for (const token of tokens) {
     expect(token).toMatch(QR_TOKEN)
     if (!approved) await expect(confirmation).not.toContainText(token)

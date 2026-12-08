@@ -1,0 +1,415 @@
+/* ═══════════════════════════════════════════════════════════════════
+   TicketPdfSheet — hoja A4 de una entrada (794×1123 px)
+
+   No es UI de la app: se monta fuera de pantalla, se rasteriza con
+   html2canvas y va a un PDF. Por eso:
+   - tamaños fijos en px (la hoja no es responsive) y colores planos,
+     iguales en tema claro y oscuro: es un documento, no una pantalla;
+   - hex/rgba y gradientes estándar. html2canvas no rasteriza
+     color-mix(), mask-image, filter ni mix-blend-mode (misma regla que
+     ticket-pass-preview.css).
+
+   Composición de entrada de estadio sobre papel blanco: evento y fecha
+   arriba; una tarjeta enmarcada con portada, QR al centro, troquel,
+   titular y grilla de datos. Un solo acento (celeste) en la portada y
+   en los íconos; el resto, tinta y gris azulado.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Fuera de la vista pero con layout real: `left` negativo en vez de
+   display:none/visibility, que html2canvas dibujaría en blanco. */
+.ticket-pdf-stage {
+  left: -10000px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 794px;
+}
+
+.ticket-pdf {
+  --pdf-ink: #05070a;
+  --pdf-steel: #52667d;
+  --pdf-paper: #ffffff;
+  --pdf-hair: #d5e0ea;
+  --pdf-sky: #75bfea;
+  --pdf-blue: #194f91;
+
+  background: var(--pdf-paper);
+  box-sizing: border-box;
+  color: var(--pdf-ink);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-family);
+  height: 1123px;
+  overflow: hidden;
+  padding: 26px 48px 22px;
+  position: relative;
+  width: 794px;
+}
+
+.ticket-pdf *,
+.ticket-pdf *::before,
+.ticket-pdf *::after {
+  box-sizing: border-box;
+}
+
+/* :where() deja el reset en especificidad cero: si no, le ganaba a los márgenes
+   y rellenos de cada bloque. */
+.ticket-pdf :where(p, h1, dl, dt, dd) {
+  margin: 0;
+  padding: 0;
+}
+
+/* ── Encabezado de la hoja ───────────────────────────────────────── */
+
+.ticket-pdf__running {
+  color: var(--pdf-steel);
+  display: flex;
+  font-size: 11px;
+  justify-content: space-between;
+  letter-spacing: 0.04em;
+}
+
+.ticket-pdf__head {
+  padding: 16px 4px 16px;
+}
+
+.ticket-pdf__title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+}
+
+/* Un nombre largo baja de cuerpo: dos renglones de 34 px le roban la tarjeta. */
+.ticket-pdf__title--long {
+  font-size: 27px;
+}
+
+.ticket-pdf__date {
+  color: var(--pdf-steel);
+  font-size: 17px;
+  margin-top: 4px;
+}
+
+/* ── Tarjeta ─────────────────────────────────────────────────────── */
+
+.ticket-pdf__card {
+  border: 1px solid var(--pdf-hair);
+  border-radius: 14px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ticket-pdf__banner {
+  color: #ffffff;
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 20px 36px 22px;
+  position: relative;
+}
+
+.ticket-pdf__banner-img,
+.ticket-pdf__banner-shade {
+  height: 100%;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
+.ticket-pdf__banner-img {
+  background-position: center 40%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.ticket-pdf__banner-shade {
+  background: linear-gradient(100deg, rgba(5, 7, 10, 0.92) 0%, rgba(16, 44, 73, 0.72) 55%, rgba(5, 7, 10, 0.35) 100%);
+}
+
+.ticket-pdf__banner-top {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+}
+
+.ticket-pdf__seal {
+  border: 1px solid rgba(117, 191, 234, 0.6);
+  border-radius: 999px;
+  color: var(--pdf-sky);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  padding: 6px 14px;
+  text-transform: uppercase;
+}
+
+.ticket-pdf__banner-title {
+  font-family: var(--font-headline);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+  max-width: 560px;
+  position: relative;
+  text-transform: uppercase;
+}
+
+/* ── QR ──────────────────────────────────────────────────────────── */
+
+.ticket-pdf__scan {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 40px 12px;
+}
+
+/* El hueco donde el servicio estampa el QR vectorial (con su margen). */
+.ticket-pdf__qr {
+  background: #ffffff;
+  height: 216px;
+  width: 216px;
+}
+
+.ticket-pdf__code {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  margin-top: 4px;
+  /* El espaciado queda también después de la última letra: se compensa. */
+  padding-left: 0.24em;
+}
+
+.ticket-pdf__code-hint {
+  color: var(--pdf-steel);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+/* ── Troquel ─────────────────────────────────────────────────────── */
+
+.ticket-pdf__perforation {
+  border-top: 2px dashed var(--pdf-hair);
+  flex: 0 0 auto;
+  margin: 0 18px;
+  position: relative;
+}
+
+/* Muescas a los dos lados: el borde de la tarjeta "mordido" por el troquel. */
+.ticket-pdf__perforation::before,
+.ticket-pdf__perforation::after {
+  background: var(--pdf-paper);
+  border: 1px solid var(--pdf-hair);
+  border-radius: 50%;
+  content: '';
+  height: 28px;
+  position: absolute;
+  top: -15px;
+  width: 28px;
+}
+
+.ticket-pdf__perforation::before {
+  left: -33px;
+}
+
+.ticket-pdf__perforation::after {
+  right: -33px;
+}
+
+/* ── Titular y datos ─────────────────────────────────────────────── */
+
+.ticket-pdf__info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 16px 60px 12px;
+}
+
+.ticket-pdf__holder {
+  border-bottom: 1px solid var(--pdf-hair);
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+}
+
+.ticket-pdf__holder-row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 22px auto 1fr;
+}
+
+.ticket-pdf__holder-row svg {
+  color: var(--pdf-blue);
+}
+
+.ticket-pdf__holder-row dt {
+  color: var(--pdf-steel);
+  font-size: 17px;
+}
+
+.ticket-pdf__holder-row dd {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.ticket-pdf__holder-doc {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.ticket-pdf__details {
+  display: grid;
+  gap: 10px 32px;
+  grid-template-columns: 1fr 1fr;
+  padding-top: 14px;
+}
+
+.ticket-pdf__cell dt {
+  color: var(--pdf-steel);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ticket-pdf__cell dd {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 3px;
+}
+
+.ticket-pdf__cell--event {
+  grid-column: 1 / -1;
+}
+
+.ticket-pdf__cell--event dd {
+  font-size: 22px;
+}
+
+.ticket-pdf__number {
+  color: var(--pdf-steel);
+  font-size: 13px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.ticket-pdf__number-value {
+  color: var(--pdf-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Pie ─────────────────────────────────────────────────────────── */
+
+.ticket-pdf__rules {
+  color: var(--pdf-steel);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 14px 8px 0;
+  text-wrap: pretty;
+}
+
+.ticket-pdf__foot {
+  color: var(--pdf-steel);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 10px 8px 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Entrada (`.ticket-pdf--ticket`)
+
+   Las reglas de arriba también las usa la credencial de atleta
+   (CredentialPdfSheet). Lo propio de la entrada va acá, detrás del
+   modificador: la portada lleva el evento y la fecha (no hay encabezado
+   aparte que los repita), el QR crece y el titular manda en la mitad de
+   abajo. Una cortesía (`--courtesy`) cambia el sello por su rótulo, en oro:
+   es una distinción, no una acción.
+   ═══════════════════════════════════════════════════════════════════ */
+
+.ticket-pdf--ticket .ticket-pdf__running {
+  padding: 0 4px 14px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__banner {
+  /* Crece con un título de dos renglones: la fecha nunca queda cortada. */
+  flex: 0 0 auto;
+  gap: 18px;
+  min-height: 236px;
+  padding: 22px 36px 26px;
+}
+
+.ticket-pdf__banner-copy {
+  position: relative;
+}
+
+.ticket-pdf--ticket .ticket-pdf__banner-title {
+  margin: 0;
+}
+
+.ticket-pdf__banner-date {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  margin: 12px 0 0;
+}
+
+.ticket-pdf--courtesy .ticket-pdf__seal {
+  background: rgba(5, 7, 10, 0.4);
+  border-color: rgba(242, 183, 5, 0.75);
+  color: #ffd23f;
+}
+
+.ticket-pdf--ticket .ticket-pdf__scan {
+  padding: 22px 40px 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__qr {
+  height: 256px;
+  width: 256px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__code {
+  font-size: 28px;
+  margin-top: 6px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__info {
+  padding: 20px 60px 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__holder {
+  gap: 8px;
+  padding-bottom: 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__holder-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ticket-pdf--ticket .ticket-pdf__details {
+  gap: 14px 32px;
+  padding-top: 16px;
+}
+
+.ticket-pdf__cell--wide {
+  grid-column: 1 / -1;
+}
+
+.ticket-pdf__day-line {
+  display: block;
+}
+
+.ticket-pdf--ticket .ticket-pdf__rules {
+  padding-top: 16px;
+}

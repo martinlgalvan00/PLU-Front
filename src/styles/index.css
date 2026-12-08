@@ -34,6 +34,7 @@
 @import './components/assist-mode.css';
 @import './pages/page.css';
 @import url('/src/styles/layout/institutional-shell.css');
+@import './components/surface-dark-island.css';
 @import './themes/dark-atmosphere.css';
 
 /* El CSS de páginas lazy y de componentes acotados se importa junto a su

@@ -1,0 +1,305 @@
+/* =============================================
+   PAGE SKELETON — PageSkeleton
+   Mientras baja el chunk de una sección. Copia la geometría real (fondo y
+   padding del hero de página, gutter, columna del sitio) para que al llegar
+   la página el contenido ocupe el mismo lugar: relleno, no salto.
+
+   - Entra con demora (160 ms): una sección precargada no lo muestra nunca.
+   - El pulso es opacidad, no color de fondo: corre en el compositor.
+   - Bajo reduced motion quedan barras quietas.
+   ============================================= */
+
+.page-skeleton {
+  --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+
+  animation: page-skeleton-in var(--motion-base, 240ms) var(--ease-out, ease-out) 160ms both;
+  /* Alto de pantalla en el sitio público: el footer no asoma y salta al
+     llegar la página (mismo criterio que .loading-state--page). */
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+:root[data-surface='admin'] .page-skeleton {
+  min-height: 70vh;
+}
+
+@keyframes page-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.page-skeleton__column {
+  margin-inline: auto;
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+  width: 100%;
+}
+
+/* ── Portada (igual que .plu-page-hero) ── */
+
+.page-skeleton__hero {
+  background: var(--plu-page-hero-bg, var(--color-bg-primary));
+  border-bottom: 1px solid var(--plu-page-hero-border, var(--color-border-subtle));
+  margin-top: calc(-1 * var(--header-height));
+  padding: calc(var(--header-height) + clamp(42px, 6vw, 76px)) var(--institution-gutter)
+    clamp(42px, 6vw, 72px);
+}
+
+.page-skeleton__hero .page-skeleton__column {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.page-skeleton__title {
+  display: grid;
+  gap: 12px;
+  margin-block: 10px 6px;
+  width: 100%;
+}
+
+/* ── Cuerpo ── */
+
+.page-skeleton__body {
+  display: grid;
+  gap: clamp(28px, 5vw, 64px);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  padding: clamp(40px, 6vw, 72px) var(--institution-gutter);
+}
+
+.page-skeleton__intro {
+  align-content: start;
+  display: grid;
+  gap: 12px;
+}
+
+.page-skeleton__rows {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page-skeleton__row {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 10px;
+  padding-block: 18px;
+}
+
+.page-skeleton__row:last-child {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+/* ── Barras ── */
+
+.page-skeleton__bar {
+  background: var(--skeleton-bar);
+  border-radius: 999px;
+  display: block;
+  height: 10px;
+  max-width: 100%;
+  width: var(--w, 100%);
+}
+
+.page-skeleton__bar--crumb {
+  height: 8px;
+}
+
+.page-skeleton__bar--eyebrow {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  height: 8px;
+}
+
+/* El titular display: barras altas como la línea de Barlow. */
+.page-skeleton__bar--title {
+  background: var(--skeleton-bar-strong);
+  border-radius: 6px;
+  height: clamp(30px, 4.6vw, 54px);
+}
+
+.page-skeleton__bar--lede {
+  height: 12px;
+}
+
+.page-skeleton__bar--strong {
+  background: var(--skeleton-bar-strong);
+  height: 12px;
+}
+
+/* ── Cuenta ── */
+
+.page-skeleton__body--account {
+  align-content: start;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: calc(var(--header-height) + clamp(28px, 5vw, 56px));
+}
+
+.page-skeleton__identity {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+}
+
+.page-skeleton__avatar {
+  background: var(--skeleton-bar-strong);
+  border-radius: 50%;
+  flex: none;
+  height: 64px;
+  width: 64px;
+}
+
+.page-skeleton__identity-copy {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  /* Sin esto el ancho fijo de la barra del nombre empuja la fila en 360 px. */
+  min-width: 0;
+}
+
+.page-skeleton__tabs {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding-bottom: 14px;
+}
+
+.page-skeleton__tabs .page-skeleton__bar {
+  height: 9px;
+}
+
+.page-skeleton__panel {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-lg, 12px);
+  display: grid;
+  gap: 12px;
+  padding: clamp(20px, 3vw, 28px);
+}
+
+/* ── Panel administrativo ── */
+
+.page-skeleton__body--admin {
+  align-content: start;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(20px, 3vw, 32px);
+}
+
+.page-skeleton__bar--admin-title {
+  height: 22px;
+}
+
+.page-skeleton__table {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-lg, 12px);
+  overflow: hidden;
+}
+
+.page-skeleton__table-row {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1.4fr 1fr 1fr 0.7fr;
+  padding: 14px 16px;
+}
+
+.page-skeleton__table-row:last-child {
+  border-bottom: 0;
+}
+
+/* ── Lista dentro de una página que ya llegó (ListSkeleton) ── */
+
+.list-skeleton {
+  --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+
+  animation: page-skeleton-in var(--motion-base, 240ms) var(--ease-out, ease-out) 160ms both;
+  /* Reserva el alto de unas filas: el footer no sube y vuelve a bajar. */
+  min-height: 22rem;
+}
+
+.list-skeleton__rows {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list-skeleton__row {
+  align-items: center;
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: clamp(14px, 3vw, 32px);
+  grid-template-columns: 3.5rem minmax(0, 1fr) 6.5rem;
+  padding-block: 22px;
+}
+
+.list-skeleton__row:last-child {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.list-skeleton__date,
+.list-skeleton__copy {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.list-skeleton__date .page-skeleton__bar--strong {
+  height: 22px;
+}
+
+.list-skeleton__action {
+  height: 34px;
+}
+
+@media (max-width: 520px) {
+  .list-skeleton__row {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .list-skeleton__action {
+    display: none;
+  }
+}
+
+/* ── Pulso: estado operativo real, corta al llegar la sección ── */
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-skeleton__bar,
+  .page-skeleton__avatar {
+    animation: page-skeleton-pulse 1.6s var(--ease-in-out, ease-in-out) calc(var(--i, 0) * 90ms)
+      infinite;
+  }
+}
+
+@keyframes page-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ── Angosto: una columna; en mobile no hay header arriba (tab bar). ── */
+
+@media (max-width: 760px) {
+  .page-skeleton__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-skeleton__table-row {
+    grid-template-columns: 1.4fr 1fr 0.7fr;
+  }
+
+  .page-skeleton__table-row .page-skeleton__bar:nth-child(3) {
+    display: none;
+  }
+}

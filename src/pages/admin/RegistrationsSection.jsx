@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ClipboardList,
+  Download,
   Eye,
   EyeOff,
   Mail,
   MessageSquare,
   PencilLine,
+  Plus,
   Trash2,
   Upload,
   Users,
@@ -37,6 +39,7 @@ import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import { EntitlementStateCell } from '../../components/admin/AdminStateCell.jsx'
 import ExportButton from '../../components/ui/ExportButton.jsx'
 import RegistrationSheetImportDialog from '../../components/admin/RegistrationSheetImportDialog.jsx'
+import ManualRegistrationDialog from '../../components/admin/ManualRegistrationDialog.jsx'
 import { downloadRegistrationSheet } from '../../services/registrationSheetService.js'
 import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -304,6 +307,7 @@ export default function RegistrationsSection({
   canDelete = false,
   canManageVisibility = false,
   unreconciledPayments = [],
+  manualEntryEvents = [],
 }) {
   const { locale, t } = useI18n()
   const { startTour } = useAdminTour()
@@ -315,6 +319,7 @@ export default function RegistrationsSection({
     canSetStatus || canValidatePayments || canForceSettle || canManageVisibility || canDelete
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [sheetImportOpen, setSheetImportOpen] = useState(false)
+  const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [sheetExporting, setSheetExporting] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleteError, setDeleteError] = useState('')
@@ -481,6 +486,14 @@ export default function RegistrationsSection({
   }, [])
 
   const isGloballyEmpty = total === 0
+  // Anotar a mano exige escribir inscripciones; acreditar el cobro, además,
+  // validar pagos (lo resuelve el diálogo y lo vuelve a exigir el backend).
+  const manualEntryButton = canSetStatus ? (
+    <Button type="button" variant="gold" className="btn--small" onClick={() => setManualEntryOpen(true)}>
+      <Plus size={15} aria-hidden />
+      {t('admin.manualEntry.open.registration')}
+    </Button>
+  ) : null
   const isFilteredEmpty = !isGloballyEmpty && filteredRegistrations.length === 0
 
   // Indexa `payments` una sola vez en vez de escanearlo linealmente por cada
@@ -996,6 +1009,11 @@ export default function RegistrationsSection({
 
   const eventCount = Math.max(0, eventOptions.length - 1)
   const singleEventScope = Boolean(filters.event && filters.event !== 'all')
+  // Día y fecha de la grilla ("Día 2 · sáb 14 nov") o "Sin asignar".
+  const scheduleDayText = (row) =>
+    hasScheduledDay(row.schedule)
+      ? [row.schedule.dayLabel, formatScheduleDate(row.schedule, locale)].filter(Boolean).join(' · ')
+      : t('admin.schedule.unassignedShort')
   const eventFilter =
     eventCount <= 1
       ? null
@@ -1611,16 +1629,11 @@ export default function RegistrationsSection({
         }
         totalCount={total}
         actions={
-          isGloballyEmpty ? null : (
+          isGloballyEmpty ? (
+            manualEntryButton
+          ) : (
             <>
-              <ExportButton
-                label={t('admin.registrationSheet.export')}
-                ariaLabel={t('admin.registrationSheet.exportAria', {
-                  count: filteredRegistrations.length,
-                })}
-                onClick={() => void exportRegistrationSheet()}
-                disabled={sheetExporting || filteredRegistrations.length === 0}
-              />
+              {manualEntryButton}
               {canSetStatus ? (
                 <button
                   type="button"
@@ -1633,6 +1646,25 @@ export default function RegistrationsSection({
                   <span className="export-btn__label">{t('admin.registrationSheet.import')}</span>
                 </button>
               ) : null}
+              {/* Cuatro descargas, un solo control: un ícono al frente y los
+                  formatos pegados, en vez de cinco botones sueltos con uno
+                  pintado de oro. */}
+              <div
+                className="admin-export-group"
+                role="group"
+                aria-label={t('admin.actions.downloadsGroup')}
+              >
+              <span className="admin-export-group__icon" aria-hidden>
+                <Download size={15} />
+              </span>
+              <ExportButton
+                label={t('admin.registrationSheet.export')}
+                ariaLabel={t('admin.registrationSheet.exportAria', {
+                  count: filteredRegistrations.length,
+                })}
+                onClick={() => void exportRegistrationSheet()}
+                disabled={sheetExporting || filteredRegistrations.length === 0}
+              />
               <ExportButton
                 label={t('admin.actions.exportCsvShort')}
                 ariaLabel={
@@ -1661,7 +1693,6 @@ export default function RegistrationsSection({
                       filters.event && filters.event !== 'all' ? filters.event : null,
                   })
                 }
-                variant="gold"
               />
               <ExportButton
                 label={t('admin.actions.exportLiftersShort')}
@@ -1671,6 +1702,7 @@ export default function RegistrationsSection({
                   void loadLiftersReadiness(eventSlug)
                 }}
               />
+              </div>
             </>
           )
         }
@@ -1903,8 +1935,9 @@ export default function RegistrationsSection({
                   label: t('admin.columns.athlete'),
                   // Todas las columnas llevan ancho: la planilla es de layout
                   // fijo, el sobrante se reparte entre ellas en proporción y la
-                  // suma (~910px) es lo mínimo antes de que se corte la acción.
-                  // Sin ancho, esta absorbía todo (700px para un nombre y un
+                  // suma (~900px con Evento, ~770px sin él) es lo mínimo antes de
+                  // que se corte la acción: a 1280px el panel deja ~920px. Sin
+                  // ancho, esta absorbía todo (700px para un nombre y un
                   // gimnasio) y apretaba el resto.
                   width: 168,
                   mobile: 'primary',
@@ -1924,18 +1957,27 @@ export default function RegistrationsSection({
                   ? []
                   : [
                     {
-                      // Tabla: evento y, debajo, categoría · división · peso. Cards:
-                      // el evento solo; categoría y peso van en sus propias filas.
+                      // Solo el evento: división y equipo ya están en Competencia,
+                      // debajo se repetían ("Equipado · Open" dos veces por fila).
+                      // Con varios eventos la grilla va debajo del nombre (qué
+                      // torneo y qué día son un solo dato): una columna menos y
+                      // la acción entra a 1280px sin scroll.
                       key: 'event',
                       label: t('admin.columns.event'),
-                      width: 120,
+                      width: 136,
                       mobile: 'default',
                       mobileMeta: 'labeled',
                       sortable: true,
                       render: (row) => (
-                        <div className="data-table__stack">
+                        <div
+                          className="data-table__stack"
+                          title={[row.event, formatScheduleSummary(row.schedule, locale)].filter(Boolean).join(' · ')}
+                        >
                           <span className="data-table__stack-main">{row.event}</span>
-                          <span className="data-table__sub">{row.category}</span>
+                          <span className="data-table__sub">{scheduleDayText(row)}</span>
+                          {hasScheduledDay(row.schedule) && row.schedule.sessionName ? (
+                            <span className="data-table__sub">{row.schedule.sessionName}</span>
+                          ) : null}
                         </div>
                       ),
                       mobileRender: (row) => row.event,
@@ -1944,7 +1986,7 @@ export default function RegistrationsSection({
                 {
                   key: 'meet',
                   label: t('admin.liftersExport.meetColumn'),
-                  width: 228,
+                  width: 200,
                   className: 'data-table__column--meet',
                   ellipsis: false,
                   mobile: 'default',
@@ -2023,6 +2065,10 @@ export default function RegistrationsSection({
                             {row.meet.warning.message}
                           </span>
                         ) : null}
+                        {/* Estado y acciones en un renglón: las tres acciones son
+                            enlaces chicos al lado del estado, no tres pastillas
+                            que sumaban una línea entera por fila. */}
+                        <div className="admin-meet-facts__foot">
                         <span className={`admin-meet-facts__status admin-export-readiness admin-export-readiness--${row.meet.exportStatus.toLowerCase()}`}>
                           <span className="admin-meet-facts__mark" aria-hidden />
                           {t(`admin.liftersExport.${statusKey}`)}
@@ -2077,35 +2123,22 @@ export default function RegistrationsSection({
                             </button>
                           </div>
                         ) : null}
+                        </div>
                       </div>
                     )
                   },
                 },
-                {
-                  key: 'category',
-                  label: t('admin.columns.category'),
-                  cardOnly: true,
-                  mobile: 'default',
-                  mobileMeta: 'labeled',
-                  mobileSortable: false,
-                  sortable: false,
-                },
-                {
-                  key: 'bodyweight',
-                  label: t('admin.liftersExport.bodyweightLabel'),
-                  cardOnly: true,
-                  mobile: 'default',
-                  mobileMeta: 'labeled',
-                  mobileSortable: false,
-                  sortable: false,
-                  render: (row) => row.bodyweight || null,
-                },
+                // Sin columnas de categoría y peso en la tarjeta: Competencia ya
+                // muestra división, equipo y peso, y en el teléfono se leían
+                // dos veces por inscripción ("Open · Equipado … Equipado · Open").
                 {
                   // Qué día compite. Ordena por el resumen, así las no asignadas
                   // quedan juntas y se ven de un vistazo las que faltan repartir.
                   key: 'schedule',
                   label: t('admin.columns.schedule'),
                   width: 96,
+                  // Con varios eventos la grilla viaja debajo del evento.
+                  cardOnly: !singleEventScope,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
@@ -2121,9 +2154,7 @@ export default function RegistrationsSection({
                         </span>
                       )
                     }
-                    const day = [row.schedule.dayLabel, formatScheduleDate(row.schedule, locale)]
-                      .filter(Boolean)
-                      .join(' · ')
+                    const day = scheduleDayText(row)
                     return (
                       <div className="data-table__stack" title={formatScheduleSummary(row.schedule, locale)}>
                         <span className="data-table__stack-main">{day}</span>
@@ -2137,7 +2168,7 @@ export default function RegistrationsSection({
                 {
                   key: 'status',
                   label: t('admin.columns.status'),
-                  width: 152,
+                  width: 140,
                   mobile: 'badge',
                   sortable: true,
                   render: (row) => (
@@ -2145,39 +2176,68 @@ export default function RegistrationsSection({
                   ),
                 },
                 {
+                  // Tabla: pago y comprobante son la misma historia (cuánto, en
+                  // qué estado y con qué evidencia) y en dos columnas casi
+                  // siempre vacías empujaban la acción fuera de la pantalla.
+                  // Las cards conservan las dos piezas por separado.
+                  key: 'charge',
+                  label: t('admin.athletePayments.columnCharge'),
+                  width: 128,
+                  tableOnly: true,
+                  mobile: 'hidden',
+                  sortable: true,
+                  sortAccessor: (row) => row.amount,
+                  render: (row) => (
+                    <div className="admin-registration-charge">
+                      <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
+                      {row.proof && row.proof.kind !== 'none' ? (
+                        <AdminProofCell
+                          proof={row.proof}
+                          viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
+                          onView={() => setProofTarget(row)}
+                        />
+                      ) : null}
+                    </div>
+                  ),
+                },
+                {
                   key: 'payment',
                   label: t('admin.columns.payment'),
-                  width: 136,
+                  cardOnly: true,
                   mobile: 'badge',
                   mobileSortable: false,
                   sortable: true,
                   sortAccessor: (row) => row.amount,
-                  render: (row) => (
-                    <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
-                  ),
+                  // Solo tarjeta: sin pago no hay pieza (un "—" suelto al lado
+                  // del estado no dice nada y la tarjeta lo omite si es null).
+                  render: (row) =>
+                    !row.paymentStatus && (!row.amount || row.amount === '—') ? null : (
+                      <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
+                    ),
                 },
                 {
                   // Siempre a la vista: adjunto (se abre en lectura), efectivo,
                   // Mercado Pago o "Sin comprobante". Sin precargar binarios.
                   key: 'proof',
                   label: t('admin.columns.proof'),
-                  width: 120,
+                  cardOnly: true,
                   mobile: 'default',
                   mobileMeta: 'labeled',
                   mobileSortable: false,
                   sortable: false,
-                  render: (row) => (
-                    <AdminProofCell
-                      proof={row.proof}
-                      viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
-                      onView={() => setProofTarget(row)}
-                    />
-                  ),
+                  render: (row) =>
+                    !row.proof || row.proof.kind === 'none' ? null : (
+                      <AdminProofCell
+                        proof={row.proof}
+                        viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
+                        onView={() => setProofTarget(row)}
+                      />
+                    ),
                 },
                 {
                   key: 'action',
                   label: t('admin.columns.action'),
-                  width: 84,
+                  width: 80,
                   mobile: 'action',
                   render: (row) => renderRowActions(row),
                   mobileRender: (row) => renderRowActions(row, { compact: true }),
@@ -2504,6 +2564,15 @@ export default function RegistrationsSection({
           </>
         )}
       </AdminListSection>
+      {manualEntryOpen ? (
+        <ManualRegistrationDialog
+          events={manualEntryEvents}
+          initialEventSlug={sheetEventSlug ?? ''}
+          canSettle={canValidatePayments}
+          onClose={() => setManualEntryOpen(false)}
+          onCreated={() => void onRefreshAthleteData?.()}
+        />
+      ) : null}
       {sheetImportOpen ? (
         <RegistrationSheetImportDialog
           eventSlug={sheetEventSlug}

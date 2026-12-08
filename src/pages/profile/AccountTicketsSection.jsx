@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
+import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets.jsx'
+import { WARMUP_ZONE_SCOPE } from '../../lib/warmupAccess.js'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
+import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
+import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
+import { ticketStoryDesigns } from '../../services/ticketStoryService.js'
 import { meRequest } from '../../lib/api.js'
 import { hasPermission } from '../../lib/permissions.js'
+
+// La guía (reproductor + textos) baja recién cuando hay entradas para mostrarla.
+const TicketHolderGuide = lazy(() => import('../../components/ui/TicketHolderGuide.jsx'))
 import { eventsAcceptingGuests } from '../../services/guestListService.js'
 import { issueTestTicket } from '../../services/ticketApi.js'
 
@@ -110,10 +118,41 @@ function TestTicketGenerator({ events, onGenerated }) {
   )
 }
 
-export default function AccountTicketsSection({ events = [], onNavigate, session = null }) {
-  const { t } = useI18n()
+/** Un torneo por billetera, sin repetir: para ir a su cronograma. */
+function guideEvents(wallets) {
+  const seen = new Map()
+  for (const wallet of wallets) {
+    const event = wallet.event
+    if (event?.slug && !seen.has(event.slug))
+      seen.set(event.slug, { slug: event.slug, title: event.title })
+  }
+  return [...seen.values()]
+}
+
+/** Alguna entrada abre la entrada en calor: la de entrenador trae ese QR. */
+function hasCoachCredential(wallets) {
+  return wallets.some((wallet) =>
+    wallet.tickets.some((ticket) => ticket.credentialScopes?.includes(WARMUP_ZONE_SCOPE)),
+  )
+}
+
+export default function AccountTicketsSection({
+  events = [],
+  holderName = '',
+  onNavigate,
+  session = null,
+}) {
+  const { t, locale } = useI18n()
   const accountTickets = useAccountTickets(session)
   const canTest = useCanIssueTestTickets(session)
+  const [shareOpen, setShareOpen] = useState(false)
+  const storyDesigns = useMemo(
+    () =>
+      accountTickets.status === 'ready'
+        ? ticketStoryDesigns(accountTickets.wallets, { events, holderName, locale, t })
+        : [],
+    [accountTickets.status, accountTickets.wallets, events, holderName, locale, t],
+  )
 
   return (
     <section id="account-tickets" className="account-section account-section--neutral">
@@ -124,15 +163,33 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         </div>
       </div>
       <p className="account-section__lead">{t('account.tickets.lead')}</p>
+      {storyDesigns.length > 0 ? (
+        <button
+          type="button"
+          className="account-primary-action account-tickets__share"
+          onClick={() => setShareOpen(true)}
+        >
+          <Share2 size={16} aria-hidden />
+          {t('shareStory.ticketOpen')}
+        </button>
+      ) : null}
+      <CancelledPurchasesNotice items={accountTickets.closed} concept="ticket" />
       {accountTickets.status === 'loading' ? (
         <p className="account-empty__lead" role="status">
           {t('account.tickets.loading')}
         </p>
       ) : null}
+      {/* Mismo aviso que el de planes en Afiliación: el error trae su salida
+          en vez de pedir que se vuelva "en un momento". */}
       {accountTickets.status === 'error' ? (
-        <p className="account-empty__lead" role="alert">
-          {t('account.tickets.error')}
-        </p>
+        <div className="account-plan-feedback account-plan-feedback--error" role="alert">
+          <AlertCircle size={16} aria-hidden />
+          <span>{t('account.tickets.error')}</span>
+          <button type="button" onClick={accountTickets.reload}>
+            <RefreshCw size={14} aria-hidden />
+            {t('account.tickets.retry')}
+          </button>
+        </div>
       ) : null}
       {accountTickets.status === 'idle' ||
       (accountTickets.status === 'ready' && accountTickets.wallets.length === 0) ? (
@@ -150,12 +207,31 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
           ) : null}
         </div>
       ) : null}
-      <AccountTicketWallets
+      <SearchableTicketWallets
         className="account-tickets__list"
         wallets={accountTickets.wallets}
+        events={events}
         onChangeDay={accountTickets.changeDay}
       />
+      {/* Con al menos una entrada: cómo usarla (QR, puerta, tandas, sin señal). */}
+      {accountTickets.status === 'ready' && accountTickets.wallets.length > 0 ? (
+        <Suspense fallback={null}>
+          <TicketHolderGuide
+            events={guideEvents(accountTickets.wallets)}
+            onNavigate={onNavigate}
+            coach={hasCoachCredential(accountTickets.wallets)}
+          />
+        </Suspense>
+      ) : null}
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
+      {storyDesigns.length > 0 ? (
+        <ShareStoryModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          designs={storyDesigns}
+          title={t('shareStory.ticketTitle')}
+        />
+      ) : null}
     </section>
   )
 }

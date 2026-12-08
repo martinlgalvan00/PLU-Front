@@ -1,0 +1,63 @@
+/* Rango de iniciales del listado oficial de contingencia (un listado por puesto). */
+.security-pdf-action {
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: start;
+}
+
+.security-pdf-action__range {
+  align-items: center;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  padding: 0;
+}
+
+.security-pdf-action__range legend {
+  color: var(--color-text-muted);
+  float: left;
+  font-size: 12px;
+  margin-right: var(--space-xs);
+  padding: 0;
+}
+
+.security-pdf-action__range label {
+  font-size: 12px;
+}
+
+/* Control propio en los dos temas: el select nativo salía gris de sistema en
+   oscuro dentro del panel. Sin tokens del panel (sitio público), cae a los
+   del sitio. */
+.security-pdf-action__range select {
+  background-color: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 10px;
+  color: var(--admin-ink, var(--color-text-primary));
+  color-scheme: light dark;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-height: 44px;
+  min-width: 56px;
+  padding: 0 6px 0 10px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.security-pdf-action__range select:hover {
+  background-color: var(--admin-control-hover, var(--color-bg-elevated));
+}
+
+.security-pdf-action__range select:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.security-pdf-action small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  max-width: 40ch;
+}

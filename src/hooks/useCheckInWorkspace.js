@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, HelpCircle, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, GraduationCap, HelpCircle, ScanLine, XCircle } from 'lucide-react'
+import { parsePracticeScan } from '../lib/practiceQr.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useOfflineCheckinSync } from './useOfflineCheckinSync.js'
 import { buildEventTicketAddonReport } from '../lib/ticketAddons.js'
@@ -10,25 +11,32 @@ import {
   parseManualCheckinCode,
 } from '../lib/manualCheckinCode.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
-import { announceCheckinVerdict } from '../lib/doorCodeSpeech.js'
 import { getFeedbackTone, playCheckinFeedback } from '../lib/checkinFeedback.js'
-import { isSnapshotFresh } from '../lib/checkinSyncConfig.js'
+import { CHECKIN_SYNC, isSnapshotFresh } from '../lib/checkinSyncConfig.js'
+import { doorDate } from '../lib/doorClock.js'
 import {
   enqueueCheckin,
   findInAllowlist,
+  findLocalAdmission,
   findMatchesInAllowlist,
   getAllowlist,
+  markCheckedInLocally,
+  purgeDoorAllowlists,
+  ticketLocalWindowKey,
 } from '../lib/offlineCheckinDb.js'
-import { lookupCheckinCredentials } from '../services/ticketApi.js'
+import { createCoalescer } from './useBroadcastTopic.js'
+import { ApiError } from '../lib/api.js'
+import { checkInTicketById, lookupCheckinCredentials } from '../services/ticketApi.js'
 import { credentialOpensZone } from '../services/securityZoneService.js'
 import { WARMUP_ZONE_SCOPE } from '../lib/warmupAccess.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
-import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
+import { competitorAccessWindowKey, ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
 import {
-  applyTicketZoneOutcome,
   buildTicketRow,
+  admitBlockReason,
   canAdmitCheckinRow,
-  registrationCheckinStatus,
+  checkinRejectionOutcome,
+  kioskAdmissionKey,
   resolveCredentialScan,
 } from '../services/checkinScanService.js'
 import {
@@ -39,15 +47,28 @@ import {
   summarizeCheckinRows,
 } from '../services/checkinWorkspaceService.js'
 import { resolveDoorScan } from '../services/checkinScanBudget.js'
+import { buildOfflineScanResult } from '../services/offlineScanVerdict.js'
 import { downloadAllowlist as refreshCheckinAllowlist } from '../services/offlineCheckinSync.js'
 import { reportScanAttempt } from '../services/checkinTelemetry.js'
-import { classifyCheckinFailure, isRetryableCheckinFailure } from '../services/checkinFailure.js'
-import { runDoorAttempts } from '../services/doorRetry.js'
+import { classifyCheckinFailure, existingCheckIn, isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
 
 const MAX_SCAN_HISTORY = 15
 const COUNTER_REFRESH_MS = 30_000
+// Un ingreso en otra puerta cambia la huella de la lista offline, así que con
+// la puerta llena cada `checkin-changed` la bajaba entera en todos los
+// teléfonos cada ~5 s. Por ingresos ajenos alcanza con releerla cada tanto:
+// el servidor igual frena el doble ingreso en vivo (PLU06). Una cancelación,
+// una inscripción o una reconexión sí la bajan al toque.
+const ALLOWLIST_CHECKIN_REFRESH_MS = 20_000
+
+// La marca local de "ya entró" vale por jornada: el día 2 de un evento de
+// varias, lo que este teléfono dejó pasar ayer no puede seguir como "Ingresó".
+function localAdmissionKey(rowId, at = doorDate()) {
+  return `${rowId}|${competitorAccessWindowKey(at)}`
+}
 const FEEDBACK_STORAGE_KEY = 'plu-checkin-feedback'
 
 export const TYPE_FILTERS = [
@@ -77,10 +98,15 @@ const STATUS_FILTER_COUNT_KEYS = Object.freeze({
   to_validate: 'toValidate',
 })
 
+const DOOR_TIMEOUT_MS = CHECKIN_SYNC.doorRequestTimeoutMs
+
 export const SCAN_VERDICT_META = {
-  ready: { Icon: CheckCircle2, tone: 'success' },
+  // Habilitado todavía no es "entró": falta tocar Registrar. Es una acción
+  // pendiente, con su propio ícono y tono; el verde lleno es sólo el ingreso.
+  ready: { Icon: ScanLine, tone: 'action' },
   checked_in: { Icon: CheckCircle2, tone: 'success' },
-  already_used: { Icon: AlertTriangle, tone: 'warning' },
+  // Un QR que ya entró es un rechazo, no una espera.
+  already_used: { Icon: XCircle, tone: 'danger' },
   not_ready: { Icon: HelpCircle, tone: 'warning' },
   no_registration: { Icon: HelpCircle, tone: 'warning' },
   not_found: { Icon: XCircle, tone: 'danger' },
@@ -94,12 +120,20 @@ export const SCAN_VERDICT_META = {
   // del puesto venció. Se muestran como lo que son, nunca como "no encontrada".
   service_unavailable: { Icon: AlertTriangle, tone: 'warning' },
   session_expired: { Icon: XCircle, tone: 'danger' },
+  // La búsqueda manual con una cuenta sin permiso para este evento (403 de
+  // alcance): no es un veredicto sobre el número tipeado.
+  no_event_access: { Icon: XCircle, tone: 'danger' },
   door_malformed: { Icon: HelpCircle, tone: 'warning' },
   // Búsqueda por DNI con más de una credencial (entrenador, o entrada +
   // inscripción): no es un veredicto, es "elegí cuál".
   multiple_matches: { Icon: HelpCircle, tone: 'warning' },
   rate_limited: { Icon: AlertTriangle, tone: 'warning' },
   needs_online: { Icon: AlertTriangle, tone: 'warning' },
+  // El ingreso no se pudo guardar en el teléfono (IndexedDB lleno o bloqueado).
+  storage_failed: { Icon: XCircle, tone: 'danger' },
+  // QR de la hoja de práctica de Seguridad: no es una credencial, y la mesa lo
+  // dice en vez de "no encontrada".
+  practice: { Icon: GraduationCap, tone: 'action' },
 }
 
 /**
@@ -113,126 +147,150 @@ const CHECKIN_REJECTION_UI_OUTCOME = Object.freeze({
   not_paid: 'not_ready',
   expired: 'expired',
   not_yet_valid: 'not_yet_valid',
+  not_found: 'not_found',
+  forbidden: 'not_ready',
+  // QR reemplazado por una reemisión: no vale, pedir el vigente.
+  reissued: 'invalid',
+  // Resultado técnico del motor (clave reusada): no es un veredicto del QR.
+  uncertain: 'service_unavailable',
 })
+
+/**
+ * Qué mostrar ante un rechazo del servidor al admitir. Un outcome que esta
+ * versión no conoce no puede quedar en silencio con la tarjeta en "Habilitado":
+ * se muestra como inválido.
+ */
+function rejectionUiOutcome(result) {
+  return CHECKIN_REJECTION_UI_OUTCOME[result?.outcome] ?? 'invalid'
+}
+
+/**
+ * Ingreso en vivo de una fila de la lista offline v2, que no trae el token del
+ * QR (pasa cuando hay señal pero la lista del servidor todavía no cargó). Mismo
+ * resultado que `onCheckInTicket`: `ok`, rechazo con su outcome o `not_found`.
+ * Un error de red sube, y quien llama lo encola como cualquier otro ingreso.
+ */
+async function admitTicketRowById(row, { eventSlug, gate, timeoutMs, idempotencyKey }) {
+  try {
+    const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs, idempotencyKey })
+    return { outcome: 'ok', ticket: { ...ticket, checkedInAt: checkIn?.scannedAt ?? null } }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      return { outcome: checkinRejectionOutcome(error), error: error.message, checkIn: existingCheckIn(error) }
+    }
+    if (error instanceof ApiError && error.status === 404) return { outcome: 'not_found' }
+    throw error
+  }
+}
+
+function admissionKeys(target) {
+  return {
+    qrToken: target?.qrToken ?? target?.row?.qrToken ?? target?.ticket?.qrToken ?? null,
+    // Fila de la lista offline v2: sin token, con id de entrada.
+    ticketId: target?.ticketId ?? target?.row?.ticketId ?? null,
+    registrationId: target?.registrationId ?? target?.row?.registrationId ?? null,
+  }
+}
+
+/** ¿El veredicto (o la entrada del historial) es de esta misma persona? */
+function sameAdmissionTarget(left, right) {
+  const a = admissionKeys(left)
+  const b = admissionKeys(right)
+  return Boolean(
+    (a.qrToken && a.qrToken === b.qrToken) ||
+      (a.ticketId && a.ticketId === b.ticketId) ||
+      (a.registrationId && a.registrationId === b.registrationId),
+  )
+}
+
+/**
+ * Ids de fila que puede tener una misma persona en la lista: con la lista
+ * descargada la entrada es `tkt-<qr>` y con la del servidor `tkt-<id>`.
+ */
+function admissionRowIds(target) {
+  const { qrToken, registrationId } = admissionKeys(target)
+  return [
+    target?.row?.id,
+    qrToken ? `tkt-${qrToken}` : null,
+    registrationId ? `reg-${registrationId}` : null,
+  ].filter(Boolean)
+}
 
 /** Rechequeo local previo a admitir: el backend repite esta misma barrera. */
 function ticketTemporalOutcome(ticket) {
-  const validity = ticketValidityStatus(ticket)
+  const validity = ticketValidityStatus(ticket, doorDate())
   if (validity === TICKET_VALIDITY_STATUS.EXPIRED) return 'expired'
   if (validity === TICKET_VALIDITY_STATUS.UPCOMING) return 'not_yet_valid'
   return null
 }
 
-function buildOfflineScanResult(found, zoneScope) {
-  if (!found) return { outcome: 'not_found', offline: true }
-
-  const { kind, entry } = found
-  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally
-
-  if (kind === 'ticket') {
-    if (ticketRequiresLiveDoor(entry)) {
-      return applyTicketZoneOutcome(
-        {
-          kind: 'ticket',
-          outcome: 'needs_online',
-          offline: true,
-          canCheckIn: false,
-          qrToken: entry.qrToken,
-          status: entry.status,
-          row: {
-            id: `tkt-${entry.qrToken}`,
-            ticketCode: entry.ticketCode,
-            gateCode: entry.gateCode ?? null,
-            qrToken: entry.qrToken,
-            type: 'espectador',
-            name: entry.attendeeName,
-            document: entry.attendeeDni,
-            meta: entry.ticketTypeName ?? entry.ticketCode,
-            ticketTypeName: entry.ticketTypeName,
-            validityMode: entry.validityMode,
-            credentialLabel: entry.credentialLabel ?? null,
-            credentialScopes: entry.credentialScopes ?? [],
-            status: entry.status,
-            validFrom: entry.validFrom ?? null,
-            validUntil: entry.validUntil ?? null,
-          },
-        },
-        zoneScope,
-      )
-    }
-    const validity = ticketValidityStatus(entry)
-    const outcome = alreadyUsed
-      ? 'already_used'
-      : entry.status !== 'pagada'
-        ? 'not_ready'
-        : validity === TICKET_VALIDITY_STATUS.UPCOMING
-          ? 'not_yet_valid'
-          : validity === TICKET_VALIDITY_STATUS.EXPIRED
-            ? 'expired'
-            : 'ready'
-    return applyTicketZoneOutcome(
-      {
-        kind: 'ticket',
-        outcome,
-        offline: true,
-        canCheckIn: outcome === 'ready',
-        qrToken: entry.qrToken,
-        status: alreadyUsed ? 'usada' : entry.status,
-        row: {
-          id: `tkt-${entry.qrToken}`,
-          ticketCode: entry.ticketCode,
-          gateCode: entry.gateCode ?? null,
-          qrToken: entry.qrToken,
-          type: 'espectador',
-          name: entry.attendeeName,
-          document: entry.attendeeDni,
-          meta: entry.ticketTypeName ?? entry.ticketCode,
-          ticketTypeName: entry.ticketTypeName,
-          ticketTypeDescription: entry.ticketTypeDescription ?? null,
-          // Sin señal en la puerta esto es lo único que tiene el escáner.
-          credentialLabel: entry.credentialLabel ?? null,
-          credentialScopes: entry.credentialScopes ?? [],
-          status: alreadyUsed ? 'usada' : entry.status,
-          validFrom: entry.validFrom ?? null,
-          validUntil: entry.validUntil ?? null,
-        },
-      },
-      zoneScope,
-    )
+/**
+ * El servidor dice "habilitado", pero este teléfono tiene ese mismo ingreso
+ * en la cola (o ya lo dejó pasar hoy sin señal): el servidor todavía no lo
+ * recibió. Se muestra "ya ingresó por este puesto" en lugar de abrir dos veces.
+ */
+async function guardLocalAdmission(result, eventSlug) {
+  if (result?.outcome !== 'ready' || !result.canCheckIn) return result
+  const ticket = result.row ?? result.ticket ?? {}
+  try {
+    const found = await findLocalAdmission(eventSlug, {
+      kind: result.kind,
+      qrToken: result.kind === 'ticket' ? (result.qrToken ?? ticket.qrToken ?? null) : null,
+      registrationId: result.kind === 'registration' ? (result.registrationId ?? null) : null,
+      accessUsageMode: ticket.accessUsageMode ?? result.ticket?.accessUsageMode ?? null,
+      accessWindowKey: ticket.accessWindowKey ?? result.ticket?.accessWindowKey ?? null,
+    })
+    if (!found) return result
+  } catch {
+    return result
   }
-
-  const status = registrationCheckinStatus({
-    status: entry.status,
-    checkedInAt: alreadyUsed ? 'offline' : null,
-  })
-  // La lista offline sabe del ingreso a la PUERTA, no de la entrada en calor
-  // ni de a quién entrena cada uno: en calor, sin señal no se decide.
-  const warmupOffline = zoneScope === WARMUP_ZONE_SCOPE && (status === 'pagada' || status === 'usada')
-  const outcome = warmupOffline
-    ? 'needs_online'
-    : status === 'usada'
-      ? 'already_used'
-      : status === 'pagada'
-        ? 'ready'
-        : 'not_ready'
   return {
-    kind: 'registration',
-    outcome,
-    offline: true,
-    canCheckIn: outcome === 'ready',
-    registrationId: entry.registrationId,
-    status,
-    row: {
-      id: `reg-${entry.registrationId}`,
-      registrationId: entry.registrationId,
-      type: 'atleta',
-      name: entry.athleteName,
-      document: entry.athleteDocument,
-      meta: [entry.category, entry.division].filter(Boolean).join(' · '),
-      dayIndexes: 'all',
-      status,
-    },
+    ...result,
+    outcome: 'already_used',
+    canCheckIn: false,
+    status: 'usada',
+    localPending: true,
   }
+}
+
+/** Ya ingresó: con la hora y el puesto que manda el servidor (PLU06). */
+function withExistingCheckIn(row, checkIn) {
+  if (!row) return row
+  return {
+    ...row,
+    status: 'usada',
+    checkedInAt: checkIn?.at ?? row.checkedInAt ?? null,
+    checkedInGate: checkIn?.gate ?? row.checkedInGate ?? null,
+  }
+}
+
+/** Sesión vencida o sin permiso: la lista que identifica personas se borra. */
+function purgeListsOnAuth(error, onPurged) {
+  if (classifyCheckinFailure(error) !== 'auth') return
+  try {
+    void purgeDoorAllowlists().catch(() => {})
+  } catch {
+    // Sin almacenamiento no hay lista que borrar.
+  }
+  onPurged?.()
+}
+
+/**
+ * Qué veredicto mostrar ante un error NO reintentable de la puerta. Lo usan el
+ * escaneo (`publishFailure`) y la búsqueda manual por DNI o número de compra.
+ *
+ * En la búsqueda (`lookup`) no hay ninguna credencial de la que decir "es de
+ * otro evento": el 403 de alcance (`event_scope` / `event_not_assigned`) es
+ * que ESTA cuenta no tiene permiso para el evento, y un 400 es un código mal
+ * formado. Antes los dos salían como "no encontrada" con la pista "ninguna
+ * entrada tiene ese código", y el guardia buscaba un error de tipeo que no había.
+ */
+function checkinFailureOutcome(error, { lookup = false } = {}) {
+  const failure = classifyCheckinFailure(error)
+  if (failure === 'auth') return 'session_expired'
+  if (failure === 'other_event') return lookup ? 'no_event_access' : 'other_event'
+  if (lookup && error instanceof ApiError && error.status === 400) return 'invalid'
+  return 'not_found'
 }
 
 function readFeedbackPrefs() {
@@ -253,6 +311,15 @@ function readFeedbackPrefs() {
 function looksLikeTypedDni(raw) {
   const value = String(raw ?? '').trim()
   return /^\d{7,8}$/.test(value) || /^\d{1,2}\.\d{3}\.\d{3}$/.test(value)
+}
+
+/**
+ * `2412` o `26865`: dígitos pegados, sin `TCK-` ni `#`. Es el número impreso de
+ * una compra (`parseManualCheckinCode`) y a la vez un socio cantado sin espacio
+ * (año 2024, serial 12). El socio con separador (`24 12`, `24-12`) no entra.
+ */
+function looksLikeBareTicketNumber(raw) {
+  return /^\d{1,5}$/.test(String(raw ?? '').trim())
 }
 
 function buildHistoryEntry(resolved, raw) {
@@ -295,6 +362,12 @@ export function useCheckInWorkspace({
   onCheckInTicket,
   onRedeemTicketAddon,
   onRefreshTickets,
+  /**
+   * Relee el padrón del panel (`refreshAthleteData`). Sólo se usa si las filas
+   * de atletas salen de ahí y no de la lista offline, ante un aviso de
+   * inscripción: sin esto un admin en la puerta veía el cambio a los 2 min.
+   */
+  onRefreshRegistrations,
   onRejectTicketOrder,
   memberships = [],
   payments = [],
@@ -304,7 +377,7 @@ export function useCheckInWorkspace({
   ticketTypes = [],
   tickets,
 }) {
-  const { locale, t } = useI18n()
+  const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [type, setType] = useState('all')
   const [day, setDay] = useState('all')
@@ -318,6 +391,13 @@ export function useCheckInWorkspace({
   const scanSeqRef = useRef(0)
   // El ingreso ya se encoló o se confirmó: una respuesta tardía no lo reabre.
   const scanSettledRef = useRef(false)
+  // A quién se le mostró "no se pudo guardar". Si la escritura igual terminó
+  // (se pasó del plazo, no falló), el reintento la encuentra en la cola: es
+  // ese mismo ingreso, no un "ya ingresó".
+  const storageFailedRef = useRef(null)
+  // Veredicto del servidor que todavía no llegó cuando se mostró la lista
+  // local: "Registrar" lo espera antes de decidir si encola.
+  const pendingNetworkRef = useRef(null)
   const [highlightRowId, setHighlightRowId] = useState(null)
   const [scanHistory, setScanHistory] = useState([])
   const [activeHistoryId, setActiveHistoryId] = useState(null)
@@ -326,14 +406,23 @@ export function useCheckInWorkspace({
   const [redeemError, setRedeemError] = useState('')
   const [allowlistSources, setAllowlistSources] = useState(null)
   const [localAdmittedIds, setLocalAdmittedIds] = useState(() => new Set())
-  const offlineSync = useOfflineCheckinSync(eventSlug)
+  const offlineSync = useOfflineCheckinSync(eventSlug, canCheckIn)
   const noteSnapshot = offlineSync.noteSnapshot
   const pullAllowlist = offlineSync.downloadAllowlist
   const drainAndPull = offlineSync.reloadAndSync
-  const liveRefreshTimer = useRef(null)
   const admissionBaselineSlug = useRef(null)
   const admissionPullGen = useRef(0)
   const zoneScope = securityZone?.scope ?? null
+  const liveRegistrations = useMemo(
+    () => (registrations ?? []).filter((row) => !eventSlug || row.eventSlug === eventSlug),
+    [eventSlug, registrations],
+  )
+  const liveTickets = useMemo(
+    () => (tickets ?? []).filter((row) => !eventSlug || row.eventSlug === eventSlug),
+    [eventSlug, tickets],
+  )
+  const hasLiveRegistrations = liveRegistrations.length > 0 && (athletes?.length ?? 0) > 0
+  const hasLiveList = hasLiveRegistrations || liveTickets.length > 0
 
   function persistFeedbackPrefs(next) {
     setFeedbackPrefs(next)
@@ -347,13 +436,21 @@ export function useCheckInWorkspace({
     setActiveHistoryId(entry.id)
   }
 
-  function markHistoryCheckedIn(historyId) {
+  /**
+   * Anota en el historial lo que respondió el servidor, solo si el último
+   * escaneo es de la misma persona: admitir a otro desde la lista no puede
+   * marcar "Ingresó" al que se escaneó antes, ni un "ya ingresó" de otra
+   * puerta contar como ingreso de este puesto.
+   */
+  function markHistoryAdmission(target, serverOutcome) {
+    if (!activeHistoryId) return
     setScanHistory((current) =>
-      current.map((item) =>
-        item.id === historyId
+      current.map((item) => {
+        if (item.id !== activeHistoryId || !sameAdmissionTarget(item.snapshot, target)) return item
+        return serverOutcome === 'ok'
           ? { ...item, checkedIn: true, outcome: 'checked_in', tone: getFeedbackTone('checkin_ok') }
-          : item,
-      ),
+          : { ...item, outcome: 'already_used', tone: getFeedbackTone('already_used') }
+      }),
     )
   }
 
@@ -362,7 +459,7 @@ export function useCheckInWorkspace({
   }, [eventSlug, onRefreshTickets])
 
   useEffect(() => {
-    if ((registrations?.length ?? 0) > 0 || !eventSlug) return undefined
+    if (hasLiveRegistrations || !eventSlug) return undefined
     let live = true
 
     async function hydrate() {
@@ -393,7 +490,7 @@ export function useCheckInWorkspace({
     return () => {
       live = false
     }
-  }, [eventSlug, noteSnapshot, registrations])
+  }, [eventSlug, hasLiveRegistrations, noteSnapshot])
 
   const applyAllowlist = useCallback(
     (saved) => {
@@ -404,6 +501,15 @@ export function useCheckInWorkspace({
     [eventSlug, noteSnapshot],
   )
 
+  useEffect(() => {
+    if (!offlineSync.lastDownloadedAt || !canCheckIn) return undefined
+    let active = true
+    void getAllowlist(eventSlug).then((saved) => {
+      if (active) applyAllowlist(saved)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [applyAllowlist, canCheckIn, eventSlug, offlineSync.lastDownloadedAt])
+
   const reloadAndSync = useCallback(async () => {
     if (!drainAndPull) return null
     const saved = await drainAndPull()
@@ -411,22 +517,95 @@ export function useCheckInWorkspace({
     return saved
   }, [applyAllowlist, drainAndPull])
 
+  const downloadWorkspaceAllowlist = useCallback(async () => {
+    const saved = await pullAllowlist()
+    applyAllowlist(saved)
+    return saved
+  }, [applyAllowlist, pullAllowlist])
+
   // Única puerta de entrada a "releer entradas + foto de ingresos". Un ingreso
   // propio y su eco en vivo (`tickets-changed`, ~400 ms después) caen en la
   // misma ventana y bajan la lista una sola vez: antes cada escaneo la bajaba
   // dos veces completa, y con cientos de entradas eso era tráfico por ingreso.
+  // Con la puerta llena los avisos no paran: el coalescer agrupa la ráfaga y
+  // relee como mucho una vez por `maxWaitMs`, y nunca dos relecturas juntas.
+  const runLiveRefreshRef = useRef(() => {})
+  const registrationNoticeRef = useRef(false)
+  const allowlistNoticeRef = useRef(true)
+  const lastAllowlistPullRef = useRef(0)
+  runLiveRefreshRef.current = () => {
+    onRefreshTickets?.(eventSlug)
+    if (registrationNoticeRef.current) {
+      registrationNoticeRef.current = false
+      if (hasLiveRegistrations) onRefreshRegistrations?.({ silent: true })
+    }
+    const now = Date.now()
+    if (!allowlistNoticeRef.current && now - lastAllowlistPullRef.current < ALLOWLIST_CHECKIN_REFRESH_MS) {
+      return Promise.resolve()
+    }
+    allowlistNoticeRef.current = false
+    lastAllowlistPullRef.current = now
+    return Promise.resolve()
+      .then(() => pullAllowlist?.())
+      .then(applyAllowlist)
+      .catch(() => {
+        // Falló: la próxima relectura la vuelve a intentar sin esperar los 20 s.
+        allowlistNoticeRef.current = true
+      })
+  }
+  const liveRefreshRef = useRef(null)
+  if (!liveRefreshRef.current) {
+    let inFlight = false
+    let again = false
+    const coalescer = createCoalescer(
+      () => {
+        if (inFlight) {
+          again = true
+          return
+        }
+        inFlight = true
+        Promise.resolve(runLiveRefreshRef.current()).finally(() => {
+          inFlight = false
+          if (again) {
+            again = false
+            coalescer.trigger()
+          }
+        })
+      },
+      { debounceMs: 1_000, maxWaitMs: 5_000 },
+    )
+    liveRefreshRef.current = coalescer
+  }
   const refreshLiveCheckins = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-    if (liveRefreshTimer.current) window.clearTimeout(liveRefreshTimer.current)
-    liveRefreshTimer.current = window.setTimeout(() => {
-      liveRefreshTimer.current = null
-      onRefreshTickets?.(eventSlug)
-      Promise.resolve()
-        .then(() => pullAllowlist?.())
-        .then(applyAllowlist)
-        .catch(() => {})
-    }, 400)
-  }, [applyAllowlist, eventSlug, onRefreshTickets, pullAllowlist])
+    liveRefreshRef.current?.trigger()
+  }, [])
+
+  useEffect(() => {
+    if (!(offlineSync.syncRevision > 0)) return
+    allowlistNoticeRef.current = true
+    refreshLiveCheckins()
+  }, [offlineSync.syncRevision, refreshLiveCheckins])
+
+  // Al despertar el teléfono se relee enseguida: si el socket no llegó a
+  // reportar la caída, la puerta mostraba datos viejos hasta el próximo sondeo.
+  useEffect(() => {
+    if (!eventSlug) return undefined
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      allowlistNoticeRef.current = true
+      refreshLiveCheckins()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [eventSlug, refreshLiveCheckins])
+
+  useEffect(() => {
+    if (!canCheckIn || !eventSlug || !onRefreshTickets) return undefined
+    const refreshTickets = () => onRefreshTickets(eventSlug)
+    window.addEventListener('online', refreshTickets)
+    return () => window.removeEventListener('online', refreshTickets)
+  }, [canCheckIn, eventSlug, onRefreshTickets])
 
   // Con varias puertas abiertas los contadores sólo se movían con los ingresos
   // de ESTE equipo. Cada tanto se piden de nuevo las entradas y la foto de
@@ -440,15 +619,9 @@ export function useCheckInWorkspace({
     return () => window.clearInterval(intervalId)
   }, [eventSlug, onRefreshTickets, refreshLiveCheckins])
 
-  useEffect(
-    () => () => {
-      if (liveRefreshTimer.current) window.clearTimeout(liveRefreshTimer.current)
-    },
-    [],
-  )
+  useEffect(() => () => liveRefreshRef.current?.cancel(), [])
 
   useEffect(() => {
-    const hasLiveList = (registrations?.length ?? 0) > 0 || (tickets?.length ?? 0) > 0
     if (!eventSlug || !hasLiveList || admissionBaselineSlug.current === eventSlug) return
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     admissionBaselineSlug.current = eventSlug
@@ -462,13 +635,14 @@ export function useCheckInWorkspace({
       .catch(() => {
         if (admissionPullGen.current === generation) admissionBaselineSlug.current = null
       })
-  }, [applyAllowlist, eventSlug, pullAllowlist, registrations?.length, tickets?.length])
+  }, [applyAllowlist, eventSlug, hasLiveList, pullAllowlist])
 
   useEffect(() => {
     if (!eventSlug || !isSupabaseConfigured) return undefined
     let disposed = false
     let client = null
     let channel = null
+    let lostConnection = false
 
     void getSupabaseClient()
       .then((supabase) => {
@@ -486,9 +660,33 @@ export function useCheckInWorkspace({
           // después se quede sin señal.
           .on('broadcast', { event: 'tickets-changed' }, (message) => {
             if (readCheckinBroadcastSlug(message) !== eventSlug) return
+            allowlistNoticeRef.current = true
             void refreshLiveCheckins()
           })
-          .subscribe()
+          // Una inscripción aprobada o dada de baja, una tanda que se movió o
+          // un QR regenerado (20271209100000): la lista offline suelta el QR
+          // viejo y la entrada en calor usa la tanda nueva.
+          .on('broadcast', { event: 'registrations-changed' }, (message) => {
+            if (readCheckinBroadcastSlug(message) !== eventSlug) return
+            registrationNoticeRef.current = true
+            allowlistNoticeRef.current = true
+            void refreshLiveCheckins()
+          })
+          // Lo que pasó con el socket caído no se vuelve a anunciar: al
+          // reconectar se relee una vez, sin esperar el sondeo de 30 s.
+          .subscribe((status) => {
+            if (disposed) return
+            if (status === 'SUBSCRIBED') {
+              if (lostConnection) {
+                registrationNoticeRef.current = true
+                allowlistNoticeRef.current = true
+                void refreshLiveCheckins()
+              }
+              lostConnection = false
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              lostConnection = true
+            }
+          })
       })
       .catch(() => {})
 
@@ -501,32 +699,41 @@ export function useCheckInWorkspace({
   const allRows = useMemo(() => {
     const rows = applyServerAdmissions(
       buildCheckinRows({
-        athletes: athletes?.length ? athletes : (allowlistSources?.athletes ?? []),
+        athletes: hasLiveRegistrations ? athletes : (allowlistSources?.athletes ?? []),
         memberships,
         payments,
-        registrations: registrations?.length
-          ? registrations
+        registrations: hasLiveRegistrations
+          ? liveRegistrations
           : (allowlistSources?.registrations ?? []),
-        tickets: tickets?.length ? tickets : (allowlistSources?.tickets ?? []),
+        tickets: liveTickets.length ? liveTickets : (allowlistSources?.tickets ?? []),
         eventSlug,
         ticketTypes,
       }),
       allowlistSources,
     )
-    if (localAdmittedIds.size === 0) return rows
-    return rows.map((row) =>
-      localAdmittedIds.has(row.id) ? { ...row, status: 'usada' } : row,
-    )
+    // Fechas del torneo de la lista: la fila de un competidor no se ofrece
+    // para ingresar fuera de ellas, tampoco sin señal (canAdmitCheckinRow).
+    const doorWindow = allowlistSources?.doorWindow ?? null
+    if (localAdmittedIds.size === 0 && !doorWindow) return rows
+    const today = doorDate()
+    return rows.map((row) => {
+      const withWindow =
+        doorWindow && row.type === 'atleta' && !row.doorWindow ? { ...row, doorWindow } : row
+      return localAdmittedIds.has(localAdmissionKey(row.id, today))
+        ? { ...withWindow, status: 'usada' }
+        : withWindow
+    })
   }, [
     allowlistSources,
     athletes,
     eventSlug,
+    hasLiveRegistrations,
+    liveRegistrations,
+    liveTickets,
     memberships,
     localAdmittedIds,
     payments,
-    registrations,
     ticketTypes,
-    tickets,
   ])
 
   useEffect(() => {
@@ -534,7 +741,7 @@ export function useCheckInWorkspace({
       if (!current?.canCheckIn) return current
       const match = allRows.find((row) => {
         if (current.kind === 'registration') return row.registrationId === current.registrationId
-        if (current.kind === 'ticket') return Boolean(row.qrToken) && row.qrToken === current.qrToken
+        if (current.kind === 'ticket') return sameAdmissionTarget(row, current)
         return false
       })
       if (!match || match.status !== 'usada' || !match.checkedInAt || match.checkedInAt === 'offline') {
@@ -625,6 +832,16 @@ export function useCheckInWorkspace({
    */
   const selectScanMatch = useCallback(
     async (match) => {
+      // Lista offline nueva: la inscripción no trae token ni número de socio.
+      // Se decide con la fila que ya se encontró.
+      if (!match?.code && match?.entry) {
+        const local = buildOfflineScanResult(
+          { kind: match.kind, entry: match.entry, doorWindow: match.doorWindow },
+          zoneScope,
+        )
+        showLookupOutcome(local, match.name ?? '')
+        return
+      }
       if (!match?.code) return
       const url = buildCredentialUrl({
         code: match.code,
@@ -633,7 +850,7 @@ export function useCheckInWorkspace({
       })
       await handleScanRef.current?.(url)
     },
-    [eventSlug],
+    [eventSlug, showLookupOutcome, zoneScope],
   )
 
   /**
@@ -652,10 +869,11 @@ export function useCheckInWorkspace({
       try {
         let matches
         try {
-          matches = await lookupCheckinCredentials(eventSlug, query)
+          matches = await lookupCheckinCredentials(eventSlug, query, { timeoutMs: DOOR_TIMEOUT_MS })
         } catch (error) {
           if (isStale()) return true
           if (classifyCheckinFailure(error) === 'auth') {
+            purgeListsOnAuth(error, () => setAllowlistSources(null))
             showLookupOutcome({ outcome: 'session_expired' }, raw)
             return true
           }
@@ -687,8 +905,12 @@ export function useCheckInWorkspace({
       } catch (error) {
         if (isStale()) return true
         console.error('checkin manual lookup:', error)
-        if (fallbackOnEmpty) return false
-        showLookupOutcome({ outcome: 'not_found', manualQuery: manual }, raw)
+        // Mismo criterio que el escaneo: un 403 o un 400 no son "no encontrada".
+        const outcome = checkinFailureOutcome(error, { lookup: true })
+        // Sin permiso para el evento no depende de cómo se lea el número:
+        // probarlo como socio chocaría con el mismo 403, leído como "otro evento".
+        if (fallbackOnEmpty && outcome !== 'no_event_access') return false
+        showLookupOutcome(outcome === 'not_found' ? { outcome, manualQuery: manual } : { outcome }, raw)
         return true
       } finally {
         if (!isStale()) setScanBusy(false)
@@ -699,6 +921,14 @@ export function useCheckInWorkspace({
 
   const handleScan = useCallback(
     async (raw) => {
+      // Hoja de práctica: ni servidor, ni lista sin señal, ni auditoría.
+      if (parsePracticeScan(raw)) {
+        const practiceResult = { outcome: 'practice' }
+        setScanResult(practiceResult)
+        prependHistoryEntry(buildHistoryEntry(practiceResult, String(raw ?? '').trim()))
+        playCheckinFeedback('identified', feedbackPrefs)
+        return
+      }
       const prepared = prepareCheckinScan(raw)
       const scanRaw =
         prepared.kind === 'door' || prepared.kind === 'member'
@@ -715,7 +945,6 @@ export function useCheckInWorkspace({
         setScanResult(invalidResult)
         prependHistoryEntry(buildHistoryEntry(invalidResult, scanRaw))
         playCheckinFeedback('door_malformed', feedbackPrefs)
-        if (feedbackPrefs.soundEnabled) announceCheckinVerdict({ outcome: 'door_malformed' }, { locale })
         reportScanAttempt({ eventSlug, kind: 'unknown', outcome: 'door_malformed' })
         return
       }
@@ -742,43 +971,61 @@ export function useCheckInWorkspace({
           setScanBusy(false)
         }
       }
+      // Lo mismo con el número de compra tipeado sin `TCK-` (`2412`): también
+      // es un socio pegado ("24 12"), y se tomaba siempre como socio, así que
+      // la entrada 2412 no aparecía nunca. Primero la entrada de ESTE evento
+      // (coincidencia exacta, con nombre y DNI para cotejar); si no hay
+      // ninguna, sigue como socio. Al revés no alcanza: un socio 24 12 que
+      // existe pero no está inscripto contesta "sin inscripción", no "no
+      // encontrado", y la entrada no se buscaría nunca.
+      if (prepared.kind === 'member' && looksLikeBareTicketNumber(prepared.raw)) {
+        const manual = parseManualCheckinCode(prepared.raw)
+        if (manual?.kind === 'ticket_code') {
+          const handled = await runManualLookup(manual, prepared.raw, { fallbackOnEmpty: true })
+          if (handled) return
+          setScanBusy(false)
+        }
+      }
 
-      // El código de puerta (XXX-XXX) existe sólo en `tickets.gate_code`: va
-      // directo a la entrada. Sin tipo, la puerta preguntaba primero si era la
-      // credencial de un atleta y comía un 404 en cada código tipeado.
+      // El código de puerta (XXX-XXX) va primero a la entrada: es el caso de
+      // casi toda la fila. Sin tipo, la puerta preguntaba primero si era la
+      // credencial de un atleta y comía un 404 en cada código tipeado. Si no
+      // es de ninguna entrada, `door` deja probar el XXX-XXX del atleta.
       const parsed =
         prepared.kind === 'credential' || prepared.kind === 'member'
           ? prepared.parsed
           : prepared.kind === 'door'
-            ? { code: prepared.display, eventSlug: null, type: 'ticket' }
+            ? { code: prepared.display, eventSlug: null, type: 'ticket', door: true }
             : parseCredentialScan(scanRaw)
       if (!parsed?.code) {
         const invalidResult = { outcome: 'invalid' }
         setScanResult(invalidResult)
         prependHistoryEntry(buildHistoryEntry(invalidResult, scanRaw))
         playCheckinFeedback('invalid', feedbackPrefs)
-        if (feedbackPrefs.soundEnabled) announceCheckinVerdict({ outcome: 'invalid' }, { locale })
         reportScanAttempt({ eventSlug, kind: 'unknown', outcome: 'invalid' })
         return
       }
 
       const scanSeq = ++scanSeqRef.current
       scanSettledRef.current = false
+      pendingNetworkRef.current = null
       const isStale = () => scanSeq !== scanSeqRef.current
       setScanBusy(true)
       setScanResult(null)
 
+      const decorate = (result) =>
+        prepared.kind === 'door' && result
+          ? {
+              ...result,
+              gateCode: result.gateCode || result.ticket?.gateCode || result.row?.gateCode || prepared.display,
+              repairs: result.repairs ?? prepared.repairs,
+            }
+          : result
+
       let shownOutcome = null
       const publish = (result, { correct = false } = {}) => {
         if (isStale() || scanSettledRef.current) return
-        const next =
-          prepared.kind === 'door' && result
-            ? {
-                ...result,
-                gateCode: result.gateCode || result.ticket?.gateCode || result.row?.gateCode || prepared.display,
-                repairs: result.repairs ?? prepared.repairs,
-              }
-            : result
+        const next = decorate(result)
         const nextOutcome = next.outcome ?? 'invalid'
         const sameVerdict = correct && shownOutcome === nextOutcome
         shownOutcome = nextOutcome
@@ -796,18 +1043,8 @@ export function useCheckInWorkspace({
         } else {
           prependHistoryEntry(buildHistoryEntry(next, scanRaw))
         }
+        // Solo sonido y vibración: una voz tarda segundos y se pisa en la fila.
         playCheckinFeedback(nextOutcome, feedbackPrefs)
-        if (feedbackPrefs.soundEnabled) {
-          announceCheckinVerdict(
-            {
-              outcome: nextOutcome,
-              kind: next.kind,
-              name: next.row?.name ?? next.athlete?.fullName ?? next.ticket?.attendeeName,
-              credentialLabel: next.row?.credentialLabel ?? next.ticket?.credentialLabel,
-            },
-            { locale },
-          )
-        }
         if (result.row?.id) setHighlightRowId(result.row.id)
         if (result.outcome !== 'session_expired') {
           reportScanAttempt({
@@ -821,12 +1058,10 @@ export function useCheckInWorkspace({
       }
 
       const publishFailure = (error) => {
-        const failure = classifyCheckinFailure(error)
         if (isRetryableCheckinFailure(error)) return false
         console.error('checkin scan:', error)
-        const failedOutcome =
-          failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'not_found'
-        publish({ outcome: failedOutcome })
+        purgeListsOnAuth(error, () => setAllowlistSources(null))
+        publish({ outcome: checkinFailureOutcome(error) })
         return true
       }
 
@@ -843,11 +1078,15 @@ export function useCheckInWorkspace({
               defaultEventSlug: eventSlug,
               staff: canCheckIn,
               zoneScope,
+              timeoutMs: DOOR_TIMEOUT_MS,
             }),
           onNetwork: (late) => {
             if (isStale() || checkInLockRef.current || scanSettledRef.current) return
             if (late.source === 'network') {
-              publish(late.value, { correct: true })
+              void guardLocalAdmission(late.value, eventSlug).then((value) => {
+                if (isStale() || checkInLockRef.current || scanSettledRef.current) return
+                publish(value, { correct: true })
+              })
               return
             }
             publishFailure(late.error)
@@ -855,7 +1094,9 @@ export function useCheckInWorkspace({
         })
         if (isStale()) return
         if (decision.source === 'network') {
-          publish(decision.value)
+          const value = await guardLocalAdmission(decision.value, eventSlug)
+          if (isStale()) return
+          publish(value)
           return
         }
         if (decision.source === 'network-error') {
@@ -876,11 +1117,18 @@ export function useCheckInWorkspace({
           )
           return
         }
-        publish(
-          decision.local
-            ? buildOfflineScanResult(decision.local, zoneScope)
-            : { outcome: 'service_unavailable', offline: true },
-        )
+        const localResult = decision.local
+          ? buildOfflineScanResult(decision.local, zoneScope)
+          : { outcome: 'service_unavailable', offline: true }
+        if (decision.pending) {
+          pendingNetworkRef.current = {
+            seq: scanSeq,
+            key: kioskAdmissionKey(localResult),
+            task: decision.pending,
+            decorate,
+          }
+        }
+        publish(localResult)
       } catch (error) {
         if (isStale()) return
         publishFailure(error)
@@ -888,7 +1136,7 @@ export function useCheckInWorkspace({
         if (!isStale()) setScanBusy(false)
       }
     },
-    [canCheckIn, eventSlug, feedbackPrefs, locale, runManualLookup, zoneScope],
+    [canCheckIn, eventSlug, feedbackPrefs, runManualLookup, zoneScope],
   )
   handleScanRef.current = handleScan
 
@@ -902,40 +1150,167 @@ export function useCheckInWorkspace({
     }
   }
 
+  /**
+   * Ingreso confirmado en vivo: queda anotado en la lista del teléfono. Si la
+   * señal se corta enseguida, la misma captura del QR ya sale "ya ingresó"
+   * contra la lista local, en vez de pasar de nuevo y llegar al servidor como
+   * si fuera la respuesta perdida del primero.
+   */
+  function persistLiveAdmission(target) {
+    if (!eventSlug || !target) return
+    const registration = target.kind === 'registration' || target.type === 'atleta'
+    const row = target.row ?? target
+    const marker = registration
+      ? { registrationId: target.registrationId ?? row.registrationId ?? null }
+      : {
+          qrToken: target.qrToken ?? row.qrToken ?? null,
+          qrHash: row.qrHash ?? null,
+          windowKey: ticketLocalWindowKey({
+            accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+            accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+          }),
+        }
+    if (!marker.registrationId && !marker.qrToken && !marker.qrHash) return
+    void markCheckedInLocally(eventSlug, marker).catch(() => {})
+  }
+
   function rememberAdmitted(rowId) {
-    if (!rowId) return
+    const keys = (Array.isArray(rowId) ? rowId : [rowId]).filter(Boolean).map((id) =>
+      localAdmissionKey(id),
+    )
+    if (!keys.length) return
     setLocalAdmittedIds((current) => {
-      if (current.has(rowId)) return current
+      if (keys.every((key) => current.has(key))) return current
       const next = new Set(current)
-      next.add(rowId)
+      keys.forEach((key) => next.add(key))
       return next
     })
   }
 
-  async function queueAdmission(row) {
-    await enqueueCheckin({
-      eventSlug,
-      kind: row.type === 'atleta' ? 'registration' : 'ticket',
-      qrToken: row.type === 'atleta' ? null : (row.qrToken ?? null),
-      registrationId: row.type === 'atleta' ? row.registrationId : null,
-      gate: securityZone?.name ?? null,
-      label: row.ticketCode || row.name || null,
+  /**
+   * Un error no reintentable al admitir (sesión vencida, sin permiso, otro
+   * evento) se muestra y suena: antes solo quedaba en la consola y el guardia
+   * no sabía si la persona había entrado.
+   */
+  function showAdmissionFailure(target, error) {
+    purgeListsOnAuth(error, () => setAllowlistSources(null))
+    const failure = classifyCheckinFailure(error)
+    const outcome =
+      failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'invalid'
+    playCheckinFeedback(outcome, feedbackPrefs)
+    setScanResult({ ...target, outcome, canCheckIn: false })
+  }
+
+  /** Descartar anula también el veredicto que todavía estaba en camino. */
+  function dismissScanResult() {
+    scanSeqRef.current += 1
+    pendingNetworkRef.current = null
+    setScanResult(null)
+  }
+
+  /**
+   * El ingreso no quedó guardado en ningún lado (IndexedDB lleno, Safari
+   * privado, almacenamiento trabado). No es "QR inválido": la persona tiene
+   * su entrada, lo que falló es este teléfono.
+   */
+  function showStorageFailure(target, error) {
+    console.error('checkin queue:', error)
+    storageFailedRef.current = target
+    playCheckinFeedback('storage_failed', feedbackPrefs)
+    setScanResult({
+      ...(target ?? {}),
+      outcome: 'storage_failed',
+      canCheckIn: false,
     })
-    rememberAdmitted(row.id)
+  }
+
+  function admissionTicketFields(row) {
+    return {
+      accessUsageMode: row?.accessUsageMode ?? null,
+      accessWindowKey: row?.accessWindowKey ?? null,
+    }
+  }
+
+  /**
+   * La cola ya tenía a esta persona hoy: entró antes por este teléfono, sin
+   * señal. Se muestra "ya ingresó" (rojo), no un ingreso nuevo en cola.
+   */
+  /** ¿La cola ya lo tenía porque el intento anterior "falló" por demora? */
+  function isRetryAfterStorageFailure(target) {
+    const failed = storageFailedRef.current
+    storageFailedRef.current = null
+    return Boolean(failed && sameAdmissionTarget(failed, target))
+  }
+
+  function showQueuedDuplicate(target) {
+    rememberAdmitted(admissionRowIds(target))
+    playCheckinFeedback('already_used', feedbackPrefs)
+    setScanResult({
+      ...target,
+      outcome: 'already_used',
+      localPending: true,
+      canCheckIn: false,
+      status: 'usada',
+    })
+  }
+
+  async function queueAdmission(row) {
+    let queued
+    try {
+      queued = await enqueueCheckin({
+        eventSlug,
+        kind: row.type === 'atleta' ? 'registration' : 'ticket',
+        qrToken: row.type === 'atleta' ? null : (row.qrToken ?? null),
+        // Lista v2: la fila no trae token; se identifica por su huella y se
+        // sincroniza por id.
+        qrHash: row.type === 'atleta' ? null : (row.qrHash ?? null),
+        ticketId: row.type === 'atleta' ? null : (row.ticketId ?? null),
+        registrationId: row.type === 'atleta' ? row.registrationId : null,
+        gate: securityZone?.name ?? null,
+        label: row.ticketCode || null,
+        ...(row.type === 'atleta' ? {} : admissionTicketFields(row)),
+      })
+    } catch (error) {
+      showStorageFailure(
+        {
+          kind: row.type === 'atleta' ? 'registration' : 'ticket',
+          qrToken: row.qrToken ?? null,
+          registrationId: row.registrationId ?? null,
+          status: row.status,
+          row,
+        },
+        error,
+      )
+      return false
+    }
     scanSettledRef.current = true
+    const queuedTarget = {
+      kind: row.type === 'atleta' ? 'registration' : 'ticket',
+      qrToken: row.qrToken ?? null,
+      registrationId: row.registrationId ?? null,
+      row,
+    }
+    if (queued?.duplicate && !isRetryAfterStorageFailure(queuedTarget)) {
+      showQueuedDuplicate(queuedTarget)
+      return false
+    }
+    rememberAdmitted(row.id)
     playCheckinFeedback('queued_offline', feedbackPrefs)
     offlineSync.refreshCounts?.()
+    return true
   }
 
   async function handleCheckIn(row) {
     if (!canCheckIn || checkInLockRef.current) return
     checkInLockRef.current = true
+    setScanBusy(true)
     setHighlightRowId(row.id)
 
     try {
       await admitFromList(row)
     } finally {
       checkInLockRef.current = false
+      setScanBusy(false)
     }
   }
 
@@ -970,14 +1345,28 @@ export function useCheckInWorkspace({
         return
       }
       try {
-        const result = await runDoorAttempts(() => onCheckInRegistration(row.registrationId))
+        const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+          onCheckInRegistration(row.registrationId, securityZone?.name, {
+            eventSlug,
+            timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
+          }),
+        )
         if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
           rememberAdmitted(row.id)
+          if (result.outcome === 'ok') persistLiveAdmission({ ...row, kind: 'registration' })
           playCheckinFeedback(
             result.outcome === 'ok' ? 'checkin_ok' : 'already_used',
             feedbackPrefs,
           )
-          if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
+          markHistoryAdmission(row, result.outcome)
+          if (result.outcome === 'ok') {
+            setScanResult((current) =>
+              sameAdmissionTarget(current, row)
+                ? { ...current, outcome: 'checked_in', canCheckIn: false, status: 'usada' }
+                : current,
+            )
+          }
           if (result.outcome === 'already_used') {
             setScanResult({
               kind: 'registration',
@@ -985,32 +1374,21 @@ export function useCheckInWorkspace({
               canCheckIn: false,
               registrationId: row.registrationId,
               status: 'usada',
-              row: { ...row, status: 'usada' },
+              row: withExistingCheckIn(row, result.checkIn),
             })
           }
           return
         }
-        const rejected =
-          result?.outcome === 'not_paid'
-            ? 'not_ready'
-            : result?.outcome === 'not_found'
-              ? 'not_found'
-              : result?.outcome === 'forbidden'
-                ? 'not_ready'
-                : result?.outcome === 'wrong_zone'
-                  ? 'wrong_zone'
-                  : null
-        if (rejected) {
-          playCheckinFeedback(rejected, feedbackPrefs)
-          setScanResult({
-            kind: 'registration',
-            outcome: rejected,
-            canCheckIn: false,
-            registrationId: row.registrationId,
-            status: row.status,
-            row,
-          })
-        }
+        const rejected = rejectionUiOutcome(result)
+        playCheckinFeedback(rejected, feedbackPrefs)
+        setScanResult({
+          kind: 'registration',
+          outcome: rejected,
+          canCheckIn: false,
+          registrationId: row.registrationId,
+          status: row.status,
+          row,
+        })
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {
           if (zoneScope === WARMUP_ZONE_SCOPE) {
@@ -1021,6 +1399,10 @@ export function useCheckInWorkspace({
           return
         }
         console.error('checkin registration:', error)
+        showAdmissionFailure(
+          { kind: 'registration', registrationId: row.registrationId, status: row.status, row },
+          error,
+        )
       }
       return
     }
@@ -1070,33 +1452,56 @@ export function useCheckInWorkspace({
     }
 
     try {
-      const result = await runDoorAttempts(() => onCheckInTicket(row.qrToken))
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+        row.qrToken
+          ? onCheckInTicket(row.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
+          : admitTicketRowById(row, {
+              eventSlug,
+              gate: securityZone?.name,
+              timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
+            }),
+      )
       refreshLiveCheckins()
 
       if (result?.outcome === 'ok') {
         rememberAdmitted(row.id)
+        persistLiveAdmission({ ...row, kind: 'ticket' })
         playCheckinFeedback('checkin_ok', feedbackPrefs)
-        if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
+        markHistoryAdmission(row, 'ok')
         setScanResult((current) =>
-          current?.row?.id === row.id
+          sameAdmissionTarget(current, row)
             ? { ...current, outcome: 'checked_in', canCheckIn: false, status: 'usada' }
             : current,
         )
         return
       }
 
-      const uiOutcome = CHECKIN_REJECTION_UI_OUTCOME[result?.outcome]
-      if (uiOutcome) {
-        playCheckinFeedback(uiOutcome, feedbackPrefs)
+      if (result?.outcome === 'already_used') {
+        rememberAdmitted(row.id)
+        playCheckinFeedback('already_used', feedbackPrefs)
+        markHistoryAdmission(row, 'already_used')
         setScanResult({
           kind: 'ticket',
-          outcome: uiOutcome,
+          outcome: 'already_used',
           canCheckIn: false,
           qrToken: row.qrToken,
-          status: row.status,
-          row,
+          status: 'usada',
+          row: withExistingCheckIn(row, result.checkIn),
         })
+        return
       }
+
+      const uiOutcome = rejectionUiOutcome(result)
+      playCheckinFeedback(uiOutcome, feedbackPrefs)
+      setScanResult({
+        kind: 'ticket',
+        outcome: uiOutcome,
+        canCheckIn: false,
+        qrToken: row.qrToken,
+        status: row.status,
+        row,
+      })
     } catch (error) {
       if (isRetryableCheckinFailure(error)) {
         if (ticketRequiresLiveDoor(row)) {
@@ -1107,6 +1512,10 @@ export function useCheckInWorkspace({
         return
       }
       console.error('checkin ticket:', error)
+      showAdmissionFailure(
+        { kind: 'ticket', qrToken: row.qrToken, status: row.status, row },
+        error,
+      )
     }
   }
 
@@ -1132,39 +1541,37 @@ export function useCheckInWorkspace({
 
     checkInLockRef.current = true
     setScanBusy(true)
+    const target = scanResult
     try {
-      await runScanCheckIn()
+      await runScanCheckIn(target)
     } catch (error) {
       console.error('checkin:', error)
-      const hasTarget = Boolean(scanResult.qrToken || scanResult.registrationId)
+      const hasTarget = Boolean(target.qrToken || target.row?.ticketId || target.registrationId)
       if (
         isRetryableCheckinFailure(error) &&
-        scanResult.kind === 'registration' &&
+        target.kind === 'registration' &&
         zoneScope === WARMUP_ZONE_SCOPE
       ) {
-        blockWarmupWithoutServer(scanResult.row, scanResult.registrationId)
+        blockWarmupWithoutServer(target.row, target.registrationId)
         return
       }
       // Con `navigator.onLine` en true pero el pedido caído (señal de un solo
-      // palito, 5xx, 429) el guardia quedaba con "inválido" y la persona sin
-      // entrar. Se encola igual: si el servidor sí lo registró, la
-      // sincronización recibe PLU06 y queda como conflicto benigno.
+      // palito, 5xx, 429, o el tope de 4 s) el guardia quedaba con "inválido"
+      // y la persona sin entrar. Se encola: si el servidor sí lo registró, la
+      // sincronización recibe PLU06 de esta misma cuenta y lo da por hecho.
       if (
         isRetryableCheckinFailure(error) &&
         hasTarget &&
-        !ticketRequiresLiveDoor(scanResult.ticket ?? scanResult.row)
+        !ticketRequiresLiveDoor(target.ticket ?? target.row)
       ) {
-        try {
-          await queueScanOffline()
-          return
-        } catch (queueError) {
-          console.error('checkin queue:', queueError)
-        }
-      }
-      if (ticketRequiresLiveDoor(scanResult.ticket ?? scanResult.row) && isRetryableCheckinFailure(error)) {
-        blockLiveDoorOffline(scanResult.row ?? scanResult.ticket)
+        await queueScanOffline({ target })
         return
       }
+      if (ticketRequiresLiveDoor(target.ticket ?? target.row) && isRetryableCheckinFailure(error)) {
+        blockLiveDoorOffline(target.row ?? target.ticket)
+        return
+      }
+      purgeListsOnAuth(error, () => setAllowlistSources(null))
       const failure = classifyCheckinFailure(error)
       const failedOutcome =
         failure === 'auth' ? 'session_expired' : failure === 'other_event' ? 'other_event' : 'invalid'
@@ -1178,18 +1585,40 @@ export function useCheckInWorkspace({
     }
   }
 
-  async function queueScanOffline({ force = null, reason = null } = {}) {
-    await enqueueCheckin({
-      eventSlug,
-      kind: scanResult.kind,
-      qrToken: scanResult.kind === 'ticket' ? scanResult.qrToken : null,
-      registrationId: scanResult.kind === 'registration' ? scanResult.registrationId : null,
-      gate: securityZone?.name ?? null,
-      label: scanResult.row?.ticketCode || scanResult.row?.name || null,
-      force,
-      reason,
-    })
+  /** Encola el ingreso. Devuelve false si el teléfono no lo pudo guardar. */
+  async function queueScanOffline({ force = null, reason = null, target = scanResult } = {}) {
+    const ticket = target.row ?? target.ticket
+    let queued
+    try {
+      queued = await enqueueCheckin({
+        eventSlug,
+        kind: target.kind,
+        qrToken: target.kind === 'ticket' ? target.qrToken : null,
+        // Fila de la lista v2 encontrada por DNI: sin token, se sincroniza por id.
+        qrHash: target.kind === 'ticket' ? (target.row?.qrHash ?? null) : null,
+        ticketId: target.kind === 'ticket' ? (target.row?.ticketId ?? null) : null,
+        registrationId: target.kind === 'registration' ? target.registrationId : null,
+        gate: securityZone?.name ?? null,
+        label: target.row?.ticketCode || null,
+        force,
+        reason,
+        ...(target.kind === 'ticket'
+          ? {
+              accessUsageMode: ticket?.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+              accessWindowKey: ticket?.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+            }
+          : {}),
+      })
+    } catch (error) {
+      showStorageFailure(target, error)
+      return false
+    }
     scanSettledRef.current = true
+    if (queued?.duplicate && !force && !isRetryAfterStorageFailure(target)) {
+      showQueuedDuplicate(target)
+      return false
+    }
+    rememberAdmitted(admissionRowIds(target))
     playCheckinFeedback('queued_offline', feedbackPrefs)
     if (activeHistoryId) {
       setScanHistory((current) =>
@@ -1206,12 +1635,13 @@ export function useCheckInWorkspace({
       )
     }
     setScanResult({
-      ...scanResult,
+      ...target,
       outcome: 'queued_offline',
       canCheckIn: false,
       status: 'usada',
     })
     offlineSync.refreshCounts()
+    return true
   }
 
   function blockLiveDoorOffline(row) {
@@ -1227,56 +1657,144 @@ export function useCheckInWorkspace({
     })
   }
 
-  async function runScanCheckIn() {
-    const liveDoorTicket = scanResult.ticket ?? scanResult.row
+  function networkLooksAvailable() {
+    return (
+      offlineSync.isOnline && (typeof navigator === 'undefined' || navigator.onLine !== false)
+    )
+  }
+
+  /**
+   * Veredicto de la lista local con señal: antes de encolar se espera la
+   * respuesta del servidor que ya estaba en vuelo (con su tope de 4 s). Si
+   * llegó, manda ella; si la red de verdad falló, se encola.
+   */
+  async function awaitPendingVerdict(target) {
+    const pending = pendingNetworkRef.current
     if (
-      (scanResult.offline || !offlineSync.isOnline) &&
-      (scanResult.outcome === 'needs_online' || ticketRequiresLiveDoor(liveDoorTicket))
+      !target.offline ||
+      !pending ||
+      pending.seq !== scanSeqRef.current ||
+      pending.key !== kioskAdmissionKey(target)
     ) {
-      blockLiveDoorOffline(scanResult.row ?? liveDoorTicket)
+      return { target, networkFailed: false }
+    }
+    const late = await pending.task
+    if (late.source === 'network') {
+      const verdict = await guardLocalAdmission(pending.decorate(late.value), eventSlug)
+      return { target: verdict, networkFailed: false, fromNetwork: true }
+    }
+    if (!isRetryableCheckinFailure(late.error)) throw late.error
+    return { target, networkFailed: true }
+  }
+
+  async function runScanCheckIn(initial) {
+    let current = initial
+    let networkFailed = !networkLooksAvailable()
+    if (!networkFailed) {
+      const settled = await awaitPendingVerdict(current)
+      networkFailed = settled.networkFailed
+      if (settled.fromNetwork) {
+        current = settled.target
+        if (current.outcome !== 'ready' || !current.canCheckIn) {
+          // El servidor no lo habilita: se muestra su veredicto, no se encola.
+          playCheckinFeedback(current.outcome ?? 'invalid', feedbackPrefs)
+          setScanResult(current)
+          return
+        }
+        setScanResult(current)
+      }
+    }
+
+    const liveDoorTicket = current.ticket ?? current.row
+    if (current.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE && networkFailed) {
+      blockWarmupWithoutServer(current.row, current.registrationId)
       return
     }
-    if (scanResult.offline || !offlineSync.isOnline) {
-      await queueScanOffline()
+    if (
+      networkFailed &&
+      (current.outcome === 'needs_online' || ticketRequiresLiveDoor(liveDoorTicket))
+    ) {
+      blockLiveDoorOffline(current.row ?? liveDoorTicket)
+      return
+    }
+    if (networkFailed) {
+      await queueScanOffline({ target: current })
       return
     }
 
-    if (scanResult.kind === 'ticket') {
-      const result = await runDoorAttempts(() => onCheckInTicket(scanResult.qrToken))
+    if (current.kind === 'ticket') {
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+        current.qrToken
+          ? onCheckInTicket(current.qrToken, { eventSlug, timeoutMs: DOOR_TIMEOUT_MS, idempotencyKey })
+          : admitTicketRowById(current.row, {
+              eventSlug,
+              gate: securityZone?.name,
+              timeoutMs: DOOR_TIMEOUT_MS,
+              idempotencyKey,
+            }),
+      )
       refreshLiveCheckins()
       if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
         playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
-        if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
-        const nextTicket = result.ticket ?? scanResult.ticket
+        rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
+        markHistoryAdmission(current, result.outcome)
+        const nextTicket = result.ticket ?? current.ticket
+        const nextRow = nextTicket ? buildTicketRow(nextTicket) : current.row
         setScanResult({
-          ...scanResult,
+          ...current,
+          offline: false,
+          localList: false,
           outcome: result.outcome === 'ok' ? 'checked_in' : 'already_used',
           canCheckIn: false,
           status: 'usada',
           ticket: nextTicket,
-          row: nextTicket ? buildTicketRow(nextTicket) : scanResult.row,
+          row: result.outcome === 'ok' ? nextRow : withExistingCheckIn(nextRow, result.checkIn),
         })
         return
       }
-      const uiOutcome = CHECKIN_REJECTION_UI_OUTCOME[result?.outcome]
-      if (uiOutcome) {
-        playCheckinFeedback(uiOutcome, feedbackPrefs)
-        setScanResult({
-          ...scanResult,
-          outcome: uiOutcome,
-          canCheckIn: false,
-        })
-      }
+      const uiOutcome = rejectionUiOutcome(result)
+      playCheckinFeedback(uiOutcome, feedbackPrefs)
+      setScanResult({
+        ...current,
+        outcome: uiOutcome,
+        canCheckIn: false,
+      })
       return
     }
 
-    if (scanResult.kind === 'registration') {
-      const result = await runDoorAttempts(() => onCheckInRegistration(scanResult.registrationId))
-      if (result?.outcome === 'ok') {
-        playCheckinFeedback('checkin_ok', feedbackPrefs)
-        if (activeHistoryId) markHistoryCheckedIn(activeHistoryId)
-        setScanResult({ ...scanResult, outcome: 'checked_in', canCheckIn: false, status: 'usada' })
+    if (current.kind === 'registration') {
+      const result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+        onCheckInRegistration(current.registrationId, securityZone?.name, {
+          eventSlug,
+          timeoutMs: DOOR_TIMEOUT_MS,
+          idempotencyKey,
+        }),
+      )
+      if (result?.outcome === 'ok' || result?.outcome === 'already_used') {
+        const outcome = result.outcome === 'ok' ? 'checked_in' : 'already_used'
+        playCheckinFeedback(result.outcome === 'ok' ? 'checkin_ok' : 'already_used', feedbackPrefs)
+        rememberAdmitted(admissionRowIds(current))
+        if (result.outcome === 'ok') persistLiveAdmission(current)
+        markHistoryAdmission(current, result.outcome)
+        setScanResult({
+          ...current,
+          offline: false,
+          localList: false,
+          outcome,
+          canCheckIn: false,
+          status: 'usada',
+          row:
+            outcome === 'already_used'
+              ? withExistingCheckIn(current.row, result.checkIn)
+              : current.row,
+        })
+        refreshLiveCheckins()
+        return
       }
+      const rejected = rejectionUiOutcome(result)
+      playCheckinFeedback(rejected, feedbackPrefs)
+      setScanResult({ ...current, outcome: rejected, canCheckIn: false })
     }
   }
 
@@ -1327,7 +1845,10 @@ export function useCheckInWorkspace({
       Boolean(scanResult.ticket?.checkedInAt))
 
   async function handleForceCheckIn(force, reason) {
-    if (!canForceCheckIn || !scanResult?.qrToken || scanBusy) return
+    // Ref y no estado: dos toques seguidos llegan antes de que `scanBusy`
+    // se vea en el render y mandaban dos excepciones.
+    if (!canForceCheckIn || !scanResult?.qrToken || checkInLockRef.current) return
+    checkInLockRef.current = true
     setScanBusy(true)
     try {
       if (!offlineSync.isOnline) {
@@ -1340,7 +1861,15 @@ export function useCheckInWorkspace({
       }
       let result
       try {
-        result = await runDoorAttempts(() => onCheckInTicket(scanResult.qrToken, { force, reason }))
+        result = await runDoorAdmission((_attempt, { idempotencyKey }) =>
+          onCheckInTicket(scanResult.qrToken, {
+            eventSlug,
+            force,
+            reason,
+            timeoutMs: DOOR_TIMEOUT_MS,
+            idempotencyKey,
+          }),
+        )
       } catch (error) {
         if (isRetryableCheckinFailure(error)) {
           if (ticketRequiresLiveDoor(scanResult.ticket ?? scanResult.row)) {
@@ -1368,6 +1897,7 @@ export function useCheckInWorkspace({
       }
       throw new Error(result?.error || t('admin.checkin.scanner.outcome.invalid'))
     } finally {
+      checkInLockRef.current = false
       setScanBusy(false)
     }
   }
@@ -1424,7 +1954,9 @@ export function useCheckInWorkspace({
     activeHistoryId,
     addonReport,
     allRows,
+    downloadWorkspaceAllowlist,
     canAdmitRow: (row) => canAdmitCheckinRow(row, { canCheckIn, zoneScope }),
+    admitBlockReason: (row) => admitBlockReason(row, { canCheckIn, zoneScope }),
     canCheckIn,
     checkinStatus,
     credential,
@@ -1462,6 +1994,7 @@ export function useCheckInWorkspace({
     setQuery,
     setScanHistory,
     setScanResult,
+    dismissScanResult,
     setActiveHistoryId,
     setType,
     statusCounts,

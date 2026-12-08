@@ -284,6 +284,15 @@ export const PERMISSION_CATALOG = [
     sortOrder: 102,
   },
   {
+    key: 'admin.checkin.audit',
+    module: 'checkin',
+    moduleLabel: 'Check-in',
+    action: 'audit',
+    actionLabel: 'Consultar escaneos',
+    description: 'Ver el seguimiento de escaneos en los eventos autorizados.',
+    sortOrder: 103,
+  },
+  {
     key: 'admin.users.read',
     module: 'users',
     moduleLabel: 'Usuarios',
@@ -490,6 +499,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   coordinador_seguridad: [
     'admin.events.read',
     'admin.checkin.execute',
+    'admin.checkin.audit',
     'admin.event_team.write',
     'admin.tickets.enable',
     'admin.checkin.override',
@@ -555,9 +565,9 @@ export const ACCESS_ROLE_TEMPLATES = Object.freeze([
   },
   {
     key: 'coordinador_seguridad',
-    name: 'Coordinador de seguridad',
+    name: 'Administrador de Seguridad',
     description:
-      'Coordina la puerta de los eventos que se le asignan: equipo, zonas, quién compró, habilitación de entradas y excepciones de ingreso.',
+      'Administra el equipo, los puestos y el seguimiento de escaneos de sus eventos.',
     baseRole: 'operador_plu_arg',
     scope: ACCESS_ROLE_SCOPE.event,
     isSystem: true,

@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  House,
   KeyRound,
   QrCode,
   Receipt,
@@ -25,6 +26,7 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
  * movimiento del contenido contradiciéndose.
  */
 const ITEM_CHROME = {
+  'account-home': { icon: House, labelKey: 'home' },
   'account-qr': { icon: QrCode, labelKey: 'qr' },
   'account-benefits': { icon: BadgePercent, labelKey: 'benefits' },
   'account-offer': { icon: Sparkles, labelKey: 'offer' },
@@ -62,6 +64,20 @@ function scrollTabIntoRail(rail, tab, instant) {
     left: Math.max(0, nextLeft),
     behavior: instant ? 'auto' : 'smooth',
   })
+}
+
+/**
+ * Con mouse, el foco llega en el mousedown: si la cinta se desplazara ahí, el
+ * botón se correría antes del mouseup y el click caería en el contenedor, sin
+ * cambiar de ficha. Al foco por teclado sí lo acompaña; el click acomoda la
+ * cinta después, vía el efecto de `activeId`.
+ */
+function focusedByKeyboard(node) {
+  try {
+    return node.matches(':focus-visible')
+  } catch {
+    return true
+  }
 }
 
 /**
@@ -169,9 +185,10 @@ export default function AccountNav({
                   aria-selected={isActive}
                   className={`account-nav__item${isActive ? ' is-active' : ''}`}
                   onClick={() => onChange(id)}
-                  onFocus={() =>
+                  onFocus={(event) => {
+                    if (!focusedByKeyboard(event.currentTarget)) return
                     scrollTabIntoRail(railRef.current, itemRefs.current.get(id), reducedMotion)
-                  }
+                  }}
                 >
                   {isActive ? (
                     <m.span

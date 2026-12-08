@@ -77,10 +77,11 @@ test.describe('Errores de compra de entradas', () => {
     })
 
     await startGeneralTicket(page)
-    await fillAttendeeForm(page, 0, { fullName: 'Nombre Completo', dni: '123456789' })
-    await submitTicketPurchase(page)
-
-    await assertPurchaseError(page, { field: 'attendee-0-dni', message: /dígitos/i })
+    // El campo corta en ocho dígitos: un DNI de nueve no se llega a escribir,
+    // así que no hay compra que mandar con él.
+    const dni = page.locator('#checkout form.ticket-purchase input[name="attendee-0-dni"]')
+    await dni.fill('123456789')
+    await expect(dni).toHaveValue('12345678')
     await expect(page.locator('.ticket-purchase--confirmation')).toHaveCount(0)
     expect(posts).toHaveLength(0)
   })

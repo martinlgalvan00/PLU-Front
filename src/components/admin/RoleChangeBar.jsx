@@ -16,7 +16,7 @@ export default function RoleChangeBar({
   t,
 }) {
   return (
-    <div className="roles-changebar" role="status" aria-live="polite">
+    <div className="roles-changebar" data-tour="roles-changebar" role="status" aria-live="polite">
       <div className="roles-changebar__copy">
         <strong>
           {pendingRole

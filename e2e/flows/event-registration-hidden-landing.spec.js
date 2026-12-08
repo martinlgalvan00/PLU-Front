@@ -11,6 +11,23 @@ import {
 } from './mock-api.js'
 
 /**
+ * Las opciones son tarjetas (SelectableCardGroup): el input real está oculto a
+ * la vista y se elige tocando la tarjeta, como una persona. Se toca sólo si
+ * hace falta cambiar el estado y se confirma en el input.
+ */
+async function setCard(scope, role, name, checked = true) {
+  const control = scope.getByRole(role, { name })
+  if ((await control.isChecked()) !== checked) {
+    // `has` se evalúa dentro de cada tarjeta: el locator interno va desde page.
+    await scope
+      .locator('label.sel-card')
+      .filter({ has: scope.page().getByRole(role, { name }) })
+      .click()
+  }
+  await expect(control).toBeChecked({ checked })
+}
+
+/**
  * Inscripciones con la landing oculta ("Plataforma en construcción").
  *
  * Mostrar u ocultar la página y vender inscripciones son decisiones separadas
@@ -299,7 +316,7 @@ test.describe('atleta · inscripción desde la página en construcción', () => 
   test('sin modalidad no pide el cobro', async ({ page }) => {
     const { api, checkout } = await startCheckout(page)
 
-    await checkout.getByRole('checkbox', { name: /full power/i }).uncheck()
+    await setCard(checkout, 'checkbox', /full power/i, false)
     await checkout.getByRole('button', { name: /continuar al pago/i }).click()
 
     await expect(checkout.getByText('Elegí al menos una modalidad.').first()).toBeVisible()
@@ -334,13 +351,13 @@ test.describe('atleta · inscripción desde la página en construcción', () => 
     const { api, checkout } = await startCheckout(page)
 
     // Submission elige categorías con casillas: queda solo Raw With Wraps.
-    await checkout.getByRole('checkbox', { name: /raw with wraps/i }).check()
-    await checkout.getByRole('checkbox', { name: /^raw$/i }).uncheck()
-    await checkout.getByRole('checkbox', { name: /banco/i }).check()
+    await setCard(checkout, 'checkbox', /raw with wraps/i, true)
+    await setCard(checkout, 'checkbox', /^raw$/i, false)
+    await setCard(checkout, 'checkbox', /banco/i, true)
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
     // Desde las tandas por total, el checkout pide el máximo total declarado.
-    await checkout.getByLabel(/máximo en competencia/i).fill('400')
+    await checkout.getByRole('textbox', { name: /máximo en competencia/i }).fill('400')
 
     const sent = page.waitForRequest(
       (request) =>
@@ -378,7 +395,7 @@ test.describe('atleta · checkout de competencia', () => {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
     // Desde las tandas por total, el checkout pide el máximo total declarado.
-    await checkout.getByLabel(/máximo en competencia/i).fill('400')
+    await checkout.getByRole('textbox', { name: /máximo en competencia/i }).fill('400')
     await checkout.getByRole('button', { name: /continuar al pago/i }).click()
   }
 
@@ -469,11 +486,11 @@ test.describe('atleta · checkout de competencia', () => {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
     // Desde las tandas por total, el checkout pide el máximo total declarado.
-    await checkout.getByLabel(/máximo en competencia/i).fill('400')
+    await checkout.getByRole('textbox', { name: /máximo en competencia/i }).fill('400')
     // El input está recortado a 1px: el click forzado no lo marca. Se toca la
     // pastilla, que es lo que usa el atleta, y se espera el estado de React.
     const cashPill = page
-      .locator('.register-competition-form label.plu-checkout__pill', { hasText: /efectivo/i })
+      .locator('.register-competition-form :is(label.plu-checkout__pill, label.sel-card)', { hasText: /efectivo/i })
       .first()
     await cashPill.click()
     await expect(cashPill.locator('input')).toBeChecked()
@@ -487,7 +504,7 @@ test.describe('atleta · checkout de competencia', () => {
 
   test('con varios datos mal, el aviso los lista todos', async ({ page }) => {
     const { api, checkout } = await openCheckout(page)
-    await checkout.getByRole('checkbox', { name: /full power/i }).uncheck()
+    await setCard(checkout, 'checkbox', /full power/i, false)
     await checkout.getByLabel(/peso corporal/i).fill('')
     await checkout.getByRole('button', { name: /continuar al pago/i }).click()
 
@@ -511,7 +528,7 @@ test.describe('atleta · categorías de competencia', () => {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
     // Desde las tandas por total, el checkout pide el máximo total declarado.
-    await checkout.getByLabel(/máximo en competencia/i).fill('400')
+    await checkout.getByRole('textbox', { name: /máximo en competencia/i }).fill('400')
   }
 
   test('Submission: dos categorías cobran dos inscripciones y viajan las dos', async ({ page }) => {
@@ -521,7 +538,7 @@ test.describe('atleta · categorías de competencia', () => {
     const checkout = page.locator('main')
     await expect(checkout.getByRole('button', { name: /continuar al pago/i })).toBeVisible()
 
-    await checkout.getByRole('checkbox', { name: /raw with wraps/i }).check()
+    await setCard(checkout, 'checkbox', /raw with wraps/i, true)
     await expect(checkout).toContainText('$ 150.000')
     await fillWeight(checkout)
 
@@ -545,9 +562,7 @@ test.describe('atleta · categorías de competencia', () => {
     // Fuera de Submission la categoría es una sola: radio, no casillas.
     await expect(checkout.getByRole('checkbox', { name: /raw with wraps/i })).toHaveCount(0)
 
-    const wraps = checkout.getByRole('radio', { name: /raw with wraps/i })
-    await wraps.click()
-    await expect(wraps).toBeChecked()
+    await setCard(checkout, 'radio', /raw with wraps/i)
     await fillWeight(checkout)
 
     const sent = registrationPost(page)
@@ -591,8 +606,8 @@ test.describe('atleta · división por edad, Open y modalidades extra', () => {
   }) => {
     const { api, checkout } = await openJuniorCheckout(page)
 
-    await checkout.getByRole('checkbox', { name: /^open/i }).check()
-    await checkout.getByRole('checkbox', { name: /banco/i }).check()
+    await setCard(checkout, 'checkbox', /^open/i, true)
+    await setCard(checkout, 'checkbox', /banco/i, true)
 
     await expect(checkout.getByText('Segunda división · Open (50%)').first()).toBeVisible()
     await expect(checkout.getByText('Especialista en banco (50%)').first()).toBeVisible()
@@ -601,7 +616,7 @@ test.describe('atleta · división por edad, Open y modalidades extra', () => {
     await checkout.getByLabel(/peso corporal/i).fill('66')
     await checkout.getByLabel(/categoría de peso/i).selectOption('67,5')
     // Desde las tandas por total, el checkout pide el máximo total declarado.
-    await checkout.getByLabel(/máximo en competencia/i).fill('400')
+    await checkout.getByRole('textbox', { name: /máximo en competencia/i }).fill('400')
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith('/api/athletes/me/registrations') && request.method() === 'POST',
@@ -621,8 +636,8 @@ test.describe('atleta · división por edad, Open y modalidades extra', () => {
   test('cambiar Full Power por otra modalidad sola no suma recargo', async ({ page }) => {
     const { checkout } = await openJuniorCheckout(page)
 
-    await checkout.getByRole('checkbox', { name: /banco/i }).check()
-    await checkout.getByRole('checkbox', { name: /^full power/i }).uncheck()
+    await setCard(checkout, 'checkbox', /banco/i, true)
+    await setCard(checkout, 'checkbox', /^full power/i, false)
 
     await expect(checkout.getByText(/Modalidades extra/)).toHaveCount(0)
     await expect(checkout).not.toContainText('$ 112.500')

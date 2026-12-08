@@ -15,6 +15,7 @@ import AdminDataTable, { StatusBadge } from './AdminDataTable.jsx'
 import PaymentIntegrityCallout from './PaymentIntegrityCallout.jsx'
 import ErrorState from '../ui/ErrorState.jsx'
 import LoadingState from '../ui/LoadingState.jsx'
+import TableSkeleton from '../ui/TableSkeleton.jsx'
 import { money } from '../../lib/format.js'
 import {
   formatPaymentOperationCardCopy,
@@ -764,7 +765,7 @@ export default function PaymentDiagnosticsPanel({ canEdit, t }) {
       {error ? (
         <ErrorState message={error} onRetry={loadOps} retryLabel={t('common.retry')} />
       ) : loading && !data ? (
-        <LoadingState label={t('admin.paymentOperations.loading')} />
+        <TableSkeleton rows={4} columns={4} label={t('admin.paymentOperations.loading')} />
       ) : showHealthyEmpty ? (
         <div className="admin-payment-ops__healthy" role="status">
           <ShieldCheck size={20} aria-hidden />

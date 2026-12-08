@@ -90,6 +90,28 @@ describe('ensureAthleteForStaff', () => {
     expect(payload.email_verified_at).toBeTruthy()
   })
 
+  it('no une un atleta con el email sin confirmar: lo pudo crear cualquiera', async () => {
+    const client = createAthletesClient({
+      existing: {
+        id: 'ath-ajeno',
+        full_name: 'Cuenta de un tercero',
+        email: 'admin@pluarg.com',
+        status: 'registrado',
+        email_verified_at: null,
+        document_id: '30111222',
+      },
+    })
+
+    await expect(
+      ensureAthleteForStaff({
+        client,
+        staffUser: { id: 'usr-1', email: 'admin@pluarg.com', name: 'Admin' },
+      }),
+    ).rejects.toMatchObject({ status: 409, details: { code: 'athlete_email_unverified' } })
+    // Y no la marca como verificada.
+    expect(client._athletes.update).not.toHaveBeenCalled()
+  })
+
   it('rechaza atletas bloqueados', async () => {
     const client = createAthletesClient({
       existing: {

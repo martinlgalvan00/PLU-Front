@@ -31,6 +31,14 @@ function scriptedClient(dataFor) {
         record.ops.push(['in', column, value])
         return api
       },
+      not(column, operator, value) {
+        record.ops.push(['not', column, operator, value])
+        return api
+      },
+      neq(column, value) {
+        record.ops.push(['neq', column, value])
+        return api
+      },
       order() {
         return api
       },
@@ -76,8 +84,11 @@ describe('entradas de la cuenta', () => {
     const repo = createSupabaseTicketRepository(client)
     await repo.listTicketsForAccount(athlete)
     const orderReads = client.calls.filter((call) => call.table === 'ticket_orders')
-    expect(orderReads).toHaveLength(1)
-    expect(orderReads[0].ops).toContainEqual(['eq', 'buyer_athlete_id', athlete.id])
+    // Una lectura de las vigentes y otra de las cerradas, las dos por la cuenta.
+    expect(orderReads).toHaveLength(2)
+    for (const read of orderReads) {
+      expect(read.ops).toContainEqual(['eq', 'buyer_athlete_id', athlete.id])
+    }
     expect(orderReads.some((call) => call.ops.some((op) => op[0] === 'ilike'))).toBe(false)
     expect(
       client.calls.some((call) =>
@@ -190,5 +201,136 @@ describe('entradas de la cuenta', () => {
     expect(body.orders[0].tickets[0].ticket_code).toBeNull()
     expect(JSON.stringify(body)).not.toContain('secret-buyer@example.com')
     expect(JSON.stringify(body)).not.toContain('secret-qr')
+  })
+})
+
+describe('compras cerradas: aparte y sin entradas', () => {
+  const event = { title: 'Pitbull', slug: 'pitbull', starts_at: '2027-03-14T12:00:00.000Z', venue: null }
+  const ticket = (id, status, extra = {}) => ({
+    id,
+    order_id: `order-${id}`,
+    qr_token: `qr-${id}`,
+    gate_code: 'AAA-BBB',
+    ticket_code: `TCK-${id}`,
+    attendee_name: 'Camila',
+    status,
+    ...extra,
+  })
+
+  it('las cerradas no ocupan el tope de las vigentes: se leen aparte', async () => {
+    const verified = { ...athlete, emailVerified: true }
+    const client = scriptedClient((record) =>
+      record.table === 'ticket_orders' ? [{ id: 'order-1', status: 'aprobado' }] : [],
+    )
+    await createSupabaseTicketRepository(client).listTicketsForAccount(verified)
+
+    const orderReads = client.calls.filter((call) => call.table === 'ticket_orders')
+    const openReads = orderReads.filter((read) => read.ops.some((op) => op[0] === 'not'))
+    const closedReads = orderReads.filter((read) =>
+      read.ops.some((op) => op[0] === 'in' && op[1] === 'status'),
+    )
+    // Dueño por cuenta + mail verificado, para cada una de las dos lecturas.
+    expect(openReads).toHaveLength(2)
+    expect(closedReads).toHaveLength(2)
+    for (const read of openReads) {
+      expect(read.ops).toContainEqual(['not', 'status', 'in', '(cancelado,reembolsado,rechazado)'])
+    }
+    for (const read of closedReads) {
+      expect(read.ops).toContainEqual(['in', 'status', ['cancelado', 'reembolsado', 'rechazado']])
+    }
+  })
+
+  it('closedOrders lleva lo justo para avisar: sin entradas, QR ni comprador', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [
+        {
+          order: { status: 'aprobado', reference: 'TORD-A', event },
+          tickets: [ticket('ok', 'pagada')],
+        },
+      ],
+      closedOrders: [
+        {
+          id: 'order-c',
+          status: 'cancelado',
+          reference: 'TORD-C',
+          buyer_email: 'secret-buyer@example.com',
+          cancelled_at: '2026-12-01T10:00:00.000Z',
+          updated_at: '2026-12-01T10:05:00.000Z',
+          event,
+        },
+        {
+          id: 'order-v',
+          status: 'cancelado',
+          reference: 'TORD-V',
+          cancelled_at: null,
+          updated_at: '2026-11-30T09:00:00.000Z',
+          event,
+        },
+      ],
+    })
+    expect(body.orders.map((item) => item.order.reference)).toEqual(['TORD-A'])
+    expect(body.closedOrders).toEqual([
+      {
+        reference: 'TORD-C',
+        status: 'cancelado',
+        eventTitle: 'Pitbull',
+        eventSlug: 'pitbull',
+        eventStartsAt: '2027-03-14T12:00:00.000Z',
+        closedAt: '2026-12-01T10:00:00.000Z',
+      },
+      // Lo que venció el cron no deja cancelled_at: cuenta la última actualización.
+      {
+        reference: 'TORD-V',
+        status: 'cancelado',
+        eventTitle: 'Pitbull',
+        eventSlug: 'pitbull',
+        eventStartsAt: '2027-03-14T12:00:00.000Z',
+        closedAt: '2026-11-30T09:00:00.000Z',
+      },
+    ])
+    expect(JSON.stringify(body.closedOrders)).not.toContain('secret-buyer@example.com')
+  })
+
+  it('una orden que se cerró entre lecturas pasa a closedOrders sin sus entradas', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [
+        {
+          order: { id: 'order-r', status: 'reembolsado', reference: 'TORD-R', event },
+          tickets: [ticket('r', 'cancelada')],
+        },
+      ],
+      closedOrders: [{ id: 'order-r', status: 'reembolsado', reference: 'TORD-R', event }],
+    })
+    expect(body.orders).toEqual([])
+    expect(body.closedOrders.map((item) => item.reference)).toEqual(['TORD-R'])
+    expect(JSON.stringify(body)).not.toContain('qr-r')
+  })
+
+  it('en una orden acreditada sólo la entrada pagada lleva QR y código', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [
+        {
+          order: { status: 'aprobado', reference: 'TORD-A', event },
+          tickets: [ticket('ok', 'pagada'), ticket('gone', 'cancelada'), ticket('z', 'pendiente_pago')],
+        },
+      ],
+    })
+    const [ok, gone, pending] = body.orders[0].tickets
+    expect(ok.qr_token).toBe('qr-ok')
+    expect(ok.gate_code).toBe('AAA-BBB')
+    for (const locked of [gone, pending]) {
+      expect(locked.qr_token).toBeNull()
+      expect(locked.gate_code).toBeNull()
+    }
+  })
+
+  it('al asistente de una orden cancelada no le viaja QR', () => {
+    const body = serializeAccountTickets({
+      attendeeTickets: [
+        { order: { status: 'cancelado', reference: 'TORD-AC', event }, ticket: ticket('ac', 'cancelada') },
+      ],
+    })
+    expect(body.attendeeTickets[0].ticket.qr_token).toBeNull()
+    expect(body.attendeeTickets[0].ticket.gate_code).toBeNull()
   })
 })

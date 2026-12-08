@@ -101,10 +101,13 @@ function summarizeConcurrentResults(items, results) {
 }
 
 export async function reconcileClaimedPaymentAttempt(attempt, options = {}) {
-  const { repository, mercadoPago, notifyPaymentApplied, auditTrail } = options
+  const { repository, mercadoPago, notifyPaymentApplied, auditTrail, mercadoPagoForOrder } = options
   try {
     const order = await repository.getOrder(attempt.order_id)
-    const resolved = await resolveAttemptPayment(attempt, order, mercadoPago)
+    // El intento lo creó la cuenta de la orden: con la global, el chequeo de
+    // collector daba MP_ACCOUNT_MISMATCH y el intento no se conciliaba nunca.
+    const provider = (await mercadoPagoForOrder?.(order)) ?? mercadoPago
+    const resolved = await resolveAttemptPayment(attempt, order, provider)
     const payment = resolved.payment
     const applied = await applyCanonicalPayment(payment, order, {
       repository,
@@ -189,7 +192,8 @@ const PROVIDER_STATUSES_WITH_MONEY = new Set([
  * validado que el resto (referencia, monto y moneda se revalidan ahi).
  */
 export async function sweepClosedOrdersAgainstProvider(options = {}) {
-  const { repository, mercadoPago, notifyPaymentApplied, auditTrail, limit = 20 } = options
+  const { repository, mercadoPago, notifyPaymentApplied, auditTrail, limit = 20, mercadoPagoForOrder } =
+    options
   // `listOrdersWithoutLocalPayment` reemplaza a `listClosedOrdersWithoutPayments`
   // (mismo contrato, criterio más amplio: también barre las que siguen
   // `pendiente` con la ventana vencida). El nombre viejo se sigue aceptando para
@@ -207,7 +211,8 @@ export async function sweepClosedOrdersAgainstProvider(options = {}) {
   for (const orderId of orderIds) {
     try {
       const order = await repository.getOrder(orderId)
-      const candidates = await mercadoPago.searchPaymentsForOrder(order)
+      const provider = (await mercadoPagoForOrder?.(order)) ?? mercadoPago
+      const candidates = await provider.searchPaymentsForOrder(order)
       const canonical = selectCanonicalProviderPayment(candidates)
       if (!canonical || !PROVIDER_STATUSES_WITH_MONEY.has(String(canonical.status))) continue
 
@@ -246,6 +251,7 @@ export async function recoverPaymentOperations(options = {}) {
     reconciliationLimit = 20,
     providerSweepLimit = 20,
     concurrency = 4,
+    mercadoPagoForOrder = null,
   } = options
 
   const startedAt = Date.now()
@@ -286,6 +292,7 @@ export async function recoverPaymentOperations(options = {}) {
         mercadoPago,
         notifyPaymentApplied,
         auditTrail,
+        mercadoPagoForOrder,
       }),
     ),
   )
@@ -298,6 +305,7 @@ export async function recoverPaymentOperations(options = {}) {
     notifyPaymentApplied,
     auditTrail,
     limit: providerSweepLimit,
+    mercadoPagoForOrder,
   }).catch((error) => {
     logger.error('payment.provider_sweep_failed', { err: error })
     return { checked: 0, recovered: 0, failures: [{ id: null, error: error.message }] }

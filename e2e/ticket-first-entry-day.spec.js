@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
-import { resolveLocalSupabase } from './local-supabase.js'
+import { resolveLocalSupabase, seedHistoricalCheckIn } from './local-supabase.js'
 import {
   assertScanResult,
   loginSecurityGate,
@@ -11,6 +11,8 @@ import {
   openSecurityGate,
   scanCredential,
   ticketCredentialScanValue,
+  IDENTIFIED,
+  assertMarkEntryHidden,
 } from './security-gate-helpers.js'
 import { navigateToTickets } from './ticket-purchase-helpers.js'
 
@@ -228,7 +230,7 @@ test.describe('Pase de 1 día a elección', () => {
 
     await enterGate(page)
     await scanCredential(page, ticketCredentialScanValue(pass.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /habilitado para ingresar/i, name: 'Elige Día' })
+    await assertScanResult(page, { outcome: IDENTIFIED, name: 'Elige Día' })
     await markGateEntry(page)
 
     // El ingreso trabó HOY: vence a la medianoche, no cuando terminaba el pase.
@@ -259,7 +261,7 @@ test.describe('Pase de 1 día a elección', () => {
 
     await enterGate(page)
     await scanCredential(page, pass.gate_code)
-    await assertScanResult(page, { outcome: /habilitado para ingresar/i, name: 'Viene Domingo' })
+    await assertScanResult(page, { outcome: IDENTIFIED, name: 'Viene Domingo' })
     await markGateEntry(page)
   })
 
@@ -287,16 +289,14 @@ test.describe('Pase de 1 día a elección', () => {
       })
       .eq('id', pass.id)
     if (lockedYesterday.error) throw new Error(lockedYesterday.error.message)
-    const checkIn = await admin.from('check_ins').insert({
-      event_id: fixture.ticketEventId,
-      organization_id: organizationId,
-      attendee_kind: 'spectator',
-      ticket_id: pass.id,
+    await seedHistoricalCheckIn({
+      eventId: fixture.ticketEventId,
+      organizationId,
+      ticketId: pass.id,
       gate: 'Puerta',
-      access_window_key: `event_day:${yesterday}`,
-      scanned_at: activatedAt,
+      accessWindowKey: `event_day:${yesterday}`,
+      scannedAt: activatedAt,
     })
-    if (checkIn.error) throw new Error(checkIn.error.message)
 
     const confirmation = await openBuyerPass(page, { reference, email })
     await expect(confirmation).toContainText(/credencial vencida/i)
@@ -304,7 +304,17 @@ test.describe('Pase de 1 día a elección', () => {
 
     await enterGate(page)
     await scanCredential(page, ticketCredentialScanValue(pass.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /vencida|ya ingresó|no habilita/i, name: 'Entró Ayer' })
-    await expect(page.getByRole('button', { name: /registrar ingreso/i })).toHaveCount(0)
+    // La ficha se abre (la vista previa no juzga la vigencia: la decide el
+    // ingreso), pero al confirmar el servidor lo rechaza y no queda registrado.
+    await assertScanResult(page, { outcome: IDENTIFIED, name: 'Entró Ayer' })
+    await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
+    await expect(page.locator('.station-result')).toContainText(/venció|vencida|no habilitado/i, { timeout: 10_000 })
+    await assertMarkEntryHidden(page)
+    const { count } = await admin
+      .from('check_ins')
+      .select('id', { count: 'exact', head: true })
+      .eq('ticket_id', pass.id)
+      .eq('access_window_key', `event_day:${argentinaDate(0)}`)
+    expect(count).toBe(0)
   })
 })

@@ -7,7 +7,12 @@ import ErrorState from '../ui/ErrorState.jsx'
 import LoadingState from '../ui/LoadingState.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
+import { adminResourceKey } from '../../lib/adminResources.js'
+import { fetchResource, peekResource } from '../../lib/resourceCache.js'
 import { fetchTicketSalesSummary } from '../../services/ticketSalesAnalyticsService.js'
+
+// Volver a un evento ya visto lo muestra al instante y lo actualiza detrás.
+const SUMMARY_MAX_AGE_MS = 60_000
 
 const CHANNEL_LABEL_KEYS = {
   mercado_pago: 'formOptions.payment.mercadoPago',
@@ -119,9 +124,23 @@ export default function TicketSalesAnalyticsPanel({ events = [], fetchSummary = 
       setSummary(null)
       return undefined
     }
+    // Solo el lector real va a la caché compartida: uno inyectado (tests,
+    // historias) no tiene por qué cruzarse con lo que leyó otro.
+    const cacheKey =
+      fetchSummary === fetchTicketSalesSummary ? adminResourceKey('ticket-sales', eventSlug) : null
+    const cached = cacheKey ? peekResource(cacheKey) : undefined
+    // Con algo en pantalla no se vuelve a "Cargando…": el cambio de evento
+    // deja lo anterior atenuado hasta que llega el nuevo.
+    if (cached) setSummary(cached)
     setLoading(true)
     setError(null)
-    fetchSummary(eventSlug)
+    const read = cacheKey
+      ? fetchResource(cacheKey, () => fetchSummary(eventSlug), {
+          maxAgeMs: SUMMARY_MAX_AGE_MS,
+          force: reloadKey > 0,
+        })
+      : fetchSummary(eventSlug)
+    read
       .then((data) => {
         if (active) setSummary(data)
       })
@@ -168,7 +187,11 @@ export default function TicketSalesAnalyticsPanel({ events = [], fetchSummary = 
     ) : null
 
   return (
-    <section className="admin-ticket-sales-analytics" aria-labelledby="admin-ticket-sales-analytics-title">
+    <section
+      className={`admin-ticket-sales-analytics${loading && summary ? ' is-updating' : ''}`}
+      aria-labelledby="admin-ticket-sales-analytics-title"
+      aria-busy={loading || undefined}
+    >
       <header className="admin-analytics__block-head admin-ticket-sales-analytics__head">
         <div className="admin-ticket-sales-analytics__heading">
           <h3 id="admin-ticket-sales-analytics-title">{t('admin.ticketSalesAnalysis.title')}</h3>
@@ -183,7 +206,7 @@ export default function TicketSalesAnalyticsPanel({ events = [], fetchSummary = 
           title={t('admin.ticketSalesAnalysis.emptyEventsTitle')}
           lead={t('admin.ticketSalesAnalysis.emptyEventsLead')}
         />
-      ) : loading ? (
+      ) : loading && !summary ? (
         <LoadingState label={t('admin.ticketSalesAnalysis.loading')} />
       ) : error ? (
         <ErrorState

@@ -103,3 +103,76 @@ describe('PersonalDataSection — división', () => {
     expect(payload.category).toBe('Raw')
   })
 })
+
+describe('PersonalDataSection — Guardar', () => {
+  const saved = { ...athlete, division: 'Junior' }
+
+  it('sin cambios no ofrece guardar; al editar, sí', () => {
+    renderSection({ athlete: saved })
+    const save = screen.getByRole('button', { name: 'Guardar cambios' })
+    expect(save.disabled).toBe(true)
+
+    fireEvent.change(document.querySelector('input[name="phone"]'), {
+      target: { value: '1155550000' },
+    })
+    expect(save.disabled).toBe(false)
+  })
+
+  it('después de guardar vuelve a quedar sin cambios', async () => {
+    renderSection({ athlete: saved })
+    const save = screen.getByRole('button', { name: 'Guardar cambios' })
+    fireEvent.change(document.querySelector('input[name="phone"]'), {
+      target: { value: '1155550000' },
+    })
+    fireEvent.click(save)
+
+    await waitFor(() => expect(save.disabled).toBe(true))
+  })
+
+  it('la división completada por edad cuenta como cambio y se puede guardar', () => {
+    renderSection()
+    expect(screen.getByRole('button', { name: 'Guardar cambios' }).disabled).toBe(false)
+  })
+})
+
+describe('PersonalDataSection — Soy entrenador/a', () => {
+  const saved = { ...athlete, division: 'Junior' }
+  const openSports = () =>
+    fireEvent.click(document.querySelector('[aria-controls="account-sports-fields"]'))
+
+  it('sin la columna en la base no muestra el switch (guardar fallaría)', () => {
+    renderSection({ athlete: saved })
+    openSports()
+    expect(screen.queryByRole('switch', { name: 'Soy entrenador/a' })).toBeNull()
+  })
+
+  it('activarlo habilita Guardar y viaja sólo cuando cambió', async () => {
+    const { onUpdateProfile } = renderSection({
+      athlete: { ...saved, coachAvailabilityEnabled: true, isCoach: false },
+    })
+    openSports()
+    const control = screen.getByRole('switch', { name: 'Soy entrenador/a' })
+    expect(control.getAttribute('aria-checked')).toBe('false')
+    const save = screen.getByRole('button', { name: 'Guardar cambios' })
+    expect(save.disabled).toBe(true)
+
+    fireEvent.click(control)
+    expect(control.getAttribute('aria-checked')).toBe('true')
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await waitFor(() => expect(onUpdateProfile).toHaveBeenCalled())
+    expect(onUpdateProfile.mock.calls[0][1].isCoach).toBe(true)
+  })
+
+  it('si no lo tocó, el guardado no lo manda', async () => {
+    const { onUpdateProfile } = renderSection({
+      athlete: { ...saved, coachAvailabilityEnabled: true, isCoach: true },
+    })
+    fireEvent.change(document.querySelector('input[name="phone"]'), {
+      target: { value: '1155550000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(onUpdateProfile).toHaveBeenCalled())
+    expect('isCoach' in onUpdateProfile.mock.calls[0][1]).toBe(false)
+  })
+})

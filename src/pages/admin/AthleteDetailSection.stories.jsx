@@ -267,3 +267,40 @@ export const ConAccesoPendiente = {
     />
   ),
 }
+
+const MONEY_TOTALS = {
+  count: 7,
+  amounts: { ARS: 340000, USD: 30 },
+  byStatus: {
+    aprobado: { count: 4, amounts: { ARS: 255000, USD: 30 } },
+    validacion_manual: { count: 1, amounts: { ARS: 45000 } },
+    reembolsado: { count: 1, amounts: { ARS: 40000 } },
+    cancelado: { count: 1, amounts: { ARS: 0 } },
+  },
+}
+
+/**
+ * Haberes en la pestaña Pagos: los suma la base para el atleta. Con más
+ * órdenes que las que trae el snapshot, la ficha lo aclara.
+ */
+export const HaberesDelAtleta = {
+  decorators: [
+    (Story) => {
+      const original = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
+        if (url.includes('/api/athletes/admin/payment-orders')) {
+          return new Response(JSON.stringify({ orders: [], totals: MONEY_TOTALS }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return original ? original(input, init) : new Response('{}', { status: 200 })
+      }
+      return <Story />
+    },
+  ],
+  render: () => (
+    <Frame detail={buildDetail({ override: null, orderStatus: 'aprobado', cancellationCode: null })} />
+  ),
+}

@@ -207,11 +207,12 @@ function TicketAttendeeCard({
           label={t('pages.tickets.dni')}
           name={`attendee-${index}-dni`}
           value={attendee.dni}
-          onChange={(e) => onChange(index, 'dni', e.target.value.replace(/\D/g, ''))}
+          // Se recorta después de sacar los puntos: con maxLength, "40.555.666"
+          // llegaba cortado a "40.555.6" y quedaba un DNI de seis dígitos.
+          onChange={(e) => onChange(index, 'dni', e.target.value.replace(/\D/g, '').slice(0, 8))}
           error={errors[`attendee-${index}-dni`]}
           placeholder={t('pages.tickets.dniPlaceholder')}
           inputMode="numeric"
-          maxLength={16}
           autoComplete="off"
         />
       </div>
@@ -287,6 +288,7 @@ function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
           onChange={(event) => onChange('phone', event.target.value)}
           error={errors['buyer-phone']}
           placeholder={t('pages.tickets.buyerPhonePlaceholder')}
+          type="tel"
           autoComplete="tel"
           inputMode="tel"
         />
@@ -835,6 +837,22 @@ export default function TicketPurchaseSection({
         return
       }
       setErrors({})
+      // Con la cuenta abierta casi siempre la primera entrada es de quien
+      // compra: va precargada (nombre y DNI de la cuenta) y se edita si no.
+      if (account?.name && account?.dni) {
+        setAttendees((current) =>
+          current.length > 0 && !current[0].fullName.trim() && !current[0].dni.trim()
+            ? [
+                {
+                  ...current[0],
+                  fullName: account.name,
+                  dni: String(account.dni).replace(/\D/g, ''),
+                },
+                ...current.slice(1),
+              ]
+            : current,
+        )
+      }
       goToStep('buyer')
       return
     }
@@ -1273,11 +1291,25 @@ export default function TicketPurchaseSection({
     )
   }
 
+  // El botón dice lo que pasa al tocarlo: con Mercado Pago se paga ahí; con
+  // transferencia, efectivo o Wise se reserva y recién después se paga.
+  const buyMethodKey =
+    paymentMethod === 'mercado_pago'
+      ? 'buyMercadoPago'
+      : paymentMethod === 'cash_pitbull'
+        ? 'buyCash'
+        : paymentMethod === 'wise_transfer'
+          ? 'buyWise'
+          : isManualTicketPayment(paymentMethod)
+            ? 'buyTransfer'
+            : null
   const buyLabel = submitting
     ? t('pages.tickets.buySubmitting')
-    : ticketCount === 1
-      ? t('pages.tickets.buy_one')
-      : t('pages.tickets.buy_other', { count: ticketCount })
+    : editorial && buyMethodKey
+      ? t(`pages.tickets.${buyMethodKey}`)
+      : ticketCount === 1
+        ? t('pages.tickets.buy_one')
+        : t('pages.tickets.buy_other', { count: ticketCount })
   const saleBlocked = isTicketSaleBlockedError(submitError)
 
   if (editorial) {
@@ -1508,11 +1540,12 @@ export default function TicketPurchaseSection({
                   label={t('pages.tickets.dni')}
                   name={`attendee-${index}-dni`}
                   value={attendee.dni}
-                  onChange={(e) => changeAttendee(index, 'dni', e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) =>
+                    changeAttendee(index, 'dni', e.target.value.replace(/\D/g, '').slice(0, 8))
+                  }
                   error={errors[`attendee-${index}-dni`]}
                   placeholder={t('pages.tickets.dniPlaceholder')}
                   inputMode="numeric"
-                  maxLength={16}
                 />
                 <Select
                   label={t('pages.tickets.ticketTypes.legend')}

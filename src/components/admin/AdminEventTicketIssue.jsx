@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlaskConical, LoaderCircle, Receipt, Ticket } from 'lucide-react'
+import { FileDown, FlaskConical, ImageDown, LoaderCircle, Receipt, Ticket } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
 import { Field, Select } from '../ui/FormFields.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { guestPassPdfItem } from '../../lib/guestPassPdf.js'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { validateGuestPerson } from '../../services/guestListService.js'
-import { issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
+import { fetchGuestPasses, issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
 
 const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
@@ -17,7 +20,12 @@ const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
  * queda en su "Mis tickets" para recorrer QR → puerta.
  *
  * Lo emitido se muestra al instante con su código de puerta: quien la carga en
- * la mesa de acreditación puede dictarlo sin esperar el mail.
+ * la mesa de acreditación puede dictarlo sin esperar el mail, o bajar el PDF
+ * de esa entrada (la misma hoja que descarga el comprador: QR, código de
+ * puerta y código de entrada, sin DNI) para imprimirlo o mandarlo.
+ *
+ * El QR del PDF sale del token que devuelve la emisión: la lista de invitados
+ * no lo trae a propósito, así que el PDF se baja acá, al emitir.
  */
 export default function AdminEventTicketIssue({
   event,
@@ -25,7 +33,8 @@ export default function AdminEventTicketIssue({
   onIssued,
   onOpenManualSale,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const pdf = useTicketPdfExport()
   const eventSlug = event?.slug ?? ''
   const ticketTypes = useMemo(
     () => (event?.ticketTypes ?? []).filter((type) => type.active !== false),
@@ -33,14 +42,21 @@ export default function AdminEventTicketIssue({
   )
 
   const [ticketTypeId, setTicketTypeId] = useState('')
+  // Lo que lee Seguridad al escanear y el sello del PDF. Precargado: casi
+  // todas las cortesías son invitados especiales, y sin rótulo la puerta sólo
+  // muestra el tipo de entrada.
+  const [label, setLabel] = useState(() => t('admin.ticketIssue.labelDefault'))
   const [person, setPerson] = useState(EMPTY_PERSON)
   const [sendEmail, setSendEmail] = useState(true)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState('')
+  const [pdfLoading, setPdfLoading] = useState('')
   const [issued, setIssued] = useState(null)
 
   useEffect(() => {
-    if (!ticketTypeId && ticketTypes.length > 0) setTicketTypeId(ticketTypes[0].id)
+    // Con varios tipos se elige a propósito: preseleccionar el primero emitía
+    // cortesías del tipo equivocado sin que nadie lo notara.
+    if (!ticketTypeId && ticketTypes.length === 1) setTicketTypeId(ticketTypes[0].id)
   }, [ticketTypeId, ticketTypes])
 
   if (!canEdit || !eventSlug) return null
@@ -64,7 +80,7 @@ export default function AdminEventTicketIssue({
     try {
       const outcome = await issueGuestTickets(eventSlug, {
         ticketTypeId,
-        label: '',
+        label: label.trim(),
         sendEmail: sendEmail && hasEmail,
         guests: [
           {
@@ -81,7 +97,15 @@ export default function AdminEventTicketIssue({
         notifyError(message)
         return
       }
-      setIssued({ kind: 'guest', pass: outcome.passes[0] ?? null, emailed: outcome.emailed > 0 })
+      // Un tipo con dos credenciales (Espectador + ENTRENADOR) trae dos pases:
+      // el invitado necesita los dos, no solo el primero.
+      setIssued({
+        kind: 'guest',
+        pass: outcome.passes[0] ?? null,
+        passes: outcome.passes ?? [],
+        emailed: outcome.emailed > 0,
+        typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
+      })
       setPerson(EMPTY_PERSON)
       notifySuccess(t('admin.ticketIssue.issuedToast'))
       onIssued?.()
@@ -97,7 +121,13 @@ export default function AdminEventTicketIssue({
     setBusy('test')
     try {
       const pass = await issueTestTicket(eventSlug, { ticketTypeId: ticketTypeId || undefined })
-      setIssued({ kind: 'test', pass, emailed: false })
+      setIssued({
+        kind: 'test',
+        pass,
+        passes: pass ? [pass] : [],
+        emailed: false,
+        typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
+      })
       notifySuccess(t('admin.ticketIssue.testToast'))
       onIssued?.()
     } catch (error) {
@@ -106,6 +136,43 @@ export default function AdminEventTicketIssue({
       setBusy('')
     }
   }
+
+  /** PDF o imagen PNG de la misma hoja: los dos con el QR y el código de puerta. */
+  async function downloadPdf(format = 'pdf') {
+    const pass = issued?.pass
+    if (!pass?.qrToken || pdf.busy || pdfLoading) return
+    setPdfLoading(format)
+    try {
+      // Una cortesía se pide por la misma ruta que la lista: trae las jornadas
+      // y el rótulo, y la entrega queda en la auditoría. La de prueba no es
+      // de la lista: sale con lo que devolvió la emisión.
+      const fresh =
+        issued.kind === 'guest' && pass.orderId
+          ? ((await fetchGuestPasses(eventSlug, [pass.orderId])) ?? [])
+          : []
+      const source = fresh.length
+        ? fresh
+        : issued.passes.map((entry) => ({ ...entry, ticketTypeName: issued.typeName }))
+      // Todas las credenciales de la orden en un mismo PDF, una hoja por QR.
+      const items = source
+        .filter((entry) => entry.qrToken)
+        .map((entry) => guestPassPdfItem(entry, event, locale))
+      if (items.length === 0) return
+      await pdf.run({
+        items,
+        heroUrl: event.heroImageUrl ?? null,
+        filename: items[0].filename,
+        title: event.title || '',
+        format,
+      })
+    } catch (error) {
+      notifyError(error?.message ?? t('admin.ticketIssue.pdfFailed'))
+    } finally {
+      setPdfLoading('')
+    }
+  }
+
+  const canDownloadPdf = Boolean(issued?.pass?.qrToken)
 
   return (
     <section
@@ -158,8 +225,23 @@ export default function AdminEventTicketIssue({
             value={ticketTypeId}
             error={errors.ticketTypeId ? t(errors.ticketTypeId) : undefined}
             onChange={(changeEvent) => setTicketTypeId(changeEvent.target.value)}
-            options={ticketTypes.map((type) => [type.id, type.name])}
+            options={[
+              ['', t('admin.guestList.ticketTypePlaceholder')],
+              ...ticketTypes.map((type) => [type.id, type.name]),
+            ]}
           />
+          <div className="admin-ticket-issue__label">
+            <Field
+              name="ticket-issue-label"
+              label={t('admin.ticketIssue.label')}
+              value={label}
+              maxLength={60}
+              autoComplete="off"
+              aria-describedby="ticket-issue-label-hint"
+              onChange={(changeEvent) => setLabel(changeEvent.target.value)}
+            />
+            <small id="ticket-issue-label-hint">{t('admin.ticketIssue.labelHint')}</small>
+          </div>
           <Field
             name="ticket-issue-name"
             label={t('admin.ticketIssue.name')}
@@ -196,7 +278,9 @@ export default function AdminEventTicketIssue({
             <span>
               {t('admin.ticketIssue.sendEmail')}
               <small>
-                {hasEmail ? t('admin.ticketIssue.sendEmailHint') : t('admin.ticketIssue.noEmailHint')}
+                {hasEmail
+                  ? t('admin.ticketIssue.sendEmailHint')
+                  : t('admin.ticketIssue.noEmailHint')}
               </small>
             </span>
           </label>
@@ -217,6 +301,11 @@ export default function AdminEventTicketIssue({
         <div className="admin-ticket-issue__result" role="status" aria-live="polite">
           <div className="admin-ticket-issue__result-who">
             <strong>{issued.pass.attendeeName}</strong>
+            {issued.kind === 'guest' && issued.pass.credentialLabel ? (
+              <span className="admin-ticket-issue__result-label">
+                {issued.pass.credentialLabel}
+              </span>
+            ) : null}
             <small>
               {issued.kind === 'test'
                 ? t('admin.ticketIssue.resultTest')
@@ -225,11 +314,62 @@ export default function AdminEventTicketIssue({
                   : t('admin.ticketIssue.resultNoEmail')}
             </small>
           </div>
-          <div className="admin-ticket-issue__result-code">
-            <span>{t('admin.ticketIssue.gateCode')}</span>
-            <strong className="data-table__mono">{issued.pass.gateCode || '—'}</strong>
-            <small className="data-table__mono">{issued.pass.ticketCode}</small>
-          </div>
+          {issued.passes.map((entry) => (
+            <div key={entry.qrToken ?? entry.ticketCode} className="admin-ticket-issue__result-code">
+              <span>
+                {issued.passes.length > 1 && entry.credentialLabel
+                  ? `${t('admin.ticketIssue.gateCode')} · ${entry.credentialLabel}`
+                  : t('admin.ticketIssue.gateCode')}
+              </span>
+              <strong className="data-table__mono">{entry.gateCode || '—'}</strong>
+              <small className="data-table__mono">{entry.ticketCode}</small>
+            </div>
+          ))}
+          {canDownloadPdf ? (
+            <div className="admin-ticket-issue__result-pdf">
+              <div className="admin-ticket-issue__result-pdf-actions">
+                <Button
+                  variant="outline"
+                  onClick={() => downloadPdf('pdf')}
+                  disabled={pdf.busy || Boolean(pdfLoading)}
+                  aria-busy={pdfLoading === 'pdf'}
+                >
+                  {pdfLoading === 'pdf' ? (
+                    <LoaderCircle size={15} aria-hidden className="is-spinning" />
+                  ) : (
+                    <FileDown size={15} aria-hidden />
+                  )}
+                  {pdfLoading === 'pdf' ? t('admin.ticketIssue.pdfBusy') : t('admin.ticketIssue.pdf')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => downloadPdf('png')}
+                  disabled={pdf.busy || Boolean(pdfLoading)}
+                  aria-busy={pdfLoading === 'png'}
+                >
+                  {pdfLoading === 'png' ? (
+                    <LoaderCircle size={15} aria-hidden className="is-spinning" />
+                  ) : (
+                    <ImageDown size={15} aria-hidden />
+                  )}
+                  {pdfLoading === 'png' ? t('admin.ticketIssue.imageBusy') : t('admin.ticketIssue.image')}
+                </Button>
+              </div>
+              {pdf.failed ? (
+                <small role="alert">{t('admin.ticketIssue.pdfFailed')}</small>
+              ) : (
+                <small>{t('admin.ticketIssue.pdfHint')}</small>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {pdf.job ? (
+        <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+          {pdf.job.items.map((item) => (
+            <TicketPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+          ))}
         </div>
       ) : null}
     </section>

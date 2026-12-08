@@ -38,6 +38,12 @@
     border-radius var(--transition-base);
 }
 
+/* Siguiendo un scroll o un reflujo: sin transición, pegado al elemento. La
+   transición queda para el salto de un paso al siguiente. */
+.admin-tour-spotlight.is-following {
+  transition: none;
+}
+
 .admin-tour-card {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);

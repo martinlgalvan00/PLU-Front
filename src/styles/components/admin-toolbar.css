@@ -75,6 +75,84 @@
   display: none;
 }
 
+/* El mismo campo de búsqueda en todo el panel: Eventos (popoverbar) y Usuarios
+   dibujaban una línea subrayada; ahora comparten caja, alto y foco con Atletas. */
+.admin-shell .admin-list-section .admin-filter-popoverbar__toolbar .admin-filters__search,
+.admin-shell .admin-users .admin-users__search {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 10px;
+  box-shadow: none;
+  gap: 10px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.admin-shell .admin-users .admin-users__search {
+  max-width: 30rem;
+}
+
+.admin-shell .admin-list-section .admin-filter-popoverbar__toolbar .admin-filters__search:focus-within,
+.admin-shell .admin-users .admin-users__search:focus-within {
+  border-color: var(--admin-ink);
+  box-shadow: 0 0 0 3px var(--admin-focus-soft);
+}
+
+/* Selectores de Usuarios: misma altura y radio que el botón «Filtros». */
+.admin-shell .admin-users .admin-users__filter select {
+  background: transparent;
+  border-radius: 10px;
+  min-height: 40px;
+  padding: 0 28px 0 14px;
+}
+
+.admin-shell .admin-users .admin-users__filter svg {
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+}
+
+/* Selectores en píldora y grupo segmentado de Eventos: misma caja de 40px y
+   radio 10 que la búsqueda y «Filtros», en vez de cápsulas de 36 y 44px. */
+.admin-shell .admin-filter-pill {
+  background: var(--admin-surface);
+  border-color: var(--admin-hairline-strong);
+  border-radius: 10px;
+  min-height: 40px;
+}
+
+.admin-shell .admin-filter-pill:hover {
+  border-color: var(--admin-muted);
+}
+
+.admin-shell .admin-filter-pill.is-active {
+  border-color: var(--admin-ink);
+}
+
+.admin-shell .admin-filter-pill__trigger {
+  border-radius: 10px;
+  color: var(--admin-text-secondary);
+  font-size: 13.5px;
+  font-weight: 550;
+  min-height: 38px;
+}
+
+.admin-shell .admin-events-views {
+  border-color: var(--admin-hairline-strong);
+  border-radius: 12px;
+  min-height: 40px;
+  padding: 2px;
+}
+
+.admin-shell .admin-events-views__tab {
+  border-radius: 9px;
+  min-height: 34px;
+}
+
 /* ---- «Filtros» ---- */
 
 .admin-toolbar__trigger {
@@ -659,5 +737,57 @@
   .admin-toolbar__option,
   .admin-shell .admin-toolbar .admin-filters__search {
     transition: none;
+  }
+}
+
+/* Rieles que scrollean de costado (estados de la lista en el teléfono,
+   estados de Cobros): el último rótulo quedaba cortado en seco contra el
+   borde ("Validación m") sin decir que había más. Un desvanecido de 24px
+   aparece solo del lado donde queda contenido, atado al scroll del propio
+   riel: sin desborde la línea de tiempo queda inactiva y no hay máscara.
+   Navegadores sin scroll-timeline lo ven como antes. No es movimiento (no
+   se anima en el tiempo), así que no depende de prefers-reduced-motion. */
+@property --rail-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --rail-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes admin-filter-rail-fade {
+  from {
+    --rail-fade-start: 0px;
+    --rail-fade-end: 24px;
+  }
+
+  8%,
+  92% {
+    --rail-fade-start: 24px;
+    --rail-fade-end: 24px;
+  }
+
+  to {
+    --rail-fade-start: 24px;
+    --rail-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .admin-shell .admin-toolbar__segments,
+  .admin-shell .admin-filter-chips {
+    animation: admin-filter-rail-fade linear both;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--rail-fade-start),
+      #000 calc(100% - var(--rail-fade-end)),
+      transparent 100%
+    );
   }
 }

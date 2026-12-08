@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Clock3, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock3, ShieldCheck } from 'lucide-react'
 import { m } from 'motion/react'
 import heroPhoto from '../assets/DSC00392-display.jpg'
 import heroPhotoAvif from '../assets/DSC00392-display.avif'
@@ -209,11 +209,14 @@ export default function TicketsPage({
   )
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
 
-  const heroMark =
-    String(selectedEvent?.title ?? '')
-      .trim()
-      .split(/\s+/)[0]
-      ?.toUpperCase() || t('pages.ticketsPage.heroWatermark')
+  // Precio "desde" de la portada: el tipo más barato del evento elegido.
+  const heroFromPrice = ticketSalesOpen ? cheapestTicketTypePrice(pricing) : null
+  // "Mis tickets" va arriba con una compra recuperada (es lo que la persona
+  // vino a ver) o con la sesión abierta cuando no hay venta. Con la venta
+  // abierta, primero la compra: quien ya tiene entradas llega a las suyas con
+  // el link de la portada, y quien viene a comprar no scrollea por encima de
+  // una billetera (o de un "todavía no tenés entradas").
+  const mineFirst = Boolean(pageOrder || (session && !ticketSalesOpen))
 
   // `visibleCreatedOrder` matchea por evento seleccionado: si la entrada
   // recuperada es de otro evento en venta (dos eventos con venta simultánea),
@@ -258,140 +261,8 @@ export default function TicketsPage({
     onCreateAccount: () => onNavigate?.('register'),
   }
 
-  return (
-    <main className={`tickets-page${holdingPass ? ' tickets-page--holding' : ''}`}>
-      <HeroRoot
-        className={`tickets-page__hero${reducedMotion ? '' : ' tickets-page__hero--motion'}`}
-        aria-labelledby="tickets-page-title"
-        {...heroRootProps}
-      >
-        {holdingPass ? null : (
-          <>
-        <div className="tickets-page__hero-backdrop" aria-hidden>
-          <ResponsivePhoto
-            className="tickets-page__hero-backdrop-img"
-            avif={{ 480: heroPhotoAvif480, 800: heroPhotoAvif800, 1153: heroPhotoAvif }}
-            webp={{ 480: heroPhotoWebp480, 800: heroPhotoWebp800, 1153: heroPhotoWebp }}
-            src={heroPhoto}
-            alt=""
-            sizes="100vw"
-            loading="eager"
-            fetchPriority="high"
-          />
-        </div>
-        <div className="tickets-page__hero-atmosphere" aria-hidden />
-        {reducedMotion ? (
-          <p className="tickets-page__hero-watermark" aria-hidden>
-            {heroMark}
-          </p>
-        ) : (
-          <m.p
-            className="tickets-page__hero-watermark"
-            aria-hidden
-            variants={{
-              hidden: { y: 28, scale: 0.97 },
-              visible: {
-                y: 0,
-                scale: 1,
-                transition: { duration: 0.75, ease: [0.22, 1, 0.36, 1] },
-              },
-            }}
-          >
-            {heroMark}
-          </m.p>
-        )}
-          </>
-        )}
+  const mineSection = checkoutOwnsTickets ? null : (
 
-        <div className="tickets-page__shell tickets-page__hero-inner">
-          <Item {...itemProps}>
-            <button
-              type="button"
-              className="tickets-page__back"
-              onClick={() => onNavigate('pitbull')}
-            >
-              <ArrowLeft size={15} aria-hidden />
-              {t('pages.ticketsPage.backToEvent')}
-            </button>
-          </Item>
-
-          {holdingPass ? null : <Item {...itemProps} className="tickets-page__hero-stripe" aria-hidden />}
-
-          <div className="tickets-page__hero-frame">
-            <div className="tickets-page__hero-copy">
-              {holdingPass ? (
-                <h1 id="tickets-page-title">
-                  {selectedEvent?.title ?? t('pages.ticketsPage.title')}
-                </h1>
-              ) : (
-                <>
-              <Item {...itemProps}>
-                <p className="tickets-page__brand">{t('pages.ticketsPage.passBrand')}</p>
-              </Item>
-              <Item {...itemProps}>
-                <p className="tickets-page__eyebrow">{t('pages.ticketsPage.eyebrow')}</p>
-              </Item>
-              <Item {...itemProps}>
-                <h1 id="tickets-page-title">
-                  {selectedEvent?.title ?? t('pages.ticketsPage.title')}
-                </h1>
-              </Item>
-              <Item {...itemProps}>
-                <div
-                  className="tickets-page__dateline"
-                  aria-label={t('pages.ticketsPage.eventMetaAria')}
-                >
-                  <p className="tickets-page__dateline-date">
-                    {selectedEvent?.date ?? t('pages.ticketsPage.dateFallback')}
-                  </p>
-                  <p className="tickets-page__dateline-venue">
-                    {selectedEvent?.venue ?? t('pages.ticketsPage.venueFallback')}
-                  </p>
-                </div>
-              </Item>
-              <Item {...itemProps}>
-                <p className="tickets-page__lead">{t('pages.ticketsPage.lead')}</p>
-              </Item>
-
-              {ticketSalesOpen && availabilityRemaining != null ? (
-                <Item {...itemProps}>
-                  <TicketAvailabilityBadge remaining={availabilityRemaining} />
-                </Item>
-              ) : null}
-
-              {!ticketSalesOpen && ticketOffer.status !== 'pending' ? (
-                <Item {...itemProps}>
-                  <p className="tickets-page__sales-paused" role="status">
-                    <Clock3 size={15} aria-hidden />
-                    <span>
-                      {ticketOffer.status === 'blocked'
-                        ? ticketClosedLead
-                        : t('pages.ticketsPage.salesPaused')}
-                    </span>
-                  </p>
-                </Item>
-              ) : null}
-
-              <Item {...itemProps}>
-                <div className="tickets-page__hero-actions">
-                  <a className="tickets-page__hero-link" href="#mis-tickets">
-                    {t('pages.ticketsPage.heroMyTickets')}
-                  </a>
-                  {ticketSalesOpen ? (
-                    <a className="tickets-page__hero-link" href="#pass-preview">
-                      {t('pages.ticketsPage.heroSeePass')}
-                    </a>
-                  ) : null}
-                </div>
-              </Item>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </HeroRoot>
-
-      {checkoutOwnsTickets ? null : (
         <Reveal
           as="section"
           id="mis-tickets"
@@ -438,7 +309,128 @@ export default function TicketsPage({
             )}
           </div>
         </Reveal>
-      )}
+  )
+
+  return (
+    <main className={`tickets-page${holdingPass ? ' tickets-page--holding' : ''}`}>
+      <HeroRoot
+        className={`tickets-page__hero${holdingPass ? '' : ' surface-dark-island'}${reducedMotion ? '' : ' tickets-page__hero--motion'}`}
+        aria-labelledby="tickets-page-title"
+        {...heroRootProps}
+      >
+        {holdingPass ? null : (
+          <>
+        <div className="tickets-page__hero-backdrop" aria-hidden>
+          <ResponsivePhoto
+            className="tickets-page__hero-backdrop-img"
+            avif={{ 480: heroPhotoAvif480, 800: heroPhotoAvif800, 1153: heroPhotoAvif }}
+            webp={{ 480: heroPhotoWebp480, 800: heroPhotoWebp800, 1153: heroPhotoWebp }}
+            src={heroPhoto}
+            alt=""
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="high"
+          />
+        </div>
+        <div className="tickets-page__hero-atmosphere" aria-hidden />
+          </>
+        )}
+
+        <div className="tickets-page__shell tickets-page__hero-inner">
+          <Item {...itemProps}>
+            <button
+              type="button"
+              className="tickets-page__back"
+              onClick={() => onNavigate('pitbull')}
+            >
+              <ArrowLeft size={15} aria-hidden />
+              {t('pages.ticketsPage.backToEvent')}
+            </button>
+          </Item>
+
+          <div className="tickets-page__hero-frame">
+            <div className="tickets-page__hero-copy">
+              {holdingPass ? (
+                <h1 id="tickets-page-title">
+                  {selectedEvent?.title ?? t('pages.ticketsPage.title')}
+                </h1>
+              ) : (
+                <>
+              <Item {...itemProps}>
+                <p className="tickets-page__eyebrow">{t('pages.ticketsPage.eyebrow')}</p>
+              </Item>
+              <Item {...itemProps}>
+                <h1 id="tickets-page-title">
+                  {selectedEvent?.title ?? t('pages.ticketsPage.title')}
+                </h1>
+              </Item>
+              <Item {...itemProps}>
+                <div
+                  className="tickets-page__dateline"
+                  aria-label={t('pages.ticketsPage.eventMetaAria')}
+                >
+                  <p className="tickets-page__dateline-date">
+                    {selectedEvent?.date ?? t('pages.ticketsPage.dateFallback')}
+                  </p>
+                  <p className="tickets-page__dateline-venue">
+                    {selectedEvent?.venue ?? t('pages.ticketsPage.venueFallback')}
+                  </p>
+                </div>
+              </Item>
+              <Item {...itemProps}>
+                <p className="tickets-page__lead">{t('pages.ticketsPage.lead')}</p>
+              </Item>
+
+              {ticketSalesOpen && availabilityRemaining != null ? (
+                <Item {...itemProps}>
+                  <TicketAvailabilityBadge remaining={availabilityRemaining} />
+                </Item>
+              ) : null}
+
+              {!ticketSalesOpen && ticketOffer.status !== 'pending' ? (
+                <Item {...itemProps}>
+                  <p className="tickets-page__sales-paused" role="status">
+                    <Clock3 size={15} aria-hidden />
+                    <span>
+                      {ticketOffer.status === 'blocked'
+                        ? ticketClosedLead
+                        : t('pages.ticketsPage.salesPaused')}
+                    </span>
+                  </p>
+                </Item>
+              ) : null}
+
+              <Item {...itemProps}>
+                <div className="tickets-page__hero-actions">
+                  {ticketSalesOpen && !holdingPass ? (
+                    <a className="tickets-page__hero-cta motion-icon-shift" href="#checkout">
+                      {t('pages.ticketsPage.heroCta')}
+                      <ArrowRight
+                        size={15}
+                        aria-hidden
+                        className="tickets-page__hero-cta-icon motion-icon-shift__target"
+                      />
+                    </a>
+                  ) : null}
+                  {heroFromPrice ? (
+                    <p className="tickets-page__hero-price">
+                      <span>{t('pages.ticketsPage.heroFrom')}</span>
+                      <strong>{money(heroFromPrice, locale)}</strong>
+                    </p>
+                  ) : null}
+                  <a className="tickets-page__hero-link" href="#mis-tickets">
+                    {t('pages.ticketsPage.heroMyTickets')}
+                  </a>
+                </div>
+              </Item>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </HeroRoot>
+
+      {mineFirst ? mineSection : null}
 
       <Reveal
         as="section"
@@ -550,6 +542,8 @@ export default function TicketsPage({
           </div>
         </div>
       </Reveal>
+
+      {mineFirst ? null : mineSection}
 
       {holdingPass ? null : (
       <Reveal

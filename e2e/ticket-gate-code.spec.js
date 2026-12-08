@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { TICKET_GATE_CODE_ALPHABET, normalizeGateCode } from '../src/lib/ticketGateCode.js'
 import { FIXTURE_PATH } from './global-setup.js'
-import { resolveLocalSupabase } from './local-supabase.js'
+import { resolveLocalSupabase, seedHistoricalCheckIn } from './local-supabase.js'
 import {
   assertScanResult,
   loginSecurityGate,
@@ -12,6 +12,7 @@ import {
   openSecurityGate,
   scanCredential,
   ticketCredentialScanValue,
+  IDENTIFIED,
 } from './security-gate-helpers.js'
 import { navigateToTickets } from './ticket-purchase-helpers.js'
 
@@ -25,6 +26,10 @@ import { navigateToTickets } from './ticket-purchase-helpers.js'
 
 let fixture
 let admin
+// Tipos que crea esta spec: se apagan al final para que las de compra, que
+// corren después sobre el mismo evento, no vean un "Pase dos días E2E" de más
+// (con un reintento quedaban dos con el mismo nombre).
+const createdTypeIds = []
 
 test.beforeAll(async () => {
   fixture = JSON.parse(await readFile(FIXTURE_PATH, 'utf8'))
@@ -32,6 +37,11 @@ test.beforeAll(async () => {
   admin = createClient(supabase.url, supabase.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
+})
+
+test.afterAll(async () => {
+  if (createdTypeIds.length === 0) return
+  await admin.from('ticket_types').update({ active: false }).in('id', createdTypeIds)
 })
 
 function argentinaDate(offsetDays = 0) {
@@ -92,7 +102,7 @@ async function recoverPaidPass(page, { reference, email, gateCode, name }) {
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
   await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(gateCode)
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText(name)
-  await expect(confirmation.getByRole('button', { name: /descargar entrada/i })).toBeEnabled()
+  await expect(confirmation.getByRole('button', { name: /descargar imagen/i })).toBeEnabled()
   await expect(confirmation.getByRole('button', { name: /imprimir entrada/i })).toBeEnabled()
 }
 
@@ -117,7 +127,7 @@ test.describe('Código de puerta', () => {
     })
 
     const downloadPromise = page.waitForEvent('download', { timeout: 25_000 })
-    await page.getByRole('button', { name: /descargar entrada/i }).click()
+    await page.getByRole('button', { name: /descargar imagen/i }).click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/sol-puerta/i)
     expect(download.suggestedFilename()).toMatch(/png$/i)
@@ -132,7 +142,7 @@ test.describe('Código de puerta', () => {
     const spoken = pass.gate_code.toLowerCase().replace('-', ' ')
     await scanCredential(page, spoken)
     await assertScanResult(page, {
-      outcome: /habilitado para ingresar/i,
+      outcome: IDENTIFIED,
       name: 'Sol Puerta',
       label: 'Entrada general',
     })
@@ -170,6 +180,7 @@ test.describe('Código de puerta', () => {
       .select('id')
       .single()
     if (typeError) throw new Error(typeError.message)
+    createdTypeIds.push(type.id)
 
     const existingDay = await admin
       .from('event_days')
@@ -235,15 +246,13 @@ test.describe('Código de puerta', () => {
     const [pass] = bought.credentials
     assertGateCode(pass.gate_code)
 
-    const otherDay = await admin.from('check_ins').insert({
-      event_id: fixture.ticketEventId,
-      organization_id: eventRow.organization_id,
-      attendee_kind: 'spectator',
-      ticket_id: pass.id,
+    await seedHistoricalCheckIn({
+      eventId: fixture.ticketEventId,
+      organizationId: eventRow.organization_id,
+      ticketId: pass.id,
       gate: 'Puerta',
-      access_window_key: `event_day:${tomorrow}`,
+      accessWindowKey: `event_day:${tomorrow}`,
     })
-    if (otherDay.error) throw new Error(otherDay.error.message)
 
     await openSecurityGate(page, fixture.ticketEventSlug)
     await loginSecurityGate(page, {
@@ -253,7 +262,7 @@ test.describe('Código de puerta', () => {
 
     await scanCredential(page, pass.gate_code.replace('-', ''))
     await assertScanResult(page, {
-      outcome: /habilitado para ingresar/i,
+      outcome: IDENTIFIED,
       name: 'Día Dos',
       label: 'Pase dos días',
     })

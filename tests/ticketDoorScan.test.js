@@ -73,13 +73,14 @@ describe('escaneo de puerta con código dictado', () => {
       }
     })
 
-    const spoken = await resolveTicketScan('k4m 7qp', { staff: true })
-    const scanned = await resolveTicketScan(QR_TOKEN, { staff: true })
+    const staffContext = { staff: true, defaultEventSlug: 'pitbull' }
+    const spoken = await resolveTicketScan('k4m 7qp', staffContext)
+    const scanned = await resolveTicketScan(QR_TOKEN, staffContext)
 
     expect(apiGet).not.toHaveBeenCalled()
     expect(apiPost).toHaveBeenCalledTimes(2)
-    expect(apiPost).toHaveBeenCalledWith('/api/tickets/checkin/preview', { code: 'k4m 7qp' })
-    expect(apiPost).toHaveBeenCalledWith('/api/tickets/checkin/preview', { code: QR_TOKEN })
+    expect(apiPost).toHaveBeenCalledWith('/api/tickets/checkin/preview', { code: 'k4m 7qp', eventSlug: 'pitbull' }, {})
+    expect(apiPost).toHaveBeenCalledWith('/api/tickets/checkin/preview', { code: QR_TOKEN, eventSlug: 'pitbull' }, {})
     expect(spoken.qrToken).toBe(QR_TOKEN)
     expect(scanned.outcome).toBe('ready')
     expect(spoken.ticket.gateCode).toBe('K4M-7QP')

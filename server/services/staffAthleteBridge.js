@@ -39,19 +39,27 @@ async function findAthleteByEmail(client, organizationId, email) {
   )
 }
 
-async function ensureEmailVerified(client, athlete) {
+/**
+ * Busca, por email, si el perfil de atleta existente puede ser de esta cuenta.
+ * Un perfil con el email sin verificar lo pudo crear cualquiera tipeando ese
+ * email: unirlo le daba al staff la cuenta de un tercero (y al tercero, lo que
+ * el staff cargara ahí). Se une sólo si el atleta ya probó que la casilla es suya.
+ */
+export function bridgeableAthlete(athlete) {
   if (athlete.email_verified_at) return athlete
-  const updated = assertSupabaseResult(
-    await client
-      .from('athletes')
-      .update({ email_verified_at: new Date().toISOString() })
-      .eq('id', athlete.id)
-      .is('email_verified_at', null)
-      .select('id, full_name, email, status, email_verified_at, document_id')
-      .maybeSingle(),
-    'No se pudo marcar el correo del atleta como verificado.',
+  throw new HttpError(
+    409,
+    'Ya hay un perfil de atleta con tu email que todavía no se confirmó. Entrá como atleta con "Olvidé mi contraseña" para confirmarlo y volvé a intentar.',
+    { code: 'athlete_email_unverified' },
   )
-  return updated ?? { ...athlete, email_verified_at: new Date().toISOString() }
+}
+
+/** Si ese email ya es de un atleta (cualquiera sea su estado). */
+export async function athleteEmailExists(client, email, organizationId = PRIMARY_ORGANIZATION_ID) {
+  requireSupabaseClient(client)
+  const normalized = normalizeEmail(email)
+  if (!normalized) return false
+  return Boolean(await findAthleteByEmail(client, organizationId, normalized))
 }
 
 async function createAthleteFromStaff(client, organizationId, staffUser) {
@@ -134,7 +142,7 @@ export async function ensureAthleteForStaff({
     throw new HttpError(403, 'Este perfil de atleta está bloqueado.')
   }
 
-  athlete = await ensureEmailVerified(client, athlete)
+  if (!created) athlete = bridgeableAthlete(athlete)
 
   return { athlete, created }
 }

@@ -1,6 +1,6 @@
 import { applyAthleteCheckinGate } from '../lib/athleteCredential.js'
 import { ApiError } from '../lib/api.js'
-import { credentialOpensZone } from './securityZoneService.js'
+import { canZoneScanCredential, credentialOpensZone } from './securityZoneService.js'
 import { WARMUP_ZONE_SCOPE, warmupAdmits } from '../lib/warmupAccess.js'
 import { getMembershipByCodeOrToken, getStaffMembershipCredential } from './athleteApi.js'
 import { memberCodeLookupCandidates } from '../../shared/spokenMemberCode.js'
@@ -8,10 +8,15 @@ import { resolveTicketDoorCredential } from '../lib/ticketGateCode.js'
 import {
   mapApiTicket,
   previewTicketScan,
+  resolveAthleteGateCode,
   resolveTicketGateCode,
   verifyTicketByQrToken,
 } from './ticketApi.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
+import { TICKET_ACCESS_USAGE_MODE } from '../lib/ticketValidityPolicy.js'
+import { doorDate } from '../lib/doorClock.js'
+import { staffPortraitUrl } from '../lib/athleteDoorProfile.js'
+import { withDoorDeadline } from './doorRetry.js'
 
 /**
  * Código PLU del rechazo del servidor → outcome de escaneo. El código es la
@@ -25,6 +30,10 @@ const CHECKIN_REJECTION_OUTCOME_BY_CODE = Object.freeze({
   PLU14: 'not_yet_valid',
   PLU15: 'expired',
   PLU16: 'wrong_zone',
+  // Motor de acreditación: el QR fue reemplazado (reemisión) o la clave de
+  // idempotencia chocó con otro pedido. Ninguno es "sin pago".
+  credential_reissued: 'reissued',
+  idempotency_conflict: 'uncertain',
 })
 
 /** Clasifica el rechazo de `POST /api/tickets/checkin/:qrToken` por código PLU. */
@@ -53,13 +62,27 @@ export function scheduleDayIndexes(schedule) {
   return typeof schedule?.dayIndex === 'number' ? [schedule.dayIndex] : 'all'
 }
 
-function buildAthleteRow(registration, athlete, membership, warmup = null) {
+function buildAthleteRow(
+  registration,
+  athlete,
+  membership,
+  warmup = null,
+  { coaches = null, portraitUrl = null, doorWindow = null } = {},
+) {
   return {
     id: `reg-${registration.id}`,
     registrationId: registration.id,
     type: 'atleta',
     name: athlete?.fullName,
     document: athlete?.documentId,
+    // Identidad para cotejar en la puerta (sólo vía staff): edad y foto.
+    birthDate: athlete?.birthDate ?? null,
+    portraitUrl,
+    eventTitle: registration.event ?? null,
+    // Quién lo entrena: validado en el pesaje o declarado en su perfil.
+    coaches,
+    // Días del torneo en que la credencial abre la puerta (sólo staff).
+    doorWindow,
     meta: [registration.category, registration.division].filter(Boolean).join(' · '),
     dayIndexes: 'all',
     schedule: registration.schedule ?? null,
@@ -97,6 +120,10 @@ export function checkinTypeLabel(row, t) {
   return row?.credentialLabel || t('admin.checkin.spectator')
 }
 
+export function isCoachCheckinCredential(label) {
+  return /\b(?:entrenador(?:a|es|as)?|coach(?:es)?)\b/i.test(label ?? '')
+}
+
 export function buildTicketRow(ticket) {
   return {
     id: `tkt-${ticket.id}`,
@@ -123,6 +150,24 @@ export function buildTicketRow(ticket) {
     validFrom: ticket.validFrom ?? null,
     validUntil: ticket.validUntil ?? null,
     validityMode: ticket.validityMode ?? null,
+    // Cómo se consume el ingreso: hace falta para encolarlo con su día.
+    accessUsageMode: ticket.accessUsageMode ?? null,
+    accessWindowKey: ticket.accessWindowKey ?? null,
+  }
+}
+
+/**
+ * Cuántos ingresos da una entrada y si le queda el de ahora: "un solo ingreso"
+ * o "uno por jornada". Es lo que el guardia le dice al espectador que discute
+ * ("ya entré a la mañana, salí a comer"): la entrada de público no es un pase
+ * libre. `checkedInAt` es el ingreso de la ventana vigente (la del día, en las
+ * de una por jornada), así que "usado" ya habla de ahora.
+ */
+export function ticketEntryAllowance(row) {
+  if (!row || row.type === 'atleta') return null
+  return {
+    perDay: row.accessUsageMode === TICKET_ACCESS_USAGE_MODE.ONCE_PER_EVENT_DAY,
+    used: Boolean(row.checkedInAt) || row.status === 'usada',
   }
 }
 
@@ -144,16 +189,52 @@ export function applyTicketZoneOutcome(resolved, zoneScope) {
   return { ...resolved, outcome: 'wrong_zone', canCheckIn: false }
 }
 
-export function canAdmitCheckinRow(row, { canCheckIn = false, zoneScope = null } = {}) {
-  if (!canCheckIn || row?.status !== 'pagada') return false
-  // Competidor: la puerta todos los días; la entrada en calor, el día que
-  // compite o entrena a alguien que compite (lo repite staff_check_in_registration).
-  if (row.type === 'atleta') return warmupAdmits(row.warmup, zoneScope)
-  const validity = ticketValidityStatus(row)
-  if (validity === TICKET_VALIDITY_STATUS.UPCOMING || validity === TICKET_VALIDITY_STATUS.EXPIRED) {
-    return false
+/**
+ * La credencial del competidor abre la puerta sólo en los días del torneo
+ * (`staff_check_in_registration`, PLU14/PLU15). Sin fechas no hay qué negar.
+ * Sólo pisa un "habilitado": "ya ingresó" o "sin pago" dicen más.
+ */
+export function athleteDoorWindowOutcome(outcome, doorWindow, now = doorDate()) {
+  if (outcome !== 'ready' || !doorWindow) return outcome
+  const validity = ticketValidityStatus(doorWindow, now)
+  if (validity === TICKET_VALIDITY_STATUS.UPCOMING) return 'not_yet_valid'
+  if (validity === TICKET_VALIDITY_STATUS.EXPIRED) return 'expired'
+  return outcome
+}
+
+/**
+ * Por qué una fila de la lista no se puede ingresar desde este puesto, o null
+ * si se puede. Es la regla de `canAdmitCheckinRow` dicha con nombre: la tabla
+ * la muestra debajo del botón para que seguridad no vea un "Registrar ingreso"
+ * gris sin explicación en alguien que figura como pagado.
+ *
+ * - `permission`: la cuenta no registra ingresos.
+ * - `status`: no está paga (o ya entró); la pastilla de estado ya lo dice.
+ * - `zone` / `warmup`: la credencial no abre este puesto.
+ * - `not_yet` / `expired`: fuera de las fechas en que vale.
+ */
+export function admitBlockReason(row, { canCheckIn = false, zoneScope = null } = {}) {
+  if (!canCheckIn) return 'permission'
+  if (row?.status !== 'pagada') return 'status'
+  // Competidor: la puerta todos los días del torneo; la entrada en calor, el
+  // día que compite o entrena a alguien que compite (lo repite
+  // staff_check_in_registration).
+  if (row.type === 'atleta') {
+    if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) return 'zone'
+    if (!warmupAdmits(row.warmup, zoneScope)) return 'warmup'
+    const window = athleteDoorWindowOutcome('ready', row.doorWindow)
+    if (window === 'not_yet_valid') return 'not_yet'
+    if (window === 'expired') return 'expired'
+    return null
   }
-  return credentialOpensZone(row.credentialScopes, zoneScope)
+  const validity = ticketValidityStatus(row, doorDate())
+  if (validity === TICKET_VALIDITY_STATUS.UPCOMING) return 'not_yet'
+  if (validity === TICKET_VALIDITY_STATUS.EXPIRED) return 'expired'
+  return credentialOpensZone(row.credentialScopes, zoneScope) ? null : 'zone'
+}
+
+export function canAdmitCheckinRow(row, options = {}) {
+  return admitBlockReason(row, options) === null
 }
 
 /**
@@ -163,14 +244,27 @@ export function canAdmitCheckinRow(row, { canCheckIn = false, zoneScope = null }
  * de staff se pide por la API autenticada; sin sesión se cae a la pública, que
  * es la que consume la página de verificación del QR.
  */
-function readCredential(code, slug, staff) {
+function readCredential(code, slug, staff, timeoutMs) {
   if (!staff) return getMembershipByCodeOrToken(code, slug)
-  return getStaffMembershipCredential(code, slug).catch((error) => {
-    if (error instanceof ApiError && [401, 403].includes(error.status)) {
-      return getMembershipByCodeOrToken(code, slug)
-    }
-    throw error
-  })
+  const request = getStaffMembershipCredential(code, slug, timeoutMs ? { timeoutMs } : {})
+  return timeoutMs ? withDoorDeadline(request, timeoutMs) : request
+}
+
+/**
+ * Resultado para un competidor en el puesto, también al consultar la lista
+ * local. La lista local (`offline`) decide la entrada en calor solo si trae
+ * el dato (`offlineWarmupAccess`); sin él pide conexión. Con respuesta del
+ * servidor sin `warmup` (servidor sin el dato) la credencial sigue su estado
+ * y el ingreso lo decide la RPC al registrar.
+ */
+export function registrationZoneOutcome(status, zoneScope, warmup, { offline = false } = {}) {
+  const outcome = checkinOutcomeFromStatus(status)
+  if (outcome === 'not_ready') return outcome
+  if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) return 'wrong_zone'
+  // Sin el dato de la lista (servidor anterior) la entrada en calor no se decide offline.
+  if (zoneScope === WARMUP_ZONE_SCOPE && offline && !warmup) return 'needs_online'
+  if (outcome === 'ready' && !warmupAdmits(warmup, zoneScope)) return 'wrong_zone'
+  return outcome
 }
 
 async function resolveOneRegistrationScan({ code, eventSlug }, ctx) {
@@ -181,7 +275,12 @@ async function resolveOneRegistrationScan({ code, eventSlug }, ctx) {
   const slug = defaultEventSlug || eventSlug
 
   try {
-    const { athlete, membership, registration, warmup } = await readCredential(code, slug, staff)
+    const { athlete, membership, registration, warmup, coaches, doorWindow } = await readCredential(
+      code,
+      slug,
+      staff,
+      ctx.timeoutMs,
+    )
     // La afiliación dejó de ser condición para que la credencial exista: un
     // atleta inscripto y pagado a un evento con `requires_membership = false`
     // no tiene fila en `memberships`, y exigirla acá lo hacía rebotar en la
@@ -203,12 +302,15 @@ async function resolveOneRegistrationScan({ code, eventSlug }, ctx) {
     // puesto, sólo si entrena a alguien (para que quede a la vista).
     const showWarmup =
       warmup && (ctx.zoneScope === WARMUP_ZONE_SCOPE || warmup.coaching.length > 0) ? warmup : null
-    const row = buildAthleteRow(registration, athlete, membership, showWarmup)
-    const statusOutcome = checkinOutcomeFromStatus(row.status)
-    // Pagado y vigente, pero hoy no le toca la entrada en calor: es "no abre
-    // esta zona", el mismo veredicto que la RPC devuelve con PLU16.
-    const outcome =
-      statusOutcome === 'ready' && !warmupAdmits(warmup, ctx.zoneScope) ? 'wrong_zone' : statusOutcome
+    const row = buildAthleteRow(registration, athlete, membership, showWarmup, {
+      coaches: coaches ?? null,
+      portraitUrl: staff && athlete.photoPath ? staffPortraitUrl(code, slug) : null,
+      doorWindow: doorWindow ?? null,
+    })
+    const outcome = athleteDoorWindowOutcome(
+      registrationZoneOutcome(row.status, ctx.zoneScope, warmup),
+      row.doorWindow,
+    )
 
     return {
       kind: 'registration',
@@ -241,13 +343,20 @@ export async function resolveRegistrationScan({ code, eventSlug }, ctx) {
   return last
 }
 
-export async function resolveTicketScan(rawCode, { zoneScope, staff = false } = {}) {
+export async function resolveTicketScan(
+  rawCode,
+  { defaultEventSlug, zoneScope, staff = false, timeoutMs } = {},
+) {
   try {
     let qrToken
     let ticket
     let bundle = null
     if (staff) {
-      const preview = await previewTicketScan(rawCode)
+      const preview = await previewTicketScan(
+        rawCode,
+        defaultEventSlug,
+        timeoutMs ? { timeoutMs } : undefined,
+      )
       ticket = preview.ticket
       bundle = preview.bundle ?? null
       qrToken = ticket?.qrToken ?? null
@@ -260,8 +369,13 @@ export async function resolveTicketScan(rawCode, { zoneScope, staff = false } = 
     }
     if (!qrToken || !ticket) return { kind: 'ticket', outcome: 'not_found' }
     const mapped = mapApiTicket(ticket)
+    if (defaultEventSlug && mapped.eventSlug && mapped.eventSlug !== defaultEventSlug) {
+      return { kind: 'ticket', outcome: 'other_event', canCheckIn: false }
+    }
     const status = mapped.checkedInAt ? 'usada' : mapped.status
-    const validity = ticketValidityStatus(mapped)
+    // La hora corregida con la del servidor: un teléfono con el reloj mal no
+    // decide si la entrada está vigente.
+    const validity = ticketValidityStatus(mapped, doorDate())
     const unavailableToday = mapped.validityStatus === 'not_available_today'
     const outcome =
       status === 'pagada' && (validity === TICKET_VALIDITY_STATUS.UPCOMING || unavailableToday)
@@ -286,10 +400,27 @@ export async function resolveTicketScan(rawCode, { zoneScope, staff = false } = 
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return { kind: 'ticket', outcome: 'not_found' }
+      // El servidor avisa cuando el XXX-XXX es de un atleta de este evento.
+      return error.body?.code === 'athlete_door_code'
+        ? { kind: 'ticket', outcome: 'not_found', athleteDoor: true }
+        : { kind: 'ticket', outcome: 'not_found' }
     }
     throw error
   }
+}
+
+async function resolveAthleteDoorCode(gateCode, ctx) {
+  let credentialToken = null
+  try {
+    credentialToken = await resolveAthleteGateCode(gateCode, ctx.defaultEventSlug)
+  } catch (error) {
+    // 404: no es de un atleta de este evento. 403: la cuenta no puede pedirlo;
+    // no es una sesión vencida, y tratarlo así borraría las listas offline.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null
+    throw error
+  }
+  if (!credentialToken) return null
+  return resolveRegistrationScan({ code: credentialToken, eventSlug: ctx.defaultEventSlug }, ctx)
 }
 
 /**
@@ -300,7 +431,14 @@ export async function resolveCredentialScan(parsed, ctx = {}) {
   if (!parsed?.code) return { outcome: 'invalid' }
 
   if (parsed.type === 'ticket') {
-    return resolveTicketScan(parsed.code, ctx)
+    const ticketResult = await resolveTicketScan(parsed.code, ctx)
+    // Un XXX-XXX dictado que no es de ninguna entrada puede ser el de un
+    // atleta (20280112100000): se resuelve a su QR y sigue como un escaneo.
+    // Sólo cuando el servidor dijo que es de un atleta: un typo no hace una
+    // segunda consulta (ni suma otro fallo al freno).
+    const { athleteDoor = false, ...result } = ticketResult
+    if (!parsed.door || !athleteDoor || !ctx.defaultEventSlug) return result
+    return (await resolveAthleteDoorCode(parsed.code, ctx)) ?? result
   }
 
   const registrationResult = await resolveRegistrationScan(parsed, ctx)
@@ -309,4 +447,21 @@ export async function resolveCredentialScan(parsed, ctx = {}) {
   }
 
   return resolveTicketScan(parsed.code, ctx)
+}
+
+/**
+ * Llave del molinete para no registrar dos veces el mismo veredicto. Una
+ * entrada se identifica por su QR; una inscripción no tiene `qrToken`, va por
+ * su id.
+ */
+export function kioskAdmissionKey(scanResult) {
+  if (!scanResult) return ''
+  return String(
+    scanResult.qrToken ||
+      scanResult.row?.qrToken ||
+      scanResult.registrationId ||
+      scanResult.row?.registrationId ||
+      scanResult.row?.id ||
+      '',
+  )
 }

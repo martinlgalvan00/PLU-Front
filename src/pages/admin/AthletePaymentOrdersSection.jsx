@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, HandCoins, Paperclip, Route, ScanSearch, Trash2 } from 'lucide-react'
+import {
+  BadgeCheck,
+  Download,
+  HandCoins,
+  Paperclip,
+  Route,
+  ScanSearch,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
 import { PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
+import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
+import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
+import AdminFilterDateRange from '../../components/admin/AdminFilterDateRange.jsx'
+import AdminRefineToggle from '../../components/admin/AdminRefineToggle.jsx'
+import AdminOrderTotals from '../../components/admin/AdminOrderTotals.jsx'
 import AdminFilterSearch from '../../components/admin/AdminFilterSearch.jsx'
 import AdminFilterSelect from '../../components/admin/AdminFilterSelect.jsx'
 import {
@@ -19,10 +33,21 @@ import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { PAYMENT_METHODS } from '../../lib/constants.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
+import { isFilterActive, neutralValue } from '../../lib/adminFilterValue.js'
 import { money } from '../../lib/format.js'
 import { formatRejectionActor } from '../../lib/paymentAudit.js'
 import { derivePaymentProgress } from '../../lib/paymentProgress.js'
-import { listAthletePaymentOrders } from '../../services/athleteApi.js'
+import {
+  cancelAthletePaymentOrderAsStaff,
+  flagAthletePaymentProof,
+  getAthletePaymentReviewContext,
+  listAthletePaymentOrders,
+  revokeAthletePaymentApproval,
+} from '../../services/athleteApi.js'
+import { fetchAdminEvents } from '../../services/eventAdminService.js'
+import { createSpreadsheet } from '../../services/exportService.js'
+import { publishAthleteSnapshotInvalidation } from '../../services/liveSyncService.js'
 import {
   OPEN_ORDER_STATUSES,
   PROOF_TRASHABLE_STATUSES,
@@ -129,6 +154,17 @@ function formatShortDateTime(value, locale) {
   })
 }
 
+/** Fecha completa para la planilla, en hora argentina como el resto del recuento. */
+function formatExportDateTime(value, locale) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString(locale === 'en' ? 'en-US' : 'es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+}
+
 /**
  * A cuántos días de calendario está el vencimiento del plazo de financiamiento.
  *
@@ -167,6 +203,30 @@ function financingDueInfo(dueAt, t) {
   return { tone: 'info', label: t('admin.athletePayments.financingDueIn', { days }) }
 }
 
+// Estados en los que la base acepta cada acción de revisión. Son las mismas
+// guardas de las RPC (20271212100000): acá solo deciden qué se ofrece.
+const CONCEPT_FILTERS = [
+  ['all', 'admin.athletePayments.recount.conceptAll'],
+  ['membership', 'admin.athletePayments.recount.conceptMembership'],
+  ['registration', 'admin.athletePayments.recount.conceptRegistration'],
+  ['combo', 'admin.athletePayments.recount.conceptCombo'],
+]
+
+/** Medio de cobro legible: el mismo criterio que la columna de la tabla. */
+function paymentMethodLabel(order, t) {
+  if (order.manualPaymentChannel === 'cash_pitbull') return t('formOptions.payment.cashPitbull')
+  if (order.manualPaymentChannel === 'wise_transfer') return t('formOptions.payment.wiseTransfer')
+  if (order.method === 'manual_link') return t('admin.athletePayments.methodTransfer')
+  return PAYMENT_METHODS[order.method]?.label ?? order.method
+}
+
+const STAFF_CANCELLABLE_STATUSES = Object.freeze(['creado', 'pendiente', 'validacion_manual'])
+const PROOF_FLAGGABLE_STATUSES = Object.freeze(['pendiente', 'validacion_manual'])
+
+function canRevokeApproval(row) {
+  return row?.method === 'manual_link' && row.status === 'aprobado'
+}
+
 const TOGGLE_KEY_BY_CODE = {
   [VALIDATION_DISABLED_CODES.membership]: 'membership',
   [VALIDATION_DISABLED_CODES.registration]: 'registration',
@@ -202,6 +262,15 @@ export default function AthletePaymentOrdersSection({
   const [revalidation, setRevalidation] = useState(null)
   const [serverCounts, setServerCounts] = useState(null)
   const [query, setQuery] = useState('')
+  // Recuento: período de creación, evento y concepto viajan a la base, igual
+  // que estado y canal; los totales suman el filtro entero, no la página.
+  const [period, setPeriod] = useState(EMPTY_DATE_RANGE)
+  const [refineOpen, setRefineOpen] = useState(false)
+  const [eventId, setEventId] = useState('all')
+  const [concept, setConcept] = useState('all')
+  const [totals, setTotals] = useState(null)
+  const [events, setEvents] = useState([])
+  const [exporting, setExporting] = useState(false)
   // URL estable del proxy: no se precargan binarios al listar (egress).
   // El comprobante se pide recién al abrir el diálogo de validación.
   const [proofUrls, setProofUrls] = useState({})
@@ -217,8 +286,45 @@ export default function AthletePaymentOrdersSection({
     return url
   }, [proofUrls])
 
+  const recount = useMemo(
+    () => ({
+      from: period.from || undefined,
+      to: period.to || undefined,
+      eventId: eventId === 'all' ? undefined : eventId,
+      concept: concept === 'all' ? undefined : concept,
+    }),
+    [concept, eventId, period.from, period.to],
+  )
+
+  // Eventos para el filtro. Si la lista no se puede leer, el filtro no se
+  // muestra: el resto de la bandeja no depende de ella.
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminEvents()
+      .then((list) => {
+        if (!cancelled) setEvents(Array.isArray(list) ? list : [])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const buildFilters = useCallback(
+    (statusFilterKey, channelFilterKey, recountFilters) => ({
+      statuses: DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined,
+      financed: statusFilterKey === 'financed' ? true : undefined,
+      // El canal viaja a la consulta: traer los dos canales y descartar
+      // en el navegador era transferencia que nadie miraba.
+      channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
+      sort: SORT_BY_STATUS_FILTER[statusFilterKey] ?? 'recent',
+      ...recountFilters,
+    }),
+    [],
+  )
+
   const load = useCallback(
-    async (statusFilterKey, channelFilterKey = 'all') => {
+    async (statusFilterKey, channelFilterKey = 'all', recountFilters = {}) => {
       // El esqueleto es solo para la primera carga: cambiar de chip o releer
       // despues de aprobar deja las filas en pantalla, para no hacer
       // parpadear la tabla que el operador esta mirando.
@@ -226,18 +332,15 @@ export default function AthletePaymentOrdersSection({
       setError('')
       try {
         const result = await listAthletePaymentOrders({
+          ...buildFilters(statusFilterKey, channelFilterKey, recountFilters),
           limit: 200,
-          statuses: DB_STATUSES_BY_FILTER[statusFilterKey] ?? undefined,
-          financed: statusFilterKey === 'financed' ? true : undefined,
-          // El canal viaja a la consulta: traer los dos canales y descartar
-          // en el navegador era transferencia que nadie miraba.
-          channel: channelFilterKey === 'all' ? undefined : channelFilterKey,
-          sort: SORT_BY_STATUS_FILTER[statusFilterKey] ?? 'recent',
           withCounts: true,
+          withTotals: true,
         })
         loadedRef.current = true
         setOrders(result.orders)
         if (result.counts) setServerCounts(result.counts)
+        setTotals(result.totals ?? null)
         setProofUrls({})
       } catch (loadError) {
         setError(loadError?.message ?? t('admin.athletePayments.loadError'))
@@ -245,12 +348,12 @@ export default function AthletePaymentOrdersSection({
         setLoading(false)
       }
     },
-    [t],
+    [buildFilters, t],
   )
 
   useEffect(() => {
-    void load(status, channel)
-  }, [load, status, channel])
+    void load(status, channel, recount)
+  }, [load, status, channel, recount])
 
   // El pedido externo de refresco no puede depender de `status`/`channel`: ese
   // cambio ya dispara su propia lectura arriba, y tenerlos en las
@@ -259,10 +362,45 @@ export default function AthletePaymentOrdersSection({
   statusRef.current = status
   const channelRef = useRef(channel)
   channelRef.current = channel
+  const recountRef = useRef(recount)
+  recountRef.current = recount
   useEffect(() => {
     if (refreshKey === 0) return
-    void load(statusRef.current, channelRef.current)
+    void load(statusRef.current, channelRef.current, recountRef.current)
   }, [load, refreshKey])
+
+  async function exportOrders() {
+    setExporting(true)
+    try {
+      const { orders: all } = await listAthletePaymentOrders({
+        ...buildFilters(status, channel, recount),
+        all: true,
+      })
+      if (all.length === 0) {
+        notifyError(t('admin.athletePayments.recount.exportEmpty'))
+        return
+      }
+      const col = (key) => t(`admin.athletePayments.recount.${key}`)
+      const body = all.map((order) => ({
+        [col('colCreated')]: order.createdAt ? formatExportDateTime(order.createdAt, locale) : '',
+        [col('colAthlete')]: order.athlete?.fullName ?? '',
+        [col('colDocument')]: order.athlete?.documentId ?? '',
+        [col('colEmail')]: order.athlete?.email ?? '',
+        [col('colConcept')]: order.conceptLabel ?? order.concept,
+        [col('colMethod')]: paymentMethodLabel(order, t),
+        [col('colStatus')]: t(`status.${order.status}`),
+        [col('colAmount')]: Number(order.amount) || 0,
+        [col('colCurrency')]: order.currency ?? 'ARS',
+        [col('colReference')]: order.reference ?? '',
+      }))
+      const stamp = [recount.from, recount.to].filter(Boolean).join('_') || 'todo'
+      createSpreadsheet(`cobros-${stamp}.xls`, body, col('sheetName'))
+    } catch {
+      notifyError(t('admin.athletePayments.recount.exportError'))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   useEffect(() => {
     if (statusFilter?.status == null) return
@@ -325,6 +463,7 @@ export default function AthletePaymentOrdersSection({
       cancelledBy: order.cancelledBy ?? null,
       cancellationReason: order.cancellationReason ?? null,
       cancelledAt: order.cancelledAt ?? null,
+      cancellationCode: order.cancellationCode ?? null,
       // Mismo agregado que ya arma la ficha del atleta (AthleteDetailSection):
       // el motivo de un rechazo o una cancelacion sale de un solo lugar, para
       // que las dos pantallas no cuenten historias distintas del mismo pago.
@@ -351,11 +490,11 @@ export default function AthletePaymentOrdersSection({
     })
   }, [orders, query, validationEnabled])
 
-  async function approve(orderId, { overrideReason } = {}) {
+  async function approve(orderId, { overrideReason, checklist } = {}) {
     setApprovingId(orderId)
     setError('')
     try {
-      const result = await onApprovePayment?.(orderId, { overrideReason })
+      const result = await onApprovePayment?.(orderId, { overrideReason, checklist })
       if (result?.error) {
         setError(result.error)
         notifyError(result.error)
@@ -374,7 +513,7 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       notifySuccess(t('admin.toasts.paymentApproved'))
       return true
@@ -399,7 +538,7 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       return true
     } finally {
@@ -449,10 +588,41 @@ export default function AthletePaymentOrdersSection({
           current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
         )
       } else {
-        await load(status, channel)
+        await load(status, channel, recount)
       }
       notifySuccess(t('admin.toasts.paymentRejected'))
       return true
+    } finally {
+      setApprovingId(null)
+    }
+  }
+
+  /**
+   * Cancelar, marcar el comprobante falso o anular una aprobación. Las tres
+   * cierran la orden en la base (con sus guardas) y devuelven la fila cerrada;
+   * el error de una guarda (409) se muestra en el diálogo, que sigue abierto.
+   */
+  async function runReviewAction(orderId, perform, successKey) {
+    setApprovingId(orderId)
+    setError('')
+    try {
+      const result = await perform()
+      if (result?.order) {
+        setOrders((current) =>
+          current.map((order) => (order.id === orderId ? { ...order, ...result.order } : order)),
+        )
+      } else {
+        await load(status, channel)
+      }
+      // Afiliación o inscripción pudieron darse de baja: la cuenta del atleta
+      // tiene que releer su estado.
+      publishAthleteSnapshotInvalidation()
+      notifySuccess(t(successKey))
+      setReviewRow(null)
+    } catch (actionError) {
+      const message = actionError?.message ?? t('admin.athletePayments.loadError')
+      setError(message)
+      notifyError(message)
     } finally {
       setApprovingId(null)
     }
@@ -492,6 +662,8 @@ export default function AthletePaymentOrdersSection({
       // Sólo una orden ya resuelta puede dar de baja su comprobante: mientras
       // espera decisión, el archivo es lo que Finanzas tiene que revisar.
       canTrashProof: canEdit && PROOF_TRASHABLE_STATUSES.includes(row.status),
+      manualOrder: row.method === 'manual_link',
+      hasProofFile: Boolean(row.paymentProofPath),
     })
   }
 
@@ -505,7 +677,7 @@ export default function AthletePaymentOrdersSection({
       await deleteAthletePaymentOrder(deleteTarget.id, t('admin.athletePayments.delete.reason'))
       notifySuccess(t('admin.toasts.orderDeleted'))
       setDeleteTarget(null)
-      await load(status, channel)
+      await load(status, channel, recount)
     } catch (deleteFail) {
       setDeleteError(deleteFail?.message ?? t('admin.athletePayments.loadError'))
     } finally {
@@ -516,8 +688,57 @@ export default function AthletePaymentOrdersSection({
   async function trashProof(row) {
     await trashOrderProof({ source: 'athlete', orderId: row.paymentId })
     setReviewRow(null)
-    await load(status, channel)
+    await load(status, channel, recount)
     notifySuccess(t('admin.toasts.proofTrashed'))
+  }
+
+  // Las mismas opciones alimentan los selectores y las etiquetas de criterios
+  // aplicados: así no pueden decir cosas distintas.
+  const channelOptions = CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])
+  const conceptOptions = CONCEPT_FILTERS.map(([value, key]) => [value, t(key)])
+  const eventOptions = [
+    ['all', t('admin.athletePayments.recount.eventAll')],
+    ...events.map((event) => [event.id, event.title]),
+  ]
+  const appliedFilters = [
+    {
+      id: 'athlete-orders-channel',
+      label: t('admin.athletePayments.channelLabel'),
+      value: channel,
+      onChange: setChannel,
+      defaultValue: 'all',
+      options: channelOptions,
+    },
+    {
+      id: 'athlete-orders-period',
+      label: t('admin.athletePayments.recount.periodLabel'),
+      variant: 'dateRange',
+      value: period,
+      onChange: setPeriod,
+      defaultValue: EMPTY_DATE_RANGE,
+    },
+    {
+      id: 'athlete-orders-concept',
+      label: t('admin.athletePayments.recount.conceptLabel'),
+      value: concept,
+      onChange: setConcept,
+      defaultValue: 'all',
+      options: conceptOptions,
+    },
+    {
+      id: 'athlete-orders-event',
+      label: t('admin.athletePayments.recount.eventLabel'),
+      value: eventId,
+      onChange: setEventId,
+      defaultValue: 'all',
+      options: eventOptions,
+    },
+  ]
+  const narrowed = appliedFilters.some(isFilterActive) || Boolean(query.trim())
+
+  function clearNarrowing() {
+    appliedFilters.filter(isFilterActive).forEach((filter) => filter.onChange(neutralValue(filter)))
+    setQuery('')
   }
 
   return (
@@ -545,21 +766,10 @@ export default function AthletePaymentOrdersSection({
           </span>
         </div>
       </header>
-      <div className="admin-orders-block__toolbar admin-orders-block__toolbar--athlete">
-        <div className="admin-orders-block__toolbar-primary">
-          <div className="admin-filter-group admin-filter-group--rail admin-filter-group--labeled admin-orders-block__search-row">
-            <span id="athlete-orders-search-label" className="admin-filter-group__label">
-              {t('admin.athletePayments.searchLabel')}
-            </span>
-            <AdminFilterSearch
-              labelledBy="athlete-orders-search-label"
-              placeholder={t('admin.athletePayments.searchPlaceholder')}
-              query={query}
-              onQueryChange={setQuery}
-            />
-          </div>
-        </div>
-        <div className="admin-orders-block__toolbar-facets">
+      {/* Dos bandas, igual que la cola de entradas: 1) en qué estado mirar y qué
+          hacer con la cola; 2) cómo recortarla. Lo aplicado se lee debajo. */}
+      <div className="admin-orders-block__toolbar admin-orders-block__queue-toolbar">
+        <div className="admin-orders-block__states">
           <AdminFilterChipGroup
             id="athlete-orders-status"
             label={t('admin.filters.status')}
@@ -572,22 +782,88 @@ export default function AthletePaymentOrdersSection({
             hideEmpty
             options={STATUS_FILTERS.map(([value, key]) => [value, t(key), counts[value] ?? 0])}
           />
+          <div className="admin-orders-block__queue-actions">
+            <button
+              type="button"
+              className="admin-orders-block__export"
+              onClick={() => void exportOrders()}
+              disabled={exporting || loading}
+            >
+              <Download size={15} aria-hidden />
+              {exporting
+                ? t('admin.athletePayments.recount.exporting')
+                : t('admin.athletePayments.recount.export')}
+            </button>
+          </div>
+        </div>
+        <div
+          id="athlete-orders-refine"
+          className={`admin-orders-block__refine${refineOpen ? '' : ' is-collapsed'}`}
+        >
+          <div className="admin-orders-block__search-row">
+            <span id="athlete-orders-search-label" className="admin-filter-group__label">
+              {t('admin.athletePayments.searchLabel')}
+            </span>
+            <AdminFilterSearch
+              labelledBy="athlete-orders-search-label"
+              placeholder={t('admin.athletePayments.searchPlaceholder')}
+              query={query}
+              onQueryChange={setQuery}
+            />
+          </div>
+          <AdminRefineToggle
+            open={refineOpen}
+            onToggle={() => setRefineOpen((value) => !value)}
+            controls="athlete-orders-refine"
+            activeCount={
+              [channel, concept, eventId].filter((value) => value && value !== 'all').length +
+              (period?.from || period?.to ? 1 : 0)
+            }
+          />
           <AdminFilterSelect
             id="athlete-orders-channel"
             ariaLabel={t('admin.athletePayments.channelLabel')}
             value={channel}
             onChange={setChannel}
             defaultValue="all"
-            options={CHANNEL_FILTERS.map(([value, key]) => [value, t(key)])}
+            options={channelOptions}
+          />
+          <AdminFilterSelect
+            id="athlete-orders-concept"
+            ariaLabel={t('admin.athletePayments.recount.conceptLabel')}
+            value={concept}
+            onChange={setConcept}
+            defaultValue="all"
+            options={conceptOptions}
+          />
+          {events.length > 0 ? (
+            <AdminFilterSelect
+              id="athlete-orders-event"
+              ariaLabel={t('admin.athletePayments.recount.eventLabel')}
+              value={eventId}
+              onChange={setEventId}
+              defaultValue="all"
+              options={eventOptions}
+            />
+          ) : null}
+          <AdminFilterDateRange
+            id="athlete-orders-period"
+            label={t('admin.athletePayments.recount.periodLabel')}
+            value={period}
+            onChange={setPeriod}
           />
         </div>
       </div>
+
+      <AdminAppliedFilters filters={appliedFilters} query={query} onQueryChange={setQuery} />
+
+      <AdminOrderTotals totals={totals} />
 
       {error ? (
         <ErrorState
           title={t('admin.athletePayments.loadErrorTitle')}
           message={error}
-          onRetry={() => void load(status, channel)}
+          onRetry={() => void load(status, channel, recount)}
         />
       ) : null}
 
@@ -794,6 +1070,15 @@ export default function AthletePaymentOrdersSection({
                         {dueInfo.label}
                       </span>
                     ) : null}
+                    {row.cancellationCode === 'proof_flagged_fraudulent' ? (
+                      <span className="admin-orders-block__tag admin-orders-block__tag--danger">
+                        {t('admin.athletePayments.proofFlaggedTag')}
+                      </span>
+                    ) : row.cancellationCode === 'approval_revoked_by_staff' ? (
+                      <span className="admin-orders-block__tag admin-orders-block__tag--danger">
+                        {t('admin.athletePayments.approvalRevokedTag')}
+                      </span>
+                    ) : null}
                     {row.manualPaymentDeclaredAt && row.financingAllowed && row.financedEntitlementsAt ? (
                       <span className="admin-orders-block__tag">
                         {t('admin.athletePayments.financedActive')}
@@ -861,6 +1146,15 @@ export default function AthletePaymentOrdersSection({
                         variant="ghost"
                       />
                     ) : null}
+                    {canForceSettle && canRevokeApproval(row) ? (
+                      <AdminIconButton
+                        disabled={approvingId === row.id}
+                        icon={Undo2}
+                        label={t('admin.paymentReview.actions.revoke.open')}
+                        onClick={() => void openReview(row, 'view')}
+                        variant="danger"
+                      />
+                    ) : null}
                     {canEdit && canDeleteAthleteOrder(row) ? (
                       <AdminIconButton
                         icon={Trash2}
@@ -878,7 +1172,18 @@ export default function AthletePaymentOrdersSection({
             },
           ]}
           rows={rows}
-          emptyMessage={t('admin.athletePayments.empty')}
+          emptyMessage={
+            narrowed ? (
+              <AdminEmptyState
+                filtered
+                title={t('admin.athletePayments.empty')}
+                actionLabel={t('admin.filters.clearAll')}
+                onAction={clearNarrowing}
+              />
+            ) : (
+              t('admin.athletePayments.empty')
+            )
+          }
         />
       )}
 
@@ -930,6 +1235,44 @@ export default function AthletePaymentOrdersSection({
             })
           }}
           onTrashProof={reviewRow.canTrashProof ? () => trashProof(reviewRow) : undefined}
+          loadReviewContext={
+            reviewRow.manualOrder && reviewRow.mode !== 'settle'
+              ? () => getAthletePaymentReviewContext(reviewRow.paymentId)
+              : undefined
+          }
+          onCancelOrder={
+            canEdit && reviewRow.manualOrder && STAFF_CANCELLABLE_STATUSES.includes(reviewRow.status)
+              ? (reason) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => cancelAthletePaymentOrderAsStaff(reviewRow.paymentId, reason),
+                    'admin.toasts.orderCancelledByStaff',
+                  )
+              : undefined
+          }
+          onFlagProof={
+            canEdit &&
+            reviewRow.manualOrder &&
+            reviewRow.hasProofFile &&
+            PROOF_FLAGGABLE_STATUSES.includes(reviewRow.status)
+              ? (reason) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => flagAthletePaymentProof(reviewRow.paymentId, reason),
+                    'admin.toasts.proofFlagged',
+                  )
+              : undefined
+          }
+          onRevokeApproval={
+            canForceSettle && reviewRow.manualOrder && reviewRow.status === 'aprobado'
+              ? ({ reason, flagProof }) =>
+                  void runReviewAction(
+                    reviewRow.paymentId,
+                    () => revokeAthletePaymentApproval(reviewRow.paymentId, { reason, flagProof }),
+                    'admin.toasts.approvalRevoked',
+                  )
+              : undefined
+          }
         />
       ) : null}
     </section>

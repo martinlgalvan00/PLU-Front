@@ -423,6 +423,54 @@ describe('API administrativa de eventos', () => {
     }
   })
 
+  it('al sumar una jornada, las credenciales de Seguridad que vencían con el cierre viejo pasan al nuevo', async () => {
+    const { target, cookie, supabase, prisma } = await setup()
+    // Antes de guardar el evento tenía sólo el 12; después, el 12 y el 13
+    // (año lejano: el ajuste no toca eventos ya cerrados).
+    const reads = [
+      { id: EVENT_ID, slug: 'pitbull-classic-2026', title: 'Pitbull', event_days: [{ date: '2099-12-12' }] },
+      {
+        id: EVENT_ID,
+        slug: 'pitbull-classic-2026',
+        title: 'Pitbull',
+        event_days: [{ date: '2099-12-12' }, { date: '2099-12-13' }],
+      },
+    ]
+    const originalFrom = supabase.client.from
+    supabase.client.from = vi.fn((table) => {
+      const base = originalFrom(table)
+      if (table !== 'events') return base
+      return {
+        ...base,
+        select: (columns) => {
+          if (!String(columns).includes('event_days(date)')) return base.select(columns)
+          return { eq: () => ({ maybeSingle: async () => ({ data: reads.shift() ?? null, error: null }) }) }
+        },
+      }
+    })
+    const updateMany = vi.fn(async () => ({ count: 2 }))
+    prisma.user.updateMany = updateMany
+
+    try {
+      const response = await fetch(`${target.url}/api/events/upsert`, {
+        method: 'POST',
+        headers: authHeaders(cookie),
+        body: JSON.stringify(eventPayload({ id: EVENT_ID })),
+      })
+      expect(response.status).toBeLessThan(300)
+      expect(updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          role: 'seguridad_plu_arg',
+          eventId: EVENT_ID,
+          securityAccessExpiresAt: new Date('2099-12-13T03:00:00.000Z'),
+        }),
+        data: { securityAccessExpiresAt: new Date('2099-12-14T03:00:00.000Z') },
+      })
+    } finally {
+      await target.close()
+    }
+  })
+
   it('si no se puede crear el perfil de cobro, el evento se guarda igual y se avisa', async () => {
     // El doble de Supabase no sabe consultar `payment_profiles`: crear el perfil
     // falla, que es lo que pasaba en producción con un nombre ya tomado.
@@ -921,6 +969,15 @@ describe('API administrativa de eventos', () => {
   })
 
   it('elimina el evento, limpia comprobantes y purga las cuentas de puerta', async () => {
+    // Organizador con este evento y otro: pierde solo el borrado. Si la
+    // asignación quedara, un evento nuevo con el mismo slug le quedaría abierto.
+    const organizer = await buildStaffUser({
+      email: 'organizador@events.test',
+      eventAccess: [
+        { eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' },
+        { eventId: 'otro-evento-id', eventSlug: 'otro-evento' },
+      ],
+    })
     const securityUser = await buildStaffUser({
       role: 'seguridad_plu_arg',
       email: 'puerta@events.test',
@@ -942,7 +999,7 @@ describe('API administrativa de eventos', () => {
         },
         storageFiles: [{ name: 'comprobante.pdf' }],
       },
-      [securityUser],
+      [securityUser, organizer],
     )
 
     try {
@@ -970,6 +1027,9 @@ describe('API administrativa de eventos', () => {
         '44444444-4444-4444-8444-444444444444/comprobante.pdf',
       ])
       expect(users.some((user) => user.role === 'seguridad_plu_arg')).toBe(false)
+      expect(users.find((user) => user.email === organizer.email).eventAccess).toEqual([
+        { eventId: 'otro-evento-id', eventSlug: 'otro-evento' },
+      ])
     } finally {
       await target.close()
     }

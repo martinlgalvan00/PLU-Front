@@ -28,6 +28,11 @@ describe('registrationSchedule', () => {
     expect(moment.time).toMatch(/10:00/)
   })
 
+  it('en español da la hora en 24 h, sin a. m. / p. m. (el texto ya dice "hs")', () => {
+    const moment = formatRegistrationOpenMoment('2026-08-14T18:30:00-03:00', 'es')
+    expect(moment.time).toBe('18:30')
+  })
+
   it('abre checkout por defecto y respeta el kill switch explícito', () => {
     const event = { registrationOpensAt: '2026-08-14T10:00:00-03:00' }
     expect(isPaidCheckoutOpen(event, {}, now)).toBe(true)

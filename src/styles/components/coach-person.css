@@ -1,0 +1,69 @@
+/*
+ * Persona del buscador de entrenador/a (CoachPerson): iniciales, nombre y
+ * equipo · ciudad. Una sola pieza para el resultado de búsqueda, el
+ * entrenador/a elegido y la vista previa de "Soy entrenador/a".
+ *
+ * Iniciales en disco neutro, no en oro: el oro es distinción, y ser
+ * entrenador/a no es un logro.
+ */
+.coach-person {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.coach-person__mono {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  height: 34px;
+  justify-content: center;
+  letter-spacing: 0.04em;
+  width: 34px;
+}
+
+.coach-person--lg .coach-person__mono {
+  font-size: 13px;
+  height: 40px;
+  width: 40px;
+}
+
+.coach-person__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.coach-person__name {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.coach-person--lg .coach-person__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.coach-person__meta {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* La tarjeta del elegido tiene lugar para dos líneas: nada se corta. */
+.coach-person--lg .coach-person__meta {
+  white-space: normal;
+}

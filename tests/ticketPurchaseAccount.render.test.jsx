@@ -94,12 +94,13 @@ describe('compra con la cuenta abierta', () => {
     expect(screen.getByText(/las entradas a tu dni/i)).toBeTruthy()
   })
 
-  it('"Es para mí" completa nombre y DNI de la cuenta', () => {
+  it('la primera entrada llega con nombre y DNI de la cuenta, sin tocar nada', () => {
     renderSection({ account })
     submitStep()
-    fireEvent.click(screen.getByRole('button', { name: /es para mí/i }))
+    // Casi siempre quien compra también va: se precarga y se edita si no.
     expect(input('attendee-0-fullName').value).toBe('Camila Rearte')
     expect(input('attendee-0-dni').value).toBe('30111222')
+    expect(screen.queryByRole('button', { name: /es para mí/i })).toBeNull()
   })
 
   it('sin sesión no muestra el aviso de la cuenta', () => {

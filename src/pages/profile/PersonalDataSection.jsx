@@ -26,6 +26,8 @@ import { getFormOptions } from '../../lib/formOptions.js'
 import { useAgeDivisionOptions } from '../../hooks/useAgeDivisionOptions.js'
 import { fetchGyms, searchCoachCandidates } from '../../services/athleteApi.js'
 import CoachField from '../../components/ui/CoachField.jsx'
+import CoachAvailabilitySwitch from '../../components/ui/CoachAvailabilitySwitch.jsx'
+import CoachPerson from '../../components/ui/CoachPerson.jsx'
 import {
   coachAnswerFromAthlete,
   coachAnswerPayload,
@@ -86,16 +88,12 @@ function firstErrorGroup(nextErrors) {
   return null
 }
 
-export default function PersonalDataSection({
-  athlete,
-  onUpdateProfile,
-  onUpdatePhoto,
-  onRemovePhoto,
-  onUploadDocument = null,
-  showMemberDocuments = false,
-}) {
-  const { t } = useI18n()
-  const [form, setForm] = useState({
+/**
+ * El formulario tal como sale de la ficha guardada. Es también la base contra
+ * la que se mide si hay cambios: "Guardar" se habilita sólo cuando algo difiere.
+ */
+function formFromAthlete(athlete) {
+  return {
     email: athlete.email ?? '',
     phone: athlete.phone ?? '',
     city: athlete.city ?? '',
@@ -111,6 +109,7 @@ export default function PersonalDataSection({
     emergencyContactPhone: athlete.emergencyContactPhone ?? '',
     instagramHandle: athlete.instagramHandle ?? '',
     coach: coachAnswerFromAthlete(athlete),
+    isCoach: athlete.isCoach === true,
     ...(() => {
       const carried = carryDeclaredTotalOnModeChange({
         competition:
@@ -135,7 +134,26 @@ export default function PersonalDataSection({
       athlete.estimatedWeight === null || athlete.estimatedWeight === undefined
         ? ''
         : String(athlete.estimatedWeight),
-  })
+  }
+}
+
+export default function PersonalDataSection({
+  athlete,
+  onUpdateProfile,
+  onUpdatePhoto,
+  onRemovePhoto,
+  onUploadDocument = null,
+  showMemberDocuments = false,
+}) {
+  const { t } = useI18n()
+  const [form, setForm] = useState(() => formFromAthlete(athlete))
+  // Lo último guardado. La división que se completa sola por edad cuenta como
+  // cambio (difiere de la ficha), así que esa ficha sigue pudiendo guardarse.
+  const [savedForm, setSavedForm] = useState(() => formFromAthlete(athlete))
+  const hasChanges = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(savedForm),
+    [form, savedForm],
+  )
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState('success') // 'success' | 'error'
@@ -216,7 +234,13 @@ export default function PersonalDataSection({
     t('account.personalData.competitionSummaryFallback'),
   )
   const teamSummary = filledSummary(
-    [form.gym, form.sex],
+    [
+      form.gym,
+      form.sex,
+      athlete.coachAvailabilityEnabled && form.isCoach
+        ? t('account.personalData.coachSummary')
+        : '',
+    ],
     t('account.personalData.sportsSummary'),
   )
   const missingOfficialFields = ['fullName', 'birthDate', 'country'].filter(
@@ -305,11 +329,7 @@ export default function PersonalDataSection({
 
   function ensureGymNameConfirmed() {
     const gymName = String(form.gym ?? '').trim()
-    if (
-      !gymsReady ||
-      !isNewGymName(gyms, gymName) ||
-      confirmedGymNameRef.current === gymName
-    ) {
+    if (!gymsReady || !isNewGymName(gyms, gymName) || confirmedGymNameRef.current === gymName) {
       return true
     }
     pendingGymSaveRef.current = true
@@ -371,7 +391,9 @@ export default function PersonalDataSection({
       nextErrors.category = t('account.personalData.errorCategory')
     }
     const estimatedWeight = Number(
-      String(form.estimatedWeight).replace(',', '.').replace(/\s*kg$/i, ''),
+      String(form.estimatedWeight)
+        .replace(',', '.')
+        .replace(/\s*kg$/i, ''),
     )
     if (!Number.isFinite(estimatedWeight) || estimatedWeight < 10 || estimatedWeight > 250) {
       nextErrors.estimatedWeight = t('account.personalData.errorEstimatedWeight')
@@ -391,10 +413,14 @@ export default function PersonalDataSection({
     const trainingBestTotalKg = optionalDeclaredTotalKg(form.trainingBestTotalKg)
     // El entrenador viaja sólo si cambió: así un guardado no lo reescribe.
     const coachChanged = !sameCoachAnswer(form.coach, coachAnswerFromAthlete(athlete))
-    const { coach: _coach, ...profileFields } = form
+    const { coach: _coach, isCoach, ...profileFields } = form
+    // "Soy entrenador/a" también viaja sólo si cambió (y si la base ya lo tiene).
+    const isCoachChanged =
+      athlete.coachAvailabilityEnabled && isCoach !== (athlete.isCoach === true)
     const result = await onUpdateProfile(athlete.id, {
       ...profileFields,
       ...(coachChanged ? { coach: coachAnswerPayload(form.coach) } : {}),
+      ...(isCoachChanged ? { isCoach } : {}),
       instagramHandle,
       bestTotalKg,
       firstMeet: form.firstMeet === true,
@@ -407,6 +433,7 @@ export default function PersonalDataSection({
       setMessageTone('error')
       return
     }
+    setSavedForm(form)
     setMessage(t('account.personalData.saved'))
     setMessageTone('success')
   }
@@ -657,9 +684,7 @@ export default function PersonalDataSection({
                 <span className="account-data-group__title">
                   {t('account.personalData.contactGroup')}
                 </span>
-                <span className="account-data-group__summary-note">
-                  {contactSummary}
-                </span>
+                <span className="account-data-group__summary-note">{contactSummary}</span>
               </span>
             </span>
             <span className="account-data-group__summary-side">
@@ -877,6 +902,7 @@ export default function PersonalDataSection({
             <label className="account-first-meet">
               <input
                 type="checkbox"
+                className="check-input"
                 name="firstMeet"
                 checked={form.firstMeet === true}
                 onChange={(event) => {
@@ -927,6 +953,30 @@ export default function PersonalDataSection({
               value={form.firstMeet === true ? form.trainingBestTotalKg : form.bestTotalKg}
               onChange={changeField}
             />
+            {/* Cierra el grupo: es una decisión sobre la persona (aparecer en el
+                buscador de otros), no un dato del formulario. Al final y a lo
+                ancho, la grilla de dos columnas de arriba queda pareja. */}
+            {athlete.coachAvailabilityEnabled ? (
+              <CoachAvailabilitySwitch
+                checked={form.isCoach === true}
+                label={t('account.personalData.coachSwitchLabel')}
+                onHint={t('account.personalData.coachSwitchOn')}
+                offHint={t('account.personalData.coachSwitchOff')}
+                previewLabel={t('account.personalData.coachSwitchPreview')}
+                preview={
+                  <CoachPerson
+                    fullName={athlete.fullName}
+                    meta={[form.gym, form.city].filter(Boolean).join(' · ')}
+                  />
+                }
+                note={
+                  form.isCoach !== savedForm.isCoach
+                    ? t('account.personalData.coachSwitchPending')
+                    : ''
+                }
+                onChange={(isCoach) => setForm((current) => ({ ...current, isCoach }))}
+              />
+            ) : null}
           </div>
         </section>
 
@@ -986,7 +1036,7 @@ export default function PersonalDataSection({
           <button
             type="submit"
             className="account-primary-action"
-            disabled={saving}
+            disabled={saving || !hasChanges}
             aria-busy={saving}
           >
             {saving ? '…' : t('account.personalData.save')}

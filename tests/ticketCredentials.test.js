@@ -40,9 +40,8 @@ const revokeBrowserWritesMigration = readFileSync(
   'utf8',
 )
 
-// El select del catálogo y el del cliente Supabase son dos caminos al mismo
-// dato: si uno pide las credenciales y el otro no, la pantalla cambia según por
-// dónde entró la lectura.
+// El catálogo público sale solo de Express. El cliente se lee para comprobar
+// que no volvió un segundo camino directo a Supabase.
 const catalogRoute = readFileSync(resolve(process.cwd(), 'server/routes/events.js'), 'utf8')
 const publishedEventsSelect = readFileSync(
   resolve(process.cwd(), 'src/services/eventAdminService.js'),
@@ -271,6 +270,10 @@ describe('lo que la venta necesita saber de las credenciales', () => {
    */
   it('el catálogo público pide las credenciales de cada tipo', () => {
     expect(catalogRoute).toContain('credentials:ticket_type_credentials(')
-    expect(publishedEventsSelect).toContain('credentials:ticket_type_credentials(')
+    // El navegador ya no lee el catálogo de Supabase (20271219100000 le quita
+    // el select): la única lectura es la de Express, así que no hay dos
+    // caminos que puedan diferir.
+    expect(publishedEventsSelect).toContain("apiGet('/api/events/catalog')")
+    expect(publishedEventsSelect).not.toContain('credentials:ticket_type_credentials(')
   })
 })

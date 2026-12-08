@@ -15,7 +15,10 @@ export function AppConfigProvider({ children }) {
       theme={{
         algorithm: baseTheme.algorithm,
         token: baseTheme.token,
-        components: componentTheme,
+        components: {
+          ...componentTheme,
+          Button: { ...componentTheme.Button, ...baseTheme.button },
+        },
       }}
     >
       <App>{children}</App>
