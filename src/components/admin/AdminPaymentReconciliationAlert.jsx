@@ -2,12 +2,29 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import { money } from '../../lib/format.js'
+import { REGISTRATION_GAP } from '../../services/paymentReconciliationService.js'
 import '../../styles/components/admin-reconcile.css'
 
 const CONCEPT_LABEL = {
   membership: 'afiliación',
   registration: 'inscripción',
   combo: 'afiliación + inscripción',
+}
+
+/** Qué pasó con la inscripción y qué conviene hacer (ver registrationGap). */
+function registrationCause(entry) {
+  if (entry.gap === REGISTRATION_GAP.DUPLICATE_CHARGE) {
+    return entry.otherReference
+      ? `Posible cobro doble: su inscripción ya está pagada con ${entry.otherReference}. Si es el mismo torneo, reintegrá uno.`
+      : 'Posible cobro doble: su inscripción ya está pagada con otra orden. Si es el mismo torneo, reintegrá uno.'
+  }
+  if (entry.gap === REGISTRATION_GAP.LINKED_ELSEWHERE) {
+    return 'Tiene inscripción, pero ligada a otra orden sin cobrar: este pago probablemente es el que la cubre.'
+  }
+  if (entry.gap === REGISTRATION_GAP.NO_REGISTRATION) {
+    return 'No tiene inscripción: se eliminó o nunca se creó. Restituila o reintegrá el pago.'
+  }
+  return 'Sin inscripción confirmada para esta orden.'
 }
 
 /** Id del contenedor, en la fila de pestañas de Personas, donde vive el ícono. */
@@ -93,8 +110,8 @@ export default function AdminPaymentReconciliationAlert({ entries = [], onSelect
             <div>
               <h3 className="admin-reconcile__title">{title}</h3>
               <p className="admin-reconcile__lead">
-                Mercado Pago confirmó el cobro, pero la afiliación o inscripción asociada no se
-                aplicó. Revisá el caso antes de activar o reembolsar.
+                El pago figura aprobado, pero la afiliación o inscripción asociada no se aplicó.
+                Revisá el caso antes de activar o reembolsar.
               </p>
             </div>
             <button
@@ -126,7 +143,7 @@ export default function AdminPaymentReconciliationAlert({ entries = [], onSelect
                       ? 'Sin afiliación ni inscripción activa para esta orden.'
                       : entry.missingMembership
                         ? 'Sin afiliación activa para esta orden.'
-                        : 'Sin inscripción confirmada para esta orden.'}
+                        : registrationCause(entry)}
                   </span>
                 </div>
                 {entry.athlete && onSelectAthlete ? (

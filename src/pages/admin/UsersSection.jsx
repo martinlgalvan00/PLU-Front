@@ -35,6 +35,10 @@ import {
 import { isBulkRoleTarget, summarizeBulkRoleResults } from '../../services/userService.js'
 import UsersInviteForm from './UsersInviteForm.jsx'
 import UsersRowMenu from './UsersRowMenu.jsx'
+// El buscador y los selectores comparten caja con el resto del panel desde
+// admin-toolbar.css: sin este import solo se veían así si antes se había
+// abierto otra sección que la cargara (entrando directo, salían subrayados).
+import '../../styles/components/admin-toolbar.css'
 import '../../styles/pages/admin-users.css'
 
 const EMPTY_DRAFT = {

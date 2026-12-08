@@ -56,6 +56,19 @@ const MISSING_RELATION_CODE = 'PGRST205'
 /** Estados que todavía esperan una decisión de Finanzas. */
 const OPEN_PAYMENT_ORDER_STATUSES = ['pendiente', 'validacion_manual']
 /**
+ * Órdenes que se pueden cerrar al borrar su inscripción: las mismas que acepta
+ * `staff_cancel_athlete_payment_order` (20271212100000).
+ */
+const CANCELLABLE_PAYMENT_ORDER_STATUSES = new Set(['creado', 'pendiente', 'validacion_manual'])
+/**
+ * Una orden de inscripción (o combo) sin inscripción que la apunte: se borró, o
+ * el atleta se reinscribió con otra orden. Aprobarla cobra sin inscribir (caso
+ * real del Pitbull: inscripción borrada el 12/09, pago aprobado el 12/10).
+ */
+export const ORPHAN_REGISTRATION_ORDER_MESSAGE =
+  'La inscripción de este pago ya no existe (se eliminó o el atleta se reinscribió con otra orden). ' +
+  'Aprobarlo cobraría sin inscribir a nadie: cancelá la orden o restituí la inscripción antes.'
+/**
  * Misma ventana que `isExpiringSoon` del frontend: si una divergiera, el
  * resumen del dashboard contaría "por vencer" distinto que la tabla de
  * afiliaciones y las dos pantallas se contradecirían.
@@ -167,6 +180,20 @@ export function createSupabaseAthleteRepository(
   requireSupabaseClient(client)
   const rpc = async (name, args, fallback) =>
     assertSupabaseResult(await client.rpc(name, args), fallback)
+
+  /** Corta la aprobación de una orden de inscripción que quedó sin inscripción. */
+  async function assertOrderStillHasRegistration(orderId, concept) {
+    if (concept !== 'registration' && concept !== 'combo') return
+    const rows = assertSupabaseResult(
+      await client
+        .from('event_registrations')
+        .select('id')
+        .eq('payment_order_id', orderId)
+        .limit(1),
+      'No se pudo leer la inscripción de la orden.',
+    )
+    if (!rows?.length) throw new HttpError(409, ORPHAN_REGISTRATION_ORDER_MESSAGE)
+  }
 
   async function listDocumentPackSafe(athleteId, knownAthlete = null) {
     const empty = { birthDate: null, documentsGrandfathered: false, documents: [], unavailable: false }
@@ -574,41 +601,6 @@ export function createSupabaseAthleteRepository(
         'No se pudo guardar tu entrenador.',
       ),
     /**
-     * ¿Este torneo pide el entrenador al inscribirse? Consulta aparte (no en
-     * `findEventPricing`): sin la migración la columna no existe y una lectura
-     * compartida tiraría abajo el checkout entero. Sin columna = no lo pide.
-     */
-    async eventAsksCoach(eventSlug) {
-      if (!eventSlug) return false
-      const { data, error } = await client
-        .from('events')
-        .select('registration_asks_coach')
-        .eq('organization_id', organizationId)
-        .eq('slug', eventSlug)
-        .maybeSingle()
-      if (error) {
-        if (isMissingSchemaColumn(error)) return false
-        throw new HttpError(500, 'No se pudo leer la configuración del evento.')
-      }
-      return data?.registration_asks_coach === true
-    },
-    async setEventAsksCoach(eventSlug, enabled) {
-      const { data, error } = await client
-        .from('events')
-        .update({ registration_asks_coach: enabled === true })
-        .eq('organization_id', organizationId)
-        .eq('slug', eventSlug)
-        .select('id, slug, registration_asks_coach')
-        .maybeSingle()
-      if (error) {
-        if (isMissingSchemaColumn(error)) {
-          throw new HttpError(503, 'Falta aplicar la migración de entrenadores en la base.')
-        }
-        throw new HttpError(500, 'No se pudo guardar la configuración del evento.')
-      }
-      return data
-    },
-    /**
      * "Soy entrenador/a" (20280112120000): si aparece en el buscador de
      * entrenador de otros atletas. Devuelve el valor guardado.
      */
@@ -629,15 +621,19 @@ export function createSupabaseAthleteRepository(
       if (!data) throw new HttpError(404, 'Atleta no encontrado.')
       return data.is_coach === true
     },
-    /** Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin columnas = null. */
+    /**
+     * Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin las columnas
+     * (base sin 20271204100000) devuelve `{ unavailable: true }`: no se exige.
+     */
     async findCoachAnswer(athleteId) {
       const { data, error } = await client
         .from('athletes')
         .select('coach_athlete_id, coach_name, coach_self_coached, coach_answered_at')
+        .eq('organization_id', organizationId)
         .eq('id', athleteId)
         .maybeSingle()
       if (error) {
-        if (isMissingSchemaColumn(error)) return null
+        if (isMissingSchemaColumn(error)) return { unavailable: true }
         throw new HttpError(500, 'No se pudo leer el entrenador del atleta.')
       }
       return data
@@ -1420,7 +1416,7 @@ export function createSupabaseAthleteRepository(
       const order = assertSupabaseResult(
         await client
           .from('athlete_payment_orders')
-          .select('method,status,payment_proof_path,manual_payment_channel')
+          .select('method,status,payment_proof_path,manual_payment_channel,concept')
           .eq('id', orderId)
           .maybeSingle(),
         'No se pudo leer la orden.',
@@ -1429,6 +1425,7 @@ export function createSupabaseAthleteRepository(
       if (order.method === 'mercado_pago') {
         throw new HttpError(400, 'Mercado Pago solo se acredita por webhook.')
       }
+      await assertOrderStillHasRegistration(orderId, order.concept)
       // `p_actor` viaja hasta domain_audit_logs: sin él la aprobación manual
       // queda registrada sin responsable, que es justo lo que hay que poder
       // reconstruir ante un reclamo. `p_override_reason` habilita acreditar
@@ -1473,12 +1470,13 @@ export function createSupabaseAthleteRepository(
       const order = assertSupabaseResult(
         await client
           .from('athlete_payment_orders')
-          .select('status')
+          .select('status, concept')
           .eq('id', orderId)
           .maybeSingle(),
         'No se pudo leer la orden.',
       )
       if (!order) throw new HttpError(404, 'Orden no encontrada.')
+      await assertOrderStillHasRegistration(orderId, order.concept)
       return rpc(
         'staff_force_settle_payment_order',
         {
@@ -2093,15 +2091,68 @@ export function createSupabaseAthleteRepository(
         },
         'No se pudo eliminar la afiliación.',
       ),
-    deleteRegistration: (registrationId, actor) =>
-      rpc(
+    /**
+     * Borra la inscripción y, si su orden de inscripción seguía abierta, la
+     * cancela: una orden viva sin inscripción después se podía aprobar y quedaba
+     * un cobro sin inscripción. Solo órdenes manuales de concepto inscripción
+     * (un combo también paga la afiliación; Mercado Pago se cierra por la
+     * pasarela). Cancelar es best-effort: el borrado ya ocurrió y la aprobación
+     * igual queda bloqueada por `assertOrderStillHasRegistration`.
+     */
+    async deleteRegistration(registrationId, actor) {
+      const registration = assertSupabaseResult(
+        await client
+          .from('event_registrations')
+          .select('payment_order_id')
+          .eq('id', registrationId)
+          .maybeSingle(),
+        'No se pudo leer la inscripción.',
+      )
+      const deleted = await rpc(
         'delete_event_registration',
         {
           p_registration_id: registrationId,
           p_actor: actor,
         },
         'No se pudo eliminar la inscripción.',
-      ),
+      )
+      const orderId = registration?.payment_order_id
+      if (!orderId) return deleted
+      try {
+        const order = assertSupabaseResult(
+          await client
+            .from('athlete_payment_orders')
+            .select('id, concept, method, status')
+            .eq('id', orderId)
+            .maybeSingle(),
+          'No se pudo leer la orden.',
+        )
+        if (
+          order?.concept !== 'registration' ||
+          order.method !== 'manual_link' ||
+          !CANCELLABLE_PAYMENT_ORDER_STATUSES.has(order.status)
+        ) {
+          return deleted
+        }
+        await rpc(
+          'staff_cancel_athlete_payment_order',
+          {
+            p_order_id: orderId,
+            p_actor: actor,
+            p_reason: 'Se eliminó la inscripción de esta orden.',
+          },
+          'No se pudo cancelar la orden.',
+        )
+        return { ...deleted, cancelledPaymentOrderId: orderId }
+      } catch (error) {
+        console.warn(
+          '[registrations] inscripción borrada con la orden abierta',
+          orderId,
+          error?.message,
+        )
+        return { ...deleted, openPaymentOrderId: orderId }
+      }
+    },
     setRegistrationPublicVisibility: (registrationId, publicVisible, actor) =>
       rpc(
         'staff_set_registration_public_visibility',

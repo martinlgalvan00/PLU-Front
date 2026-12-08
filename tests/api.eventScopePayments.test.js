@@ -49,10 +49,13 @@ function createSupabase() {
     ],
   }
   const rpc = vi.fn(async () => ({ data: null, error: null }))
+  // Tabla y columnas de cada lectura: distingue "qué evento es la orden" de
+  // "¿la inscripción sigue existiendo?" (las dos van a event_registrations).
+  const selects = []
   const from = vi.fn((name) => {
     let rows = [...(tables[name] ?? [])]
     const query = {
-      select: () => query,
+      select: (columns) => (selects.push([name, columns]), query),
       order: () => query,
       limit: () => query,
       eq: (column, value) => ((rows = rows.filter((row) => String(row[column]) === String(value))), query),
@@ -67,6 +70,7 @@ function createSupabase() {
     client: { from, rpc, storage: { from: () => ({}) } },
     rpc,
     from,
+    selects,
   }
 }
 
@@ -288,8 +292,9 @@ describe('organizador: órdenes de inscripción', () => {
     const ctx = await setup({ role: 'admin' })
     try {
       await call(ctx, 'POST', `/api/athletes/admin/payment-orders/${R_B}/approve`, {})
-      const tablesRead = ctx.supabase.from.mock.calls.map(([name]) => name)
-      expect(tablesRead).not.toContain('event_registrations')
+      // Sí se mira si la inscripción sigue existiendo (no aprobar el pago de una
+      // inscripción borrada), pero no de qué evento es.
+      expect(ctx.supabase.selects).not.toContainEqual(['event_registrations', 'event_id'])
     } finally {
       await ctx.target.close()
     }

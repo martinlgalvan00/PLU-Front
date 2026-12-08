@@ -12,6 +12,42 @@ const RECONCILED_MEMBERSHIP_STATUSES = new Set(['activa', 'vencida'])
 const RECONCILED_REGISTRATION_STATUSES = new Set(['pagada', 'confirmada', 'observada'])
 
 /**
+ * Por qué un pago de inscripción quedó sin inscripción, mirando las demás
+ * inscripciones del atleta. Cambia lo que hay que hacer:
+ * - `duplicate_charge`: ya tiene una inscripción cubierta por OTRO pago
+ *   aprobado. Posible cobro doble (no sabemos si es el mismo torneo: la orden
+ *   no guarda el evento) → revisar y reintegrar uno.
+ * - `linked_elsewhere`: tiene inscripción, pero ligada a una orden que no se
+ *   cobró. Lo más probable es que este pago sea el que la cubre.
+ * - `no_registration`: no tiene ninguna inscripción viva. Se borró o nunca
+ *   se creó → restituirla o reintegrar el pago.
+ */
+export const REGISTRATION_GAP = Object.freeze({
+  DUPLICATE_CHARGE: 'duplicate_charge',
+  LINKED_ELSEWHERE: 'linked_elsewhere',
+  NO_REGISTRATION: 'no_registration',
+})
+
+function registrationGap(order, registrations, approvedOrderById) {
+  const own = registrations.filter(
+    (registration) =>
+      registration.athleteId === order.athleteId && registration.status !== 'cancelada',
+  )
+  const coveredByOther = own.find((registration) => {
+    const other = approvedOrderById.get(registration.paymentOrderId)
+    return other && other.id !== order.id
+  })
+  if (coveredByOther) {
+    return {
+      gap: REGISTRATION_GAP.DUPLICATE_CHARGE,
+      otherReference: approvedOrderById.get(coveredByOther.paymentOrderId)?.reference ?? null,
+    }
+  }
+  if (own.length > 0) return { gap: REGISTRATION_GAP.LINKED_ELSEWHERE, otherReference: null }
+  return { gap: REGISTRATION_GAP.NO_REGISTRATION, otherReference: null }
+}
+
+/**
  * Pagos aprobados que no tienen del otro lado una afiliación/inscripción
  * que los refleje. `conceptType` viene de athleteApi.mapAthleteData
  * (valor crudo 'membership' | 'registration' | 'combo', separado del label
@@ -42,6 +78,10 @@ export function findUnreconciledApprovedPayments({
       .map((registration) => registration.paymentOrderId),
   )
 
+  const approvedOrderById = new Map(
+    payments.filter((order) => order.status === 'aprobado').map((order) => [order.id, order]),
+  )
+
   return payments
     .filter((order) => order.status === 'aprobado')
     .map((order) => {
@@ -56,6 +96,9 @@ export function findUnreconciledApprovedPayments({
         athlete: athleteById.get(order.athleteId) ?? null,
         missingMembership,
         missingRegistration,
+        ...(missingRegistration
+          ? registrationGap(order, registrations, approvedOrderById)
+          : { gap: null, otherReference: null }),
       }
     })
     .filter(Boolean)

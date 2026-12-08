@@ -1204,6 +1204,33 @@ export function createSupabaseTicketRepository(client) {
       return assertSupabaseResult(result, 'No se pudo leer el acceso a la entrada en calor.')
     },
     /**
+     * Tanda, plataforma y hora de varias inscripciones, para que el puesto diga
+     * cuándo compite cada atleta que entrena quien se escaneó. Sólo datos de la
+     * grilla. Devuelve un Map por id de inscripción; sin tanda no hay entrada.
+     */
+    registrationSessions: async (registrationIds) => {
+      const ids = [...new Set((registrationIds ?? []).filter(Boolean))]
+      if (!ids.length) return new Map()
+      const registrations = assertSupabaseResult(
+        await client.from('event_registrations').select('id, event_session_id').in('id', ids),
+        'No se pudieron leer las tandas.',
+      )
+      const sessionIds = [
+        ...new Set((registrations ?? []).map((row) => row.event_session_id).filter(Boolean)),
+      ]
+      if (!sessionIds.length) return new Map()
+      const sessions = assertSupabaseResult(
+        await client.from('event_sessions').select('id, name, platform, starts_at').in('id', sessionIds),
+        'No se pudieron leer las tandas.',
+      )
+      const byId = new Map((sessions ?? []).map((row) => [row.id, row]))
+      return new Map(
+        (registrations ?? [])
+          .filter((row) => byId.has(row.event_session_id))
+          .map((row) => [row.id, byId.get(row.event_session_id)]),
+      )
+    },
+    /**
      * Fechas en que la credencial del competidor abre la puerta (días del
      * torneo, hora de Argentina). La barrera es `staff_check_in_registration`;
      * esto es para que la puerta lo diga antes de tocar "Registrar". Sin la

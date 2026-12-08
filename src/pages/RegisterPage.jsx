@@ -830,12 +830,13 @@ export default function RegisterPage({
     ['membership', 'competition'].includes(flow),
   )
   const [accessRequirementsError, setAccessRequirementsError] = useState('')
-  // "¿Quién es tu entrenador/a?" en torneos que lo piden (p. ej. Virtus). Arranca
-  // con lo que el atleta ya declaró en su perfil; se guarda con la inscripción.
+  // "¿Quién es tu entrenador/a?": obligatorio en toda inscripción a torneo.
+  // Arranca con lo que el atleta ya declaró en su perfil; se guarda con la
+  // inscripción.
   const [coachAnswer, setCoachAnswer] = useState(() => coachAnswerFromAthlete(athlete))
   const coachTouchedRef = useRef(false)
-  // El servidor también puede pedirlo (COACH_REQUIRED) si el torneo lo activó
-  // después de que se abrió esta pantalla.
+  // Si los requisitos no llegaron (o el servidor responde COACH_REQUIRED), la
+  // pregunta aparece igual.
   const [coachForced, setCoachForced] = useState(false)
   const asksCoach =
     flow === 'competition' && (accessRequirements.asksCoach === true || coachForced)
@@ -2567,7 +2568,7 @@ export default function RegisterPage({
     // (RegisterProfileWelcome) es la que dispara el paso a 'profile'.
   }
 
-  /** Torneo que pide el entrenador: sin respuesta no se crea la orden. */
+  /** Sin entrenador (o "me entreno solo/a") no se crea la orden del torneo. */
   function withCoachValidation(validation) {
     if (!asksCoach || committedCompetitionRegistration || isCoachAnswerComplete(coachAnswer)) {
       return validation

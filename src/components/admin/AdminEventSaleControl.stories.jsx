@@ -56,19 +56,3 @@ export const Cerrada = {
 export const Agotada = { args: { ...args, event: { ...EVENT, registered: 180 } } }
 
 export const SoloLectura = { args: { event: EVENT } }
-
-/** Torneo que pide "¿Quién es tu entrenador/a?" al inscribirse (p. ej. Virtus). */
-export const PideEntrenador = {
-  args: {
-    ...args,
-    event: { ...EVENT, registrationAsksCoach: true, registrationAsksCoachAvailable: true },
-  },
-}
-
-/** Con la migración aplicada pero sin pedirlo todavía. */
-export const SinPedirEntrenador = {
-  args: {
-    ...args,
-    event: { ...EVENT, registrationAsksCoach: false, registrationAsksCoachAvailable: true },
-  },
-}

@@ -207,11 +207,12 @@ function TicketAttendeeCard({
           label={t('pages.tickets.dni')}
           name={`attendee-${index}-dni`}
           value={attendee.dni}
-          onChange={(e) => onChange(index, 'dni', e.target.value.replace(/\D/g, ''))}
+          // Se recorta después de sacar los puntos: con maxLength, "40.555.666"
+          // llegaba cortado a "40.555.6" y quedaba un DNI de seis dígitos.
+          onChange={(e) => onChange(index, 'dni', e.target.value.replace(/\D/g, '').slice(0, 8))}
           error={errors[`attendee-${index}-dni`]}
           placeholder={t('pages.tickets.dniPlaceholder')}
           inputMode="numeric"
-          maxLength={8}
           autoComplete="off"
         />
       </div>
@@ -1539,11 +1540,12 @@ export default function TicketPurchaseSection({
                   label={t('pages.tickets.dni')}
                   name={`attendee-${index}-dni`}
                   value={attendee.dni}
-                  onChange={(e) => changeAttendee(index, 'dni', e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) =>
+                    changeAttendee(index, 'dni', e.target.value.replace(/\D/g, '').slice(0, 8))
+                  }
                   error={errors[`attendee-${index}-dni`]}
                   placeholder={t('pages.tickets.dniPlaceholder')}
                   inputMode="numeric"
-                  maxLength={8}
                 />
                 <Select
                   label={t('pages.tickets.ticketTypes.legend')}

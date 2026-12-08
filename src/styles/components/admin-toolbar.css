@@ -739,3 +739,55 @@
     transition: none;
   }
 }
+
+/* Rieles que scrollean de costado (estados de la lista en el teléfono,
+   estados de Cobros): el último rótulo quedaba cortado en seco contra el
+   borde ("Validación m") sin decir que había más. Un desvanecido de 24px
+   aparece solo del lado donde queda contenido, atado al scroll del propio
+   riel: sin desborde la línea de tiempo queda inactiva y no hay máscara.
+   Navegadores sin scroll-timeline lo ven como antes. No es movimiento (no
+   se anima en el tiempo), así que no depende de prefers-reduced-motion. */
+@property --rail-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --rail-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes admin-filter-rail-fade {
+  from {
+    --rail-fade-start: 0px;
+    --rail-fade-end: 24px;
+  }
+
+  8%,
+  92% {
+    --rail-fade-start: 24px;
+    --rail-fade-end: 24px;
+  }
+
+  to {
+    --rail-fade-start: 24px;
+    --rail-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .admin-shell .admin-toolbar__segments,
+  .admin-shell .admin-filter-chips {
+    animation: admin-filter-rail-fade linear both;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--rail-fade-start),
+      #000 calc(100% - var(--rail-fade-end)),
+      transparent 100%
+    );
+  }
+}

@@ -141,7 +141,7 @@ for (const theme of ['light', 'dark']) {
     const pass = page.getByRole('dialog', { name: 'Pitbull Mail' })
     await expect(pass).toBeVisible()
     await expect(pass.getByText('Entrada 1 de 2')).toBeVisible()
-    await expect(pass.getByText(HOLDERS[0])).toBeVisible()
+    await expect(pass.getByText(HOLDERS[0], { exact: true })).toBeVisible()
     await expect(pass.getByText('K4M-7QP')).toBeVisible()
     await expect(pass).not.toContainText(DNI)
 

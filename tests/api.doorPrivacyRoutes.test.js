@@ -40,6 +40,7 @@ function supabaseDouble(existingCheckIn = null, event = null) {
   const checkIns = {
     select: () => checkIns,
     eq: () => checkIns,
+    in: () => checkIns,
     like: () => checkIns,
     not: () => checkIns,
     order: () => checkIns,
@@ -428,6 +429,101 @@ describe('puesto de Seguridad en vivo', () => {
       expect(checkInRegistration).toHaveBeenCalledWith(
         REGISTRATION_ID, 'Entrada en calor', expect.any(String), 'athletes_coaches',
       )
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('a quien entrena le lista sus atletas con día y tanda, sin ids internos', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    const registrationSessions = vi.fn(async () => new Map([
+      ['inscripcion-interna-a', { id: 'tanda-interna-a', name: 'Ronda 2.A', platform: 'Plataforma 2', starts_at: '2099-12-05T10:30:00-03:00' }],
+    ]))
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration: vi.fn(async () => ({ checkIn: { id: 'in-1' } })),
+      registrationWarmupAccess: async () => ({
+        reason: 'coach',
+        coaching: [
+          { registration_id: 'inscripcion-interna-a', name: 'Tomás Ibarra', day: '2099-12-05', day_label: 'Día 1', today: true },
+          { registration_id: 'inscripcion-interna-b', name: 'Paula Medina', day: '2099-12-06', day_label: 'Día 2', today: false },
+        ],
+      }),
+      registrationSessions,
+    }, {
+      supabase: supabaseDouble(null, openEvent),
+      athleteRepository: {
+        staffCredential: async () => ({
+          athlete: { full_name: 'Coach Ficticio' },
+          registration: { id: REGISTRATION_ID, event_id: EVENT_ID },
+        }),
+      },
+    }))
+    try {
+      const response = await scan(server, ATHLETE_TOKEN)
+      const text = await response.text()
+      expect(text).not.toContain('inscripcion-interna')
+      expect(text).not.toContain('tanda-interna')
+      expect(JSON.parse(text).person.coaching).toEqual([
+        {
+          name: 'Tomás Ibarra',
+          today: true,
+          schedule: {
+            day: 'Día 1',
+            date: '2099-12-05',
+            session: 'Ronda 2.A',
+            platform: 'Plataforma 2',
+            startsAt: '2099-12-05T10:30:00-03:00',
+            weighInAt: null,
+          },
+        },
+        {
+          name: 'Paula Medina',
+          today: false,
+          schedule: { day: 'Día 2', date: '2099-12-06', session: null, platform: null, startsAt: null, weighInAt: null },
+        },
+      ])
+      expect(JSON.parse(text).person.coachingMore).toBe(0)
+      expect(registrationSessions).toHaveBeenCalledWith(['inscripcion-interna-a', 'inscripcion-interna-b'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('con muchos atletas, los que compiten hoy no se cortan de la ficha', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    // La RPC los ordena por fecha: los nueve del Día 1 primero y el de hoy al final.
+    const coaching = [
+      ...Array.from({ length: 9 }, (_, index) => ({
+        registration_id: `dia-1-${index}`, name: `Atleta Día 1 ${index}`, day: '2099-12-05', today: false,
+      })),
+      { registration_id: 'hoy-1', name: 'Atleta de Hoy', day: '2099-12-06', today: true },
+    ]
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration: vi.fn(async () => ({ checkIn: { id: 'in-1' } })),
+      registrationWarmupAccess: async () => ({ reason: 'coach', coaching }),
+      registrationSessions: async () => new Map(),
+    }, {
+      supabase: supabaseDouble(null, openEvent),
+      athleteRepository: {
+        staffCredential: async () => ({
+          athlete: { full_name: 'Coach Ficticio' },
+          registration: { id: REGISTRATION_ID, event_id: EVENT_ID },
+        }),
+      },
+    }))
+    try {
+      const { person } = JSON.parse(await (await scan(server, ATHLETE_TOKEN)).text())
+      expect(person.coaching).toHaveLength(8)
+      expect(person.coaching[0]).toMatchObject({ name: 'Atleta de Hoy', today: true })
+      expect(person.coachingMore).toBe(2)
     } finally {
       await server.close()
     }

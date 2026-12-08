@@ -26,11 +26,9 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
-    # Suele tardar ~7', pero con runners lentos `playwright install --with-deps`
-    # llegó a 6,5' (apt) y unit a 7'; con 15' cortaba en medio de Storybook.
-    # Hoy hasta los flujos E2E pasan de los 13' (68 tests en serie, ~15'): con 25'
-    # el job se cancelaba al 80% del E2E sin ningún test en rojo.
-    timeout-minutes: 40
+    # Lint, unit y build. Storybook y los flujos E2E van en sus propios jobs,
+    # en paralelo: juntos este job tardaba ~18' y era el cuello de cada PR.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,27 +48,9 @@ jobs:
           fi
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:unit
       - run: npm run build
-      # Flujos públicos de inscripción con la API simulada (sin base): portada,
-      # calendario, landing en construcción, checkout por URL, pago, efectivo y
-      # transferencia. Son los que dicen si alguien se puede inscribir.
-      - name: Registration flows E2E
-        run: npm run test:e2e:flows
-      - name: Upload registration flows results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-flows-results
-          path: |
-            e2e/.test-results-flows/
-            e2e/.report-flows/
-          retention-days: 7
-          if-no-files-found: ignore
-          include-hidden-files: true
       - name: Reject local API URLs in production assets
         run: |
           if grep -RE "https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]):(3001|5173)" dist; then
@@ -83,6 +63,78 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: npx prisma validate
 
+  storybook:
+    # Las stories con sus interacciones, en Chromium. En paralelo a
+    # `application`: juntos ese job tardaba ~18'.
+    if: >
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    # Con runners lentos `playwright install --with-deps` llegó a 6,5' (apt).
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          if ! npm ci; then
+            echo "::error title=Lockfile desincronizado::package.json y package-lock.json no coinciden. Con Node $(cat .nvmrc): npm install && npm run lock:check && git add package-lock.json"
+            exit 1
+          fi
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:storybook
+
+  flows:
+    # Flujos públicos de inscripción con la API simulada (sin base): portada,
+    # calendario, landing en construcción, checkout por URL, pago, efectivo y
+    # transferencia. Son los que dicen si alguien se puede inscribir. Es lo
+    # más largo del pipeline (68 tests en serie, hasta ~19'): va solo y
+    # repartido por archivo en dos runners.
+    if: >
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          if ! npm ci; then
+            echo "::error title=Lockfile desincronizado::package.json y package-lock.json no coinciden. Con Node $(cat .nvmrc): npm install && npm run lock:check && git add package-lock.json"
+            exit 1
+          fi
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Registration flows E2E (shard ${{ matrix.shard }}/2)
+        run: npm run test:e2e:flows -- --shard=${{ matrix.shard }}/2
+      - name: Upload registration flows results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-flows-results-${{ matrix.shard }}
+          path: |
+            e2e/.test-results-flows/
+            e2e/.report-flows/
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true
+
   supabase-integration:
     # Misma regla que `application`: corre en PR, en push a `dev` y a `main`.
     if: >
@@ -90,10 +142,15 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
-    # Supabase + integración tardan ~10'; los 88 e2e corren en serie (1 worker)
-    # y suman otros ~20'. Con 15' el job se cancelaba siempre a mitad del e2e,
-    # antes de que Playwright imprimiera qué falló.
-    timeout-minutes: 45
+    # Los e2e contra Supabase corren en serie (1 worker) y eran ~15' de los
+    # ~19' del job: se reparten por archivo en dos runners, cada uno con su
+    # propia base. La integración, el lint del esquema y los chequeos de la
+    # base corren una sola vez, en el shard 1.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
@@ -128,12 +185,19 @@ jobs:
           exit 1
       - run: supabase db reset
       - name: Lint Supabase schemas
+        if: matrix.shard == 1
         run: supabase db lint --local --fail-on warning
       - name: Athlete gate code SQL flow
+        if: matrix.shard == 1
         # Alta, rotación con el QR, espacio compartido con entradas y permisos
         # del código XXX-XXX del atleta (20280112100000). Corre en una
         # transacción con rollback: no deja datos para los tests de después.
         run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/athlete_gate_code_flow.sql
+      - name: Ticket expiry and reopen SQL flow
+        # El vencimiento no se come un comprobante, la reapertura acredita la
+        # orden vencida y no rehabilita una que canceló el staff
+        # (20280113100000). Transacción con rollback.
+        run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/ticket_expiry_holds_proof.sql
       - name: Export Supabase local connection as env vars
         run: |
           # supabase:assert pide URL/key de servidor Y de browser (VITE_*).
@@ -161,18 +225,24 @@ jobs:
           fi
       - name: Assert Supabase connectivity
         run: npm run supabase:assert
-      - run: npm run test:integration
-      - run: npm run db:verify:payments
+      - name: Integration tests
+        if: matrix.shard == 1
+        run: npm run test:integration
+      - name: Verify payments database
+        if: matrix.shard == 1
+        run: npm run db:verify:payments
       - name: Install Playwright Chromium for checkout E2E
         run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Checkout E2E (shard ${{ matrix.shard }}/2)
+        if: success() || failure()
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
       # Sin esto, una falla en CI deja solo el mensaje: el snapshot de la página
       # (error-context.md), la captura y el trace quedan en el runner.
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-e2e-results
+          name: playwright-e2e-results-${{ matrix.shard }}
           path: |
             e2e/.test-results/
             e2e/.report/
@@ -184,7 +254,9 @@ jobs:
       # sin escritura, las RPC de cobro cerradas y toda funcion definer con
       # search_path. Los tests estaticos auditan lo que dicen las migraciones;
       # esto, lo que la base terminó teniendo puesto.
-      - run: npm run db:verify:schema
+      - name: Verify schema posture
+        if: matrix.shard == 1 && (success() || failure())
+        run: npm run db:verify:schema
 
   integrations-live:
     if: >

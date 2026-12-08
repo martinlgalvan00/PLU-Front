@@ -86,6 +86,20 @@ function stationSchedule(raw) {
 }
 
 /**
+ * A quién entrena en el torneo quien se escaneó y cuándo compite cada uno. Lo
+ * manda sólo el servidor (sin señal la lista local no lo sabe): vacío = nada.
+ */
+function stationCoaching(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((item) => text(item?.name))
+    .map((item) => ({
+      name: text(item.name),
+      today: item.today === true,
+      schedule: stationSchedule(item.schedule),
+    }))
+}
+
+/**
  * Lo que el puesto muestra de quien escaneó: nombre, credencial o categoría,
  * entrada en calor y, si ya había entrado, cuándo y por dónde. Todo opcional:
  * un servidor viejo responde sólo el veredicto y la pantalla sigue igual.
@@ -104,6 +118,8 @@ export function normalizeStationScan(result) {
             ? { allowed: raw.warmup.allowed === true, reason: warmupReason }
             : null,
           schedule: stationSchedule(raw.schedule),
+          coaching: stationCoaching(raw.coaching),
+          coachingMore: Number.isInteger(raw.coachingMore) && raw.coachingMore > 0 ? raw.coachingMore : 0,
           portraitUrl: text(raw.portrait) ? stationPortraitUrl(raw.portrait) : null,
         }
       : null
@@ -285,6 +301,7 @@ function offlinePerson(found) {
       detail: text([entry.category, entry.division].filter(Boolean).join(' · ')),
       warmup: null,
       schedule: stationSchedule({ date: entry.warmup?.competesDay }),
+      coaching: [],
       portraitUrl: null,
     }
   }
@@ -295,6 +312,7 @@ function offlinePerson(found) {
     detail: text(entry.ticketTypeName),
     warmup: null,
     schedule: null,
+    coaching: [],
     portraitUrl: null,
   }
 }

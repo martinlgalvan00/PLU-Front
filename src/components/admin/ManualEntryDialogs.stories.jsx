@@ -165,6 +165,10 @@ export const AfiliacionAcreditada = {
   beforeEach: () => mockApi(),
   play: async () => {
     await chooseAthlete()
+    // Antes de enviar, la ficha del atleta y el plan tienen que estar cargados:
+    // sin esperarlos, "Dar de alta" a veces salía con el formulario a medias.
+    await expect(await screen.findByText('DNI 30111222 · Gimnasio de ejemplo · persona@example.com')).toBeVisible()
+    await expect(await screen.findByRole('radio', { name: /Afiliación anual/ })).toBeChecked()
     await userEvent.type(screen.getByLabelText('Motivo'), 'Pagó en la mesa')
     await userEvent.click(screen.getByRole('button', { name: 'Dar de alta' }))
     await expect(await screen.findByRole('heading', { name: 'Afiliación activa' })).toBeVisible()
@@ -187,8 +191,10 @@ export const AfiliacionFaltanDatos = {
   play: async () => {
     await screen.findByRole('radio', { name: /Afiliación anual/ })
     await userEvent.click(screen.getByRole('button', { name: 'Dar de alta' }))
-    await expect(await screen.findByText('Elegí un atleta.')).toBeVisible()
-    await expect(screen.getByRole('combobox', { name: 'Atleta' })).toHaveFocus()
+    // Se vuelve a buscar en cada intento: si la story se monta de nuevo, el
+    // nodo que encontró `findByText` queda fuera del documento y no es visible.
+    await waitFor(() => expect(screen.getByText('Elegí un atleta.')).toBeVisible())
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Atleta' })).toHaveFocus())
   },
 }
 
@@ -211,6 +217,8 @@ export const InscripcionConfirmada = {
   beforeEach: () => mockApi(),
   play: async () => {
     await chooseAthlete()
+    // Como en la afiliación: la ficha cargada antes de completar y enviar.
+    await expect(await screen.findByText('DNI 30111222 · Gimnasio de ejemplo · persona@example.com')).toBeVisible()
     await waitFor(() => expect(screen.getByLabelText('División')).toHaveValue('Open'))
     await userEvent.type(screen.getByLabelText('Peso corporal (kg)'), '61.4')
     await userEvent.type(screen.getByLabelText('Mejor total en competencia (kg)'), '310')
@@ -224,6 +232,8 @@ export const InscripcionSinTorneos = {
   render: () => <ManualRegistrationDialog events={[]} canSettle onClose={noop} />,
   beforeEach: () => mockApi(),
   play: async () => {
-    await expect(await screen.findByText('No hay torneos con la lista abierta para anotar.')).toBeVisible()
+    // La hoja entra con opacity 0: el mensaje existe antes de verse.
+    const empty = await screen.findByText('No hay torneos con la lista abierta para anotar.')
+    await waitFor(() => expect(empty).toBeVisible())
   },
 }

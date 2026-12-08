@@ -11,13 +11,16 @@ describe('flujo de despliegue', () => {
       main: true,
       dev: true,
       '*': false,
+      // "*" no cruza la barra (minimatch): sin esto, cada push a feat/…, fix/…
+      // armaba un preview y agotaba los 100 deploys diarios de Vercel.
+      '*/**': false,
     })
     expect(vercelConfig.rewrites).toContainEqual({
       source: '/map-tiles/:path*',
       destination: 'https://tiles.openfreemap.org/:path*',
     })
     expect(vercelConfig.rewrites).toContainEqual({
-      source: '/((?!api(?:/|$)|map-tiles(?:/|$)).*)',
+      source: '/((?!api(?:/|$)|map-tiles(?:/|$)|assets/).*)',
       destination: '/index.html',
     })
   })

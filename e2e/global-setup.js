@@ -122,6 +122,10 @@ export default async function globalSetup() {
       // arman con él); el formulario lo precarga desde la ficha.
       declared_best_total_kg: 400,
       email_verified_at: new Date().toISOString(),
+      // Toda inscripción a torneo pide el entrenador: ya respondido, la
+      // sección queda completa y "Continuar al pago" no se traba.
+      coach_self_coached: true,
+      coach_answered_at: new Date().toISOString(),
     })
     .select('id')
     .single()

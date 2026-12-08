@@ -105,6 +105,8 @@ function createRepoDouble({ event = null } = {}) {
       estimated_weight: 63,
     })),
     findEventPricing: vi.fn(async () => event),
+    findCoachAnswer: vi.fn(async () => null),
+    setCoach: vi.fn(async () => ({})),
     createRegistration: vi.fn(),
     lookupAthletes: vi.fn(async () => [
       { id: ATHLETE_ID, full_name: 'Camila Ruiz', document_id: '30111222', sex: 'Femenino' },
@@ -277,6 +279,45 @@ describe('alta manual de inscripción', () => {
     try {
       const response = await post('manual-registrations', REGISTRATION_BODY)
       expect(response.status).toBe(409)
+      expect(repo.createRegistration).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('el staff la carga sin entrenador: no se lo exige', async () => {
+    const { target, repo, post } = await setup({
+      event: { slug: 'pitbull-classic-2026', price: 60000 },
+    })
+    try {
+      const response = await post('manual-registrations', {
+        ...REGISTRATION_BODY,
+        modalities: ['full_power'],
+        competitionBestTotalKg: 400,
+        declaredWeightClass: '67,5',
+      })
+      expect(response.status).not.toBe(422)
+      expect(repo.createRegistration).toHaveBeenCalledTimes(1)
+      expect(repo.setCoach).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('si el staff manda un entrenador incompleto, no la carga', async () => {
+    const { target, repo, post } = await setup({
+      event: { slug: 'pitbull-classic-2026', price: 60000 },
+    })
+    try {
+      const response = await post('manual-registrations', {
+        ...REGISTRATION_BODY,
+        modalities: ['full_power'],
+        competitionBestTotalKg: 400,
+        declaredWeightClass: '67,5',
+        coach: { name: 'P' },
+      })
+      expect(response.status).toBe(422)
+      expect(await response.json()).toMatchObject({ code: 'COACH_REQUIRED' })
       expect(repo.createRegistration).not.toHaveBeenCalled()
     } finally {
       await target.close()
