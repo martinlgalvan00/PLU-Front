@@ -1506,8 +1506,9 @@ export default {
         weighIn: 'Weigh-in',
       },
       coaching: {
-        label: 'Coaches',
-        today: 'Today',
+        label: 'Coaching',
+        today: 'Competes today',
+        more: 'and {{count}} more on another day',
       },
       warmup: {
         label: 'Warm-up area',

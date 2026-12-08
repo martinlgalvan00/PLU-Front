@@ -1521,7 +1521,8 @@ export default {
       },
       coaching: {
         label: 'Entrena a',
-        today: 'Hoy',
+        today: 'Compite hoy',
+        more: 'y {{count}} más de otro día',
       },
       warmup: {
         label: 'Entrada en calor',

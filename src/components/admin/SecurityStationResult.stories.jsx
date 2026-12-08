@@ -105,7 +105,6 @@ export const CompetidorYaIngreso = {
   },
 }
 
-/** Entrenador con credencial de calentamiento. */
 /** Compite otro día y hoy entra a la entrada en calor por los atletas que entrena. */
 export const CompetidorQueEntrena = {
   args: {
@@ -146,10 +145,12 @@ export const CompetidorQueEntrena = {
     await expect(canvas.getByText('Competidor · Entrenador/a')).toBeInTheDocument()
     await expect(canvas.getByText('Entrena a')).toBeInTheDocument()
     await expect(canvas.getByText('Tomás Ibarra')).toBeInTheDocument()
-    await expect(canvas.getByText(/Ronda 2.A · 10:30 · Plataforma 2/)).toBeInTheDocument()
+    await expect(canvas.getByText(/Día 1 · Ronda 2.A · 10:30 · Plataforma 2/)).toBeInTheDocument()
+    await expect(canvas.getByText('Compite hoy')).toBeInTheDocument()
   },
 }
 
+/** Entrenador con credencial de calentamiento. */
 export const Entrenador = {
   args: {
     status: 'checked_in',

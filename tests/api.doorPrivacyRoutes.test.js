@@ -486,7 +486,44 @@ describe('puesto de Seguridad en vivo', () => {
           schedule: { day: 'Día 2', date: '2099-12-06', session: null, platform: null, startsAt: null, weighInAt: null },
         },
       ])
+      expect(JSON.parse(text).person.coachingMore).toBe(0)
       expect(registrationSessions).toHaveBeenCalledWith(['inscripcion-interna-a', 'inscripcion-interna-b'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('con muchos atletas, los que compiten hoy no se cortan de la ficha', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    // La RPC los ordena por fecha: los nueve del Día 1 primero y el de hoy al final.
+    const coaching = [
+      ...Array.from({ length: 9 }, (_, index) => ({
+        registration_id: `dia-1-${index}`, name: `Atleta Día 1 ${index}`, day: '2099-12-05', today: false,
+      })),
+      { registration_id: 'hoy-1', name: 'Atleta de Hoy', day: '2099-12-06', today: true },
+    ]
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration: vi.fn(async () => ({ checkIn: { id: 'in-1' } })),
+      registrationWarmupAccess: async () => ({ reason: 'coach', coaching }),
+      registrationSessions: async () => new Map(),
+    }, {
+      supabase: supabaseDouble(null, openEvent),
+      athleteRepository: {
+        staffCredential: async () => ({
+          athlete: { full_name: 'Coach Ficticio' },
+          registration: { id: REGISTRATION_ID, event_id: EVENT_ID },
+        }),
+      },
+    }))
+    try {
+      const { person } = JSON.parse(await (await scan(server, ATHLETE_TOKEN)).text())
+      expect(person.coaching).toHaveLength(8)
+      expect(person.coaching[0]).toMatchObject({ name: 'Atleta de Hoy', today: true })
+      expect(person.coachingMore).toBe(2)
     } finally {
       await server.close()
     }

@@ -53,7 +53,7 @@ function StationSchedule({ schedule, locale, t }) {
  * compite cada uno: en la entrada en calor el entrenador entra por sus
  * atletas, y quien escanea ve al instante si alguno compite hoy y en qué tanda.
  */
-function StationCoaching({ coaching, locale, t }) {
+function StationCoaching({ coaching, more = 0, locale, t }) {
   const today = todayInArgentina()
   return (
     <div className="station-result__fact station-result__coaching">
@@ -66,7 +66,8 @@ function StationCoaching({ coaching, locale, t }) {
             const isToday = item.today || (schedule?.date ? schedule.date === today : false)
             const when = schedule
               ? [
-                  formatScheduleDate({ dayDate: schedule.date }, locale) || schedule.day,
+                  formatScheduleDate({ dayDate: schedule.date }, locale),
+                  schedule.day,
                   schedule.session,
                   formatScheduleTime(schedule.startsAt, locale),
                   schedule.platform,
@@ -87,6 +88,11 @@ function StationCoaching({ coaching, locale, t }) {
             )
           })}
         </ul>
+        {more > 0 ? (
+          <p className="station-result__schedule-detail">
+            {t('securityGate.station.coaching.more', { count: more })}
+          </p>
+        ) : null}
       </div>
     </div>
   )
@@ -198,7 +204,12 @@ export default function SecurityStationResult({
             <StationSchedule schedule={person.schedule} locale={locale} t={t} />
           ) : null}
           {coaching.length ? (
-            <StationCoaching coaching={coaching} locale={locale} t={t} />
+            <StationCoaching
+              coaching={coaching}
+              more={person.coachingMore ?? 0}
+              locale={locale}
+              t={t}
+            />
           ) : null}
           {person.warmup && (
             <p className="station-result__fact" data-allowed={String(person.warmup.allowed)}>

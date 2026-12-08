@@ -119,6 +119,7 @@ export function normalizeStationScan(result) {
             : null,
           schedule: stationSchedule(raw.schedule),
           coaching: stationCoaching(raw.coaching),
+          coachingMore: Number.isInteger(raw.coachingMore) && raw.coachingMore > 0 ? raw.coachingMore : 0,
           portraitUrl: text(raw.portrait) ? stationPortraitUrl(raw.portrait) : null,
         }
       : null

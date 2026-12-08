@@ -3116,7 +3116,7 @@ export function createTicketRoutes({
       detail: shortText([registration?.category, registration?.division].filter(Boolean).join(' · ')),
       warmup: reason ? { allowed: reason !== 'not_today', reason } : null,
       schedule: stationSchedule(registration?.schedule),
-      coaching: await stationCoaching(raw?.coaching),
+      ...(await stationCoaching(raw?.coaching)),
       portrait: athlete?.photo_path ? stationPortraitToken(req, event, target.registrationId) : null,
     }
   }
@@ -3126,20 +3126,26 @@ export function createTicketRoutes({
    * pesaje) y cuándo compite cada uno: nombre, día, tanda, plataforma y hora.
    * Es lo que la entrada en calor coteja con un entrenador. Sólo por esta vía
    * de staff; sin ids internos. Best-effort: sin la tanda sale el día solo.
+   * Los que compiten hoy van primero: si entrena a más de los que entran en la
+   * ficha, los que se cortan son los de otro día, y `coachingMore` dice cuántos.
    */
   const STATION_COACHING_MAX = 8
   async function stationCoaching(list) {
-    const items = (Array.isArray(list) ? list : [])
-      .filter((item) => shortText(item?.name))
-      .slice(0, STATION_COACHING_MAX)
-    if (!items.length) return []
+    const named = (Array.isArray(list) ? list : []).filter((item) => shortText(item?.name))
+    const ordered = [
+      ...named.filter((item) => item.today === true),
+      ...named.filter((item) => item.today !== true),
+    ]
+    const items = ordered.slice(0, STATION_COACHING_MAX)
+    const coachingMore = ordered.length - items.length
+    if (!items.length) return { coaching: [], coachingMore: 0 }
     const sessions =
       typeof repo().registrationSessions === 'function'
         ? await repo()
             .registrationSessions(items.map((item) => item.registration_id))
             .catch(() => new Map())
         : new Map()
-    return items.map((item) => {
+    const coaching = items.map((item) => {
       const session = sessions.get(item.registration_id)
       const schedule = stationSchedule({
         day_label: item.day_label,
@@ -3150,6 +3156,7 @@ export function createTicketRoutes({
       })
       return { name: shortText(item.name), today: item.today === true, schedule }
     })
+    return { coaching, coachingMore }
   }
 
   function stationPortraitToken(req, event, registrationId) {

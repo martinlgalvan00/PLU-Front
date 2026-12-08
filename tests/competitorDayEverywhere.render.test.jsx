@@ -103,10 +103,30 @@ describe('puesto de Seguridad: a quién entrena', () => {
     const items = container.querySelectorAll('.station-result__coaching-list li')
     expect(items).toHaveLength(2)
     expect(items[0].getAttribute('data-today')).toBe('true')
-    expect(within(items[0]).getByText('Hoy')).toBeTruthy()
-    expect(items[0].textContent).toContain('Ronda 2.A · 10:30 · Plataforma 2')
+    expect(within(items[0]).getByText('Compite hoy')).toBeTruthy()
+    expect(items[0].textContent).toContain('Día 1 · Ronda 2.A · 10:30 · Plataforma 2')
     expect(items[1].getAttribute('data-today')).toBeNull()
     expect(items[1].textContent).toContain('Ronda 5.B')
+  })
+
+  it('si entrena a más de los que entran, dice cuántos quedaron afuera', () => {
+    render(
+      <I18nProvider>
+        <SecurityStationResult
+          status="checked_in"
+          label="Pasa"
+          Icon={CheckCircle2}
+          scanId={1}
+          person={{
+            kind: 'athlete',
+            name: 'Lucía Ferraro',
+            coaching: [{ name: 'Tomás Ibarra', today: true, schedule: null }],
+            coachingMore: 3,
+          }}
+        />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('y 3 más de otro día')).toBeTruthy()
   })
 
   it('sin atletas a cargo queda el rótulo de competidor y no hay lista', () => {
