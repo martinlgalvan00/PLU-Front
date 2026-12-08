@@ -1,3 +1,5 @@
+import gateGuide from './gateGuide.en.js'
+
 export default {
   brand: {
     name: 'PLU ARG',
@@ -898,6 +900,9 @@ export default {
       statusAutoHigh: 'Now: your device handles every animation and 3D scene.',
     },
   },
+  // Inglés de las guías de ingreso: en.js ya es diferido y solo lo baja quien
+  // elige inglés. El español viaja con las guías (useGateGuideCopy).
+  ...gateGuide,
   cookies: {
     regionLabel: 'Cookie preferences',
     title: 'Cookies and measurement',

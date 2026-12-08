@@ -348,8 +348,12 @@ export function encode({ frames, endedAt }, out, size, { scale = SCALE, codec = 
   ]
   const run = (args) => execFileSync('ffmpeg', args, { input, maxBuffer: 1024 * 1024 * 1024 })
   if (codec === 'h264') {
-    run([...source, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf ?? 26), '-tune', 'animation',
-      '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out])
+    // veryslow + GOP de 10 s: una pantalla casi quieta no necesita un cuadro
+    // completo por segundo. Nivel 4.1: lo decodifica cualquier teléfono. crf 30
+    // deja el texto igual que el 24 y pesa la mitad; en 32 los fundidos ya
+    // muestran bloques en los bordes del QR.
+    run([...source, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(crf ?? 30), '-tune', 'animation',
+      '-level', '4.1', '-x264-params', 'keyint=300', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out])
     return
   }
   // Dos pasadas: la primera mide el video entero y la segunda reparte los bits

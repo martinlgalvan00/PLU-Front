@@ -18,6 +18,8 @@ function readWatched(key, ids) {
  * graban pantallas reales con personas ficticias y ya traen los pasos
  * subtitulados (sin audio, H.264: los reproduce cualquier teléfono). Viven en
  * /public y no entran al precache: solo se piden cuando alguien da play.
+ * Antes del primer play ni siquiera hay `<video>`: el póster es una imagen
+ * diferida, que tampoco baja si la guía nunca entra en pantalla.
  *
  * Nada arranca solo: el primer play lo da la persona; después, "Siguiente"
  * encadena. Los pasos en texto quedan plegados como alternativa (sin datos,
@@ -100,16 +102,26 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
             <p className="ticket-guide__unavailable" role="status">
               {t('gateGuide.unavailable')}
             </p>
+          ) : !started ? (
+            <img
+              className="ticket-guide__video"
+              src={`${src}.webp`}
+              alt=""
+              width={540}
+              height={960}
+              loading="lazy"
+              decoding="async"
+            />
           ) : (
             <video
               key={chapter.file}
               ref={videoRef}
               className="ticket-guide__video"
-              controls={started}
+              controls
               playsInline
               muted
-              preload="none"
-              poster={`${src}.jpg`}
+              autoPlay
+              poster={`${src}.webp`}
               aria-label={copy.title}
               onEnded={handleEnded}
               src={`${src}.mp4`}

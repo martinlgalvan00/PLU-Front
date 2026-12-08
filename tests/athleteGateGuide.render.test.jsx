@@ -29,8 +29,13 @@ describe('AthleteGateGuide', () => {
     expect(screen.getByRole('heading', { name: 'Cómo entrar a competir' })).toBeTruthy()
     const chapters = screen.getByRole('list', { name: 'Videos sobre tu ingreso al torneo' })
     expect(chapters.querySelectorAll('li')).toHaveLength(ATHLETE_GUIDE_CHAPTERS.length)
+    // Antes del play no hay video: solo el póster, que baja en diferido.
+    expect(video()).toBeNull()
+    const poster = document.querySelector('.ticket-guide__player img')
+    expect(poster.getAttribute('src')).toBe('/tutorials/atleta/mostrar.webp')
+    expect(poster.getAttribute('loading')).toBe('lazy')
+    fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     expect(video().getAttribute('src')).toBe('/tutorials/atleta/mostrar.mp4')
-    expect(video().getAttribute('preload')).toBe('none')
   })
 
   it('el capítulo del código explica qué dictar y qué hacer sin QR ni código', () => {
