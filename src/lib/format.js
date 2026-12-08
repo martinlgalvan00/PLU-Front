@@ -1,6 +1,27 @@
+/*
+ * Formateadores de Intl reutilizados. Crear un Intl.DateTimeFormat (o llamar
+ * a toLocaleDateString con opciones, que crea uno por dentro) cuesta mucho más
+ * que formatear: en un calendario con decenas de fechas era lo que más CPU
+ * gastaba al montar la página en un teléfono. Mismas opciones, mismo resultado.
+ */
+const formatters = new Map()
+
+function cachedFormatter(Ctor, locale, options) {
+  const key = `${Ctor.name}|${locale}|${JSON.stringify(options)}`
+  let formatter = formatters.get(key)
+  if (!formatter) {
+    formatter = new Ctor(locale, options)
+    formatters.set(key, formatter)
+  }
+  return formatter
+}
+
+const dateFormatter = (locale, options) => cachedFormatter(Intl.DateTimeFormat, locale, options)
+const uiLocale = (locale) => (locale === 'en' ? 'en-US' : 'es-AR')
+
 export function money(value, locale = 'es', currency = 'ARS') {
   const normalized = String(currency ?? 'ARS').toUpperCase()
-  return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+  return cachedFormatter(Intl.NumberFormat, uiLocale(locale), {
     style: 'currency',
     currency: normalized,
     // ARS no usa centavos en la práctica; USD/otras monedas sí.
@@ -86,12 +107,8 @@ export function formatShortDate(iso, locale = 'es') {
   if (!iso) return ''
   const date = new Date(`${iso}T12:00:00`)
   if (Number.isNaN(date.getTime())) return iso
-  return date
-    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    })
+  return dateFormatter(uiLocale(locale), { day: '2-digit', month: 'short', year: 'numeric' })
+    .format(date)
     .replace('.', '')
 }
 
@@ -106,13 +123,13 @@ export function formatShortStamp(iso, locale = 'es') {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return String(iso)
-  return date
-    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'America/Argentina/Buenos_Aires',
-    })
+  return dateFormatter(uiLocale(locale), {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+    .format(date)
     .replace('.', '')
 }
 
@@ -124,12 +141,12 @@ export function formatPromoDeadline(iso, locale = 'es') {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return String(iso)
-  const label = date.toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
+  const label = dateFormatter(uiLocale(locale), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     timeZone: 'America/Argentina/Buenos_Aires',
-  })
+  }).format(date)
   return locale === 'en' ? label : label.replace(',', '')
 }
 
@@ -137,8 +154,8 @@ export function formatDayMonth(iso, locale = 'es') {
   if (!iso) return ''
   const date = new Date(`${iso}T12:00:00`)
   if (Number.isNaN(date.getTime())) return iso
-  return date
-    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', { day: 'numeric', month: 'short' })
+  return dateFormatter(uiLocale(locale), { day: 'numeric', month: 'short' })
+    .format(date)
     .replace('.', '')
 }
 
@@ -149,11 +166,8 @@ export function formatMonthYear(isoOrYm, locale = 'es') {
   const ym = raw.length >= 7 ? raw.slice(0, 7) : raw
   const date = new Date(`${ym}-01T12:00:00`)
   if (Number.isNaN(date.getTime())) return raw
-  const label = date
-    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
-      month: 'long',
-      year: 'numeric',
-    })
+  const label = dateFormatter(uiLocale(locale), { month: 'long', year: 'numeric' })
+    .format(date)
     .replace('.', '')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
@@ -182,7 +196,9 @@ export function formatRelativeTime(iso, locale = 'es', now = Date.now()) {
 
   const diffMs = date.getTime() - now
   const absSeconds = Math.abs(Math.round(diffMs / 1000))
-  const rtf = new Intl.RelativeTimeFormat(locale === 'en' ? 'en' : 'es', { numeric: 'auto' })
+  const rtf = cachedFormatter(Intl.RelativeTimeFormat, locale === 'en' ? 'en' : 'es', {
+    numeric: 'auto',
+  })
 
   if (absSeconds < 45) return locale === 'en' ? 'just now' : 'ahora'
   if (absSeconds < 3600) return rtf.format(Math.round(diffMs / 60_000), 'minute')
@@ -197,7 +213,7 @@ const ARGENTINA_TZ = 'America/Argentina/Buenos_Aires'
 export function calendarDateInTimeZone(value = new Date(), timeZone = ARGENTINA_TZ) {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('en-CA', {
+  return dateFormatter('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',

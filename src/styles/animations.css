@@ -362,3 +362,10 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Foto diferida esperando su llegada (src/components/ui/imageReveal.js): oculta
+   hasta que baja y se decodifica; ahí se funde a su opacidad propia. El
+   !important gana a la opacidad que la foto tenga por clase o por animación. */
+img[data-reveal='pending'] {
+  opacity: 0 !important;
+}

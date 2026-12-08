@@ -81,12 +81,19 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
   const menuOpen = useMobileMenuOpen()
   const visible = narrow && !assist && !HIDDEN_VIEWS.has(view)
   const listRef = useRef(null)
+  // Pestaña tocada que todavía no es la página: la pastilla y el ícono
+  // responden en el cuadro siguiente al toque, como en una app, en vez de
+  // esperar a que la página nueva termine de armarse (medido: 100–400 ms sin
+  // ninguna respuesta). La navegación sale justo después de ese cuadro.
+  const [pendingTab, setPendingTab] = useState(null)
+  const navTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(navTimer.current), [])
   // "Más" se marca cuando el menú está abierto o la página actual vive ahí.
-  const moreActive = menuOpen || !TAB_VIEWS.has(view)
+  const moreActive = !pendingTab && (menuOpen || !TAB_VIEWS.has(view))
   // Una sola pastilla que viaja hasta el destino activo: dice de dónde se vino.
   useActiveIndicator(
     listRef,
-    visible ? `${moreActive ? 'more' : view}` : null,
+    visible ? `${pendingTab ?? (moreActive ? 'more' : view)}` : null,
     '.mobile-tab-bar__item.is-active .mobile-tab-bar__icon',
   )
 
@@ -108,8 +115,23 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
     // Al cambiar de página el scroll lo resuelve App en seco, detrás del
     // fundido: un scroll suave acá arrastraba las dos páginas.
     const samePage = target === view
-    onNavigate?.(target)
-    if (samePage) window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+    if (samePage) {
+      onNavigate?.(target)
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+      return
+    }
+    setPendingTab(target)
+    window.clearTimeout(navTimer.current)
+    // rAF + timeout: primero se pinta la pestaña nueva (su pastilla viaja con
+    // `transform`, en el compositor, aunque el hilo se ocupe), después se arma
+    // la página. Si la navegación no ocurre (un aviso de cambios sin guardar),
+    // la pastilla vuelve sola: `pendingTab` se limpia igual.
+    window.requestAnimationFrame(() => {
+      navTimer.current = window.setTimeout(() => {
+        onNavigate?.(target)
+        setPendingTab(null)
+      }, 0)
+    })
   }
 
   return (
@@ -117,11 +139,12 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
       <ul ref={listRef} className="mobile-tab-bar__list">
         {TABS.map(({ key, icon: Icon, labelKey, views }) => {
           const current = views.includes(view)
-          const active = current && !menuOpen
+          const active = pendingTab ? key === pendingTab : current && !menuOpen
           return (
             <li key={key} className="mobile-tab-bar__slot">
               <button
                 type="button"
+                data-preload-view={key}
                 className={`mobile-tab-bar__item${active ? ' is-active' : ''}`}
                 aria-current={current ? 'page' : undefined}
                 onClick={() => go(key)}

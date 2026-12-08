@@ -101,9 +101,11 @@ export default function RouteTransition({
     isFirstRender.current = false
   }, [])
 
-  // Con `mode="wait"` la saliente sigue montada (y sigue en el ref) cuando
-  // cambia la clave: este layout effect corre antes que el scroll de App.
+  // La saliente se guarda aparte: con el fundido cruzado la entrante ya está
+  // montada cuando corre este efecto y `surfaceRef` ya apunta a ella. Este
+  // layout effect corre antes que el scroll de App.
   const surfaceRef = useRef<HTMLDivElement | null>(null)
+  const shownSurface = useRef<HTMLDivElement | null>(null)
   const shownKey = useRef(viewKey)
 
   // Sin movimiento (reducido o equipo lento) la página cambia en seco, pero el
@@ -114,14 +116,24 @@ export default function RouteTransition({
   const still = reducedMotion || tier === 'low'
 
   useLayoutEffect(() => {
-    if (shownKey.current === viewKey) return undefined
+    if (shownKey.current === viewKey) {
+      shownSurface.current = surfaceRef.current
+      return undefined
+    }
     shownKey.current = viewKey
-    const leaving = surfaceRef.current
+    const leaving = shownSurface.current
+    shownSurface.current = surfaceRef.current
+    if (!leaving || leaving === surfaceRef.current) return undefined
+    // Mientras se disuelve, la saliente convive con la entrante: no puede
+    // recibir foco ni leerse dos veces con un lector de pantalla, y el
+    // `#main-content` (salto al contenido) tiene que ser uno solo, el nuevo.
+    leaving.inert = true
+    if (id && leaving.id === id) leaving.removeAttribute('id')
     // Sin salida animada (quieto) o con morph (la View Transition ya capturó
     // la saliente) no hay nada que sostener.
-    if (!leaving || still || isRouteMorphing()) return undefined
+    if (still || isRouteMorphing()) return undefined
     return holdLeavingPage(leaving)
-  }, [viewKey, still])
+  }, [viewKey, still, id])
 
   const mobileEnterX = direction === 'back' ? -14 : 24
   // Settle cinematográfico con la duración de página (0.34s) escalada por
@@ -129,9 +141,7 @@ export default function RouteTransition({
   // sostienen 60fps.
   const mobileDuration = scaleDuration(MOTION_DURATION.page, tier)
 
-  const initial = isMobile
-    ? { opacity: 0, x: mobileEnterX }
-    : { opacity: 0, y: 14 }
+  const initial = isMobile ? { opacity: 0, x: mobileEnterX } : { opacity: 0, y: 14 }
 
   // La saliente solo se disuelve. Si además se desplaza, hay dos superficies
   // en movimiento y el cambio de página se siente como un empujón.
@@ -140,11 +150,24 @@ export default function RouteTransition({
     transition: { duration: MOTION_DURATION.fast, ease: MOTION_EASE.standard },
   }
 
+  /*
+   * Fundido cruzado. Con `wait` la entrante recién se montaba cuando la
+   * saliente terminaba de irse, y montar una página es lo caro: quedaban
+   * 60–110 ms de pantalla vacía entre las dos (medido), un parpadeo justo en
+   * el medio del cambio. Con `popLayout` la saliente sale del flujo (Motion la
+   * fija en absoluto donde estaba, dentro de .app-shell) y se disuelve
+   * mientras la entrante ya se monta y aparece: no hay cuadro vacío, y el
+   * costo de montar ocurre mientras todavía se ve algo. Las opacidades corren
+   * en el compositor, así que ese trabajo no las traba.
+   *
+   * Durante un morph de ruta, `sync`: la View Transition necesita el DOM
+   * nuevo enseguida. Quieto (sin movimiento), `wait`: el cambio es en seco y
+   * no hay nada que solapar.
+   */
+  const mode = isRouteMorphing() ? 'sync' : still ? 'wait' : 'popLayout'
+
   return (
-    // Durante un morph de ruta la nueva monta junto a la saliente: con
-    // `wait` la nueva esperaba una salida animada por rAF, que el navegador no
-    // corre mientras la View Transition espera el DOM nuevo (routeMorph.ts).
-    <AnimatePresence mode={isRouteMorphing() ? 'sync' : 'wait'}>
+    <AnimatePresence mode={mode}>
       <m.div
         key={viewKey}
         ref={surfaceRef}

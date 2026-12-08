@@ -43,16 +43,34 @@ afterEach(() => {
 })
 
 describe('MobileTabBar', () => {
-  it('cuatro destinos y Más, con la vista actual marcada', () => {
+  it('cuatro destinos y Más, con la vista actual marcada', async () => {
     const { onNavigate } = renderBar({ view: 'results' })
 
     const nav = screen.getByRole('navigation', { name: 'Accesos rápidos' })
     expect(nav.querySelectorAll('button')).toHaveLength(5)
-    expect(screen.getByRole('button', { name: 'Resultados' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Resultados' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
     expect(screen.getByRole('button', { name: 'Inicio' }).getAttribute('aria-current')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Calendario' }))
-    expect(onNavigate).toHaveBeenCalledWith('events')
+    // La pestaña responde ya; la página sale un cuadro después.
+    const calendar = screen.getByRole('button', { name: 'Calendario' })
+    expect(calendar.className).toContain('is-active')
+    expect(calendar.getAttribute('aria-current')).toBeNull()
+    expect(onNavigate).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith('events'))
+  })
+
+  it('si la navegación no ocurre, la pestaña marcada vuelve a la página actual', async () => {
+    const { onNavigate } = renderBar({ view: 'results' })
+    fireEvent.click(screen.getByRole('button', { name: 'Calendario' }))
+    await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith('events'))
+    // `view` sigue en results (la navegación se canceló).
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Resultados' }).className).toContain('is-active'),
+    )
+    expect(screen.getByRole('button', { name: 'Calendario' }).className).not.toContain('is-active')
   })
 
   it('Más abre el menú del navbar y refleja si está abierto', () => {

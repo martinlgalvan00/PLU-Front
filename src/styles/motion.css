@@ -583,3 +583,10 @@
     transform: scale(0.98);
   }
 }
+
+/* La página que se va durante el fundido cruzado (RouteTransition,
+   `popLayout`): Motion la fija en absoluto con data-motion-pop-id. No recibe
+   toques ni foco mientras se disuelve. */
+.page-transition[data-motion-pop-id] {
+  pointer-events: none;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useImageReveal } from './imageReveal.js'
 
 /**
  * Solo activa la carga cuando el nodo entra (o está cerca) del viewport.
@@ -53,16 +54,13 @@ export function LazyPhoto({
 
   return (
     <span ref={ref} className="lazy-photo-slot" aria-hidden={alt ? undefined : true}>
-      {near ? (
-        <img
-          className={className}
-          src={src}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          {...imgProps}
-        />
-      ) : null}
+      {near ? <RevealedImg className={className} src={src} alt={alt} {...imgProps} /> : null}
     </span>
   )
+}
+
+/** La foto en sí: se monta recién cerca del viewport, y ahí arranca su llegada. */
+function RevealedImg(props) {
+  const imgRef = useImageReveal()
+  return <img ref={imgRef} loading="lazy" decoding="async" {...props} />
 }

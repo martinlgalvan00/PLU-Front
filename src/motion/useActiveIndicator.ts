@@ -24,6 +24,7 @@ export function useActiveIndicator(
     const container = containerRef.current
     if (!container) return undefined
 
+    let frame = 0
     function place() {
       if (!container) return
       const active = container.querySelector<HTMLElement>(selector)
@@ -36,24 +37,36 @@ export function useActiveIndicator(
       container.style.setProperty('--indicator-w', String(active.offsetWidth))
       container.style.setProperty('--indicator-h', `${active.offsetHeight}px`)
       if (!container.dataset.indicator) container.dataset.indicator = 'placed'
+      // También si quedó en 'placed' de un efecto anterior cuya limpieza
+      // canceló el cuadro que lo pasaba a 'ready'.
+      if (container.dataset.indicator === 'placed' && !frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          if (container.dataset.indicator) container.dataset.indicator = 'ready'
+        })
+      }
     }
 
-    place()
-    let frame = 0
-    if (container.dataset.indicator === 'placed') {
-      frame = requestAnimationFrame(() => {
-        if (container.dataset.indicator) container.dataset.indicator = 'ready'
-      })
+    // Sin ResizeObserver (jsdom, navegadores viejos): medir ya.
+    if (typeof ResizeObserver === 'undefined') {
+      place()
+      return () => cancelAnimationFrame(frame)
     }
-    // Cambios de ancho (breakpoint, fuentes cargando, contadores que aparecen)
-    // mueven la pestaña sin cambiar `activeKey`.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    observer?.observe(container)
+    // La medición va en el ResizeObserver y no acá: leer offsetLeft dentro del
+    // commit obligaba al navegador a calcular estilos y layout de TODA la
+    // página nueva en ese instante (al cargar y en cada cambio de pestaña,
+    // 150–250 ms en un teléfono lento) y otra vez después. El observer avisa
+    // siempre al empezar a observar, con el layout ya hecho y antes de pintar:
+    // el indicador sigue apareciendo en su lugar en el mismo cuadro. Y después
+    // sigue los cambios de ancho (breakpoint, fuentes, contadores) sin que
+    // cambie `activeKey`.
+    const observer = new ResizeObserver(place)
+    observer.observe(container)
     const active = container.querySelector<HTMLElement>(selector)
-    if (active) observer?.observe(active)
+    if (active) observer.observe(active)
     return () => {
       cancelAnimationFrame(frame)
-      observer?.disconnect()
+      observer.disconnect()
     }
   }, [activeKey, containerRef, selector])
 }
