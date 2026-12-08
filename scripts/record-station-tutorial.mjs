@@ -23,20 +23,26 @@
  * cada parte se graba en su propio navegador, con su cámara, y los cuadros se
  * unen en un solo video. La portada de la parte siguiente tapa el cambio.
  *
+ * Portadas: el título, el resumen y la ficha "Qué abre / Qué mirar" salen de
+ * los textos de la guía (securityGate.station.guide en es.js); la ficha de
+ * cada tipo de QR muestra la credencial capturada (credencial-*.jpg), así que
+ * las credenciales se capturan primero. La banda dice siempre qué QR y qué
+ * puerta se están mirando.
+ *
  * Opciones: --only=athlete,coach,credentials  --storybook=http://localhost:6007
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import QRCode from 'qrcode'
 import { DOOR_PRIVACY_VERSION, doorPrivacySalt, hashDoorToken } from '../shared/doorPrivacy.js'
+import es from '../src/i18n/locales/es.js'
 import {
   OVERLAY,
   SCALE,
-  card,
   encode,
   focus,
   joinCaptures,
@@ -46,6 +52,7 @@ import {
   tap,
   type,
 } from './lib/tutorialRecorder.mjs'
+import { PLU_EMBLEM, STATION_SKIN, brandFoot, cover, loadBrandFonts } from './lib/tutorialSkin.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = path.join(ROOT, 'public', 'tutorials', 'seguridad')
@@ -68,6 +75,56 @@ const STATION_STORY = {
   [GATE]: 'demo-puestoseguridad--puesto-puerta-general',
   [WARMUP]: 'demo-puestoseguridad--puesto',
 }
+// Los nombres que el puesto muestra en su encabezado.
+const ZONE_NAME = { [GATE]: 'Puerta general', [WARMUP]: 'Entrada en calor' }
+
+/* ── Textos de la guía (los mismos que lee el guardia debajo del video) ── */
+const GUIDE = es.securityGate.station.guide
+/** Las primeras `n` oraciones de un texto de la guía, tal cual. */
+const sentences = (text, n) => (text.match(/[^.]+\./g) ?? [text]).slice(0, n).join('').trim()
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const copy = (id) => ({ title: GUIDE.chapters[id].title, summary: GUIDE.chapters[id].summary })
+const CREDENTIAL = GUIDE.credentials
+const FOOT = brandFoot('Tutorial del puesto', PLU_EMBLEM)
+const credentialShot = (file) => {
+  const jpg = path.join(OUT_DIR, `${file}.jpg`)
+  return existsSync(jpg) ? `data:image/jpeg;base64,${readFileSync(jpg).toString('base64')}` : null
+}
+
+/* ── Portadas ────────────────────────────────────────────────────────────
+ * Capítulo: rótulo con el número y el grupo, título y, para cada tipo de QR,
+ * la credencial que te van a mostrar con qué abre y qué mirar. */
+function chapterCover(chapter, index) {
+  const kicker = `${index} de ${CHAPTER_COUNT} · ${chapter.group}`
+  const head = `<span class="k">${esc(kicker)}</span><h1 class="t">${esc(chapter.title)}</h1><span class="r"></span>`
+  if (!chapter.credential) return `${head}<p class="s">${esc(chapter.summary)}</p>${FOOT}`
+  const { file, opens, checks } = chapter.credential
+  const shot = credentialShot(file)
+  return `${head}
+    <div class="spec">
+      ${shot ? `<img src="${shot}" alt="">` : '<span></span>'}
+      <dl>
+        <div><dt>${esc(GUIDE.opensLabel)}</dt><dd>${esc(opens)}</dd></div>
+        <div><dt>${esc(GUIDE.checksLabel)}</dt><dd>${esc(checks)}</dd></div>
+      </dl>
+    </div>${FOOT}`
+}
+
+/** Cambio de puesto dentro de un capítulo: de qué puerta a cuál se pasa. */
+function zoneCover(chapter, from, part) {
+  return `<span class="k">${esc(chapter.title)}</span>
+    <div class="route"><span>${esc(ZONE_NAME[from])}</span><i>→</i><b>${esc(ZONE_NAME[part.zoneScope])}</b></div>
+    <h1 class="t">${esc(part.cover.title)}</h1><span class="r"></span>
+    <p class="s">${esc(part.cover.text)}</p>${FOOT}`
+}
+
+const ruleCover = (chapter) =>
+  `<span class="k">Para recordar · ${esc(chapter.title)}</span>
+   <h1 class="t is-rule">${esc(chapter.rule)}</h1><span class="r"></span>${FOOT}`
+
+/* ── Ritmo ───────────────────────────────────────────────────────────────
+ * Las portadas con ficha se leen más: título, qué abre y qué mirar. */
+const HOLD = { cover: 3000, credentialCover: 5200, zoneOut: 1700, zoneIn: 2200, rule: 3400 }
 
 /* ── Personas ficticias ──────────────────────────────────────────────────
  * Cada QR es una credencial. La entrada de entrenador emite dos (Espectador
@@ -202,14 +259,22 @@ async function mockStationApi(page, zoneScope) {
   })
 }
 
-async function openStation(page, zoneScope, cover, startCapture) {
-  // La portada tapa la carga de Storybook: el video arranca limpio.
+/**
+ * Abre el puesto detrás de una portada: un panel vacío tapa la carga y, ya
+ * con la app y las fuentes listas, la portada entra en cámara. La parte que
+ * continúa otra arranca con su portada quieta (la misma que cerró la anterior),
+ * así la unión no se ve.
+ */
+async function openStation(page, zoneScope, coverHtml, { continued, hold }, startCapture) {
   await page.goto(`${STORYBOOK}/iframe.html?viewMode=story&id=${STATION_STORY[zoneScope]}&globals=theme:light`)
-  await page.evaluate((c) => window.__tut.card(c), cover)
-  await startCapture()
+  await page.waitForFunction(() => window.__tut && document.body)
+  await cover(page, continued ? coverHtml : '', 0, { instant: true })
   await page.waitForSelector('.station-result[data-outcome="ready"]', { timeout: 60_000 })
+  await loadBrandFonts(page)
   await page.evaluate(() => window.scrollTo(0, 0))
-  await pause(page, 2600)
+  await startCapture()
+  if (!continued) await cover(page, coverHtml)
+  await pause(page, hold)
 }
 
 const scanner = (page) => page.locator('.admin-checkin-scanner__viewport-wrap')
@@ -244,8 +309,8 @@ async function admit(page, chapter, n, before, after) {
  * abre cada uno y qué se mira) y uno por situación del puesto. */
 const CHAPTERS = {
   scan: {
-    title: 'Escanear y confirmar',
-    summary: 'Leer el QR no deja pasar a nadie: entra cuando vos confirmás.',
+    ...copy('scan'),
+    group: 'Primero',
     rule: 'Azul: cotejá. Verde: entró.',
     steps: 4,
     camera: 'athlete',
@@ -265,14 +330,20 @@ const CHAPTERS = {
   },
 
   athlete: {
-    title: 'QR de atleta',
-    summary: 'El competidor muestra el QR de su cuenta. La ficha trae su foto.',
+    ...copy('athlete'),
+    group: 'Tipo de QR',
+    credential: {
+      file: 'credencial-atleta',
+      opens: sentences(CREDENTIAL.athlete.opens, 2),
+      checks: CREDENTIAL.athlete.checks[2],
+    },
     rule: 'La cara, la de la foto. En calor, solo si dice Sí.',
     steps: 5,
     parts: [
       {
         zoneScope: GATE,
         camera: 'athlete',
+        context: 'QR de atleta · Puerta general',
         async run(page) {
           await step(page, this, 1, 'Puerta general: escaneá el QR de su cuenta.', scanner(page), { hold: 400 })
           await confirmButton(page).waitFor({ timeout: 25_000 })
@@ -284,6 +355,7 @@ const CHAPTERS = {
       {
         zoneScope: WARMUP,
         camera: 'athlete',
+        context: 'QR de atleta · Entrada en calor',
         cover: {
           kicker: 'Entrada en calor',
           title: 'Mismo QR, una línea más',
@@ -301,14 +373,20 @@ const CHAPTERS = {
   },
 
   coach: {
-    title: 'QR de entrenador',
-    summary: 'Su entrada trae dos QR: Espectador para la puerta general y ENTRENADOR para la entrada en calor.',
+    ...copy('coach'),
+    group: 'Tipo de QR',
+    credential: {
+      file: 'credencial-entrenador',
+      opens: CREDENTIAL.coach.opens,
+      checks: CREDENTIAL.coach.checks[1],
+    },
     rule: 'Espectador: puerta general. ENTRENADOR: entrada en calor.',
     steps: 5,
     parts: [
       {
         zoneScope: GATE,
         camera: 'coachGate',
+        context: 'QR Espectador · Puerta general',
         async run(page) {
           await step(page, this, 1, 'Puerta general: escaneá el QR Espectador.', scanner(page), { hold: 400 })
           await confirmButton(page).waitFor({ timeout: 25_000 })
@@ -321,6 +399,7 @@ const CHAPTERS = {
       {
         zoneScope: WARMUP,
         camera: 'coach',
+        context: 'QR ENTRENADOR · Entrada en calor',
         cover: {
           kicker: 'Entrada en calor',
           title: 'Acá va el QR ENTRENADOR',
@@ -337,14 +416,20 @@ const CHAPTERS = {
   },
 
   spectator: {
-    title: 'QR de espectador',
-    summary: 'La entrada general abre solo la puerta general. En la entrada en calor no pasa.',
+    ...copy('spectator'),
+    group: 'Tipo de QR',
+    credential: {
+      file: 'credencial-espectador',
+      opens: CREDENTIAL.spectator.opens,
+      checks: CREDENTIAL.spectator.checks[1],
+    },
     rule: 'Entrada general: solo la puerta general.',
     steps: 5,
     parts: [
       {
         zoneScope: GATE,
         camera: 'spectator',
+        context: 'Entrada general · Puerta general',
         async run(page) {
           await step(page, this, 1, 'Puerta general: escaneá la entrada.', scanner(page), { hold: 400 })
           await confirmButton(page).waitFor({ timeout: 25_000 })
@@ -357,6 +442,9 @@ const CHAPTERS = {
       {
         zoneScope: WARMUP,
         camera: 'spectator',
+        context: 'Entrada general · Entrada en calor',
+        // La ficha ya está en pantalla cuando se va la portada.
+        qrDelay: 1,
         cover: {
           kicker: 'Entrada en calor',
           title: 'La entrada general no pasa',
@@ -375,15 +463,15 @@ const CHAPTERS = {
   },
 
   manual: {
-    title: 'Cuando el QR no se lee',
-    summary: 'Las entradas traen un código de seis caracteres debajo del QR. Un atleta sin QR va a la mesa.',
+    ...copy('manual'),
+    group: 'Cuando algo no sale',
     rule: 'Código o QR: la misma ficha. Sin QR ni código: a la mesa.',
     steps: 5,
     camera: 'empty',
     async run(page) {
       await step(page, this, 1, 'Tocá Código.', codeTab(page), { hold: 1400 })
       await tap(page, codeTab(page), { after: 400 })
-      await step(page, this, 2, 'Escribí el código de la entrada. El guion se pone solo.', codeInput(page))
+      await step(page, this, 2, GUIDE.chapters.manual.steps[1], codeInput(page), { hold: 4000 })
       await type(page, codeInput(page), 'K4M7QP')
       await step(page, this, 3, 'Tocá Verificar.', verifyButton(page), { hold: 1200 })
       await tap(page, verifyButton(page), { after: 800 })
@@ -391,16 +479,17 @@ const CHAPTERS = {
       await step(page, this, 4, 'Confirmá el ingreso.', confirmButton(page), { hold: 1300 })
       await tap(page, confirmButton(page), { after: 800 })
       await step(page, this, 4, 'Listo: entró.', verdict(page), { hold: 2000 })
-      await step(page, this, 5, 'Atleta sin QR, DNI o número de socio: este puesto no los busca. Derivá a la mesa.', codeInput(page), { hold: 3600 })
+      await step(page, this, 5, GUIDE.chapters.manual.steps[4], codeInput(page), { hold: 4400 })
     },
   },
 
   reject: {
-    title: 'Cuando algo no coincide',
-    summary: 'Si la cara o el nombre no son los de la persona, no pasa.',
+    ...copy('reject'),
+    group: 'Cuando algo no sale',
     rule: 'Ante la duda, No pasa: no se registra nada.',
     steps: 4,
     camera: 'athlete',
+    qrDelay: 1,
     async run(page) {
       await confirmButton(page).waitFor({ timeout: 25_000 })
       await step(page, this, 1, 'La ficha muestra a otra persona.', ficha(page))
@@ -418,12 +507,13 @@ const CHAPTERS = {
   },
 
   offline: {
-    title: 'Trabajar sin señal',
-    summary: 'El puesto sigue andando: guarda cada ingreso en el teléfono y lo envía solo cuando vuelve internet.',
+    ...copy('offline'),
+    group: 'Cuando algo no sale',
     rule: 'Sin señal se sigue. No salgas hasta que se envíe todo.',
     steps: 5,
     // El QR entra a cuadro recién cuando el teléfono ya está sin señal.
-    camera: 'athleteLate',
+    camera: 'athlete',
+    qrDelay: 10.4,
     // Se graba en la puerta general: es donde más se usa la lista sin señal.
     zoneScope: GATE,
     async run(page, context) {
@@ -453,22 +543,16 @@ const CHAPTERS = {
 }
 const CHAPTER_COUNT = Object.keys(CHAPTERS).length
 
-/* ── Cámara falsa: fondo neutro y el QR de cada credencial ───────────────── */
+/* ── Cámara falsa: fondo neutro y el QR de cada credencial ─────────────────
+ * El QR entra a cuadro a los `qrAt` segundos de abrirse la cámara: se calcula
+ * por parte (portada + un respiro), para que la primera frase ("Apuntá la
+ * cámara") se lea antes de que aparezca la ficha. */
+// Segundos entre que la cámara arranca y que la portada empieza a contar.
+const CAMERA_LEAD = 0.6
 async function buildFakeCamera(dir) {
   const qrFile = async (name, text) => {
     const file = path.join(dir, `${name}.png`)
     await QRCode.toFile(file, text, { margin: 2, width: 260, color: { dark: '#111111', light: '#ffffff' } })
-    return file
-  }
-  const withQrAt = (qr, seconds, name) => {
-    const file = path.join(dir, name)
-    execFileSync('ffmpeg', [
-      '-y', '-loglevel', 'error',
-      '-f', 'lavfi', '-i', 'color=c=0x2b2e33:s=480x480:d=60:r=15',
-      '-i', qr,
-      '-filter_complex', `[0][1]overlay=(W-w)/2:(H-h)/2:enable='gte(t,${seconds})'`,
-      '-pix_fmt', 'yuv420p', file,
-    ])
     return file
   }
   const empty = path.join(dir, 'camera-empty.y4m')
@@ -478,13 +562,26 @@ async function buildFakeCamera(dir) {
     '-pix_fmt', 'yuv420p', empty,
   ])
   // El pase del atleta lleva la URL de su credencial; una entrada, su token.
-  const athlete = await qrFile('qr-athlete', `https://www.pluarg.com/?credencial=${TOKENS.athlete}`)
-  const camera = { empty, athleteLate: withQrAt(athlete, 14, 'camera-athlete-late.y4m') }
-  camera.athlete = withQrAt(athlete, 6, 'camera-athlete.y4m')
-  for (const who of ['coachGate', 'coach', 'spectator']) {
-    camera[who] = withQrAt(await qrFile(`qr-${who}`, TOKENS[who]), 6, `camera-${who}.y4m`)
+  const qr = { athlete: await qrFile('qr-athlete', `https://www.pluarg.com/?credencial=${TOKENS.athlete}`) }
+  for (const who of ['coachGate', 'coach', 'spectator']) qr[who] = await qrFile(`qr-${who}`, TOKENS[who])
+  const made = new Map()
+  return (who, qrAt) => {
+    if (who === 'empty') return empty
+    const seconds = qrAt.toFixed(1)
+    const key = `${who}@${seconds}`
+    if (!made.has(key)) {
+      const file = path.join(dir, `camera-${who}-${seconds.replace('.', '_')}.y4m`)
+      execFileSync('ffmpeg', [
+        '-y', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'color=c=0x2b2e33:s=480x480:d=60:r=15',
+        '-i', qr[who],
+        '-filter_complex', `[0][1]overlay=(W-w)/2:(H-h)/2:enable='gte(t,${seconds})'`,
+        '-pix_fmt', 'yuv420p', file,
+      ])
+      made.set(key, file)
+    }
+    return made.get(key)
   }
-  return camera
 }
 
 async function launch(cameraFile) {
@@ -511,27 +608,36 @@ async function launch(cameraFile) {
  * Una parte de un capítulo, en un puesto. Termina con `closing` en pantalla:
  * la regla del capítulo o la portada de la parte siguiente.
  */
-async function recordPart(name, chapter, part, camera, cover, closing) {
-  const { browser, context } = await launch(camera[part.camera])
+async function recordPart(name, chapter, part, cameraFor, opening, closing) {
+  const zoneScope = part.zoneScope ?? WARMUP
+  // El QR entra a cuadro un respiro después de que se va la portada.
+  const qrAt = CAMERA_LEAD + opening.hold / 1000 + 0.7 + (part.qrDelay ?? 2.4)
+  const { browser, context } = await launch(cameraFor(part.camera, qrAt))
   await context.addInitScript(OVERLAY)
+  await context.addInitScript(STATION_SKIN)
   // El aviso de primera vez no es parte del flujo que se explica.
   await context.addInitScript(() => {
     window.localStorage.setItem('plu:station-tutorial:watched', '["scan"]')
   })
   try {
     const page = await context.newPage()
-    const zoneScope = part.zoneScope ?? WARMUP
+    // Sin HMR: otra sesión editando el repo no recarga la story en medio de la toma.
+    await page.routeWebSocket(/.*/, (ws) => ws.close())
     await mockStationApi(page, zoneScope)
     page.on('pageerror', (error) => console.error('pageerror', error.message))
     let stop = null
     let startedAt = 0
-    await openStation(page, zoneScope, cover, async () => {
+    await openStation(page, zoneScope, opening.html, opening, async () => {
       stop = await startScreencast(page, SIZE)
       startedAt = Date.now()
     })
-    const coverAt = Math.max(0, (Date.now() - startedAt) / 1000 - 0.6)
+    // Póster: la portada ya asentada, antes de que empiece a irse.
+    const coverAt = Math.max(0, (Date.now() - startedAt) / 1000 - 0.5)
+    // La banda entra con el rótulo ya puesto: qué QR y qué puerta.
+    chapter.context = part.context ?? chapter.title
+    await page.evaluate(([label, total]) => window.__tut.context(label, total), [chapter.context, chapter.steps])
     await page.evaluate(() => window.__tut.hideCard())
-    await pause(page, 500)
+    await pause(page, 700)
     await part.run.call(chapter, page, context).catch(async (error) => {
       // Lo que se veía cuando el capítulo se trabó, para no adivinar.
       const shot = path.join(tmpdir(), `station-tutorial-${name}-error.png`)
@@ -540,7 +646,8 @@ async function recordPart(name, chapter, part, camera, cover, closing) {
       throw error
     })
     await focus(page, null)
-    await card(page, closing.content, closing.hold)
+    await pause(page, 300)
+    await cover(page, closing.html, closing.hold)
     return { capture: await stop(), coverAt }
   } finally {
     // Siempre cerrar: un Chromium vivo deja tomados los archivos de la cámara.
@@ -548,43 +655,53 @@ async function recordPart(name, chapter, part, camera, cover, closing) {
   }
 }
 
-async function record(name, chapter, index, camera) {
-  const parts = chapter.parts ?? [{ camera: chapter.camera, zoneScope: chapter.zoneScope, run: chapter.run }]
+async function record(name, chapter, index, cameraFor) {
+  const parts = chapter.parts ?? [{ camera: chapter.camera, zoneScope: chapter.zoneScope, run: chapter.run, qrDelay: chapter.qrDelay }]
   const captures = []
   let posterAt = 0
   for (const [i, part] of parts.entries()) {
     const next = parts[i + 1]
-    const cover = i === 0 ? { kicker: `${index} de ${CHAPTER_COUNT}`, title: chapter.title, text: chapter.summary } : part.cover
+    const zone = part.zoneScope ?? WARMUP
+    const opening = i === 0
+      ? { html: chapterCover(chapter, index), hold: chapter.credential ? HOLD.credentialCover : HOLD.cover }
+      : { html: zoneCover(chapter, parts[i - 1].zoneScope ?? WARMUP, part), hold: HOLD.zoneIn, continued: true }
     const closing = next
-      ? { content: next.cover, hold: 1200 }
-      : { content: { kicker: 'Para recordar', title: chapter.rule, rule: true }, hold: 3400 }
-    const { capture, coverAt } = await recordPart(name, chapter, part, camera, cover, closing)
+      ? { html: zoneCover(chapter, zone, next), hold: HOLD.zoneOut }
+      : { html: ruleCover(chapter), hold: HOLD.rule }
+    const { capture, coverAt } = await recordPart(name, chapter, part, cameraFor, opening, closing)
     if (i === 0) posterAt = coverAt
     captures.push(capture)
   }
   const capture = joinCaptures(captures)
   const webm = path.join(OUT_DIR, `${name}.webm`)
-  encode(capture, webm, SIZE)
+  // crf 36 en dos pasadas: el texto se ve igual que antes y las transiciones
+  // no inflan el archivo.
+  encode(capture, webm, SIZE, { crf: 36 })
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', posterAt.toFixed(2), '-i', webm,
     '-frames:v', '1', '-q:v', '3', path.join(OUT_DIR, `${name}.jpg`),
   ])
-  console.log(`✓ ${name}: public/tutorials/seguridad/${name}.webm (${capture.frames.length} cuadros)`)
+  const kb = Math.round(statSync(webm).size / 1024)
+  console.log(`✓ ${name}: public/tutorials/seguridad/${name}.webm (${capture.frames.length} cuadros, ${kb} KB)`)
 }
 
 /** Lo que muestra la gente en la fila: las pantallas reales, en un teléfono. */
-async function captureCredentials(camera) {
+async function captureCredentials(cameraFor) {
   const shots = [
     ['credencial-atleta', 'ui-credentialdoorpass--listo', 'dark'],
     ['credencial-entrenador', 'demo-puestoseguridad--credencial-entrenador', 'light'],
     ['credencial-espectador', 'demo-puestoseguridad--credencial-espectador', 'light'],
   ]
-  const { browser, context } = await launch(camera.empty)
+  const { browser, context } = await launch(cameraFor('empty'))
+  // Solo por las fuentes: la credencial sale en Poppins, como en el teléfono.
+  await context.addInitScript(STATION_SKIN)
   try {
     for (const [file, id, theme] of shots) {
       const page = await context.newPage()
+      await page.routeWebSocket(/.*/, (ws) => ws.close())
       await page.goto(`${STORYBOOK}/iframe.html?viewMode=story&id=${id}&globals=theme:${theme}`)
       await page.waitForSelector('img[src^="data:image"]', { timeout: 60_000 })
+      await loadBrandFonts(page)
       // Que el reloj en vivo y el anillo ya estén andando, y las entradas asentadas.
       await pause(page, 2500)
       await page.screenshot({ path: path.join(OUT_DIR, `${file}.jpg`), type: 'jpeg', quality: 82 })
@@ -600,12 +717,13 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true })
   const workDir = mkdtempSync(path.join(tmpdir(), 'station-tutorial-'))
   try {
-    const camera = await buildFakeCamera(workDir)
+    const cameraFor = await buildFakeCamera(workDir)
+    // Primero las credenciales: las portadas de cada tipo de QR las muestran.
+    if (!ONLY || ONLY.has('credentials')) await captureCredentials(cameraFor)
     for (const [index, name] of Object.keys(CHAPTERS).entries()) {
       if (ONLY && !ONLY.has(name)) continue
-      await record(name, CHAPTERS[name], index + 1, camera)
+      await record(name, CHAPTERS[name], index + 1, cameraFor)
     }
-    if (!ONLY || ONLY.has('credentials')) await captureCredentials(camera)
   } finally {
     try {
       rmSync(workDir, { recursive: true, force: true })

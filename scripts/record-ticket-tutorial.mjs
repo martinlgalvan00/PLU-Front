@@ -15,8 +15,7 @@
  * Opciones: --storybook=http://localhost:6036  --only=entrar,cronograma,sin-senal
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -67,6 +66,8 @@ async function closeDoor(page) {
 const CHAPTERS = [
   {
     file: 'entrar',
+    title: 'Entrar con tu QR',
+    steps: 5,
     story: 'demo-tutorialentrada--entrada',
     ready: '.buyer-tickets-wallet__stage',
     opening: chapterCover(
@@ -82,7 +83,7 @@ const CHAPTERS = [
       FOOT,
     ),
     async run(page) {
-      const chapter = { steps: 5 }
+      const chapter = { steps: 5, context: 'Entrar con tu QR' }
       await step(
         page,
         chapter,
@@ -125,6 +126,8 @@ const CHAPTERS = [
   },
   {
     file: 'cronograma',
+    title: 'Tandas y horarios',
+    steps: 4,
     story: 'demo-tutorialentrada--cronograma',
     ready: '.public-schedule__panels',
     opening: chapterCover(
@@ -140,7 +143,7 @@ const CHAPTERS = [
       FOOT,
     ),
     async run(page) {
-      const chapter = { steps: 4 }
+      const chapter = { steps: 4, context: 'Tandas y horarios' }
       const days = page.locator('.public-schedule__days')
       await step(page, chapter, 1, 'Arriba, elegí el día.', days, { hold: 700 })
       await tap(page, page.getByRole('tab', { name: /Día 2/ }), { after: 1100 })
@@ -165,6 +168,8 @@ const CHAPTERS = [
   },
   {
     file: 'sin-senal',
+    title: 'Sin señal o en papel',
+    steps: 3,
     story: 'demo-tutorialentrada--sin-senal',
     ready: '.buyer-tickets-wallet__stage',
     opening: chapterCover(
@@ -184,7 +189,7 @@ const CHAPTERS = [
       ${FOOT}`,
     closingHold: 4400,
     async run(page) {
-      const chapter = { steps: 3 }
+      const chapter = { steps: 3, context: 'Sin señal o en papel' }
       const pdf = page.getByRole('button', { name: 'Descargar PDF', exact: true })
       await step(
         page,
@@ -240,18 +245,21 @@ async function recordChapter(chapter) {
       `${STORYBOOK}/iframe.html?viewMode=story&id=${chapter.story}&globals=theme:dark`,
     )
     await page.waitForFunction(() => window.__tut && document.body)
-    // La portada tapa la carga: la story y las fuentes asientan antes de grabar.
-    await cover(page, chapter.opening)
+    // Un panel vacío tapa la carga; con la story y las fuentes listas, la
+    // portada entra en cámara.
+    await cover(page, '', 0, { instant: true })
     await page.waitForSelector(chapter.ready, { timeout: 60_000 })
     await loadBrandFonts(page)
-    await cover(page, chapter.opening)
     const stop = await startScreencast(page, SIZE, { scale: SCALE })
-    await pause(page, 2800)
+    await cover(page, chapter.opening, 3200)
+    // La banda entra con el rótulo del video ya puesto.
+    await page.evaluate(([label, total]) => window.__tut.context(label, total), [chapter.title, chapter.steps])
     await page.evaluate(() => window.__tut.hideCard())
-    await pause(page, 450)
+    await pause(page, 700)
     await chapter.run(page)
     await focus(page, null)
-    await cover(page, chapter.closing, chapter.closingHold ?? 2600)
+    await pause(page, 300)
+    await cover(page, chapter.closing, chapter.closingHold ?? 3000)
     return stop()
   } finally {
     await browser.close()
@@ -263,54 +271,17 @@ async function main() {
   for (const chapter of CHAPTERS) {
     if (ONLY && !ONLY.has(chapter.file)) continue
     const capture = await recordChapter(chapter)
-    const workDir = mkdtempSync(path.join(tmpdir(), 'ticket-guide-'))
-    try {
-      const webm = path.join(workDir, `${chapter.file}.webm`)
-      encode(capture, webm, SIZE, { scale: SCALE })
-      const mp4 = path.join(OUT_DIR, `${chapter.file}.mp4`)
-      execFileSync('ffmpeg', [
-        '-y',
-        '-loglevel',
-        'error',
-        '-i',
-        webm,
-        '-c:v',
-        'libx264',
-        '-preset',
-        'slow',
-        '-crf',
-        '26',
-        '-pix_fmt',
-        'yuv420p',
-        '-movflags',
-        '+faststart',
-        '-an',
-        mp4,
-      ])
-      // Póster: la portada ya asentada (la animación de entrada dura ~0,7 s).
-      execFileSync('ffmpeg', [
-        '-y',
-        '-loglevel',
-        'error',
-        '-ss',
-        '1.6',
-        '-i',
-        mp4,
-        '-frames:v',
-        '1',
-        '-vf',
-        'scale=540:-2',
-        '-q:v',
-        '4',
-        path.join(OUT_DIR, `${chapter.file}.jpg`),
-      ])
-      const kb = Math.round(statSync(mp4).size / 1024)
-      console.log(
-        `✓ public/tutorials/entradas/${chapter.file}.mp4 (${capture.frames.length} cuadros, ${kb} KB)`,
-      )
-    } finally {
-      rmSync(workDir, { recursive: true, force: true })
-    }
+    const mp4 = path.join(OUT_DIR, `${chapter.file}.mp4`)
+    // H.264 directo desde los cuadros (antes pasaba por un VP9 intermedio).
+    encode(capture, mp4, SIZE, { scale: SCALE, codec: 'h264', crf: 26 })
+    // Póster: la portada ya asentada (las piezas terminan de entrar a ~1,4 s).
+    execFileSync('ffmpeg', [
+      '-y', '-loglevel', 'error', '-ss', '2', '-i', mp4,
+      '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '4',
+      path.join(OUT_DIR, `${chapter.file}.jpg`),
+    ])
+    const kb = Math.round(statSync(mp4).size / 1024)
+    console.log(`✓ public/tutorials/entradas/${chapter.file}.mp4 (${capture.frames.length} cuadros, ${kb} KB)`)
   }
 }
 
