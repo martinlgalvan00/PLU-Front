@@ -192,4 +192,72 @@ describe('toda inscripción a torneo pide el entrenador', () => {
       await target.close()
     }
   })
+
+  it('si el pedido se rechaza por otra causa, el entrenador del perfil no cambia', async () => {
+    const { target, createRegistration, setCoach } = buildApp()
+    try {
+      // Efectivo cerrado por default: se valida después del entrenador.
+      const response = await register(target, {
+        coach: { name: 'Entrenador Nuevo' },
+        paymentMethod: 'cash_pitbull',
+      })
+      expect(response.status).toBeGreaterThanOrEqual(400)
+      expect(createRegistration).not.toHaveBeenCalled()
+      expect(setCoach).not.toHaveBeenCalled()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('una base sin las columnas del entrenador no bloquea la inscripción', async () => {
+    const { target, createRegistration, setCoach } = buildApp({ savedAnswer: { unavailable: true } })
+    try {
+      const response = await register(target, { coach: { name: 'Marta Díaz' } })
+      expect(response.status).toBe(201)
+      expect(setCoach).not.toHaveBeenCalled()
+      expect(createRegistration).toHaveBeenCalledTimes(1)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('el combo también lo pide', async () => {
+    const { target } = buildApp()
+    try {
+      const response = await fetch(`${target.url}/api/athletes/me/registration-combos`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          eventSlug: 'virtus-open-2027',
+          division: 'Open',
+          category: 'Raw',
+          modalities: ['full_power'],
+          bodyweightKg: 90,
+          declaredWeightClass: '90',
+          competitionBestTotalKg: 500,
+          paymentMethod: 'mercado_pago',
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      })
+      expect(response.status).toBe(422)
+      expect(await response.json()).toMatchObject({ code: 'COACH_REQUIRED' })
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('los requisitos dicen que se pide en un torneo y no fuera de uno', async () => {
+    const { target } = buildApp()
+    try {
+      const base = `${target.url}/api/athletes/me/registration-access-requirements`
+      const withEvent = await fetch(`${base}?eventSlug=virtus-open-2027`, { headers: headers() })
+      expect(withEvent.status).toBe(200)
+      expect(await withEvent.json()).toMatchObject({ asksCoach: true })
+      const withoutEvent = await fetch(base, { headers: headers() })
+      expect(withoutEvent.status).toBe(200)
+      expect(await withoutEvent.json()).toMatchObject({ asksCoach: false })
+    } finally {
+      await target.close()
+    }
+  })
 })

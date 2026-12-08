@@ -4264,7 +4264,6 @@ export function useAppData() {
             requiresMembership: changes.requiresMembership ?? event.requiresMembership,
             capacityProgressPublic:
               changes.capacityProgressPublic ?? event.capacityProgressPublic,
-            registrationAsksCoach: changes.registrationAsksCoach ?? event.registrationAsksCoach,
             registrationOpensAt:
               changes.registrationOpensAt !== undefined
                 ? changes.registrationOpensAt

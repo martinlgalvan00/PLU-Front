@@ -594,15 +594,19 @@ export function createSupabaseAthleteRepository(
       if (!data) throw new HttpError(404, 'Atleta no encontrado.')
       return data.is_coach === true
     },
-    /** Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin columnas = null. */
+    /**
+     * Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin las columnas
+     * (base sin 20271204100000) devuelve `{ unavailable: true }`: no se exige.
+     */
     async findCoachAnswer(athleteId) {
       const { data, error } = await client
         .from('athletes')
         .select('coach_athlete_id, coach_name, coach_self_coached, coach_answered_at')
+        .eq('organization_id', organizationId)
         .eq('id', athleteId)
         .maybeSingle()
       if (error) {
-        if (isMissingSchemaColumn(error)) return null
+        if (isMissingSchemaColumn(error)) return { unavailable: true }
         throw new HttpError(500, 'No se pudo leer el entrenador del atleta.')
       }
       return data
