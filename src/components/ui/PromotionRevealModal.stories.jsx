@@ -36,7 +36,8 @@ export const Descuento = {
     },
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    // El modal va en un portal sobre document.body, fuera del canvas.
+    const canvas = within(canvasElement.ownerDocument.body)
     await expect(canvas.getByRole('dialog')).toBeInTheDocument()
     // El titular es el beneficio, no el nombre de la campaña: es el dato que
     // decide si vale la pena seguir al checkout.
@@ -66,7 +67,8 @@ export const PrecioPactadoConPlazo = {
     expiresAt: '2026-09-30T23:59:00.000Z',
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    // El modal va en un portal sobre document.body, fuera del canvas.
+    const canvas = within(canvasElement.ownerDocument.body)
     // Pasarela cerrada: "únicamente con", no "además podés".
     await expect(canvas.getByText(/únicamente con/i)).toBeInTheDocument()
     // Y el plazo se dice con su consecuencia.
@@ -86,7 +88,8 @@ export const PlazoDeUnDia = {
     remaining: 1,
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    // El modal va en un portal sobre document.body, fuera del canvas.
+    const canvas = within(canvasElement.ownerDocument.body)
     await expect(canvas.getByText(/1 día para acreditarlo/i)).toBeInTheDocument()
     await expect(canvas.getByText(/queda 1 lugar/i)).toBeInTheDocument()
   },
@@ -109,7 +112,8 @@ export const SinDestino = {
     },
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    // El modal va en un portal sobre document.body, fuera del canvas.
+    const canvas = within(canvasElement.ownerDocument.body)
     await expect(canvas.queryByRole('button', { name: /usar en/i })).toBeNull()
     await expect(canvas.getByRole('button', { name: /lo uso después/i })).toBeInTheDocument()
   },

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect } from '@playwright/test'
 import { ORG_ID } from './local-supabase.js'
+import { openAdminNav } from './admin-helpers.js'
 import { acceptCookies } from './redeem-code.js'
 
 const BENIGN_CONSOLE = [
@@ -134,11 +135,8 @@ export function desktopNoticeBell(page) {
 }
 
 export async function openPeopleAthletes(page) {
-  await page
-    .locator('.admin-shell .ant-menu-item')
-    .filter({ has: page.getByText('Personas', { exact: true }) })
-    .click()
-  await expect(page.getByRole('heading', { name: /^Atletas$/i })).toBeVisible({ timeout: 20_000 })
+  await openAdminNav(page, 'Personas', 'Atletas')
+  await expect(page.locator('.admin-people-section__title', { hasText: /^Atletas$/ })).toBeVisible({ timeout: 20_000 })
   await expect(
     page.locator('.ant-table-row, .data-table-card, .admin-list-shell__empty').first(),
   ).toBeVisible({ timeout: 20_000 })

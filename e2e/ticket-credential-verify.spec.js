@@ -8,7 +8,6 @@ import {
   purchaseTickets,
   assertOrderCreated,
   assertPassesOnConfirmation,
-  readCurrentTicketOrder,
   openTicketCredential,
   assertCredentialPage,
 } from './ticket-purchase-helpers.js'
@@ -46,8 +45,14 @@ test.describe('Verificación pública de credenciales de entrada', () => {
     })
     expect(tokens).toHaveLength(2)
 
-    const order = await readCurrentTicketOrder(page)
-    const ticketCode = order.tickets.find((ticket) => ticket.qrToken === tokens[0])?.ticketCode
+    // Sin acreditar, el navegador no recibe ni el QR ni el TCK: se leen de la base.
+    const { data: codeRow, error: codeError } = await admin
+      .from('tickets')
+      .select('ticket_code')
+      .eq('qr_token', tokens[0])
+      .single()
+    expect(codeError).toBeNull()
+    const ticketCode = codeRow?.ticket_code
 
     await openTicketCredential(page, { qrToken: tokens[0], eventSlug: fixture.ticketEventSlug })
     await assertCredentialPage(page, {
