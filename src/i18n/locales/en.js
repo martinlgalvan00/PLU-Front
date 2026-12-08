@@ -1540,6 +1540,13 @@ export default {
       portraitAlt: 'Photo of {{name}} for identity check',
       previous: 'Entered at {{time}} through {{gate}}',
       previousNoGate: 'Entered at {{time}}',
+      schedule: {
+        label: 'Competes',
+        today: 'Today',
+        otherDay: 'Another day',
+        starts: 'Starts',
+        weighIn: 'Weigh-in',
+      },
       warmup: {
         label: 'Warm-up area',
         yes: 'Yes',
@@ -2271,6 +2278,11 @@ export default {
       emptyLead:
         'When you buy with this account, or a ticket is in your name, it shows up here with its QR and a door code if the scan fails.',
       emptyAction: 'See events',
+      competitor: {
+        eyebrow: 'Your competitor credential',
+        qrAlt: 'Competitor credential QR for {{name}}',
+        open: 'See the full credential in My QR',
+      },
       testLead:
         'To test the QR and the gate: a free ticket labeled "Test", in your name and valid for 24 hours from now. It holds a spot until you cancel it in Sales → Issue.',
       testEvent: 'Event',

@@ -395,6 +395,47 @@
   color: var(--color-danger-text);
 }
 
+/* Cuándo compite: el día y la tanda en negrita, una marca "Hoy" / "Otro día"
+   y la logística (inicio, plataforma) en una segunda línea. "Otro día" va en
+   ámbar: no es un rechazo (la barrera es la ventana de la puerta), es la señal
+   para mirar dos veces. */
+.station-result__schedule strong {
+  font-weight: 700;
+}
+
+.station-result__schedule-day {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-left: 8px;
+  padding: 2px 8px;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.station-result__schedule[data-today='true'] .station-result__schedule-day {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.station-result__schedule[data-today='false'] .station-result__schedule-day {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.station-result__schedule[data-today='false'] svg {
+  color: var(--color-warning-text);
+}
+
+.station-result__schedule-detail {
+  color: var(--admin-ink-muted, var(--color-text-muted));
+  display: block;
+  font-size: 14px;
+  margin-top: 2px;
+}
+
 /* Con el ingreso registrado, que la entrada en calor no esté incluida es un
    dato y no un rechazo: en rojo competía con el veredicto verde de un
    espectador que entró bien por la puerta. El "No" sigue escrito. */

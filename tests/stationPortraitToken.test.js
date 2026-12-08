@@ -54,10 +54,32 @@ describe('normalizeStationScan', () => {
         credential: null,
         detail: 'Raw · Open',
         warmup: null,
+        schedule: null,
         portraitUrl: stationPortraitUrl('abc.def'),
       },
       previous: null,
     })
+  })
+
+  it('cuándo compite: día, tanda y horarios; sin día no se inventa nada', () => {
+    const schedule = {
+      day: 'Día 1',
+      date: '2026-12-12',
+      session: 'Ronda 4.A',
+      platform: 'Plataforma 1',
+      startsAt: '2026-12-12T14:00:00-03:00',
+      weighInAt: null,
+    }
+    expect(
+      normalizeStationScan({ outcome: 'checked_in', person: { kind: 'athlete', schedule } }).person
+        .schedule,
+    ).toEqual(schedule)
+    expect(
+      normalizeStationScan({
+        outcome: 'checked_in',
+        person: { kind: 'athlete', schedule: { session: 'Ronda 4.A', date: '12/12' } },
+      }).person.schedule,
+    ).toBeNull()
   })
 
   it('un servidor viejo responde sólo el veredicto', () => {
