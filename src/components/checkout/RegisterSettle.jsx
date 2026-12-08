@@ -1,3 +1,4 @@
+import { Banknote, CreditCard, Globe, Landmark } from 'lucide-react'
 import CheckoutDesk, { CheckoutBar } from './CheckoutDesk.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { resolveComboDeal } from '../../lib/eventPricing.js'
@@ -7,6 +8,35 @@ import {
   previewCheckoutPrice,
   wisePriceLabel as formatWisePriceLabel,
 } from '../../services/checkoutPricing.js'
+
+/**
+ * Cómo se reconoce cada medio en su tarjeta: ícono genérico (nunca un logo de
+ * marca), una línea de qué pasa al elegirlo y la moneda en la que se cobra.
+ * Wise es el único en dólares: decirlo en la tarjeta evita leer su importe
+ * como si fuera en pesos.
+ */
+const METHOD_IDENTITY = {
+  mercado_pago: {
+    icon: <CreditCard size={18} strokeWidth={1.75} />,
+    descriptionKey: 'pages.register.paymentMpHint',
+    currency: 'ARS',
+  },
+  manual_link: {
+    icon: <Landmark size={18} strokeWidth={1.75} />,
+    descriptionKey: 'pages.register.paymentLinkHint',
+    currency: 'ARS',
+  },
+  cash_pitbull: {
+    icon: <Banknote size={18} strokeWidth={1.75} />,
+    descriptionKey: 'pages.register.paymentCashCardDesc',
+    currency: 'ARS',
+  },
+  wise_transfer: {
+    icon: <Globe size={18} strokeWidth={1.75} />,
+    descriptionKey: 'pages.register.paymentWiseCardDesc',
+    currency: 'USD',
+  },
+}
 
 function isManualPaymentChannel(paymentMethod) {
   return (
@@ -159,6 +189,11 @@ export default function RegisterSettle({
         wiseEnabled,
       }).map((method) => ({
         ...method,
+        icon: METHOD_IDENTITY[method.value]?.icon ?? <CreditCard size={18} strokeWidth={1.75} />,
+        description: METHOD_IDENTITY[method.value]
+          ? t(METHOD_IDENTITY[method.value].descriptionKey)
+          : undefined,
+        currency: METHOD_IDENTITY[method.value]?.currency,
         detail: isManualPaymentChannel(method.value) ? manualMethodDetail || undefined : undefined,
       }))
     : []

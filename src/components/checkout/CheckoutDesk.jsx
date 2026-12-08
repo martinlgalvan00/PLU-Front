@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 import SeasonComboOffer from '../ui/SeasonComboOffer.jsx'
+import SelectableCardGroup from '../ui/SelectableCardGroup.jsx'
 import '../../styles/components/checkout-desk.css'
 
 /**
@@ -154,7 +155,33 @@ export default function CheckoutDesk({
         )
       ) : null}
 
-      {methods.length > 0 ? (
+      {methods.length > 0 && methods.some((method) => method.icon) ? (
+        // Medios con identidad (ícono, descripción, moneda): las mismas
+        // tarjetas seleccionables que el resto del formulario. El nombre del
+        // radio sigue siendo el del medio; lo demás es su descripción.
+        <SelectableCardGroup
+          className={`plu-checkout__methods plu-checkout__methods--cards${paymentError ? ' is-invalid' : ''}`}
+          columns="wide"
+          disabled={methodsDisabled}
+          error={paymentError}
+          hint={paymentHint}
+          label={methodsLegend || methodsLabel}
+          name={paymentName}
+          value={paymentMethod}
+          onBlur={onPaymentBlur}
+          onChange={onPaymentChange}
+          options={methods.map((method) => ({
+            value: method.value,
+            title: method.label,
+            ariaLabel: method.label,
+            icon: method.icon,
+            description: method.description,
+            meta: [method.detail, method.currency].filter(Boolean).join(' · '),
+            metaTone: method.detail ? 'add' : undefined,
+            disabled: method.disabled,
+          }))}
+        />
+      ) : methods.length > 0 ? (
         <fieldset
           className={`plu-checkout__methods${paymentError ? ' is-invalid' : ''}`}
           aria-describedby={paymentErrorId}

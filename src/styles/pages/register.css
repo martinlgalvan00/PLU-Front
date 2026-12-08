@@ -4664,170 +4664,6 @@
   min-width: 0;
 }
 
-.register-competition-ticket {
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  display: grid;
-  gap: 8px;
-  padding-top: 16px;
-}
-
-.register-competition-ticket__athlete {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  margin: 0;
-}
-
-.register-competition-ticket__package {
-  color: color-mix(in srgb, var(--color-brand-gold) 82%, var(--color-text-primary));
-  font-family: var(--font-display);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.35;
-  margin: 0;
-}
-
-.register-competition-ticket__picks {
-  color: var(--color-text-secondary);
-  font-size: 12.5px;
-  line-height: 1.4;
-  margin: 0;
-  min-height: 1.4em;
-  transition: color 220ms var(--ease-out);
-}
-
-.register-competition-ticket__picks.is-pending {
-  color: color-mix(in srgb, var(--color-text-muted) 78%, transparent);
-}
-
-.register-competition-ticket__method {
-  align-items: baseline;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin: 8px 0 0;
-}
-
-.register-competition-ticket__method span {
-  color: var(--color-text-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.register-competition-ticket__method strong {
-  color: var(--color-text-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-/* Varios medios: lista de precios, no botonera (se elige en el formulario). */
-.register-competition-ticket__methods {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0 0;
-}
-
-.register-competition-ticket__methods-title {
-  color: var(--color-text-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  margin: 0;
-  text-transform: uppercase;
-}
-
-.register-competition-ticket__methods dl {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-}
-
-.register-competition-ticket__methods dl > div {
-  align-items: baseline;
-  color: var(--color-text-muted);
-  display: flex;
-  font-size: 12.5px;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.register-competition-ticket__methods dd {
-  font-variant-numeric: tabular-nums;
-  margin: 0;
-  white-space: nowrap;
-}
-
-.register-competition-ticket__methods dl > .is-selected {
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.register-competition-ticket__methods dl > .is-disabled {
-  text-decoration: line-through;
-}
-
-.register-competition-ticket__breakdown {
-  display: grid;
-  gap: 4px;
-  margin: 8px 0 0;
-}
-
-.register-competition-ticket__breakdown > div {
-  align-items: baseline;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.register-competition-ticket__breakdown dt {
-  color: var(--color-text-secondary);
-  font-size: 12.5px;
-  min-width: 0;
-}
-
-.register-competition-ticket__breakdown dd {
-  color: var(--color-text-primary);
-  flex: none;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  margin: 0;
-  white-space: nowrap;
-}
-
-.register-competition-ticket__total {
-  align-items: baseline;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-
-.register-competition-ticket__total span {
-  color: var(--color-text-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.register-competition-ticket__total strong {
-  color: var(--color-brand-gold);
-  font-family: var(--font-display);
-  font-size: clamp(1.45rem, 2.6vw, 1.8rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1;
-}
-
 .register-page--competition .register-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -5068,50 +4904,6 @@
   }
 }
 
-.register-profile-ready {
-  align-items: center;
-  color: var(--color-text-secondary);
-  display: flex;
-  font-size: 13px;
-  gap: 12px;
-  justify-content: space-between;
-  line-height: 1.4;
-  margin: 0;
-}
-
-.register-profile-ready__summary {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.register-profile-ready__review {
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  flex: 0 0 auto;
-  font: inherit;
-  font-weight: 600;
-  min-height: 44px;
-  padding: 0;
-  white-space: nowrap;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.register-profile-ready__review:hover {
-  color: var(--color-brand-gold);
-}
-
-.register-profile-ready__review:focus-visible {
-  outline: 2px solid var(--color-brand-gold);
-  outline-offset: 3px;
-}
-
 .register-competition-fields {
   display: grid;
   gap: clamp(28px, 4vw, 40px);
@@ -5205,7 +4997,7 @@
   font-weight: 400;
   line-height: 1.4;
   margin: 0;
-  max-width: 40ch;
+  max-width: 60ch;
 }
 
 .register-page--competition .register-competition-form .form-section-block__header,
@@ -5248,189 +5040,6 @@
   color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text-muted));
 }
 
-.register-page--competition .register-competition-choice .field__choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  grid-template-columns: none;
-}
-
-.register-page--competition .register-competition-choice .field__choice {
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--color-text-primary) 14%, transparent);
-  border-radius: 2px;
-  flex: 0 1 auto;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 14px;
-  transition:
-    background-color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out),
-    color 180ms var(--ease-out);
-}
-
-.register-page--competition .register-competition-choice .field__choice-text {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-
-.register-page--competition .register-competition-choice .field__choice:hover {
-  border-color: color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
-}
-
-.register-page--competition .register-competition-choice .field__choice:hover .field__choice-text {
-  color: var(--color-text-primary);
-}
-
-.register-page--competition .register-competition-choice .field__choice.is-active {
-  background: transparent;
-  border-color: var(--color-brand-gold);
-  box-shadow: none;
-}
-
-.register-page--competition
-  .register-competition-choice
-  .field__choice.is-active
-  .field__choice-text {
-  color: var(--color-brand-gold);
-  font-weight: 650;
-}
-
-.register-page--competition .register-competition-choice .field__choice:focus-within {
-  border-color: var(--color-brand-gold);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 16%, transparent);
-}
-
-/* Peso y clase son un solo dato: el número propone la categoría. Arrancan en
-   el mismo borde izquierdo que el resto del formulario. */
-.register-competition-weight-row {
-  align-items: end;
-  display: grid;
-  gap: 8px 28px;
-  grid-template-columns: minmax(0, 9.5rem) minmax(12rem, 16rem);
-  justify-content: start;
-  justify-self: start;
-  width: 100%;
-}
-
-.register-page--competition .register-competition-weight-row .field__control-shell,
-.register-page--competition .register-competition-weight-row .field__select {
-  max-width: none;
-  width: 100%;
-}
-
-.register-page--competition .register-card .field.register-competition-weight-class select {
-  background: rgba(255, 255, 255, 0.02);
-  border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px 4px 0 0;
-  box-shadow: none;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  min-height: 48px;
-  padding: 8px 1.75rem 10px 4px;
-}
-
-.register-page--competition .register-card .field.register-competition-weight-class .field__select-chevron {
-  right: 0;
-}
-
-.register-page--competition .register-card .field.register-competition-weight-class select:hover:not(:focus) {
-  background: rgba(255, 255, 255, 0.035);
-  border-bottom-color: rgba(255, 255, 255, 0.26);
-}
-
-.register-page--competition .register-card .field.register-competition-weight-class select:focus {
-  background: rgba(255, 255, 255, 0.04);
-  border-bottom-color: color-mix(in srgb, var(--color-brand-gold) 72%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-brand-gold) 40%, transparent);
-  outline: none;
-}
-
-.register-page--competition .register-card .field.register-competition-weight-class select[aria-invalid='true'] {
-  border-bottom-color: var(--color-brand-red);
-  box-shadow: none;
-}
-
-@media (max-width: 479px) {
-  .register-competition-weight-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.register-competition-total {
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding-top: 18px;
-  width: 100%;
-}
-
-.register-first-meet {
-  align-items: center;
-  color: var(--color-text);
-  cursor: pointer;
-  display: flex;
-  gap: 10px;
-  line-height: 1.2;
-  min-height: 1.25rem;
-}
-
-.register-page--competition .register-card .register-first-meet input {
-  accent-color: var(--color-brand-gold);
-  block-size: 1.25rem;
-  flex: 0 0 1.25rem;
-  height: 1.25rem;
-  inline-size: 1.25rem;
-  margin-top: 0.15rem;
-  max-height: 1.25rem;
-  max-width: 1.25rem;
-  min-height: 1.25rem;
-  min-width: 1.25rem;
-  width: 1.25rem;
-}
-
-.register-first-meet input:disabled {
-  cursor: not-allowed;
-}
-
-.register-first-meet__label {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  transition: color var(--transition-fast);
-}
-
-.register-first-meet:has(input:checked) .register-first-meet__label {
-  color: var(--color-brand-gold);
-}
-
-.register-first-meet:has(input:disabled) {
-  cursor: not-allowed;
-}
-
-.register-competition-total .register-competition-total-field {
-  max-width: 11rem;
-  width: 100%;
-}
-
-.register-page--competition .register-card .field.register-competition-total-field input::placeholder {
-  color: color-mix(in srgb, var(--color-text-muted) 62%, transparent);
-  font-weight: 500;
-}
-
-.register-competition-total .register-competition-division-hint {
-  margin: 0;
-  max-width: 36rem;
-}
-
 /* Lo que el torneo fija (una sola categoría o modalidad): dato, no control. */
 .register-competition-fixed {
   align-items: baseline;
@@ -5458,99 +5067,6 @@
   flex-basis: 100%;
   font-size: 12px;
   line-height: 1.45;
-}
-
-/* Filas etiquetadas: mientras la pantalla es de una sola columna, la etiqueta
-   ocupa una columna propia y los controles usan el ancho útil, así el
-   formulario deja de ser mobile estirado. Con el aside a la vista el eje visual
-   ya lo da el resumen, y esa columna solo le quitaría ancho a las opciones.
-   El `float: left` de `.field--choice legend` (forms.css) hace que el legend se
-   comporte como caja normal, por eso puede ser grid item. */
-@media (min-width: 640px) and (max-width: 899px) {
-  .register-page--competition .register-competition-fields > .field {
-    align-items: start;
-    column-gap: clamp(20px, 3vw, 36px);
-    grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
-    row-gap: 6px;
-  }
-
-  .register-page--competition .register-competition-fields > .field > .field__label,
-  .register-page--competition .register-competition-fields > .field > legend.field__label {
-    grid-column: 1;
-    padding-top: 14px;
-    width: auto;
-  }
-
-  .register-page--competition .register-competition-fields > .field > .field__choices,
-  .register-page--competition .register-competition-fields > .field > .field__control-shell,
-  .register-page--competition .register-competition-fields > .field > .field__error {
-    grid-column: 2;
-  }
-
-  .register-page--competition .register-competition-fields {
-    gap: clamp(14px, 2vw, 18px);
-  }
-
-  /* Paquete y medio de pago comparten el eje de etiquetas de los campos: un
-     solo margen de lectura en toda la pantalla. */
-  .register-page--competition .register-competition-form .plu-checkout__offers,
-  .register-page--competition .register-competition-form .plu-checkout__methods {
-    align-items: start;
-    column-gap: clamp(20px, 3vw, 36px);
-    grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
-    row-gap: 6px;
-  }
-
-  .register-page--competition .register-competition-form .plu-checkout__offers > legend,
-  .register-page--competition .register-competition-form .plu-checkout__methods > legend {
-    float: left;
-    grid-column: 1;
-    padding-top: 14px;
-  }
-
-  .register-page--competition .register-competition-form .plu-checkout__offer-list,
-  .register-page--competition .register-competition-form .plu-checkout__pills,
-  .register-page--competition .register-competition-form .plu-checkout__hint,
-  .register-page--competition .register-competition-form .plu-checkout__methods > .field__error {
-    grid-column: 2;
-  }
-}
-
-.register-page--competition .register-card .field input {
-  background: rgba(255, 255, 255, 0.02);
-  border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px 4px 0 0;
-  box-shadow: none;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  min-height: 48px;
-  padding: 8px 4px 10px;
-  transition:
-    background 180ms var(--ease-out),
-    border-color 180ms var(--ease-out),
-    box-shadow 180ms var(--ease-out),
-    color 180ms var(--ease-out);
-}
-
-.register-page--competition .register-card .field input:hover:not(:focus) {
-  background: rgba(255, 255, 255, 0.035);
-  border-bottom-color: rgba(255, 255, 255, 0.26);
-}
-
-.register-page--competition .register-card .field input:focus {
-  background: rgba(255, 255, 255, 0.04);
-  border-bottom-color: color-mix(in srgb, var(--color-brand-gold) 72%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-brand-gold) 40%, transparent);
-  outline: none;
-}
-
-.register-page--competition .register-card .field input[aria-invalid='true'] {
-  border-bottom-color: var(--color-brand-red);
-  box-shadow: none;
 }
 
 .register-page--competition .register-card__footer.register-checkout,
@@ -6037,15 +5553,9 @@
   }
 
   .register-page--competition .register-card__submit-arrow,
-  .register-page--competition .register-competition-choice .field__choice,
   .register-combo-choice__options label,
-  .register-checkout__options label,
-  .register-competition-ticket__picks {
+  .register-checkout__options label {
     transition: none;
-  }
-
-  .register-page--competition .register-competition-choice .field__choice:hover {
-    transform: none;
   }
 }
 
@@ -6117,50 +5627,6 @@
   .field:focus-within
   legend.field__label {
   color: var(--color-accent-ink);
-}
-
-[data-theme='light'] .register-page--competition .register-competition-choice .field__choice {
-  border-color: rgba(15, 17, 23, 0.16);
-}
-
-[data-theme='light']
-  .register-page--competition
-  .register-competition-choice
-  .field__choice.is-active {
-  background: transparent;
-  border-color: var(--color-accent-ink);
-}
-
-[data-theme='light']
-  .register-page--competition
-  .register-competition-choice
-  .field__choice.is-active
-  .field__choice-text {
-  color: var(--color-accent-ink);
-}
-
-[data-theme='light'] .register-page--competition .register-card .field input {
-  background: transparent;
-  border-bottom-color: rgba(15, 17, 23, 0.16);
-  color: var(--color-text-on-light);
-}
-
-[data-theme='light'] .register-page--competition .register-card .field input:focus {
-  background: transparent;
-  border-bottom-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
-}
-
-[data-theme='light'] .register-page--competition .register-card .field.register-competition-weight-class select {
-  background: transparent;
-  border-bottom-color: rgba(15, 17, 23, 0.16);
-  color: var(--color-text-on-light);
-}
-
-[data-theme='light'] .register-page--competition .register-card .field.register-competition-weight-class select:focus {
-  background: transparent;
-  border-bottom-color: color-mix(in srgb, var(--color-accent-ink) 65%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-accent-ink) 42%, transparent);
 }
 
 [data-theme='light'] .register-page--competition .register-card__submit--competition {
@@ -6367,15 +5833,6 @@
   .register-page--competition .register-card .form-section-block__title {
     font-size: clamp(1.25rem, 5.2vw, 1.45rem);
   }
-
-  .register-page--competition .register-competition-choice .field__choice {
-    min-height: 44px;
-    padding: 0 12px;
-  }
-
-  .register-page--competition .register-competition-choice .field__choice-text {
-    font-size: 12.5px;
-  }
 }
 
 /* Tablet y ventanas angostas: una sola columna con medida acotada. Antes el
@@ -6434,14 +5891,6 @@
 
 [data-theme='light'] .register-page--competition .plu-checkout__offer.is-selected {
   border-left-color: var(--color-accent-ink);
-}
-
-/* Con el aside sticky a la vista, el total de la barra de cobro es el que
-   acompaña la decisión: el del resumen queda como dato, no como titular. */
-@media (min-width: 900px) {
-  .register-competition-ticket__total strong {
-    font-size: 1.2rem;
-  }
 }
 
 /* =============================================
