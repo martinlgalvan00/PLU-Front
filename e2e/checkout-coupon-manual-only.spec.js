@@ -143,7 +143,7 @@ test.describe('Inscripción a competencia — cupón sin Mercado Pago', () => {
     await expect(page.getByRole('radio', { name: /mercado pago/i })).toHaveCount(0)
     await expect(page.getByRole('radio', { name: /Transferencia bancaria/i })).toBeVisible()
 
-    await page.locator('label.plu-checkout__pill', { hasText: 'Transferencia bancaria' }).click()
+    await page.locator(':is(label.plu-checkout__pill, label.sel-card)', { hasText: 'Transferencia bancaria' }).click()
     await expect(page.getByRole('radio', { name: /Transferencia bancaria/i })).toBeChecked()
 
     await page.getByRole('button', { name: /Continuar al pago/i }).click()

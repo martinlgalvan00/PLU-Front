@@ -269,7 +269,7 @@ async function openStation(page, zoneScope, coverHtml, { continued, hold }, star
   await page.goto(`${STORYBOOK}/iframe.html?viewMode=story&id=${STATION_STORY[zoneScope]}&globals=theme:light`)
   await page.waitForFunction(() => window.__tut && document.body)
   await cover(page, continued ? coverHtml : '', 0, { instant: true })
-  await page.waitForSelector('.station-result[data-outcome="ready"]', { timeout: 60_000 })
+  await page.waitForSelector('.admin-checkin-scanner__viewport-wrap, .admin-checkin-scanner__manual', { timeout: 60_000 })
   await loadBrandFonts(page)
   await page.evaluate(() => window.scrollTo(0, 0))
   await startCapture()

@@ -1533,11 +1533,16 @@ export function createSupabaseTicketRepository(client) {
         // `is_primary_credential`: una compra de entrenador emite 2
         // credenciales por 1 sola entrada -- contarlas todas duplicaría
         // "vendidas" (mismo criterio que create_ticket_order_v3).
-        client
-          .from('tickets')
-          .select('ticket_type_id, status')
-          .eq('event_id', eventId)
-          .eq('is_primary_credential', true),
+        // Paginado: PostgREST corta en 1000 filas y, pasado ese número,
+        // "vendidas" y "cupo restante" salían mal sin aviso.
+        fetchAllRows(() =>
+          client
+            .from('tickets')
+            .select('ticket_type_id, status')
+            .eq('event_id', eventId)
+            .eq('is_primary_credential', true)
+            .order('id'),
+        ),
       ])
       const types = assertSupabaseResult(typesRes, 'No se pudieron leer los tipos de entrada.')
       const limit = assertSupabaseResult(limitRes, 'No se pudo leer el cupo del evento.')
@@ -1550,14 +1555,17 @@ export function createSupabaseTicketRepository(client) {
      * precio en ARS pero la orden vale en USD (`ticket_orders.currency`).
      */
     async revenueSummary(eventId, { fromISO, toISO } = {}) {
-      let builder = client
-        .from('ticket_orders')
-        .select('provider, manual_payment_channel, currency, amount, created_at')
-        .eq('event_id', eventId)
-        .eq('status', 'aprobado')
-      if (fromISO) builder = builder.gte('created_at', fromISO)
-      if (toISO) builder = builder.lt('created_at', toISO)
-      const rows = assertSupabaseResult(await builder, 'No se pudo calcular lo recaudado.')
+      const build = () => {
+        let builder = client
+          .from('ticket_orders')
+          .select('provider, manual_payment_channel, currency, amount, created_at')
+          .eq('event_id', eventId)
+          .eq('status', 'aprobado')
+        if (fromISO) builder = builder.gte('created_at', fromISO)
+        if (toISO) builder = builder.lt('created_at', toISO)
+        return builder.order('id')
+      }
+      const rows = assertSupabaseResult(await fetchAllRows(build), 'No se pudo calcular lo recaudado.')
       return aggregateRevenue(rows ?? [])
     },
     /**
@@ -1567,15 +1575,18 @@ export function createSupabaseTicketRepository(client) {
      * para transferencia/efectivo/Wise.
      */
     async dailyTicketsSold(eventId, { fromISO, toISO } = {}) {
-      let builder = client
-        .from('tickets')
-        .select('created_at')
-        .eq('event_id', eventId)
-        .eq('is_primary_credential', true)
-        .eq('status', 'pagada')
-      if (fromISO) builder = builder.gte('created_at', fromISO)
-      if (toISO) builder = builder.lt('created_at', toISO)
-      const rows = assertSupabaseResult(await builder, 'No se pudo leer la serie de ventas.')
+      const build = () => {
+        let builder = client
+          .from('tickets')
+          .select('created_at')
+          .eq('event_id', eventId)
+          .eq('is_primary_credential', true)
+          .eq('status', 'pagada')
+        if (fromISO) builder = builder.gte('created_at', fromISO)
+        if (toISO) builder = builder.lt('created_at', toISO)
+        return builder.order('id')
+      }
+      const rows = assertSupabaseResult(await fetchAllRows(build), 'No se pudo leer la serie de ventas.')
       return bucketByDay(rows ?? [], fromISO, toISO)
     },
     async approve(orderId, actor, { overrideReason = null } = {}) {

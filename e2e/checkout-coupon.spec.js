@@ -50,7 +50,7 @@ test.describe('Inscripción a competencia — cupón + cambio de método de pago
     //    que el navegador pinta encima en ese punto — clickear el input
     //    "a través" del label es justo lo que hace un mouse real.
     await page
-      .locator('label.plu-checkout__pill', { hasText: 'Transferencia bancaria' })
+      .locator(':is(label.plu-checkout__pill, label.sel-card)', { hasText: 'Transferencia bancaria' })
       .click()
     await expect(page.getByRole('radio', { name: /Transferencia bancaria/i })).toBeChecked()
     await page.getByRole('button', { name: /Continuar al pago/i }).click()

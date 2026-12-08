@@ -1,0 +1,693 @@
+/* =========================================================
+   AdminSheet — hoja lateral de las altas manuales
+   =========================================================
+   Una forma para los cuatro trámites (afiliación, inscripción, venta de
+   entradas y staff). Superficie del propio tema (no el grafito de los
+   modales de decisión): es un formulario largo y se lee mejor sobre el
+   canvas. Tramos separados por filetes, sin tarjetas anidadas; pie fijo con
+   el resumen y una sola acción principal. Tokens --admin-* (viven en los
+   temas: llegan aunque la hoja se portalee fuera del shell). */
+
+.admin-sheet {
+  display: flex;
+  inset: 0;
+  justify-content: flex-end;
+  position: fixed;
+  z-index: 1300;
+}
+
+.admin-sheet__scrim {
+  background: color-mix(in srgb, var(--admin-canvas, var(--color-bg-primary)) 72%, transparent);
+  border: 0;
+  cursor: default;
+  inset: 0;
+  padding: 0;
+  position: absolute;
+}
+
+.admin-sheet__panel {
+  background: var(--admin-surface-raised, var(--color-bg-elevated));
+  border-left: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  box-shadow: var(--elevation-lg);
+  color: var(--admin-ink, var(--color-text-primary));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  max-height: 100dvh;
+  position: relative;
+  width: min(100%, 560px);
+  animation: admin-sheet-enter var(--duration-base, 240ms) var(--ease-premium, ease-out) both;
+}
+
+@keyframes admin-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---- Cabecera ---- */
+
+.admin-sheet__head {
+  align-items: start;
+  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: var(--space-lg) var(--space-lg) var(--space-md);
+}
+
+.admin-sheet__head:not(:has(.admin-sheet__icon)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-sheet__icon {
+  align-items: center;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-accent, var(--color-brand-celeste));
+  display: inline-flex;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.admin-sheet__titles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-sheet__eyebrow {
+  color: var(--admin-accent, var(--color-brand-celeste));
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.admin-sheet__titles h2 {
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(19px, 2.2vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.admin-sheet__lead {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 2px 0 0;
+  max-width: 46ch;
+}
+
+.admin-sheet__close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-md);
+  color: var(--admin-muted, var(--color-text-muted));
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  margin: -6px -10px 0 0;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+  width: 44px;
+}
+
+.admin-sheet__close:hover:not(:disabled) {
+  background: var(--admin-control-hover, var(--color-bg-muted));
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.admin-sheet__close:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+/* ---- Cuerpo y tramos ---- */
+
+.admin-sheet__body {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-lg);
+}
+
+.admin-sheet__section {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg) 0;
+}
+
+.admin-sheet__section + .admin-sheet__section {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+}
+
+.admin-sheet__section-head {
+  align-items: baseline;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.admin-sheet__section-head:not(:has(.admin-sheet__step)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-sheet__step {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-feature-settings: 'tnum';
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.admin-sheet__section-head h3 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.admin-sheet__section-hint {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+
+.admin-sheet__section-body {
+  display: grid;
+  gap: 14px;
+}
+
+/* Campos: etiqueta arriba, control alto de 44px, error vinculado. */
+.admin-sheet__grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-sheet__field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-sheet__field--wide {
+  grid-column: 1 / -1;
+}
+
+.admin-sheet__label {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.admin-sheet__field input,
+.admin-sheet__field select,
+.admin-sheet__field textarea {
+  background: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-ink, var(--color-text-primary));
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 10px 12px;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+  width: 100%;
+}
+
+.admin-sheet__field textarea {
+  line-height: 1.45;
+  min-height: 84px;
+  resize: vertical;
+}
+
+.admin-sheet__field input:hover:not(:disabled),
+.admin-sheet__field select:hover:not(:disabled),
+.admin-sheet__field textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--admin-ink, currentColor) 28%, transparent);
+}
+
+.admin-sheet__field input:focus-visible,
+.admin-sheet__field select:focus-visible,
+.admin-sheet__field textarea:focus-visible {
+  border-color: var(--admin-focus, var(--color-brand-celeste));
+  box-shadow: 0 0 0 3px var(--admin-focus-soft, transparent);
+  outline: none;
+}
+
+.admin-sheet__field [aria-invalid='true'] {
+  border-color: var(--admin-status-danger, var(--color-error));
+}
+
+.admin-sheet__help {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.admin-sheet__error-text {
+  color: var(--admin-status-danger, var(--color-error));
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* Casilla suelta (sumar Open, primer torneo): fila de 44px, no un toggle. */
+.admin-sheet__check {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.admin-sheet__check input {
+  accent-color: var(--admin-accent, var(--color-brand-celeste));
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+/* ---- Buscador de atletas ---- */
+
+.admin-athlete-picker {
+  position: relative;
+}
+
+.admin-athlete-picker__control {
+  position: relative;
+}
+
+.admin-athlete-picker__icon {
+  color: var(--admin-muted, var(--color-text-muted));
+  left: 12px;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.admin-sheet__field .admin-athlete-picker__control input {
+  padding-left: 38px;
+}
+
+.admin-athlete-picker__popover {
+  background: var(--admin-surface-raised, var(--color-bg-elevated));
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--elevation-md);
+  left: 0;
+  max-height: 296px;
+  overflow-y: auto;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 2;
+}
+
+.admin-athlete-picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+}
+
+.admin-athlete-picker__list:empty {
+  display: none;
+}
+
+.admin-athlete-picker__option {
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 10px;
+}
+
+.admin-athlete-picker__option.is-active {
+  background: var(--admin-row-hover, var(--color-bg-muted));
+}
+
+.admin-athlete-picker__option strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-athlete-picker__option span,
+.admin-athlete-picker__chosen span span {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-athlete-picker__message {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 13px;
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.admin-athlete-picker__chosen {
+  align-items: center;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 60px;
+  padding: 8px 8px 8px 12px;
+}
+
+.admin-athlete-picker__avatar {
+  align-items: center;
+  background: var(--admin-accent-soft, var(--color-bg-muted));
+  border-radius: 50%;
+  color: var(--admin-accent, var(--color-brand-celeste));
+  display: inline-flex;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.admin-athlete-picker__identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-athlete-picker__identity strong {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.admin-athlete-picker__change {
+  min-height: 44px;
+}
+
+/* ---- Opciones (cobro, canal): filas con radio, no tarjetas ---- */
+
+.admin-sheet__choices {
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.admin-sheet__choice {
+  align-items: start;
+  cursor: pointer;
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 56px;
+  padding: 12px 14px;
+  position: relative;
+  transition: background-color var(--transition-fast);
+}
+
+.admin-sheet__choice + .admin-sheet__choice {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+}
+
+.admin-sheet__choice:hover:not(.is-disabled) {
+  background: var(--admin-row-hover, var(--color-bg-muted));
+}
+
+.admin-sheet__choice.is-selected {
+  background: var(--admin-selected, var(--admin-accent-soft, transparent));
+}
+
+.admin-sheet__choice.is-selected::before {
+  background: var(--admin-accent, var(--color-brand-celeste));
+  content: '';
+  inset: 0 auto 0 0;
+  position: absolute;
+  width: 3px;
+}
+
+.admin-sheet__choice.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.admin-sheet__choice input {
+  accent-color: var(--admin-accent, var(--color-brand-celeste));
+  grid-row: span 2;
+  height: 18px;
+  margin: 2px 0 0;
+  width: 18px;
+}
+
+.admin-sheet__choice:has(input:focus-visible) {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: -2px;
+}
+
+.admin-sheet__choice-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-sheet__choice-hint {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12.5px;
+  grid-column: 2;
+  line-height: 1.4;
+}
+
+.admin-sheet__choice-meta {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-feature-settings: 'tnum';
+  font-size: 13px;
+  font-weight: 600;
+  grid-row: 1;
+  grid-column: 3;
+  white-space: nowrap;
+}
+
+/* ---- Pie fijo ---- */
+
+.admin-sheet__footer {
+  align-items: center;
+  background: var(--admin-surface-raised, var(--color-bg-elevated));
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  justify-content: flex-end;
+  padding: var(--space-md) var(--space-lg);
+  padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
+}
+
+.admin-sheet__summary {
+  display: grid;
+  gap: 2px;
+  margin: 0 auto 0 0;
+  min-width: 0;
+}
+
+.admin-sheet__summary span {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+}
+
+.admin-sheet__summary strong {
+  font-feature-settings: 'tnum';
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.admin-sheet__alert {
+  background: var(--admin-status-danger-bg, transparent);
+  border: 1px solid var(--admin-status-danger-border, var(--color-error));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-status-danger, var(--color-error));
+  font-size: 13px;
+  line-height: 1.45;
+  margin: var(--space-md) 0 0;
+  padding: 10px 12px;
+}
+
+/* ---- Estado final (alta hecha) ---- */
+
+.admin-sheet__done {
+  display: grid;
+  gap: var(--space-md);
+  justify-items: start;
+  padding: var(--space-xl) 0 var(--space-lg);
+}
+
+.admin-sheet__done-mark {
+  align-items: center;
+  border: 1px solid var(--admin-status-success-border, var(--color-success));
+  border-radius: 50%;
+  color: var(--admin-status-success, var(--color-success));
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+
+.admin-sheet__done-mark.is-pending {
+  border-color: var(--admin-status-pending-border, var(--color-warning));
+  color: var(--admin-status-pending, var(--color-warning));
+}
+
+.admin-sheet__done h3 {
+  font-family: var(--font-display, var(--font-family));
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.admin-sheet__done p {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 44ch;
+}
+
+.admin-sheet__facts {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: grid;
+  margin: 0;
+  width: 100%;
+}
+
+.admin-sheet__facts div {
+  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: flex;
+  gap: var(--space-md);
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.admin-sheet__facts dt {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 13px;
+}
+
+.admin-sheet__facts dd {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin: 0;
+  text-align: right;
+}
+
+/* Trámites sin tramos numerados (venta de entradas): el formulario trae su
+   propio ritmo, el cuerpo solo le da aire arriba y abajo. */
+.admin-manual-ticket-sale-sheet .admin-sheet__body {
+  gap: var(--space-md);
+  padding-block: var(--space-lg);
+}
+
+/* ---- Mobile: pantalla completa ---- */
+
+@media (max-width: 640px) {
+  .admin-sheet__panel {
+    border-left: 0;
+    width: 100%;
+  }
+
+  .admin-sheet__head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-md) var(--space-md) 12px;
+  }
+
+  /* El ícono le robaba ancho al título y la bajada ocupaba cuatro líneas. */
+  .admin-sheet__icon {
+    display: none;
+  }
+
+  .admin-sheet__body {
+    padding: 0 var(--space-md);
+  }
+
+  .admin-sheet__footer {
+    padding-inline: var(--space-md);
+  }
+
+  .admin-sheet__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-sheet__footer > .btn,
+  .admin-sheet__footer > button {
+    flex: 1 1 auto;
+  }
+
+  .admin-sheet__summary,
+  .admin-sheet__footer-start {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-sheet__panel {
+    animation: none;
+  }
+
+  .admin-sheet__close,
+  .admin-sheet__choice,
+  .admin-sheet__field input,
+  .admin-sheet__field select,
+  .admin-sheet__field textarea {
+    transition: none;
+  }
+}
+
+/* Pie con un control propio a la izquierda (p. ej. "avisar por mail"). */
+.admin-sheet__footer-start {
+  margin-right: auto;
+}
+
+/* Alta de staff: en la hoja, datos y rol van en una sola columna. */
+.admin-users-sheet .admin-users__form {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: var(--space-lg) 0;
+}
+
+.admin-users-sheet .admin-users__form-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-users-sheet .admin-users__form-col + .admin-users__form-col {
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  padding-left: 0;
+  padding-top: 20px;
+}
+
+.admin-users-sheet .admin-sheet__alert {
+  margin: 0 0 var(--space-lg);
+}

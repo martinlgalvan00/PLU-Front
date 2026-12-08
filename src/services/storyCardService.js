@@ -4,40 +4,51 @@ import { resolveEventLogo } from '../lib/eventMark.js'
 /**
  * Piezas para historias de Instagram (1080×1920) — PLU ARG
  *
- * Dos diseños, los dos públicos y por eso SIN QR ni número de socio (regla
+ * Los diseños son públicos y por eso SIN QR ni número de socio (regla
  * "el QR identifica, no habilita": el QR de ingreso no va a redes):
  *
- * - `event`: "Compito en {evento}" con fecha, sede, división y categoría reales
+ * - `event`:  "Compito en {evento}" con fecha, sede, división y categoría reales
  *   de la inscripción.
- * - `plu`:   "Soy atleta PLU Argentina", solo con la afiliación vigente.
+ * - `ticket`: "Tengo mi entrada", con fecha y sede.
+ * - `result`: "Resultado oficial", con la planilla del torneo.
+ * - `plu`:    "Soy atleta PLU Argentina", solo con la afiliación vigente.
  *
- * Lenguaje Argentine Strength: obsidiana, corriente de magnesio en diagonal
- * (la misma del cierre del sitio), regla nacional celeste-blanco-celeste y
- * titulares en Barlow. Si hay foto de perfil entra en B/N con un viraje
- * atlántico en la mitad superior.
+ * Lenguaje: una invitación de gala. Obsidiana, un haz de luz cenital (el foco
+ * sobre la tarima) con polvo de magnesio flotando en él, composición centrada
+ * con mucho aire, filetes de un píxel, un marco perimetral y titulares en
+ * Barlow. El oro es solo acento (un podio, alguna mota de luz). Si hay foto de
+ * perfil entra en B/N con un viraje atlántico en la mitad superior.
  *
  * Canvas 2D y no html2canvas: el PNG no depende del tema ni del DOM, y la
  * vista previa del modal es el mismo PNG (lo que ves es lo que subís).
- * Las zonas que tapa Instagram (arriba ~220px, abajo ~260px) quedan libres
+ * Las zonas que tapa Instagram (arriba ~200px, abajo ~270px) quedan libres
  * de texto.
  *
  * Imagen y video son la MISMA escena (`prepareStoryScene` + `drawStoryFrame`):
- * el PNG es el cuadro final y el video (storyVideoService) recorre la línea de
- * tiempo hasta llegar a él. Así nunca pueden decir cosas distintas.
+ * el PNG es el último cuadro del video. Así nunca pueden decir cosas distintas.
  */
 
 const WIDTH = 1080
 const HEIGHT = 1920
-const PAD = 88
-const SAFE_TOP = 200
+const CX = WIDTH / 2
 // Base del pie. Las historias de Instagram tapan los últimos ~270 px con la
 // barra de "Enviar mensaje": el pie queda por encima.
 const SAFE_BOTTOM = HEIGHT - 320
+// Zona del cartel: debajo del encabezado y por encima del pie. El bloque se
+// centra en ella.
+const BLOCK_TOP = 460
+const BLOCK_BOTTOM = SAFE_BOTTOM - 110
+const TEXT_WIDTH = 880
+// Titular en Barlow 500: firme pero sin el peso de un afiche deportivo.
+const HEADLINE_WEIGHT = 500
+// Marco perimetral de un píxel.
+const FRAME_INSET = 44
 
 const SKY = '#75bfea'
 const ICE = '#f5faff'
 const GOLD = '#ffd23f'
-const MUTED = 'rgba(245, 250, 255, 0.66)'
+const MUTED = 'rgba(245, 250, 255, 0.62)'
+const HAIRLINE = 'rgba(245, 250, 255, 0.22)'
 const TINTS = [ICE, SKY, GOLD]
 const TINT_ICE = 0
 const TINT_SKY = 1
@@ -46,49 +57,40 @@ const TINT_GOLD = 2
 export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
 
 /**
- * Línea de tiempo de la escena, en segundos de escena. El magnesio se junta
- * entre ~0.2 y ~3.4 s, el cartel se revela entre 0.7 y 3.6 s, la corriente
- * respira hasta `settle` y desde ahí queda quieta: es el PNG.
+ * Línea de tiempo del video, en segundos:
+ *
+ *   0.0 – 1.3  apertura: se enciende el foco, el marco se dibuja desde arriba
+ *              y el sello (escudo PLU y, si el torneo tiene, el suyo) se
+ *              enciende en el centro con un anillo de luz y un reflejo.
+ *   1.3 – 2.2  el sello y la marca suben juntos al encabezado.
+ *   1.7 – 4.6  el cartel se arma, de arriba hacia abajo.
+ *   4.6 – 7.0  el cartel queda armado; el polvo sigue flotando en la luz
+ *              hasta el final y la cámara se termina de asentar.
+ *
+ * El PNG es el último cuadro (`STORY_STILL_TIME`): la imagen fija es
+ * exactamente lo que se ve al terminar el video.
  */
-const SCENE = Object.freeze({ length: 8, settle: 7.55 })
+export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 7 })
 
-/**
- * El video dura 6 s y recorre la escena con otra velocidad por tramos (ver
- * `storySceneTime`): en una historia el primer segundo decide si alguien se
- * queda, y la escena de 8 s pasaba casi uno y medio en negro.
- */
-export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 6 })
+/** Segundo del último cuadro del video; la imagen fija es ese cuadro. */
+export const STORY_STILL_TIME =
+  (Math.round(STORY_TIMELINE.fps * STORY_TIMELINE.duration) - 1) / STORY_TIMELINE.fps
 
-// [segundo del video, segundo de la escena]. En el video la apertura (logos,
-// rótulo y titular) ya está en el primer cuadro: es la miniatura que muestran
-// WhatsApp e Instagram y, al repetirse, el video no corta a negro. Un reflejo
-// cruza el titular en el primer segundo y medio mientras entran los datos;
-// después la cámara y los tres planos de partículas se asientan hasta el PNG.
-const VIDEO_TO_SCENE = [
-  [0, 1.9],
-  [1, 2.9],
-  [3, 4.6],
-  [STORY_TIMELINE.duration, SCENE.length],
-]
-
-// Cámara: el plano arranca apenas más cerca y se asienta durante todo el
-// video, para que el tramo en que el cartel ya está armado no quede muerto.
-// Llega a 1 en `settle`: el último cuadro sigue siendo el PNG.
+// Cámara: el plano arranca apenas más cerca y se acerca a su lugar durante todo
+// el video, para que ningún tramo quede muerto. Llega a 1 en el último cuadro.
 const CAMERA = Object.freeze({ from: 1.035, originY: HEIGHT * 0.46 })
 
-/** Segundo de la escena que corresponde a un segundo del video. */
-export function storySceneTime(videoTime) {
-  const points = VIDEO_TO_SCENE
-  if (videoTime <= points[0][0]) return points[0][1]
-  for (let index = 1; index < points.length; index += 1) {
-    const [v1, s1] = points[index]
-    if (videoTime <= v1) {
-      const [v0, s0] = points[index - 1]
-      return s0 + ((videoTime - v0) / (v1 - v0)) * (s1 - s0)
-    }
-  }
-  return points[points.length - 1][1]
-}
+const INTRO = Object.freeze({
+  // El sello sube al encabezado.
+  flight: { start: 1.3, duration: 0.95 },
+  // Reflejo que cruza los escudos ya encendidos, antes de subir.
+  glint: { start: 0.66, duration: 0.66, band: 130 },
+})
+
+// Reflejo sobre el titular, una vez armado, y otro breve sobre los escudos del
+// encabezado mientras el cartel está quieto: la pieza no tiene tramos muertos.
+const SHEEN = Object.freeze({ start: 3.05, duration: 1.3, band: 230 })
+const HEADER_GLINT = Object.freeze({ start: 5.1, duration: 0.8, band: 60 })
 
 function readToken(name, fallback) {
   if (typeof document === 'undefined') return fallback
@@ -109,6 +111,7 @@ function loadImage(src) {
 async function ensureFonts(display, body) {
   if (typeof document === 'undefined' || !document.fonts?.load) return
   await Promise.all([
+    document.fonts.load(`500 200px ${display}`),
     document.fonts.load(`600 200px ${display}`),
     document.fonts.load(`500 32px ${body}`),
     document.fonts.load(`600 52px ${body}`),
@@ -141,26 +144,17 @@ function seeded(seedText) {
 
 // ---- Curvas de tiempo -------------------------------------------------------
 
+const TAU = Math.PI * 2
 const clamp01 = (value) => (value < 0 ? 0 : value > 1 ? 1 : value)
+const lerp = (a, b, p) => a + (b - a) * p
 const easeOutCubic = (p) => 1 - (1 - p) ** 3
 const easeOutQuint = (p) => 1 - (1 - p) ** 5
 const easeInOutCubic = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
 const easeInOutSine = (p) => -(Math.cos(Math.PI * p) - 1) / 2
 
-/** Avance 0..1 de un tramo. Sin tiempo (`null`) es la pieza quieta: todo en 1. */
+/** Avance 0..1 de un tramo. */
 function phase(time, start, duration) {
-  if (time == null) return 1
   return clamp01((time - start) / duration)
-}
-
-/**
- * "Respiración" de la corriente una vez armada: 0 al llegar, 1 en el medio
- * del reposo y otra vez 0 en `settle`, para que el último cuadro sea el PNG.
- */
-function breathEnvelope(time) {
-  if (time == null) return 0
-  const p = clamp01((time - 3.5) / (SCENE.settle - 3.5))
-  return Math.sin(Math.PI * p)
 }
 
 // ---- Texto -------------------------------------------------------------------
@@ -173,6 +167,20 @@ function tracked(ctx, text, x, y, spacing) {
     return
   }
   ctx.fillText(text, x, y)
+}
+
+/**
+ * Texto centrado con espaciado: el lienzo suma el espaciado también después
+ * de la última letra, así que se corre medio espaciado para que quede al medio.
+ */
+function trackedCenter(ctx, text, x, y, spacing) {
+  ctx.textAlign = 'center'
+  tracked(ctx, text, x + ('letterSpacing' in ctx ? spacing / 2 : 0), y, spacing)
+}
+
+/** Ancho de un texto con espaciado (sin el espaciado sobrante del final). */
+function trackedWidth(ctx, text, spacing) {
+  return ctx.measureText(text).width + ('letterSpacing' in ctx ? spacing * Math.max(0, [...text].length - 1) : 0)
 }
 
 function wrapWords(ctx, text, maxWidth) {
@@ -191,20 +199,48 @@ function wrapWords(ctx, text, maxWidth) {
   return lines
 }
 
-/** Titular display: el tamaño más grande que entra en `maxLines` sin cortar palabras. */
-function fitHeadline(ctx, text, { family, maxSize, minSize, maxWidth, maxLines }) {
+/**
+ * Titular display: el tamaño más grande que entra en `maxLines` sin cortar
+ * palabras y sin pasarse de `maxHeight` (el bloque no puede invadir el pie).
+ */
+function fitHeadline(ctx, text, { family, maxSize, minSize, maxWidth, maxLines, maxHeight = Infinity }) {
   let size = maxSize
   let lines = []
   while (size >= minSize) {
-    ctx.font = `600 ${size}px ${family}`
+    ctx.font = `${HEADLINE_WEIGHT} ${size}px ${family}`
     lines = wrapWords(ctx, text, maxWidth)
-    if (lines.length <= maxLines && lines.every((line) => ctx.measureText(line).width <= maxWidth)) {
+    if (
+      lines.length <= maxLines &&
+      lines.length * size * 0.9 <= maxHeight &&
+      lines.every((line) => ctx.measureText(line).width <= maxWidth)
+    ) {
       return { size, lines }
     }
     size -= 6
   }
-  ctx.font = `600 ${minSize}px ${family}`
+  ctx.font = `${HEADLINE_WEIGHT} ${minSize}px ${family}`
   return { size: minSize, lines: wrapWords(ctx, text, maxWidth) }
+}
+
+/** El tamaño (hasta `size`) con el que una línea entra en `maxWidth`. */
+function fitSize(ctx, text, { weight, family, size, minSize, maxWidth, spacing = 0 }) {
+  let current = size
+  ctx.font = `${weight} ${current}px ${family}`
+  while (current > minSize && trackedWidth(ctx, text, spacing) > maxWidth) {
+    current -= 2
+    ctx.font = `${weight} ${current}px ${family}`
+  }
+  return current
+}
+
+/**
+ * "Pitbull Classic 2026" → nombre y año por separado: el año va en su propia
+ * línea chica entre filetes, como en una invitación. Sin año al final, nada.
+ */
+function splitYear(title) {
+  const text = String(title ?? '').trim()
+  const match = /^(.*\S)\s+((?:19|20)\d{2})$/.exec(text)
+  return match ? { name: match[1], year: match[2] } : { name: text, year: '' }
 }
 
 // ---- Fondo -------------------------------------------------------------------
@@ -212,12 +248,26 @@ function fitHeadline(ctx, text, { family, maxSize, minSize, maxWidth, maxLines }
 function drawBackground(ctx, { obsidian, atlantic, midnight }) {
   ctx.fillStyle = obsidian
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
-  const glow = ctx.createRadialGradient(WIDTH * 0.92, HEIGHT * 0.08, 40, WIDTH * 0.92, HEIGHT * 0.08, WIDTH * 1.25)
+  // Penumbra azul que baja desde el foco.
+  const glow = ctx.createRadialGradient(CX, -120, 40, CX, -120, HEIGHT * 0.95)
   glow.addColorStop(0, atlantic)
-  glow.addColorStop(0.5, midnight)
+  glow.addColorStop(0.45, midnight)
   glow.addColorStop(1, 'rgba(5, 7, 10, 0)')
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
+}
+
+/** Viñeta fija: las esquinas caen a negro y la mirada va al centro. */
+function drawVignette(ctx) {
+  ctx.save()
+  ctx.translate(CX, HEIGHT / 2)
+  ctx.scale(1, HEIGHT / WIDTH)
+  const shade = ctx.createRadialGradient(0, 0, WIDTH * 0.32, 0, 0, WIDTH * 0.78)
+  shade.addColorStop(0, 'rgba(5, 7, 10, 0)')
+  shade.addColorStop(1, 'rgba(5, 7, 10, 0.72)')
+  ctx.fillStyle = shade
+  ctx.fillRect(-WIDTH, -WIDTH, WIDTH * 2, WIDTH * 2)
+  ctx.restore()
 }
 
 /** Foto de perfil en B/N con viraje atlántico, fundida a la obsidiana. */
@@ -245,7 +295,7 @@ function drawPortrait(ctx, img, { obsidian }) {
   lctx.putImageData(data, 0, 0)
 
   ctx.save()
-  ctx.globalAlpha = 0.78
+  ctx.globalAlpha = 0.7
   ctx.drawImage(layer, 0, 0)
   ctx.restore()
 
@@ -254,34 +304,103 @@ function drawPortrait(ctx, img, { obsidian }) {
   fade.addColorStop(1, obsidian)
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, WIDTH, areaH)
-  const top = ctx.createLinearGradient(0, 0, 0, 320)
-  top.addColorStop(0, 'rgba(5, 7, 10, 0.7)')
+  const top = ctx.createLinearGradient(0, 0, 0, 420)
+  top.addColorStop(0, 'rgba(5, 7, 10, 0.78)')
   top.addColorStop(1, 'rgba(5, 7, 10, 0)')
   ctx.fillStyle = top
-  ctx.fillRect(0, 0, WIDTH, 320)
+  ctx.fillRect(0, 0, WIDTH, 420)
 }
 
-// ---- Magnesio ----------------------------------------------------------------
+// ---- Haz de luz ----------------------------------------------------------------
+//
+// Un foco cenital sobre el centro, como el de la tarima: un cono de luz muy
+// tenue que se abre hacia abajo con rayos apenas marcados, una fuente arriba y
+// el reflejo en el piso. Se calcula una vez por píxel, en coma flotante y con
+// un tramado de ±½ nivel: con gradientes superpuestos de 8 bits la luz tan
+// tenue salía a escalones (bandas) en la pantalla y en el video.
 
-/** Curva en S por la derecha del lienzo (la columna de texto vive a la izquierda). */
-const CURVE = [
-  [WIDTH * 0.7, HEIGHT * 1.04],
-  [WIDTH * 1.02, HEIGHT * 0.7],
-  [WIDTH * 0.42, HEIGHT * 0.42],
-  [WIDTH * 0.9, HEIGHT * -0.04],
-]
+const BEAM_TOP = -90
+const BEAM_COLOR = [140, 200, 236]
 
-function bezier(t, axis) {
-  const it = 1 - t
-  return (
-    it * it * it * CURVE[0][axis] +
-    3 * it * it * t * CURVE[1][axis] +
-    3 * it * t * t * CURVE[2][axis] +
-    t * t * t * CURVE[3][axis]
-  )
+/** Medio ancho del cono a la altura `y`. */
+const beamHalf = (y) => lerp(150, 620, clamp01((y - BEAM_TOP) / (HEIGHT - BEAM_TOP)))
+
+/** Cuánta luz del foco hay en (x, y): 1 en el eje, 0 afuera. */
+function beamAt(x, y) {
+  const d = Math.abs(x - CX) / beamHalf(y)
+  if (d >= 1) return 0
+  const across = (1 - d * d) ** 1.4
+  return across * (1 - 0.5 * clamp01(y / HEIGHT))
 }
 
-/** Sprites de bokeh y chispas (el grano fino va al búfer de píxeles). */
+function buildBeam(random) {
+  const beam = makeCanvas()
+  const ctx = beam.getContext('2d')
+  const image = ctx.createImageData(WIDTH, HEIGHT)
+  const px = image.data
+
+  // Perfil transversal del cono con sus rayos, en una tabla: `u` va de -1
+  // (borde izquierdo) a 1 (borde derecho) y es constante a lo largo de cada
+  // rayo, porque el cono se abre en línea recta.
+  const steps = 2048
+  const profile = new Float32Array(steps + 1)
+  const rays = [0, 1, 2].map(() => random() * TAU)
+  for (let i = 0; i <= steps; i += 1) {
+    const u = (i / steps) * 2 - 1
+    const across = (1 - u * u) ** 1.4
+    const streaks =
+      1 + 0.09 * Math.sin(u * 23 + rays[0]) + 0.06 * Math.sin(u * 41 + rays[1]) + 0.05 * Math.sin(u * 67 + rays[2])
+    profile[i] = across * streaks
+  }
+
+  const peak = 0.36
+  for (let y = 0; y < HEIGHT; y += 1) {
+    const half = beamHalf(y)
+    const fall = peak * (1 - 0.55 * clamp01((y - BEAM_TOP) / (HEIGHT - BEAM_TOP)))
+    const sourceDy = y - BEAM_TOP
+    const floorDy = (y - (HEIGHT - 110)) / 128
+    for (let x = 0; x < WIDTH; x += 1) {
+      const u = (x - CX) / half
+      let light = u > -1 && u < 1 ? profile[((u + 1) * 0.5 * steps) | 0] * fall : 0
+      // La fuente, arriba.
+      if (sourceDy < 460) {
+        const d = Math.sqrt((x - CX) ** 2 + sourceDy * sourceDy) / 460
+        if (d < 1) light += 0.24 * (1 - d) ** 2
+      }
+      // El reflejo en el piso, abajo (zona que tapa Instagram).
+      if (floorDy > -1 && floorDy < 1) {
+        const e = Math.sqrt(((x - CX) / 640) ** 2 + floorDy * floorDy)
+        if (e < 1) light += 0.14 * (1 - e) ** 2
+      }
+      const index = (y * WIDTH + x) * 4
+      px[index] = BEAM_COLOR[0] * light + random() - 0.5
+      px[index + 1] = BEAM_COLOR[1] * light + random() - 0.5
+      px[index + 2] = BEAM_COLOR[2] * light + random() - 0.5
+      px[index + 3] = 255
+    }
+  }
+  ctx.putImageData(image, 0, 0)
+  return beam
+}
+
+/**
+ * Tramado del fondo: ±½ nivel por canal. Los degradés muy oscuros tienen pocos
+ * niveles de 8 bits y sin esto se ven a escalones.
+ */
+function ditherCanvas(ctx, random) {
+  const image = ctx.getImageData(0, 0, WIDTH, HEIGHT)
+  const px = image.data
+  for (let i = 0; i < px.length; i += 4) {
+    px[i] += random() - 0.5 + (random() - 0.5)
+    px[i + 1] += random() - 0.5 + (random() - 0.5)
+    px[i + 2] += random() - 0.5 + (random() - 0.5)
+  }
+  ctx.putImageData(image, 0, 0)
+}
+
+// ---- Polvo en la luz -----------------------------------------------------------
+
+/** Sprites de bokeh y motas de luz (el grano fino va al búfer de píxeles). */
 function buildSprites() {
   const bokeh = TINTS.map((color) => {
     const canvas = makeCanvas(128, 128)
@@ -297,122 +416,97 @@ function buildSprites() {
 }
 
 /**
- * Corriente de magnesio: un halo luminoso y miles de granos sobre la curva,
- * abiertos a medida que suben. Granos finos nítidos y pocos grandes
- * desenfocados. Devuelve los datos (posición final, tamaño, tinte, alfa); el
- * movimiento de cada grano usa otro generador para que la pieza quieta no
- * dependa de él.
+ * Magnesio suspendido en el haz: miles de motas finas que flotan y suben
+ * despacio sin detenerse nunca, en tres planos. Se ven donde las toca la luz
+ * (en el cono brillan, afuera casi desaparecen). Cada mota guarda su lugar al
+ * empezar, su velocidad y su vaivén; su posición en cualquier segundo sale de
+ * esos datos, así que cualquier cuadro (y la imagen fija, que es el último)
+ * se dibuja igual cada vez.
  */
-function buildChalk(random, motion, { dense }) {
+function buildDust(random, motion, { dense }) {
   const gauss = () => {
     const u = Math.max(random(), 1e-6)
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random())
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * random())
   }
+  const span = HEIGHT + 80
 
-  // Halo: la nube que se lee de lejos, antes que el grano. Va a su propia capa.
-  const halo = makeCanvas()
-  const hctx = halo.getContext('2d')
-  hctx.globalCompositeOperation = 'lighter'
-  for (let i = 0; i < 70; i += 1) {
-    const t = i / 69
-    const x = bezier(t, 0) + gauss() * 30
-    const y = bezier(t, 1) + gauss() * 30
-    const r = 140 + t * 220
-    const glow = hctx.createRadialGradient(x, y, 0, x, y, r)
-    glow.addColorStop(0, 'rgba(117, 191, 234, 0.042)')
-    glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
-    hctx.globalAlpha = dense ? 1 : 0.75
-    hctx.fillStyle = glow
-    hctx.fillRect(x - r, y - r, r * 2, r * 2)
-  }
-
-  const count = dense ? 7000 : 4800
-  const grains = []
-  const live = []
-  const bokeh = []
+  const count = dense ? 2800 : 2000
+  const motes = []
   for (let i = 0; i < count; i += 1) {
-    const t = random() ** 0.85
-    const spread = 26 + t * 230
-    const x = bezier(t, 0) + gauss() * spread
-    const y = bezier(t, 1) + gauss() * spread * 0.75
-    const big = random() < 0.02
-    const far = !big && random() < 0.45
-    let r = big ? 7 + random() * 14 : 0.5 + random() ** 3.4 * 2.6
+    const far = random() < 0.45
     const tintRoll = random()
-    const tint = tintRoll > 0.994 ? TINT_GOLD : tintRoll > 0.4 ? TINT_ICE : TINT_SKY
-    let alpha = big ? 0.06 + random() * 0.1 : (0.3 + random() * 0.65) * (0.45 + (1 - t) * 0.55)
-    if (far) {
-      r *= 0.8
-      alpha *= 0.7
-    }
-    // Detrás de la columna de texto el grano baja: se lee el dato, no el ruido.
-    alpha *= textShade(x)
-    const grain = {
+    // Concentradas en el haz, con algunas sueltas en todo el lienzo.
+    const x = random() < 0.72 ? CX + gauss() * 250 : random() * WIDTH
+    motes.push({
       x,
-      y,
-      r,
-      tint,
-      alpha,
-      depth: big ? DEPTH_NEAR : far ? DEPTH_FAR : DEPTH_MID,
-      wave: motion() * Math.PI * 2,
-      rate: 0.7 + motion() * 1.4,
-    }
-    if (big) {
-      // El bokeh está cerca de la cámara: sube más y se mece un poco.
-      grain.rise = 90 + motion() * 170
-      grain.sway = (motion() - 0.5) * 46
-      bokeh.push(grain)
-    } else if (motion() < 0.16) {
-      // Una parte del grano titila mientras la corriente respira; el resto va
-      // a la capa fija de su plano.
-      live.push(grain)
-    } else {
-      grains.push(grain)
-    }
+      y: random() * span,
+      r: far ? 0.45 + random() * 0.55 : 0.6 + random() ** 2.6 * 1.7,
+      tint: tintRoll > 0.992 ? TINT_GOLD : tintRoll > 0.36 ? TINT_ICE : TINT_SKY,
+      alpha: (0.4 + random() * 0.6) * (far ? 0.55 : 1),
+      depth: far ? DEPTH_FAR : DEPTH_MID,
+      // Px por segundo: el plano de atrás sube más lento (paralaje).
+      rise: far ? 7 + motion() * 12 : 13 + motion() * 24,
+      sway: far ? 4 + motion() * 8 : 7 + motion() * 18,
+      swayRate: 0.07 + motion() * 0.2,
+      wave: motion() * TAU,
+      // Un tercio titila: atrapa la luz y la suelta.
+      twinkle: motion() < 0.33 ? 0.55 : 0,
+      twinkleRate: 0.35 + motion() * 0.9,
+    })
   }
 
-  // Polvo ambiente, muy tenue, en todo el lienzo.
-  const dust = new Array(420)
-  for (let i = 0; i < dust.length; i += 1) {
-    const x = random() * WIDTH
-    const alpha = (0.06 + random() * 0.18) * (0.6 + 0.4 * textShade(x))
-    const tint = random() > 0.5 ? TINT_ICE : TINT_SKY
-    dust[i] = {
-      alpha,
-      tint,
-      x,
-      y: random() * HEIGHT,
-      r: 0.5 + random() * 1.4,
-      drift: 10 + motion() * 22,
+  // Bokeh: pocas motas grandes y desenfocadas, cerca de la cámara y hacia los
+  // costados, para dar profundidad sin tapar el cartel.
+  const bokeh = Array.from({ length: dense ? 26 : 18 }, () => {
+    const side = random() < 0.5 ? -1 : 1
+    return {
+      x: CX + side * (300 + random() * 280),
+      y: random() * span,
+      r: 12 + random() * 26,
+      tint: random() < 0.7 ? TINT_SKY : TINT_ICE,
+      alpha: 0.05 + random() * 0.09,
+      rise: 18 + motion() * 26,
+      sway: 10 + motion() * 24,
+      swayRate: 0.05 + motion() * 0.12,
+      wave: motion() * TAU,
     }
-  }
+  })
 
-  // Chispas que suben por la corriente mientras respira (sólo en el video).
-  const embers = Array.from({ length: 7 }, (_, index) => ({
-    start: 3.2 + index * 0.42,
-    travel: 1.7 + motion() * 0.5,
-    offset: (motion() - 0.5) * 120,
-    tint: index === 3 ? TINT_GOLD : TINT_ICE,
-    r: 5 + motion() * 4,
+  // Motas de luz: unas pocas que brillan de verdad y suben más rápido por el
+  // eje del haz. Una de cada cuatro es oro (acento, nunca protagonista).
+  const glints = Array.from({ length: 14 }, (_, index) => ({
+    x: CX + gauss() * 170,
+    y: random() * span,
+    r: 3 + motion() * 3.5,
+    tint: index % 4 === 1 ? TINT_GOLD : TINT_ICE,
+    rise: 34 + motion() * 30,
+    sway: 8 + motion() * 16,
+    swayRate: 0.1 + motion() * 0.2,
+    wave: motion() * TAU,
+    pulse: 0.5 + motion() * 0.6,
   }))
 
-  return { halo, grains, live, bokeh, dust, embers, layers: null }
+  return { motes, bokeh, glints }
 }
 
-/** 1 en la corriente (derecha), ~0.5 sobre la columna de texto (izquierda). */
-function textShade(x) {
-  const t = clamp01((x - WIDTH * 0.28) / (WIDTH * 0.44))
-  return 0.5 + 0.5 * t * t * (3 - 2 * t)
+/** Posición de una partícula que sube y da la vuelta fuera de cuadro. */
+function floatAt(particle, time) {
+  const span = HEIGHT + 80
+  let y = particle.y - particle.rise * time
+  y -= Math.floor(y / span) * span
+  return {
+    x: particle.x + Math.sin(particle.wave + time * particle.swayRate * TAU) * particle.sway,
+    y: y - 40 + Math.sin(particle.wave * 1.7 + time * particle.swayRate * 3.1) * particle.sway * 0.25,
+  }
 }
 
 // ---- Grano en un búfer de píxeles ---------------------------------------------
 //
-// Los granos finos (casi todos miden menos de 2 px) no se dibujan con un
-// `drawImage` cada uno: se suman a mano en un búfer RGBA y el búfer entra al
+// Las motas finas (casi todas miden menos de 2 px) no se dibujan con un
+// `drawImage` cada una: se suman a mano en un búfer RGBA y el búfer entra al
 // cuadro con un solo `drawImage` en modo `lighter`. Es la misma suma que hacía
-// el lienzo (color × alfa × área del disco), pero sin 7000 llamadas por
-// cuadro: era el 90 % del tiempo del video en un teléfono. El bokeh y las
-// chispas, pocos y grandes, siguen como sprites.
+// el lienzo (color × alfa × área del disco), pero sin miles de llamadas por
+// cuadro. El bokeh y las motas de luz, pocos y grandes, siguen como sprites.
 
 const TINT_RGB = TINTS.map((hex) => [
   parseInt(hex.slice(1, 3), 16),
@@ -448,6 +542,7 @@ function addPixel(buffer, px, py, amount, rgb) {
 /** Disco de radio `r` y alfa `alpha` centrado en (x, y), con borde suavizado. */
 function splat(buffer, x, y, r, tint, alpha) {
   if (alpha <= 0.002) return
+  if (x < -r - 1 || y < -r - 1 || x > WIDTH + r + 1 || y > HEIGHT + r + 1) return
   const rgb = TINT_RGB[tint]
   if (r < 0.9) {
     // Más chico que un píxel: su peso (alfa × área) se reparte entre los
@@ -508,99 +603,53 @@ function flushGrainBuffer(buffer, ctx) {
 
 // ---- Profundidad ---------------------------------------------------------------
 //
-// Tres planos: el de atrás (grano fino, apenas desenfocado), el del medio
-// (nítido, con el halo) y el de adelante (bokeh). Durante el video la cámara
-// se acerca menos al de atrás y más al de adelante, y cada plano sube un poco
-// hasta su lugar: paralaje real, sin mover miles de granos por separado. En
-// `settle` todos quedan en su lugar exacto: el último cuadro es el PNG.
+// Tres planos: el de atrás (motas finas y lentas), el del medio (el haz y las
+// motas nítidas) y el de adelante (bokeh). La cámara se acerca menos al de
+// atrás y más al de adelante: paralaje real. En el último cuadro todos quedan
+// a escala 1.
 
 const DEPTH_FAR = 0
 const DEPTH_MID = 1
 const DEPTH_NEAR = 2
-const DEPTHS = [
-  { zoom: 0.45, blur: 0.9 },
-  { zoom: 1.25, blur: 0 },
-  { zoom: 2.7, blur: 0 },
-]
+const DEPTHS = [{ zoom: 0.45 }, { zoom: 1.25 }, { zoom: 2.7 }]
 
-/** Escala y desplazamiento de un plano; `travel` es 1 al empezar y 0 en `settle`. */
+/** Escala y desplazamiento de un plano; `travel` es 1 al empezar y 0 al final. */
 function depthOf(depth, travel) {
   const scale = 1 + (CAMERA.from - 1) * DEPTHS[depth].zoom * travel
-  // Bajarlo un 85 % de lo que crece hacia arriba: sube a su lugar sin dejar
-  // nunca un borde vacío arriba.
+  // Bajarlo un 85 % de lo que crece hacia arriba: nunca deja un borde vacío.
   return { scale, shift: (scale - 1) * CAMERA.originY * 0.85 }
 }
 
 function applyDepth(ctx, { scale, shift }) {
   if (scale === 1) return
-  ctx.translate(WIDTH / 2, CAMERA.originY + shift)
+  ctx.translate(CX, CAMERA.originY + shift)
   ctx.scale(scale, scale)
-  ctx.translate(-WIDTH / 2, -CAMERA.originY)
+  ctx.translate(-CX, -CAMERA.originY)
 }
 
 function placeX(x, { scale }) {
-  return WIDTH / 2 + (x - WIDTH / 2) * scale
+  return CX + (x - CX) * scale
 }
 
 function placeY(y, { scale, shift }) {
   return CAMERA.originY + shift + (y - CAMERA.originY) * scale
 }
 
-/** Grano quieto de un plano en un lienzo propio, desenfocado si el plano lo pide. */
-function planeGrains(chalk, buffer, depth) {
-  const sharp = makeCanvas()
-  const sctx = sharp.getContext('2d')
-  sctx.globalCompositeOperation = 'lighter'
-  for (const grain of chalk.grains) {
-    if (grain.depth === depth) splat(buffer, grain.x, grain.y, grain.r, grain.tint, grain.alpha)
-  }
-  flushGrainBuffer(buffer, sctx)
-  const blur = DEPTHS[depth].blur
-  if (!blur || !('filter' in sctx)) return sharp
-  const soft = makeCanvas()
-  const softCtx = soft.getContext('2d')
-  softCtx.filter = `blur(${blur}px)`
-  softCtx.drawImage(sharp, 0, 0)
-  return soft
-}
-
-/**
- * Las dos capas fijas de la escena (una vez): el fondo con el grano de atrás,
- * y el halo con el grano del medio. Cada cuadro las dibuja con su paralaje:
- * dos `drawImage` de lienzo completo en vez de cuatro.
- */
-function sceneLayers(scene) {
-  const { chalk } = scene
-  if (chalk.layers) return chalk.layers
-  const buffer = grainBuffer(scene)
-
-  const backdrop = makeCanvas()
-  const bctx = backdrop.getContext('2d')
-  bctx.drawImage(scene.base, 0, 0)
-  bctx.globalCompositeOperation = 'lighter'
-  bctx.drawImage(planeGrains(chalk, buffer, DEPTH_FAR), 0, 0)
-
-  const middle = makeCanvas()
-  const mctx = middle.getContext('2d')
-  mctx.globalCompositeOperation = 'lighter'
-  mctx.drawImage(chalk.halo, 0, 0)
-  mctx.drawImage(planeGrains(chalk, buffer, DEPTH_MID), 0, 0)
-
-  chalk.layers = { backdrop, middle }
-  return chalk.layers
-}
-
-function drawBokeh(ctx, sprites, tint, x, y, r, alpha) {
+function drawSprite(ctx, sprites, tint, x, y, r, alpha) {
   if (alpha <= 0.002) return
   ctx.globalAlpha = Math.min(1, alpha)
   ctx.drawImage(sprites.bokeh[tint], x - r, y - r, r * 2, r * 2)
 }
 
-function drawChalk(ctx, scene, time, travel) {
-  const { chalk, sprites } = scene
-  const breath = breathEnvelope(time)
-  // Las luces suben un poco en el primer tramo del video.
-  const lights = time == null ? 1 : 0.62 + 0.38 * easeInOutSine(phase(time, 1.9, 1.9))
+/** El foco se enciende en la apertura y después respira apenas. */
+function beamLevel(time) {
+  const on = easeOutCubic(phase(time, 0.05, 1.2))
+  return (0.5 + 0.5 * on) * (1 + 0.06 * Math.sin(time * 1.3))
+}
+
+function drawLight(ctx, scene, time, travel) {
+  const { dust, sprites } = scene
+  const level = beamLevel(time)
   const buffer = grainBuffer(scene)
   const planes = DEPTHS.map((_, depth) => depthOf(depth, travel))
 
@@ -609,121 +658,230 @@ function drawChalk(ctx, scene, time, travel) {
 
   ctx.save()
   applyDepth(ctx, planes[DEPTH_MID])
-  ctx.globalAlpha = lights
-  ctx.drawImage(sceneLayers(scene).middle, 0, 0)
+  ctx.globalAlpha = Math.min(1, level)
+  ctx.drawImage(scene.beam, 0, 0)
   ctx.restore()
 
-  for (const grain of chalk.live) {
-    const plane = planes[grain.depth]
-    let alpha = grain.alpha * lights
-    let y = grain.y
-    if (breath > 0) {
-      alpha *= 1 + 0.5 * breath * Math.sin(grain.wave + time * grain.rate * Math.PI * 2)
-      y -= breath * 7 * Math.sin(grain.wave + time * 0.9)
-    }
-    splat(buffer, placeX(grain.x, plane), placeY(y, plane), grain.r * plane.scale, grain.tint, alpha)
-  }
-
-  // El polvo sube despacio y se detiene exactamente en su lugar en `settle`.
-  const left = time == null ? 0 : Math.max(0, SCENE.settle - time)
-  for (const mote of chalk.dust) {
-    splat(buffer, mote.x, mote.y + left * mote.drift, mote.r, mote.tint, mote.alpha * lights)
+  for (const mote of dust.motes) {
+    const plane = planes[mote.depth]
+    const at = floatAt(mote, time)
+    const x = placeX(at.x, plane)
+    const y = placeY(at.y, plane)
+    // Brilla donde la toca la luz.
+    let alpha = mote.alpha * level * (0.05 + 0.95 * beamAt(at.x, at.y))
+    if (mote.twinkle) alpha *= 1 + mote.twinkle * Math.sin(mote.wave + time * mote.twinkleRate * TAU)
+    splat(buffer, x, y, mote.r * plane.scale, mote.tint, alpha)
   }
   flushGrainBuffer(buffer, ctx)
 
-  const near = planes[DEPTH_NEAR]
-  for (const grain of chalk.bokeh) {
-    const lift = travel * travel
-    const x = placeX(grain.x, near) + Math.sin(grain.wave + travel * 2.4) * grain.sway * travel
-    const y = placeY(grain.y, near) + lift * grain.rise
-    let alpha = grain.alpha * lights
-    if (breath > 0) alpha *= 1 + 0.45 * breath * Math.sin(grain.wave + time * grain.rate * Math.PI * 2)
-    drawBokeh(ctx, sprites, grain.tint, x, y, grain.r * near.scale, alpha)
+  for (const glint of dust.glints) {
+    const at = floatAt(glint, time)
+    const light = 0.25 + 0.75 * beamAt(at.x, at.y)
+    const pulse = 0.55 + 0.45 * Math.sin(glint.wave + time * glint.pulse * TAU)
+    const x = placeX(at.x, planes[DEPTH_MID])
+    const y = placeY(at.y, planes[DEPTH_MID])
+    // Núcleo y halo: la mota y su resplandor.
+    drawSprite(ctx, sprites, glint.tint, x, y, glint.r * 5, 0.16 * light * pulse * level)
+    drawSprite(ctx, sprites, glint.tint, x, y, glint.r, 0.9 * light * pulse * level)
   }
 
-  if (time != null) {
-    for (const ember of chalk.embers) {
-      const p = phase(time, ember.start, ember.travel)
-      if (p <= 0 || p >= 1) continue
-      const fade = Math.sin(Math.PI * p)
-      // Estela corta: la chispa y cuatro ecos detrás, cada vez más tenues.
-      for (let echo = 4; echo >= 0; echo -= 1) {
-        const t = clamp01(easeInOutSine(p) - echo * 0.012)
-        const x = bezier(t, 0) + ember.offset * (0.4 + t)
-        const y = bezier(t, 1)
-        const r = ember.r * (1 - echo * 0.16)
-        ctx.globalAlpha = fade * (echo === 0 ? 0.9 : 0.22 / echo)
-        ctx.drawImage(sprites.bokeh[ember.tint], x - r * 2, y - r * 2, r * 4, r * 4)
-      }
-    }
+  const near = planes[DEPTH_NEAR]
+  for (const blur of dust.bokeh) {
+    const at = floatAt(blur, time)
+    drawSprite(ctx, sprites, blur.tint, placeX(at.x, near), placeY(at.y, near), blur.r * near.scale, blur.alpha * level)
   }
   ctx.restore()
 }
 
-// ---- Cartel ------------------------------------------------------------------
+// ---- Marco -----------------------------------------------------------------------
+
+/** Filete perimetral que se dibuja desde arriba al centro hacia los dos lados. */
+function drawFrame(ctx, time) {
+  const p = easeInOutCubic(phase(time, 0.15, 1.5))
+  if (p <= 0) return
+  const right = WIDTH - FRAME_INSET
+  const top = FRAME_INSET
+  const bottom = HEIGHT - FRAME_INSET
+  // Medio perímetro: desde arriba al centro hasta abajo al centro.
+  const half = (right - CX) + (bottom - top) + (right - CX)
+  ctx.save()
+  ctx.strokeStyle = 'rgba(245, 250, 255, 0.16)'
+  ctx.lineWidth = 1.5
+  for (const side of [1, -1]) {
+    ctx.save()
+    if (side === -1) {
+      ctx.translate(WIDTH, 0)
+      ctx.scale(-1, 1)
+    }
+    ctx.beginPath()
+    ctx.moveTo(CX, top)
+    ctx.lineTo(right, top)
+    ctx.lineTo(right, bottom)
+    ctx.lineTo(CX, bottom)
+    ctx.setLineDash([half * p, half])
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+// ---- Sello (apertura) -----------------------------------------------------------
 //
-// Cada pieza de texto es un ítem con su entrada en la línea de tiempo:
-//   rise: sube 24px y aparece · mask: sale de abajo de su propia línea
-//   wipe: la regla se dibuja de izquierda a derecha.
-// Sin tiempo, todos los ítems se dibujan completos (la imagen fija).
+// El video abre con los escudos grandes en el centro: el de PLU y, en las
+// piezas de un torneo con logo propio (Pitbull Classic), el del torneo a su
+// lado con un filete entre los dos, y la marca en texto debajo. Se encienden
+// con un anillo de luz que los rodea, los cruza un reflejo y suben juntos
+// (escudos y marca) al encabezado, donde quedan para el resto del video y
+// para la imagen fija.
 
-function item(start, duration, effect, draw, extra = {}) {
-  return { start, duration, effect, draw, ...extra }
-}
+const HEADER = Object.freeze({ size: 96, gap: 64, y: 214, wordY: 362, wordSize: 20 })
+const INTRO_WORD = Object.freeze({ size: 28, spacing: 10, leading: 44 })
 
-function nationalRule(x, y) {
-  const w = 64
-  const h = 8
-  return (ctx, p = 1) => {
-    // Los tres tramos se dibujan en orden, cada uno en su tercio del avance.
-    ;[SKY, ICE, SKY].forEach((color, index) => {
-      const local = clamp01(p * 3 - index)
-      if (local <= 0) return
-      ctx.fillStyle = color
-      ctx.fillRect(x + w * index, y, w * local, h)
-    })
+function lockupLayout({ logo, eventLogo }) {
+  const marks = [logo, eventLogo].filter(Boolean)
+  const row = (size, gap, y) => {
+    const total = marks.length * size + (marks.length - 1) * gap
+    return marks.map((_, index) => ({ x: CX - total / 2 + index * (size + gap), y, size }))
+  }
+  const big = marks.length > 1 ? 230 : 280
+  const centerY = 780
+  return {
+    marks,
+    big,
+    centerY,
+    header: row(HEADER.size, HEADER.gap, HEADER.y),
+    intro: row(big, 100, centerY - big / 2),
+    divider: marks.length > 1,
+    lineY: centerY + big / 2 + 64,
   }
 }
 
-/**
- * Encabezado: escudo PLU y la marca en texto. En las piezas de un torneo con
- * logo propio (Pitbull Classic) va co-firmado: los dos escudos a la misma
- * altura con un filete entre ellos, y la temporada se omite para no apretar.
- */
-function headerItems({ body, labels, logo, eventLogo }) {
-  const y = SAFE_TOP
-  const size = 104
-  const eventX = PAD + size + 49
-  const textX = eventLogo ? eventX + size + 34 : PAD + 132
-  const items = [
-    item(0.7, 0.9, 'rise', (ctx) => {
-      ctx.imageSmoothingQuality = 'high'
-      if (logo) ctx.drawImage(logo, PAD, y, size, size)
-      if (eventLogo) {
-        ctx.fillStyle = 'rgba(245, 250, 255, 0.28)'
-        ctx.fillRect(PAD + size + 24, y + 22, 1.5, size - 44)
-        drawContained(ctx, eventLogo, eventX, y, size)
+function drawMark(ctx, image, x, y, size, isPlu) {
+  if (isPlu) ctx.drawImage(image, x, y, size, size)
+  else drawContained(ctx, image, x, y, size)
+}
+
+/** Los escudos en una posición dada, sin efectos (también arma las máscaras). */
+function drawMarksAt(ctx, lockup, boxes) {
+  ctx.imageSmoothingQuality = 'high'
+  boxes.forEach((box, index) => drawMark(ctx, lockup.marks[index], box.x, box.y, box.size, lockup.hasPlu && index === 0))
+}
+
+function drawLockup(ctx, scene, time) {
+  const { lockup, fonts, labels } = scene
+  const flight = easeInOutCubic(phase(time, INTRO.flight.start, INTRO.flight.duration))
+  const introFade = 1 - phase(time, INTRO.flight.start - 0.05, 0.4)
+
+  // Halo detrás del sello mientras está en el centro.
+  if (introFade > 0 && lockup.marks.length) {
+    const bloom = easeOutCubic(phase(time, 0, 0.8)) * introFade
+    const r = lockup.big * 1.9
+    const glow = ctx.createRadialGradient(CX, lockup.centerY, 0, CX, lockup.centerY, r)
+    glow.addColorStop(0, 'rgba(117, 191, 234, 0.2)')
+    glow.addColorStop(0.5, 'rgba(117, 191, 234, 0.05)')
+    glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = bloom
+    ctx.fillStyle = glow
+    ctx.fillRect(CX - r, lockup.centerY - r, r * 2, r * 2)
+    ctx.restore()
+  }
+
+  const boxes = lockup.intro.map((from, index) => {
+    const to = lockup.header[index]
+    // Se encienden: de 75 % a pleno y de 93 % a su tamaño, uno tras otro.
+    const lit = easeOutCubic(phase(time, index * 0.1, 0.7))
+    const grow = 0.93 + 0.07 * lit
+    const size = lerp(from.size * grow, to.size, flight)
+    const cx = lerp(from.x + from.size / 2, to.x + to.size / 2, flight)
+    const cy = lerp(from.y + from.size / 2, to.y + to.size / 2, flight)
+    return { x: cx - size / 2, y: cy - size / 2, size, alpha: 0.75 + 0.25 * lit, cx, cy }
+  })
+
+  if (introFade > 0) {
+    // Anillo de luz alrededor de cada escudo: se dibuja una vuelta con una
+    // cabeza brillante y se apaga cuando el sello empieza a subir.
+    boxes.forEach((box, index) => {
+      const p = easeInOutCubic(phase(time, 0.12 + index * 0.12, 0.95))
+      if (p <= 0) return
+      const radius = box.size / 2 + box.size * 0.07
+      const start = -Math.PI / 2
+      const end = start + p * TAU
+      ctx.save()
+      ctx.globalAlpha = 0.45 * introFade
+      ctx.strokeStyle = ICE
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.arc(box.cx, box.cy, radius, start, end)
+      ctx.stroke()
+      if (p < 1) {
+        ctx.globalCompositeOperation = 'lighter'
+        drawSprite(ctx, scene.sprites, TINT_ICE, box.cx + Math.cos(end) * radius, box.cy + Math.sin(end) * radius, 22, 0.95 * introFade)
       }
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillStyle = ICE
-      ctx.font = `700 26px ${body}`
-      tracked(ctx, labels.brandTop, textX, y + 46, 5)
-      ctx.fillStyle = SKY
-      tracked(ctx, labels.brandBottom, textX, y + 84, 5)
-    }),
-  ]
-  if (labels.season && !eventLogo) {
-    items.push(
-      item(0.85, 0.9, 'rise', (ctx) => {
-        ctx.textAlign = 'right'
-        ctx.fillStyle = MUTED
-        ctx.font = `600 24px ${body}`
-        tracked(ctx, labels.season, WIDTH - PAD, y + 66, 4)
-        ctx.textAlign = 'left'
-      }),
-    )
+      ctx.restore()
+    })
+
+    // Filete que se abre desde el centro debajo del sello, como un horizonte.
+    const open = easeOutQuint(phase(time, 0.35, 1))
+    if (open > 0) {
+      const half = 280 * open
+      const line = ctx.createLinearGradient(CX - half, 0, CX + half, 0)
+      line.addColorStop(0, 'rgba(245, 250, 255, 0)')
+      line.addColorStop(0.5, 'rgba(245, 250, 255, 0.6)')
+      line.addColorStop(1, 'rgba(245, 250, 255, 0)')
+      ctx.save()
+      ctx.globalAlpha = introFade
+      ctx.fillStyle = line
+      ctx.fillRect(CX - half, lockup.lineY, half * 2, 1.5)
+      ctx.restore()
+    }
   }
-  return items
+
+  // La marca en texto: aparece debajo del filete y sube con los escudos hasta
+  // quedar chica debajo de ellos en el encabezado.
+  const words = easeOutCubic(phase(time, 0.45, 0.6))
+  if (words > 0) {
+    const fromY = lockup.lineY + 62
+    const scale = lerp(1, HEADER.wordSize / INTRO_WORD.size, flight)
+    const y = lerp(fromY, HEADER.wordY, flight) + (1 - words) * 16
+    ctx.save()
+    ctx.globalAlpha = words
+    ctx.translate(CX, y)
+    ctx.scale(scale, scale)
+    ctx.textBaseline = 'alphabetic'
+    ctx.font = `700 ${INTRO_WORD.size}px ${fonts.body}`
+    ctx.fillStyle = ICE
+    trackedCenter(ctx, labels.brandTop, 0, 0, INTRO_WORD.spacing)
+    ctx.fillStyle = SKY
+    trackedCenter(ctx, labels.brandBottom, 0, INTRO_WORD.leading, INTRO_WORD.spacing)
+    ctx.restore()
+  }
+
+  if (!lockup.marks.length) return
+
+  // Filete entre los dos escudos (en el centro y en el encabezado).
+  if (lockup.divider) {
+    const [a, b] = boxes
+    const x = (a.x + a.size + b.x) / 2
+    const h = lerp(lockup.big * 0.56, HEADER.size * 0.5, flight)
+    ctx.save()
+    ctx.globalAlpha = Math.min(a.alpha, b.alpha)
+    ctx.fillStyle = 'rgba(245, 250, 255, 0.3)'
+    ctx.fillRect(x - 0.75, (a.cy + b.cy) / 2 - h / 2, 1.5, h)
+    ctx.restore()
+  }
+
+  ctx.save()
+  ctx.imageSmoothingQuality = 'high'
+  boxes.forEach((box, index) => {
+    ctx.globalAlpha = box.alpha
+    drawMark(ctx, lockup.marks[index], box.x, box.y, box.size, lockup.hasPlu && index === 0)
+  })
+  ctx.restore()
+
+  if (flight === 0) drawSweep(ctx, lockup.introSweep, phase(time, INTRO.glint.start, INTRO.glint.duration), INTRO.glint.band)
+  if (flight === 1) drawSweep(ctx, lockup.headerSweep, phase(time, HEADER_GLINT.start, HEADER_GLINT.duration), HEADER_GLINT.band)
 }
 
 /** Imagen centrada dentro de un cuadrado, sin deformarla. */
@@ -737,151 +895,228 @@ function drawContained(ctx, image, x, y, size) {
   ctx.drawImage(image, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh)
 }
 
-function footerItems({ body, labels }, start) {
-  const y = SAFE_BOTTOM
+// ---- Cartel ------------------------------------------------------------------
+//
+// El cartel es una pila centrada de bloques (rótulo, titular, año, filete,
+// datos, nombre). Cada pieza de texto es un ítem con su entrada:
+//   rise: sube 24px y aparece · mask: sale de abajo de su propia línea
+//   wipe: el filete se abre desde el centro.
+// En el último cuadro (la imagen fija) todos están completos.
+
+function item(start, duration, effect, draw, extra = {}) {
+  return { start, duration, effect, draw, ...extra }
+}
+
+/** Arma la pila centrada en la zona del cartel; cada bloque decide sus ítems. */
+function stack(blocks, start) {
+  const total = blocks.reduce((sum, block) => sum + block.height, 0)
+  let y = Math.max(BLOCK_TOP, (BLOCK_TOP + BLOCK_BOTTOM - total) / 2)
+  const clock = { t: start }
+  const items = []
+  for (const block of blocks) {
+    items.push(...block.build(y, clock))
+    y += block.height
+  }
+  return { items, end: clock.t }
+}
+
+const spacer = (height) => ({ height, build: () => [] })
+
+/**
+ * Rótulo en mayúscula espaciada: entra con el espaciado abierto y se cierra
+ * hasta su medida, como una marca que se asienta.
+ */
+function eyebrowBlock(text, { body }) {
+  return {
+    height: 74,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.14
+      return [
+        item(start, 1, 'rise', (c, p = 1) => {
+          c.fillStyle = SKY
+          c.font = `600 24px ${body}`
+          trackedCenter(c, text, CX, y + 24, 9 + (1 - easeOutCubic(p)) * 10)
+        }),
+      ]
+    },
+  }
+}
+
+/** Titular centrado; cada línea sale de abajo de su propio renglón. */
+function headlineBlock(fit, { family, color }) {
+  const { size, lines } = fit
+  return {
+    height: lines.length * size * 0.9 + 8,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += lines.length * 0.12 + 0.18
+      return lines.map((line, index) => {
+        const baseline = y + size * 0.8 + index * size * 0.9
+        const lineColor = typeof color === 'function' ? color(index) : color
+        return item(
+          start + index * 0.12,
+          1,
+          'mask',
+          (c) => {
+            c.fillStyle = lineColor
+            c.font = `${HEADLINE_WEIGHT} ${size}px ${family}`
+            c.textAlign = 'center'
+            c.fillText(line, CX, baseline)
+          },
+          {
+            clipTop: baseline - size * 0.98,
+            clipBottom: baseline + size * 0.14,
+            lift: size * 0.9,
+            headline: true,
+          },
+        )
+      })
+    },
+  }
+}
+
+/** Línea chica entre dos filetes: "——  2026  ——" o "——  TEMPORADA 2026  ——". */
+function flankedBlock(text, { body, color = ICE }) {
+  return {
+    height: 76,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.16
+      const baseline = y + 44
+      return [
+        item(start, 1, 'wipe', (c, p = 1) => {
+          c.font = `600 28px ${body}`
+          const half = trackedWidth(c, text, 10) / 2
+          c.globalAlpha *= clamp01(p * 1.6)
+          c.fillStyle = color
+          trackedCenter(c, text, CX, baseline, 10)
+          c.fillStyle = HAIRLINE
+          const length = 96 * p
+          c.fillRect(CX - half - 30 - length, baseline - 10, length, 1.5)
+          c.fillRect(CX + half + 30, baseline - 10, length, 1.5)
+        }),
+      ]
+    },
+  }
+}
+
+/** Filete de un píxel con un rombo al centro; se abre desde el centro. */
+function dividerBlock() {
+  return {
+    height: 96,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.12
+      const lineY = y + 48
+      return [
+        item(start, 1, 'wipe', (c, p = 1) => {
+          const length = 190 * p
+          c.fillStyle = HAIRLINE
+          c.fillRect(CX - 16 - length, lineY, length, 1.5)
+          c.fillRect(CX + 16, lineY, length, 1.5)
+          const r = 5 * clamp01(p * 2)
+          c.fillStyle = SKY
+          c.beginPath()
+          c.moveTo(CX, lineY + 0.75 - r)
+          c.lineTo(CX + r, lineY + 0.75)
+          c.lineTo(CX, lineY + 0.75 + r)
+          c.lineTo(CX - r, lineY + 0.75)
+          c.closePath()
+          c.fill()
+        }),
+      ]
+    },
+  }
+}
+
+/** Una línea de texto centrada, achicada si no entra. */
+function lineBlock(ctx, text, { height, offset, weight, family, size, minSize, color, spacing = 0, upper = false }) {
+  if (!text) return spacer(0)
+  const value = upper ? String(text).toUpperCase() : String(text)
+  const fitted = fitSize(ctx, value, { weight, family, size, minSize, maxWidth: TEXT_WIDTH, spacing })
+  return {
+    height,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.13
+      return [
+        item(start, 0.9, 'rise', (c) => {
+          c.fillStyle = color
+          c.font = `${weight} ${fitted}px ${family}`
+          trackedCenter(c, value, CX, y + offset, spacing)
+        }),
+      ]
+    },
+  }
+}
+
+/** Nombre del atleta y su línea de datos (o solo el dato si no hay nombre). */
+function athleteBlocks(ctx, { body }, name, detail) {
   return [
-    item(start, 0.9, 'wipe', (ctx, p = 1) => {
-      ctx.fillStyle = 'rgba(245, 250, 255, 0.16)'
-      ctx.fillRect(PAD, y - 64, (WIDTH - PAD * 2) * p, 2)
-    }),
-    item(start + 0.2, 0.8, 'rise', (ctx) => {
-      ctx.font = `600 28px ${body}`
-      ctx.fillStyle = ICE
-      tracked(ctx, labels.footerLeft, PAD, y, 2)
-      ctx.textAlign = 'right'
-      ctx.fillStyle = SKY
-      tracked(ctx, labels.footerRight, WIDTH - PAD, y, 2)
-      ctx.textAlign = 'left'
+    lineBlock(ctx, name, { height: 70, offset: 52, weight: 600, family: body, size: 50, minSize: 34, color: ICE }),
+    lineBlock(ctx, detail, {
+      height: 44,
+      offset: 30,
+      weight: 600,
+      family: body,
+      size: 22,
+      minSize: 16,
+      color: MUTED,
+      spacing: 4,
+      upper: true,
     }),
   ]
 }
 
-/** Nombre + línea de datos, desde `y` hacia abajo. */
-function athleteItems(ctx, { body, name, detail }, y, start) {
-  // Una entrada puede no tener nombre (la pieza del público): queda el detalle.
-  if (!name) {
-    if (!detail) return []
-    return [
-      item(start, 0.9, 'rise', (c) => {
-        c.fillStyle = MUTED
-        c.font = `500 32px ${body}`
-        c.fillText(detail, PAD, y)
-      }),
-    ]
-  }
-  let size = 58
-  ctx.font = `600 ${size}px ${body}`
-  while (ctx.measureText(name).width > WIDTH - PAD * 2 && size > 38) {
-    size -= 2
-    ctx.font = `600 ${size}px ${body}`
-  }
-  const items = [
-    item(start, 0.9, 'rise', (c) => {
-      c.fillStyle = ICE
-      c.font = `600 ${size}px ${body}`
-      c.fillText(name, PAD, y)
-    }),
-  ]
-  if (detail) {
-    items.push(
-      item(start + 0.14, 0.9, 'rise', (c) => {
-        c.fillStyle = MUTED
-        c.font = `500 32px ${body}`
-        c.fillText(detail, PAD, y + 56)
-      }),
-    )
-  }
-  return items
-}
+// Tiempos del cartel (segundos del video): entra mientras el sello sube.
+const BLOCK_START = 1.95
 
-/** Líneas del titular con su máscara: cada una sale de abajo de su propio renglón. */
-function headlineItems(lines, { family, size, color }, firstBaseline, start) {
-  return lines.map((line, index) => {
-    const baseline = firstBaseline + index * size * 0.9
-    const lineColor = typeof color === 'function' ? color(index) : color
-    return item(
-      start + index * 0.16,
-      1.05,
-      'mask',
-      (c) => {
-        c.fillStyle = lineColor
-        c.font = `600 ${size}px ${family}`
-        c.fillText(line, PAD, baseline)
-      },
-      {
-        clipTop: baseline - size * 0.98,
-        clipBottom: baseline + size * 0.14,
-        lift: size * 0.9,
-        headline: true,
-      },
-    )
+/** El titular más grande que entra en lo que deja el resto de la pila. */
+function fitTitle(ctx, text, rest, { family, maxSize, minSize, maxLines }) {
+  return fitHeadline(ctx, text.toUpperCase(), {
+    family,
+    maxSize,
+    minSize,
+    maxWidth: TEXT_WIDTH,
+    maxLines,
+    maxHeight: BLOCK_BOTTOM - BLOCK_TOP - rest - 8,
   })
 }
+
+const heightOf = (blocks) => blocks.reduce((sum, block) => sum + block.height, 0)
 
 function eventItems(ctx, data, fonts) {
   const { display, body } = fonts
   const { labels, event } = data
-  const maxWidth = WIDTH - PAD * 2
+  const { name, year } = splitYear(event.title)
 
-  const title = fitHeadline(ctx, event.title.toUpperCase(), {
+  const after = [
+    year ? flankedBlock(year, { body }) : dividerBlock(),
+    spacer(18),
+    lineBlock(ctx, event.dateLine, {
+      height: 82,
+      offset: 62,
+      weight: 600,
+      family: display,
+      size: 66,
+      minSize: 44,
+      color: ICE,
+      spacing: 4,
+      upper: true,
+    }),
+    lineBlock(ctx, event.place, { height: 50, offset: 34, weight: 500, family: body, size: 28, minSize: 20, color: MUTED }),
+    spacer(34),
+    ...athleteBlocks(ctx, fonts, data.athleteName, event.detail),
+  ]
+  const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
+  const title = fitTitle(ctx, name, eyebrow.height + heightOf(after), {
     family: display,
-    maxSize: 300,
-    minSize: 150,
-    maxWidth,
+    maxSize: 236,
+    minSize: 120,
     maxLines: 3,
   })
-  const titleBlock = title.lines.length * title.size * 0.9
-  // El bloque se apoya sobre el pie; el aire de arriba es del magnesio/foto.
-  const blockHeight = 60 + 50 + titleBlock + 116 + 54 + 112 + 56
-  let y = Math.max(SAFE_TOP + 300, SAFE_BOTTOM - 120 - blockHeight)
-
-  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
-  y += 70
-  const eyebrowY = y
-  items.push(
-    item(1.5, 0.8, 'rise', (c) => {
-      c.fillStyle = SKY
-      c.font = `700 30px ${body}`
-      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
-    }),
-  )
-  y += 30
-
-  const titleStart = 1.7
-  items.push(
-    ...headlineItems(title.lines, { family: display, size: title.size, color: ICE }, y + title.size * 0.9, titleStart),
-  )
-  y += titleBlock
-  let next = titleStart + title.lines.length * 0.16 + 0.35
-
-  if (event.dateLine) {
-    y += 116
-    const dateY = y
-    items.push(
-      item(next, 0.9, 'rise', (c) => {
-        c.fillStyle = ICE
-        c.font = `600 76px ${display}`
-        tracked(c, event.dateLine.toUpperCase(), PAD, dateY, 3)
-      }),
-    )
-    next += 0.14
-  }
-  if (event.place) {
-    y += 54
-    const placeY = y
-    items.push(
-      item(next, 0.9, 'rise', (c) => {
-        c.fillStyle = MUTED
-        c.font = `500 32px ${body}`
-        c.fillText(event.place, PAD, placeY)
-      }),
-    )
-    next += 0.14
-  }
-
-  y += 112
-  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: event.detail }, y, next + 0.12))
-  return { items, footerStart: next + 0.4 }
+  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], BLOCK_START)
 }
 
 /**
@@ -892,156 +1127,153 @@ function eventItems(ctx, data, fonts) {
 function resultItems(ctx, data, fonts) {
   const { display, body } = fonts
   const { labels, result } = data
-  const maxWidth = WIDTH - PAD * 2
+  const { name, year } = splitYear(result.title)
+  const lifts = (result.lifts ?? []).filter((lift) => lift.value).slice(0, 3)
 
-  const title = fitHeadline(ctx, result.title.toUpperCase(), {
+  const liftsBlock = {
+    height: lifts.length ? 150 : 0,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.3
+      const column = 300
+      const first = CX - ((lifts.length - 1) * column) / 2
+      return lifts.map((lift, index) => {
+        const x = first + column * index
+        return item(start + index * 0.1, 0.9, 'rise', (c) => {
+          c.fillStyle = MUTED
+          c.font = `600 20px ${body}`
+          trackedCenter(c, lift.label.toUpperCase(), x, y + 32, 5)
+          c.fillStyle = ICE
+          c.font = `600 70px ${display}`
+          c.textAlign = 'center'
+          c.fillText(lift.value, x, y + 108)
+          if (index > 0) {
+            c.fillStyle = HAIRLINE
+            c.fillRect(x - column / 2 - 0.75, y + 18, 1.5, 92)
+          }
+        })
+      })
+    },
+  }
+
+  const totalBlock = {
+    height: 206,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.22
+      return [
+        item(start, 1, 'rise', (c) => {
+          c.fillStyle = MUTED
+          c.font = `600 22px ${body}`
+          trackedCenter(c, result.totalLabel.toUpperCase(), CX, y + 44, 8)
+          // El oro es distinción: sólo un podio lleva el total dorado.
+          c.fillStyle = result.podium ? GOLD : ICE
+          c.font = `700 150px ${display}`
+          c.textAlign = 'center'
+          c.fillText(result.total, CX, y + 186)
+        }),
+      ]
+    },
+  }
+
+  const after = [
+    year ? flankedBlock(year, { body }) : dividerBlock(),
+    spacer(18),
+    lineBlock(ctx, result.placeLine, {
+      height: 82,
+      offset: 60,
+      weight: 600,
+      family: display,
+      size: 64,
+      minSize: 44,
+      color: SKY,
+      spacing: 4,
+      upper: true,
+    }),
+    liftsBlock,
+    totalBlock,
+    spacer(26),
+    ...athleteBlocks(ctx, fonts, data.athleteName, result.detail),
+  ]
+  const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
+  const title = fitTitle(ctx, name, eyebrow.height + heightOf(after), {
     family: display,
-    maxSize: 184,
-    minSize: 110,
-    maxWidth,
+    maxSize: 180,
+    minSize: 96,
     maxLines: 2,
   })
-  const titleBlock = title.lines.length * title.size * 0.9
-  const lifts = (result.lifts ?? []).filter((lift) => lift.value)
-  // rótulo + titular + puesto + levantamientos + total + nombre y dato
-  const blockHeight =
-    60 + 50 + titleBlock + (result.placeLine ? 92 : 0) + (lifts.length ? 140 : 0) + 176 + 104 + 56
-  let y = Math.max(SAFE_TOP + 200, SAFE_BOTTOM - 150 - blockHeight)
-
-  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
-  y += 70
-  const eyebrowY = y
-  items.push(
-    item(1.5, 0.8, 'rise', (c) => {
-      c.fillStyle = SKY
-      c.font = `700 30px ${body}`
-      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
-    }),
-  )
-  y += 30
-
-  const titleStart = 1.7
-  items.push(
-    ...headlineItems(
-      title.lines,
-      { family: display, size: title.size, color: ICE },
-      y + title.size * 0.9,
-      titleStart,
-    ),
-  )
-  y += titleBlock
-  let next = titleStart + title.lines.length * 0.16 + 0.35
-
-  if (result.placeLine) {
-    y += 92
-    const placeY = y
-    items.push(
-      item(next, 0.9, 'rise', (c) => {
-        c.fillStyle = SKY
-        c.font = `600 72px ${display}`
-        tracked(c, result.placeLine.toUpperCase(), PAD, placeY, 3)
-      }),
-    )
-    next += 0.14
-  }
-
-  if (lifts.length) {
-    y += 140
-    const liftY = y
-    const column = maxWidth / 3
-    lifts.slice(0, 3).forEach((lift, index) => {
-      const x = PAD + column * index
-      items.push(
-        item(next + index * 0.1, 0.9, 'rise', (c) => {
-          c.fillStyle = MUTED
-          c.font = `600 24px ${body}`
-          tracked(c, lift.label.toUpperCase(), x, liftY - 74, 4)
-          c.fillStyle = ICE
-          c.font = `600 76px ${display}`
-          c.fillText(lift.value, x, liftY)
-        }),
-      )
-    })
-    next += 0.3
-  }
-
-  y += 176
-  const totalY = y
-  items.push(
-    item(next, 1, 'rise', (c) => {
-      c.fillStyle = MUTED
-      c.font = `600 26px ${body}`
-      tracked(c, result.totalLabel.toUpperCase(), PAD, totalY - 124, 5)
-      // El oro es distinción: sólo un podio lleva el total dorado.
-      c.fillStyle = result.podium ? GOLD : ICE
-      c.font = `700 140px ${display}`
-      c.fillText(result.total, PAD, totalY)
-    }),
-  )
-  next += 0.2
-
-  y += 104
-  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: result.detail }, y, next + 0.12))
-  return { items, footerStart: next + 0.4 }
+  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], BLOCK_START)
 }
 
 function pluItems(ctx, data, fonts) {
-  const { display, body } = fonts
+  const { display } = fonts
   const { labels } = data
-  const maxWidth = WIDTH - PAD * 2
 
-  const top = fitHeadline(ctx, labels.headlineTop.toUpperCase(), {
-    family: display,
-    maxSize: 230,
-    minSize: 140,
-    maxWidth,
-    maxLines: 1,
-  })
-  const bottom = fitHeadline(ctx, labels.headlineBottom.toUpperCase(), {
-    family: display,
-    maxSize: 230,
-    minSize: 120,
-    maxWidth,
-    maxLines: 2,
-  })
-  const size = Math.min(top.size, bottom.size)
-  ctx.font = `600 ${size}px ${display}`
-  const bottomLines = wrapWords(ctx, labels.headlineBottom.toUpperCase(), maxWidth)
-  const lines = [labels.headlineTop.toUpperCase(), ...bottomLines]
-  const blockHeight = 60 + 50 + lines.length * size * 0.9 + 110 + 56 + 120
-  let y = Math.max(SAFE_TOP + 300, SAFE_BOTTOM - 120 - blockHeight)
+  const after = [
+    labels.season ? flankedBlock(labels.season, { body: fonts.body }) : dividerBlock(),
+    spacer(40),
+    ...athleteBlocks(ctx, fonts, data.athleteName, labels.detail),
+  ]
+  const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
+  const maxHeight = BLOCK_BOTTOM - BLOCK_TOP - eyebrow.height - heightOf(after) - 8
 
-  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
-  y += 70
-  const eyebrowY = y
-  items.push(
-    item(1.5, 0.8, 'rise', (c) => {
-      c.fillStyle = SKY
-      c.font = `700 30px ${body}`
-      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
+  // Dos frases: "SOY ATLETA" en hielo y "PLU ARGENTINA" en celeste, mismo cuerpo.
+  const top = labels.headlineTop.toUpperCase()
+  const bottom = labels.headlineBottom.toUpperCase()
+  // Primero las dos frases en una línea cada una (más sereno); si "PLU
+  // Argentina" no entra ni a 130 px, se permite partirla en dos.
+  const tryFit = (maxLines, from, to) => {
+    for (let size = from; size >= to; size -= 6) {
+      ctx.font = `${HEADLINE_WEIGHT} ${size}px ${display}`
+      const lines = wrapWords(ctx, bottom, TEXT_WIDTH)
+      const fits =
+        ctx.measureText(top).width <= TEXT_WIDTH &&
+        lines.length <= maxLines &&
+        lines.every((line) => ctx.measureText(line).width <= TEXT_WIDTH) &&
+        (1 + lines.length) * size * 0.9 <= maxHeight
+      if (fits) return { size, lines }
+    }
+    return null
+  }
+  const { size, lines: bottomLines } = tryFit(1, 220, 130) ?? tryFit(2, 220, 110) ?? { size: 110, lines: [bottom] }
+  const fit = { size, lines: [top, ...bottomLines] }
+  return stack(
+    [eyebrow, headlineBlock(fit, { family: display, color: (index) => (index === 0 ? ICE : SKY) }), ...after],
+    BLOCK_START,
+  )
+}
+
+function footerItems({ body, labels }, start) {
+  const y = SAFE_BOTTOM
+  return [
+    item(start, 1, 'wipe', (ctx, p = 1) => {
+      ctx.fillStyle = HAIRLINE
+      const half = 60 * p
+      ctx.fillRect(CX - half, y - 58, half * 2, 1.5)
     }),
-  )
-  y += 30
-
-  const titleStart = 1.7
-  items.push(
-    ...headlineItems(
-      lines,
-      { family: display, size, color: (index) => (index === 0 ? ICE : SKY) },
-      y + size * 0.9,
-      titleStart,
-    ),
-  )
-  y += lines.length * size * 0.9
-  const next = titleStart + lines.length * 0.16 + 0.35
-
-  y += 110
-  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: labels.detail }, y, next))
-  return { items, footerStart: next + 0.4 }
+    item(start + 0.15, 0.9, 'rise', (ctx) => {
+      // "plu-arg.com  ·  @pluarg", centrado como una sola línea.
+      ctx.font = `600 24px ${body}`
+      const spacing = 3
+      const gap = 44
+      const left = trackedWidth(ctx, labels.footerLeft, spacing)
+      const right = trackedWidth(ctx, labels.footerRight, spacing)
+      const x = CX - (left + gap + right) / 2
+      ctx.textAlign = 'left'
+      ctx.fillStyle = ICE
+      tracked(ctx, labels.footerLeft, x, y, spacing)
+      ctx.fillStyle = MUTED
+      ctx.beginPath()
+      ctx.arc(x + left + gap / 2, y - 8, 2.5, 0, TAU)
+      ctx.fill()
+      ctx.fillStyle = SKY
+      tracked(ctx, labels.footerRight, x + left + gap, y, spacing)
+    }),
+  ]
 }
 
 function drawItem(ctx, entry, time) {
-  const p = entry.opening ? 1 : phase(time, entry.start, entry.duration)
+  const p = phase(time, entry.start, entry.duration)
   if (p <= 0) return
   ctx.save()
   ctx.textAlign = 'left'
@@ -1060,56 +1292,46 @@ function drawItem(ctx, entry, time) {
   } else {
     ctx.globalAlpha = easeOutCubic(p)
     ctx.translate(0, (1 - easeOutQuint(p)) * 24)
-    entry.draw(ctx, 1)
+    entry.draw(ctx, p)
   }
   ctx.restore()
 }
 
-// ---- Reflejo -----------------------------------------------------------------
+// ---- Reflejos ----------------------------------------------------------------
 //
-// Apertura del video: con el titular ya en pantalla, una franja de luz lo cruza
-// una sola vez, recortada a la forma de las letras (como luz sobre metal). Es
-// dorado claro y no blanco: sobre las letras hielo un reflejo blanco no se ve.
-// Termina mucho antes de `settle`: la imagen fija y el último cuadro no lo
-// llevan.
+// Una franja de luz cruza una forma una sola vez, recortada a ella (como luz
+// sobre metal): los escudos al encenderse, el titular una vez armado y los
+// escudos del encabezado mientras el cartel está quieto. Es dorado claro y no
+// blanco: sobre las letras hielo un reflejo blanco no se ve. Ninguno llega al
+// último cuadro: la imagen fija no los lleva.
 
-/** Lo que arranca hasta acá (en segundos de escena) es apertura. */
-const OPENING_END = 1.7
-
-const SHEEN = Object.freeze({ start: 2, duration: 1.45, width: 230 })
-
-/** Máscara con la forma del titular (una vez por escena). */
-function buildSheen(items) {
-  const lines = items.filter((entry) => entry.headline)
-  if (!lines.length) return null
-  const top = Math.floor(Math.min(...lines.map((entry) => entry.clipTop)))
-  const bottom = Math.ceil(Math.max(...lines.map((entry) => entry.clipBottom)))
-  const height = bottom - top
-  const mask = makeCanvas(WIDTH, height)
+/** Máscara con la forma que dibuja `drawShape` dentro del recuadro (una vez por escena). */
+function buildSweep(drawShape, { x, y, width, height }) {
+  const left = Math.max(0, Math.floor(x))
+  const top = Math.max(0, Math.floor(y))
+  const w = Math.min(WIDTH, Math.ceil(x + width)) - left
+  const h = Math.min(HEIGHT, Math.ceil(y + height)) - top
+  if (w <= 0 || h <= 0) return null
+  const mask = makeCanvas(w, h)
   const mctx = mask.getContext('2d')
   if (!mctx) return null
-  mctx.translate(0, -top)
+  mctx.translate(-left, -top)
   mctx.textAlign = 'left'
   mctx.textBaseline = 'alphabetic'
-  for (const entry of lines) entry.draw(mctx, 1)
-  return { mask, top, height, layer: makeCanvas(WIDTH, height) }
+  drawShape(mctx)
+  return { mask, x: left, y: top, width: w, height: h, layer: makeCanvas(w, h) }
 }
 
-function drawSheen(ctx, scene, time) {
-  const sheen = scene.sheen
-  if (!sheen || time == null) return
-  const p = (time - SHEEN.start) / SHEEN.duration
-  if (p <= 0 || p >= 1) return
-  const lctx = sheen.layer.getContext('2d')
+function drawSweep(ctx, sweep, p, band) {
+  if (!sweep || p <= 0 || p >= 1) return
+  const lctx = sweep.layer.getContext('2d')
   if (!lctx) return
 
   // La franja va inclinada: avanza en x y baja un poco en y, como un brillo
   // que recorre el bloque en diagonal.
-  const travel = easeInOutSine(p)
-  const half = SHEEN.width
-  const center = -half * 2 + travel * (WIDTH + half * 4)
-  const tilt = sheen.height * 0.42
-  const gradient = lctx.createLinearGradient(center - half, 0, center + half, tilt)
+  const center = -band * 2 + easeInOutSine(p) * (sweep.width + band * 4)
+  const tilt = sweep.height * 0.42
+  const gradient = lctx.createLinearGradient(center - band, 0, center + band, tilt)
   gradient.addColorStop(0, 'rgba(255, 236, 170, 0)')
   gradient.addColorStop(0.42, 'rgba(255, 228, 140, 0.32)')
   gradient.addColorStop(0.5, 'rgba(255, 246, 214, 0.92)')
@@ -1117,28 +1339,50 @@ function drawSheen(ctx, scene, time) {
   gradient.addColorStop(1, 'rgba(255, 236, 170, 0)')
 
   lctx.globalCompositeOperation = 'source-over'
-  lctx.clearRect(0, 0, WIDTH, sheen.height)
+  lctx.clearRect(0, 0, sweep.width, sweep.height)
   lctx.fillStyle = gradient
-  lctx.fillRect(0, 0, WIDTH, sheen.height)
+  lctx.fillRect(0, 0, sweep.width, sweep.height)
   lctx.globalCompositeOperation = 'destination-in'
-  lctx.drawImage(sheen.mask, 0, 0)
+  lctx.drawImage(sweep.mask, 0, 0)
 
   ctx.save()
   // Entra y sale con suavidad: ni el primer ni el último cuadro del cruce
   // tienen un corte.
   ctx.globalAlpha = Math.sin(Math.PI * p)
-  ctx.drawImage(sheen.layer, 0, sheen.top)
+  ctx.drawImage(sweep.layer, sweep.x, sweep.y)
   ctx.restore()
+}
+
+function headlineSweep(items) {
+  const lines = items.filter((entry) => entry.headline)
+  if (!lines.length) return null
+  const top = Math.min(...lines.map((entry) => entry.clipTop))
+  const bottom = Math.max(...lines.map((entry) => entry.clipBottom))
+  return buildSweep((c) => lines.forEach((entry) => entry.draw(c, 1)), {
+    x: 0,
+    y: top,
+    width: WIDTH,
+    height: bottom - top,
+  })
+}
+
+function marksSweep(lockup, boxes) {
+  if (!boxes.length) return null
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  const right = Math.max(...boxes.map((box) => box.x + box.size))
+  const bottom = Math.max(...boxes.map((box) => box.y + box.size))
+  return buildSweep((c) => drawMarksAt(c, lockup, boxes), { x, y, width: right - x, height: bottom - y })
 }
 
 // ---- Escena ------------------------------------------------------------------
 
 /**
  * Prepara una vez todo lo que no cambia entre cuadros: fuentes, foto, fondo,
- * halo, granos y la maqueta del cartel.
+ * haz, polvo, el sello y la maqueta del cartel.
  *
  * @param {object} data
- * @param {'event' | 'plu'} data.kind
+ * @param {'event' | 'ticket' | 'result' | 'plu'} data.kind
  * @param {string} data.athleteName
  * @param {string | null} [data.photoDataUrl]  foto ya inlineada (data: URL)
  * @param {{ title: string, dateLine?: string, place?: string, detail?: string }} [data.event]
@@ -1173,9 +1417,14 @@ export async function prepareStoryScene(data) {
   if (!bctx) throw new Error('canvas_unavailable')
   drawBackground(bctx, palette)
   if (photo) drawPortrait(bctx, photo, palette)
+  ditherCanvas(bctx, seeded('fondo'))
 
   const seed = `${data.kind}:${data.athleteName}`
-  const chalk = buildChalk(seeded(seed), seeded(`${seed}:motion`), { dense: !photo })
+  const dust = buildDust(seeded(seed), seeded(`${seed}:motion`), { dense: !photo })
+
+  const lockup = { ...lockupLayout({ logo, eventLogo }), hasPlu: Boolean(logo) }
+  lockup.introSweep = marksSweep(lockup, lockup.intro)
+  lockup.headerSweep = marksSweep(lockup, lockup.header)
 
   // La maqueta se mide en un lienzo aparte con las fuentes ya cargadas.
   const measure = makeCanvas(8, 8).getContext('2d')
@@ -1185,27 +1434,30 @@ export async function prepareStoryScene(data) {
       : (data.kind === 'event' || data.kind === 'ticket') && data.event?.title
         ? eventItems(measure, data, fonts)
         : pluItems(measure, data, fonts)
-  const items = [
-    ...headerItems({ body, labels: data.labels, logo, eventLogo }),
-    ...piece.items,
-    ...footerItems({ body, labels: data.labels }, piece.footerStart),
-  ]
-  // La apertura (encabezado, regla, rótulo y titular) ya está completa en el
-  // primer cuadro del video: el evento y los logos se leen desde la miniatura.
-  for (const entry of items) {
-    if (entry.headline || entry.start <= OPENING_END) entry.opening = true
-  }
+  const items = [...piece.items, ...footerItems({ body, labels: data.labels }, piece.end + 0.2)]
 
-  return { palette, base, chalk, sprites: buildSprites(), items, sheen: buildSheen(items) }
+  return {
+    palette,
+    fonts,
+    labels: data.labels,
+    base,
+    beam: buildBeam(seeded('haz')),
+    dust,
+    lockup,
+    sprites: buildSprites(),
+    items,
+    sheen: headlineSweep(items),
+  }
 }
 
 /**
- * Dibuja la escena en `time` segundos de la línea de tiempo. Con `time`
- * `null` (o pasado `settle`) es la pieza quieta, idéntica al PNG.
+ * Dibuja la escena en `time` segundos del video. Sin `time` es la pieza
+ * quieta: el último cuadro del video, idéntico al PNG.
  */
 export function drawStoryFrame(ctx, scene, time = null) {
-  // 1 al empezar el video, 0 en `settle` (y en la imagen fija).
-  const travel = time == null ? 0 : 1 - easeOutCubic(phase(time, 0, SCENE.settle))
+  const t = time == null ? STORY_STILL_TIME : Math.min(time, STORY_STILL_TIME)
+  // 1 al empezar el video, 0 en el último cuadro; la cámara no se detiene antes.
+  const travel = (1 - phase(t, 0, STORY_STILL_TIME)) ** 2
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
@@ -1214,15 +1466,29 @@ export function drawStoryFrame(ctx, scene, time = null) {
 
   ctx.save()
   applyDepth(ctx, depthOf(DEPTH_FAR, travel))
-  ctx.drawImage(sceneLayers(scene).backdrop, 0, 0)
+  ctx.drawImage(scene.base, 0, 0)
   ctx.restore()
 
-  drawChalk(ctx, scene, time, travel)
+  drawLight(ctx, scene, t, travel)
+  drawVignette(ctx)
+
+  // Apertura: todo un poco más oscuro mientras se enciende el sello; se abre a
+  // medida que entra el cartel.
+  const dim = 1 - easeInOutSine(phase(t, 0.3, 1.9))
+  if (dim > 0) {
+    ctx.globalAlpha = dim * 0.35
+    ctx.fillStyle = scene.palette.obsidian
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+    ctx.globalAlpha = 1
+  }
+
+  drawFrame(ctx, t)
 
   ctx.save()
   applyDepth(ctx, { scale: 1 + (CAMERA.from - 1) * travel, shift: 0 })
-  for (const entry of scene.items) drawItem(ctx, entry, time)
-  drawSheen(ctx, scene, time)
+  for (const entry of scene.items) drawItem(ctx, entry, t)
+  drawSweep(ctx, scene.sheen, phase(t, SHEEN.start, SHEEN.duration), SHEEN.band)
+  drawLockup(ctx, scene, t)
   ctx.restore()
   ctx.restore()
 }

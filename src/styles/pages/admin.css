@@ -8619,6 +8619,8 @@
   gap: 4px;
 }
 
+/* Ícono arriba y su nombre abajo: un parlante o un teléfono sueltos no
+   dicen qué hacen. El tamaño es mínimo, no fijo, para que el rótulo entre. */
 .admin-checkin-scanner__feedback-btn {
   align-items: center;
   background: rgba(255, 255, 255, 0.03);
@@ -8627,19 +8629,32 @@
   color: var(--color-text-muted);
   cursor: pointer;
   display: inline-flex;
-  height: 32px;
+  flex-direction: column;
+  gap: 2px;
   justify-content: center;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 3px 6px;
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast);
-  width: 32px;
 }
 
+.admin-checkin-scanner__feedback-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Encendido: el acento del tema. El celeste fijo daba ~1,8:1 sobre blanco
+   en claro, y con el rótulo debajo el texto no se leía. */
 .admin-checkin-scanner__feedback-btn.is-active {
   background: rgba(116, 172, 223, 0.1);
   border-color: rgba(116, 172, 223, 0.28);
-  color: var(--color-brand-celeste);
+  color: var(--color-accent);
 }
 
 [data-theme='light'] .admin-checkin-scanner__feedback-btn {
@@ -8681,6 +8696,43 @@
 [data-theme='light'] .admin-checkin-scanner__note {
   background: rgba(237, 176, 90, 0.1);
   border-color: rgba(180, 130, 40, 0.22);
+}
+
+/* La cámara no abrió y la puerta pasó sola a código: el aviso trae la forma
+   de volver a probarla sin salir de la pantalla. */
+.admin-checkin-scanner__note--camera {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.admin-checkin-scanner__note--camera > svg {
+  color: var(--admin-status-warning, #d9bb70);
+  flex: none;
+}
+
+.admin-checkin-scanner__note--camera > span {
+  flex: 1 1 18ch;
+}
+
+.admin-checkin-scanner__note-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border-light, rgba(255, 255, 255, 0.18));
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+.admin-checkin-scanner__note-action:hover {
+  background: var(--admin-control-hover, rgba(255, 255, 255, 0.06));
 }
 
 .admin-checkin-scanner__viewport-wrap {
@@ -8727,15 +8779,17 @@
   width: min(42%, 156px);
 }
 
+/* Cámara que no abre: qué pasó, cómo se arregla y la salida (validar por
+   código) como acción principal. Nunca deja al operador sin alternativa. */
 .admin-checkin-scanner__camera-fallback {
   color: var(--color-text-muted);
   display: grid;
-  font-size: 12.5px;
-  gap: 8px;
+  font-size: 13px;
+  gap: 14px;
   justify-items: center;
   line-height: 1.45;
-  max-width: 30ch;
-  padding: 20px 16px;
+  max-width: 36ch;
+  padding: 24px 18px;
   text-align: center;
 }
 
@@ -8743,21 +8797,199 @@
   margin: 0;
 }
 
-.admin-checkin-scanner__fallback-link {
-  background: none;
-  border: none;
-  color: var(--color-brand-celeste);
-  cursor: pointer;
-  font-family: var(--font-family);
-  font-size: 11.5px;
-  font-weight: 600;
+.admin-checkin-scanner__fallback-icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--admin-status-warning, #d9bb70) 14%, transparent);
+  border-radius: 999px;
+  color: var(--admin-status-warning, #d9bb70);
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+
+.admin-checkin-scanner__fallback-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-checkin-scanner__fallback-copy strong {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.admin-checkin-scanner__fallback-steps {
+  counter-reset: cam-step;
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
   padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-align: left;
+}
+
+.admin-checkin-scanner__fallback-steps li {
+  align-items: baseline;
+  color: var(--color-text-secondary);
+  counter-increment: cam-step;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+
+.admin-checkin-scanner__fallback-steps li::before {
+  color: var(--color-brand-celeste);
+  content: counter(cam-step);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+.admin-checkin-scanner__fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Cámara arrancando: el visor no queda negro y mudo. */
+.admin-checkin-scanner__starting {
+  display: grid;
+  inset: 0;
+  place-items: center;
+  pointer-events: none;
+  position: absolute;
+}
+
+/* Controles de cámara sobre la imagen, arriba a la derecha: no tapan el
+   recuadro del QR y quedan a mano del pulgar en el teléfono horizontal. */
+.admin-checkin-scanner__float {
+  display: grid;
+  gap: 8px;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+
+.admin-checkin-scanner__float-btn {
+  align-items: center;
+  background: rgba(8, 11, 16, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  color: #f5f8fc;
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  width: 44px;
+}
+
+.admin-checkin-scanner__float-btn:hover {
+  background: rgba(8, 11, 16, 0.84);
+}
+
+.admin-checkin-scanner__float-btn.is-active {
+  background: #8ac9e8;
+  border-color: #8ac9e8;
+  color: #080b10;
+}
+
+.admin-checkin-scanner__float-btn:focus-visible {
+  outline: 2px solid #8ac9e8;
+  outline-offset: 2px;
+}
+
+/* Línea que recorre el recuadro mientras la cámara lee: dice "estoy
+   buscando" (estado real). Se apaga al leer un QR o al validar. */
+.admin-checkin-scanner__reticle span {
+  overflow: hidden;
+  position: relative;
+}
+
+.admin-checkin-scanner__sweep {
+  animation: qr-sweep 2.4s var(--ease-in-out, ease-in-out) infinite alternate;
+  background: linear-gradient(
+    to bottom,
+    transparent calc(50% - 10px),
+    rgba(138, 201, 232, 0.16) calc(50% - 1px),
+    rgba(138, 201, 232, 0.7) 50%,
+    transparent calc(50% + 1px)
+  );
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+@keyframes qr-sweep {
+  from {
+    transform: translateY(-46%);
+  }
+
+  to {
+    transform: translateY(46%);
+  }
+}
+
+/* Lectura: las esquinas se cierran un instante. Es la confirmación de que
+   la cámara vio el código, antes de que el servidor conteste. */
+.admin-checkin-scanner__reticle span.is-detected {
+  animation: qr-detected 180ms var(--ease-out, ease-out);
+}
+
+@keyframes qr-detected {
+  from {
+    transform: scale(0.94);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-checkin-scanner__sweep {
+    animation: none;
+    display: none;
+  }
+
+  .admin-checkin-scanner__reticle span.is-detected {
+    animation: none;
+  }
+}
+
+.admin-checkin-scanner__fallback-link {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--color-border-light, rgba(255, 255, 255, 0.18));
+  border-radius: 12px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
 }
 
 .admin-checkin-scanner__fallback-link:hover {
-  color: var(--color-text-primary);
+  background: var(--admin-control-hover, rgba(255, 255, 255, 0.06));
+}
+
+.admin-checkin-scanner__fallback-link--primary {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+  font-weight: 700;
+}
+
+.admin-checkin-scanner__fallback-link--primary:hover {
+  background: var(--color-brand-action-hover, var(--color-brand-action));
 }
 
 .admin-checkin-scanner__busy {
@@ -8800,8 +9032,8 @@
 }
 
 .admin-checkin-scanner--compact .admin-checkin-scanner__feedback-btn {
-  height: 40px;
-  width: 40px;
+  min-height: 40px;
+  min-width: 40px;
 }
 
 .admin-checkin-scanner--compact .admin-checkin-scanner__viewport-wrap {
@@ -8859,6 +9091,7 @@
 }
 
 .admin-checkin-scanner__mic {
+  gap: 6px;
   min-width: 48px;
   min-height: 48px;
   padding-inline: 12px;
@@ -17071,8 +17304,12 @@ button.action-queue__proof:focus-visible {
   position: absolute;
 }
 
+/* Grafito en ambos temas, igual que admin-modals.css (que además invierte la
+   tinta). Antes había un `[data-theme='light'] … { background: #fff }`: en
+   claro dejaba la tinta clara del modal sobre blanco y no se leía nada. */
 .security-credential-modal__panel {
-  background: var(--color-surface, #14161c);
+  background: var(--admin-modal-bg);
+  color: var(--admin-modal-ink);
   border: 1px solid var(--color-border-subtle);
   border-radius: 16px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
@@ -17105,9 +17342,11 @@ button.action-queue__proof:focus-visible {
   font-weight: 600;
 }
 
+/* Celeste de paleta, fijo: dentro del modal el alias de marca pasa a azul
+   nacional en claro, que sobre grafito no llega a 3:1. */
 .security-credential-modal__eyebrow {
   align-items: center;
-  color: var(--color-brand-celeste);
+  color: var(--plu-argentina-sky);
   display: inline-flex;
   font-size: 10px;
   font-weight: 700;
@@ -17264,8 +17503,10 @@ button.action-queue__proof:focus-visible {
   font-weight: 600;
 }
 
+/* Control del material del modal: el input de tema claro era blanco y la
+   tinta clara del grafito desaparecía adentro. */
 .security-credential-modal__expiry-control input {
-  background: var(--color-bg-input, var(--color-bg-secondary));
+  background: var(--admin-control-bg);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--border-radius-sm, 6px);
   color: var(--color-text-primary);
@@ -17310,9 +17551,6 @@ button.action-queue__proof:focus-visible {
   text-align: center;
 }
 
-[data-theme='light'] .security-credential-modal__panel {
-  background: #ffffff;
-}
 
 /* Ã¢â€â‚¬Ã¢â€â‚¬ Puerta: validando credencial Ã¢â€â‚¬Ã¢â€â‚¬ */
 
@@ -21724,6 +21962,16 @@ button.action-queue__proof:focus-visible {
 
 .admin-checkin-result--danger .admin-checkin-result__reason {
   color: var(--admin-status-danger, var(--color-text-secondary));
+}
+
+/* Qué hacer después del rechazo: una instrucción en tinta, no otro rojo. */
+.admin-checkin-result .admin-checkin-result__reason.admin-checkin-result__next {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-top: 6px;
+  text-wrap: pretty;
 }
 
 /* Reloj operativo de vigencia: no es un permiso ni un segundo veredicto.

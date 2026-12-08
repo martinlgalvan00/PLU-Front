@@ -2649,12 +2649,38 @@ export function createSupabaseAthleteRepository(
      * la búsqueda activa: el dashboard tiene que mostrar el padrón entero
      * aunque alguien esté buscando.
      */
+    /**
+     * Buscador de las altas manuales: pocas filas y pocas columnas, sobre el
+     * padrón entero (el snapshot del panel corta en 400). Mismo saneamiento
+     * del término que la búsqueda del padrón.
+     */
+    async lookupAthletes(q, { limit = 8 } = {}) {
+      const term = String(q ?? '')
+        .replace(/[,%()\\]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80)
+      if (term.length < 2) return []
+      return assertSupabaseResult(
+        await client
+          .from('athletes')
+          .select('id, full_name, document_id, email, gym, sex, birth_date, status')
+          .eq('organization_id', organizationId)
+          .or(`full_name.ilike.%${term}%,document_id.ilike.%${term}%,email.ilike.%${term}%`)
+          .order('full_name')
+          .limit(Math.min(Math.max(limit, 1), 20)),
+        'No se pudo buscar el atleta.',
+      ) ?? []
+    },
     async adminDataSummary(scope = {}) {
       const read = {
         athletes: scope.athletes !== false,
         memberships: scope.memberships !== false,
         registrations: scope.registrations !== false,
-        payments: scope.payments !== false,
+        // La ruta manda `paymentOrders` (como adminData y adminDataRevision).
+        // Leía `scope.payments`, que nunca llega: los conteos y montos de
+        // cobros se calculaban y viajaban aun a roles sin admin.payments.read.
+        payments: scope.paymentOrders !== false,
       }
       const skip = { data: [], error: null, count: 0 }
       const membershipScoped = () =>

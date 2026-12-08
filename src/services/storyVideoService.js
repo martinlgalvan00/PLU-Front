@@ -3,7 +3,6 @@ import {
   STORY_TIMELINE,
   drawStoryFrame,
   prepareStoryScene,
-  storySceneTime,
 } from './storyCardService.js'
 
 // Tasa fija: con "calidad muy alta" el codificador por hardware llegaba a
@@ -15,9 +14,9 @@ const VIDEO_BITRATE = 7_000_000
  * Historia en video — PLU ARG
  *
  * La misma escena que el PNG (storyCardService), recorrida cuadro a cuadro en
- * 6 s:
- * el magnesio se junta en su corriente, el cartel se revela y el último cuadro
- * es la imagen fija.
+ * 7 s: el sello PLU (y el del torneo) se enciende y vuela al encabezado, el
+ * cartel se arma, el magnesio fluye todo el video y el último cuadro es la
+ * imagen fija.
  *
  * Se codifica offline con WebCodecs (vía Mediabunny, que arma el MP4) y no
  * grabando la pantalla con MediaRecorder: con miles de granos por cuadro un
@@ -96,7 +95,7 @@ export async function renderStoryVideo(data, { onProgress, signal } = {}) {
     for (let frame = 0; frame < total; frame += 1) {
       if (signal?.aborted) throw abortError()
       const time = frame / fps
-      drawStoryFrame(ctx, scene, storySceneTime(time))
+      drawStoryFrame(ctx, scene, time)
       await source.add(time, 1 / fps)
       onProgress?.((frame + 1) / total)
       if (frame % 3 === 2) await yieldToMain()

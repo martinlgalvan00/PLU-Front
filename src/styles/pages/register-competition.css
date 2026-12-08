@@ -1,0 +1,747 @@
+/*
+ * Inscripción a torneos (RegisterPage, flow="competition").
+ *
+ * Una sola página en cuatro etapas: atleta, competición, tarima y pago. Las
+ * selecciones son tarjetas (selectable-card.css); acá vive lo propio de esta
+ * pantalla: encabezado del evento, riel de etapas, ficha del atleta, campos
+ * numéricos de la tarima y el resumen lateral.
+ *
+ * Solo tokens: light y dark salen de los mismos valores semánticos.
+ */
+
+/* ── Encabezado del evento ───────────────────────────────────────────────── */
+
+.register-page--competition .register-intro__title {
+  font-family: var(--font-headline);
+  font-size: clamp(2.4rem, 4.4vw, 3.3rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  max-width: 12ch;
+  text-transform: uppercase;
+}
+
+.register-page--competition .register-intro__meta--competition span.register-intro__fact {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  font-family: var(--font-family);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 6px;
+}
+
+.register-intro__fact svg {
+  color: var(--color-accent);
+  flex: none;
+}
+
+.register-intro__status {
+  align-items: center;
+  color: var(--color-success-text);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 8px;
+  letter-spacing: 0.08em;
+  margin: 2px 0 0;
+  text-transform: uppercase;
+}
+
+.register-intro__status-dot {
+  background: currentColor;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+  height: 6px;
+  width: 6px;
+}
+
+/* ── Total siempre a mano ────────────────────────────────────────────────────
+   auth.css pone `overflow: hidden` en la página y register.css solo pisaba el
+   eje X: el Y seguía en hidden, la página era un contenedor de scroll y todo
+   `position: sticky` adentro quedaba inerte (el resumen se iba con el scroll y
+   la barra de pago mobile nunca se fijaba). `clip` recorta igual los halos
+   decorativos sin crear contenedor de scroll. */
+.register-page--competition.register-page--design.page {
+  overflow: clip;
+}
+
+/* Desktop: se fija el resumen, no el lateral entero. Con el encabezado del
+   evento arriba el lateral mide ~740px y en una notebook de 768px dejaba el
+   total afuera de la pantalla. */
+@media (min-width: 900px) {
+  .register-page--competition .register-aside--desktop {
+    align-self: stretch;
+    position: static;
+  }
+
+  .register-page--competition .register-competition-aside {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+/* Mobile: la barra de pago es hija del pie del formulario, que mide lo mismo
+   que ella: sticky no tenía recorrido. Sin la caja del pie, la barra queda
+   pegada al borde inferior mientras dura el formulario. */
+@media (max-width: 900px) {
+  .register-page--competition .register-card__footer.register-checkout {
+    display: contents;
+  }
+
+  /* Total y acción en una fila: la barra fija ocupa la mitad de alto. */
+  .register-page--competition .register-checkout .register-checkout__bar {
+    align-items: center;
+    flex-direction: row;
+    gap: 14px;
+    justify-content: space-between;
+  }
+
+  .register-page--competition .register-checkout__bar .plu-checkout__summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+
+  .register-page--competition .register-checkout .register-checkout__bar .register-card__submit {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+
+  .register-page--competition .register-checkout__bar .plu-checkout__package {
+    display: none;
+  }
+}
+
+/* 320–359px no entran total y botón en una fila: el botón baja entero. */
+@media (max-width: 359px) {
+  .register-page--competition .register-checkout .register-checkout__bar .register-card__submit {
+    flex-basis: 100%;
+  }
+}
+
+/* ── Ritmo de etapas ─────────────────────────────────────────────────────── */
+
+.register-page--competition .register-competition-form {
+  display: grid;
+  gap: clamp(36px, 5vw, 52px);
+}
+
+.register-page--competition .register-competition-fields {
+  gap: clamp(36px, 5vw, 52px);
+}
+
+.register-stage {
+  scroll-margin-top: 96px;
+}
+
+.register-page--competition .register-card .register-stage .form-section-block__step {
+  align-items: center;
+  display: inline-flex;
+  font-family: var(--font-family);
+  font-variant-numeric: tabular-nums;
+  gap: 10px;
+  letter-spacing: 0.12em;
+}
+
+.register-page--competition .register-card .register-stage .form-section-block__step::after {
+  background: currentColor;
+  content: '';
+  height: 1px;
+  opacity: 0.45;
+  width: 24px;
+}
+
+/* En la etapa de pago la leyenda "Cómo pagás" ya es el título de la sección:
+   queda para el lector de pantalla, no se repite en pantalla. */
+.register-stage--payment .plu-checkout__methods--cards > legend {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+/* ── Riel de etapas ──────────────────────────────────────────────────────── */
+
+.register-stages__list {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.register-stages__button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-top: 2px solid var(--color-border);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 0 6px;
+  text-align: left;
+  transition:
+    border-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+  width: 100%;
+}
+
+.register-stages__index {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  justify-content: center;
+  min-width: 18px;
+}
+
+.register-stages__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.register-stages__status {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+.register-stages__item.is-current .register-stages__button {
+  border-top-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+
+.register-stages__item.is-complete .register-stages__button {
+  border-top-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: var(--color-text-secondary);
+}
+
+.register-stages__item.is-complete .register-stages__index {
+  color: var(--color-accent);
+}
+
+.register-stages__item.is-review .register-stages__button {
+  border-top-color: var(--color-danger-text);
+  color: var(--color-text-primary);
+}
+
+.register-stages__item.is-review .register-stages__index {
+  color: var(--color-danger-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .register-stages__button:hover {
+    color: var(--color-text-primary);
+  }
+}
+
+.register-stages__button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Mobile: números y la etapa que importa ahora; el resto, sin rótulo. */
+@media (max-width: 559px) {
+  .register-stages__item:not(.is-current):not(.is-review) .register-stages__label {
+    display: none;
+  }
+
+  .register-stages__list {
+    grid-template-columns: repeat(4, auto);
+  }
+
+  .register-stages__item.is-current,
+  .register-stages__item.is-review {
+    min-width: 0;
+  }
+}
+
+/* ── Ficha del atleta ────────────────────────────────────────────────────── */
+
+.register-profile-ready {
+  align-items: center;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-text-primary) 3%, transparent), transparent 70%),
+    color-mix(in srgb, var(--color-bg-elevated) 72%, transparent);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.register-profile-ready__avatar {
+  align-items: center;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-border);
+  border-radius: 999px;
+  color: var(--color-accent);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 600;
+  height: 44px;
+  justify-content: center;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  width: 44px;
+}
+
+.register-profile-ready__avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.register-profile-ready__identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.register-profile-ready__name {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.register-profile-ready__summary {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Acción secundaria: borde discreto, sin competir con "Continuar al pago". */
+.register-profile-ready__review {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .register-profile-ready__review:hover {
+    background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+    border-color: var(--color-border-strong);
+  }
+}
+
+.register-profile-ready__review:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 479px) {
+  .register-profile-ready {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .register-profile-ready__review {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+}
+
+/* ── ¿Quién te entrena? ──────────────────────────────────────────────────── */
+
+.register-coach {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 14px;
+  padding-top: 20px;
+}
+
+.register-coach__header {
+  display: grid;
+  gap: 4px;
+}
+
+.register-coach__title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.register-coach__desc {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 58ch;
+}
+
+/* ── Campos ──────────────────────────────────────────────────────────────── */
+
+.register-page--competition .register-card .field input:not([type='checkbox']):not([type='radio']),
+.register-page--competition .register-card .field select {
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  min-height: 50px;
+  padding: 0 14px;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.register-page--competition .register-card .field select {
+  padding-right: 40px;
+}
+
+.register-page--competition .register-card .field .field__select-chevron {
+  right: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .register-page--competition
+    .register-card
+    .field
+    :is(input:not([type='checkbox']):not([type='radio']), select):hover:not(:focus):not(:disabled) {
+    border-color: var(--color-border-strong);
+  }
+}
+
+.register-page--competition
+  .register-card
+  .field
+  :is(input:not([type='checkbox']):not([type='radio']), select):focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  outline: none;
+}
+
+.register-page--competition
+  .register-card
+  .field
+  :is(input:not([type='checkbox']):not([type='radio']), select)[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+.register-page--competition
+  .register-card
+  .field
+  :is(input:not([type='checkbox']):not([type='radio']), select)[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger-text) 22%, transparent);
+}
+
+.register-page--competition .register-card .field input::placeholder {
+  color: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
+  font-weight: 400;
+}
+
+/* Los números de la tarima: cifras grandes, tabulares, con la unidad adentro. */
+.register-page--competition .register-competition-weight-row input,
+.register-page--competition .register-competition-total-field input,
+.register-page--competition .register-competition-weight-class select {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-height: 54px;
+}
+
+/* Select sin elegir: se lee como placeholder, no como un valor. */
+.register-page--competition .register-card .field__select.is-empty select {
+  color: color-mix(in srgb, var(--color-text-muted) 85%, transparent);
+  font-weight: 400;
+}
+
+.register-page--competition .field--has-trailing .field__control-shell {
+  display: grid;
+  position: relative;
+}
+
+.field__unit {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.register-page--competition .register-card .field--has-trailing input {
+  padding-right: 44px !important;
+}
+
+/* ── Tarima ──────────────────────────────────────────────────────────────── */
+
+.register-competition-weight-row {
+  align-items: start;
+  display: grid;
+  gap: 12px 16px;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 16rem);
+}
+
+@media (max-width: 479px) {
+  .register-competition-weight-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+}
+
+/* La clase que propone el peso corporal: recomendación, no imposición. */
+.register-weight-advice {
+  align-items: baseline;
+  color: var(--color-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 4px 10px;
+  line-height: 1.45;
+  margin: -8px 0 0;
+}
+
+.register-weight-advice__class {
+  border: 1px solid var(--color-accent-border);
+  border-radius: 6px;
+  color: var(--color-accent);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  padding: 2px 7px;
+}
+
+.register-weight-advice.is-override .register-weight-advice__class {
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.register-competition-total {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 16px;
+  padding-top: 22px;
+}
+
+.register-competition-total .register-competition-total-field {
+  max-width: 13rem;
+}
+
+.register-competition-total .register-competition-division-hint {
+  margin: -8px 0 0;
+  max-width: 56ch;
+}
+
+/* ── Resumen lateral ─────────────────────────────────────────────────────── */
+
+.register-competition-ticket {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 6%, transparent), transparent 42%),
+    color-mix(in srgb, var(--color-bg-elevated) 80%, transparent);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 14px;
+  box-shadow: var(--elevation-md);
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+}
+
+.register-competition-ticket__eyebrow {
+  color: var(--color-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.register-competition-ticket__athlete {
+  color: var(--color-text-primary);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.register-competition-ticket__coach {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin: -4px 0 0;
+}
+
+.register-competition-ticket__coach span {
+  color: var(--color-text-muted);
+}
+
+.register-competition-ticket__package {
+  color: var(--color-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.register-competition-ticket__rows {
+  border-top: 1px dashed var(--color-border);
+  display: grid;
+  gap: 7px;
+  margin: 6px 0 0;
+  padding-top: 14px;
+}
+
+.register-competition-ticket__rows > div,
+.register-competition-ticket__breakdown > div {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.register-competition-ticket__rows dt {
+  color: var(--color-text-muted);
+  flex: none;
+  font-size: 12px;
+}
+
+.register-competition-ticket__rows dd {
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+}
+
+.register-competition-ticket__rows > .is-pending dd {
+  color: color-mix(in srgb, var(--color-text-muted) 80%, transparent);
+  font-weight: 400;
+}
+
+.register-competition-ticket__breakdown {
+  border-top: 1px dashed var(--color-border);
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding-top: 14px;
+}
+
+.register-competition-ticket__breakdown dt {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.register-competition-ticket__breakdown dd {
+  color: var(--color-text-primary);
+  flex: none;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.register-competition-ticket__total {
+  align-items: baseline;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 14px;
+}
+
+.register-competition-ticket__total span {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.register-competition-ticket__total strong {
+  animation: register-total-in var(--motion-moderate) var(--ease-out);
+  color: var(--color-accent);
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 2.4vw, 1.95rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+/* El total cambia: entra corto desde abajo. El valor nunca se interpola. */
+@keyframes register-total-in {
+  from {
+    opacity: 0.25;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Resumen mobile (debajo de 900px el lateral se oculta). La regla de
+   `.register-competition-ticket__breakdown` de arriba le daría `display: grid`
+   también en desktop: se repite acá el ocultamiento de register.css. */
+.register-competition-breakdown-mobile {
+  border-top: 1px dashed var(--color-border);
+  margin: 0;
+  padding-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .register-competition-ticket__breakdown.register-competition-breakdown-mobile {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .register-stages__button,
+  .register-profile-ready__review {
+    transition: none;
+  }
+
+  .register-competition-ticket__total strong {
+    animation: none;
+  }
+}

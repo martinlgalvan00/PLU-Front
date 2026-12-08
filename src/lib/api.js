@@ -45,6 +45,23 @@ async function parseResponse(response) {
 // creación de una orden) sin cortar de más.
 const DEFAULT_TIMEOUT_MS = 30000
 
+/**
+ * La primera de dos señales que se cancele. `AbortSignal.any` falta en Safari
+ * anterior a 17.4 (teléfonos de la puerta): ahí se reenvía a mano.
+ */
+function anySignal(a, b) {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b])
+  const controller = new AbortController()
+  for (const source of [a, b]) {
+    if (source.aborted) {
+      controller.abort(source.reason)
+      break
+    }
+    source.addEventListener('abort', () => controller.abort(source.reason), { once: true })
+  }
+  return controller.signal
+}
+
 export async function apiRequest(path, options = {}) {
   const url = `${env.apiUrl}${path}`
   const method = options.method ?? 'GET'
@@ -54,6 +71,9 @@ export async function apiRequest(path, options = {}) {
     // 'blob' devuelve `{ blob, headers }` en lugar del JSON: para descargar archivos.
     responseType = 'json',
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    // Cancelación de quien pidió (cambió el rango, se desmontó la pantalla).
+    // Se suma al plazo propio: cualquiera de los dos corta el pedido.
+    signal: callerSignal,
     ...requestOptions
   } = options
   const mutationHeaders = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())
@@ -62,6 +82,9 @@ export async function apiRequest(path, options = {}) {
 
   const timeoutController = new AbortController()
   const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs)
+  const signal = callerSignal
+    ? anySignal(timeoutController.signal, callerSignal)
+    : timeoutController.signal
   const sentAt = Date.now()
   const timeoutError = () =>
     new ApiError('El servicio está tardando más de lo esperado. Reintentá en unos segundos.', {
@@ -78,6 +101,8 @@ export async function apiRequest(path, options = {}) {
   try {
     return await readApiResponse()
   } catch (error) {
+    // Lo canceló quien lo pidió: no es una falla del servicio y no se avisa.
+    if (callerSignal?.aborted) throw callerSignal.reason ?? error
     if (timeoutController.signal.aborted && !(error instanceof ApiError)) throw timeoutError()
     throw error
   } finally {
@@ -94,10 +119,11 @@ export async function apiRequest(path, options = {}) {
           ...mutationHeaders,
           ...(headers ?? {}),
         },
-        signal: timeoutController.signal,
+        signal,
         ...requestOptions,
       })
     } catch (error) {
+      if (callerSignal?.aborted) throw callerSignal.reason ?? error
       if (error?.name === 'AbortError') throw timeoutError()
       throw new ApiError(
         'El servicio no está disponible en este momento. Reintentá en unos segundos.',
@@ -204,8 +230,8 @@ export function apiDelete(path) {
   return apiRequest(path, { method: 'DELETE' })
 }
 
-export function apiGet(path) {
-  return apiRequest(path)
+export function apiGet(path, { signal } = {}) {
+  return apiRequest(path, signal ? { signal } : {})
 }
 
 /**
