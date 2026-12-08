@@ -21,9 +21,11 @@ import { pdfTitleSize } from '../../lib/ticketPdf.js'
  *
  * Lleva el QR de ingreso: es privada, igual que la imagen para el teléfono.
  *
- * Con un torneo por delante, lo primero de los datos es cuándo compite:
- * `schedule` ("Día 1 · sáb 12 dic · Ronda 3.A") y `sessionDetail` ("Inicio
- * 14:00 · Plataforma 1"). Sin tanda asignada todavía dice "A confirmar".
+ * Con un torneo por delante, la portada lleva el nombre del evento y, debajo
+ * del troquel, va cuándo compite. Con la grilla cargada son casilleros de pase
+ * de embarque (`slots`: Día 1 · Ronda 3.A · Inicio 14:00 · Plataforma 1, de
+ * `competitionSlots`), lo primero que el atleta busca en la hoja. Sin día
+ * asignado todavía queda el renglón `schedule` con "A confirmar".
  */
 export default function CredentialPdfSheet({
   name = '',
@@ -38,6 +40,7 @@ export default function CredentialPdfSheet({
   categories = '',
   schedule = '',
   sessionDetail = '',
+  slots = [],
   heroSrc = null,
 }) {
   const { t } = useI18n()
@@ -48,9 +51,13 @@ export default function CredentialPdfSheet({
     { key: 'division', label: t('account.qr.pdf.division'), value: division },
     { key: 'category', label: t('account.qr.pdf.category'), value: categories },
   ].filter((cell) => cell.value)
-  const bannerTitle = season
-    ? t('account.qr.pdf.bannerSeason', { year: season })
-    : t('account.qr.pdf.banner')
+  // Con torneo, la portada es la del evento: la hoja se lee como su pase.
+  const bannerTitle = eventTitle
+    ? eventTitle
+    : season
+      ? t('account.qr.pdf.bannerSeason', { year: season })
+      : t('account.qr.pdf.banner')
+  const lineup = eventTitle && slots.length > 0 ? slots : null
 
   return (
     <article
@@ -108,6 +115,25 @@ export default function CredentialPdfSheet({
 
         <div className="ticket-pdf__perforation" aria-hidden />
 
+        {lineup ? (
+          <section className="ticket-pdf__lineup" aria-label={t('account.qr.door.facts.schedule')}>
+            <dl
+              className="ticket-pdf__lineup-grid"
+              style={{ gridTemplateColumns: `repeat(${lineup.length}, minmax(0, 1fr))` }}
+            >
+              {lineup.map((slot) => (
+                <div key={slot.key} className={`ticket-pdf__slot ticket-pdf__slot--${slot.key}`}>
+                  <dt>{slot.label}</dt>
+                  <dd>
+                    <span className="ticket-pdf__slot-value">{slot.value}</span>
+                    {slot.note ? <span className="ticket-pdf__slot-note">{slot.note}</span> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
+
         <section className="ticket-pdf__info">
           <dl className="ticket-pdf__holder">
             <div className="ticket-pdf__holder-row">
@@ -125,13 +151,7 @@ export default function CredentialPdfSheet({
           </dl>
 
           <dl className="ticket-pdf__details">
-            {eventTitle ? (
-              <div className="ticket-pdf__cell ticket-pdf__cell--event">
-                <dt>{t('account.qr.pdf.event')}</dt>
-                <dd>{eventTitle}</dd>
-              </div>
-            ) : null}
-            {eventTitle ? (
+            {eventTitle && !lineup ? (
               <div className="ticket-pdf__cell ticket-pdf__cell--schedule">
                 <dt>{t('account.qr.door.facts.schedule')}</dt>
                 <dd>

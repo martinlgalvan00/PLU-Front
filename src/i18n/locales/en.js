@@ -2099,6 +2099,9 @@ export default {
         scheduleTbd: 'To be confirmed',
         weighIn: 'Weigh-in',
         starts: 'Start',
+        day: 'Day',
+        session: 'Flight',
+        platform: 'Platform',
         membershipActive: 'Active',
         modality: {
           full_power: 'Full Power',

@@ -2123,6 +2123,9 @@ export default {
         scheduleTbd: 'A confirmar',
         weighIn: 'Pesaje',
         starts: 'Inicio',
+        day: 'Día',
+        session: 'Tanda',
+        platform: 'Plataforma',
         membershipActive: 'Vigente',
         modality: {
           full_power: 'Full Power',
