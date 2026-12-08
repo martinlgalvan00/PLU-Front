@@ -763,6 +763,38 @@
 
 /* ── Mobile: hoja inferior ───────────────────── */
 
+/* Pantallas angostas: el botón se guarda hacia abajo mientras la persona
+   scrollea hacia abajo (HelpDock → data-tucked) y vuelve al subir. Solo
+   transform y opacidad; sin animación con movimiento reducido. */
+@media (max-width: 900px) {
+  .help-dock__button {
+    /* La entrada no retiene su cuadro final (`both`): si no, le gana a la
+       opacidad y al transform de guardado. */
+    animation-fill-mode: backwards;
+    transition:
+      background var(--motion-fast) var(--ease-standard),
+      border-color var(--motion-fast) var(--ease-standard),
+      transform var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out);
+  }
+
+  .help-dock[data-tucked] .help-dock__button {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(calc(100% + var(--space-lg)));
+    transition:
+      transform var(--motion-base) var(--ease-exit),
+      opacity var(--motion-fast) var(--ease-exit);
+  }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .help-dock__button,
+  .help-dock[data-tucked] .help-dock__button {
+    transition: none;
+  }
+}
+
 @media (max-width: 640px) {
   /* La hoja ocupa el borde inferior. El lanzador se esconde para no
      tapar el pie; se cierra con la X, Escape o el velo. */

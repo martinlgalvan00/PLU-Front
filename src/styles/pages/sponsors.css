@@ -37,7 +37,7 @@
 .sponsors-cta--primary {
   background: var(--color-brand-action, var(--institution-gold));
   border-radius: 999px;
-  color: var(--color-bg-canvas, #0b0d10);
+  color: var(--color-brand-action-text);
   font-size: 14px;
   font-weight: 650;
   padding: 12px 22px;
@@ -358,7 +358,7 @@
   background: var(--color-brand-action, var(--institution-gold));
   border: 0;
   border-radius: 2px;
-  color: var(--color-bg-canvas, #0b0d10);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   font: inherit;

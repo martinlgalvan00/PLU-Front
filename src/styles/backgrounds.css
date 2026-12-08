@@ -40,6 +40,10 @@
   --color-brand-action: var(--plu-argentina-sky);
   --color-brand-action-hover: var(--plu-blue-300);
   --color-brand-action-text: var(--plu-obsidian);
+  /* Acento de los links institucionales (Recursos, Comunidad): en claro
+     apuntaba al azul nacional y sobre la isla no se leía. Mismo valor que
+     la banda institucional (hero-band.css). */
+  --institution-gold: var(--plu-argentina-sky);
   --institution-focus: var(--plu-blue-300);
   background-color: var(--plu-obsidian);
   color: var(--color-text-primary);

@@ -1,5 +1,6 @@
 import '../styles/pages/rulebook.css'
 import '../styles/pages/institutional-pages.css'
+import '../styles/pages/institutional-editorial.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ArrowUp, BookOpen, ChevronDown } from 'lucide-react'
 import { m, useScroll, useTransform } from 'motion/react'
@@ -330,7 +331,7 @@ export default function RulebookPage({ onNavigate }) {
   return (
     <main className="institutional-page rulebook-page--institutional">
       <InstitutionalPageHero
-        material="steel"
+        className="institutional-hero--editorial"
         aside={
           <dl className="institutional-hero__ledger">
             <div>

@@ -6,9 +6,16 @@
    plataforma — oscuro, una luz, el nombre que se enciende por tramos — porque
    ayuda a ubicarse en la federación con una sola lectura fuerte.
 
-   Lo usan PluPageHero con `material` (Calendario, Resultados, Récords,
-   Tienda, Nosotros) e InstitutionalPageHero con `material` (Comunidad, FAQ,
-   Contacto, Recursos, Reglamento, Estándares, Sponsors, Staff).
+   No todas las portadas son iguales: cada familia de página tiene la suya.
+   - Banda completa: las que presentan algo o a alguien. PluPageHero con
+     `material` (Tienda, Nosotros) e InstitutionalPageHero con `material`
+     (Comunidad, Sponsors, Staff).
+   - Banda compacta: las de listado. PluPageHero con `material` + `compact`
+     (Calendario, Resultados, Récords; ver plu-page-hero.css): ubica y cede
+     el primer pantallazo al contenido.
+   - Sin banda: documentos y ayuda (FAQ, Contacto, Recursos, Reglamento,
+     Estándares) van en la portada editorial, sin foto
+     (institutional-editorial.css).
 
    Una sola secuencia one-shot por portada:
    1. el material se asienta (backgrounds.css);

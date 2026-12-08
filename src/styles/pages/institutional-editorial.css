@@ -38,11 +38,11 @@
   width: clamp(56px, 8vw, 96px);
 }
 
+/* El titular usa la escala display de las portadas (Barlow, `--type-display-md`
+   en .institutional-hero h1). El tamaño y el tracking negativo de antes eran de
+   la época en Poppins: sobre Barlow comprimían el titular y lo dejaban más chico
+   que los títulos de sección de la misma página. */
 .institutional-hero--editorial h1 {
-  font-size: clamp(28px, 4.2vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
   max-width: 16ch;
 }
 
@@ -148,7 +148,6 @@
   }
 
   .institutional-hero--editorial h1 {
-    font-size: clamp(28px, 8vw, 40px);
     max-width: 14ch;
   }
 
@@ -158,6 +157,9 @@
 }
 
 /* ── Cierre oscuro (FAQ, Estándares) ────────────── */
+/* Es oscuro en los dos temas: el markup lleva `.surface-dark-island`, que
+   redeclara texto, acento y acción. Sin eso, en claro el kicker y el botón
+   heredaban el azul nacional del tema y quedaban sobre negro (1.7:1). */
 
 .institutional-closing {
   align-items: end;
@@ -220,7 +222,7 @@
   background: var(--color-brand-action, var(--institution-gold));
   border: 0;
   border-radius: 999px;
-  color: #0b0d10;
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   font: inherit;

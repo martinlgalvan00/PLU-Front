@@ -1205,10 +1205,10 @@
 
 .pitbull-dossier--minimal .pitbull-inscription__cta--primary {
   align-items: center;
-  background: var(--color-brand-gold, #f2b705);
+  background: var(--color-brand-action);
   border: none;
   border-radius: var(--border-radius-pill);
-  color: #14181f;
+  color: var(--color-brand-action-text);
   display: inline-flex;
   font-size: 13px;
   font-weight: 600;
@@ -4961,9 +4961,9 @@
 }
 
 .pitbull-page--premium .pitbull-inscription__cta--primary {
-  background: var(--color-brand-gold, #f2b705);
+  background: var(--color-brand-action);
   border: none;
-  color: #14181f;
+  color: var(--color-brand-action-text);
 }
 
 .pitbull-page--premium .pitbull-inscription__requirements--editorial {
@@ -7280,15 +7280,15 @@
 }
 
 .pitbull-inscription-deck__actions .pitbull-inscription__cta--primary {
-  background: var(--color-brand-gold, #f2b705);
-  border: 1px solid var(--color-brand-gold, #f2b705);
-  color: #14181f;
+  background: var(--color-brand-action);
+  border: 1px solid var(--color-brand-action);
+  color: var(--color-brand-action-text);
   min-width: 12.5rem;
 }
 
 .pitbull-inscription-deck__actions .pitbull-inscription__cta--primary:hover {
-  background: var(--plu-gold-400, #f5c518);
-  border-color: var(--plu-gold-400, #f5c518);
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
 }
 
 .pitbull-inscription-deck__actions .pitbull-inscription__cta--secondary {
@@ -7780,14 +7780,14 @@
 }
 
 .pitbull-inscription-shell__actions .pitbull-inscription__cta--primary {
-  background: var(--color-brand-gold, #f2b705);
-  border: 1px solid var(--color-brand-gold, #f2b705);
-  color: #14181f;
+  background: var(--color-brand-action);
+  border: 1px solid var(--color-brand-action);
+  color: var(--color-brand-action-text);
 }
 
 .pitbull-inscription-shell__actions .pitbull-inscription__cta--primary:hover {
-  background: var(--plu-gold-400, #f5c518);
-  border-color: var(--plu-gold-400, #f5c518);
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
 }
 
 .pitbull-inscription-shell__actions .pitbull-inscription__cta--primary:active,
@@ -11527,13 +11527,13 @@
 }
 
 .pitbull-page--premium .pitbull-inscription__cta--primary {
-  background: var(--color-brand-gold, #f2b705);
-  color: #14181f;
+  background: var(--color-brand-action);
+  color: var(--color-brand-action-text);
 }
 
 .pitbull-page--premium .pitbull-inscription__cta--primary:hover {
-  background: var(--plu-gold-400, #f5c518);
-  color: #14181f;
+  background: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
 }
 
 /* Hero — rail editorial (sin imagen) */
@@ -12789,9 +12789,9 @@
 }
 
 .pitbull-page--premium .pitbull-inscription-shell__actions .pitbull-inscription__cta--primary {
-  background: var(--color-brand-gold, #f2b705);
-  border: 1px solid var(--color-brand-gold, #f2b705);
-  color: var(--color-brand-action-text, #14181f);
+  background: var(--color-brand-action);
+  border: 1px solid var(--color-brand-action);
+  color: var(--color-brand-action-text);
   padding: 0 20px;
 }
 

@@ -136,7 +136,7 @@ export default function CommunityPage({ onNavigate }) {
               />
             </StaggerGroup>
 
-            <aside className="community-venue-note">
+            <aside className="community-venue-note surface-dark-island">
               <div className="community-venue-note__head">
                 <span>
                   <MapPin size={18} aria-hidden />

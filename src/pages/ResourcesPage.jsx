@@ -1,4 +1,5 @@
 import '../styles/pages/institutional-pages.css'
+import '../styles/pages/institutional-editorial.css'
 import { useMemo } from 'react'
 import {
   ArrowRight,
@@ -46,7 +47,7 @@ export default function ResourcesPage({ onNavigate }) {
   return (
     <main className="institutional-page resources-page">
       <InstitutionalPageHero
-        material="flag"
+        className="institutional-hero--editorial"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -178,7 +179,7 @@ export default function ResourcesPage({ onNavigate }) {
                 </article>
               ))}
             </div>
-            <aside className="resource-support__note">
+            <aside className="resource-support__note surface-dark-island">
               <span className="resource-support__note-mark" aria-hidden>
                 PLU
               </span>

@@ -13,6 +13,10 @@ export default function PluPageHero({
   chapter,
   children,
   className = '',
+  // Páginas de listado (Calendario, Resultados, Récords): banda baja y bajada
+  // al costado del título, así lo que la persona vino a buscar entra en el
+  // primer pantallazo.
+  compact = false,
   description,
   // Material de ambiente (backgrounds.css): con él, la portada es una banda
   // oscura a sangre con titular display. Cada página elige el suyo.
@@ -28,8 +32,9 @@ export default function PluPageHero({
   const materialClass = material
     ? ` plu-page-hero--banded surface-dark-island bg-surface bg-surface--${material}`
     : ''
+  const compactClass = compact ? ' plu-page-hero--compact' : ''
   const rootClass =
-    `plu-page-hero plu-page-hero--${variant} plu-page-hero--motion${alignClass}${asideClass}${materialClass} ${className}`.trim()
+    `plu-page-hero plu-page-hero--${variant} plu-page-hero--motion${alignClass}${asideClass}${materialClass}${compactClass} ${className}`.trim()
 
   const Root = reducedMotion ? 'header' : m.header
   const Breadcrumb = reducedMotion ? 'nav' : m.nav

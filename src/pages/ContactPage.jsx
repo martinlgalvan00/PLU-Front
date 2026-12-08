@@ -13,7 +13,6 @@ export default function ContactPage({ onNavigate }) {
   return (
     <main className="page institutional-page contact-page contact-page--institutional">
       <InstitutionalPageHero
-        material="chalk"
         aside={
           <dl className="institutional-hero__ledger">
             <div>

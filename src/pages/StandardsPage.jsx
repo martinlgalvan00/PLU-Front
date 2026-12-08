@@ -21,7 +21,6 @@ export default function StandardsPage({ onNavigate }) {
   return (
     <main className="institutional-page standards-page--institutional">
       <InstitutionalPageHero
-        material="midnight"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -141,7 +140,10 @@ export default function StandardsPage({ onNavigate }) {
         </Reveal>
 
         <Reveal delay={40}>
-          <section className="institutional-closing" aria-labelledby="standards-close-title">
+          <section
+            className="institutional-closing surface-dark-island"
+            aria-labelledby="standards-close-title"
+          >
             <h2 id="standards-close-title">{t('pages.standards.closeTitle')}</h2>
             <div className="institutional-closing__actions">
               <button

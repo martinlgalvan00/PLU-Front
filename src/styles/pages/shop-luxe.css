@@ -99,7 +99,7 @@
   background: var(--color-brand-action, var(--color-brand-gold));
   border: 0;
   border-radius: 2px;
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   font: inherit;

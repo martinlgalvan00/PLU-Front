@@ -4,9 +4,9 @@
    ========================================================= */
 
 .skip-link {
-  background: var(--institution-gold);
+  background: var(--color-brand-action);
   border-radius: 0 0 var(--institution-radius-control) var(--institution-radius-control);
-  color: #111419;
+  color: var(--color-brand-action-text);
   font-size: 13px;
   font-weight: 700;
   left: var(--institution-gutter);

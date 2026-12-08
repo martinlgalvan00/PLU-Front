@@ -35,7 +35,6 @@ export default function FAQPage({ onNavigate }) {
   return (
     <main className="institutional-page faq-page--institutional">
       <InstitutionalPageHero
-        material="midnight"
         aside={
           <dl className="institutional-hero__ledger">
             <div>
@@ -146,7 +145,10 @@ export default function FAQPage({ onNavigate }) {
           )}
         </MotionContentSwap>
 
-        <section className="institutional-closing" aria-labelledby="faq-support-title">
+        <section
+          className="institutional-closing surface-dark-island"
+          aria-labelledby="faq-support-title"
+        >
           <div className="institutional-closing__copy">
             <p className="institutional-closing__kicker">{t('pages.faq.supportEyebrow')}</p>
             <h2 id="faq-support-title">{t('pages.faq.notFoundTitle')}</h2>

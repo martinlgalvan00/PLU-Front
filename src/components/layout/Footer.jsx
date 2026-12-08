@@ -45,13 +45,48 @@ function FooterLink({ item, onNavigate, t }) {
 }
 
 /**
+ * El cierre a sangre depende de la página. Un mismo "Empezá tu recorrido ·
+ * Afiliarme ahora" al pie de todas hacía que el sitio se leyera como una
+ * plantilla, y en varias competía con la acción que la página ya ofrece.
+ *
+ * - `null`: sin cierre. La página tiene su propia acción principal o su propio
+ *   cierre (afiliación, entradas, tienda, ficha de evento, Nacional, FAQ, contacto, staff).
+ * - Una variante: kicker, título y acción propios de esa página.
+ * - Sin entrada: el cierre de siempre (home, comunidad, reglamento…).
+ */
+const CLOSING_BY_VIEW = {
+  members: null,
+  tickets: null,
+  shop: null,
+  national: null,
+  pitbull: null,
+  faq: null,
+  contact: null,
+  team: null,
+  staffApplication: null,
+  thanks: null,
+  eventPage: null,
+  events: { key: 'compete', target: 'members' },
+  results: { key: 'archive', target: 'events' },
+  records: { key: 'archive', target: 'events' },
+}
+const DEFAULT_CLOSING = { key: 'default', target: 'members' }
+
+function closingFor(view) {
+  if (view && Object.hasOwn(CLOSING_BY_VIEW, view)) return CLOSING_BY_VIEW[view]
+  return DEFAULT_CLOSING
+}
+
+/**
+ * `view`: la página actual; elige el cierre (ver CLOSING_BY_VIEW).
  * `checkoutFocus`: durante el alta, la inscripción, en toda el área logueada y
  * en Gracias (recién pagó)
  * se omite el bloque "Empezá tu recorrido · Afiliarme ahora" — otra acción
  * principal compitiendo con la que la persona vino a completar.
  */
-export default function Footer({ onNavigate, navEvents = [], checkoutFocus = false }) {
+export default function Footer({ onNavigate, navEvents = [], checkoutFocus = false, view }) {
   const { t } = useI18n()
+  const closing = checkoutFocus ? null : closingFor(view)
   const year = new Date().getFullYear()
   const groups = [
     { labelKey: 'navCompetition', items: competitionFooterItems(navEvents) },
@@ -79,23 +114,24 @@ export default function Footer({ onNavigate, navEvents = [], checkoutFocus = fal
 
       {/* Cierre a sangre: banda oscura en los dos temas con el magnesio como
           único material. Vive fuera de __inner para cubrir todo el ancho. */}
-      {checkoutFocus ? null : (
+      {closing === null ? null : (
         <div
           className="institutional-footer__cta surface-dark-island bg-surface bg-surface--chalk"
           data-photo="deferred"
+          data-closing={closing.key}
         >
           <ChalkField />
           <div className="institutional-footer__cta-inner">
-            <p className="institutional-footer__kicker">{t('footer.actionEyebrow')}</p>
-            <h2 className="institutional-footer__cta-title">{t('footer.actionTitle')}</h2>
+            <p className="institutional-footer__kicker">{t(`footer.closing.${closing.key}.eyebrow`)}</p>
+            <h2 className="institutional-footer__cta-title">{t(`footer.closing.${closing.key}.title`)}</h2>
 
             <div className="institutional-footer__cta-row">
               <button
                 type="button"
                 className="btn btn--gold institutional-footer__action-editorial motion-icon-shift"
-                onClick={() => onNavigate?.('members')}
+                onClick={() => onNavigate?.(closing.target)}
               >
-                <span>{t('footer.actionCta')}</span>
+                <span>{t(`footer.closing.${closing.key}.cta`)}</span>
                 <ArrowRight size={18} aria-hidden className="motion-icon-shift__target" />
               </button>
               {/* Secundaria con rótulo: el correo suelto se leía como texto,

@@ -331,6 +331,48 @@
   max-width: 46ch;
 }
 
+/* ── Banda compacta (páginas de listado) ─────────────────────────────────
+   Calendario, Resultados y Récords: la portada ubica y cede el lugar. Banda
+   más baja, titular en la escala media y, desde tablet ancho, la bajada al
+   costado del título en vez de debajo. Las portadas que presentan (Tienda,
+   Nosotros) siguen en la banda completa. */
+.plu-page-hero.plu-page-hero--banded.plu-page-hero--compact {
+  padding: calc(var(--header-height) + clamp(20px, 3vw, 44px)) var(--institution-gutter)
+    clamp(24px, 3vw, 44px);
+}
+
+.plu-page-hero--compact .plu-page-hero__breadcrumb {
+  margin-bottom: clamp(12px, 1.8vw, 22px);
+}
+
+.plu-page-hero.plu-page-hero--banded.plu-page-hero--compact .plu-page-hero__title {
+  font-size: var(--type-display-md);
+  max-width: 16ch;
+}
+
+@media (min-width: 901px) {
+  .plu-page-hero--compact .plu-page-hero__copy,
+  .plu-page-hero--compact.plu-page-hero--solo .plu-page-hero__copy {
+    align-items: end;
+    column-gap: clamp(40px, 6vw, 112px);
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 44ch);
+    max-width: none;
+  }
+
+  .plu-page-hero--compact .plu-page-hero__breadcrumb,
+  .plu-page-hero--compact .plu-page-hero__chapter,
+  .plu-page-hero--compact .plu-page-hero__extra {
+    grid-column: 1 / -1;
+  }
+
+  .plu-page-hero--banded.plu-page-hero--compact .plu-page-hero__desc {
+    margin: 0;
+    /* Alineada con la base del titular, no con su caja. */
+    padding-bottom: 0.4em;
+  }
+}
+
 /* Entrada one-shot de la banda: el material llega con un leve acercamiento
    (la seda ya trae su deriva). La regla nacional, el titular por palabras y
    el parallax viven en hero-band.css, compartidos con la portada
@@ -348,5 +390,13 @@
 
   .plu-page-hero.plu-page-hero--banded .plu-page-hero__title {
     font-size: clamp(44px, 13vw, 64px);
+  }
+
+  .plu-page-hero.plu-page-hero--banded.plu-page-hero--compact {
+    padding: calc(var(--header-height) + 16px) var(--institution-gutter) 28px;
+  }
+
+  .plu-page-hero.plu-page-hero--banded.plu-page-hero--compact .plu-page-hero__title {
+    font-size: clamp(36px, 10.5vw, 52px);
   }
 }

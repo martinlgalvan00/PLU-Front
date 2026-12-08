@@ -352,7 +352,7 @@
 
 .launch-teaser__cta--primary {
   background: var(--color-brand-action);
-  color: #0b0c10;
+  color: var(--color-brand-action-text);
 }
 
 .launch-teaser__cta--primary:hover {

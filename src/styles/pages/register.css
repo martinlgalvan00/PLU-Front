@@ -4384,7 +4384,7 @@
 .register-confirmation__cta--primary {
   background: var(--color-brand-action);
   border: 1px solid rgba(0, 0, 0, 0.1);
-  color: #14181f;
+  color: var(--color-brand-action-text);
 }
 
 .register-confirmation__cta--primary:hover {
