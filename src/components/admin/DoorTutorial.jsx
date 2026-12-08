@@ -54,12 +54,6 @@ function readWatched(key, chapters) {
   }
 }
 
-/** 44 → "0:44". */
-function formatDuration(seconds) {
-  const total = Math.round(seconds)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
-
 /** Lee un objeto anidado de los mensajes por su ruta ('admin.checkinApp.guide'). */
 function messagesAt(messages, path) {
   return path.split('.').reduce((node, key) => node?.[key], messages) ?? {}
@@ -99,7 +93,6 @@ export default function DoorTutorial({
   // La portada del capítulo es HTML con los colores del tema (el póster del
   // video era una placa blanca que encandilaba en oscuro) y se va al reproducir.
   const [started, setStarted] = useState(false)
-  const [duration, setDuration] = useState(null)
   // Solo arranca solo cuando lo pidió un toque (capítulo o "Siguiente"):
   // abrir la pestaña no reproduce nada.
   const [autoplay, setAutoplay] = useState(false)
@@ -120,10 +113,7 @@ export default function DoorTutorial({
   }, [watched, watchedKey, onWatchedChange, total])
 
   function selectChapter(id) {
-    if (id !== active) {
-      setStarted(false)
-      setDuration(null)
-    }
+    if (id !== active) setStarted(false)
     setActive(id)
     setEnded(false)
     setAutoplay(true)
@@ -174,9 +164,10 @@ export default function DoorTutorial({
               controls
               playsInline
               autoPlay={autoplay}
-              preload="metadata"
+              // Nada se baja hasta el play: con "metadata", abrir el tutorial
+              // ya traía ~450 kB del video para mostrar su duración.
+              preload="none"
               aria-labelledby="door-guide-chapter"
-              onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
               onPlay={() => {
                 setStarted(true)
                 setEnded(false)
@@ -203,9 +194,6 @@ export default function DoorTutorial({
               <span className="door-guide__cover-play">
                 <Play size={18} aria-hidden />
                 {g('play')}
-                {Number.isFinite(duration) ? (
-                  <span className="door-guide__cover-time">{formatDuration(duration)}</span>
-                ) : null}
               </span>
             </button>
           ) : null}

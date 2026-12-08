@@ -353,8 +353,8 @@ export function writeVideo(capture, outDir, file) {
   // Póster: la portada ya asentada (las piezas terminan de entrar a ~1,4 s).
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', '2', '-i', mp4,
-    '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '4',
-    path.join(outDir, `${file}.jpg`),
+    '-frames:v', '1', '-vf', 'scale=540:-2', '-c:v', 'libwebp', '-quality', '75',
+    path.join(outDir, `${file}.webp`),
   ])
   const kb = Math.round(statSync(mp4).size / 1024)
   console.log(`✓ ${path.relative(process.cwd(), mp4)} (${capture.frames.length} cuadros, ${kb} KB)`)

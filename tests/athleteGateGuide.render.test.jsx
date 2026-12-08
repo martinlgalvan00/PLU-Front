@@ -32,7 +32,7 @@ describe('AthleteGateGuide', () => {
     // Antes del play no hay video: solo el póster, que baja en diferido.
     expect(video()).toBeNull()
     const poster = document.querySelector('.ticket-guide__player img')
-    expect(poster.getAttribute('src')).toBe('/tutorials/atleta/mostrar.jpg')
+    expect(poster.getAttribute('src')).toBe('/tutorials/atleta/mostrar.webp')
     expect(poster.getAttribute('loading')).toBe('lazy')
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     expect(video().getAttribute('src')).toBe('/tutorials/atleta/mostrar.mp4')

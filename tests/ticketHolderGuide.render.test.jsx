@@ -34,13 +34,13 @@ describe('TicketHolderGuide', () => {
     // Sin play no hay video ni pedido del .mp4: solo el póster en diferido.
     expect(video()).toBeNull()
     const poster = document.querySelector('.ticket-guide__player img')
-    expect(poster.getAttribute('src')).toBe('/tutorials/entradas/entrar.jpg')
+    expect(poster.getAttribute('src')).toBe('/tutorials/entradas/entrar.webp')
     expect(poster.getAttribute('loading')).toBe('lazy')
     expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrar.mp4')
-    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/entrar.jpg')
+    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/entrar.webp')
     expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalled()
   })
 
