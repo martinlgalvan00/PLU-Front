@@ -20,6 +20,10 @@ import { pdfTitleSize } from '../../lib/ticketPdf.js'
  * `[data-ticket-qr]`, y se descarta.
  *
  * Lleva el QR de ingreso: es privada, igual que la imagen para el teléfono.
+ *
+ * Con un torneo por delante, lo primero de los datos es cuándo compite:
+ * `schedule` ("Día 1 · sáb 12 dic · Ronda 3.A") y `sessionDetail` ("Inicio
+ * 14:00 · Plataforma 1"). Sin tanda asignada todavía dice "A confirmar".
  */
 export default function CredentialPdfSheet({
   name = '',
@@ -32,6 +36,8 @@ export default function CredentialPdfSheet({
   eventTitle = '',
   division = '',
   categories = '',
+  schedule = '',
+  sessionDetail = '',
   heroSrc = null,
 }) {
   const { t } = useI18n()
@@ -47,13 +53,18 @@ export default function CredentialPdfSheet({
     : t('account.qr.pdf.banner')
 
   return (
-    <article className="ticket-pdf ticket-pdf--credential" data-ticket-sheet>
+    <article
+      className={`ticket-pdf ticket-pdf--credential${eventTitle ? ' ticket-pdf--credential-meet' : ''}`}
+      data-ticket-sheet
+    >
       <p className="ticket-pdf__running">
         <span>{t('account.qr.pdf.eyebrow')}</span>
       </p>
 
       <header className="ticket-pdf__head">
-        <h1 className={`ticket-pdf__title${name.length > 34 ? ' ticket-pdf__title--long' : ''}`}>{name}</h1>
+        <h1 className={`ticket-pdf__title${name.length > 34 ? ' ticket-pdf__title--long' : ''}`}>
+          {name}
+        </h1>
         <p className="ticket-pdf__date">{t('account.qr.pdf.subtitle')}</p>
       </header>
 
@@ -71,7 +82,10 @@ export default function CredentialPdfSheet({
             <BrandLogo variant="argentina" height={54} crossOrigin="anonymous" />
             <span className="ticket-pdf__seal">{t('account.qr.pdf.seal')}</span>
           </div>
-          <p className="ticket-pdf__banner-title" style={{ fontSize: `${pdfTitleSize(bannerTitle)}px` }}>
+          <p
+            className="ticket-pdf__banner-title"
+            style={{ fontSize: `${pdfTitleSize(bannerTitle)}px` }}
+          >
             {bannerTitle}
           </p>
         </div>
@@ -111,6 +125,17 @@ export default function CredentialPdfSheet({
               <div className="ticket-pdf__cell ticket-pdf__cell--event">
                 <dt>{t('account.qr.pdf.event')}</dt>
                 <dd>{eventTitle}</dd>
+              </div>
+            ) : null}
+            {eventTitle ? (
+              <div className="ticket-pdf__cell ticket-pdf__cell--schedule">
+                <dt>{t('account.qr.door.facts.schedule')}</dt>
+                <dd>
+                  {schedule || t('account.qr.door.scheduleTbd')}
+                  {sessionDetail ? (
+                    <span className="ticket-pdf__schedule-detail">{sessionDetail}</span>
+                  ) : null}
+                </dd>
               </div>
             ) : null}
             {details.map((cell) => (

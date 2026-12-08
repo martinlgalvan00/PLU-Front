@@ -78,7 +78,8 @@ function tracked(ctx, text, x, y, spacingPx) {
  * @param {string} data.code         Número de socio o código visible.
  * @param {string} data.qrSrc        Data URL del QR ya generado.
  * @param {object} data.labels       Textos ya traducidos.
- * @param {Array<{label: string, value: string}>} [data.facts]
+ * @param {Array<{label: string, value: string, note?: string}>} [data.facts]
+ *   `note`: segundo renglón tenue debajo del valor (plataforma y horario).
  * @param {{display: string, utterance: string} | null} [data.spoken]
  * @returns {Promise<Blob>}
  */
@@ -160,15 +161,24 @@ export async function renderCredentialImage({ name, code, qrSrc, labels, facts =
   // QR sobre placa blanca, centrado: lo que la puerta tiene que leer. Todo
   // fluye de arriba hacia abajo; nada se ancla al pie (un nombre de dos
   // renglones empujaría los datos encima del cierre).
-  const plate = 600
-  const plateX = (WIDTH - plate) / 2
+  // La placa mide 600 salvo que lo de abajo (código hablado, datos y pie) no
+  // entre: un nombre de dos renglones más "Día y tanda" con su detalle
+  // empujaban el pie fuera de la imagen. Se achica lo justo, nunca bajo 480.
   const plateY = y + 54 + 72
+  const below =
+    70 +
+    (spoken?.display ? 72 : 0) +
+    56 +
+    facts.reduce((sum, fact) => sum + 68 + (fact.note ? 38 : 0), 0) +
+    64
+  const plate = Math.max(480, Math.min(600, HEIGHT - 48 - plateY - below))
+  const plateX = (WIDTH - plate) / 2
   ctx.fillStyle = '#ffffff'
   ctx.beginPath()
   if (ctx.roundRect) ctx.roundRect(plateX, plateY, plate, plate, 20)
   else ctx.rect(plateX, plateY, plate, plate)
   ctx.fill()
-  const inset = 40
+  const inset = Math.round(plate / 15)
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(qr, plateX + inset, plateY + inset, plate - inset * 2, plate - inset * 2)
   ctx.imageSmoothingEnabled = true
@@ -187,18 +197,34 @@ export async function renderCredentialImage({ name, code, qrSrc, labels, facts =
   }
   ctx.textAlign = 'left'
 
-  // Datos: renglones con regla fina, sin cajas.
+  // Datos: renglones con regla fina, sin cajas. Un valor largo ("Día 1 · sáb
+  // 12 dic · Ronda 3.A") se achica antes de pisar la etiqueta; `note` es un
+  // segundo renglón más tenue ("Inicio 14:00 · Plataforma 1").
   y += 56
   for (const fact of facts) {
     ctx.fillStyle = rule
     ctx.fillRect(PAD, y, WIDTH - PAD * 2, 2)
     ctx.fillStyle = muted
     ctx.font = `500 24px ${body}`
-    tracked(ctx, fact.label.toUpperCase(), PAD, y + 48, 3)
+    const label = fact.label.toUpperCase()
+    tracked(ctx, label, PAD, y + 48, 3)
+    const labelWidth = ctx.measureText(label).width + label.length * 3
+    const room = WIDTH - PAD * 2 - labelWidth - 32
+    let valueSize = 30
+    ctx.font = `600 ${valueSize}px ${body}`
+    while (ctx.measureText(fact.value).width > room && valueSize > 22) {
+      valueSize -= 2
+      ctx.font = `600 ${valueSize}px ${body}`
+    }
     ctx.fillStyle = white
-    ctx.font = `600 30px ${body}`
     ctx.textAlign = 'right'
     ctx.fillText(fact.value, WIDTH - PAD, y + 50)
+    if (fact.note) {
+      ctx.fillStyle = muted
+      ctx.font = `500 24px ${body}`
+      ctx.fillText(fact.note, WIDTH - PAD, y + 88)
+      y += 38
+    }
     ctx.textAlign = 'left'
     y += 68
   }

@@ -468,14 +468,24 @@ export default function QrCredentialSection({
 
   // Lo que se dicta: el XXX-XXX del atleta y, si todavía no llegó, el socio.
   const spokenCode = athleteSpokenCode({ doorCode, memberCode, locale })
+  // "Pesaje 08:30 · Inicio 09:00 · Plataforma 1" en el PDF y la imagen.
+  const scheduleLabels = { weighIn: t('account.qr.door.weighIn'), starts: t('account.qr.door.starts') }
   // La imagen para el teléfono: lo mismo que el modo puerta, sin red.
   async function downloadCredential() {
     if (!qrSrc || downloadState === 'busy') return
     setDownloadState('busy')
     try {
-      const meetFacts = competitorFacts(primaryMeet, { locale })
+      const meetFacts = competitorFacts(primaryMeet, { locale, labels: scheduleLabels })
       const facts = [
         primaryMeet?.event ? { label: t('account.qr.imageEvent'), value: primaryMeet.event } : null,
+        // Cuándo compite, pegado al evento: es lo que el atleta busca en la imagen.
+        primaryMeet?.event
+          ? {
+              label: t('account.qr.door.facts.schedule'),
+              value: meetFacts?.schedule || t('account.qr.door.scheduleTbd'),
+              note: meetFacts?.sessionDetail || '',
+            }
+          : null,
         meetFacts?.division
           ? { label: t('account.qr.door.facts.division'), value: meetFacts.division }
           : null,
@@ -511,7 +521,7 @@ export default function QrCredentialSection({
   const pdfState = pdf.busy ? 'busy' : pdf.failed ? 'error' : 'idle'
   function downloadCredentialPdf() {
     if (!qrSrc || !credentialCode || pdf.busy || downloadState === 'busy') return
-    const meetFacts = competitorFacts(primaryMeet, { locale })
+    const meetFacts = competitorFacts(primaryMeet, { locale, labels: scheduleLabels })
     const name = athlete?.fullName ?? ''
     return pdf.run({
       items: [
@@ -530,6 +540,8 @@ export default function QrCredentialSection({
             eventTitle: primaryMeet?.event ?? '',
             division: meetFacts?.division ?? '',
             categories: meetFacts?.categories?.join(' · ') ?? '',
+            schedule: meetFacts?.schedule ?? '',
+            sessionDetail: meetFacts?.sessionDetail ?? '',
           },
         },
       ],
