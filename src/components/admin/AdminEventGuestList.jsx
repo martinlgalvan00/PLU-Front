@@ -73,7 +73,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
   const [query, setQuery] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [ticketTypeId, setTicketTypeId] = useState('')
-  const [label, setLabel] = useState('')
+  // Lo que lee Seguridad al escanear (y el sello del PDF). Precargado como en
+  // "Emitir entrada"; para prensa o sponsors se cambia antes de emitir.
+  const [label, setLabel] = useState(() => t('admin.ticketIssue.labelDefault'))
   const [raw, setRaw] = useState('')
   const [sendEmail, setSendEmail] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -81,6 +83,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
   const [result, setResult] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
   const fileInputRef = useRef(null)
+  // Callback ref: la lista aparece recién cuando hay invitados cargados.
+  const [rosterEl, setRosterEl] = useState(null)
+  const tableLayout = useRosterTableLayout(rosterEl)
   const loadGeneration = useRef(0)
   const pdf = useTicketPdfExport()
   const [pdfLoading, setPdfLoading] = useState('')
@@ -132,7 +137,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
 
   /** Arma y baja los PDF: uno suelto, o varios en un ZIP. */
   function runPdf(passes) {
-    const items = passes.filter((pass) => pass.qrToken).map((pass) => guestPassPdfItem(pass, event, locale))
+    const items = passes
+      .filter((pass) => pass.qrToken)
+      .map((pass) => guestPassPdfItem(pass, event, locale))
     if (items.length === 0) {
       notifyError(t('admin.guestList.pdfNone'))
       return
@@ -223,7 +230,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
       return (
         <div className="admin-guest-list__status">
           <Pill tone="success">{t('admin.guestList.statusCheckedIn')}</Pill>
-          <small title={row.checkedInGate ?? undefined}>{formatTime(row.checkedInAt, locale)}</small>
+          <small title={row.checkedInGate ?? undefined}>
+            {formatTime(row.checkedInAt, locale)}
+          </small>
         </div>
       )
     }
@@ -234,7 +243,10 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
   const canSubmit = Boolean(ticketTypeId) && validCount > 0 && !submitting
 
   return (
-    <section className="admin-event-security admin-guest-list" aria-labelledby="admin-guest-list-title">
+    <section
+      className="admin-event-security admin-guest-list"
+      aria-labelledby="admin-guest-list-title"
+    >
       <header className="admin-event-security__head">
         <div className="admin-event-security__head-copy">
           <h3 id="admin-guest-list-title">{t('admin.guestList.title')}</h3>
@@ -273,14 +285,18 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
               ]}
               required
             />
-            <Field
-              name="guest-label"
-              label={t('admin.guestList.label')}
-              value={label}
-              maxLength={60}
-              placeholder={t('admin.guestList.labelPlaceholder')}
-              onChange={(changeEvent) => setLabel(changeEvent.target.value)}
-            />
+            <div className="admin-guest-list__label">
+              <Field
+                name="guest-label"
+                label={t('admin.guestList.label')}
+                value={label}
+                maxLength={60}
+                placeholder={t('admin.guestList.labelPlaceholder')}
+                aria-describedby="admin-guest-list-label-hint"
+                onChange={(changeEvent) => setLabel(changeEvent.target.value)}
+              />
+              <small id="admin-guest-list-label-hint">{t('admin.guestList.labelHint')}</small>
+            </div>
           </div>
 
           <div className="admin-guest-list__paste">
@@ -385,7 +401,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
       {result ? (
         <p className="admin-guest-list__result" role="status">
           {t('admin.guestList.resultIssued', { count: result.issued })}
-          {result.emailed > 0 ? ` · ${t('admin.guestList.resultEmailed', { count: result.emailed })}` : ''}
+          {result.emailed > 0
+            ? ` · ${t('admin.guestList.resultEmailed', { count: result.emailed })}`
+            : ''}
           {result.skipped.length > 0
             ? ` · ${t('admin.guestList.resultSkipped', { count: result.skipped.length })}`
             : ''}
@@ -397,9 +415,15 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
               aria-busy={pdfLoading === 'issued'}
               // Por la misma ruta que la lista: la hoja sale igual (con las
               // jornadas del pase) y la entrega queda en la auditoría.
-              onClick={() => downloadPasses([...new Set(result.passes.map((pass) => pass.orderId))], 'issued')}
+              onClick={() =>
+                downloadPasses([...new Set(result.passes.map((pass) => pass.orderId))], 'issued')
+              }
             >
-              {pdfLoading === 'issued' ? <LoaderCircle size={14} aria-hidden className="is-spinning" /> : <FileDown size={14} aria-hidden />}
+              {pdfLoading === 'issued' ? (
+                <LoaderCircle size={14} aria-hidden className="is-spinning" />
+              ) : (
+                <FileDown size={14} aria-hidden />
+              )}
               {t('admin.guestList.pdfIssued', { count: result.passes.length })}
             </Button>
           ) : null}
@@ -434,13 +458,17 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
       ) : null}
 
       {loadError ? (
-        <AdminApiConnectionNotice error={loadError} retrying={loading} onRetry={() => void load()} />
+        <AdminApiConnectionNotice
+          error={loadError}
+          retrying={loading}
+          onRetry={() => void load()}
+        />
       ) : loading && guests.length === 0 ? (
         <p className="admin-event-security__empty">{t('admin.ticketOrders.loading')}</p>
       ) : guests.length === 0 ? (
         <p className="admin-event-security__empty">{t('admin.guestList.empty')}</p>
       ) : (
-        <div className="admin-event-security__roster">
+        <div className="admin-event-security__roster" ref={setRosterEl}>
           <div className="admin-toolbar">
             <div className="admin-toolbar__row admin-guest-list__toolbar">
               <AdminFilterSearch
@@ -449,10 +477,14 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
                 onQueryChange={setQuery}
               />
               <small className="admin-guest-list__count" role="status">
-                {t('admin.guestList.total', {
-                  active: summary.active,
-                  checkedIn: summary.checkedIn,
-                })}
+                {[
+                  summary.active === 1
+                    ? t('admin.guestList.totalActiveOne')
+                    : t('admin.guestList.totalActive', { count: summary.active }),
+                  summary.checkedIn === 1
+                    ? t('admin.guestList.totalCheckedInOne')
+                    : t('admin.guestList.totalCheckedIn', { count: summary.checkedIn }),
+                ].join(' · ')}
               </small>
               {canEdit && downloadableIds.length > 0 ? (
                 <Button
@@ -467,7 +499,9 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
                   ) : (
                     <FileDown size={14} aria-hidden />
                   )}
-                  {pdfBusy ? t('admin.guestList.pdfBusy') : t('admin.guestList.pdfAll', { count: downloadableIds.length })}
+                  {pdfBusy
+                    ? t('admin.guestList.pdfBusy')
+                    : t('admin.guestList.pdfAll', { count: downloadableIds.length })}
                 </Button>
               ) : null}
             </div>
@@ -475,6 +509,7 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
           <AdminDataTable
             className="admin-data-table--guest-list"
             density="compact"
+            layout={tableLayout}
             rows={rows}
             emptyMessage={t('admin.guestList.emptySearch')}
             columns={[
@@ -560,6 +595,27 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
       ) : null}
     </section>
   )
+}
+
+/**
+ * Cuatro columnas cortas (invitado, rótulo, estado, acciones) entran en una
+ * tabla mucho antes que el umbral general de las cards (899 px): en la
+ * columna del evento, a 1280 px, cada invitado era una card alta con una
+ * franja casi vacía para dos botones. Desde 600 px, tabla.
+ */
+const ROSTER_TABLE_MIN = 600
+
+function useRosterTableLayout(el) {
+  const [layout, setLayout] = useState('auto')
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const sync = () => setLayout(el.clientWidth >= ROSTER_TABLE_MIN ? 'table' : 'auto')
+    const observer = new ResizeObserver(sync)
+    observer.observe(el)
+    sync()
+    return () => observer.disconnect()
+  }, [el])
+  return layout
 }
 
 function GuestCancelDialog({ guest, onCancel, onConfirm }) {

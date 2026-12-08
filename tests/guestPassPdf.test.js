@@ -142,9 +142,46 @@ describe('guestPassPdfItem', () => {
     expect(guestPassPdfItem(bare, EVENT, 'es').props.dayLabel).toBe('')
   })
 
+  it('cada jornada de un pase de varios días va en su renglón; uno a elección, no', () => {
+    expect(guestPassPdfItem(pass, EVENT, 'es').props.dayLines).toHaveLength(2)
+    expect(
+      guestPassPdfItem({ ...pass, validityMode: 'first_entry_day' }, EVENT, 'es').props.dayLines,
+    ).toEqual([])
+  })
+
+  it('la fecha sale de las jornadas, con año', () => {
+    expect(guestPassPdfItem(pass, EVENT, 'es').props.date).toBe('Sáb 12 y dom 13 dic 2026')
+  })
+
+  it('el rótulo de la cortesía va en el sello y el acceso dice el tipo, sin repetirlo', () => {
+    const props = guestPassPdfItem(
+      { ...pass, label: 'Invitado especial', credentialLabel: 'Invitado especial' },
+      EVENT,
+      'es',
+    ).props
+    expect(props.seal).toBe('Invitado especial')
+    expect(props.accessTitle).not.toMatch(/invitado/i)
+    expect(props.accessTitle).toMatch(/2 d[ií]as/i)
+  })
+
+  it('sin rótulo no hay sello: queda "Entrada oficial"', () => {
+    expect(guestPassPdfItem(pass, EVENT, 'es').props.seal).toBe('')
+  })
+
   it('el QR lleva el token y el evento, como la entrada en pantalla', () => {
     const item = guestPassPdfItem(pass, EVENT, 'es')
     expect(item.qrText).toContain('credencial=tok-1')
     expect(item.qrText).toContain('evento=pitbull-classic-2026')
+  })
+})
+
+describe('formatEventDateRange', () => {
+  it('dos jornadas del mismo mes, con año', async () => {
+    const { formatEventDateRange } = await import('../src/lib/ticketPdf.js')
+    expect(formatEventDateRange(['2026-12-13', '2026-12-12'])).toBe('Sáb 12 y dom 13 dic 2026')
+    expect(formatEventDateRange(['2026-12-12'])).toBe('Sáb 12 dic 2026')
+    expect(formatEventDateRange(['2026-12-12', '2026-12-13', '2026-12-14'])).toBe('12 al 14 dic 2026')
+    expect(formatEventDateRange(['2026-12-31', '2027-01-01'])).toBe('Jue 31 dic 2026 y vie 1 ene 2027')
+    expect(formatEventDateRange(['no-es-fecha'])).toBe('')
   })
 })

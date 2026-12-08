@@ -897,9 +897,21 @@
 }
 
 .admin-guest-list__form-row {
+  align-items: start;
   display: grid;
   gap: var(--space-md);
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-guest-list__label {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-guest-list__label small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .admin-guest-list__paste {
@@ -1231,18 +1243,54 @@
 }
 
 .admin-ticket-issue__form {
-  align-items: end;
+  align-items: start;
   display: grid;
   gap: var(--space-md);
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.4fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.admin-ticket-issue__mail {
+/* Primera fila: qué entrada y qué lee Seguridad al escanear, mitad y mitad.
+   Segunda: la persona, en tercios. Tercera: el mail y emitir. */
+.admin-ticket-issue__form > .field {
+  grid-column: span 2;
+}
+
+.admin-ticket-issue__form > .field:first-child {
   grid-column: 1 / span 3;
 }
 
+.admin-ticket-issue__mail {
+  align-self: center;
+  grid-column: 1 / span 4;
+}
+
+.admin-ticket-issue__label {
+  display: grid;
+  gap: 6px;
+  grid-column: 4 / span 3;
+}
+
+.admin-ticket-issue__label small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Rótulo con el que quedó: lo que va a leer Seguridad. */
+.admin-ticket-issue__result-label {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-weight: 600;
+  justify-self: start;
+  padding: 2px 10px;
+}
+
 .admin-ticket-issue__submit {
+  align-self: center;
   display: flex;
+  grid-column: 5 / span 2;
   justify-content: flex-end;
 }
 
@@ -1311,6 +1359,12 @@
 @media (max-width: 1100px) {
   .admin-ticket-issue__form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-ticket-issue__form > .field,
+  .admin-ticket-issue__form > .field:first-child,
+  .admin-ticket-issue__label {
+    grid-column: auto;
   }
 
   .admin-ticket-issue__mail {

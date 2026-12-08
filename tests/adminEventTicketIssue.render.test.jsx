@@ -4,6 +4,7 @@ import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import AdminEventTicketIssue from '../src/components/admin/AdminEventTicketIssue.jsx'
 
 vi.mock('../src/services/ticketApi.js', () => ({
+  fetchGuestPasses: vi.fn(),
   issueGuestTickets: vi.fn(),
   issueTestTicket: vi.fn(),
 }))
@@ -76,7 +77,7 @@ describe('AdminEventTicketIssue', () => {
     await waitFor(() => expect(screen.getByText('K4M-7QP')).toBeTruthy())
     expect(issueGuestTickets).toHaveBeenCalledWith('pitbull-classic-2026', {
       ticketTypeId: 'type-general',
-      label: '',
+      label: 'Invitado especial',
       sendEmail: false,
       guests: [{ fullName: 'Prensa Uno', dni: '40111222', email: '' }],
     })
@@ -127,7 +128,7 @@ describe('AdminEventTicketIssue', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
 
-    expect(pdfRun).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
     const request = pdfRun.mock.calls[0][0]
     expect(request.filename).toBe('entrada-pitbull-classic-2026-prensa-uno-tck-1.pdf')
     expect(request.items).toHaveLength(1)
@@ -143,6 +144,68 @@ describe('AdminEventTicketIssue', () => {
       ticketCode: 'TCK-1',
     })
     expect(JSON.stringify(item.props)).not.toContain('40111222')
+  })
+
+  it('el rótulo viaja con la emisión y el PDF sale de la lista, con sello y jornadas', async () => {
+    const { fetchGuestPasses, issueGuestTickets } = await import('../src/services/ticketApi.js')
+    issueGuestTickets.mockResolvedValue({
+      issued: 1,
+      emailed: 0,
+      skipped: [],
+      passes: [
+        {
+          orderId: 'order-1',
+          attendeeName: 'Persona Uno',
+          gateCode: 'K4M-7QP',
+          ticketCode: 'TCK-1',
+          qrToken: 'tok-1',
+          credentialLabel: 'Prensa acreditada',
+          email: null,
+        },
+      ],
+    })
+    fetchGuestPasses.mockResolvedValue([
+      {
+        orderId: 'order-1',
+        ticketId: 't-1',
+        attendeeName: 'Persona Uno',
+        attendeeDni: '40111222',
+        gateCode: 'K4M-7QP',
+        ticketCode: 'TCK-1',
+        qrToken: 'tok-1',
+        credentialLabel: 'Prensa acreditada',
+        ticketTypeName: 'Público general 2 días',
+        validityMode: 'event_days',
+        accessDays: [
+          { label: 'Día 1', date: '2026-12-12', dayIndex: 1 },
+          { label: 'Día 2', date: '2026-12-13', dayIndex: 2 },
+        ],
+        label: 'Prensa acreditada',
+      },
+    ])
+    renderIssue()
+
+    const labelInput = screen.getByLabelText('Rótulo en la puerta')
+    expect(labelInput.value).toBe('Invitado especial')
+    fireEvent.change(labelInput, { target: { value: 'Prensa acreditada' } })
+    fireEvent.change(screen.getByLabelText('Nombre y apellido'), { target: { value: 'Persona Uno' } })
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40111222' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
+
+    await waitFor(() => expect(issueGuestTickets).toHaveBeenCalled())
+    expect(issueGuestTickets.mock.calls[0][1].label).toBe('Prensa acreditada')
+    expect(await screen.findByText('Prensa acreditada')).toBeTruthy()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
+    expect(fetchGuestPasses).toHaveBeenCalledWith('pitbull-classic-2026', ['order-1'])
+    const [item] = pdfRun.mock.calls[0][0].items
+    expect(item.props).toMatchObject({
+      seal: 'Prensa acreditada',
+      accessTitle: 'Público general 2 días',
+      date: 'Sáb 12 y dom 13 dic 2026',
+    })
+    expect(item.props.dayLines).toHaveLength(2)
   })
 
   it('si la persona ya tiene entrada, lo dice en el DNI en vez de fallar en silencio', async () => {

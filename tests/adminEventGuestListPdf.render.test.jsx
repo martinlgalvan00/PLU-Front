@@ -186,3 +186,22 @@ describe('AdminEventGuestList — PDF de invitados', () => {
     expect(screen.getByText(/repetido en la lista/)).toBeTruthy()
   })
 })
+
+describe('AdminEventGuestList — carga y conteo', () => {
+  it('el conteo concuerda en singular: "1 ingresó"', async () => {
+    renderList()
+    expect(await screen.findByText('3 vigentes · 1 ingresó')).toBeTruthy()
+  })
+
+  it('el rótulo de la puerta viene precargado y viaja con la emisión', async () => {
+    issueGuestTickets.mockResolvedValue({ issued: 1, emailed: 0, emailFailed: 0, skipped: [], passes: [] })
+    renderList()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar invitados' }))
+    const labelInput = screen.getByLabelText('Rótulo en la puerta (opcional)')
+    expect(labelInput.value).toBe('Invitado especial')
+    fireEvent.change(screen.getByLabelText('Pegá la lista'), { target: { value: 'Ana Gómez, 30111999' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir 1 entrada' }))
+    await waitFor(() => expect(issueGuestTickets).toHaveBeenCalled())
+    expect(issueGuestTickets.mock.calls[0][1].label).toBe('Invitado especial')
+  })
+})

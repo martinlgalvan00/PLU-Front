@@ -125,17 +125,8 @@ for (const guest of options.guests) {
       })
       continue
     }
-    // La puerta muestra en grande el credential_label (stationPerson en
-    // server/routes/tickets.js). Es sólo texto: los accesos van por
-    // credential_scopes. Con varias credenciales (ENTRENADOR = Espectador +
-    // ENTRENADOR) se dejan las del tipo: la puerta las usa para distinguirlas.
-    const tickets = issued.tickets ?? []
-    if (tickets.length === 1) {
-      ok(
-        await db.from('tickets').update({ credential_label: options.label }).eq('id', tickets[0].id).select('id'),
-        'rótulo de la credencial',
-      )
-    }
+    // El rótulo ya quedó en la credencial: lo copia la emisión
+    // (applyCourtesyCredentialLabel), igual que desde el panel.
     report.push({ guest, state: 'emitida', orderId: issued.order.id })
   } catch (error) {
     report.push({

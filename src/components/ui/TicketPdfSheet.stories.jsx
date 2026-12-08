@@ -75,3 +75,18 @@ export const TituloLargo = {
     position: { index: 2, total: 2 },
   },
 }
+
+/**
+ * Cortesía emitida desde el panel: el rótulo va en el sello (en oro) y el
+ * pase de dos días lista cada jornada en su renglón.
+ */
+export const Cortesia = {
+  args: {
+    eventTitle: 'Pitbull Classic 2026',
+    date: 'Sáb 12 y dom 13 dic 2026',
+    seal: 'Invitado especial',
+    accessTitle: 'Público general 2 días',
+    dayLines: ['Día 1 · sáb, 12 dic', 'Día 2 · dom, 13 dic'],
+    holder: 'Persona de Ejemplo',
+  },
+}

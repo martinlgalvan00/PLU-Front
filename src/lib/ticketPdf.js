@@ -86,3 +86,54 @@ export function maskDocument(value) {
   if (digits.length < 5) return ''
   return `••••${digits.slice(-4)}`
 }
+
+const ARGENTINA_NOON = 'T15:00:00.000Z'
+
+function dateParts(isoDate, locale) {
+  // Mediodía en Argentina: el día de semana no depende del huso de quien baja el PDF.
+  const date = new Date(`${isoDate}${ARGENTINA_NOON}`)
+  if (Number.isNaN(date.getTime())) return null
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'America/Argentina/Buenos_Aires',
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value.replace(/\.$/, '')]),
+  )
+  return { weekday: parts.weekday, day: parts.day, month: parts.month, year: parts.year }
+}
+
+/**
+ * La fecha del encabezado, sacada de las jornadas de la entrada: «Sáb 12 y
+ * dom 13 dic 2026». Con más de dos jornadas, «12 al 14 dic 2026». Con año:
+ * el PDF se guarda y se reenvía, y «12 dic» solo no dice de qué año es.
+ * @param {string[]} isoDates fechas YYYY-MM-DD, en cualquier orden.
+ */
+export function formatEventDateRange(isoDates = [], locale = 'es') {
+  const dates = [
+    ...new Set(isoDates.filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value)))),
+  ].sort()
+  const parts = dates.map((iso) => dateParts(iso, locale)).filter(Boolean)
+  if (parts.length === 0) return ''
+  const en = locale === 'en'
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+  const first = parts[0]
+  const last = parts[parts.length - 1]
+  const sameMonth = first.month === last.month && first.year === last.year
+  const sameYear = first.year === last.year
+  if (parts.length === 1) return cap(`${first.weekday} ${first.day} ${first.month} ${first.year}`)
+  if (parts.length === 2) {
+    const head = sameMonth
+      ? `${first.weekday} ${first.day}`
+      : `${first.weekday} ${first.day} ${first.month}${sameYear ? '' : ` ${first.year}`}`
+    return cap(`${head} ${en ? '&' : 'y'} ${last.weekday} ${last.day} ${last.month} ${last.year}`)
+  }
+  const head = sameMonth
+    ? first.day
+    : `${first.day} ${first.month}${sameYear ? '' : ` ${first.year}`}`
+  return `${head} ${en ? 'to' : 'al'} ${last.day} ${last.month} ${last.year}`
+}

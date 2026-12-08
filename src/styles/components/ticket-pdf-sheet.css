@@ -322,3 +322,94 @@
   letter-spacing: 0.04em;
   padding: 10px 8px 0;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Entrada (`.ticket-pdf--ticket`)
+
+   Las reglas de arriba también las usa la credencial de atleta
+   (CredentialPdfSheet). Lo propio de la entrada va acá, detrás del
+   modificador: la portada lleva el evento y la fecha (no hay encabezado
+   aparte que los repita), el QR crece y el titular manda en la mitad de
+   abajo. Una cortesía (`--courtesy`) cambia el sello por su rótulo, en oro:
+   es una distinción, no una acción.
+   ═══════════════════════════════════════════════════════════════════ */
+
+.ticket-pdf--ticket .ticket-pdf__running {
+  padding: 0 4px 14px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__banner {
+  /* Crece con un título de dos renglones: la fecha nunca queda cortada. */
+  flex: 0 0 auto;
+  gap: 18px;
+  min-height: 236px;
+  padding: 22px 36px 26px;
+}
+
+.ticket-pdf__banner-copy {
+  position: relative;
+}
+
+.ticket-pdf--ticket .ticket-pdf__banner-title {
+  margin: 0;
+}
+
+.ticket-pdf__banner-date {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  margin: 12px 0 0;
+}
+
+.ticket-pdf--courtesy .ticket-pdf__seal {
+  background: rgba(5, 7, 10, 0.4);
+  border-color: rgba(242, 183, 5, 0.75);
+  color: #ffd23f;
+}
+
+.ticket-pdf--ticket .ticket-pdf__scan {
+  padding: 22px 40px 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__qr {
+  height: 256px;
+  width: 256px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__code {
+  font-size: 28px;
+  margin-top: 6px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__info {
+  padding: 20px 60px 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__holder {
+  gap: 8px;
+  padding-bottom: 16px;
+}
+
+.ticket-pdf--ticket .ticket-pdf__holder-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ticket-pdf--ticket .ticket-pdf__details {
+  gap: 14px 32px;
+  padding-top: 16px;
+}
+
+.ticket-pdf__cell--wide {
+  grid-column: 1 / -1;
+}
+
+.ticket-pdf__day-line {
+  display: block;
+}
+
+.ticket-pdf--ticket .ticket-pdf__rules {
+  padding-top: 16px;
+}

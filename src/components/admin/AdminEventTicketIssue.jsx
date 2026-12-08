@@ -8,7 +8,7 @@ import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { guestPassPdfItem } from '../../lib/guestPassPdf.js'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { validateGuestPerson } from '../../services/guestListService.js'
-import { issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
+import { fetchGuestPasses, issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
 
 const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
@@ -42,10 +42,15 @@ export default function AdminEventTicketIssue({
   )
 
   const [ticketTypeId, setTicketTypeId] = useState('')
+  // Lo que lee Seguridad al escanear y el sello del PDF. Precargado: casi
+  // todas las cortesías son invitados especiales, y sin rótulo la puerta sólo
+  // muestra el tipo de entrada.
+  const [label, setLabel] = useState(() => t('admin.ticketIssue.labelDefault'))
   const [person, setPerson] = useState(EMPTY_PERSON)
   const [sendEmail, setSendEmail] = useState(true)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState('')
+  const [pdfLoading, setPdfLoading] = useState(false)
   const [issued, setIssued] = useState(null)
 
   useEffect(() => {
@@ -75,7 +80,7 @@ export default function AdminEventTicketIssue({
     try {
       const outcome = await issueGuestTickets(eventSlug, {
         ticketTypeId,
-        label: '',
+        label: label.trim(),
         sendEmail: sendEmail && hasEmail,
         guests: [
           {
@@ -128,16 +133,34 @@ export default function AdminEventTicketIssue({
     }
   }
 
-  function downloadPdf() {
+  async function downloadPdf() {
     const pass = issued?.pass
-    if (!pass?.qrToken || pdf.busy) return
-    const item = guestPassPdfItem({ ...pass, ticketTypeName: issued.typeName }, event, locale)
-    return pdf.run({
-      items: [item],
-      heroUrl: event.heroImageUrl ?? null,
-      filename: item.filename,
-      title: event.title || '',
-    })
+    if (!pass?.qrToken || pdf.busy || pdfLoading) return
+    setPdfLoading(true)
+    try {
+      // Una cortesía se pide por la misma ruta que la lista: trae las jornadas
+      // y el rótulo, y la entrega queda en la auditoría. La de prueba no es
+      // de la lista: sale con lo que devolvió la emisión.
+      const [fresh] =
+        issued.kind === 'guest' && pass.orderId
+          ? await fetchGuestPasses(eventSlug, [pass.orderId])
+          : []
+      const item = guestPassPdfItem(
+        fresh ?? { ...pass, ticketTypeName: issued.typeName },
+        event,
+        locale,
+      )
+      await pdf.run({
+        items: [item],
+        heroUrl: event.heroImageUrl ?? null,
+        filename: item.filename,
+        title: event.title || '',
+      })
+    } catch (error) {
+      notifyError(error?.message ?? t('admin.ticketIssue.pdfFailed'))
+    } finally {
+      setPdfLoading(false)
+    }
   }
 
   const canDownloadPdf = Boolean(issued?.pass?.qrToken)
@@ -198,6 +221,18 @@ export default function AdminEventTicketIssue({
               ...ticketTypes.map((type) => [type.id, type.name]),
             ]}
           />
+          <div className="admin-ticket-issue__label">
+            <Field
+              name="ticket-issue-label"
+              label={t('admin.ticketIssue.label')}
+              value={label}
+              maxLength={60}
+              autoComplete="off"
+              aria-describedby="ticket-issue-label-hint"
+              onChange={(changeEvent) => setLabel(changeEvent.target.value)}
+            />
+            <small id="ticket-issue-label-hint">{t('admin.ticketIssue.labelHint')}</small>
+          </div>
           <Field
             name="ticket-issue-name"
             label={t('admin.ticketIssue.name')}
@@ -234,7 +269,9 @@ export default function AdminEventTicketIssue({
             <span>
               {t('admin.ticketIssue.sendEmail')}
               <small>
-                {hasEmail ? t('admin.ticketIssue.sendEmailHint') : t('admin.ticketIssue.noEmailHint')}
+                {hasEmail
+                  ? t('admin.ticketIssue.sendEmailHint')
+                  : t('admin.ticketIssue.noEmailHint')}
               </small>
             </span>
           </label>
@@ -255,6 +292,11 @@ export default function AdminEventTicketIssue({
         <div className="admin-ticket-issue__result" role="status" aria-live="polite">
           <div className="admin-ticket-issue__result-who">
             <strong>{issued.pass.attendeeName}</strong>
+            {issued.kind === 'guest' && issued.pass.credentialLabel ? (
+              <span className="admin-ticket-issue__result-label">
+                {issued.pass.credentialLabel}
+              </span>
+            ) : null}
             <small>
               {issued.kind === 'test'
                 ? t('admin.ticketIssue.resultTest')
@@ -270,13 +312,20 @@ export default function AdminEventTicketIssue({
           </div>
           {canDownloadPdf ? (
             <div className="admin-ticket-issue__result-pdf">
-              <Button variant="outline" onClick={downloadPdf} disabled={pdf.busy} aria-busy={pdf.busy}>
-                {pdf.busy ? (
+              <Button
+                variant="outline"
+                onClick={downloadPdf}
+                disabled={pdf.busy || pdfLoading}
+                aria-busy={pdf.busy || pdfLoading}
+              >
+                {pdf.busy || pdfLoading ? (
                   <LoaderCircle size={15} aria-hidden className="is-spinning" />
                 ) : (
                   <FileDown size={15} aria-hidden />
                 )}
-                {pdf.busy ? t('admin.ticketIssue.pdfBusy') : t('admin.ticketIssue.pdf')}
+                {pdf.busy || pdfLoading
+                  ? t('admin.ticketIssue.pdfBusy')
+                  : t('admin.ticketIssue.pdf')}
               </Button>
               {pdf.failed ? (
                 <small role="alert">{t('admin.ticketIssue.pdfFailed')}</small>

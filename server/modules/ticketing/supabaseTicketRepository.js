@@ -543,6 +543,28 @@ export function createSupabaseTicketRepository(client) {
   const rpc = async (name, args, fallback) =>
     assertSupabaseResult(await client.rpc(name, args), fallback)
 
+  /**
+   * El rótulo de la cortesía ("Invitado especial", "Prensa") es lo que la
+   * puerta muestra en grande al escanear (`credential_label`). La RPC lo
+   * guarda sólo en la orden, así que se copia a la credencial. Es texto: los
+   * accesos siguen saliendo de `credential_scopes`. En un juego de varias
+   * credenciales (ENTRENADOR = Espectador + ENTRENADOR) quedan las del tipo,
+   * porque la puerta las usa para distinguir un QR del otro.
+   */
+  async function applyCourtesyCredentialLabel(result, label) {
+    const text = String(label ?? '').trim().slice(0, 60)
+    if (!text) return
+    for (const item of Array.isArray(result?.issued) ? result.issued : []) {
+      const tickets = Array.isArray(item?.tickets) ? item.tickets : []
+      if (tickets.length !== 1 || !tickets[0]?.id) continue
+      assertSupabaseResult(
+        await client.from('tickets').update({ credential_label: text }).eq('id', tickets[0].id).select('id'),
+        'Se emitió la cortesía, pero no se pudo guardar su rótulo.',
+      )
+      tickets[0].credential_label = text
+    }
+  }
+
   async function requireOrderAccess(orderId, accessToken) {
     if (!accessToken) throw new HttpError(401, 'Falta el token de acceso de la orden.')
     const order = assertSupabaseResult(
@@ -1600,7 +1622,7 @@ export function createSupabaseTicketRepository(client) {
     },
     /** Lista de invitados: una orden `courtesy` acreditada por persona. */
     async issueGuestTickets({ eventSlug, ticketTypeId, guests, label }, actor) {
-      return rpc(
+      const result = await rpc(
         'staff_issue_guest_tickets',
         {
           p_event_slug: eventSlug,
@@ -1611,6 +1633,8 @@ export function createSupabaseTicketRepository(client) {
         },
         'No se pudo emitir la lista de invitados.',
       )
+      await applyCourtesyCredentialLabel(result, label)
+      return result
     },
     /**
      * Invitaciones del evento, vigentes y dadas de baja: el panel muestra las
