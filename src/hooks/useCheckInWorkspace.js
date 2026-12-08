@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, HelpCircle, ScanLine, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, GraduationCap, HelpCircle, ScanLine, XCircle } from 'lucide-react'
+import { parsePracticeScan } from '../lib/practiceQr.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useOfflineCheckinSync } from './useOfflineCheckinSync.js'
 import { buildEventTicketAddonReport } from '../lib/ticketAddons.js'
@@ -127,6 +128,9 @@ export const SCAN_VERDICT_META = {
   needs_online: { Icon: AlertTriangle, tone: 'warning' },
   // El ingreso no se pudo guardar en el teléfono (IndexedDB lleno o bloqueado).
   storage_failed: { Icon: XCircle, tone: 'danger' },
+  // QR de la hoja de práctica de Seguridad: no es una credencial, y la mesa lo
+  // dice en vez de "no encontrada".
+  practice: { Icon: GraduationCap, tone: 'action' },
 }
 
 /**
@@ -883,6 +887,14 @@ export function useCheckInWorkspace({
 
   const handleScan = useCallback(
     async (raw) => {
+      // Hoja de práctica: ni servidor, ni lista sin señal, ni auditoría.
+      if (parsePracticeScan(raw)) {
+        const practiceResult = { outcome: 'practice' }
+        setScanResult(practiceResult)
+        prependHistoryEntry(buildHistoryEntry(practiceResult, String(raw ?? '').trim()))
+        playCheckinFeedback('identified', feedbackPrefs)
+        return
+      }
       const prepared = prepareCheckinScan(raw)
       const scanRaw =
         prepared.kind === 'door' || prepared.kind === 'member'

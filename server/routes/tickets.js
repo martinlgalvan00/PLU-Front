@@ -612,7 +612,8 @@ const scanTelemetryAttemptSchema = z.object({
   scannedAt: z.string().trim().min(1),
   kind: z.enum(['ticket', 'registration', 'unknown']).default('unknown'),
   outcome: z.enum(SCAN_TELEMETRY_OUTCOMES),
-  qrToken: z.string().trim().max(200).optional(),
+  // nullish: un cliente viejo manda null y no puede tirar el lote entero.
+  qrToken: z.string().trim().max(200).nullish(),
   offline: z.boolean().optional().default(false),
 })
 
@@ -2610,6 +2611,7 @@ export function createTicketRoutes({
         const resolvedTickets = await Promise.all(
           attempts.map((attempt) =>
             attempt.kind === 'ticket' &&
+            attempt.qrToken &&
             attempt.outcome !== 'not_found' &&
             attempt.outcome !== 'invalid'
               ? repo().resolveTicketByQrToken(attempt.qrToken)

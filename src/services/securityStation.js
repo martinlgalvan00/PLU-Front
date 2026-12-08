@@ -314,6 +314,9 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     if (judged.outcome) return { outcome: judged.outcome, person: null, previous: null, listAt }
     found = judged.found
     signedCredential = judged.signedCredential
+  } else if (prepareCheckinScan(code).kind === 'member') {
+    // La lista trae el n.º de socio para la mesa; el puesto no busca por él.
+    return { outcome: 'member_code', person: null, previous: null, listAt }
   } else {
     found = await findInAllowlist(eventSlug, code)
   }

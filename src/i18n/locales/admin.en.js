@@ -2865,6 +2865,7 @@ export default {
         denied_by_staff: 'Security did not let them in',
         not_found: 'Credential not found',
         invalid: 'Invalid code',
+        practice: 'Practice QR: it is for training Security at the station. It is not a credential and records nothing.',
         queued_offline: 'Saved on this phone. The entry is sent when internet is back.',
         wrong_zone: 'This credential does not open this zone',
         not_yet_valid: 'This QR code is not valid yet',

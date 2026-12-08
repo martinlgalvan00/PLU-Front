@@ -38,7 +38,10 @@ const OUTCOME_TONE = Object.freeze({
   expired: 'danger',
 })
 
-const ADMITTED_OUTCOMES = new Set(['checked_in', 'ready'])
+// "ready" es una lectura de la mesa todavía sin confirmar: ni ingreso ni
+// rechazo. Contarla como admitida duplicaba cada ingreso por la mesa.
+const ADMITTED_OUTCOMES = new Set(['checked_in'])
+const NOT_REJECTED_OUTCOMES = new Set(['checked_in', 'ready'])
 
 function percent(part, total) {
   return total > 0 ? Math.round((part / total) * 100) : 0
@@ -46,7 +49,7 @@ function percent(part, total) {
 
 const ROW_FILTERS = [
   ['all', () => true],
-  ['rejected', (row) => !ADMITTED_OUTCOMES.has(row.outcome)],
+  ['rejected', (row) => !NOT_REJECTED_OUTCOMES.has(row.outcome)],
   ['admitted', (row) => ADMITTED_OUTCOMES.has(row.outcome)],
   ['offline', (row) => Boolean(row.offline)],
 ]
@@ -127,7 +130,7 @@ export default function AdminEventScanReportSection({
   const hasActivity = Boolean(summary?.total)
   const outcomes = summary?.byOutcome ?? []
   const topRejection = outcomes
-    .filter((entry) => !ADMITTED_OUTCOMES.has(entry.outcome))
+    .filter((entry) => !NOT_REJECTED_OUTCOMES.has(entry.outcome))
     .sort((a, b) => b.count - a.count)[0]
   const byGate = report?.byGate ?? []
   const gateTotal = byGate.reduce((sum, entry) => sum + entry.count, 0)

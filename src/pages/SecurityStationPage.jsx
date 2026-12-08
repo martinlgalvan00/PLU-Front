@@ -1,6 +1,6 @@
 import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -54,6 +54,9 @@ import {
   scanStationOffline,
   securityStationAccessError,
 } from '../services/securityStation.js'
+import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
+import { warmupAdmits } from '../lib/warmupAccess.js'
+import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 
 const ACCESS_REFRESH_MS = 60_000
@@ -131,6 +134,26 @@ export default function SecurityStationPage({
   onReauthenticate,
 }) {
   const { t, locale } = useI18n()
+  // Personas ficticias de los QR de práctica (hoja de entrenamiento).
+  const practiceCopy = useMemo(
+    () => ({
+      names: {
+        athlete: t('securityGate.station.practice.names.athlete'),
+        coach: t('securityGate.station.practice.names.coach'),
+        spectator: t('securityGate.station.practice.names.spectator'),
+      },
+      credentials: {
+        coach: t('securityGate.station.practice.credentials.coach'),
+        spectator: t('securityGate.station.practice.credentials.spectator'),
+      },
+      details: {
+        athlete: t('securityGate.station.practice.details.athlete'),
+        coach: t('securityGate.station.practice.details.coach'),
+        spectator: t('securityGate.station.practice.details.spectator'),
+      },
+    }),
+    [t],
+  )
   const [access, setAccess] = useState('loading')
   const [offline, setOffline] = useState(NO_OFFLINE)
   const [degraded, setDegraded] = useState(false)
@@ -479,7 +502,14 @@ export default function SecurityStationPage({
     (code, feedback, result) => {
       clearTimeout(clearTimerRef.current)
       setScan(NO_SCAN)
-      const next = { code, feedback, person: result.person, local: Boolean(result.local), listAt: result.listAt ?? null }
+      const next = {
+        code,
+        feedback,
+        person: result.person,
+        local: Boolean(result.local),
+        listAt: result.listAt ?? null,
+        practice: Boolean(result.practice),
+      }
       candidateRef.current = next
       setCandidate(next)
       setScanId((id) => id + 1)
@@ -491,12 +521,28 @@ export default function SecurityStationPage({
     [closeCandidate],
   )
 
+  // Práctica confirmada: el mismo veredicto que daría el servidor en esta zona
+  // (un espectador en la entrada en calor sale en ámbar), sin registrar nada.
+  const admitPractice = useCallback(
+    (person, feedback) => {
+      const outcome = warmupAdmits(person.warmup, zoneScopeRef.current) ? 'checked_in' : 'wrong_zone'
+      showScan({ outcome, person, previous: null, local: true })
+      playCheckinFeedback(outcome === 'checked_in' ? 'checkin_ok' : outcome, feedback)
+    },
+    [showScan],
+  )
+
   const confirmCandidate = useCallback(() => {
     const current = candidateRef.current
     if (!current || scanningRef.current) return
     closeCandidate()
+    // Práctica: se ve y suena como un ingreso, pero no se registra nada.
+    if (current.practice) {
+      admitPractice(current.person, current.feedback)
+      return
+    }
     void commitScan(current.code, current.feedback)
-  }, [closeCandidate, commitScan])
+  }, [admitPractice, closeCandidate, commitScan])
 
   const rejectCandidate = useCallback(() => {
     const current = candidateRef.current
@@ -519,6 +565,31 @@ export default function SecurityStationPage({
    */
   const handleScan = useCallback(
     async (code, feedback) => {
+      // QR de práctica (hoja de entrenamiento): antes del servidor y de la
+      // lista sin señal, así nunca se registra, se encola ni se audita.
+      const practice = parsePracticeScan(code)
+      if (practice) {
+        if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+        const person = practicePerson(practice.kind, practiceCopy)
+        if (kiosk) {
+          admitPractice(person, feedback)
+          return
+        }
+        playCheckinFeedback('identified', feedback)
+        openCandidate(code, feedback, { person, local: true, practice: true })
+        return
+      }
+      // El puesto no busca por número de socio (decisión de privacidad): ni con
+      // señal ni contra la lista del teléfono. Se deriva a la mesa. Un código
+      // con letras ambiguas (O, 0, I, 1, L) se explica en vez de "inválido".
+      const typed = prepareCheckinScan(code).kind
+      if (typed === 'member' || typed === 'malformed') {
+        if (candidateRef.current || scanningRef.current || lockedRef.current) return
+        const outcome = typed === 'member' ? 'member_code' : 'door_malformed'
+        showScan({ outcome, person: null, previous: null })
+        playCheckinFeedback('invalid', feedback)
+        return
+      }
       if (kiosk) return commitScan(code, feedback)
       if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
@@ -583,12 +654,14 @@ export default function SecurityStationPage({
     },
     [
       access,
+      admitPractice,
       commitScan,
       eventSlug,
       kiosk,
       lockStation,
       markDegraded,
       openCandidate,
+      practiceCopy,
       readOffline,
       showScan,
       updateDeadline,
@@ -666,6 +739,7 @@ export default function SecurityStationPage({
     'offline_door_code',
     'offline_no_list',
     'offline_credential_invalid',
+    'member_code',
     'queued_offline',
     'ready',
     'unavailable',
@@ -793,11 +867,16 @@ export default function SecurityStationPage({
         <SecurityStationResult
           status={status}
           Icon={StatusIcon}
-          label={t(
-            customStatus
-              ? `securityGate.station.${status}`
-              : `admin.checkin.scanner.outcome.${status}`,
-          )}
+          label={
+            // Práctica confirmada: se ve como un ingreso, pero dice que no lo es.
+            status === 'checked_in' && resultPerson?.practice
+              ? t('securityGate.station.practice.admitted')
+              : t(
+                  customStatus
+                    ? `securityGate.station.${status}`
+                    : `admin.checkin.scanner.outcome.${status}`,
+                )
+          }
           person={resultPerson}
           previous={!candidate && showPerson ? scan.previous : null}
           scanId={candidate || showPerson ? scanId : 0}

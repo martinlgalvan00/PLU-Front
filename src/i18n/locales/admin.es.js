@@ -2901,6 +2901,7 @@ export default {
         denied_by_staff: 'Seguridad no lo dejó pasar',
         not_found: 'Credencial no encontrada',
         invalid: 'Código inválido',
+        practice: 'QR de práctica: sirve para entrenar a Seguridad en el puesto. No es una credencial y no registra nada.',
         queued_offline:
           'Quedó guardado en este teléfono. El ingreso se envía cuando vuelva internet.',
         wrong_zone: 'Esta credencial no abre esta zona',

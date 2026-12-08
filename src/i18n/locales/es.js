@@ -1320,6 +1320,22 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      practice: {
+        badge: 'Práctica',
+        admitted: 'Práctica · así se ve un ingreso confirmado',
+        note: 'QR de entrenamiento: no registra ingresos ni habilita a nadie.',
+        names: {
+          athlete: 'Atleta de práctica',
+          coach: 'Entrenador de práctica',
+          spectator: 'Espectador de práctica',
+        },
+        credentials: { coach: 'ENTRENADOR', spectator: 'Entrada general' },
+        details: {
+          athlete: 'Raw · Open · Día 1 · Ronda 3.A',
+          coach: 'ENTRENADOR 1 DÍA',
+          spectator: 'PÚBLICO GENERAL 1 DÍA',
+        },
+      },
       title: 'Control de ingreso',
       ready: 'Listo para escanear',
       loading: 'Verificando el acceso del puesto…',
@@ -1330,6 +1346,7 @@ export default {
       queued_offline: 'Pasa · guardado sin señal',
       offline_not_found: 'No está en la lista del teléfono. No pasa: derivá a la mesa.',
       offline_door_code: 'Sin señal el código dictado no se valida. Escaneá el QR o derivá a la mesa.',
+      member_code: 'El puesto no busca por número de socio. Pedí el QR o el código XXX-XXX; si no lo tiene, derivá a la mesa.',
       offline_no_list: 'Sin lista guardada en este teléfono. Derivá a la mesa o usá la planilla en papel.',
       offline_credential_invalid: 'Credencial no válida o reemplazada. No pasa: derivá a la mesa.',
       offlineNote: {
@@ -1409,13 +1426,13 @@ export default {
           },
           manual: {
             title: 'Cuando el QR no se lee',
-            summary: 'Las entradas traen un código de seis caracteres debajo del QR. Un atleta sin QR va a la mesa.',
+            summary: 'Las entradas y la credencial del atleta traen un código de seis caracteres (XXX-XXX) debajo del QR. Sin QR ni código, va a la mesa.',
             steps: [
               'Tocá Código.',
-              'Escribí el código de la entrada. El guion y las mayúsculas se ponen solos.',
+              'Escribí el código de la entrada o de la credencial del atleta. El guion y las mayúsculas se ponen solos.',
               'Tocá Verificar: aparece la misma ficha que con el QR.',
               'Confirmá el ingreso.',
-              'Atleta sin QR, DNI o número de socio: este puesto no los busca. Derivá a la mesa.',
+              'Sin QR ni código XXX-XXX (solo DNI o número de socio): este puesto no los busca. Derivá a la mesa.',
             ],
           },
           reject: {
@@ -1462,6 +1479,11 @@ export default {
         },
         credentialsTitle: 'Cómo se ven las credenciales',
         credentialsLead: 'Los tres QR que te van a mostrar en la fila: qué abre cada uno y qué mirar.',
+        practice: {
+          title: 'Practicá antes del torneo',
+          body: 'Imprimí la hoja con un QR de cada tipo y escanealos en el puesto: vas a ver la ficha real con la franja Práctica. No registra ingresos; probalos todas las veces que quieras.',
+          download: 'Hoja de QR de práctica (PDF)',
+        },
         opensLabel: 'Qué abre',
         checksLabel: 'Qué mirar',
         credentials: {

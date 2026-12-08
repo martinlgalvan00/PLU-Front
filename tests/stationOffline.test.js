@@ -68,6 +68,16 @@ describe('scanStationOffline', () => {
     expect(db.enqueue).not.toHaveBeenCalled()
   })
 
+  it('un número de socio no se busca en la lista: el puesto no identifica por socio', async () => {
+    const { findInAllowlist } = await import('../src/lib/offlineCheckinDb.js')
+    findInAllowlist.mockClear()
+    db.found = { kind: 'registration', entry: { memberCode: '26865', athleteName: 'Persona Ficticia' } }
+    const result = await scanStationOffline({ eventSlug: 'torneo-a', code: '26 865' })
+    expect(result).toMatchObject({ outcome: 'member_code', person: null, listAt: LIST_AT })
+    expect(findInAllowlist).not.toHaveBeenCalled()
+    expect(db.enqueue).not.toHaveBeenCalled()
+  })
+
   it('el número impreso encuentra la fila pero sin QR no se encola', async () => {
     db.found = { kind: 'ticket', entry: ticketEntry({ qrToken: undefined }) }
     const result = await scanStationOffline({

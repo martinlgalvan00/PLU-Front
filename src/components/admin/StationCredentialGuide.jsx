@@ -1,4 +1,8 @@
+import { FileDown } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+
+/** Hoja de QR de práctica (`scripts/generate-practice-qr-sheet.mjs`). */
+const PRACTICE_SHEET = '/tutorials/seguridad/hoja-practica-qr.pdf'
 
 /** Capturas reales (stories) que graba `scripts/record-station-tutorial.mjs`. */
 const CREDENTIALS = Object.freeze([
@@ -45,6 +49,17 @@ export default function StationCredentialGuide() {
             </figcaption>
           </figure>
         ))}
+      </div>
+      {/* Antes del torneo: los mismos tres tipos impresos, para escanear en el puesto real. */}
+      <div className="station-credentials__practice">
+        <div>
+          <h3>{t('securityGate.station.guide.practice.title')}</h3>
+          <p>{t('securityGate.station.guide.practice.body')}</p>
+        </div>
+        <a className="btn btn--ghost" href={PRACTICE_SHEET} download target="_blank" rel="noreferrer">
+          <FileDown size={18} aria-hidden />
+          {t('securityGate.station.guide.practice.download')}
+        </a>
       </div>
     </section>
   )

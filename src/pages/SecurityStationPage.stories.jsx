@@ -25,15 +25,22 @@ const PREVIEW_FINAL = new Set(['wrong_zone', 'not_found', 'other_event', 'invali
 const stationCommits = []
 /** "No pasa" que el puesto reportó a la auditoría. */
 const stationDenials = []
+/** Todo pedido al endpoint del puesto (preview, ingreso o rechazo). */
+const stationPosts = []
 
-function mockStation(scanResponse) {
+function mockStation(scanResponse, { zoneScope } = {}) {
   return () => {
     const original = globalThis.fetch
     stationCommits.length = 0
     stationDenials.length = 0
+    stationPosts.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
-      const snapshot = { closesAt: '2099-12-07T03:00:00.000Z', serverNow: new Date().toISOString() }
+      const snapshot = {
+        closesAt: '2099-12-07T03:00:00.000Z',
+        serverNow: new Date().toISOString(),
+        ...(zoneScope ? { zoneScope } : {}),
+      }
       if (url.includes('/api/tickets/checkin/station/')) {
         // La lista sin señal y la sincronización no son parte de estas historias.
         if (url.endsWith('/allowlist') || url.endsWith('/sync')) return new Response(null, { status: 503 })
@@ -41,6 +48,7 @@ function mockStation(scanResponse) {
       }
       if (url.endsWith('/api/tickets/checkin/station')) {
         const body = JSON.parse(init?.body ?? '{}')
+        stationPosts.push(body.code)
         if (body.mode === 'deny') {
           stationDenials.push(body.code)
           return json({ outcome: 'denied_by_staff', ...snapshot })
@@ -395,5 +403,56 @@ export const FichaPorConfirmar = {
     await waitFor(() => expect(confirm).toHaveFocus())
     await expect(canvas.getByRole('status')).toHaveTextContent('Cotejá y confirmá el ingreso')
     await expect(stationCommits).toHaveLength(0)
+  },
+}
+
+/**
+ * Hoja de práctica (QR de entrenamiento): el puesto muestra la ficha real del
+ * tipo con la franja "Práctica", y confirmar no le pide nada al servidor.
+ */
+export const PracticaEspectador = {
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement, 'PRA-ESP')
+    await waitFor(() => expect(canvas.getByText('Espectador de práctica')).toBeInTheDocument())
+    await expect(canvas.getByText('Práctica')).toBeInTheDocument()
+    await confirmEntry(canvas)
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('Práctica · así se ve un ingreso confirmado'),
+    )
+    await expect(stationPosts).toHaveLength(0)
+  },
+}
+
+/** QR de práctica del atleta, leído como lo entrega la cámara; "No pasa" tampoco se audita. */
+export const PracticaAtletaRechazo = {
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement, 'PLU-PRACTICA:atleta:03')
+    await waitFor(() => expect(canvas.getByText('Atleta de práctica')).toBeInTheDocument())
+    await userEvent.click(canvas.getByRole('button', { name: /^no pasa$/i }))
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('No pasa · el ingreso no se registró'),
+    )
+    await expect(stationPosts).toHaveLength(0)
+  },
+}
+
+/** En la entrada en calor el espectador de práctica sale en ámbar, como el real. */
+export const PracticaEspectadorEnCalor = {
+  beforeEach: mockStation({ outcome: 'checked_in' }, { zoneScope: 'athletes_coaches' }),
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement, 'PRA-ESP')
+    await waitFor(() => expect(canvas.getByText('Espectador de práctica')).toBeInTheDocument())
+    await confirmEntry(canvas)
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no abre esta zona'))
+    await expect(stationPosts).toHaveLength(0)
+  },
+}
+
+/** Un número de socio tipeado no se busca (privacidad): ámbar y a la mesa, sin pedir nada. */
+export const NumeroDeSocioALaMesa = {
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement, '26 865')
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no busca por número de socio'))
+    await expect(stationPosts).toHaveLength(0)
   },
 }

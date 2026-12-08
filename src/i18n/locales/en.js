@@ -1304,6 +1304,22 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      practice: {
+        badge: 'Practice',
+        admitted: 'Practice · this is what a confirmed entry looks like',
+        note: 'Training QR: it records no entry and admits no one.',
+        names: {
+          athlete: 'Practice athlete',
+          coach: 'Practice coach',
+          spectator: 'Practice spectator',
+        },
+        credentials: { coach: 'COACH', spectator: 'General admission' },
+        details: {
+          athlete: 'Raw · Open · Day 1 · Flight 3.A',
+          coach: 'COACH 1 DAY',
+          spectator: 'GENERAL ADMISSION 1 DAY',
+        },
+      },
       title: 'Admission control',
       ready: 'Ready to scan',
       loading: 'Checking station access…',
@@ -1314,6 +1330,7 @@ export default {
       queued_offline: 'Let in · saved offline',
       offline_not_found: 'Not on the list on this phone. Do not let in: send them to the help desk.',
       offline_door_code: 'Spoken door codes cannot be checked offline. Scan the QR code or send them to the help desk.',
+      member_code: 'The station does not look up member numbers. Ask for the QR or the XXX-XXX code; if they have neither, send them to the help desk.',
       offline_no_list: 'No list saved on this phone. Send them to the help desk or use the paper list.',
       offline_credential_invalid: 'Invalid or replaced credential. Do not let in: send them to the help desk.',
       offlineNote: {
@@ -1393,13 +1410,13 @@ export default {
           },
           manual: {
             title: 'When the QR does not scan',
-            summary: 'Tickets have a six-character code under the QR. An athlete without a QR goes to the desk.',
+            summary: 'Tickets and athlete credentials have a six-character code (XXX-XXX) under the QR. With neither QR nor code, they go to the desk.',
             steps: [
               'Tap Code.',
-              'Type the ticket code. The dash and capitals are added for you.',
+              'Type the code from the ticket or the athlete credential. The dash and capitals are added for you.',
               'Tap Verify: the same card as with the QR shows up.',
               'Confirm the entry.',
-              'Athlete without a QR, ID number or member number: this station does not look them up. Send them to the help desk.',
+              'No QR and no XXX-XXX code (only an ID or member number): this station does not look them up. Send them to the help desk.',
             ],
           },
           reject: {
@@ -1446,6 +1463,11 @@ export default {
         },
         credentialsTitle: 'What the credentials look like',
         credentialsLead: 'The three QRs people will show you in line: what each one opens and what to check.',
+        practice: {
+          title: 'Practice before the event',
+          body: 'Print the sheet with one QR of each kind and scan them at the station: you will see the real screen with a Practice banner. Nothing is recorded; try them as often as you like.',
+          download: 'Practice QR sheet (PDF)',
+        },
         opensLabel: 'What it opens',
         checksLabel: 'What to check',
         credentials: {

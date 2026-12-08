@@ -97,9 +97,12 @@ export default function AdminEventTicketIssue({
         notifyError(message)
         return
       }
+      // Un tipo con dos credenciales (Espectador + ENTRENADOR) trae dos pases:
+      // el invitado necesita los dos, no solo el primero.
       setIssued({
         kind: 'guest',
         pass: outcome.passes[0] ?? null,
+        passes: outcome.passes ?? [],
         emailed: outcome.emailed > 0,
         typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
       })
@@ -121,6 +124,7 @@ export default function AdminEventTicketIssue({
       setIssued({
         kind: 'test',
         pass,
+        passes: pass ? [pass] : [],
         emailed: false,
         typeName: ticketTypes.find((type) => type.id === ticketTypeId)?.name ?? '',
       })
@@ -141,19 +145,22 @@ export default function AdminEventTicketIssue({
       // Una cortesía se pide por la misma ruta que la lista: trae las jornadas
       // y el rótulo, y la entrega queda en la auditoría. La de prueba no es
       // de la lista: sale con lo que devolvió la emisión.
-      const [fresh] =
+      const fresh =
         issued.kind === 'guest' && pass.orderId
-          ? await fetchGuestPasses(eventSlug, [pass.orderId])
+          ? ((await fetchGuestPasses(eventSlug, [pass.orderId])) ?? [])
           : []
-      const item = guestPassPdfItem(
-        fresh ?? { ...pass, ticketTypeName: issued.typeName },
-        event,
-        locale,
-      )
+      const source = fresh.length
+        ? fresh
+        : issued.passes.map((entry) => ({ ...entry, ticketTypeName: issued.typeName }))
+      // Todas las credenciales de la orden en un mismo PDF, una hoja por QR.
+      const items = source
+        .filter((entry) => entry.qrToken)
+        .map((entry) => guestPassPdfItem(entry, event, locale))
+      if (items.length === 0) return
       await pdf.run({
-        items: [item],
+        items,
         heroUrl: event.heroImageUrl ?? null,
-        filename: item.filename,
+        filename: items[0].filename,
         title: event.title || '',
       })
     } catch (error) {
@@ -305,11 +312,17 @@ export default function AdminEventTicketIssue({
                   : t('admin.ticketIssue.resultNoEmail')}
             </small>
           </div>
-          <div className="admin-ticket-issue__result-code">
-            <span>{t('admin.ticketIssue.gateCode')}</span>
-            <strong className="data-table__mono">{issued.pass.gateCode || '—'}</strong>
-            <small className="data-table__mono">{issued.pass.ticketCode}</small>
-          </div>
+          {issued.passes.map((entry) => (
+            <div key={entry.qrToken ?? entry.ticketCode} className="admin-ticket-issue__result-code">
+              <span>
+                {issued.passes.length > 1 && entry.credentialLabel
+                  ? `${t('admin.ticketIssue.gateCode')} · ${entry.credentialLabel}`
+                  : t('admin.ticketIssue.gateCode')}
+              </span>
+              <strong className="data-table__mono">{entry.gateCode || '—'}</strong>
+              <small className="data-table__mono">{entry.ticketCode}</small>
+            </div>
+          ))}
           {canDownloadPdf ? (
             <div className="admin-ticket-issue__result-pdf">
               <Button

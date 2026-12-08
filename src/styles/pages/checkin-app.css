@@ -162,6 +162,8 @@
   [data-outcome='offline_not_found'],
   [data-outcome='offline_door_code'],
   [data-outcome='offline_no_list'],
+  [data-outcome='member_code'],
+  [data-outcome='door_malformed'],
   [data-outcome='unavailable']
 ) {
   --station-tone: var(--admin-status-warning);
@@ -191,6 +193,25 @@
   font-weight: 600;
   margin: 0;
   padding: 10px 18px;
+}
+
+/* QR de la hoja de práctica: franja propia arriba de los datos, para que
+   nadie confunda la ficha de entrenamiento con un ingreso real. */
+.station-result__practice {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-bottom: 1px solid var(--admin-hairline);
+  color: var(--color-text-primary);
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 18px;
+}
+
+.station-result__practice svg {
+  color: var(--color-accent);
+  flex: none;
 }
 
 .station-result:not([data-outcome='ready'], [data-outcome='loading']) {
@@ -3512,6 +3533,34 @@
 .station-credentials__item li {
   font-size: 14px;
   line-height: 1.45;
+}
+
+/* Cierre de la guía: la hoja de práctica para imprimir. */
+.station-credentials__practice {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  padding-top: 16px;
+}
+
+.station-credentials__practice h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.station-credentials__practice p {
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 60ch;
+}
+
+.station-credentials__practice .btn {
+  min-height: 44px;
 }
 
 @media (min-width: 600px) {

@@ -208,6 +208,29 @@ describe('AdminEventTicketIssue', () => {
     expect(item.props.dayLines).toHaveLength(2)
   })
 
+  it('una cortesía de entrenador muestra los dos códigos y baja las dos credenciales en un PDF', async () => {
+    const { fetchGuestPasses, issueGuestTickets } = await import('../src/services/ticketApi.js')
+    const coachPasses = [
+      { orderId: 'order-2', attendeeName: 'Coach Uno', gateCode: 'K4M-7QP', ticketCode: 'TCK-7', qrToken: 'tok-esp', credentialLabel: 'Espectador', email: null },
+      { orderId: 'order-2', attendeeName: 'Coach Uno', gateCode: 'R8T-2WX', ticketCode: 'TCK-8', qrToken: 'tok-ent', credentialLabel: 'ENTRENADOR', email: null },
+    ]
+    issueGuestTickets.mockResolvedValue({ issued: 1, emailed: 0, skipped: [], passes: coachPasses })
+    fetchGuestPasses.mockResolvedValue(coachPasses)
+    renderIssue()
+
+    fireEvent.change(screen.getByLabelText('Nombre y apellido'), { target: { value: 'Coach Uno' } })
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40111333' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
+
+    expect(await screen.findByText('K4M-7QP')).toBeTruthy()
+    expect(screen.getByText('R8T-2WX')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
+    const { items } = pdfRun.mock.calls[0][0]
+    expect(items).toHaveLength(2)
+    expect(items.map((item) => item.qrText).join(' ')).toMatch(/tok-esp[\s\S]*tok-ent/)
+  })
+
   it('si la persona ya tiene entrada, lo dice en el DNI en vez de fallar en silencio', async () => {
     const { issueGuestTickets } = await import('../src/services/ticketApi.js')
     issueGuestTickets.mockResolvedValue({

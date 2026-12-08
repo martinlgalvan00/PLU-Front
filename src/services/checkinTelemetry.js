@@ -110,7 +110,9 @@ export function reportScanAttempt({ eventSlug, kind = 'unknown', outcome, qrToke
     scannedAt: new Date().toISOString(),
     kind,
     outcome,
-    qrToken: kind === 'ticket' ? qrToken : undefined,
+    // Sin token (código mal tipeado, entrada inexistente) va sin el campo:
+    // un null hacía rechazar el lote entero y se perdían los otros intentos.
+    qrToken: kind === 'ticket' && qrToken ? qrToken : undefined,
     offline,
   })
 

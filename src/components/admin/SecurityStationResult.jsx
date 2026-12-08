@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flame, History, Ticket, UserRound } from 'lucide-react'
+import { Flame, GraduationCap, History, Ticket, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatScheduleTime } from '../../lib/eventSchedule.js'
 
@@ -48,7 +48,7 @@ export default function SecurityStationResult({
         veredicto dos veces seguidas se vuelva a leer. */}
     <p className="visually-hidden" role="status" aria-live="polite">
       {status && status !== 'ready' && status !== 'loading'
-        ? `${label}${person?.name ? ` · ${person.name}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
+        ? `${person?.practice ? `${t('securityGate.station.practice.badge')} · ` : ''}${label}${person?.name ? ` · ${person.name}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
         : ''}
     </p>
     <section
@@ -61,6 +61,17 @@ export default function SecurityStationResult({
         <Icon className="station-result__icon" size={34} aria-hidden />
         <strong>{label}</strong>
       </div>
+      {/* QR de la hoja de práctica: la ficha es real, el ingreso no. */}
+      {person?.practice && (
+        <p className="station-result__practice">
+          <GraduationCap size={18} aria-hidden />
+          <span>
+            <strong>{t('securityGate.station.practice.badge')}</strong>
+            {' · '}
+            {t('securityGate.station.practice.note')}
+          </span>
+        </p>
+      )}
       {/* Sin señal: contra qué lista se validó y que falta confirmarlo. */}
       {note && <p className="station-result__note">{note}</p>}
       {clearMs > 0 && (
