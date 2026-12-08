@@ -5719,6 +5719,10 @@ export default {
       sendEmailsMany: 'Mandar los {{count}} accesos por mail',
       retryingEmails: 'Enviando {{done}} de {{count}}…',
       copyPassword: 'Copiar clave',
+      // Regenerar cambia la clave, pero el mail no puede llevarla (sólo se guarda
+      // el hash): se avisa para que quien administra no crea que viajó.
+      passwordNotEmailed:
+        'Esta clave nueva no viaja por mail. El link y el código del mail alcanzan para entrar; si la persona prefiere clave, pasásela vos.',
       testAccess: 'Abrir invitación',
       accessPending: 'La cuenta se creó, pero falta generar su link.',
       generateNow: 'Generar ahora',

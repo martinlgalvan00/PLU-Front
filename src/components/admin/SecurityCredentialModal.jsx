@@ -268,6 +268,11 @@ export default function SecurityCredentialModal({ user, onGenerate, onClose }) {
                 </button>
               </p>
             )}
+            {state.tempPassword && (
+              <p className="security-credential-modal__note">
+                {t('admin.eventEditor.security.passwordNotEmailed')}
+              </p>
+            )}
 
             <div className="security-credential-modal__link">
               <code>{state.url}</code>

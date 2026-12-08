@@ -16,6 +16,8 @@ import {
   filterEventsForScope,
 } from '../modules/events/organizerEventPolicy.js'
 import { logger } from '../lib/logger.js'
+import { fetchSupabaseEvent } from '../services/securityEventService.js'
+import { syncSecurityAccessToEventClose } from '../services/securityAccessCredential.js'
 import { EVENT_LOGO_BUCKET, EVENT_MEDIA_BUCKET, PROOF_BUCKET } from '../lib/supabaseAdmin.js'
 import {
   assertSupabaseResult,
@@ -1537,6 +1539,12 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
           }
         }
 
+        // Jornadas antes de guardar: si cambia el cierre, las credenciales de
+        // Seguridad que vencían con él se corren al nuevo (más abajo).
+        // Nunca frena el guardado: si la lectura falla, no se corre nada.
+        const readEventDays = (id) => fetchSupabaseEvent(client, id).catch(() => null)
+        const eventBeforeSave = mode === 'updated' ? await readEventDays(req.validatedBody.id) : null
+
         const savedEvent = assertSupabaseResult(
           await client.rpc('staff_save_event', {
             p_event: pEvent,
@@ -1544,6 +1552,24 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
           }),
           'No se pudo guardar el evento.',
         )
+
+        if (eventBeforeSave && savedEvent?.id) {
+          // Best-effort: el evento ya se guardó; un fallo acá no lo deshace,
+          // queda en el log y la credencial se puede regenerar a mano.
+          try {
+            const moved = await syncSecurityAccessToEventClose(prisma, {
+              eventId: savedEvent.id,
+              previousEvent: eventBeforeSave,
+              event: await readEventDays(savedEvent.id),
+            })
+            if (moved) logger.info('events.security_access_moved', { eventId: savedEvent.id, count: moved })
+          } catch (error) {
+            logger.warn('events.security_access_move_failed', {
+              eventId: savedEvent.id,
+              message: error?.message,
+            })
+          }
+        }
 
         // Si el evento cambió de slug, las asignaciones de organizadores (que guardan el slug
         // desnormalizado) se actualizan: si no, perderían acceso a su propio evento.

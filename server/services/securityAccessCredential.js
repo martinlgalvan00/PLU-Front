@@ -3,7 +3,7 @@ import { buildSecurityGatePath } from '../../src/lib/securityGateRoute.js'
 import { generateGateCode, normalizeGateCode } from '../../src/lib/ticketGateCode.js'
 import { HttpError } from '../lib/errors.js'
 import { createAccessToken } from './securityAccessToken.js'
-import { assertSecurityEventOpen } from './securityEventService.js'
+import { assertSecurityEventOpen, securityEventClosesAt } from './securityEventService.js'
 
 const ACCESS_LINK_DEFAULT_TTL_MS = 1000 * 60 * 60 * 24 * 30
 const CODE_ATTEMPTS = 8
@@ -23,6 +23,35 @@ export function resolveAccessLinkExpiry(event, requestedExpiresAt = null, now = 
     throw new HttpError(400, 'El vencimiento supera la ventana segura del evento.')
   }
   return requested
+}
+
+/**
+ * Cuando cambian las jornadas (o el fin) de un evento, las credenciales de
+ * Seguridad que vencían con el cierre anterior pasan al cierre nuevo. Sin
+ * esto, una credencial emitida con un solo día cargado vencía a la medianoche
+ * del primero aunque después se sumara el segundo: el puesto caía en "sesión
+ * vencida" a la mañana siguiente y había que regenerar persona por persona.
+ * Un vencimiento elegido a mano (distinto del cierre) no se toca. Las
+ * credenciales ya vencidas tampoco: no se reabre un acceso que se cortó.
+ * @returns {Promise<number>} cuentas actualizadas
+ */
+export async function syncSecurityAccessToEventClose(prisma, { eventId, previousEvent, event, now = new Date() }) {
+  if (!eventId || typeof prisma?.user?.updateMany !== 'function') return 0
+  const previousClosesAt = securityEventClosesAt(previousEvent)
+  const closesAt = securityEventClosesAt(event)
+  if (!previousClosesAt || !closesAt) return 0
+  if (previousClosesAt.getTime() === closesAt.getTime()) return 0
+  if (previousClosesAt.getTime() <= now.getTime()) return 0
+  const result = await prisma.user.updateMany({
+    where: {
+      role: 'seguridad_plu_arg',
+      eventId,
+      status: 'active',
+      securityAccessExpiresAt: previousClosesAt,
+    },
+    data: { securityAccessExpiresAt: closesAt },
+  })
+  return result?.count ?? 0
 }
 
 /**

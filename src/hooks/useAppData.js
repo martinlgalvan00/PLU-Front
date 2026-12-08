@@ -3357,6 +3357,10 @@ export function useAppData() {
         // detrás del mismo NAT) no puede bloquear el login de atleta, que
         // tiene su propio cupo.
         if (error?.status !== 401 && error?.status !== 429) throw error
+        // Desde la puerta (viene `eventSlug`) entra sólo Seguridad: ante un 429
+        // se muestra "demasiados intentos" tal cual. Caer al login de atleta lo
+        // tapaba con su 401 y la persona leía "credenciales inválidas".
+        if (error?.status === 429 && credentialsOrAccountType?.eventSlug) throw error
         // Cuenta de puerta con la clave correcta: la misma persona puede tener
         // cuenta de atleta con ese mail y esa clave, así que se prueba igual.
         // Si eso tampoco entra, manda el aviso de "cuenta de puerta" (que dice

@@ -566,6 +566,41 @@ describe('access-link (generación de credencial)', () => {
     }
   })
 
+  it('entrando con contraseña, el puesto también dura lo que su acceso (no 8 h)', async () => {
+    const accessMs = 30 * 60 * 60_000
+    const guard = await buildGuard({
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      securityAccessCode: 'AB2-K4M',
+      securityAccessExpiresAt: new Date(Date.now() + accessMs),
+      securityAccessVersion: 1,
+    })
+    const prisma = createPrismaDouble([guard])
+    const created = []
+    const createSession = prisma.session.create
+    prisma.session.create = async (args) => {
+      created.push(args.data)
+      return createSession(args)
+    }
+    const target = listen(createApp({ prisma, supabaseAdmin: createSupabaseEventDouble(), env: ENV }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: guard.email, password: ADMIN_PASSWORD, eventSlug: guard.eventSlug }),
+      })
+      expect(response.status).toBe(200)
+
+      const maxAge = Number(/Max-Age=(\d+)/i.exec(response.headers.get('set-cookie'))?.[1])
+      expect(maxAge).toBeGreaterThan(accessMs / 1000 - 60)
+      expect(maxAge).toBeLessThanOrEqual(accessMs / 1000)
+      expect(created[0].expiresAt.getTime()).toBeLessThanOrEqual(guard.securityAccessExpiresAt.getTime())
+      expect(created[0].expiresAt.getTime()).toBeGreaterThan(Date.now() + 8 * 60 * 60_000)
+    } finally {
+      await target.close()
+    }
+  })
+
   it('si Supabase falla, /me igual restaura la sesión del puesto', async () => {
     const guard = await buildGuard({
       securityAccessCode: 'AB2-K4M',

@@ -90,14 +90,14 @@ function buildLimiter(
   windowMs,
   limit,
   message,
-  { name, mode = 'sampled', skipInTest = false, perAccount = false } = {},
+  { name, mode = 'sampled', skipInTest = false, perAccount = false, keyGenerator = null } = {},
 ) {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: perAccount ? accountOrClientKey : clientKey,
+    keyGenerator: keyGenerator ?? (perAccount ? accountOrClientKey : clientKey),
     message: { error: message },
     store: name ? createSharedStore({ name, mode }) : undefined,
     // La suite entra decenas de veces desde la misma IP. El cupo de producción
@@ -113,6 +113,37 @@ export const authLimiter = buildLimiter(
   20,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
   { name: 'auth', mode: 'strict', skipInTest: true },
+)
+
+/**
+ * Login de staff con contraseña (`POST /auth/login`): dos baldes.
+ *
+ * El cliente prueba este login primero en cada intento de /acceder, también
+ * los de atletas (useAppData.login). Con un solo balde de 20 por IP, el día
+ * del torneo unos 20 atletas logueándose desde el wifi del estadio dejaban a
+ * los coordinadores de Seguridad sin poder entrar con su contraseña. Ahora:
+ *  - por IP + email, 20 cada 15 min: el mismo freno de siempre por cuenta
+ *    (además del bloqueo escalonado por identidad, que corre adentro);
+ *  - por IP, 200 cada 15 min: el tope contra quien prueba muchas cuentas
+ *    desde una sola salida.
+ */
+function clientAndEmailKey(req) {
+  const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254)
+  return `${clientKey(req)}|${email}`
+}
+
+export const staffLoginIpLimiter = buildLimiter(
+  15 * 60 * 1000,
+  200,
+  'Demasiados intentos. Proba de nuevo en unos minutos.',
+  { name: 'staff-login-ip', mode: 'strict', skipInTest: true },
+)
+
+export const staffLoginAccountLimiter = buildLimiter(
+  15 * 60 * 1000,
+  20,
+  'Demasiados intentos. Proba de nuevo en unos minutos.',
+  { name: 'staff-login-account', mode: 'strict', skipInTest: true, keyGenerator: clientAndEmailKey },
 )
 
 /**

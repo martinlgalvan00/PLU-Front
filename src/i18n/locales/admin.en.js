@@ -5647,6 +5647,10 @@ export default {
       sendEmailsMany: 'Email all {{count}} access links',
       retryingEmails: 'Sending {{done}} of {{count}}…',
       copyPassword: 'Copy password',
+      // Regenerating changes the password, but the email cannot carry it (only
+      // the hash is stored): say so, so the admin does not assume it was sent.
+      passwordNotEmailed:
+        'This new password is not sent by email. The link and code in the email are enough to sign in; if they prefer a password, share it yourself.',
       testAccess: 'Open invitation',
       accessPending: 'The account was created, but its link still needs to be generated.',
       generateNow: 'Generate now',

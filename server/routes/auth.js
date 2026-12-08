@@ -50,7 +50,13 @@ import {
 } from '../services/securityEventService.js'
 import { validateBody } from '../lib/validate.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
-import { authLimiter, securityGateLimiter, staffLimiter } from '../middleware/rateLimit.js'
+import {
+  authLimiter,
+  securityGateLimiter,
+  staffLimiter,
+  staffLoginAccountLimiter,
+  staffLoginIpLimiter,
+} from '../middleware/rateLimit.js'
 import { passwordHashShedder } from '../middleware/loadShedder.js'
 import {
   assertIdentityNotLocked,
@@ -669,7 +675,8 @@ export function createAuthRoutes({
   /**
    * Tres capas antes de llegar al bcrypt, y el orden importa:
    *
-   *   `authLimiter`         — cuota por IP, ahora con estado compartido entre
+   *   `staffLoginIpLimiter` / `staffLoginAccountLimiter` — cuota por IP (amplia)
+   *                            y por IP + email, con estado compartido entre
    *                            instancias (ver `middleware/rateLimit.js`).
    *   `passwordHashShedder` — techo de hasheos simultáneos por instancia. Frena
    *                            el ataque distribuido que respeta la cuota de
@@ -684,7 +691,8 @@ export function createAuthRoutes({
    */
   router.post(
     '/login',
-    authLimiter,
+    staffLoginIpLimiter,
+    staffLoginAccountLimiter,
     passwordHashShedder,
     validateBody(loginSchema),
     async (req, res, next) => {
@@ -759,10 +767,11 @@ export function createAuthRoutes({
           return
         }
 
+        let securityClosesAt = null
         if (user.role === 'seguridad_plu_arg') {
           res.set('Cache-Control', 'no-store')
           assertStationLoginAllowed(user)
-          await requireOpenSecurityEvent(getSupabaseAdmin?.(), user, eventSlug)
+          ;({ closesAt: securityClosesAt } = await requireOpenSecurityEvent(getSupabaseAdmin?.(), user, eventSlug))
         }
 
         // La contraseña de puerta comparte el vencimiento del acceso personal.
@@ -786,7 +795,22 @@ export function createAuthRoutes({
         // quien dio con la contraseña, no motivo para perdonarle el historial.
         await clearIdentityFailures(identity)
 
-        const session = await createSession({ prisma, userId: user.id, req, remember })
+        // El puesto que entra con contraseña dura lo mismo que el que entra
+        // por link o código (ver /security-gate): hasta que venza su acceso o
+        // cierre el evento, con cookie persistente. Con 8 h renovables y
+        // cookie de sesión, una noche con la pantalla apagada lo deslogueaba.
+        const loginNow = new Date()
+        const stationLifetimeMs =
+          user.role === 'seguridad_plu_arg'
+            ? securityStationLifetimeMs(user, securityClosesAt, loginNow.getTime())
+            : null
+        const session = await createSession({
+          prisma,
+          userId: user.id,
+          req,
+          remember,
+          ...(stationLifetimeMs ? { now: loginNow, durationMs: stationLifetimeMs } : {}),
+        })
 
         await prisma.user.update({
           where: { id: user.id },
@@ -816,7 +840,11 @@ export function createAuthRoutes({
         )
 
         res
-          .cookie(SESSION_COOKIE_NAME, session.token, getSessionCookieOptions(env, { remember }))
+          .cookie(
+            SESSION_COOKIE_NAME,
+            session.token,
+            getSessionCookieOptions(env, { remember, maxAgeMs: stationLifetimeMs }),
+          )
           .json({ user: serialized, supabaseAuth })
       } catch (error) {
         next(error)
