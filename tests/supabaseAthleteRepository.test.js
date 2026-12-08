@@ -567,6 +567,151 @@ describe('supabase athlete repository manual payment approval', () => {
   })
 })
 
+describe('supabase athlete repository: pagos de inscripciones borradas', () => {
+  /** Cliente por tabla: cada `from(tabla)` responde lo que diga `tables`. */
+  function tableClient(tables, rpc) {
+    return {
+      rpc,
+      from(table) {
+        const result = tables[table]
+        if (!result) throw new Error(`tabla inesperada: ${table}`)
+        const query = {
+          select: () => query,
+          eq: () => query,
+          limit: async () => ({ data: result.rows ?? [], error: null }),
+          maybeSingle: async () => ({ data: result.row ?? null, error: null }),
+        }
+        return query
+      },
+    }
+  }
+  const cashOrder = {
+    method: 'manual_link',
+    status: 'validacion_manual',
+    payment_proof_path: null,
+    manual_payment_channel: 'cash_pitbull',
+    concept: 'registration',
+  }
+
+  it('no aprueba el pago de una inscripción que ya no existe', async () => {
+    const rpc = vi.fn()
+    const repository = createSupabaseAthleteRepository(
+      tableClient(
+        { athlete_payment_orders: { row: cashOrder }, event_registrations: { rows: [] } },
+        rpc,
+      ),
+    )
+    await expect(repository.approvePayment('order-1', 'staff:admin')).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining('ya no existe'),
+    })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('aprueba cuando la inscripción sigue ahí', async () => {
+    const rpc = vi.fn(async () => ({ data: { order: { status: 'aprobado' } }, error: null }))
+    const repository = createSupabaseAthleteRepository(
+      tableClient(
+        {
+          athlete_payment_orders: { row: cashOrder },
+          event_registrations: { rows: [{ id: 'reg-1' }] },
+        },
+        rpc,
+      ),
+    )
+    await repository.approvePayment('order-1', 'staff:admin')
+    expect(rpc).toHaveBeenCalledWith('approve_athlete_payment_order', expect.any(Object))
+  })
+
+  it('tampoco la acredita a mano', async () => {
+    const rpc = vi.fn()
+    const repository = createSupabaseAthleteRepository(
+      tableClient(
+        {
+          athlete_payment_orders: { row: { status: 'rechazado', concept: 'combo' } },
+          event_registrations: { rows: [] },
+        },
+        rpc,
+      ),
+    )
+    await expect(
+      repository.forceSettlePayment('order-1', { reason: 'Entró la plata.' }, 'staff:admin'),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('al borrar la inscripción cancela su orden manual abierta', async () => {
+    const rpc = vi.fn(async (name) => ({
+      data: name === 'delete_event_registration' ? { id: 'reg-1' } : {},
+      error: null,
+    }))
+    const repository = createSupabaseAthleteRepository(
+      tableClient(
+        {
+          event_registrations: { row: { payment_order_id: 'order-1' } },
+          athlete_payment_orders: { row: { id: 'order-1', ...cashOrder } },
+        },
+        rpc,
+      ),
+    )
+    await expect(repository.deleteRegistration('reg-1', 'staff:admin')).resolves.toEqual({
+      id: 'reg-1',
+      cancelledPaymentOrderId: 'order-1',
+    })
+    expect(rpc).toHaveBeenCalledWith('staff_cancel_athlete_payment_order', {
+      p_order_id: 'order-1',
+      p_actor: 'staff:admin',
+      p_reason: 'Se eliminó la inscripción de esta orden.',
+    })
+  })
+
+  it('no toca una orden aprobada, de combo o de Mercado Pago', async () => {
+    for (const order of [
+      { ...cashOrder, status: 'aprobado' },
+      { ...cashOrder, concept: 'combo' },
+      { ...cashOrder, method: 'mercado_pago', status: 'pendiente' },
+    ]) {
+      const rpc = vi.fn(async () => ({ data: { id: 'reg-1' }, error: null }))
+      const repository = createSupabaseAthleteRepository(
+        tableClient(
+          {
+            event_registrations: { row: { payment_order_id: 'order-1' } },
+            athlete_payment_orders: { row: { id: 'order-1', ...order } },
+          },
+          rpc,
+        ),
+      )
+      await expect(repository.deleteRegistration('reg-1', 'staff:admin')).resolves.toEqual({
+        id: 'reg-1',
+      })
+      expect(rpc).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('si la cancelación falla, el borrado igual se informa con la orden abierta', async () => {
+    const rpc = vi.fn(async (name) =>
+      name === 'delete_event_registration'
+        ? { data: { id: 'reg-1' }, error: null }
+        : { data: null, error: { message: 'Hay un intento de pago en curso', code: 'PLU34' } },
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const repository = createSupabaseAthleteRepository(
+      tableClient(
+        {
+          event_registrations: { row: { payment_order_id: 'order-1' } },
+          athlete_payment_orders: { row: { id: 'order-1', ...cashOrder } },
+        },
+        rpc,
+      ),
+    )
+    await expect(repository.deleteRegistration('reg-1', 'staff:admin')).resolves.toEqual({
+      id: 'reg-1',
+      openPaymentOrderId: 'order-1',
+    })
+    warn.mockRestore()
+  })
+})
+
 /**
  * El paquete de la oferta cuando el evento no tiene combo (20260913100000).
  * Antes esto era un 404 y obligaba a cargar un combo sólo para poder pactar un
