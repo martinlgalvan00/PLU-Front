@@ -29,7 +29,11 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // En CI, un reintento: el primer test de la suite puede llegar antes de que
+  // Vite termine de compilar el chunk que pide, y en runners cargados hubo
+  // cierres del pase de puerta durante una captura que en local no se repiten.
+  // Lo que pasa al segundo intento queda como "flaky" en el reporte.
+  retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { outputFolder: 'e2e/.report', open: 'never' }]],
   outputDir: 'e2e/.test-results',
   globalSetup: './e2e/global-setup.js',
