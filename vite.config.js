@@ -40,6 +40,13 @@ export default defineConfig(({ mode }) => {
         workbox: {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
+          // Un worker nuevo se activa apenas se instala. Si esperara, un
+          // navegador con el index viejo en el precache (cuyos chunks ya no
+          // existen tras el deploy) no llega a arrancar la app, nunca aplica
+          // la actualización y queda roto hasta cerrar todas las pestañas.
+          // El navegador baja sw.js en cada navegación aunque la app no
+          // arranque: esto es lo que lo destraba. No recarga la pestaña.
+          skipWaiting: true,
           navigateFallback: 'index.html',
           globPatterns: ['**/*.{js,css,html,woff2}'],
           globIgnores: [...CHECKIN_SHELL_PRECACHE_IGNORE],
@@ -66,6 +73,19 @@ export default defineConfig(({ mode }) => {
                   maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
                 cacheableResponse: { statuses: [200] },
+                plugins: [
+                  {
+                    // Nunca guardar un HTML como si fuera un chunk. Con CacheFirst
+                    // quedaba servido así durante 7 días aunque el sitio ya
+                    // respondiera bien.
+                    cacheWillUpdate: async ({ response }) =>
+                      response &&
+                      response.status === 200 &&
+                      !String(response.headers.get('content-type') || '').includes('text/html')
+                        ? response
+                        : null,
+                  },
+                ],
               },
             },
           ],

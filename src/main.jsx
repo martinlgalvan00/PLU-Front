@@ -4,6 +4,7 @@ import App from './App.jsx'
 import AppProviders from './providers/AppProviders.jsx'
 import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import { registerCheckinServiceWorker } from './lib/registerCheckinServiceWorker.js'
+import { reloadOnStaleChunks } from './lib/staleChunkReload.js'
 import { initTheme } from './lib/theme.js'
 import { purgeLegacyCreatedOrder } from './services/storageService.js'
 import './styles/index.css'
@@ -16,6 +17,7 @@ document.documentElement.lang = localStorage.getItem('plu-arg-locale') === 'en' 
 // navegador de cualquiera que ya pasó por el checkout.
 purgeLegacyCreatedOrder()
 registerCheckinServiceWorker()
+reloadOnStaleChunks()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
