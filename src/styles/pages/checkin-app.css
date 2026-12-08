@@ -436,6 +436,29 @@
   margin-top: 2px;
 }
 
+/* A quién entrena: un renglón por atleta, con la marca "Hoy" del mismo verde
+   que el día propio y la tanda en la línea de logística. */
+.station-result__coaching-label {
+  margin: 0;
+}
+
+.station-result__coaching-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.station-result__coaching-list strong {
+  font-weight: 700;
+}
+
+.station-result__coaching-list li[data-today='true'] .station-result__schedule-day {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
 /* Con el ingreso registrado, que la entrada en calor no esté incluida es un
    dato y no un rechazo: en rojo competía con el veredicto verde de un
    espectador que entró bien por la puerta. El "No" sigue escrito. */
