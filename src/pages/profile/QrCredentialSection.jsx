@@ -206,11 +206,20 @@ function athleteSpokenCode({ doorCode, memberCode, locale }) {
   return member ? { ...member, kind: 'member' } : null
 }
 
+/**
+ * El puesto de Seguridad sólo valida el XXX-XXX: el número de socio lo deriva
+ * a la mesa ("member_code"). Sin código propio (sin la migración, o todavía no
+ * emitido) el texto manda directo a la mesa, como el PDF (memberSpokenHint).
+ */
+function verifyLabelKey(spoken) {
+  return spoken?.kind === 'door' ? 'account.qr.verifyLabel' : 'account.qr.verifyMemberLabel'
+}
+
 function VerifyCode({ spoken, memberCode, t }) {
   if (!spoken && !memberCode) return null
   return (
     <p className="account-qr__verify account-qr__verify--inline">
-      <span>{t('account.qr.verifyLabel')}</span>
+      <span>{t(verifyLabelKey(spoken))}</span>
       <strong>{spoken ? spoken.display : memberCode}</strong>
       <small>
         {spoken
@@ -553,7 +562,7 @@ export default function QrCredentialSection({
           org: t('account.qr.imageOrg'),
           title: t('account.qr.imageTitle'),
           codeLabel: t('account.qr.cardCodeLabel'),
-          spokenLabel: t('account.qr.verifyLabel'),
+          spokenLabel: t(verifyLabelKey(spokenCode)),
           footer: t('account.qr.imageFooter'),
         },
       })

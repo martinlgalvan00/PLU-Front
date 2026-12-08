@@ -2176,6 +2176,8 @@ export default {
       standingScansValue_one: '{{count}} ingreso · {{event}} · {{date}}',
       standingScansValue_other: '{{count}} ingresos · último: {{event}} · {{date}}',
       verifyLabel: 'Si no se puede escanear el QR, cantale este código',
+      // Número de socio: Seguridad no lo valida, lo resuelve la mesa.
+      verifyMemberLabel: 'Si no se puede escanear el QR, dictá este número en la mesa de acreditación',
       verifyHint: 'Se canta así: {{words}}.',
       verifyFallback: 'Es el número de socio. Decilo completo.',
       verifyPending: 'El código para dictar en la puerta aparece junto con tu QR, cuando tengas un torneo.',

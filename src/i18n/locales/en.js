@@ -2152,6 +2152,8 @@ export default {
       standingScansValue_one: '{{count}} check-in · {{event}} · {{date}}',
       standingScansValue_other: '{{count}} check-ins · latest: {{event}} · {{date}}',
       verifyLabel: "If the QR can't be scanned, read out this code",
+      // Member number: Security does not validate it; the desk does.
+      verifyMemberLabel: "If the QR can't be scanned, read out this number at the accreditation desk",
       verifyHint: 'Say: {{words}}.',
       verifyFallback: 'This is the member number. Read it in full.',
       verifyPending: 'The code to read out at the door appears with your QR, once you have a meet.',
