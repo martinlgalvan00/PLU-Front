@@ -16,7 +16,7 @@
 .members-plu-offer--statement .members-plu-plans__head {
   align-content: start;
   display: grid;
-  gap: 12px;
+  gap: 16px;
   grid-template-areas: none;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
@@ -36,20 +36,21 @@
 .members-plu-offer--statement .members-plu-plans__head .members-plu-block__lead {
   align-self: start;
   grid-area: auto;
-  max-width: 40ch;
+  max-width: 44ch;
   padding-bottom: 0;
 }
 
-/* El pliego. */
+/* El pliego: borde fino y sombra corta. La sombra larga lo despegaba del
+   resto del bloque y lo hacía leer como un modal. */
 .members-plu-offer__stage {
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--border-radius-sm);
-  box-shadow: var(--elevation-lg);
+  box-shadow: var(--elevation-sm);
   display: grid;
-  gap: clamp(22px, 3vw, 28px);
+  gap: clamp(28px, 3.4vw, 36px);
   min-width: 0;
-  padding: clamp(24px, 4vw, 40px);
+  padding: clamp(28px, 4vw, 48px);
 }
 
 .members-plu-offer__buy {
@@ -103,7 +104,7 @@
 }
 
 .members-plu-offer--statement .membership-card--plu .membership-card__price-stack {
-  margin-top: 14px;
+  margin-top: 20px;
 }
 
 .members-plu-offer--statement .membership-card--plu .membership-card__price-line--stack {
@@ -182,7 +183,8 @@
   opacity: 1;
 }
 
-/* Condiciones: filas rótulo/dato, letra chica del pliego. */
+/* Condiciones: rótulo arriba y dato abajo, letra chica del pliego. En dos
+   columnas el dato quedaba en un carril de ~200px y cortaba a mitad de frase. */
 .members-plu-offer__terms {
   border-top: 1px solid var(--color-border-subtle);
   display: grid;
@@ -192,9 +194,9 @@
 .members-plu-offer__term {
   border-bottom: 1px solid var(--color-border-subtle);
   display: grid;
-  gap: 4px 16px;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-  padding: 14px 0;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px 0;
 }
 
 .members-plu-offer__term:last-child {
@@ -208,7 +210,7 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  line-height: 1.7;
+  line-height: 1.4;
   text-transform: uppercase;
 }
 
@@ -221,11 +223,11 @@
   text-wrap: pretty;
 }
 
-/* Qué incluye: lista vertical con su explicación, no una tira de etiquetas. */
+/* Qué incluye: lista con su explicación, no una tira de etiquetas. */
 .members-plu-offer__includes {
   align-content: start;
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
 }
 
@@ -240,8 +242,9 @@
   text-transform: uppercase;
 }
 
+/* Cada beneficio abre con su propia regla: en dos columnas las reglas quedan
+   alineadas por fila sin una grilla de bordes alrededor. */
 .members-plu-offer__list {
-  border-top: 1px solid var(--color-border);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   list-style: none;
@@ -251,11 +254,11 @@
 
 .members-plu-offer__item {
   align-items: start;
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-subtle);
   display: grid;
   gap: 14px;
   grid-template-columns: auto minmax(0, 1fr);
-  padding: 18px 0;
+  padding: 22px 0 26px;
 }
 
 .members-plu-offer__check {
@@ -265,7 +268,7 @@
 
 .members-plu-offer__item-copy {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -289,7 +292,7 @@
 /* Tablet: pliego a todo el ancho y beneficios en dos columnas. */
 @container members-plans (min-width: 600px) {
   .members-plu-offer__list {
-    column-gap: clamp(24px, 4cqi, 48px);
+    column-gap: clamp(28px, 4cqi, 48px);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -298,13 +301,13 @@
 @container members-plans (min-width: 880px) {
   .members-plu-offer--statement {
     align-items: start;
-    column-gap: clamp(48px, 7cqi, 112px);
+    column-gap: clamp(56px, 8cqi, 120px);
     grid-template-areas:
       'head stage'
       'includes stage';
     grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
     grid-template-rows: auto 1fr;
-    row-gap: clamp(36px, 4.5cqi, 52px);
+    row-gap: clamp(48px, 5.5cqi, 72px);
   }
 
   .members-plu-offer--statement > .members-plu-plans__head {
@@ -319,8 +322,11 @@
     grid-area: includes;
   }
 
+  /* Dos columnas también acá: la lista queda a la altura del pliego en vez
+     de estirar la columna izquierda muy por debajo. */
   .members-plu-offer--statement .members-plu-offer__list {
-    grid-template-columns: minmax(0, 1fr);
+    column-gap: clamp(28px, 4cqi, 48px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
