@@ -601,41 +601,6 @@ export function createSupabaseAthleteRepository(
         'No se pudo guardar tu entrenador.',
       ),
     /**
-     * ¿Este torneo pide el entrenador al inscribirse? Consulta aparte (no en
-     * `findEventPricing`): sin la migración la columna no existe y una lectura
-     * compartida tiraría abajo el checkout entero. Sin columna = no lo pide.
-     */
-    async eventAsksCoach(eventSlug) {
-      if (!eventSlug) return false
-      const { data, error } = await client
-        .from('events')
-        .select('registration_asks_coach')
-        .eq('organization_id', organizationId)
-        .eq('slug', eventSlug)
-        .maybeSingle()
-      if (error) {
-        if (isMissingSchemaColumn(error)) return false
-        throw new HttpError(500, 'No se pudo leer la configuración del evento.')
-      }
-      return data?.registration_asks_coach === true
-    },
-    async setEventAsksCoach(eventSlug, enabled) {
-      const { data, error } = await client
-        .from('events')
-        .update({ registration_asks_coach: enabled === true })
-        .eq('organization_id', organizationId)
-        .eq('slug', eventSlug)
-        .select('id, slug, registration_asks_coach')
-        .maybeSingle()
-      if (error) {
-        if (isMissingSchemaColumn(error)) {
-          throw new HttpError(503, 'Falta aplicar la migración de entrenadores en la base.')
-        }
-        throw new HttpError(500, 'No se pudo guardar la configuración del evento.')
-      }
-      return data
-    },
-    /**
      * "Soy entrenador/a" (20280112120000): si aparece en el buscador de
      * entrenador de otros atletas. Devuelve el valor guardado.
      */
@@ -656,15 +621,19 @@ export function createSupabaseAthleteRepository(
       if (!data) throw new HttpError(404, 'Atleta no encontrado.')
       return data.is_coach === true
     },
-    /** Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin columnas = null. */
+    /**
+     * Respuesta del atleta a "¿Quién es tu entrenador/a?". Sin las columnas
+     * (base sin 20271204100000) devuelve `{ unavailable: true }`: no se exige.
+     */
     async findCoachAnswer(athleteId) {
       const { data, error } = await client
         .from('athletes')
         .select('coach_athlete_id, coach_name, coach_self_coached, coach_answered_at')
+        .eq('organization_id', organizationId)
         .eq('id', athleteId)
         .maybeSingle()
       if (error) {
-        if (isMissingSchemaColumn(error)) return null
+        if (isMissingSchemaColumn(error)) return { unavailable: true }
         throw new HttpError(500, 'No se pudo leer el entrenador del atleta.')
       }
       return data

@@ -3052,6 +3052,31 @@ export function createTicketRoutes({
   }
 
   /**
+   * Cuándo compite quien se escaneó: día, tanda, plataforma y horarios de la
+   * grilla. Es lo que la puerta necesita para mandar a cada uno a su turno (y
+   * notar al que viene otro día). Sólo datos de la grilla, nada personal.
+   */
+  const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+  function stationSchedule(schedule) {
+    if (!schedule || typeof schedule !== 'object') return null
+    const date = ISO_DATE.test(String(schedule.day_date ?? '')) ? schedule.day_date : null
+    const day = shortText(schedule.day_label, 40)
+    if (!date && !day) return null
+    const instant = (value) => {
+      const text = shortText(value, 40)
+      return text && !Number.isNaN(Date.parse(text)) ? text : null
+    }
+    return {
+      day,
+      date,
+      session: shortText(schedule.session_name, 60),
+      platform: shortText(schedule.platform, 60),
+      startsAt: instant(schedule.starts_at),
+      weighInAt: instant(schedule.weigh_in_at),
+    }
+  }
+
+  /**
    * Quién es la credencial que el puesto acaba de escanear, para cotejarla con
    * la persona: nombre, qué credencial o categoría tiene y si entra a la
    * entrada en calor. Sale sólo cuando la credencial es de este evento y nunca
@@ -3090,8 +3115,48 @@ export function createTicketRoutes({
       credential: null,
       detail: shortText([registration?.category, registration?.division].filter(Boolean).join(' · ')),
       warmup: reason ? { allowed: reason !== 'not_today', reason } : null,
+      schedule: stationSchedule(registration?.schedule),
+      ...(await stationCoaching(raw?.coaching)),
       portrait: athlete?.photo_path ? stationPortraitToken(req, event, target.registrationId) : null,
     }
+  }
+
+  /**
+   * A quién entrena en este torneo quien se escaneó (vínculo validado en el
+   * pesaje) y cuándo compite cada uno: nombre, día, tanda, plataforma y hora.
+   * Es lo que la entrada en calor coteja con un entrenador. Sólo por esta vía
+   * de staff; sin ids internos. Best-effort: sin la tanda sale el día solo.
+   * Los que compiten hoy van primero: si entrena a más de los que entran en la
+   * ficha, los que se cortan son los de otro día, y `coachingMore` dice cuántos.
+   */
+  const STATION_COACHING_MAX = 8
+  async function stationCoaching(list) {
+    const named = (Array.isArray(list) ? list : []).filter((item) => shortText(item?.name))
+    const ordered = [
+      ...named.filter((item) => item.today === true),
+      ...named.filter((item) => item.today !== true),
+    ]
+    const items = ordered.slice(0, STATION_COACHING_MAX)
+    const coachingMore = ordered.length - items.length
+    if (!items.length) return { coaching: [], coachingMore: 0 }
+    const sessions =
+      typeof repo().registrationSessions === 'function'
+        ? await repo()
+            .registrationSessions(items.map((item) => item.registration_id))
+            .catch(() => new Map())
+        : new Map()
+    const coaching = items.map((item) => {
+      const session = sessions.get(item.registration_id)
+      const schedule = stationSchedule({
+        day_label: item.day_label,
+        day_date: item.day,
+        session_name: session?.name,
+        platform: session?.platform,
+        starts_at: session?.starts_at,
+      })
+      return { name: shortText(item.name), today: item.today === true, schedule }
+    })
+    return { coaching, coachingMore }
   }
 
   function stationPortraitToken(req, event, registrationId) {

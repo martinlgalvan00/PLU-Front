@@ -3,6 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/checkin-app.css'
 import {
+  addResolvedConflict,
   downloadAllowlist,
   enqueueCheckin,
   listPending,
@@ -166,5 +167,65 @@ export const IngresosDeOtraCuenta = {
     await expect(
       within(panel).getByText(/esa cuenta vuelva a entrar|that account signs in again/i),
     ).toBeVisible()
+  },
+}
+
+const REVIEW_EVENT = 'storybook-door-review'
+
+/**
+ * Volvió la señal y el servidor no registró dos ingresos hechos sin señal:
+ * Ana ya había entrado por otra puerta y la credencial de Bruno estaba fuera de
+ * vigencia. El chip se pone en rojo hasta que se abre la lista.
+ */
+async function seedReview() {
+  setOfflineCheckinOwner(null)
+  for (const entry of await listPending(REVIEW_EVENT)) await removePending(entry.localId)
+  window.localStorage.removeItem(`plu.door.reviewSeen.${REVIEW_EVENT}.sin-cuenta`)
+  await downloadAllowlist(REVIEW_EVENT, {
+    tickets: [
+      {
+        ticketId: 'sb-rv-t1',
+        ticketCode: 'TCK-RRR111',
+        attendeeName: 'Ana Pérez',
+        ticketTypeName: 'Público general',
+        status: 'emitida',
+      },
+    ],
+    registrations: [
+      { registrationId: 'sb-rv-r1', athleteName: 'Bruno Díaz', status: 'confirmada' },
+    ],
+  })
+  const now = Date.now()
+  await addResolvedConflict({
+    localId: 'sb-rv-1',
+    eventSlug: REVIEW_EVENT,
+    kind: 'ticket',
+    label: 'TCK-RRR111',
+    gate: 'Puerta 1',
+    queuedAt: new Date(now - 20 * 60_000).toISOString(),
+    reason: 'PLU06',
+  })
+  await addResolvedConflict({
+    localId: 'sb-rv-2',
+    eventSlug: REVIEW_EVENT,
+    kind: 'registration',
+    registrationId: 'sb-rv-r1',
+    gate: 'Puerta 1',
+    queuedAt: new Date(now - 12 * 60_000).toISOString(),
+    reason: 'PLU14',
+  })
+  return {}
+}
+
+export const ParaRevisar = {
+  args: { eventSlug: REVIEW_EVENT, isOnline: true, pendingCount: 0 },
+  loaders: [seedReview],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /2 para revisar|2 to review/i }))
+    const panel = await canvas.findByRole('region', { name: /todo enviado|everything sent/i })
+    await expect(within(panel).getByText('Ana Pérez')).toBeVisible()
+    await expect(within(panel).getByText(/otra puerta|another gate/i)).toBeVisible()
+    await expect(within(panel).getByText('Bruno Díaz')).toBeVisible()
   },
 }

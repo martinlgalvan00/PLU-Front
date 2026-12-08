@@ -66,6 +66,40 @@ const WARMUP_REASONS = new Set([
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null)
 
 /**
+ * Cuándo compite quien se escaneó (día, tanda, plataforma, horarios). Con
+ * señal lo manda el servidor completo; sin señal la lista local sólo sabe la
+ * fecha. Null si no hay día: el puesto no dice nada en vez de inventar.
+ */
+function stationSchedule(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date ?? '')) ? raw.date : null
+  const day = text(raw.day)
+  if (!date && !day) return null
+  return {
+    day,
+    date,
+    session: text(raw.session),
+    platform: text(raw.platform),
+    startsAt: text(raw.startsAt),
+    weighInAt: text(raw.weighInAt),
+  }
+}
+
+/**
+ * A quién entrena en el torneo quien se escaneó y cuándo compite cada uno. Lo
+ * manda sólo el servidor (sin señal la lista local no lo sabe): vacío = nada.
+ */
+function stationCoaching(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((item) => text(item?.name))
+    .map((item) => ({
+      name: text(item.name),
+      today: item.today === true,
+      schedule: stationSchedule(item.schedule),
+    }))
+}
+
+/**
  * Lo que el puesto muestra de quien escaneó: nombre, credencial o categoría,
  * entrada en calor y, si ya había entrado, cuándo y por dónde. Todo opcional:
  * un servidor viejo responde sólo el veredicto y la pantalla sigue igual.
@@ -83,6 +117,9 @@ export function normalizeStationScan(result) {
           warmup: warmupReason
             ? { allowed: raw.warmup.allowed === true, reason: warmupReason }
             : null,
+          schedule: stationSchedule(raw.schedule),
+          coaching: stationCoaching(raw.coaching),
+          coachingMore: Number.isInteger(raw.coachingMore) && raw.coachingMore > 0 ? raw.coachingMore : 0,
           portraitUrl: text(raw.portrait) ? stationPortraitUrl(raw.portrait) : null,
         }
       : null
@@ -263,6 +300,8 @@ function offlinePerson(found) {
       credential: null,
       detail: text([entry.category, entry.division].filter(Boolean).join(' · ')),
       warmup: null,
+      schedule: stationSchedule({ date: entry.warmup?.competesDay }),
+      coaching: [],
       portraitUrl: null,
     }
   }
@@ -272,6 +311,8 @@ function offlinePerson(found) {
     credential: text(entry.credentialLabel),
     detail: text(entry.ticketTypeName),
     warmup: null,
+    schedule: null,
+    coaching: [],
     portraitUrl: null,
   }
 }
