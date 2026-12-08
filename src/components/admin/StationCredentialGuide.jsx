@@ -6,9 +6,9 @@ const PRACTICE_SHEET = '/tutorials/seguridad/hoja-practica-qr.pdf'
 
 /** Capturas reales (stories) que graba `scripts/record-station-tutorial.mjs`. */
 const CREDENTIALS = Object.freeze([
-  { id: 'athlete', src: '/tutorials/seguridad/credencial-atleta.jpg', width: 390, height: 760 },
-  { id: 'coach', src: '/tutorials/seguridad/credencial-entrenador.jpg', width: 390, height: 760 },
-  { id: 'spectator', src: '/tutorials/seguridad/credencial-espectador.jpg', width: 390, height: 760 },
+  { id: 'athlete', src: '/tutorials/seguridad/credencial-atleta.webp', width: 390, height: 760 },
+  { id: 'coach', src: '/tutorials/seguridad/credencial-entrenador.webp', width: 390, height: 760 },
+  { id: 'spectator', src: '/tutorials/seguridad/credencial-espectador.webp', width: 390, height: 760 },
 ])
 
 /**

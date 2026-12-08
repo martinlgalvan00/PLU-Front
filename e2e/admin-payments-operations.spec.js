@@ -1,19 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
-import { loginAsAdmin } from './admin-helpers.js'
+import { loginAsAdmin, openAdminNav } from './admin-helpers.js'
 
 let fixture
 
 test.beforeAll(async () => {
   fixture = JSON.parse(await readFile(FIXTURE_PATH, 'utf8'))
 })
-
-function adminNavItem(page, label) {
-  return page
-    .locator('.admin-shell .ant-menu-item')
-    .filter({ has: page.getByText(label, { exact: true }) })
-}
 
 test.describe('Admin — operación de cobros', () => {
   test('carga Cobros, alterna sus vistas y no expone errores internos', async ({ page }) => {
@@ -26,7 +20,7 @@ test.describe('Admin — operación de cobros', () => {
         response.url().includes('/api/athletes/admin/payment-orders?') &&
         response.request().method() === 'GET',
     )
-    await adminNavItem(page, 'Cobros').click()
+    await openAdminNav(page, 'Cobros', 'Atletas')
     expect((await ordersResponse).ok(), 'GET /api/athletes/admin/payment-orders').toBeTruthy()
 
     const section = page.locator('.admin-payments-operations')
@@ -34,12 +28,12 @@ test.describe('Admin — operación de cobros', () => {
     await expect(section.getByRole('heading', { level: 1, name: /^Cobros$/i })).toBeVisible()
     await expect(section.getByText(/Error interno/i)).toHaveCount(0)
 
-    const queueTabs = section.getByRole('tablist', { name: /^Cobros$/i })
-    await queueTabs.getByRole('tab', { name: /entradas/i }).click()
-    // `#admin-ticket-orders` está dos veces (ancla de la pestaña + la sección
+    // Las colas se eligen en el submenú de Cobros de la barra lateral.
+    await openAdminNav(page, 'Cobros', 'Entradas')
+    // `#admin-ticket-orders` está dos veces (ancla de la vista + la sección
     // de la cola): se apunta a la sección para no chocar con el strict mode.
     await expect(section.locator('section#admin-ticket-orders')).toBeVisible({ timeout: 10_000 })
-    await queueTabs.getByRole('tab', { name: /atletas/i }).click()
+    await openAdminNav(page, 'Cobros', 'Atletas')
     await expect(section.locator('#admin-athlete-payments')).toBeVisible({ timeout: 10_000 })
     await expect(section.getByText(/Error interno/i)).toHaveCount(0)
 
@@ -51,7 +45,7 @@ test.describe('Admin — operación de cobros', () => {
         !response.url().includes('/api/payments/operations/') &&
         response.request().method() === 'GET',
     )
-    await adminNavItem(page, 'Auditoría').click()
+    await openAdminNav(page, 'Auditoría')
     expect((await operationsResponse).ok(), 'GET /api/payments/operations').toBeTruthy()
 
     const audit = page.locator('.audit-page')

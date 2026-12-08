@@ -40,6 +40,7 @@ function supabaseDouble(existingCheckIn = null, event = null) {
   const checkIns = {
     select: () => checkIns,
     eq: () => checkIns,
+    in: () => checkIns,
     like: () => checkIns,
     not: () => checkIns,
     order: () => checkIns,

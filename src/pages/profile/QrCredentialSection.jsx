@@ -41,6 +41,8 @@ import { spokenMemberCode } from '../../../shared/spokenMemberCode.js'
 const Credential3DViewer = lazy(
   () => import('../../components/ui/credential3d/Credential3DViewer.jsx'),
 )
+// La guía de ingreso (videos + textos) baja recién con la credencial emitida.
+const AthleteGateGuide = lazy(() => import('../../components/ui/AthleteGateGuide.jsx'))
 
 function QrSectionHeading({ title, eyebrow }) {
   return (
@@ -895,6 +897,11 @@ export default function QrCredentialSection({
                 <span>{financingCountdownLabel}</span>
               </p>
             ) : null}
+
+            {/* Cómo es el ingreso: lo que te pide seguridad y qué hacer si algo falla. */}
+            <Suspense fallback={null}>
+              <AthleteGateGuide />
+            </Suspense>
         </>
       ) : (
         <>

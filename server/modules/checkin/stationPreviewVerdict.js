@@ -44,8 +44,12 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     if (zoneScope && !credentialOpensZone(scopes, zoneScope)) {
       return { outcome: 'wrong_zone', errorCode: 'PLU16' }
     }
+    // Una entrada de un solo uso registra su ingreso con 'once_total', no con
+    // la clave del día: sin mirarla, el puesto abría "Cotejá y confirmá" para
+    // alguien que ya entró y el rechazo recién llegaba al confirmar.
     const today = competitorAccessWindowKey(now)
-    if (today && (await hasCheckInWithKey(client, { ticketId: target.ticketId }, today))) {
+    const keys = today ? [today, 'once_total'] : ['once_total']
+    if (await hasCheckInWithKey(client, { ticketId: target.ticketId }, keys)) {
       return { outcome: 'already_used', errorCode: 'PLU06' }
     }
     return null
@@ -66,11 +70,12 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
 }
 
 async function hasCheckInWithKey(client, { ticketId = null, registrationId = null }, key) {
-  if (!client?.from || (!ticketId && !registrationId) || !key) return false
+  const keys = (Array.isArray(key) ? key : [key]).filter(Boolean)
+  if (!client?.from || (!ticketId && !registrationId) || keys.length === 0) return false
   try {
     let query = client.from('check_ins').select('id')
     query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
-    const { data, error } = await query.eq('access_window_key', key).limit(1)
+    const { data, error } = await query.in('access_window_key', keys).limit(1)
     if (error || !Array.isArray(data)) return false
     return data.length > 0
   } catch {
