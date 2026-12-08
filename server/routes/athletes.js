@@ -208,6 +208,7 @@ import {
   requireAthleteSession,
   revokeAthleteSession,
 } from '../services/athleteSessionService.js'
+import { listAthleteMeetResults } from '../services/athleteMeetResults.js'
 
 const COMPETITION_CATEGORIES = EQUIPMENT_TYPES
 
@@ -1837,6 +1838,19 @@ export function createAthleteRoutes({
       const gateCode = (await repo().getAthleteGateCode?.(auth.athleteId)) ?? null
       res.set('Cache-Control', 'private, no-store')
       res.json({ gateCode })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Sus resultados oficiales (para la historia "Mi resultado"): sólo de las
+  // planillas de torneos donde estuvo inscripto, emparejados por nombre.
+  router.get('/me/results', async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const results = await listAthleteMeetResults(client(), auth.athleteId)
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ results })
     } catch (error) {
       next(error)
     }

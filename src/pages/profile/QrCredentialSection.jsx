@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { getMyMeetResults, resultStoryDesign } from '../../services/resultStoryService.js'
 import { Box, Clock, FileText, ImageDown, Lock, ScanLine, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
@@ -267,9 +268,25 @@ export default function QrCredentialSection({
   pendingFinancedPayment = null,
   onNavigateSection,
   onNavigate,
+  loadMyResults = false,
 }) {
   const { t, locale } = useI18n()
   const [modalOpen, setModalOpen] = useState(false)
+  // Resultados oficiales propios para la historia "Mi resultado". Sin sesión
+  // real (demo, stories) no se piden.
+  const [myResults, setMyResults] = useState([])
+  useEffect(() => {
+    if (!loadMyResults) return undefined
+    let cancelled = false
+    getMyMeetResults()
+      .then((results) => {
+        if (!cancelled) setMyResults(results)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [loadMyResults])
   const [doorOpen, setDoorOpen] = useState(false)
   const [mergeDone, setMergeDone] = useState(false)
   const [can3d] = useState(supportsCredential3D)
@@ -440,6 +457,7 @@ export default function QrCredentialSection({
         data: {
           kind: 'event',
           athleteName,
+          eventSlug: primaryMeet.eventSlug,
           event: {
             title: primaryMeet.event,
             dateLine: formatStoryDateRange(
@@ -454,6 +472,15 @@ export default function QrCredentialSection({
         },
       })
     }
+    // El último resultado oficial va primero: es lo que se comparte al
+    // terminar un torneo.
+    const latestResult = resultStoryDesign(myResults[0], {
+      athleteName,
+      brand,
+      locale,
+      t,
+    })
+    if (latestResult) designs.unshift(latestResult)
     if (membershipCurrent) {
       designs.push({
         id: 'plu',
@@ -482,6 +509,7 @@ export default function QrCredentialSection({
     hasCredential,
     locale,
     membershipCurrent,
+    myResults,
     primaryMeet,
     t,
     validUntil,

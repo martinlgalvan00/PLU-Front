@@ -35,6 +35,7 @@ export function ticketStoryDesigns(
       data: {
         kind: 'ticket',
         athleteName: holderName,
+        eventSlug: event.slug,
         event: {
           title: event.title,
           dateLine: formatStoryDateRange(startsAt, endsAt, locale),
