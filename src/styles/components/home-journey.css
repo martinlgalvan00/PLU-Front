@@ -168,9 +168,11 @@
 }
 
 /* ── Escritorio: etapas con aire + escenario fijo ──────────────────────────
-   Cada etapa ocupa buena parte del alto de pantalla para que la credencial
-   tenga tiempo de cambiar de contexto; el escenario es la pieza protagonista
-   y se centra en el viewport mientras el texto corre. */
+   Cada etapa ocupa lo justo para que la credencial alcance a cambiar de
+   contexto (~40 % del alto de pantalla); el escenario es la pieza
+   protagonista y se centra en el viewport mientras el texto corre. Con etapas
+   de 62 % la sección pasaba los 2500 px y la columna de la credencial
+   quedaba vacía al final. */
 .home-journey[data-stage='true'] .home-journey__body {
   align-items: start;
   column-gap: clamp(40px, 6vw, 96px);
@@ -179,16 +181,16 @@
 
 .home-journey[data-stage='true'] .home-journey__step {
   align-content: center;
-  min-height: clamp(320px, 62svh, 560px);
+  min-height: clamp(240px, 40svh, 380px);
 }
 
 .home-journey[data-stage='true'] .home-journey__step:first-child {
   align-content: start;
-  min-height: clamp(260px, 48svh, 460px);
+  min-height: clamp(200px, 30svh, 300px);
 }
 
 .home-journey[data-stage='true'] .home-journey__step:last-child {
-  min-height: clamp(280px, 50svh, 460px);
+  min-height: clamp(220px, 34svh, 320px);
 }
 
 .home-journey[data-stage='true'] .home-journey__dot {

@@ -257,6 +257,32 @@
   text-wrap: balance;
 }
 
+/* Quiénes somos: abre el cuerpo antes de la convocatoria. Reusa la cabecera y
+   la lista con regla de "Qué aporta", con bajada y sin numeración (los tres
+   pilares no son una secuencia). */
+.team-about {
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: clamp(40px, 5vw, 64px);
+  padding-bottom: clamp(40px, 5vw, 64px);
+}
+
+.team-about__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.6;
+  margin: 4px 0 0;
+  max-width: 56ch;
+  text-wrap: pretty;
+}
+
+.team-about__pillars p {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 34ch;
+}
+
 /* Qué aporta: cuatro afirmaciones con regla superior. */
 .team-why__list {
   display: grid;

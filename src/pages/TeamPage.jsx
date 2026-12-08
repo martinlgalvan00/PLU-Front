@@ -3,6 +3,7 @@ import '../styles/pages/team.css'
 import { ArrowRight, Mail } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
+import { useContent } from '../hooks/useContent.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 
@@ -39,6 +40,7 @@ function TeamLights({ onSelect, t }) {
 
 export default function TeamPage({ onNavigate }) {
   const { messages, t } = useI18n()
+  const { ABOUT_INTRO, ABOUT_PILLARS } = useContent()
   const { reducedMotion } = useMotionConfig()
   const team = messages.pages.team
   const benefits = Array.isArray(team.benefits) ? team.benefits : []
@@ -70,6 +72,34 @@ export default function TeamPage({ onNavigate }) {
       </PluPageHero>
 
       <div className="team-page__body">
+        {/* Quiénes somos: el mismo texto institucional confirmado que el home
+            (ABOUT_INTRO / ABOUT_PILLARS en src/lib/content). Nosotros adapta el
+            "Get Involved" de PLU USA; esto lo antecede para que la página
+            también diga quiénes son, sin texto inventado. */}
+        <Reveal
+          as="section"
+          variant="fade"
+          className="team-about"
+          aria-labelledby="team-about-title"
+        >
+          <header className="team-head team-about__head">
+            <p className="team-head__eyebrow">{ABOUT_INTRO.eyebrow}</p>
+            <h2 id="team-about-title">{ABOUT_INTRO.title}</h2>
+            <p className="team-about__lead">
+              {ABOUT_INTRO.descriptionLead ?? ABOUT_INTRO.description} {ABOUT_INTRO.descriptionMeta}
+            </p>
+          </header>
+
+          <ul className="team-why__list team-about__pillars">
+            {ABOUT_PILLARS.map((pillar) => (
+              <li key={pillar.id}>
+                <h3>{pillar.title}</h3>
+                <p>{pillar.text}</p>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+
         <Reveal as="section" variant="fade" className="team-why" aria-labelledby="team-why-title">
           <header className="team-head">
             <p className="team-head__eyebrow">{t('pages.team.whyEyebrow')}</p>

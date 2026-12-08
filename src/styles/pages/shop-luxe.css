@@ -155,12 +155,13 @@
 
 .shop-section__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
+  font-family: var(--font-headline);
   font-size: clamp(1.6rem, 3.4vw, 2.4rem);
-  font-weight: 300;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .shop-section__lead {

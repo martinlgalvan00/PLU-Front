@@ -12847,11 +12847,14 @@
 }
 
 .pitbull-page--premium > .cta-section .cta-section__title {
+  font-family: var(--font-headline);
   font-size: clamp(2rem, 4vw, 3.3rem);
-  letter-spacing: -0.05em;
-  line-height: 1.02;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
   max-width: 18ch;
+  text-transform: uppercase;
 }
 
 .pitbull-page--premium > .cta-section .cta-section__desc {
@@ -13922,4 +13925,25 @@
     padding-inline: 2px;
     width: auto;
   }
+}
+
+/* ── Pitbull Classic como sub-marca (decisión del 07/12/2026) ─────────────
+   El evento conserva su identidad: logo, fotografía y el amarillo de la
+   portada. Lo funcional se alinea al sistema PLU: los titulares de sección
+   van en Barlow Condensed mayúscula, como en el resto de las páginas
+   públicas (antes Poppins en minúscula: dos idiomas de titular en el sitio).
+   Ver la skill plu-frontend-design → "Sub-marcas de evento". */
+.pitbull-page--premium
+  :is(
+    .pitbull-dossier__title,
+    .pitbull-experience__title,
+    .pitbull-tickets-band__title,
+    .pitbull-inscription-deck__title,
+    .pitbull-landing-faq__title
+  ) {
+  font-family: var(--font-headline);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  text-transform: uppercase;
 }

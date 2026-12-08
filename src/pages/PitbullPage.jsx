@@ -5,7 +5,7 @@ import '../styles/pages/pitbull-journey.css'
 import '../styles/pages/pitbull-meet.css'
 import '../styles/pages/pitbull-categories.css'
 import '../styles/layout/design-page-notebook.css'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { LazyPhoto } from '../components/ui/LazyPhoto.jsx'
@@ -377,7 +377,9 @@ function PitbullInscriptionCounter({
             <>
               <span className="pitbull-inscription-counter__mark">{inscription.mark}</span>
               {inscription.variant === 'hidden' ? (
-                <span className="pitbull-inscription-counter__unit">{t('pages.pitbull.slots')}</span>
+                <span className="pitbull-inscription-counter__unit">
+                  {t('pages.pitbull.slots')}
+                </span>
               ) : null}
             </>
           ) : (
@@ -813,10 +815,7 @@ function PitbullRecentRegistrants({ capacityStatus, locale, recent, registeredTo
           </p>
         </div>
       ) : (
-        <ListTag
-          className="pitbull-recent__list"
-          {...listMotion}
-        >
+        <ListTag className="pitbull-recent__list" {...listMotion}>
           {visible.map((item, index) => (
             <RowTag
               key={`${item.displayName}-${item.registeredAt ?? index}`}
@@ -868,6 +867,7 @@ function PitbullInscriptionSection({
   event,
   eventStatus,
   hasActiveMembership = false,
+  index,
   locale,
   onChangePaymentMethod,
   onNavigate,
@@ -940,7 +940,7 @@ function PitbullInscriptionSection({
           variant="full"
           source="pitbull_page"
           className="launch-teaser--dossier"
-          indexLabel={t('pages.pitbull.inscriptionIndex')}
+          indexLabel={index ?? t('pages.pitbull.inscriptionIndex')}
           hideShare
           countdownLabel={t('pages.pitbull.promoSoonCountdown')}
           intro={{
@@ -976,16 +976,23 @@ function PitbullInscriptionSection({
 
         <header className="pitbull-inscription-deck__masthead">
           <span className="pitbull-inscription-deck__index motif-num motif-num--ghost" aria-hidden>
-            {t('pages.pitbull.inscriptionIndex')}
+            {index ?? t('pages.pitbull.inscriptionIndex')}
           </span>
           <div className="pitbull-inscription-deck__intro">
-            <p className="pitbull-inscription-deck__eyebrow">{t('pages.pitbull.inscriptionEyebrow')}</p>
-            <h2 className="pitbull-inscription-deck__title">{t('pages.pitbull.inscriptionTitle')}</h2>
+            <p className="pitbull-inscription-deck__eyebrow">
+              {t('pages.pitbull.inscriptionEyebrow')}
+            </p>
+            <h2 className="pitbull-inscription-deck__title">
+              {t('pages.pitbull.inscriptionTitle')}
+            </h2>
           </div>
         </header>
 
         <div className="pitbull-inscription-deck__grid">
-          <aside className="pitbull-inscription-deck__capacity" aria-label={t('pages.pitbull.slots')}>
+          <aside
+            className="pitbull-inscription-deck__capacity"
+            aria-label={t('pages.pitbull.slots')}
+          >
             <PitbullInscriptionCounter
               className="pitbull-inscription-counter--deck"
               capacityLive={capacityLive}
@@ -1016,10 +1023,15 @@ function PitbullInscriptionSection({
                 endsAt={comboOffer.endsAt}
               />
             ) : (
-              <div className="pitbull-inscription-deck__quotes" aria-label={t('pages.pitbull.costsAria')}>
+              <div
+                className="pitbull-inscription-deck__quotes"
+                aria-label={t('pages.pitbull.costsAria')}
+              >
                 {hasActiveMembership ? (
                   <article className="pitbull-inscription-deck__quote pitbull-inscription-deck__quote--solo">
-                    <h3 className="pitbull-inscription-deck__quote-label">{t('pages.pitbull.costMeet')}</h3>
+                    <h3 className="pitbull-inscription-deck__quote-label">
+                      {t('pages.pitbull.costMeet')}
+                    </h3>
                     <p className="pitbull-inscription-deck__quote-value">
                       {money(pricing.registration, locale)}
                     </p>
@@ -1027,7 +1039,9 @@ function PitbullInscriptionSection({
                 ) : (
                   <>
                     <article className="pitbull-inscription-deck__quote pitbull-inscription-deck__quote--primary">
-                      <h3 className="pitbull-inscription-deck__quote-label">{t('pages.pitbull.costMeet')}</h3>
+                      <h3 className="pitbull-inscription-deck__quote-label">
+                        {t('pages.pitbull.costMeet')}
+                      </h3>
                       <p className="pitbull-inscription-deck__quote-value">
                         {money(pricing.registration, locale)}
                       </p>
@@ -1082,27 +1096,127 @@ function PitbullInscriptionSection({
               ) : null}
 
               <div className="pitbull-inscription-deck__actions">
-              {showAthleteState ? (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary"
-                    onClick={onRegister}
-                  >
-                    {isRegistered
-                      ? t('pages.pitbull.viewMyRegistration')
-                      : t('pages.events.athleteStatusAction.pending_payment')}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                  {paymentPending && typeof onChangePaymentMethod === 'function' ? (
+                {showAthleteState ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary"
+                      onClick={onRegister}
+                    >
+                      {isRegistered
+                        ? t('pages.pitbull.viewMyRegistration')
+                        : t('pages.events.athleteStatusAction.pending_payment')}
+                      <ArrowRight size={14} aria-hidden />
+                    </button>
+                    {paymentPending && typeof onChangePaymentMethod === 'function' ? (
+                      <button
+                        type="button"
+                        className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
+                        onClick={onChangePaymentMethod}
+                      >
+                        {t('pages.events.athleteStatusAction.change_payment')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
+                        onClick={() => onNavigate('rulebook')}
+                      >
+                        {t('pages.pitbull.viewRulebook')}
+                      </button>
+                    )}
+                  </>
+                ) : canRegister ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary"
+                      onClick={onRegister}
+                    >
+                      {t('pages.pitbull.register')}
+                      <ArrowRight size={14} aria-hidden />
+                    </button>
                     <button
                       type="button"
                       className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                      onClick={onChangePaymentMethod}
+                      onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
                     >
-                      {t('pages.events.athleteStatusAction.change_payment')}
+                      {hasActiveMembership
+                        ? t('pages.pitbull.viewMyMembership')
+                        : comboLive
+                          ? t('pages.pitbull.viewMembershipOnly')
+                          : t('pages.pitbull.viewMembershipPlans')}
                     </button>
-                  ) : (
+                  </>
+                ) : softLaunch ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
+                      disabled
+                    >
+                      {t('pages.pitbull.ctaComingSoon')}
+                    </button>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
+                      onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'register')}
+                    >
+                      {hasActiveMembership
+                        ? t('pages.pitbull.viewMyMembership')
+                        : t('launchTeaser.createAccountCta')}
+                    </button>
+                  </>
+                ) : isClosedOrFull && ticketsOpen ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary"
+                      onClick={onBuyTickets}
+                    >
+                      {t('pages.pitbull.heroTickets')}
+                      <ArrowRight size={14} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
+                      onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
+                    >
+                      {hasActiveMembership
+                        ? t('pages.pitbull.viewMyMembership')
+                        : t('pages.pitbull.joinNow')}
+                      <ArrowRight size={14} aria-hidden />
+                    </button>
+                  </>
+                ) : isClosedOrFull ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
+                      disabled
+                    >
+                      {t('pages.pitbull.ctaClosed')}
+                    </button>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
+                      onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
+                    >
+                      {hasActiveMembership
+                        ? t('pages.pitbull.viewMyMembership')
+                        : t('pages.pitbull.joinNow')}
+                      <ArrowRight size={14} aria-hidden />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
+                      disabled
+                    >
+                      {t('pages.pitbull.ctaClosed')}
+                    </button>
                     <button
                       type="button"
                       className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
@@ -1110,111 +1224,11 @@ function PitbullInscriptionSection({
                     >
                       {t('pages.pitbull.viewRulebook')}
                     </button>
-                  )}
-                </>
-              ) : canRegister ? (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary"
-                    onClick={onRegister}
-                  >
-                    {t('pages.pitbull.register')}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                    onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
-                  >
-                    {hasActiveMembership
-                      ? t('pages.pitbull.viewMyMembership')
-                      : comboLive
-                        ? t('pages.pitbull.viewMembershipOnly')
-                        : t('pages.pitbull.viewMembershipPlans')}
-                  </button>
-                </>
-              ) : softLaunch ? (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
-                    disabled
-                  >
-                    {t('pages.pitbull.ctaComingSoon')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                    onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'register')}
-                  >
-                    {hasActiveMembership
-                      ? t('pages.pitbull.viewMyMembership')
-                      : t('launchTeaser.createAccountCta')}
-                  </button>
-                </>
-              ) : isClosedOrFull && ticketsOpen ? (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary"
-                    onClick={onBuyTickets}
-                  >
-                    {t('pages.pitbull.heroTickets')}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                    onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
-                  >
-                    {hasActiveMembership
-                      ? t('pages.pitbull.viewMyMembership')
-                      : t('pages.pitbull.joinNow')}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                </>
-              ) : isClosedOrFull ? (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
-                    disabled
-                  >
-                    {t('pages.pitbull.ctaClosed')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                    onClick={() => onNavigate(hasActiveMembership ? 'profile' : 'members')}
-                  >
-                    {hasActiveMembership
-                      ? t('pages.pitbull.viewMyMembership')
-                      : t('pages.pitbull.joinNow')}
-                    <ArrowRight size={14} aria-hidden />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--primary pitbull-inscription__cta--soon"
-                    disabled
-                  >
-                    {t('pages.pitbull.ctaClosed')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pitbull-inscription__cta pitbull-inscription__cta--secondary"
-                    onClick={() => onNavigate('rulebook')}
-                  >
-                    {t('pages.pitbull.viewRulebook')}
-                  </button>
-                </>
-              )}
-            </div>
-          </Footer>
-        </Body>
+                  </>
+                )}
+              </div>
+            </Footer>
+          </Body>
         </div>
       </div>
 
@@ -1308,8 +1322,7 @@ export default function PitbullPage({
   const landing = eventLandingFromEvent(pitbullEvent)
   const landingSlots = landing.slots
   const faqItems = eventLandingFaqItems(landingSlots)
-  const isLegacyPitbull =
-    !pitbullEvent?.slug || pitbullEvent.slug === PITBULL_CLASSIC_SLUG
+  const isLegacyPitbull = !pitbullEvent?.slug || pitbullEvent.slug === PITBULL_CLASSIC_SLUG
   const eventDateLabel =
     pitbullEvent?.displayDate ||
     (pitbullEvent?.dateISO ? formatDayMonth(pitbullEvent.dateISO, locale) : '') ||
@@ -1348,12 +1361,8 @@ export default function PitbullPage({
    * del evento / i18n genérico (Pitbull solo como fallback del meet canónico).
    */
   const heroTitle =
-    landingSlots.heroTitle ||
-    pitbullEvent?.title ||
-    (isLegacyPitbull ? PITBULL_CLASSIC.title : '')
-  const heroLead =
-    landingSlots.heroLead ||
-    (isLegacyPitbull ? t('pages.pitbull.heroLead') : '')
+    landingSlots.heroTitle || pitbullEvent?.title || (isLegacyPitbull ? PITBULL_CLASSIC.title : '')
+  const heroLead = landingSlots.heroLead || (isLegacyPitbull ? t('pages.pitbull.heroLead') : '')
   const heroCtaLabel = landingSlots.ctaLabel || undefined
   const registrationCheckoutEnabled = checkoutAvailability.registrationEnabled !== false
   const paidCheckoutOpen =
@@ -1411,14 +1420,15 @@ export default function PitbullPage({
     observeRoot: 'inscripcion',
     // Nunca inventar inscritos: el seed (48) distorsiona soft-launch.
     fallbackRegistered: 0,
-    fallbackSlots:
-      pitbullEvent?.slots ?? (isLegacyPitbull ? PITBULL_CLASSIC.slots : null) ?? 180,
+    fallbackSlots: pitbullEvent?.slots ?? (isLegacyPitbull ? PITBULL_CLASSIC.slots : null) ?? 180,
   })
   // La grilla la publica la organización a propósito (arranca apagada): el
   // servidor decide, esta página solo pinta lo que llega.
   const scheduleVisible = eventShowsPublicSchedule(pitbullEvent)
-  const { schedule: publicSchedule, updatedAt: publicScheduleUpdatedAt } =
-    usePublicEventSchedule(resolvedEventSlug, { enabled: scheduleVisible })
+  const { schedule: publicSchedule, updatedAt: publicScheduleUpdatedAt } = usePublicEventSchedule(
+    resolvedEventSlug,
+    { enabled: scheduleVisible },
+  )
   const showSchedule = publicSchedule.hasContent && scheduleVisible
   const showRecentRegistrants = eventShowsPublicRecentRegistrants(pitbullEvent)
   const showWeighIns =
@@ -1429,33 +1439,42 @@ export default function PitbullPage({
   const showFaq = eventShowsPublicFaq(pitbullEvent) && faqItems.length > 0
   const showTickets = eventShowsPublicTickets(pitbullEvent)
   const showCountdown = eventShowsPublicCountdown(pitbullEvent)
+  // Orden de las secciones según la fase. Con la inscripción abierta (o si
+  // quien mira tiene su inscripción o un pago pendiente) manda la inscripción.
+  // Con la inscripción cerrada y entradas a la venta, la semana del meet: lo
+  // práctico primero (entradas, grilla, lugar, pesajes) y el estado de la
+  // inscripción al final, en vez de abrir con un cartel de "cerrado".
+  const practicalFirst =
+    showTickets && !canRegister && !softLaunch && !isFinished && !isRegistered && !paymentPending
+  const sectionOrder = practicalFirst
+    ? ['entradas', 'grilla', 'lugar', 'pesajes', 'categorias', 'experiencia', 'inscripcion']
+    : ['inscripcion', 'experiencia', 'pesajes', 'categorias', 'lugar', 'grilla', 'entradas']
+  const sectionVisible = {
+    inscripcion: true,
+    experiencia: showExperience,
+    pesajes: showWeighIns,
+    categorias: showCategories,
+    lugar: showLocation,
+    grilla: showSchedule,
+    entradas: showTickets,
+  }
+  const sectionLabelKey = {
+    inscripcion: 'pages.pitbull.inscriptionEyebrow',
+    experiencia: 'pages.pitbull.experienceEyebrow',
+    pesajes: 'pages.pitbull.weighInsEyebrow',
+    categorias: 'pages.pitbull.categoriesEyebrow',
+    lugar: 'pages.pitbull.locationEyebrow',
+    grilla: 'pages.pitbull.gridEyebrow',
+    entradas: 'pages.pitbull.ticketsEyebrow',
+  }
   // La numeración sigue a las secciones visibles: sin huecos cuando una se apaga.
-  const sectionNavItems = [
-    { id: 'inscripcion', label: t('pages.pitbull.inscriptionEyebrow') },
-    ...(showExperience
-      ? [{ id: 'experiencia', label: t('pages.pitbull.experienceEyebrow') }]
-      : []),
-    ...(showWeighIns
-      ? [{ id: 'pesajes', label: t('pages.pitbull.weighInsEyebrow') }]
-      : []),
-    ...(showCategories
-      ? [{ id: 'categorias', label: t('pages.pitbull.categoriesEyebrow') }]
-      : []),
-    ...(showLocation
-      ? [{ id: 'lugar', label: t('pages.pitbull.locationEyebrow') }]
-      : []),
-    ...(showSchedule
-      ? [{ id: 'grilla', label: t('pages.pitbull.gridEyebrow') }]
-      : []),
-    ...(showTickets
-      ? [
-          {
-            id: 'entradas',
-            label: t('pages.pitbull.ticketsEyebrow'),
-          },
-        ]
-      : []),
-  ].map((item, position) => ({ ...item, index: String(position + 1).padStart(2, '0') }))
+  const sectionNavItems = sectionOrder
+    .filter((id) => sectionVisible[id])
+    .map((id, position) => ({
+      id,
+      label: t(sectionLabelKey[id]),
+      index: String(position + 1).padStart(2, '0'),
+    }))
   const sectionIndex = Object.fromEntries(sectionNavItems.map((item) => [item.id, item.index]))
 
   function goToTicketsPage() {
@@ -1518,6 +1537,115 @@ export default function PitbullPage({
     goToCompetitionCheckout({ checkoutIntent: 'change_method' })
   }
 
+  // Cada sección como pieza; el orden lo decide `sectionOrder` (arriba).
+  const sectionNodes = {
+    inscripcion: (
+      <>
+        <PitbullInscriptionSection
+          athleteEventStatus={athleteEventStatus}
+          canRegister={canRegister}
+          capacityStatus={capacityStatus}
+          closedByWindow={closedByWindow}
+          comboOffer={liveComboOffer}
+          event={pitbullEvent}
+          eventStatus={eventStatus}
+          hasActiveMembership={hasActiveMembership}
+          index={sectionIndex.inscripcion}
+          locale={locale}
+          onChangePaymentMethod={handleChangePaymentMethod}
+          onNavigate={onNavigate}
+          onRegister={handlePitbullRegistration}
+          presentation={registrationPresentation}
+          pricing={eventPricing}
+          progressPublic={progressPublic}
+          remaining={liveRemaining}
+          recent={recentRegistrants}
+          registered={liveRegistered}
+          registeredToday={liveRegisteredToday}
+          registrationPhase={registration.phase}
+          showRecentRegistrants={showRecentRegistrants}
+          slots={liveSlots}
+          onBuyTickets={goToTicketsPage}
+          softLaunch={softLaunch}
+          t={t}
+          ticketsOpen={ticketsOpen}
+          totalPublic={totalPublic}
+        />
+      </>
+    ),
+    experiencia: (
+      <>
+        <PitbullExperienceSection
+          index={sectionIndex.experiencia}
+          lead={landingSlots.experienceBody}
+          t={t}
+          title={landingSlots.experienceTitle}
+        />
+      </>
+    ),
+    pesajes: (
+      <>
+        <PitbullWeighInSnapshot
+          index={sectionIndex.pesajes}
+          windows={pitbullEvent?.weighInWindows}
+        />
+        {showWeighIns && showCategories ? (
+          <div className="pitbull-dossier__ticket-divider" aria-hidden>
+            <span>{t('pages.pitbull.normativeDividerLabel')}</span>
+          </div>
+        ) : null}
+      </>
+    ),
+    categorias: (
+      <>
+        <PitbullCategoriesSection
+          index={sectionIndex.categorias}
+          lead={landingSlots.categoriesBody}
+          onNavigate={onNavigate}
+          pitbullClassic={PITBULL_CLASSIC}
+          t={t}
+          title={landingSlots.categoriesTitle}
+        />
+      </>
+    ),
+    lugar: (
+      <>
+        <PitbullLocationSection
+          event={pitbullMapEvent}
+          index={sectionIndex.lugar}
+          lead={landingSlots.locationBody}
+          t={t}
+          title={landingSlots.locationTitle}
+          venue={editorialVenue}
+        />
+      </>
+    ),
+    grilla: (
+      <>
+        <PitbullScheduleSection
+          index={sectionIndex.grilla}
+          schedule={publicSchedule}
+          t={t}
+          updatedAt={publicScheduleUpdatedAt}
+        />
+      </>
+    ),
+    entradas: (
+      <>
+        <Reveal as="div" direction="up" className="pitbull-tickets-band-wrap">
+          <PitbullTicketsBand
+            event={pitbullEvent}
+            index={sectionIndex.entradas}
+            soon={!ticketsOpen && !ticketBlockedNote}
+            blockedNote={ticketBlockedNote}
+            onOpen={goToTicketsPage}
+            t={t}
+          />
+        </Reveal>
+      </>
+    ),
+  }
+
   return (
     <main
       className="page page--design pitbull-page pitbull-page--premium event-landing-theme"
@@ -1563,96 +1691,9 @@ export default function PitbullPage({
             />
           ) : null}
 
-          <PitbullInscriptionSection
-            athleteEventStatus={athleteEventStatus}
-            canRegister={canRegister}
-            capacityStatus={capacityStatus}
-            closedByWindow={closedByWindow}
-            comboOffer={liveComboOffer}
-            event={pitbullEvent}
-            eventStatus={eventStatus}
-            hasActiveMembership={hasActiveMembership}
-            locale={locale}
-            onChangePaymentMethod={handleChangePaymentMethod}
-            onNavigate={onNavigate}
-            onRegister={handlePitbullRegistration}
-            presentation={registrationPresentation}
-            pricing={eventPricing}
-            progressPublic={progressPublic}
-            remaining={liveRemaining}
-            recent={recentRegistrants}
-            registered={liveRegistered}
-            registeredToday={liveRegisteredToday}
-            registrationPhase={registration.phase}
-            showRecentRegistrants={showRecentRegistrants}
-            slots={liveSlots}
-            onBuyTickets={goToTicketsPage}
-            softLaunch={softLaunch}
-            t={t}
-            ticketsOpen={ticketsOpen}
-            totalPublic={totalPublic}
-          />
-
-          {showExperience ? (
-            <PitbullExperienceSection
-              index={sectionIndex.experiencia}
-              lead={landingSlots.experienceBody}
-              t={t}
-              title={landingSlots.experienceTitle}
-            />
-          ) : null}
-
-          {showWeighIns ? (
-            <PitbullWeighInSnapshot index={sectionIndex.pesajes} windows={pitbullEvent?.weighInWindows} />
-          ) : null}
-
-          {showWeighIns && showCategories ? (
-            <div className="pitbull-dossier__ticket-divider" aria-hidden>
-              <span>{t('pages.pitbull.normativeDividerLabel')}</span>
-            </div>
-          ) : null}
-
-          {showCategories ? (
-            <PitbullCategoriesSection
-              index={sectionIndex.categorias}
-              lead={landingSlots.categoriesBody}
-              onNavigate={onNavigate}
-              pitbullClassic={PITBULL_CLASSIC}
-              t={t}
-              title={landingSlots.categoriesTitle}
-            />
-          ) : null}
-
-          {showLocation ? (
-            <PitbullLocationSection
-              event={pitbullMapEvent}
-              index={sectionIndex.lugar}
-              lead={landingSlots.locationBody}
-              t={t}
-              title={landingSlots.locationTitle}
-              venue={editorialVenue}
-            />
-          ) : null}
-
-          <PitbullScheduleSection
-            index={sectionIndex.grilla}
-            schedule={publicSchedule}
-            t={t}
-            updatedAt={publicScheduleUpdatedAt}
-          />
-
-          {showTickets ? (
-            <Reveal as="div" direction="up" className="pitbull-tickets-band-wrap">
-              <PitbullTicketsBand
-                event={pitbullEvent}
-                index={sectionIndex.entradas}
-                soon={!ticketsOpen && !ticketBlockedNote}
-                blockedNote={ticketBlockedNote}
-                onOpen={goToTicketsPage}
-                t={t}
-              />
-            </Reveal>
-          ) : null}
+          {sectionNavItems.map((item) => (
+            <Fragment key={item.id}>{sectionNodes[item.id]}</Fragment>
+          ))}
 
           {showFaq ? (
             <section

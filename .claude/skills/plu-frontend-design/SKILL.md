@@ -184,6 +184,17 @@ Elegir una familia antes de diseñar la portada:
 No usar el hero de una familia como plantilla para otra. Compartir tokens y ritmo, no el mismo
 dibujo. Ver recetas y contraejemplos en el [playbook de elegancia](references/elegance-playbook.md).
 
+### Sub-marcas de evento
+
+Decisión del usuario (07/12/2026): un evento con identidad propia (hoy Pitbull Classic) es una
+sub-marca. Conserva lo que lo identifica y entrega lo funcional al sistema PLU.
+
+- Propio del evento: logo, fotografía, título de portada (`.pitbull-hero-masthead__title`) y el
+  amarillo del CTA de portada. Nada más usa ese amarillo.
+- Del sistema: titulares de sección en Barlow Condensed mayúscula (`--font-headline*`), botones con
+  `--color-brand-action` / `--color-brand-action-text`, formularios, estados y numeración.
+- No extender la excepción a otros bloques ni a otros eventos sin decisión explícita.
+
 ## Método obligatorio
 
 ### 1. Fijar alcance y preservar comportamiento
