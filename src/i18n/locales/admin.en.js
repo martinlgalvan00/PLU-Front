@@ -2960,6 +2960,16 @@ export default {
         wrongZone: 'Not valid for this zone',
       },
       door: {
+        chipReview_one: '1 to review',
+        chipReview_other: '{{count}} to review',
+        reviewTitle: 'To review ({{count}})',
+        reviewHint:
+          'They got in without signal and, when sent, the entry could not be confirmed. Find the person on site and check their credential.',
+        reviewTruncated: 'Showing the {{shown}} most recent.',
+        reasonUnknown: 'Unknown whether it was recorded: check it in the panel',
+        admittedAt: 'Let in at {{time}}',
+        retryAt: 'Retries at {{time}}',
+        allSent: 'Everything sent',
         chipOffline: 'Offline · {{count}} to sync',
         chipPending: '{{count}} to sync',
         chipSending: 'Sending {{count}}…',

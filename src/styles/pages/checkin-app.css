@@ -822,6 +822,12 @@
   --door-sync-tone: var(--admin-status-warning);
 }
 
+/* Algo que entró sin señal y el servidor no registró: es lo único que pide
+   moverse en la puerta, por eso le gana al ámbar de "sin conexión". */
+.door-pending-sync--review .door-pending-sync__chip {
+  --door-sync-tone: var(--admin-status-danger);
+}
+
 .door-pending-sync__chip > svg {
   color: var(--door-sync-tone);
   flex: none;
@@ -936,6 +942,35 @@
   font-size: 12px;
   font-weight: 600;
   grid-column: 1 / -1;
+}
+
+.door-pending-sync__retry {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  grid-column: 1 / -1;
+}
+
+.door-pending-sync__review {
+  background: var(--admin-status-danger-bg);
+  border: 1px solid var(--admin-status-danger-border);
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px 2px;
+}
+
+.door-pending-sync__review-title {
+  align-items: center;
+  color: var(--admin-status-danger);
+  display: flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 6px;
+  margin: 0;
+}
+
+.door-pending-sync__review .door-pending-sync__hint {
+  margin-top: 0;
 }
 
 .door-pending-sync__sync {

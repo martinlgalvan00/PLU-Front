@@ -3003,6 +3003,16 @@ export default {
         wrongZone: 'No habilita esta zona',
       },
       door: {
+        chipReview_one: '1 para revisar',
+        chipReview_other: '{{count}} para revisar',
+        reviewTitle: 'Para revisar ({{count}})',
+        reviewHint:
+          'Entraron sin señal y, al enviarlos, el ingreso no se pudo confirmar. Buscá a la persona en el lugar y verificá su credencial.',
+        reviewTruncated: 'Se muestran los {{shown}} más recientes.',
+        reasonUnknown: 'No se sabe si quedó registrado: verificalo en el panel',
+        admittedAt: 'Pasó a las {{time}}',
+        retryAt: 'Reintenta a las {{time}}',
+        allSent: 'Todo enviado',
         chipOffline: 'Sin conexión · {{count}} por sincronizar',
         chipPending: '{{count}} por sincronizar',
         chipSending: 'Enviando {{count}}…',
