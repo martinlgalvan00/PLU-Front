@@ -20,7 +20,10 @@ export default defineConfig({
   testDir: './e2e/flows',
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  fullyParallel: false,
+  // Con un solo worker los tests siguen corriendo de a uno; `fullyParallel`
+  // hace que el CI los reparta por test (no por archivo) entre sus dos
+  // shards. Ningún flujo comparte estado: cada uno arma su API simulada.
+  fullyParallel: true,
   workers: 1,
   // En CI, un reintento: el primer test de la suite puede llegar antes de que
   // Vite termine de compilar el chunk que pide, y en runners cargados hubo
