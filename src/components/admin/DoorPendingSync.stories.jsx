@@ -85,7 +85,7 @@ export default {
         <header className="checkin-app__top">
           <div className="checkin-app__brand">
             <div className="checkin-app__brand-copy">
-              <span className="checkin-app__station-area">Área de seguridad</span>
+              <span className="checkin-app__station-area">Tu puesto</span>
               <strong>Puerta 1</strong>
             </div>
           </div>

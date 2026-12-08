@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import jsQR from 'jsqr'
 import {
   CameraOff,
+  Expand,
   Flashlight,
   FlashlightOff,
   Mic,
   RefreshCw,
+  Shrink,
   Smartphone,
+  SwitchCamera,
   Volume2,
   VolumeX,
 } from 'lucide-react'
@@ -81,6 +84,16 @@ export default function AdminQrScanner({
   const [cameraAttempt, setCameraAttempt] = useState(0)
   const [torchSupported, setTorchSupported] = useState(false)
   const [torchOn, setTorchOn] = useState(false)
+  // Cámaras de video del equipo (después del primer permiso: antes el
+  // navegador no da los ids). Con más de una se ofrece cambiarla; la elegida
+  // se pide por id en la próxima apertura.
+  const [cameras, setCameras] = useState([])
+  const [cameraId, setCameraId] = useState('')
+  const [activeCameraId, setActiveCameraId] = useState('')
+  // Cambia en cada lectura de la cámara: las esquinas destellan una vez para
+  // avisar "lo vi" antes de que el servidor responda.
+  const [detectTick, setDetectTick] = useState(0)
+  const [fullscreen, setFullscreen] = useState(false)
   const trackRef = useRef(null)
   const [localFeedbackPrefs, setLocalFeedbackPrefs] = useState(readFeedbackPrefs)
 
@@ -174,6 +187,7 @@ export default function AdminQrScanner({
     }
 
     lastScanRef.current = { value, at: now }
+    if (source === 'camera') setDetectTick((tick) => tick + 1)
     onScanRef.current?.(value, feedbackRef.current)
     return true
   }, [privateStation])
@@ -344,7 +358,7 @@ export default function AdminQrScanner({
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
-              facingMode: { ideal: 'environment' },
+              ...(cameraId ? { deviceId: { exact: cameraId } } : { facingMode: { ideal: 'environment' } }),
               width: { ideal: CAMERA_WIDTH },
               height: { ideal: CAMERA_HEIGHT },
             },
@@ -369,12 +383,26 @@ export default function AdminQrScanner({
           // se vuelve a pedir sin que el operador toque Reintentar.
           track?.addEventListener?.('ended', restartCamera)
           setTorchSupported(Boolean(track?.getCapabilities?.().torch))
+          setActiveCameraId(track?.getSettings?.().deviceId ?? '')
           setCameraReady(true)
           scanLoop()
+          // Con el permiso dado el navegador ya lista las cámaras con su id.
+          navigator.mediaDevices
+            .enumerateDevices?.()
+            .then((devices) => {
+              if (cancelled) return
+              setCameras(devices.filter((device) => device.kind === 'videoinput' && device.deviceId))
+            })
+            .catch(() => {})
           return
         } catch (error) {
           stream?.getTracks().forEach((track) => track.stop())
           stream = undefined
+          // La cámara elegida ya no está (se desenchufó): vuelve a la trasera.
+          if (cameraId && error?.name === 'OverconstrainedError') {
+            if (!cancelled) setCameraId('')
+            return
+          }
           const kind = classifyCameraError(error)
           const retry = isCameraErrorRetryable(kind) && attempt < DOOR_OPEN_ATTEMPTS
           if (cancelled || !retry) {
@@ -424,7 +452,65 @@ export default function AdminQrScanner({
         currentVideo.srcObject = null
       }
     }
-  }, [cameraAttempt, disabled, emitScan, mode])
+  }, [cameraAttempt, cameraId, disabled, emitScan, mode])
+
+  // Permiso bloqueado: pedirlo de nuevo no muestra ningún cartel, el navegador
+  // lo niega solo. Se escucha el cambio del permiso y, cuando la persona lo
+  // habilita desde la configuración, la cámara arranca sin tocar nada más.
+  useEffect(() => {
+    if (cameraError !== 'permission' || !navigator.permissions?.query) return undefined
+    let status = null
+    let active = true
+    function handleChange() {
+      if (status?.state === 'granted') setCameraAttempt((attempt) => attempt + 1)
+    }
+    navigator.permissions
+      .query({ name: 'camera' })
+      .then((result) => {
+        if (!active) return
+        status = result
+        status.addEventListener?.('change', handleChange)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      status?.removeEventListener?.('change', handleChange)
+    }
+  }, [cameraError])
+
+  const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
+  useEffect(() => {
+    if (!canFullscreen) return undefined
+    function handleChange() {
+      setFullscreen(Boolean(document.fullscreenElement))
+    }
+    document.addEventListener('fullscreenchange', handleChange)
+    return () => document.removeEventListener('fullscreenchange', handleChange)
+  }, [canFullscreen])
+
+  // Pantalla completa de toda la puerta (resultado incluido), no del video:
+  // el veredicto tiene que seguir a la vista. Esc o el mismo botón salen.
+  function toggleFullscreen(event) {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {})
+      return
+    }
+    const root = event.currentTarget.closest('.checkin-app') ?? document.documentElement
+    void root.requestFullscreen?.().catch(() => {})
+  }
+
+  function switchCamera() {
+    if (cameras.length < 2) return
+    const current = cameras.findIndex((device) => device.deviceId === (activeCameraId || cameraId))
+    const next = cameras[(current + 1) % cameras.length]
+    setCameraId(next.deviceId)
+  }
+
+  function retryCamera() {
+    setSpeechNote('')
+    setMode('camera')
+    setCameraAttempt((attempt) => attempt + 1)
+  }
 
   async function toggleTorch() {
     const track = trackRef.current
@@ -452,9 +538,11 @@ export default function AdminQrScanner({
   }
 
   const cameraBlocked = mode === 'camera' && Boolean(cameraError) && cameraError !== 'unsupported'
-  const cameraMessageKey = ['missing', 'busy', 'unknown'].includes(cameraError)
-    ? `admin.checkin.scanner.camera.${cameraError}`
-    : 'admin.checkin.scanner.permission'
+  const cameraErrorKind = ['missing', 'busy', 'unknown'].includes(cameraError) ? cameraError : 'permission'
+  const cameraMessageKey = cameraErrorKind === 'permission'
+    ? 'admin.checkin.scanner.permission'
+    : `admin.checkin.scanner.camera.${cameraErrorKind}`
+  const cameraState = cameraBlocked ? 'blocked' : busy ? 'verifying' : cameraReady ? 'ready' : 'starting'
   const showUnsupportedNote = cameraError === 'unsupported' && mode === 'manual'
   const canListen = !privateStation && dictation.supported
 
@@ -499,23 +587,10 @@ export default function AdminQrScanner({
               ) : (
                 <VolumeX size={14} aria-hidden />
               )}
+              <span className="admin-checkin-scanner__feedback-label" aria-hidden>
+                {t('admin.checkin.scanner.soundShort')}
+              </span>
             </button>
-            {torchSupported ? (
-              <button
-                type="button"
-                className={`admin-checkin-scanner__feedback-btn${torchOn ? ' is-active' : ''}`}
-                aria-pressed={torchOn}
-                aria-label={t('admin.checkin.scanner.torchToggle')}
-                title={t('admin.checkin.scanner.torchToggle')}
-                onClick={toggleTorch}
-              >
-                {torchOn ? (
-                  <Flashlight size={14} aria-hidden />
-                ) : (
-                  <FlashlightOff size={14} aria-hidden />
-                )}
-              </button>
-            ) : null}
             <button
               type="button"
               className={`admin-checkin-scanner__feedback-btn${activeFeedbackPrefs.vibrateEnabled ? ' is-active' : ''}`}
@@ -525,6 +600,9 @@ export default function AdminQrScanner({
               onClick={toggleVibrate}
             >
               <Smartphone size={14} aria-hidden />
+              <span className="admin-checkin-scanner__feedback-label" aria-hidden>
+                {t('admin.checkin.scanner.vibrateShort')}
+              </span>
             </button>
           </div>
         </div>
@@ -540,6 +618,7 @@ export default function AdminQrScanner({
         <div className="admin-checkin-scanner__viewport-wrap">
           <div
             className={`admin-checkin-scanner__viewport${cameraBlocked ? ' admin-checkin-scanner__viewport--error' : ''}`}
+            data-camera={cameraState}
           >
             {!cameraBlocked && (
               <video
@@ -551,32 +630,99 @@ export default function AdminQrScanner({
               />
             )}
 
+            {/* Las esquinas, la línea y los controles van encima del <video>:
+                el detector lee el video, nunca esta capa. */}
             {!cameraBlocked && (
               <div className="admin-checkin-scanner__reticle" aria-hidden>
-                <span />
+                <span key={detectTick} className={detectTick ? 'is-detected' : undefined}>
+                  {cameraReady && !halted ? <i className="admin-checkin-scanner__sweep" /> : null}
+                </span>
+              </div>
+            )}
+
+            {!cameraBlocked && !cameraReady && (
+              <div className="admin-checkin-scanner__starting" aria-hidden>
+                <span className="plu-spinner" />
+              </div>
+            )}
+
+            {!cameraBlocked && (cameraReady || canFullscreen) && (
+              <div className="admin-checkin-scanner__float">
+                {cameraReady && torchSupported ? (
+                  <button
+                    type="button"
+                    className={`admin-checkin-scanner__float-btn${torchOn ? ' is-active' : ''}`}
+                    aria-pressed={torchOn}
+                    aria-label={t('admin.checkin.scanner.torchToggle')}
+                    title={t('admin.checkin.scanner.torchToggle')}
+                    onClick={toggleTorch}
+                  >
+                    {torchOn ? <Flashlight size={18} aria-hidden /> : <FlashlightOff size={18} aria-hidden />}
+                  </button>
+                ) : null}
+                {cameraReady && cameras.length > 1 ? (
+                  <button
+                    type="button"
+                    className="admin-checkin-scanner__float-btn"
+                    aria-label={t('admin.checkin.scanner.switchCamera')}
+                    title={t('admin.checkin.scanner.switchCamera')}
+                    onClick={switchCamera}
+                  >
+                    <SwitchCamera size={18} aria-hidden />
+                  </button>
+                ) : null}
+                {canFullscreen ? (
+                  <button
+                    type="button"
+                    className={`admin-checkin-scanner__float-btn${fullscreen ? ' is-active' : ''}`}
+                    aria-pressed={fullscreen}
+                    aria-label={t('admin.checkin.scanner.fullscreen')}
+                    title={t('admin.checkin.scanner.fullscreen')}
+                    onClick={toggleFullscreen}
+                  >
+                    {fullscreen ? <Shrink size={18} aria-hidden /> : <Expand size={18} aria-hidden />}
+                  </button>
+                ) : null}
               </div>
             )}
 
             {cameraBlocked && (
-              <div className="admin-checkin-scanner__camera-fallback">
-                <CameraOff size={22} aria-hidden />
-                <p role="alert">{t(cameraMessageKey)}</p>
-                {isCameraErrorRetryable(cameraError) ? (
+              <div className="admin-checkin-scanner__camera-fallback" data-kind={cameraErrorKind}>
+                <span className="admin-checkin-scanner__fallback-icon" aria-hidden>
+                  <CameraOff size={22} />
+                </span>
+                <div role="alert" className="admin-checkin-scanner__fallback-copy">
+                  <strong>{t(`admin.checkin.scanner.cameraTitle.${cameraErrorKind}`)}</strong>
+                  <p>{t(cameraMessageKey)}</p>
+                  {cameraErrorKind === 'permission' ? (
+                    <ol className="admin-checkin-scanner__fallback-steps">
+                      <li>{t('admin.checkin.scanner.permissionSteps.lock')}</li>
+                      <li>{t('admin.checkin.scanner.permissionSteps.allow')}</li>
+                      <li>{t('admin.checkin.scanner.permissionSteps.back')}</li>
+                    </ol>
+                  ) : null}
+                </div>
+                <div className="admin-checkin-scanner__fallback-actions">
+                  <button
+                    type="button"
+                    className="admin-checkin-scanner__fallback-link admin-checkin-scanner__fallback-link--primary"
+                    onClick={() => setMode('manual')}
+                  >
+                    {t(privateStation ? 'securityGate.station.useManual' : 'admin.checkin.scanner.useManual')}
+                  </button>
                   <button
                     type="button"
                     className="admin-checkin-scanner__fallback-link"
                     onClick={() => setCameraAttempt((attempt) => attempt + 1)}
                   >
-                    <RefreshCw size={13} aria-hidden /> {t('admin.checkin.scanner.retry')}
+                    <RefreshCw size={14} aria-hidden />
+                    {t(
+                      cameraErrorKind === 'permission'
+                        ? 'admin.checkin.scanner.retryAllowed'
+                        : 'admin.checkin.scanner.retry',
+                    )}
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="admin-checkin-scanner__fallback-link"
-                  onClick={() => setMode('manual')}
-                >
-                  {t(privateStation ? 'securityGate.station.useManual' : 'admin.checkin.scanner.useManual')}
-                </button>
+                </div>
               </div>
             )}
 
@@ -589,7 +735,7 @@ export default function AdminQrScanner({
           </div>
 
           {!cameraBlocked && (
-            <p className="admin-checkin-scanner__status" aria-live="polite">
+            <p className="admin-checkin-scanner__status" data-camera={cameraState} aria-live="polite">
               {cameraReady ? t('admin.checkin.scanner.ready') : t('admin.checkin.scanner.starting')}
             </p>
           )}
@@ -631,6 +777,7 @@ export default function AdminQrScanner({
                   onClick={() => dictation.toggle()}
                 >
                   <Mic size={16} aria-hidden />
+                  <span aria-hidden>{t('admin.checkin.scanner.speakShort')}</span>
                 </button>
               ) : null}
               <button
@@ -651,17 +798,24 @@ export default function AdminQrScanner({
               {t('admin.checkin.scanner.speakListening')}
             </p>
           ) : null}
-          {speechNote ? (
+          {speechNote === 'camera' ? (
+            <div className="admin-checkin-scanner__note admin-checkin-scanner__note--camera" role="status">
+              <CameraOff size={16} aria-hidden />
+              <span>{t('admin.checkin.scanner.cameraFallback')}</span>
+              <button type="button" className="admin-checkin-scanner__note-action" onClick={retryCamera}>
+                <RefreshCw size={14} aria-hidden />
+                {t('admin.checkin.scanner.retryCamera')}
+              </button>
+            </div>
+          ) : speechNote ? (
             <p
               className="admin-checkin-scanner__note"
-              role={speechNote === 'ready' || speechNote === 'camera' ? 'status' : 'alert'}
+              role={speechNote === 'ready' ? 'status' : 'alert'}
             >
               {t(
                 speechNote === 'ready'
                   ? 'admin.checkin.scanner.speechHeard'
-                  : speechNote === 'camera'
-                    ? 'admin.checkin.scanner.cameraFallback'
-                    : speechNote === 'ambiguous'
+                  : speechNote === 'ambiguous'
                       ? 'admin.checkin.scanner.speechAmbiguous'
                       : speechNote === 'denied'
                         ? 'admin.checkin.scanner.speechDenied'
