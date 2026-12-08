@@ -1,9 +1,52 @@
 import { useState } from 'react'
-import { Flame, GraduationCap, History, Ticket, UserRound } from 'lucide-react'
+import { CalendarDays, Flame, GraduationCap, History, Ticket, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatScheduleTime } from '../../lib/eventSchedule.js'
+import { formatScheduleDate, formatScheduleTime } from '../../lib/eventSchedule.js'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
+
+/** Fecha de hoy en Argentina (AAAA-MM-DD): el día del torneo es el de la sede, no el del teléfono. */
+function todayInArgentina(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
+}
+
+/**
+ * Cuándo compite: "sáb 12 dic · Día 1 · Ronda 4.A" y, debajo, "Inicio 14:00 ·
+ * Plataforma 1". Marca si es hoy: quien escanea ve al instante al que vino
+ * otro día, y a quién mandar a qué plataforma.
+ */
+function StationSchedule({ schedule, locale, t }) {
+  const date = formatScheduleDate({ dayDate: schedule.date }, locale)
+  const main = [date, schedule.day, schedule.session].filter(Boolean).join(' · ')
+  if (!main) return null
+  const starts = formatScheduleTime(schedule.startsAt, locale)
+  const weighIn = formatScheduleTime(schedule.weighInAt, locale)
+  const detail = [
+    weighIn && `${t('securityGate.station.schedule.weighIn')} ${weighIn}`,
+    starts && `${t('securityGate.station.schedule.starts')} ${starts}`,
+    schedule.platform,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const today = schedule.date ? schedule.date === todayInArgentina() : null
+  return (
+    <div
+      className="station-result__fact station-result__schedule"
+      data-today={today === null ? undefined : String(today)}
+    >
+      <CalendarDays size={18} aria-hidden />
+      <span>
+        {t('securityGate.station.schedule.label')} <strong>{main}</strong>
+        {today !== null ? (
+          <span className="station-result__schedule-day">
+            {t(`securityGate.station.schedule.${today ? 'today' : 'otherDay'}`)}
+          </span>
+        ) : null}
+        {detail ? <span className="station-result__schedule-detail">{detail}</span> : null}
+      </span>
+    </div>
+  )
+}
 
 /**
  * Resultado del puesto de Seguridad: el veredicto a escala y, debajo, a quién
@@ -106,6 +149,9 @@ export default function SecurityStationResult({
               {meta && <p className="station-result__meta">{meta}</p>}
             </div>
           </div>
+          {person.schedule ? (
+            <StationSchedule schedule={person.schedule} locale={locale} t={t} />
+          ) : null}
           {person.warmup && (
             <p className="station-result__fact" data-allowed={String(person.warmup.allowed)}>
               <Flame size={18} aria-hidden />

@@ -464,6 +464,11 @@ export default function AthleteProfilePage({
         holderName={athlete?.fullName ?? ''}
         onNavigate={onNavigate}
         session={demoMode ? null : session}
+        athlete={athlete}
+        membership={membership}
+        latestMembership={storedMembership}
+        registrations={athleteRegistrations}
+        onNavigateSection={openTab}
       />
     ),
     'account-history': (

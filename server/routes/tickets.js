@@ -3052,6 +3052,31 @@ export function createTicketRoutes({
   }
 
   /**
+   * Cuándo compite quien se escaneó: día, tanda, plataforma y horarios de la
+   * grilla. Es lo que la puerta necesita para mandar a cada uno a su turno (y
+   * notar al que viene otro día). Sólo datos de la grilla, nada personal.
+   */
+  const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+  function stationSchedule(schedule) {
+    if (!schedule || typeof schedule !== 'object') return null
+    const date = ISO_DATE.test(String(schedule.day_date ?? '')) ? schedule.day_date : null
+    const day = shortText(schedule.day_label, 40)
+    if (!date && !day) return null
+    const instant = (value) => {
+      const text = shortText(value, 40)
+      return text && !Number.isNaN(Date.parse(text)) ? text : null
+    }
+    return {
+      day,
+      date,
+      session: shortText(schedule.session_name, 60),
+      platform: shortText(schedule.platform, 60),
+      startsAt: instant(schedule.starts_at),
+      weighInAt: instant(schedule.weigh_in_at),
+    }
+  }
+
+  /**
    * Quién es la credencial que el puesto acaba de escanear, para cotejarla con
    * la persona: nombre, qué credencial o categoría tiene y si entra a la
    * entrada en calor. Sale sólo cuando la credencial es de este evento y nunca
@@ -3090,6 +3115,7 @@ export function createTicketRoutes({
       credential: null,
       detail: shortText([registration?.category, registration?.division].filter(Boolean).join(' · ')),
       warmup: reason ? { allowed: reason !== 'not_today', reason } : null,
+      schedule: stationSchedule(registration?.schedule),
       portrait: athlete?.photo_path ? stationPortraitToken(req, event, target.registrationId) : null,
     }
   }

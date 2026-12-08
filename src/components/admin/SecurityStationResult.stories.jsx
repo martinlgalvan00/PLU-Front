@@ -14,6 +14,11 @@ const PORTRAIT =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88"><rect width="88" height="88" fill="#3a3f4b"/><circle cx="44" cy="34" r="16" fill="#9aa1ad"/><rect x="18" y="56" width="52" height="30" rx="15" fill="#9aa1ad"/></svg>',
   )
 
+/** Hoy en Argentina: la story del que compite hoy no envejece. */
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(
+  new Date(),
+)
+
 export default {
   title: 'Admin/Seguridad/Resultado del puesto',
   component: SecurityStationResult,
@@ -45,6 +50,14 @@ export const CompetidorCompiteHoy = {
       detail: 'Raw · Open',
       credential: null,
       warmup: { allowed: true, reason: 'competes' },
+      schedule: {
+        day: 'Día 1',
+        date: TODAY,
+        session: 'Ronda 4.A',
+        platform: 'Plataforma 1',
+        startsAt: `${TODAY}T14:00:00-03:00`,
+        weighInAt: null,
+      },
       portraitUrl: PORTRAIT,
     },
   },
@@ -53,6 +66,8 @@ export const CompetidorCompiteHoy = {
     await expect(canvas.getByRole('status')).toHaveTextContent('Ingreso registrado')
     await expect(canvas.getByText('Martina Rivas')).toBeInTheDocument()
     await expect(canvas.getByText(/Sí · compite hoy/)).toBeInTheDocument()
+    await expect(canvas.getByText(/Ronda 4.A/)).toBeInTheDocument()
+    await expect(canvas.getByText('Inicio 14:00 · Plataforma 1')).toBeInTheDocument()
     await expect(canvas.getByRole('img', { name: /Martina Rivas/ })).toBeInTheDocument()
   },
 }
@@ -70,6 +85,14 @@ export const CompetidorYaIngreso = {
       detail: 'Raw With Wraps · Junior',
       credential: null,
       warmup: { allowed: false, reason: 'not_today' },
+      schedule: {
+        day: 'Día 2',
+        date: '2026-08-16',
+        session: 'Ronda 6.B',
+        platform: 'Plataforma 2',
+        startsAt: '2026-08-16T08:00:00-03:00',
+        weighInAt: null,
+      },
       portraitUrl: null,
     },
     previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
@@ -77,6 +100,7 @@ export const CompetidorYaIngreso = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/No · hoy no compite ni entrena/)).toBeInTheDocument()
+    await expect(canvas.getByText('Otro día')).toBeInTheDocument()
     await expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument()
   },
 }
