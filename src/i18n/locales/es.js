@@ -5601,7 +5601,7 @@ export default {
     formatAria: 'Formato de la historia',
     formatImage: 'Imagen',
     formatVideo: 'Video',
-    videoHint: 'Video de 6 segundos en 1080 × 1920, listo para tu historia. No lleva tu QR.',
+    videoHint: 'Video de 7 segundos en 1080 × 1920, listo para tu historia. No lleva tu QR.',
     videoWorking: 'Preparando el video… mientras tanto podés compartir la imagen.',
     videoSaved: 'Listo: el video quedó guardado. Subilo a tu historia y etiquetá a @pluarg.',
     videoError: 'No pudimos generar el video en este navegador. La imagen sigue disponible.',

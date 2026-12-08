@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { STORY_TIMELINE, storySceneTime } from '../src/services/storyCardService.js'
+import { STORY_STILL_TIME, STORY_TIMELINE } from '../src/services/storyCardService.js'
 
 describe('línea de tiempo del video de historias', () => {
-  it('arranca con la apertura ya armada y termina en la pieza quieta', () => {
-    // El primer cuadro cae después de la apertura (logos y titular completos).
-    expect(storySceneTime(0)).toBeCloseTo(1.9)
-    // El último cuadro es el final de la escena: el mismo dibujo que el PNG.
-    expect(storySceneTime(STORY_TIMELINE.duration)).toBeCloseTo(8)
+  it('la imagen fija es exactamente el último cuadro del video', () => {
+    const frames = Math.round(STORY_TIMELINE.fps * STORY_TIMELINE.duration)
+    // El video dibuja los cuadros 0..frames-1 en frame / fps: el último cae en
+    // STORY_STILL_TIME, que es el instante que usa el PNG.
+    expect((frames - 1) / STORY_TIMELINE.fps).toBeCloseTo(STORY_STILL_TIME, 10)
+    expect(STORY_STILL_TIME).toBeLessThan(STORY_TIMELINE.duration)
   })
 
-  it('avanza siempre hacia adelante', () => {
-    let previous = -Infinity
-    for (let t = 0; t <= STORY_TIMELINE.duration; t += 1 / STORY_TIMELINE.fps) {
-      const scene = storySceneTime(t)
-      expect(scene).toBeGreaterThan(previous)
-      previous = scene
-    }
+  it('dura lo suficiente para la apertura, el cartel y un tramo armado', () => {
+    // Sello 0–2,2 s, cartel hasta ~4,6 s y al menos dos segundos quieto.
+    expect(STORY_TIMELINE.duration).toBeGreaterThanOrEqual(6.5)
+    expect(STORY_TIMELINE.duration).toBeLessThanOrEqual(8)
   })
 })

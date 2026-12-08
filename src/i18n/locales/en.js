@@ -5541,7 +5541,7 @@ export default {
     formatAria: 'Story format',
     formatImage: 'Image',
     formatVideo: 'Video',
-    videoHint: '6-second 1080 × 1920 video, ready for your story. Your QR is not included.',
+    videoHint: '7-second 1080 × 1920 video, ready for your story. Your QR is not included.',
     videoWorking: 'Preparing the video… meanwhile you can share the image.',
     videoSaved: 'Done: the video is saved. Post it to your story and tag @pluarg.',
     videoError: "We couldn't create the video in this browser. The image is still available.",
