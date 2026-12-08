@@ -96,6 +96,6 @@
       ],
       "destination": "/api/index"
     },
-    { "source": "/((?!api(?:/|$)|map-tiles(?:/|$)).*)", "destination": "/index.html" }
+    { "source": "/((?!api(?:/|$)|map-tiles(?:/|$)|assets/).*)", "destination": "/index.html" }
   ]
 }
