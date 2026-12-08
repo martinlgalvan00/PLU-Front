@@ -59,3 +59,8 @@ blob-report/
 /tmp/
 /.tmp/
 /.playwright-mcp/
+
+# Planillas operativas (cronogramas, listas): traen datos personales de atletas.
+/*.xlsx
+/*.xlsm
+/*.xls
