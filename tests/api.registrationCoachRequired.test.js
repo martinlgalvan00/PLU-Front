@@ -3,10 +3,10 @@ import { createApp } from '../server/app.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
 
 /**
- * Torneos que piden "¿Quién es tu entrenador/a?" al inscribirse (p. ej. Virtus,
- * `events.registration_asks_coach`, 20271204100000). Sin respuesta no se crea
- * la orden; la respuesta que viaja con la inscripción se guarda en el perfil
- * (declarado: no habilita accesos, se valida en el pesaje).
+ * Toda inscripción a torneo pide "¿Quién es tu entrenador/a?": el día de la
+ * competencia habilita a ese entrenador en la entrada en calor. Sin respuesta
+ * no se crea la orden; la respuesta que viaja con la inscripción se guarda en
+ * el perfil (declarado: no habilita accesos, se valida en el pesaje).
  */
 
 const ATHLETE_ID = '11111111-1111-4111-8111-111111111111'
@@ -48,7 +48,7 @@ function authenticatedSupabase() {
   }
 }
 
-function buildApp({ asksCoach, savedAnswer = null }) {
+function buildApp({ savedAnswer = null } = {}) {
   const createRegistration = vi.fn().mockResolvedValue({ order: { id: 'order-registration' } })
   const setCoach = vi.fn().mockResolvedValue({ coach_answered_at: '2026-12-03T12:00:00Z' })
   const app = createApp({
@@ -88,7 +88,6 @@ function buildApp({ asksCoach, savedAnswer = null }) {
       discountCodeChannelPolicy: vi
         .fn()
         .mockResolvedValue({ found: false, manualChannels: [], mercadoPagoEnabled: true }),
-      eventAsksCoach: vi.fn().mockResolvedValue(asksCoach),
       findCoachAnswer: vi.fn().mockResolvedValue(savedAnswer),
       setCoach,
       createRegistration,
@@ -116,9 +115,9 @@ function register(target, extra = {}) {
   })
 }
 
-describe('inscripción a un torneo que pide el entrenador', () => {
+describe('toda inscripción a torneo pide el entrenador', () => {
   it('sin respuesta (ni ahora ni en el perfil) no crea la orden', async () => {
-    const { target, createRegistration, setCoach } = buildApp({ asksCoach: true })
+    const { target, createRegistration, setCoach } = buildApp()
     try {
       const response = await register(target)
       expect(response.status).toBe(422)
@@ -131,7 +130,7 @@ describe('inscripción a un torneo que pide el entrenador', () => {
   })
 
   it('un nombre de una letra no cuenta como respuesta', async () => {
-    const { target, createRegistration } = buildApp({ asksCoach: true })
+    const { target, createRegistration } = buildApp()
     try {
       const response = await register(target, { coach: { name: 'P' } })
       expect(response.status).toBe(422)
@@ -142,7 +141,7 @@ describe('inscripción a un torneo que pide el entrenador', () => {
   })
 
   it('con la respuesta en el pedido la guarda en el perfil y sigue', async () => {
-    const { target, createRegistration, setCoach } = buildApp({ asksCoach: true })
+    const { target, createRegistration, setCoach } = buildApp()
     try {
       const response = await register(target, {
         coach: { athleteId: COACH_ID, name: 'Emanuel Castelli' },
@@ -160,7 +159,7 @@ describe('inscripción a un torneo que pide el entrenador', () => {
   })
 
   it('"me entreno solo/a" también es una respuesta', async () => {
-    const { target, createRegistration, setCoach } = buildApp({ asksCoach: true })
+    const { target, createRegistration, setCoach } = buildApp()
     try {
       const response = await register(target, { coach: { selfCoached: true } })
       expect(response.status).toBe(201)
@@ -177,7 +176,6 @@ describe('inscripción a un torneo que pide el entrenador', () => {
 
   it('alcanza con lo que ya respondió antes en el perfil', async () => {
     const { target, createRegistration, setCoach } = buildApp({
-      asksCoach: true,
       savedAnswer: {
         coach_athlete_id: null,
         coach_name: 'Marta Díaz',
@@ -187,18 +185,6 @@ describe('inscripción a un torneo que pide el entrenador', () => {
     })
     try {
       const response = await register(target)
-      expect(response.status).toBe(201)
-      expect(setCoach).not.toHaveBeenCalled()
-      expect(createRegistration).toHaveBeenCalledTimes(1)
-    } finally {
-      await target.close()
-    }
-  })
-
-  it('un torneo que no lo pide no pregunta ni guarda nada', async () => {
-    const { target, createRegistration, setCoach } = buildApp({ asksCoach: false })
-    try {
-      const response = await register(target, { coach: { name: 'Marta Díaz' } })
       expect(response.status).toBe(201)
       expect(setCoach).not.toHaveBeenCalled()
       expect(createRegistration).toHaveBeenCalledTimes(1)

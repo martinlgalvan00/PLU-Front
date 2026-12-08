@@ -1323,14 +1323,14 @@ export function createAthleteRoutes({
   }
 
   /**
-   * Torneo que pide "¿Quién es tu entrenador/a?" (`events.registration_asks_coach`).
-   * La respuesta que viene con la inscripción se guarda en el perfil (es lo
-   * declarado: no habilita accesos; se valida en el pesaje). Sin respuesta nueva
-   * alcanza con una ya dada antes. Sin la migración, ningún torneo lo pide.
+   * "¿Quién es tu entrenador/a?" es obligatorio en toda inscripción a torneo:
+   * el día de la competencia habilita a ese entrenador en la entrada en calor.
+   * "Me entreno solo/a" es una respuesta válida. La respuesta que viene con la
+   * inscripción se guarda en el perfil (es lo declarado: no habilita accesos;
+   * se valida en el pesaje). Sin respuesta nueva alcanza con una ya dada antes.
    */
-  async function assertRegistrationCoach(athleteId, eventSlug, coach) {
-    if (typeof repo().eventAsksCoach !== 'function') return
-    if (!(await repo().eventAsksCoach(eventSlug))) return
+  async function assertRegistrationCoach(athleteId, coach) {
+    if (typeof repo().setCoach !== 'function') return
     if (isCoachAnswerGiven(coach)) {
       await repo().setCoach(athleteId, {
         athleteId: coach.athleteId ?? null,
@@ -2339,13 +2339,10 @@ export function createAthleteRoutes({
         if (eventSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
           throw new HttpError(400, 'El identificador del evento es inválido.')
         }
-        const [codeRequirements, toggles, event, asksCoach] = await Promise.all([
+        const [codeRequirements, toggles, event] = await Promise.all([
           resolveRegistrationAccessRequirements(accessRepo(), { eventSlug }),
           platformSettingsRepo().get(),
           eventSlug ? repo().findEventPricing(eventSlug) : Promise.resolve(null),
-          eventSlug && typeof repo().eventAsksCoach === 'function'
-            ? repo().eventAsksCoach(eventSlug).catch(() => false)
-            : Promise.resolve(false),
         ])
         const platformAvailability = resolvePublicCheckoutAvailability(
           applyEventChannelOpens(toggles, event?.payment_channel_overrides),
@@ -2366,8 +2363,9 @@ export function createAthleteRoutes({
         }
         res.json({
           ...codeRequirements,
-          // "¿Quién es tu entrenador/a?" obligatorio antes de crear la orden.
-          asksCoach: asksCoach === true,
+          // "¿Quién es tu entrenador/a?" obligatorio en todo torneo, antes de
+          // crear la orden.
+          asksCoach: Boolean(eventSlug),
           membershipEnabled: availability.membershipEnabled,
           registrationEnabled: availability.registrationEnabled,
           // Sin esto la pantalla ofrecía transferencia/efectivo y recién al
@@ -2539,7 +2537,7 @@ export function createAthleteRoutes({
         })
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
-        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
+        await assertRegistrationCoach(auth.athleteId, req.validatedBody.coach)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
         const declaredWeightClass = assertDeclaredWeightClass(
@@ -2676,7 +2674,7 @@ export function createAthleteRoutes({
         if (!event) throw new HttpError(404, 'Evento no encontrado.')
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
-        await assertRegistrationCoach(auth.athleteId, eventSlug, req.validatedBody.coach)
+        await assertRegistrationCoach(auth.athleteId, req.validatedBody.coach)
         assertComboModuleOn(event)
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
@@ -4953,7 +4951,7 @@ export function createAthleteRoutes({
         assertRosterOpen(event)
         assertRegistrationNotAnnounceOnly(event)
         if (req.validatedBody.coach) {
-          await assertRegistrationCoach(athleteId, eventSlug, req.validatedBody.coach)
+          await assertRegistrationCoach(athleteId, req.validatedBody.coach)
         }
         const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
         const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)

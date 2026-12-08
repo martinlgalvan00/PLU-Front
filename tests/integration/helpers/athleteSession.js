@@ -61,12 +61,22 @@ export async function seedRequiredAthleteDocuments(client, athleteId) {
   }
 }
 
-/** Mail confirmado + DNI, que es lo que el checkout pide antes de crear la orden. */
+/**
+ * Toda inscripción a torneo exige "¿Quién es tu entrenador/a?" (COACH_REQUIRED):
+ * el atleta de prueba ya respondió "me entreno solo/a" para que los tests de
+ * checkout ejerciten precio y cupo, no esa validación.
+ */
+const ANSWERED_COACH = () => ({
+  coach_self_coached: true,
+  coach_answered_at: new Date().toISOString(),
+})
+
+/** Mail confirmado, DNI y entrenador respondido: lo que el checkout pide antes de crear la orden. */
 export async function prepareTestAthleteForCheckout(client, athleteId) {
   const { error } = await withGatewayRetry(() =>
     client
       .from('athletes')
-      .update({ email_verified_at: new Date().toISOString() })
+      .update({ email_verified_at: new Date().toISOString(), ...ANSWERED_COACH() })
       .eq('id', athleteId),
   )
   if (error) throw new Error(`No se pudo verificar el email de prueba: ${error.message}`)
@@ -99,6 +109,7 @@ export async function createTestAthlete(client, overrides = {}) {
     // Sin esto assertEmailVerified (server/routes/athletes.js) responde 403
     // y el test nunca llegaría a ejercitar el chequeo de cupo.
     email_verified_at: new Date().toISOString(),
+    ...ANSWERED_COACH(),
     ...overrides,
   }
   let { data, error } = await withGatewayRetry(() =>

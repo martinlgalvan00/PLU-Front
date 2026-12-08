@@ -514,14 +514,16 @@ fuentes** (`20271204100000_competitor_coach_warmup`):
    obligatorio. Una línea con ícono de información avisa que **se valida en el
    pesaje de cada torneo**. Lo declarado **no habilita nada por sí solo**.
 
-   **Torneos que lo piden al inscribirse** (p. ej. Virtus): desde el panel del
-   evento (control de venta → "Entrenador en la inscripción" → "Pedir
-   entrenador", columna `events.registration_asks_coach`) la inscripción
-   muestra la sección "Tu entrenador/a" antes del pago, prellenada con lo que
-   ya declaró. Sin respuesta (persona, nombre de 2+ letras o "Me entreno
-   solo/a") el servidor no crea la orden (`422 COACH_REQUIRED`), también en
-   el combo afiliación + inscripción. La respuesta se guarda en el perfil: es
-   la misma fuente 1, no un dato aparte de la inscripción.
+   **Obligatorio en toda inscripción a torneo** (desde 08/12/2026; antes era
+   un interruptor por evento, `events.registration_asks_coach`, que quedó sin
+   uso): el día de la competencia ese entrenador se habilita en la entrada en
+   calor. La inscripción muestra la sección "Tu entrenador/a" antes del pago,
+   prellenada con lo que ya declaró. Sin respuesta (persona, nombre de 2+
+   letras o "Me entreno solo/a") el servidor no crea la orden
+   (`422 COACH_REQUIRED`), también en el combo afiliación + inscripción. La
+   alta manual por staff no lo exige (lo valida si viene). La respuesta se
+   guarda en el perfil: es la misma fuente 1, no un dato aparte de la
+   inscripción.
 
    **Quién aparece en el buscador** (`20280112120000_athlete_is_coach`): sólo
    quien activó **"Soy entrenador/a"** en Datos personales → Deportivo
