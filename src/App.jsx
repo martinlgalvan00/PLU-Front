@@ -9,6 +9,12 @@ import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import lazyWithRetry from './lib/lazyWithRetry.js'
 import { loadAdminMessagesForStoredLocale } from './i18n/adminMessages.js'
 import PageLoadFallback from './components/ui/PageLoadFallback.jsx'
+import {
+  listenForPreloadIntent,
+  prefetchViewsWhenIdle,
+  registerViewPreloads,
+  setViewDataPrefetcher,
+} from './lib/routePreload.js'
 import HelpLayer from './components/ui/HelpLayer.jsx'
 import { useAppData } from './hooks/useAppData.js'
 import { useScheduleClock } from './hooks/useScheduleClock.js'
@@ -252,6 +258,27 @@ const PUBLIC_VIEWS = {
   thanks: ThankYouPage,
 }
 
+// Precarga: cada vista sabe bajar su chunk antes de que se pida (routePreload).
+registerViewPreloads({
+  ...PUBLIC_VIEWS,
+  profile: AthleteProfilePage,
+  membership: AthleteProfilePage,
+  competition: RegisterPage,
+  admin: AdminPage,
+})
+
+// Los datos de las páginas públicas viajan en su propio chunk: se cargan con
+// el primer gesto de intención, no en el arranque.
+const loadPublicViewData = () => import('./services/publicViewData.js')
+setViewDataPrefetcher(
+  (view) => loadPublicViewData().then((module) => module.prefetchViewData(view)),
+  { warm: loadPublicViewData },
+)
+
+// Lo que se baja en momentos ociosos: el menú principal, en el orden en que
+// más se abre. La cuenta y el panel, solo para quien tiene sesión.
+const IDLE_PREFETCH_VIEWS = ['events', 'results', 'members', 'records', 'tickets', 'shop', 'home']
+
 export default function App() {
   const [view, setView] = useState(() => {
     if (readPasswordResetToken()) return 'login'
@@ -297,6 +324,19 @@ export default function App() {
   const paymentReturnInFlightRef = useRef(null)
   const app = useAppData()
   const getSession = app.getSession
+  // Navegar sin esperar la descarga: un gesto de intención sobre un link baja
+  // su sección, y en momentos libres se bajan las del menú (routePreload).
+  useEffect(() => listenForPreloadIntent({ resolvePath: resolvePathnamePublicView }), [])
+  const sessionRole = app.session?.role ?? null
+  const sessionSeesAdmin = canViewAdmin(app.session)
+  useEffect(() => {
+    const views = [
+      ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
+      ...(sessionSeesAdmin ? ['admin'] : []),
+      ...IDLE_PREFETCH_VIEWS,
+    ]
+    return prefetchViewsWhenIdle(views)
+  }, [sessionRole, sessionSeesAdmin])
   // Re-renderiza cuando una ventana de inscripción abre o vence.
   useScheduleClock(app.adminEvents)
   // Frontera de lo público: todas las páginas leen el estado ya resuelto (cierre
@@ -965,7 +1005,7 @@ export default function App() {
     if (isCheckinOnly(app.session)) {
       const checkinEvent = resolveCheckinEvent(app.session, app.adminEvents)
       return (
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="admin" />}>
           <CheckInAppPage
             key={checkinEvent?.slug}
             athletes={app.athletes}
@@ -996,7 +1036,7 @@ export default function App() {
 
     if (isEventScopedSession(app.session)) {
       return (
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="admin" />}>
           <OrganizerAppPage
             adminEvents={app.adminEvents}
             adminEventsError={app.adminEventsError}
@@ -1054,7 +1094,7 @@ export default function App() {
     }
 
     return (
-      <Suspense fallback={<PageLoadFallback />}>
+      <Suspense fallback={<PageLoadFallback variant="admin" />}>
         <AdminPage
           canCheckIn={canCheckIn(app.session)}
           authorization={app.session}
@@ -1372,7 +1412,7 @@ export default function App() {
         navEvents={navEvents}
         onSelectEvent={selectEvent}
       >
-        <Suspense fallback={<PageLoadFallback />}>
+        <Suspense fallback={<PageLoadFallback variant="account" />}>
           <AthleteProfilePage
             athlete={app.athletes.find((item) => item.id === app.session.athleteId)}
             memberships={app.memberships}
@@ -1516,8 +1556,10 @@ export default function App() {
         <Footer
           onNavigate={navigate}
           navEvents={navEvents}
-          // Recién pagó: "Empezá tu recorrido · Afiliarme ahora" no es su siguiente paso.
-          checkoutFocus={view === 'thanks'}
+          // El cierre a sangre depende de la página (Footer → CLOSING_BY_VIEW);
+          // en Gracias no hay cierre: recién pagó. La ficha de un evento es
+          // `events` con slug: tiene su propia acción, no la del calendario.
+          view={view === 'events' && eventPageSlug ? 'eventPage' : view}
         />
       )}
       <MobileTabBar
