@@ -49,7 +49,7 @@ describe('arranque (bootReveal)', () => {
     onIntroSettled(settled)
 
     // Todavía cargando la sección: el arranque sigue.
-    root.innerHTML = '<div id="main-content"><div class="page-load-fallback"></div></div>'
+    root.innerHTML = '<div id="main-content"><div class="page-skeleton"></div></div>'
     const started = startBootReveal(root)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(isBootRevealed()).toBe(false)

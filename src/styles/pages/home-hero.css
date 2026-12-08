@@ -113,6 +113,64 @@
   width: 100%;
 }
 
+/* Escenario: la foto llega un poco más cerca y se asienta mientras "se
+   encienden las luces" (un velo del color del hero que se retira). Una sola
+   vez por montaje; solo transform y opacity. La foto no cambia de opacidad
+   (es el LCP) y conserva su parallax por scroll (home-showcase.css): la
+   entrada va en este marco, no en la imagen. Dura más que una entrada común
+   (1,4 s): es el plano general de la portada y no tapa nada que se lea. */
+.hero__backdrop-stage {
+  inset: 0;
+  position: absolute;
+  transform-origin: 66% 38%;
+}
+
+.hero__backdrop-stage::after {
+  background: var(--home-hero-bg);
+  content: '';
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero__backdrop-stage {
+    animation: hero-stage-settle 1400ms var(--ease-cinematic) both;
+  }
+
+  .hero__backdrop-stage::after {
+    animation: hero-stage-lights 1100ms var(--ease-out) 80ms both;
+  }
+}
+
+/* Primera carga: mientras el escudo de arranque tapa la portada, la entrada
+   espera; arranca cuando el velo empieza a irse (bootReveal.js). */
+html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage,
+html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
+  animation-play-state: paused;
+}
+
+@keyframes hero-stage-settle {
+  from {
+    transform: scale(1.07);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes hero-stage-lights {
+  from {
+    opacity: 0.72;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 /* Scrims de lectura: el copy siempre se apoya sobre el color del hero. */
 .hero__backdrop::after {
   background:

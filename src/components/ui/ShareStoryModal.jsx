@@ -11,7 +11,11 @@ import {
   storyVideoFilename,
 } from '../../services/storyVideoService.js'
 import { downloadCard, inlineImageAsDataUrl } from '../../services/eventCardService.js'
-import { resolveSaveTarget, saveToDevice } from '../../services/saveToDeviceService.js'
+import {
+  isAppleMobile,
+  resolveSaveTarget,
+  saveToDevice,
+} from '../../services/saveToDeviceService.js'
 import '../../styles/components/share-story.css'
 
 function canShareFile(file) {
@@ -30,10 +34,14 @@ function canShareFile(file) {
  * que se ve es lo que se sube. "Compartir" abre la hoja nativa del teléfono
  * (Instagram, WhatsApp…) con el archivo adjunto; donde no existe, descarga.
  *
- * Formato: imagen (PNG) o video (MP4, storyVideoService). El video se genera
- * recién cuando alguien lo pide (tarda unos segundos), una vez por diseño, y
- * termina en el mismo cuadro que la imagen. Donde el navegador no codifica
- * video, no se ofrece.
+ * Formato: video (MP4, storyVideoService) por defecto donde el navegador lo
+ * codifica, si no imagen (PNG). El video del diseño elegido se prepara solo
+ * apenas está su PNG (tarda unos segundos), una vez por diseño, y termina en
+ * el mismo cuadro que la imagen: al tocar "Compartir" ya está listo.
+ *
+ * En iPhone la hoja nativa recibe el archivo SOLO (con texto, Instagram y
+ * "Guardar" se esconden o lo tratan como contenido mixto) y el texto de la
+ * pieza queda copiado para pegarlo. En el resto viaja como texto adjunto.
  *
  * Props:
  *   open, onClose
@@ -41,12 +49,20 @@ function canShareFile(file) {
  *             `data` es lo que recibe renderStoryCard, salvo la foto, que
  *             viaja como `photoUrl` y se inlinea acá una sola vez.
  *   photoUrl  foto de perfil (URL firmada) opcional.
+ *   title     título del modal (por defecto "Compartí tu temporada").
  */
-export default function ShareStoryModal({ open, onClose, designs = [], photoUrl = null }) {
+export default function ShareStoryModal({
+  open,
+  onClose,
+  designs = [],
+  photoUrl = null,
+  title = null,
+}) {
   const { t } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
-  const [format, setFormat] = useState('image')
+  const videoAvailable = canRenderStoryVideo()
+  const [format, setFormat] = useState(videoAvailable ? 'video' : 'image')
   const [renders, setRenders] = useState({})
   // Por diseño: { status: 'working' | 'ready' | 'error', progress, url, blob, extension }
   const [videos, setVideos] = useState({})
@@ -59,7 +75,6 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
   const videoStatusRef = useRef({})
   const videoJobRef = useRef(null)
   const designsKey = designs.map((design) => design.id).join('|')
-  const videoAvailable = canRenderStoryVideo()
 
   useEffect(() => {
     if (!open) return undefined
@@ -69,7 +84,7 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
     setRenders({})
     setVideos({})
     videoStatusRef.current = {}
-    setFormat('image')
+    setFormat(canRenderStoryVideo() ? 'video' : 'image')
     blobsRef.current = {}
     photoDataUrlRef.current = null
     setActiveId((current) =>
@@ -110,11 +125,11 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
   const activeVideo = active ? videos[active.id] : null
   const wantsVideo = format === 'video' && videoAvailable
 
-  // El video del diseño elegido se genera al pedirlo, después de su PNG (la
-  // foto ya está inlineada). Volver a "Imagen" no lo corta: sigue de fondo y
-  // queda listo. Lo cancelan elegir otro diseño o cerrar.
+  // El video del diseño elegido se prepara solo, apenas está su PNG (la foto
+  // ya está inlineada), aunque se haya elegido "Imagen": así queda listo para
+  // cuando lo pidan. Lo cancelan elegir otro diseño o cerrar.
   useEffect(() => {
-    if (!open || !wantsVideo || !active || !imageReady) return
+    if (!open || !videoAvailable || !active || !imageReady) return
     const id = active.id
     if (videoStatusRef.current[id]) return
     if (videoJobRef.current && videoJobRef.current.id !== id) videoJobRef.current.controller.abort()
@@ -153,7 +168,7 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
       })
     // `active` cambia de identidad en cada render del padre; alcanza con su id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, wantsVideo, active?.id, imageReady])
+  }, [open, videoAvailable, active?.id, imageReady])
 
   // Cerrar el modal corta el video que se esté generando.
   useEffect(() => {
@@ -191,10 +206,22 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
       setStatus('saved')
       return
     }
+    // iPhone: el archivo solo; el texto, al portapapeles en el mismo toque
+    // (sin `await` antes de `share`: iOS exige que el gesto siga activo).
+    const apple = isAppleMobile()
+    let copied = false
+    if (apple && active.shareText && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(active.shareText).then(
+        () => {
+          copied = true
+        },
+        () => {},
+      )
+    }
     setStatus('busy')
     try {
-      await navigator.share({ files: [file], text: active.shareText })
-      setStatus('shared')
+      await navigator.share(apple ? { files: [file] } : { files: [file], text: active.shareText })
+      setStatus(copied ? 'sharedCopied' : 'shared')
     } catch (error) {
       // Cerrar la hoja nativa sin elegir app no es un error.
       setStatus(error?.name === 'AbortError' ? 'idle' : 'error')
@@ -233,13 +260,15 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
           ? t(wantsVideo ? 'shareStory.gallerySavedVideo' : 'shareStory.gallerySavedImage')
           : status === 'saved'
             ? t(wantsVideo ? 'shareStory.videoSaved' : 'shareStory.saved')
-            : status === 'shared'
-              ? t('shareStory.shared')
-              : status === 'error' || activeSrc === 'error'
-                ? t('shareStory.error')
-                : saveTarget === 'photos'
-                  ? t(wantsVideo ? 'shareStory.photosHintVideo' : 'shareStory.photosHintImage')
-                  : t(wantsVideo ? 'shareStory.videoHint' : 'shareStory.hint')
+            : status === 'sharedCopied'
+              ? t('shareStory.sharedCopied')
+              : status === 'shared'
+                ? t('shareStory.shared')
+                : status === 'error' || activeSrc === 'error'
+                  ? t('shareStory.error')
+                  : saveTarget === 'photos'
+                    ? t(wantsVideo ? 'shareStory.photosHintVideo' : 'shareStory.photosHintImage')
+                    : t(wantsVideo ? 'shareStory.videoHint' : 'shareStory.hint')
 
   return (
     <PublicDialogFrame
@@ -301,7 +330,7 @@ export default function ShareStoryModal({ open, onClose, designs = [], photoUrl 
           <div>
             <p className="share-story__eyebrow">{t('shareStory.eyebrow')}</p>
             <h2 id="share-story-title" className="share-story__title">
-              {t('shareStory.title')}
+              {title ?? t('shareStory.title')}
             </h2>
           </div>
           <button

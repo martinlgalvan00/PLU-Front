@@ -427,9 +427,16 @@
     order: 4;
   }
 
+  /* Lado a lado cuando entran en un renglón; en un teléfono angosto
+     "Guardar en la galería" se partiría, así que se apilan a lo ancho. */
   .share-story__actions {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     order: 5;
+  }
+
+  .share-story__primary,
+  .share-story__secondary {
+    white-space: nowrap;
   }
 
   .share-story__feedback {

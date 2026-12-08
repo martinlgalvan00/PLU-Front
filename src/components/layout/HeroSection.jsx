@@ -29,6 +29,7 @@ import { getPublicEventStatus } from '../../lib/publicRegistrationPhase.js'
 import { isRegistrationOpen } from '../../lib/status.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
+  MOTION_DISTANCE,
   MOTION_DURATION,
   MOTION_EASE,
   MOTION_STAGGER_BY_TIER,
@@ -56,6 +57,15 @@ const HERO_PHOTOS = {
     avif: { 640: heroLightAvif640, 1280: heroLightAvif1280, 2048: heroLightAvif },
     webp: { 640: heroLightWebp640, 1280: heroLightWebp1280, 2048: heroLightWebp },
     src: heroLightWebp,
+  },
+}
+
+const heroLeadBeat = {
+  hidden: { opacity: 0, y: MOTION_DISTANCE.sm },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE.cinematic },
   },
 }
 
@@ -106,11 +116,19 @@ export default function HeroSection({
   // Tickets/PluPageHero/PitbullHero), escalada por tier de dispositivo. Se
   // fija al montar: el tier se sigue midiendo en vivo y puede bajar a mitad
   // de la entrada; cambiarle la coreografía ahí no tiene nada que ganar.
-  const [heroStagger] = useState(() => {
+  const [{ heroStagger, leadStagger }] = useState(() => {
     const { step, delayChildren } = MOTION_STAGGER_BY_TIER[tier]
     return {
-      hidden: {},
-      visible: { transition: { staggerChildren: step, delayChildren } },
+      heroStagger: {
+        hidden: {},
+        visible: { transition: { staggerChildren: step, delayChildren } },
+      },
+      // Los tres tiempos de la bajada entran uno detrás del otro, con más
+      // aire que el resto de la cascada: se leen como un ritmo, no como una línea.
+      leadStagger: {
+        hidden: {},
+        visible: { transition: { staggerChildren: step * 1.6 } },
+      },
     }
   })
   // Con reduced motion los mismos nodos montan en su pose final
@@ -127,9 +145,9 @@ export default function HeroSection({
   const lead = (
     <span className="hero__lead-text hero__lead-text--beats">
       {leadBeats.map((beat) => (
-        <span key={beat} className="hero__lead-beat">
+        <m.span key={beat} className="hero__lead-beat" variants={heroLeadBeat}>
           {beat}
-        </span>
+        </m.span>
       ))}
     </span>
   )
@@ -222,15 +240,20 @@ export default function HeroSection({
   return (
     <section className="hero hero--statement">
       <div className="hero__backdrop" aria-hidden>
-        <ResponsivePhoto
-          className="hero__backdrop-img hero__backdrop-img--depth"
-          avif={photo.avif}
-          webp={photo.webp}
-          src={photo.src}
-          alt=""
-          loading="eager"
-          fetchPriority="high"
-        />
+        {/* El escenario se asienta y se ilumina al entrar (CSS, una vez). La
+            foto en sí no cambia de opacidad: es el LCP de la portada. El
+            parallax por scroll vive en la foto; la entrada, en este marco. */}
+        <div className="hero__backdrop-stage">
+          <ResponsivePhoto
+            className="hero__backdrop-img hero__backdrop-img--depth"
+            avif={photo.avif}
+            webp={photo.webp}
+            src={photo.src}
+            alt=""
+            loading="eager"
+            fetchPriority="high"
+          />
+        </div>
       </div>
 
       <div className="hero__copy">
@@ -258,7 +281,7 @@ export default function HeroSection({
                     </m.span>
                   </span>
                 </m.h1>
-                <m.p className="hero__lead" variants={heroSequenceItem}>
+                <m.p className="hero__lead" variants={leadStagger}>
                   {lead}
                 </m.p>
               </m.div>

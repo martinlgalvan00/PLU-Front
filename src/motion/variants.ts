@@ -245,6 +245,9 @@ export const heroStaggerContainer: Variants = {
   },
 }
 
+/* La acción de la portada llega después del titular y de los tres tiempos
+   de la bajada (que arrancan ~0,3 s y se escalonan): primero se lee qué es,
+   después qué hacer. Con 0,28 s el botón asomaba antes que el titular. */
 export const heroActionsItem: Variants = {
   hidden: { opacity: 0, y: MOTION_DISTANCE.md },
   visible: {
@@ -253,7 +256,7 @@ export const heroActionsItem: Variants = {
     transition: {
       duration: MOTION_DURATION.slow,
       ease: MOTION_EASE.out,
-      delay: 0.28,
+      delay: 0.62,
     },
   },
 }

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
 import TicketHolderGuide from '../../components/ui/TicketHolderGuide.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
+import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
+import { ticketStoryDesigns } from '../../services/ticketStoryService.js'
 import { meRequest } from '../../lib/api.js'
 import { hasPermission } from '../../lib/permissions.js'
 import { eventsAcceptingGuests } from '../../services/guestListService.js'
@@ -124,10 +126,23 @@ function guideEvents(wallets) {
   return [...seen.values()]
 }
 
-export default function AccountTicketsSection({ events = [], onNavigate, session = null }) {
-  const { t } = useI18n()
+export default function AccountTicketsSection({
+  events = [],
+  holderName = '',
+  onNavigate,
+  session = null,
+}) {
+  const { t, locale } = useI18n()
   const accountTickets = useAccountTickets(session)
   const canTest = useCanIssueTestTickets(session)
+  const [shareOpen, setShareOpen] = useState(false)
+  const storyDesigns = useMemo(
+    () =>
+      accountTickets.status === 'ready'
+        ? ticketStoryDesigns(accountTickets.wallets, { events, holderName, locale, t })
+        : [],
+    [accountTickets.status, accountTickets.wallets, events, holderName, locale, t],
+  )
 
   return (
     <section id="account-tickets" className="account-section account-section--neutral">
@@ -138,6 +153,16 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         </div>
       </div>
       <p className="account-section__lead">{t('account.tickets.lead')}</p>
+      {storyDesigns.length > 0 ? (
+        <button
+          type="button"
+          className="account-primary-action account-tickets__share"
+          onClick={() => setShareOpen(true)}
+        >
+          <Share2 size={16} aria-hidden />
+          {t('shareStory.ticketOpen')}
+        </button>
+      ) : null}
       <CancelledPurchasesNotice items={accountTickets.closed} concept="ticket" />
       {accountTickets.status === 'loading' ? (
         <p className="account-empty__lead" role="status">
@@ -183,6 +208,14 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         <TicketHolderGuide events={guideEvents(accountTickets.wallets)} onNavigate={onNavigate} />
       ) : null}
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
+      {storyDesigns.length > 0 ? (
+        <ShareStoryModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          designs={storyDesigns}
+          title={t('shareStory.ticketTitle')}
+        />
+      ) : null}
     </section>
   )
 }

@@ -162,12 +162,10 @@ describe('ShareStoryModal', () => {
       canRenderStoryVideo.mockReturnValue(false)
     })
 
-    it('genera el video recién cuando se elige y lo descarga como MP4', async () => {
+    it('el video es el formato de entrada, se prepara solo al abrir y se descarga como MP4', async () => {
       renderModal()
-      await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
-      expect(renderStoryVideo).not.toHaveBeenCalled()
-
-      fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
+      expect(screen.getByRole('tab', { name: /^Video/ }).getAttribute('aria-selected')).toBe('true')
+      // Sin tocar nada: apenas está el PNG del diseño elegido, arranca su video.
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1))
       expect(renderStoryVideo.mock.calls[0][0].kind).toBe('event')
       expect(await screen.findByLabelText(/Video de la historia: Compito en Pitbull Classic/)).toBeTruthy()
@@ -191,9 +189,12 @@ describe('ShareStoryModal', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
       await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
-      const file = navigator.share.mock.calls[0][0].files[0]
+      const payload = navigator.share.mock.calls[0][0]
+      const file = payload.files[0]
       expect(file.name).toBe('evento.mp4')
       expect(file.type).toBe('video/mp4')
+      // Fuera de iPhone el texto viaja con el archivo (WhatsApp lo usa de pie).
+      expect(payload.text).toBe('Compito en Pitbull Classic @pluarg')
 
       // Ida y vuelta a imagen: el video queda guardado para ese diseño.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
@@ -230,17 +231,49 @@ describe('ShareStoryModal', () => {
       }
     })
 
-    it('en Android el botón guarda en la galería', async () => {
+    it('en iPhone "Compartir" manda el video solo y deja el texto copiado', async () => {
+      const ua = vi
+        .spyOn(navigator, 'userAgent', 'get')
+        .mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148')
+      const writeText = vi.fn(async () => {})
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      navigator.canShare = vi.fn(() => true)
+      navigator.share = vi.fn(async () => {})
+      try {
+        renderModal()
+        await screen.findByLabelText(/Video de la historia/)
+        fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
+        await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
+        // Con texto, iOS trata el envío como contenido mixto y esconde
+        // Instagram y "Guardar": va el archivo solo.
+        expect(Object.keys(navigator.share.mock.calls[0][0])).toEqual(['files'])
+        // El texto se copia en el mismo toque, antes de abrir la hoja.
+        expect(writeText).toHaveBeenCalledWith('Compito en Pitbull Classic @pluarg')
+        expect(writeText.mock.invocationCallOrder[0]).toBeLessThan(
+          navigator.share.mock.invocationCallOrder[0],
+        )
+        await waitFor(() =>
+          expect(screen.getByRole('status').textContent).toMatch(/el texto quedó copiado/i),
+        )
+      } finally {
+        ua.mockRestore()
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+        else delete navigator.clipboard
+      }
+    })
+
+    it('en Android el botón guarda el video en la galería', async () => {
       const ua = vi
         .spyOn(navigator, 'userAgent', 'get')
         .mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile')
       try {
         renderModal()
-        await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+        await screen.findByLabelText(/Video de la historia/)
         fireEvent.click(screen.getByRole('button', { name: 'Guardar en la galería' }))
-        expect(downloadCard).toHaveBeenCalledWith(expect.any(Blob), 'evento.png')
+        expect(downloadCard).toHaveBeenCalledWith(expect.any(Blob), 'evento.mp4')
         await waitFor(() =>
-          expect(screen.getByRole('status').textContent).toMatch(/quedó en tu galería/),
+          expect(screen.getByRole('status').textContent).toMatch(/el video quedó en tu galería/),
         )
       } finally {
         ua.mockRestore()

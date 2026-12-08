@@ -285,10 +285,20 @@ function NavHoverPill({ show }) {
   )
 }
 
-function NavLink({ active, hovered, children, icon: Icon, onClick, onHover, tone = 'default' }) {
+function NavLink({
+  active,
+  hovered,
+  children,
+  icon: Icon,
+  onClick,
+  onHover,
+  preloadView,
+  tone = 'default',
+}) {
   return (
     <button
       type="button"
+      data-preload-view={preloadView}
       className={`plu-global-nav__link${tone !== 'default' ? ` plu-global-nav__link--${tone}` : ''}${active ? ' is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
@@ -312,6 +322,7 @@ function NavDropdownItem({
   icon: Icon,
   label,
   onClick,
+  preloadView,
   tone = 'default',
 }) {
   const itemClassName = `plu-nav-menu__item plu-nav-menu__item--${tone}${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`
@@ -320,6 +331,7 @@ function NavDropdownItem({
     <button
       type="button"
       role="menuitem"
+      data-preload-view={preloadView}
       className={itemClassName}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
@@ -356,6 +368,7 @@ function CompetitionEventList({ items, onSelect, t }) {
             icon={navItem.icon}
             label={navItem.label}
             tone={navItem.featured ? 'featured' : 'default'}
+            preloadView={navItem.destination?.view ?? navItem.key}
             onClick={() => onSelect(navItem)}
           />
         ))}
@@ -969,6 +982,7 @@ export default function NavbarPublic({
                             icon={navItem.icon}
                             label={navItem.label}
                             tone={navItem.featured ? 'featured' : 'default'}
+                            preloadView={navItem.destination?.view ?? navItem.key}
                             onClick={() => navigateNavItem(navItem)}
                           />
                         ))}
@@ -1030,6 +1044,7 @@ export default function NavbarPublic({
                                 icon={navItem.icon}
                                 label={navItem.label}
                                 tone={navItem.featured ? 'featured' : 'default'}
+                                preloadView={navItem.destination?.view ?? navItem.key}
                                 onClick={() => navigateNavItem(navItem)}
                               />
                             ))}
@@ -1047,6 +1062,7 @@ export default function NavbarPublic({
                     hovered={hoveredNav === item.key}
                     onHover={() => setHoveredNav(item.key)}
                     tone={item.key === 'members' ? 'affiliate' : 'default'}
+                    preloadView={item.key}
                     onClick={() => go(item.key)}
                   >
                     {t(item.labelKey)}

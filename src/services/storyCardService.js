@@ -29,7 +29,9 @@ const WIDTH = 1080
 const HEIGHT = 1920
 const PAD = 88
 const SAFE_TOP = 200
-const SAFE_BOTTOM = HEIGHT - 250
+// Base del pie. Las historias de Instagram tapan los últimos ~270 px con la
+// barra de "Enviar mensaje": el pie queda por encima.
+const SAFE_BOTTOM = HEIGHT - 320
 
 const SKY = '#75bfea'
 const ICE = '#f5faff'
@@ -43,11 +45,48 @@ const TINT_GOLD = 2
 export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
 
 /**
- * Línea de tiempo del video, en segundos. El magnesio se junta entre ~0.2 y
- * ~3.4 s, el cartel se revela entre 0.7 y 3.6 s, la corriente respira hasta
- * `settle` y desde ahí queda quieta: los últimos cuadros son el PNG.
+ * Línea de tiempo de la escena, en segundos de escena. El magnesio se junta
+ * entre ~0.2 y ~3.4 s, el cartel se revela entre 0.7 y 3.6 s, la corriente
+ * respira hasta `settle` y desde ahí queda quieta: es el PNG.
  */
-export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 8, settle: 7.55 })
+const SCENE = Object.freeze({ length: 8, settle: 7.55 })
+
+/**
+ * El video dura 6 s y recorre la escena con otra velocidad por tramos (ver
+ * `storySceneTime`): en una historia el primer segundo decide si alguien se
+ * queda, y la escena de 8 s pasaba casi uno y medio en negro.
+ */
+export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 6 })
+
+// [segundo del video, segundo de la escena]. El primer cuadro ya tiene el
+// fondo iluminado y la marca entrando (WhatsApp e Instagram lo usan de
+// miniatura, y al repetirse el video no corta a negro); el titular entra antes
+// del primer segundo y los últimos cuadros son el PNG.
+const VIDEO_TO_SCENE = [
+  [0, 1],
+  [0.8, 2],
+  [2.8, 4.2],
+  [STORY_TIMELINE.duration, SCENE.length],
+]
+
+// Cámara: el plano arranca apenas más cerca y se asienta durante todo el
+// video, para que el tramo en que el cartel ya está armado no quede muerto.
+// Llega a 1 en `settle`: el último cuadro sigue siendo el PNG.
+const CAMERA = Object.freeze({ from: 1.035, originY: HEIGHT * 0.46 })
+
+/** Segundo de la escena que corresponde a un segundo del video. */
+export function storySceneTime(videoTime) {
+  const points = VIDEO_TO_SCENE
+  if (videoTime <= points[0][0]) return points[0][1]
+  for (let index = 1; index < points.length; index += 1) {
+    const [v1, s1] = points[index]
+    if (videoTime <= v1) {
+      const [v0, s0] = points[index - 1]
+      return s0 + ((videoTime - v0) / (v1 - v0)) * (s1 - s0)
+    }
+  }
+  return points[points.length - 1][1]
+}
 
 function readToken(name, fallback) {
   if (typeof document === 'undefined') return fallback
@@ -118,7 +157,7 @@ function phase(time, start, duration) {
  */
 function breathEnvelope(time) {
   if (time == null) return 0
-  const p = clamp01((time - 3.5) / (STORY_TIMELINE.settle - 3.5))
+  const p = clamp01((time - 3.5) / (SCENE.settle - 3.5))
   return Math.sin(Math.PI * p)
 }
 
@@ -368,15 +407,119 @@ function buildChalk(random, motion, { dense }) {
   return { halo, grains, dust, embers, settledAt, still: null }
 }
 
+// ---- Grano en un búfer de píxeles ---------------------------------------------
+//
+// Los granos finos (casi todos miden menos de 2 px) no se dibujan con un
+// `drawImage` cada uno: se suman a mano en un búfer RGBA y el búfer entra al
+// cuadro con un solo `drawImage` en modo `lighter`. Es la misma suma que hacía
+// el lienzo (color × alfa × área del disco), pero sin 7000 llamadas por
+// cuadro: era el 90 % del tiempo del video en un teléfono. El bokeh y las
+// chispas, pocos y grandes, siguen como sprites.
+
+const TINT_RGB = TINTS.map((hex) => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16),
+])
+const OPAQUE_BLACK = 0xff000000 // RGBA (0, 0, 0, 255) leído como Uint32 little-endian
+
+function makeGrainBuffer() {
+  const canvas = makeCanvas()
+  const ctx = canvas.getContext('2d')
+  const image = ctx.createImageData(WIDTH, HEIGHT)
+  const words = new Uint32Array(image.data.buffer)
+  // Negro opaco: sumado en `lighter` no cambia nada donde no hay grano.
+  words.fill(OPAQUE_BLACK)
+  return { canvas, ctx, image, data: image.data, words, x0: WIDTH, y0: HEIGHT, x1: -1, y1: -1 }
+}
+
+function grainBuffer(scene) {
+  if (!scene.grainBuffer) scene.grainBuffer = makeGrainBuffer()
+  return scene.grainBuffer
+}
+
+function addPixel(buffer, px, py, amount, rgb) {
+  if (px < 0 || py < 0 || px >= WIDTH || py >= HEIGHT || amount <= 0) return
+  const index = (py * WIDTH + px) * 4
+  const data = buffer.data
+  data[index] += rgb[0] * amount
+  data[index + 1] += rgb[1] * amount
+  data[index + 2] += rgb[2] * amount
+}
+
+/** Disco de radio `r` y alfa `alpha` centrado en (x, y), con borde suavizado. */
+function splat(buffer, x, y, r, tint, alpha) {
+  if (alpha <= 0.002) return
+  const rgb = TINT_RGB[tint]
+  if (r < 0.9) {
+    // Más chico que un píxel: su peso (alfa × área) se reparte entre los
+    // cuatro vecinos según dónde cae, como el muestreo del lienzo.
+    const energy = Math.min(1, alpha) * Math.PI * r * r
+    const fx = x - 0.5
+    const fy = y - 0.5
+    const px = Math.floor(fx)
+    const py = Math.floor(fy)
+    const tx = fx - px
+    const ty = fy - py
+    addPixel(buffer, px, py, (1 - tx) * (1 - ty) * energy, rgb)
+    addPixel(buffer, px + 1, py, tx * (1 - ty) * energy, rgb)
+    addPixel(buffer, px, py + 1, (1 - tx) * ty * energy, rgb)
+    addPixel(buffer, px + 1, py + 1, tx * ty * energy, rgb)
+    markDirty(buffer, px, py, px + 1, py + 1)
+    return
+  }
+  const a = Math.min(1, alpha)
+  const minX = Math.floor(x - r)
+  const maxX = Math.ceil(x + r)
+  const minY = Math.floor(y - r)
+  const maxY = Math.ceil(y + r)
+  for (let py = minY; py <= maxY; py += 1) {
+    const dy = py + 0.5 - y
+    for (let px = minX; px <= maxX; px += 1) {
+      const dx = px + 0.5 - x
+      const coverage = clamp01(r + 0.5 - Math.sqrt(dx * dx + dy * dy))
+      if (coverage > 0) addPixel(buffer, px, py, coverage * a, rgb)
+    }
+  }
+  markDirty(buffer, minX, minY, maxX, maxY)
+}
+
+function markDirty(buffer, x0, y0, x1, y1) {
+  if (x0 < buffer.x0) buffer.x0 = Math.max(0, x0)
+  if (y0 < buffer.y0) buffer.y0 = Math.max(0, y0)
+  if (x1 > buffer.x1) buffer.x1 = Math.min(WIDTH - 1, x1)
+  if (y1 > buffer.y1) buffer.y1 = Math.min(HEIGHT - 1, y1)
+}
+
+/** Vuelca lo sumado al cuadro (ya en `lighter`) y deja el búfer en negro. */
+function flushGrainBuffer(buffer, ctx) {
+  if (buffer.x1 < buffer.x0 || buffer.y1 < buffer.y0) return
+  const x = buffer.x0
+  const y = buffer.y0
+  const w = buffer.x1 - x + 1
+  const h = buffer.y1 - y + 1
+  buffer.ctx.putImageData(buffer.image, 0, 0, x, y, w, h)
+  ctx.globalAlpha = 1
+  ctx.drawImage(buffer.canvas, x, y, w, h, x, y, w, h)
+  buffer.words.fill(OPAQUE_BLACK, y * WIDTH, (y + h) * WIDTH)
+  buffer.x0 = WIDTH
+  buffer.y0 = HEIGHT
+  buffer.x1 = -1
+  buffer.y1 = -1
+}
+
 /** Capa con los granos quietos ya en su lugar: un `drawImage` en vez de miles. */
-function stillLayer(chalk, sprites) {
+function stillLayer(chalk, sprites, buffer) {
   if (chalk.still) return chalk.still
   const layer = makeCanvas()
   const ctx = layer.getContext('2d')
   ctx.globalCompositeOperation = 'lighter'
   for (const grain of chalk.grains) {
-    if (!grain.live) drawGrain(ctx, sprites, grain, grain.x, grain.y, grain.alpha)
+    if (grain.live) continue
+    if (grain.big) drawGrain(ctx, sprites, grain, grain.x, grain.y, grain.alpha)
+    else splat(buffer, grain.x, grain.y, grain.r, grain.tint, grain.alpha)
   }
+  flushGrainBuffer(buffer, ctx)
   chalk.still = layer
   return layer
 }
@@ -403,9 +546,11 @@ function drawChalk(ctx, scene, time) {
   // La imagen fija y todo cuadro posterior a la llegada usan la capa quieta;
   // así el PNG y el final del video salen del mismo dibujo.
   const useStill = time == null || time >= chalk.settledAt
+  const buffer = grainBuffer(scene)
   if (useStill) {
+    const layer = stillLayer(chalk, sprites, buffer)
     ctx.globalAlpha = 1
-    ctx.drawImage(stillLayer(chalk, sprites), 0, 0)
+    ctx.drawImage(layer, 0, 0)
   }
 
   for (const grain of chalk.grains) {
@@ -426,17 +571,17 @@ function drawChalk(ctx, scene, time) {
       alpha *= 1 + 0.5 * breath * wave
       y -= breath * 7 * Math.sin(grain.wave + time * 0.9)
     }
-    drawGrain(ctx, scene.sprites, grain, x, y, alpha)
+    if (grain.big) drawGrain(ctx, sprites, grain, x, y, alpha)
+    else splat(buffer, x, y, grain.r, grain.tint, alpha)
   }
 
   // El polvo sube despacio y se detiene exactamente en su lugar en `settle`.
-  const left = time == null ? 0 : Math.max(0, STORY_TIMELINE.settle - time)
+  const left = time == null ? 0 : Math.max(0, SCENE.settle - time)
   const dustIn = easeOutCubic(phase(time, 0, 1))
   for (const mote of chalk.dust) {
-    ctx.globalAlpha = mote.alpha * dustIn
-    const r = mote.r
-    ctx.drawImage(sprites.dot[mote.tint], mote.x - r, mote.y + left * mote.drift - r, r * 2, r * 2)
+    splat(buffer, mote.x, mote.y + left * mote.drift, mote.r, mote.tint, mote.alpha * dustIn)
   }
+  flushGrainBuffer(buffer, ctx)
 
   if (time != null) {
     for (const ember of chalk.embers) {
@@ -530,6 +675,17 @@ function footerItems({ body, labels }, start) {
 
 /** Nombre + línea de datos, desde `y` hacia abajo. */
 function athleteItems(ctx, { body, name, detail }, y, start) {
+  // Una entrada puede no tener nombre (la pieza del público): queda el detalle.
+  if (!name) {
+    if (!detail) return []
+    return [
+      item(start, 0.9, 'rise', (c) => {
+        c.fillStyle = MUTED
+        c.font = `500 32px ${body}`
+        c.fillText(detail, PAD, y)
+      }),
+    ]
+  }
   let size = 58
   ctx.font = `600 ${size}px ${body}`
   while (ctx.measureText(name).width > WIDTH - PAD * 2 && size > 38) {
@@ -645,6 +801,106 @@ function eventItems(ctx, data, fonts) {
   return { items, footerStart: next + 0.4 }
 }
 
+/**
+ * "Resultado oficial": el torneo como titular, el puesto, los tres mejores
+ * levantamientos en columnas y el total grande. Datos de la planilla oficial
+ * tal cual (sin redondear ni inventar: un levantamiento sin dato no va).
+ */
+function resultItems(ctx, data, fonts) {
+  const { display, body } = fonts
+  const { labels, result } = data
+  const maxWidth = WIDTH - PAD * 2
+
+  const title = fitHeadline(ctx, result.title.toUpperCase(), {
+    family: display,
+    maxSize: 220,
+    minSize: 120,
+    maxWidth,
+    maxLines: 2,
+  })
+  const titleBlock = title.lines.length * title.size * 0.9
+  const lifts = (result.lifts ?? []).filter((lift) => lift.value)
+  const blockHeight =
+    60 + 50 + titleBlock + 100 + (lifts.length ? 150 : 0) + 190 + 112 + 56
+  let y = Math.max(SAFE_TOP + 260, SAFE_BOTTOM - 120 - blockHeight)
+
+  const items = [item(1.3, 0.75, 'wipe', nationalRule(PAD, y))]
+  y += 70
+  const eyebrowY = y
+  items.push(
+    item(1.5, 0.8, 'rise', (c) => {
+      c.fillStyle = SKY
+      c.font = `700 30px ${body}`
+      tracked(c, labels.eyebrow, PAD, eyebrowY, 7)
+    }),
+  )
+  y += 30
+
+  const titleStart = 1.7
+  items.push(
+    ...headlineItems(
+      title.lines,
+      { family: display, size: title.size, color: ICE },
+      y + title.size * 0.9,
+      titleStart,
+    ),
+  )
+  y += titleBlock
+  let next = titleStart + title.lines.length * 0.16 + 0.35
+
+  if (result.placeLine) {
+    y += 100
+    const placeY = y
+    items.push(
+      item(next, 0.9, 'rise', (c) => {
+        c.fillStyle = SKY
+        c.font = `600 72px ${display}`
+        tracked(c, result.placeLine.toUpperCase(), PAD, placeY, 3)
+      }),
+    )
+    next += 0.14
+  }
+
+  if (lifts.length) {
+    y += 150
+    const liftY = y
+    const column = maxWidth / 3
+    lifts.slice(0, 3).forEach((lift, index) => {
+      const x = PAD + column * index
+      items.push(
+        item(next + index * 0.1, 0.9, 'rise', (c) => {
+          c.fillStyle = MUTED
+          c.font = `600 24px ${body}`
+          tracked(c, lift.label.toUpperCase(), x, liftY - 74, 4)
+          c.fillStyle = ICE
+          c.font = `600 76px ${display}`
+          c.fillText(lift.value, x, liftY)
+        }),
+      )
+    })
+    next += 0.3
+  }
+
+  y += 190
+  const totalY = y
+  items.push(
+    item(next, 1, 'rise', (c) => {
+      c.fillStyle = MUTED
+      c.font = `600 26px ${body}`
+      tracked(c, result.totalLabel.toUpperCase(), PAD, totalY - 132, 5)
+      // El oro es distinción: sólo un podio lleva el total dorado.
+      c.fillStyle = result.podium ? GOLD : ICE
+      c.font = `700 150px ${display}`
+      c.fillText(result.total, PAD, totalY)
+    }),
+  )
+  next += 0.2
+
+  y += 112
+  items.push(...athleteItems(ctx, { body, name: data.athleteName, detail: result.detail }, y, next + 0.12))
+  return { items, footerStart: next + 0.4 }
+}
+
 function pluItems(ctx, data, fonts) {
   const { display, body } = fonts
   const { labels } = data
@@ -733,7 +989,7 @@ function drawItem(ctx, entry, time) {
 // Termina mucho antes de `settle`: la imagen fija y el último cuadro no lo
 // llevan.
 
-const SHEEN = Object.freeze({ start: 4.35, duration: 1.35, width: 230 })
+const SHEEN = Object.freeze({ start: 3.7, duration: 1.35, width: 230 })
 
 /** Máscara con la forma del titular (una vez por escena). */
 function buildSheen(items) {
@@ -830,9 +1086,11 @@ export async function prepareStoryScene(data) {
   // La maqueta se mide en un lienzo aparte con las fuentes ya cargadas.
   const measure = makeCanvas(8, 8).getContext('2d')
   const piece =
-    data.kind === 'event' && data.event?.title
-      ? eventItems(measure, data, fonts)
-      : pluItems(measure, data, fonts)
+    data.kind === 'result' && data.result?.title
+      ? resultItems(measure, data, fonts)
+      : (data.kind === 'event' || data.kind === 'ticket') && data.event?.title
+        ? eventItems(measure, data, fonts)
+        : pluItems(measure, data, fonts)
   const items = [
     ...headerItems({ body, labels: data.labels, logo }),
     ...piece.items,
@@ -852,6 +1110,13 @@ export function drawStoryFrame(ctx, scene, time = null) {
   ctx.globalAlpha = 1
   ctx.fillStyle = scene.palette.obsidian
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  const zoom = 1 + (CAMERA.from - 1) * (1 - easeOutCubic(phase(time, 0, SCENE.settle)))
+  if (zoom !== 1) {
+    ctx.translate(WIDTH / 2, CAMERA.originY)
+    ctx.scale(zoom, zoom)
+    ctx.translate(-WIDTH / 2, -CAMERA.originY)
+  }
+  ctx.save()
   ctx.globalAlpha = easeOutCubic(phase(time, 0, 1.2))
   ctx.drawImage(scene.base, 0, 0)
   ctx.restore()
@@ -859,6 +1124,7 @@ export function drawStoryFrame(ctx, scene, time = null) {
   drawChalk(ctx, scene, time)
   for (const entry of scene.items) drawItem(ctx, entry, time)
   drawSheen(ctx, scene, time)
+  ctx.restore()
 }
 
 /** @returns {Promise<Blob>} el PNG 1080×1920 de la pieza quieta. */
@@ -886,7 +1152,15 @@ export function storyCardFilename(kind, athleteName = '', eventSlug = '') {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 32)
-  const parts = ['plu-arg', 'historia', kind === 'event' ? safe(eventSlug) : 'atleta', safe(athleteName)]
+  const subject =
+    kind === 'event'
+      ? safe(eventSlug)
+      : kind === 'ticket'
+        ? `entrada-${safe(eventSlug)}`
+        : kind === 'result'
+          ? `resultado-${safe(eventSlug)}`
+          : 'atleta'
+  const parts = ['plu-arg', 'historia', subject, safe(athleteName)]
   return `${parts.filter(Boolean).join('-')}.png`
 }
 

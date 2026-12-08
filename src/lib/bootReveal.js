@@ -85,7 +85,8 @@ function prefersStillness() {
 
 function pageIsReady(root) {
   if (!root.firstElementChild) return false
-  if (document.querySelector('.page-load-fallback')) return false
+  // Fallback de Suspense: el esqueleto de sección (o el estado de carga viejo).
+  if (document.querySelector('.page-skeleton, .page-load-fallback')) return false
   const main = document.getElementById('main-content')
   return main ? Boolean(main.firstElementChild) : true
 }
@@ -158,6 +159,9 @@ function markSettled(delay) {
 }
 
 async function release(boot) {
+  // Desde acá el velo empieza a irse: lo que espera a verse (la entrada de la
+  // foto de la portada) arranca ahora, no cuando termina el traspaso.
+  document.documentElement.setAttribute('data-boot-release', '')
   const stillness = prefersStillness()
   const full = boot.getAttribute('data-mode') === 'full'
   const veil = boot.querySelector('.plu-boot__veil')

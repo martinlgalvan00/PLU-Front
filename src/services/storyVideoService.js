@@ -1,9 +1,21 @@
-import { STORY_SIZE, STORY_TIMELINE, drawStoryFrame, prepareStoryScene } from './storyCardService.js'
+import {
+  STORY_SIZE,
+  STORY_TIMELINE,
+  drawStoryFrame,
+  prepareStoryScene,
+  storySceneTime,
+} from './storyCardService.js'
+
+// Tasa fija: con "calidad muy alta" el codificador por hardware llegaba a
+// 16 MB por historia (pesado para mandar por WhatsApp o subir con datos).
+// 7 Mbps sostiene el grano fino en 1080×1920 y deja el archivo en ~5 MB.
+const VIDEO_BITRATE = 7_000_000
 
 /**
  * Historia en video — PLU ARG
  *
- * La misma escena que el PNG (storyCardService), recorrida cuadro a cuadro:
+ * La misma escena que el PNG (storyCardService), recorrida cuadro a cuadro en
+ * 6 s:
  * el magnesio se junta en su corriente, el cartel se revela y el último cuadro
  * es la imagen fija.
  *
@@ -47,7 +59,6 @@ export async function renderStoryVideo(data, { onProgress, signal } = {}) {
     CanvasSource,
     Mp4OutputFormat,
     Output,
-    QUALITY_VERY_HIGH,
     WebMOutputFormat,
     getFirstEncodableVideoCodec,
   } = await import('mediabunny')
@@ -57,7 +68,7 @@ export async function renderStoryVideo(data, { onProgress, signal } = {}) {
   const codec = await getFirstEncodableVideoCodec(['avc', 'vp9'], {
     width,
     height,
-    quality: QUALITY_VERY_HIGH,
+    bitrate: VIDEO_BITRATE,
   })
   if (!codec) throw new Error('story_video_unsupported')
   if (signal?.aborted) throw abortError()
@@ -76,7 +87,7 @@ export async function renderStoryVideo(data, { onProgress, signal } = {}) {
     target: new BufferTarget(),
   })
   // Grano fino en movimiento: con poca tasa el códec lo convierte en barro.
-  const source = new CanvasSource(canvas, { codec, quality: QUALITY_VERY_HIGH, keyFrameInterval: 2 })
+  const source = new CanvasSource(canvas, { codec, bitrate: VIDEO_BITRATE, keyFrameInterval: 2 })
   output.addVideoTrack(source, { frameRate: fps })
   await output.start()
 
@@ -85,7 +96,7 @@ export async function renderStoryVideo(data, { onProgress, signal } = {}) {
     for (let frame = 0; frame < total; frame += 1) {
       if (signal?.aborted) throw abortError()
       const time = frame / fps
-      drawStoryFrame(ctx, scene, time)
+      drawStoryFrame(ctx, scene, storySceneTime(time))
       await source.add(time, 1 / fps)
       onProgress?.((frame + 1) / total)
       if (frame % 3 === 2) await yieldToMain()
