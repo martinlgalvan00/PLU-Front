@@ -154,3 +154,59 @@ export function formatSessionDetail(schedule, locale = 'es', labels = {}) {
     .filter(Boolean)
     .join(' · ')
 }
+
+// "Ronda 3.A" → Ronda / 3.A. Se respeta la palabra que usó la organización
+// (es la de su cronograma); sin prefijo conocido va la etiqueta genérica.
+const NAMED_SLOT = /^(d[ií]a|day|ronda|tanda|flight|grupo|plataforma|tablado|platform)\s+(.+)$/i
+
+function namedSlot(key, text, fallbackLabel) {
+  const raw = String(text ?? '').trim()
+  if (!raw) return null
+  const match = raw.match(NAMED_SLOT)
+  if (!match) return { key, label: fallbackLabel, value: raw, note: '' }
+  const word = match[1]
+  return {
+    key,
+    label: word[0].toUpperCase() + word.slice(1).toLowerCase(),
+    value: match[2],
+    note: '',
+  }
+}
+
+/**
+ * Casilleros de "pase de embarque" para la credencial: Día 1 · Ronda 3.A ·
+ * Inicio 14:00 · Plataforma 1, cada uno con su rótulo y un valor corto que se
+ * pueda imprimir grande. El día lleva la fecha y el inicio, el pesaje, como
+ * nota. Sin día asignado devuelve [] (el consumidor dice "A confirmar"); los
+ * casilleros que faltan (tanda sin hora, sin tablado) simplemente no van.
+ */
+export function competitionSlots(schedule, locale = 'es', labels = {}) {
+  if (!hasScheduledDay(schedule)) return []
+  const dayLabel = labels.day ?? 'Día'
+  const day = namedSlot('day', schedule.dayLabel, dayLabel) ?? {
+    key: 'day',
+    label: dayLabel,
+    value: String(Number(schedule.dayIndex ?? 0) + 1),
+    note: '',
+  }
+  day.note = formatScheduleDate(schedule, locale)
+  const starts = formatScheduleTime(schedule.startsAt, locale)
+  const weighIn = formatScheduleTime(schedule.weighInAt, locale)
+  return [
+    day,
+    schedule.sessionId
+      ? namedSlot('session', schedule.sessionName, labels.session ?? 'Tanda')
+      : null,
+    schedule.sessionId && starts
+      ? {
+          key: 'starts',
+          label: labels.starts ?? 'Inicio',
+          value: starts,
+          note: weighIn ? `${labels.weighIn ?? 'Pesaje'} ${weighIn}` : '',
+        }
+      : null,
+    schedule.sessionId
+      ? namedSlot('platform', schedule.platform, labels.platform ?? 'Plataforma')
+      : null,
+  ].filter(Boolean)
+}
