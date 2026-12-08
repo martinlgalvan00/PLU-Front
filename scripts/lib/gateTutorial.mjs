@@ -349,7 +349,7 @@ export async function recordChapter(chapter, { cameras, storybook }) {
 /** MP4 H.264 (lo reproduce cualquier teléfono) y su póster. */
 export function writeVideo(capture, outDir, file) {
   const mp4 = path.join(outDir, `${file}.mp4`)
-  encode(capture, mp4, SIZE, { scale: SCALE, codec: 'h264', crf: 26 })
+  encode(capture, mp4, SIZE, { scale: SCALE, codec: 'h264' })
   // Póster: la portada ya asentada (las piezas terminan de entrar a ~1,4 s).
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-ss', '2', '-i', mp4,
