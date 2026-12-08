@@ -224,6 +224,8 @@ export const InscripcionSinTorneos = {
   render: () => <ManualRegistrationDialog events={[]} canSettle onClose={noop} />,
   beforeEach: () => mockApi(),
   play: async () => {
-    await expect(await screen.findByText('No hay torneos con la lista abierta para anotar.')).toBeVisible()
+    // La hoja entra con opacity 0: el mensaje existe antes de verse.
+    const empty = await screen.findByText('No hay torneos con la lista abierta para anotar.')
+    await waitFor(() => expect(empty).toBeVisible())
   },
 }
