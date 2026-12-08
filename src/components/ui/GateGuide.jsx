@@ -1,7 +1,7 @@
 import '../../styles/components/ticket-guide.css'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowRight, Check, Play, RotateCcw } from 'lucide-react'
-import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { useGateGuideCopy } from './useGateGuideCopy.js'
 
 function readWatched(key, ids) {
   try {
@@ -30,7 +30,7 @@ function readWatched(key, ids) {
  * - `renderExtra(id)`: algo más bajo los pasos del capítulo activo.
  */
 export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, renderExtra = null }) {
-  const { t, messages } = useI18n()
+  const { t, messages } = useGateGuideCopy()
   const headingId = useId()
   const videoRef = useRef(null)
   const ids = chapters.map((chapter) => chapter.id)

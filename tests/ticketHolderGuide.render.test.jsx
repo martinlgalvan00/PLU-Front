@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TicketHolderGuide from '../src/components/ui/TicketHolderGuide.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
-import es from '../src/i18n/locales/es.js'
+import es from '../src/i18n/locales/gateGuide.es.js'
 
 function renderGuide(props = {}) {
   return render(
