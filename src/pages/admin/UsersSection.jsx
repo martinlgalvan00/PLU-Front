@@ -254,20 +254,6 @@ export default function UsersSection({
     return () => window.cancelAnimationFrame(frame)
   }, [isCreating])
 
-  useEffect(() => {
-    if (!isCreating) return undefined
-
-    function handleKeyDown(event) {
-      if (event.key !== 'Escape' || isSubmitting) return
-      event.preventDefault()
-      setIsCreating(false)
-      setDraft(EMPTY_DRAFT)
-      setFormError('')
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isCreating, isSubmitting])
 
   function updateDraft(patch) {
     setDraft((current) => ({ ...current, ...patch }))
@@ -903,26 +889,13 @@ export default function UsersSection({
               <span>{t('admin.users.managePermissions')}</span>
             </button>
           ) : null}
-          {canManageUsers && isCreating ? (
-            <button
-              type="button"
-              className="admin-users__link"
-              aria-controls={formId}
-              aria-expanded
-              onClick={toggleCreateForm}
-            >
-              <X size={15} aria-hidden />
-              <span>{t('admin.users.cancel')}</span>
-            </button>
-          ) : null}
           {canManageUsers && !isCreating ? (
             <Button
               ref={newButtonRef}
               type="button"
               variant="gold"
               className="btn--small admin-users__new-btn"
-              aria-controls={formId}
-              aria-expanded={false}
+              aria-haspopup="dialog"
               onClick={toggleCreateForm}
             >
               <UserPlus size={15} aria-hidden />
@@ -938,10 +911,14 @@ export default function UsersSection({
           draft={draft}
           eventOptions={eventOptions}
           fieldErrors={fieldErrors}
+          formError={formError}
           formId={formId}
           formRef={formRef}
           isSecurityRole={isSecurityRole}
           isSubmitting={isSubmitting}
+          onCancel={() => {
+            if (!isSubmitting) closeCreateForm()
+          }}
           onDraftChange={updateDraft}
           onSubmit={handleAddUser}
           permissionCatalog={permissionCatalog}
@@ -950,7 +927,7 @@ export default function UsersSection({
         />
       ) : null}
 
-      {formError ? (
+      {formError && !isCreating ? (
         <p className="admin-users__notice admin-users__notice--error" role="alert">
           {formError}
         </p>

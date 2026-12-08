@@ -4767,6 +4767,245 @@ export function createAthleteRoutes({
       }
     },
   )
+
+  /**
+   * Altas manuales desde el panel: afiliación e inscripción para alguien que
+   * pagó en mano (efectivo o transferencia por privado).
+   *
+   * No hay atajo: la orden se crea con la misma RPC que usa el atleta, con su
+   * precio de lista manual, y si ya se cobró se aprueba por el mismo camino
+   * que la cola de validación (`approve_athlete_payment_order`, bitácora de
+   * pagos, mail de confirmación). Así la plata, el cupo y la auditoría quedan
+   * igual que con un pago del sitio.
+   *
+   * Lo que se saltea es lo propio del checkout público (interruptores del
+   * checkout, canales abiertos al público, códigos de acceso y de descuento,
+   * mail verificado): es el staff quien cobra. Las reglas de negocio no se
+   * saltean: ficha y documentación completas, perfil competitivo, padrón
+   * abierto, división y categoría de peso válidas.
+   */
+  const staffManualEntryFields = {
+    athleteId: z.string().uuid('Elegí un atleta.'),
+    channel: z.enum(['cash_pitbull', 'bank_transfer']),
+    // Cobrado ahora: se acredita en el acto. Si no, la orden queda pendiente
+    // en la cola de validación, como una del sitio.
+    collected: z.boolean(),
+    reason: z.string().trim().min(3, 'Indicá el motivo del alta manual.').max(500),
+    idempotencyKey: z
+      .string()
+      .uuid()
+      .default(() => randomUUID()),
+  }
+
+  function staffPaymentMethod(channel) {
+    return channel === 'cash_pitbull' ? 'cash_pitbull' : 'manual_link'
+  }
+
+  /** Antes de crear nada: quien marca "cobrado" tiene que poder acreditar. */
+  async function assertStaffCanSettle(req, concept) {
+    if (!req.validatedBody.collected) return
+    if (!hasPermission(req.auth.user, 'admin.payments.approve')) {
+      throw new HttpError(
+        403,
+        'Tu rol no puede acreditar pagos: cargá el alta como pendiente de validación.',
+      )
+    }
+    assertValidationEnabled(await platformSettingsRepo().get(), concept)
+  }
+
+  /**
+   * Cierra el alta: deja el motivo en el hilo de observaciones y, si se cobró,
+   * acredita la orden. Una transferencia sin comprobante se aprueba con el
+   * motivo como override auditado (la misma regla que en la cola).
+   */
+  async function settleStaffManualEntry(req, { concept, created, entityType, entityId }) {
+    const { channel, collected, reason } = req.validatedBody
+    const order = created?.paymentOrder ?? created?.order ?? null
+    if (entityId) {
+      await repo()
+        .addObservation(entityType, entityId, `Alta manual desde el panel: ${reason}`, actorLabel(req))
+        .catch((error) =>
+          logger.warn('staff.manual_entry_observation_failed', { concept, entityId, err: error }),
+        )
+    }
+    if (!collected || !order?.id) return { approved: false, result: null }
+    // Reintento con la misma clave: la RPC devuelve la orden que ya existía.
+    // Si ya quedó acreditada, no se aprueba (ni se avisa) dos veces.
+    if (order.status === 'aprobado') return { approved: true, result: null }
+
+    const overrideReason = channel === 'bank_transfer' ? `Alta manual: ${reason}` : null
+    const result = await repo().approvePayment(order.id, actorLabel(req), { overrideReason })
+    await paymentTrail().record({
+      action: PAYMENT_TRAIL_ACTIONS.applied,
+      entityType: 'athlete_payment_order',
+      entityId: order.id,
+      status: result?.order?.status ?? 'aprobado',
+      severity: overrideReason ? 'warning' : 'success',
+      metadata: {
+        stage: 'staff_manual_entry',
+        concept,
+        method: result?.order?.method ?? staffPaymentMethod(channel),
+        approvedBy: actorLabel(req),
+        amount: result?.order?.amount ?? order.amount ?? null,
+        overrideWithoutProof: Boolean(overrideReason),
+        reason,
+      },
+    })
+    await notifyManualApproval(result).catch((error) =>
+      logger.warn('payment.manual_approval_email_failed', { orderId: order.id, err: error }),
+    )
+    return { approved: true, result }
+  }
+
+  /** Buscador de atletas para las altas manuales (nombre, documento o email). */
+  router.get('/admin/lookup', ...adminGuard, staffLimiter, async (req, res, next) => {
+    try {
+      if (!hasPermission(req.auth.user, 'admin.athletes.read')) {
+        throw new HttpError(403, 'Tu rol no puede ver el padrón de atletas.')
+      }
+      const parsed = z
+        .object({ q: z.string().trim().min(2).max(80) })
+        .safeParse(req.query)
+      if (!parsed.success) {
+        res.json({ athletes: [] })
+        return
+      }
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ athletes: await repo().lookupAthletes(parsed.data.q) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post(
+    '/admin/manual-memberships',
+    ...membershipWriteGuard,
+    staffLimiter,
+    validateBody(
+      z.object({
+        ...staffManualEntryFields,
+        planCode: z.string().trim().min(2),
+      }),
+    ),
+    async (req, res, next) => {
+      const { athleteId, planCode, channel, idempotencyKey } = req.validatedBody
+      try {
+        await assertStaffCanSettle(req, 'membership')
+        await assertMembershipFileComplete(athleteId)
+        await assertAthleteDocumentsComplete(athleteId, 'membership')
+        const plan = await repo().findMembershipPlan(planCode)
+        if (!plan) throw new HttpError(404, 'Plan de afiliación no encontrado.')
+        if (isRecurringMembershipPlan(plan)) {
+          throw new HttpError(
+            400,
+            'Los planes con débito automático se contratan desde la cuenta del atleta.',
+          )
+        }
+        const paymentMethod = staffPaymentMethod(channel)
+        const created = await repo().createMembershipOrder(athleteId, {
+          paymentMethod: storagePaymentMethod(paymentMethod),
+          planCode: plan.code,
+          idempotencyKey,
+          defaultPrice: plan.price,
+          manualPrice: plan.manual_price,
+          manualPaymentChannel: manualPaymentChannel(paymentMethod),
+        })
+        await recordOrderCreated(req, { concept: 'membership', result: created, planCode: plan.code })
+        const membershipId = created?.membership?.id ?? null
+        const settled = await settleStaffManualEntry(req, {
+          concept: 'membership',
+          created,
+          entityType: 'membership',
+          entityId: membershipId,
+        })
+        res.status(201).json({
+          ...created,
+          ...(settled.result ?? {}),
+          approved: settled.approved,
+        })
+      } catch (error) {
+        await recordOrderFailure(req, { concept: 'membership', error, planCode })
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/admin/manual-registrations',
+    ...registrationWriteGuard,
+    staffLimiter,
+    validateBody(
+      registrationSchema
+        .omit({ paymentMethod: true, discountCode: true, accessCode: true, idempotencyKey: true })
+        .extend(staffManualEntryFields),
+    ),
+    async (req, res, next) => {
+      const { athleteId, eventSlug, channel } = req.validatedBody
+      try {
+        await assertStaffCanSettle(req, 'registration')
+        const competitionProfile = await repo().findCompetitionProfile(athleteId)
+        await assertCompetitionProfileComplete(competitionProfile)
+        const event = await repo().findEventPricing(eventSlug)
+        if (!event) throw new HttpError(404, 'Evento no encontrado.')
+        await assertAthleteDocumentsComplete(athleteId, 'registration', {
+          requiresMembership: event.requires_membership === true,
+        })
+        assertRosterOpen(event)
+        assertRegistrationNotAnnounceOnly(event)
+        if (req.validatedBody.coach) {
+          await assertRegistrationCoach(athleteId, eventSlug, req.validatedBody.coach)
+        }
+        const selection = assertCompetitionSelection(req.validatedBody, competitionProfile, event)
+        const declaredTotals = assertRegistrationDeclaredTotals(req.validatedBody)
+        const declaredWeightClass = assertDeclaredWeightClass(
+          competitionProfile?.sex,
+          req.validatedBody.declaredWeightClass,
+        )
+        const pricing = priceRegistrationSelection({
+          basePrice: event.price,
+          manualPrice: event.manual_price,
+          secondary: selection.secondaryDivision,
+          categoryCount: registrationCategoryCount(selection.categories),
+          modalities: selection.modalities,
+        })
+        const paymentMethod = staffPaymentMethod(channel)
+        const created = await repo().createRegistration(athleteId, {
+          ...req.validatedBody,
+          category: selection.category,
+          categories: selection.categories,
+          division: selection.division,
+          secondaryDivision: selection.secondaryDivision,
+          modalities: selection.modalities,
+          declaredWeightClass,
+          isFirstMeet: declaredTotals.isFirstMeet,
+          competitionBestTotalKg: declaredTotals.competitionBestTotalKg,
+          trainingBestTotalKg: declaredTotals.trainingBestTotalKg,
+          paymentMethod: storagePaymentMethod(paymentMethod),
+          discountCode: null,
+          defaultPrice: pricing.defaultPrice,
+          manualPrice: pricing.manualPrice,
+          manualPaymentChannel: manualPaymentChannel(paymentMethod),
+        })
+        await recordOrderCreated(req, { concept: 'registration', result: created, eventSlug })
+        const registrationId = created?.registration?.id ?? null
+        const settled = await settleStaffManualEntry(req, {
+          concept: 'registration',
+          created,
+          entityType: 'registration',
+          entityId: registrationId,
+        })
+        res.status(201).json({
+          ...created,
+          ...(settled.result ?? {}),
+          approved: settled.approved,
+        })
+      } catch (error) {
+        await recordOrderFailure(req, { concept: 'registration', error, eventSlug })
+        next(error)
+      }
+    },
+  )
+
   // Rota la credencial de la persona. Es la que hay que usar cuando un token
   // se filtró: la de afiliación solo alcanza a las cards del modelo viejo.
   router.post(

@@ -454,8 +454,8 @@
 .admin-status-dialog input[type='checkbox'],
 .admin-user-delete-dialog input[type='radio'],
 .admin-user-delete-dialog input[type='checkbox'],
-.admin-manual-ticket-sale__panel input[type='radio'],
-.admin-manual-ticket-sale__panel input[type='checkbox'],
+.admin-manual-ticket-sale-sheet input[type='radio'],
+.admin-manual-ticket-sale-sheet input[type='checkbox'],
 .admin-expense-dialog__panel input[type='radio'],
 .admin-expense-dialog__panel input[type='checkbox'] {
   accent-color: var(--color-brand-celeste);
@@ -485,35 +485,17 @@
 }
 
 /* Misma entrada que el resto: venta manual y egreso aparecían de golpe. */
-.admin-manual-ticket-sale__panel,
 .admin-expense-dialog__panel {
   animation: admin-status-dialog-enter var(--motion-base) var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-manual-ticket-sale__panel,
   .admin-expense-dialog__panel {
     animation: none;
   }
 }
 
-/* Venta manual: formulario largo. El pie queda a la vista (la acción principal
-   no se pierde al scrollear) y las secciones respiran antes de su título. */
-.admin-manual-ticket-sale__panel {
-  --dialog-pad: clamp(var(--space-lg), 3.5vw, calc(var(--space-lg) + var(--space-sm)));
-  padding-bottom: 0;
-}
-
-.admin-manual-ticket-sale__actions {
-  background: var(--admin-surface-raised, var(--color-bg-elevated));
-  border-top: 1px solid var(--color-border-subtle);
-  bottom: 0;
-  margin-inline: calc(var(--dialog-pad) * -1);
-  padding: 14px var(--dialog-pad);
-  position: sticky;
-  z-index: 1;
-}
-
+/* Venta manual (hoja lateral): las secciones respiran antes de su título. */
 .admin-manual-ticket-sale__attendee-grid {
   align-items: start;
 }
@@ -557,7 +539,7 @@
 .admin-status-dialog .btn:focus-visible,
 .admin-user-delete-dialog .btn:focus-visible,
 .admin-expense-dialog__panel .btn:focus-visible,
-.admin-manual-ticket-sale__panel .btn:focus-visible,
+.admin-manual-ticket-sale-sheet .btn:focus-visible,
 .payment-validation-dialog .btn:focus-visible {
   box-shadow: none;
   outline: 2px solid var(--color-brand-celeste);

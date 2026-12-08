@@ -1,4 +1,7 @@
+import manualEntry from './admin.manualEntry.en.js'
+
 export default {
+  manualEntry,
   readonlyTag: 'Read only',
   shell: {
     brandTag: 'Operations',

@@ -10,6 +10,7 @@ import {
   Mail,
   MessageSquare,
   PencilLine,
+  Plus,
   Trash2,
   Upload,
   Users,
@@ -38,6 +39,7 @@ import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import { EntitlementStateCell } from '../../components/admin/AdminStateCell.jsx'
 import ExportButton from '../../components/ui/ExportButton.jsx'
 import RegistrationSheetImportDialog from '../../components/admin/RegistrationSheetImportDialog.jsx'
+import ManualRegistrationDialog from '../../components/admin/ManualRegistrationDialog.jsx'
 import { downloadRegistrationSheet } from '../../services/registrationSheetService.js'
 import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -305,6 +307,7 @@ export default function RegistrationsSection({
   canDelete = false,
   canManageVisibility = false,
   unreconciledPayments = [],
+  manualEntryEvents = [],
 }) {
   const { locale, t } = useI18n()
   const { startTour } = useAdminTour()
@@ -316,6 +319,7 @@ export default function RegistrationsSection({
     canSetStatus || canValidatePayments || canForceSettle || canManageVisibility || canDelete
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [sheetImportOpen, setSheetImportOpen] = useState(false)
+  const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [sheetExporting, setSheetExporting] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleteError, setDeleteError] = useState('')
@@ -482,6 +486,14 @@ export default function RegistrationsSection({
   }, [])
 
   const isGloballyEmpty = total === 0
+  // Anotar a mano exige escribir inscripciones; acreditar el cobro, además,
+  // validar pagos (lo resuelve el diálogo y lo vuelve a exigir el backend).
+  const manualEntryButton = canSetStatus ? (
+    <Button type="button" variant="gold" className="btn--small" onClick={() => setManualEntryOpen(true)}>
+      <Plus size={15} aria-hidden />
+      {t('admin.manualEntry.open.registration')}
+    </Button>
+  ) : null
   const isFilteredEmpty = !isGloballyEmpty && filteredRegistrations.length === 0
 
   // Indexa `payments` una sola vez en vez de escanearlo linealmente por cada
@@ -1617,8 +1629,11 @@ export default function RegistrationsSection({
         }
         totalCount={total}
         actions={
-          isGloballyEmpty ? null : (
+          isGloballyEmpty ? (
+            manualEntryButton
+          ) : (
             <>
+              {manualEntryButton}
               {canSetStatus ? (
                 <button
                   type="button"
@@ -2561,6 +2576,15 @@ export default function RegistrationsSection({
           </>
         )}
       </AdminListSection>
+      {manualEntryOpen ? (
+        <ManualRegistrationDialog
+          events={manualEntryEvents}
+          initialEventSlug={sheetEventSlug ?? ''}
+          canSettle={canValidatePayments}
+          onClose={() => setManualEntryOpen(false)}
+          onCreated={() => void onRefreshAthleteData?.()}
+        />
+      ) : null}
       {sheetImportOpen ? (
         <RegistrationSheetImportDialog
           eventSlug={sheetEventSlug}
