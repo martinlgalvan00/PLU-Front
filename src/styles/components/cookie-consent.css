@@ -252,8 +252,7 @@
   }
 
   .cookie-consent__card::before {
-    animation: cookie-consent-rule 700ms var(--ease-premium, var(--ease-out))
-      180ms both;
+    animation: cookie-consent-rule 700ms var(--ease-premium, var(--ease-out)) 180ms both;
   }
 
   .cookie-consent.is-leaving .cookie-consent__card {
@@ -290,7 +289,13 @@
   }
 }
 
-/* ---- Mobile: ancho completo ---- */
+/* ---- Mobile: ancho completo y compacta ----
+   Aparece justo cuando termina de entrar la portada, encima de su acción
+   principal: tiene que ocupar lo menos posible. Sin el ícono (le quitaba
+   54 px de ancho al texto y sumaba una línea), copia en 12,5 px y botones en
+   una sola línea. Medido en un iPhone SE: del 46 % al ~34 % de la pantalla.
+   Los dos botones siguen del mismo tamaño: rechazar es tan fácil como
+   aceptar. */
 
 @media (max-width: 759px) {
   .cookie-consent {
@@ -298,12 +303,38 @@
   }
 
   .cookie-consent__card {
-    gap: 14px;
-    padding: 18px 16px 16px;
+    gap: 12px;
+    padding: 16px 16px 14px;
     width: 100%;
   }
 
+  .cookie-consent__icon {
+    display: none;
+  }
+
+  .cookie-consent__copy {
+    gap: 4px;
+  }
+
   .cookie-consent__title {
-    font-size: 20px;
+    font-size: 19px;
+  }
+
+  .cookie-consent__lead {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .cookie-consent__details {
+    margin-top: 0;
+  }
+
+  .cookie-consent__primary,
+  .cookie-consent__secondary {
+    font-size: 12.5px;
+    letter-spacing: 0.02em;
+    min-height: 44px;
+    padding-inline: 10px;
+    white-space: nowrap;
   }
 }
