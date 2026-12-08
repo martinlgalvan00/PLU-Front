@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
+import TicketHolderGuide from '../../components/ui/TicketHolderGuide.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
 import { meRequest } from '../../lib/api.js'
@@ -112,6 +113,17 @@ function TestTicketGenerator({ events, onGenerated }) {
   )
 }
 
+/** Un torneo por billetera, sin repetir: para ir a su cronograma. */
+function guideEvents(wallets) {
+  const seen = new Map()
+  for (const wallet of wallets) {
+    const event = wallet.event
+    if (event?.slug && !seen.has(event.slug))
+      seen.set(event.slug, { slug: event.slug, title: event.title })
+  }
+  return [...seen.values()]
+}
+
 export default function AccountTicketsSection({ events = [], onNavigate, session = null }) {
   const { t } = useI18n()
   const accountTickets = useAccountTickets(session)
@@ -166,6 +178,10 @@ export default function AccountTicketsSection({ events = [], onNavigate, session
         events={events}
         onChangeDay={accountTickets.changeDay}
       />
+      {/* Con al menos una entrada: cómo usarla (QR, tandas, sin señal). */}
+      {accountTickets.status === 'ready' && accountTickets.wallets.length > 0 ? (
+        <TicketHolderGuide events={guideEvents(accountTickets.wallets)} onNavigate={onNavigate} />
+      ) : null}
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
     </section>
   )

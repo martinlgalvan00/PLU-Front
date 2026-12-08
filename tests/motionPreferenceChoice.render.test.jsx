@@ -33,14 +33,18 @@ afterEach(() => {
 describe('MotionPreferenceChoice', () => {
   it('arranca en Automático y explica qué hace', () => {
     renderChoice()
-    expect(screen.getByRole('radio', { name: 'Automático' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Automático' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
     expect(screen.getByText(/se adapta a tu equipo/)).toBeTruthy()
   })
 
   it('Rendimiento congela al instante: nivel bajo y movimiento reducido', () => {
     renderChoice()
     fireEvent.click(screen.getByRole('radio', { name: 'Rendimiento' }))
-    expect(screen.getByRole('radio', { name: 'Rendimiento' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Rendimiento' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
     expect(screen.getByTestId('probe').textContent).toBe('low:quieto')
     expect(document.documentElement.dataset.motionPreference).toBe('performance')
     expect(screen.getByText(/Todo quieto/)).toBeTruthy()
@@ -58,6 +62,8 @@ describe('MotionPreferenceChoice', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Rendimiento' }))
     cleanup()
     renderChoice()
-    expect(screen.getByRole('radio', { name: 'Rendimiento' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Rendimiento' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
   })
 })
