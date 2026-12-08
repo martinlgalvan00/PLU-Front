@@ -79,6 +79,10 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/checkin/trail',
   'POST /api/tickets/checkin/incidents',
   'POST /api/tickets/checkin/preview',
+  // Código XXX-XXX del atleta en la mesa: assertScannerEvent filtra el evento
+  // asignado; otro evento responde 404 como inexistente
+  // (tests/api.athleteDoorCode.test.js, "cuenta por evento").
+  'POST /api/tickets/door-code/athlete',
   // Búsqueda por DNI o número de compra: exige el slug y lo filtra con
   // assertEventSlugScope (tests/api.checkinLookup.test.js).
   'POST /api/tickets/checkin/lookup',
