@@ -212,11 +212,15 @@
   }
 }
 
+/* Entrada del titular: cada palabra en --motion-cinematic con 55 ms entre
+   una y otra, y el escalonado topado en la sexta. Con 780 ms + 90 ms por
+   palabra sin tope, un título de ocho palabras tardaba ~1,6 s en leerse
+   entero; ahora termina antes de 1,2 s aunque sea largo. */
 @media (prefers-reduced-motion: no-preference) {
   .plu-page-hero--banded .hero-word,
   .institutional-hero--banded .hero-word {
-    animation: hero-word-rise 780ms var(--ease-cinematic) both;
-    animation-delay: calc(var(--hero-words-delay, 180ms) + var(--word, 0) * 90ms);
+    animation: hero-word-rise var(--motion-cinematic) var(--ease-cinematic) both;
+    animation-delay: calc(var(--hero-words-delay, 180ms) + min(var(--word, 0), 6) * 55ms);
   }
 
   .plu-page-hero--banded .plu-page-hero__chapter::before {
@@ -227,8 +231,8 @@
   .plu-page-hero.plu-page-hero--banded::after,
   .institutional-hero.institutional-hero--banded::after {
     animation:
-      hero-rule-draw 900ms var(--ease-premium) 250ms both,
-      hero-glint 1200ms var(--ease-out) 1100ms both;
+      hero-rule-draw var(--motion-cinematic) var(--ease-premium) 200ms both,
+      hero-glint 900ms var(--ease-out) 850ms both;
     transform-origin: left center;
   }
 
@@ -245,16 +249,18 @@
     animation-delay: 80ms;
   }
 
+  /* Lo que se lee no espera al titular entero: entra mientras las palabras
+     todavía suben. */
   .institutional-hero--banded .institutional-hero__description {
-    animation-delay: 420ms;
+    animation-delay: 200ms;
   }
 
   .institutional-hero--banded .institutional-hero__actions {
-    animation-delay: 520ms;
+    animation-delay: 260ms;
   }
 
   .institutional-hero--banded .institutional-hero__aside {
-    animation-delay: 600ms;
+    animation-delay: 320ms;
   }
 
   /* La variante editorial animaba el h1 entero y el ledger: con la entrada

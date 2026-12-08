@@ -1,5 +1,6 @@
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { motion } from 'motion/react'
+import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import '../../styles/pages/admin-people.css'
 
 /**
@@ -19,6 +20,9 @@ export default function PeopleSection({
   children,
 }) {
   const { t } = useI18n()
+  // Mismo criterio que SegmentedSwitch: sin movimiento, el indicador salta de
+  // pestaña en pestaña en vez de deslizarse.
+  const { reducedMotion } = useMotionConfig()
 
   if (tabs.length <= 1) return children
 
@@ -56,10 +60,12 @@ export default function PeopleSection({
               >
                 {isActive && (
                   <motion.div
-                    layoutId="people-tab-indicator"
+                    layoutId={reducedMotion ? undefined : 'people-tab-indicator'}
                     className="admin-people-section__tab-indicator"
                     initial={false}
-                    transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }}
+                    transition={
+                      reducedMotion ? { duration: 0 } : { type: 'spring', bounce: 0.15, duration: 0.4 }
+                    }
                   />
                 )}
                 <span className="admin-people-section__tab-label">{tab.label}</span>

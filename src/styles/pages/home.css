@@ -1239,9 +1239,9 @@
   margin-top: auto;
   min-height: 44px;
   padding: 0;
-  transition:
-    color var(--transition-fast),
-    gap var(--transition-fast);
+  /* Sin `gap` en la transición: el ícono se corre con transform (abajo) y el
+     enlace no se reacomoda cuadro por cuadro. */
+  transition: color var(--transition-fast);
 }
 
 .home-teaser-card__link-icon {
@@ -1256,13 +1256,12 @@
   background: transparent;
   border: none;
   color: color-mix(in oklab, var(--color-accent) 72%, var(--home-canvas-fg));
-  gap: 10px;
   transform: none;
 }
 
 .home-teaser-card__link:hover .home-teaser-card__link-icon {
   opacity: 1;
-  transform: translateX(2px);
+  transform: translateX(6px);
 }
 
 /* ── Membership band (home) ───────────────────

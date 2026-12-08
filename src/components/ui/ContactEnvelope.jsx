@@ -58,6 +58,37 @@ const envelopeVariants = {
   },
 }
 
+/**
+ * En quieto (reduced motion / tier low) cada fase salta a su estado final:
+ * sin recorrido intermedio (último cuadro de cada keyframe) y sin duración ni
+ * demora. Hace falta reescribir las variantes porque la `transition` de cada
+ * una le gana a cualquier `transition` o `MotionConfig` de afuera: con sólo
+ * `initial: false` la carta igual bajaba 1 s y la solapa giraba al enviar.
+ */
+function stillVariants(variants) {
+  return Object.fromEntries(
+    Object.entries(variants).map(([name, { transition: _transition, ...target }]) => [
+      name,
+      {
+        ...Object.fromEntries(
+          Object.entries(target).map(([key, value]) => [
+            key,
+            Array.isArray(value) ? value[value.length - 1] : value,
+          ]),
+        ),
+        transition: { duration: 0 },
+      },
+    ]),
+  )
+}
+
+const STILL = {
+  envelope: stillVariants(envelopeVariants),
+  letter: stillVariants(letterVariants),
+  flap: stillVariants(flapVariants),
+  seal: stillVariants(sealVariants),
+}
+
 export default function ContactEnvelope({ phase, labels, motive, name, message }) {
   const { reducedMotion, tier } = useMotionConfig()
   const still = reducedMotion || tier === 'low'
@@ -72,10 +103,10 @@ export default function ContactEnvelope({ phase, labels, motive, name, message }
         innerClassName="tilt-card__inner letter-stage__tilt-inner"
         maxTilt={TILT_MAX_DEG}
       >
-        <m.div className="envelope" variants={envelopeVariants} {...mp}>
+        <m.div className="envelope" variants={still ? STILL.envelope : envelopeVariants} {...mp}>
           <span className="envelope__back" />
 
-          <m.div className="envelope__letter" variants={letterVariants} {...mp}>
+          <m.div className="envelope__letter" variants={still ? STILL.letter : letterVariants} {...mp}>
             <p className="envelope__to">{labels.to}</p>
             <p className="envelope__motive">{motive}</p>
             {hasMessage ? (
@@ -92,9 +123,9 @@ export default function ContactEnvelope({ phase, labels, motive, name, message }
 
           <span className="envelope__front" />
 
-          <m.span className="envelope__flap" variants={flapVariants} {...mp} />
+          <m.span className="envelope__flap" variants={still ? STILL.flap : flapVariants} {...mp} />
 
-          <m.span className="envelope__seal" variants={sealVariants} {...mp}>
+          <m.span className="envelope__seal" variants={still ? STILL.seal : sealVariants} {...mp}>
             {phase === 'sent' ? (
               <Check size={18} strokeWidth={2.4} />
             ) : (

@@ -2269,8 +2269,10 @@
 
 /* Capacity/meta en light: sin override blanco; heredan --admin-* del panel. */
 
+/* Tres pulsos y quieto: el borrador no son datos en vivo, y un pulso sin fin
+   pegado al formulario distraía mientras se edita el evento. */
 .admin-event-preview__live-dot {
-  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  animation: pulse-ring 2s var(--ease-out) 3;
   background: var(--plu-success-600);
   border-radius: 50%;
   display: inline-block;

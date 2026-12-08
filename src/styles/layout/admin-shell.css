@@ -810,6 +810,14 @@ button.admin-shell__account:hover,
   }
 }
 
+/* El `!important` de arriba le ganaba al modo Rendimiento (que no es una
+   media query) y al tier bajo: el sidebar seguía animando su ancho y con él
+   el layout de todo el panel, cuadro por cuadro. */
+html[data-motion-preference='performance'] .admin-shell__sidebar-component.ant-layout-sider,
+html[data-motion-tier='low'] .admin-shell__sidebar-component.ant-layout-sider {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-shell__sidebar-component.ant-layout-sider,
   .admin-shell__sidebar-component.ant-layout-sider-collapsed,

@@ -88,15 +88,15 @@
   }
 
   [data-reveal='in'] .institutional-footer__kicker {
-    animation: chalk-cta-rise 560ms var(--ease-premium) both;
+    animation: chalk-cta-rise var(--motion-slow) var(--ease-premium) both;
   }
 
   [data-reveal='in'] .institutional-footer__cta-title {
-    animation: chalk-cta-title 960ms var(--ease-premium) 90ms both;
+    animation: chalk-cta-title var(--motion-cinematic) var(--ease-premium) 80ms both;
   }
 
   [data-reveal='in'] .institutional-footer__cta-row {
-    animation: chalk-cta-rise 620ms var(--ease-premium) 420ms both;
+    animation: chalk-cta-rise var(--motion-slow) var(--ease-premium) 260ms both;
   }
 }
 
@@ -112,20 +112,17 @@
   }
 }
 
-/* El titular sube detrás de una máscara: lectura de "banda" como las portadas. */
+/* El titular sube y se funde. Antes subía detrás de una máscara con
+   `clip-path`, que se repinta en cada cuadro sobre un titular grande del
+   footer de todas las páginas: solo opacity + transform corre en el
+   compositor. */
 @keyframes chalk-cta-title {
   from {
-    clip-path: inset(-12% -4% 100% -4%);
     opacity: 0;
-    transform: translateY(32px);
-  }
-
-  40% {
-    opacity: 1;
+    transform: translateY(24px);
   }
 
   to {
-    clip-path: inset(-12% -4% -12% -4%);
     opacity: 1;
     transform: none;
   }

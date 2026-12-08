@@ -1329,8 +1329,11 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   width: 100%;
 }
 
+/* Tres pulsos al aparecer el aviso y después quieto: el punto ya dice "hay
+   algo sin leer". Un pulso sin fin en el navbar de todas las páginas era un
+   loop permanente en pantalla. */
 .plu-global-nav__notice-dot {
-  animation: institutional-notice-pulse 1.6s var(--ease-out) infinite;
+  animation: institutional-notice-pulse 1.6s var(--ease-out) 3;
   background: var(--color-brand-gold);
   border: 2px solid var(--institution-canvas, var(--color-bg-primary));
   border-radius: 999px;

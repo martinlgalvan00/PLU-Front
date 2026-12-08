@@ -205,6 +205,14 @@
   }
 }
 
+/* Ícono de carga (`<LoaderCircle className="is-spinning" />`), en el panel y
+   en lo público. Antes vivía en credential.css, que es lazy de /credencial:
+   si no se había abierto esa ruta, el ícono quedaba quieto y "procesando"
+   parecía una app colgada. */
+.is-spinning {
+  animation: plu-spinner-rotate 900ms linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* El spinner comunica una operación real en curso, pero sin giro: queda
      el anillo estático con el acento visible. Mismo criterio que el CTA
@@ -212,6 +220,10 @@
   .plu-spinner {
     animation: none;
     transform: rotate(40deg);
+  }
+
+  .is-spinning {
+    animation: none;
   }
 
   .loading-state,
@@ -487,7 +499,6 @@
   --locale-track-h: 32px;
   --locale-thumb-w: 30px;
   --locale-travel: calc(var(--locale-track-w) - (var(--locale-pad) * 2) - var(--locale-thumb-w));
-  --locale-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --locale-track-bg: rgba(255, 255, 255, 0.04);
   --locale-track-border: rgba(255, 255, 255, 0.1);
   --locale-track-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.18);
@@ -518,7 +529,6 @@
 /* Segmento ES | EN — thumb CSS (mismo patrón que segmented-switch) */
 .locale-switch--segment {
   --locale-segment-pad: 2px;
-  --locale-segment-ease: cubic-bezier(0.34, 1.12, 0.64, 1);
   align-items: stretch;
   background: var(--locale-track-bg);
   border: 1px solid var(--locale-track-border);
@@ -533,9 +543,9 @@
   padding: var(--locale-segment-pad);
   position: relative;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out);
   width: 68px;
 }
 
@@ -570,10 +580,10 @@
   top: var(--locale-segment-pad);
   transform: translateX(calc(var(--locale-active-index, 0) * 100%));
   transition:
-    transform 320ms var(--locale-segment-ease),
-    background 220ms ease,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--motion-moderate) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
   width: calc((100% - (var(--locale-segment-pad) * 2)) / 2);
   z-index: 0;
 }
@@ -598,7 +608,7 @@
   padding: 0;
   position: relative;
   text-transform: uppercase;
-  transition: color 220ms ease;
+  transition: color var(--motion-base) var(--ease-out);
   width: 100%;
   z-index: 1;
 }
@@ -640,10 +650,10 @@
   min-width: 32px;
   padding: 0;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease,
-    color 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
   width: 32px;
 }
 
@@ -689,9 +699,9 @@
   padding: var(--locale-pad);
   position: relative;
   transition:
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease;
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background var(--motion-base) var(--ease-out);
   width: var(--locale-track-w);
 }
 
@@ -707,8 +717,8 @@
   top: 50%;
   transform: translateY(-50%);
   transition:
-    color 220ms ease,
-    opacity 220ms ease;
+    color var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
   z-index: 1;
 }
 
@@ -742,10 +752,10 @@
   position: absolute;
   top: var(--locale-pad);
   transition:
-    transform 300ms var(--locale-ease),
-    background 220ms ease,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--motion-moderate) var(--ease-out),
+    background var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
   width: var(--locale-thumb-w);
   z-index: 0;
 }

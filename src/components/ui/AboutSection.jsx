@@ -54,7 +54,7 @@ const aboutRuleIn = {
   hidden: { scaleX: 0 },
   visible: {
     scaleX: 1,
-    transition: { duration: 0.9, ease: MOTION_EASE.cinematic },
+    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
   },
 }
 

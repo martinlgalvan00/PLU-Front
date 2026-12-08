@@ -121,10 +121,13 @@ function useTargetRect(selector, stepKey, onMissing, { frame = null, coach = fal
     setRect(null)
     measure()
 
+    // Scroll, resize y el reflujo del coach: el recuadro sigue al elemento en
+    // el mismo cuadro (`follow`). Con la transición puesta llegaba 320 ms tarde
+    // y el hueco quedaba corrido respecto de lo que señalaba.
     function handleReflow() {
       const el = pickVisible(selector)
       if (!el) return
-      setRect(measureRect(el, frame))
+      setRect({ ...measureRect(el, frame), follow: true })
     }
 
     if (coach) reflowTimer = window.setInterval(handleReflow, COACH_REFLOW_MS)
@@ -347,7 +350,7 @@ export default function AdminTourOverlay() {
         <TourBlockers rect={rect} onCancel={closeTour} coach={coach} />
         {rect ? (
           <div
-            className="admin-tour-spotlight"
+            className={`admin-tour-spotlight${rect.follow ? ' is-following' : ''}`}
             style={{
               top: rect.top - SPOTLIGHT_PAD,
               left: rect.left - SPOTLIGHT_PAD,
