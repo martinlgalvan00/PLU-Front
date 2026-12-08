@@ -118,6 +118,7 @@ export default {
   },
 }
 
+export const Inicio = { args: { initialTab: 'account-home' } }
 export const Credencial = { args: { initialTab: 'account-qr' } }
 export const Torneos = { args: { initialTab: 'account-events' } }
 export const Pagos = { args: { initialTab: 'account-payments' } }

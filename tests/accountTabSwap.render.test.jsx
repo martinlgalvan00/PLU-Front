@@ -24,6 +24,8 @@ describe('cinta de la cuenta como fuente única del orden', () => {
     // Si el orden viviera copiado en AthleteProfilePage, reordenar la cinta
     // dejaría el panel entrando por el lado contrario al del tab que lo abrió.
     expect(ACCOUNT_TAB_IDS).toEqual([
+      // Inicio: el resumen de la cuenta, donde aterriza quien entra sin destino.
+      'account-home',
       'account-qr',
       // Sin ficha de canje suelta: Beneficios se retiró de la cinta y el código
       // se canjea dentro del checkout de Afiliación o de Inscripción, que es

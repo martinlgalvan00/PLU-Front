@@ -25,6 +25,7 @@ import ProfileIncompleteNoticeBanner from '../components/ui/ProfileIncompleteNot
 import DocumentsPendingBanner from '../components/ui/DocumentsPendingBanner.jsx'
 import CoachQuestionBanner from '../components/ui/CoachQuestionBanner.jsx'
 import { isCoachQuestionPending } from '../lib/athleteCoach.js'
+import AccountHomeSection from './profile/AccountHomeSection.jsx'
 import AccountNav from './profile/AccountNav.jsx'
 import ProfileHero from './profile/ProfileHero.jsx'
 import QrCredentialSection from './profile/QrCredentialSection.jsx'
@@ -405,6 +406,19 @@ export default function AthleteProfilePage({
       : DEFAULT_ACCOUNT_TAB
 
   const tabContent = {
+    'account-home': (
+      <AccountHomeSection
+        athlete={athlete}
+        membership={membership}
+        latestMembership={storedMembership}
+        registrations={athleteRegistrations}
+        payments={athletePayments}
+        events={events}
+        attentionIds={navAttentionIds}
+        onNavigateSection={openTab}
+        loadMyResults={!demoMode}
+      />
+    ),
     'account-qr': (
       <QrCredentialSection
         athlete={athlete}
@@ -519,7 +533,9 @@ export default function AthleteProfilePage({
               nextMeet={nextMeet}
               onNavigateSection={openTab}
               session={session}
-              credentialOpen={resolvedTab === 'account-qr'}
+              // En Inicio la credencial ya está a un toque (primera franja):
+              // el enlace de la cabecera la repetía.
+              credentialOpen={resolvedTab === 'account-qr' || resolvedTab === 'account-home'}
             />
           </Reveal>
           <AccountNav

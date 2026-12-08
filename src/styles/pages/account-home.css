@@ -1,0 +1,394 @@
+/* Inicio de la cuenta (AccountHomeSection).
+   Un solo panel, sin tarjetas adentro: la credencial es la única franja con
+   superficie propia (es la acción del día del torneo); el resto son renglones
+   separados por reglas, como una lista de ajustes de una app. */
+
+.account-home {
+  /* El panel puede tener alto mínimo: sin `align-content` las filas se
+     estiraban y la franja de la credencial crecía con aire vacío. */
+  align-content: start;
+  display: grid;
+  gap: clamp(22px, 3vw, 32px);
+}
+
+.account-home .account-section__heading h2 {
+  margin-top: 8px;
+}
+
+.account-home__label {
+  color: var(--color-text-muted);
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  letter-spacing: var(--type-eyebrow-tracking);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+/* ---- Credencial ---- */
+
+.account-home__pass {
+  align-items: center;
+  background: color-mix(in oklab, var(--color-accent) 7%, var(--color-bg-surface));
+  border: 1px solid color-mix(in oklab, var(--color-accent) 22%, var(--color-border-subtle));
+  border-radius: 14px;
+  display: grid;
+  gap: 14px 18px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: clamp(16px, 2.4vw, 22px);
+}
+
+.account-home__pass--empty {
+  background: var(--color-bg-muted);
+  border-color: var(--color-border-subtle);
+}
+
+.account-home__pass-icon {
+  align-items: center;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  color: var(--color-accent-ink);
+  display: inline-flex;
+  height: 52px;
+  justify-content: center;
+  width: 52px;
+}
+
+.account-home__pass--empty .account-home__pass-icon {
+  color: var(--color-text-muted);
+}
+
+.account-home__pass-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-home__pass-title {
+  color: var(--color-text-primary);
+  font-size: clamp(16px, 2vw, 18px);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.account-home__pass-status {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.account-home__pass[data-ready='true'] .account-home__pass-status {
+  color: var(--color-success-text);
+  font-weight: 600;
+}
+
+.account-home__pass[data-ready='false'] .account-home__pass-status {
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
+.account-home__pass-action {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* ---- Pendiente ---- */
+
+.account-home__todo {
+  align-items: center;
+  background: var(--color-warning-bg);
+  border: 1px solid color-mix(in oklab, var(--color-warning-text) 28%, transparent);
+  border-radius: 12px;
+  color: var(--color-warning-text);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 10px 16px;
+  text-align: left;
+  transition: border-color var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.account-home__todo:hover {
+  border-color: var(--color-warning-text);
+}
+
+/* ---- Bloques ---- */
+
+.account-home__block {
+  display: grid;
+  gap: 12px;
+}
+
+.account-home__block-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.account-home__link {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.account-home__link svg {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.account-home__link:hover svg {
+  transform: translateX(2px);
+}
+
+/* ---- Último resultado ---- */
+
+.account-home__result {
+  align-items: end;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 14px 28px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 16px 0;
+}
+
+.account-home__result-event {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-home__result-event strong {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.account-home__result-event span {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.account-home__result-place,
+.account-home__result-total {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  text-align: right;
+}
+
+.account-home__result-place span,
+.account-home__result-total span {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.account-home__result-place strong,
+.account-home__result-total strong {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: clamp(28px, 4vw, 36px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight);
+  line-height: 1;
+}
+
+.account-home__result-total small {
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Oro sólo para el podio: es distinción, no decoración. */
+.account-home__result-place.is-podium strong {
+  color: var(--color-brand-distinction-ink);
+}
+
+.account-home__lifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.account-home__lifts div {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+}
+
+.account-home__lifts dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.account-home__lifts dd {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+/* ---- Accesos ---- */
+
+.account-home__shortcuts {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.account-home__shortcuts li {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.account-home__shortcut {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 60px;
+  padding: 10px 8px;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.account-home__shortcut:hover {
+  background: var(--color-bg-muted);
+}
+
+.account-home__shortcut:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.account-home__shortcut-icon {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  height: 36px;
+  justify-content: center;
+  position: relative;
+  width: 36px;
+}
+
+.account-home__shortcut.needs-attention .account-home__shortcut-icon::after {
+  background: var(--color-warning-text);
+  border: 2px solid var(--color-bg-surface);
+  border-radius: 50%;
+  content: '';
+  height: 10px;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 10px;
+}
+
+.account-home__shortcut-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-home__shortcut-label {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.account-home__shortcut-detail {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.account-home__shortcut.needs-attention .account-home__shortcut-detail {
+  color: var(--color-warning-text);
+}
+
+.account-home__shortcut-chevron {
+  color: var(--color-text-muted);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.account-home__shortcut:hover .account-home__shortcut-chevron {
+  transform: translateX(2px);
+}
+
+/* Desktop: dos columnas de accesos; la regla superior va en cada columna. */
+@media (min-width: 900px) {
+  .account-home__shortcuts {
+    border-top: 0;
+    column-gap: 28px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-home__shortcuts li:nth-child(-n + 2) {
+    border-top: 1px solid var(--color-border-subtle);
+  }
+}
+
+@media (max-width: 599px) {
+  .account-home__pass {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .account-home__pass-action {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .account-home__result {
+    grid-template-columns: repeat(2, minmax(0, auto));
+    justify-content: start;
+  }
+
+  .account-home__result-event {
+    grid-column: 1 / -1;
+  }
+
+  .account-home__result-place,
+  .account-home__result-total {
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-home__link svg,
+  .account-home__shortcut-chevron {
+    transition: none;
+  }
+
+  .account-home__link:hover svg,
+  .account-home__shortcut:hover .account-home__shortcut-chevron {
+    transform: none;
+  }
+}

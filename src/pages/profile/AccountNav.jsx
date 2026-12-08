@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  House,
   KeyRound,
   QrCode,
   Receipt,
@@ -25,6 +26,7 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
  * movimiento del contenido contradiciéndose.
  */
 const ITEM_CHROME = {
+  'account-home': { icon: House, labelKey: 'home' },
   'account-qr': { icon: QrCode, labelKey: 'qr' },
   'account-benefits': { icon: BadgePercent, labelKey: 'benefits' },
   'account-offer': { icon: Sparkles, labelKey: 'offer' },

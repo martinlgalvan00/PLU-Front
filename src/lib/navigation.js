@@ -133,7 +133,15 @@ export function revealAccountStep(selector, { timeoutMs = 1800 } = {}) {
 
 const ATHLETE_DESTINATIONS = new Set(['profile', 'membership', 'competition'])
 
-export const DEFAULT_ACCOUNT_TAB = 'account-qr'
+/**
+ * Inicio: el resumen de la cuenta (credencial, pendientes, último resultado y
+ * accesos). Es donde aterriza quien entra a la cuenta sin un destino puntual.
+ * La credencial tiene su propia constante: los links que dicen "credencial"
+ * (emails, la barra de ayuda, el pago aprobado) siguen yendo a la credencial.
+ */
+export const ACCOUNT_HOME_TAB = 'account-home'
+export const ACCOUNT_CREDENTIAL_TAB = 'account-qr'
+export const DEFAULT_ACCOUNT_TAB = ACCOUNT_HOME_TAB
 export const ACCOUNT_BENEFITS_TAB = 'account-benefits'
 export const ACCOUNT_MEMBERSHIP_TAB = 'account-membership'
 export const ACCOUNT_EVENTS_TAB = 'account-events'
@@ -159,7 +167,8 @@ export const ACCOUNT_TICKETS_TAB = 'account-tickets'
  * el panel entrando por el lado contrario al del tab que lo abrió.
  */
 export const ACCOUNT_TAB_IDS = [
-  DEFAULT_ACCOUNT_TAB,
+  ACCOUNT_HOME_TAB,
+  ACCOUNT_CREDENTIAL_TAB,
   // Condicional: la ficha del código-paquete existe sólo para quien canjeó uno.
   // Está en el orden porque de acá sale la dirección de la transición del
   // panel; qué fichas se dibujan lo decide `visibleIds` en AccountNav.
@@ -201,8 +210,10 @@ const ACCOUNT_TAB_BY_SECTION = Object.freeze({
   history: 'account-history',
   security: 'account-security',
   profile: 'account-personal-data',
-  qr: DEFAULT_ACCOUNT_TAB,
-  credential: DEFAULT_ACCOUNT_TAB,
+  home: ACCOUNT_HOME_TAB,
+  inicio: ACCOUNT_HOME_TAB,
+  qr: ACCOUNT_CREDENTIAL_TAB,
+  credential: ACCOUNT_CREDENTIAL_TAB,
 })
 
 /**

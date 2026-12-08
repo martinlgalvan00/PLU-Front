@@ -84,6 +84,7 @@ import {
   ACCOUNT_EVENTS_TAB,
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_PAYMENTS_TAB,
+  ACCOUNT_CREDENTIAL_TAB,
   DEFAULT_ACCOUNT_TAB,
   accountTabFromSectionParam,
   getTransitionDirection,
@@ -507,7 +508,7 @@ export default function App() {
               ? ACCOUNT_PAYMENTS_TAB
               : ['registration', 'combo'].includes(orderConcept)
                 ? ACCOUNT_EVENTS_TAB
-                : DEFAULT_ACCOUNT_TAB
+                : ACCOUNT_CREDENTIAL_TAB
           window.dispatchEvent(
             new CustomEvent('plu:payment-updated', {
               detail: {
