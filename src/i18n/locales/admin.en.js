@@ -4234,7 +4234,9 @@ export default {
     testToast: 'Test ticket created: it is in your "My tickets".',
     pdf: 'Download PDF',
     pdfBusy: 'Building the PDF…',
-    pdfHint: 'An A4 sheet with the QR, gate code and label, with the ID number masked. You can download it again from the guest list.',
+    image: 'Download image',
+    imageBusy: 'Building the image…',
+    pdfHint: 'An A4 sheet (PDF or image for WhatsApp) with the QR, the gate code to read out if the QR does not scan, and the label, with the ID number masked. You can download it again from the guest list.',
     pdfFailed: 'Couldn’t build the PDF. Try again.',
     gateCode: 'Door code',
     resultEmailed: 'QR sent to {{email}}.',
@@ -4249,6 +4251,7 @@ export default {
   },
   guestList: {
     pdfOne: 'PDF of {{name}}’s ticket',
+    imageOne: 'Image of {{name}}’s ticket (for WhatsApp)',
     pdfAll: 'PDF for everyone ({{count}})',
     pdfBusy: 'Building the PDFs…',
     pdfIssued: 'Download the {{count}} PDFs',

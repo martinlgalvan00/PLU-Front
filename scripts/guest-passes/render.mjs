@@ -1,5 +1,6 @@
 /**
- * Arma los PDF de invitados en un Chromium sin ventana, con la página
+ * Arma los PDF de invitados (y la misma hoja en PNG, para WhatsApp) en un
+ * Chromium sin ventana, con la página
  * `scripts/guest-passes/page/` servida por Vite (misma config que la app). No
  * toca la base: recibe los pases ya leídos.
  *
@@ -35,7 +36,7 @@ export async function renderGuestPdfs(data, outDir) {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1600 } })
     page.on('pageerror', (error) => console.error('  (página)', error.message))
-    await page.goto(`${origin}/scripts/guest-passes/page/index.html`)
+    await page.goto(`${origin}/scripts/guest-passes/page/index.html`, { timeout: 180000 })
     await page.waitForFunction(() => window.guestPdfReady === true, null, { timeout: 120000 })
     const files = await page.evaluate((payload) => window.renderGuestPdfs(payload), data)
     return files.map((file) => {
@@ -44,8 +45,12 @@ export async function renderGuestPdfs(data, outDir) {
       }
       const path = join(outDir, file.filename)
       writeFileSync(path, Buffer.from(file.base64, 'base64'))
+      // La misma hoja en PNG, para quien no abre un PDF en el teléfono.
+      const imagePath = path.replace(/\.pdf$/i, '.png')
+      writeFileSync(imagePath, Buffer.from(file.imageBase64, 'base64'))
       return {
         path,
+        imagePath,
         holder: file.props.holder,
         gateCode: file.props.gateCode,
         dayLabel: file.props.dayLabel,
@@ -66,6 +71,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const results = await renderGuestPdfs(JSON.parse(readFileSync(input, 'utf8')), resolve(outDir))
   for (const item of results) {
-    console.log(`${item.holder} · ${item.access} · ${item.dayLabel} · código ${item.gateCode}\n  ${item.path}`)
+    console.log(`${item.holder} · ${item.access} · ${item.dayLabel} · código ${item.gateCode}\n  ${item.path}\n  ${item.imagePath}`)
   }
 }

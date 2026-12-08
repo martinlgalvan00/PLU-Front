@@ -110,6 +110,21 @@ describe('AdminEventGuestList — PDF de invitados', () => {
     expect(JSON.stringify(request.items[0].props)).not.toContain('30111222')
   })
 
+  it('la imagen sale de la misma hoja, con el QR y el código de puerta, para quien no abre un PDF', async () => {
+    fetchGuestPasses.mockResolvedValue([pass(ID_A, 'Ana Pérez')])
+    renderList()
+
+    expect(screen.queryByRole('button', { name: /Imagen de la entrada de Carla Ruiz/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /Imagen de la entrada de Ana Pérez/ }))
+
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
+    const request = pdfRun.mock.calls[0][0]
+    expect(request.format).toBe('png')
+    expect(request.items).toHaveLength(1)
+    expect(request.items[0].qrText).toContain('tok-a')
+    expect(request.items[0].props.gateCode).toBe('K4M-7QP')
+  })
+
   it('todos: pide los vigentes y los entrega en un ZIP, un PDF por persona', async () => {
     fetchGuestPasses.mockResolvedValue([pass(ID_A, 'Ana Pérez'), pass(ID_B, 'Bruno Díaz')])
     renderList()

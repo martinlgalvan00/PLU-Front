@@ -122,7 +122,7 @@ describe('PDF de entradas en la billetera', () => {
     await waitFor(() => expect(saveTicketsPdf).toHaveBeenCalledTimes(1))
   })
 
-  it('«todas» arma un PDF por entrada, solo las que tienen QR vivo, en orden', async () => {
+  it('«todas» arma un solo PDF con una hoja por entrada, solo las que tienen QR vivo, en orden', async () => {
     renderWallet({
       tickets: [
         ticket(),
@@ -134,33 +134,30 @@ describe('PDF de entradas en la billetera', () => {
     // La sellada figura en «Repartir entradas», sin acciones y diciendo por qué.
     expect(screen.getByText('Se habilita antes del evento')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Descargar la entrada de Sellada' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas, un PDF cada una' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas en un PDF' }))
 
-    await waitFor(() => expect(saveTicketPdfFiles).toHaveBeenCalledTimes(1))
-    // Un PDF por entrada: dos armados, cada uno con una sola hoja.
-    expect(buildTicketsPdf).toHaveBeenCalledTimes(2)
-    expect(buildTicketsPdf.mock.calls.map(([entries]) => entries.length)).toEqual([1, 1])
-    expect(
-      buildTicketsPdf.mock.calls.map(([entries]) => new URL(entries[0].qrText).searchParams.get('credencial')),
-    ).toEqual(['qr-1', 'qr-2'])
-    // Misma titular en las dos: el código de la entrada hace único cada archivo.
-    expect(saveTicketPdfFiles.mock.calls[0][0].map((file) => file.filename)).toEqual([
-      'entrada-pitbull-classic-2026-camila-rearte-tck-1.pdf',
-      'entrada-pitbull-classic-2026-camila-rearte-tck-2.pdf',
+    await waitFor(() => expect(saveTicketsPdf).toHaveBeenCalledTimes(1))
+    // Un archivo, dos hojas, en el orden de la billetera.
+    expect(buildTicketsPdf).toHaveBeenCalledTimes(1)
+    const [entries] = buildTicketsPdf.mock.calls[0]
+    expect(entries.map((entry) => new URL(entry.qrText).searchParams.get('credencial'))).toEqual([
+      'qr-1',
+      'qr-2',
     ])
-    expect(saveTicketsPdf).not.toHaveBeenCalled()
+    expect(saveTicketPdfFiles).not.toHaveBeenCalled()
   })
 
-  it('«todas» en un celular las manda juntas a la hoja de compartir, un archivo por entrada', async () => {
+  it('«todas» en un celular manda ese único PDF a la hoja de compartir', async () => {
     canSharePdf.mockReturnValue(true)
     renderWallet({
       tickets: [ticket(), ticket({ id: 'tk-2', attendeeName: 'Juan Perez', ticketCode: 'TCK-2', qrToken: 'qr-2' })],
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas, un PDF cada una' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Las 2 entradas en un PDF' }))
 
-    await waitFor(() => expect(shareTicketPdfFiles).toHaveBeenCalledTimes(1))
-    expect(shareTicketPdfFiles.mock.calls[0][0]).toHaveLength(2)
+    await waitFor(() => expect(shareTicketsPdf).toHaveBeenCalledTimes(1))
+    expect(buildTicketsPdf.mock.calls[0][0]).toHaveLength(2)
+    expect(shareTicketPdfFiles).not.toHaveBeenCalled()
     expect(saveTicketPdfFiles).not.toHaveBeenCalled()
   })
 
@@ -180,7 +177,7 @@ describe('PDF de entradas en la billetera', () => {
 
   it('con una sola entrada no ofrece «todas»', () => {
     renderWallet()
-    expect(screen.queryByRole('button', { name: /un PDF cada una/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /en un PDF/ })).toBeNull()
   })
 
   it('una entrada sin QR vivo no ofrece PDF', () => {

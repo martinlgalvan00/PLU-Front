@@ -1349,6 +1349,12 @@
   padding-top: var(--space-md);
 }
 
+.admin-ticket-issue__result-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
 .admin-ticket-issue__result-pdf small {
   color: var(--admin-muted);
   font-size: 12px;

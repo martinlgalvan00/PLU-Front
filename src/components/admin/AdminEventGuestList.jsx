@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, FileDown, FileUp, LoaderCircle, Plus, UserCheck } from 'lucide-react'
+import { Ban, FileDown, FileUp, ImageDown, LoaderCircle, Plus, UserCheck } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import Pill from '../ui/Pill.jsx'
 import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
@@ -135,8 +135,12 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
   const pdfBusy = pdf.busy || Boolean(pdfLoading)
   const downloadableIds = rows.filter((row) => row.state === 'active').map((row) => row.orderId)
 
-  /** Arma y baja los PDF: uno suelto, o varios en un ZIP. */
-  function runPdf(passes) {
+  /**
+   * Arma y baja las entradas: PDF (uno suelto o varios en un ZIP) o imagen
+   * PNG de la misma hoja, para quien no abre un PDF en el teléfono. Las dos
+   * llevan el QR y el código de puerta para dictar si el QR no se lee.
+   */
+  function runPdf(passes, format = 'pdf') {
     const items = passes
       .filter((pass) => pass.qrToken)
       .map((pass) => guestPassPdfItem(pass, event, locale))
@@ -151,15 +155,16 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
       title: event?.title || '',
       separate: items.length > 1,
       zipName: items.length > 1 ? `invitados-${eventSlug}.zip` : '',
+      format,
     })
   }
 
-  async function downloadPasses(orderIds, key) {
+  async function downloadPasses(orderIds, key, format = 'pdf') {
     if (pdfBusy || orderIds.length === 0) return
     setPdfLoading(key)
     try {
       const passes = await fetchGuestPasses(eventSlug, orderIds)
-      await runPdf(passes)
+      await runPdf(passes, format)
     } catch (error) {
       notifyError(error?.message ?? t('admin.guestList.pdfFailed'))
     } finally {
@@ -548,7 +553,7 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
                 key: 'actions',
                 label: t('admin.guestList.columnAction'),
                 mobile: 'action',
-                width: 104,
+                width: 148,
                 className: 'data-table__column--actions',
                 render: (row) =>
                   canEdit && row.state !== 'cancelled' ? (
@@ -560,6 +565,15 @@ export default function AdminEventGuestList({ event, canEdit = false, reloadToke
                           label={t('admin.guestList.pdfOne', { name: row.fullName })}
                           disabled={pdfBusy}
                           onClick={() => downloadPasses([row.orderId], row.orderId)}
+                        />
+                      ) : null}
+                      {row.state === 'active' ? (
+                        <AdminIconButton
+                          icon={pdfLoading === `${row.orderId}:png` ? LoaderCircle : ImageDown}
+                          spinning={pdfLoading === `${row.orderId}:png`}
+                          label={t('admin.guestList.imageOne', { name: row.fullName })}
+                          disabled={pdfBusy}
+                          onClick={() => downloadPasses([row.orderId], `${row.orderId}:png`, 'png')}
                         />
                       ) : null}
                       <AdminIconButton

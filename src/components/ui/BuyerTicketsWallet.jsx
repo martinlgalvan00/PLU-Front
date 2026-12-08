@@ -76,6 +76,8 @@ export default function BuyerTicketsWallet({
   catalogTypes = [],
   event = null,
   heroImageUrl = null,
+  // Lo buscado en Mis entradas: se resalta en la lista para repartir.
+  highlight = '',
   onChangeDay = null,
   orderStatus,
   renderTicketActions = null,
@@ -752,7 +754,10 @@ export default function BuyerTicketsWallet({
                       busy={pdf.busy || downloading}
                       onDownload={(ticket) => exportPdf([ticket])}
                       onShare={(ticket) => exportPdf([ticket], { share: true })}
-                      onDownloadAll={() => exportPdf(exportableTickets, { separate: true, share: shareAvailable })}
+                      highlight={highlight}
+                      // Todas en un solo PDF, una hoja por entrada: un archivo
+                      // para imprimir o reenviar entero.
+                      onDownloadAll={() => exportPdf(exportableTickets, { share: shareAvailable })}
                     />
                   </>
                 ) : null}

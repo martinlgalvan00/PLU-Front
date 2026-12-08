@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import AccountTicketWallets from '../../components/ui/AccountTicketWallets.jsx'
+import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets.jsx'
 import TicketHolderGuide from '../../components/ui/TicketHolderGuide.jsx'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
@@ -197,7 +197,7 @@ export default function AccountTicketsSection({
           ) : null}
         </div>
       ) : null}
-      <AccountTicketWallets
+      <SearchableTicketWallets
         className="account-tickets__list"
         wallets={accountTickets.wallets}
         events={events}

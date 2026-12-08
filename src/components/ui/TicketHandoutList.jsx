@@ -2,6 +2,21 @@ import '../../styles/components/ticket-handout-list.css'
 import { FileDown, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { isPdfExportable } from '../../lib/ticketPdf.js'
+import { splitNameMatch } from '../../lib/ticketSearch.js'
+
+/** El nombre con lo buscado marcado (si la coincidencia fue por el nombre). */
+function HighlightedName({ name, query }) {
+  const parts = query ? splitNameMatch(name, query) : null
+  if (!parts) return name
+  const [before, match, after] = parts
+  return (
+    <>
+      {before}
+      <mark className="ticket-handout__mark">{match}</mark>
+      {after}
+    </>
+  )
+}
 
 /**
  * Repartir entradas: quien compró para la familia ve a cada persona con su
@@ -17,6 +32,7 @@ export default function TicketHandoutList({
   onDownload,
   onShare,
   onDownloadAll,
+  highlight = '',
 }) {
   const { t } = useI18n()
   if (tickets.length < 2) return null
@@ -37,7 +53,9 @@ export default function TicketHandoutList({
           </button>
         ) : null}
       </header>
-      <ul className="ticket-handout__list">
+      {/* `data-searching`: con una búsqueda escrita, las filas que entran
+          (no las que ya estaban) aparecen con un fundido corto. */}
+      <ul className="ticket-handout__list" data-searching={highlight ? '' : undefined}>
         {tickets.map((ticket) => {
           const canExport = isPdfExportable(ticket)
           const name = ticket.attendeeName || t('pages.tickets.handout.unnamed')
@@ -45,7 +63,9 @@ export default function TicketHandoutList({
           return (
             <li key={ticket.id} className="ticket-handout__row">
               <div className="ticket-handout__who">
-                <strong className="ticket-handout__name">{name}</strong>
+                <strong className="ticket-handout__name">
+                  <HighlightedName name={name} query={highlight} />
+                </strong>
                 {detail ? <span className="ticket-handout__detail">{detail}</span> : null}
               </div>
               {canExport ? (

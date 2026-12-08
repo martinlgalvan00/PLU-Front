@@ -19,6 +19,8 @@ const QR_QUIET_MODULES = 4
 const JPEG_QUALITY = 0.92
 const SCALE_DESKTOP = 3
 const SCALE_MOBILE = 2
+// La imagen sale a 2x siempre: 1588 × 2246 px, nítida y liviana para WhatsApp.
+const IMAGE_SCALE = 2
 
 function captureScale() {
   if (typeof window === 'undefined' || !window.matchMedia) return SCALE_DESKTOP
@@ -205,6 +207,73 @@ export async function buildTicketsPdf(entries, { title = 'Entradas' } = {}) {
   }
 
   return pdf.output('blob')
+}
+
+/**
+ * La misma hoja como imagen PNG (para mandar por WhatsApp a quien no abre un
+ * PDF). Se rasteriza igual que el PDF y el QR se pinta módulo por módulo en
+ * píxeles enteros sobre su hueco: escalado o comprimido se emborronaría.
+ * @param {{ node: HTMLElement, qrText: string }} entry
+ * @returns {Promise<Blob>}
+ */
+export async function buildTicketImage({ node, qrText }) {
+  if (!node || !qrText) throw new Error('ticketPdfService: la entrada no tiene hoja o QR.')
+  const [html2canvasModule, qrModule] = await Promise.all([import('html2canvas'), import('qrcode')])
+  const html2canvas = html2canvasModule.default
+  const QRCode = qrModule.default ?? qrModule
+  const scale = IMAGE_SCALE
+  const canvas = await html2canvas(node, {
+    scale,
+    useCORS: true,
+    allowTaint: false,
+    backgroundColor: '#ffffff',
+    logging: false,
+    width: node.offsetWidth,
+    height: node.offsetHeight,
+  })
+  const slot = node.querySelector('[data-ticket-qr]')
+  if (slot) {
+    const sheetRect = node.getBoundingClientRect()
+    const rect = slot.getBoundingClientRect()
+    const context = canvas.getContext('2d')
+    // html2canvas deja su escala aplicada al contexto: se dibuja en píxeles
+    // reales del canvas, no en los de la hoja.
+    context.setTransform(1, 0, 0, 1, 0, 0)
+    context.imageSmoothingEnabled = false
+    drawQrPixels(context, QRCode.create(qrText, { errorCorrectionLevel: 'M' }), {
+      x: (rect.left - sheetRect.left) * scale,
+      y: (rect.top - sheetRect.top) * scale,
+      size: rect.width * scale,
+    })
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  canvas.width = 0
+  canvas.height = 0
+  if (!blob) throw new Error('ticketPdfService: el navegador no pudo armar la imagen.')
+  return blob
+}
+
+/** Fondo blanco y módulos de tamaño entero, centrados en el hueco del QR. */
+function drawQrPixels(context, qr, box) {
+  const count = qr.modules.size
+  const module = Math.max(1, Math.floor(box.size / (count + QR_QUIET_MODULES * 2)))
+  const drawn = module * (count + QR_QUIET_MODULES * 2)
+  const left = Math.round(box.x + (box.size - drawn) / 2)
+  const top = Math.round(box.y + (box.size - drawn) / 2)
+  context.fillStyle = '#ffffff'
+  context.fillRect(Math.round(box.x), Math.round(box.y), Math.round(box.size), Math.round(box.size))
+  context.fillStyle = `rgb(${QR_INK.join(',')})`
+  for (let row = 0; row < count; row += 1) {
+    for (let col = 0; col < count; col += 1) {
+      if (!qr.modules.get(row, col)) continue
+      context.fillRect(
+        left + (QR_QUIET_MODULES + col) * module,
+        top + (QR_QUIET_MODULES + row) * module,
+        module,
+        module,
+      )
+    }
+  }
 }
 
 /** ¿Este navegador puede compartir un archivo PDF (Web Share, típico en celulares)? */

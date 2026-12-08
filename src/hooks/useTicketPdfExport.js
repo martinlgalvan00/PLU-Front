@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  buildTicketImage,
   buildTicketsPdf,
   prepareTicketPdfHero,
   saveTicketPdfFiles,
@@ -32,9 +33,16 @@ import { createZipBytes, uniqueZipNames } from '../lib/zipFiles.js'
  *     share?: boolean,
  *     separate?: boolean,
  *     zipName?: string,
+ *     format?: 'pdf' | 'png',
  *   }) => Promise<void>,
  * }}
  */
+/** `entrada-x.pdf` → `entrada-x.png`. */
+function pngName(filename) {
+  const base = String(filename || 'entrada').replace(/\.pdf$/i, '')
+  return `${base}.png`
+}
+
 export function useTicketPdfExport() {
   const stageRef = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -60,6 +68,30 @@ export function useTicketPdfExport() {
         if (!stage) throw new Error('useTicketPdfExport: sin contenedor de hojas.')
         await waitForSheetsReady(stage)
         const entries = sheetEntries(stage, job.items)
+        if (job.format === 'png') {
+          // Una imagen por entrada; varias, en un ZIP.
+          const files = []
+          for (const [index, entry] of entries.entries()) {
+            const blob = await buildTicketImage(entry)
+            if (cancelled) return
+            files.push({ blob, filename: pngName(job.items[index].filename) })
+          }
+          if (files.length > 1) {
+            const names = uniqueZipNames(files.map((file) => file.filename))
+            const zipped = []
+            for (const [index, file] of files.entries()) {
+              zipped.push({ name: names[index], data: new Uint8Array(await file.blob.arrayBuffer()) })
+            }
+            if (cancelled) return
+            saveTicketsPdf(
+              new Blob([createZipBytes(zipped)], { type: 'application/zip' }),
+              (job.zipName || 'entradas.zip').replace(/\.zip$/i, '-imagenes.zip'),
+            )
+            return
+          }
+          saveTicketsPdf(files[0].blob, files[0].filename)
+          return
+        }
         if (job.separate) {
           // Un archivo por entrada: cada PDF es una sola entrada para una persona.
           const files = []
@@ -105,7 +137,16 @@ export function useTicketPdfExport() {
   }, [job])
 
   const run = useCallback(
-    async ({ items, heroUrl = null, filename, title = '', share = false, separate = false, zipName = '' }) => {
+    async ({
+      items,
+      heroUrl = null,
+      filename,
+      title = '',
+      share = false,
+      separate = false,
+      zipName = '',
+      format = 'pdf',
+    }) => {
       if (busy || items.length === 0) return
       setBusy(true)
       setFailed(false)
@@ -113,7 +154,7 @@ export function useTicketPdfExport() {
       // sin CORS dejaría un hueco negro en el PDF. Si falla, va sin foto.
       const heroSrc = await prepareTicketPdfHero(heroUrl)
       if (!aliveRef.current) return
-      setJob({ items, heroSrc, filename, title, share, separate, zipName })
+      setJob({ items, heroSrc, filename, title, share, separate, zipName, format })
     },
     [busy],
   )

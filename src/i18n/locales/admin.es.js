@@ -4292,7 +4292,9 @@ export default {
     testToast: 'Entrada de prueba generada: ya está en tu "Mis tickets".',
     pdf: 'Descargar PDF',
     pdfBusy: 'Armando el PDF…',
-    pdfHint: 'Una hoja A4 con el QR, el código de puerta y el rótulo, con el DNI enmascarado. Se puede volver a bajar desde la lista de invitados.',
+    image: 'Descargar imagen',
+    imageBusy: 'Armando la imagen…',
+    pdfHint: 'Una hoja A4 (PDF o imagen para WhatsApp) con el QR, el código de puerta para dictar si el QR no se lee y el rótulo, con el DNI enmascarado. Se puede volver a bajar desde la lista de invitados.',
     pdfFailed: 'No se pudo armar el PDF. Probá de nuevo.',
     gateCode: 'Código de puerta',
     resultEmailed: 'QR enviado a {{email}}.',
@@ -4307,6 +4309,7 @@ export default {
   },
   guestList: {
     pdfOne: 'PDF de la entrada de {{name}}',
+    imageOne: 'Imagen de la entrada de {{name}} (para WhatsApp)',
     pdfAll: 'PDF de todos ({{count}})',
     pdfBusy: 'Armando los PDF…',
     pdfIssued: 'Bajar los {{count}} PDF',

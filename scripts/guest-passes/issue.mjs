@@ -192,5 +192,6 @@ console.log('')
 for (const pdf of pdfs) {
   console.log(`${pdf.holder} · ${pdf.access} · ${pdf.dayLabel} · código de puerta ${pdf.gateCode}`)
   console.log(`  ${pdf.path}`)
+  console.log(`  ${pdf.imagePath}`)
 }
-console.log(`\nListo: ${pdfs.length} PDF en ${outDir}`)
+console.log(`\nListo: ${pdfs.length} PDF y ${pdfs.length} imágenes en ${outDir}`)

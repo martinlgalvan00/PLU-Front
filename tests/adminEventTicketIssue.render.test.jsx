@@ -146,6 +146,39 @@ describe('AdminEventTicketIssue', () => {
     expect(JSON.stringify(item.props)).not.toContain('40111222')
   })
 
+  it('al emitir también se puede bajar la imagen de la misma hoja, con QR y código de puerta', async () => {
+    const { issueGuestTickets } = await import('../src/services/ticketApi.js')
+    issueGuestTickets.mockResolvedValue({
+      issued: 1,
+      emailed: 0,
+      skipped: [],
+      passes: [
+        {
+          attendeeName: 'Prensa Uno',
+          attendeeDni: '40111222',
+          gateCode: 'K4M-7QP',
+          ticketCode: 'TCK-1',
+          qrToken: 'tok-123',
+          credentialLabel: '',
+          email: null,
+        },
+      ],
+    })
+    renderIssue()
+
+    fireEvent.change(screen.getByLabelText('Nombre y apellido'), { target: { value: 'Prensa Uno' } })
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40111222' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir entrada' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar imagen' }))
+
+    await waitFor(() => expect(pdfRun).toHaveBeenCalledTimes(1))
+    const request = pdfRun.mock.calls[0][0]
+    expect(request.format).toBe('png')
+    expect(request.items[0].qrText).toContain('tok-123')
+    expect(request.items[0].props.gateCode).toBe('K4M-7QP')
+    expect(JSON.stringify(request.items[0].props)).not.toContain('40111222')
+  })
+
   it('el rótulo viaja con la emisión y el PDF sale de la lista, con sello y jornadas', async () => {
     const { fetchGuestPasses, issueGuestTickets } = await import('../src/services/ticketApi.js')
     issueGuestTickets.mockResolvedValue({

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileDown, FlaskConical, LoaderCircle, Receipt, Ticket } from 'lucide-react'
+import { FileDown, FlaskConical, ImageDown, LoaderCircle, Receipt, Ticket } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
 import { Field, Select } from '../ui/FormFields.jsx'
@@ -50,7 +50,7 @@ export default function AdminEventTicketIssue({
   const [sendEmail, setSendEmail] = useState(true)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState('')
-  const [pdfLoading, setPdfLoading] = useState(false)
+  const [pdfLoading, setPdfLoading] = useState('')
   const [issued, setIssued] = useState(null)
 
   useEffect(() => {
@@ -137,10 +137,11 @@ export default function AdminEventTicketIssue({
     }
   }
 
-  async function downloadPdf() {
+  /** PDF o imagen PNG de la misma hoja: los dos con el QR y el código de puerta. */
+  async function downloadPdf(format = 'pdf') {
     const pass = issued?.pass
     if (!pass?.qrToken || pdf.busy || pdfLoading) return
-    setPdfLoading(true)
+    setPdfLoading(format)
     try {
       // Una cortesía se pide por la misma ruta que la lista: trae las jornadas
       // y el rótulo, y la entrega queda en la auditoría. La de prueba no es
@@ -162,11 +163,12 @@ export default function AdminEventTicketIssue({
         heroUrl: event.heroImageUrl ?? null,
         filename: items[0].filename,
         title: event.title || '',
+        format,
       })
     } catch (error) {
       notifyError(error?.message ?? t('admin.ticketIssue.pdfFailed'))
     } finally {
-      setPdfLoading(false)
+      setPdfLoading('')
     }
   }
 
@@ -325,21 +327,34 @@ export default function AdminEventTicketIssue({
           ))}
           {canDownloadPdf ? (
             <div className="admin-ticket-issue__result-pdf">
-              <Button
-                variant="outline"
-                onClick={downloadPdf}
-                disabled={pdf.busy || pdfLoading}
-                aria-busy={pdf.busy || pdfLoading}
-              >
-                {pdf.busy || pdfLoading ? (
-                  <LoaderCircle size={15} aria-hidden className="is-spinning" />
-                ) : (
-                  <FileDown size={15} aria-hidden />
-                )}
-                {pdf.busy || pdfLoading
-                  ? t('admin.ticketIssue.pdfBusy')
-                  : t('admin.ticketIssue.pdf')}
-              </Button>
+              <div className="admin-ticket-issue__result-pdf-actions">
+                <Button
+                  variant="outline"
+                  onClick={() => downloadPdf('pdf')}
+                  disabled={pdf.busy || Boolean(pdfLoading)}
+                  aria-busy={pdfLoading === 'pdf'}
+                >
+                  {pdfLoading === 'pdf' ? (
+                    <LoaderCircle size={15} aria-hidden className="is-spinning" />
+                  ) : (
+                    <FileDown size={15} aria-hidden />
+                  )}
+                  {pdfLoading === 'pdf' ? t('admin.ticketIssue.pdfBusy') : t('admin.ticketIssue.pdf')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => downloadPdf('png')}
+                  disabled={pdf.busy || Boolean(pdfLoading)}
+                  aria-busy={pdfLoading === 'png'}
+                >
+                  {pdfLoading === 'png' ? (
+                    <LoaderCircle size={15} aria-hidden className="is-spinning" />
+                  ) : (
+                    <ImageDown size={15} aria-hidden />
+                  )}
+                  {pdfLoading === 'png' ? t('admin.ticketIssue.imageBusy') : t('admin.ticketIssue.image')}
+                </Button>
+              </div>
               {pdf.failed ? (
                 <small role="alert">{t('admin.ticketIssue.pdfFailed')}</small>
               ) : (

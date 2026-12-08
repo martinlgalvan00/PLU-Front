@@ -1,0 +1,225 @@
+/* Buscador de "Mis entradas".
+   Una línea, sin caja alrededor: el campo es el único contenedor y el conteo
+   vive al costado como metadato. Motion: sólo respuesta (borde al foco, la
+   cruz que aparece) y las filas o billeteras que entran al filtrar; nunca lo
+   que ya estaba en pantalla. */
+
+.ticket-search {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: var(--space-md, 16px) 0 var(--space-lg, 24px);
+}
+
+.ticket-search__field {
+  align-items: center;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  cursor: text;
+  display: flex;
+  flex: 1 1 320px;
+  gap: 10px;
+  max-width: 520px;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--ease-out, ease);
+}
+
+.ticket-search__field:hover {
+  border-color: var(--color-border-strong, var(--color-border));
+}
+
+.ticket-search__field:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.ticket-search__icon {
+  flex: none;
+  transition: color var(--motion-fast, 150ms) var(--ease-out, ease);
+}
+
+.ticket-search__field:focus-within .ticket-search__icon {
+  color: var(--color-accent);
+}
+
+.ticket-search__field input {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-primary);
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 16px; /* 16px: iOS no hace zoom al enfocar */
+  min-width: 0;
+  outline: none;
+  padding: 12px 0;
+}
+
+.ticket-search__field input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* La cruz propia reemplaza a la del navegador (distinta en cada uno). */
+.ticket-search__field input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.ticket-search__clear {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  /* Área táctil de 44px sin agrandar el dibujo. */
+  margin: -4px 0;
+  padding: 0;
+  position: relative;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out, ease),
+    color var(--motion-fast, 150ms) var(--ease-out, ease);
+  width: 36px;
+}
+
+.ticket-search__clear::before {
+  content: '';
+  inset: -4px;
+  position: absolute;
+}
+
+.ticket-search__clear:hover {
+  background: var(--color-bg-elevated, var(--color-bg-surface));
+  color: var(--color-text-primary);
+}
+
+.ticket-search__clear:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.ticket-search__summary {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.ticket-search__summary.is-empty {
+  color: var(--color-text-primary);
+}
+
+/* Sin resultados: una línea y la salida, no una caja. */
+.ticket-search-empty {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: var(--space-lg, 24px) 0;
+}
+
+.ticket-search-empty__title {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ticket-search-empty__lead {
+  color: var(--color-text-secondary);
+  font-size: 13.5px;
+  margin: 0;
+  max-width: 52ch;
+}
+
+.ticket-search-empty__action {
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-search-empty__action:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Lo buscado, marcado en el nombre: tinta del acento, sin fondo amarillo. */
+.ticket-handout__mark {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-search__clear {
+    animation: ticket-search-pop var(--motion-fast, 150ms) var(--ease-out, ease) both;
+  }
+
+  /* Entra lo que aparece al filtrar: las filas montadas de nuevo (las que
+     siguen no se vuelven a montar) y la billetera que reaparece. */
+  .ticket-handout__list[data-searching] > .ticket-handout__row,
+  .account-ticket-list[data-searching] > * {
+    animation: ticket-search-enter var(--motion-base, 220ms) var(--ease-out, ease) both;
+  }
+
+  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(2) {
+    animation-delay: 30ms;
+  }
+
+  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(3) {
+    animation-delay: 60ms;
+  }
+
+  .ticket-handout__list[data-searching] > .ticket-handout__row:nth-child(n + 4) {
+    animation-delay: 90ms;
+  }
+
+  .ticket-search-empty {
+    animation: ticket-search-enter var(--motion-base, 220ms) var(--ease-out, ease) both;
+  }
+}
+
+@keyframes ticket-search-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes ticket-search-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+@media (max-width: 520px) {
+  .ticket-search {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ticket-search__field {
+    flex-basis: auto;
+    max-width: none;
+  }
+}

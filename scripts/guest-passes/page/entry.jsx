@@ -9,6 +9,7 @@ import { I18nProvider } from '../../../src/i18n/I18nProvider.jsx'
 import TicketPdfSheet from '../../../src/components/ui/TicketPdfSheet.jsx'
 import { guestPassPdfItem } from '../../../src/lib/guestPassPdf.js'
 import {
+  buildTicketImage,
   buildTicketsPdf,
   prepareTicketPdfHero,
   sheetEntries,
@@ -52,7 +53,10 @@ window.renderGuestPdfs = async ({ appUrl, event, passes }) => {
   const out = []
   for (const [index, entry] of entries.entries()) {
     const blob = await buildTicketsPdf([entry], { title: event.title })
+    // La misma hoja en imagen, para quien no abre un PDF en el teléfono.
+    const image = await buildTicketImage(entry)
     out.push({
+      imageBase64: await blobToBase64(image),
       filename: items[index].filename,
       qrText: items[index].qrText,
       props: items[index].props,
