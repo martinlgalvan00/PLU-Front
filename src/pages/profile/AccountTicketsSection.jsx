@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import CompetitorCredentialTicket from './CompetitorCredentialTicket.jsx'
 import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets.jsx'
 import { WARMUP_ZONE_SCOPE } from '../../lib/warmupAccess.js'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
@@ -141,6 +142,11 @@ export default function AccountTicketsSection({
   holderName = '',
   onNavigate,
   session = null,
+  athlete = null,
+  membership = null,
+  latestMembership = null,
+  registrations = [],
+  onNavigateSection,
 }) {
   const { t, locale } = useI18n()
   const accountTickets = useAccountTickets(session)
@@ -163,6 +169,17 @@ export default function AccountTicketsSection({
         </div>
       </div>
       <p className="account-section__lead">{t('account.tickets.lead')}</p>
+      {/* Quien compite encuentra acá también su credencial: mismo QR y PDF que Mi QR. */}
+      {athlete ? (
+        <CompetitorCredentialTicket
+          athlete={athlete}
+          membership={membership}
+          latestMembership={latestMembership}
+          registrations={registrations}
+          events={events}
+          onOpenCredential={onNavigateSection ? () => onNavigateSection('account-qr') : undefined}
+        />
+      ) : null}
       {storyDesigns.length > 0 ? (
         <button
           type="button"
