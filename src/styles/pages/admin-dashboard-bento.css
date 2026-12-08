@@ -317,12 +317,14 @@
   width: calc(100% + 20px);
 }
 
+/* Tres niveles sin rojo: lo urgente es trabajo pendiente (validar un pago,
+   revisar una observación), no una falla. El rojo es solo error real. */
 .admin-ops__focus-item--urgent {
-  --focus-tone: var(--admin-status-danger);
+  --focus-tone: var(--admin-status-warning);
 }
 
 .admin-ops__focus-item--warning {
-  --focus-tone: var(--admin-status-warning);
+  --focus-tone: var(--admin-status-pending);
 }
 
 .admin-ops__focus-item--info {

@@ -711,7 +711,8 @@ button.admin-shell__account:hover,
 
 /* El idioma es una preferencia, no una acción: en el panel el segmento
    activo va en tinta, igual que el resto del cromo. */
-.admin-shell__header-actions .locale-switch {
+.admin-shell__header-actions .locale-switch,
+.admin-prefs .locale-switch {
   --locale-thumb-bg: var(--admin-sidebar-hover);
   --locale-thumb-border: var(--admin-hairline-strong);
   --locale-code: var(--admin-muted);

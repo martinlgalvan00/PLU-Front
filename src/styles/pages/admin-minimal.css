@@ -212,8 +212,8 @@
 }
 
 .admin-shell .admin-dashboard--compact .admin-page-toolbar__alert.has-alerts:hover {
-  background: color-mix(in srgb, var(--admin-status-danger) 10%, transparent);
-  color: var(--admin-status-danger);
+  background: color-mix(in srgb, var(--admin-status-warning) 12%, transparent);
+  color: var(--admin-status-warning);
 }
 
 .admin-shell .admin-dashboard--compact .admin-page-toolbar__alert:focus-visible {
@@ -223,7 +223,8 @@
 
 .admin-shell .admin-dashboard--compact .admin-page-toolbar__alert.has-alerts {
   border-color: transparent;
-  color: var(--admin-status-danger);
+  /* Pendientes, no errores: el rojo queda para fallas reales (marca). */
+  color: var(--admin-status-warning);
 }
 
 .admin-shell .admin-dashboard--compact .admin-page-toolbar__badge {

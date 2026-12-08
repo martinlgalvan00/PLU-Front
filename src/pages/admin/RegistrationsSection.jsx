@@ -2128,25 +2128,9 @@ export default function RegistrationsSection({
                     )
                   },
                 },
-                {
-                  key: 'category',
-                  label: t('admin.columns.category'),
-                  cardOnly: true,
-                  mobile: 'default',
-                  mobileMeta: 'labeled',
-                  mobileSortable: false,
-                  sortable: false,
-                },
-                {
-                  key: 'bodyweight',
-                  label: t('admin.liftersExport.bodyweightLabel'),
-                  cardOnly: true,
-                  mobile: 'default',
-                  mobileMeta: 'labeled',
-                  mobileSortable: false,
-                  sortable: false,
-                  render: (row) => row.bodyweight || null,
-                },
+                // Sin columnas de categoría y peso en la tarjeta: Competencia ya
+                // muestra división, equipo y peso, y en el teléfono se leían
+                // dos veces por inscripción ("Open · Equipado … Equipado · Open").
                 {
                   // Qué día compite. Ordena por el resumen, así las no asignadas
                   // quedan juntas y se ven de un vistazo las que faltan repartir.
@@ -2224,9 +2208,12 @@ export default function RegistrationsSection({
                   mobileSortable: false,
                   sortable: true,
                   sortAccessor: (row) => row.amount,
-                  render: (row) => (
-                    <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
-                  ),
+                  // Solo tarjeta: sin pago no hay pieza (un "—" suelto al lado
+                  // del estado no dice nada y la tarjeta lo omite si es null).
+                  render: (row) =>
+                    !row.paymentStatus && (!row.amount || row.amount === '—') ? null : (
+                      <AdminPaymentCell amount={row.amount} status={row.paymentStatus} />
+                    ),
                 },
                 {
                   // Siempre a la vista: adjunto (se abre en lectura), efectivo,
@@ -2238,13 +2225,14 @@ export default function RegistrationsSection({
                   mobileMeta: 'labeled',
                   mobileSortable: false,
                   sortable: false,
-                  render: (row) => (
-                    <AdminProofCell
-                      proof={row.proof}
-                      viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
-                      onView={() => setProofTarget(row)}
-                    />
-                  ),
+                  render: (row) =>
+                    !row.proof || row.proof.kind === 'none' ? null : (
+                      <AdminProofCell
+                        proof={row.proof}
+                        viewLabel={t('admin.registrationProof.viewAria', { name: row.athlete ?? '' })}
+                        onView={() => setProofTarget(row)}
+                      />
+                    ),
                 },
                 {
                   key: 'action',
