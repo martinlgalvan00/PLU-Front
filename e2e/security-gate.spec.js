@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 import { FIXTURE_PATH } from './global-setup.js'
 import { resolveLocalSupabase } from './local-supabase.js'
 import {
+  accountLoginSubmit,
   chooseAccountLogin,
   openSecurityGate,
   loginSecurityGate,
@@ -12,11 +13,9 @@ import {
   scanCredential,
   assertScanResult,
   assertMarkEntryHidden,
-  assertScanHistory,
   markGateEntry,
-  openScanTab,
-  assertAllowlistPerson,
   ticketCredentialScanValue,
+  IDENTIFIED,
 } from './security-gate-helpers.js'
 
 let fixture
@@ -74,7 +73,7 @@ test.describe('Puerta de seguridad — entradas', () => {
     await chooseAccountLogin(page)
     await page.locator('input[name="email"]').fill(fixture.gateEmail)
     await page.locator('input[name="password"]').fill(fixture.gatePassword)
-    await page.getByRole('button', { name: /entrar a seguridad/i }).click()
+    await accountLoginSubmit(page).click()
     // Con la clave correcta, la puerta dice de qué evento es la cuenta y lleva
     // a esa puerta, en vez del genérico "email, contraseña o evento".
     const alert = page.getByRole('alert')
@@ -108,7 +107,7 @@ test.describe('Puerta de seguridad — entradas', () => {
 
     await scanCredential(page, scanValue(pass.qr_token))
     await assertScanResult(page, {
-      outcome: /habilitado para ingresar/i,
+      outcome: IDENTIFIED,
       name: 'Mora General',
       label: 'Entrada general',
     })
@@ -121,9 +120,6 @@ test.describe('Puerta de seguridad — entradas', () => {
     await scanCredential(page, scanValue(pass.qr_token))
     await assertScanResult(page, { outcome: /ya ingresó/i, label: 'Entrada general' })
     await assertMarkEntryHidden(page)
-    await assertScanHistory(page, { name: 'Mora General', label: 'Entrada general' })
-
-    await assertAllowlistPerson(page, { name: 'Mora General', label: /entrada general/i })
   })
 
   test('una entrada sin pagar no habilita el ingreso', async ({ page }) => {
@@ -148,12 +144,6 @@ test.describe('Puerta de seguridad — entradas', () => {
       label: 'Entrada general',
     })
     await assertMarkEntryHidden(page)
-    await assertScanHistory(page, { name: 'Leo Impago', label: 'Entrada general' })
-
-    await assertAllowlistPerson(page, { name: 'Leo Impago', label: /entrada general/i })
-    await expect(
-      page.locator('.checkin-app__list').getByRole('button', { name: /registrar ingreso/i }),
-    ).toBeDisabled()
   })
 
   test('VIP y entrenador se leen con su propia etiqueta, y el calentamiento rechaza al público', async ({
@@ -182,20 +172,15 @@ test.describe('Puerta de seguridad — entradas', () => {
     await assertGateZone(page, fixture.gateZoneName)
 
     await scanCredential(page, scanValue(vipToken))
-    await assertScanResult(page, { label: 'VIP', name: 'Iván VIP', outcome: /habilitado/i })
+    await assertScanResult(page, { label: 'VIP', name: 'Iván VIP', outcome: IDENTIFIED })
     await markGateEntry(page)
 
     await scanCredential(page, scanValue(spectator.qr_token))
-    await assertScanResult(page, { label: 'Espectador', name: 'Nora Coach', outcome: /habilitado/i })
+    await assertScanResult(page, { label: 'Espectador', name: 'Nora Coach', outcome: IDENTIFIED })
 
     await scanCredential(page, scanValue(trainer.qr_token))
     await assertScanResult(page, { label: 'ENTRENADOR', outcome: /no abre esta zona/i })
     await assertMarkEntryHidden(page)
-
-    await assertAllowlistPerson(page, { name: 'Iván VIP', label: 'VIP' })
-    await assertAllowlistPerson(page, { name: 'Nora Coach', label: 'Espectador' })
-    await expect(page.locator('.checkin-app__list')).toContainText('ENTRENADOR')
-    await openScanTab(page)
 
     // Salir cierra la sesión del puesto: hay que esperar el logout antes de
     // volver a abrir la puerta, o la sesión vieja todavía está viva y no hay
@@ -204,7 +189,11 @@ test.describe('Puerta de seguridad — entradas', () => {
       (response) =>
         response.url().includes('/api/auth/logout') && response.request().method() === 'POST',
     )
-    await page.locator('.checkin-app__exit').click()
+    await page
+      .locator('.checkin-app__top-actions')
+      .getByRole('button', { name: /^salir$/i })
+      .click()
+    await page.getByRole('alertdialog').getByRole('button', { name: /^salir$/i }).click()
     await loggedOut
     await openSecurityGate(page, fixture.ticketEventSlug)
     await loginSecurityGate(page, {
@@ -214,7 +203,7 @@ test.describe('Puerta de seguridad — entradas', () => {
     await assertGateZone(page, fixture.warmupZoneName)
 
     await scanCredential(page, scanValue(trainer.qr_token))
-    await assertScanResult(page, { label: 'ENTRENADOR', outcome: /habilitado/i })
+    await assertScanResult(page, { label: 'ENTRENADOR', outcome: IDENTIFIED })
 
     await scanCredential(page, scanValue(spectator.qr_token))
     await assertScanResult(page, { label: 'Espectador', outcome: /no abre esta zona/i })

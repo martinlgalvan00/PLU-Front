@@ -6,6 +6,29 @@ import { acceptCookies } from './ticket-purchase-helpers.js'
  * Login de staff al panel. Apaga el tour y deja el sidebar expandido para
  * que los specs no dependan de un viewport concreto.
  */
+/**
+ * Entra a una sección desde la barra lateral del panel.
+ *
+ * Personas, Cobros y Shop son submenús: el título sólo despliega sus vistas, y
+ * la vista se elige adentro (`view`, p. ej. 'Atletas' o 'Configuración'). El
+ * resto de las secciones son ítems sueltos y alcanza con el nombre.
+ */
+export async function openAdminNav(page, label, view) {
+  const shell = page.locator('.admin-shell')
+  const byLabel = (text) => page.getByText(text, { exact: true })
+  if (!view) {
+    await shell.locator('.ant-menu-item').filter({ has: byLabel(label) }).first().click()
+    return
+  }
+  const submenu = shell
+    .locator('.ant-menu-submenu')
+    .filter({ has: page.locator('.ant-menu-submenu-title', { has: byLabel(label) }) })
+    .first()
+  const title = submenu.locator('.ant-menu-submenu-title').first()
+  if ((await title.getAttribute('aria-expanded')) !== 'true') await title.click()
+  await submenu.locator('.ant-menu-sub .ant-menu-item').filter({ has: byLabel(view) }).click()
+}
+
 export async function loginAsAdmin(page, { email, password }) {
   await page.addInitScript(() => {
     localStorage.setItem('plu-tour-mode', 'off')
