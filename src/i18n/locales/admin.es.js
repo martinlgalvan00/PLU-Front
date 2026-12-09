@@ -1,4 +1,7 @@
+import manualEntry from './admin.manualEntry.es.js'
+
 export default {
+  manualEntry,
   // Compartido entre secciones: la vista es de solo lectura para el rol
   // activo. El motivo puntual va en el `title` del tag (ver AdminReadOnlyTag).
   readonlyTag: 'Solo lectura',
@@ -2140,15 +2143,6 @@ export default {
     ticketsOpen: 'Habilitar venta',
     ticketsClose: 'Cerrar venta',
     ticketsOpenedToast: 'Venta de entradas habilitada. El público ya puede comprar.',
-    coachTitle: 'Entrenador en la inscripción',
-    coachOn: 'Se pide',
-    coachOff: 'No se pide',
-    coachDetailOn: 'Para inscribirse, cada atleta responde quién es su entrenador/a. Se valida en el pesaje.',
-    coachDetailOff: 'La inscripción no pregunta por el entrenador.',
-    coachEnable: 'Pedir entrenador',
-    coachDisable: 'Dejar de pedirlo',
-    coachOnToast: 'Listo: la inscripción pide el entrenador.',
-    coachOffToast: 'La inscripción ya no pide el entrenador.',
     ticketsClosedToast: 'Venta de entradas cerrada.',
     ticketsNeedPrice: 'Falta un tipo de entrada con precio: sin eso el botón no muestra el valor.',
     ticketsEditTypes: 'Editar tipos',
@@ -2878,7 +2872,24 @@ export default {
       verifying: 'Verificando…',
       ready: 'Cámara lista, apuntá al QR',
       starting: 'Iniciando cámara…',
-      permission: 'No pudimos acceder a la cámara. Revisá los permisos del navegador.',
+      permission: 'El navegador no deja usar la cámara en esta página. Mientras tanto, validá por código.',
+      // Pasos para habilitarla desde el navegador: pedirla otra vez no muestra
+      // ningún cartel. Cuando se habilita, la cámara arranca sola.
+      permissionSteps: {
+        lock: 'Tocá el candado (o «Aa») junto a la dirección.',
+        allow: 'En Cámara, elegí Permitir.',
+        back: 'Volvé a esta pantalla: la cámara arranca sola.',
+      },
+      cameraTitle: {
+        permission: 'La cámara está bloqueada',
+        missing: 'No hay una cámara disponible',
+        busy: 'La cámara está ocupada',
+        unknown: 'La cámara no arrancó',
+      },
+      retryAllowed: 'Ya la permití',
+      retryCamera: 'Probar la cámara',
+      switchCamera: 'Cambiar de cámara',
+      fullscreen: 'Pantalla completa',
       camera: {
         missing: 'No encontramos una cámara disponible en este equipo. Usá el modo manual.',
         busy: 'La cámara está en uso por otra app o pestaña. Cerrala y reintentá.',
@@ -2892,6 +2903,27 @@ export default {
       feedbackLabel: 'Alertas del escaneo',
       soundToggle: 'Sonido al escanear',
       vibrateToggle: 'Vibración al escanear',
+      // Rótulos visibles bajo cada ícono. Están dentro del nombre accesible
+      // (label in name): quien usa voz dice lo que ve.
+      soundShort: 'Sonido',
+      vibrateShort: 'Vibración',
+      torchShort: 'Linterna',
+      speakShort: 'Cantar',
+      // Qué hacer después de cada veredicto, debajo del título. Mismo criterio
+      // que el tutorial del puesto: si no pasa, se deriva a la mesa.
+      next: {
+        checked_in: 'Pasa. Ya podés escanear al siguiente.',
+        already_used: 'No pasa: este QR ya se usó. Si dice que no entró, derivá a la mesa.',
+        wrong_zone: 'Es válida, pero para otra puerta. Indicale a cuál ir o pedile el otro QR si tiene dos.',
+        not_found: 'No es de este evento o no existe. No pasa: derivá a la mesa.',
+        not_found_search:
+          'Probá con el DNI o el número de compra en Código. Si no aparece, no pasa: derivá a la mesa.',
+        invalid: 'No es un QR de PLU. Pedile el QR de su cuenta o de su entrada.',
+        other_event: 'Es de otro evento. No pasa: derivá a la mesa.',
+        not_ready: 'Todavía no está habilitado. No pasa: derivá a la mesa.',
+        no_registration: 'La afiliación sola no habilita. Para entrar a ver necesita una entrada.',
+        expired: 'Ya no vale para hoy. No pasa: derivá a la mesa.',
+      },
       outcome: {
         ready: 'Habilitado para ingresar',
         checked_in: 'Ingreso registrado correctamente',
@@ -2971,6 +3003,16 @@ export default {
         wrongZone: 'No habilita esta zona',
       },
       door: {
+        chipReview_one: '1 para revisar',
+        chipReview_other: '{{count}} para revisar',
+        reviewTitle: 'Para revisar ({{count}})',
+        reviewHint:
+          'Entraron sin señal y, al enviarlos, el ingreso no se pudo confirmar. Buscá a la persona en el lugar y verificá su credencial.',
+        reviewTruncated: 'Se muestran los {{shown}} más recientes.',
+        reasonUnknown: 'No se sabe si quedó registrado: verificalo en el panel',
+        admittedAt: 'Pasó a las {{time}}',
+        retryAt: 'Reintenta a las {{time}}',
+        allSent: 'Todo enviado',
         chipOffline: 'Sin conexión · {{count}} por sincronizar',
         chipPending: '{{count}} por sincronizar',
         chipSending: 'Enviando {{count}}…',
@@ -7922,8 +7964,26 @@ export default {
     historyToggle: 'Historial de escaneos',
     listToggle: 'Allowlist del evento',
     progressAria: 'Avance del ingreso',
+    paperTitle: 'Listado en papel',
+    paperHint: 'Respaldo si se cae todo: elegí las iniciales y descargá el PDF.',
     progressDone: 'ingresaron',
     progressOf: 'de {{total}}',
+    // Cifras de la puerta. Cuentan credenciales de la lista (no escaneos):
+    // "Por entrar" es lo que falta, no el total de habilitados.
+    metric: {
+      done: 'Adentro',
+      doneShort: 'Adentro',
+      doneHint: 'de {{total}} en la lista · {{percent}} %',
+      ready: 'Por entrar',
+      readyShort: 'Por entrar',
+      readyHint: 'todavía afuera · {{enabled}} habilitados',
+      pending: 'No pueden entrar',
+      pendingShort: 'Sin acceso',
+      pendingHint: 'sin pago o fuera de vigencia',
+      total: 'En la lista',
+      totalShort: 'Lista',
+      totalHint: '{{athletes}} atletas · {{spectators}} entradas',
+    },
     exports: 'Descargar',
     syncSaved: 'Lista guardada {{time}}',
     syncRefresh: 'Actualizar',

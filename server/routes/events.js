@@ -810,8 +810,6 @@ const eventStateSchema = z
     registrationClosesAt: nullableWindowDateTime,
     // Venta pública de entradas, sin reescribir días ni tipos.
     ticketsEnabled: z.boolean().optional(),
-    // El torneo exige "¿Quién es tu entrenador/a?" antes de crear la orden.
-    registrationAsksCoach: z.boolean().optional(),
   })
   .refine(
     (body) =>
@@ -821,8 +819,7 @@ const eventStateSchema = z
       body.capacityProgressPublic !== undefined ||
       body.registrationOpensAt !== undefined ||
       body.registrationClosesAt !== undefined ||
-      body.ticketsEnabled !== undefined ||
-      body.registrationAsksCoach !== undefined,
+      body.ticketsEnabled !== undefined,
     'No hay ningún cambio para aplicar.',
   )
   .refine(
@@ -1036,24 +1033,6 @@ async function mergePublicSurfaceMaterialsCompat(client, { slug, surface }) {
       .eq('slug', slug),
     'No se pudo guardar la superficie pública del evento.',
   )
-}
-
-/**
- * Prende o apaga la pregunta del entrenador en la inscripción. Columna propia
- * (no `rules`): el upsert del editor reconstruye `rules` y la borraría.
- */
-async function saveRegistrationAsksCoach(client, { slug, enabled }) {
-  const result = await client
-    .from('events')
-    .update({ registration_asks_coach: enabled === true })
-    .eq('slug', slug)
-    .select('id')
-    .maybeSingle()
-  if (result.error && isMissingSchemaColumn(result.error)) {
-    throw new HttpError(503, 'Falta aplicar la migración de entrenadores en la base.')
-  }
-  const row = assertSupabaseResult(result, 'No se pudo guardar la pregunta del entrenador.')
-  if (!row) throw new HttpError(404, 'El evento no existe.')
 }
 
 /**
@@ -2013,10 +1992,6 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
         if (ticketSalesSaved) {
           await mergeTicketSalesSwitch(client, { slug, enabled: body.ticketsEnabled === true })
         }
-        const asksCoachSaved = body.registrationAsksCoach !== undefined
-        if (asksCoachSaved) {
-          await saveRegistrationAsksCoach(client, { slug, enabled: body.registrationAsksCoach === true })
-        }
 
         let result = null
         if (stateChanges) {
@@ -2046,7 +2021,7 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
         const event = events.find((candidate) =>
           result
             ? candidate.id === result.event?.id
-            : (windowSaved || ticketSalesSaved || asksCoachSaved) && candidate.slug === slug,
+            : (windowSaved || ticketSalesSaved) && candidate.slug === slug,
         )
         if (!event) {
           throw new HttpError(503, 'El estado se guardó, pero no se pudo volver a leer.')

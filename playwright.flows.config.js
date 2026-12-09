@@ -20,9 +20,16 @@ export default defineConfig({
   testDir: './e2e/flows',
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  fullyParallel: false,
+  // Con un solo worker los tests siguen corriendo de a uno; `fullyParallel`
+  // hace que el CI los reparta por test (no por archivo) entre sus dos
+  // shards. Ningún flujo comparte estado: cada uno arma su API simulada.
+  fullyParallel: true,
   workers: 1,
-  retries: 0,
+  // En CI, un reintento: el primer test de la suite puede llegar antes de que
+  // Vite termine de compilar el chunk que pide, y en runners cargados hubo
+  // cierres del pase de puerta durante una captura que en local no se repiten.
+  // Lo que pasa al segundo intento queda como "flaky" en el reporte.
+  retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { outputFolder: 'e2e/.report-flows', open: 'never' }]],
   outputDir: 'e2e/.test-results-flows',
   use: {

@@ -61,14 +61,14 @@
 .admin-pricing__subtitle {
   font-size: 0.88rem;
   line-height: 1.45;
-  max-width: 46ch;
+  max-width: 64ch;
 }
 
 .admin-pricing__block-head p {
   font-size: 0.8rem;
   line-height: 1.4;
   margin-top: 0.2rem;
-  max-width: 42ch;
+  max-width: 64ch;
 }
 
 .admin-pricing__eyebrow {

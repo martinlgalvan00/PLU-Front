@@ -1,9 +1,102 @@
 import { useState } from 'react'
-import { Flame, GraduationCap, History, Ticket, UserRound } from 'lucide-react'
+import { CalendarDays, Flame, GraduationCap, History, Ticket, UserRound, Users } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatScheduleTime } from '../../lib/eventSchedule.js'
+import { formatScheduleDate, formatScheduleTime } from '../../lib/eventSchedule.js'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
+
+/** Fecha de hoy en Argentina (AAAA-MM-DD): el día del torneo es el de la sede, no el del teléfono. */
+function todayInArgentina(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
+}
+
+/**
+ * Cuándo compite: "sáb 12 dic · Día 1 · Ronda 4.A" y, debajo, "Inicio 14:00 ·
+ * Plataforma 1". Marca si es hoy: quien escanea ve al instante al que vino
+ * otro día, y a quién mandar a qué plataforma.
+ */
+function StationSchedule({ schedule, locale, t }) {
+  const date = formatScheduleDate({ dayDate: schedule.date }, locale)
+  const main = [date, schedule.day, schedule.session].filter(Boolean).join(' · ')
+  if (!main) return null
+  const starts = formatScheduleTime(schedule.startsAt, locale)
+  const weighIn = formatScheduleTime(schedule.weighInAt, locale)
+  const detail = [
+    weighIn && `${t('securityGate.station.schedule.weighIn')} ${weighIn}`,
+    starts && `${t('securityGate.station.schedule.starts')} ${starts}`,
+    schedule.platform,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const today = schedule.date ? schedule.date === todayInArgentina() : null
+  return (
+    <div
+      className="station-result__fact station-result__schedule"
+      data-today={today === null ? undefined : String(today)}
+    >
+      <CalendarDays size={18} aria-hidden />
+      <span>
+        {t('securityGate.station.schedule.label')} <strong>{main}</strong>
+        {today !== null ? (
+          <span className="station-result__schedule-day">
+            {t(`securityGate.station.schedule.${today ? 'today' : 'otherDay'}`)}
+          </span>
+        ) : null}
+        {detail ? <span className="station-result__schedule-detail">{detail}</span> : null}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * A quién entrena en este torneo (vínculo validado en el pesaje) y cuándo
+ * compite cada uno: en la entrada en calor el entrenador entra por sus
+ * atletas, y quien escanea ve al instante si alguno compite hoy y en qué tanda.
+ */
+function StationCoaching({ coaching, more = 0, locale, t }) {
+  const today = todayInArgentina()
+  return (
+    <div className="station-result__fact station-result__coaching">
+      <Users size={18} aria-hidden />
+      <div>
+        <p className="station-result__coaching-label">{t('securityGate.station.coaching.label')}</p>
+        <ul className="station-result__coaching-list">
+          {coaching.map((item, index) => {
+            const schedule = item.schedule
+            const isToday = item.today || (schedule?.date ? schedule.date === today : false)
+            const when = schedule
+              ? [
+                  formatScheduleDate({ dayDate: schedule.date }, locale),
+                  schedule.day,
+                  schedule.session,
+                  formatScheduleTime(schedule.startsAt, locale),
+                  schedule.platform,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : ''
+            return (
+              <li key={`${item.name}-${index}`} data-today={isToday ? 'true' : undefined}>
+                <strong>{item.name}</strong>
+                {isToday ? (
+                  <span className="station-result__schedule-day">
+                    {t('securityGate.station.coaching.today')}
+                  </span>
+                ) : null}
+                {when ? <span className="station-result__schedule-detail">{when}</span> : null}
+              </li>
+            )
+          })}
+        </ul>
+        {more > 0 ? (
+          <p className="station-result__schedule-detail">
+            {t('securityGate.station.coaching.more', { count: more })}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Resultado del puesto de Seguridad: el veredicto a escala y, debajo, a quién
@@ -15,6 +108,9 @@ const ZERO_WIDTH = String.fromCharCode(0x200b)
  *
  * `clearMs` dibuja una barra que se vacía hasta que la pantalla vuelve a
  * "Listo": quien está en la puerta sabe cuánto le queda para cotejar la foto.
+ *
+ * `next` es qué hacer ahora (pasa y sigue, o a dónde derivar): el veredicto
+ * solo dice qué pasó, y en la puerta no hay tiempo de deducir el resto.
  */
 export default function SecurityStationResult({
   status,
@@ -25,12 +121,14 @@ export default function SecurityStationResult({
   scanId = 0,
   clearMs = 0,
   note = '',
+  next = '',
 }) {
   const { t, locale } = useI18n()
   const name = person?.name ?? t('securityGate.station.unnamed')
+  const coaching = person?.coaching ?? []
   const kind = person
     ? person.kind === 'athlete'
-      ? t('securityGate.station.athlete')
+      ? t(`securityGate.station.${coaching.length ? 'athleteCoach' : 'athlete'}`)
       : person.credential
     : null
   // Qué credencial es va aparte y arriba del nombre: es lo primero que
@@ -61,6 +159,7 @@ export default function SecurityStationResult({
         <Icon className="station-result__icon" size={34} aria-hidden />
         <strong>{label}</strong>
       </div>
+      {next && <p className="station-result__next">{next}</p>}
       {/* QR de la hoja de práctica: la ficha es real, el ingreso no. */}
       {person?.practice && (
         <p className="station-result__practice">
@@ -101,6 +200,17 @@ export default function SecurityStationResult({
               {meta && <p className="station-result__meta">{meta}</p>}
             </div>
           </div>
+          {person.schedule ? (
+            <StationSchedule schedule={person.schedule} locale={locale} t={t} />
+          ) : null}
+          {coaching.length ? (
+            <StationCoaching
+              coaching={coaching}
+              more={person.coachingMore ?? 0}
+              locale={locale}
+              t={t}
+            />
+          ) : null}
           {person.warmup && (
             <p className="station-result__fact" data-allowed={String(person.warmup.allowed)}>
               <Flame size={18} aria-hidden />

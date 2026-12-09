@@ -57,40 +57,140 @@ const TINT_GOLD = 2
 export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
 
 /**
- * Línea de tiempo del video, en segundos:
+ * Línea de tiempo del video, en segundos (la del de 15; ver `storyScript`):
  *
- *   0.0 – 1.3  apertura: se enciende el foco, el marco se dibuja desde arriba
- *              y el sello (escudo PLU y, si el torneo tiene, el suyo) se
- *              enciende en el centro con un anillo de luz y un reflejo.
- *   1.3 – 2.2  el sello y la marca suben juntos al encabezado.
- *   1.7 – 4.6  el cartel se arma, de arriba hacia abajo.
- *   4.6 – 7.0  el cartel queda armado; el polvo sigue flotando en la luz
- *              hasta el final y la cámara se termina de asentar.
+ *   0.0 – 0.9  el magnesio se junta: desde el primer cuadro el foco ya está
+ *              encendido a media luz y los escudos se ven en el centro (el
+ *              primer cuadro es la miniatura que muestran WhatsApp y la
+ *              galería: nunca negro). El polvo es chupado en espiral hacia
+ *              los escudos cada vez más rápido, con un núcleo de luz que
+ *              crece y dos anillos que se cierran.
+ *   0.9        impacto: fogonazo, onda de luz, sacudón de cámara y el polvo
+ *              explota desde el centro en chispas con estela. El sello (escudo
+ *              PLU y, si el torneo tiene, el suyo) entra de golpe y se asienta.
+ *   2.2 – 3.15 el sello y la marca suben juntos al encabezado.
+ *   2.75 – 6.1 el nombre del atleta: el polvo vuela y forma las letras, el
+ *              nombre se enciende, lo cruza un reflejo y se deshace en polvo
+ *              que se lleva el viento.
+ *   5.9 – 9.35 la cuenta regresiva protagonista: el número gigante rueda como
+ *              un marcador hasta el día real, aterriza con un golpe de luz,
+ *              entran "FALTAN" y "DÍAS", y el número vuela achicándose hasta
+ *              su lugar en el cartel.
+ *   8.9 – ~12  el cartel se arma alrededor del número, de arriba hacia abajo;
+ *              el nombre entra letra por letra y la cápsula de la cuenta
+ *              regresiva se cierra como remate.
+ *   ~12 – fin  el cartel queda armado para leerlo y nada se detiene: la bruma
+ *              sube, el haz se balancea, el polvo deriva en corrientes y un
+ *              reflejo recorre cada pieza por turno.
  *
- * El PNG es el último cuadro (`STORY_STILL_TIME`): la imagen fija es
- * exactamente lo que se ve al terminar el video.
+ * El de 20 s tiene el mismo guion con más aire: el nombre y el número quedan
+ * más tiempo en pantalla y el cartel armado dura más. El PNG es el último
+ * cuadro del video de 15 s (`STORY_STILL_TIME`); el de 20 s termina en la
+ * misma pieza (solo cambia por dónde anda el polvo).
  */
-export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 7 })
+export const STORY_DURATIONS = Object.freeze([15, 20])
+export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: STORY_DURATIONS[0] })
+
+/** Segundo del último cuadro de un video de `duration` segundos. */
+export function storyStillTime(duration = STORY_TIMELINE.duration) {
+  return (Math.round(STORY_TIMELINE.fps * duration) - 1) / STORY_TIMELINE.fps
+}
 
 /** Segundo del último cuadro del video; la imagen fija es ese cuadro. */
-export const STORY_STILL_TIME =
-  (Math.round(STORY_TIMELINE.fps * STORY_TIMELINE.duration) - 1) / STORY_TIMELINE.fps
+export const STORY_STILL_TIME = storyStillTime()
+
+/** Una duración de las ofrecidas (cualquier otro valor cae en la de base). */
+export function storyDuration(value) {
+  const seconds = Number(value)
+  return STORY_DURATIONS.includes(seconds) ? seconds : STORY_TIMELINE.duration
+}
 
 // Cámara: el plano arranca apenas más cerca y se acerca a su lugar durante todo
 // el video, para que ningún tramo quede muerto. Llega a 1 en el último cuadro.
 const CAMERA = Object.freeze({ from: 1.035, originY: HEIGHT * 0.46 })
 
+// El golpe de la apertura: foco, onda de luz y la explosión de magnesio. Antes,
+// el polvo se junta en el centro.
+const IMPACT = 0.9
+
+// Antes del golpe la escena ya se ve: el foco a media luz, el fondo apenas
+// velado y los escudos en el centro, chicos y tenues. El impacto los enciende.
+const PRELIT = Object.freeze({ beam: 0.5, base: 0.62, marks: 0.6, marksScale: 0.9 })
+
+// Pieza de un torneo con escudo propio (Pitbull Classic): el video abre con
+// ese escudo solo, grande y casi encendido en el centro (es la miniatura y lo
+// que hace que la historia sea del torneo y no una plantilla). Con el impacto
+// se corre a su lugar y entra el de PLU a su lado.
+const LEAD = Object.freeze({ alpha: 0.92, scale: 1.8, slide: 0.6, follow: 0.06 })
+
 const INTRO = Object.freeze({
   // El sello sube al encabezado.
-  flight: { start: 1.3, duration: 0.95 },
+  flight: { start: IMPACT + 1.3, duration: 0.95 },
   // Reflejo que cruza los escudos ya encendidos, antes de subir.
-  glint: { start: 0.66, duration: 0.66, band: 130 },
+  glint: { start: IMPACT + 0.52, duration: 0.66, band: 130 },
 })
 
-// Reflejo sobre el titular, una vez armado, y otro breve sobre los escudos del
-// encabezado mientras el cartel está quieto: la pieza no tiene tramos muertos.
-const SHEEN = Object.freeze({ start: 3.05, duration: 1.3, band: 230 })
-const HEADER_GLINT = Object.freeze({ start: 5.1, duration: 0.8, band: 60 })
+// Entre el sello y el cartel, el centro del cuadro es un escenario: primero el
+// nombre del atleta formado con polvo y después la cuenta regresiva gigante.
+const STAGE_Y = 990
+
+// La cuenta regresiva protagonista: el número rueda grande en el centro,
+// aterriza y vuela achicándose a su lugar en el cartel.
+const HERO = Object.freeze({ size: 620, roll: 1.25, flight: 0.8 })
+
+// Lo que cada duración le suma a los dos momentos quietos (el nombre encendido
+// y el número aterrizado). Las entradas van a la misma velocidad en las dos: el
+// de 20 s no es el de 15 en cámara lenta, se toma más tiempo donde luce y deja
+// más cartel armado para leer al final.
+const HOLDS = Object.freeze({ 15: { name: 0, count: 0 }, 20: { name: 1, count: 1.3 } })
+
+/**
+ * Los tiempos de los tramos del medio para una duración (el sello es igual en
+ * todas). `name` y `count` dicen si la pieza tiene nombre y cuenta regresiva:
+ * el tramo que falta no deja hueco.
+ *
+ *   name:  { start, lit, out }   el polvo vuela, las letras se encienden, el viento
+ *   count: { start, land, leave } entra el número, aterriza, vuela al cartel
+ *   block: cuándo empieza a armarse el cartel
+ *   handoff: cuándo el número llega a su lugar en el cartel
+ */
+export function storyScript(duration, { name = true, count = true } = {}) {
+  const hold = HOLDS[storyDuration(duration)]
+  const script = { name: null, count: null, block: 0, handoff: null }
+  let at = IMPACT + 2.1
+  // Ritmo apretado a propósito: el cartel armado es lo que se lee y se
+  // captura, y en el de 15 s quedaba quieto apenas 2 s.
+  if (name) {
+    const start = IMPACT + 1.85
+    script.name = { start, lit: start + 1.1, out: start + 2.25 + hold.name }
+    // Lo que tarda el polvo del nombre en juntarse en el centro.
+    at = script.name.out + (count ? 0.6 : 0.45)
+  }
+  if (count) {
+    const land = at + 0.15 + HERO.roll
+    script.count = { start: at, land, leave: land + 0.85 + hold.count }
+    script.block = script.count.leave + 0.35
+    script.handoff = script.count.leave + HERO.flight
+  } else {
+    script.block = name ? script.name.out + 0.55 : IMPACT + 1.95
+  }
+  return script
+}
+
+// Reflejos: sobre el titular una vez armado, sobre la cuenta regresiva cuando
+// aterriza y, en el tramo armado, uno por turno sobre cada pieza.
+const SHEEN = Object.freeze({ delay: 1.1, duration: 1.3, band: 230 })
+const COUNT_GLINT = Object.freeze({ delay: 0.1, duration: 0.9, band: 120 })
+const NAME_GLINT = Object.freeze({ duration: 1, band: 110 })
+const HEADER_GLINT = Object.freeze({ duration: 0.8, band: 60 })
+const HANDLE_GLINT = Object.freeze({ duration: 0.9, band: 70 })
+// Un reflejo cada tanto: lo bastante seguido para que nada quede muerto, lo
+// bastante espaciado para no volverse una vidriera. Ninguno llega al final.
+const CYCLE = Object.freeze({ period: 2.3, tail: 0.5 })
+
+// En el cartel, la cápsula y sus palabras se cierran alrededor del número como
+// remate, cuando terminó el resto de la pila.
+const COUNTDOWN = Object.freeze({ delay: 0.15, duration: 0.7 })
 
 function readToken(name, fallback) {
   if (typeof document === 'undefined') return fallback
@@ -149,6 +249,8 @@ const clamp01 = (value) => (value < 0 ? 0 : value > 1 ? 1 : value)
 const lerp = (a, b, p) => a + (b - a) * p
 const easeOutCubic = (p) => 1 - (1 - p) ** 3
 const easeOutQuint = (p) => 1 - (1 - p) ** 5
+const easeOutExpo = (p) => (p >= 1 ? 1 : 1 - 2 ** (-10 * p))
+const easeInCubic = (p) => p * p * p
 const easeInOutCubic = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
 const easeInOutSine = (p) => -(Math.cos(Math.PI * p) - 1) / 2
 
@@ -322,6 +424,35 @@ function drawPortrait(ctx, img, { obsidian }) {
 const BEAM_TOP = -90
 const BEAM_COLOR = [140, 200, 236]
 
+/**
+ * Estilos de la pieza, a elección del atleta. Todos salen de la paleta
+ * Argentine Strength y cambian solo la luz (fondo, foco y bruma): textos,
+ * acentos y composición son los mismos, así ninguno se lee como otra marca.
+ *
+ * - atlantico: el foco celeste sobre azul atlántico (el de siempre).
+ * - obsidiana: negro y plata, el foco blanco; el más sobrio.
+ *
+ * (Un tercero en azul nacional se probó y se descartó: con más luz quemaba
+ * los textos celestes de arriba y con menos se confundía con atlántico.)
+ */
+const STORY_LOOKS = Object.freeze({
+  atlantico: { glow: null, beam: BEAM_COLOR, peak: 1, haze: ['117, 191, 234', '245, 250, 255'] },
+  // --plu-cool-700 / --plu-carbon, foco platino y bruma titanio.
+  obsidiana: {
+    glow: { top: '#17222f', mid: '#0c1118' },
+    beam: [220, 231, 240],
+    peak: 0.86,
+    haze: ['168, 183, 200', '245, 250, 255'],
+  },
+})
+
+export const STORY_STYLES = Object.freeze(Object.keys(STORY_LOOKS))
+
+/** Un estilo de los ofrecidos (cualquier otro valor cae en el de base). */
+export function storyStyle(value) {
+  return Object.prototype.hasOwnProperty.call(STORY_LOOKS, value) ? value : STORY_STYLES[0]
+}
+
 /** Medio ancho del cono a la altura `y`. */
 const beamHalf = (y) => lerp(150, 620, clamp01((y - BEAM_TOP) / (HEIGHT - BEAM_TOP)))
 
@@ -333,7 +464,8 @@ function beamAt(x, y) {
   return across * (1 - 0.5 * clamp01(y / HEIGHT))
 }
 
-function buildBeam(random) {
+function buildBeam(random, look = STORY_LOOKS.atlantico) {
+  const color = look.beam
   const beam = makeCanvas()
   const ctx = beam.getContext('2d')
   const image = ctx.createImageData(WIDTH, HEIGHT)
@@ -353,7 +485,7 @@ function buildBeam(random) {
     profile[i] = across * streaks
   }
 
-  const peak = 0.36
+  const peak = 0.36 * look.peak
   for (let y = 0; y < HEIGHT; y += 1) {
     const half = beamHalf(y)
     const fall = peak * (1 - 0.55 * clamp01((y - BEAM_TOP) / (HEIGHT - BEAM_TOP)))
@@ -373,9 +505,9 @@ function buildBeam(random) {
         if (e < 1) light += 0.14 * (1 - e) ** 2
       }
       const index = (y * WIDTH + x) * 4
-      px[index] = BEAM_COLOR[0] * light + random() - 0.5
-      px[index + 1] = BEAM_COLOR[1] * light + random() - 0.5
-      px[index + 2] = BEAM_COLOR[2] * light + random() - 0.5
+      px[index] = color[0] * light + random() - 0.5
+      px[index + 1] = color[1] * light + random() - 0.5
+      px[index + 2] = color[2] * light + random() - 0.5
       px[index + 3] = 255
     }
   }
@@ -398,6 +530,87 @@ function ditherCanvas(ctx, random) {
   ctx.putImageData(image, 0, 0)
 }
 
+// ---- Bruma -----------------------------------------------------------------------
+//
+// Humo de magnesio suspendido en el aire: nubes muy tenues dibujadas en chico
+// (sale suave al agrandarlas) que se repiten de arriba abajo, así pueden subir
+// sin fin. Dos capas a distinta velocidad y con vaivén opuesto: el fondo nunca
+// está quieto, ni siquiera donde no hay polvo. Se agranda una sola vez al
+// preparar la escena: agrandarla en cada cuadro costaba más que todo el polvo.
+
+const HAZE_SCALE = 9
+// A qué escala se guarda (y se suma) la bruma: un tercio de la final.
+const HAZE_PREVIEW = 3
+const HAZE_W = 136 // 1224 px: sobra a los costados para el vaivén
+const HAZE_H = 214 // 1926 px: un poco más que el cuadro
+
+function buildHaze(random, look = STORY_LOOKS.atlantico) {
+  const small = makeCanvas(HAZE_W, HAZE_H)
+  const ctx = small.getContext('2d')
+  for (let i = 0; i < 46; i += 1) {
+    const x = random() * HAZE_W
+    const y = random() * HAZE_H
+    const r = 10 + random() * 34
+    const a = 0.05 + random() * 0.1
+    const color = random() < 0.75 ? look.haze[0] : look.haze[1]
+    // Repetida arriba y abajo: la capa empalma consigo misma al subir.
+    for (const dy of [-HAZE_H, 0, HAZE_H]) {
+      const blob = ctx.createRadialGradient(x, y + dy, 0, x, y + dy, r)
+      blob.addColorStop(0, `rgba(${color}, ${a})`)
+      blob.addColorStop(1, `rgba(${color}, 0)`)
+      ctx.fillStyle = blob
+      ctx.fillRect(x - r, y + dy - r, r * 2, r * 2)
+    }
+  }
+  // Se guarda a un tercio de la resolución final: la bruma es un desenfoque
+  // ×9 y ampliarla 3× al pegarla no se nota.
+  const canvas = makeCanvas(HAZE_W * HAZE_PREVIEW, HAZE_H * HAZE_PREVIEW)
+  const big = canvas.getContext('2d')
+  big.imageSmoothingEnabled = true
+  big.imageSmoothingQuality = 'high'
+  big.drawImage(small, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+const HAZE_LAYERS = [
+  { rise: 26, sway: 46, swayRate: 0.05, phase: 0, alpha: 0.6 },
+  { rise: 11, sway: -34, swayRate: 0.033, phase: 2.1, alpha: 0.45 },
+]
+
+/**
+ * Las dos capas se suman en un lienzo a un tercio de resolución y entran al
+ * cuadro con un solo pegado ampliado. Antes eran cuatro pegados de pantalla
+ * completa por cuadro: casi la mitad del tiempo de dibujo en equipos sin GPU.
+ */
+function drawHaze(ctx, scene, time, level) {
+  const shrink = HAZE_SCALE / HAZE_PREVIEW
+  const height = HAZE_H * HAZE_PREVIEW
+  const width = HAZE_W * HAZE_PREVIEW
+  if (!scene.hazeBuffer) scene.hazeBuffer = makeCanvas(Math.ceil(WIDTH / shrink), Math.ceil(HEIGHT / shrink))
+  const buffer = scene.hazeBuffer
+  const bctx = buffer.getContext('2d')
+  bctx.globalCompositeOperation = 'source-over'
+  bctx.globalAlpha = 1
+  bctx.clearRect(0, 0, buffer.width, buffer.height)
+  bctx.globalCompositeOperation = 'lighter'
+  HAZE_LAYERS.forEach((layer, index) => {
+    const image = scene.haze[index]
+    // Mismo movimiento que en pantalla completa, en coordenadas del búfer.
+    const x = ((WIDTH - HAZE_W * HAZE_SCALE) / 2 + layer.sway * Math.sin(layer.phase + time * layer.swayRate * TAU)) / shrink
+    let y = -(((layer.rise * time + index * 600) % (HAZE_H * HAZE_SCALE)) / shrink)
+    bctx.globalAlpha = Math.min(1, layer.alpha * level)
+    for (; y < buffer.height; y += height) bctx.drawImage(image, x, y, width, height)
+  })
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  // Bilineal: sobre un desenfoque no se distingue del bicúbico y, sin GPU,
+  // cuesta una fracción.
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'low'
+  ctx.drawImage(buffer, 0, 0, buffer.width * shrink, buffer.height * shrink)
+  ctx.restore()
+}
+
 // ---- Polvo en la luz -----------------------------------------------------------
 
 /** Sprites de bokeh y motas de luz (el grano fino va al búfer de píxeles). */
@@ -412,7 +625,23 @@ function buildSprites() {
     ctx.fillRect(0, 0, 128, 128)
     return canvas
   })
-  return { bokeh }
+  // Bokeh de lente: un disco parejo con el borde apenas más brillante y un
+  // canto suave, como la luz fuera de foco de un objetivo de verdad.
+  const lens = TINTS.map((color) => {
+    const canvas = makeCanvas(128, 128)
+    const ctx = canvas.getContext('2d')
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
+    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.5)`)
+    gradient.addColorStop(0.72, `rgba(${r}, ${g}, ${b}, 0.56)`)
+    gradient.addColorStop(0.86, `rgba(${r}, ${g}, ${b}, 0.72)`)
+    gradient.addColorStop(0.93, `rgba(${r}, ${g}, ${b}, 0.3)`)
+    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 128, 128)
+    return canvas
+  })
+  return { bokeh, lens }
 }
 
 /**
@@ -428,76 +657,137 @@ function buildDust(random, motion, { dense }) {
     const u = Math.max(random(), 1e-6)
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * random())
   }
-  const span = HEIGHT + 80
+  const span = HEIGHT + DRIFT_MARGIN * 2
 
-  const count = dense ? 2800 : 2000
+  // Menos y más ricas: polvo finísimo al fondo y, en el medio, motas nítidas
+  // de las que algunas llevan halo y otras destellan al cruzar la luz. Con el
+  // doble (y todas iguales) se leía como nieve.
+  const count = dense ? 1150 : 850
   const motes = []
   for (let i = 0; i < count; i += 1) {
-    const far = random() < 0.45
+    const far = random() < 0.5
     const tintRoll = random()
     // Concentradas en el haz, con algunas sueltas en todo el lienzo.
     const x = random() < 0.72 ? CX + gauss() * 250 : random() * WIDTH
+    const roll = random()
     motes.push({
       x,
       y: random() * span,
-      r: far ? 0.45 + random() * 0.55 : 0.6 + random() ** 2.6 * 1.7,
-      tint: tintRoll > 0.992 ? TINT_GOLD : tintRoll > 0.36 ? TINT_ICE : TINT_SKY,
-      alpha: (0.4 + random() * 0.6) * (far ? 0.55 : 1),
+      r: far ? 0.4 + random() * 0.5 : 0.65 + random() ** 2.4 * 1.8,
+      tint: tintRoll > 0.993 ? TINT_GOLD : tintRoll > 0.36 ? TINT_ICE : TINT_SKY,
+      alpha: (0.45 + random() * 0.55) * (far ? 0.5 : 1),
       depth: far ? DEPTH_FAR : DEPTH_MID,
-      // Px por segundo: el plano de atrás sube más lento (paralaje).
-      rise: far ? 7 + motion() * 12 : 13 + motion() * 24,
-      sway: far ? 4 + motion() * 8 : 7 + motion() * 18,
-      swayRate: 0.07 + motion() * 0.2,
+      // Px por segundo: lento, como polvo suspendido; las corrientes ponen el
+      // resto del movimiento. El plano de atrás, más lento todavía (paralaje).
+      rise: far ? 8 + motion() * 14 : 16 + motion() * 28,
+      sway: far ? 4 + motion() * 6 : 6 + motion() * 10,
+      swayRate: 0.08 + motion() * 0.18,
       wave: motion() * TAU,
-      // Un tercio titila: atrapa la luz y la suelta.
-      twinkle: motion() < 0.33 ? 0.55 : 0,
-      twinkleRate: 0.35 + motion() * 0.9,
+      // Un tercio titila apenas; unas pocas destellan de golpe (atrapan la
+      // luz un instante) y otras llevan un halo suave.
+      twinkle: motion() < 0.33 ? 0.35 : 0,
+      twinkleRate: 0.3 + motion() * 0.7,
+      sparkle: !far && roll < 0.1 ? 0.25 + motion() * 0.35 : 0,
+      halo: !far && roll >= 0.1 && roll < 0.38,
+      // Cuánto tarda en llegar a su lugar después de la explosión inicial.
+      burst: 0.7 + motion() * 1.1,
+      // Cuánto gira (en radianes) mientras lo chupa el centro antes del golpe.
+      spin: 0.5 + motion() * 1.3,
     })
   }
 
-  // Bokeh: pocas motas grandes y desenfocadas, cerca de la cámara y hacia los
-  // costados, para dar profundidad sin tapar el cartel.
-  const bokeh = Array.from({ length: dense ? 26 : 18 }, () => {
+  // Bokeh de lente: pocas luces grandes fuera de foco, cerca de la cámara y
+  // hacia los costados, para dar profundidad sin tapar el cartel.
+  const bokeh = Array.from({ length: dense ? 13 : 9 }, () => {
     const side = random() < 0.5 ? -1 : 1
     return {
-      x: CX + side * (300 + random() * 280),
+      // Bien afuera de la columna del texto: adentro se leían como burbujas.
+      x: CX + side * (360 + random() * 260),
       y: random() * span,
-      r: 12 + random() * 26,
+      r: 26 + random() * 40,
       tint: random() < 0.7 ? TINT_SKY : TINT_ICE,
-      alpha: 0.05 + random() * 0.09,
+      alpha: 0.03 + random() * 0.05,
       rise: 18 + motion() * 26,
-      sway: 10 + motion() * 24,
-      swayRate: 0.05 + motion() * 0.12,
+      sway: 10 + motion() * 20,
+      swayRate: 0.05 + motion() * 0.1,
       wave: motion() * TAU,
     }
   })
 
-  // Motas de luz: unas pocas que brillan de verdad y suben más rápido por el
-  // eje del haz. Una de cada cuatro es oro (acento, nunca protagonista).
-  const glints = Array.from({ length: 14 }, (_, index) => ({
+  // Motas de luz: unas pocas que brillan de verdad y suben por el eje del
+  // haz. Oro, una de cada siete (acento, nunca protagonista).
+  const glints = Array.from({ length: 12 }, (_, index) => ({
     x: CX + gauss() * 170,
     y: random() * span,
     r: 3 + motion() * 3.5,
-    tint: index % 4 === 1 ? TINT_GOLD : TINT_ICE,
-    rise: 34 + motion() * 30,
-    sway: 8 + motion() * 16,
+    tint: index % 7 === 3 ? TINT_GOLD : TINT_ICE,
+    rise: 36 + motion() * 36,
+    sway: 10 + motion() * 18,
     swayRate: 0.1 + motion() * 0.2,
     wave: motion() * TAU,
-    pulse: 0.5 + motion() * 0.6,
+    pulse: 0.4 + motion() * 0.6,
+    // Las motas de luz salen primero de la explosión: chispas.
+    burst: 0.5 + motion() * 0.6,
   }))
 
   return { motes, bokeh, glints }
 }
 
-/** Posición de una partícula que sube y da la vuelta fuera de cuadro. */
+/**
+ * Corrientes de aire que se curvan: un campo de remolinos lentos (el rotor de
+ * una suma de ondas que avanzan) desplaza cada mota en las dos direcciones.
+ * Las vecinas se mueven juntas y, al subir, cruzan remolinos distintos: el
+ * polvo se enrosca como humo dentro del haz, en vez de subir en fila. No se
+ * integra nada: la posición sale del tiempo, así cualquier cuadro (y la
+ * imagen fija) se dibuja igual cada vez.
+ */
+const FLOW = [
+  { kx: 0.0075, ky: 0.0052, w: 0.34, p: 0.3, a: 30 },
+  { kx: -0.0048, ky: 0.0094, w: -0.28, p: 2.1, a: 22 },
+  { kx: 0.0118, ky: -0.0072, w: 0.45, p: 4.4, a: 12 },
+].map((wave) => ({ ...wave, k: Math.hypot(wave.kx, wave.ky) }))
+
+/** Margen fuera de cuadro donde las motas dan la vuelta (más de lo que las mueve el campo). */
+const DRIFT_MARGIN = 120
+
+function flowAt(x, y, time) {
+  let dx = 0
+  let dy = 0
+  for (const wave of FLOW) {
+    const c = Math.cos(wave.kx * x + wave.ky * y + wave.w * time + wave.p) * wave.a
+    dx += (c * wave.ky) / wave.k
+    dy -= (c * wave.kx) / wave.k
+  }
+  return { dx, dy }
+}
+
+/** Posición de una partícula que sube (enroscándose) y da la vuelta fuera de cuadro. */
 function floatAt(particle, time) {
-  const span = HEIGHT + 80
+  const span = HEIGHT + DRIFT_MARGIN * 2
   let y = particle.y - particle.rise * time
   y -= Math.floor(y / span) * span
+  y -= DRIFT_MARGIN
+  const x = particle.x + Math.sin(particle.wave + time * particle.swayRate * TAU) * particle.sway
+  const { dx, dy } = flowAt(x, y, time)
   return {
-    x: particle.x + Math.sin(particle.wave + time * particle.swayRate * TAU) * particle.sway,
-    y: y - 40 + Math.sin(particle.wave * 1.7 + time * particle.swayRate * 3.1) * particle.sway * 0.25,
+    x: x + dx,
+    y: y + dy + Math.sin(particle.wave * 1.7 + time * particle.swayRate * 3.1) * particle.sway * 0.25,
   }
+}
+
+/**
+ * La explosión de la apertura: hasta `IMPACT` la partícula no existe; después
+ * sale de un punto cercano al sello y frena hasta su lugar. `amount` es 0 en
+ * el centro y 1 cuando ya flota libre; `flash` la hace brillar mientras vuela.
+ */
+function burstAt(particle, at, time, origin) {
+  if (time < IMPACT) return null
+  const amount = easeOutExpo(phase(time, IMPACT, particle.burst ?? 1))
+  if (amount >= 1) return { x: at.x, y: at.y, flash: 0 }
+  // Un poco de dispersión en el origen para que no salga de un solo píxel.
+  const ox = origin.x + Math.cos(particle.wave) * 26
+  const oy = origin.y + Math.sin(particle.wave * 1.3) * 18
+  return { x: lerp(ox, at.x, amount), y: lerp(oy, at.y, amount), flash: 1 - amount }
 }
 
 // ---- Grano en un búfer de píxeles ---------------------------------------------
@@ -577,6 +867,40 @@ function splat(buffer, x, y, r, tint, alpha) {
   markDirty(buffer, minX, minY, maxX, maxY)
 }
 
+/**
+ * Mota rápida con estela: varios discos entre donde estaba hace un instante y
+ * donde está, más intensos hacia la cabeza. Así una chispa se lee como chispa
+ * (y no como un punto que salta) en un video a 30 cuadros.
+ */
+/**
+ * Estela continua, como un cometa: la cabeza nítida y la cola que se afina y
+ * se apaga. Con pocas muestras (antes, 7 como mucho) los trazos rápidos salían
+ * cortados en rayitas.
+ */
+function streak(buffer, x0, y0, x1, y1, r, tint, alpha) {
+  let length = Math.hypot(x1 - x0, y1 - y0)
+  // Cola con tope: las chispas más rápidas de la explosión dejaban trazos
+  // largos que, con pocas muestras, salían punteados.
+  if (length > STREAK_MAX) {
+    const keep = STREAK_MAX / length
+    x0 = x1 + (x0 - x1) * keep
+    y0 = y1 + (y0 - y1) * keep
+    length = STREAK_MAX
+  }
+  const count = Math.min(14, Math.max(1, Math.ceil(length / 2.5)))
+  if (count === 1) {
+    splat(buffer, x1, y1, r, tint, alpha)
+    return
+  }
+  for (let i = 1; i <= count; i += 1) {
+    const f = i / count
+    splat(buffer, lerp(x0, x1, f), lerp(y0, y1, f), r * (0.55 + 0.45 * f), tint, alpha * f * f)
+  }
+}
+
+/** Largo máximo de la cola de una chispa, en px. */
+const STREAK_MAX = 34
+
 function markDirty(buffer, x0, y0, x1, y1) {
   if (x0 < buffer.x0) buffer.x0 = Math.max(0, x0)
   if (y0 < buffer.y0) buffer.y0 = Math.max(0, y0)
@@ -635,48 +959,185 @@ function placeY(y, { scale, shift }) {
   return CAMERA.originY + shift + (y - CAMERA.originY) * scale
 }
 
+function drawLens(ctx, sprites, tint, x, y, r, alpha) {
+  if (alpha <= 0.002) return
+  ctx.globalAlpha = Math.min(1, alpha)
+  ctx.drawImage(sprites.lens[tint], x - r, y - r, r * 2, r * 2)
+}
+
 function drawSprite(ctx, sprites, tint, x, y, r, alpha) {
   if (alpha <= 0.002) return
   ctx.globalAlpha = Math.min(1, alpha)
   ctx.drawImage(sprites.bokeh[tint], x - r, y - r, r * 2, r * 2)
 }
 
-/** El foco se enciende en la apertura y después respira apenas. */
-function beamLevel(time) {
-  const on = easeOutCubic(phase(time, 0.05, 1.2))
-  return (0.5 + 0.5 * on) * (1 + 0.06 * Math.sin(time * 1.3))
+/**
+ * El foco golpea en el impacto (un fogonazo que se pasa de 1 y cae) y después
+ * respira con dos ritmos que no coinciden, así nunca queda quieto.
+ */
+/** Cuánto después de empezar el cartel se asienta el titular (el foco late). */
+const TITLE_SETTLE = 0.75
+
+/** Cuánto se apaga el polvo una vez armado el cartel. */
+const CALM = 0.5
+
+function beamLevel(time, script) {
+  if (time < IMPACT) return 0
+  const since = time - IMPACT
+  const on = easeOutCubic(phase(time, IMPACT, 0.45))
+  const breathe = 1 + 0.08 * Math.sin(time * 1.4) + 0.04 * Math.sin(time * 3.1 + 1.2)
+  // Cuando el número de la cuenta regresiva aterriza, el foco late una vez.
+  const land = script?.count ? time - script.count.land : -1
+  const thud = land >= 0 ? 0.45 * Math.exp(-land * 3.5) : 0
+  // Y otra vez, más suave, cuando el titular del cartel se asienta.
+  const settle = script ? time - (script.block + TITLE_SETTLE) : -1
+  const bloom = settle >= 0 ? 0.28 * Math.exp(-settle * 2.6) : 0
+  return on * breathe + 0.9 * Math.exp(-since * 4.5) + thud + bloom
+}
+
+/** El disco de la apertura: radio interior, ancho del anillo y cuánto se inclina (1 = de frente). */
+const DISK = Object.freeze({ inner: 230, band: 320, tilt: 0.3 })
+
+/**
+ * Antes del golpe: el polvo, tenue y repartido en todo el cuadro, cae en
+ * órbita alrededor del escudo y forma un disco de luz inclinado que gira cada
+ * vez más rápido y más brillante. Un núcleo de luz crece en el centro. Al
+ * llegar a `IMPACT` todo colapsó ahí y de ahí sale la explosión.
+ */
+function drawGather(ctx, scene, time, travel) {
+  const origin = { x: CX, y: scene.lockup.centerY }
+  // Arranca ya en movimiento: el primer cuadro tiene estelas, no puntos quietos.
+  const pullAt = (at) => clamp01((at + 0.2) / (IMPACT + 0.2)) ** 2.4
+  const pull = pullAt(time)
+  const before = pullAt(time - 1 / 45)
+  // Disco de luz: el polvo suelto cae en órbita alrededor del escudo, se
+  // aplana en un anillo inclinado y gira cada vez más rápido hasta colapsar
+  // en el centro con el golpe.
+  const place = (mote, amount) => {
+    const home = floatAt(mote, 0)
+    const dx = home.x - origin.x
+    const dy = home.y - origin.y
+    const reach = Math.hypot(dx, dy)
+    const settle = easeInOutCubic(clamp01(amount * 1.6))
+    const angle = Math.atan2(dy, dx) + mote.spin * (amount * 2.2 + amount ** 3 * 5)
+    const radius = lerp(reach, DISK.inner + (reach % DISK.band), settle) * (1 - amount ** 3)
+    const flat = lerp(1, DISK.tilt, settle)
+    return {
+      x: origin.x + Math.cos(angle) * radius,
+      y: origin.y + Math.sin(angle) * radius * flat,
+      // La mitad de adelante del disco (abajo) brilla más: se lee inclinado.
+      front: Math.sin(angle) * settle,
+    }
+  }
+  const buffer = grainBuffer(scene)
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+
+  // El foco, a media luz, que se va cargando hasta el golpe.
+  ctx.save()
+  applyDepth(ctx, depthOf(DEPTH_MID, travel))
+  ctx.translate(CX, BEAM_TOP)
+  ctx.rotate(beamSway(time))
+  ctx.translate(-CX, -BEAM_TOP)
+  ctx.globalAlpha = PRELIT.beam * (0.85 + 0.3 * pull)
+  ctx.drawImage(scene.beam, 0, 0)
+  ctx.restore()
+
+  // Núcleo: un punto de luz que se carga.
+  const core = 36 + 220 * pull
+  const glow = ctx.createRadialGradient(origin.x, origin.y, 0, origin.x, origin.y, core)
+  glow.addColorStop(0, 'rgba(245, 250, 255, 0.9)')
+  glow.addColorStop(0.25, 'rgba(117, 191, 234, 0.4)')
+  glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
+  ctx.globalAlpha = 0.12 + 0.75 * pull ** 1.5
+  ctx.fillStyle = glow
+  ctx.fillRect(origin.x - core, origin.y - core, core * 2, core * 2)
+
+  for (const mote of scene.dust.motes) {
+    const from = place(mote, before)
+    const to = place(mote, pull)
+    // Desde el primer cuadro el polvo se ve en todo el cuadro, y se aviva a
+    // medida que se junta.
+    const alpha =
+      mote.alpha * (0.42 + 1.7 * pull) * (0.45 + 0.55 * beamAt(to.x, to.y) + 0.6 * pull) * (0.8 + 0.4 * to.front)
+    streak(buffer, from.x, from.y, to.x, to.y, mote.r, mote.tint, alpha)
+  }
+  flushGrainBuffer(buffer, ctx)
+  ctx.restore()
+}
+
+/** El haz se balancea apenas, como un foco colgado: dos ritmos que no coinciden. */
+function beamSway(time) {
+  return 0.014 * Math.sin(time * 0.37) + 0.006 * Math.sin(time * 0.91 + 1)
 }
 
 function drawLight(ctx, scene, time, travel) {
   const { dust, sprites } = scene
-  const level = beamLevel(time)
+  if (time < IMPACT) {
+    drawGather(ctx, scene, time, travel)
+    return
+  }
+  const level = beamLevel(time, scene.script)
+  const origin = { x: CX, y: scene.lockup.centerY }
+  // Cuando se arma el cartel el aire se asienta: el polvo baja a la mitad y
+  // el texto queda limpio (también en la imagen fija, que es el último cuadro).
+  const calm = 1 - CALM * easeInOutSine(phase(time, scene.script.block, 2.4))
+  // El bokeh, que está pegado a la cámara, aparece cuando el polvo ya se abrió.
+  const nearIn = easeOutCubic(phase(time, IMPACT + 0.25, 0.9))
   const buffer = grainBuffer(scene)
   const planes = DEPTHS.map((_, depth) => depthOf(depth, travel))
+  // Un instante antes: de ahí sale la estela de las chispas de la explosión.
+  const before = time - 1 / 45
 
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
 
   ctx.save()
   applyDepth(ctx, planes[DEPTH_MID])
+  ctx.translate(CX, BEAM_TOP)
+  ctx.rotate(beamSway(time))
+  ctx.translate(-CX, -BEAM_TOP)
   ctx.globalAlpha = Math.min(1, level)
   ctx.drawImage(scene.beam, 0, 0)
   ctx.restore()
 
+  drawHaze(ctx, scene, time, Math.min(1, level) * easeOutCubic(phase(time, IMPACT, 1.2)))
+
   for (const mote of dust.motes) {
     const plane = planes[mote.depth]
-    const at = floatAt(mote, time)
+    const at = burstAt(mote, floatAt(mote, time), time, origin)
+    if (!at) continue
     const x = placeX(at.x, plane)
     const y = placeY(at.y, plane)
-    // Brilla donde la toca la luz.
-    let alpha = mote.alpha * level * (0.05 + 0.95 * beamAt(at.x, at.y))
+    // Brilla donde la toca la luz (y se ve, más tenue, en todo el cuadro), y
+    // mucho más mientras vuela en la explosión.
+    let alpha = mote.alpha * level * calm * (0.2 + 0.8 * beamAt(at.x, at.y)) * (1 + 2.6 * at.flash)
     if (mote.twinkle) alpha *= 1 + mote.twinkle * Math.sin(mote.wave + time * mote.twinkleRate * TAU)
-    splat(buffer, x, y, mote.r * plane.scale, mote.tint, alpha)
+    const r = mote.r * plane.scale
+    if (at.flash > 0.04) {
+      const prev = burstAt(mote, floatAt(mote, before), before, origin) ?? origin
+      streak(buffer, placeX(prev.x, plane), placeY(prev.y, plane), x, y, r, mote.tint, alpha)
+      continue
+    }
+    // Destello: atrapa la luz un instante (un pico corto, no un parpadeo
+    // parejo) y brilla más cuanto más adentro del haz está.
+    let flare = 0
+    if (mote.sparkle) {
+      const wave = Math.max(0, Math.sin(mote.wave * 2.3 + time * mote.sparkle * TAU))
+      flare = wave ** 14 * (0.3 + 0.7 * beamAt(at.x, at.y))
+    }
+    splat(buffer, x, y, r * (1 + 0.5 * flare), mote.tint, alpha * (1 + 2.5 * flare))
+    // Halo suave alrededor de las motas que lo llevan (y del destello).
+    if (mote.halo || flare > 0.05) {
+      splat(buffer, x, y, r * (3 + 3 * flare), mote.tint, alpha * (0.06 + 0.22 * flare))
+    }
   }
   flushGrainBuffer(buffer, ctx)
 
   for (const glint of dust.glints) {
-    const at = floatAt(glint, time)
-    const light = 0.25 + 0.75 * beamAt(at.x, at.y)
+    const at = burstAt(glint, floatAt(glint, time), time, origin)
+    if (!at) continue
+    const light = Math.min(1.6, 0.25 + 0.75 * beamAt(at.x, at.y) + at.flash)
     const pulse = 0.55 + 0.45 * Math.sin(glint.wave + time * glint.pulse * TAU)
     const x = placeX(at.x, planes[DEPTH_MID])
     const y = placeY(at.y, planes[DEPTH_MID])
@@ -688,7 +1149,7 @@ function drawLight(ctx, scene, time, travel) {
   const near = planes[DEPTH_NEAR]
   for (const blur of dust.bokeh) {
     const at = floatAt(blur, time)
-    drawSprite(ctx, sprites, blur.tint, placeX(at.x, near), placeY(at.y, near), blur.r * near.scale, blur.alpha * level)
+    drawLens(ctx, sprites, blur.tint, placeX(at.x, near), placeY(at.y, near), blur.r * near.scale, blur.alpha * level * nearIn * calm)
   }
   ctx.restore()
 }
@@ -697,7 +1158,7 @@ function drawLight(ctx, scene, time, travel) {
 
 /** Filete perimetral que se dibuja desde arriba al centro hacia los dos lados. */
 function drawFrame(ctx, time) {
-  const p = easeInOutCubic(phase(time, 0.15, 1.5))
+  const p = easeInOutCubic(phase(time, IMPACT + 0.01, 1.5))
   if (p <= 0) return
   const right = WIDTH - FRAME_INSET
   const top = FRAME_INSET
@@ -753,6 +1214,8 @@ function lockupLayout({ logo, eventLogo }) {
     intro: row(big, 100, centerY - big / 2),
     divider: marks.length > 1,
     lineY: centerY + big / 2 + 64,
+    // Índice del escudo del torneo, si lo hay junto al de PLU.
+    lead: logo && eventLogo ? marks.length - 1 : null,
   }
 }
 
@@ -774,7 +1237,7 @@ function drawLockup(ctx, scene, time) {
 
   // Halo detrás del sello mientras está en el centro.
   if (introFade > 0 && lockup.marks.length) {
-    const bloom = easeOutCubic(phase(time, 0, 0.8)) * introFade
+    const bloom = easeOutCubic(phase(time, IMPACT, 0.5)) * introFade
     const r = lockup.big * 1.9
     const glow = ctx.createRadialGradient(CX, lockup.centerY, 0, CX, lockup.centerY, r)
     glow.addColorStop(0, 'rgba(117, 191, 234, 0.2)')
@@ -790,20 +1253,55 @@ function drawLockup(ctx, scene, time) {
 
   const boxes = lockup.intro.map((from, index) => {
     const to = lockup.header[index]
-    // Se encienden: de 75 % a pleno y de 93 % a su tamaño, uno tras otro.
-    const lit = easeOutCubic(phase(time, index * 0.1, 0.7))
-    const grow = 0.93 + 0.07 * lit
+    // Antes del golpe ya están, chicos y tenues, mientras el polvo se junta
+    // sobre ellos. Con el impacto se encienden de golpe, un 26 % más grandes,
+    // y se asientan a su tamaño frenando. Uno apenas después del otro.
+    const leads = lockup.lead === index
+    const follows = lockup.lead != null && !leads
+    const at = IMPACT + (lockup.lead == null ? index * 0.07 : follows ? LEAD.follow : 0)
+    const before = time < at
+    const charge = clamp01(time / at)
+    let lit
+    let grow
+    if (leads) {
+      // El escudo del torneo: casi encendido desde el primer cuadro.
+      lit = before
+        ? LEAD.alpha * (0.9 + 0.1 * charge)
+        : LEAD.alpha + (1 - LEAD.alpha) * easeOutCubic(phase(time, at, 0.16))
+      grow = before
+        ? LEAD.scale * (0.96 + 0.04 * charge)
+        : lerp(LEAD.scale, 1, easeOutExpo(phase(time, at, LEAD.slide)))
+    } else if (follows) {
+      // El de PLU entra de golpe con el impacto, al costado.
+      lit = before ? 0 : easeOutCubic(phase(time, at, 0.16))
+      grow = 1 + 0.26 * (1 - easeOutExpo(phase(time, at, 0.75)))
+    } else {
+      lit = before
+        ? PRELIT.marks * (0.85 + 0.15 * charge)
+        : PRELIT.marks + (1 - PRELIT.marks) * easeOutCubic(phase(time, at, 0.16))
+      grow = before
+        ? PRELIT.marksScale + 0.04 * charge
+        : 1 + 0.26 * (1 - easeOutExpo(phase(time, at, 0.75)))
+    }
+    // El que abre arranca en el centro y se corre a su lugar con el golpe.
+    const home = from.x + from.size / 2
+    const startX = leads ? lerp(CX, home, easeOutExpo(phase(time, at, LEAD.slide))) : home
     const size = lerp(from.size * grow, to.size, flight)
-    const cx = lerp(from.x + from.size / 2, to.x + to.size / 2, flight)
+    const cx = lerp(startX, to.x + to.size / 2, flight)
     const cy = lerp(from.y + from.size / 2, to.y + to.size / 2, flight)
-    return { x: cx - size / 2, y: cy - size / 2, size, alpha: 0.75 + 0.25 * lit, cx, cy }
+    return { x: cx - size / 2, y: cy - size / 2, size, alpha: lit, cx, cy }
   })
 
   if (introFade > 0) {
     // Anillo de luz alrededor de cada escudo: se dibuja una vuelta con una
     // cabeza brillante y se apaga cuando el sello empieza a subir.
     boxes.forEach((box, index) => {
-      const p = easeInOutCubic(phase(time, 0.12 + index * 0.12, 0.95))
+      // El escudo que abre se dibuja antes del golpe, mientras gira el disco;
+      // los demás, apenas después.
+      const p =
+        lockup.lead === index
+          ? easeInOutCubic(phase(time, 0.08, IMPACT - 0.1))
+          : easeInOutCubic(phase(time, IMPACT + 0.12 + index * 0.12, 0.85))
       if (p <= 0) return
       const radius = box.size / 2 + box.size * 0.07
       const start = -Math.PI / 2
@@ -823,7 +1321,7 @@ function drawLockup(ctx, scene, time) {
     })
 
     // Filete que se abre desde el centro debajo del sello, como un horizonte.
-    const open = easeOutQuint(phase(time, 0.35, 1))
+    const open = easeOutQuint(phase(time, IMPACT + 0.21, 1))
     if (open > 0) {
       const half = 280 * open
       const line = ctx.createLinearGradient(CX - half, 0, CX + half, 0)
@@ -840,7 +1338,7 @@ function drawLockup(ctx, scene, time) {
 
   // La marca en texto: aparece debajo del filete y sube con los escudos hasta
   // quedar chica debajo de ellos en el encabezado.
-  const words = easeOutCubic(phase(time, 0.45, 0.6))
+  const words = easeOutCubic(phase(time, IMPACT + 0.31, 0.6))
   if (words > 0) {
     const fromY = lockup.lineY + 62
     const scale = lerp(1, HEADER.wordSize / INTRO_WORD.size, flight)
@@ -881,7 +1379,588 @@ function drawLockup(ctx, scene, time) {
   ctx.restore()
 
   if (flight === 0) drawSweep(ctx, lockup.introSweep, phase(time, INTRO.glint.start, INTRO.glint.duration), INTRO.glint.band)
-  if (flight === 1) drawSweep(ctx, lockup.headerSweep, phase(time, HEADER_GLINT.start, HEADER_GLINT.duration), HEADER_GLINT.band)
+}
+
+/**
+ * El golpe de la apertura, sobre el fondo y debajo del cartel: un fogonazo
+ * celeste que nace en el sello y se apaga enseguida, y una onda de luz que
+ * sale de ahí hasta pasar los bordes.
+ */
+function drawImpact(ctx, scene, time) {
+  if (time < IMPACT) return
+  const since = time - IMPACT
+  const { x, y } = { x: CX, y: scene.lockup.centerY }
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+
+  const flash = Math.exp(-since * 7)
+  if (flash > 0.01) {
+    const r = 760
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r)
+    glow.addColorStop(0, 'rgba(245, 250, 255, 0.75)')
+    glow.addColorStop(0.16, 'rgba(117, 191, 234, 0.32)')
+    glow.addColorStop(0.5, 'rgba(117, 191, 234, 0.06)')
+    glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
+    ctx.globalAlpha = flash
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  }
+
+  // El destello cruza el cuadro: se estira desde el centro en un instante y
+  // se apaga despacio.
+  drawFlare(ctx, x, y, Math.exp(-since * 2.6), lerp(220, WIDTH * 1.1, easeOutExpo(phase(time, IMPACT, 0.35))))
+
+  // La onda nace en el borde del sello (no encima de los escudos) y se abre
+  // hasta pasar las esquinas; entra en dos cuadros para no ser un aro plano.
+  const wave = phase(time, IMPACT, 1.1)
+  if (wave < 1) {
+    const from = scene.lockup.big * 0.8
+    const grow = easeOutCubic(wave)
+    const fade = (1 - wave) ** 1.6 * clamp01(since / 0.06)
+    ctx.globalAlpha = 0.5 * fade
+    ctx.strokeStyle = ICE
+    ctx.lineWidth = 1.5 + 4 * (1 - grow)
+    ctx.beginPath()
+    ctx.arc(x, y, from + grow * 1150, 0, TAU)
+    ctx.stroke()
+    // Un eco más fino que sale un instante después.
+    const echo = easeOutCubic(phase(time, IMPACT + 0.12, 1.1))
+    ctx.globalAlpha = 0.26 * fade
+    ctx.strokeStyle = SKY
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(x, y, from * 0.85 + echo * 950, 0, TAU)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/**
+ * Destello anamórfico: una línea de luz horizontal que cruza el cuadro por
+ * (x, y), con un núcleo fino y un resplandor ancho, como el reflejo de una
+ * lente de cine. `strength` de 0 a 1; `reach` es el medio ancho.
+ */
+function drawFlare(ctx, x, y, strength, reach = WIDTH) {
+  if (strength <= 0.01) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const across = ctx.createLinearGradient(x - reach, 0, x + reach, 0)
+  across.addColorStop(0, 'rgba(117, 191, 234, 0)')
+  across.addColorStop(0.35, 'rgba(117, 191, 234, 0.35)')
+  across.addColorStop(0.5, 'rgba(245, 250, 255, 1)')
+  across.addColorStop(0.65, 'rgba(117, 191, 234, 0.35)')
+  across.addColorStop(1, 'rgba(117, 191, 234, 0)')
+  ctx.fillStyle = across
+  // Resplandor ancho y tenue, después el núcleo fino.
+  ctx.globalAlpha = 0.16 * strength
+  ctx.fillRect(x - reach, y - 26, reach * 2, 52)
+  ctx.globalAlpha = 0.32 * strength
+  ctx.fillRect(x - reach, y - 7, reach * 2, 14)
+  ctx.globalAlpha = 0.9 * strength
+  ctx.fillRect(x - reach, y - 1.5, reach * 2, 3)
+  ctx.restore()
+}
+
+/** Golpe de cámara del impacto: el plano entra apenas más cerca y vuelve. */
+function impactPunch(time) {
+  if (time < IMPACT) return 0
+  return 0.05 * (1 - easeOutExpo(phase(time, IMPACT, 0.7)))
+}
+
+/** Sacudón del impacto: unos cuadros de temblor que se apagan enseguida. */
+function impactShake(time) {
+  const since = time - IMPACT
+  if (since < 0 || since > 0.7) return { x: 0, y: 0 }
+  const decay = Math.exp(-since * 8)
+  return { x: 16 * decay * Math.sin(since * 67), y: 11 * decay * Math.cos(since * 53) }
+}
+
+// ---- El nombre, de polvo ---------------------------------------------------------
+//
+// Entre el sello y el cartel, el nombre del atleta ocupa la pieza solo: el
+// polvo vuela desde todo el cuadro y forma las letras (de izquierda a
+// derecha, como una ola), las letras se encienden con un fogonazo, las cruza
+// un reflejo y después el viento las deshace en polvo que sube y se pierde.
+// Los puntos salen de dibujar el nombre una vez y quedarse con sus píxeles.
+
+const NAME_POINTS = 2600
+
+// Partículas de apellido: van pegadas a la palabra que sigue ("DI SANTO",
+// "DE LA FUENTE"), nunca solas al final de un renglón.
+const NAME_PARTICLES = new Set(['DA', 'DE', 'DEL', 'DI', 'DO', 'DOS', 'DU', 'LA', 'LAS', 'LE', 'LOS', 'VAN', 'VON', 'Y'])
+
+/**
+ * El nombre en dos renglones parejos (nombre / apellido) y lo más grande que
+ * entra: "AGUSTIN / DI SANTO", no "AGUSTIN DI / SANTO". Una sola palabra va
+ * en un renglón.
+ */
+function fitNameLines(ctx, text, { family, maxSize, minSize, maxWidth }) {
+  const units = []
+  let pending = ''
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const joined = pending ? `${pending} ${word}` : word
+    if (NAME_PARTICLES.has(word)) pending = joined
+    else {
+      units.push(joined)
+      pending = ''
+    }
+  }
+  if (pending) {
+    if (units.length) units[units.length - 1] += ` ${pending}`
+    else units.push(pending)
+  }
+  ctx.font = `${HEADLINE_WEIGHT} ${maxSize}px ${family}`
+  const widthOf = (words) => ctx.measureText(words.join(' ')).width
+  let lines = [units.join(' ')]
+  if (units.length > 1) {
+    let best = Infinity
+    for (let cut = 1; cut < units.length; cut += 1) {
+      const widest = Math.max(widthOf(units.slice(0, cut)), widthOf(units.slice(cut)))
+      if (widest < best) {
+        best = widest
+        lines = [units.slice(0, cut).join(' '), units.slice(cut).join(' ')]
+      }
+    }
+  }
+  const widest = Math.max(...lines.map((line) => ctx.measureText(line).width))
+  const size = Math.max(minSize, Math.min(maxSize, Math.floor((maxSize * maxWidth) / widest)))
+  return { size, lines }
+}
+
+function buildNameReveal(name, display, random, motion) {
+  const text = String(name ?? '').trim().toUpperCase()
+  if (!text) return null
+  const measure = makeCanvas(8, 8).getContext('2d')
+  const { size, lines } = fitNameLines(measure, text, {
+    family: display,
+    maxSize: 230,
+    minSize: 96,
+    maxWidth: TEXT_WIDTH,
+  })
+  const leading = size * 0.92
+  const firstBaseline = STAGE_Y - ((lines.length - 1) * leading) / 2 + size * 0.36
+  const draw = (c) => {
+    c.font = `${HEADLINE_WEIGHT} ${size}px ${display}`
+    c.textAlign = 'center'
+    c.textBaseline = 'alphabetic'
+    lines.forEach((line, index) => c.fillText(line, CX, firstBaseline + index * leading))
+  }
+  const top = Math.floor(firstBaseline - size * 0.9)
+  const bottom = Math.ceil(firstBaseline + (lines.length - 1) * leading + size * 0.2)
+  const box = { x: 0, y: top, width: WIDTH, height: bottom - top }
+
+  // Las letras en hielo: la capa nítida que se enciende sobre el polvo.
+  const layer = makeCanvas(WIDTH, box.height)
+  const lctx = layer.getContext('2d')
+  lctx.translate(0, -top)
+  lctx.fillStyle = ICE
+  draw(lctx)
+
+  // Los puntos: un píxel de cada tantos donde hay letra.
+  const pixels = lctx.getImageData(0, 0, WIDTH, box.height).data
+  const found = []
+  const step = 3
+  let left = WIDTH
+  let right = 0
+  for (let y = 0; y < box.height; y += step) {
+    for (let x = 0; x < WIDTH; x += step) {
+      if (pixels[(y * WIDTH + x) * 4 + 3] > 150) {
+        found.push([x + random() * step, y + top + random() * step])
+        if (x < left) left = x
+        if (x > right) right = x
+      }
+    }
+  }
+  // Al azar y con tope: la cantidad no depende del largo del nombre.
+  for (let i = found.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1))
+    ;[found[i], found[j]] = [found[j], found[i]]
+  }
+  const width = Math.max(1, right - left)
+  const points = found.slice(0, NAME_POINTS).map(([x, y]) => {
+    const across = (x - left) / width
+    return {
+      x,
+      y,
+      // Cae desde el foco: sale de la fuente de luz, arriba, y baja por el
+      // cono hasta su letra, como arena que deja la luz. Antes venía de todo
+      // el cuadro y se leía como una nube de ruido.
+      fromX: CX + (random() - 0.5) * 2 * 260 * random(),
+      fromY: BEAM_TOP + 60 + random() * 260,
+      arrive: across * 0.5 + motion() * 0.3,
+      travel: 0.6 + motion() * 0.35,
+      r: 0.9 + random() ** 2 * 1.3,
+      tint: random() < 0.22 ? TINT_SKY : TINT_ICE,
+      wave: motion() * TAU,
+      // El viento sopla de izquierda a derecha: lo primero que se va es lo
+      // primero que llegó.
+      leave: across * 0.4 + motion() * 0.15,
+      vx: 120 + motion() * 260,
+      vy: -(60 + motion() * 240),
+      spin: (motion() - 0.5) * 3,
+    }
+  })
+  return {
+    points,
+    layer,
+    // Donde se borra con el viento (las letras con el borde fundido).
+    fade: makeCanvas(WIDTH, box.height),
+    box,
+    sweep: buildSweep((c) => {
+      c.fillStyle = ICE
+      draw(c)
+    }, box),
+  }
+}
+
+/** Dónde está un punto del nombre en `time` (o null si todavía no salió o ya se fue). */
+/**
+ * `gather` (si hay cuenta regresiva): cuándo nace el número. En vez de
+ * llevárselo el viento, el polvo del nombre se enrosca hacia el centro y se
+ * condensa ahí justo cuando aparece el número: una sola toma continua.
+ */
+function namePointAt(point, time, cue, gather = null) {
+  const go = cue.start + point.arrive
+  if (time < go) return null
+  // Si se junta en el centro, sale antes: tiene que llegar cuando nace el número.
+  const leaveAt = cue.out + point.leave * (gather ? 0.6 : 1)
+  if (time < leaveAt) {
+    const p = phase(time, go, point.travel)
+    // Baja por el cono: se abre hacia los costados al salir de la fuente
+    // (x llega antes) y frena al posarse en la letra. Ya en su lugar, tiembla
+    // apenas.
+    const ex = easeOutCubic(p)
+    const ey = easeInOutCubic(p)
+    const bend = Math.sin(Math.PI * p) * 28 * Math.sin(point.wave)
+    const jitter = p >= 1 ? 0.7 : 0
+    return {
+      x: lerp(point.fromX, point.x, ex) + bend + jitter * Math.sin(point.wave + time * 9),
+      y: lerp(point.fromY, point.y, ey) + jitter * Math.cos(point.wave * 1.3 + time * 7),
+      alpha: clamp01(p * 3),
+      speed: p < 1 ? 1 : 0,
+    }
+  }
+  const since = time - leaveAt
+  if (gather) {
+    const span = Math.max(0.25, gather - leaveAt)
+    const p = since / span
+    if (p >= 1) return null
+    // Arranca lento y se precipita, girando alrededor del centro.
+    const e = easeInCubic(p)
+    const tx = CX + Math.cos(point.wave) * 14
+    const ty = STAGE_Y + Math.sin(point.wave) * 14
+    const dx = point.x - tx
+    const dy = point.y - ty
+    const angle = point.spin * 0.9 * e
+    const keep = 1 - e
+    return {
+      x: tx + (dx * Math.cos(angle) - dy * Math.sin(angle)) * keep,
+      y: ty + (dx * Math.sin(angle) + dy * Math.cos(angle)) * keep,
+      alpha: 1 - p ** 4,
+      speed: 1,
+    }
+  }
+  // Se disipa rápido: no llega a cruzarse con el número que viene detrás.
+  const fade = 1 - since / 0.85
+  if (fade <= 0) return null
+  // El viento: empuja hacia la derecha y hacia arriba, cada vez más, con un
+  // remolino propio por mota.
+  return {
+    x: point.x + point.vx * since + 40 * Math.sin(point.wave + since * point.spin * 2) * since,
+    y: point.y + point.vy * since - 90 * since * since,
+    alpha: fade,
+    speed: 1,
+  }
+}
+
+function drawNameReveal(ctx, scene, time) {
+  const reveal = scene.nameReveal
+  const cue = scene.script.name
+  if (!reveal || !cue || time < cue.start || time > cue.out + 2) return
+  const buffer = grainBuffer(scene)
+  const before = time - 1 / 45
+  const gather = scene.countHero && scene.script.count ? scene.script.count.start : null
+  // Mientras forma, más brillo; encendido, el polvo queda como chispas encima.
+  const lit = easeOutCubic(phase(time, cue.lit, 0.4))
+  for (const point of reveal.points) {
+    const at = namePointAt(point, time, cue, gather)
+    if (!at) continue
+    const twinkle = 0.75 + 0.25 * Math.sin(point.wave * 3 + time * 6)
+    const alpha = at.alpha * twinkle * (0.95 - 0.55 * lit * (time < cue.out ? 1 : 0))
+    const prev = at.speed ? namePointAt(point, before, cue, gather) : null
+    if (prev) streak(buffer, prev.x, prev.y, at.x, at.y, point.r, point.tint, alpha)
+    else splat(buffer, at.x, at.y, point.r, point.tint, alpha)
+  }
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  flushGrainBuffer(buffer, ctx)
+  ctx.restore()
+
+  // Las letras nítidas: se encienden con un fogonazo y se borran de izquierda
+  // a derecha cuando sopla el viento, con el borde fundido en el polvo.
+  if (lit <= 0) return
+  const { box } = reveal
+  // Con cuenta regresiva las letras se borran más rápido: el centro queda
+  // libre para el número.
+  const wind = easeInOutSine(phase(time, cue.out, gather ? 0.42 : 0.75))
+  if (wind >= 1) return
+  let layer = reveal.layer
+  if (wind > 0) {
+    const fctx = reveal.fade.getContext('2d')
+    const front = lerp(-160, WIDTH + 40, wind)
+    const edge = fctx.createLinearGradient(front, 0, front + 200, 0)
+    edge.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    edge.addColorStop(1, 'rgba(0, 0, 0, 1)')
+    fctx.globalCompositeOperation = 'copy'
+    fctx.drawImage(reveal.layer, 0, 0)
+    fctx.globalCompositeOperation = 'destination-in'
+    fctx.fillStyle = edge
+    fctx.fillRect(0, 0, WIDTH, box.height)
+    layer = reveal.fade
+  }
+  ctx.save()
+  // Un empujón lento hacia la cámara mientras está encendido.
+  const push = 1 + 0.035 * easeOutCubic(phase(time, cue.lit, cue.out - cue.lit + 0.8))
+  ctx.translate(CX, STAGE_Y)
+  ctx.scale(push, push)
+  ctx.translate(-CX, -STAGE_Y)
+  ctx.globalAlpha = lit
+  ctx.drawImage(layer, box.x, box.y)
+  // El destello de la apertura vuelve, más corto, cuando el nombre se enciende.
+  drawFlare(
+    ctx,
+    CX,
+    box.y + box.height / 2,
+    Math.exp(-Math.max(0, time - cue.lit) * 3) * lit * 0.85 * (1 - wind),
+    lerp(260, WIDTH * 0.95, easeOutExpo(phase(time, cue.lit, 0.4))),
+  )
+  const flash = Math.exp(-Math.max(0, time - cue.lit) * 5) * lit
+  if (flash > 0.02) {
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.shadowColor = SKY
+    ctx.shadowBlur = 40
+    ctx.globalAlpha = 0.9 * flash
+    ctx.drawImage(layer, box.x, box.y)
+  }
+  ctx.restore()
+  ctx.save()
+  ctx.translate(CX, STAGE_Y)
+  ctx.scale(push, push)
+  ctx.translate(-CX, -STAGE_Y)
+  drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.35, 1.05), 150)
+  ctx.restore()
+}
+
+// ---- La cuenta regresiva, protagonista ---------------------------------------
+//
+// Cuando el viento se lleva el nombre, el centro queda para el dato que más se
+// comparte: cuántos días faltan. "FALTAN" arriba, el número gigante rodando
+// como un marcador hasta el día real y "DÍAS" abajo. Al aterrizar, un golpe de
+// luz (el foco late con él) y un reflejo; después las palabras se apagan y el
+// número vuela achicándose hasta su lugar en la cápsula del cartel, que se
+// arma alrededor. "ES HOY" y "ES MAÑANA" entran enteros y se apagan.
+
+function buildCountHero(ctx, countdown, { display, body }) {
+  const text = String(countdown?.text ?? '').toUpperCase()
+  if (!text) return null
+  const parts = splitCountdown(text, String(countdown.value ?? ''))
+  if (!parts.digits.length) {
+    const fit = fitHeadline(ctx, text, { family: display, maxSize: 250, minSize: 120, maxWidth: TEXT_WIDTH, maxLines: 2 })
+    const leading = fit.size * 0.92
+    const first = STAGE_Y - ((fit.lines.length - 1) * leading) / 2 + fit.size * 0.36
+    return { parts, fit, baselines: fit.lines.map((_, index) => first + index * leading) }
+  }
+  const value = parts.digits.join('')
+  const size = fitSize(ctx, value, { weight: 600, family: display, size: HERO.size, minSize: 240, maxWidth: TEXT_WIDTH })
+  ctx.font = `600 ${size}px ${display}`
+  const cell = ctx.measureText('0').width
+  const left = CX - (cell * parts.digits.length) / 2
+  const xs = parts.digits.map((_, index) => left + cell * (index + 0.5))
+  // Barlow: la cifra mide ~0,7 de su cuerpo; el número queda centrado en el escenario.
+  const baseline = STAGE_Y + size * 0.35
+  const capTop = baseline - size * 0.7
+  const before = parts.before.trim()
+  const after = parts.after.trim()
+  const wordSize = fitSize(ctx, after, { weight: 600, family: display, size: 118, minSize: 64, maxWidth: TEXT_WIDTH, spacing: 14 })
+  const hero = {
+    parts,
+    size,
+    xs,
+    baseline,
+    before: before && { text: before, size: 40, y: capTop - 62, family: body },
+    after: after && { text: after, size: wordSize, y: baseline + wordSize + 34, family: display },
+    target: null,
+    // La ventana del rodillo: las cifras entran y salen fundidas, sin borde.
+    window: { top: Math.floor(capTop - size * 0.28), height: Math.ceil(size * 1.28) },
+  }
+  hero.roll = makeCanvas(WIDTH, hero.window.height)
+  hero.sweep = buildSweep(
+    (c) => {
+      c.font = `600 ${size}px ${display}`
+      c.fillStyle = ICE
+      c.textAlign = 'center'
+      parts.digits.forEach((digit, index) => c.fillText(digit, xs[index], baseline))
+    },
+    { x: 0, y: capTop - 20, width: WIDTH, height: size * 0.7 + 40 },
+  )
+  return hero
+}
+
+const ICE_RGB = [245, 250, 255]
+const SKY_RGB = [117, 191, 234]
+const mixRgb = (a, b, p) => `rgb(${a.map((value, index) => Math.round(lerp(value, b[index], p))).join(', ')})`
+
+function drawHeroWords(ctx, hero, alpha, lift) {
+  if (alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.textAlign = 'center'
+  if (hero.before) {
+    ctx.font = `700 ${hero.before.size}px ${hero.before.family}`
+    ctx.fillStyle = SKY
+    trackedCenter(ctx, hero.before.text, CX, hero.before.y + lift, 18)
+  }
+  if (hero.after) {
+    ctx.font = `600 ${hero.after.size}px ${hero.after.family}`
+    ctx.fillStyle = ICE
+    trackedCenter(ctx, hero.after.text, CX, hero.after.y - lift, 14)
+  }
+  ctx.restore()
+}
+
+/** El acercamiento lento del número quieto; se congela cuando empieza a volar. */
+function heroPush(time, cue) {
+  return 1 + 0.04 * easeInOutSine(phase(Math.min(time, cue.leave), cue.land, cue.leave - cue.land))
+}
+
+function drawCountHero(ctx, scene, time) {
+  const hero = scene.countHero
+  const cue = scene.script.count
+  if (!hero || !cue || time < cue.start) return
+  const { display } = scene.fonts
+  // Entra nítido: medio segundo a media opacidad se leía gris, apagado.
+  const enter = easeOutCubic(phase(time, cue.start, 0.3))
+  // El nacimiento: donde se condensó el polvo del nombre, un núcleo de luz
+  // se abre y de ahí sale el número.
+  const born = time - cue.start
+  const birth = born < 0.9 ? Math.exp(-born * 4.5) * clamp01(born / 0.05) : 0
+  if (birth > 0.01) {
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    const core = ctx.createRadialGradient(CX, STAGE_Y, 0, CX, STAGE_Y, 420)
+    core.addColorStop(0, 'rgba(245, 250, 255, 0.7)')
+    core.addColorStop(0.2, 'rgba(117, 191, 234, 0.25)')
+    core.addColorStop(1, 'rgba(117, 191, 234, 0)')
+    ctx.globalAlpha = birth
+    ctx.fillStyle = core
+    ctx.fillRect(CX - 420, STAGE_Y - 420, 840, 840)
+    ctx.restore()
+    drawFlare(ctx, CX, STAGE_Y, birth * 0.6, lerp(200, WIDTH * 0.8, easeOutExpo(clamp01(born / 0.35))))
+  }
+  const leave = phase(time, cue.leave, 0.4)
+  const out = 1 - easeOutCubic(leave)
+
+  // Sin número ("ES HOY"): el texto grande entra, late y se apaga.
+  if (!hero.parts.digits.length) {
+    const words = enter * out
+    const lift = (1 - enter) * 26 + easeInCubic(leave) * 30
+    if (words <= 0) return
+    ctx.save()
+    ctx.globalAlpha = words
+    ctx.font = `${HEADLINE_WEIGHT} ${hero.fit.size}px ${display}`
+    ctx.fillStyle = ICE
+    ctx.textAlign = 'center'
+    hero.fit.lines.forEach((line, index) => ctx.fillText(line, CX, hero.baselines[index] + lift))
+    ctx.restore()
+    return
+  }
+
+  // El número rueda solo; "FALTAN" y "DÍAS" entran cuando aterriza (así
+  // ninguna cifra en movimiento las cruza) y se apagan antes del vuelo.
+  const arrive = easeOutCubic(phase(time, cue.land - 0.05, 0.45))
+  const words = arrive * out
+  const lift = (1 - arrive) * 22 + easeInCubic(leave) * 30
+
+  // Sin lugar en el cartel al que volar, el número se apaga con las palabras.
+  const target = hero.target
+  const fly = target ? easeInOutCubic(phase(time, cue.leave, HERO.flight)) : 0
+  if (fly >= 1 || (!target && enter * out <= 0)) return
+
+  drawHeroWords(ctx, hero, words, lift)
+
+  const since = time - cue.land
+  ctx.save()
+  ctx.font = `600 ${hero.size}px ${display}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  if (fly <= 0) {
+    // Rueda hasta el día real; al aterrizar entra un poco más grande, se
+    // asienta y, quieto, se acerca apenas a la cámara hasta que vuela.
+    const roll = phase(time, cue.start + 0.15, HERO.roll)
+    const punch = since >= 0 ? 1 + 0.07 * (1 - easeOutExpo(phase(time, cue.land, 0.6))) : 1
+    const scale = punch * heroPush(time, cue)
+    ctx.globalAlpha = target ? enter : enter * out
+    ctx.translate(CX, STAGE_Y)
+    ctx.scale(scale, scale)
+    ctx.translate(-CX, -STAGE_Y)
+    ctx.fillStyle = ICE
+    if (roll < 1) {
+      const { top, height } = hero.window
+      const rctx = hero.roll.getContext('2d')
+      rctx.globalCompositeOperation = 'source-over'
+      rctx.clearRect(0, 0, WIDTH, height)
+      rctx.font = ctx.font
+      rctx.fillStyle = ICE
+      rctx.translate(0, -top)
+      drawRollingDigits(rctx, hero.parts.digits, hero.xs, hero.baseline, hero.size, roll)
+      rctx.setTransform(1, 0, 0, 1, 0, 0)
+      const fade = rctx.createLinearGradient(0, 0, 0, height)
+      fade.addColorStop(0, 'rgba(0, 0, 0, 0)')
+      fade.addColorStop(0.17, 'rgba(0, 0, 0, 1)')
+      fade.addColorStop(0.82, 'rgba(0, 0, 0, 1)')
+      fade.addColorStop(1, 'rgba(0, 0, 0, 0)')
+      rctx.globalCompositeOperation = 'destination-in'
+      rctx.fillStyle = fade
+      rctx.fillRect(0, 0, WIDTH, height)
+      ctx.drawImage(hero.roll, 0, top)
+    } else {
+      hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
+      // El golpe: las cifras se encienden celestes y se apagan.
+      const flash = Math.exp(-Math.max(0, since) * 4.5)
+      if (flash > 0.02) {
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.shadowColor = SKY
+        ctx.shadowBlur = 60
+        ctx.globalAlpha *= 0.85 * flash
+        hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
+      }
+    }
+    ctx.restore()
+    ctx.save()
+    ctx.translate(CX, STAGE_Y)
+    ctx.scale(scale, scale)
+    ctx.translate(-CX, -STAGE_Y)
+    drawSweep(ctx, hero.sweep, phase(time, cue.land + 0.3, 0.95), 160)
+    ctx.restore()
+    return
+  }
+
+  // El vuelo: cada cifra va del centro a su celda de la cápsula, achicándose y
+  // virando de hielo a celeste, hasta calzar con la que queda en el cartel.
+  // Sale de donde la dejó el acercamiento, sin salto.
+  const push = heroPush(time, cue)
+  const scale = lerp(push, target.size / hero.size, fly)
+  const fromY = STAGE_Y + (hero.baseline - STAGE_Y) * push
+  ctx.fillStyle = mixRgb(ICE_RGB, SKY_RGB, fly)
+  hero.parts.digits.forEach((digit, index) => {
+    const fromX = CX + (hero.xs[index] - CX) * push
+    ctx.save()
+    ctx.translate(lerp(fromX, target.xs[index], fly), lerp(fromY, target.baseline, fly))
+    ctx.scale(scale, scale)
+    ctx.fillText(digit, 0, 0)
+    ctx.restore()
+  })
+  ctx.restore()
 }
 
 /** Imagen centrada dentro de un cuadrado, sin deformarla. */
@@ -917,7 +1996,13 @@ function stack(blocks, start) {
     items.push(...block.build(y, clock))
     y += block.height
   }
-  return { items, end: clock.t }
+  // Los remates (la cuenta regresiva) entran cuando terminó el resto de la
+  // pila, aunque estén en el medio: su `start` cuenta desde ese momento.
+  const end = clock.t
+  for (const entry of items) {
+    if (entry.finale) entry.start += end + 0.25
+  }
+  return { items, end }
 }
 
 const spacer = (height) => ({ height, build: () => [] })
@@ -944,8 +2029,19 @@ function eyebrowBlock(text, { body }) {
 }
 
 /** Titular centrado; cada línea sale de abajo de su propio renglón. */
+/**
+ * El titular entra letra por letra, abriéndose desde el centro (donde cae el
+ * foco) hacia los costados: cada letra sube dentro de su renglón y, al
+ * llegar, se enciende un instante en celeste. El último cuadro dibuja el
+ * renglón entero; las letras van en la posición del prefijo medido (con su
+ * interletrado), así no hay salto al terminar.
+ */
+const LETTERS = Object.freeze({ spread: 0.34, rise: 0.72, glow: 0.55, fade: 4.2 })
+
 function headlineBlock(fit, { family, color }) {
   const { size, lines } = fit
+  const font = `${HEADLINE_WEIGHT} ${size}px ${family}`
+  const length = LETTERS.spread + LETTERS.rise + 0.25
   return {
     height: lines.length * size * 0.9 + 8,
     build: (y, clock) => {
@@ -954,22 +2050,81 @@ function headlineBlock(fit, { family, color }) {
       return lines.map((line, index) => {
         const baseline = y + size * 0.8 + index * size * 0.9
         const lineColor = typeof color === 'function' ? color(index) : color
+        const clipTop = baseline - size * 0.98
+        const clipBottom = baseline + size * 0.14
+        // Medidas y el brillo del renglón entero ya desenfocado: se arman la
+        // primera vez y cada letra recorta su parte (desenfocar en cada cuadro
+        // costaba 4 veces el cuadro entero).
+        let glyphs = null
+        let halo = null
+        const pad = Math.ceil(size * 0.4)
+        const layout = (c) => {
+          if (glyphs) return glyphs
+          const chars = [...line]
+          const total = c.measureText(line).width
+          const left = CX - total / 2
+          glyphs = chars.map((ch, i) => {
+            const x = left + c.measureText(chars.slice(0, i).join('')).width
+            const w = c.measureText(ch).width
+            return { ch, x, w, delay: LETTERS.spread * clamp01(Math.abs(x + w / 2 - CX) / (total / 2 || 1)) }
+          })
+          halo = makeCanvas(WIDTH, Math.ceil(clipBottom - clipTop) + pad * 2)
+          const hctx = halo.getContext('2d')
+          if (hctx) {
+            hctx.font = font
+            hctx.textAlign = 'center'
+            hctx.fillStyle = SKY
+            hctx.shadowColor = SKY
+            hctx.shadowBlur = size * 0.22
+            hctx.fillText(line, CX, baseline - clipTop + pad)
+          } else {
+            halo = null
+          }
+          return glyphs
+        }
         return item(
-          start + index * 0.12,
-          1,
-          'mask',
-          (c) => {
+          start + index * 0.14,
+          length,
+          'raw',
+          (c, p = 1) => {
             c.fillStyle = lineColor
-            c.font = `${HEADLINE_WEIGHT} ${size}px ${family}`
-            c.textAlign = 'center'
-            c.fillText(line, CX, baseline)
+            c.font = font
+            if (p >= 1) {
+              c.textAlign = 'center'
+              c.fillText(line, CX, baseline)
+              return
+            }
+            const t = p * length
+            const base = c.globalAlpha
+            c.textAlign = 'left'
+            c.save()
+            c.beginPath()
+            c.rect(0, clipTop, WIDTH, clipBottom - clipTop)
+            c.clip()
+            for (const glyph of layout(c)) {
+              const local = phase(t, glyph.delay, LETTERS.rise)
+              if (local <= 0) continue
+              c.globalAlpha = base * clamp01(local * 2.2)
+              c.fillText(glyph.ch, glyph.x, baseline + (1 - easeOutExpo(local)) * size * 0.95)
+            }
+            c.restore()
+            // El encendido: cada letra, al asentarse, brilla en celeste y se apaga.
+            if (!halo) return
+            c.save()
+            c.globalCompositeOperation = 'lighter'
+            for (const glyph of glyphs) {
+              const landed = t - glyph.delay - LETTERS.rise * 0.3
+              if (landed < 0) continue
+              const glow = Math.exp(-landed * LETTERS.fade)
+              if (glow < 0.03) continue
+              const sx = Math.max(0, Math.floor(glyph.x - pad / 2))
+              const sw = Math.min(WIDTH, Math.ceil(glyph.x + glyph.w + pad / 2)) - sx
+              c.globalAlpha = base * LETTERS.glow * glow
+              c.drawImage(halo, sx, 0, sw, halo.height, sx, clipTop - pad, sw, halo.height)
+            }
+            c.restore()
           },
-          {
-            clipTop: baseline - size * 0.98,
-            clipBottom: baseline + size * 0.14,
-            lift: size * 0.9,
-            headline: true,
-          },
+          { clipTop, clipBottom, lift: size * 0.9, headline: true },
         )
       })
     },
@@ -1051,10 +2206,240 @@ function lineBlock(ctx, text, { height, offset, weight, family, size, minSize, c
   }
 }
 
-/** Nombre del atleta y su línea de datos (o solo el dato si no hay nombre). */
-function athleteBlocks(ctx, { body }, name, detail) {
+/** "FALTAN 4 DÍAS" → { before: 'FALTAN ', digits: ['4'], after: ' DÍAS' }. */
+function splitCountdown(text, value) {
+  const at = value ? text.indexOf(value) : -1
+  return at >= 0
+    ? { before: text.slice(0, at), digits: [...value], after: text.slice(at + value.length) }
+    : { before: text, digits: [], after: '' }
+}
+
+/**
+ * Cifras que ruedan hacia abajo como un marcador (9, 8, 7… 4) y frenan sobre
+ * la cifra real. Con un 9 o con dos cifras dan una vuelta entera; las decenas,
+ * menos vueltas. `xs` es el centro de cada cifra.
+ */
+function drawRollingDigits(c, digits, xs, baseline, size, p) {
+  const settle = easeOutCubic(p)
+  const line = size * 1.08
+  const base = c.globalAlpha
+  c.textAlign = 'center'
+  digits.forEach((digit, index) => {
+    const target = Number(digit)
+    const last = index === digits.length - 1
+    const turns = !last ? 2 : digits.length === 1 && target < 9 ? 9 - target : 10
+    const travel = turns * (1 - settle)
+    const step = Math.floor(travel)
+    const frac = travel - step
+    // La cifra que sale baja; la que entra viene de arriba (el número
+    // disminuye, como una cuenta regresiva).
+    const show = (offset, n) => {
+      c.globalAlpha = base * clamp01(1 - Math.abs(offset) / line)
+      c.fillText(String((target + n) % 10), xs[index], baseline + offset)
+    }
+    show(-frac * line, step)
+    if (frac > 0) show((1 - frac) * line, step + 1)
+  })
+  c.globalAlpha = base
+}
+
+/**
+ * Cuenta regresiva del cartel: "FALTAN 4 DÍAS" dentro de una cápsula de un
+ * píxel. El número llega primero, volando desde el centro del cuadro
+ * (`handoff`), y queda solo en su lugar mientras el cartel se arma; la
+ * cápsula y las palabras se cierran a su alrededor como remate. "ES HOY" o
+ * "ES MAÑANA" no tienen número: entran enteros como remate.
+ */
+function countdownBlock(ctx, countdown, { display }, { handoff }) {
+  const text = String(countdown?.text ?? '').toUpperCase()
+  if (!text) return spacer(0)
+  const parts = splitCountdown(text, String(countdown.value ?? ''))
+  const spacing = 6
+  const size = fitSize(ctx, text, {
+    weight: 600,
+    family: display,
+    size: 54,
+    minSize: 36,
+    maxWidth: TEXT_WIDTH - 120,
+    spacing,
+  })
+  ctx.font = `600 ${size}px ${display}`
+  // Cada cifra ocupa la celda de un "0".
+  const cell = ctx.measureText('0').width + spacing
+  const beforeWidth = parts.before ? trackedWidth(ctx, parts.before, spacing) + spacing : 0
+  const afterWidth = parts.after ? trackedWidth(ctx, parts.after, spacing) : 0
+  const textWidth = beforeWidth + parts.digits.length * cell + afterWidth
+  const pillHeight = Math.round(size * 1.7)
+  const pillWidth = textWidth + 2 * Math.round(size * 0.95)
+  const height = pillHeight + 24
+
+  return {
+    height,
+    build: (y) => {
+      const top = y + 12
+      const middle = top + pillHeight / 2
+      const baseline = middle + size * 0.34
+      const left = CX - textWidth / 2
+      const xs = parts.digits.map((_, index) => left + beforeWidth + index * cell + (cell - spacing) / 2)
+      const box = { x: CX - pillWidth / 2, y: top, width: pillWidth, height: pillHeight }
+      const roundRect = (c, width) => {
+        const r = pillHeight / 2
+        const x = CX - width / 2
+        c.beginPath()
+        c.moveTo(x + r, top)
+        c.lineTo(x + width - r, top)
+        c.arc(x + width - r, middle, r, -Math.PI / 2, Math.PI / 2)
+        c.lineTo(x + r, top + pillHeight)
+        c.arc(x + r, middle, r, Math.PI / 2, Math.PI * 1.5)
+        c.closePath()
+      }
+      const drawWords = (c) => {
+        c.font = `600 ${size}px ${display}`
+        c.fillStyle = ICE
+        c.textAlign = 'left'
+        if (parts.before) tracked(c, parts.before, left, baseline, spacing)
+        if (parts.after) tracked(c, parts.after, left + beforeWidth + parts.digits.length * cell, baseline, spacing)
+      }
+      const drawDigits = (c) => {
+        c.font = `600 ${size}px ${display}`
+        c.fillStyle = SKY
+        c.textAlign = 'center'
+        parts.digits.forEach((digit, index) => c.fillText(digit, xs[index], baseline))
+      }
+      const entries = [
+        item(
+          0,
+          0.7,
+          'wipe',
+          (c, p = 1) => {
+            // La cápsula se abre desde el centro.
+            c.strokeStyle = 'rgba(117, 191, 234, 0.6)'
+            c.lineWidth = 1.5
+            c.globalAlpha *= clamp01(p * 2)
+            roundRect(c, Math.max(pillHeight, pillWidth * p))
+            c.stroke()
+          },
+          { finale: true },
+        ),
+        // Las palabras se acercan al número desde los costados.
+        item(
+          COUNTDOWN.delay,
+          COUNTDOWN.duration,
+          'raw',
+          (c, p = 1) => {
+            const e = easeOutCubic(p)
+            c.globalAlpha *= e
+            c.save()
+            c.translate(-(1 - e) * 22, 0)
+            c.beginPath()
+            c.rect(0, top, left + beforeWidth, pillHeight)
+            c.clip()
+            drawWords(c)
+            c.restore()
+            c.translate((1 - e) * 22, 0)
+            c.beginPath()
+            c.rect(left + beforeWidth, top, WIDTH, pillHeight)
+            c.clip()
+            drawWords(c)
+          },
+          {
+            countdown: true,
+            box,
+            finale: true,
+            shape: (c) => {
+              drawWords(c)
+              drawDigits(c)
+            },
+          },
+        ),
+      ]
+      if (parts.digits.length) {
+        // El número, quieto en su lugar desde que aterriza el que vuela.
+        entries.push(
+          item(handoff ?? 0, 0.001, 'raw', drawDigits, {
+            finale: handoff == null,
+            digits: { xs, baseline, size },
+          }),
+        )
+      }
+      return entries
+    },
+  }
+}
+
+/**
+ * El nombre del atleta en el cartel: entra letra por letra, cada una sube y
+ * se enciende un poco después de la anterior.
+ */
+/**
+ * El nombre del atleta, segundo en tamaño después del torneo: es su historia
+ * y tiene que leerse de un vistazo. En la tipografía del titular, mayúscula y
+ * con aire entre letras; entra letra por letra subiendo.
+ */
+const NAME_TRACK = 3
+
+function nameBlock(ctx, name, { display }) {
+  if (!name) return spacer(0)
+  const value = String(name).toUpperCase()
+  const chars = [...value]
+  const font = (size) => `${HEADLINE_WEIGHT} ${size}px ${display}`
+  // A lo ancho entra con su interletrado: se achica hasta que quepa.
+  let size = 84
+  const widthAt = (px) => {
+    ctx.font = font(px)
+    return ctx.measureText(value).width + NAME_TRACK * (chars.length - 1)
+  }
+  while (size > 52 && widthAt(size) > TEXT_WIDTH) size -= 2
+  ctx.font = font(size)
+  const total = widthAt(size)
+  const left = CX - total / 2
+  const offsets = chars.map((_, index) => ctx.measureText(chars.slice(0, index).join('')).width + NAME_TRACK * index)
+  const stagger = Math.min(0.045, 0.7 / chars.length)
+  const each = 0.5
+  const duration = each + stagger * chars.length
+  const draw = (c, baseline, alphaAt) => {
+    chars.forEach((char, index) => {
+      const q = alphaAt(index)
+      if (q <= 0) return
+      c.globalAlpha = q.alpha
+      c.fillText(char, left + offsets[index], baseline + q.lift)
+    })
+  }
+  return {
+    height: Math.round(size * 1.12),
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.3
+      const baseline = y + Math.round(size * 0.92)
+      return [
+        item(
+          start,
+          duration,
+          'raw',
+          (c, p = 1) => {
+            c.font = font(size)
+            c.fillStyle = ICE
+            c.textAlign = 'left'
+            const base = c.globalAlpha
+            const elapsed = p * duration
+            draw(c, baseline, (index) => {
+              if (p >= 1) return { alpha: base, lift: 0 }
+              const q = clamp01((elapsed - index * stagger) / each)
+              return q <= 0 ? 0 : { alpha: base * easeOutCubic(q), lift: (1 - easeOutQuint(q)) * 30 }
+            })
+            c.globalAlpha = base
+          },
+          { athlete: true, box: { x: 0, y: baseline - size, width: WIDTH, height: size * 1.25 } },
+        ),
+      ]
+    },
+  }
+}
+
+function athleteBlocks(ctx, fonts, name, detail) {
+  const { body } = fonts
   return [
-    lineBlock(ctx, name, { height: 70, offset: 52, weight: 600, family: body, size: 50, minSize: 34, color: ICE }),
+    nameBlock(ctx, name, fonts),
     lineBlock(ctx, detail, {
       height: 44,
       offset: 30,
@@ -1068,9 +2453,6 @@ function athleteBlocks(ctx, { body }, name, detail) {
     }),
   ]
 }
-
-// Tiempos del cartel (segundos del video): entra mientras el sello sube.
-const BLOCK_START = 1.95
 
 /** El titular más grande que entra en lo que deja el resto de la pila. */
 function fitTitle(ctx, text, rest, { family, maxSize, minSize, maxLines }) {
@@ -1086,7 +2468,7 @@ function fitTitle(ctx, text, rest, { family, maxSize, minSize, maxLines }) {
 
 const heightOf = (blocks) => blocks.reduce((sum, block) => sum + block.height, 0)
 
-function eventItems(ctx, data, fonts) {
+function eventItems(ctx, data, fonts, start, script) {
   const { display, body } = fonts
   const { labels, event } = data
   const { name, year } = splitYear(event.title)
@@ -1106,7 +2488,9 @@ function eventItems(ctx, data, fonts) {
       upper: true,
     }),
     lineBlock(ctx, event.place, { height: 50, offset: 34, weight: 500, family: body, size: 28, minSize: 20, color: MUTED }),
-    spacer(34),
+    ...(event.countdown
+      ? [spacer(24), countdownBlock(ctx, event.countdown, fonts, { handoff: script.handoff }), spacer(30)]
+      : [spacer(34)]),
     ...athleteBlocks(ctx, fonts, data.athleteName, event.detail),
   ]
   const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
@@ -1116,7 +2500,7 @@ function eventItems(ctx, data, fonts) {
     minSize: 120,
     maxLines: 3,
   })
-  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], BLOCK_START)
+  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], start)
 }
 
 /**
@@ -1124,7 +2508,7 @@ function eventItems(ctx, data, fonts) {
  * levantamientos en columnas y el total grande. Datos de la planilla oficial
  * tal cual (sin redondear ni inventar: un levantamiento sin dato no va).
  */
-function resultItems(ctx, data, fonts) {
+function resultItems(ctx, data, fonts, start) {
   const { display, body } = fonts
   const { labels, result } = data
   const { name, year } = splitYear(result.title)
@@ -1202,10 +2586,10 @@ function resultItems(ctx, data, fonts) {
     minSize: 96,
     maxLines: 2,
   })
-  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], BLOCK_START)
+  return stack([eyebrow, headlineBlock(title, { family: display, color: ICE }), ...after], start)
 }
 
-function pluItems(ctx, data, fonts) {
+function pluItems(ctx, data, fonts, start) {
   const { display } = fonts
   const { labels } = data
 
@@ -1239,35 +2623,48 @@ function pluItems(ctx, data, fonts) {
   const fit = { size, lines: [top, ...bottomLines] }
   return stack(
     [eyebrow, headlineBlock(fit, { family: display, color: (index) => (index === 0 ? ICE : SKY) }), ...after],
-    BLOCK_START,
+    start,
   )
 }
 
+/**
+ * El pie: la cuenta de PLU en primer plano ("@pluarg", la que se etiqueta y
+ * la que busca quien ve la historia) y la web debajo, más chica. Queda por
+ * encima de la barra de respuesta de Instagram.
+ */
 function footerItems({ body, labels }, start) {
   const y = SAFE_BOTTOM
+  const handle = String(labels.footerRight ?? '')
+  const at = handle.startsWith('@') ? '@' : ''
+  const name = handle.slice(at.length)
   return [
     item(start, 1, 'wipe', (ctx, p = 1) => {
       ctx.fillStyle = HAIRLINE
       const half = 60 * p
-      ctx.fillRect(CX - half, y - 58, half * 2, 1.5)
+      ctx.fillRect(CX - half, y - 84, half * 2, 1.5)
     }),
-    item(start + 0.15, 0.9, 'rise', (ctx) => {
-      // "plu-arg.com  ·  @pluarg", centrado como una sola línea.
-      ctx.font = `600 24px ${body}`
-      const spacing = 3
-      const gap = 44
-      const left = trackedWidth(ctx, labels.footerLeft, spacing)
-      const right = trackedWidth(ctx, labels.footerRight, spacing)
-      const x = CX - (left + gap + right) / 2
-      ctx.textAlign = 'left'
-      ctx.fillStyle = ICE
-      tracked(ctx, labels.footerLeft, x, y, spacing)
+    item(
+      start + 0.15,
+      0.9,
+      'rise',
+      (ctx) => {
+        ctx.font = `600 38px ${body}`
+        const spacing = 1
+        const lead = at ? trackedWidth(ctx, at, spacing) : 0
+        const x = CX - (lead + trackedWidth(ctx, name, spacing)) / 2
+        ctx.textAlign = 'left'
+        ctx.fillStyle = SKY
+        if (at) tracked(ctx, at, x, y - 22, spacing)
+        ctx.fillStyle = ICE
+        tracked(ctx, name, x + lead, y - 22, spacing)
+      },
+      // Recuadro holgado para el reflejo (la máscara es la forma del texto).
+      { handle: true, box: { x: CX - 260, y: y - 70, width: 520, height: 64 } },
+    ),
+    item(start + 0.3, 0.9, 'rise', (ctx) => {
+      ctx.font = `500 21px ${body}`
       ctx.fillStyle = MUTED
-      ctx.beginPath()
-      ctx.arc(x + left + gap / 2, y - 8, 2.5, 0, TAU)
-      ctx.fill()
-      ctx.fillStyle = SKY
-      tracked(ctx, labels.footerRight, x + left + gap, y, spacing)
+      trackedCenter(ctx, labels.footerLeft, CX, y + 20, 4)
     }),
   ]
 }
@@ -1282,6 +2679,8 @@ function drawItem(ctx, entry, time) {
     entry.draw(ctx, 1)
   } else if (entry.effect === 'wipe') {
     entry.draw(ctx, easeOutQuint(p))
+  } else if (entry.effect === 'raw') {
+    entry.draw(ctx, p)
   } else if (entry.effect === 'mask') {
     ctx.beginPath()
     ctx.rect(0, entry.clipTop, WIDTH, entry.clipBottom - entry.clipTop)
@@ -1366,6 +2765,41 @@ function headlineSweep(items) {
   })
 }
 
+/** Reflejo sobre la cuenta regresiva, cuando el número aterriza. */
+function countdownSweep(items) {
+  const entry = items.find((candidate) => candidate.countdown)
+  if (!entry) return null
+  const sweep = buildSweep((c) => (entry.shape ? entry.shape(c) : entry.draw(c, 1)), entry.box)
+  return sweep && { ...sweep, start: entry.start + entry.duration + COUNT_GLINT.delay }
+}
+
+/** Reflejo sobre el nombre del atleta en el cartel. */
+/** Reflejo sobre "@pluarg": la mención es lo último que se mira. */
+function handleSweep(items) {
+  const entry = items.find((candidate) => candidate.handle)
+  return entry ? buildSweep((c) => entry.draw(c, 1), entry.box) : null
+}
+
+function athleteSweep(items) {
+  const entry = items.find((candidate) => candidate.athlete)
+  return entry ? buildSweep((c) => entry.draw(c, 1), entry.box) : null
+}
+
+/**
+ * Reflejo de turno en el tramo armado: cada `CYCLE.period` segundos uno cruza
+ * otra pieza (nombre, escudos, titular, cuenta regresiva). Ninguno se empieza
+ * si no termina antes de los últimos cuadros: la imagen fija no lleva reflejos.
+ */
+function drawCycleGlint(ctx, scene, time, end) {
+  const { cycle, holdStart } = scene
+  if (!cycle.length || time < holdStart) return
+  const slot = Math.floor((time - holdStart) / CYCLE.period)
+  const glint = cycle[slot % cycle.length]
+  const start = holdStart + slot * CYCLE.period
+  if (start + glint.duration > end - CYCLE.tail) return
+  drawSweep(ctx, glint.sweep, phase(time, start, glint.duration), glint.band)
+}
+
 function marksSweep(lockup, boxes) {
   if (!boxes.length) return null
   const x = Math.min(...boxes.map((box) => box.x))
@@ -1387,15 +2821,18 @@ function marksSweep(lockup, boxes) {
  * @param {string | null} [data.photoDataUrl]  foto ya inlineada (data: URL)
  * @param {{ title: string, dateLine?: string, place?: string, detail?: string }} [data.event]
  * @param {object} data.labels  textos ya traducidos
+ * @param {string} [data.style]  uno de STORY_STYLES (atlantico por defecto)
+ * @param {{ duration?: number }} [options]  el guion depende de la duración (15 por defecto)
  */
-export async function prepareStoryScene(data) {
+export async function prepareStoryScene(data, { duration } = {}) {
   const display = readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
   const body = readToken('--font-family', "'Poppins', system-ui, sans-serif")
   const fonts = { display, body }
+  const look = STORY_LOOKS[storyStyle(data.style)]
   const palette = {
     obsidian: readToken('--plu-obsidian', '#05070a'),
-    midnight: readToken('--plu-midnight', '#101e30'),
-    atlantic: readToken('--plu-atlantic', '#102c49'),
+    midnight: look.glow?.mid ?? readToken('--plu-midnight', '#101e30'),
+    atlantic: look.glow?.top ?? readToken('--plu-atlantic', '#102c49'),
   }
 
   // Sólo logos del bundle: una URL de otro origen mancharía el lienzo y no
@@ -1426,55 +2863,110 @@ export async function prepareStoryScene(data) {
   lockup.introSweep = marksSweep(lockup, lockup.intro)
   lockup.headerSweep = marksSweep(lockup, lockup.header)
 
+  const nameReveal = buildNameReveal(data.athleteName, display, seeded(`${seed}:nombre`), seeded(`${seed}:viento`))
+
   // La maqueta se mide en un lienzo aparte con las fuentes ya cargadas.
   const measure = makeCanvas(8, 8).getContext('2d')
+  const isEvent = data.kind !== 'result' && (data.kind === 'event' || data.kind === 'ticket') && Boolean(data.event?.title)
+  const countHero = isEvent && data.event.countdown ? buildCountHero(measure, data.event.countdown, fonts) : null
+  const length = storyDuration(duration)
+  const script = storyScript(length, { name: Boolean(nameReveal), count: Boolean(countHero) })
+  const start = script.block
+
   const piece =
     data.kind === 'result' && data.result?.title
-      ? resultItems(measure, data, fonts)
-      : (data.kind === 'event' || data.kind === 'ticket') && data.event?.title
-        ? eventItems(measure, data, fonts)
-        : pluItems(measure, data, fonts)
+      ? resultItems(measure, data, fonts, start)
+      : isEvent
+        ? eventItems(measure, data, fonts, start, script)
+        : pluItems(measure, data, fonts, start)
   const items = [...piece.items, ...footerItems({ body, labels: data.labels }, piece.end + 0.2)]
+  // El número protagonista vuela hasta donde la cápsula del cartel lo deja.
+  if (countHero) countHero.target = items.find((entry) => entry.digits)?.digits ?? null
+
+  const sheen = headlineSweep(items)
+  const countSweep = countdownSweep(items)
+  const nameSweep = athleteSweep(items)
+  const tagSweep = handleSweep(items)
+  // El tramo armado empieza cuando todo entró y pasaron los primeros reflejos.
+  const holdStart =
+    Math.max(
+      ...items.map((entry) => entry.start + entry.duration),
+      start + SHEEN.delay + SHEEN.duration,
+      countSweep ? countSweep.start + COUNT_GLINT.duration : 0,
+    ) + 0.4
+  // La mención primero: en el video de 15 s el tramo armado alcanza para uno.
+  const cycle = [
+    tagSweep && { sweep: tagSweep, ...HANDLE_GLINT },
+    nameSweep && { sweep: nameSweep, ...NAME_GLINT },
+    lockup.headerSweep && { sweep: lockup.headerSweep, ...HEADER_GLINT },
+    sheen && { sweep: sheen, duration: SHEEN.duration, band: SHEEN.band },
+    countSweep && { sweep: countSweep, duration: COUNT_GLINT.duration, band: COUNT_GLINT.band },
+  ].filter(Boolean)
 
   return {
     palette,
     fonts,
     labels: data.labels,
     base,
-    beam: buildBeam(seeded('haz')),
+    beam: buildBeam(seeded('haz'), look),
+    haze: [buildHaze(seeded('bruma'), look), buildHaze(seeded('bruma:2'), look)],
     dust,
     lockup,
+    nameReveal,
+    countHero,
+    script,
+    duration: length,
     sprites: buildSprites(),
     items,
-    sheen: headlineSweep(items),
+    blockStart: start,
+    sheen,
+    countSweep,
+    cycle,
+    holdStart,
   }
 }
 
 /**
- * Dibuja la escena en `time` segundos del video. Sin `time` es la pieza
- * quieta: el último cuadro del video, idéntico al PNG.
+ * Dibuja la escena en `time` segundos de un video de `duration` segundos (por
+ * defecto, la duración con la que se preparó la escena). Sin `time` es la
+ * pieza quieta: el último cuadro del video, idéntico al PNG.
  */
-export function drawStoryFrame(ctx, scene, time = null) {
-  const t = time == null ? STORY_STILL_TIME : Math.min(time, STORY_STILL_TIME)
+export function drawStoryFrame(ctx, scene, time = null, duration = scene.duration) {
+  const end = storyStillTime(storyDuration(duration))
+  const t = time == null ? end : Math.min(time, end)
   // 1 al empezar el video, 0 en el último cuadro; la cámara no se detiene antes.
-  const travel = (1 - phase(t, 0, STORY_STILL_TIME)) ** 2
+  const travel = (1 - phase(t, 0, end)) ** 2
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   ctx.fillStyle = scene.palette.obsidian
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
+  // Golpe de cámara del impacto, centrado en el sello. Vale 0 mucho antes del
+  // último cuadro: la imagen fija no lo lleva.
+  const shake = impactShake(t)
+  if (shake.x || shake.y) ctx.translate(shake.x, shake.y)
+  const punch = impactPunch(t)
+  if (punch > 0) {
+    ctx.translate(CX, scene.lockup.centerY)
+    ctx.scale(1 + punch, 1 + punch)
+    ctx.translate(-CX, -scene.lockup.centerY)
+  }
+
+  // Antes del impacto, el fondo apenas velado.
   ctx.save()
+  ctx.globalAlpha = t < IMPACT ? PRELIT.base + (1 - PRELIT.base) * 0.5 * (t / IMPACT) : 1
   applyDepth(ctx, depthOf(DEPTH_FAR, travel))
   ctx.drawImage(scene.base, 0, 0)
   ctx.restore()
 
   drawLight(ctx, scene, t, travel)
   drawVignette(ctx)
+  drawImpact(ctx, scene, t)
 
   // Apertura: todo un poco más oscuro mientras se enciende el sello; se abre a
   // medida que entra el cartel.
-  const dim = 1 - easeInOutSine(phase(t, 0.3, 1.9))
+  const dim = t < IMPACT ? 0 : 1 - easeInOutSine(phase(t, IMPACT + 0.16, 1.9))
   if (dim > 0) {
     ctx.globalAlpha = dim * 0.35
     ctx.fillStyle = scene.palette.obsidian
@@ -1487,7 +2979,13 @@ export function drawStoryFrame(ctx, scene, time = null) {
   ctx.save()
   applyDepth(ctx, { scale: 1 + (CAMERA.from - 1) * travel, shift: 0 })
   for (const entry of scene.items) drawItem(ctx, entry, t)
-  drawSweep(ctx, scene.sheen, phase(t, SHEEN.start, SHEEN.duration), SHEEN.band)
+  drawSweep(ctx, scene.sheen, phase(t, scene.blockStart + SHEEN.delay, SHEEN.duration), SHEEN.band)
+  if (scene.countSweep) {
+    drawSweep(ctx, scene.countSweep, phase(t, scene.countSweep.start, COUNT_GLINT.duration), COUNT_GLINT.band)
+  }
+  drawCycleGlint(ctx, scene, t, end)
+  drawNameReveal(ctx, scene, t)
+  drawCountHero(ctx, scene, t)
   drawLockup(ctx, scene, t)
   ctx.restore()
   ctx.restore()
@@ -1554,4 +3052,55 @@ export function formatStoryDateRange(startsAt, endsAt, locale = 'es') {
   if (sameDay) return `${day(start)} ${month(start)} ${year(start)}`
   if (month(end) === month(start)) return `${day(start)}–${day(end)} ${month(start)} ${year(start)}`
   return `${day(start)} ${month(start)} – ${day(end)} ${month(end)} ${year(end)}`
+}
+
+const STORY_ZONE = 'America/Argentina/Buenos_Aires'
+const DAY_MS = 86_400_000
+
+/** Día de calendario en Argentina, como número de días desde 1970 (o null). */
+function argentineDay(value) {
+  if (value == null || value === '') return null
+  const text = String(value)
+  const date =
+    typeof value === 'number' || value instanceof Date
+      ? new Date(value)
+      : new Date(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T12:00:00-03:00` : text)
+  if (Number.isNaN(date.getTime())) return null
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: STORY_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .format(date)
+    .split('-')
+    .map(Number)
+  return Date.UTC(year, month - 1, day) / DAY_MS
+}
+
+/**
+ * Cuántos días faltan para el torneo, contados en días de calendario de
+ * Argentina el día en que se genera la pieza: el que la baja hoy ve "faltan
+ * 4", el que la baja mañana ve "faltan 3". 0 = el torneo es hoy (o está en
+ * curso). Sin fecha o con el torneo terminado, null: no se inventa nada.
+ */
+export function storyDaysUntil(startsAt, endsAt = null, now = Date.now()) {
+  const start = argentineDay(startsAt)
+  const today = argentineDay(now)
+  if (start == null || today == null) return null
+  const end = argentineDay(endsAt) ?? start
+  if (today > Math.max(start, end)) return null
+  return Math.max(0, start - today)
+}
+
+/**
+ * Texto de la cuenta regresiva ya traducido, con el número aparte para que el
+ * video lo haga rodar: { text: 'FALTAN 4 DÍAS', value: '4' }.
+ */
+export function storyCountdown(startsAt, endsAt, { t, now = Date.now() }) {
+  const days = storyDaysUntil(startsAt, endsAt, now)
+  if (days == null) return null
+  if (days === 0) return { text: t('shareStory.countdownToday'), value: '' }
+  if (days === 1) return { text: t('shareStory.countdownTomorrow'), value: '' }
+  return { text: t('shareStory.countdownDays', { count: days }), value: String(days) }
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
-import { loginAsAdmin } from './admin-helpers.js'
+import { loginAsAdmin, openAdminNav } from './admin-helpers.js'
 import { deleteEventsByIds } from './fixture-cleanup.js'
 import { FIXTURE_PATH } from './global-setup.js'
 import { ORG_ID, resolveLocalSupabase } from './local-supabase.js'
@@ -133,16 +133,15 @@ test.describe('Export Lifters — fechas y estructura', () => {
       password: fixture.adminPassword,
     })
 
-    await page
-      .locator('.admin-shell .ant-menu-item')
-      .filter({ has: page.getByText('Personas', { exact: true }) })
-      .click()
-    await page.getByRole('tab', { name: /^Inscripciones$/i }).click()
-    await expect(page.getByRole('heading', { name: /^Inscripciones$/i })).toBeVisible({
-      timeout: 20_000,
-    })
+    // Recién logueado, el submenú de Personas puede abrirse solo mientras se
+    // lo toca: se reintenta hasta ver la acción de la vista de Inscripciones.
+    const liftersButton = page.getByRole('button', { name: /planilla lifters/i })
+    await expect(async () => {
+      await openAdminNav(page, 'Personas', 'Inscripciones')
+      await expect(liftersButton).toBeVisible({ timeout: 5_000 })
+    }).toPass({ timeout: 40_000 })
 
-    await page.getByRole('button', { name: /planilla lifters/i }).click()
+    await liftersButton.click()
     const panel = page.getByRole('region', { name: /planilla lifters/i })
     await expect(panel).toBeVisible()
     // El export va en tres pasos (Revisar · Armar · Bajar); el estudio es "Armar".

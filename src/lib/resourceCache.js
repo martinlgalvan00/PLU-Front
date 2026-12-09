@@ -139,6 +139,17 @@ export function useResource(key, fetcher, { maxAgeMs = DEFAULT_MAX_AGE_MS, enabl
   return { data: state.data, status: state.status, retry }
 }
 
+/**
+ * Olvida las claves que empiezan con `prefix`. Las lecturas del panel van con
+ * 'admin:' y se borran al cambiar de sesión: lo que vio una cuenta no se le
+ * muestra a la siguiente en el mismo navegador.
+ */
+export function clearResources(prefix) {
+  for (const key of entries.keys()) {
+    if (key.startsWith(prefix)) entries.delete(key)
+  }
+}
+
 /** Solo para tests. */
 export function resetResourceCache() {
   entries.clear()

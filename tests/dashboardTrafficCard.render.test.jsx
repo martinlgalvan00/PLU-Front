@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import MotionProvider from '../src/motion/MotionProvider.tsx'
+import { resetResourceCache } from '../src/lib/resourceCache.js'
 
 /**
  * Franja de trafico del tablero: la cifra protagonista es la concurrencia
@@ -49,6 +50,8 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  // La franja guarda lo último leído en memoria: cada caso arranca limpio.
+  resetResourceCache()
   summary.mockResolvedValue({
     today: { visitors: 35, pageviews: 80, sessions: 40 },
     yesterday: { visitors: 54, pageviews: 90, sessions: 50 },

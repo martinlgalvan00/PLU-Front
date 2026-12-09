@@ -223,8 +223,10 @@ export const CanjeAceptado = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canjear(canvas)
-    // El diálogo se monta en el árbol del componente, no en un portal.
-    await waitFor(() => expect(canvas.getByRole('dialog')).toBeInTheDocument())
+    // El reveal va en un portal sobre document.body: así no lo recorta un
+    // ancestro con transform ni lo tapa el pie de página.
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(page.getByRole('dialog')).toBeInTheDocument())
   },
 }
 
@@ -237,10 +239,11 @@ export const RegistroEnLaBanda = {
   decorators: [withRedeemStub],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
     await canjear(canvas)
-    await waitFor(() => expect(canvas.getByRole('dialog')).toBeInTheDocument())
-    await userEvent.click(canvas.getByRole('button', { name: /lo uso después/i }))
-    await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(page.getByRole('dialog')).toBeInTheDocument())
+    await userEvent.click(page.getByRole('button', { name: /lo uso después/i }))
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull())
     await expect(canvas.getByRole('button', { name: /ver el beneficio/i })).toBeInTheDocument()
   },
 }

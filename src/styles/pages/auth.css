@@ -2197,3 +2197,130 @@ body:not(:has(.app-shell)) .auth-layout {
     overflow-y: auto;
   }
 }
+
+/* ── 9. Login nítido y con alta de cuenta ────────────────────────────────
+   - Campos con caja e ícono: la línea inferior tenue al 14 % se perdía y
+     el formulario se leía desdibujado. La caja marca dónde se escribe.
+   - "Crear mi cuenta" es un botón de verdad debajo de Ingresar (antes un
+     link "Afiliate" que llevaba al trámite pago, no a crear la cuenta).
+   - Foto y formulario en mitades: la foto vertical (1153 px de ancho) ya no
+     se estira a ~900 px de panel, que en pantallas retina la ablandaba. */
+.auth-layout--login .auth-immersive-glass .login-field__control {
+  background: color-mix(in oklab, var(--color-text-primary) 3%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 18%, transparent);
+  border-radius: 10px;
+  gap: 10px;
+  padding: 0 14px;
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control::after {
+  display: none;
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control:hover:not(:focus-within) {
+  background: color-mix(in oklab, var(--color-text-primary) 5%, transparent);
+  border-color: color-mix(in oklab, var(--color-text-primary) 30%, transparent);
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control:focus-within {
+  background: color-mix(in oklab, var(--color-text-primary) 4%, transparent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.auth-layout--login .auth-immersive-glass .login-field.is-invalid .login-field__control {
+  border-color: var(--plu-red-500);
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control input {
+  color: var(--color-text-primary);
+  padding: 0;
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control input::placeholder {
+  color: color-mix(in oklab, var(--color-text-muted) 80%, transparent);
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__control:has(input:focus-visible) {
+  border-radius: 10px;
+  outline: none;
+}
+
+.auth-layout--login .login-field__icon {
+  display: block;
+}
+
+.auth-layout--login .auth-immersive-glass .login-field__label {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Pie: pregunta, botón secundario a todo el ancho y una nota corta. */
+.auth-layout--login .login-form__footer {
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+  text-align: center;
+}
+
+.auth-layout--login .login-form__footer .login-join__prompt {
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.login-create {
+  align-items: center;
+  background: transparent;
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 28%, transparent);
+  border-radius: 2px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 20px;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out),
+    border-color var(--motion-fast, 150ms) var(--ease-out);
+  width: 100%;
+}
+
+.login-create:hover {
+  background: color-mix(in oklab, var(--color-text-primary) 5%, transparent);
+  border-color: var(--color-text-primary);
+}
+
+.login-create svg {
+  color: var(--color-accent);
+}
+
+[data-theme='light'] .login-create svg {
+  color: var(--color-accent-ink, var(--color-accent));
+}
+
+.login-join__note {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+@media (min-width: 1180px) {
+  .auth-layout.auth-layout--login {
+    grid-template-columns: minmax(0, 1fr) minmax(460px, 1fr);
+  }
+}
+
+/* El foco de la foto está en el disco; arriba, los cuerpos en primer plano
+   salen desenfocados (profundidad de campo) y eran lo que se veía. */
+@media (min-width: 600px) {
+  .auth-layout--login .auth-layout__visual-photo {
+    object-position: 46% 64%;
+  }
+}

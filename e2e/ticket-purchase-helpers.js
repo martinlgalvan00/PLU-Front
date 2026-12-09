@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
+import { createClient } from '@supabase/supabase-js'
 import { expect } from '@playwright/test'
 import { TICKETS_PATH } from '../src/lib/ticketsRoute.js'
 import { FIXTURE_PATH } from './global-setup.js'
+import { resolveLocalSupabase } from './local-supabase.js'
 
 /**
  * ticket-purchase-helpers.js — PLU ARG
@@ -647,6 +649,23 @@ function countBy(values) {
   return counts
 }
 
+let adminClient
+async function storedQrTokens(ticketIds) {
+  if (!adminClient) {
+    const supabase = resolveLocalSupabase()
+    adminClient = createClient(supabase.url, supabase.serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  }
+  const { data, error } = await adminClient
+    .from('tickets')
+    .select('id, qr_token')
+    .in('id', ticketIds)
+  if (error) throw new Error(`No se pudieron leer los QR de la orden: ${error.message}`)
+  const byId = new Map(data.map((row) => [row.id, row.qr_token]))
+  return ticketIds.map((id) => byId.get(id) ?? null)
+}
+
 /**
  * Verifica las credenciales de la confirmación y devuelve sus QR.
  *
@@ -706,7 +725,13 @@ export async function assertPassesOnConfirmation(page, { labels } = {}) {
   } else {
     const pass = confirmation.locator('.ticket-pass-preview')
     await expect(pass).toBeVisible()
-    const code = (await pass.locator('.ticket-pass-preview__code').textContent())?.trim() ?? ''
+    // Con código de puerta (XXX-XXX), el pase imprime ese y no el TCK-: es el
+    // que la persona dicta si el QR no lee.
+    const code =
+      (await pass
+        .locator('.ticket-pass-preview__gate-code, .ticket-pass-preview__code')
+        .first()
+        .textContent())?.trim() ?? ''
     expect(code, 'el código de confirmación no puede ser un preview PREV-').not.toMatch(/^PREV-/i)
     expect(code.length).toBeGreaterThan(0)
     const guest = (await pass.locator('.ticket-pass-preview__guest').innerText()).trim()
@@ -719,7 +744,21 @@ export async function assertPassesOnConfirmation(page, { labels } = {}) {
     }
   }
 
-  const tokens = shownTickets.map((ticket) => ticket.qrToken)
+  // Sin acreditar, la orden que recibe el navegador no trae el QR
+  // (`presentTicket`: viaja sólo con la entrada pagada). El token se lee de la
+  // base para que la prueba pueda abrir la verificación de una pendiente.
+  if (!approved) {
+    for (const ticket of shownTickets) {
+      expect(ticket.qrToken ?? null, 'una orden sin acreditar no recibe el QR').toBeNull()
+    }
+  }
+  // Acreditada, la copia guardada en el navegador puede no traer todavía el
+  // token (la pantalla lo recibe al refrescar la orden): el que falte se lee
+  // de la base, igual que en una pendiente.
+  const fromBrowser = shownTickets.map((ticket) => (approved ? ticket.qrToken ?? null : null))
+  const tokens = fromBrowser.every(Boolean)
+    ? fromBrowser
+    : await storedQrTokens(shownTickets.map((ticket) => ticket.id))
   for (const token of tokens) {
     expect(token).toMatch(QR_TOKEN)
     if (!approved) await expect(confirmation).not.toContainText(token)

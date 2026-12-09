@@ -41,6 +41,8 @@ import { existingCheckIn, isRetryableCheckinFailure } from '../services/checkinF
 import { DEFAULT_FORM } from '../lib/constants.js'
 import { normalizeAdminFacetValue, registrationMatchesDivision } from '../lib/adminPeopleFilters.js'
 import { env } from '../config/env.js'
+import { ADMIN_RESOURCE_PREFIX } from '../lib/adminResources.js'
+import { clearResources } from '../lib/resourceCache.js'
 import { sessionDisplayName } from '../lib/format.js'
 import { markSignedOut, markSignedIn } from '../lib/sessionNotice.js'
 import {
@@ -300,6 +302,11 @@ function canWriteEventPrice(session) {
   )
 }
 
+/** Quién es la sesión, para saber si cambió la cuenta (no solo un dato suyo). */
+function sessionIdentity(session) {
+  return session ? String(session.id ?? session.email ?? session.athleteId ?? '') : ''
+}
+
 export function useAppData() {
   const oauth = usePluOAuth()
   const storedData = useMemo(() => readStorage(), [])
@@ -320,6 +327,10 @@ export function useAppData() {
   const sessionWriteRef = useRef(0)
   const setSession = useCallback((next) => {
     sessionWriteRef.current += 1
+    // Otra cuenta (o ninguna): las lecturas del panel en caché no le pasan.
+    if (typeof next !== 'function' && sessionIdentity(next) !== sessionIdentity(sessionRef.current)) {
+      clearResources(ADMIN_RESOURCE_PREFIX)
+    }
     sessionRef.current = next
     // La cola de ingresos sin señal sabe quién está (H9): cada ingreso sale
     // con la sesión de quien lo registró. Un updater no cambia la cuenta.
@@ -4253,7 +4264,6 @@ export function useAppData() {
             requiresMembership: changes.requiresMembership ?? event.requiresMembership,
             capacityProgressPublic:
               changes.capacityProgressPublic ?? event.capacityProgressPublic,
-            registrationAsksCoach: changes.registrationAsksCoach ?? event.registrationAsksCoach,
             registrationOpensAt:
               changes.registrationOpensAt !== undefined
                 ? changes.registrationOpensAt

@@ -206,29 +206,36 @@ export default function TicketPassPreview({
               </strong>
             </header>
 
+            {/* Con jornada de la entrada ("Día 1 · sáb, 12 dic") la fecha del
+                evento sobraba: decían lo mismo dos veces. La jornada y la sede
+                van a lo ancho, que en dos columnas se partían en tres renglones. */}
             <dl className="ticket-pass-preview__meta">
-              {date ? (
+              {dayPassLabel ? (
+                <div className="ticket-pass-preview__meta-wide">
+                  <dt>{t('pages.tickets.day')}</dt>
+                  <dd>{dayPassLabel}</dd>
+                </div>
+              ) : date ? (
                 <div>
                   <dt>{t('pages.ticketsPage.date')}</dt>
                   <dd>{date}</dd>
-                </div>
-              ) : null}
-              {venue ? (
-                <div>
-                  <dt>{t('pages.ticketsPage.venue')}</dt>
-                  <dd>{venue}</dd>
-                </div>
-              ) : null}
-              {dayPassLabel ? (
-                <div>
-                  <dt>{t('pages.tickets.day')}</dt>
-                  <dd>{dayPassLabel}</dd>
                 </div>
               ) : null}
               {credentialLabel ? (
                 <div>
                   <dt>{t('pages.tickets.wallet.credential')}</dt>
                   <dd>{credentialLabel}</dd>
+                </div>
+              ) : null}
+              {venue ? (
+                // Sola con la fecha (vistas previas públicas) entra al lado.
+                <div
+                  className={
+                    dayPassLabel || credentialLabel ? 'ticket-pass-preview__meta-wide' : undefined
+                  }
+                >
+                  <dt>{t('pages.ticketsPage.venue')}</dt>
+                  <dd>{venue}</dd>
                 </div>
               ) : null}
             </dl>

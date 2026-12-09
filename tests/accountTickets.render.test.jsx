@@ -26,9 +26,10 @@ vi.mock('../src/components/ui/TicketPassPreview.jsx', () => ({
 vi.mock('../src/components/ui/TicketPurchaseSection.jsx', () => ({
   default: () => <div data-testid="ticket-purchase" />,
 }))
-vi.mock('../src/config/env.js', () => ({
-  env: { ticketSalesEnabled: true, paidCheckoutEnabled: true },
-}))
+vi.mock('../src/config/env.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, env: { ...actual.env, ticketSalesEnabled: true, paidCheckoutEnabled: true } }
+})
 
 const TicketsPage = (await import('../src/pages/TicketsPage.jsx')).default
 const AccountTicketsSection = (await import('../src/pages/profile/AccountTicketsSection.jsx')).default
@@ -131,6 +132,8 @@ describe('ficha Mis tickets de la cuenta', () => {
     )
 
     expect(await screen.findByText('Camila Rearte')).toBeTruthy()
+    // La guía de uso llega en diferido, con sus textos, debajo de las entradas.
+    expect(await screen.findByRole('heading', { name: 'Cómo usar tu entrada' })).toBeTruthy()
   })
 
   it('si la carga falla, ofrece reintentar en el mismo aviso', async () => {

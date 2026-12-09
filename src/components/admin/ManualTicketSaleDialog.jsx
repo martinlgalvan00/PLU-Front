@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { CircleCheck, Clock, LoaderCircle, Plus, Ticket, X } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import CredentialQr from '../ui/CredentialQr.jsx'
@@ -9,7 +8,7 @@ import { money } from '../../lib/format.js'
 import { buildTicketQrUrl } from '../../lib/ticketAdmission.js'
 import { optionalTicketChannelPrice } from '../../lib/ticketTypePrices.js'
 import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
-import { useAdminModal } from './useAdminModal.js'
+import AdminSheet from './AdminSheet.jsx'
 
 // Igual que el checkout público y la RPC (`create_ticket_order_v3`).
 const MAX_ATTENDEES = 10
@@ -86,13 +85,8 @@ export default function ManualTicketSaleDialog({
   onConfirm,
 }) {
   const { locale, t } = useI18n()
-  const titleId = useId()
-  const descriptionId = useId()
   const formId = useId()
   const firstFieldRef = useRef(null)
-  const panelRef = useAdminModal(() => {
-    if (!busy) onCancel()
-  })
 
   const ticketableEvents = useMemo(
     () => events.filter((event) => (event.ticketTypes?.length ?? 0) > 0),
@@ -131,12 +125,6 @@ export default function ManualTicketSaleDialog({
     )
   }, [onlyTypeId])
 
-  // El primer dato que se pide en la fila es el nombre: el foco arranca ahí.
-  useEffect(() => {
-    if (sold) return undefined
-    const frame = window.requestAnimationFrame(() => firstFieldRef.current?.focus())
-    return () => window.cancelAnimationFrame(frame)
-  }, [sold])
 
   const typeById = useMemo(
     () => new Map(activeTicketTypes.map((type) => [type.id, type])),
@@ -237,375 +225,347 @@ export default function ManualTicketSaleDialog({
   const soldTickets = sold?.tickets ?? []
   const soldAmount = Number(sold?.order?.amount)
 
-  return createPortal(
-    <div className="admin-manual-ticket-sale">
-      <button
-        type="button"
-        className="admin-manual-ticket-sale__backdrop"
-        aria-label={t('admin.ticketOrders.manualSale.cancel')}
-        disabled={busy}
-        onClick={onCancel}
-      />
-      <section
-        ref={panelRef}
-        className="admin-manual-ticket-sale__panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-      >
-        {sold ? (
-          <>
-            <header className="admin-manual-ticket-sale__head">
-              <span
-                className={`admin-manual-ticket-sale__icon${sold.approved ? ' admin-manual-ticket-sale__icon--done' : ''}`}
-                aria-hidden
-              >
-                {sold.approved ? <CircleCheck size={18} /> : <Clock size={18} />}
-              </span>
-              <div>
-                <h2 id={titleId}>
-                  {sold.approved
-                    ? t('admin.ticketOrders.manualSale.success.titleApproved')
-                    : t('admin.ticketOrders.manualSale.success.titlePending')}
-                </h2>
-                <p id={descriptionId} className="admin-manual-ticket-sale__lead" role="status">
-                  {sold.approved
-                    ? t('admin.ticketOrders.manualSale.success.leadApproved', { email: sold.email })
-                    : t('admin.ticketOrders.manualSale.success.leadPending')}
-                </p>
-              </div>
-            </header>
-
-            <div className="admin-manual-ticket-sale__sold">
-              {Number.isFinite(soldAmount) ? (
-                <p className="admin-manual-ticket-sale__sold-amount">
-                  <span>
-                    {sold.approved
-                      ? t('admin.ticketOrders.manualSale.success.charged')
-                      : t('admin.ticketOrders.manualSale.success.toCollect')}
-                  </span>
-                  <strong>{money(soldAmount, locale, sold.order?.currency || currency)}</strong>
-                </p>
-              ) : null}
-              <ul className="admin-manual-ticket-sale__sold-list">
-                {soldTickets.map((ticket) => (
-                  <li key={ticket.id ?? ticket.ticketCode} className="admin-manual-ticket-sale__sold-ticket">
-                    {sold.approved ? (
-                      <SoldTicketQr
-                        ticket={ticket}
-                        eventSlug={sold.eventSlug}
-                        alt={t('admin.ticketOrders.manualSale.success.qrAlt', {
-                          name: ticket.attendeeName ?? '',
-                        })}
-                      />
-                    ) : null}
-                    <div className="admin-manual-ticket-sale__sold-who">
-                      <strong>{ticket.attendeeName || '—'}</strong>
-                      <small>
-                        {[ticket.credentialLabel || sold.typeNames.get(ticket.ticketTypeId), ticket.ticketCode]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    </div>
-                    {sold.approved && ticket.gateCode ? (
-                      <div className="admin-manual-ticket-sale__sold-code">
-                        <span>{t('admin.ticketOrders.manualSale.success.gateCode')}</span>
-                        <strong className="data-table__mono">{ticket.gateCode}</strong>
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              {sold.approved ? (
-                <p className="admin-manual-ticket-sale__hint">
-                  {t('admin.ticketOrders.manualSale.success.entryHint')}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="admin-manual-ticket-sale__actions">
-              <Button type="button" variant="secondary" onClick={onCancel}>
-                {t('admin.ticketOrders.manualSale.success.done')}
-              </Button>
-              <Button type="button" onClick={sellAnother} autoFocus>
-                <Plus size={15} aria-hidden />
-                {t('admin.ticketOrders.manualSale.success.sellAnother')}
-              </Button>
-            </div>
-          </>
+  const footer = sold ? (
+    <>
+      <Button type="button" variant="secondary" onClick={onCancel}>
+        {t('admin.ticketOrders.manualSale.success.done')}
+      </Button>
+      <Button type="button" onClick={sellAnother} autoFocus>
+        <Plus size={15} aria-hidden />
+        {t('admin.ticketOrders.manualSale.success.sellAnother')}
+      </Button>
+    </>
+  ) : (
+    <>
+      <p className="admin-sheet__summary" aria-live="polite">
+        <span>{t('admin.ticketOrders.manualSale.total')}</span>
+        <strong>{total != null && total > 0 ? money(total, locale, currency) : '—'}</strong>
+      </p>
+      <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
+        {t('admin.ticketOrders.manualSale.cancel')}
+      </Button>
+      <Button type="submit" form={formId} disabled={busy} aria-busy={busy || undefined}>
+        {busy ? (
+          <LoaderCircle size={15} aria-hidden className="is-spinning" />
         ) : (
-          <>
-            <header className="admin-manual-ticket-sale__head">
-              <span className="admin-manual-ticket-sale__icon" aria-hidden>
-                <Ticket size={18} />
+          <Ticket size={15} aria-hidden />
+        )}
+        {busy
+          ? t('admin.ticketOrders.manualSale.submitting')
+          : manualPaymentChannel === 'cash_pitbull'
+            ? t('admin.ticketOrders.manualSale.submitCash')
+            : t('admin.ticketOrders.manualSale.submit')}
+      </Button>
+    </>
+  )
+
+  return (
+    <AdminSheet
+      className="admin-manual-ticket-sale-sheet"
+      eyebrow={t('admin.manualEntry.eyebrow')}
+      icon={sold ? (sold.approved ? CircleCheck : Clock) : Ticket}
+      title={
+        sold
+          ? sold.approved
+            ? t('admin.ticketOrders.manualSale.success.titleApproved')
+            : t('admin.ticketOrders.manualSale.success.titlePending')
+          : t('admin.ticketOrders.manualSale.title')
+      }
+      description={
+        sold
+          ? sold.approved
+            ? t('admin.ticketOrders.manualSale.success.leadApproved', { email: sold.email })
+            : t('admin.ticketOrders.manualSale.success.leadPending')
+          : t('admin.ticketOrders.manualSale.hint')
+      }
+      busy={busy}
+      onClose={onCancel}
+      initialFocusRef={sold ? null : firstFieldRef}
+      footer={footer}
+    >
+      {sold ? (
+        <>
+        <div className="admin-manual-ticket-sale__sold">
+          {Number.isFinite(soldAmount) ? (
+            <p className="admin-manual-ticket-sale__sold-amount">
+              <span>
+                {sold.approved
+                  ? t('admin.ticketOrders.manualSale.success.charged')
+                  : t('admin.ticketOrders.manualSale.success.toCollect')}
               </span>
-              <div>
-                <h2 id={titleId}>{t('admin.ticketOrders.manualSale.title')}</h2>
-                <p id={descriptionId} className="admin-manual-ticket-sale__lead">
-                  {t('admin.ticketOrders.manualSale.hint')}
-                </p>
-              </div>
-            </header>
+              <strong>{money(soldAmount, locale, sold.order?.currency || currency)}</strong>
+            </p>
+          ) : null}
+          <ul className="admin-manual-ticket-sale__sold-list">
+            {soldTickets.map((ticket) => (
+              <li key={ticket.id ?? ticket.ticketCode} className="admin-manual-ticket-sale__sold-ticket">
+                {sold.approved ? (
+                  <SoldTicketQr
+                    ticket={ticket}
+                    eventSlug={sold.eventSlug}
+                    alt={t('admin.ticketOrders.manualSale.success.qrAlt', {
+                      name: ticket.attendeeName ?? '',
+                    })}
+                  />
+                ) : null}
+                <div className="admin-manual-ticket-sale__sold-who">
+                  <strong>{ticket.attendeeName || '—'}</strong>
+                  <small>
+                    {[ticket.credentialLabel || sold.typeNames.get(ticket.ticketTypeId), ticket.ticketCode]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+                {sold.approved && ticket.gateCode ? (
+                  <div className="admin-manual-ticket-sale__sold-code">
+                    <span>{t('admin.ticketOrders.manualSale.success.gateCode')}</span>
+                    <strong className="data-table__mono">{ticket.gateCode}</strong>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {sold.approved ? (
+            <p className="admin-manual-ticket-sale__hint">
+              {t('admin.ticketOrders.manualSale.success.entryHint')}
+            </p>
+          ) : null}
+        </div>
 
-            <form id={formId} className="admin-manual-ticket-sale__form" onSubmit={handleSubmit}>
-              {ticketableEvents.length === 1 && initialEventSlug ? null : (
-                <label className="admin-manual-ticket-sale__field">
-                  <span>{t('admin.ticketOrders.manualSale.event')}</span>
-                  <select
-                    required
-                    disabled={busy}
-                    value={eventSlug}
-                    onChange={(event) => handleEventChange(event.target.value)}
-                  >
-                    <option value="" disabled>
-                      {t('admin.ticketOrders.manualSale.eventPlaceholder')}
-                    </option>
-                    {ticketableEvents.map((event) => (
-                      <option key={event.slug} value={event.slug}>
-                        {event.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {formErrors.event ? (
-                <p className="admin-manual-ticket-sale__field-error" role="alert">
-                  {formErrors.event}
-                </p>
-              ) : null}
-              {eventSlug && ticketableEvents.length === 0 ? (
-                <p className="admin-manual-ticket-sale__field-error" role="alert">
-                  {t('admin.ticketOrders.manualSale.noEvents')}
-                </p>
-              ) : null}
-
-              <div className="admin-manual-ticket-sale__attendees">
-                {attendees.map((attendee, index) => (
-                  <fieldset key={index} className="admin-manual-ticket-sale__attendee">
-                    <legend>{t('admin.ticketOrders.manualSale.attendee', { index: index + 1 })}</legend>
-                    <div className="admin-manual-ticket-sale__attendee-grid">
-                      <label className="admin-manual-ticket-sale__field">
-                        <span>{t('admin.ticketOrders.manualSale.fullName')}</span>
-                        <input
-                          ref={index === 0 ? firstFieldRef : undefined}
-                          required
-                          minLength={3}
-                          autoComplete="off"
-                          disabled={busy}
-                          value={attendee.fullName}
-                          onChange={(event) => patchAttendee(index, 'fullName', event.target.value)}
-                        />
-                        {formErrors[`attendee-${index}-fullName`] ? (
-                          <span className="admin-manual-ticket-sale__field-error" role="alert">
-                            {formErrors[`attendee-${index}-fullName`]}
-                          </span>
-                        ) : null}
-                      </label>
-                      <label className="admin-manual-ticket-sale__field">
-                        <span>{t('admin.ticketOrders.manualSale.dni')}</span>
-                        <input
-                          required
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          maxLength={8}
-                          autoComplete="off"
-                          disabled={busy}
-                          value={attendee.dni}
-                          onChange={(event) =>
-                            patchAttendee(index, 'dni', event.target.value.replace(/\D/g, ''))
-                          }
-                        />
-                        {formErrors[`attendee-${index}-dni`] ? (
-                          <span className="admin-manual-ticket-sale__field-error" role="alert">
-                            {formErrors[`attendee-${index}-dni`]}
-                          </span>
-                        ) : null}
-                      </label>
-                      <label className="admin-manual-ticket-sale__field admin-manual-ticket-sale__field--wide">
-                        <span>{t('admin.ticketOrders.manualSale.ticketType')}</span>
-                        <select
-                          required
-                          disabled={busy || !eventSlug}
-                          value={attendee.ticketTypeId}
-                          onChange={(event) => patchAttendee(index, 'ticketTypeId', event.target.value)}
-                        >
-                          <option value="" disabled>
-                            {t('admin.ticketOrders.manualSale.ticketTypePlaceholder')}
-                          </option>
-                          {activeTicketTypes.map((type) => {
-                            const price = manualUnitPrice(type)
-                            return (
-                              <option key={type.id} value={type.id}>
-                                {price == null ? type.name : `${type.name} · ${money(price, locale, currency)}`}
-                              </option>
-                            )
-                          })}
-                        </select>
-                        {formErrors[`attendee-${index}-ticketTypeId`] ? (
-                          <span className="admin-manual-ticket-sale__field-error" role="alert">
-                            {formErrors[`attendee-${index}-ticketTypeId`]}
-                          </span>
-                        ) : null}
-                      </label>
-                    </div>
-                    {attendees.length > 1 ? (
-                      <button
-                        type="button"
-                        className="admin-manual-ticket-sale__remove-attendee"
-                        disabled={busy}
-                        onClick={() => removeAttendee(index)}
-                      >
-                        <X size={14} aria-hidden />
-                        {t('admin.ticketOrders.manualSale.removeAttendee')}
-                      </button>
-                    ) : null}
-                  </fieldset>
+        </>
+      ) : (
+        <>
+        <form id={formId} className="admin-manual-ticket-sale__form" onSubmit={handleSubmit}>
+          {ticketableEvents.length === 1 && initialEventSlug ? null : (
+            <label className="admin-manual-ticket-sale__field">
+              <span>{t('admin.ticketOrders.manualSale.event')}</span>
+              <select
+                required
+                disabled={busy}
+                value={eventSlug}
+                onChange={(event) => handleEventChange(event.target.value)}
+              >
+                <option value="" disabled>
+                  {t('admin.ticketOrders.manualSale.eventPlaceholder')}
+                </option>
+                {ticketableEvents.map((event) => (
+                  <option key={event.slug} value={event.slug}>
+                    {event.title}
+                  </option>
                 ))}
-              </div>
+              </select>
+            </label>
+          )}
+          {formErrors.event ? (
+            <p className="admin-manual-ticket-sale__field-error" role="alert">
+              {formErrors.event}
+            </p>
+          ) : null}
+          {ticketableEvents.length === 0 ? (
+            <p className="admin-manual-ticket-sale__field-error" role="alert">
+              {t('admin.ticketOrders.manualSale.noEvents')}
+            </p>
+          ) : null}
 
-              {attendees.length < MAX_ATTENDEES ? (
-                <button
-                  type="button"
-                  className="admin-manual-ticket-sale__add-attendee"
-                  disabled={busy}
-                  onClick={addAttendee}
-                >
-                  <Plus size={14} aria-hidden />
-                  {t('admin.ticketOrders.manualSale.addAttendee')}
-                </button>
-              ) : (
-                <p className="admin-manual-ticket-sale__hint">
-                  {t('admin.ticketOrders.manualSale.maxAttendees', { max: MAX_ATTENDEES })}
-                </p>
-              )}
-
-              <fieldset className="admin-manual-ticket-sale__buyer">
-                <legend>{t('admin.ticketOrders.manualSale.buyerTitle')}</legend>
+          <div className="admin-manual-ticket-sale__attendees">
+            {attendees.map((attendee, index) => (
+              <fieldset key={index} className="admin-manual-ticket-sale__attendee">
+                <legend>{t('admin.ticketOrders.manualSale.attendee', { index: index + 1 })}</legend>
                 <div className="admin-manual-ticket-sale__attendee-grid">
                   <label className="admin-manual-ticket-sale__field">
-                    <span>{t('admin.ticketOrders.manualSale.buyerName')}</span>
+                    <span>{t('admin.ticketOrders.manualSale.fullName')}</span>
                     <input
+                      ref={index === 0 ? firstFieldRef : undefined}
+                      required
                       minLength={3}
                       autoComplete="off"
                       disabled={busy}
-                      value={buyer.name}
-                      placeholder={attendees[0]?.fullName.trim() || undefined}
-                      onChange={(event) => patchBuyer('name', event.target.value)}
+                      value={attendee.fullName}
+                      onChange={(event) => patchAttendee(index, 'fullName', event.target.value)}
                     />
-                    {formErrors['buyer-name'] ? (
+                    {formErrors[`attendee-${index}-fullName`] ? (
                       <span className="admin-manual-ticket-sale__field-error" role="alert">
-                        {formErrors['buyer-name']}
+                        {formErrors[`attendee-${index}-fullName`]}
                       </span>
-                    ) : (
-                      <span className="admin-manual-ticket-sale__hint">
-                        {t('admin.ticketOrders.manualSale.buyerNameHint')}
-                      </span>
-                    )}
+                    ) : null}
                   </label>
                   <label className="admin-manual-ticket-sale__field">
-                    <span>{t('admin.ticketOrders.manualSale.buyerEmail')}</span>
+                    <span>{t('admin.ticketOrders.manualSale.dni')}</span>
                     <input
                       required
-                      type="email"
-                      inputMode="email"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
                       autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
                       disabled={busy}
-                      value={buyer.email}
-                      onChange={(event) => patchBuyer('email', event.target.value)}
+                      value={attendee.dni}
+                      onChange={(event) =>
+                        patchAttendee(index, 'dni', event.target.value.replace(/\D/g, '').slice(0, 8))
+                      }
                     />
-                    {formErrors['buyer-email'] ? (
+                    {formErrors[`attendee-${index}-dni`] ? (
                       <span className="admin-manual-ticket-sale__field-error" role="alert">
-                        {formErrors['buyer-email']}
+                        {formErrors[`attendee-${index}-dni`]}
                       </span>
-                    ) : (
-                      <span className="admin-manual-ticket-sale__hint">
-                        {t('admin.ticketOrders.manualSale.buyerEmailHint')}
-                      </span>
-                    )}
+                    ) : null}
                   </label>
                   <label className="admin-manual-ticket-sale__field admin-manual-ticket-sale__field--wide">
-                    <span>{t('admin.ticketOrders.manualSale.buyerPhone')}</span>
-                    <input
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="off"
-                      disabled={busy}
-                      value={buyer.phone}
-                      onChange={(event) => patchBuyer('phone', event.target.value)}
-                    />
-                    {formErrors['buyer-phone'] ? (
+                    <span>{t('admin.ticketOrders.manualSale.ticketType')}</span>
+                    <select
+                      required
+                      disabled={busy || !eventSlug}
+                      value={attendee.ticketTypeId}
+                      onChange={(event) => patchAttendee(index, 'ticketTypeId', event.target.value)}
+                    >
+                      <option value="" disabled>
+                        {t('admin.ticketOrders.manualSale.ticketTypePlaceholder')}
+                      </option>
+                      {activeTicketTypes.map((type) => {
+                        const price = manualUnitPrice(type)
+                        return (
+                          <option key={type.id} value={type.id}>
+                            {price == null ? type.name : `${type.name} · ${money(price, locale, currency)}`}
+                          </option>
+                        )
+                      })}
+                    </select>
+                    {formErrors[`attendee-${index}-ticketTypeId`] ? (
                       <span className="admin-manual-ticket-sale__field-error" role="alert">
-                        {formErrors['buyer-phone']}
+                        {formErrors[`attendee-${index}-ticketTypeId`]}
                       </span>
                     ) : null}
                   </label>
                 </div>
-              </fieldset>
-
-              <fieldset className="admin-manual-ticket-sale__channels" role="radiogroup">
-                <legend>{t('admin.ticketOrders.manualSale.channelTitle')}</legend>
-                {MANUAL_CHANNELS.map((channel) => (
-                  <label
-                    key={channel}
-                    className={`admin-manual-ticket-sale__channel${manualPaymentChannel === channel ? ' is-selected' : ''}`}
+                {attendees.length > 1 ? (
+                  <button
+                    type="button"
+                    className="admin-manual-ticket-sale__remove-attendee"
+                    disabled={busy}
+                    onClick={() => removeAttendee(index)}
                   >
-                    <input
-                      type="radio"
-                      name="manual-ticket-channel"
-                      value={channel}
-                      checked={manualPaymentChannel === channel}
-                      disabled={busy}
-                      onChange={() => setManualPaymentChannel(channel)}
-                    />
-                    <span className="admin-manual-ticket-sale__channel-name">
-                      {t(`admin.ticketOrders.manualSale.${channel === 'cash_pitbull' ? 'cash' : 'transfer'}`)}
-                    </span>
-                    <span className="admin-manual-ticket-sale__channel-hint">
-                      {t(
-                        `admin.ticketOrders.manualSale.${channel === 'cash_pitbull' ? 'cashHint' : 'transferHint'}`,
-                      )}
-                    </span>
-                  </label>
-                ))}
+                    <X size={14} aria-hidden />
+                    {t('admin.ticketOrders.manualSale.removeAttendee')}
+                  </button>
+                ) : null}
               </fieldset>
-            </form>
+            ))}
+          </div>
 
-            {error ? (
-              <p className="admin-manual-ticket-sale__error" role="alert">
-                {error}
-              </p>
-            ) : null}
+          {attendees.length < MAX_ATTENDEES ? (
+            <button
+              type="button"
+              className="admin-manual-ticket-sale__add-attendee"
+              disabled={busy}
+              onClick={addAttendee}
+            >
+              <Plus size={14} aria-hidden />
+              {t('admin.ticketOrders.manualSale.addAttendee')}
+            </button>
+          ) : (
+            <p className="admin-manual-ticket-sale__hint">
+              {t('admin.ticketOrders.manualSale.maxAttendees', { max: MAX_ATTENDEES })}
+            </p>
+          )}
 
-            <div className="admin-manual-ticket-sale__actions">
-              {total != null && total > 0 ? (
-                <p className="admin-manual-ticket-sale__total" aria-live="polite">
-                  <span>{t('admin.ticketOrders.manualSale.total')}</span>
-                  <strong>{money(total, locale, currency)}</strong>
-                </p>
-              ) : null}
-              <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
-                {t('admin.ticketOrders.manualSale.cancel')}
-              </Button>
-              <Button type="submit" form={formId} disabled={busy} aria-busy={busy || undefined}>
-                {busy ? (
-                  <LoaderCircle size={15} aria-hidden className="is-spinning" />
+          <fieldset className="admin-manual-ticket-sale__buyer">
+            <legend>{t('admin.ticketOrders.manualSale.buyerTitle')}</legend>
+            <div className="admin-manual-ticket-sale__attendee-grid">
+              <label className="admin-manual-ticket-sale__field">
+                <span>{t('admin.ticketOrders.manualSale.buyerName')}</span>
+                <input
+                  minLength={3}
+                  autoComplete="off"
+                  disabled={busy}
+                  value={buyer.name}
+                  placeholder={attendees[0]?.fullName.trim() || undefined}
+                  onChange={(event) => patchBuyer('name', event.target.value)}
+                />
+                {formErrors['buyer-name'] ? (
+                  <span className="admin-manual-ticket-sale__field-error" role="alert">
+                    {formErrors['buyer-name']}
+                  </span>
                 ) : (
-                  <Ticket size={15} aria-hidden />
+                  <span className="admin-manual-ticket-sale__hint">
+                    {t('admin.ticketOrders.manualSale.buyerNameHint')}
+                  </span>
                 )}
-                {busy
-                  ? t('admin.ticketOrders.manualSale.submitting')
-                  : manualPaymentChannel === 'cash_pitbull'
-                    ? t('admin.ticketOrders.manualSale.submitCash')
-                    : t('admin.ticketOrders.manualSale.submit')}
-              </Button>
+              </label>
+              <label className="admin-manual-ticket-sale__field">
+                <span>{t('admin.ticketOrders.manualSale.buyerEmail')}</span>
+                <input
+                  required
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={busy}
+                  value={buyer.email}
+                  onChange={(event) => patchBuyer('email', event.target.value)}
+                />
+                {formErrors['buyer-email'] ? (
+                  <span className="admin-manual-ticket-sale__field-error" role="alert">
+                    {formErrors['buyer-email']}
+                  </span>
+                ) : (
+                  <span className="admin-manual-ticket-sale__hint">
+                    {t('admin.ticketOrders.manualSale.buyerEmailHint')}
+                  </span>
+                )}
+              </label>
+              <label className="admin-manual-ticket-sale__field admin-manual-ticket-sale__field--wide">
+                <span>{t('admin.ticketOrders.manualSale.buyerPhone')}</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  disabled={busy}
+                  value={buyer.phone}
+                  onChange={(event) => patchBuyer('phone', event.target.value)}
+                />
+                {formErrors['buyer-phone'] ? (
+                  <span className="admin-manual-ticket-sale__field-error" role="alert">
+                    {formErrors['buyer-phone']}
+                  </span>
+                ) : null}
+              </label>
             </div>
-          </>
-        )}
-      </section>
-    </div>,
-    document.body,
+          </fieldset>
+
+          <fieldset className="admin-manual-ticket-sale__channels" role="radiogroup">
+            <legend>{t('admin.ticketOrders.manualSale.channelTitle')}</legend>
+            {MANUAL_CHANNELS.map((channel) => (
+              <label
+                key={channel}
+                className={`admin-manual-ticket-sale__channel${manualPaymentChannel === channel ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="manual-ticket-channel"
+                  value={channel}
+                  checked={manualPaymentChannel === channel}
+                  disabled={busy}
+                  onChange={() => setManualPaymentChannel(channel)}
+                />
+                <span className="admin-manual-ticket-sale__channel-name">
+                  {t(`admin.ticketOrders.manualSale.${channel === 'cash_pitbull' ? 'cash' : 'transfer'}`)}
+                </span>
+                <span className="admin-manual-ticket-sale__channel-hint">
+                  {t(
+                    `admin.ticketOrders.manualSale.${channel === 'cash_pitbull' ? 'cashHint' : 'transferHint'}`,
+                  )}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </form>
+        {error ? (
+          <p className="admin-manual-ticket-sale__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        </>
+      )}
+    </AdminSheet>
   )
 }

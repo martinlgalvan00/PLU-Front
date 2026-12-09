@@ -315,6 +315,7 @@ export default function CoachField({
         <label className="coach-field__self">
           <input
             type="checkbox"
+            className="check-input"
             checked={selfCoached}
             onChange={(event) => {
               setOpen(false)

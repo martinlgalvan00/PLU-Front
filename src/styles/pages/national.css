@@ -172,30 +172,6 @@
   transition: opacity 180ms linear;
 }
 
-/* Discos: aros finos centrados detrás de la bandera. */
-.national-soon__plates {
-  aspect-ratio: 1;
-  color: color-mix(in srgb, var(--plu-glacier) 15%, transparent);
-  height: min(118vh, 78vw);
-  right: -16vw;
-  top: 50%;
-  translate: 0 -50%;
-}
-
-.national-soon__plates-art {
-  display: block;
-  fill: none;
-  height: 100%;
-  stroke: currentColor;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-  width: 100%;
-}
-
-.national-soon__plates-art circle {
-  vector-effect: non-scaling-stroke;
-}
-
 /* El año, en gran escala: solo contorno, como grabado en la placa. */
 .national-soon__year {
   -webkit-text-stroke: 1px color-mix(in srgb, var(--plu-glacier) 11%, transparent);
@@ -241,12 +217,13 @@
   max-width: 60rem;
 }
 
-/* En horizontal la bandera vive a la derecha y el velo cubre hasta ~62% del
-   ancho: la columna no pasa de ahí, así "NACIONAL." no se monta sobre la
-   franja blanca ni el sol (a 1024px las últimas letras se perdían). */
+/* En horizontal la bandera vive a la derecha y su tela empieza a ~62% del
+   ancho (ver .national-flag__stage): la columna termina antes, al 47vw, y el
+   titular se achica solo porque se mide en cqw. Con 60vw "NACIONAL." se
+   montaba sobre la tela entre 1024 y 1600 px. */
 @media (min-aspect-ratio: 1/1) {
   .national-soon__copy {
-    max-width: min(60rem, 60vw);
+    max-width: min(60rem, 47vw);
   }
 }
 
@@ -351,17 +328,21 @@
   position: absolute;
 }
 
-/* Apaisado: el escenario se ajusta al ancho (no cubre la sección). En
-   pantallas más cuadradas que 16:9 (1024×768, 1440×900) cubrir lo agrandaba
-   y la tela se metía debajo del titular; el cuadro tiene fondo negro y la capa
-   compone con `lighten`, así que los bordes del escenario no se ven. */
+/* Apaisado: el escenario 16:9 se ancla a la derecha con el 84% del ancho, así
+   la tela (del ~55% al ~97% del cuadro) arranca pasado el 62% de la pantalla,
+   después de la columna de texto. En pantallas ultra anchas no pasa del alto
+   de la sección: la bandera no se agiganta ni se corta arriba y abajo. Se
+   centra en la primera pantalla aunque la sección sea más alta (teléfono
+   acostado). El cuadro tiene fondo negro y la capa compone con `lighten`: los
+   bordes del escenario no se ven. */
 .national-flag__stage {
   aspect-ratio: 16 / 9;
-  height: 56.25cqw;
+  height: auto;
   position: absolute;
   right: 0;
-  top: 50%;
+  top: min(50%, 50svh);
   transform: translateY(-50%);
+  width: min(84cqw, 177.78cqh);
 }
 
 .national-flag__still,
@@ -400,10 +381,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .national-soon__light {
     animation: national-fade-in 2200ms var(--ease-out) 150ms both;
-  }
-
-  .national-soon__plates {
-    animation: national-fade-in 2600ms var(--ease-out) 350ms both;
   }
 
   .national-soon__year {
@@ -449,13 +426,6 @@
       color-mix(in srgb, var(--plu-argentina-sky) 30%, transparent),
       transparent 70%
     );
-  }
-
-  .national-soon__plates {
-    height: auto;
-    right: -30vw;
-    top: 20%;
-    width: 120vw;
   }
 
   .national-soon__year {

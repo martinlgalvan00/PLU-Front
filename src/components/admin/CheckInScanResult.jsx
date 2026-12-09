@@ -34,6 +34,19 @@ const DECISION_OUTCOMES = new Set([
   'storage_failed',
 ])
 
+// Rechazos que llevan debajo qué hacer (admin.checkin.scanner.next.*): el
+// título dice qué pasó, la línea dice a dónde mandarlo.
+const NEXT_STEP_OUTCOMES = new Set([
+  'already_used',
+  'wrong_zone',
+  'not_found',
+  'invalid',
+  'other_event',
+  'not_ready',
+  'no_registration',
+  'expired',
+])
+
 function isValidDate(value) {
   return Boolean(value) && Number.isFinite(Date.parse(value))
 }
@@ -235,6 +248,20 @@ export default function CheckInScanResult({
           })
         : null
 
+  // El molinete no tiene a nadie a quien indicarle nada. Una búsqueda por DNI
+  // sin resultado ya trae su propia línea, y lo pendiente de sincronizar
+  // también.
+  const nextStepKey =
+    kiosk || !NEXT_STEP_OUTCOMES.has(effectiveOutcome)
+      ? null
+      : effectiveOutcome === 'not_found'
+        ? scanResult.manualQuery
+          ? null
+          : 'admin.checkin.scanner.next.not_found_search'
+        : effectiveOutcome === 'already_used' && scanResult.localPending
+          ? null
+          : `admin.checkin.scanner.next.${effectiveOutcome}`
+
   const resultKey = `${effectiveOutcome}:${scanResult.row?.id ?? ''}:${scanResult.offline ? 'local' : 'net'}`
   const doorCode = scanResult.gateCode || scanResult.row?.gateCode || scanResult.ticket?.gateCode || ''
   const memberCode = scanResult.row?.memberCode || scanResult.membership?.memberCode || ''
@@ -272,6 +299,11 @@ export default function CheckInScanResult({
           {effectiveOutcome === 'already_used' && scanResult.localPending ? (
             <span className="admin-checkin-result__reason">
               {t('admin.checkin.scanner.alreadyUsedLocal')}
+            </span>
+          ) : null}
+          {nextStepKey ? (
+            <span className="admin-checkin-result__reason admin-checkin-result__next">
+              {t(nextStepKey)}
             </span>
           ) : null}
         </div>

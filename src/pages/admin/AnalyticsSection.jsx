@@ -32,17 +32,13 @@ import { buildAnalyticsInsights } from '../../lib/analyticsInsights.js'
 import { formatAnalyticsPath } from '../../lib/analyticsPathLabels.js'
 import { findDayExtremes } from '../../lib/analyticsCalendar.js'
 import { formatDayMonth } from '../../lib/format.js'
+import { adminResourceKey } from '../../lib/adminResources.js'
+import { fetchResource, peekResource } from '../../lib/resourceCache.js'
 import {
-  fetchAccessMetrics,
   fetchAnalyticsElements,
   fetchAnalyticsFlows,
-  fetchAnalyticsFunnel,
   fetchAnalyticsHeatmap,
-  fetchAnalyticsOverview,
-  fetchAnalyticsOperationalSummary,
-  fetchAnalyticsOperationalAlerts,
-  fetchAnalyticsPages,
-  fetchAnalyticsTimeseries,
+  fetchAnalyticsReport,
   fetchAthleteJourney,
   withFunnelRates,
 } from '../../services/analyticsReportService.js'
@@ -118,20 +114,6 @@ function count(value, locale) {
   return new Intl.NumberFormat(numberLocale(locale)).format(Number(value ?? 0))
 }
 
-/**
- * Rango inmediatamente anterior al actual, de igual longitud. `days` no
- * alcanza para pedirlo directo (el backend lo resuelve siempre contra "ahora"),
- * así que acá se arma el `from`/`to` explícito del tramo previo.
- */
-function previousRange(days) {
-  const now = Date.now()
-  const spanMs = days * 24 * 60 * 60 * 1000
-  return {
-    from: new Date(now - spanMs * 2).toISOString(),
-    to: new Date(now - spanMs).toISOString(),
-  }
-}
-
 function currentRange(days) {
   const now = Date.now()
   return {
@@ -147,6 +129,24 @@ async function fetchOptional(promise, fallback) {
   } catch {
     return fallback
   }
+}
+
+/**
+ * Cuánto vive el informe en memoria antes de volver a pedirse solo. Mientras
+ * tanto, volver a la sección o al mismo período lo muestra al instante; pasado
+ * este tiempo se muestra igual y se actualiza detrás.
+ */
+const REPORT_MAX_AGE_MS = 60_000
+
+/** Un pedido para el informe y otro (si el rol los ve) para los rechazos de pago. */
+async function loadReport(days, canViewPaymentFailures) {
+  const [report, failureReasons] = await Promise.all([
+    fetchAnalyticsReport({ days, limit: 25 }),
+    canViewPaymentFailures
+      ? fetchOptional(getPaymentFailureReasons(currentRange(days)), [])
+      : Promise.resolve([]),
+  ])
+  return { ...report, failureReasons }
 }
 
 function hasAccessMetrics(access) {
@@ -697,120 +697,107 @@ export default function AnalyticsSection({
   const { locale, t } = useI18n()
   const [days, setDays] = useState(30)
   const [activeTab, setActiveTab] = useState(TABS.overview)
-  const [overview, setOverview] = useState(null)
-  const [previousOverview, setPreviousOverview] = useState(null)
-  const [pages, setPages] = useState([])
-  const [flows, setFlows] = useState([])
-  const [funnel, setFunnel] = useState([])
-  const [elements, setElements] = useState([])
-  const [access, setAccess] = useState(null)
-  const [operational, setOperational] = useState(null)
-  const [operationalAlerts, setOperationalAlerts] = useState([])
-  const [failureReasons, setFailureReasons] = useState([])
   const [heatmapPath, setHeatmapPath] = useState(null)
   const [heatmapDevice, setHeatmapDevice] = useState('')
   const [heatmap, setHeatmap] = useState(null)
-  const [traffic, setTraffic] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const reportKey = adminResourceKey('analytics', 'report', days, canViewPaymentFailures ? 'pay' : 'base')
+  // Lo último que se mostró. Al cambiar de período, la pantalla sigue con eso
+  // (atenuada) hasta que llega el nuevo, en vez de volver a "Cargando…".
+  const [report, setReport] = useState(() => peekResource(reportKey) ?? null)
+  const [updating, setUpdating] = useState(false)
   const [error, setError] = useState('')
   const [refreshError, setRefreshError] = useState('')
-  const [usageLoaded, setUsageLoaded] = useState(false)
+  const [usage, setUsage] = useState(() => peekResource(adminResourceKey('analytics', 'usage', days)) ?? null)
   const [usageLoading, setUsageLoading] = useState(false)
   const [usageError, setUsageError] = useState('')
   const [heatmapError, setHeatmapError] = useState('')
-  const overviewRef = useRef(null)
+  const reportKeyRef = useRef(reportKey)
+  const reportRef = useRef(report)
 
   useEffect(() => {
-    overviewRef.current = overview
-  }, [overview])
+    reportRef.current = report
+  }, [report])
 
-  const load = useCallback(async () => {
-    const isInitial = !overviewRef.current
-    if (isInitial) {
-      setLoading(true)
+  const load = useCallback(
+    async ({ force = false } = {}) => {
+      reportKeyRef.current = reportKey
+      const cached = peekResource(reportKey)
+      if (cached) setReport(cached)
+      setUpdating(true)
       setError('')
-    }
-    setRefreshError('')
-    setUsageLoaded(false)
-    setUsageError('')
-    setHeatmapError('')
-    try {
-      let overviewResult
+      setRefreshError('')
       try {
-        overviewResult = await fetchAnalyticsOverview({ days })
-      } catch (overviewError) {
-        if (overviewRef.current) {
-          setRefreshError(overviewError?.message ?? t('admin.analytics.refreshError'))
-          return
+        const data = await fetchResource(
+          reportKey,
+          () => loadReport(days, canViewPaymentFailures),
+          { maxAgeMs: REPORT_MAX_AGE_MS, force },
+        )
+        if (reportKeyRef.current === reportKey) setReport(data)
+      } catch (loadError) {
+        if (reportKeyRef.current !== reportKey) return
+        // Con algo en pantalla, un fallo no la borra: se avisa y queda lo anterior.
+        if (reportRef.current) {
+          setRefreshError(loadError?.message ?? t('admin.analytics.refreshError'))
+        } else {
+          setError(loadError?.message ?? t('admin.analytics.error'))
         }
-        throw overviewError
+      } finally {
+        if (reportKeyRef.current === reportKey) setUpdating(false)
       }
-
-      const [
-        previousOverviewResult,
-        pagesResult,
-        funnelResult,
-        accessResult,
-        operationalResult,
-        alertsResult,
-        failureReasonsResult,
-        trafficResult,
-      ] = await Promise.all([
-        fetchOptional(fetchAnalyticsOverview(previousRange(days)), null),
-        fetchOptional(fetchAnalyticsPages({ days, limit: 25 }), []),
-        fetchOptional(fetchAnalyticsFunnel({ days }), []),
-        fetchOptional(fetchAccessMetrics({ days }), null),
-        fetchOptional(fetchAnalyticsOperationalSummary({ days }), null),
-        fetchOptional(fetchAnalyticsOperationalAlerts(), []),
-        canViewPaymentFailures
-          ? fetchOptional(getPaymentFailureReasons(currentRange(days)), [])
-          : Promise.resolve([]),
-        fetchOptional(fetchAnalyticsTimeseries({ days }), null),
-      ])
-      setOverview(overviewResult)
-      setPreviousOverview(previousOverviewResult)
-      setPages(pagesResult)
-      setFunnel(withFunnelRates(funnelResult))
-      setAccess(accessResult)
-      setOperational(operationalResult)
-      setOperationalAlerts(alertsResult)
-      setFailureReasons(failureReasonsResult)
-      setTraffic(trafficResult)
-      setHeatmapPath((current) => current ?? pagesResult[0]?.path ?? null)
-    } catch (loadError) {
-      setError(loadError?.message ?? t('admin.analytics.error'))
-    } finally {
-      setLoading(false)
-    }
-  }, [canViewPaymentFailures, days, t])
+    },
+    [canViewPaymentFailures, days, reportKey, t],
+  )
 
   useEffect(() => {
     void load()
   }, [load])
 
-  useEffect(() => {
-    if (activeTab !== TABS.usage || usageLoaded) return undefined
+  const refresh = useCallback(() => load({ force: true }), [load])
 
+  const overview = report?.overview ?? null
+  const previousOverview = report?.previousOverview ?? null
+  const pages = useMemo(() => report?.pages ?? [], [report])
+  const funnel = useMemo(() => withFunnelRates(report?.funnel ?? []), [report])
+  const access = report?.access ?? null
+  const operational = report?.operational ?? null
+  const operationalAlerts = report?.alerts ?? []
+  const failureReasons = report?.failureReasons ?? []
+  const traffic = report?.timeseries ?? null
+  const flows = usage?.flows ?? []
+  const elements = usage?.elements ?? []
+  const loading = updating && !report
+
+  useEffect(() => {
+    if (pages.length > 0) setHeatmapPath((current) => current ?? pages[0].path)
+  }, [pages])
+
+  // Uso (recorridos y elementos): solo cuando se abre la pestaña, una vez por período.
+  useEffect(() => {
+    if (activeTab !== TABS.usage) return undefined
+    const usageKey = adminResourceKey('analytics', 'usage', days)
     let cancelled = false
-    setUsageLoading(true)
+    const cached = peekResource(usageKey)
+    setUsage(cached ?? null)
+    setUsageLoading(!cached)
     setUsageError('')
 
-    Promise.all([
-      fetchAnalyticsFlows({ days, limit: 20 }),
-      fetchAnalyticsElements({ days, limit: 25 }),
-    ])
-      .then(([flowsResult, elementsResult]) => {
-        if (cancelled) return
-        setFlows(flowsResult)
-        setElements(elementsResult)
-        setUsageLoaded(true)
+    fetchResource(
+      usageKey,
+      async () => {
+        const [flowsResult, elementsResult] = await Promise.all([
+          fetchAnalyticsFlows({ days, limit: 20 }),
+          fetchAnalyticsElements({ days, limit: 25 }),
+        ])
+        return { flows: flowsResult, elements: elementsResult }
+      },
+      { maxAgeMs: REPORT_MAX_AGE_MS },
+    )
+      .then((result) => {
+        if (!cancelled) setUsage(result)
       })
       .catch((usageLoadError) => {
         if (cancelled) return
         setUsageError(usageLoadError?.message ?? t('admin.analytics.usageError'))
-        setFlows([])
-        setElements([])
-        setUsageLoaded(true)
       })
       .finally(() => {
         if (!cancelled) setUsageLoading(false)
@@ -819,25 +806,25 @@ export default function AnalyticsSection({
     return () => {
       cancelled = true
     }
-  }, [activeTab, days, t, usageLoaded])
+  }, [activeTab, days, t])
 
   useEffect(() => {
     if (!heatmapPath || activeTab !== TABS.pages) return undefined
-    let cancelled = false
+    // Cambiar de página o de dispositivo corta el pedido anterior: el mapa que
+    // llega siempre es el de la selección actual.
+    const controller = new AbortController()
     setHeatmapError('')
-    fetchAnalyticsHeatmap({ days, path: heatmapPath, deviceType: heatmapDevice || undefined })
-      .then((result) => {
-        if (!cancelled) setHeatmap(result)
-      })
+    fetchAnalyticsHeatmap(
+      { days, path: heatmapPath, deviceType: heatmapDevice || undefined },
+      { signal: controller.signal },
+    )
+      .then((result) => setHeatmap(result))
       .catch((heatmapLoadError) => {
-        if (!cancelled) {
-          setHeatmap(null)
-          setHeatmapError(heatmapLoadError?.message ?? t('admin.analytics.heatmapError'))
-        }
+        if (controller.signal.aborted) return
+        setHeatmap(null)
+        setHeatmapError(heatmapLoadError?.message ?? t('admin.analytics.heatmapError'))
       })
-    return () => {
-      cancelled = true
-    }
+    return () => controller.abort()
   }, [activeTab, days, heatmapDevice, heatmapPath, t])
 
   const tabs = useMemo(() => {
@@ -867,10 +854,13 @@ export default function AnalyticsSection({
   const worstFunnelStep = insights.find((item) => item.id === 'leak')?.to ?? null
 
   if (loading && !overview) return <LoadingState label={t('admin.analytics.loading')} />
-  if (error && !overview) return <ErrorState message={error} onRetry={load} />
+  if (error && !overview) return <ErrorState message={error} onRetry={refresh} />
 
   return (
-    <section className="admin-analytics">
+    <section
+      className={`admin-analytics${updating && report ? ' is-updating' : ''}`}
+      aria-busy={updating || undefined}
+    >
       <AdminPageHeader
         className="admin-analytics__page-header"
         compact
@@ -905,10 +895,12 @@ export default function AnalyticsSection({
             <button
               type="button"
               className="btn btn--small btn--outline"
-              onClick={load}
-              disabled={loading}
+              onClick={refresh}
+              disabled={updating}
+              aria-busy={updating || undefined}
             >
-              <RefreshCw size={14} aria-hidden /> {t('admin.analytics.refresh')}
+              <RefreshCw size={14} aria-hidden className={updating ? 'is-spinning' : undefined} />{' '}
+              {t('admin.analytics.refresh')}
             </button>
           </div>
         }
@@ -1418,7 +1410,7 @@ export default function AnalyticsSection({
             <p className="admin-analytics__empty" role="alert">
               {usageError}
             </p>
-          ) : usageLoading && !usageLoaded ? (
+          ) : usageLoading && !usage ? (
             <LoadingState label={t('admin.analytics.usageLoading')} />
           ) : (
             <div className="admin-analytics__split">

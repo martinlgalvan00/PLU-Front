@@ -73,6 +73,11 @@
   background: var(--plu-obsidian);
 }
 
+/* La variante anterior, velada, mientras se dibuja la nueva. */
+.share-story__image.is-stale {
+  opacity: 0.45;
+}
+
 /* Mientras se codifica el video, la imagen queda de fondo y abajo corre el
    avance: una cifra y una regla fina, sin spinner. */
 .share-story__progress {
@@ -111,6 +116,67 @@
   transition: transform 120ms linear;
 }
 
+/* Ver / pausar la vista previa del video. Quieto, el botón va abajo con
+   su texto (con movimiento reducido el video no arranca solo y antes solo
+   quedaba la barra nativa en 0:00); corriendo, se achica a una pausa en la
+   esquina para no tapar la pieza. */
+.share-story__play {
+  align-items: center;
+  background: rgba(5, 7, 10, 0.62);
+  border: 1px solid rgba(220, 231, 240, 0.28);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 13px/1 var(--font-family);
+  gap: 12px;
+  left: 50%;
+  letter-spacing: 0.02em;
+  min-height: 44px;
+  padding: 6px 20px 6px 6px;
+  position: absolute;
+  /* Abajo, en la franja libre de la pieza (la que tapa Instagram): al centro
+     tapaba el titular del póster. */
+  bottom: 22px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.share-story__play:hover {
+  background: rgba(5, 7, 10, 0.78);
+  border-color: rgba(220, 231, 240, 0.5);
+}
+
+.share-story__play-mark {
+  align-items: center;
+  background: var(--color-brand-action);
+  border-radius: 50%;
+  color: var(--color-brand-action-text);
+  display: inline-flex;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+/* El triángulo se ve corrido a la izquierda si se centra la caja. */
+.share-story__play-mark svg {
+  margin-left: 3px;
+}
+
+.share-story__play.is-playing {
+  bottom: 14px;
+  height: 44px;
+  justify-content: center;
+  left: auto;
+  padding: 0;
+  right: 14px;
+  transform: none;
+  width: 44px;
+}
+
 .share-story__skeleton {
   background: linear-gradient(
     110deg,
@@ -130,6 +196,11 @@
 
   .share-story__image {
     animation: share-story-in 520ms var(--ease-premium) both;
+  }
+
+  .share-story__image.is-stale {
+    animation: none;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
 }
 
@@ -294,6 +365,139 @@
   border-color: var(--color-accent);
 }
 
+/* Personalización, en un renglón: el estilo de luz como muestras redondas
+   (con el nombre del elegido al lado) y la foto como interruptor. */
+.share-story__look {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.share-story__styles {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-story__style {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+
+/* La muestra repite la luz de la pieza: el foco arriba sobre el fondo. */
+.share-story__swatch {
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.24);
+  height: 28px;
+  transition: box-shadow var(--motion-fast) var(--ease-out);
+  width: 28px;
+}
+
+.share-story__style--atlantico .share-story__swatch {
+  background:
+    radial-gradient(circle at 50% 6%, rgba(140, 200, 236, 0.8), transparent 64%),
+    linear-gradient(180deg, var(--plu-atlantic), var(--plu-obsidian));
+}
+
+.share-story__style--obsidiana .share-story__swatch {
+  background:
+    radial-gradient(circle at 50% 6%, rgba(220, 231, 240, 0.75), transparent 64%),
+    linear-gradient(180deg, var(--plu-cool-700), var(--plu-obsidian));
+}
+
+.share-story__style:hover .share-story__swatch {
+  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.5);
+}
+
+.share-story__style.is-selected .share-story__swatch {
+  box-shadow:
+    0 0 0 2px var(--plu-obsidian),
+    0 0 0 3.5px var(--color-accent);
+}
+
+.share-story__style-name {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.share-story__photo {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.share-story__photo:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.share-story__switch {
+  background: rgba(220, 231, 240, 0.16);
+  border-radius: 999px;
+  height: 18px;
+  position: relative;
+  transition: background var(--motion-fast) var(--ease-out);
+  width: 30px;
+}
+
+.share-story__switch::after {
+  background: var(--color-text-primary);
+  border-radius: 999px;
+  content: '';
+  height: 14px;
+  left: 2px;
+  position: absolute;
+  top: 2px;
+  transition: transform var(--motion-fast) var(--ease-out);
+  width: 14px;
+}
+
+.share-story__photo.is-on {
+  color: var(--color-text-primary);
+}
+
+.share-story__photo.is-on .share-story__switch {
+  background: var(--color-brand-action);
+}
+
+.share-story__photo.is-on .share-story__switch::after {
+  background: var(--color-brand-action-text);
+  transform: translateX(12px);
+}
+
+/* Formato y, en video, la duración: dos selectores apilados. */
+.share-story__format {
+  display: grid;
+  gap: 8px;
+}
+
 .share-story__format .segmented-switch {
   min-height: 44px;
 }
@@ -348,6 +552,60 @@
   opacity: 0.55;
 }
 
+/* La mención: Instagram no deja agregarla desde la web, así que queda a la
+   vista con su botón de copiar. Un renglón entre filetes, no otra card. */
+.share-story__tag {
+  align-items: center;
+  border-block: 1px solid var(--color-border);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-block: 14px;
+}
+
+.share-story__tag-icon {
+  color: var(--color-accent);
+}
+
+.share-story__tag-copy {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.share-story__tag-title {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.share-story__tag-hint {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.share-story__tag-copy-button {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-border-strong, var(--color-border));
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 13px/1 var(--font-family);
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  transition: border-color var(--motion-fast) ease;
+  white-space: nowrap;
+}
+
+.share-story__tag-copy-button:hover {
+  border-color: var(--color-accent);
+}
+
 .share-story__feedback {
   color: var(--color-text-secondary);
   font-size: 13px;
@@ -360,6 +618,10 @@
 }
 
 .share-story__design:focus-visible,
+.share-story__play:focus-visible,
+.share-story__tag-copy-button:focus-visible,
+.share-story__style:focus-visible,
+.share-story__photo:focus-visible,
 .share-story__close:focus-visible,
 .share-story__primary:focus-visible,
 .share-story__secondary:focus-visible {
@@ -427,6 +689,10 @@
     order: 4;
   }
 
+  .share-story__look {
+    order: 4;
+  }
+
   /* Lado a lado cuando entran en un renglón; en un teléfono angosto
      "Guardar en la galería" se partiría, así que se apilan a lo ancho. */
   .share-story__actions {
@@ -439,9 +705,13 @@
     white-space: nowrap;
   }
 
+  .share-story__tag {
+    order: 6;
+  }
+
   .share-story__feedback {
     margin: 0;
-    order: 6;
+    order: 7;
     text-align: center;
   }
 

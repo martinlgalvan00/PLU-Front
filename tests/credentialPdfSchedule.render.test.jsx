@@ -41,9 +41,38 @@ describe('CredentialPdfSheet — día y tanda', () => {
     expect(container.querySelector('.ticket-pdf__cell--schedule dd').textContent).toBe('A confirmar')
   })
 
+  it('con la grilla cargada: casilleros de pase y la portada del evento', () => {
+    const { container } = sheet({
+      eventTitle: 'Pitbull Classic 2026',
+      schedule: 'Día 1 · sáb 12 dic · Ronda 3.A',
+      slots: [
+        { key: 'day', label: 'Día', value: '1', note: 'sáb 12 dic' },
+        { key: 'session', label: 'Ronda', value: '3.A', note: '' },
+        { key: 'starts', label: 'Inicio', value: '14:00', note: '' },
+        { key: 'platform', label: 'Plataforma', value: '1', note: '' },
+      ],
+    })
+    const slots = [...container.querySelectorAll('.ticket-pdf__slot')].map((slot) => [
+      slot.querySelector('dt').textContent,
+      slot.querySelector('.ticket-pdf__slot-value').textContent,
+    ])
+    expect(slots).toEqual([
+      ['Día', '1'],
+      ['Ronda', '3.A'],
+      ['Inicio', '14:00'],
+      ['Plataforma', '1'],
+    ])
+    expect(container.querySelector('.ticket-pdf__slot--day').textContent).toContain('sáb 12 dic')
+    // El renglón de texto no se repite debajo de los casilleros.
+    expect(container.querySelector('.ticket-pdf__cell--schedule')).toBeNull()
+    expect(container.querySelector('.ticket-pdf__banner-title').textContent).toBe('Pitbull Classic 2026')
+  })
+
   it('sin torneo por delante no hay renglón de día y tanda', () => {
     const { container } = sheet({})
     expect(container.querySelector('.ticket-pdf__cell--schedule')).toBeNull()
     expect(container.querySelector('.ticket-pdf--credential-meet')).toBeNull()
+    expect(container.querySelector('.ticket-pdf__lineup')).toBeNull()
+    expect(container.querySelector('.ticket-pdf__banner-title').textContent).toBe('Credencial 2026')
   })
 })

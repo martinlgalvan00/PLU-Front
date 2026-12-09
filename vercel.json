@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "main": true,
       "dev": true,
-      "*": false
+      "*": false,
+      "*/**": false
     }
   },
   "regions": ["gru1"],
@@ -60,6 +61,15 @@
       ]
     },
     {
+      "source": "/tutorials/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/docs/:path*",
       "headers": [
         {
@@ -87,6 +97,6 @@
       ],
       "destination": "/api/index"
     },
-    { "source": "/((?!api(?:/|$)|map-tiles(?:/|$)).*)", "destination": "/index.html" }
+    { "source": "/((?!api(?:/|$)|map-tiles(?:/|$)|assets/).*)", "destination": "/index.html" }
   ]
 }

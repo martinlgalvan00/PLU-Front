@@ -891,27 +891,6 @@ export default function PersonalDataSection({
                 if (errors.coach) setErrors((current) => ({ ...current, coach: '' }))
               }}
             />
-            {athlete.coachAvailabilityEnabled ? (
-              <CoachAvailabilitySwitch
-                checked={form.isCoach === true}
-                label={t('account.personalData.coachSwitchLabel')}
-                onHint={t('account.personalData.coachSwitchOn')}
-                offHint={t('account.personalData.coachSwitchOff')}
-                previewLabel={t('account.personalData.coachSwitchPreview')}
-                preview={
-                  <CoachPerson
-                    fullName={athlete.fullName}
-                    meta={[form.gym, form.city].filter(Boolean).join(' · ')}
-                  />
-                }
-                note={
-                  form.isCoach !== savedForm.isCoach
-                    ? t('account.personalData.coachSwitchPending')
-                    : ''
-                }
-                onChange={(isCoach) => setForm((current) => ({ ...current, isCoach }))}
-              />
-            ) : null}
             <Field
               label={t('account.personalData.instagram')}
               name="instagramHandle"
@@ -923,6 +902,7 @@ export default function PersonalDataSection({
             <label className="account-first-meet">
               <input
                 type="checkbox"
+                className="check-input"
                 name="firstMeet"
                 checked={form.firstMeet === true}
                 onChange={(event) => {
@@ -973,6 +953,30 @@ export default function PersonalDataSection({
               value={form.firstMeet === true ? form.trainingBestTotalKg : form.bestTotalKg}
               onChange={changeField}
             />
+            {/* Cierra el grupo: es una decisión sobre la persona (aparecer en el
+                buscador de otros), no un dato del formulario. Al final y a lo
+                ancho, la grilla de dos columnas de arriba queda pareja. */}
+            {athlete.coachAvailabilityEnabled ? (
+              <CoachAvailabilitySwitch
+                checked={form.isCoach === true}
+                label={t('account.personalData.coachSwitchLabel')}
+                onHint={t('account.personalData.coachSwitchOn')}
+                offHint={t('account.personalData.coachSwitchOff')}
+                previewLabel={t('account.personalData.coachSwitchPreview')}
+                preview={
+                  <CoachPerson
+                    fullName={athlete.fullName}
+                    meta={[form.gym, form.city].filter(Boolean).join(' · ')}
+                  />
+                }
+                note={
+                  form.isCoach !== savedForm.isCoach
+                    ? t('account.personalData.coachSwitchPending')
+                    : ''
+                }
+                onChange={(isCoach) => setForm((current) => ({ ...current, isCoach }))}
+              />
+            ) : null}
           </div>
         </section>
 

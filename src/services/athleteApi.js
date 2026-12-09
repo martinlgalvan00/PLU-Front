@@ -843,7 +843,7 @@ export async function createCompetitionRegistration({
     idempotencyKey,
     discountCode: discountCode || undefined,
     accessCode: accessCode || undefined,
-    // Sólo en torneos que piden el entrenador: se guarda en el perfil.
+    // Toda inscripción a torneo lo pide: se guarda en el perfil.
     coach: coach || undefined,
   })
   return {
@@ -1560,6 +1560,75 @@ export async function setMembershipStatus(membershipId, status, { reason, channe
     channel: channel ?? null,
   })
   return { membership: toCamelMembership(membership) }
+}
+
+/**
+ * Buscador de atletas para las altas manuales: hasta 8, por nombre, documento
+ * o email, sobre el padrón entero (no la foto acotada del panel).
+ */
+export async function lookupAdminAthletes(query, { signal } = {}) {
+  const term = String(query ?? '').trim()
+  if (term.length < 2) return []
+  const result = await apiGet(
+    `/api/athletes/admin/lookup?q=${encodeURIComponent(term.slice(0, 80))}`,
+    { signal },
+  )
+  return (result?.athletes ?? []).map((row) => ({
+    id: row.id,
+    fullName: row.full_name ?? '',
+    documentId: row.document_id ?? '',
+    email: row.email ?? '',
+    gym: row.gym ?? '',
+    sex: row.sex ?? '',
+    birthDate: row.birth_date ?? null,
+    status: row.status ?? '',
+  }))
+}
+
+/**
+ * Altas manuales del panel (cobro en mano). `collected`: ya se cobró y se
+ * acredita en el acto; si no, la orden queda en la cola de validación. El
+ * motivo es obligatorio: queda en el hilo de observaciones y en la bitácora.
+ */
+export async function createManualMembership({
+  athleteId,
+  planCode,
+  channel,
+  collected,
+  reason,
+  idempotencyKey,
+}) {
+  const result = await apiPost('/api/athletes/admin/manual-memberships', {
+    athleteId,
+    planCode,
+    channel,
+    collected,
+    reason,
+    idempotencyKey,
+  })
+  return {
+    approved: Boolean(result.approved),
+    order: toCamelPaymentOrder(result.order),
+    membership: result.membership ? toCamelMembership(result.membership) : null,
+  }
+}
+
+export async function createManualRegistration({ athleteId, channel, collected, reason, idempotencyKey, ...selection }) {
+  const result = await apiPost('/api/athletes/admin/manual-registrations', {
+    ...selection,
+    athleteId,
+    channel,
+    collected,
+    reason,
+    idempotencyKey,
+  })
+  return {
+    approved: Boolean(result.approved),
+    order: toCamelPaymentOrder(result.order),
+    registration: result.registration
+      ? toCamelRegistrationEntry({ registration: result.registration })
+      : null,
+  }
 }
 
 export async function deleteMembershipRequest(membershipId) {

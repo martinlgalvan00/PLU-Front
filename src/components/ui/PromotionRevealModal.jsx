@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowRight, KeyRound, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { prefersReducedMotion } from '../../motion/useReducedMotion.ts'
@@ -231,7 +232,11 @@ export default function PromotionRevealModal({
     },
   ].filter(Boolean)
 
-  return (
+  // En un portal sobre `body`, como el resto de los modales: dentro de la
+  // página, un ancestro con `transform` (la entrada animada en equipos con GPU)
+  // vuelve el `position: fixed` relativo a ese ancestro, y el footer quedaba
+  // por encima del reveal tapando "Seguir con el pago".
+  return createPortal(
     <div
       className={`promotion-reveal__overlay${closing ? ' is-closing' : ''}`}
       role="presentation"
@@ -305,7 +310,8 @@ export default function PromotionRevealModal({
           </div>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

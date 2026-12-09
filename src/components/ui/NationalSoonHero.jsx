@@ -30,25 +30,11 @@ function splitTitle(title) {
   return cut < 0 ? ['', title] : [title.slice(0, cut), title.slice(cut + 1)]
 }
 
-/** Discos de powerlifting en trazo fino: aros, cuello y buje. Decorativo. */
-function Plates() {
-  return (
-    <svg className="national-soon__plates-art" viewBox="0 0 200 200" focusable="false">
-      <circle cx="100" cy="100" r="98" />
-      <circle cx="100" cy="100" r="91" />
-      <circle cx="100" cy="100" r="64" />
-      <circle cx="100" cy="100" r="57" />
-      <circle cx="100" cy="100" r="30" />
-      <circle cx="100" cy="100" r="11" />
-    </svg>
-  )
-}
-
 /**
  * Portada "Próximamente" del Campeonato Nacional.
  *
- * Capas, de fondo a frente: obsidiana, luz celeste, discos, la bandera (tela en
- * vivo o cuadro quieto), un velo que protege la lectura del texto, el año en
+ * Capas, de fondo a frente: obsidiana, luz celeste, la bandera en su mástil (tela
+ * en vivo o cuadro quieto), un velo que protege la lectura del texto, el año en
  * gran escala (por encima del velo, para que no se apague) y grano. El himno
  * vive en la misma composición: mientras suena, su nivel real enciende la luz
  * ambiental y sus graves hacen flamear la bandera y brillar el Sol de Mayo.
@@ -70,7 +56,6 @@ export default function NationalSoonHero({
   const heroRef = useRef(null)
   const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] })
   const yearY = useTransform(scrollYProgress, [0, 1], ['0%', '9%'])
-  const platesY = useTransform(scrollYProgress, [0, 1], ['0%', '5%'])
   const flagY = useTransform(scrollYProgress, [0, 1], ['0%', '3%'])
 
   const heroStagger = useMemo(() => {
@@ -112,9 +97,6 @@ export default function NationalSoonHero({
       <div className="national-soon__stage" aria-hidden>
         <span className="national-soon__light" />
         <span className="national-soon__pulse" />
-        <Layer className="national-soon__plates" style={layerStyle(platesY)}>
-          <Plates />
-        </Layer>
         <Layer className="national-soon__flag" style={layerStyle(flagY)}>
           <NationalFlag audioRef={audioRef} />
         </Layer>

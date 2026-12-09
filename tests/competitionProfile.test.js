@@ -49,9 +49,10 @@ describe('perfil reutilizable para inscripción', () => {
     expect(getMissingCompetitionProfileFields(completeAthlete)).toEqual([])
   })
 
-  it('el backend revisa el perfil antes de crear inscripción o combo', () => {
+  it('el backend revisa el perfil antes de crear inscripción, combo o alta manual', () => {
+    // Inscripción del atleta, combo y la inscripción manual desde el panel.
     expect(routes.match(/await assertCompetitionProfileComplete\(competitionProfile\)/g)).toHaveLength(
-      2,
+      3,
     )
     expect(routes).toContain("code: 'ATHLETE_PROFILE_INCOMPLETE'")
   })
