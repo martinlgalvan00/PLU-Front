@@ -31,10 +31,11 @@ vi.mock('../src/services/eventCardService.js', () => ({
   inlineImageAsDataUrl: vi.fn(async () => null),
 }))
 
-const { formatStoryDateRange, storyCardFilename } = await import(
+const { STORY_STYLES, formatStoryDateRange, storyCardFilename, storyStyle } = await import(
   '../src/services/storyCardService.js'
 )
 const { storyVideoFilename } = await import('../src/services/storyVideoService.js')
+const { inlineImageAsDataUrl } = await import('../src/services/eventCardService.js')
 const ShareStoryModal = (await import('../src/components/ui/ShareStoryModal.jsx')).default
 
 const designs = [
@@ -91,6 +92,14 @@ describe('storyCardService', () => {
     expect(formatStoryDateRange(null)).toBe('')
   })
 
+  it('los estilos ofrecidos son atlántico y obsidiana; cualquier otro cae en el de base', () => {
+    expect(STORY_STYLES).toEqual(['atlantico', 'obsidiana'])
+    expect(storyStyle('obsidiana')).toBe('obsidiana')
+    expect(storyStyle('neon')).toBe('atlantico')
+    expect(storyStyle(undefined)).toBe('atlantico')
+    expect(storyStyle('toString')).toBe('atlantico')
+  })
+
   it('el video se llama igual que la imagen, con su extensión', () => {
     expect(storyVideoFilename('plu-arg-historia-atleta-juan-perez.png', 'mp4')).toBe(
       'plu-arg-historia-atleta-juan-perez.mp4',
@@ -143,7 +152,45 @@ describe('ShareStoryModal', () => {
   it('con un solo diseño no ofrece elegir', async () => {
     renderModal({ designs: [designs[0]] })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Diseño de la historia' })).toBeNull()
+  })
+
+  it('el estilo redibuja la pieza y volver a uno ya visto no la dibuja de nuevo', async () => {
+    renderModal({ designs: [designs[0]] })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ style: 'atlantico' }))
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Obsidiana' }))
+    await waitFor(() => expect(renderStoryCard).toHaveBeenCalledTimes(2))
+    expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ style: 'obsidiana' }))
+    expect(await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Atlántico' }))
+    expect(screen.getByRole('radio', { name: 'Atlántico' }).getAttribute('aria-checked')).toBe('true')
+    expect(await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })).toBeTruthy()
+    expect(renderStoryCard).toHaveBeenCalledTimes(2)
+  })
+
+  it('con foto de perfil se puede sacar de la pieza; sin foto no hay interruptor', async () => {
+    inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
+    renderModal({ designs: [designs[0]], photoUrl: 'https://example.test/foto.jpg' })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(renderStoryCard).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photoDataUrl: 'data:image/png;base64,Zm90bw==' }),
+    )
+
+    const toggle = screen.getByRole('switch', { name: 'Con mi foto' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ photoDataUrl: null })),
+    )
+    cleanup()
+
+    renderModal({ designs: [designs[0]] })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
   })
 
   it('sin codificador de video no ofrece el formato video', async () => {
@@ -278,6 +325,31 @@ describe('ShareStoryModal', () => {
       } finally {
         ua.mockRestore()
       }
+    })
+
+    it('el video dura 15 s y se puede pedir de 20; cada duración se genera una vez', async () => {
+      renderModal()
+      await screen.findByLabelText(/Video de la historia/)
+      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(15)
+      expect(screen.getByRole('tab', { name: /^15 s/ }).getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/)
+
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
+      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
+      expect(renderStoryVideo.mock.calls[1][1].duration).toBe(20)
+      await screen.findByLabelText(/Video de la historia/)
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/),
+      )
+
+      // Volver a 15 usa el que ya estaba hecho.
+      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
+      await screen.findByLabelText(/Video de la historia/)
+      expect(renderStoryVideo).toHaveBeenCalledTimes(2)
+
+      // En imagen no hay duración que elegir.
+      fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
+      expect(screen.queryByRole('tab', { name: /^20 s/ })).toBeNull()
     })
 
     it('si el video falla, lo dice y deja la imagen disponible', async () => {

@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, ImageDown, Share2, X } from 'lucide-react'
+import { AtSign, Check, Copy, Download, ImageDown, Pause, Play, Share2, X } from 'lucide-react'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
-import { renderStoryCard } from '../../services/storyCardService.js'
+import {
+  STORY_DURATIONS,
+  STORY_STYLES,
+  STORY_TIMELINE,
+  renderStoryCard,
+} from '../../services/storyCardService.js'
 import {
   canRenderStoryVideo,
   renderStoryVideo,
@@ -35,9 +40,19 @@ function canShareFile(file) {
  * (Instagram, WhatsApp…) con el archivo adjunto; donde no existe, descarga.
  *
  * Formato: video (MP4, storyVideoService) por defecto donde el navegador lo
- * codifica, si no imagen (PNG). El video del diseño elegido se prepara solo
- * apenas está su PNG (tarda unos segundos), una vez por diseño, y termina en
- * el mismo cuadro que la imagen: al tocar "Compartir" ya está listo.
+ * codifica, si no imagen (PNG). Con `video={false}` la pieza es solo imagen
+ * (las entradas de espectador y entrenador: el video queda para quien compite). El video dura 15 o 20 s, a elección. El del
+ * diseño y la duración elegidos se prepara solo apenas está su PNG (tarda unos
+ * segundos), una vez por combinación, y termina en la misma pieza que la
+ * imagen: al tocar "Compartir" ya está listo.
+ *
+ * Personalización: el estilo de luz (STORY_STYLES) y, si hay foto de
+ * perfil, usarla o no. Cada combinación se dibuja una vez y queda guardada
+ * mientras el modal está abierto: volver a una ya vista es instantáneo.
+ *
+ * La mención a @pluarg no se puede pegar sola en la historia (Instagram no lo
+ * permite desde la web): debajo de las acciones queda el usuario a la vista
+ * con un botón para copiarlo y pegarlo en el sticker de mención.
  *
  * En iPhone la hoja nativa recibe el archivo SOLO (con texto, Instagram y
  * "Guardar" se esconden o lo tratan como contenido mixto) y el texto de la
@@ -50,6 +65,7 @@ function canShareFile(file) {
  *             viaja como `photoUrl` y se inlinea acá una sola vez.
  *   photoUrl  foto de perfil (URL firmada) opcional.
  *   title     título del modal (por defecto "Compartí tu temporada").
+ *   video     ofrecer la versión en video (por defecto, sí).
  */
 export default function ShareStoryModal({
   open,
@@ -57,34 +73,57 @@ export default function ShareStoryModal({
   designs = [],
   photoUrl = null,
   title = null,
+  video = true,
 }) {
   const { t } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
-  const videoAvailable = canRenderStoryVideo()
+  const videoAvailable = video && canRenderStoryVideo()
   const [format, setFormat] = useState(videoAvailable ? 'video' : 'image')
+  const [duration, setDuration] = useState(STORY_TIMELINE.duration)
+  const [style, setStyle] = useState(STORY_STYLES[0])
+  const [withPhoto, setWithPhoto] = useState(true)
+  // Por diseño y variante ("event|obsidiana:foto"): la URL del PNG o 'error'.
   const [renders, setRenders] = useState({})
-  // Por diseño: { status: 'working' | 'ready' | 'error', progress, url, blob, extension }
+  // Sube cuando la foto de esta apertura ya está inlineada (o no hay foto).
+  const [photoToken, setPhotoToken] = useState(0)
+  // Por diseño y duración ("event:15"): { status: 'working' | 'ready' | 'error', progress, url, blob, extension }
   const [videos, setVideos] = useState({})
   const [status, setStatus] = useState('idle') // idle | busy | shared | saved | error
+  const [handleCopied, setHandleCopied] = useState(false)
+  const canCopy = typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.writeText)
   const blobsRef = useRef({})
   const photoDataUrlRef = useRef(null)
+  const imageUrlsRef = useRef([])
   const videoUrlsRef = useRef([])
   // Estado de cada video fuera de React, para no relanzar ni cortar un trabajo
   // por el re-render que produce su propio progreso.
   const videoStatusRef = useRef({})
   const videoJobRef = useRef(null)
+  const previewRef = useRef(null)
+  // La vista previa del video: con movimiento reducido no arranca sola, pero
+  // siempre se puede ver con el botón (antes quedaba la barra nativa en 0:00
+  // sobre el último cuadro y parecía que el video no había cargado).
+  // Qué video está corriendo (diseño y duración): al cambiar de video, el
+  // nuevo arranca quieto hasta que avise que se reproduce.
+  const [playingKey, setPlayingKey] = useState(null)
   const designsKey = designs.map((design) => design.id).join('|')
 
+  const variant = `${style}${withPhoto && photoUrl ? ':foto' : ''}`
+  const renderKey = (id) => `${id}|${variant}`
+
+  // Al abrir (o si cambian los diseños o la foto): todo de cero y la foto
+  // inlineada una sola vez.
   useEffect(() => {
     if (!open) return undefined
     let cancelled = false
-    const urls = []
     setStatus('idle')
+    setHandleCopied(false)
     setRenders({})
     setVideos({})
+    setPhotoToken(0)
     videoStatusRef.current = {}
-    setFormat(canRenderStoryVideo() ? 'video' : 'image')
+    setFormat(video && canRenderStoryVideo() ? 'video' : 'image')
     blobsRef.current = {}
     photoDataUrlRef.current = null
     setActiveId((current) =>
@@ -93,44 +132,78 @@ export default function ShareStoryModal({
 
     ;(async () => {
       const photoDataUrl = photoUrl ? await inlineImageAsDataUrl(photoUrl) : null
+      if (cancelled) return
       photoDataUrlRef.current = photoDataUrl
-      for (const design of designs) {
-        if (cancelled) return
-        try {
-          const blob = await renderStoryCard({ ...design.data, photoDataUrl })
-          if (cancelled) return
-          const url = URL.createObjectURL(blob)
-          urls.push(url)
-          blobsRef.current[design.id] = blob
-          setRenders((current) => ({ ...current, [design.id]: url }))
-        } catch {
-          if (!cancelled) setRenders((current) => ({ ...current, [design.id]: 'error' }))
-        }
-      }
+      setPhotoToken((value) => value + 1)
     })()
 
     return () => {
       cancelled = true
-      urls.forEach((url) => URL.revokeObjectURL(url))
+      imageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+      imageUrlsRef.current = []
       videoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       videoUrlsRef.current = []
     }
     // designsKey resume `designs`: se regenera solo si cambian los diseños.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, designsKey, photoUrl])
+  }, [open, designsKey, photoUrl, video])
+
+  // Los PNG de la variante elegida (estilo y foto), el diseño activo primero
+  // para que la vista previa cambie enseguida. Las ya dibujadas se reusan.
+  useEffect(() => {
+    if (!open || !photoToken) return undefined
+    let cancelled = false
+    const ordered = [...designs].sort((a, b) => (b.id === activeId) - (a.id === activeId))
+    ;(async () => {
+      for (const design of ordered) {
+        const key = `${design.id}|${variant}`
+        if (cancelled) return
+        if (blobsRef.current[key]) continue
+        try {
+          const blob = await renderStoryCard({
+            ...design.data,
+            style,
+            photoDataUrl: withPhoto ? photoDataUrlRef.current : null,
+          })
+          if (cancelled) return
+          const url = URL.createObjectURL(blob)
+          imageUrlsRef.current.push(url)
+          blobsRef.current[key] = blob
+          setRenders((current) => ({ ...current, [key]: url }))
+        } catch {
+          if (!cancelled) setRenders((current) => ({ ...current, [key]: 'error' }))
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // `activeId` solo ordena; `variant` resume estilo y foto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, photoToken, variant, designsKey])
 
   const active = designs.find((design) => design.id === activeId) ?? designs[0]
-  const activeSrc = active ? renders[active.id] : null
+  const activeSrc = active ? renders[renderKey(active.id)] : null
   const imageReady = Boolean(activeSrc) && activeSrc !== 'error'
-  const activeVideo = active ? videos[active.id] : null
+  // Mientras se dibuja la variante nueva queda a la vista la anterior del
+  // mismo diseño, velada (no un hueco que parpadea).
+  const staleSrc =
+    active && !imageReady
+      ? Object.entries(renders).find(
+          ([key, url]) => key.startsWith(`${active.id}|`) && url !== 'error',
+        )?.[1]
+      : null
+  const videoKey = active ? `${renderKey(active.id)}:${duration}` : null
+  const activeVideo = videoKey ? videos[videoKey] : null
   const wantsVideo = format === 'video' && videoAvailable
 
-  // El video del diseño elegido se prepara solo, apenas está su PNG (la foto
-  // ya está inlineada), aunque se haya elegido "Imagen": así queda listo para
-  // cuando lo pidan. Lo cancelan elegir otro diseño o cerrar.
+  // El video del diseño y la duración elegidos se prepara solo, apenas está su
+  // PNG (la foto ya está inlineada), aunque se haya elegido "Imagen": así
+  // queda listo para cuando lo pidan. Lo cancelan elegir otro diseño u otra
+  // duración, o cerrar.
   useEffect(() => {
     if (!open || !videoAvailable || !active || !imageReady) return
-    const id = active.id
+    const id = videoKey
     if (videoStatusRef.current[id]) return
     if (videoJobRef.current && videoJobRef.current.id !== id) videoJobRef.current.controller.abort()
 
@@ -147,8 +220,9 @@ export default function ShareStoryModal({
     }
     update({ status: 'working', progress: 0 })
     renderStoryVideo(
-      { ...active.data, photoDataUrl: photoDataUrlRef.current },
+      { ...active.data, style, photoDataUrl: withPhoto ? photoDataUrlRef.current : null },
       {
+        duration,
         signal: controller.signal,
         onProgress: (progress) => {
           if (!controller.signal.aborted) update({ status: 'working', progress })
@@ -166,9 +240,10 @@ export default function ShareStoryModal({
       .finally(() => {
         if (videoJobRef.current?.controller === controller) videoJobRef.current = null
       })
-    // `active` cambia de identidad en cada render del padre; alcanza con su id.
+    // `active` cambia de identidad en cada render del padre; alcanza con la
+    // clave (id del diseño, variante y duración).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, videoAvailable, active?.id, imageReady])
+  }, [open, videoAvailable, videoKey, imageReady])
 
   // Cerrar el modal corta el video que se esté generando.
   useEffect(() => {
@@ -183,6 +258,14 @@ export default function ShareStoryModal({
   const videoWorking = wantsVideo && activeVideo?.status === 'working'
   const videoFailed = wantsVideo && activeVideo?.status === 'error'
   const ready = wantsVideo ? videoReady : imageReady
+  const playing = videoReady && playingKey === videoKey
+
+  function togglePreview() {
+    const element = previewRef.current
+    if (!element) return
+    if (element.paused) element.play().catch(() => setPlayingKey(null))
+    else element.pause()
+  }
 
   function currentFile() {
     if (!active) return null
@@ -193,7 +276,7 @@ export default function ShareStoryModal({
         filename: storyVideoFilename(active.filename, activeVideo.extension),
       }
     }
-    const blob = blobsRef.current[active.id]
+    const blob = blobsRef.current[renderKey(active.id)]
     return blob ? { blob, filename: active.filename } : null
   }
 
@@ -226,6 +309,15 @@ export default function ShareStoryModal({
       // Cerrar la hoja nativa sin elegir app no es un error.
       setStatus(error?.name === 'AbortError' ? 'idle' : 'error')
     }
+  }
+
+  const handle = t('shareStory.footerRight')
+
+  function copyHandle() {
+    navigator.clipboard.writeText(handle).then(
+      () => setHandleCopied(true),
+      () => setHandleCopied(false),
+    )
   }
 
   // Dónde termina "Guardar" en este dispositivo: Fotos (iPhone), la galería
@@ -268,7 +360,9 @@ export default function ShareStoryModal({
                   ? t('shareStory.error')
                   : saveTarget === 'photos'
                     ? t(wantsVideo ? 'shareStory.photosHintVideo' : 'shareStory.photosHintImage')
-                    : t(wantsVideo ? 'shareStory.videoHint' : 'shareStory.hint')
+                    : wantsVideo
+                      ? t('shareStory.videoHint', { count: duration })
+                      : t('shareStory.hint')
 
   return (
     <PublicDialogFrame
@@ -282,27 +376,57 @@ export default function ShareStoryModal({
       <div className="share-story__stage">
         <div className={`share-story__preview${imageReady ? ' is-ready' : ''}`}>
           {videoReady ? (
-            <video
-              key={`${active.id}:video`}
-              src={activeVideo.url}
-              poster={activeSrc}
-              className="share-story__image share-story__video"
-              width={1080}
-              height={1920}
-              muted
-              loop
-              playsInline
-              // Con movimiento reducido no arranca solo: queda el póster y los controles.
-              autoPlay={!reducedMotion}
-              controls={reducedMotion}
-              aria-label={t('shareStory.previewVideoAlt', { design: active.label })}
-            />
+            <>
+              <video
+                key={`${videoKey}:video`}
+                ref={previewRef}
+                src={activeVideo.url}
+                poster={activeSrc}
+                className="share-story__image share-story__video"
+                width={1080}
+                height={1920}
+                muted
+                loop
+                playsInline
+                // Con movimiento reducido no arranca solo: queda el póster y el botón.
+                autoPlay={!reducedMotion}
+                onPlay={() => setPlayingKey(videoKey)}
+                onPause={() => setPlayingKey(null)}
+                onClick={togglePreview}
+                aria-label={t('shareStory.previewVideoAlt', { design: active.label })}
+              />
+              <button
+                type="button"
+                className={`share-story__play${playing ? ' is-playing' : ''}`}
+                onClick={togglePreview}
+                aria-label={playing ? t('shareStory.pause') : undefined}
+              >
+                {playing ? (
+                  <Pause size={16} fill="currentColor" aria-hidden />
+                ) : (
+                  <>
+                    <span className="share-story__play-mark" aria-hidden>
+                      <Play size={18} fill="currentColor" />
+                    </span>
+                    {t('shareStory.play')}
+                  </>
+                )}
+              </button>
+            </>
           ) : imageReady ? (
             <img
               key={active.id}
               src={activeSrc}
               alt={t('shareStory.previewAlt', { design: active.label })}
               className="share-story__image"
+              width={1080}
+              height={1920}
+            />
+          ) : staleSrc ? (
+            <img
+              src={staleSrc}
+              alt=""
+              className="share-story__image is-stale"
               width={1080}
               height={1920}
             />
@@ -351,7 +475,7 @@ export default function ShareStoryModal({
           >
             {designs.map((design) => {
               const selected = design.id === active?.id
-              const thumb = renders[design.id]
+              const thumb = renders[renderKey(design.id)]
               return (
                 <button
                   key={design.id}
@@ -394,8 +518,66 @@ export default function ShareStoryModal({
                 ['video', t('shareStory.formatVideo')],
               ]}
             />
+            {wantsVideo ? (
+              <SegmentedSwitch
+                active={String(duration)}
+                ariaLabel={t('shareStory.durationAria')}
+                onChange={(next) => {
+                  setDuration(Number(next))
+                  setStatus('idle')
+                }}
+                options={STORY_DURATIONS.map((seconds) => [
+                  String(seconds),
+                  t('shareStory.durationOption', { count: seconds }),
+                ])}
+              />
+            ) : null}
           </div>
         ) : null}
+
+        <div className="share-story__look">
+          <div
+            className="share-story__styles"
+            role="radiogroup"
+            aria-label={t('shareStory.styleAria')}
+          >
+            {STORY_STYLES.map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={style === key}
+                aria-label={t(`shareStory.styles.${key}`)}
+                title={t(`shareStory.styles.${key}`)}
+                className={`share-story__style share-story__style--${key}${style === key ? ' is-selected' : ''}`}
+                onClick={() => {
+                  setStyle(key)
+                  setStatus('idle')
+                }}
+              >
+                <span className="share-story__swatch" aria-hidden />
+              </button>
+            ))}
+            <span className="share-story__style-name" aria-hidden>
+              {t(`shareStory.styles.${style}`)}
+            </span>
+          </div>
+          {photoUrl ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={withPhoto}
+              className={`share-story__photo${withPhoto ? ' is-on' : ''}`}
+              onClick={() => {
+                setWithPhoto((value) => !value)
+                setStatus('idle')
+              }}
+            >
+              <span className="share-story__switch" aria-hidden />
+              {t('shareStory.withPhoto')}
+            </button>
+          ) : null}
+        </div>
 
         <div className="share-story__actions">
           <button
@@ -425,6 +607,26 @@ export default function ShareStoryModal({
                 ? t('shareStory.saveToGallery')
                 : t('shareStory.download')}
           </button>
+        </div>
+        <div className="share-story__tag">
+          <AtSign className="share-story__tag-icon" size={18} aria-hidden />
+          <p className="share-story__tag-copy">
+            <span className="share-story__tag-title">{t('shareStory.tagTitle', { handle })}</span>
+            <span className="share-story__tag-hint">{t('shareStory.tagHint')}</span>
+          </p>
+          {canCopy ? (
+            <button
+              type="button"
+              className="share-story__tag-copy-button"
+              onClick={copyHandle}
+              aria-label={t('shareStory.tagCopyAria', { handle })}
+            >
+              {handleCopied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+              <span aria-live="polite">
+                {handleCopied ? t('shareStory.tagCopied') : t('shareStory.tagCopy')}
+              </span>
+            </button>
+          ) : null}
         </div>
         <p
           className={`share-story__feedback${status === 'error' || videoFailed ? ' is-error' : ''}`}
