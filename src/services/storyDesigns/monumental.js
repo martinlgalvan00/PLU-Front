@@ -129,7 +129,7 @@ function fitBody(ctx, text, family, max, spacing) {
     weight: 600,
     family,
     size: max,
-    minSize: 24,
+    minSize: 28,
     maxWidth: SPAN,
     spacing,
   })
@@ -251,7 +251,7 @@ function buildPoster(ctx, texts, { display, body }) {
       (room.top + room.bottom) / 2,
     )
   }
-  return { lines: laid, footer: K.SAFE_BOTTOM + 70 }
+  return { lines: laid, footer: K.SAFE_BOTTOM + 40 }
 }
 
 // ---- Dibujo -----------------------------------------------------------------
@@ -388,7 +388,7 @@ function drawPoster(ctx, scene, t) {
   const marks = [scene.logo, scene.eventLogo].filter(Boolean).length
   drawMarks(ctx, scene, LEFT + (marks * 84 + (marks - 1) * 24) / 2, poster.footer - 36, 84, 24)
   if (scene.texts.site) {
-    ctx.font = `500 26px ${fonts.body}`
+    ctx.font = `500 28px ${fonts.body}`
     ctx.fillStyle = MUTED
     ctx.textAlign = 'right'
     K.tracked(ctx, scene.texts.site, WIDTH - LEFT - 8, poster.footer + 16, 8)

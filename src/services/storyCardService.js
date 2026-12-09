@@ -33,6 +33,8 @@ const HEIGHT = 1920
 const CX = WIDTH / 2
 // Base del pie. Las historias de Instagram tapan los últimos ~270 px con la
 // barra de "Enviar mensaje": el pie queda por encima.
+// Lo que tapa Instagram arriba (barra de progreso y avatar): sin texto ni escudos.
+const SAFE_TOP = 250
 const SAFE_BOTTOM = HEIGHT - 320
 // Zona del cartel: debajo del encabezado y por encima del pie. El bloque se
 // centra en ella.
@@ -3518,6 +3520,7 @@ export const storyKit = Object.freeze({
   WIDTH,
   HEIGHT,
   CX,
+  SAFE_TOP,
   SAFE_BOTTOM,
   TEXT_WIDTH,
   IMPACT,

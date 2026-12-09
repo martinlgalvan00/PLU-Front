@@ -162,7 +162,7 @@ function buildTurn(ctx, texts, { display, body }) {
             weight: 600,
             family: body,
             size: 40,
-            minSize: 24,
+            minSize: 28,
             maxWidth: SPAN,
             spacing: 10,
           }),
@@ -243,7 +243,7 @@ function buildCard(ctx, texts, { display, body }) {
           weight: 600,
           family: body,
           size: 30,
-          minSize: 22,
+          minSize: 28,
           maxWidth: SPAN,
           spacing: 10,
         }),
@@ -557,7 +557,7 @@ function drawCard(ctx, scene, t) {
   )
   if (close > 0 && scene.texts.site) {
     ctx.globalAlpha = close
-    ctx.font = `500 26px ${fonts.body}`
+    ctx.font = `500 28px ${fonts.body}`
     ctx.fillStyle = MUTED
     K.trackedCenter(ctx, scene.texts.site, CX, K.SAFE_BOTTOM + 40, 8)
   }

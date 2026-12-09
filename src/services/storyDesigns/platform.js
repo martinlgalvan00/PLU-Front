@@ -23,7 +23,8 @@ const { WIDTH, HEIGHT, CX, SKY, ICE, MUTED, HAIRLINE } = K
 const LEFT = 92
 const RIGHT = WIDTH - 92
 const SPAN = RIGHT - LEFT
-const LIGHTS = Object.freeze({ y: 318, gap: 196, r: 56 })
+// Las luces debajo de la franja que tapa Instagram (barra de progreso y avatar).
+const LIGHTS = Object.freeze({ y: 372, gap: 196, r: 56 })
 // Cuánto dura la salida de un tramo (antes de que entre el siguiente).
 const OUT = 0.3
 
@@ -293,8 +294,8 @@ function drawLights(ctx, scene, t, hit) {
 }
 
 /**
- * La cortina de las transmisiones: una barra celeste barre de izquierda a
- * derecha y, al retirarse, deja el texto. `p` 0..1; con 1 queda solo el texto.
+ * La cortina de las transmisiones: un filo celeste fino corre de izquierda a
+ * derecha y va dejando el texto detrás. `p` 0..1; con 1 queda solo el texto.
  */
 function wipe(ctx, p, { x, y, w, h }, draw) {
   if (p <= 0) return
@@ -302,22 +303,20 @@ function wipe(ctx, p, { x, y, w, h }, draw) {
     draw()
     return
   }
-  const cover = K.easeInOutCubic(K.clamp01(p / 0.5))
-  const uncover = K.easeInOutCubic(K.clamp01((p - 0.5) / 0.5))
-  const barLeft = x + w * uncover
-  const barRight = x + w * cover
-  if (uncover > 0) {
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, y - 20, barLeft, h + 40)
-    ctx.clip()
-    draw()
-    ctx.restore()
-  }
-  if (barRight > barLeft) {
-    ctx.fillStyle = SKY
-    ctx.fillRect(barLeft, y, barRight - barLeft, h)
-  }
+  const q = K.easeInOutCubic(p)
+  const edge = x + (w + 24) * q
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, y - 20, edge, h + 40)
+  ctx.clip()
+  draw()
+  ctx.restore()
+  // El filo: aparece, corre y se apaga al llegar (nunca un bloque de color).
+  ctx.save()
+  ctx.globalAlpha *= Math.sin(Math.PI * q)
+  ctx.fillStyle = SKY
+  ctx.fillRect(edge, y - 6, 4, h + 12)
+  ctx.restore()
 }
 
 /** Salida de un tramo: se corre a la izquierda y se apaga. */
@@ -568,7 +567,7 @@ function drawBoard(ctx, scene, t) {
   const marks = [scene.logo, scene.eventLogo].filter(Boolean).length
   drawMarks(ctx, scene, LEFT + (marks * 100 + (marks - 1) * 30) / 2, board.bottom + 40, 100, 30)
   if (scene.texts.site) {
-    ctx.font = `500 26px ${fonts.body}`
+    ctx.font = `500 28px ${fonts.body}`
     ctx.fillStyle = MUTED
     ctx.textAlign = 'right'
     K.tracked(ctx, scene.texts.site, RIGHT - 8, board.bottom + 100, 8)
