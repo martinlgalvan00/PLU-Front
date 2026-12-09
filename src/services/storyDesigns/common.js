@@ -80,6 +80,9 @@ export async function prepareCommon(data, { duration }) {
     fonts,
     palette,
     photo,
+    // Con foto, la misma de gala: protagonista a cuadro completo durante el
+    // nombre (K.drawPortraitHero) y de vuelta al fondo cuando entra la cuenta.
+    portraitHero: photo ? K.buildPortraitHero(photo, palette) : null,
     logo,
     eventLogo,
     texts,

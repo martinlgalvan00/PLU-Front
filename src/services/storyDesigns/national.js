@@ -277,6 +277,7 @@ function drawFrame(ctx, scene, t) {
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
   ctx.drawImage(scene.base, 0, 0)
+  K.drawPortraitHero(ctx, scene, t)
   const hit = Math.min(1, K.accentLevel(t, scene.accents))
   const firstBeat =
     script.name?.start ?? script.count?.start ?? script.schedule?.start ?? script.block

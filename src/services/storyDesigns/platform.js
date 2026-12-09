@@ -238,6 +238,7 @@ function drawFrame(ctx, scene, t, end) {
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
   ctx.drawImage(scene.base, 0, 0)
+  K.drawPortraitHero(ctx, scene, t)
 
   const hit = K.accentLevel(t, scene.accents)
   drawLights(ctx, scene, t, hit)
@@ -326,9 +327,10 @@ function leaving(t, out) {
 }
 
 function drawIntro(ctx, scene, t, until) {
-  if (t > until + OUT) return
+  // Se va antes de que entre el primer tramo: nunca dos titulares encimados.
+  if (t > until) return
   const { texts, fonts, intro } = scene
-  const { alpha, dx } = leaving(t, until)
+  const { alpha, dx } = leaving(t, until - OUT)
   if (alpha <= 0) return
   ctx.save()
   ctx.globalAlpha = alpha

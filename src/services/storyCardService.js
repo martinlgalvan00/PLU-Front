@@ -3596,6 +3596,8 @@ export const storyKit = Object.freeze({
   drawVignette,
   ditherCanvas,
   tonePortrait,
+  buildPortraitHero,
+  drawPortraitHero,
   makeCanvas,
   loadImage,
   readToken,

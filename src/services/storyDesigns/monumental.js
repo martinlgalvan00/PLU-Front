@@ -261,6 +261,7 @@ function drawFrame(ctx, scene, t) {
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
   ctx.drawImage(scene.base, 0, 0)
+  K.drawPortraitHero(ctx, scene, t)
   // Golpe en cada acento: un empujón de escala, 0 en el último cuadro.
   const hit = Math.min(1, K.accentLevel(t, scene.accents))
   const beat = scene.beats.find((item) => t >= item.start && t < item.end)
