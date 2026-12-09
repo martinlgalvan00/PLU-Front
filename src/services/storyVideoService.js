@@ -97,12 +97,16 @@ export async function renderStoryVideo(data, { duration: requested, onProgress, 
   await output.start()
 
   const total = Math.round(fps * duration)
+  // El drop cambia el cuadro entero de golpe (fogonazo y sacudón): sin un cuadro
+  // clave ahí el códec se queda sin bits y el fondo se rompe en bloques (medido
+  // 09/12: 30 dB contra el original, 40 dB con el cuadro clave, +0,5 MB).
+  const cut = scene.script?.drop == null ? -1 : Math.round(scene.script.drop * fps)
   try {
     for (let frame = 0; frame < total; frame += 1) {
       if (signal?.aborted) throw abortError()
       const time = frame / fps
       drawStoryFrame(ctx, scene, time, duration)
-      await source.add(time, 1 / fps)
+      await source.add(time, 1 / fps, frame === cut ? { keyFrame: true } : undefined)
       onProgress?.((frame + 1) / total)
       if (frame % 3 === 2) await yieldToMain()
     }
