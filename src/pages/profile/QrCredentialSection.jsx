@@ -29,7 +29,7 @@ import {
   useCompetitorCredentialExport,
   verifyLabelKey,
 } from '../../hooks/useCompetitorCredentialExport.js'
-import { formatStoryDateRange, storyCardFilename } from '../../services/storyCardService.js'
+import { formatStoryDateRange, storyCardFilename, storyCountdown } from '../../services/storyCardService.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 
@@ -153,14 +153,13 @@ function CredentialActions({
 /** El respaldo de la puerta: el código para dictar si el QR no se lee. */
 function VerifyCode({ spoken, memberCode, t }) {
   if (!spoken && !memberCode) return null
+  const words = spoken?.utterance.replace(/[.,]\s+/g, ' · ')
   return (
     <p className="account-qr__verify account-qr__verify--inline">
       <span>{t(verifyLabelKey(spoken))}</span>
       <strong>{spoken ? spoken.display : memberCode}</strong>
       <small>
-        {spoken
-          ? t('account.qr.verifyHint', { words: spoken.utterance })
-          : t('account.qr.verifyFallback')}
+        {spoken ? t('account.qr.verifyHint', { words }) : t('account.qr.verifyFallback')}
       </small>
     </p>
   )
@@ -392,6 +391,7 @@ export default function QrCredentialSection({
       )
       const facts = competitorFacts(primaryMeet, { locale })
       const place = [event?.venue, event?.location].filter(Boolean).join(' · ')
+      const startsAt = event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO
       designs.push({
         id: 'event',
         label: t('shareStory.eventLabel', { event: primaryMeet.event }),
@@ -404,13 +404,11 @@ export default function QrCredentialSection({
           eventSlug: primaryMeet.eventSlug,
           event: {
             title: primaryMeet.event,
-            dateLine: formatStoryDateRange(
-              event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO,
-              event?.endsAt,
-              locale,
-            ),
+            dateLine: formatStoryDateRange(startsAt, event?.endsAt, locale),
             place,
             detail: [facts?.division, ...(facts?.categories ?? [])].filter(Boolean).join(' · '),
+            // Se cuenta el día en que se abre el modal: cada uno ve lo que falta hoy.
+            countdown: storyCountdown(startsAt, event?.endsAt, { t }),
           },
           labels: { ...brand, eyebrow: t('shareStory.eventEyebrow') },
         },
@@ -566,6 +564,25 @@ export default function QrCredentialSection({
 
       {hasCredential ? (
         <>
+            {/* El acuse va primero, como anuncio de la sección (una sola vez):
+                debajo del código para dictar se leía como parte de él. */}
+            {showIssueSeal ? (
+              <ConfirmationSeal
+                className="account-qr__issued-seal"
+                variant="membership"
+                celebrate
+                celebrateKey={credentialIssueKey ?? undefined}
+                haptic={false}
+                eyebrow={t('account.qr.sealIssuedEyebrow')}
+                seal={memberCode ?? undefined}
+                title={t('account.qr.sealIssuedTitle')}
+                detail={
+                  validUntil
+                    ? t('account.qr.validUntil', { date: validUntil })
+                    : t('account.qr.sealIssuedDetail')
+                }
+              />
+            ) : null}
             <p className="account-section__lead">
               {showDual
                 ? t('account.qr.leadDual')
@@ -654,24 +671,6 @@ export default function QrCredentialSection({
                 </div>
               </div>
             )}
-
-            {showIssueSeal ? (
-              <ConfirmationSeal
-                className="account-qr__issued-seal"
-                variant="membership"
-                celebrate
-                celebrateKey={credentialIssueKey ?? undefined}
-                haptic={false}
-                eyebrow={t('account.qr.sealIssuedEyebrow')}
-                seal={memberCode ?? undefined}
-                title={t('account.qr.sealIssuedTitle')}
-                detail={
-                  validUntil
-                    ? t('account.qr.validUntil', { date: validUntil })
-                    : t('account.qr.sealIssuedDetail')
-                }
-              />
-            ) : null}
 
             {storyDesigns.length > 0 ? (
               <ShareStoryModal

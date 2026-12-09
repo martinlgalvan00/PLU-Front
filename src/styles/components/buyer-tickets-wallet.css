@@ -548,7 +548,9 @@
 .buyer-tickets-wallet__gate-value {
   color: var(--color-text-primary);
   font-family: var(--font-display);
-  font-size: clamp(28px, 4.4vw, 36px);
+  /* Segunda vez que se ve (la primera, grande, en la entrada): acá acompaña
+     a "Cantar código", no compite con el QR. */
+  font-size: clamp(20px, 2.6vw, 24px);
   font-weight: 550;
   letter-spacing: 0.14em;
   line-height: 1.1;

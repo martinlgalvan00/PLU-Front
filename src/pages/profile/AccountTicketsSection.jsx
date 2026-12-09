@@ -247,6 +247,9 @@ export default function AccountTicketsSection({
           onClose={() => setShareOpen(false)}
           designs={storyDesigns}
           title={t('shareStory.ticketTitle')}
+          // Espectador y entrenador comparten solo la imagen: el video, más
+          // protagonista, queda para quien compite.
+          video={false}
         />
       ) : null}
     </section>

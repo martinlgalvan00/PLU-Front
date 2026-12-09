@@ -3327,6 +3327,8 @@
    encabezado permanente de la sección. La regla inferior lo separa de la
    bajada sin sumar otra card — la sección ya es una superficie. */
 .account-qr__issued-seal {
+  /* Un acuse, no un cartel: el anillo a la escala del de pago. */
+  --confirmation-seal-size: 44px;
   border-bottom: 1px solid var(--color-border-subtle);
   margin-top: 18px;
   padding-bottom: clamp(14px, 2vw, 20px);

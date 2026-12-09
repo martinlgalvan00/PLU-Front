@@ -16,6 +16,21 @@ import {
  *
  * `concept`: 'ticket' (Mis entradas) o 'registration' (inscripciones).
  */
+/**
+ * Dos compras cerradas iguales (mismo evento y mismo cierre) son una sola
+ * línea con la cantidad: repetir la frase textual parecía un error.
+ */
+function groupNotices(notices) {
+  const groups = new Map()
+  for (const notice of notices) {
+    const id = `${notice.concept}|${notice.kind}|${notice.eventTitle ?? ''}`
+    const group = groups.get(id)
+    if (group) group.count += 1
+    else groups.set(id, { ...notice, count: 1 })
+  }
+  return [...groups.values()]
+}
+
 export default function CancelledPurchasesNotice({ items = [], concept }) {
   const { t } = useI18n()
   // Lo ya avisado se lee una vez al montar: marcarlo al mostrar no tiene que
@@ -26,6 +41,7 @@ export default function CancelledPurchasesNotice({ items = [], concept }) {
     () => pendingCancellationNotices(items, { seen: seenAtMount }),
     [items, seenAtMount],
   )
+  const lines = useMemo(() => groupNotices(notices), [notices])
   const keys = notices.map((notice) => notice.key).join('\n')
 
   useEffect(() => {
@@ -39,11 +55,15 @@ export default function CancelledPurchasesNotice({ items = [], concept }) {
       <CircleSlash className="cancelled-notice__icon" size={18} aria-hidden />
       <div className="cancelled-notice__body">
         <ul className="cancelled-notice__list">
-          {notices.map((notice) => (
+          {lines.map((notice) => (
             <li key={notice.key}>
-              {t(`account.cancelled.${notice.concept}.${notice.kind}`, {
-                event: notice.eventTitle || t('account.cancelled.unknownEvent'),
-              })}
+              {t(
+                `account.cancelled.${notice.concept}.${notice.kind}${notice.count > 1 ? 'Many' : ''}`,
+                {
+                  event: notice.eventTitle || t('account.cancelled.unknownEvent'),
+                  count: notice.count,
+                },
+              )}
             </li>
           ))}
         </ul>
