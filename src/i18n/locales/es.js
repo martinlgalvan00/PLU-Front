@@ -5649,6 +5649,12 @@ export default {
     formatVideo: 'Video',
     durationAria: 'Duración del video',
     durationOption: '{{count}} s',
+    intensityAria: 'Intensidad del video',
+    intensities: {
+      elegante: 'Elegante',
+      equilibrado: 'Equilibrado',
+      intenso: 'Intenso',
+    },
     musicHintChorus: 'En Instagram, poné tu tema desde el estribillo: el video explota de entrada.',
     musicHintDrop: 'En Instagram, hacé arrancar tu tema unos 6 segundos antes del drop: el número aterriza justo ahí.',
     videoHint: 'Video de {{count}} segundos en 1080 × 1920, listo para tu historia. No lleva tu QR.',

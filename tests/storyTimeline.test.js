@@ -39,34 +39,39 @@ describe('línea de tiempo del video de historias', () => {
 })
 
 describe('guion de cada duración', () => {
-  it('el de 20 s no es el de 15 con más cartel quieto: el nombre y el número duran más', () => {
-    const short = storyScript(15)
-    const long = storyScript(20)
-    expect(long.name.start).toBe(short.name.start)
+  it('el de 20 s no es el de 15 con más cartel quieto: el atleta, el número y el horario duran más', () => {
+    const short = storyScript(15, { schedule: true })
+    const long = storyScript(20, { schedule: true })
     expect(long.name.out - long.name.lit).toBeGreaterThan(short.name.out - short.name.lit)
     expect(long.count.leave - long.count.land).toBeGreaterThan(short.count.leave - short.count.land)
+    expect(long.schedule.out - long.schedule.lit).toBeGreaterThan(short.schedule.out - short.schedule.lit)
+    // Con la misma lectura del cartel al final: el tiempo extra va a la historia.
+    expect(storyStillTime(20) - long.handoff).toBeLessThan(storyStillTime(15) - short.handoff + 2.5)
     // Las entradas van a la misma velocidad.
     expect(long.count.land - long.count.start).toBeCloseTo(short.count.land - short.count.start, 10)
   })
 
-  it('en orden: el nombre, el número y el cartel, que se arma cuando el número ya vuela', () => {
+  it('en orden: el nombre, el número y el cartel, que entra cuando el número se va', () => {
     for (const duration of [15, 20]) {
       const script = storyScript(duration)
       expect(script.count.start).toBeGreaterThan(script.name.out)
-      expect(script.block).toBeGreaterThan(script.count.leave)
+      // Sin hueco: el cartel arranca justo cuando la cuenta termina de salir.
+      expect(script.block).toBe(script.count.leave)
       expect(script.handoff).toBeGreaterThan(script.block)
       // Queda tiempo de sobra para leer el cartel armado.
       expect(storyStillTime(duration) - script.handoff).toBeGreaterThan(5)
     }
   })
 
-  it('en 15 y 20 s el golpe grande cae entre los 5 y los 7 s, con la subida antes', () => {
-    for (const duration of [15, 20]) {
+  it('el golpe grande cae en el tramo de la cuenta de cada duración, con la subida antes', () => {
+    // 7 s: entre 2 y 3,5 · 15 s: entre 4,5 y 7,5 · 20 s: entre 6 y 10.
+    const windows = { 7: [2, 3.5], 15: [4.5, 7.5], 20: [6, 10] }
+    for (const [duration, [from, to]] of Object.entries(windows)) {
       for (const options of [{}, { schedule: true }]) {
-        const script = storyScript(duration, options)
+        const script = storyScript(Number(duration), options)
         expect(script.drop).toBe(script.count.land)
-        expect(script.drop).toBeGreaterThanOrEqual(5)
-        expect(script.drop).toBeLessThanOrEqual(7)
+        expect(script.drop).toBeGreaterThanOrEqual(from)
+        expect(script.drop).toBeLessThanOrEqual(to)
         expect(script.rise).toBe(script.name.out)
       }
     }
@@ -93,7 +98,9 @@ describe('guion de cada duración', () => {
     expect(five.tempo).toBeGreaterThan(1)
     expect(five.block).toBeLessThan(1.5)
     const seven = storyScript(7, { schedule: true })
-    expect(seven.name).toBeNull()
+    // El atleta aparece en el primer segundo y se va antes de los 2 s.
+    expect(seven.name.start).toBeLessThan(1)
+    expect(seven.name.out).toBeLessThanOrEqual(2)
     expect(seven.schedule).toBeNull()
     // El número aterriza con el golpe enseguida y llega al cartel con tiempo.
     expect(seven.drop).toBeLessThan(3)
@@ -117,7 +124,7 @@ describe('guion de cada duración', () => {
       const script = storyScript(duration)
       expect(script.hits).toEqual([script.name.lit, script.count.land, script.handoff])
       // El nombre entra apenas sube el sello: nada de intro lenta.
-      expect(script.name.start).toBeLessThan(2.5)
+      expect(script.name.start).toBeLessThan(3)
     }
   })
 

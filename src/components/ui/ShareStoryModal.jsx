@@ -8,6 +8,8 @@ import {
   STORY_DESIGNS,
   STORY_DESIGNS_SOON,
   STORY_DURATIONS,
+  STORY_INTENSITIES,
+  STORY_DEFAULT_INTENSITY,
   STORY_STYLES,
   STORY_DEFAULT_DURATION,
   isEventStory,
@@ -90,6 +92,8 @@ export default function ShareStoryModal({
   const videoAvailable = video && canRenderStoryVideo()
   const [format, setFormat] = useState(videoAvailable ? 'video' : 'image')
   const [duration, setDuration] = useState(STORY_DEFAULT_DURATION)
+  // El peso de los golpes del video (no cambia los tiempos ni la imagen fija).
+  const [intensity, setIntensity] = useState(STORY_DEFAULT_INTENSITY)
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [videoDesign, setVideoDesign] = useState(STORY_DESIGNS[0])
   const [withPhoto, setWithPhoto] = useState(true)
@@ -140,6 +144,7 @@ export default function ShareStoryModal({
     style,
     design: pieceOf(design),
     photoDataUrl: withPhoto ? photoDataUrlRef.current : null,
+    intensity,
   })
   // Lo que cambia los PNG (para el efecto que los dibuja).
   const variant = `${style}|${videoDesign}${photoSuffix}`
@@ -269,7 +274,7 @@ export default function ShareStoryModal({
           ([key, url]) => key.startsWith(`${active.id}|`) && url !== 'error',
         )?.[1]
       : null
-  const videoKey = active ? `${renderKey(active.id)}:${duration}` : null
+  const videoKey = active ? `${renderKey(active.id)}:${duration}:${intensity}` : null
   const activeVideo = videoKey ? videos[videoKey] : null
   const wantsVideo = format === 'video' && videoAvailable
 
@@ -657,6 +662,17 @@ export default function ShareStoryModal({
                   String(seconds),
                   t('shareStory.durationOption', { count: seconds }),
                 ])}
+              />
+            ) : null}
+            {wantsVideo ? (
+              <SegmentedSwitch
+                active={intensity}
+                ariaLabel={t('shareStory.intensityAria')}
+                onChange={(next) => {
+                  setIntensity(next)
+                  setStatus('idle')
+                }}
+                options={STORY_INTENSITIES.map((value) => [value, t(`shareStory.intensities.${value}`)])}
               />
             ) : null}
             {wantsVideo ? (

@@ -174,23 +174,29 @@ const STAGE_Y = 990
 // aterriza y vuela achicándose a su lugar en el cartel.
 const HERO = Object.freeze({ size: 620, roll: 1.25, flight: 0.8 })
 
-// El guion de cada duración.
+// El guion de cada duración. Cada una cuenta la misma historia (apertura,
+// atleta, cuenta, horario, cartel) con su propio ritmo: no es la de 15 s
+// acelerada o estirada.
 //   flight: cuándo sube el sello, desde el impacto
-//   name: si el nombre se forma de polvo · hero: si el número rueda gigante
-//   roll: lo que tarda en contar · hold: el número quieto antes de volar
-//   holds: lo que el de 20 s le suma al nombre y al número (más cartel para leer)
+//   name: el tramo del atleta (o false): lit es cuándo queda armado (se lleva
+//     al pulso), lead lo que tarda en entrar, hold cuánto queda a la vista y
+//     gap el aire hasta la cuenta
+//   hero: si el número es protagonista · roll: la anticipación antes de que
+//     aparezca · hold: el número quieto antes de volar
+//   holds: lo que el de 20 s le suma al número y al horario (más tiempo para
+//     leer, no más cartel quieto)
 //   countAt/blockAt: dónde arranca el número o el cartel cuando no hay nombre
 //   tempo: qué tan rápido se arma el cartel (1 = la pieza completa)
 //   schedule: si hay lugar para el tramo del horario después del golpe
-// En 15 y 20 s el golpe grande (el número que aterriza) cae entre los 5 y los
-// 7 s: si la canción arranca antes del estribillo, ahí suele llegar el drop.
-// Los cortos explotan de entrada y van directo: en 5 s no entra ni el nombre
-// de polvo ni el número gigante (los dos están en el cartel).
+// 7 s: impacto inmediato (atleta en el primer segundo, número antes de los
+// 3 s). 15 s: la pieza equilibrada (golpe entre los 5 y los 7 s, donde suele
+// caer el estribillo). 20 s: la inmersiva (el atleta hasta los 6 s y el
+// horario con aire). En 5 s solo entra el cartel.
 const SHAPES = Object.freeze({
   5: { flight: 0.5, name: false, hero: false, blockAt: 1, tempo: 1.5, schedule: false },
-  7: { flight: 0.7, name: false, hero: true, roll: 1, hold: 0.6, countAt: 1.1, blockAt: 1, tempo: 1.4, schedule: false },
-  15: { flight: 1.3, name: true, hero: true, roll: HERO.roll, hold: 0.85, holds: { name: 0, count: 0 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
-  20: { flight: 1.3, name: true, hero: true, roll: HERO.roll, hold: 0.85, holds: { name: 0.3, count: 2 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
+  7: { flight: 0.7, name: { lit: 1.15, lead: 0.6, hold: 0.4, gap: 0.35 }, hero: true, roll: 0.6, hold: 0.4, countAt: 1.1, blockAt: 1, tempo: 1.4, schedule: false },
+  15: { flight: 1.3, name: { lit: 3.15, lead: 1.1, hold: 1.15, gap: 0.6 }, hero: true, roll: HERO.roll, hold: 0.85, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
+  20: { flight: 1.6, name: { lit: 3.65, lead: 1.1, hold: 2.05, gap: 0.6 }, hero: true, roll: HERO.roll, hold: 0.85, holds: { count: 1, schedule: 1.6 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
 })
 
 // El tramo del horario (después del golpe): cuánto después de aterrizar el
@@ -213,7 +219,7 @@ const SCHEDULE = Object.freeze({ after: 0.85, rise: 0.5, lit: 1.5 })
  */
 export function storyScript(duration, { name = true, count = true, schedule = false } = {}) {
   const shape = SHAPES[storyDuration(duration)]
-  const holds = shape.holds ?? { name: 0, count: 0 }
+  const holds = { count: 0, schedule: 0, ...shape.holds }
   const script = {
     intro: IMPACT + shape.flight,
     tempo: shape.tempo,
@@ -234,11 +240,10 @@ export function storyScript(duration, { name = true, count = true, schedule = fa
   // captura. Cada tramo se corre lo justo (menos de un tiempo) para que su
   // llegada caiga en el pulso.
   if (withName) {
-    const lit = onBeat(IMPACT + 1.85 + 1.1)
-    script.name = { start: lit - 1.1, lit, out: lit + 1.15 + holds.name }
+    const lit = onBeat(shape.name.lit)
+    script.name = { start: lit - shape.name.lead, lit, out: lit + shape.name.hold }
     script.hits.push(lit)
-    // Lo que tarda el polvo del nombre en juntarse en el centro.
-    at = script.name.out + (withCount ? 0.6 : 0.45)
+    at = script.name.out + (withCount ? shape.name.gap : 0.45)
   }
   if (withCount) {
     const land = onBeat(at + 0.15 + shape.roll)
@@ -247,7 +252,7 @@ export function storyScript(duration, { name = true, count = true, schedule = fa
       const lit = onBeat(land + SCHEDULE.after + SCHEDULE.rise)
       // El horario se apaga justo cuando el número sale volando, y el número
       // llega al cartel en un tiempo del pulso.
-      const out = onBeat(Math.max(ready, lit + SCHEDULE.lit) + HERO.flight) - HERO.flight
+      const out = onBeat(Math.max(ready, lit + SCHEDULE.lit + holds.schedule) + HERO.flight) - HERO.flight
       script.schedule = { start: lit - SCHEDULE.rise, lit, out }
       script.hits.push(lit)
       ready = out
@@ -255,7 +260,7 @@ export function storyScript(duration, { name = true, count = true, schedule = fa
     const handoff = onBeat(ready + HERO.flight)
     const leave = handoff - HERO.flight
     script.count = { start: land - 0.15 - shape.roll, roll: shape.roll, land, leave }
-    script.block = leave + 0.35
+    script.block = leave
     script.handoff = handoff
     script.drop = land
     // La subida: desde que el nombre se apaga (o entra el número) hasta el golpe.
@@ -478,13 +483,20 @@ function drawVignette(ctx) {
  * se nivela sola (estira del 1 % más oscuro al 1,5 % más claro y le da una
  * curva suave), así una foto oscura, lavada o quemada queda pareja.
  */
-function tonePortrait(img, width, height) {
+function tonePortrait(img, width, height, { focusY = 0.38 } = {}) {
   const scale = Math.max(width / img.width, height / img.height)
   const w = img.width * scale
   const h = img.height * scale
+  // El recorte sigue al sujeto (no al centro de la imagen): el punto de
+  // interés queda centrado a lo ancho y a `focusY` de alto, sin salirse.
+  const focus = focalPoint(img)
+  const x = Math.min(0, Math.max(width - w, width / 2 - focus.x * w))
+  const y = Math.min(0, Math.max(height - h, height * focusY - focus.y * h))
   const layer = makeCanvas(width, height)
   const lctx = layer.getContext('2d')
-  lctx.drawImage(img, (width - w) / 2, Math.min(0, (height - h) * 0.3), w, h)
+  lctx.drawImage(img, x, y, w, h)
+  // Dónde quedó el sujeto en el recorte (para acercar la cámara hacia él).
+  layer.focus = { x: x + focus.x * w, y: y + focus.y * h }
   // B/N a mano (ctx.filter no existe en todos los Safari).
   const data = lctx.getImageData(0, 0, width, height)
   const px = data.data
@@ -514,6 +526,42 @@ function tonePortrait(img, width, height) {
   }
   lctx.putImageData(data, 0, 0)
   return layer
+}
+
+// El punto de interés de una imagen: donde hay más detalle (bordes), con un
+// leve sesgo al centro y hacia arriba (las caras suelen estar en el tercio
+// superior). Barato: se mide sobre una versión de 48 px de ancho.
+const FOCUS = Object.freeze({ sample: 48, spread: 0.32, lift: 0.42 })
+
+function focalPoint(img) {
+  const w = FOCUS.sample
+  const h = Math.max(1, Math.round((w * img.height) / img.width))
+  const canvas = makeCanvas(w, h)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return { x: 0.5, y: 0.4 }
+  ctx.drawImage(img, 0, 0, w, h)
+  const px = ctx.getImageData(0, 0, w, h).data
+  const lum = (x, y) => {
+    const i = (y * w + x) * 4
+    return 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]
+  }
+  let sum = 0
+  let sx = 0
+  let sy = 0
+  for (let y = 1; y < h - 1; y += 1) {
+    for (let x = 1; x < w - 1; x += 1) {
+      const edge = Math.abs(lum(x + 1, y) - lum(x - 1, y)) + Math.abs(lum(x, y + 1) - lum(x, y - 1))
+      const nx = x / w - 0.5
+      const ny = y / h - FOCUS.lift
+      const prior = Math.exp(-(nx * nx + ny * ny) / (2 * FOCUS.spread * FOCUS.spread))
+      const weight = edge * edge * prior
+      sum += weight
+      sx += weight * (x / w)
+      sy += weight * (y / h)
+    }
+  }
+  if (!sum) return { x: 0.5, y: 0.4 }
+  return { x: sx / sum, y: sy / sum }
 }
 
 /** Foto de perfil en B/N con viraje atlántico, fundida a la obsidiana. */
@@ -552,14 +600,22 @@ const PORTRAIT = Object.freeze({ alpha: 0.82, push: 0.07, focusY: HEIGHT * 0.36,
 function buildPortraitHero(img, { obsidian }) {
   const layer = tonePortrait(img, WIDTH, HEIGHT)
   const ctx = layer.getContext('2d')
-  // Veladura pareja para que el nombre en hielo se lea encima de la foto.
-  ctx.fillStyle = 'rgba(5, 7, 10, 0.34)'
+  // Protección donde va el texto, no una veladura pareja: el sujeto (arriba)
+  // queda reconocible y el tercio de abajo, donde entra el nombre, oscuro.
+  ctx.fillStyle = 'rgba(5, 7, 10, 0.16)'
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
-  const fade = ctx.createLinearGradient(0, HEIGHT * 0.5, 0, HEIGHT)
+  const fade = ctx.createLinearGradient(0, HEIGHT * 0.44, 0, HEIGHT * 0.86)
   fade.addColorStop(0, 'rgba(5, 7, 10, 0)')
+  fade.addColorStop(0.55, 'rgba(5, 7, 10, 0.62)')
   fade.addColorStop(1, obsidian)
   ctx.fillStyle = fade
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  ctx.fillRect(0, HEIGHT * 0.44, WIDTH, HEIGHT * 0.56)
+  // Contra el borde izquierdo, donde arranca el bloque del nombre.
+  const side = ctx.createLinearGradient(0, 0, WIDTH * 0.7, 0)
+  side.addColorStop(0, 'rgba(5, 7, 10, 0.4)')
+  side.addColorStop(1, 'rgba(5, 7, 10, 0)')
+  ctx.fillStyle = side
+  ctx.fillRect(0, HEIGHT * 0.5, WIDTH * 0.7, HEIGHT * 0.5)
   const top = ctx.createLinearGradient(0, 0, 0, 480)
   top.addColorStop(0, 'rgba(5, 7, 10, 0.8)')
   top.addColorStop(1, 'rgba(5, 7, 10, 0)')
@@ -583,48 +639,43 @@ function drawPortraitHero(ctx, scene, time) {
   const leave = scene.script.count ? scene.script.count.start : scene.script.block
   // El acercamiento no se detiene mientras la foto está en pantalla.
   const zoom = 1 + PORTRAIT.push * phase(time, 0, leave + PORTRAIT.out)
+  // Hacia el sujeto, no hacia el centro: la cámara se acerca a él.
+  const focus = scene.portraitHero.focus ?? { x: CX, y: PORTRAIT.focusY }
   ctx.save()
   ctx.globalAlpha = level * PORTRAIT.alpha
-  ctx.translate(CX, PORTRAIT.focusY)
+  ctx.translate(focus.x, focus.y)
   ctx.scale(zoom, zoom)
-  ctx.translate(-CX, -PORTRAIT.focusY)
+  ctx.translate(-focus.x, -focus.y)
   ctx.drawImage(scene.portraitHero, 0, 0)
   ctx.restore()
 }
 
-// ---- La ventana (apertura de 15 y 20 s) -----------------------------------------
+// ---- La apertura: de la sombra a la luz ----------------------------------------
 //
-// Con tiempo para una apertura de verdad, el video arranca con una ventana
-// vertical angosta en el centro (la imagen, o el foco si no hay imagen) entre
-// dos filetes de luz, y se abre hasta ocupar todo el cuadro antes de que los
-// escudos suban. Los escudos quedan adelante. Solo se mueven los bordes: el
-// fondo no cambia entero de un cuadro al otro.
-//   from: medio ancho inicial (px) · at/open: cuándo empieza y cuánto tarda
+// El video arranca en penumbra con un pozo de luz suave sobre los escudos, y
+// la luz se abre hasta cubrir todo el cuadro: la foto (o el foco y el aire)
+// aparece desde la sombra, sin bordes duros ni bandas negras. Usa la
+// pantalla entera desde el primer cuadro. Cuánto tarda depende de la
+// duración (`IRIS`): en 7 s es un parpadeo, en 20 s una revelación lenta.
+//   from/to: radio del pozo al empezar y al terminar · shade: la penumbra
 
-const APERTURE = Object.freeze({ from: 130, at: 0.1, open: 1.25 })
+const IRIS = Object.freeze({ from: 300, to: 1500, shade: 0.86, open: { 5: 0.5, 7: 0.6, 15: 1.3, 20: 1.7 } })
 
-function drawAperture(ctx, scene, time) {
-  if (!scene.aperture) return
-  const open = easeInOutCubic(phase(time, APERTURE.at, APERTURE.open))
+function drawIris(ctx, scene, time) {
+  const length = IRIS.open[scene.duration] ?? IRIS.open[15]
+  const open = easeInOutSine(phase(time, 0, length))
   if (open >= 1) return
-  const half = lerp(APERTURE.from, CX + 2, open)
-  const left = CX - half
-  const right = CX + half
+  const radius = lerp(IRIS.from, IRIS.to, open)
+  const shade = IRIS.shade * (1 - open)
+  const y = scene.lockup.centerY
+  const pool = ctx.createRadialGradient(CX, y, radius * 0.25, CX, y, radius)
+  pool.addColorStop(0, 'rgba(5, 7, 10, 0)')
+  pool.addColorStop(1, `rgba(5, 7, 10, ${shade})`)
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
-  ctx.fillStyle = scene.palette.obsidian
-  ctx.fillRect(0, 0, left, HEIGHT)
-  ctx.fillRect(right, 0, WIDTH - right, HEIGHT)
-  // Los filetes: más brillantes en el medio, se pierden arriba y abajo.
-  const edge = ctx.createLinearGradient(0, 0, 0, HEIGHT)
-  edge.addColorStop(0, 'rgba(245, 250, 255, 0)')
-  edge.addColorStop(0.5, 'rgba(245, 250, 255, 0.7)')
-  edge.addColorStop(1, 'rgba(245, 250, 255, 0)')
-  ctx.fillStyle = edge
-  ctx.globalAlpha = 1 - open * open
-  ctx.fillRect(left - 1, 0, 1.5, HEIGHT)
-  ctx.fillRect(right - 0.5, 0, 1.5, HEIGHT)
+  ctx.fillStyle = pool
+  ctx.fillRect(0, 0, WIDTH, HEIGHT)
   ctx.restore()
 }
 
@@ -717,6 +768,25 @@ export function isEventStory(data) {
 }
 
 /** Un estilo de los ofrecidos (cualquier otro valor cae en el de base). */
+// Perfiles de intensidad: el mismo guion (los tiempos no cambian, así el
+// video sirve para cualquier canción sin depender de un BPM), con más o
+// menos peso en los golpes. Multiplican la cámara (empujones y sacudón), la
+// luz de los acentos y del drop, y el fogonazo del drop.
+//   elegante: sin cámara, luz contenida · equilibrado: el de siempre (por
+//   defecto) · intenso: golpes más marcados, sin perder la lectura
+const STORY_INTENSITY = Object.freeze({
+  elegante: Object.freeze({ camera: 0, light: 0.55, burst: 0.45 }),
+  equilibrado: Object.freeze({ camera: 1, light: 1, burst: 1 }),
+  intenso: Object.freeze({ camera: 1.6, light: 1.3, burst: 1.5 }),
+})
+export const STORY_INTENSITIES = Object.freeze(Object.keys(STORY_INTENSITY))
+export const STORY_DEFAULT_INTENSITY = 'equilibrado'
+
+/** Un perfil de los ofrecidos (cualquier otro valor cae en el equilibrado). */
+export function storyIntensity(value) {
+  return Object.prototype.hasOwnProperty.call(STORY_INTENSITY, value) ? value : STORY_DEFAULT_INTENSITY
+}
+
 export function storyStyle(value) {
   return Object.prototype.hasOwnProperty.call(STORY_LOOKS, value) ? value : STORY_STYLES[0]
 }
@@ -1235,7 +1305,7 @@ function drawLight(ctx, scene, time, travel) {
   const { dust, sprites } = scene
   // Con imagen de fondo los golpes de luz son más suaves: un cambio de brillo
   // sobre una foto con detalle es lo que peor comprime (ver `textured`).
-  const kick = scene.textured ? TEXTURED_KICK : 1
+  const kick = (scene.textured ? TEXTURED_KICK : 1) * (scene.intensity?.light ?? 1)
   const hit = accentLevel(time, scene.accents) * kick
   const level = beamLevel(time, hit, scene.script, kick)
   // Cuando se arma el cartel el aire se asienta: el polvo baja a la mitad y
@@ -1478,8 +1548,8 @@ function drawLockup(ctx, scene, time) {
 function drawImpact(ctx, scene, time) {
   // El drop: el número que aterriza (la apertura ya no tiene golpe: es un
   // encendido, ver OPENING).
-  const kick = scene.textured ? TEXTURED_KICK : 1
-  if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, DROP.burst * kick)
+  const kick = (scene.textured ? TEXTURED_KICK : 1) * (scene.intensity?.burst ?? 1)
+  if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, Math.min(1, DROP.burst * kick))
 }
 
 /**
@@ -1505,9 +1575,9 @@ function drawBurst(ctx, since, x, y, from, strength) {
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
   }
 
-  // El destello cruza el cuadro: se estira desde el centro en un instante y
-  // se apaga despacio.
-  drawFlare(ctx, x, y, Math.exp(-since * 2.6) * strength, lerp(220, WIDTH * 1.1, easeOutExpo(clamp01(since / 0.35))))
+  // El destello se estira desde el centro en un instante y se apaga despacio.
+  // Hasta casi el medio ancho: cruzando todo el cuadro se leía como efecto.
+  drawFlare(ctx, x, y, Math.exp(-since * 2.6) * strength, lerp(160, WIDTH * 0.42, easeOutExpo(clamp01(since / 0.35))))
 
   ctx.restore()
 }
@@ -1562,16 +1632,28 @@ const DROP = Object.freeze({ burst: 0.55, punch: 0.03, shake: 0.5, light: 0.8, d
 
 // ---- El nombre ------------------------------------------------------------------
 //
-// Entre el sello y el cartel, el nombre del atleta ocupa la pieza solo: sube
-// desde una línea de corte con el material satinado, lo cruza un reflejo
-// dorado, se acerca apenas a la cámara y sale hacia arriba por su propia
-// línea mientras la cuenta ya entra desde abajo (el relevo: ningún cuadro
-// queda vacío). Sin polvo ni fogonazo: la tipografía es la protagonista.
+// La presentación del atleta, el momento más personal de la pieza. Un
+// bloque editorial en el tercio inferior, alineado a la izquierda (deja ver
+// la foto y rompe la simetría del resto):
+//   - el nombre, chico y en celeste, con el interletrado que se cierra;
+//   - el apellido, grande y en el material satinado, que sube por su línea
+//     de corte apenas después (anticipa y frena, sin rebote).
+// Lo cruza un reflejo dorado y sale hacia arriba por sus líneas mientras la
+// cuenta entra desde abajo (el relevo: ningún cuadro queda vacío). Un nombre
+// de una sola palabra va entero en el renglón grande.
 //   enter: lo que tarda en subir · leave: lo que tarda en salir
-//   handoff: cuánto antes de la cuenta empieza a salir (casi todo el
-//   `leave`: cuando el número asoma, el nombre ya pasó la línea)
+//   handoff: cuánto antes de la cuenta empieza a salir (casi todo el `leave`)
+//   baseline: el renglón del apellido · first: tamaño del nombre
 
-const NAME = Object.freeze({ enter: 0.85, leave: 0.45, handoff: 0.4 })
+const NAME = Object.freeze({
+  enter: 0.85,
+  leave: 0.45,
+  handoff: 0.4,
+  baseline: 1500,
+  first: { size: 72, spacing: 16, open: 40, gap: 34 },
+  big: { maxSize: 300, minSize: 64 },
+})
+const NAME_LEFT = (WIDTH - TEXT_WIDTH) / 2
 
 // Partículas de apellido: van pegadas a la palabra que sigue ("DI SANTO",
 // "DE LA FUENTE"), nunca solas al final de un renglón.
@@ -1619,40 +1701,56 @@ function buildNameReveal(name, display) {
   const text = String(name ?? '').trim().toUpperCase()
   if (!text) return null
   const measure = makeCanvas(8, 8).getContext('2d')
-  const { size, lines } = fitNameLines(measure, text, {
+  // Nombre / apellido con el mismo corte parejo de siempre ("AGUSTÍN" /
+  // "DI SANTO"); una sola palabra va toda en el renglón grande.
+  const split = fitNameLines(measure, text, {
     family: display,
-    maxSize: 230,
-    minSize: 96,
+    maxSize: NAME.big.maxSize,
+    minSize: NAME.big.minSize,
     maxWidth: TEXT_WIDTH,
   })
-  const leading = size * 0.92
-  const firstBaseline = STAGE_Y - ((lines.length - 1) * leading) / 2 + size * 0.36
-  const draw = (c, fill) => {
-    c.font = `${HEADLINE_WEIGHT} ${size}px ${display}`
-    c.textAlign = 'center'
-    c.textBaseline = 'alphabetic'
-    lines.forEach((line, index) => {
-      const baseline = firstBaseline + index * leading
-      if (fill) c.fillStyle = fill(c, baseline)
-      c.fillText(line, CX, baseline)
-    })
-  }
-  const top = Math.floor(firstBaseline - size * 0.9)
-  const bottom = Math.ceil(firstBaseline + (lines.length - 1) * leading + size * 0.2)
-  const box = { x: 0, y: top, width: WIDTH, height: bottom - top }
+  const first = split.lines.length > 1 ? split.lines[0] : ''
+  const last = split.lines.at(-1)
+  const bigFont = (size) => `${HEADLINE_WEIGHT} ${size}px ${display}`
+  measure.font = bigFont(NAME.big.maxSize)
+  const size = Math.max(
+    NAME.big.minSize,
+    Math.min(NAME.big.maxSize, Math.floor((NAME.big.maxSize * TEXT_WIDTH) / measure.measureText(last).width)),
+  )
+  const baseline = NAME.baseline
+  const bigTop = Math.floor(baseline - size * 0.98)
+  const bigBox = { x: 0, y: bigTop, width: WIDTH, height: Math.ceil(baseline + size * 0.08) - bigTop }
 
-  // Las letras, una vez, en su material.
-  const layer = makeCanvas(WIDTH, box.height)
+  // El nombre chico: lo que entra en el ancho con su interletrado.
+  measure.font = `600 ${NAME.first.size}px ${display}`
+  const firstSize = first
+    ? Math.min(NAME.first.size, Math.floor((NAME.first.size * TEXT_WIDTH) / trackedWidth(measure, first, NAME.first.spacing)))
+    : 0
+  const firstBaseline = bigTop - NAME.first.gap + firstSize * 0.08
+
+  // El apellido una vez, en su material.
+  const layer = makeCanvas(WIDTH, bigBox.height)
   const lctx = layer.getContext('2d')
-  lctx.translate(0, -top)
-  draw(lctx, (c, baseline) => metal(c, ICE, baseline, size))
+  lctx.translate(0, -bigBox.y)
+  lctx.font = bigFont(size)
+  lctx.textAlign = 'left'
+  lctx.textBaseline = 'alphabetic'
+  lctx.fillStyle = metal(lctx, ICE, baseline, size)
+  lctx.fillText(last, NAME_LEFT, baseline)
+
   return {
+    first,
+    firstSize,
+    firstBaseline,
+    family: display,
     layer,
-    box,
+    box: bigBox,
     sweep: buildSweep((c) => {
+      c.font = bigFont(size)
+      c.textAlign = 'left'
       c.fillStyle = ICE
-      draw(c)
-    }, box),
+      c.fillText(last, NAME_LEFT, baseline)
+    }, bigBox),
   }
 }
 
@@ -1662,25 +1760,45 @@ function drawNameReveal(ctx, scene, time) {
   if (!reveal || !cue || time < cue.start) return
   const count = scene.countHero && scene.script.count
   const leaveAt = count ? count.start - NAME.handoff : cue.out
-  const enter = easeOutCubic(phase(time, cue.start, NAME.enter))
   const leave = easeInCubic(phase(time, leaveAt, NAME.leave))
-  if (enter <= 0 || leave >= 1) return
+  if (leave >= 1) return
   const { box, layer } = reveal
+
   // Un empujón lento hacia la cámara mientras está a la vista.
-  const push = 1 + 0.035 * easeOutCubic(phase(time, cue.lit, cue.out - cue.lit + 0.8))
+  const push = 1 + 0.03 * easeOutCubic(phase(time, cue.lit, cue.out - cue.lit + 0.8))
   ctx.save()
-  ctx.translate(CX, STAGE_Y)
+  ctx.translate(NAME_LEFT, NAME.baseline)
   ctx.scale(push, push)
-  ctx.translate(-CX, -STAGE_Y)
-  // Entra por la línea de abajo del renglón y sale por la de arriba.
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(0, box.y, WIDTH, box.height)
-  ctx.clip()
-  ctx.globalAlpha = easeOutCubic(clamp01(enter * 1.4)) * (1 - 0.5 * leave)
-  ctx.drawImage(layer, box.x, box.y + (1 - enter) * box.height * 0.55 - leave * box.height * 0.8)
-  ctx.restore()
-  if (leave <= 0) drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.2, 1.05), 150)
+  ctx.translate(-NAME_LEFT, -NAME.baseline)
+
+  // El nombre chico: aparece con el interletrado abierto y lo cierra.
+  if (reveal.first) {
+    const p = phase(time, cue.start, NAME.enter)
+    const out = easeInCubic(phase(time, leaveAt, NAME.leave * 0.8))
+    const alpha = easeOutCubic(clamp01(p * 1.5)) * (1 - out)
+    if (alpha > 0) {
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.font = `600 ${reveal.firstSize}px ${reveal.family}`
+      ctx.fillStyle = SKY
+      const spacing = NAME.first.spacing + NAME.first.open * (1 - easeOutExpo(p))
+      tracked(ctx, reveal.first, NAME_LEFT, reveal.firstBaseline - out * 40, spacing)
+      ctx.restore()
+    }
+  }
+
+  // El apellido: entra por la línea de abajo y sale por la de arriba.
+  const enter = easeOutExpo(phase(time, cue.start + 0.14, NAME.enter))
+  if (enter > 0) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, box.y, WIDTH, box.height)
+    ctx.clip()
+    ctx.globalAlpha = easeOutCubic(clamp01(enter * 1.6)) * (1 - 0.5 * leave)
+    ctx.drawImage(layer, box.x, box.y + (1 - enter) * box.height * 0.7 - leave * box.height * 0.8)
+    ctx.restore()
+    if (leave <= 0) drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.2, 1.05), 150)
+  }
   ctx.restore()
 }
 
@@ -3019,8 +3137,8 @@ export async function prepareStoryScene(data, { duration } = {}) {
     scheduleHero,
     script,
     portraitHero: photo && nameReveal ? buildPortraitHero(photo, palette) : null,
-    aperture: Boolean(SHAPES[length]?.name),
     textured: Boolean(photo),
+    intensity: STORY_INTENSITY[storyIntensity(data.intensity)],
     accents: storyAccents(script, storyStillTime(length)),
     duration: length,
     sprites: buildSprites(),
@@ -3058,7 +3176,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   // lo lleva. Con imagen de fondo la cámara queda quieta (sacudón y empujones):
   // mover entera una foto con detalle deja al códec sin bits y la rompe en
   // bloques (medido 09/12: 31 dB); el golpe lo dan la luz y el número.
-  const camera = scene.textured ? 0 : 1
+  const camera = scene.textured ? 0 : (scene.intensity?.camera ?? 1)
   const drop = scene.script.drop == null ? -1 : t - scene.script.drop
   const dropShake = burstShake(drop, DROP.shake * camera)
   if (dropShake.x || dropShake.y) ctx.translate(dropShake.x, dropShake.y)
@@ -3082,7 +3200,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   drawLight(ctx, scene, t, travel)
   drawVignette(ctx)
   drawImpact(ctx, scene, t)
-  drawAperture(ctx, scene, t)
+  drawIris(ctx, scene, t)
 
 
 
