@@ -1,0 +1,12 @@
+# Solo raíz. `docs` sin barra también ocultaría `public/docs`.
+/docs
+/design
+/artifacts
+/video
+/e2e
+/tests
+/agent-skills
+/.claude
+/.cursor
+/REGLAMENTO-ESP.pdf
+/REGLAMENTO-EN.pdf
