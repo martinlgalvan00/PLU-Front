@@ -327,29 +327,30 @@ describe('ShareStoryModal', () => {
       }
     })
 
-    it('el video dura 15 s y se puede pedir de 20; cada duración se genera una vez', async () => {
+    it('el video arranca en 7 s y se puede pedir de 5, 15 o 20; cada duración se genera una vez', async () => {
       renderModal()
       await screen.findByLabelText(/Video de la historia/)
-      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(15)
-      expect(screen.getByRole('tab', { name: /^15 s/ }).getAttribute('aria-selected')).toBe('true')
-      expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/)
+      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(7)
+      expect(screen.getByRole('tab', { name: /^7 s/ }).getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('status').textContent).toMatch(/Video de 7 segundos/)
+      for (const seconds of [5, 15, 20]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
+      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
-      expect(renderStoryVideo.mock.calls[1][1].duration).toBe(20)
+      expect(renderStoryVideo.mock.calls[1][1].duration).toBe(15)
       await screen.findByLabelText(/Video de la historia/)
       await waitFor(() =>
-        expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/),
+        expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/),
       )
 
-      // Volver a 15 usa el que ya estaba hecho.
-      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
+      // Volver a 7 usa el que ya estaba hecho.
+      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
       await screen.findByLabelText(/Video de la historia/)
       expect(renderStoryVideo).toHaveBeenCalledTimes(2)
 
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
-      expect(screen.queryByRole('tab', { name: /^20 s/ })).toBeNull()
+      expect(screen.queryByRole('tab', { name: /^7 s/ })).toBeNull()
     })
 
     it('si el video falla, lo dice y deja la imagen disponible', async () => {

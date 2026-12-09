@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  STORY_DEFAULT_DURATION,
   STORY_DURATIONS,
   STORY_STILL_TIME,
   STORY_TIMELINE,
@@ -19,11 +20,12 @@ describe('línea de tiempo del video de historias', () => {
     expect(STORY_STILL_TIME).toBeLessThan(STORY_TIMELINE.duration)
   })
 
-  it('se elige entre 15 y 20 segundos; 15 es la de base', () => {
-    expect(STORY_DURATIONS).toEqual([15, 20])
+  it('se elige entre 5, 7, 15 y 20 segundos; se ofrece 7 y la pieza completa es la de 15', () => {
+    expect(STORY_DURATIONS).toEqual([5, 7, 15, 20])
+    expect(STORY_DEFAULT_DURATION).toBe(7)
     expect(STORY_TIMELINE.duration).toBe(15)
     expect(storyDuration(20)).toBe(20)
-    expect(storyDuration('20')).toBe(20)
+    expect(storyDuration('7')).toBe(7)
     // Cualquier otra cosa cae en la de base (no se genera un video de 3 s).
     expect(storyDuration(3)).toBe(15)
     expect(storyDuration(undefined)).toBe(15)
@@ -48,7 +50,7 @@ describe('guion de cada duración', () => {
   })
 
   it('en orden: el nombre, el número y el cartel, que se arma cuando el número ya vuela', () => {
-    for (const duration of STORY_DURATIONS) {
+    for (const duration of [15, 20]) {
       const script = storyScript(duration)
       expect(script.count.start).toBeGreaterThan(script.name.out)
       expect(script.block).toBeGreaterThan(script.count.leave)
@@ -58,17 +60,60 @@ describe('guion de cada duración', () => {
     }
   })
 
+  it('en 15 y 20 s el golpe grande cae entre los 5 y los 7 s, con la subida antes', () => {
+    for (const duration of [15, 20]) {
+      for (const options of [{}, { schedule: true }]) {
+        const script = storyScript(duration, options)
+        expect(script.drop).toBe(script.count.land)
+        expect(script.drop).toBeGreaterThanOrEqual(5)
+        expect(script.drop).toBeLessThanOrEqual(7)
+        expect(script.rise).toBe(script.name.out)
+      }
+    }
+  })
+
+  it('el horario va después del golpe y el número vuela cuando se apaga', () => {
+    for (const duration of [15, 20]) {
+      const script = storyScript(duration, { schedule: true })
+      expect(script.schedule.start).toBeGreaterThanOrEqual(script.count.land + 0.85)
+      expect(script.schedule.out - script.schedule.start).toBeGreaterThanOrEqual(2)
+      expect(script.count.leave).toBe(script.schedule.out)
+      expect(script.hits).toContain(script.schedule.lit)
+      expect(storyStillTime(duration) - script.handoff).toBeGreaterThan(4)
+    }
+    // Sin pedirlo, no hay tramo de horario.
+    expect(storyScript(15).schedule).toBeNull()
+  })
+
+  it('los cortos explotan de entrada y dejan el cartel armado para leerlo', () => {
+    const five = storyScript(5, { schedule: true })
+    expect(five.name).toBeNull()
+    expect(five.count).toBeNull()
+    expect(five.schedule).toBeNull()
+    expect(five.tempo).toBeGreaterThan(1)
+    expect(five.block).toBeLessThan(1.5)
+    const seven = storyScript(7, { schedule: true })
+    expect(seven.name).toBeNull()
+    expect(seven.schedule).toBeNull()
+    // El número aterriza con el golpe enseguida y llega al cartel con tiempo.
+    expect(seven.drop).toBeLessThan(3)
+    expect(storyStillTime(7) - seven.handoff).toBeGreaterThan(2.5)
+    for (const script of [five, seven]) expect(script.intro).toBeLessThan(1)
+  })
+
   it('explota casi de entrada y cada llegada cae en el pulso de 120 BPM', () => {
     // La canción la pone el atleta en Instagram, casi siempre desde el
     // estribillo: el video no puede tardar en arrancar.
     const impact = 0.2
     const onBeat = (at) => Math.abs(((at - impact) / 0.5) - Math.round((at - impact) / 0.5)) < 1e-9
     for (const duration of STORY_DURATIONS) {
-      for (const options of [{}, { name: false }, { count: false }]) {
+      for (const options of [{}, { name: false }, { count: false }, { schedule: true }]) {
         const script = storyScript(duration, options)
         expect(script.hits.length).toBeGreaterThan(0)
         expect(script.hits.every(onBeat)).toBe(true)
       }
+    }
+    for (const duration of [15, 20]) {
       const script = storyScript(duration)
       expect(script.hits).toEqual([script.name.lit, script.count.land, script.handoff])
       // El nombre entra apenas sube el sello: nada de intro lenta.
