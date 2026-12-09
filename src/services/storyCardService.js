@@ -474,7 +474,9 @@ function drawVignette(ctx) {
 
 /**
  * La foto recortada a `width`×`height` (cubriendo, con la cara hacia arriba)
- * en B/N con viraje atlántico.
+ * en B/N con viraje atlántico. Sirve para cualquier imagen: antes del viraje
+ * se nivela sola (estira del 1 % más oscuro al 1,5 % más claro y le da una
+ * curva suave), así una foto oscura, lavada o quemada queda pareja.
  */
 function tonePortrait(img, width, height) {
   const scale = Math.max(width / img.width, height / img.height)
@@ -486,9 +488,26 @@ function tonePortrait(img, width, height) {
   // B/N a mano (ctx.filter no existe en todos los Safari).
   const data = lctx.getImageData(0, 0, width, height)
   const px = data.data
-  for (let i = 0; i < px.length; i += 4) {
+  const lums = new Float32Array(px.length / 4)
+  const histogram = new Uint32Array(256)
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 1) {
     const lum = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]
-    const v = Math.min(255, Math.max(0, (lum - 128) * 1.12 + 118))
+    lums[j] = lum
+    histogram[Math.min(255, lum | 0)] += 1
+  }
+  let low = 0
+  let high = 255
+  for (let level = 0, seen = 0; level < 256; level += 1) {
+    seen += histogram[level]
+    if (seen <= lums.length * 0.01) low = level
+    if (seen <= lums.length * 0.985) high = level
+  }
+  // Con muy poco rango (una imagen casi lisa) no se estira de más.
+  const span = Math.max(48, high - low)
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 1) {
+    const n = clamp01((lums[j] - low) / span)
+    const curve = lerp(n, n * n * (3 - 2 * n), 0.35)
+    const v = 8 + curve * 236
     px[i] = v * 0.86
     px[i + 1] = v * 0.94
     px[i + 2] = Math.min(255, v * 1.06 + 6)
@@ -521,12 +540,13 @@ function drawPortrait(ctx, img, { obsidian }) {
 
 // ---- La foto, protagonista ------------------------------------------------------
 //
-// Con "Con mi foto", el retrato no espera al cartel: mientras el nombre se
-// forma ocupa todo el cuadro, en B/N y con un acercamiento lento de cámara, y
-// cuando el cartel se arma baja a su lugar de fondo (el que tiene en la imagen
-// fija). Es lo más premium que tiene la pieza: una persona real, no un efecto.
+// Con imagen (la foto de perfil o cualquiera que elija el atleta), en 15 y
+// 20 s el retrato es la apertura: está desde el primer cuadro detrás de la
+// ventana que se abre, sigue mientras entra el nombre, en B/N y con un
+// acercamiento lento de cámara, y cuando llega la cuenta baja a su lugar de
+// fondo (el que tiene en la imagen fija). Una persona real, no un efecto.
 
-const PORTRAIT = Object.freeze({ alpha: 0.82, push: 0.07, focusY: HEIGHT * 0.36, in: 0.9, out: 0.9 })
+const PORTRAIT = Object.freeze({ alpha: 0.82, push: 0.07, focusY: HEIGHT * 0.36, out: 0.9 })
 
 /** El retrato a cuadro completo, ya oscurecido donde va el texto (una vez por escena). */
 function buildPortraitHero(img, { obsidian }) {
@@ -553,22 +573,58 @@ function portraitLevel(time, script) {
   const cue = script.name
   if (!cue) return 0
   const leave = script.count ? script.count.start : script.block
-  return easeInOutSine(phase(time, cue.start - 0.5, PORTRAIT.in)) * (1 - easeInOutSine(phase(time, leave - 0.2, PORTRAIT.out)))
+  return 1 - easeInOutSine(phase(time, leave - 0.2, PORTRAIT.out))
 }
 
 function drawPortraitHero(ctx, scene, time) {
   if (!scene.portraitHero) return
   const level = portraitLevel(time, scene.script)
   if (level <= 0) return
-  const cue = scene.script.name
+  const leave = scene.script.count ? scene.script.count.start : scene.script.block
   // El acercamiento no se detiene mientras la foto está en pantalla.
-  const zoom = 1 + PORTRAIT.push * phase(time, cue.start - 0.5, cue.out - cue.start + 1.5)
+  const zoom = 1 + PORTRAIT.push * phase(time, 0, leave + PORTRAIT.out)
   ctx.save()
   ctx.globalAlpha = level * PORTRAIT.alpha
   ctx.translate(CX, PORTRAIT.focusY)
   ctx.scale(zoom, zoom)
   ctx.translate(-CX, -PORTRAIT.focusY)
   ctx.drawImage(scene.portraitHero, 0, 0)
+  ctx.restore()
+}
+
+// ---- La ventana (apertura de 15 y 20 s) -----------------------------------------
+//
+// Con tiempo para una apertura de verdad, el video arranca con una ventana
+// vertical angosta en el centro (la imagen, o el foco si no hay imagen) entre
+// dos filetes de luz, y se abre hasta ocupar todo el cuadro antes de que los
+// escudos suban. Los escudos quedan adelante. Solo se mueven los bordes: el
+// fondo no cambia entero de un cuadro al otro.
+//   from: medio ancho inicial (px) · at/open: cuándo empieza y cuánto tarda
+
+const APERTURE = Object.freeze({ from: 130, at: 0.1, open: 1.25 })
+
+function drawAperture(ctx, scene, time) {
+  if (!scene.aperture) return
+  const open = easeInOutCubic(phase(time, APERTURE.at, APERTURE.open))
+  if (open >= 1) return
+  const half = lerp(APERTURE.from, CX + 2, open)
+  const left = CX - half
+  const right = CX + half
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1
+  ctx.fillStyle = scene.palette.obsidian
+  ctx.fillRect(0, 0, left, HEIGHT)
+  ctx.fillRect(right, 0, WIDTH - right, HEIGHT)
+  // Los filetes: más brillantes en el medio, se pierden arriba y abajo.
+  const edge = ctx.createLinearGradient(0, 0, 0, HEIGHT)
+  edge.addColorStop(0, 'rgba(245, 250, 255, 0)')
+  edge.addColorStop(0.5, 'rgba(245, 250, 255, 0.7)')
+  edge.addColorStop(1, 'rgba(245, 250, 255, 0)')
+  ctx.fillStyle = edge
+  ctx.globalAlpha = 1 - open * open
+  ctx.fillRect(left - 1, 0, 1.5, HEIGHT)
+  ctx.fillRect(right - 0.5, 0, 1.5, HEIGHT)
   ctx.restore()
 }
 
@@ -627,6 +683,32 @@ const DESIGN_MODULES = {
 /** Un diseño de los ofrecidos (cualquier otro valor cae en gala). */
 export function storyDesign(value) {
   return STORY_DESIGNS.includes(value) ? value : 'gala'
+}
+
+// Una imagen elegida por el atleta (cualquiera de su teléfono): se achica y
+// se vuelve JPEG ahí mismo, nunca sale del dispositivo. El tratamiento de la
+// pieza (tonePortrait) la nivela, así que una oscura o quemada queda pareja.
+const STORY_IMAGE = Object.freeze({ maxBytes: 30 * 1024 * 1024, maxSide: 1600, quality: 0.9 })
+
+/** El archivo elegido como data: URL lista para la pieza (o error si no es una imagen usable). */
+export async function storyImageFromFile(file) {
+  if (!file || !/^image\//.test(file.type ?? '') || file.size > STORY_IMAGE.maxBytes) {
+    throw new Error('story_image_invalid')
+  }
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await loadImage(url)
+    if (!img.width || !img.height) throw new Error('story_image_invalid')
+    const scale = Math.min(1, STORY_IMAGE.maxSide / Math.max(img.width, img.height))
+    const canvas = makeCanvas(Math.round(img.width * scale), Math.round(img.height * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('canvas_unavailable')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', STORY_IMAGE.quality)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /** Si la pieza es "Compito en" (la única con diseños: la que tiene video y turno). */
@@ -1070,7 +1152,10 @@ const TITLE_SETTLE = 0.75
 /** Cuánto se apaga el polvo una vez armado el cartel. */
 const CALM = 0.7
 
-function beamLevel(time, hit, script) {
+/** Cuánto pesan los golpes de luz con una imagen de fondo (1 sin imagen). */
+const TEXTURED_KICK = 0.35
+
+function beamLevel(time, hit, script, kick = 1) {
   // Desde el primer cuadro a media luz, y se enciende parejo, sin fogonazo.
   const on = lerp(PRELIT.beam, 1, easeInOutSine(phase(time, 0, OPENING.light)))
   const breathe = 1 + 0.08 * Math.sin(time * 1.4) + 0.04 * Math.sin(time * 3.1 + 1.2)
@@ -1079,7 +1164,7 @@ function beamLevel(time, hit, script) {
   let dim = 1
   if (script?.drop != null) {
     if (time < script.drop) dim = 1 - DROP.dim * phase(time, script.rise, script.drop - script.rise) ** 3
-    else drop = DROP.light * Math.exp(-(time - script.drop) * 4.5)
+    else drop = DROP.light * kick * Math.exp(-(time - script.drop) * 4.5)
   }
   // En cada acento del pulso el foco late (y con él todo el polvo).
   return on * breathe * dim + drop + ACCENT.light * hit
@@ -1148,8 +1233,11 @@ function beamSway(time) {
 
 function drawLight(ctx, scene, time, travel) {
   const { dust, sprites } = scene
-  const hit = accentLevel(time, scene.accents)
-  const level = beamLevel(time, hit, scene.script)
+  // Con imagen de fondo los golpes de luz son más suaves: un cambio de brillo
+  // sobre una foto con detalle es lo que peor comprime (ver `textured`).
+  const kick = scene.textured ? TEXTURED_KICK : 1
+  const hit = accentLevel(time, scene.accents) * kick
+  const level = beamLevel(time, hit, scene.script, kick)
   // Cuando se arma el cartel el aire se asienta: el polvo baja a la mitad y
   // el texto queda limpio (también en la imagen fija, que es el último cuadro).
   const calm = 1 - CALM * easeInOutSine(phase(time, scene.script.block, 2.4))
@@ -1390,7 +1478,8 @@ function drawLockup(ctx, scene, time) {
 function drawImpact(ctx, scene, time) {
   // El drop: el número que aterriza (la apertura ya no tiene golpe: es un
   // encendido, ver OPENING).
-  if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, DROP.burst)
+  const kick = scene.textured ? TEXTURED_KICK : 1
+  if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, DROP.burst * kick)
 }
 
 /**
@@ -2930,6 +3019,8 @@ export async function prepareStoryScene(data, { duration } = {}) {
     scheduleHero,
     script,
     portraitHero: photo && nameReveal ? buildPortraitHero(photo, palette) : null,
+    aperture: Boolean(SHAPES[length]?.name),
+    textured: Boolean(photo),
     accents: storyAccents(script, storyStillTime(length)),
     duration: length,
     sprites: buildSprites(),
@@ -2964,13 +3055,16 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
   // Sacudón del drop. Vale 0 mucho antes del último cuadro: la imagen fija no
-  // lo lleva.
+  // lo lleva. Con imagen de fondo la cámara queda quieta (sacudón y empujones):
+  // mover entera una foto con detalle deja al códec sin bits y la rompe en
+  // bloques (medido 09/12: 31 dB); el golpe lo dan la luz y el número.
+  const camera = scene.textured ? 0 : 1
   const drop = scene.script.drop == null ? -1 : t - scene.script.drop
-  const dropShake = burstShake(drop, DROP.shake)
+  const dropShake = burstShake(drop, DROP.shake * camera)
   if (dropShake.x || dropShake.y) ctx.translate(dropShake.x, dropShake.y)
   // Empujón de cámara en cada acento del pulso (y en el drop), centrado en el
   // escenario.
-  const push = ACCENT.punch * accentLevel(t, scene.accents, { soft: false }) + burstPunch(drop, DROP.punch)
+  const push = camera * (ACCENT.punch * accentLevel(t, scene.accents, { soft: false }) + burstPunch(drop, DROP.punch))
   if (push > 0.0005) {
     ctx.translate(CX, STAGE_Y)
     ctx.scale(1 + push, 1 + push)
@@ -2988,6 +3082,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   drawLight(ctx, scene, t, travel)
   drawVignette(ctx)
   drawImpact(ctx, scene, t)
+  drawAperture(ctx, scene, t)
 
 
 
