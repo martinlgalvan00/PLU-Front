@@ -638,17 +638,49 @@ function buildFog(random, { steel }) {
 }
 
 /** Motas de polvo en el aire: pocas, chicas, lentas y a distinta profundidad. */
-function buildMotes(random, density) {
-  return Array.from({ length: Math.round(56 * density) }, () => ({
-    x: random() * WIDTH,
-    y: random() * HEIGHT,
-    z: 0.35 + random() * 0.9,
-    r: 1.4 + random() * 2.6,
-    rise: 6 + random() * 16,
-    sway: 0.2 + random() * 0.5,
-    phase: random() * Math.PI * 2,
-    alpha: 0.12 + random() * 0.22,
-  }))
+// ---- Partículas -------------------------------------------------------------------
+//
+// El polvo en el aire de la sala, en tres planos que la cámara mueve distinto
+// (parallax): lejos, polvo fino casi quieto; en el medio, motas; cerca, pocas
+// motas grandes y desenfocadas que pasan delante. Todas suben despacio y se
+// mecen apenas: sin parpadeos, sin puntos duros y ninguna cruza rápido. Las
+// cantidades son las de la densidad atmosférica 1; el brillo sigue la luz de
+// cada acto y la onda del golpe del cierre las empuja.
+const DUST = Object.freeze({
+  far: { count: 300, depth: 0.55, size: [3, 7], rise: [2, 6], sway: 6, alpha: [0.18, 0.4] },
+  mid: { count: 110, depth: 1.25, size: [9, 22], rise: [7, 18], sway: 16, alpha: [0.26, 0.55] },
+  near: { count: 18, depth: 1.9, size: [80, 170], rise: [10, 20], sway: 28, alpha: [0.1, 0.2] },
+})
+
+function buildDust(random, density) {
+  const pick = ([from, to]) => from + random() * (to - from)
+  const layers = {}
+  for (const [name, spec] of Object.entries(DUST)) {
+    layers[name] = Array.from({ length: Math.round(spec.count * density) }, () => ({
+      x: random() * WIDTH,
+      y: random() * HEIGHT,
+      size: pick(spec.size),
+      rise: pick(spec.rise),
+      sway: 0.12 + random() * 0.3,
+      phase: random() * Math.PI * 2,
+      alpha: pick(spec.alpha),
+    }))
+  }
+  return layers
+}
+
+/** Una mota: un centro suave que se apaga hacia afuera (nunca un punto duro). */
+function buildMote({ cold }) {
+  const canvas = K.makeCanvas(64, 64)
+  const ctx = canvas.getContext('2d')
+  const dot = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  dot.addColorStop(0, 'rgba(236, 246, 255, 1)')
+  dot.addColorStop(0.28, `rgba(${cold.join(', ')}, 0.6)`)
+  dot.addColorStop(0.62, `rgba(${cold.join(', ')}, 0.14)`)
+  dot.addColorStop(1, `rgba(${cold.join(', ')}, 0)`)
+  ctx.fillStyle = dot
+  ctx.fillRect(0, 0, 64, 64)
+  return canvas
 }
 
 // ---- Atmósfera -------------------------------------------------------------------------
@@ -705,18 +737,31 @@ function drawBeams(ctx, scene, rig, light) {
   ctx.restore()
 }
 
-function drawMotes(ctx, scene, t, light) {
-  const level = clamp01(0.25 + light) * scene.options.atmosphere * 1.6
-  if (level <= 0.01) return
+function drawDust(ctx, scene, t, name, light, shock) {
+  const spec = DUST[name]
+  const level = clamp01(0.3 + light)
+  const motes = scene.dust[name]
+  if (!motes.length || level <= 0.01) return
+  // Las de cerca son grandes y fuera de foco: el brillo del cuarto, no la mota.
+  const sprite = name === 'near' ? scene.glow : scene.mote
+  const margin = spec.size[1]
+  const span = HEIGHT + margin * 2
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
-  const span = HEIGHT + 120
-  for (const mote of scene.motes) {
-    const y = ((((mote.y - t * mote.rise) % span) + span) % span) - 60
-    const x = mote.x + Math.sin(t * mote.sway + mote.phase) * 18 * mote.z
-    const size = mote.r * mote.z * 7
-    ctx.globalAlpha = mote.alpha * level * mote.z
-    ctx.drawImage(scene.glow, x - size / 2, y - size / 2, size, size)
+  for (const mote of motes) {
+    let y = ((((mote.y - t * mote.rise) % span) + span) % span) - margin
+    let x = mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway
+    if (shock) {
+      // El frente de la onda las aparta y, cuando pasa, vuelven a su deriva.
+      const dx = x - shock.x
+      const dy = y - shock.y
+      const d = Math.hypot(dx, dy) || 1
+      const push = shock.fade * Math.exp(-(((d - shock.radius) / 180) ** 2)) * 70 * spec.depth
+      x += (dx / d) * push
+      y += (dy / d) * push
+    }
+    ctx.globalAlpha = mote.alpha * level
+    ctx.drawImage(sprite, x - mote.size / 2, y - mote.size / 2, mote.size, mote.size)
   }
   ctx.restore()
 }
@@ -1070,7 +1115,8 @@ export async function prepareDesignScene(data, { duration }) {
     glow: buildGlow(light),
     streak: buildStreak(light),
     fog: [buildFog(K.seeded(`${seed}:bruma`), light), buildFog(K.seeded(`${seed}:bruma:2`), light)],
-    motes: buildMotes(K.seeded(`${seed}:motas`), options.atmosphere),
+    mote: buildMote(light),
+    dust: buildDust(K.seeded(`${seed}:polvo`), options.atmosphere),
     logos,
     photo: common.photo ? buildPhoto(common.photo) : null,
     // Dónde mira la cámara y dónde suelta la luz cada golpe.
@@ -1119,6 +1165,8 @@ function drawFrame(ctx, scene, t) {
     drawFog(ctx, scene, t, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
   })
   withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim)))
+  const shock = scene.finaleAct?.shockAt?.(t) ?? null
+  withCamera(ctx, cam, DUST.far.depth, () => drawDust(ctx, scene, t, 'far', light, shock))
   withCamera(ctx, cam, 1, () => {
     drawIntro(ctx, scene, t)
     drawAthlete(ctx, scene, t)
@@ -1127,8 +1175,9 @@ function drawFrame(ctx, scene, t) {
   })
   withCamera(ctx, cam, 1.25, () => {
     drawFog(ctx, scene, t, 1, rig.fog * atmosphere * (0.2 + light) * 0.22)
-    drawMotes(ctx, scene, t, light)
+    drawDust(ctx, scene, t, 'mid', light, shock)
   })
+  withCamera(ctx, cam, DUST.near.depth, () => drawDust(ctx, scene, t, 'near', light, shock))
   withCamera(ctx, cam, 1, () => drawBloom(ctx, scene, hit))
   // La firma va encima del bloom, la bruma y las motas (nunca la tapan) y se
   // mueve poco con la cámara.
