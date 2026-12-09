@@ -4,12 +4,17 @@ import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
 const renderStoryCard = vi.fn(async (data) => new Blob([data.kind], { type: 'image/png' }))
 const renderStoryThumbnail = vi.fn(async (data) => new Blob([data.design], { type: 'image/jpeg' }))
+const storyImageFromFile = vi.fn(async (file) => {
+  if (!file.type.startsWith('image/')) throw new Error('story_image_invalid')
+  return 'data:image/jpeg;base64,ZWxlZ2lkYQ=='
+})
 const downloadCard = vi.fn()
 
 vi.mock('../src/services/storyCardService.js', async (importOriginal) => ({
   ...(await importOriginal()),
   renderStoryCard,
   renderStoryThumbnail,
+  storyImageFromFile,
 }))
 const canRenderStoryVideo = vi.fn(() => false)
 // Como el real: asíncrono, con progreso y cortando si lo cancelan (un efecto
@@ -35,6 +40,7 @@ vi.mock('../src/services/eventCardService.js', () => ({
 
 const {
   STORY_DESIGNS,
+  STORY_DESIGNS_SOON,
   STORY_STYLES,
   formatStoryDateRange,
   isEventStory,
@@ -110,9 +116,11 @@ describe('storyCardService', () => {
     expect(storyStyle('toString')).toBe('atlantico')
   })
 
-  it('los diseños del video: gala y los tres nuevos; cualquier otro cae en gala', () => {
-    expect(STORY_DESIGNS).toEqual(['gala', 'plataforma', 'monumental', 'nacional'])
-    expect(storyDesign('nacional')).toBe('nacional')
+  it('los diseños del video: se elige gala, nacional viene después; cualquier otro cae en gala', () => {
+    expect(STORY_DESIGNS).toEqual(['gala'])
+    expect(STORY_DESIGNS_SOON).toEqual(['nacional'])
+    expect(storyDesign('gala')).toBe('gala')
+    expect(storyDesign('nacional')).toBe('gala')
     expect(storyDesign('otro')).toBe('gala')
     expect(storyDesign(undefined)).toBe('gala')
   })
@@ -195,23 +203,21 @@ describe('ShareStoryModal', () => {
     expect(renderStoryCard).toHaveBeenCalledTimes(2)
   })
 
-  it('el diseño del video redibuja "Compito en" y esconde el estilo de luz, que es de gala', async () => {
+  it('el selector muestra gala elegida y nacional como "Próximamente", sin poder elegirlo', async () => {
     renderModal()
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
     const group = screen.getByRole('radiogroup', { name: 'Diseño del video' })
-    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(4)
-    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(4))
-    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(STORY_DESIGNS)
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2)
+    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(2))
+    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(['gala', 'nacional'])
     expect(screen.getByRole('radio', { name: 'Gala' }).getAttribute('aria-checked')).toBe('true')
+    const soon = screen.getByRole('radio', { name: /Nacional/ })
+    expect(soon.hasAttribute('disabled')).toBe(true)
+    expect(soon.textContent).toContain('Próximamente')
     expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Monumental' }))
-    await waitFor(() =>
-      expect(renderStoryCard).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: 'event', design: 'monumental' }),
-      ),
-    )
-    expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    fireEvent.click(soon)
+    expect(renderStoryCard).not.toHaveBeenCalledWith(expect.objectContaining({ design: 'nacional' }))
 
     // "Soy atleta PLU" no tiene diseños: sin selector y con su estilo de luz.
     fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
@@ -239,6 +245,27 @@ describe('ShareStoryModal', () => {
     renderModal({ designs: [designs[0]] })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
     expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+  })
+
+  it('cualquier imagen del teléfono entra en la pieza; un archivo que no es imagen avisa', async () => {
+    renderModal({ designs: [designs[0]] })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    const input = screen.getByTestId('share-story-image-input')
+
+    fireEvent.change(input, { target: { files: [new File(['x'], 'notas.txt', { type: 'text/plain' })] } })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    const image = new File(['x'], 'gimnasio.jpg', { type: 'image/jpeg' })
+    fireEvent.change(input, { target: { files: [image] } })
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ photoDataUrl: 'data:image/jpeg;base64,ZWxlZ2lkYQ==' }),
+      ),
+    )
+    expect(storyImageFromFile).toHaveBeenLastCalledWith(image)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Con imagen' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Cambiar imagen' })).toBeTruthy()
   })
 
   it('sin codificador de video no ofrece el formato video', async () => {
@@ -375,13 +402,13 @@ describe('ShareStoryModal', () => {
       }
     })
 
-    it('el video arranca en 7 s y se puede pedir de 5, 15 o 20; cada duración se genera una vez', async () => {
+    it('el video arranca en 20 s y se puede pedir de 5, 7 o 15; cada duración se genera una vez', async () => {
       renderModal()
       await screen.findByLabelText(/Video de la historia/)
-      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(7)
-      expect(screen.getByRole('tab', { name: /^7 s/ }).getAttribute('aria-selected')).toBe('true')
-      expect(screen.getByRole('status').textContent).toMatch(/Video de 7 segundos/)
-      for (const seconds of [5, 15, 20]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
+      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(20)
+      expect(screen.getByRole('tab', { name: /^20 s/ }).getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/)
+      for (const seconds of [5, 7, 15]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
 
       fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
@@ -391,17 +418,29 @@ describe('ShareStoryModal', () => {
         expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/),
       )
 
-      // Sin cuenta regresiva no hay drop: la guía de música es la del estribillo.
-      expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
-
-      // Volver a 7 usa el que ya estaba hecho.
-      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
+      // Volver a 20 usa el que ya estaba hecho.
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
       await screen.findByLabelText(/Video de la historia/)
       expect(renderStoryVideo).toHaveBeenCalledTimes(2)
 
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
-      expect(screen.queryByRole('tab', { name: /^7 s/ })).toBeNull()
+      expect(screen.queryByRole('tab', { name: /^20 s/ })).toBeNull()
+    })
+
+    it('el cierre es estético por defecto y se puede pedir el informativo', async () => {
+      renderModal()
+      await screen.findByLabelText(/Video de la historia/)
+      expect(screen.getByRole('tab', { name: /^Estético/ }).getAttribute('aria-selected')).toBe('true')
+      expect(renderStoryVideo.mock.calls[0][0].mode).toBe('estetico')
+      expect(renderStoryCard.mock.calls.find(([data]) => data.kind === 'event')[0].mode).toBe('estetico')
+
+      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
+      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
+      expect(renderStoryVideo.mock.calls[1][0].mode).toBe('informativo')
+      await waitFor(() =>
+        expect(renderStoryCard.mock.calls.some(([data]) => data.mode === 'informativo')).toBe(true),
+      )
     })
 
     it('la guía de música dice desde dónde poner el tema según dónde explota el video', async () => {
@@ -410,9 +449,13 @@ describe('ShareStoryModal', () => {
       ]
       renderModal({ designs: withCount })
       await screen.findByLabelText(/Video de la historia/)
-      // 7 s explota de entrada: el tema va desde el estribillo.
+      // Estético: el golpe es el del cierre (a los 14,8 s en el de 20).
+      expect(screen.getByText(/unos 15 segundos antes del drop: el cierre explota/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
+      expect(screen.getByText(/unos 5 segundos antes del drop/)).toBeTruthy()
+      // Informativo: 7 s explota de entrada; 15 s, en el drop del número.
+      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
       expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
-      // 15 s explota en el drop del número: el tema arranca antes.
       fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       expect(screen.getByText(/unos 6 segundos antes del drop/)).toBeTruthy()
       // En imagen no hay guía de música.

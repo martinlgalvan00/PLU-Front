@@ -1,0 +1,566 @@
+import { storyKit as K } from '../storyCardService.js'
+
+/**
+ * Gala cinematográfica, modo Estético — Acto III, la cuenta regresiva.
+ *
+ * FALTAN / N / DÍAS, limpia y gigante. La línea de corte por la que salió el
+ * apellido (Acto II) se cierra hacia el centro mientras entra FALTAN: es la
+ * anticipación. En el impacto la línea destella y el número aparece ENTERO,
+ * con escala, alfa y desenfoque de movimiento: nunca recortado por una
+ * máscara (la mitad de arriba de un 3 se lee como un 7). Su contorno sale como
+ * un eco y queda detrás, translúcido; después se asienta DÍAS. Sale con la
+ * cámara atravesando el número, rumbo al cierre (cinematicFinale.js), que
+ * reusa las capas y los perfiles de este archivo.
+ *
+ * El motor (cinematic.js) aplica la cámara, la luz, el bloom y la viñeta: acá
+ * solo se dibuja el contenido. Lo pesado (texto con material, contornos,
+ * versiones desenfocadas) se dibuja una vez en `build*`; por cuadro solo se
+ * compone con drawImage.
+ */
+
+const {
+  WIDTH,
+  CX,
+  ICE,
+  phase,
+  clamp01,
+  lerp,
+  easeOutCubic,
+  easeOutQuint,
+  easeOutExpo,
+  easeInCubic,
+  easeInOutSine,
+} = K
+
+// Ancho útil del texto.
+const TEXT_WIDTH = 900
+
+// La línea de corte que comparten el Acto II (el apellido sale por ella) y la
+// cuenta (de ella nace el número). Es el centro del escenario.
+export const CUT_Y = 1000
+
+// ---- Perfiles ------------------------------------------------------------------
+//
+// Cada perfil tiene su propia coreografía, no otra velocidad del mismo video.
+// Cuenta:
+//   from: escala con la que entra el número · land: cuánto tarda en aterrizar
+//   blur: desenfoque de movimiento al entrar y al salir · flare: destello sobre
+//   la línea · echo: brillo del pulso de luz del golpe · collapse: el destello
+//   cuando el número termina de plegarse en la línea · fold: la curva del
+//   pliegue (0 parejo, 1 acelerado) · overshoot: el número se pasa apenas y
+//   vuelve (solo intenso)
+// Cierre (cinematicFinale.js):
+//   rise: lo que tarda el primer renglón en subir · fall: lo que tarda el
+//   último en caer · settle: escala del título al llegar · flare: destello ·
+//   focus: lo que tardan los escudos en enfocarse
+// Las claves son los ids de perfil del motor (`scene.profile.id`).
+const PROFILES = Object.freeze({
+  elegante: {
+    count: {
+      from: 1.07,
+      land: 0.36,
+      blur: 0.35,
+      flare: 0.3,
+      echo: 0.2,
+      collapse: 0.2,
+      fold: 0,
+      overshoot: 0,
+    },
+    finale: { rise: 0.95, fall: 0.5, settle: 1.025, flare: 0.35, focus: 0.9 },
+  },
+  cinematico: {
+    count: {
+      from: 1.18,
+      land: 0.24,
+      blur: 0.8,
+      flare: 0.65,
+      echo: 0.38,
+      collapse: 0.5,
+      fold: 0.7,
+      overshoot: 0,
+    },
+    finale: { rise: 0.75, fall: 0.3, settle: 1.05, flare: 0.7, focus: 0.7 },
+  },
+  intenso: {
+    count: {
+      from: 1.34,
+      land: 0.15,
+      blur: 1,
+      flare: 0.95,
+      echo: 0.55,
+      collapse: 0.85,
+      fold: 1,
+      overshoot: 0.02,
+    },
+    finale: { rise: 0.55, fall: 0.2, settle: 1.075, flare: 1, focus: 0.5 },
+  },
+})
+
+/** La coreografía del perfil (`scene.profile` o su id; cinemático si no se reconoce). */
+export function actProfile(profile) {
+  return PROFILES[profile?.id ?? profile] ?? PROFILES.cinematico
+}
+
+// ---- Capas pre-dibujadas ------------------------------------------------------
+
+function canvasOf(width, height) {
+  return K.makeCanvas(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
+}
+
+/**
+ * Versión desenfocada de una capa: se achica y se vuelve a agrandar. Sirve en
+ * todos los navegadores (Safari no tiene `ctx.filter` en el lienzo) y cuesta
+ * una vez por escena. Se achica de a mitades y se agranda de a dobles: con el
+ * lienzo acelerado de Chrome (el que codifica el video) un solo salto grande
+ * no promedia los píxeles y el desenfoque sale en bloques.
+ */
+export function softened(source, factor) {
+  const target = {
+    w: Math.max(1, Math.round(source.width / factor)),
+    h: Math.max(1, Math.round(source.height / factor)),
+  }
+  const step = (from, w, h) => {
+    const next = canvasOf(w, h)
+    const nctx = next.getContext('2d')
+    nctx.imageSmoothingEnabled = true
+    nctx.imageSmoothingQuality = 'high'
+    nctx.drawImage(from, 0, 0, w, h)
+    return next
+  }
+  let current = source
+  const sizes = []
+  while (current.width / 2 >= target.w && current.height / 2 >= target.h) {
+    sizes.push([current.width, current.height])
+    current = step(
+      current,
+      Math.max(1, Math.round(current.width / 2)),
+      Math.max(1, Math.round(current.height / 2)),
+    )
+  }
+  if (current.width !== target.w || current.height !== target.h) {
+    sizes.push([current.width, current.height])
+    current = step(current, target.w, target.h)
+  }
+  // De vuelta por los mismos tamaños, al revés, hasta el original.
+  while (sizes.length) {
+    const [w, h] = sizes.pop()
+    current = step(current, w, h)
+  }
+  return current
+}
+
+/**
+ * Un renglón display dibujado una vez. `fill` es un color o un material
+ * (función que recibe el contexto, la línea de base y el tamaño). El punto de
+ * anclaje es la línea de base, centrada en x; `cap` es el alto de mayúscula.
+ */
+export function textSprite(
+  measure,
+  text,
+  { weight, size, family, fill, spacing = 0, stroke = 0, pad = 0 },
+) {
+  const font = `${weight} ${size}px ${family}`
+  measure.font = font
+  measure.letterSpacing = '0px'
+  const metrics = measure.measureText(text)
+  const cap = measure.measureText('H').actualBoundingBoxAscent || size * 0.7
+  const width = K.trackedWidth(measure, text, spacing)
+  const ascent = Math.max(cap, metrics.actualBoundingBoxAscent || cap)
+  const descent = Math.max(0, metrics.actualBoundingBoxDescent || 0)
+  const margin = pad || Math.ceil(size * 0.12) + stroke
+  const canvas = canvasOf(width + margin * 2, ascent + descent + margin * 2)
+  const ctx = canvas.getContext('2d')
+  const baseline = margin + ascent
+  ctx.font = font
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing}px`
+  const paint = typeof fill === 'function' ? fill(ctx, baseline, size) : fill
+  if (stroke) {
+    ctx.lineWidth = stroke
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = paint
+    ctx.strokeText(text, margin, baseline)
+  } else {
+    ctx.fillStyle = paint
+    ctx.fillText(text, margin, baseline)
+  }
+  return { canvas, width, cap, size, baseline, left: margin }
+}
+
+export const metalFill = (color) => (ctx, baseline, size) => K.metal(ctx, color, baseline, size)
+
+/**
+ * Dibuja una capa con su línea de base en (x, y), escalada `scale` alrededor
+ * de (ox, oy) (por defecto, el centro de su caja de mayúscula).
+ */
+export function drawSprite(
+  ctx,
+  sprite,
+  x,
+  y,
+  { alpha = 1, scale = 1, image = sprite.canvas, ox = x, oy = y - sprite.cap / 2 } = {},
+) {
+  if (alpha <= 0.002) return
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, alpha)
+  if (scale !== 1) {
+    ctx.translate(ox, oy)
+    ctx.scale(scale, scale)
+    ctx.translate(-ox, -oy)
+  }
+  ctx.drawImage(image, x - sprite.left - sprite.width / 2, y - sprite.baseline)
+  ctx.restore()
+}
+
+/** La misma capa nítida y desenfocada, mezcladas según `blur` (0 nítida, 1 desenfocada). */
+export function drawFocused(ctx, sprite, x, y, { alpha, scale, blur, ox, oy }) {
+  const b = clamp01(blur)
+  if (b < 0.98) drawSprite(ctx, sprite, x, y, { alpha: alpha * (1 - b), scale, ox, oy })
+  if (b > 0.02 && sprite.soft)
+    drawSprite(ctx, sprite, x, y, { alpha: alpha * b, scale, image: sprite.soft, ox, oy })
+}
+
+// ---- Fechas --------------------------------------------------------------------
+
+/**
+ * "12–13 dic 2026" → { range: '12—13 DIC', year: '2026' }; "28 nov – 2 dic
+ * 2026" → { range: '28 NOV — 2 DIC', year: '2026' }. Sin año en la fecha usa
+ * `fallbackYear` (el del título). Sin fecha, todo vacío: no se inventa.
+ */
+export function posterDateParts(dateLine, fallbackYear = '') {
+  const text = String(dateLine ?? '')
+    .trim()
+    .toUpperCase()
+  const match = /^(.*?)[\s,]*((?:19|20)\d{2})$/.exec(text)
+  const body = (match ? match[1] : text).trim()
+  const range = body
+    .replace(/(\d)\s*[–—-]\s*(\d)/g, '$1—$2')
+    .replace(/\s+[–—-]\s+/g, ' — ')
+    .replace(/\s+/g, ' ')
+  return { range, year: match ? match[2] : String(fallbackYear ?? '').trim() }
+}
+
+// ---- Acto III · La cuenta regresiva ------------------------------------------
+
+// Medidas: el número es el protagonista del escenario; FALTAN y DÍAS son su
+// marco, a la misma distancia de él.
+const COUNT = Object.freeze({
+  size: 1100, // tope del cuerpo del número (un 3 mide ~770 px de alto)
+  width: 900, // ancho máximo de las cifras
+  word: 60, // cuerpo de FALTAN / DÍAS
+  wordTrack: 16, // espaciado asentado de las palabras
+  wordOpen: 40, // espaciado con el que entran
+  gap: 72, // aire entre el número y cada palabra
+  echo: 1.22, // escala hasta la que se abre el pulso de luz del golpe
+  push: 0.03, // lo que la cámara se acerca al número mientras está quieto
+  exit: 0.6, // lo que tarda la salida (el número se pliega en la línea)
+  fold: 0.68, // parte de la salida en la que el número se pliega; el resto, la línea se abre
+  handoff: 0.3, // medio ancho de la línea que recibe el cierre, en anchos de cuadro
+  textOnly: 300, // tope del cuerpo de "ES HOY" / "ES MAÑANA"
+})
+
+// Lo que tarda la línea de un acto en reemplazar a la del anterior (el
+// anterior la apaga en ese mismo tramo).
+const LINE_HANDOVER = 0.15
+
+// FALTAN / DÍAS se dibujan en cada cuadro (el espaciado se anima): acá solo se
+// miden.
+function countWord(measure, text, fonts) {
+  if (!text) return null
+  measure.font = `500 ${COUNT.word}px ${fonts.display}`
+  return { text, cap: measure.measureText('H').actualBoundingBoxAscent || COUNT.word * 0.7 }
+}
+
+/**
+ * Prepara la cuenta. Devuelve null sin cuenta regresiva (torneo sin fecha o ya
+ * jugado): el acto no existe y el motor no le da lugar.
+ */
+export function buildCountAct(scene, measure) {
+  const countdown = scene.texts?.countdown
+  if (!countdown || !String(countdown.text ?? '').trim()) return null
+  const { display } = scene.fonts
+  const value = String(countdown.value ?? '').trim()
+  // El número nace en la línea por la que salió el apellido (en el centro del
+  // escenario si el Acto II no la expone o si cae lejos de él).
+  const lineY = Math.round(Math.min(1100, Math.max(880, scene.athleteAct?.exit?.y ?? CUT_Y)))
+  // El bloom y el retroceso de cámara del golpe salen del centro del número.
+  scene.focus ??= {}
+  scene.focus.count = { fx: CX, fy: lineY, x: CX, y: lineY }
+
+  if (!value) {
+    // "ES HOY" / "ES MAÑANA": las palabras son el protagonista, enteras.
+    const text = String(countdown.text).toUpperCase()
+    const size = K.fitSize(measure, text, {
+      weight: 600,
+      family: display,
+      size: COUNT.textOnly,
+      minSize: 120,
+      maxWidth: TEXT_WIDTH,
+      spacing: 4,
+    })
+    const hero = textSprite(measure, text, {
+      weight: 600,
+      size,
+      family: display,
+      fill: metalFill(ICE),
+      spacing: 4,
+    })
+    hero.soft = softened(hero.canvas, 14)
+    hero.glow = softened(hero.canvas, 36)
+    return {
+      hero,
+      before: null,
+      after: null,
+      lineY,
+      baseline: lineY + hero.cap / 2,
+      exitLine: exitLine(scene, lineY),
+    }
+  }
+
+  const size = K.fitSize(measure, value, {
+    weight: 600,
+    family: display,
+    size: COUNT.size,
+    minSize: 300,
+    maxWidth: COUNT.width,
+  })
+  const hero = textSprite(measure, value, {
+    weight: 600,
+    size,
+    family: display,
+    fill: metalFill(ICE),
+  })
+  // Dos desenfoques: uno corto para el movimiento y uno ancho para el pulso
+  // de luz del golpe (con el corto, el pulso se leía como una copia corrida).
+  hero.soft = softened(hero.canvas, 16)
+  hero.glow = softened(hero.canvas, 40)
+  const baseline = lineY + hero.cap / 2
+  const before = countWord(
+    measure,
+    String(countdown.before ?? '')
+      .trim()
+      .toUpperCase(),
+    scene.fonts,
+  )
+  const after = countWord(
+    measure,
+    String(countdown.after ?? '')
+      .trim()
+      .toUpperCase(),
+    scene.fonts,
+  )
+  return {
+    hero,
+    before,
+    after,
+    lineY,
+    baseline,
+    beforeY: baseline - hero.cap - COUNT.gap,
+    afterY: baseline + COUNT.gap + (after?.cap ?? 0),
+    exitLine: exitLine(scene, lineY),
+  }
+}
+
+/**
+ * La línea que el número deja al plegarse: el cierre la toma encendida en
+ * `at` (el comienzo de su acto) y la apaga la cuenta en los 0,15 s siguientes.
+ */
+function exitLine(scene, y) {
+  const at = scene.timeline?.acts?.count?.end ?? null
+  return { y, half: Math.round(WIDTH * COUNT.handoff), at, handover: LINE_HANDOVER }
+}
+
+/**
+ * Los momentos de la cuenta dentro de su acto `{ start, impact, end }`, para el
+ * perfil dado. Puros: los usan el dibujo y los tests.
+ */
+export function countActTimes(act, profile = 'cinematico') {
+  const p = actProfile(profile).count
+  const pre = Math.max(0.2, act.impact - act.start)
+  const after = Math.max(0.4, act.end - act.impact)
+  const land = Math.min(p.land, pre * 0.6)
+  const exit = Math.min(COUNT.exit, after * 0.32)
+  return {
+    words: { start: act.start, duration: Math.min(0.55, pre * 0.85) },
+    line: { start: act.start, end: act.impact },
+    land: { start: act.impact - land, end: act.impact },
+    after: {
+      start: act.impact + Math.min(0.2, after * 0.12),
+      duration: Math.min(0.5, after * 0.3),
+    },
+    echo: { start: act.impact, duration: Math.min(0.6, after * 0.4) },
+    exit: { start: act.end - exit, end: act.end },
+  }
+}
+
+/** La línea de corte que se cierra hacia el centro y destella en el golpe. */
+export function drawCutLine(ctx, y, half, alpha) {
+  if (alpha <= 0.01 || half <= 1) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const across = ctx.createLinearGradient(CX - half, 0, CX + half, 0)
+  across.addColorStop(0, 'rgba(117, 191, 234, 0)')
+  across.addColorStop(0.5, 'rgba(245, 250, 255, 1)')
+  across.addColorStop(1, 'rgba(117, 191, 234, 0)')
+  ctx.fillStyle = across
+  ctx.globalAlpha = 0.85 * alpha
+  ctx.fillRect(CX - half, y - 1, half * 2, 2)
+  ctx.globalAlpha = 0.18 * alpha
+  ctx.fillRect(CX - half, y - 6, half * 2, 12)
+  ctx.restore()
+}
+
+export function drawCountAct(ctx, scene, t) {
+  const act = scene.countAct
+  const span = scene.timeline?.acts?.count
+  if (!act || !span || t < span.start) return
+  // Pasado el acto solo queda la línea, que se apaga mientras el cierre
+  // enciende la suya en el mismo lugar.
+  if (t > span.end) {
+    const gone = phase(t, span.end, LINE_HANDOVER)
+    if (gone < 1) drawCutLine(ctx, act.lineY, act.exitLine.half, 1 - gone)
+    return
+  }
+  const p = actProfile(scene.profile).count
+  const times = countActTimes(span, scene.profile)
+  const { hero } = act
+  const y = act.baseline
+
+  // La salida: las palabras se cierran hacia la línea y se apagan; el número
+  // se pliega en ella (queda una raya de luz del ancho de la cifra) y la raya
+  // se abre: de esa misma línea nace el título del cierre. Es el gesto
+  // contrario al golpe y distinto de la salida de los escudos (la cámara los
+  // atraviesa): dos salidas seguidas iguales se leían como plantilla.
+  const exitSpan = times.exit.end - times.exit.start
+  const u = phase(t, times.exit.start, exitSpan)
+  const words = easeInCubic(clamp01(u / 0.45))
+  const foldRaw = clamp01(u / COUNT.fold)
+  const fold = lerp(easeInOutSine(foldRaw), easeInCubic(foldRaw), p.fold)
+  const fade = 1 - words
+
+  // Anticipación: la línea del apellido (la apaga el Acto II en sus primeros
+  // 0,15 s; esta entra encima en el mismo tramo) se cierra hacia el centro,
+  // cada vez más rápido y más brillante, y destella en el golpe.
+  const closing = phase(t, times.line.start, times.line.end - times.line.start)
+  if (t < span.impact) {
+    const handover = phase(t, span.start, LINE_HANDOVER)
+    drawCutLine(
+      ctx,
+      act.lineY,
+      lerp(WIDTH * 0.42, 18, easeInCubic(closing)),
+      handover * lerp(0.6, 1, closing),
+    )
+  }
+  const since = t - span.impact
+  if (since >= 0 && since < 0.9) {
+    K.drawFlare(
+      ctx,
+      CX,
+      act.lineY,
+      Math.exp(-since * 4.5) * p.flare,
+      lerp(140, WIDTH * 0.44, easeOutExpo(clamp01(since / 0.3))),
+    )
+  }
+
+  // Las palabras: FALTAN se asienta cerrando el espaciado durante la
+  // anticipación; DÍAS, después del golpe.
+  const drawWord = (sprite, wy, start, duration, direction) => {
+    if (!sprite) return
+    const q = easeOutCubic(phase(t, start, duration))
+    if (q <= 0) return
+    ctx.save()
+    ctx.globalAlpha = q * fade * 0.92
+    ctx.font = `500 ${COUNT.word}px ${scene.fonts.display}`
+    ctx.fillStyle = ICE
+    ctx.textBaseline = 'alphabetic'
+    // Al salir se acercan a la línea (FALTAN baja, DÍAS sube).
+    const drift = direction * ((1 - q) * 14 - words * 46)
+    K.trackedCenter(ctx, sprite.text, CX, wy + drift, lerp(COUNT.wordOpen, COUNT.wordTrack, q))
+    ctx.restore()
+  }
+  drawWord(act.before, act.beforeY, times.words.start, times.words.duration, -1)
+  drawWord(act.after, act.afterY, times.after.start, times.after.duration, 1)
+
+  // El número: entra entero en el aterrizaje (escala, alfa y desenfoque de
+  // movimiento), se queda acercándose apenas y sale plegándose en la línea.
+  const landing = phase(t, times.land.start, times.land.end - times.land.start)
+  if (landing <= 0) return
+  const settle = easeOutQuint(phase(t, span.impact, 0.5))
+  let scale = lerp(p.from, 1, easeOutExpo(landing))
+  // Intenso: se pasa apenas al aterrizar y vuelve.
+  if (p.overshoot && landing >= 1)
+    scale = 1 - p.overshoot * Math.sin(Math.PI * Math.min(1, settle * 1.4)) * (1 - settle)
+  const hold = easeInOutSine(phase(t, span.impact, times.exit.start - span.impact))
+  scale *= 1 + COUNT.push * hold
+  const alpha = clamp01(landing * 1.6)
+  // Desenfocado mientras viaja; nítido del todo en el golpe (es el cuadro más
+  // limpio del acto) y apenas desenfocado mientras se pliega.
+  const blur = Math.max(p.blur * (1 - clamp01(landing / 0.7)), fold * 0.5 * p.blur)
+
+  if (fold <= 0) {
+    drawFocused(ctx, hero, CX, y, { alpha, scale, blur, ox: CX, oy: y - hero.cap / 2 })
+  } else {
+    drawFolding(ctx, act, scale, fold, blur, u, p)
+  }
+
+  // El eco: en el golpe, un pulso de luz con la forma de la cifra se abre
+  // desde ella y se apaga (la onda del impacto es el número, no un aro). Un
+  // contorno fino quieto detrás se leía como error de impresión.
+  const e = phase(t, times.echo.start, times.echo.duration)
+  if (since >= 0 && e < 1) {
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    drawSprite(ctx, hero, CX, y, {
+      alpha: p.echo * (1 - easeOutCubic(e)) * (1 - fold),
+      scale: scale * lerp(1, COUNT.echo, easeOutCubic(e)),
+      image: hero.glow,
+      ox: CX,
+      oy: y - hero.cap / 2,
+    })
+    ctx.restore()
+  }
+}
+
+/**
+ * El número plegándose en la línea: se aplasta hacia ella (más ancho y más
+ * brillante a medida que se achica) hasta ser una raya del ancho de la
+ * cifra, que después se abre hasta el ancho que recibe el cierre.
+ */
+function drawFolding(ctx, act, scale, fold, blur, u, p) {
+  const { hero } = act
+  const cy = act.lineY
+  const sy = scale * lerp(1, 0.012, fold)
+  const sx = scale * lerp(1, 1.08, fold)
+  const left = CX - hero.left - hero.width / 2
+  const top = act.baseline - hero.baseline
+  const draw = (image, alpha) => {
+    if (alpha <= 0.002) return
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, alpha)
+    ctx.translate(CX, cy)
+    ctx.scale(sx, sy)
+    ctx.translate(-CX, -cy)
+    ctx.drawImage(image, left, top)
+    ctx.restore()
+  }
+  const b = clamp01(blur)
+  const body = 1 - clamp01((fold - 0.85) / 0.15)
+  draw(hero.canvas, body * (1 - b))
+  draw(hero.soft, body * b)
+  // La luz se concentra a medida que se pliega.
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  draw(hero.glow, fold * 0.55 * body)
+  ctx.restore()
+
+  // La raya: aparece cuando el número ya es casi una línea y se abre.
+  const spread = phase(u, COUNT.fold - 0.08, 1 - COUNT.fold + 0.08)
+  if (spread > 0) {
+    const from = (hero.width / 2) * sx
+    drawCutLine(ctx, cy, lerp(from, act.exitLine.half, easeOutCubic(spread)), clamp01(spread * 3))
+    // El destello del pliegue: breve, sobre la línea.
+    const flash = Math.sin(Math.PI * clamp01(spread * 1.6)) * p.collapse
+    if (flash > 0.01) K.drawFlare(ctx, CX, cy, flash, lerp(120, WIDTH * 0.34, easeOutCubic(spread)))
+  }
+}

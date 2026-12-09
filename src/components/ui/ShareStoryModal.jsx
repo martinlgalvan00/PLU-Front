@@ -1,23 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
-import { AtSign, Check, Copy, Download, ImageDown, Pause, Play, Share2, X } from 'lucide-react'
+import { AtSign, Check, Copy, Download, ImageDown, ImagePlus, Pause, Play, Share2, X } from 'lucide-react'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
   STORY_DESIGNS,
+  STORY_DESIGNS_SOON,
   STORY_DURATIONS,
+  STORY_INTENSITIES,
+  STORY_DEFAULT_INTENSITY,
   STORY_STYLES,
   STORY_DEFAULT_DURATION,
+  STORY_MODES,
+  STORY_DEFAULT_MODE,
   isEventStory,
   renderStoryCard,
   renderStoryThumbnail,
+  storyImageFromFile,
 } from '../../services/storyCardService.js'
 import {
   canRenderStoryVideo,
   renderStoryVideo,
   storyVideoFilename,
 } from '../../services/storyVideoService.js'
+import { cinematicTimeline } from '../../services/storyDesigns/cinematicTimeline.js'
 import { downloadCard, inlineImageAsDataUrl } from '../../services/eventCardService.js'
 import {
   isAppleMobile,
@@ -50,7 +57,10 @@ function canShareFile(file) {
  * imagen: al tocar "Compartir" ya está listo.
  *
  * Personalización: en "Compito en", el diseño del video (STORY_DESIGNS, una
- * fila de miniaturas); en gala, además, el estilo de luz (STORY_STYLES); y,
+ * fila de miniaturas, con los de STORY_DESIGNS_SOON como "Próximamente"); en
+ * gala, además, el estilo de luz (STORY_STYLES) y el cierre (STORY_MODES:
+ * estético, el tráiler de cuatro actos, o informativo, el cartel con todos
+ * los datos); y,
  * si hay foto de perfil, usarla o no. Cada combinación se dibuja una vez y
  * queda guardada mientras el modal está abierto: volver a una ya vista es
  * instantáneo.
@@ -68,7 +78,9 @@ function canShareFile(file) {
  *   designs   [{ id, label, caption, data, filename, shareText }]
  *             `data` es lo que recibe renderStoryCard, salvo la foto, que
  *             viaja como `photoUrl` y se inlinea acá una sola vez.
- *   photoUrl  foto de perfil (URL firmada) opcional.
+ *   photoUrl  foto de perfil (URL firmada) opcional. Además, el atleta puede
+ *             elegir cualquier imagen de su teléfono (storyImageFromFile): se
+ *             prepara ahí mismo y no se sube a ningún lado.
  *   title     título del modal (por defecto "Compartí tu temporada").
  *   video     ofrecer la versión en video (por defecto, sí).
  */
@@ -80,15 +92,23 @@ export default function ShareStoryModal({
   title = null,
   video = true,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
   const videoAvailable = video && canRenderStoryVideo()
   const [format, setFormat] = useState(videoAvailable ? 'video' : 'image')
   const [duration, setDuration] = useState(STORY_DEFAULT_DURATION)
+  // El peso de los golpes del video (no cambia los tiempos ni la imagen fija).
+  const [intensity, setIntensity] = useState(STORY_DEFAULT_INTENSITY)
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [videoDesign, setVideoDesign] = useState(STORY_DESIGNS[0])
+  // El cierre de gala en "Compito en": estético (por defecto) o informativo.
+  const [mode, setMode] = useState(STORY_DEFAULT_MODE)
   const [withPhoto, setWithPhoto] = useState(true)
+  // Sube con cada imagen elegida del teléfono (0: la foto de perfil, si hay).
+  const [customPhoto, setCustomPhoto] = useState(0)
+  const [imageError, setImageError] = useState(false)
+  const fileInputRef = useRef(null)
   // Miniaturas del selector de diseño ("event|nacional:foto"): URL o 'error'.
   const [thumbs, setThumbs] = useState({})
   // Por diseño y variante ("event|obsidiana:foto"): la URL del PNG o 'error'.
@@ -118,12 +138,14 @@ export default function ShareStoryModal({
   const [playingKey, setPlayingKey] = useState(null)
   const designsKey = designs.map((design) => design.id).join('|')
 
-  const photoSuffix = withPhoto && photoUrl ? ':foto' : ''
+  const hasPhoto = Boolean(photoUrl) || customPhoto > 0
+  const photoSuffix = withPhoto && hasPhoto ? (customPhoto ? `:img${customPhoto}` : ':foto') : ''
   // El diseño del video solo cambia "Compito en"; el estilo de luz, solo gala.
   const pieceOf = (design) => (design && isEventStory(design.data) ? videoDesign : 'gala')
   const variantOf = (design) => {
     const piece = pieceOf(design)
-    return `${piece === 'gala' ? style : piece}${photoSuffix}`
+    const look = piece === 'gala' ? `${style}${design && isEventStory(design.data) ? `.${mode}` : ''}` : piece
+    return `${look}${photoSuffix}`
   }
   const renderKey = (id) => `${id}|${variantOf(designs.find((design) => design.id === id))}`
   const pieceData = (design) => ({
@@ -131,9 +153,12 @@ export default function ShareStoryModal({
     style,
     design: pieceOf(design),
     photoDataUrl: withPhoto ? photoDataUrlRef.current : null,
+    intensity,
+    mode,
+    locale,
   })
   // Lo que cambia los PNG (para el efecto que los dibuja).
-  const variant = `${style}|${videoDesign}${photoSuffix}`
+  const variant = `${style}|${videoDesign}|${mode}|${locale}${photoSuffix}`
 
   // Al abrir (o si cambian los diseños o la foto): todo de cero y la foto
   // inlineada una sola vez.
@@ -146,6 +171,8 @@ export default function ShareStoryModal({
     setThumbs({})
     setVideos({})
     setPhotoToken(0)
+    setCustomPhoto(0)
+    setImageError(false)
     videoStatusRef.current = {}
     setFormat(video && canRenderStoryVideo() ? 'video' : 'image')
     blobsRef.current = {}
@@ -205,6 +232,18 @@ export default function ShareStoryModal({
 
   const active = designs.find((design) => design.id === activeId) ?? designs[0]
   const offersDesigns = Boolean(active) && isEventStory(active.data)
+  const cinematic = offersDesigns && pieceOf(active) === 'gala' && mode === 'estetico'
+  const musicHint = cinematic
+    ? t('shareStory.musicHintClimax', {
+        count: Math.round(
+          cinematicTimeline(duration, { count: Boolean(active.data.event?.countdown) }).climax,
+        ),
+      })
+    : t(
+        duration >= 15 && active?.data?.event?.countdown
+          ? 'shareStory.musicHintDrop'
+          : 'shareStory.musicHintChorus',
+      )
 
   // Las miniaturas del selector de diseño (con la foto y el estilo elegidos),
   // después de los PNG: el elegido ya está en la vista previa.
@@ -212,8 +251,8 @@ export default function ShareStoryModal({
     if (!open || !photoToken || !offersDesigns) return undefined
     let cancelled = false
     ;(async () => {
-      for (const piece of STORY_DESIGNS) {
-        const key = `${active.id}|${piece === 'gala' ? style : piece}${photoSuffix}`
+      for (const piece of [...STORY_DESIGNS, ...STORY_DESIGNS_SOON]) {
+        const key = `${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`
         if (cancelled) return
         if (thumbsRef.current[key]) continue
         thumbsRef.current[key] = true
@@ -232,6 +271,22 @@ export default function ShareStoryModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, photoToken, offersDesigns, active?.id, style, photoSuffix])
+  // Una imagen del teléfono reemplaza la foto de la pieza (todas las piezas).
+  const pickImage = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      photoDataUrlRef.current = await storyImageFromFile(file)
+      setImageError(false)
+      setWithPhoto(true)
+      setCustomPhoto((value) => value + 1)
+      setStatus('idle')
+    } catch {
+      setImageError(true)
+    }
+  }
+
   const activeSrc = active ? renders[renderKey(active.id)] : null
   const imageReady = Boolean(activeSrc) && activeSrc !== 'error'
   // Mientras se dibuja la variante nueva queda a la vista la anterior del
@@ -242,7 +297,7 @@ export default function ShareStoryModal({
           ([key, url]) => key.startsWith(`${active.id}|`) && url !== 'error',
         )?.[1]
       : null
-  const videoKey = active ? `${renderKey(active.id)}:${duration}` : null
+  const videoKey = active ? `${renderKey(active.id)}:${duration}:${intensity}` : null
   const activeVideo = videoKey ? videos[videoKey] : null
   const wantsVideo = format === 'video' && videoAvailable
 
@@ -558,7 +613,7 @@ export default function ShareStoryModal({
           >
             {STORY_DESIGNS.map((piece) => {
               const selected = videoDesign === piece
-              const thumb = thumbs[`${active.id}|${piece === 'gala' ? style : piece}${photoSuffix}`]
+              const thumb = thumbs[`${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`]
               return (
                 <button
                   key={piece}
@@ -573,6 +628,27 @@ export default function ShareStoryModal({
                 >
                   <span className="share-story__cut-thumb" aria-hidden>
                     {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : null}
+                  </span>
+                  <span className="share-story__cut-label">
+                    {t(`shareStory.videoDesigns.${piece}`)}
+                  </span>
+                </button>
+              )
+            })}
+            {STORY_DESIGNS_SOON.map((piece) => {
+              const thumb = thumbs[`${active.id}|${piece}${photoSuffix}`]
+              return (
+                <button
+                  key={piece}
+                  type="button"
+                  role="radio"
+                  aria-checked={false}
+                  disabled
+                  className="share-story__cut is-soon"
+                >
+                  <span className="share-story__cut-thumb" aria-hidden>
+                    {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : null}
+                    <span className="share-story__cut-soon">{t('shareStory.comingSoon')}</span>
                   </span>
                   <span className="share-story__cut-label">
                     {t(`shareStory.videoDesigns.${piece}`)}
@@ -612,16 +688,36 @@ export default function ShareStoryModal({
               />
             ) : null}
             {wantsVideo ? (
-              // La música la pone el atleta en Instagram: le decimos desde dónde,
-              // según dónde explota el video (de entrada, o en el drop del número).
-              <p className="share-story__music">
-                {t(
-                  duration >= 15 && active?.data?.event?.countdown
-                    ? 'shareStory.musicHintDrop'
-                    : 'shareStory.musicHintChorus',
-                )}
-              </p>
+              <SegmentedSwitch
+                active={intensity}
+                ariaLabel={t('shareStory.intensityAria')}
+                onChange={(next) => {
+                  setIntensity(next)
+                  setStatus('idle')
+                }}
+                options={STORY_INTENSITIES.map((value) => [value, t(`shareStory.intensities.${value}`)])}
+              />
             ) : null}
+            {wantsVideo ? (
+              // La música la pone el atleta en Instagram: le decimos desde dónde,
+              // según dónde explota el video (de entrada, en el drop del número o,
+              // en el estético, en el golpe del cierre).
+              <p className="share-story__music">{musicHint}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {offersDesigns && pieceOf(active) === 'gala' ? (
+          <div className="share-story__mode">
+            <SegmentedSwitch
+              active={mode}
+              ariaLabel={t('shareStory.modeAria')}
+              onChange={(next) => {
+                setMode(next)
+                setStatus('idle')
+              }}
+              options={STORY_MODES.map((value) => [value, t(`shareStory.modes.${value}`)])}
+            />
           </div>
         ) : null}
 
@@ -654,7 +750,7 @@ export default function ShareStoryModal({
               </span>
             </div>
           ) : null}
-          {photoUrl ? (
+          {hasPhoto ? (
             <button
               type="button"
               role="switch"
@@ -666,10 +762,32 @@ export default function ShareStoryModal({
               }}
             >
               <span className="share-story__switch" aria-hidden />
-              {t('shareStory.withPhoto')}
+              {t(customPhoto ? 'shareStory.withImage' : 'shareStory.withPhoto')}
             </button>
           ) : null}
+          <button
+            type="button"
+            className="share-story__photo share-story__pick"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={!photoToken}
+          >
+            <ImagePlus size={16} aria-hidden />
+            {t(customPhoto ? 'shareStory.changeImage' : 'shareStory.pickImage')}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            data-testid="share-story-image-input"
+            onChange={pickImage}
+          />
         </div>
+        {imageError ? (
+          <p className="share-story__image-error" role="alert">
+            {t('shareStory.imageError')}
+          </p>
+        ) : null}
 
         <div className="share-story__actions">
           <button

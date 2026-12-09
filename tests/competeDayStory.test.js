@@ -100,6 +100,7 @@ describe('storyScheduleSlot', () => {
   it('con tanda asignada da su día, hora, tanda y plataforma', () => {
     expect(storyScheduleSlot(schedule)).toEqual({
       day: 'dom 13 dic',
+      date: '2026-12-13',
       time: '10:30',
       session: 'Tanda B',
       platform: 'Plataforma 1',
@@ -109,6 +110,7 @@ describe('storyScheduleSlot', () => {
   it('con día pero sin tanda da solo el día', () => {
     expect(storyScheduleSlot({ dayId: 'day-1', dayDate: '2026-12-12' })).toEqual({
       day: 'sáb 12 dic',
+      date: '2026-12-12',
       time: '',
       session: '',
       platform: '',

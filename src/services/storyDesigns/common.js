@@ -1,6 +1,6 @@
 import { BRAND } from '../../lib/brand.js'
 import { resolveEventLogo } from '../../lib/eventMark.js'
-import { storyKit as K, storyStillTime } from '../storyCardService.js'
+import { storyKit as K, storyPosterDate, storyStillTime } from '../storyCardService.js'
 
 /**
  * Lo que comparten los diseños de la historia "Compito en" (storyDesigns/):
@@ -13,7 +13,7 @@ import { storyKit as K, storyStillTime } from '../storyCardService.js'
  * - Las zonas que tapa Instagram (arriba ~200 px, abajo ~270 px) van sin texto.
  * - Datos reales tal cual: lo que falta no se inventa, se omite.
  */
-export async function prepareCommon(data, { duration }) {
+export async function prepareCommon(data, { duration, portrait = true }) {
   const display = K.readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
   const body = K.readToken('--font-family', "'Poppins', system-ui, sans-serif")
   const fonts = { display, body }
@@ -68,6 +68,14 @@ export async function prepareCommon(data, { duration }) {
     cls: K.competitorClass(event),
     countdown,
     site: String(data.labels?.footerLeft ?? '').toUpperCase(),
+    // La fecha del torneo tal como la trae el evento ("12–13 dic 2026").
+    dateLine: String(event.dateLine ?? ''),
+    // Las fechas crudas (ISO), para el que las compone a su manera.
+    dates: { startsAt: event.startsAt ?? null, endsAt: event.endsAt ?? null, day: slot?.date ?? null },
+    // El idioma de la app, para el que compone fechas con Intl.
+    locale: data.locale === 'en' ? 'en-US' : 'es-AR',
+    // En números, como un afiche: SU día si ya tiene turno, si no el torneo.
+    posterDate: slot?.date ? storyPosterDate(slot.date) : storyPosterDate(event.startsAt, event.endsAt),
   }
 
   const script = K.storyScript(duration, {
@@ -82,7 +90,8 @@ export async function prepareCommon(data, { duration }) {
     photo,
     // Con foto, la misma de gala: protagonista a cuadro completo durante el
     // nombre (K.drawPortraitHero) y de vuelta al fondo cuando entra la cuenta.
-    portraitHero: photo ? K.buildPortraitHero(photo, palette) : null,
+    // `portrait: false` para un diseño que trata la foto por su cuenta.
+    portraitHero: photo && portrait ? K.buildPortraitHero(photo, palette) : null,
     logo,
     eventLogo,
     texts,
