@@ -1475,12 +1475,14 @@ const DROP = Object.freeze({ burst: 0.55, punch: 0.03, shake: 0.5, light: 0.8, d
 //
 // Entre el sello y el cartel, el nombre del atleta ocupa la pieza solo: sube
 // desde una línea de corte con el material satinado, lo cruza un reflejo
-// dorado, se acerca apenas a la cámara y se va con un fundido. Sin polvo ni
-// fogonazo: la tipografía es la protagonista.
-//   enter: lo que tarda en subir · rise: cuánto sube (px)
-//   leave: lo que tarda en irse (más corto si después viene la cuenta)
+// dorado, se acerca apenas a la cámara y sale hacia arriba por su propia
+// línea mientras la cuenta ya entra desde abajo (el relevo: ningún cuadro
+// queda vacío). Sin polvo ni fogonazo: la tipografía es la protagonista.
+//   enter: lo que tarda en subir · leave: lo que tarda en salir
+//   handoff: cuánto antes de la cuenta empieza a salir (casi todo el
+//   `leave`: cuando el número asoma, el nombre ya pasó la línea)
 
-const NAME = Object.freeze({ enter: 0.85, rise: 70, leave: 0.6, leaveToCount: 0.42 })
+const NAME = Object.freeze({ enter: 0.85, leave: 0.45, handoff: 0.4 })
 
 // Partículas de apellido: van pegadas a la palabra que sigue ("DI SANTO",
 // "DE LA FUENTE"), nunca solas al final de un renglón.
@@ -1569,9 +1571,10 @@ function drawNameReveal(ctx, scene, time) {
   const reveal = scene.nameReveal
   const cue = scene.script.name
   if (!reveal || !cue || time < cue.start) return
-  const toCount = Boolean(scene.countHero && scene.script.count)
+  const count = scene.countHero && scene.script.count
+  const leaveAt = count ? count.start - NAME.handoff : cue.out
   const enter = easeOutCubic(phase(time, cue.start, NAME.enter))
-  const leave = easeInOutSine(phase(time, cue.out, toCount ? NAME.leaveToCount : NAME.leave))
+  const leave = easeInCubic(phase(time, leaveAt, NAME.leave))
   if (enter <= 0 || leave >= 1) return
   const { box, layer } = reveal
   // Un empujón lento hacia la cámara mientras está a la vista.
@@ -1580,14 +1583,13 @@ function drawNameReveal(ctx, scene, time) {
   ctx.translate(CX, STAGE_Y)
   ctx.scale(push, push)
   ctx.translate(-CX, -STAGE_Y)
-  // Sube desde la línea de corte (el borde de abajo del renglón) y se va
-  // subiendo un poco más mientras se funde.
+  // Entra por la línea de abajo del renglón y sale por la de arriba.
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, box.y - NAME.rise, WIDTH, box.height + NAME.rise)
+  ctx.rect(0, box.y, WIDTH, box.height)
   ctx.clip()
-  ctx.globalAlpha = easeOutCubic(clamp01(enter * 1.4)) * (1 - leave)
-  ctx.drawImage(layer, box.x, box.y + (1 - enter) * box.height * 0.55 - leave * NAME.rise * 0.5)
+  ctx.globalAlpha = easeOutCubic(clamp01(enter * 1.4)) * (1 - 0.5 * leave)
+  ctx.drawImage(layer, box.x, box.y + (1 - enter) * box.height * 0.55 - leave * box.height * 0.8)
   ctx.restore()
   if (leave <= 0) drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.2, 1.05), 150)
   ctx.restore()
@@ -1679,32 +1681,17 @@ function drawCountHero(ctx, scene, time) {
   const cue = scene.script.count
   if (!hero || !cue || time < cue.start) return
   const { display } = scene.fonts
-  // Entra nítido: medio segundo a media opacidad se leía gris, apagado.
-  const enter = easeOutCubic(phase(time, cue.start, 0.3))
-  // El nacimiento: donde se condensó el polvo del nombre, un núcleo de luz
-  // se abre y de ahí sale el número.
-  const born = time - cue.start
-  const birth = born < 0.9 ? Math.exp(-born * 4.5) * clamp01(born / 0.05) : 0
-  if (birth > 0.01) {
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    const core = ctx.createRadialGradient(CX, STAGE_Y, 0, CX, STAGE_Y, 420)
-    core.addColorStop(0, 'rgba(245, 250, 255, 0.7)')
-    core.addColorStop(0.2, 'rgba(117, 191, 234, 0.25)')
-    core.addColorStop(1, 'rgba(117, 191, 234, 0)')
-    ctx.globalAlpha = birth
-    ctx.fillStyle = core
-    ctx.fillRect(CX - 420, STAGE_Y - 420, 840, 840)
-    ctx.restore()
-    drawFlare(ctx, CX, STAGE_Y, birth * 0.6, lerp(200, WIDTH * 0.8, easeOutExpo(clamp01(born / 0.35))))
-  }
+  // Entra nítido y desde abajo (recibe el relevo del nombre): medio segundo a
+  // media opacidad se leía gris, apagado.
+  const enter = easeOutCubic(phase(time, cue.start, 0.35))
+  const rise = (1 - enter) * 90
   const leave = phase(time, cue.leave, 0.4)
   const out = 1 - easeOutCubic(leave)
 
   // Con turno, la cuenta se achica y sube para dejarle lugar (ver heroLift).
   const { m, dy } = heroLift(time, scene.script)
   const lifted = (c) => {
-    c.translate(CX, STAGE_Y + dy)
+    c.translate(CX, STAGE_Y + dy + rise)
     c.scale(m, m)
     c.translate(-CX, -STAGE_Y)
   }
@@ -1880,8 +1867,12 @@ function buildScheduleHero(ctx, event, { display }, { withCount }) {
 function drawScheduleHero(ctx, scene, time) {
   const hero = scene.scheduleHero
   const cue = scene.script.schedule
-  if (!hero || !cue || time < cue.start || time > cue.out + 0.4) return
-  const gone = easeOutCubic(phase(time, cue.out, 0.35))
+  if (!hero || !cue || time < cue.start || time > cue.out + 0.5) return
+  // La salida: renglón por renglón hacia arriba, el de arriba primero, apenas
+  // antes de que el número salga volando al cartel (así el vuelo no cruza
+  // texto y el cuadro nunca queda vacío).
+  const goneAt = (index) => easeInCubic(phase(time, cue.out - 0.15 + index * 0.05, 0.32))
+  const gone = goneAt(0)
   ctx.save()
   ctx.textBaseline = 'alphabetic'
   hero.rows.forEach((row, index) => {
@@ -1889,10 +1880,11 @@ function drawScheduleHero(ctx, scene, time) {
     const p = phase(time, cue.start + 0.4 + index * 0.12, 0.7)
     if (p <= 0) return
     const e = easeOutQuint(p)
-    ctx.globalAlpha = easeOutCubic(clamp01(p * 1.6)) * (1 - gone)
+    const away = goneAt(index)
+    ctx.globalAlpha = easeOutCubic(clamp01(p * 1.6)) * (1 - away)
     if (ctx.globalAlpha <= 0) return
     ctx.font = `600 ${row.size}px ${hero.family}`
-    const y = row.baseline + (1 - e) * 18 - gone * 24
+    const y = row.baseline + (1 - e) * 18 - away * 70
     const spacing = row.spacing + (1 - e) * 16
     if (row.kind === 'class') {
       drawClassLine(ctx, row.parts, y, spacing)
