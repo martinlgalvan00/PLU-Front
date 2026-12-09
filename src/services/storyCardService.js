@@ -38,7 +38,7 @@ const SAFE_TOP = 250
 const SAFE_BOTTOM = HEIGHT - 320
 // Zona del cartel: debajo del encabezado y por encima del pie. El bloque se
 // centra en ella.
-const BLOCK_TOP = 460
+const BLOCK_TOP = 480
 const BLOCK_BOTTOM = SAFE_BOTTOM - 110
 const TEXT_WIDTH = 880
 // Titular en Barlow 500: firme pero sin el peso de un afiche deportivo.
@@ -1404,7 +1404,8 @@ function drawLight(ctx, scene, time, travel) {
 // (escudos y marca) al encabezado, donde quedan para el resto del video y
 // para la imagen fija.
 
-const HEADER = Object.freeze({ size: 96, gap: 64, y: 214, wordY: 362, wordSize: 20 })
+// y 266: arriba de 250 los tapan la barra de progreso y el avatar de Instagram.
+const HEADER = Object.freeze({ size: 96, gap: 64, y: 266, wordY: 414, wordSize: 20 })
 const INTRO_WORD = Object.freeze({ size: 28, spacing: 10, leading: 44 })
 
 function lockupLayout({ logo, eventLogo }) {
@@ -1680,7 +1681,7 @@ function burstShake(since, amount) {
  *   burst: brillo del fogonazo y la onda · punch/shake: cámara · light: foco
  *   dim: cuánto baja el foco en la subida
  */
-const DROP = Object.freeze({ burst: 0.85, punch: 0.04, shake: 0.85, light: 0.8, dim: 0.28 })
+const DROP = Object.freeze({ burst: 0.55, punch: 0.03, shake: 0.5, light: 0.8, dim: 0.28 })
 
 // ---- El nombre, de polvo ---------------------------------------------------------
 //
@@ -2127,13 +2128,14 @@ function drawCountHero(ctx, scene, time) {
       drawCountdownTicks(ctx, hero, roll)
     } else {
       hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
-      // El golpe: las cifras se encienden celestes y se apagan.
-      const flash = Math.exp(-Math.max(0, since) * 4.5)
+      // El golpe: las cifras se encienden celestes y se apagan. Un halo, no un
+      // fogonazo: con más el número se quemaba en blanco justo al aterrizar.
+      const flash = Math.exp(-Math.max(0, since) * 5.5)
       if (flash > 0.02) {
         ctx.globalCompositeOperation = 'lighter'
         ctx.shadowColor = SKY
-        ctx.shadowBlur = 60
-        ctx.globalAlpha *= 0.85 * flash
+        ctx.shadowBlur = 44
+        ctx.globalAlpha *= 0.42 * flash
         hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
       }
     }
@@ -2600,17 +2602,7 @@ function countdownBlock(ctx, countdown, { display }, { handoff }) {
       const left = CX - textWidth / 2
       const xs = parts.digits.map((_, index) => left + beforeWidth + index * cell + (cell - spacing) / 2)
       const box = { x: CX - pillWidth / 2, y: top, width: pillWidth, height: pillHeight }
-      const roundRect = (c, width) => {
-        const r = pillHeight / 2
-        const x = CX - width / 2
-        c.beginPath()
-        c.moveTo(x + r, top)
-        c.lineTo(x + width - r, top)
-        c.arc(x + width - r, middle, r, -Math.PI / 2, Math.PI / 2)
-        c.lineTo(x + r, top + pillHeight)
-        c.arc(x + r, middle, r, Math.PI / 2, Math.PI * 1.5)
-        c.closePath()
-      }
+      const rule = { gap: Math.round(size * 0.7), length: Math.round(size * 1.1) }
       const drawWords = (c) => {
         c.font = `600 ${size}px ${display}`
         c.fillStyle = ICE
@@ -2630,11 +2622,16 @@ function countdownBlock(ctx, countdown, { display }, { handoff }) {
           0.7,
           'wipe',
           (c, p = 1) => {
-            // La cápsula se abre desde el centro.
+            // Dos filetes cortos a los costados, que se abren hacia afuera.
+            const e = easeOutCubic(p)
             c.strokeStyle = 'rgba(117, 191, 234, 0.6)'
             c.lineWidth = 1.5
             c.globalAlpha *= clamp01(p * 2)
-            roundRect(c, Math.max(pillHeight, pillWidth * p))
+            c.beginPath()
+            c.moveTo(left - rule.gap, middle)
+            c.lineTo(left - rule.gap - rule.length * e, middle)
+            c.moveTo(left + textWidth + rule.gap, middle)
+            c.lineTo(left + textWidth + rule.gap + rule.length * e, middle)
             c.stroke()
           },
           { finale: true },
@@ -2863,7 +2860,7 @@ function eventItems(ctx, data, fonts, start, script) {
       spacing: 4,
       upper: true,
     }),
-    lineBlock(ctx, place, { height: 50, offset: 34, weight: 500, family: body, size: 28, minSize: 20, color: MUTED }),
+    lineBlock(ctx, place, { height: 52, offset: 36, weight: 600, family: body, size: 28, minSize: 22, color: MUTED, spacing: 4, upper: true }),
     ...(event.countdown
       ? [spacer(24), countdownBlock(ctx, event.countdown, fonts, { handoff: script.handoff }), spacer(30)]
       : [spacer(34)]),
