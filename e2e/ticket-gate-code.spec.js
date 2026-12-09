@@ -100,7 +100,7 @@ async function recoverPaidPass(page, { reference, email, gateCode, name }) {
 
   const confirmation = page.locator('.ticket-purchase--confirmation')
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
-  await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(gateCode)
+  await expect(confirmation.locator('.ticket-pass-preview__gate-code')).toHaveText(gateCode)
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText(name)
   await expect(confirmation.getByRole('button', { name: /descargar imagen/i })).toBeEnabled()
   await expect(confirmation.getByRole('button', { name: /imprimir entrada/i })).toBeEnabled()

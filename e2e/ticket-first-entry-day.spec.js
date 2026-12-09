@@ -225,7 +225,7 @@ test.describe('Pase de 1 día a elección', () => {
     expect(new Date(pass.valid_until).getTime()).toBe(argentinaMidnight(argentinaDate(2)))
 
     const confirmation = await openBuyerPass(page, { reference, email })
-    await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(pass.gate_code)
+    await expect(confirmation.locator('.ticket-pass-preview__gate-code')).toHaveText(pass.gate_code)
     await expect(confirmation).toContainText(/el primer ingreso lo deja válido sólo hasta el final de ese día/i)
 
     await enterGate(page)
@@ -256,7 +256,7 @@ test.describe('Pase de 1 día a elección', () => {
 
     const confirmation = await openBuyerPass(page, { reference, email })
     await expect(confirmation.locator('.ticket-pass-preview--live')).toBeVisible()
-    await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(pass.gate_code)
+    await expect(confirmation.locator('.ticket-pass-preview__gate-code')).toHaveText(pass.gate_code)
     await expect(confirmation).not.toContainText(/credencial vencida/i)
 
     await enterGate(page)
