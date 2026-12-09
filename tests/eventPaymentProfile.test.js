@@ -693,10 +693,8 @@ describe('el evento abre un canal que la plataforma tiene cerrado', () => {
 })
 
 /**
- * Los canales manuales contra el calendario. Una transferencia necesita hasta
- * 72 horas para convertirse en un QR (24 del comprobante + 48 de aprobación):
- * vendida después de ese punto, la entrada no llega y lo que queda es una
- * devolución.
+ * Wise cierra 72 horas antes del evento. Transferencia y efectivo siguen
+ * hasta el cierre de venta.
  */
 describe('plazo de los canales manuales de entradas', () => {
   const STARTS = '2026-12-12T12:00:00.000Z'
@@ -715,33 +713,37 @@ describe('plazo de los canales manuales de entradas', () => {
     expect(applyManualTicketDeadline(availability, STARTS, LEJOS)).toBe(availability)
   })
 
-  it('sobre la fecha cierra transferencia y Wise; Mercado Pago y efectivo siguen', () => {
+  it('sobre la fecha cierra Wise; transferencia, Mercado Pago y efectivo siguen', () => {
     const next = applyManualTicketDeadline(availability, STARTS, CERCA)
-    expect(next.paymentChannels.ticket.bank_transfer).toBe(false)
+    expect(next.paymentChannels.ticket.bank_transfer).toBe(true)
     expect(next.paymentChannels.ticket.wise_transfer).toBe(false)
     expect(next.paymentChannels.ticket.mercado_pago).toBe(true)
-    // Se paga en la sede y se acredita en el momento: no hay demora que cubrir.
     expect(next.paymentChannels.ticket.cash_pitbull).toBe(true)
     expect(next.ticketManualEnabled).toBe(true)
     expect(next.ticketEnabled).toBe(true)
   })
 
-  it('sin efectivo abierto, sobre la fecha no queda ningún medio manual', () => {
+  it('sin efectivo abierto, la transferencia mantiene un medio manual', () => {
     const sinEfectivo = {
       ...availability,
       paymentChannels: { ticket: { ...availability.paymentChannels.ticket, cash_pitbull: false } },
     }
-    expect(applyManualTicketDeadline(sinEfectivo, STARTS, CERCA).ticketManualEnabled).toBe(false)
+    const next = applyManualTicketDeadline(sinEfectivo, STARTS, CERCA)
+    expect(next.paymentChannels.ticket.bank_transfer).toBe(true)
+    expect(next.ticketManualEnabled).toBe(true)
   })
 
-  it('si Mercado Pago y el efectivo ya estaban cerrados, cierra la venta entera', () => {
+  it('con Mercado Pago y efectivo cerrados, la transferencia mantiene la venta', () => {
     const soloComprobante = {
       ...availability,
       paymentChannels: {
         ticket: { ...availability.paymentChannels.ticket, mercado_pago: false, cash_pitbull: false },
       },
     }
-    expect(applyManualTicketDeadline(soloComprobante, STARTS, CERCA).ticketEnabled).toBe(false)
+    const next = applyManualTicketDeadline(soloComprobante, STARTS, CERCA)
+    expect(next.paymentChannels.ticket.bank_transfer).toBe(true)
+    expect(next.paymentChannels.ticket.wise_transfer).toBe(false)
+    expect(next.ticketEnabled).toBe(true)
   })
 
   it('con solo efectivo abierto la venta sigue hasta el cierre', () => {
@@ -761,19 +763,16 @@ describe('plazo de los canales manuales de entradas', () => {
     expect(() => assertManualTicketDeadline('bank_transfer', null, CERCA)).not.toThrow()
   })
 
-  it('la orden rebota con el motivo y la fecha de corte', () => {
-    expect(() => assertManualTicketDeadline('bank_transfer', STARTS, CERCA)).toThrowError(
+  it('la transferencia y el efectivo pasan sobre la fecha; Wise rebota', () => {
+    expect(() => assertManualTicketDeadline('bank_transfer', STARTS, CERCA)).not.toThrow()
+    expect(() => assertManualTicketDeadline('mercado_pago', STARTS, CERCA)).not.toThrow()
+    expect(() => assertManualTicketDeadline('cash_pitbull', STARTS, CERCA)).not.toThrow()
+    expect(() => assertManualTicketDeadline('wise_transfer', STARTS, CERCA)).toThrowError(
       expect.objectContaining({
         status: 409,
         details: expect.objectContaining({ code: 'TICKET_MANUAL_DEADLINE_PASSED' }),
       }),
     )
-  })
-
-  it('Mercado Pago y el efectivo pasan aunque falten horas; Wise no', () => {
-    expect(() => assertManualTicketDeadline('mercado_pago', STARTS, CERCA)).not.toThrow()
-    expect(() => assertManualTicketDeadline('cash_pitbull', STARTS, CERCA)).not.toThrow()
-    expect(() => assertManualTicketDeadline('wise_transfer', STARTS, CERCA)).toThrow(HttpError)
   })
 })
 
