@@ -17,7 +17,7 @@ const VIDEO_BITRATE = 7_000_000
  * Historia en video — PLU ARG
  *
  * La misma escena que el PNG (storyCardService), recorrida cuadro a cuadro en
- * 5, 7, 15 o 20 s (lo elige el atleta; 7 por defecto): el magnesio se junta y explota, el sello
+ * 15 o 20 s (lo elige el atleta; 15 por defecto): el magnesio se junta y explota, el sello
  * vuela al encabezado, el nombre se forma de polvo, la cuenta regresiva cuenta hacia atrás
  * gigante y vuela al cartel, que se arma alrededor, y el fondo no se detiene
  * nunca. El de 20 s se toma más tiempo en el nombre y en el número. El último cuadro es la pieza de la imagen fija.

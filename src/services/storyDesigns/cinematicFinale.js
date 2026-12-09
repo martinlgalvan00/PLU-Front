@@ -1,6 +1,7 @@
 import { storyKit as K } from '../storyCardService.js'
 import { litLogo, softened } from './cinematic.js'
 import { drawCutLine, metalFill, posterDateParts, textSprite } from './cinematicActs.js'
+import { CURVES } from './cinematicMotion.js'
 
 /**
  * Gala estética — Acto IV · el gran final.
@@ -638,12 +639,12 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
       smallSprite,
     })
   }
-  // Orden de entrada: desde el centro de cada palabra hacia afuera.
+  // Orden de entrada: de izquierda a derecha, en una ola corta. (Desde el
+  // centro hacia afuera, a mitad de camino se leían letras sueltas: «MPI».)
   for (const g of [0, 1]) {
     const members = letters.filter((letter) => letter.group === g)
-    const mid = (members.length - 1) / 2
     members.forEach((letter, index) => {
-      letter.order = Math.abs(index - mid) / Math.max(1, mid)
+      letter.order = index / Math.max(1, members.length - 1)
     })
   }
   letters
@@ -1189,11 +1190,12 @@ function drawEyebrow(ctx, act, t, strength) {
       alpha = easeOutCubic(q)
     } else {
       const window = letter.group === 0 ? times.word1 : times.word2
-      // Escalonado chico y cada letra lenta: sube con una curva suave.
-      const delay = letter.order * window.duration * 0.3
-      const q = phase(t, window.start + delay, window.duration * 0.7)
+      // Escalonado chico y cada letra lenta: la palabra sube entera, como una
+      // ola que la recorre, y se lee desde el primer cuadro.
+      const delay = letter.order * window.duration * 0.18
+      const q = phase(t, window.start + delay, window.duration * 0.82)
       if (q <= 0) continue
-      rise = easeOutCubic(q)
+      rise = CURVES.reveal(q)
       alpha = clamp01(q * 2.2)
       spread = lerp(1.14, 1, easeOutCubic(phase(t, window.start, window.duration)))
     }

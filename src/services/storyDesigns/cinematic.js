@@ -442,6 +442,7 @@ function buildLogo(image, size, { square }) {
     side,
     size,
     temp: K.makeCanvas(side, side),
+    shine: K.makeCanvas(side, side),
   }
 }
 
@@ -473,7 +474,16 @@ export function litLogo(
   logo,
   x,
   y,
-  { scale = 1, alpha = 1, lit = 1, from = 'left', blur = 0, halo = 0, rotate = 0 } = {},
+  {
+    scale = 1,
+    alpha = 1,
+    lit = 1,
+    from = 'left',
+    blur = 0,
+    halo = 0,
+    rotate = 0,
+    shine = null,
+  } = {},
 ) {
   if (!logo || alpha <= 0.002) return
   const half = logo.side / 2
@@ -518,6 +528,44 @@ export function litLogo(
       ctx.drawImage(logo.temp, -half, -half)
     }
   }
+  if (shine && shine.alpha > 0.01 && lit > 0.5) drawShine(ctx, logo, shine.at, shine.alpha)
+  ctx.restore()
+}
+
+// La misma dirección que los barridos de la firma y el satinado del número:
+// en toda la pieza la luz cruza en una sola diagonal.
+const SHINE_DIR = Object.freeze([1 / Math.hypot(1, 0.45), 0.45 / Math.hypot(1, 0.45)])
+
+/**
+ * El reflejo: una franja de luz fría que cruza el escudo en diagonal, solo
+ * sobre su forma (at 0..1 es dónde va la franja). Se dibuja en el espacio del
+ * escudo, así que sigue su escala, su desenfoque y su alfa.
+ */
+function drawShine(ctx, logo, at, alpha) {
+  const { side } = logo
+  const sctx = logo.shine.getContext('2d')
+  const band = side * 0.17
+  const [dx, dy] = SHINE_DIR
+  const center = lerp(-band, side * (dx + dy) + band, clamp01(at))
+  const from = center - band
+  const to = center + band
+  const gradient = sctx.createLinearGradient(dx * from, dy * from, dx * to, dy * to)
+  gradient.addColorStop(0, 'rgba(214, 236, 252, 0)')
+  gradient.addColorStop(0.32, 'rgba(214, 236, 252, 0.35)')
+  gradient.addColorStop(0.5, 'rgba(246, 251, 255, 1)')
+  gradient.addColorStop(0.68, 'rgba(214, 236, 252, 0.35)')
+  gradient.addColorStop(1, 'rgba(214, 236, 252, 0)')
+  sctx.globalCompositeOperation = 'source-over'
+  sctx.globalAlpha = 1
+  sctx.clearRect(0, 0, side, side)
+  sctx.fillStyle = gradient
+  sctx.fillRect(0, 0, side, side)
+  sctx.globalCompositeOperation = 'destination-in'
+  sctx.drawImage(logo.sharp, 0, 0)
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha *= clamp01(alpha)
+  ctx.drawImage(logo.shine, -side / 2, -side / 2)
   ctx.restore()
 }
 
@@ -895,10 +943,13 @@ function drawPhoto(ctx, scene, t, weights, cam, hit) {
 //
 // Los dos escudos grandes, un tercio del ancho cada uno. Desde el primer
 // cuadro están ahí, en silueta: apenas el borde que agarra la luz (la
-// pista). Una luz sube desde abajo y los revela mientras el foco se ajusta
-// (se asientan de 1,07 a 1); el golpe llega cuando terminan de encenderse.
-// Al salir, la cámara los atraviesa: crecen, se abren y se desenfocan
-// mientras el nombre del atleta ya aparece detrás.
+// pista). Una luz sube desde abajo y los revela mientras el foco se ajusta:
+// cada uno desde su plano, el segundo un poco después, y se cierran hacia el
+// centro al asentarse. El golpe llega cuando terminan de encenderse: el borde
+// agarra la luz, una onda aparta el polvo del aire y un reflejo los cruza en
+// diagonal, uno detrás del otro. Medio segundo quietos y, al salir, la cámara
+// los atraviesa: crecen, se abren y se desenfocan mientras el nombre del
+// atleta ya aparece detrás.
 // (Se probaron también la llegada desde los costados y desde el fondo de la
 // bruma: la silueta que se enciende anticipa mejor y la salida por la
 // cámara lleva al acto siguiente sin un cuadro vacío.)
@@ -918,19 +969,49 @@ function logoStage(scene) {
   }
 }
 
+// Cada escudo llega desde su propio plano (cuánto más grande arranca): el
+// segundo, un poco más cerca y un poco después. Se mueven juntos, no iguales.
+const LOGO_DEPTHS = Object.freeze([0.07, 0.11])
+
+// La onda de los golpes de los escudos y de la cuenta: aparta el polvo del
+// aire desde el protagonista, sin tocar el texto. La del cierre es de su acto
+// (refracta además la bruma). Cada golpe, su fuerza: la cuenta, menos.
+const SHOCKS = Object.freeze([
+  ['intro', 0.6],
+  ['count', 0.45],
+])
+
+function shockAt(scene, t) {
+  for (const [name, weight] of SHOCKS) {
+    const act = scene.timeline.acts[name]
+    const focus = scene.focus[name]
+    if (!act || !focus) continue
+    const p = phase(t, act.impact, 1.3 * act.tempo)
+    if (p <= 0 || p >= 1) continue
+    const strength = weight * scene.options.impact * scene.profile.impact
+    return {
+      x: focus.x,
+      y: focus.y,
+      radius: easeOutCubic(p) * 1300,
+      fade: (1 - p) ** 1.4 * strength,
+    }
+  }
+  return null
+}
+
 function drawIntro(ctx, scene, t) {
   const act = scene.timeline.acts.intro
   if (t > act.end + 0.6) return
+  const { tempo } = act
   const span = Math.max(0.2, act.impact - act.start)
-  const reveal = phase(t, act.start + span * 0.2, span * 0.8)
-  const focus = CURVES.reveal(reveal)
   const breathe =
     1 + 0.012 * easeInOutSine(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
   // La salida: la cámara atraviesa los escudos. Acelera y frena (no termina a
   // toda velocidad, que se leía como un corte) y los escudos se apagan antes
-  // de que frene, mientras el atleta ya entra (se superponen ~0,25 s).
-  const lead = 0.85 * act.tempo
-  const exit = phase(t, act.end - lead, lead + 0.25 * act.tempo)
+  // de que frene, mientras el atleta ya entra (se superponen ~0,5 s). Antes,
+  // medio segundo quietos después del golpe: el reflejo los cruza ahí.
+  const lead = 0.65 * tempo
+  const exit = phase(t, act.end - lead, lead + 0.5 * tempo)
   const through = CURVES.move(exit)
   const gone = CURVES.gentle(clamp01(exit / 0.8))
   if (gone >= 1) return
@@ -946,16 +1027,61 @@ function drawIntro(ctx, scene, t) {
         scene.profile.bloom
   scene.logos.forEach((logo, index) => {
     const mark = scene.stage.marks[index]
-    litLogo(ctx, logo, CX + (mark.x - CX) * (1 + 1.7 * through), mark.y, {
-      scale: mark.scale * lerp(1.07, 1, focus) * breathe * (1 + 1.5 * through),
+    const delay = index * 0.1 * span
+    const reveal = phase(t, act.start + span * 0.2 + delay, span * 0.8 - delay)
+    const focus = CURVES.reveal(reveal)
+    const depth = LOGO_DEPTHS[index] ?? LOGO_DEPTHS[0]
+    // El reflejo: cruza cada escudo después del golpe, uno detrás del otro,
+    // como una sola luz que pasa (la misma de la firma).
+    const shine = phase(t, act.impact + (0.08 + index * 0.14) * tempo, 0.75 * tempo)
+    // Llegan un poco abiertos y se cierran hacia el centro mientras se asientan.
+    const spread = 1 + 0.05 * (1 - focus) + 1.7 * through
+    litLogo(ctx, logo, CX + (mark.x - CX) * spread, mark.y, {
+      scale: mark.scale * (1 + depth * (1 - focus)) * breathe * (1 + 1.5 * through),
       alpha: 1 - gone,
       lit: easeInOutSine(reveal),
       from: 'up',
       // Desenfoque de movimiento: sigue a la velocidad, no al recorrido.
       blur: Math.max(0.55 * (1 - focus), speedOf(CURVES.move, exit)) * scene.profile.blur,
       halo: 0.3 * (1 - reveal) + 0.12 + 0.75 * flare,
+      shine:
+        shine > 0 && shine < 1
+          ? {
+              at: CURVES.move(shine),
+              alpha: Math.sin(Math.PI * shine) * 0.85 * scene.options.impact * scene.profile.bloom,
+            }
+          : null,
     })
   })
+}
+
+/**
+ * El puente de luz entre los escudos y el atleta: cuando la cámara los
+ * atraviesa y se abren, la luz que estaba detrás pasa por el hueco y baja
+ * hasta la línea donde se va a posar el apellido. Llega cuando esa línea
+ * (la de la firma) empieza a encenderse y le deja el lugar: es la misma luz.
+ * Sin atleta no hay adónde ir y no se dibuja.
+ */
+function drawBridge(ctx, scene, t) {
+  const act = scene.timeline.acts.intro
+  const layer = scene.identity
+  const arrive = layer?.plan?.find((move) => move.to === 'hero-row')
+  const lineY = layer?.hero?.surnameBases?.at(-1)
+  if (!arrive || !Number.isFinite(lineY)) return
+  const { tempo } = act
+  const exitAt = act.end - 0.65 * tempo
+  const handoff = arrive.at + arrive.duration * 0.5
+  if (t < exitAt || t > handoff + 0.5) return
+  const birth = CURVES.reveal(phase(t, exitAt + 0.1 * tempo, 0.45 * tempo))
+  const travel = CURVES.move(phase(t, exitAt + 0.3 * tempo, handoff - exitAt - 0.3 * tempo))
+  const fade = smootherstep(phase(t, handoff, 0.45))
+  const mute = (scene.photo ? 0.35 : 1) * scene.options.impact
+  const strength = 0.45 * birth * (1 - fade) * mute
+  if (strength <= 0.01) return
+  // Ancha como el hueco entre los escudos; al llegar, del ancho con que nace
+  // la línea de la firma.
+  const reach = lerp(WIDTH * 0.3, 140, travel) * birth
+  K.drawFlare(ctx, CX, lerp(LOGO_Y, lineY + 10, travel), strength, reach)
 }
 
 // ---- Acto II · el atleta -----------------------------------------------------------------
@@ -1209,7 +1335,7 @@ function drawFrame(ctx, scene, t) {
     drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
   })
   withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim)))
-  const shock = scene.finaleAct?.shockAt?.(t) ?? null
+  const shock = scene.finaleAct?.shockAt?.(t) ?? shockAt(scene, t)
   withCamera(ctx, cam, DUST.far.depth, () => drawDust(ctx, scene, air, 'far', light, shock))
   withCamera(ctx, cam, 1, () => {
     drawIntro(ctx, scene, t)
@@ -1225,7 +1351,10 @@ function drawFrame(ctx, scene, t) {
   withCamera(ctx, cam, 1, () => drawBloom(ctx, scene, hit))
   // La firma va encima del bloom, la bruma y las motas (nunca la tapan) y se
   // mueve poco con la cámara.
-  withCamera(ctx, cam, 0.35, () => drawAthleteIdentity(ctx, scene, t))
+  withCamera(ctx, cam, 0.35, () => {
+    drawBridge(ctx, scene, t)
+    drawAthleteIdentity(ctx, scene, t)
+  })
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   ctx.drawImage(scene.vignette, 0, 0)
