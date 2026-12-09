@@ -278,7 +278,8 @@ function drawFrame(ctx, scene, t) {
   ctx.globalCompositeOperation = 'source-over'
   ctx.drawImage(scene.base, 0, 0)
   K.drawPortraitHero(ctx, scene, t)
-  const hit = Math.min(1, K.accentLevel(t, scene.accents))
+  // Solo los golpes mueven (los acentos de compás son respiración de luz).
+  const hit = Math.min(1, K.accentLevel(t, scene.accents, { soft: false }))
   const firstBeat =
     script.name?.start ?? script.count?.start ?? script.schedule?.start ?? script.block
   drawSunScene(ctx, scene, t, hit, firstBeat)

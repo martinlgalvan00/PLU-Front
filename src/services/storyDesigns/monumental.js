@@ -263,7 +263,8 @@ function drawFrame(ctx, scene, t) {
   ctx.drawImage(scene.base, 0, 0)
   K.drawPortraitHero(ctx, scene, t)
   // Golpe en cada acento: un empujón de escala, 0 en el último cuadro.
-  const hit = Math.min(1, K.accentLevel(t, scene.accents))
+  // Solo los golpes mueven (los acentos de compás son respiración de luz).
+  const hit = Math.min(1, K.accentLevel(t, scene.accents, { soft: false }))
   const beat = scene.beats.find((item) => t >= item.start && t < item.end)
   if (beat) drawBeat(ctx, scene, beat, t, hit)
   else if (t >= scene.script.block) drawPoster(ctx, scene, t)
