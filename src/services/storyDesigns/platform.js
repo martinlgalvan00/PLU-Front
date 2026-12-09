@@ -1,5 +1,12 @@
 import { storyKit as K } from '../storyCardService.js'
-import { drawMarks, nameLines, prepareCommon } from './common.js'
+import {
+  buildTitleSheen,
+  drawMarks,
+  drawTitleSheen,
+  metal,
+  nameLines,
+  prepareCommon,
+} from './common.js'
 
 /**
  * Diseño "Plataforma" — la historia como la pantalla de la tarima.
@@ -44,6 +51,16 @@ export async function prepareDesignScene(data, { duration }) {
     board: buildBoard(measure, texts, fonts),
     intro: buildIntro(measure, texts, fonts),
   }
+  scene.sheen = buildTitleSheen(
+    scene.board.title.lines.map((text, index) => ({
+      text,
+      x: LEFT,
+      baseline: scene.board.titleBaselines[index],
+      size: scene.board.title.size,
+      align: 'left',
+    })),
+    (size) => `${K.HEADLINE_WEIGHT} ${size}px ${fonts.display}`,
+  )
   scene.render = (ctx, t, end) => drawFrame(ctx, scene, t, end)
   return scene
 }
@@ -253,6 +270,7 @@ function drawFrame(ctx, scene, t, end) {
   if (countCue && scene.count) drawCount(ctx, scene, t, countCue, script.schedule)
   if (script.schedule && scene.turn) drawTurn(ctx, scene, t, script.schedule)
   drawBoard(ctx, scene, t, end)
+  drawTitleSheen(ctx, scene, t)
   ctx.restore()
 }
 
@@ -374,7 +392,7 @@ function drawName(ctx, scene, t, cue) {
     const w = ctx.measureText(line).width
     const p = K.phase(t, cue.start + index * 0.14, 0.75)
     wipe(ctx, p, { x: LEFT, y: baseline - name.size * 0.74, w, h: name.size * 0.78 }, () => {
-      ctx.fillStyle = ICE
+      ctx.fillStyle = metal(ctx, ICE, baseline, name.size)
       ctx.fillText(line, LEFT, baseline)
     })
   })
@@ -436,6 +454,7 @@ function drawCount(ctx, scene, t, cue, schedule) {
     count.fit.lines.forEach((line, index) => ctx.fillText(line, CX, first + index * leading))
   } else {
     const baseline = 1010 + count.size * 0.35
+    ctx.fillStyle = metal(ctx, ICE, baseline, count.size)
     const roll = K.phase(t, cue.start + 0.1, cue.roll ?? 1)
     const value = Number(texts.countdown.value)
     // Al aterrizar, el número entra un poco más grande y se asienta.
@@ -490,7 +509,7 @@ function drawTurn(ctx, scene, t, cue) {
     ctx.fillRect(LEFT, baseline - turn.size * 0.95, SPAN * K.easeOutQuint(K.clamp01(p * 1.6)), 1.5)
     const w = K.trackedWidth(ctx, text, 3)
     wipe(ctx, p, { x: LEFT, y: baseline - turn.size * 0.74, w, h: turn.size * 0.78 }, () => {
-      ctx.fillStyle = index === 0 ? ICE : index === 1 ? SKY : ICE
+      ctx.fillStyle = metal(ctx, index === 1 ? SKY : ICE, baseline, turn.size)
       K.tracked(ctx, text, LEFT, baseline, 3)
     })
   })
@@ -523,7 +542,7 @@ function drawBoard(ctx, scene, t) {
       { x: LEFT, y: baseline - board.title.size * 0.74, w, h: board.title.size * 0.78 },
       () => {
         ctx.font = `${K.HEADLINE_WEIGHT} ${board.title.size}px ${fonts.display}`
-        ctx.fillStyle = ICE
+        ctx.fillStyle = metal(ctx, ICE, baseline, board.title.size)
         ctx.fillText(line, LEFT, baseline)
       },
     )
@@ -541,7 +560,7 @@ function drawBoard(ctx, scene, t) {
       { x: LEFT, y: row.baseline - row.size * 0.74, w: row.width, h: row.size * 0.78 },
       () => {
         ctx.font = `600 ${row.size}px ${fonts.display}`
-        ctx.fillStyle = row.color
+        ctx.fillStyle = metal(ctx, row.color, row.baseline, row.size)
         ctx.textAlign = 'left'
         K.tracked(ctx, row.main, LEFT, row.baseline, 2)
       },

@@ -124,6 +124,63 @@ export function nameLines(name) {
   return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')]
 }
 
+// El material de los titulares: hielo satinado (blanco arriba, plata azulada
+// abajo) en vez de un blanco plano, y lo mismo en celeste. Solo en tipografía
+// grande: en un texto chico el degradé no se lee y lo ensucia.
+const METAL = {
+  [K.ICE]: ['#ffffff', '#e9f2f9', '#a9c3d8'],
+  [K.SKY]: ['#bfe6fb', '#80c6ee', '#4d93c2'],
+}
+
+/**
+ * Relleno con material para un renglón de tipografía display de `size` px
+ * apoyado en `baseline` (en las coordenadas actuales del lienzo). Un color sin
+ * material vuelve tal cual.
+ */
+export function metal(ctx, color, baseline, size) {
+  const stops = METAL[color]
+  if (!stops) return color
+  const gradient = ctx.createLinearGradient(0, baseline - size * 0.74, 0, baseline + size * 0.02)
+  gradient.addColorStop(0, stops[0])
+  gradient.addColorStop(0.5, stops[1])
+  gradient.addColorStop(1, stops[2])
+  return gradient
+}
+
+// El reflejo del cartel: una sola franja dorada clara cruza el título ya
+// armado, como luz sobre metal (la misma de gala). Termina antes del último
+// cuadro: la imagen fija no la lleva.
+const SHEEN = Object.freeze({ after: 1.5, duration: 1.5, band: 150, tail: 0.4 })
+
+/**
+ * La máscara del título del cartel final, una vez por escena. `lines`:
+ * [{ text, x, baseline, size, align }] tal como se dibujan.
+ */
+export function buildTitleSheen(lines, font) {
+  if (!lines.length) return null
+  const top = Math.min(...lines.map((line) => line.baseline - line.size * 0.8))
+  const bottom = Math.max(...lines.map((line) => line.baseline + line.size * 0.1))
+  return K.buildSweep(
+    (c) => {
+      c.fillStyle = '#fff'
+      lines.forEach((line) => {
+        c.font = font(line.size)
+        c.textAlign = line.align
+        c.fillText(line.text, line.x, line.baseline)
+      })
+    },
+    { x: 0, y: top, width: K.WIDTH, height: bottom - top },
+  )
+}
+
+/** El cruce del reflejo, un rato después de que se arma el cartel (si entra antes del final). */
+export function drawTitleSheen(ctx, scene, t) {
+  if (!scene.sheen) return
+  const start = scene.script.block + SHEEN.after / (scene.script.tempo ?? 1)
+  if (start + SHEEN.duration > scene.end - SHEEN.tail) return
+  K.drawSweep(ctx, scene.sheen, K.phase(t, start, SHEEN.duration), SHEEN.band)
+}
+
 /** Imagen centrada dentro de un cuadrado, sin deformarla. */
 export function drawContained(ctx, image, x, y, size) {
   const w = image.naturalWidth || image.width

@@ -1,5 +1,12 @@
 import { storyKit as K } from '../storyCardService.js'
-import { drawMarks, nameLines, prepareCommon } from './common.js'
+import {
+  buildTitleSheen,
+  drawMarks,
+  drawTitleSheen,
+  metal,
+  nameLines,
+  prepareCommon,
+} from './common.js'
 
 /**
  * Diseño "Monumental" — solo tipografía, a sangre.
@@ -32,6 +39,18 @@ export async function prepareDesignScene(data, { duration }) {
 
   scene.beats = buildBeats(scene, fit)
   scene.poster = buildPoster(ctx, texts, fonts)
+  scene.sheen = buildTitleSheen(
+    scene.poster.lines
+      .filter((line) => line.title)
+      .map((line) => ({
+        text: line.text,
+        x: LEFT,
+        baseline: line.baseline,
+        size: line.size,
+        align: 'left',
+      })),
+    (size) => `${WEIGHT} ${size}px ${fonts.display}`,
+  )
   scene.render = (c, t, end) => drawFrame(c, scene, t, end)
   return scene
 
@@ -233,7 +252,7 @@ function buildPoster(ctx, texts, { display, body }) {
   const title = lineGroups(texts.title.split(/\s+/).filter(Boolean))
   const lines = [
     texts.eyebrow && { ...small(texts.eyebrow), color: MUTED },
-    ...title.map((text, index) => ({ ...big(text, 300), gap: index ? 30 : 40 })),
+    ...title.map((text, index) => ({ ...big(text, 300), gap: index ? 30 : 40, title: true })),
     texts.athlete && big(texts.athlete, 170),
     cls && small(cls),
     texts.date && big(texts.date, 150),
@@ -267,7 +286,10 @@ function drawFrame(ctx, scene, t) {
   const hit = Math.min(1, K.accentLevel(t, scene.accents, { soft: false }))
   const beat = scene.beats.find((item) => t >= item.start && t < item.end)
   if (beat) drawBeat(ctx, scene, beat, t, hit)
-  else if (t >= scene.script.block) drawPoster(ctx, scene, t)
+  else if (t >= scene.script.block) {
+    drawPoster(ctx, scene, t)
+    drawTitleSheen(ctx, scene, t)
+  }
   ctx.restore()
 }
 
@@ -320,7 +342,9 @@ function drawLine(ctx, { fonts }, line, from, t) {
   ctx.font = line.body
     ? `600 ${line.size}px ${fonts.body}`
     : `${WEIGHT} ${line.size}px ${fonts.display}`
-  ctx.fillStyle = line.color ?? ICE
+  ctx.fillStyle = line.body
+    ? (line.color ?? ICE)
+    : metal(ctx, line.color ?? ICE, line.baseline, line.size)
   ctx.textAlign = 'left'
   K.tracked(ctx, line.text, LEFT, line.baseline, line.spacing ?? 0)
   ctx.restore()
@@ -348,7 +372,7 @@ function drawCount(ctx, scene, beat, t) {
   const landed = t >= cue.land
   ctx.font = `${WEIGHT} ${count.size}px ${fonts.display}`
   ctx.textAlign = 'center'
-  ctx.fillStyle = landed ? SKY : ICE
+  ctx.fillStyle = metal(ctx, landed ? SKY : ICE, count.baseline, count.size)
   // Al aterrizar, un corte a un poco más grande que se asienta.
   const punch = landed ? 1 + 0.08 * (1 - K.easeOutExpo(K.phase(t, cue.land, 0.45))) : 1
   ctx.save()

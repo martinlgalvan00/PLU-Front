@@ -1,6 +1,13 @@
 import flagUrl from '../../assets/atmosphere/flag-of-argentina.svg?url'
 import { storyKit as K } from '../storyCardService.js'
-import { drawMarks, nameLines, prepareCommon } from './common.js'
+import {
+  buildTitleSheen,
+  drawMarks,
+  drawTitleSheen,
+  metal,
+  nameLines,
+  prepareCommon,
+} from './common.js'
 
 /**
  * Diseño "Nacional" — ceremonial, celeste y blanco con el sol en oro.
@@ -42,6 +49,12 @@ export async function prepareDesignScene(data, { duration }) {
     turn: buildTurn(ctx, texts, fonts),
     card: buildCard(ctx, texts, fonts),
   }
+  scene.sheen = buildTitleSheen(
+    scene.card.rows
+      .filter((row) => row.kind === 'title')
+      .map((row) => ({ text: row.text, x: CX, baseline: row.y, size: row.size, align: 'center' })),
+    (size) => `${K.HEADLINE_WEIGHT} ${size}px ${fonts.display}`,
+  )
   scene.render = (c, t, end) => drawFrame(c, scene, t, end)
   return scene
 }
@@ -287,7 +300,10 @@ function drawFrame(ctx, scene, t) {
   if (script.name && scene.name) drawName(ctx, scene, t, script.name)
   if (script.count && scene.count) drawCount(ctx, scene, t, script.count)
   if (script.schedule && scene.turn) drawTurn(ctx, scene, t, script.schedule)
-  if (t >= script.block) drawCard(ctx, scene, t)
+  if (t >= script.block) {
+    drawCard(ctx, scene, t)
+    drawTitleSheen(ctx, scene, t)
+  }
   ctx.restore()
 }
 
@@ -385,11 +401,12 @@ function drawIntro(ctx, scene, t, until) {
   const leading = intro.size * 0.9
   const top = 1130
   ctx.font = `${K.HEADLINE_WEIGHT} ${intro.size}px ${fonts.display}`
-  ctx.fillStyle = ICE
   ctx.textAlign = 'center'
-  intro.lines.forEach((line, index) =>
-    ctx.fillText(line, CX, top + intro.size * 0.72 + index * leading),
-  )
+  intro.lines.forEach((line, index) => {
+    const baseline = top + intro.size * 0.72 + index * leading
+    ctx.fillStyle = metal(ctx, ICE, baseline, intro.size)
+    ctx.fillText(line, CX, baseline)
+  })
   const after = top + intro.size * 0.72 + (intro.lines.length - 1) * leading
   drawBand(ctx, after + 44, 240, 1)
   if (intro.year) {
@@ -417,7 +434,7 @@ function drawName(ctx, scene, t, cue) {
     const baseline = first + index * leading + name.size * 0.36
     unfurl(ctx, K.phase(t, cue.start + index * 0.16, 0.8), baseline, name.size * 0.72, () => {
       ctx.font = `600 ${name.size}px ${fonts.display}`
-      ctx.fillStyle = ICE
+      ctx.fillStyle = metal(ctx, ICE, baseline, name.size)
       K.trackedCenter(ctx, line, CX, baseline, 6)
     })
   })
@@ -460,6 +477,7 @@ function drawCount(ctx, scene, t, cue) {
     const baseline = 1010 + count.size * 0.36
     const base = ctx.globalAlpha
     ctx.font = `600 ${count.size}px ${fonts.display}`
+    ctx.fillStyle = metal(ctx, ICE, baseline, count.size)
     ctx.globalAlpha = base * (1 - change)
     ctx.fillText(String(shown), CX, baseline)
     if (change > 0) {
@@ -467,6 +485,7 @@ function drawCount(ctx, scene, t, cue) {
       ctx.fillText(String(shown - 1), CX, baseline)
     }
     ctx.globalAlpha = base * K.easeOutCubic(K.phase(t, cue.land - 0.05, 0.45))
+    ctx.fillStyle = ICE
     ctx.font = `600 44px ${fonts.body}`
     if (texts.countdown.before)
       K.trackedCenter(ctx, texts.countdown.before, CX, baseline - count.size * 0.72 - 64, 20)
@@ -515,7 +534,8 @@ function drawTurn(ctx, scene, t, cue) {
     const baseline = y
     unfurl(ctx, K.phase(t, row.at, 0.7), baseline, row.height, () => {
       ctx.font = `600 ${row.size}px ${row.family}`
-      ctx.fillStyle = row.color
+      ctx.fillStyle =
+        row.family === fonts.display ? metal(ctx, row.color, baseline, row.size) : row.color
       K.trackedCenter(ctx, row.text, CX, baseline, row.spacing)
     })
     y += 44
@@ -541,12 +561,12 @@ function drawCard(ctx, scene, t) {
         K.trackedCenter(ctx, row.text, CX, row.y, 10)
       } else if (row.kind === 'title') {
         ctx.font = `${K.HEADLINE_WEIGHT} ${row.size}px ${fonts.display}`
-        ctx.fillStyle = ICE
+        ctx.fillStyle = metal(ctx, ICE, row.y, row.size)
         ctx.textAlign = 'center'
         ctx.fillText(row.text, CX, row.y)
       } else {
         ctx.font = `600 ${row.size}px ${fonts.display}`
-        ctx.fillStyle = row.color
+        ctx.fillStyle = metal(ctx, row.color, row.y, row.size)
         K.trackedCenter(ctx, row.text, CX, row.y, row.kind === 'medium' ? 6 : 4)
       }
     })
