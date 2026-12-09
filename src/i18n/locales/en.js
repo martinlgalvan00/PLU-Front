@@ -940,6 +940,7 @@ export default {
         steps: [
           '“Download PDF” saves your ticket with the same QR: use it offline or printed.',
           'If you bought for others, each person has their own PDF: “Share” sends it.',
+          'No data? Open the site anyway: “View my saved QR” shows the copy this phone kept the last time you opened your ticket.',
           'If your ticket is for one day of your choice, you can change the day until the date shown. If you don’t choose, your first entry sets it.',
         ],
       },
@@ -4928,6 +4929,7 @@ export default {
         next: 'Next ticket',
         counter: 'Ticket {{n}} of {{total}}',
         brightness: 'Turn up your screen brightness and hold the phone near the reader.',
+        zones: 'Show it at {{zones}}',
       },
       pdf: {
         eyebrow: 'Official ticket',
@@ -4958,7 +4960,14 @@ export default {
       addonsTitle: 'Optional perks',
       addonIncluded: 'Included',
       addonsForAttendee: 'Extras · ticket {{index}}',
-      redeemBenefits: 'Redeemable perks',
+      perks: {
+        title: 'Your perks',
+        pending: 'To redeem',
+        redeemed: 'Redeemed',
+        redeemedAt: 'Redeemed at {{time}}',
+        howLive: 'Redeem them at the accreditation desk by showing this QR.',
+        howSpent: 'To redeem them, go to the accreditation desk with your ID.',
+      },
       editorialNote: 'One ticket = one QR. Enter the name and ID of each person who will enter.',
       attendeesFix_one: 'Complete the highlighted ticket details.',
       attendeesFix_other: 'Complete details for {{count}} highlighted tickets.',

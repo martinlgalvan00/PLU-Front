@@ -12,6 +12,7 @@ import TicketPassPreview from './TicketPassPreview.jsx'
 import TicketPdfSheet from './TicketPdfSheet.jsx'
 import TicketHandoutList from './TicketHandoutList.jsx'
 import TicketDoorPass from './TicketDoorPass.jsx'
+import TicketPerks from './TicketPerks.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
@@ -334,6 +335,7 @@ export default function BuyerTicketsWallet({
       holder: ticket.attendeeName,
       access: sheet.accessTitle,
       dayLabel: sheet.dayLabel,
+      zones: sheet.zones,
       gateCode: ticket.gateCode || '',
     }
   })
@@ -690,19 +692,16 @@ export default function BuyerTicketsWallet({
               {firstEntryHint ? (
                 <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.firstEntryDay')}</p>
               ) : null}
-              {selected.addons?.length ? (
-                <p className="buyer-tickets-wallet__note">
-                  {t('pages.tickets.redeemBenefits')}:{' '}
-                  {selected.addons.map((addon) => addon.label).join(' · ')}
-                </p>
-              ) : null}
+              <TicketPerks addons={selected.addons} spent={qrSpent} />
             </div>
 
             {(selected.gateCode && !qrSpent) || qrLive ? (
               <div className="buyer-tickets-wallet__sheet-side">
                 {/* El código de puerta es para entrar: con la entrada ya usada o
                     vencida no abre nada y pedía "cantáselo a seguridad". */}
-                {selected.gateCode && !qrSpent ? (
+                {/* Con el pase vivo el código ya está debajo del QR: acá sólo
+                    quedaría repetido. "Cantar código" pasa a las acciones. */}
+                {selected.gateCode && !qrSpent && !qrLive ? (
                   <p className="buyer-tickets-wallet__gate">
                     <span className="buyer-tickets-wallet__gate-label">
                       {t('pages.tickets.gateCodeLabel')}
@@ -776,6 +775,15 @@ export default function BuyerTicketsWallet({
                       >
                         {t('pages.tickets.printPass')}
                       </button>
+                      {selected.gateCode ? (
+                        <button
+                          type="button"
+                          className="buyer-tickets-wallet__text"
+                          onClick={() => speakDoorCode(selected.gateCode)}
+                        >
+                          {t('pages.tickets.speakGateCode')}
+                        </button>
+                      ) : null}
                     </div>
                     {highlight ? null : (
                     <TicketHandoutList

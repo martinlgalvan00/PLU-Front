@@ -1,0 +1,88 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+    .band { height: 560px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 476px, transparent 540px); mask-image: linear-gradient(#000 0 476px, transparent 540px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 40px 80px rgba(0,0,0,.5); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #05070a; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #a8b7c8; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+
+    .row { position: absolute; left: 90px; width: 900px; height: 120px; }
+    .row .sw { position: absolute; left: 0; top: 12px; width: 14px; height: 96px; border-radius: 7px; background: var(--c); }
+    .row .sw.dashed { background: transparent; border: 3px dashed var(--c); width: 8px; height: 90px; }
+    .row .lab { position: absolute; left: 44px; top: 6px; width: 560px; }
+    .row .lab b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 64px; line-height: 1; text-transform: uppercase; }
+    .row .lab span { display: block; font-size: 30px; line-height: 1.3; color: #a8b7c8; margin-top: 8px; font-weight: 500; }
+    .row svg { position: absolute; top: 12px; overflow: visible; }
+    .row line { stroke: #f5faff; stroke-width: 14; stroke-linecap: round; stroke-dasharray: 1; }
+  </style>
+  <div id="root" data-composition-id="sonidos" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="sonidos-t0" class="txt clip" data-start="0" data-duration="7">
+      <div class="in">
+        <p class="k">Cada estado, su sonido</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Pasa:</span></span> <span class="w"><span>sube.</span></span></span><span class="l"><span class="w"><span>No</span></span> <span class="w"><span>pasa:</span></span> <span class="w"><span>baja.</span></span></span></h2>
+      </div>
+    </div>
+      <div id="sonidos-r0" class="row" style="top:540px">
+        <i class="sw" style="--c:#1b4c8c"></i>
+        <div class="lab"><b style="color:#7fb0ee">Azul</b><span>Se leyó. Todavía no entró.</span></div>
+        <svg viewBox="0 0 348 96" width="348" height="96" style="left:640px"><line id="sonidos-n0-0" x1="4" y1="38.127" x2="82.462" y2="38.127" pathLength="1" /></svg>
+      </div>
+      <div id="sonidos-r1" class="row" style="top:710px">
+        <i class="sw" style="--c:#217a45"></i>
+        <div class="lab"><b style="color:#5fcf8f">Verde</b><span>Entró.</span></div>
+        <svg viewBox="0 0 348 96" width="348" height="96" style="left:640px"><line id="sonidos-n1-0" x1="4" y1="30.483" x2="62.846" y2="30.483" pathLength="1" /><line id="sonidos-n1-1" x1="62.846" y1="20.291" x2="121.692" y2="20.291" pathLength="1" /><line id="sonidos-n1-2" x1="121.692" y1="12.646" x2="272.077" y2="12.646" pathLength="1" /></svg>
+      </div>
+      <div id="sonidos-r2" class="row" style="top:880px">
+        <i class="sw dashed" style="--c:#217a45"></i>
+        <div class="lab"><b style="color:#5fcf8f">Verde punteado</b><span>Pasa. Se envía al volver la señal.</span></div>
+        <svg viewBox="0 0 348 96" width="348" height="96" style="left:640px"><line id="sonidos-n2-0" x1="4" y1="30.483" x2="62.846" y2="30.483" pathLength="1" /><line id="sonidos-n2-1" x1="69.385" y1="20.291" x2="174" y2="20.291" pathLength="1" /></svg>
+      </div>
+      <div id="sonidos-r3" class="row" style="top:1050px">
+        <i class="sw" style="--c:#a11d1d"></i>
+        <div class="lab"><b style="color:#ff7a6e">Otra zona</b><span>Revisá: no es esta puerta.</span></div>
+        <svg viewBox="0 0 348 96" width="348" height="96" style="left:640px"><line id="sonidos-n3-0" x1="4" y1="43.221" x2="102.077" y2="43.221" pathLength="1" /><line id="sonidos-n3-1" x1="115.154" y1="55.963" x2="259" y2="55.963" pathLength="1" /></svg>
+      </div>
+      <div id="sonidos-r4" class="row" style="top:1220px">
+        <i class="sw" style="--c:#a11d1d"></i>
+        <div class="lab"><b style="color:#ff7a6e">Rojo</b><span>No pasa.</span></div>
+        <svg viewBox="0 0 348 96" width="348" height="96" style="left:640px"><line id="sonidos-n4-0" x1="4" y1="68.705" x2="115.154" y2="76.368" pathLength="1" /><line id="sonidos-n4-1" x1="141.308" y1="73.752" x2="324.385" y2="83.932" pathLength="1" /></svg>
+      </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#sonidos-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.1);
+    tl.fromTo("#sonidos-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0.1);
+    tl.fromTo("#sonidos-r0", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 0.9);
+    tl.fromTo("#sonidos-n0-0", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.12, ease: "none" }, 1.02);
+    tl.fromTo("#sonidos-r1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 1.85);
+    tl.fromTo("#sonidos-n1-0", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.09, ease: "none" }, 1.97);
+    tl.fromTo("#sonidos-n1-1", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.09, ease: "none" }, 2.06);
+    tl.fromTo("#sonidos-n1-2", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.23, ease: "none" }, 2.15);
+    tl.fromTo("#sonidos-r2", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 2.8);
+    tl.fromTo("#sonidos-n2-0", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.09, ease: "none" }, 2.92);
+    tl.fromTo("#sonidos-n2-1", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.16, ease: "none" }, 3.02);
+    tl.fromTo("#sonidos-r3", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 3.75);
+    tl.fromTo("#sonidos-n3-0", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.15, ease: "none" }, 3.87);
+    tl.fromTo("#sonidos-n3-1", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.22, ease: "none" }, 4.04);
+    tl.fromTo("#sonidos-r4", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 4.7);
+    tl.fromTo("#sonidos-n4-0", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.17, ease: "none" }, 4.82);
+    tl.fromTo("#sonidos-n4-1", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.28, ease: "none" }, 5.03);
+    tl.set({}, {}, 7);
+    window.__timelines["sonidos"] = tl;
+  </script>
+</template>

@@ -7,6 +7,9 @@ import { formatAccessDayDate } from '../../lib/buyerTicketDays.js'
 import { calendarDateInTimeZone } from '../../lib/format.js'
 import { countdownParts, revealTimeline } from '../../lib/ticketRevealTimeline.js'
 
+// Si el QR y la jornada quedan cerca en la línea, sus rótulos se pisan: el del QR sube arriba del riel.
+const TIGHT_GAP_PCT = 38
+
 const TICK_MS = 30 * 1000
 
 function pad(value) {
@@ -91,7 +94,12 @@ export default function TicketSealedCard({ eventTitle = '', revealAt, dayAt, rev
       )}
 
       {timeline ? (
-        <ol className="ticket-sealed__track" style={{ '--reveal-pct': `${timeline.revealPct}%` }}>
+        <ol
+          className={`ticket-sealed__track${
+            timeline.hasDay && 100 - timeline.revealPct < TIGHT_GAP_PCT ? ' ticket-sealed__track--tight' : ''
+          }`}
+          style={{ '--reveal-pct': `${timeline.revealPct}%` }}
+        >
           <li className="ticket-sealed__rail" aria-hidden>
             <span className="ticket-sealed__rail-base" />
             <span className="ticket-sealed__rail-fill" />

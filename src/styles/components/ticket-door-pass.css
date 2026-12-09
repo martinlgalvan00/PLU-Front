@@ -43,6 +43,19 @@
   font-size: 14px;
 }
 
+/* Dónde se muestra este QR: un rótulo con borde, no un botón. Sin relleno ni
+   segundo acento; el champagne queda en el tipo de credencial de arriba. */
+.ticket-door-pass__who .ticket-door-pass__zones {
+  border: 1px solid var(--wallet-line-strong);
+  border-radius: 999px;
+  color: var(--wallet-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  margin-top: 8px;
+  padding: 6px 14px;
+}
+
 /* Escenario del paso entre entradas: saliente y entrante comparten la misma
    celda, así el alto no salta y la navegación queda quieta. */
 .ticket-door-pass__stage {

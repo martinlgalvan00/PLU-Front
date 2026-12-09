@@ -1,0 +1,71 @@
+<template>
+  <style>
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; src: url('assets/fonts/barlow-condensed-700.woff2') format('woff2'); }
+#root { position: absolute; inset: 0; font-family: Poppins, sans-serif; color: #f5faff; }
+.all { position: absolute; left: 0; top: 0; width: 1080px; height: 1160px; overflow: hidden; }
+.fx { position: absolute; width: 0; height: 0; }
+/* El teléfono: cuerpo de grafito, bisel negro, vidrio con un reflejo quieto. */
+.rig { position: absolute; left: 0; top: 0; }
+.device { position: relative; width: 404.4px; height: 840.2px; border-radius: 64px;
+  background: linear-gradient(150deg, #3a414b 0%, #161a20 22%, #0b0d11 60%, #262c35 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16), inset 0 0 0 5px #030405, 0 70px 120px -20px rgba(0,0,0,.75), 0 24px 44px rgba(0,0,0,.45); }
+.device i { position: absolute; width: 4px; border-radius: 2px; background: #2a3038; }
+.screen { position: absolute; left: 15px; top: 15px; width: 374.4px; height: 810.2px; border-radius: 50px; overflow: hidden; background: #05070a; }
+.screen--light { background: #f3f7fb; }
+.layer { position: absolute; inset: 0; }
+.screen video { position: absolute; left: 0; top: 0; width: 374.4px; height: 810.2px; display: block; }
+.glass { position: absolute; inset: 0; border-radius: 50px; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,.075) 0%, rgba(255,255,255,0) 34%, rgba(255,255,255,0) 78%, rgba(255,255,255,.035) 100%); }
+/* Toque como en una grabación de pantalla: yema + onda. */
+.touch { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; opacity: 0;
+  background: rgba(255,255,255,.42); box-shadow: 0 0 0 2px rgba(255,255,255,.7), 0 6px 18px rgba(0,0,0,.35); }
+.ripple { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; opacity: 0; border: 2px solid rgba(255,255,255,.8); }
+.glow { position: absolute; border-radius: 999px; opacity: 0; box-shadow: 0 0 0 3px #75bfea, 0 0 28px rgba(117,191,234,.65); }
+.title { position: absolute; left: 90px; right: 90px; margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; text-transform: uppercase; line-height: .9; color: #f5faff; }
+.title span { display: inline-block; }
+.meta { position: absolute; left: 92px; font: 600 28px/1 Poppins, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; }
+.scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 1200px; background: linear-gradient(to bottom, rgba(5,7,10,0) 0%, rgba(5,7,10,.55) 40%, rgba(5,7,10,.88) 100%); }
+
+  </style>
+  <div id="root" data-composition-id="s5c" data-width="1080" data-height="1920" data-duration="3.8">
+    <svg class="fx"><filter id="s5-mb" x="-30%" y="0" width="160%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur id="s5-mbv" stdDeviation="0 0"/></filter></svg>
+    <div id="s5-all" class="all" style="filter:url(#s5-mb)">
+    <div id="s5-a" class="rig"><div id="s5-a-hand"><div class="device"><i style="left:-3px;top:190px;height:64px"></i><i style="left:-3px;top:270px;height:64px"></i><i style="right:-3px;top:230px;height:104px"></i><div class="screen"><div id="s5-coach" class="layer"><video id="s5-coach-v" class="clip" data-start="0" data-duration="3.8" data-media-start="1.5" muted playsinline src="assets/phone/coach.mp4"></video></div><span id="s5-ga" class="glow" style="left:73px;top:156px;width:229px;height:44px"></span><span id="s5-gb" class="glow" style="left:78px;top:156px;width:216px;height:44px"></span><span id="s5-sw-r" class="ripple" style="left:288px;top:403px"></span><span id="s5-sw" class="touch" style="left:288px;top:403px"></span><span class="glass"></span></div></div></div></div><div id="s5-b" class="rig"><div id="s5-b-hand"><div class="device"><i style="left:-3px;top:190px;height:64px"></i><i style="left:-3px;top:270px;height:64px"></i><i style="right:-3px;top:230px;height:104px"></i><div class="screen screen--light"><div id="s5-zone" class="layer"><video id="s5-zone-v" class="clip" hidden data-start="3.75" data-duration="0.05" data-media-start="2.7" muted playsinline src="assets/station/zoneCoach.mp4"></video></div><span class="glass"></span></div></div></div></div>
+    </div>
+  </div>
+  <script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#s5-all", { x: 1080 }, { x: 0, duration: 0.34, ease: "power3.out" }, 0);
+  tl.set("#s5-a", { x: 246.8, y: 244.2, scale: 1.45, transformOrigin: "0 0" }, 0);
+  tl.fromTo("#s5-a-hand", { x: 0, y: 0, rotation: 0 }, { x: 5.0, y: -4.0, rotation: 0.35, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: 1 }, 0);
+  tl.fromTo("#s5-ga", { opacity: 0, scale: 1.1 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" }, 0.75);
+  tl.to("#s5-ga", { opacity: 0, duration: 0.15 }, 2.4);
+  // El dedo desliza hacia la izquierda: pasa al segundo QR (en la toma, 4.18).
+  tl.fromTo("#s5-sw", { opacity: 0, x: 0 }, { opacity: 1, duration: 0.08 }, 2.42);
+  tl.to("#s5-sw", { x: -210, duration: 0.28, ease: "power2.inOut" }, 2.5);
+  tl.to("#s5-sw", { opacity: 0, duration: 0.12 }, 2.78);
+  tl.fromTo("#s5-gb", { opacity: 0, scale: 1.1 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" }, 3.15);
+  // Si muestra el otro: barrido al teléfono de Seguridad en Entrada en calor.
+  tl.set("#s5-b", { ...{ x: 246.8, y: 160.7, scale: 1.45, transformOrigin: "0 0" }, x: "+=1080" }, 0);
+  tl.to("#s5-a", { x: "-=1080", duration: 0.45, ease: "power3.inOut" }, 3.9);
+  tl.to("#s5-b", { x: "-=1080", duration: 0.45, ease: "power3.inOut" }, 3.9);
+  tl.fromTo("#s5-b-hand", { x: 0, y: 0, rotation: 0 }, { x: 5.0, y: -4.0, rotation: 0.35, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: 1 }, 0);
+  tl.to("#s5-b", { ...{ x: 196.3, y: 150.2, scale: 1.7, transformOrigin: "0 0" }, duration: 1.6, ease: "sine.inOut" }, 5.0);
+  tl.to("#s5-all", { x: -1080, duration: 0.28, ease: "power3.in" }, 3.52);
+  // Desenfoque de movimiento: tope 22 px, sólo en los barridos; se recalcula en cada cuadro buscado.
+  const MB = document.getElementById("s5-mbv");
+  const WINS = [[0, 0.34, 'in'], [3.52, 0.28, 'out']];
+  const blurAt = (t) => {
+    let v = 0;
+    for (const [a, d, k] of WINS) {
+      if (t < a || t > a + d) continue;
+      const p = (t - a) / d;
+      v = Math.max(v, 22 * (k === "in" ? (1 - p) ** 2 : k === "out" ? p ** 2 : Math.sin(Math.PI * p)));
+    }
+    return v;
+  };
+  tl.eventCallback("onUpdate", () => MB && MB.setAttribute("stdDeviation", blurAt(tl.time()).toFixed(2) + " 0"));
+  if (MB) MB.setAttribute("stdDeviation", blurAt(0).toFixed(2) + " 0");
+  window.__timelines["s5c"] = tl;
+  </script>
+</template>

@@ -953,6 +953,7 @@ export default {
         steps: [
           '«Descargar PDF» guarda tu entrada con el mismo QR: sirve en el teléfono sin señal o impresa.',
           'Si compraste para otras personas, cada una tiene su PDF: «Compartir» se lo manda.',
+          'Si te quedás sin datos, abrí el sitio igual: aparece «Ver mi QR guardado» con la copia que este teléfono guardó la última vez que viste tu entrada.',
           'Si tu entrada es de un día a elegir, podés cambiar el día hasta la fecha que indica. Si no elegís, lo fija tu primer ingreso.',
         ],
       },
@@ -4982,6 +4983,8 @@ export default {
         next: 'Entrada siguiente',
         counter: 'Entrada {{n}} de {{total}}',
         brightness: 'Subí el brillo de la pantalla y acercá el teléfono al lector.',
+        // Con dos QRs (Espectador + ENTRENADOR) cada uno abre un puesto distinto.
+        zones: 'Mostralo en {{zones}}',
       },
       pdf: {
         eyebrow: 'Entrada oficial',
@@ -5012,7 +5015,16 @@ export default {
       addonsTitle: 'Beneficios opcionales',
       addonIncluded: 'Incluido',
       addonsForAttendee: 'Extras · entrada {{index}}',
-      redeemBenefits: 'Beneficios para canjear',
+      // Beneficios de la entrada en la billetera (TicketPerks). Se marcan en la
+      // mesa de acreditación; con la entrada usada ya no hay QR para mostrar.
+      perks: {
+        title: 'Tus beneficios',
+        pending: 'Por canjear',
+        redeemed: 'Canjeado',
+        redeemedAt: 'Canjeado {{time}} hs',
+        howLive: 'Se canjean en la mesa de acreditación mostrando este QR.',
+        howSpent: 'Para canjearlos, pasá por la mesa de acreditación con tu DNI.',
+      },
       editorialNote:
         'Una entrada = un QR. Completá nombre y DNI de cada persona que va a ingresar.',
       attendeesFix_one: 'Completá los datos de la entrada marcada.',

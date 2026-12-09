@@ -126,8 +126,12 @@ describe('descargar entrada', () => {
 
     renderSection({ tickets: [ticket({ gateCode: 'K4M-7QP' })] })
 
-    expect(screen.getByText('K4M-7QP')).toBeTruthy()
-    expect(screen.getByText(/misma entrada/i)).toBeTruthy()
+    // Con el pase vivo el código y su indicación van debajo del QR
+    // (TicketPassPreview, acá simulado): la ficha no los repite y deja
+    // «Cantar código» entre las acciones.
+    expect(screen.queryByText(/misma entrada/i)).toBeNull()
+    expect(screen.queryByText('K4M-7QP')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cantar código' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir entrada' }))
 
     await waitFor(() => expect(downloadCard).toHaveBeenCalledWith(blob, expect.any(String)))
