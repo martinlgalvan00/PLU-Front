@@ -1079,12 +1079,15 @@ function drawAthlete(ctx, scene, t) {
       const top = scene.identity?.hero?.surnameBase ?? base
       ctx.save()
       ctx.globalAlpha *= easeOutCubic(p) * (1 - gone)
+      const centered = scene.identity?.hero?.align === 'center'
       ctx.textAlign = 'left'
       piece.sports.forEach((line, index) => {
         ctx.font = `${index ? 500 : 600} ${index ? 30 : 34}px ${index ? piece.body : piece.display}`
         ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : SKY
         const y = top + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
-        K.tracked(ctx, line, NAME_X, y, (index ? 3 : 6) + 10 * (1 - easeOutExpo(p)))
+        const spacing = (index ? 3 : 6) + 10 * (1 - easeOutExpo(p))
+        if (centered) K.trackedCenter(ctx, line, CX, y, spacing)
+        else K.tracked(ctx, line, NAME_X, y, spacing)
       })
       ctx.restore()
     }
