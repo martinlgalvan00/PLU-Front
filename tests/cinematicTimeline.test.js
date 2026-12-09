@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { storyPosterDate, storyStillTime, STORY_DEFAULT_MODE, storyMode } from '../src/services/storyCardService.js'
+import {
+  storyPosterDate,
+  storyStillTime,
+  STORY_DEFAULT_MODE,
+  storyMode,
+} from '../src/services/storyCardService.js'
 import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
 describe('gala estética: el guion de cuatro actos', () => {
@@ -25,8 +30,12 @@ describe('gala estética: el guion de cuatro actos', () => {
     const short = cinematicTimeline(15).acts
     expect(long.finale.start).toBeCloseTo(12.5, 10)
     expect(short.finale.start).toBeCloseTo(9.4, 10)
-    expect(long.finale.impact - long.finale.start).toBeGreaterThan(short.finale.impact - short.finale.start)
-    expect(long.intro.impact - long.intro.start).toBeGreaterThan(short.intro.impact - short.intro.start)
+    expect(long.finale.impact - long.finale.start).toBeGreaterThan(
+      short.finale.impact - short.finale.start,
+    )
+    expect(long.intro.impact - long.intro.start).toBeGreaterThan(
+      short.intro.impact - short.intro.start,
+    )
   })
 
   it('el de 5 s es el condensado: escudos y gran final, sin atleta ni cuenta', () => {
@@ -42,13 +51,21 @@ describe('gala estética: el guion de cuatro actos', () => {
     expect(acts.athlete.end - acts.athlete.start).toBeGreaterThan(3.8)
   })
 
-  it('los golpes se pueden correr con marcadores, siempre dentro de su acto', () => {
-    const { acts, impacts, climax } = cinematicTimeline(15, { markers: { finale: 12.4, intro: 40 } })
-    expect(acts.finale.impact).toBe(12.4)
-    expect(climax).toBe(12.4)
-    // Un marcador fuera del acto queda en el borde: el golpe nunca se sale.
-    expect(acts.intro.impact).toBeCloseTo(acts.intro.end - 0.5, 10)
-    expect(impacts).toEqual([acts.intro.impact, acts.athlete.impact, acts.count.impact, 12.4])
+  it('los golpes se pueden correr con marcadores, sin salirse de lo que se puede leer', () => {
+    const { acts, impacts, climax } = cinematicTimeline(15, {
+      markers: { finale: 12.4, intro: 40 },
+    })
+    expect(acts.finale.impact).toBeCloseTo(12.4, 9)
+    expect(climax).toBe(acts.finale.impact)
+    // El marcador corre el acto entero: uno imposible queda donde más lejos
+    // llega la anticipación (1,5 s del guion × 1,8).
+    expect(acts.intro.impact).toBeCloseTo(2.7, 10)
+    expect(impacts).toEqual([
+      acts.intro.impact,
+      acts.athlete.impact,
+      acts.count.impact,
+      acts.finale.impact,
+    ])
   })
 
   it('una duración desconocida usa el guion de 15 s', () => {

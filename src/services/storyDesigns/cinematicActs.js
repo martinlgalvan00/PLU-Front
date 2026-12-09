@@ -29,6 +29,7 @@ const {
   easeOutQuint,
   easeOutExpo,
   easeInCubic,
+  easeInOutCubic,
   easeInOutSine,
 } = K
 
@@ -62,7 +63,7 @@ const PROFILES = Object.freeze({
       blur: 0.35,
       flare: 0.3,
       echo: 0.2,
-      collapse: 0.2,
+      collapse: 0.12,
       fold: 0,
       overshoot: 0,
     },
@@ -75,8 +76,8 @@ const PROFILES = Object.freeze({
       blur: 0.8,
       flare: 0.65,
       echo: 0.38,
-      collapse: 0.5,
-      fold: 0.7,
+      collapse: 0.3,
+      fold: 0.4,
       overshoot: 0,
     },
     finale: { rise: 0.75, fall: 0.3, settle: 1.05, flare: 0.7, focus: 0.7 },
@@ -88,8 +89,8 @@ const PROFILES = Object.freeze({
       blur: 1,
       flare: 0.95,
       echo: 0.55,
-      collapse: 0.85,
-      fold: 1,
+      collapse: 0.55,
+      fold: 0.7,
       overshoot: 0.02,
     },
     finale: { rise: 0.55, fall: 0.2, settle: 1.075, flare: 1, focus: 0.5 },
@@ -254,7 +255,7 @@ const COUNT = Object.freeze({
   gap: 72, // aire entre el número y cada palabra
   echo: 1.22, // escala hasta la que se abre el pulso de luz del golpe
   push: 0.03, // lo que la cámara se acerca al número mientras está quieto
-  exit: 0.6, // lo que tarda la salida (el número se pliega en la línea)
+  exit: 0.8, // lo que tarda la salida (el número se pliega en la línea)
   fold: 0.68, // parte de la salida en la que el número se pliega; el resto, la línea se abre
   handoff: 0.3, // medio ancho de la línea que recibe el cierre, en anchos de cuadro
   textOnly: 300, // tope del cuerpo de "ES HOY" / "ES MAÑANA"
@@ -263,6 +264,8 @@ const COUNT = Object.freeze({
 // Lo que tarda la línea de un acto en reemplazar a la del anterior (el
 // anterior la apaga en ese mismo tramo).
 const LINE_HANDOVER = 0.15
+// Punto del pliegue en el que la cifra empieza a ceder su luz a la raya.
+const FOLD_HANDOFF = 0.72
 
 // FALTAN / DÍAS se dibujan en cada cuadro (el espaciado se anima): acá solo se
 // miden.
@@ -436,7 +439,10 @@ export function drawCountAct(ctx, scene, t) {
   const u = phase(t, times.exit.start, exitSpan)
   const words = easeInCubic(clamp01(u / 0.45))
   const foldRaw = clamp01(u / COUNT.fold)
-  const fold = lerp(easeInOutSine(foldRaw), easeInCubic(foldRaw), p.fold)
+  // Siempre llega frenando a la línea: si se aplasta acelerando hasta el
+  // final, el último cuadro salta de cifra a raya (un salto de luz fuera de
+  // golpe, que el codificador paga en bloques).
+  const fold = lerp(easeInOutSine(foldRaw), easeInOutCubic(foldRaw), p.fold)
   const fade = 1 - words
 
   // Anticipación: la línea del apellido (la apaga el Acto II en sus primeros
@@ -501,7 +507,7 @@ export function drawCountAct(ctx, scene, t) {
   if (fold <= 0) {
     drawFocused(ctx, hero, CX, y, { alpha, scale, blur, ox: CX, oy: y - hero.cap / 2 })
   } else {
-    drawFolding(ctx, act, scale, fold, blur, u, p)
+    drawFolding(ctx, act, scale, fold, foldRaw, blur, u, p)
   }
 
   // El eco: en el golpe, un pulso de luz con la forma de la cifra se abre
@@ -527,7 +533,7 @@ export function drawCountAct(ctx, scene, t) {
  * brillante a medida que se achica) hasta ser una raya del ancho de la
  * cifra, que después se abre hasta el ancho que recibe el cierre.
  */
-function drawFolding(ctx, act, scale, fold, blur, u, p) {
+function drawFolding(ctx, act, scale, fold, foldRaw, blur, u, p) {
   const { hero } = act
   const cy = act.lineY
   const sy = scale * lerp(1, 0.012, fold)
@@ -545,7 +551,9 @@ function drawFolding(ctx, act, scale, fold, blur, u, p) {
     ctx.restore()
   }
   const b = clamp01(blur)
-  const body = 1 - clamp01((fold - 0.85) / 0.15)
+  // La cifra se apaga en el último cuarto del pliegue mientras la raya se
+  // enciende encima: un fundido, no un corte.
+  const body = 1 - easeInOutSine(clamp01((foldRaw - FOLD_HANDOFF) / (1 - FOLD_HANDOFF)))
   draw(hero.canvas, body * (1 - b))
   draw(hero.soft, body * b)
   // La luz se concentra a medida que se pliega.
@@ -555,7 +563,7 @@ function drawFolding(ctx, act, scale, fold, blur, u, p) {
   ctx.restore()
 
   // La raya: aparece cuando el número ya es casi una línea y se abre.
-  const spread = phase(u, COUNT.fold - 0.08, 1 - COUNT.fold + 0.08)
+  const spread = phase(u, COUNT.fold * FOLD_HANDOFF, 1 - COUNT.fold * FOLD_HANDOFF)
   if (spread > 0) {
     const from = (hero.width / 2) * sx
     drawCutLine(ctx, cy, lerp(from, act.exitLine.half, easeOutCubic(spread)), clamp01(spread * 3))
