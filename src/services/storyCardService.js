@@ -284,18 +284,14 @@ export function storyScript(duration, { name = true, count = true, schedule = fa
   return script
 }
 
-// Reflejos: sobre el titular una vez armado, sobre la cuenta regresiva cuando
-// aterriza y, en el tramo armado, uno por turno sobre cada pieza.
+// Reflejos: sobre el titular una vez armado y, en el tramo armado, uno solo
+// que baja por todo el cartel. El número gigante tiene el suyo al aterrizar;
+// su renglón en el cartel no lleva otro (tres reflejos seguidos era adorno).
 const SHEEN = Object.freeze({ delay: 1.1, duration: 1.3, band: 230 })
-const COUNT_GLINT = Object.freeze({ delay: 0.1, duration: 0.9, band: 120 })
 // El remate del tramo armado: un solo brillo que baja por todo el cartel, de
 // los escudos al pie, y termina antes del último cuadro (la imagen fija no lo
 // lleva). Uno y no varios por turno: el lujo es la restricción.
-const FINALE = Object.freeze({ duration: 1.8, band: 150, tail: 0.5 })
-
-// En el cartel, la cápsula y sus palabras se cierran alrededor del número como
-// remate, cuando terminó el resto de la pila.
-const COUNTDOWN = Object.freeze({ delay: 0.15, duration: 0.7 })
+const FINALE = Object.freeze({ duration: 1.6, band: 150, tail: 0.5 })
 
 function readToken(name, fallback) {
   if (typeof document === 'undefined') return fallback
@@ -573,9 +569,10 @@ function drawPortrait(ctx, img, { obsidian }) {
   const areaH = 1180
   const layer = tonePortrait(img, WIDTH, HEIGHT)
 
+  // Solo la parte de arriba: abajo va el cartel sobre obsidiana.
   ctx.save()
   ctx.globalAlpha = 0.7
-  ctx.drawImage(layer, 0, 0)
+  ctx.drawImage(layer, 0, 0, WIDTH, areaH, 0, 0, WIDTH, areaH)
   ctx.restore()
 
   const fade = ctx.createLinearGradient(0, areaH * 0.38, 0, areaH)
@@ -1808,12 +1805,21 @@ function drawNameReveal(ctx, scene, time) {
 
 // ---- La cuenta regresiva, protagonista ---------------------------------------
 //
-// Cuando el viento se lleva el nombre, el centro queda para el dato que más se
-// comparte: cuántos días faltan. "FALTAN" arriba, el número gigante contando
-// con fundidos hasta el día real y "DÍAS" abajo. Al aterrizar, un golpe de
-// luz (el foco late con él) y un reflejo; después las palabras se apagan y el
-// número vuela achicándose hasta su lugar en la cápsula del cartel, que se
-// arma alrededor. "ES HOY" y "ES MAÑANA" entran enteros y se apagan.
+// Cuando el nombre sale, el centro queda para el dato que más se comparte:
+// cuántos días faltan. Es una frase en tres tiempos, sin cifras de relleno:
+//   1. la anticipación: "FALTAN" se asienta solo arriba y debajo se abre un
+//      filete despacio, la línea de la que va a salir el número;
+//   2. el golpe (`land`): el número real sube desde esa línea, entero (una
+//      cifra recortada se lee como otra), y cae en el tiempo; el filete se
+//      apaga y entra "DÍAS";
+//   3. el número quieto se acerca apenas a la cámara y toda la frase sale
+//      hacia arriba, como el nombre, mientras el cartel se arma (la cuenta
+//      vuelve ahí como remate, en su propio renglón).
+// "ES HOY" y "ES MAÑANA" no tienen número: suben enteros desde su línea.
+//   word: lo que tarda una palabra en asentarse · rise: lo que tarda el
+//   número en subir · lead: cuánto antes del golpe empieza a subir (cae en el
+//   tiempo ya casi entero) · exit: lo que tarda la salida
+const COUNT = Object.freeze({ word: 0.95, rise: 0.55, lead: 0.12, exit: 0.4, flash: 0.32 })
 
 function buildCountHero(ctx, countdown, { display }) {
   const text = String(countdown?.text ?? '').toUpperCase()
@@ -1837,7 +1843,7 @@ function buildCountHero(ctx, countdown, { display }) {
   const before = parts.before.trim()
   const after = parts.after.trim()
   // "FALTAN" y "DÍAS" en el mismo cuerpo, uno arriba y otro abajo del número:
-  // una sola frase que se lee de corrido. Antes "FALTAN" iba chico y no se veía.
+  // una sola frase que se lee de corrido.
   const fitWord = (word) =>
     word ? fitSize(ctx, word, { weight: 600, family: display, size: 118, minSize: 64, maxWidth: TEXT_WIDTH, spacing: 14 }) : 118
   const wordSize = Math.min(fitWord(before), fitWord(after))
@@ -1849,9 +1855,8 @@ function buildCountHero(ctx, countdown, { display }) {
     wordSize,
     before: before && { text: before, y: capTop - 44 },
     after: after && { text: after, y: baseline + wordSize + 34 },
-    target: null,
-    // Ancho de cada cifra: la cuenta y el número final comparten la grilla.
-    cell,
+    // La línea de la que sale el número: apenas debajo del pie de las cifras.
+    line: { y: baseline + 14, half: (cell * parts.digits.length) / 2 + 70 },
     family: display,
   }
   hero.sweep = buildSweep(
@@ -1866,25 +1871,32 @@ function buildCountHero(ctx, countdown, { display }) {
   return hero
 }
 
-const ICE_RGB = [245, 250, 255]
-const SKY_RGB = [117, 191, 234]
-const mixRgb = (a, b, p) => `rgb(${a.map((value, index) => Math.round(lerp(value, b[index], p))).join(', ')})`
-
-function drawHeroWords(ctx, hero, alpha, lift) {
-  if (alpha <= 0) return
+/**
+ * Una palabra que se asienta: entra con el interletrado abierto y un poco
+ * corrida, y se cierra hasta su medida (el mismo gesto que el titular).
+ * `from` es de dónde llega en y (positivo: desde abajo).
+ */
+function drawSettlingWord(ctx, text, y, p, { size, family, spacing, from }) {
+  if (p <= 0) return
+  const e = easeOutQuint(p)
   ctx.save()
-  ctx.globalAlpha = alpha
-  ctx.textAlign = 'center'
-  ctx.font = `600 ${hero.wordSize}px ${hero.family}`
+  ctx.globalAlpha *= easeOutCubic(clamp01(p * 1.7))
+  ctx.font = `600 ${size}px ${family}`
   ctx.fillStyle = ICE
-  if (hero.before) trackedCenter(ctx, hero.before.text, CX, hero.before.y + lift, 14)
-  if (hero.after) trackedCenter(ctx, hero.after.text, CX, hero.after.y - lift, 14)
+  ctx.textAlign = 'center'
+  trackedCenter(ctx, text, CX, y + (1 - e) * from, spacing + (1 - e) * 26)
   ctx.restore()
 }
 
-/** El acercamiento lento del número quieto; se congela cuando empieza a volar. */
+/** El acercamiento lento del número quieto; se congela cuando empieza a salir. */
 function heroPush(time, cue) {
-  return 1 + 0.04 * easeInOutSine(phase(Math.min(time, cue.leave), cue.land, cue.leave - cue.land))
+  return 1 + 0.035 * easeInOutSine(phase(Math.min(time, cue.leave), cue.land, cue.leave - cue.land))
+}
+
+/** Cuándo empieza a salir la cuenta: antes que el turno (va arriba) y antes de que entre el titular. */
+function countExitAt(scene) {
+  const cue = scene.script.count
+  return cue.leave - 0.3
 }
 
 function drawCountHero(ctx, scene, time) {
@@ -1892,117 +1904,110 @@ function drawCountHero(ctx, scene, time) {
   const cue = scene.script.count
   if (!hero || !cue || time < cue.start) return
   const { display } = scene.fonts
-  // Entra nítido y desde abajo (recibe el relevo del nombre): medio segundo a
-  // media opacidad se leía gris, apagado.
-  const enter = easeOutCubic(phase(time, cue.start, 0.35))
-  const rise = (1 - enter) * 90
-  const leave = phase(time, cue.leave, 0.4)
-  const out = 1 - easeOutCubic(leave)
+  // La salida: hacia arriba y apagándose, como el nombre y el turno.
+  const away = easeInCubic(phase(time, countExitAt(scene), COUNT.exit))
+  if (away >= 1) return
 
   // Con turno, la cuenta se achica y sube para dejarle lugar (ver heroLift).
   const { m, dy } = heroLift(time, scene.script)
-  const lifted = (c) => {
-    c.translate(CX, STAGE_Y + dy + rise)
-    c.scale(m, m)
-    c.translate(-CX, -STAGE_Y)
-  }
+  ctx.save()
+  ctx.globalAlpha = 1 - away
+  ctx.translate(CX, STAGE_Y + dy - away * 80)
+  ctx.scale(m, m)
+  ctx.translate(-CX, -STAGE_Y)
 
-  // Sin número ("HOY COMPITO"): el texto grande entra, late y se apaga.
+  // Sin número ("ES HOY"): cada renglón sube desde su propia línea.
   if (!hero.parts.digits.length) {
-    const words = enter * out
-    const lift = (1 - enter) * 26 + easeInCubic(leave) * 30
-    if (words <= 0) return
-    ctx.save()
-    lifted(ctx)
-    ctx.globalAlpha = words
     ctx.font = `${HEADLINE_WEIGHT} ${hero.fit.size}px ${display}`
-    ctx.fillStyle = ICE
     ctx.textAlign = 'center'
-    hero.fit.lines.forEach((line, index) => ctx.fillText(line, CX, hero.baselines[index] + lift))
+    hero.fit.lines.forEach((line, index) => {
+      const r = easeOutQuint(phase(time, cue.start + 0.1 + index * 0.16, COUNT.rise + 0.2))
+      if (r <= 0) return
+      const baseline = hero.baselines[index]
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, baseline - hero.fit.size, WIDTH, hero.fit.size * 1.12)
+      ctx.clip()
+      ctx.fillStyle = metal(ctx, ICE, baseline, hero.fit.size)
+      ctx.fillText(line, CX, baseline + (1 - r) * hero.fit.size * 0.9)
+      ctx.restore()
+    })
     ctx.restore()
     return
   }
 
-  // El número cuenta solo; "FALTAN" y "DÍAS" entran cuando aterriza (así
-  // ninguna cifra en movimiento las cruza) y se apagan antes del vuelo.
-  const arrive = easeOutCubic(phase(time, cue.land - 0.05, 0.45))
-  const words = arrive * out
-  const lift = (1 - arrive) * 22 + easeInCubic(leave) * 30
+  // 1. La anticipación: "FALTAN" se asienta y el filete se abre despacio
+  //    hasta el golpe.
+  if (hero.before) {
+    drawSettlingWord(ctx, hero.before.text, hero.before.y, phase(time, cue.start + 0.05, COUNT.word), {
+      size: hero.wordSize,
+      family: hero.family,
+      spacing: 14,
+      from: -16,
+    })
+  }
+  const open = easeInOutSine(phase(time, cue.start + 0.25, cue.land - cue.start - 0.25))
+  const fade = 1 - easeOutCubic(phase(time, cue.land + 0.05, 0.6))
+  if (open > 0 && fade > 0) {
+    ctx.save()
+    ctx.globalAlpha *= fade
+    const w = hero.line.half * open
+    const rule = ctx.createLinearGradient(CX - w, 0, CX + w, 0)
+    rule.addColorStop(0, 'rgba(117, 191, 234, 0)')
+    rule.addColorStop(0.5, 'rgba(245, 250, 255, 0.9)')
+    rule.addColorStop(1, 'rgba(117, 191, 234, 0)')
+    ctx.fillStyle = rule
+    ctx.fillRect(CX - w, hero.line.y - 1, w * 2, 3)
+    ctx.restore()
+  }
 
-  // Sin lugar en el cartel al que volar, el número se apaga con las palabras.
-  const target = hero.target
-  const fly = target ? easeInOutCubic(phase(time, cue.leave, HERO.flight)) : 0
-  if (fly >= 1 || (!target && enter * out <= 0)) return
-
-  ctx.save()
-  lifted(ctx)
-  drawHeroWords(ctx, hero, words, lift)
-  ctx.restore()
-
-  const since = time - cue.land
-  ctx.save()
-  lifted(ctx)
-  ctx.font = `600 ${hero.size}px ${display}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'alphabetic'
-  if (fly <= 0) {
-    // Rueda hasta el día real; al aterrizar entra un poco más grande, se
-    // asienta y, quieto, se acerca apenas a la cámara hasta que vuela.
-    const roll = phase(time, cue.start + 0.15, cue.roll)
-    const punch = since >= 0 ? 1 + 0.07 * (1 - easeOutExpo(phase(time, cue.land, 0.6))) : 1
-    const scale = punch * heroPush(time, cue)
-    ctx.globalAlpha = target ? enter : enter * out
+  // 2. El golpe: el número sube desde la línea. Al pegar el tiempo ya está
+  //    casi entero y se asienta en lo que queda.
+  const rise = easeOutQuint(phase(time, cue.land - COUNT.lead, COUNT.rise))
+  if (rise > 0) {
+    const scale = heroPush(time, cue) * lerp(0.94, 1, rise)
+    ctx.save()
     ctx.translate(CX, STAGE_Y)
     ctx.scale(scale, scale)
-    ctx.translate(-CX, -STAGE_Y)
+    ctx.translate(-CX, -STAGE_Y + (1 - rise) * 70)
+    // Entera siempre, nunca recortada: una cifra a medias se lee como otra
+    // (la mitad de arriba de un 3 es un 7). Sube poco y se enciende.
+    ctx.globalAlpha *= easeOutCubic(clamp01(rise * 1.4))
+    ctx.font = `600 ${hero.size}px ${display}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
     ctx.fillStyle = metal(ctx, ICE, hero.baseline, hero.size)
-    if (roll < 1) {
-      drawCountdownTicks(ctx, hero, roll)
-    } else {
+    hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
+    // Al pegar, las cifras se encienden celestes un instante. Un halo, no un
+    // fogonazo: con más el número se quema en blanco justo en el golpe.
+    const since = time - cue.land
+    const flash = since >= 0 ? Math.exp(-since * 5) : 0
+    if (flash > 0.02) {
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.shadowColor = SKY
+      ctx.shadowBlur = 40
+      ctx.globalAlpha *= COUNT.flash * flash
       hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
-      // El golpe: las cifras se encienden celestes y se apagan. Un halo, no un
-      // fogonazo: con más el número se quemaba en blanco justo al aterrizar.
-      const flash = Math.exp(-Math.max(0, since) * 5.5)
-      if (flash > 0.02) {
-        ctx.globalCompositeOperation = 'lighter'
-        ctx.shadowColor = SKY
-        ctx.shadowBlur = 44
-        ctx.globalAlpha *= 0.42 * flash
-        hero.parts.digits.forEach((digit, index) => ctx.fillText(digit, hero.xs[index], hero.baseline))
-      }
     }
     ctx.restore()
+    // El reflejo cruza el número ya quieto.
     ctx.save()
-    lifted(ctx)
     ctx.translate(CX, STAGE_Y)
     ctx.scale(scale, scale)
     ctx.translate(-CX, -STAGE_Y)
-    drawSweep(ctx, hero.sweep, phase(time, cue.land + 0.3, 0.95), 160)
+    drawSweep(ctx, hero.sweep, phase(time, cue.land + 0.35, 0.95), 160)
     ctx.restore()
-    return
   }
 
-  // El vuelo: cada cifra va del centro a su celda de la cápsula, achicándose y
-  // virando de hielo a celeste, hasta calzar con la que queda en el cartel.
-  // Sale de donde la dejó el acercamiento, sin salto.
-  // Con turno, sale de donde lo dejó el achique (el vuelo no hereda `lifted`).
-  ctx.restore()
-  ctx.save()
-  ctx.font = `600 ${hero.size}px ${display}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'alphabetic'
-  const push = heroPush(time, cue) * m
-  const scale = lerp(push, target.size / hero.size, fly)
-  const fromY = STAGE_Y + dy + (hero.baseline - STAGE_Y) * push
-  ctx.fillStyle = mixRgb(ICE_RGB, SKY_RGB, fly)
-  hero.parts.digits.forEach((digit, index) => {
-    const fromX = CX + (hero.xs[index] - CX) * push
-    ctx.save()
-    ctx.translate(lerp(fromX, target.xs[index], fly), lerp(fromY, target.baseline, fly))
-    ctx.scale(scale, scale)
-    ctx.fillText(digit, 0, 0)
-    ctx.restore()
-  })
+  // 3. "DÍAS" cierra la frase después del golpe, desde abajo.
+  if (hero.after) {
+    drawSettlingWord(ctx, hero.after.text, hero.after.y, phase(time, cue.land + 0.14, COUNT.word * 0.8), {
+      size: hero.wordSize,
+      family: hero.family,
+      spacing: 14,
+      from: 16,
+    })
+  }
   ctx.restore()
 }
 
@@ -2173,7 +2178,7 @@ function eyebrowBlock(text, { body }) {
       return [
         item(start, 1, 'rise', (c, p = 1) => {
           c.fillStyle = SKY
-          c.font = `600 24px ${body}`
+          c.font = `600 28px ${body}`
           trackedCenter(c, text, CX, y + 24, 9 + (1 - easeOutCubic(p)) * 10)
         }),
       ]
@@ -2191,7 +2196,7 @@ function eyebrowBlock(text, { body }) {
  *   open: cuánto más ancho entra el renglón · settle: lo que tarda en cerrarse
  *   glow: brillo máximo del encendido · fade: qué tan rápido se apaga
  */
-const LETTERS = Object.freeze({ open: 0.26, settle: 1.15, glow: 0.55, fade: 4 })
+const LETTERS = Object.freeze({ open: 0.26, settle: 1.15, glow: 0.36, fade: 4 })
 
 function headlineBlock(fit, { family, color }) {
   const { size, lines } = fit
@@ -2365,49 +2370,13 @@ function splitCountdown(text, value) {
 }
 
 /**
- * La cuenta hacia el día real (9, 8, 7… 3), siempre en el mismo lugar: cada
- * número se queda un instante y se va hacia la cámara desvaneciéndose mientras
- * el siguiente llega desde el fondo. Arranca rápido y se frena, así el último
- * pesa. Las cifras van en la grilla del número final: no hay salto al llegar.
+ * Cuenta regresiva del cartel: "—— FALTAN 3 DÍAS ——", el remate de la pila.
+ * Entra en su turno, como los demás renglones: las palabras se acercan desde
+ * los costados, los filetes se abren hacia afuera y el número sube desde su
+ * línea en celeste (el mismo gesto que el número gigante). "ES HOY" o "ES
+ * MAÑANA" no tienen número: entran las palabras solas.
  */
-const TICKS = Object.freeze({ steps: 6, cut: 0.42, out: 0.16, in: 0.1 })
-
-function drawCountdownTicks(c, hero, p) {
-  const target = Number(hero.parts.digits.join(''))
-  const travel = TICKS.steps * easeOutCubic(p)
-  const step = Math.min(TICKS.steps, Math.floor(travel))
-  // Cada paso es quietud y después el cambio, en la última parte del paso.
-  const change = step >= TICKS.steps ? 0 : clamp01((travel - step - (1 - TICKS.cut)) / TICKS.cut)
-  // El que sale se apaga antes de que el que entra se vea del todo: nunca
-  // quedan dos números superpuestos a media luz.
-  const gone = easeInOutCubic(clamp01(change / 0.6))
-  const come = easeInOutCubic(clamp01((change - 0.4) / 0.6))
-  const base = c.globalAlpha
-  const show = (value, alpha, scale) => {
-    if (alpha <= 0.01) return
-    const text = String(value)
-    const left = CX - (hero.cell * text.length) / 2
-    c.save()
-    c.globalAlpha = base * alpha
-    c.translate(CX, STAGE_Y)
-    c.scale(scale, scale)
-    c.translate(-CX, -STAGE_Y)
-    ;[...text].forEach((digit, index) => c.fillText(digit, left + hero.cell * (index + 0.5), hero.baseline))
-    c.restore()
-  }
-  const current = target + TICKS.steps - step
-  show(current, 1 - gone, 1 + TICKS.out * gone)
-  if (come > 0) show(current - 1, come, 1 - TICKS.in * (1 - come))
-}
-
-/**
- * Cuenta regresiva del cartel: "FALTAN 4 DÍAS" dentro de una cápsula de un
- * píxel. El número llega primero, volando desde el centro del cuadro
- * (`handoff`), y queda solo en su lugar mientras el cartel se arma; la
- * cápsula y las palabras se cierran a su alrededor como remate. "ES HOY" o
- * "ES MAÑANA" no tienen número: entran enteros como remate.
- */
-function countdownBlock(ctx, countdown, { display }, { handoff }) {
+function countdownBlock(ctx, countdown, { display }) {
   const text = String(countdown?.text ?? '').toUpperCase()
   if (!text) return spacer(0)
   const parts = splitCountdown(text, String(countdown.value ?? ''))
@@ -2415,9 +2384,9 @@ function countdownBlock(ctx, countdown, { display }, { handoff }) {
   const size = fitSize(ctx, text, {
     weight: 600,
     family: display,
-    size: 54,
+    size: 50,
     minSize: 36,
-    maxWidth: TEXT_WIDTH - 120,
+    maxWidth: TEXT_WIDTH - 160,
     spacing,
   })
   ctx.font = `600 ${size}px ${display}`
@@ -2426,20 +2395,18 @@ function countdownBlock(ctx, countdown, { display }, { handoff }) {
   const beforeWidth = parts.before ? trackedWidth(ctx, parts.before, spacing) + spacing : 0
   const afterWidth = parts.after ? trackedWidth(ctx, parts.after, spacing) : 0
   const textWidth = beforeWidth + parts.digits.length * cell + afterWidth
-  const pillHeight = Math.round(size * 1.7)
-  const pillWidth = textWidth + 2 * Math.round(size * 0.95)
-  const height = pillHeight + 24
+  const lineHeight = Math.round(size * 1.5)
 
   return {
-    height,
-    build: (y) => {
-      const top = y + 12
-      const middle = top + pillHeight / 2
+    height: lineHeight,
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.16
+      const middle = y + lineHeight / 2
       const baseline = middle + size * 0.34
       const left = CX - textWidth / 2
       const xs = parts.digits.map((_, index) => left + beforeWidth + index * cell + (cell - spacing) / 2)
-      const box = { x: CX - pillWidth / 2, y: top, width: pillWidth, height: pillHeight }
-      const rule = { gap: Math.round(size * 0.7), length: Math.round(size * 1.1) }
+      const rule = { gap: Math.round(size * 0.75), length: Math.round(size * 1.3) }
       const drawWords = (c) => {
         c.font = `600 ${size}px ${display}`
         c.fillStyle = ICE
@@ -2447,74 +2414,57 @@ function countdownBlock(ctx, countdown, { display }, { handoff }) {
         if (parts.before) tracked(c, parts.before, left, baseline, spacing)
         if (parts.after) tracked(c, parts.after, left + beforeWidth + parts.digits.length * cell, baseline, spacing)
       }
-      const drawDigits = (c) => {
+      const drawDigits = (c, rise) => {
         c.font = `600 ${size}px ${display}`
         c.fillStyle = SKY
         c.textAlign = 'center'
-        parts.digits.forEach((digit, index) => c.fillText(digit, xs[index], baseline))
+        parts.digits.forEach((digit, index) => c.fillText(digit, xs[index], baseline + (1 - rise) * size * 0.35))
       }
-      const entries = [
+      return [
         item(
-          0,
-          0.7,
-          'wipe',
+          start,
+          1.1,
+          'raw',
           (c, p = 1) => {
-            // Dos filetes cortos a los costados, que se abren hacia afuera.
-            const e = easeOutCubic(p)
-            c.strokeStyle = 'rgba(117, 191, 234, 0.6)'
+            const e = easeOutQuint(p)
+            const base = c.globalAlpha
+            // Los filetes, hacia afuera.
+            c.strokeStyle = 'rgba(117, 191, 234, 0.55)'
             c.lineWidth = 1.5
-            c.globalAlpha *= clamp01(p * 2)
+            c.globalAlpha = base * clamp01(p * 2)
             c.beginPath()
             c.moveTo(left - rule.gap, middle)
             c.lineTo(left - rule.gap - rule.length * e, middle)
             c.moveTo(left + textWidth + rule.gap, middle)
             c.lineTo(left + textWidth + rule.gap + rule.length * e, middle)
             c.stroke()
-          },
-          { finale: true },
-        ),
-        // Las palabras se acercan al número desde los costados.
-        item(
-          COUNTDOWN.delay,
-          COUNTDOWN.duration,
-          'raw',
-          (c, p = 1) => {
-            const e = easeOutCubic(p)
-            c.globalAlpha *= e
+            // Las palabras se acercan al número desde los costados.
+            c.globalAlpha = base * easeOutCubic(clamp01(p * 1.6))
+            const near = (1 - e) * 26
             c.save()
-            c.translate(-(1 - e) * 22, 0)
             c.beginPath()
-            c.rect(0, top, left + beforeWidth, pillHeight)
+            c.rect(0, y, left + beforeWidth, lineHeight)
             c.clip()
+            c.translate(-near, 0)
             drawWords(c)
             c.restore()
-            c.translate((1 - e) * 22, 0)
+            c.save()
             c.beginPath()
-            c.rect(left + beforeWidth, top, WIDTH, pillHeight)
+            c.rect(left + beforeWidth, y, WIDTH, lineHeight)
             c.clip()
+            c.translate(near, 0)
             drawWords(c)
-          },
-          {
-            countdown: true,
-            box,
-            finale: true,
-            shape: (c) => {
-              drawWords(c)
-              drawDigits(c)
-            },
+            c.restore()
+            // El número sube un poco después de las palabras, entero (una cifra
+            // recortada se lee como otra).
+            if (!parts.digits.length) return
+            const rise = easeOutQuint(clamp01((p - 0.18) / 0.6))
+            if (rise <= 0) return
+            c.globalAlpha = base * easeOutCubic(clamp01(rise * 1.4))
+            drawDigits(c, rise)
           },
         ),
       ]
-      if (parts.digits.length) {
-        // El número, quieto en su lugar desde que aterriza el que vuela.
-        entries.push(
-          item(handoff ?? 0, 0.001, 'raw', drawDigits, {
-            finale: handoff == null,
-            digits: { xs, baseline, size },
-          }),
-        )
-      }
-      return entries
     },
   }
 }
@@ -2532,12 +2482,12 @@ function nameBlock(ctx, name, { display }) {
   const chars = [...value]
   const font = (size) => `${HEADLINE_WEIGHT} ${size}px ${display}`
   // A lo ancho entra con su interletrado: se achica hasta que quepa.
-  let size = 84
+  let size = 96
   const widthAt = (px) => {
     ctx.font = font(px)
     return ctx.measureText(value).width + NAME_TRACK * (chars.length - 1)
   }
-  while (size > 52 && widthAt(size) > TEXT_WIDTH) size -= 2
+  while (size > 56 && widthAt(size) > TEXT_WIDTH) size -= 2
   ctx.font = font(size)
   const total = widthAt(size)
   const left = CX - total / 2
@@ -2641,7 +2591,7 @@ function competitorClassBlock(ctx, event, { display }) {
   const text = classText(parts)
   if (!text) return spacer(0)
   const spacing = 5
-  const size = fitSize(ctx, text, { weight: 600, family: display, size: 46, minSize: 30, maxWidth: TEXT_WIDTH, spacing })
+  const size = fitSize(ctx, text, { weight: 600, family: display, size: 40, minSize: 30, maxWidth: TEXT_WIDTH, spacing })
   return {
     height: Math.round(size * 1.5),
     build: (y, clock) => {
@@ -2672,7 +2622,7 @@ function fitTitle(ctx, text, rest, { family, maxSize, minSize, maxLines }) {
 
 const heightOf = (blocks) => blocks.reduce((sum, block) => sum + block.height, 0)
 
-function eventItems(ctx, data, fonts, start, script) {
+function eventItems(ctx, data, fonts, start) {
   const { display, body } = fonts
   const { labels, event } = data
   const { name } = splitYear(event.title)
@@ -2684,25 +2634,28 @@ function eventItems(ctx, data, fonts, start, script) {
   const dateLine = slot ? [slot.day, slot.time].filter(Boolean).join(' · ') : event.dateLine
   const place = slot ? [slot.session, slot.platform].filter(Boolean).join(' · ') : event.place
 
+  // Tres niveles, como un afiche: el torneo, quién compite (nombre y
+  // categoría, juntos) y cuándo (su día y hora, la tanda). La cuenta
+  // regresiva cierra la pila entre filetes: es el remate, no un dato más en
+  // el medio. El aire separa los grupos; dentro de cada grupo, apretado.
   const after = [
-    spacer(64),
+    spacer(58),
+    nameBlock(ctx, data.athleteName, fonts),
+    competitorClassBlock(ctx, event, fonts),
+    spacer(56),
     lineBlock(ctx, dateLine, {
-      height: 82,
-      offset: 62,
+      height: 72,
+      offset: 54,
       weight: 600,
       family: display,
-      size: 66,
-      minSize: 44,
+      size: 58,
+      minSize: 42,
       color: ICE,
       spacing: 4,
       upper: true,
     }),
-    lineBlock(ctx, place, { height: 52, offset: 36, weight: 600, family: body, size: 28, minSize: 22, color: MUTED, spacing: 4, upper: true }),
-    ...(event.countdown
-      ? [spacer(24), countdownBlock(ctx, event.countdown, fonts, { handoff: script.handoff }), spacer(30)]
-      : [spacer(34)]),
-    nameBlock(ctx, data.athleteName, fonts),
-    competitorClassBlock(ctx, event, fonts),
+    lineBlock(ctx, place, { height: 50, offset: 36, weight: 600, family: body, size: 28, minSize: 26, color: MUTED, spacing: 4, upper: true }),
+    ...(event.countdown ? [spacer(44), countdownBlock(ctx, event.countdown, fonts)] : []),
   ]
   const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
   const title = fitTitle(ctx, name, eyebrow.height + heightOf(after), {
@@ -2850,8 +2803,8 @@ function footerItems({ body, labels }, start) {
   if (!site) return []
   return [
     item(start + 0.2, 1, 'rise', (ctx, p = 1) => {
-      ctx.font = `500 20px ${body}`
-      ctx.fillStyle = MUTED
+      ctx.font = `500 28px ${body}`
+      ctx.fillStyle = 'rgba(245, 250, 255, 0.42)'
       // Se asienta cerrando el espaciado, como el rótulo del cartel.
       trackedCenter(ctx, site.toUpperCase(), CX, y, 8 + (1 - easeOutCubic(p)) * 8)
     }),
@@ -2879,7 +2832,7 @@ function drawItem(ctx, entry, time) {
     entry.draw(ctx, 1)
   } else {
     ctx.globalAlpha = easeOutCubic(p)
-    ctx.translate(0, (1 - easeOutQuint(p)) * 24)
+    ctx.translate(0, (1 - easeOutQuint(p)) * 16)
     entry.draw(ctx, p)
   }
   ctx.restore()
@@ -2979,14 +2932,6 @@ function headlineSweep(items) {
     width: WIDTH,
     height: bottom - top,
   })
-}
-
-/** Reflejo sobre la cuenta regresiva, cuando el número aterriza. */
-function countdownSweep(items) {
-  const entry = items.find((candidate) => candidate.countdown)
-  if (!entry) return null
-  const sweep = buildSweep((c) => (entry.shape ? entry.shape(c) : entry.draw(c, 1)), entry.box)
-  return sweep && { ...sweep, start: entry.start + entry.duration + COUNT_GLINT.delay }
 }
 
 /** Máscara del cartel entero (escudos del encabezado y todos los ítems), para el brillo final. */
@@ -3098,33 +3043,29 @@ export async function prepareStoryScene(data, { duration } = {}) {
     data.kind === 'result' && data.result?.title
       ? resultItems(measure, data, fonts, start)
       : isEvent
-        ? eventItems(measure, data, fonts, start, script)
+        ? eventItems(measure, data, fonts, start)
         : pluItems(measure, data, fonts, start)
-  const items = [...piece.items, ...footerItems({ body, labels: data.labels }, piece.end + 0.2)]
+  const items = [...piece.items, ...footerItems({ body, labels: data.labels }, piece.end)]
   // En los cortos el cartel se arma más rápido: mismas entradas, comprimidas
-  // desde que empieza. El número que llega desde el escenario no se toca: su
-  // momento es el del vuelo.
+  // desde que empieza.
   if (script.tempo !== 1) {
     for (const entry of items) {
-      if (entry.digits && script.handoff != null) continue
       entry.start = start + (entry.start - start) / script.tempo
       entry.duration /= script.tempo
     }
   }
-  // El número protagonista vuela hasta donde la cápsula del cartel lo deja.
-  if (countHero) countHero.target = items.find((entry) => entry.digits)?.digits ?? null
-
   const sheen = headlineSweep(items)
-  const countSweep = countdownSweep(items)
   // El tramo armado empieza cuando todo entró y pasaron los primeros reflejos.
   // Arranca en un compás: el brillo final sale con un acento del pulso.
-  const holdStart = onBar(
+  // En los cortos el compás siguiente puede caer después del final: se
+  // adelanta lo justo para que el brillo entre, nunca antes de que todo esté.
+  const ready =
     Math.max(
       ...items.map((entry) => entry.start + entry.duration),
       start + SHEEN.delay / script.tempo + SHEEN.duration,
-      countSweep ? countSweep.start + COUNT_GLINT.duration : 0,
-    ) + 0.4,
-  )
+    ) + 0.3
+  const latest = storyStillTime(length) - FINALE.duration - FINALE.tail - 0.05
+  const holdStart = Math.max(ready, Math.min(onBar(ready), latest))
   const finale = finaleSweep(items, lockup)
 
   return {
@@ -3149,7 +3090,6 @@ export async function prepareStoryScene(data, { duration } = {}) {
     items,
     blockStart: start,
     sheen,
-    countSweep,
     finale,
     holdStart,
   }
@@ -3212,9 +3152,6 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   applyDepth(ctx, { scale: 1 + (CAMERA.from - 1) * travel, shift: 0 })
   for (const entry of scene.items) drawItem(ctx, entry, t)
   drawSweep(ctx, scene.sheen, phase(t, scene.blockStart + SHEEN.delay / scene.script.tempo, SHEEN.duration), SHEEN.band)
-  if (scene.countSweep) {
-    drawSweep(ctx, scene.countSweep, phase(t, scene.countSweep.start, COUNT_GLINT.duration), COUNT_GLINT.band)
-  }
   drawFinaleGlint(ctx, scene, t, end)
   drawNameReveal(ctx, scene, t)
   drawCountHero(ctx, scene, t)
