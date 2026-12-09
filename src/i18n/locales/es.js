@@ -5639,6 +5639,8 @@ export default {
     formatVideo: 'Video',
     durationAria: 'Duración del video',
     durationOption: '{{count}} s',
+    musicHintChorus: 'En Instagram, poné tu tema desde el estribillo: el video explota de entrada.',
+    musicHintDrop: 'En Instagram, hacé arrancar tu tema unos 6 segundos antes del drop: el número aterriza justo ahí.',
     videoHint: 'Video de {{count}} segundos en 1080 × 1920, listo para tu historia. No lleva tu QR.',
     videoWorking: 'Preparando el video… mientras tanto podés compartir la imagen.',
     videoSaved: 'Listo: el video quedó guardado. Subilo a tu historia y etiquetá a @pluarg.',

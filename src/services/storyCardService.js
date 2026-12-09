@@ -82,8 +82,8 @@ export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
  *              reflejo recorre cada pieza por turno.
  *
  * Todo corre sobre un pulso de 120 BPM (`PULSE`): las llegadas caen en un
- * tiempo y cada compás libre (2 s) lleva un acento corto de luz y cámara, hasta
- * el último segundo, así el video nunca queda atrás de la canción que se ponga.
+ * tiempo y son golpes; en cada compás libre (2 s) el foco respira, sin golpe,
+ * así no choca con un tema de otro tempo y el video nunca queda quieto.
  *
  * El de 20 s tiene el mismo guion con más aire: el nombre y el número quedan
  * más tiempo en pantalla y el cartel armado dura más. El PNG es el último
@@ -125,8 +125,8 @@ const IMPACT = 0.2
 // canción que no conocemos, pero sí darle al video un pulso propio, que con
 // casi cualquier tema se lee como golpe (y con los de ~120 BPM coincide). Las
 // llegadas (el nombre que se enciende, el número que aterriza, el número que
-// entra en el cartel) caen en un tiempo, y cada compás (4 tiempos = 2 s) hay
-// un acento: un latido del foco y un empujón de cámara cortos.
+// entra en el cartel) caen en un tiempo y son golpes; en cada compás libre
+// (4 tiempos = 2 s) el foco solo respira (ver `ACCENT`).
 const PULSE = Object.freeze({ beat: 0.5, bar: 2 })
 
 /** El primer tiempo del pulso desde `time` (o `time`, si ya cae en uno). */
@@ -1148,34 +1148,57 @@ function beamLevel(time, hit, script) {
 }
 
 /**
- * Los acentos: en el pulso, un golpe corto y seco (sube en un cuadro y se
- * apaga en ~0,4 s) que se lee como golpe con la canción que sea.
+ * Los acentos. Dos clases:
+ *   - golpes, en las llegadas del guion (apertura, nombre, drop, cartel): suben
+ *     en un cuadro y se apagan en ~0,4 s, con latido del foco y empujón de
+ *     cámara. Son pocos y aislados: con cualquier canción se leen como golpe.
+ *   - respiraciones, en cada compás libre: solo luz, que sube y baja suave
+ *     (sin ataque ni cámara). El pulso fijo de 120 BPM se corre de a poco con un
+ *     tema de otro tempo; un golpe periódico a destiempo se nota, una
+ *     respiración no. Así el video nunca queda quieto ni choca con la canción.
+ *
  *   light: cuánto late el foco · punch: empujón de cámara · decay: caída
- *   soft: fuerza del acento de compás frente a una llegada
- *   reach: hasta dónde se dibuja · tail: ninguno empieza tan cerca del final
- *   (la imagen fija, que es el último cuadro, no lleva ninguno)
+ *   reach: hasta dónde se dibuja un golpe · tail: ningún golpe empieza tan
+ *   cerca del final (la imagen fija, que es el último cuadro, no lleva ninguno)
+ *   breath: fuerza y largo de la respiración (termina antes del final)
  */
-const ACCENT = Object.freeze({ light: 0.55, punch: 0.024, decay: 7, soft: 0.5, reach: 0.7, tail: 0.75 })
+const ACCENT = Object.freeze({
+  light: 0.55,
+  punch: 0.024,
+  decay: 7,
+  reach: 0.7,
+  tail: 0.75,
+  breath: { strength: 0.45, width: 1.3 },
+})
 
-/** Las llegadas del guion con fuerza plena y un acento suave en cada compás libre. */
+/** Las llegadas del guion como golpes y una respiración en cada compás libre. */
 function storyAccents(script, end) {
-  const accents = script.hits.map((at) => ({ at, strength: 1 }))
-  for (let at = onBar(IMPACT + PULSE.bar); at <= end - ACCENT.tail; at += PULSE.bar) {
+  const accents = script.hits.filter((at) => at <= end - ACCENT.tail).map((at) => ({ at, strength: 1 }))
+  for (let at = onBar(IMPACT + PULSE.bar); at <= end - ACCENT.breath.width - 0.05; at += PULSE.bar) {
     // Un compás pegado a una llegada no suma: serían dos golpes en uno.
     if (script.hits.some((hit) => Math.abs(hit - at) < 0.9)) continue
     // En la subida al drop, silencio: el golpe se siente por contraste.
     if (script.drop != null && at > script.rise && at < script.drop) continue
-    accents.push({ at, strength: ACCENT.soft })
+    accents.push({ at, strength: ACCENT.breath.strength, soft: true })
   }
-  return accents.filter(({ at }) => at <= end - ACCENT.tail)
+  return accents
 }
 
-/** Cuánto pesan los acentos en `time` (0 entre golpes). */
-function accentLevel(time, accents) {
+/**
+ * Cuánto pesan los acentos en `time` (0 entre medio). Con `soft: false`, solo
+ * los golpes (lo que mueve la cámara).
+ */
+function accentLevel(time, accents, { soft = true } = {}) {
   let level = 0
-  for (const { at, strength } of accents) {
-    const since = time - at
-    if (since >= 0 && since < ACCENT.reach) level += strength * Math.exp(-since * ACCENT.decay)
+  for (const accent of accents) {
+    const since = time - accent.at
+    if (since < 0) continue
+    if (accent.soft) {
+      // Sube y baja como una respiración: sin ataque, no se lee como golpe.
+      if (soft && since < ACCENT.breath.width) level += accent.strength * Math.sin((Math.PI * since) / ACCENT.breath.width) ** 2
+    } else if (since < ACCENT.reach) {
+      level += accent.strength * Math.exp(-since * ACCENT.decay)
+    }
   }
   return level
 }
@@ -3269,7 +3292,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   }
   // Empujón de cámara en cada acento del pulso (y en el drop), centrado en el
   // escenario.
-  const push = ACCENT.punch * accentLevel(t, scene.accents) + burstPunch(drop, DROP.punch)
+  const push = ACCENT.punch * accentLevel(t, scene.accents, { soft: false }) + burstPunch(drop, DROP.punch)
   if (push > 0.0005) {
     ctx.translate(CX, STAGE_Y)
     ctx.scale(1 + push, 1 + push)

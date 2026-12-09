@@ -502,6 +502,15 @@
   min-height: 44px;
 }
 
+.share-story__music {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 2px 0 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
 /* El modal es isla oscura también en tema claro: el selector conserva su
    versión oscura (la clara pinta una pastilla blanca sobre obsidiana). */
 [data-theme='light'] .share-story__format .segmented-switch {
