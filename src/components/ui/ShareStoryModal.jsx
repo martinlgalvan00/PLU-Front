@@ -7,7 +7,7 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
   STORY_DURATIONS,
   STORY_STYLES,
-  STORY_TIMELINE,
+  STORY_DEFAULT_DURATION,
   renderStoryCard,
 } from '../../services/storyCardService.js'
 import {
@@ -80,7 +80,7 @@ export default function ShareStoryModal({
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
   const videoAvailable = video && canRenderStoryVideo()
   const [format, setFormat] = useState(videoAvailable ? 'video' : 'image')
-  const [duration, setDuration] = useState(STORY_TIMELINE.duration)
+  const [duration, setDuration] = useState(STORY_DEFAULT_DURATION)
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [withPhoto, setWithPhoto] = useState(true)
   // Por diseño y variante ("event|obsidiana:foto"): la URL del PNG o 'error'.

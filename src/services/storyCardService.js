@@ -92,8 +92,11 @@ export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
  * cuadro del video de 15 s (`STORY_STILL_TIME`); el de 20 s termina en la
  * misma pieza (solo cambia por dónde anda el polvo).
  */
-export const STORY_DURATIONS = Object.freeze([15, 20])
-export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: STORY_DURATIONS[0] })
+export const STORY_DURATIONS = Object.freeze([5, 7, 15, 20])
+// La pieza completa (y la imagen fija, su último cuadro) es la de 15 s.
+export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 15 })
+// La que se ofrece primero: se genera rápido en el teléfono y explota enseguida.
+export const STORY_DEFAULT_DURATION = 7
 
 /** Segundo del último cuadro de un video de `duration` segundos. */
 export function storyStillTime(duration = STORY_TIMELINE.duration) {
@@ -149,8 +152,9 @@ const PRELIT = Object.freeze({ beam: 0.5, base: 0.62, marks: 0.6, marksScale: 0.
 const LEAD = Object.freeze({ alpha: 0.92, scale: 1.8, slide: 0.6, follow: 0.06 })
 
 const INTRO = Object.freeze({
-  // El sello sube al encabezado.
-  flight: { start: IMPACT + 1.3, duration: 0.95 },
+  // El sello sube al encabezado (cuándo empieza depende de la duración: ver
+  // `SHAPES`).
+  flight: { duration: 0.95 },
   // Reflejo que cruza los escudos ya encendidos, antes de subir.
   glint: { start: IMPACT + 0.52, duration: 0.66, band: 130 },
 })
@@ -163,51 +167,108 @@ const STAGE_Y = 990
 // aterriza y vuela achicándose a su lugar en el cartel.
 const HERO = Object.freeze({ size: 620, roll: 1.25, flight: 0.8 })
 
-// Lo que cada duración le suma a los dos momentos quietos (el nombre encendido
-// y el número aterrizado). Las entradas van a la misma velocidad en las dos: el
-// de 20 s no es el de 15 en cámara lenta, se toma más tiempo donde luce y deja
-// más cartel armado para leer al final.
-const HOLDS = Object.freeze({ 15: { name: 0, count: 0 }, 20: { name: 1, count: 1.3 } })
+// El guion de cada duración.
+//   flight: cuándo sube el sello, desde el impacto
+//   name: si el nombre se forma de polvo · hero: si el número rueda gigante
+//   roll: lo que tarda en contar · hold: el número quieto antes de volar
+//   holds: lo que el de 20 s le suma al nombre y al número (más cartel para leer)
+//   countAt/blockAt: dónde arranca el número o el cartel cuando no hay nombre
+//   tempo: qué tan rápido se arma el cartel (1 = la pieza completa)
+//   schedule: si hay lugar para el tramo del horario después del golpe
+// En 15 y 20 s el golpe grande (el número que aterriza) cae entre los 5 y los
+// 7 s: si la canción arranca antes del estribillo, ahí suele llegar el drop.
+// Los cortos explotan de entrada y van directo: en 5 s no entra ni el nombre
+// de polvo ni el número gigante (los dos están en el cartel).
+const SHAPES = Object.freeze({
+  5: { flight: 0.5, name: false, hero: false, blockAt: 1, tempo: 1.5, schedule: false },
+  7: { flight: 0.7, name: false, hero: true, roll: 1, hold: 0.6, countAt: 1.1, blockAt: 1, tempo: 1.4, schedule: false },
+  15: { flight: 1.3, name: true, hero: true, roll: HERO.roll, hold: 0.85, holds: { name: 0, count: 0 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
+  20: { flight: 1.3, name: true, hero: true, roll: HERO.roll, hold: 0.85, holds: { name: 0.3, count: 2 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
+})
+
+// El tramo del horario (después del golpe): cuánto después de aterrizar el
+// número entra y cuánto queda encendido.
+const SCHEDULE = Object.freeze({ after: 0.85, rise: 0.5, lit: 1.5 })
 
 /**
- * Los tiempos de los tramos del medio para una duración (el sello es igual en
- * todas). `name` y `count` dicen si la pieza tiene nombre y cuenta regresiva:
- * el tramo que falta no deja hueco.
+ * Los tiempos de los tramos para una duración. `name`, `count` y `schedule`
+ * dicen si la pieza tiene nombre, cuenta regresiva y horario: el tramo que
+ * falta (o que no entra en esa duración) no deja hueco.
  *
- *   name:  { start, lit, out }   el polvo vuela, las letras se encienden, el viento
- *   count: { start, land, leave } entra el número, aterriza, vuela al cartel
+ *   intro: cuándo sube el sello · tempo: velocidad del armado del cartel
+ *   name:     { start, lit, out }        el polvo vuela, las letras se encienden, el viento
+ *   count:    { start, roll, land, leave } entra el número, cuenta, aterriza, vuela al cartel
+ *   schedule: { start, lit, out }        el horario, entre que aterriza el número y que vuela
  *   block: cuándo empieza a armarse el cartel
  *   handoff: cuándo el número llega a su lugar en el cartel
+ *   drop: el golpe grande (el número que aterriza), con su subida desde `rise`
  *   hits: las llegadas, cada una en un tiempo del pulso (`PULSE`)
  */
-export function storyScript(duration, { name = true, count = true } = {}) {
-  const hold = HOLDS[storyDuration(duration)]
-  const script = { name: null, count: null, block: 0, handoff: null, hits: [] }
-  let at = IMPACT + 2.1
+export function storyScript(duration, { name = true, count = true, schedule = false } = {}) {
+  const shape = SHAPES[storyDuration(duration)]
+  const holds = shape.holds ?? { name: 0, count: 0 }
+  const script = {
+    intro: IMPACT + shape.flight,
+    tempo: shape.tempo,
+    name: null,
+    count: null,
+    schedule: null,
+    block: 0,
+    handoff: null,
+    drop: null,
+    rise: null,
+    hits: [],
+  }
+  const withName = name && shape.name
+  const withCount = count && shape.hero
+  const withSchedule = schedule && shape.schedule
+  let at = IMPACT + (shape.countAt ?? 0)
   // Ritmo apretado a propósito: el cartel armado es lo que se lee y se
-  // captura, y en el de 15 s quedaba quieto apenas 2 s. Cada tramo se corre
-  // lo justo (menos de un tiempo) para que su llegada caiga en el pulso.
-  if (name) {
+  // captura. Cada tramo se corre lo justo (menos de un tiempo) para que su
+  // llegada caiga en el pulso.
+  if (withName) {
     const lit = onBeat(IMPACT + 1.85 + 1.1)
-    script.name = { start: lit - 1.1, lit, out: lit + 1.15 + hold.name }
+    script.name = { start: lit - 1.1, lit, out: lit + 1.15 + holds.name }
     script.hits.push(lit)
     // Lo que tarda el polvo del nombre en juntarse en el centro.
-    at = script.name.out + (count ? 0.6 : 0.45)
+    at = script.name.out + (withCount ? 0.6 : 0.45)
   }
-  if (count) {
-    const land = onBeat(at + 0.15 + HERO.roll)
-    const handoff = onBeat(land + 0.85 + hold.count + HERO.flight)
+  if (withCount) {
+    const land = onBeat(at + 0.15 + shape.roll)
+    let ready = land + shape.hold + holds.count
+    if (withSchedule) {
+      const lit = onBeat(land + SCHEDULE.after + SCHEDULE.rise)
+      // El horario se apaga justo cuando el número sale volando, y el número
+      // llega al cartel en un tiempo del pulso.
+      const out = onBeat(Math.max(ready, lit + SCHEDULE.lit) + HERO.flight) - HERO.flight
+      script.schedule = { start: lit - SCHEDULE.rise, lit, out }
+      script.hits.push(lit)
+      ready = out
+    }
+    const handoff = onBeat(ready + HERO.flight)
     const leave = handoff - HERO.flight
-    script.count = { start: land - 0.15 - HERO.roll, land, leave }
+    script.count = { start: land - 0.15 - shape.roll, roll: shape.roll, land, leave }
     script.block = leave + 0.35
     script.handoff = handoff
+    script.drop = land
+    // La subida: desde que el nombre se apaga (o entra el número) hasta el golpe.
+    script.rise = script.name ? script.name.out : script.count.start
     script.hits.push(land, handoff)
   } else {
+    let from = withName ? script.name.out + 0.55 : IMPACT + shape.blockAt
+    if (withSchedule) {
+      // Sin número, el horario ocupa su lugar en el escenario.
+      const lit = onBeat(at + SCHEDULE.rise)
+      script.schedule = { start: lit - SCHEDULE.rise, lit, out: lit + SCHEDULE.lit }
+      script.hits.push(lit)
+      from = script.schedule.out + 0.35
+    }
     // Sin número, la llegada es el titular del cartel que se asienta.
-    const settle = onBeat((name ? script.name.out + 0.55 : IMPACT + 1.95) + TITLE_SETTLE)
-    script.block = settle - TITLE_SETTLE
+    const settle = onBeat(from + TITLE_SETTLE / shape.tempo)
+    script.block = settle - TITLE_SETTLE / shape.tempo
     script.hits.push(settle)
   }
+  script.hits.sort((a, b) => a - b)
   return script
 }
 
@@ -1072,13 +1133,20 @@ const TITLE_SETTLE = 0.75
 /** Cuánto se apaga el polvo una vez armado el cartel. */
 const CALM = 0.5
 
-function beamLevel(time, hit) {
+function beamLevel(time, hit, script) {
   if (time < IMPACT) return 0
   const since = time - IMPACT
   const on = easeOutCubic(phase(time, IMPACT, 0.45))
   const breathe = 1 + 0.08 * Math.sin(time * 1.4) + 0.04 * Math.sin(time * 3.1 + 1.2)
+  // En la subida al drop el foco baja de a poco; en el drop se dispara.
+  let drop = 0
+  let dim = 1
+  if (script?.drop != null) {
+    if (time < script.drop) dim = 1 - DROP.dim * phase(time, script.rise, script.drop - script.rise) ** 3
+    else drop = DROP.light * Math.exp(-(time - script.drop) * 4.5)
+  }
   // En cada acento del pulso el foco late (y con él todo el polvo).
-  return on * breathe + 0.9 * Math.exp(-since * 4.5) + ACCENT.light * hit
+  return on * breathe * dim + 0.9 * Math.exp(-since * 4.5) + drop + ACCENT.light * hit
 }
 
 /**
@@ -1097,6 +1165,8 @@ function storyAccents(script, end) {
   for (let at = onBar(IMPACT + PULSE.bar); at <= end - ACCENT.tail; at += PULSE.bar) {
     // Un compás pegado a una llegada no suma: serían dos golpes en uno.
     if (script.hits.some((hit) => Math.abs(hit - at) < 0.9)) continue
+    // En la subida al drop, silencio: el golpe se siente por contraste.
+    if (script.drop != null && at > script.rise && at < script.drop) continue
     accents.push({ at, strength: ACCENT.soft })
   }
   return accents.filter(({ at }) => at <= end - ACCENT.tail)
@@ -1195,7 +1265,7 @@ function drawLight(ctx, scene, time, travel) {
     return
   }
   const hit = accentLevel(time, scene.accents)
-  const level = beamLevel(time, hit)
+  const level = beamLevel(time, hit, scene.script)
   const origin = { x: CX, y: scene.lockup.centerY }
   // Cuando se arma el cartel el aire se asienta: el polvo baja a la mitad y
   // el texto queda limpio (también en la imagen fija, que es el último cuadro).
@@ -1355,8 +1425,8 @@ function drawMarksAt(ctx, lockup, boxes) {
 
 function drawLockup(ctx, scene, time) {
   const { lockup, fonts, labels } = scene
-  const flight = easeInOutCubic(phase(time, INTRO.flight.start, INTRO.flight.duration))
-  const introFade = 1 - phase(time, INTRO.flight.start - 0.05, 0.4)
+  const flight = easeInOutCubic(phase(time, scene.script.intro, INTRO.flight.duration))
+  const introFade = 1 - phase(time, scene.script.intro - 0.05, 0.4)
 
   // Halo detrás del sello mientras está en el centro.
   if (introFade > 0 && lockup.marks.length) {
@@ -1510,13 +1580,23 @@ function drawLockup(ctx, scene, time) {
  * sale de ahí hasta pasar los bordes.
  */
 function drawImpact(ctx, scene, time) {
-  if (time < IMPACT) return
-  const since = time - IMPACT
-  const { x, y } = { x: CX, y: scene.lockup.centerY }
+  drawBurst(ctx, time - IMPACT, CX, scene.lockup.centerY, scene.lockup.big * 0.8, 1)
+  // El drop: el número que aterriza explota igual que la apertura, un poco
+  // más contenido (el número ya trae su propio destello).
+  if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, DROP.burst)
+}
+
+/**
+ * Un golpe: fogonazo, destello anamórfico y onda de luz que sale desde
+ * `from` px del centro (x, y) hasta pasar los bordes. `since` son los
+ * segundos desde el golpe; `strength` escala el brillo.
+ */
+function drawBurst(ctx, since, x, y, from, strength) {
+  if (since < 0 || since > 1.6) return
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
 
-  const flash = Math.exp(-since * 7)
+  const flash = Math.exp(-since * 7) * strength
   if (flash > 0.01) {
     const r = 760
     const glow = ctx.createRadialGradient(x, y, 0, x, y, r)
@@ -1524,31 +1604,30 @@ function drawImpact(ctx, scene, time) {
     glow.addColorStop(0.16, 'rgba(117, 191, 234, 0.32)')
     glow.addColorStop(0.5, 'rgba(117, 191, 234, 0.06)')
     glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
-    ctx.globalAlpha = flash
+    ctx.globalAlpha = Math.min(1, flash)
     ctx.fillStyle = glow
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
   }
 
   // El destello cruza el cuadro: se estira desde el centro en un instante y
   // se apaga despacio.
-  drawFlare(ctx, x, y, Math.exp(-since * 2.6), lerp(220, WIDTH * 1.1, easeOutExpo(phase(time, IMPACT, 0.35))))
+  drawFlare(ctx, x, y, Math.exp(-since * 2.6) * strength, lerp(220, WIDTH * 1.1, easeOutExpo(clamp01(since / 0.35))))
 
-  // La onda nace en el borde del sello (no encima de los escudos) y se abre
-  // hasta pasar las esquinas; entra en dos cuadros para no ser un aro plano.
-  const wave = phase(time, IMPACT, 1.1)
+  // La onda nace en el borde de lo que explota (no encima) y se abre hasta
+  // pasar las esquinas; entra en dos cuadros para no ser un aro plano.
+  const wave = clamp01(since / 1.1)
   if (wave < 1) {
-    const from = scene.lockup.big * 0.8
     const grow = easeOutCubic(wave)
-    const fade = (1 - wave) ** 1.6 * clamp01(since / 0.06)
-    ctx.globalAlpha = 0.5 * fade
+    const fade = (1 - wave) ** 1.6 * clamp01(since / 0.06) * strength
+    ctx.globalAlpha = Math.min(1, 0.5 * fade)
     ctx.strokeStyle = ICE
     ctx.lineWidth = 1.5 + 4 * (1 - grow)
     ctx.beginPath()
     ctx.arc(x, y, from + grow * 1150, 0, TAU)
     ctx.stroke()
     // Un eco más fino que sale un instante después.
-    const echo = easeOutCubic(phase(time, IMPACT + 0.12, 1.1))
-    ctx.globalAlpha = 0.26 * fade
+    const echo = easeOutCubic(clamp01((since - 0.12) / 1.1))
+    ctx.globalAlpha = Math.min(1, 0.26 * fade)
     ctx.strokeStyle = SKY
     ctx.lineWidth = 1.5
     ctx.beginPath()
@@ -1584,19 +1663,27 @@ function drawFlare(ctx, x, y, strength, reach = WIDTH) {
   ctx.restore()
 }
 
-/** Golpe de cámara del impacto: el plano entra apenas más cerca y vuelve. */
-function impactPunch(time) {
-  if (time < IMPACT) return 0
-  return 0.05 * (1 - easeOutExpo(phase(time, IMPACT, 0.7)))
+/** Golpe de cámara de un golpe: el plano entra apenas más cerca y vuelve. */
+function burstPunch(since, amount) {
+  if (since < 0 || since > 0.7) return 0
+  return amount * (1 - easeOutExpo(since / 0.7))
 }
 
-/** Sacudón del impacto: unos cuadros de temblor que se apagan enseguida. */
-function impactShake(time) {
-  const since = time - IMPACT
+/** Sacudón de un golpe: unos cuadros de temblor que se apagan enseguida. */
+function burstShake(since, amount) {
   if (since < 0 || since > 0.7) return { x: 0, y: 0 }
-  const decay = Math.exp(-since * 8)
+  const decay = Math.exp(-since * 8) * amount
   return { x: 16 * decay * Math.sin(since * 67), y: 11 * decay * Math.cos(since * 53) }
 }
+
+/**
+ * El drop (el número que aterriza en 7, 15 y 20 s): el segundo golpe del
+ * video, el más fuerte después de la apertura. Antes, la subida: el foco baja
+ * un poco y los acentos se callan, así el golpe se siente.
+ *   burst: brillo del fogonazo y la onda · punch/shake: cámara · light: foco
+ *   dim: cuánto baja el foco en la subida
+ */
+const DROP = Object.freeze({ burst: 0.85, punch: 0.04, shake: 0.85, light: 0.8, dim: 0.28 })
 
 // ---- El nombre, de polvo ---------------------------------------------------------
 //
@@ -2018,7 +2105,7 @@ function drawCountHero(ctx, scene, time) {
   if (fly <= 0) {
     // Rueda hasta el día real; al aterrizar entra un poco más grande, se
     // asienta y, quieto, se acerca apenas a la cámara hasta que vuela.
-    const roll = phase(time, cue.start + 0.15, HERO.roll)
+    const roll = phase(time, cue.start + 0.15, cue.roll)
     const punch = since >= 0 ? 1 + 0.07 * (1 - easeOutExpo(phase(time, cue.land, 0.6))) : 1
     const scale = punch * heroPush(time, cue)
     ctx.globalAlpha = target ? enter : enter * out
@@ -2964,6 +3051,16 @@ export async function prepareStoryScene(data, { duration } = {}) {
         ? eventItems(measure, data, fonts, start, script)
         : pluItems(measure, data, fonts, start)
   const items = [...piece.items, ...footerItems({ body, labels: data.labels }, piece.end + 0.2)]
+  // En los cortos el cartel se arma más rápido: mismas entradas, comprimidas
+  // desde que empieza. El número que llega desde el escenario no se toca: su
+  // momento es el del vuelo.
+  if (script.tempo !== 1) {
+    for (const entry of items) {
+      if (entry.digits && script.handoff != null) continue
+      entry.start = start + (entry.start - start) / script.tempo
+      entry.duration /= script.tempo
+    }
+  }
   // El número protagonista vuela hasta donde la cápsula del cartel lo deja.
   if (countHero) countHero.target = items.find((entry) => entry.digits)?.digits ?? null
 
@@ -2974,7 +3071,7 @@ export async function prepareStoryScene(data, { duration } = {}) {
   const holdStart = onBar(
     Math.max(
       ...items.map((entry) => entry.start + entry.duration),
-      start + SHEEN.delay + SHEEN.duration,
+      start + SHEEN.delay / script.tempo + SHEEN.duration,
       countSweep ? countSweep.start + COUNT_GLINT.duration : 0,
     ) + 0.4,
   )
@@ -3023,16 +3120,19 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
 
   // Golpe de cámara del impacto, centrado en el sello. Vale 0 mucho antes del
   // último cuadro: la imagen fija no lo lleva.
-  const shake = impactShake(t)
-  if (shake.x || shake.y) ctx.translate(shake.x, shake.y)
-  const punch = impactPunch(t)
+  const drop = scene.script.drop == null ? -1 : t - scene.script.drop
+  const shake = burstShake(t - IMPACT, 1)
+  const dropShake = burstShake(drop, DROP.shake)
+  if (shake.x || shake.y || dropShake.x || dropShake.y) ctx.translate(shake.x + dropShake.x, shake.y + dropShake.y)
+  const punch = burstPunch(t - IMPACT, 0.05)
   if (punch > 0) {
     ctx.translate(CX, scene.lockup.centerY)
     ctx.scale(1 + punch, 1 + punch)
     ctx.translate(-CX, -scene.lockup.centerY)
   }
-  // Empujón de cámara en cada acento del pulso, centrado en el escenario.
-  const push = ACCENT.punch * accentLevel(t, scene.accents)
+  // Empujón de cámara en cada acento del pulso (y en el drop), centrado en el
+  // escenario.
+  const push = ACCENT.punch * accentLevel(t, scene.accents) + burstPunch(drop, DROP.punch)
   if (push > 0.0005) {
     ctx.translate(CX, STAGE_Y)
     ctx.scale(1 + push, 1 + push)
@@ -3066,7 +3166,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   ctx.save()
   applyDepth(ctx, { scale: 1 + (CAMERA.from - 1) * travel, shift: 0 })
   for (const entry of scene.items) drawItem(ctx, entry, t)
-  drawSweep(ctx, scene.sheen, phase(t, scene.blockStart + SHEEN.delay, SHEEN.duration), SHEEN.band)
+  drawSweep(ctx, scene.sheen, phase(t, scene.blockStart + SHEEN.delay / scene.script.tempo, SHEEN.duration), SHEEN.band)
   if (scene.countSweep) {
     drawSweep(ctx, scene.countSweep, phase(t, scene.countSweep.start, COUNT_GLINT.duration), COUNT_GLINT.band)
   }
