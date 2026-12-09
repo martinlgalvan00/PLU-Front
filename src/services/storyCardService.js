@@ -33,6 +33,8 @@ const HEIGHT = 1920
 const CX = WIDTH / 2
 // Base del pie. Las historias de Instagram tapan los últimos ~270 px con la
 // barra de "Enviar mensaje": el pie queda por encima.
+// Lo que tapa Instagram arriba (barra de progreso y avatar): sin texto ni escudos.
+const SAFE_TOP = 250
 const SAFE_BOTTOM = HEIGHT - 320
 // Zona del cartel: debajo del encabezado y por encima del pie. El bloque se
 // centra en ella.
@@ -597,6 +599,31 @@ const STORY_LOOKS = Object.freeze({
 })
 
 export const STORY_STYLES = Object.freeze(Object.keys(STORY_LOOKS))
+
+/**
+ * Diseños de la historia "Compito en": cada atleta elige el suyo. Todos usan
+ * el mismo guion (storyScript, los acentos del pulso) y los mismos datos;
+ * cambian la composición, la tipografía y el movimiento. "gala" es el de
+ * este archivo; los demás viven en storyDesigns/ y se cargan al elegirlos.
+ * El resultado y "Soy atleta PLU" siguen siempre en gala.
+ */
+export const STORY_DESIGNS = Object.freeze(['gala', 'plataforma', 'monumental', 'nacional'])
+
+const DESIGN_MODULES = {
+  plataforma: () => import('./storyDesigns/platform.js'),
+  monumental: () => import('./storyDesigns/monumental.js'),
+  nacional: () => import('./storyDesigns/national.js'),
+}
+
+/** Un diseño de los ofrecidos (cualquier otro valor cae en gala). */
+export function storyDesign(value) {
+  return STORY_DESIGNS.includes(value) ? value : 'gala'
+}
+
+/** Si la pieza es "Compito en" (la única con diseños: la que tiene video y turno). */
+export function isEventStory(data) {
+  return data?.kind === 'event' && Boolean(data?.event?.title)
+}
 
 /** Un estilo de los ofrecidos (cualquier otro valor cae en el de base). */
 export function storyStyle(value) {
@@ -2096,7 +2123,7 @@ function drawCountHero(ctx, scene, time) {
     ctx.translate(CX, STAGE_Y)
     ctx.scale(scale, scale)
     ctx.translate(-CX, -STAGE_Y)
-    ctx.fillStyle = ICE
+    ctx.fillStyle = metal(ctx, ICE, hero.baseline, hero.size)
     if (roll < 1) {
       drawCountdownTicks(ctx, hero, roll)
     } else {
@@ -2377,7 +2404,7 @@ function headlineBlock(fit, { family, color }) {
           length,
           'raw',
           (c, p = 1) => {
-            c.fillStyle = lineColor
+            c.fillStyle = metal(c, lineColor, baseline, size)
             c.font = font
             if (p >= 1) {
               c.textAlign = 'center'
@@ -2698,7 +2725,7 @@ function nameBlock(ctx, name, { display }) {
           'raw',
           (c, p = 1) => {
             c.font = font(size)
-            c.fillStyle = ICE
+            c.fillStyle = metal(c, ICE, baseline, size)
             c.textAlign = 'left'
             const base = c.globalAlpha
             c.globalAlpha = base * easeOutCubic(clamp01(p * 1.8))
@@ -3029,6 +3056,29 @@ function drawItem(ctx, entry, time) {
 // blanco: sobre las letras hielo un reflejo blanco no se ve. Ninguno llega al
 // último cuadro: la imagen fija no los lleva.
 
+// El material de la tipografía display: hielo satinado (blanco arriba, plata
+// azulada abajo) en vez de un blanco plano, y lo mismo en celeste. Solo en
+// texto grande: en uno chico el degradé no se lee y lo ensucia.
+const METAL = {
+  [ICE]: ['#ffffff', '#e9f2f9', '#a9c3d8'],
+  [SKY]: ['#bfe6fb', '#80c6ee', '#4d93c2'],
+}
+
+/**
+ * Relleno con material para un renglón display de `size` px apoyado en
+ * `baseline` (en las coordenadas actuales del lienzo). Un color sin material
+ * vuelve tal cual.
+ */
+function metal(ctx, color, baseline, size) {
+  const stops = METAL[color]
+  if (!stops) return color
+  const gradient = ctx.createLinearGradient(0, baseline - size * 0.74, 0, baseline + size * 0.02)
+  gradient.addColorStop(0, stops[0])
+  gradient.addColorStop(0.5, stops[1])
+  gradient.addColorStop(1, stops[2])
+  return gradient
+}
+
 /** Máscara con la forma que dibuja `drawShape` dentro del recuadro (una vez por escena). */
 function buildSweep(drawShape, { x, y, width, height }) {
   const left = Math.max(0, Math.floor(x))
@@ -3151,6 +3201,12 @@ function marksSweep(lockup, boxes) {
  * @param {{ duration?: number }} [options]  el guion depende de la duración (15 por defecto)
  */
 export async function prepareStoryScene(data, { duration } = {}) {
+  // Los otros diseños tienen su propio módulo (se cargan recién al elegirlos).
+  const design = storyDesign(data.design)
+  if (design !== 'gala' && isEventStory(data)) {
+    const { prepareDesignScene } = await DESIGN_MODULES[design]()
+    return prepareDesignScene(data, { duration: storyDuration(duration) })
+  }
   const display = readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
   const body = readToken('--font-family', "'Poppins', system-ui, sans-serif")
   const fonts = { display, body }
@@ -3267,6 +3323,11 @@ export async function prepareStoryScene(data, { duration } = {}) {
 export function drawStoryFrame(ctx, scene, time = null, duration = scene.duration) {
   const end = storyStillTime(storyDuration(duration))
   const t = time == null ? end : Math.min(time, end)
+  // Un diseño de storyDesigns/ se dibuja solo.
+  if (scene.render) {
+    scene.render(ctx, t, end)
+    return
+  }
   // 1 al empezar el video, 0 en el último cuadro; la cámara no se detiene antes.
   const travel = (1 - phase(t, 0, end)) ** 2
   ctx.save()
@@ -3336,6 +3397,26 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
 }
 
 /** @returns {Promise<Blob>} el PNG 1080×1920 de la pieza quieta. */
+/**
+ * Miniatura de una pieza (su cuadro final, chico y en JPEG), para el selector
+ * de diseños del modal. Devuelve el blob.
+ */
+export async function renderStoryThumbnail(data, { width = 180 } = {}) {
+  const scene = await prepareStoryScene(data)
+  const full = makeCanvas()
+  const ctx = full.getContext('2d')
+  if (!ctx) throw new Error('canvas_unavailable')
+  drawStoryFrame(ctx, scene, null)
+  const height = Math.round((width * HEIGHT) / WIDTH)
+  const thumb = makeCanvas(width, height)
+  const tctx = thumb.getContext('2d')
+  tctx.imageSmoothingQuality = 'high'
+  tctx.drawImage(full, 0, 0, width, height)
+  return new Promise((resolve, reject) => {
+    thumb.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('story_thumb_failed'))), 'image/jpeg', 0.86)
+  })
+}
+
 export async function renderStoryCard(data) {
   const scene = await prepareStoryScene(data)
   const canvas = makeCanvas()
@@ -3448,3 +3529,64 @@ export function storyCountdown(startsAt, endsAt, { t, now = Date.now() }) {
   if (days === 1) return { text: t('shareStory.countdownTomorrow'), value: '' }
   return { text: t('shareStory.countdownDays', { count: days }), value: String(days) }
 }
+
+/**
+ * Las piezas de este archivo que reusan los diseños de storyDesigns/ (los
+ * tiempos, el pulso, el texto y los reflejos), para que todos se muevan con
+ * el mismo guion y midan el texto igual. Al final del archivo: las funciones
+ * ya existen cuando se arma.
+ */
+export const storyKit = Object.freeze({
+  WIDTH,
+  HEIGHT,
+  CX,
+  SAFE_TOP,
+  SAFE_BOTTOM,
+  TEXT_WIDTH,
+  IMPACT,
+  PULSE,
+  SKY,
+  ICE,
+  GOLD,
+  MUTED,
+  HAIRLINE,
+  HEADLINE_WEIGHT,
+  easeOutCubic,
+  easeOutQuint,
+  easeOutExpo,
+  easeInCubic,
+  easeInOutCubic,
+  easeInOutSine,
+  phase,
+  clamp01,
+  lerp,
+  onBeat,
+  storyScript,
+  storyAccents,
+  accentLevel,
+  tracked,
+  trackedCenter,
+  trackedWidth,
+  fitSize,
+  fitHeadline,
+  wrapWords,
+  splitYear,
+  splitCountdown,
+  competitorClass,
+  classText,
+  drawClassLine,
+  drawFlare,
+  buildSweep,
+  drawSweep,
+  metal,
+  drawVignette,
+  ditherCanvas,
+  tonePortrait,
+  buildPortraitHero,
+  drawPortraitHero,
+  makeCanvas,
+  loadImage,
+  readToken,
+  seeded,
+  ensureFonts,
+})
