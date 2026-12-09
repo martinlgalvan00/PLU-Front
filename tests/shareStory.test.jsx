@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
 const renderStoryCard = vi.fn(async (data) => new Blob([data.kind], { type: 'image/png' }))
+const renderStoryThumbnail = vi.fn(async (data) => new Blob([data.design], { type: 'image/jpeg' }))
 const downloadCard = vi.fn()
 
 vi.mock('../src/services/storyCardService.js', async (importOriginal) => ({
   ...(await importOriginal()),
   renderStoryCard,
+  renderStoryThumbnail,
 }))
 const canRenderStoryVideo = vi.fn(() => false)
 // Como el real: asíncrono, con progreso y cortando si lo cancelan (un efecto
@@ -31,7 +33,15 @@ vi.mock('../src/services/eventCardService.js', () => ({
   inlineImageAsDataUrl: vi.fn(async () => null),
 }))
 
-const { STORY_STYLES, formatStoryDateRange, storyCardFilename, storyStyle } = await import(
+const {
+  STORY_DESIGNS,
+  STORY_STYLES,
+  formatStoryDateRange,
+  isEventStory,
+  storyCardFilename,
+  storyDesign,
+  storyStyle,
+} = await import(
   '../src/services/storyCardService.js'
 )
 const { storyVideoFilename } = await import('../src/services/storyVideoService.js')
@@ -98,6 +108,20 @@ describe('storyCardService', () => {
     expect(storyStyle('neon')).toBe('atlantico')
     expect(storyStyle(undefined)).toBe('atlantico')
     expect(storyStyle('toString')).toBe('atlantico')
+  })
+
+  it('los diseños del video: gala y los tres nuevos; cualquier otro cae en gala', () => {
+    expect(STORY_DESIGNS).toEqual(['gala', 'plataforma', 'monumental', 'nacional'])
+    expect(storyDesign('nacional')).toBe('nacional')
+    expect(storyDesign('otro')).toBe('gala')
+    expect(storyDesign(undefined)).toBe('gala')
+  })
+
+  it('solo "Compito en" con torneo ofrece diseños', () => {
+    expect(isEventStory(designs[0].data)).toBe(true)
+    expect(isEventStory(designs[1].data)).toBe(false)
+    expect(isEventStory({ kind: 'ticket', event: { title: 'Pitbull Classic' } })).toBe(false)
+    expect(isEventStory({ kind: 'event', event: { title: '' } })).toBe(false)
   })
 
   it('el video se llama igual que la imagen, con su extensión', () => {
@@ -169,6 +193,30 @@ describe('ShareStoryModal', () => {
     expect(screen.getByRole('radio', { name: 'Atlántico' }).getAttribute('aria-checked')).toBe('true')
     expect(await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })).toBeTruthy()
     expect(renderStoryCard).toHaveBeenCalledTimes(2)
+  })
+
+  it('el diseño del video redibuja "Compito en" y esconde el estilo de luz, que es de gala', async () => {
+    renderModal()
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    const group = screen.getByRole('radiogroup', { name: 'Diseño del video' })
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(4)
+    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(4))
+    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(STORY_DESIGNS)
+    expect(screen.getByRole('radio', { name: 'Gala' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Monumental' }))
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'event', design: 'monumental' }),
+      ),
+    )
+    expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+
+    // "Soy atleta PLU" no tiene diseños: sin selector y con su estilo de luz.
+    fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
+    expect(screen.queryByRole('radiogroup', { name: 'Diseño del video' })).toBeNull()
+    expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
   })
 
   it('con foto de perfil se puede sacar de la pieza; sin foto no hay interruptor', async () => {

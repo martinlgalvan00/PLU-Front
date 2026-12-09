@@ -1,0 +1,142 @@
+import { BRAND } from '../../lib/brand.js'
+import { resolveEventLogo } from '../../lib/eventMark.js'
+import { storyKit as K, storyStillTime } from '../storyCardService.js'
+
+/**
+ * Lo que comparten los diseños de la historia "Compito en" (storyDesigns/):
+ * fuentes, paleta, escudos, foto, el guion con sus acentos y los textos ya
+ * armados. Cada diseño decide cómo se ve; acá no se dibuja nada.
+ *
+ * Reglas de todos los diseños (las mismas que gala):
+ * - El último cuadro es la imagen fija: todo efecto vale 0 al final.
+ * - El primer cuadro es la miniatura de WhatsApp y la galería: nunca negro.
+ * - Las zonas que tapa Instagram (arriba ~200 px, abajo ~270 px) van sin texto.
+ * - Datos reales tal cual: lo que falta no se inventa, se omite.
+ */
+export async function prepareCommon(data, { duration }) {
+  const display = K.readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
+  const body = K.readToken('--font-family', "'Poppins', system-ui, sans-serif")
+  const fonts = { display, body }
+  const palette = {
+    obsidian: K.readToken('--plu-obsidian', '#05070a'),
+    midnight: K.readToken('--plu-midnight', '#101e30'),
+    atlantic: K.readToken('--plu-atlantic', '#102c49'),
+  }
+  // Sólo logos del bundle: una URL de otro origen mancharía el lienzo.
+  const eventLogoSrc = resolveEventLogo({ slug: data.eventSlug, title: data.event?.title })
+  const [photo, logo, eventLogo] = await Promise.all([
+    data.photoDataUrl ? K.loadImage(data.photoDataUrl).catch(() => null) : null,
+    K.loadImage(BRAND.logoArgentinaUrl).catch(() => null),
+    eventLogoSrc ? K.loadImage(eventLogoSrc).catch(() => null) : null,
+    K.ensureFonts(display, body),
+  ])
+
+  const event = data.event ?? {}
+  const { name: title, year } = K.splitYear(event.title)
+  const slot = event.slot?.day ? event.slot : null
+  const countdown = String(event.countdown?.text ?? '').trim()
+    ? (() => {
+        const text = String(event.countdown.text).toUpperCase()
+        const parts = K.splitCountdown(text, String(event.countdown.value ?? ''))
+        return {
+          text,
+          value: parts.digits.join(''),
+          before: parts.before.trim(),
+          after: parts.after.trim(),
+        }
+      })()
+    : null
+  const athleteName = String(data.athleteName ?? '')
+    .trim()
+    .toUpperCase()
+  const texts = {
+    eyebrow: String(data.labels?.eyebrow ?? '').toUpperCase(),
+    title: title.toUpperCase(),
+    year,
+    // Con turno asignado, SU día y hora; si no, las fechas del torneo.
+    date: (slot
+      ? [slot.day, slot.time].filter(Boolean).join(' · ')
+      : String(event.dateLine ?? '')
+    ).toUpperCase(),
+    day: slot ? slot.day.toUpperCase() : '',
+    time: slot?.time ?? '',
+    turn: slot ? [slot.session, slot.platform].filter(Boolean).join(' · ').toUpperCase() : '',
+    session: slot?.session ? slot.session.toUpperCase() : '',
+    platform: slot?.platform ? slot.platform.toUpperCase() : '',
+    place: String(event.place ?? ''),
+    athlete: athleteName,
+    cls: K.competitorClass(event),
+    countdown,
+    site: String(data.labels?.footerLeft ?? '').toUpperCase(),
+  }
+
+  const script = K.storyScript(duration, {
+    name: Boolean(athleteName),
+    count: Boolean(countdown),
+    schedule: Boolean(slot),
+  })
+  const end = storyStillTime(duration)
+  return {
+    fonts,
+    palette,
+    photo,
+    logo,
+    eventLogo,
+    texts,
+    script,
+    accents: K.storyAccents(script, end),
+    duration,
+    end,
+    seed: `${data.kind}:${data.athleteName}`,
+  }
+}
+
+// Partículas que van pegadas al apellido ("DI SANTO", "DE LA FUENTE").
+const NAME_PARTICLES = new Set([
+  'DA',
+  'DE',
+  'DEL',
+  'DI',
+  'DO',
+  'DOS',
+  'DU',
+  'LA',
+  'LAS',
+  'LE',
+  'LOS',
+  'VAN',
+  'VON',
+  'Y',
+])
+
+/**
+ * Nombre(s) y apellido en dos renglones: "JUAN PABLO / PEREZ", "AGUSTÍN /
+ * DI SANTO". El apellido es la última palabra con sus partículas.
+ */
+export function nameLines(name) {
+  const words = name.split(/\s+/).filter(Boolean)
+  if (words.length < 2) return [name]
+  let cut = words.length - 1
+  while (cut > 1 && NAME_PARTICLES.has(words[cut - 1])) cut -= 1
+  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')]
+}
+
+/** Imagen centrada dentro de un cuadrado, sin deformarla. */
+export function drawContained(ctx, image, x, y, size) {
+  const w = image.naturalWidth || image.width
+  const h = image.naturalHeight || image.height
+  if (!w || !h) return
+  const scale = size / Math.max(w, h)
+  ctx.drawImage(image, x + (size - w * scale) / 2, y + (size - h * scale) / 2, w * scale, h * scale)
+}
+
+/** Los escudos (PLU y, si tiene, el del torneo) en fila, centrados en `cx`. */
+export function drawMarks(ctx, { logo, eventLogo }, cx, y, size, gap) {
+  const marks = [logo, eventLogo].filter(Boolean)
+  const total = marks.length * size + (marks.length - 1) * gap
+  marks.forEach((image, index) => {
+    const x = cx - total / 2 + index * (size + gap)
+    if (image === logo) ctx.drawImage(image, x, y, size, size)
+    else drawContained(ctx, image, x, y, size)
+  })
+}

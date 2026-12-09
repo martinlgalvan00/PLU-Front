@@ -5633,6 +5633,13 @@ export default {
     pause: 'Pausar el video',
     styleAria: 'Estilo de la historia',
     styles: { atlantico: 'Atlántico', obsidiana: 'Obsidiana' },
+    videoDesignAria: 'Diseño del video',
+    videoDesigns: {
+      gala: 'Gala',
+      plataforma: 'Plataforma',
+      monumental: 'Monumental',
+      nacional: 'Nacional',
+    },
     withPhoto: 'Con mi foto',
     formatAria: 'Formato de la historia',
     formatImage: 'Imagen',
