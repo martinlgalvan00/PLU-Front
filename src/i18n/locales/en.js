@@ -5602,9 +5602,15 @@ export default {
     intensityAria: 'Video intensity',
     intensities: {
       elegante: 'Elegant',
-      equilibrado: 'Balanced',
+      cinematico: 'Cinematic',
       intenso: 'Intense',
     },
+    modeAria: 'Story ending',
+    modes: {
+      estetico: 'Aesthetic',
+      informativo: 'Informative',
+    },
+    musicHintClimax: 'On Instagram, start your song about {{count}} seconds before the drop: the finale hits right on it.',
     musicHintChorus: 'On Instagram, start your song at the chorus: the video hits right away.',
     musicHintDrop: 'On Instagram, start your song about 6 seconds before the drop: the number lands right on it.',
     videoHint: '{{count}}-second 1080 × 1920 video, ready for your story. Your QR is not included.',

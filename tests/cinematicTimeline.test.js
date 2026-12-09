@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { storyPosterDate, storyStillTime, STORY_DEFAULT_MODE, storyMode } from '../src/services/storyCardService.js'
+import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
+
+describe('gala estética: el guion de cuatro actos', () => {
+  it('los actos van uno detrás del otro y cubren todo el video', () => {
+    for (const duration of [7, 15, 20]) {
+      const { acts, order } = cinematicTimeline(duration)
+      expect(order).toEqual(['intro', 'athlete', 'count', 'finale'])
+      expect(acts.intro.start).toBe(0)
+      order.slice(1).forEach((name, index) => {
+        expect(acts[name].start).toBeCloseTo(acts[order[index]].end, 10)
+      })
+      // El cierre termina en el último cuadro: la imagen fija.
+      expect(acts.finale.end).toBeCloseTo(storyStillTime(duration), 10)
+      for (const name of order) {
+        expect(acts[name].impact).toBeGreaterThan(acts[name].start)
+        expect(acts[name].impact).toBeLessThan(acts[name].end)
+      }
+    }
+  })
+
+  it('el de 20 s no es el de 15 estirado: el cierre arranca después y su golpe tiene más anticipación', () => {
+    const long = cinematicTimeline(20).acts
+    const short = cinematicTimeline(15).acts
+    expect(long.finale.start).toBeCloseTo(12.5, 10)
+    expect(short.finale.start).toBeCloseTo(9.4, 10)
+    expect(long.finale.impact - long.finale.start).toBeGreaterThan(short.finale.impact - short.finale.start)
+    expect(long.intro.impact - long.intro.start).toBeGreaterThan(short.intro.impact - short.intro.start)
+  })
+
+  it('el de 5 s es el condensado: escudos y gran final, sin atleta ni cuenta', () => {
+    const { order, climax, acts } = cinematicTimeline(5)
+    expect(order).toEqual(['intro', 'finale'])
+    expect(climax).toBe(acts.finale.impact)
+  })
+
+  it('sin cuenta (torneo sin fecha) su tiempo pasa a los otros actos', () => {
+    const { order, acts } = cinematicTimeline(15, { count: false })
+    expect(order).toEqual(['intro', 'athlete', 'finale'])
+    expect(acts.finale.end).toBeCloseTo(storyStillTime(15), 10)
+    expect(acts.athlete.end - acts.athlete.start).toBeGreaterThan(3.8)
+  })
+
+  it('los golpes se pueden correr con marcadores, siempre dentro de su acto', () => {
+    const { acts, impacts, climax } = cinematicTimeline(15, { markers: { finale: 12.4, intro: 40 } })
+    expect(acts.finale.impact).toBe(12.4)
+    expect(climax).toBe(12.4)
+    // Un marcador fuera del acto queda en el borde: el golpe nunca se sale.
+    expect(acts.intro.impact).toBeCloseTo(acts.intro.end - 0.5, 10)
+    expect(impacts).toEqual([acts.intro.impact, acts.athlete.impact, acts.count.impact, 12.4])
+  })
+
+  it('una duración desconocida usa el guion de 15 s', () => {
+    expect(cinematicTimeline(9).order).toEqual(cinematicTimeline(15).order)
+  })
+})
+
+describe('gala estética: modo y fecha de afiche', () => {
+  it('el modo por defecto es el estético', () => {
+    expect(STORY_DEFAULT_MODE).toBe('estetico')
+    expect(storyMode('informativo')).toBe('informativo')
+    expect(storyMode('otro')).toBe('estetico')
+  })
+
+  it('la fecha en números: un día, un fin de semana, un cambio de mes y de año', () => {
+    expect(storyPosterDate('2026-12-12')).toBe('12.12.26')
+    expect(storyPosterDate('2026-12-12T12:00:00Z', '2026-12-13T22:00:00Z')).toBe('12–13.12.26')
+    expect(storyPosterDate('2026-11-30', '2026-12-01')).toBe('30.11–01.12.26')
+    expect(storyPosterDate('2026-12-30', '2027-01-02')).toBe('30.12.26–02.01.27')
+    expect(storyPosterDate(null)).toBeNull()
+  })
+})

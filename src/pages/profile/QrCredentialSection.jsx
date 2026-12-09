@@ -409,6 +409,9 @@ export default function QrCredentialSection({
           event: {
             title: primaryMeet.event,
             dateLine: formatStoryDateRange(startsAt, event?.endsAt, locale),
+            // Las fechas crudas: la fecha en números del cartel estético.
+            startsAt: startsAt ?? null,
+            endsAt: event?.endsAt ?? null,
             place,
             detail: [facts?.division, ...(facts?.categories ?? [])].filter(Boolean).join(' · '),
             weightClass: facts?.weightClass?.label ?? '',

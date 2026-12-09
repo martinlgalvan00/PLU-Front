@@ -20,9 +20,9 @@ describe('línea de tiempo del video de historias', () => {
     expect(STORY_STILL_TIME).toBeLessThan(STORY_TIMELINE.duration)
   })
 
-  it('se elige entre 5, 7, 15 y 20 segundos; se ofrece 7 y la pieza completa es la de 15', () => {
+  it('se elige entre 5, 7, 15 y 20 segundos; se ofrece 20 y la pieza completa es la de 15', () => {
     expect(STORY_DURATIONS).toEqual([5, 7, 15, 20])
-    expect(STORY_DEFAULT_DURATION).toBe(7)
+    expect(STORY_DEFAULT_DURATION).toBe(20)
     expect(STORY_TIMELINE.duration).toBe(15)
     expect(storyDuration(20)).toBe(20)
     expect(storyDuration('7')).toBe(7)

@@ -12,6 +12,8 @@ import {
   STORY_DEFAULT_INTENSITY,
   STORY_STYLES,
   STORY_DEFAULT_DURATION,
+  STORY_MODES,
+  STORY_DEFAULT_MODE,
   isEventStory,
   renderStoryCard,
   renderStoryThumbnail,
@@ -22,6 +24,7 @@ import {
   renderStoryVideo,
   storyVideoFilename,
 } from '../../services/storyVideoService.js'
+import { cinematicTimeline } from '../../services/storyDesigns/cinematicTimeline.js'
 import { downloadCard, inlineImageAsDataUrl } from '../../services/eventCardService.js'
 import {
   isAppleMobile,
@@ -54,7 +57,10 @@ function canShareFile(file) {
  * imagen: al tocar "Compartir" ya está listo.
  *
  * Personalización: en "Compito en", el diseño del video (STORY_DESIGNS, una
- * fila de miniaturas, con los de STORY_DESIGNS_SOON como "Próximamente"); en gala, además, el estilo de luz (STORY_STYLES); y,
+ * fila de miniaturas, con los de STORY_DESIGNS_SOON como "Próximamente"); en
+ * gala, además, el estilo de luz (STORY_STYLES) y el cierre (STORY_MODES:
+ * estético, el tráiler de cuatro actos, o informativo, el cartel con todos
+ * los datos); y,
  * si hay foto de perfil, usarla o no. Cada combinación se dibuja una vez y
  * queda guardada mientras el modal está abierto: volver a una ya vista es
  * instantáneo.
@@ -86,7 +92,7 @@ export default function ShareStoryModal({
   title = null,
   video = true,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const [activeId, setActiveId] = useState(designs[0]?.id ?? null)
   const videoAvailable = video && canRenderStoryVideo()
@@ -96,6 +102,8 @@ export default function ShareStoryModal({
   const [intensity, setIntensity] = useState(STORY_DEFAULT_INTENSITY)
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [videoDesign, setVideoDesign] = useState(STORY_DESIGNS[0])
+  // El cierre de gala en "Compito en": estético (por defecto) o informativo.
+  const [mode, setMode] = useState(STORY_DEFAULT_MODE)
   const [withPhoto, setWithPhoto] = useState(true)
   // Sube con cada imagen elegida del teléfono (0: la foto de perfil, si hay).
   const [customPhoto, setCustomPhoto] = useState(0)
@@ -136,7 +144,8 @@ export default function ShareStoryModal({
   const pieceOf = (design) => (design && isEventStory(design.data) ? videoDesign : 'gala')
   const variantOf = (design) => {
     const piece = pieceOf(design)
-    return `${piece === 'gala' ? style : piece}${photoSuffix}`
+    const look = piece === 'gala' ? `${style}${design && isEventStory(design.data) ? `.${mode}` : ''}` : piece
+    return `${look}${photoSuffix}`
   }
   const renderKey = (id) => `${id}|${variantOf(designs.find((design) => design.id === id))}`
   const pieceData = (design) => ({
@@ -145,9 +154,11 @@ export default function ShareStoryModal({
     design: pieceOf(design),
     photoDataUrl: withPhoto ? photoDataUrlRef.current : null,
     intensity,
+    mode,
+    locale,
   })
   // Lo que cambia los PNG (para el efecto que los dibuja).
-  const variant = `${style}|${videoDesign}${photoSuffix}`
+  const variant = `${style}|${videoDesign}|${mode}|${locale}${photoSuffix}`
 
   // Al abrir (o si cambian los diseños o la foto): todo de cero y la foto
   // inlineada una sola vez.
@@ -221,6 +232,18 @@ export default function ShareStoryModal({
 
   const active = designs.find((design) => design.id === activeId) ?? designs[0]
   const offersDesigns = Boolean(active) && isEventStory(active.data)
+  const cinematic = offersDesigns && pieceOf(active) === 'gala' && mode === 'estetico'
+  const musicHint = cinematic
+    ? t('shareStory.musicHintClimax', {
+        count: Math.round(
+          cinematicTimeline(duration, { count: Boolean(active.data.event?.countdown) }).climax,
+        ),
+      })
+    : t(
+        duration >= 15 && active?.data?.event?.countdown
+          ? 'shareStory.musicHintDrop'
+          : 'shareStory.musicHintChorus',
+      )
 
   // Las miniaturas del selector de diseño (con la foto y el estilo elegidos),
   // después de los PNG: el elegido ya está en la vista previa.
@@ -229,7 +252,7 @@ export default function ShareStoryModal({
     let cancelled = false
     ;(async () => {
       for (const piece of [...STORY_DESIGNS, ...STORY_DESIGNS_SOON]) {
-        const key = `${active.id}|${piece === 'gala' ? style : piece}${photoSuffix}`
+        const key = `${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`
         if (cancelled) return
         if (thumbsRef.current[key]) continue
         thumbsRef.current[key] = true
@@ -590,7 +613,7 @@ export default function ShareStoryModal({
           >
             {STORY_DESIGNS.map((piece) => {
               const selected = videoDesign === piece
-              const thumb = thumbs[`${active.id}|${piece === 'gala' ? style : piece}${photoSuffix}`]
+              const thumb = thumbs[`${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`]
               return (
                 <button
                   key={piece}
@@ -677,15 +700,24 @@ export default function ShareStoryModal({
             ) : null}
             {wantsVideo ? (
               // La música la pone el atleta en Instagram: le decimos desde dónde,
-              // según dónde explota el video (de entrada, o en el drop del número).
-              <p className="share-story__music">
-                {t(
-                  duration >= 15 && active?.data?.event?.countdown
-                    ? 'shareStory.musicHintDrop'
-                    : 'shareStory.musicHintChorus',
-                )}
-              </p>
+              // según dónde explota el video (de entrada, en el drop del número o,
+              // en el estético, en el golpe del cierre).
+              <p className="share-story__music">{musicHint}</p>
             ) : null}
+          </div>
+        ) : null}
+
+        {offersDesigns && pieceOf(active) === 'gala' ? (
+          <div className="share-story__mode">
+            <SegmentedSwitch
+              active={mode}
+              ariaLabel={t('shareStory.modeAria')}
+              onChange={(next) => {
+                setMode(next)
+                setStatus('idle')
+              }}
+              options={STORY_MODES.map((value) => [value, t(`shareStory.modes.${value}`)])}
+            />
           </div>
         ) : null}
 

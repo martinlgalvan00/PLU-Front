@@ -402,13 +402,13 @@ describe('ShareStoryModal', () => {
       }
     })
 
-    it('el video arranca en 7 s y se puede pedir de 5, 15 o 20; cada duración se genera una vez', async () => {
+    it('el video arranca en 20 s y se puede pedir de 5, 7 o 15; cada duración se genera una vez', async () => {
       renderModal()
       await screen.findByLabelText(/Video de la historia/)
-      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(7)
-      expect(screen.getByRole('tab', { name: /^7 s/ }).getAttribute('aria-selected')).toBe('true')
-      expect(screen.getByRole('status').textContent).toMatch(/Video de 7 segundos/)
-      for (const seconds of [5, 15, 20]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
+      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(20)
+      expect(screen.getByRole('tab', { name: /^20 s/ }).getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/)
+      for (const seconds of [5, 7, 15]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
 
       fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
@@ -418,17 +418,29 @@ describe('ShareStoryModal', () => {
         expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/),
       )
 
-      // Sin cuenta regresiva no hay drop: la guía de música es la del estribillo.
-      expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
-
-      // Volver a 7 usa el que ya estaba hecho.
-      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
+      // Volver a 20 usa el que ya estaba hecho.
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
       await screen.findByLabelText(/Video de la historia/)
       expect(renderStoryVideo).toHaveBeenCalledTimes(2)
 
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
-      expect(screen.queryByRole('tab', { name: /^7 s/ })).toBeNull()
+      expect(screen.queryByRole('tab', { name: /^20 s/ })).toBeNull()
+    })
+
+    it('el cierre es estético por defecto y se puede pedir el informativo', async () => {
+      renderModal()
+      await screen.findByLabelText(/Video de la historia/)
+      expect(screen.getByRole('tab', { name: /^Estético/ }).getAttribute('aria-selected')).toBe('true')
+      expect(renderStoryVideo.mock.calls[0][0].mode).toBe('estetico')
+      expect(renderStoryCard.mock.calls.find(([data]) => data.kind === 'event')[0].mode).toBe('estetico')
+
+      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
+      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
+      expect(renderStoryVideo.mock.calls[1][0].mode).toBe('informativo')
+      await waitFor(() =>
+        expect(renderStoryCard.mock.calls.some(([data]) => data.mode === 'informativo')).toBe(true),
+      )
     })
 
     it('la guía de música dice desde dónde poner el tema según dónde explota el video', async () => {
@@ -437,9 +449,13 @@ describe('ShareStoryModal', () => {
       ]
       renderModal({ designs: withCount })
       await screen.findByLabelText(/Video de la historia/)
-      // 7 s explota de entrada: el tema va desde el estribillo.
+      // Estético: el golpe es el del cierre (a los 14,8 s en el de 20).
+      expect(screen.getByText(/unos 15 segundos antes del drop: el cierre explota/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
+      expect(screen.getByText(/unos 5 segundos antes del drop/)).toBeTruthy()
+      // Informativo: 7 s explota de entrada; 15 s, en el drop del número.
+      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
       expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
-      // 15 s explota en el drop del número: el tema arranca antes.
       fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       expect(screen.getByText(/unos 6 segundos antes del drop/)).toBeTruthy()
       // En imagen no hay guía de música.

@@ -66,8 +66,8 @@ export function storyCompeteSlot(schedule, { now = Date.now(), locale = 'es' } =
  * solo la víspera): en cuanto le asignan día, la historia muestra SU día y no
  * el rango del torneo. Sin día asignado, null.
  *
- * @returns {null | { day: string, time: string, session: string, platform: string }}
- *   day: "sáb 12 dic" · time: "10:30" · session: "Tanda A" · platform: "Plataforma 1"
+ * @returns {null | { day: string, date: string, time: string, session: string, platform: string }}
+ *   day: "sáb 12 dic" · date: "2026-12-12" · time: "10:30" · session: "Tanda A" · platform: "Plataforma 1"
  *   ('' en lo que todavía no está asignado).
  */
 export function storyScheduleSlot(schedule, { locale = 'es' } = {}) {
@@ -77,6 +77,8 @@ export function storyScheduleSlot(schedule, { locale = 'es' } = {}) {
   const hasSession = Boolean(schedule.sessionId)
   return {
     day,
+    // El mismo día en AAAA-MM-DD, para la fecha en números del cartel.
+    date: String(schedule.dayDate ?? '').slice(0, 10),
     time: hasSession ? formatScheduleTime(schedule.startsAt, locale) : '',
     session: hasSession ? (schedule.sessionName ?? '') : '',
     platform: hasSession ? (schedule.platform ?? '') : '',

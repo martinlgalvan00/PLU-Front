@@ -95,8 +95,9 @@ export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
 export const STORY_DURATIONS = Object.freeze([5, 7, 15, 20])
 // La pieza completa (y la imagen fija, su último cuadro) es la de 15 s.
 export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 15 })
-// La que se ofrece primero: se genera rápido en el teléfono y explota enseguida.
-export const STORY_DEFAULT_DURATION = 7
+// La que se ofrece primero: la pieza larga, con los cuatro actos completos
+// (decisión del usuario, 09/12). La de 7 s sigue para el que quiere algo corto.
+export const STORY_DEFAULT_DURATION = 20
 
 /** Segundo del último cuadro de un video de `duration` segundos. */
 export function storyStillTime(duration = STORY_TIMELINE.duration) {
@@ -732,6 +733,20 @@ const DESIGN_MODULES = {
   nacional: () => import('./storyDesigns/national.js'),
 }
 
+// "Compito en" en gala tiene dos modos. Estético (por defecto): el tráiler
+// del atleta en cuatro actos (storyDesigns/cinematic.js), con el cierre
+// reducido al torneo, la fecha y los escudos. Informativo: el cartel con
+// todos los datos (turno, tanda, categoría, cuenta) que se arma en este archivo.
+export const STORY_MODES = Object.freeze(['estetico', 'informativo'])
+export const STORY_DEFAULT_MODE = 'estetico'
+
+/** Un modo de los ofrecidos (cualquier otro valor cae en el estético). */
+export function storyMode(value) {
+  return STORY_MODES.includes(value) ? value : STORY_DEFAULT_MODE
+}
+
+const CINEMATIC_MODULE = () => import('./storyDesigns/cinematic.js')
+
 /** Un diseño de los ofrecidos (cualquier otro valor cae en gala). */
 export function storyDesign(value) {
   return STORY_DESIGNS.includes(value) ? value : 'gala'
@@ -773,17 +788,19 @@ export function isEventStory(data) {
 // video sirve para cualquier canción sin depender de un BPM), con más o
 // menos peso en los golpes. Multiplican la cámara (empujones y sacudón), la
 // luz de los acentos y del drop, y el fogonazo del drop.
-//   elegante: sin cámara, luz contenida · equilibrado: el de siempre (por
+//   elegante: sin cámara, luz contenida · cinematico: el de siempre (por
 //   defecto) · intenso: golpes más marcados, sin perder la lectura
+// El modo estético tiene sus propios valores para los mismos tres nombres
+// (PROFILES en storyDesigns/cinematic.js).
 const STORY_INTENSITY = Object.freeze({
   elegante: Object.freeze({ camera: 0, light: 0.55, burst: 0.45 }),
-  equilibrado: Object.freeze({ camera: 1, light: 1, burst: 1 }),
+  cinematico: Object.freeze({ camera: 1, light: 1, burst: 1 }),
   intenso: Object.freeze({ camera: 1.6, light: 1.3, burst: 1.5 }),
 })
 export const STORY_INTENSITIES = Object.freeze(Object.keys(STORY_INTENSITY))
-export const STORY_DEFAULT_INTENSITY = 'equilibrado'
+export const STORY_DEFAULT_INTENSITY = 'cinematico'
 
-/** Un perfil de los ofrecidos (cualquier otro valor cae en el equilibrado). */
+/** Un perfil de los ofrecidos (cualquier otro valor cae en el cinematográfico). */
 export function storyIntensity(value) {
   return Object.prototype.hasOwnProperty.call(STORY_INTENSITY, value) ? value : STORY_DEFAULT_INTENSITY
 }
@@ -2985,7 +3002,9 @@ function marksSweep(lockup, boxes) {
 export async function prepareStoryScene(data, { duration } = {}) {
   // Los otros diseños tienen su propio módulo (se cargan recién al pedirlos;
   // los que vienen "Próximamente" también, para su miniatura).
-  const load = DESIGN_MODULES[data.design]
+  const load =
+    DESIGN_MODULES[data.design] ??
+    (isEventStory(data) && storyMode(data.mode) === 'estetico' ? CINEMATIC_MODULE : null)
   if (load && isEventStory(data)) {
     const { prepareDesignScene } = await load()
     return prepareDesignScene(data, { duration: storyDuration(duration) })
@@ -3281,6 +3300,29 @@ export function storyDaysUntil(startsAt, endsAt = null, now = Date.now()) {
   const end = argentineDay(endsAt) ?? start
   if (today > Math.max(start, end)) return null
   return Math.max(0, start - today)
+}
+
+/**
+ * La fecha del cartel en números, como en un afiche: "12.12.26", un torneo
+ * de dos días "12–13.12.26" y uno que cruza de mes "30.11–01.12.26" (en días
+ * de Argentina). Sin fecha, null: no se inventa.
+ */
+export function storyPosterDate(startsAt, endsAt = null) {
+  const start = argentineDay(startsAt)
+  if (start == null) return null
+  const end = argentineDay(endsAt)
+  const parts = (day) => {
+    const date = new Date(day * DAY_MS)
+    return [date.getUTCDate(), date.getUTCMonth() + 1, date.getUTCFullYear() % 100].map((value) =>
+      String(value).padStart(2, '0'),
+    )
+  }
+  const [d1, m1, y1] = parts(start)
+  if (end == null || end <= start) return `${d1}.${m1}.${y1}`
+  const [d2, m2, y2] = parts(end)
+  if (y1 !== y2) return `${d1}.${m1}.${y1}–${d2}.${m2}.${y2}`
+  if (m1 !== m2) return `${d1}.${m1}–${d2}.${m2}.${y2}`
+  return `${d1}–${d2}.${m2}.${y2}`
 }
 
 /**
