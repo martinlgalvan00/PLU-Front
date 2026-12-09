@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Mail,
   Lock,
+  UserPlus,
 } from 'lucide-react'
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
@@ -320,7 +321,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
           alt=""
           width={800}
           height={1200}
-          sizes="(min-width: 600px) 45vw, 100vw"
+          sizes="(min-width: 1180px) 50vw, (min-width: 600px) 60vw, 100vw"
           loading="eager"
           fetchPriority="high"
         />
@@ -533,24 +534,25 @@ export default function LoginPage({ onLogin, onNavigate }) {
                       </>
                     ) : null}
 
-                    {/* Una sola secundaria: afiliarse. Recuperar acceso ya vive
-                        junto a Contraseña (“¿Olvidaste…?”). */}
+                    {/* Una sola secundaria: crear la cuenta (gratis; la afiliación
+                        se suma después). Recuperar acceso ya vive junto a
+                        Contraseña (“¿Olvidaste…?”). */}
                     <div className="login-form__footer">
-                      <p className="login-join">
-                        <span className="login-join__prompt">{t('login.joinPrompt')}</span>
-                        <button
-                          type="button"
-                          className="login-join__link"
-                          onClick={() => onNavigate('members')}
-                        >
-                          {t('login.joinLink')}
-                        </button>
-                      </p>
+                      <p className="login-join__prompt">{t('login.joinPrompt')}</p>
+                      <button
+                        type="button"
+                        className="login-create"
+                        onClick={() => onNavigate('register')}
+                      >
+                        <UserPlus size={16} aria-hidden />
+                        {t('login.joinLink')}
+                      </button>
+                      <p className="login-join__note">{t('login.joinNote')}</p>
                     </div>
                   </form>
 
                   {/* Tres caminos reales, cerrados: no compiten con Ingresar
-                      ni duplican el enlace Afiliate del pie. */}
+                      ni duplican el botón de crear cuenta del pie. */}
                   <details className="login-howto">
                     <summary className="login-howto__toggle">
                       {t('login.howToToggle')}

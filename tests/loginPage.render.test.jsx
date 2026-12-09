@@ -197,15 +197,14 @@ describe('LoginPage', () => {
     })
   })
 
-  it('la guía de acceso abre recuperar desde la clave temporal y no duplica Afiliate', async () => {
+  it('la guía de acceso abre recuperar desde la clave temporal y no duplica Crear mi cuenta', async () => {
     renderLogin()
 
     fireEvent.click(screen.getByText('¿Cómo entro?'))
 
     const tempKey = screen.getByRole('button', { name: 'Pedir enlace de acceso' })
     expect(screen.getByText('Todavía no tengo cuenta')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Afiliarme' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Afiliate' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Crear mi cuenta' })).toHaveLength(1)
 
     fireEvent.click(tempKey)
     await waitFor(() => {
@@ -214,6 +213,18 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('¿Cómo entro?')).toBeNull()
     })
+  })
+})
+
+describe('LoginPage: sin cuenta', () => {
+  it('Crear mi cuenta lleva al alta gratuita, no al trámite de afiliación', () => {
+    const onNavigate = vi.fn()
+    renderLogin({ onNavigate })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Crear mi cuenta' }))
+
+    expect(onNavigate).toHaveBeenCalledWith('register')
+    expect(screen.getByText(/es gratis/i)).toBeTruthy()
   })
 })
 
