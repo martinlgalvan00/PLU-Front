@@ -414,6 +414,35 @@
     0 0 0 3.5px var(--color-accent);
 }
 
+.share-story__cut-thumb {
+  position: relative;
+}
+
+/* Un diseño que viene: su miniatura de adelanto, velada y con el rótulo. */
+.share-story__cut.is-soon {
+  cursor: default;
+}
+
+.share-story__cut.is-soon .share-story__cut-thumb img {
+  filter: saturate(0.6);
+  opacity: 0.42;
+}
+
+.share-story__cut.is-soon:hover .share-story__cut-thumb {
+  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.14);
+}
+
+.share-story__cut-soon {
+  color: var(--plu-ice-white);
+  font-size: 9.5px;
+  font-weight: 700;
+  inset: auto 0 10px;
+  letter-spacing: 0.12em;
+  position: absolute;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 .share-story__cut-label {
   font-size: 12.5px;
   font-weight: 600;

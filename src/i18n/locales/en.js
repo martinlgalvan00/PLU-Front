@@ -5583,11 +5583,10 @@ export default {
     pause: 'Pause the video',
     styleAria: 'Story style',
     styles: { atlantico: 'Atlantic', obsidiana: 'Obsidian' },
+    comingSoon: 'Coming soon',
     videoDesignAria: 'Video design',
     videoDesigns: {
       gala: 'Gala',
-      plataforma: 'Platform',
-      monumental: 'Monumental',
       nacional: 'National',
     },
     withPhoto: 'With my photo',

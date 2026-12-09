@@ -145,11 +145,18 @@ function onBar(time) {
 // velado y los escudos en el centro, chicos y tenues. El impacto los enciende.
 const PRELIT = Object.freeze({ beam: 0.5, base: 0.62, marks: 0.6, marksScale: 0.9 })
 
+// La apertura es un encendido, no una explosión: el foco y el fondo suben
+// parejos desde el primer cuadro (light: cuánto tardan), el escudo del torneo
+// se corre a su lugar sin rebote (slide) y el de PLU entra a su lado con un
+// fundido (follow: cuánto después; fade: cuánto dura). Sin fogonazo, sin
+// sacudón y sin chispas: el único brillo es el reflejo que cruza los escudos.
+const OPENING = Object.freeze({ light: 0.9, slide: 0.55, follow: 0.25, fade: 0.45 })
+
 // Pieza de un torneo con escudo propio (Pitbull Classic): el video abre con
 // ese escudo solo, grande y casi encendido en el centro (es la miniatura y lo
 // que hace que la historia sea del torneo y no una plantilla). Con el impacto
 // se corre a su lugar y entra el de PLU a su lado.
-const LEAD = Object.freeze({ alpha: 0.92, scale: 1.8, slide: 0.6, follow: 0.06 })
+const LEAD = Object.freeze({ alpha: 0.92, scale: 1.8, follow: 0.06 })
 
 const INTRO = Object.freeze({
   // El sello sube al encabezado (cuándo empieza depende de la duración: ver
@@ -601,17 +608,19 @@ const STORY_LOOKS = Object.freeze({
 export const STORY_STYLES = Object.freeze(Object.keys(STORY_LOOKS))
 
 /**
- * Diseños de la historia "Compito en": cada atleta elige el suyo. Todos usan
- * el mismo guion (storyScript, los acentos del pulso) y los mismos datos;
- * cambian la composición, la tipografía y el movimiento. "gala" es el de
- * este archivo; los demás viven en storyDesigns/ y se cargan al elegirlos.
- * El resultado y "Soy atleta PLU" siguen siempre en gala.
+ * Diseños de la historia "Compito en". Todos usan el mismo guion
+ * (storyScript, los acentos del pulso) y los mismos datos; cambian la
+ * composición, la tipografía y el movimiento. "gala" es el de este archivo;
+ * los demás viven en storyDesigns/ y se cargan al pedirlos. El resultado y
+ * "Soy atleta PLU" siguen siempre en gala.
+ *   STORY_DESIGNS: los que se pueden elegir.
+ *   STORY_DESIGNS_SOON: se muestran como "Próximamente" (con su miniatura de
+ *   adelanto), sin poder elegirlos todavía.
  */
-export const STORY_DESIGNS = Object.freeze(['gala', 'plataforma', 'monumental', 'nacional'])
+export const STORY_DESIGNS = Object.freeze(['gala'])
+export const STORY_DESIGNS_SOON = Object.freeze(['nacional'])
 
 const DESIGN_MODULES = {
-  plataforma: () => import('./storyDesigns/platform.js'),
-  monumental: () => import('./storyDesigns/monumental.js'),
   nacional: () => import('./storyDesigns/national.js'),
 }
 
@@ -790,7 +799,7 @@ function drawHaze(ctx, scene, time, level) {
 
 // ---- Polvo en la luz -----------------------------------------------------------
 
-/** Sprites de bokeh y motas de luz (el grano fino va al búfer de píxeles). */
+/** Sprite de las motas de luz (el grano fino va al búfer de píxeles). */
 function buildSprites() {
   const bokeh = TINTS.map((color) => {
     const canvas = makeCanvas(128, 128)
@@ -802,23 +811,7 @@ function buildSprites() {
     ctx.fillRect(0, 0, 128, 128)
     return canvas
   })
-  // Bokeh de lente: un disco parejo con el borde apenas más brillante y un
-  // canto suave, como la luz fuera de foco de un objetivo de verdad.
-  const lens = TINTS.map((color) => {
-    const canvas = makeCanvas(128, 128)
-    const ctx = canvas.getContext('2d')
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
-    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
-    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.5)`)
-    gradient.addColorStop(0.72, `rgba(${r}, ${g}, ${b}, 0.56)`)
-    gradient.addColorStop(0.86, `rgba(${r}, ${g}, ${b}, 0.72)`)
-    gradient.addColorStop(0.93, `rgba(${r}, ${g}, ${b}, 0.3)`)
-    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 128, 128)
-    return canvas
-  })
-  return { bokeh, lens }
+  return { bokeh }
 }
 
 /**
@@ -866,30 +859,8 @@ function buildDust(random, motion, { dense }) {
       twinkleRate: 0.3 + motion() * 0.7,
       sparkle: !far && roll < 0.1 ? 0.25 + motion() * 0.35 : 0,
       halo: !far && roll >= 0.1 && roll < 0.38,
-      // Cuánto tarda en llegar a su lugar después de la explosión inicial.
-      burst: 0.7 + motion() * 1.1,
-      // Cuánto gira (en radianes) mientras lo chupa el centro antes del golpe.
-      spin: 0.5 + motion() * 1.3,
     })
   }
-
-  // Bokeh de lente: pocas luces grandes fuera de foco, cerca de la cámara y
-  // hacia los costados, para dar profundidad sin tapar el cartel.
-  const bokeh = Array.from({ length: dense ? 13 : 9 }, () => {
-    const side = random() < 0.5 ? -1 : 1
-    return {
-      // Bien afuera de la columna del texto: adentro se leían como burbujas.
-      x: CX + side * (360 + random() * 260),
-      y: random() * span,
-      r: 26 + random() * 40,
-      tint: random() < 0.7 ? TINT_SKY : TINT_ICE,
-      alpha: 0.03 + random() * 0.05,
-      rise: 18 + motion() * 26,
-      sway: 10 + motion() * 20,
-      swayRate: 0.05 + motion() * 0.1,
-      wave: motion() * TAU,
-    }
-  })
 
   // Motas de luz: unas pocas que brillan de verdad y suben por el eje del
   // haz. Oro, una de cada siete (acento, nunca protagonista).
@@ -903,11 +874,9 @@ function buildDust(random, motion, { dense }) {
     swayRate: 0.1 + motion() * 0.2,
     wave: motion() * TAU,
     pulse: 0.4 + motion() * 0.6,
-    // Las motas de luz salen primero de la explosión: chispas.
-    burst: 0.5 + motion() * 0.6,
   }))
 
-  return { motes, bokeh, glints }
+  return { motes, glints }
 }
 
 /**
@@ -950,21 +919,6 @@ function floatAt(particle, time) {
     x: x + dx,
     y: y + dy + Math.sin(particle.wave * 1.7 + time * particle.swayRate * 3.1) * particle.sway * 0.25,
   }
-}
-
-/**
- * La explosión de la apertura: hasta `IMPACT` la partícula no existe; después
- * sale de un punto cercano al sello y frena hasta su lugar. `amount` es 0 en
- * el centro y 1 cuando ya flota libre; `flash` la hace brillar mientras vuela.
- */
-function burstAt(particle, at, time, origin) {
-  if (time < IMPACT) return null
-  const amount = easeOutExpo(phase(time, IMPACT, particle.burst ?? 1))
-  if (amount >= 1) return { x: at.x, y: at.y, flash: 0 }
-  // Un poco de dispersión en el origen para que no salga de un solo píxel.
-  const ox = origin.x + Math.cos(particle.wave) * 26
-  const oy = origin.y + Math.sin(particle.wave * 1.3) * 18
-  return { x: lerp(ox, at.x, amount), y: lerp(oy, at.y, amount), flash: 1 - amount }
 }
 
 // ---- Grano en un búfer de píxeles ---------------------------------------------
@@ -1044,40 +998,6 @@ function splat(buffer, x, y, r, tint, alpha) {
   markDirty(buffer, minX, minY, maxX, maxY)
 }
 
-/**
- * Mota rápida con estela: varios discos entre donde estaba hace un instante y
- * donde está, más intensos hacia la cabeza. Así una chispa se lee como chispa
- * (y no como un punto que salta) en un video a 30 cuadros.
- */
-/**
- * Estela continua, como un cometa: la cabeza nítida y la cola que se afina y
- * se apaga. Con pocas muestras (antes, 7 como mucho) los trazos rápidos salían
- * cortados en rayitas.
- */
-function streak(buffer, x0, y0, x1, y1, r, tint, alpha) {
-  let length = Math.hypot(x1 - x0, y1 - y0)
-  // Cola con tope: las chispas más rápidas de la explosión dejaban trazos
-  // largos que, con pocas muestras, salían punteados.
-  if (length > STREAK_MAX) {
-    const keep = STREAK_MAX / length
-    x0 = x1 + (x0 - x1) * keep
-    y0 = y1 + (y0 - y1) * keep
-    length = STREAK_MAX
-  }
-  const count = Math.min(14, Math.max(1, Math.ceil(length / 2.5)))
-  if (count === 1) {
-    splat(buffer, x1, y1, r, tint, alpha)
-    return
-  }
-  for (let i = 1; i <= count; i += 1) {
-    const f = i / count
-    splat(buffer, lerp(x0, x1, f), lerp(y0, y1, f), r * (0.55 + 0.45 * f), tint, alpha * f * f)
-  }
-}
-
-/** Largo máximo de la cola de una chispa, en px. */
-const STREAK_MAX = 34
-
 function markDirty(buffer, x0, y0, x1, y1) {
   if (x0 < buffer.x0) buffer.x0 = Math.max(0, x0)
   if (y0 < buffer.y0) buffer.y0 = Math.max(0, y0)
@@ -1104,15 +1024,13 @@ function flushGrainBuffer(buffer, ctx) {
 
 // ---- Profundidad ---------------------------------------------------------------
 //
-// Tres planos: el de atrás (motas finas y lentas), el del medio (el haz y las
-// motas nítidas) y el de adelante (bokeh). La cámara se acerca menos al de
-// atrás y más al de adelante: paralaje real. En el último cuadro todos quedan
-// a escala 1.
+// Dos planos: el de atrás (motas finas y lentas) y el del medio (el haz y las
+// motas nítidas). La cámara se acerca menos al de atrás: paralaje real. En el
+// último cuadro los dos quedan a escala 1.
 
 const DEPTH_FAR = 0
 const DEPTH_MID = 1
-const DEPTH_NEAR = 2
-const DEPTHS = [{ zoom: 0.45 }, { zoom: 1.25 }, { zoom: 2.7 }]
+const DEPTHS = [{ zoom: 0.45 }, { zoom: 1.25 }]
 
 /** Escala y desplazamiento de un plano; `travel` es 1 al empezar y 0 al final. */
 function depthOf(depth, travel) {
@@ -1136,12 +1054,6 @@ function placeY(y, { scale, shift }) {
   return CAMERA.originY + shift + (y - CAMERA.originY) * scale
 }
 
-function drawLens(ctx, sprites, tint, x, y, r, alpha) {
-  if (alpha <= 0.002) return
-  ctx.globalAlpha = Math.min(1, alpha)
-  ctx.drawImage(sprites.lens[tint], x - r, y - r, r * 2, r * 2)
-}
-
 function drawSprite(ctx, sprites, tint, x, y, r, alpha) {
   if (alpha <= 0.002) return
   ctx.globalAlpha = Math.min(1, alpha)
@@ -1159,9 +1071,8 @@ const TITLE_SETTLE = 0.75
 const CALM = 0.7
 
 function beamLevel(time, hit, script) {
-  if (time < IMPACT) return 0
-  const since = time - IMPACT
-  const on = easeOutCubic(phase(time, IMPACT, 0.45))
+  // Desde el primer cuadro a media luz, y se enciende parejo, sin fogonazo.
+  const on = lerp(PRELIT.beam, 1, easeInOutSine(phase(time, 0, OPENING.light)))
   const breathe = 1 + 0.08 * Math.sin(time * 1.4) + 0.04 * Math.sin(time * 3.1 + 1.2)
   // En la subida al drop el foco baja de a poco; en el drop se dispara.
   let drop = 0
@@ -1171,7 +1082,7 @@ function beamLevel(time, hit, script) {
     else drop = DROP.light * Math.exp(-(time - script.drop) * 4.5)
   }
   // En cada acento del pulso el foco late (y con él todo el polvo).
-  return on * breathe * dim + 0.9 * Math.exp(-since * 4.5) + drop + ACCENT.light * hit
+  return on * breathe * dim + drop + ACCENT.light * hit
 }
 
 /**
@@ -1230,77 +1141,6 @@ function accentLevel(time, accents, { soft = true } = {}) {
   return level
 }
 
-/** El disco de la apertura: radio interior, ancho del anillo y cuánto se inclina (1 = de frente). */
-const DISK = Object.freeze({ inner: 230, band: 320, tilt: 0.3 })
-
-/**
- * Antes del golpe: el polvo, tenue y repartido en todo el cuadro, cae en
- * órbita alrededor del escudo y forma un disco de luz inclinado que gira cada
- * vez más rápido y más brillante. Un núcleo de luz crece en el centro. Al
- * llegar a `IMPACT` todo colapsó ahí y de ahí sale la explosión.
- */
-function drawGather(ctx, scene, time, travel) {
-  const origin = { x: CX, y: scene.lockup.centerY }
-  // Arranca ya en movimiento: el primer cuadro tiene estelas, no puntos quietos.
-  const pullAt = (at) => clamp01((at + 0.2) / (IMPACT + 0.2)) ** 2.4
-  const pull = pullAt(time)
-  const before = pullAt(time - 1 / 45)
-  // Disco de luz: el polvo suelto cae en órbita alrededor del escudo, se
-  // aplana en un anillo inclinado y gira cada vez más rápido hasta colapsar
-  // en el centro con el golpe.
-  const place = (mote, amount) => {
-    const home = floatAt(mote, 0)
-    const dx = home.x - origin.x
-    const dy = home.y - origin.y
-    const reach = Math.hypot(dx, dy)
-    const settle = easeInOutCubic(clamp01(amount * 1.6))
-    const angle = Math.atan2(dy, dx) + mote.spin * (amount * 2.2 + amount ** 3 * 5)
-    const radius = lerp(reach, DISK.inner + (reach % DISK.band), settle) * (1 - amount ** 3)
-    const flat = lerp(1, DISK.tilt, settle)
-    return {
-      x: origin.x + Math.cos(angle) * radius,
-      y: origin.y + Math.sin(angle) * radius * flat,
-      // La mitad de adelante del disco (abajo) brilla más: se lee inclinado.
-      front: Math.sin(angle) * settle,
-    }
-  }
-  const buffer = grainBuffer(scene)
-  ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-
-  // El foco, a media luz, que se va cargando hasta el golpe.
-  ctx.save()
-  applyDepth(ctx, depthOf(DEPTH_MID, travel))
-  ctx.translate(CX, BEAM_TOP)
-  ctx.rotate(beamSway(time))
-  ctx.translate(-CX, -BEAM_TOP)
-  ctx.globalAlpha = PRELIT.beam * (0.85 + 0.3 * pull)
-  ctx.drawImage(scene.beam, 0, 0)
-  ctx.restore()
-
-  // Núcleo: un punto de luz que se carga.
-  const core = 36 + 220 * pull
-  const glow = ctx.createRadialGradient(origin.x, origin.y, 0, origin.x, origin.y, core)
-  glow.addColorStop(0, 'rgba(245, 250, 255, 0.9)')
-  glow.addColorStop(0.25, 'rgba(117, 191, 234, 0.4)')
-  glow.addColorStop(1, 'rgba(117, 191, 234, 0)')
-  ctx.globalAlpha = 0.12 + 0.75 * pull ** 1.5
-  ctx.fillStyle = glow
-  ctx.fillRect(origin.x - core, origin.y - core, core * 2, core * 2)
-
-  for (const mote of scene.dust.motes) {
-    const from = place(mote, before)
-    const to = place(mote, pull)
-    // Desde el primer cuadro el polvo se ve en todo el cuadro, y se aviva a
-    // medida que se junta.
-    const alpha =
-      mote.alpha * (0.42 + 1.7 * pull) * (0.45 + 0.55 * beamAt(to.x, to.y) + 0.6 * pull) * (0.8 + 0.4 * to.front)
-    streak(buffer, from.x, from.y, to.x, to.y, mote.r, mote.tint, alpha)
-  }
-  flushGrainBuffer(buffer, ctx)
-  ctx.restore()
-}
-
 /** El haz se balancea apenas, como un foco colgado: dos ritmos que no coinciden. */
 function beamSway(time) {
   return 0.014 * Math.sin(time * 0.37) + 0.006 * Math.sin(time * 0.91 + 1)
@@ -1308,22 +1148,13 @@ function beamSway(time) {
 
 function drawLight(ctx, scene, time, travel) {
   const { dust, sprites } = scene
-  if (time < IMPACT) {
-    drawGather(ctx, scene, time, travel)
-    return
-  }
   const hit = accentLevel(time, scene.accents)
   const level = beamLevel(time, hit, scene.script)
-  const origin = { x: CX, y: scene.lockup.centerY }
   // Cuando se arma el cartel el aire se asienta: el polvo baja a la mitad y
   // el texto queda limpio (también en la imagen fija, que es el último cuadro).
   const calm = 1 - CALM * easeInOutSine(phase(time, scene.script.block, 2.4))
-  // El bokeh, que está pegado a la cámara, aparece cuando el polvo ya se abrió.
-  const nearIn = easeOutCubic(phase(time, IMPACT + 0.25, 0.9))
   const buffer = grainBuffer(scene)
   const planes = DEPTHS.map((_, depth) => depthOf(depth, travel))
-  // Un instante antes: de ahí sale la estela de las chispas de la explosión.
-  const before = time - 1 / 45
 
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
@@ -1342,24 +1173,17 @@ function drawLight(ctx, scene, time, travel) {
   }
   ctx.restore()
 
-  drawHaze(ctx, scene, time, Math.min(1, level) * easeOutCubic(phase(time, IMPACT, 1.2)))
+  drawHaze(ctx, scene, time, Math.min(1, level) * easeInOutSine(phase(time, 0, OPENING.light)))
 
   for (const mote of dust.motes) {
     const plane = planes[mote.depth]
-    const at = burstAt(mote, floatAt(mote, time), time, origin)
-    if (!at) continue
+    const at = floatAt(mote, time)
     const x = placeX(at.x, plane)
     const y = placeY(at.y, plane)
-    // Brilla donde la toca la luz (y se ve, más tenue, en todo el cuadro), y
-    // mucho más mientras vuela en la explosión.
-    let alpha = mote.alpha * level * calm * (0.2 + 0.8 * beamAt(at.x, at.y)) * (1 + 2.6 * at.flash)
+    // Brilla donde la toca la luz (y se ve, más tenue, en todo el cuadro).
+    let alpha = mote.alpha * level * calm * (0.2 + 0.8 * beamAt(at.x, at.y))
     if (mote.twinkle) alpha *= 1 + mote.twinkle * Math.sin(mote.wave + time * mote.twinkleRate * TAU)
     const r = mote.r * plane.scale
-    if (at.flash > 0.04) {
-      const prev = burstAt(mote, floatAt(mote, before), before, origin) ?? origin
-      streak(buffer, placeX(prev.x, plane), placeY(prev.y, plane), x, y, r, mote.tint, alpha)
-      continue
-    }
     // Destello: atrapa la luz un instante (un pico corto, no un parpadeo
     // parejo) y brilla más cuanto más adentro del haz está.
     let flare = 0
@@ -1376,21 +1200,14 @@ function drawLight(ctx, scene, time, travel) {
   flushGrainBuffer(buffer, ctx)
 
   for (const glint of dust.glints) {
-    const at = burstAt(glint, floatAt(glint, time), time, origin)
-    if (!at) continue
-    const light = Math.min(1.6, 0.25 + 0.75 * beamAt(at.x, at.y) + at.flash)
+    const at = floatAt(glint, time)
+    const light = 0.25 + 0.75 * beamAt(at.x, at.y)
     const pulse = 0.55 + 0.45 * Math.sin(glint.wave + time * glint.pulse * TAU)
     const x = placeX(at.x, planes[DEPTH_MID])
     const y = placeY(at.y, planes[DEPTH_MID])
     // Núcleo y halo: la mota y su resplandor.
     drawSprite(ctx, sprites, glint.tint, x, y, glint.r * 5, 0.16 * light * pulse * level * calm)
     drawSprite(ctx, sprites, glint.tint, x, y, glint.r, 0.9 * light * pulse * level * calm)
-  }
-
-  const near = planes[DEPTH_NEAR]
-  for (const blur of dust.bokeh) {
-    const at = floatAt(blur, time)
-    drawLens(ctx, sprites, blur.tint, placeX(at.x, near), placeY(at.y, near), blur.r * near.scale, blur.alpha * level * nearIn * calm)
   }
   ctx.restore()
 }
@@ -1474,17 +1291,16 @@ function drawLockup(ctx, scene, time) {
     let lit
     let grow
     if (leads) {
-      // El escudo del torneo: casi encendido desde el primer cuadro.
-      lit = before
-        ? LEAD.alpha * (0.9 + 0.1 * charge)
-        : LEAD.alpha + (1 - LEAD.alpha) * easeOutCubic(phase(time, at, 0.16))
-      grow = before
-        ? LEAD.scale * (0.96 + 0.04 * charge)
-        : lerp(LEAD.scale, 1, easeOutExpo(phase(time, at, LEAD.slide)))
+      // El escudo del torneo: casi encendido desde el primer cuadro, y se
+      // achica a su lugar frenando, sin rebote (deja lugar antes de que entre
+      // el de PLU).
+      lit = LEAD.alpha + (1 - LEAD.alpha) * easeInOutSine(phase(time, 0, OPENING.light))
+      grow = lerp(LEAD.scale, 1, easeOutCubic(phase(time, at, OPENING.slide)))
     } else if (follows) {
-      // El de PLU entra de golpe con el impacto, al costado.
-      lit = before ? 0 : easeOutCubic(phase(time, at, 0.16))
-      grow = 1 + 0.26 * (1 - easeOutExpo(phase(time, at, 0.75)))
+      // El de PLU entra a su lado con un fundido, apenas desde más grande.
+      const fade = phase(time, at + OPENING.follow, OPENING.fade)
+      lit = easeOutCubic(fade)
+      grow = 1 + 0.06 * (1 - easeOutCubic(fade))
     } else {
       lit = before
         ? PRELIT.marks * (0.85 + 0.15 * charge)
@@ -1495,7 +1311,7 @@ function drawLockup(ctx, scene, time) {
     }
     // El que abre arranca en el centro y se corre a su lugar con el golpe.
     const home = from.x + from.size / 2
-    const startX = leads ? lerp(CX, home, easeOutExpo(phase(time, at, LEAD.slide))) : home
+    const startX = leads ? lerp(CX, home, easeOutCubic(phase(time, at, OPENING.slide))) : home
     const size = lerp(from.size * grow, to.size, flight)
     const cx = lerp(startX, to.x + to.size / 2, flight)
     const cy = lerp(from.y + from.size / 2, to.y + to.size / 2, flight)
@@ -1503,33 +1319,6 @@ function drawLockup(ctx, scene, time) {
   })
 
   if (introFade > 0) {
-    // Anillo de luz alrededor de cada escudo: se dibuja una vuelta con una
-    // cabeza brillante y se apaga cuando el sello empieza a subir.
-    boxes.forEach((box, index) => {
-      // El escudo que abre se dibuja antes del golpe, mientras gira el disco;
-      // los demás, apenas después.
-      const p =
-        lockup.lead === index
-          ? easeInOutCubic(phase(time, 0.08, IMPACT - 0.1))
-          : easeInOutCubic(phase(time, IMPACT + 0.12 + index * 0.12, 0.85))
-      if (p <= 0) return
-      const radius = box.size / 2 + box.size * 0.07
-      const start = -Math.PI / 2
-      const end = start + p * TAU
-      ctx.save()
-      ctx.globalAlpha = 0.45 * introFade
-      ctx.strokeStyle = ICE
-      ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.arc(box.cx, box.cy, radius, start, end)
-      ctx.stroke()
-      if (p < 1) {
-        ctx.globalCompositeOperation = 'lighter'
-        drawSprite(ctx, scene.sprites, TINT_ICE, box.cx + Math.cos(end) * radius, box.cy + Math.sin(end) * radius, 22, 0.95 * introFade)
-      }
-      ctx.restore()
-    })
-
     // Filete que se abre desde el centro debajo del sello, como un horizonte.
     const open = easeOutQuint(phase(time, IMPACT + 0.21, 1))
     if (open > 0) {
@@ -1599,9 +1388,8 @@ function drawLockup(ctx, scene, time) {
  * sale de ahí hasta pasar los bordes.
  */
 function drawImpact(ctx, scene, time) {
-  drawBurst(ctx, time - IMPACT, CX, scene.lockup.centerY, scene.lockup.big * 0.8, 1)
-  // El drop: el número que aterriza explota igual que la apertura, un poco
-  // más contenido (el número ya trae su propio destello).
+  // El drop: el número que aterriza (la apertura ya no tiene golpe: es un
+  // encendido, ver OPENING).
   if (scene.script.drop != null) drawBurst(ctx, time - scene.script.drop, CX, STAGE_Y, 300, DROP.burst)
 }
 
@@ -1683,15 +1471,16 @@ function burstShake(since, amount) {
  */
 const DROP = Object.freeze({ burst: 0.55, punch: 0.03, shake: 0.5, light: 0.8, dim: 0.28 })
 
-// ---- El nombre, de polvo ---------------------------------------------------------
+// ---- El nombre ------------------------------------------------------------------
 //
-// Entre el sello y el cartel, el nombre del atleta ocupa la pieza solo: el
-// polvo vuela desde todo el cuadro y forma las letras (de izquierda a
-// derecha, como una ola), las letras se encienden con un fogonazo, las cruza
-// un reflejo y después el viento las deshace en polvo que sube y se pierde.
-// Los puntos salen de dibujar el nombre una vez y quedarse con sus píxeles.
+// Entre el sello y el cartel, el nombre del atleta ocupa la pieza solo: sube
+// desde una línea de corte con el material satinado, lo cruza un reflejo
+// dorado, se acerca apenas a la cámara y se va con un fundido. Sin polvo ni
+// fogonazo: la tipografía es la protagonista.
+//   enter: lo que tarda en subir · rise: cuánto sube (px)
+//   leave: lo que tarda en irse (más corto si después viene la cuenta)
 
-const NAME_POINTS = 2600
+const NAME = Object.freeze({ enter: 0.85, rise: 70, leave: 0.6, leaveToCount: 0.42 })
 
 // Partículas de apellido: van pegadas a la palabra que sigue ("DI SANTO",
 // "DE LA FUENTE"), nunca solas al final de un renglón.
@@ -1735,7 +1524,7 @@ function fitNameLines(ctx, text, { family, maxSize, minSize, maxWidth }) {
   return { size, lines }
 }
 
-function buildNameReveal(name, display, random, motion) {
+function buildNameReveal(name, display) {
   const text = String(name ?? '').trim().toUpperCase()
   if (!text) return null
   const measure = makeCanvas(8, 8).getContext('2d')
@@ -1747,72 +1536,27 @@ function buildNameReveal(name, display, random, motion) {
   })
   const leading = size * 0.92
   const firstBaseline = STAGE_Y - ((lines.length - 1) * leading) / 2 + size * 0.36
-  const draw = (c) => {
+  const draw = (c, fill) => {
     c.font = `${HEADLINE_WEIGHT} ${size}px ${display}`
     c.textAlign = 'center'
     c.textBaseline = 'alphabetic'
-    lines.forEach((line, index) => c.fillText(line, CX, firstBaseline + index * leading))
+    lines.forEach((line, index) => {
+      const baseline = firstBaseline + index * leading
+      if (fill) c.fillStyle = fill(c, baseline)
+      c.fillText(line, CX, baseline)
+    })
   }
   const top = Math.floor(firstBaseline - size * 0.9)
   const bottom = Math.ceil(firstBaseline + (lines.length - 1) * leading + size * 0.2)
   const box = { x: 0, y: top, width: WIDTH, height: bottom - top }
 
-  // Las letras en hielo: la capa nítida que se enciende sobre el polvo.
+  // Las letras, una vez, en su material.
   const layer = makeCanvas(WIDTH, box.height)
   const lctx = layer.getContext('2d')
   lctx.translate(0, -top)
-  lctx.fillStyle = ICE
-  draw(lctx)
-
-  // Los puntos: un píxel de cada tantos donde hay letra.
-  const pixels = lctx.getImageData(0, 0, WIDTH, box.height).data
-  const found = []
-  const step = 3
-  let left = WIDTH
-  let right = 0
-  for (let y = 0; y < box.height; y += step) {
-    for (let x = 0; x < WIDTH; x += step) {
-      if (pixels[(y * WIDTH + x) * 4 + 3] > 150) {
-        found.push([x + random() * step, y + top + random() * step])
-        if (x < left) left = x
-        if (x > right) right = x
-      }
-    }
-  }
-  // Al azar y con tope: la cantidad no depende del largo del nombre.
-  for (let i = found.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1))
-    ;[found[i], found[j]] = [found[j], found[i]]
-  }
-  const width = Math.max(1, right - left)
-  const points = found.slice(0, NAME_POINTS).map(([x, y]) => {
-    const across = (x - left) / width
-    return {
-      x,
-      y,
-      // Cae desde el foco: sale de la fuente de luz, arriba, y baja por el
-      // cono hasta su letra, como arena que deja la luz. Antes venía de todo
-      // el cuadro y se leía como una nube de ruido.
-      fromX: CX + (random() - 0.5) * 2 * 260 * random(),
-      fromY: BEAM_TOP + 60 + random() * 260,
-      arrive: across * 0.5 + motion() * 0.3,
-      travel: 0.6 + motion() * 0.35,
-      r: 0.9 + random() ** 2 * 1.3,
-      tint: random() < 0.22 ? TINT_SKY : TINT_ICE,
-      wave: motion() * TAU,
-      // El viento sopla de izquierda a derecha: lo primero que se va es lo
-      // primero que llegó.
-      leave: across * 0.4 + motion() * 0.15,
-      vx: 120 + motion() * 260,
-      vy: -(60 + motion() * 240),
-      spin: (motion() - 0.5) * 3,
-    }
-  })
+  draw(lctx, (c, baseline) => metal(c, ICE, baseline, size))
   return {
-    points,
     layer,
-    // Donde se borra con el viento (las letras con el borde fundido).
-    fade: makeCanvas(WIDTH, box.height),
     box,
     sweep: buildSweep((c) => {
       c.fillStyle = ICE
@@ -1821,141 +1565,31 @@ function buildNameReveal(name, display, random, motion) {
   }
 }
 
-/** Dónde está un punto del nombre en `time` (o null si todavía no salió o ya se fue). */
-/**
- * `gather` (si hay cuenta regresiva): cuándo nace el número. En vez de
- * llevárselo el viento, el polvo del nombre se enrosca hacia el centro y se
- * condensa ahí justo cuando aparece el número: una sola toma continua.
- */
-function namePointAt(point, time, cue, gather = null) {
-  const go = cue.start + point.arrive
-  if (time < go) return null
-  // Si se junta en el centro, sale antes: tiene que llegar cuando nace el número.
-  const leaveAt = cue.out + point.leave * (gather ? 0.6 : 1)
-  if (time < leaveAt) {
-    const p = phase(time, go, point.travel)
-    // Baja por el cono: se abre hacia los costados al salir de la fuente
-    // (x llega antes) y frena al posarse en la letra. Ya en su lugar, tiembla
-    // apenas.
-    const ex = easeOutCubic(p)
-    const ey = easeInOutCubic(p)
-    const bend = Math.sin(Math.PI * p) * 28 * Math.sin(point.wave)
-    const jitter = p >= 1 ? 0.7 : 0
-    return {
-      x: lerp(point.fromX, point.x, ex) + bend + jitter * Math.sin(point.wave + time * 9),
-      y: lerp(point.fromY, point.y, ey) + jitter * Math.cos(point.wave * 1.3 + time * 7),
-      alpha: clamp01(p * 3),
-      speed: p < 1 ? 1 : 0,
-    }
-  }
-  const since = time - leaveAt
-  if (gather) {
-    const span = Math.max(0.25, gather - leaveAt)
-    const p = since / span
-    if (p >= 1) return null
-    // Arranca lento y se precipita, girando alrededor del centro.
-    const e = easeInCubic(p)
-    const tx = CX + Math.cos(point.wave) * 14
-    const ty = STAGE_Y + Math.sin(point.wave) * 14
-    const dx = point.x - tx
-    const dy = point.y - ty
-    const angle = point.spin * 0.9 * e
-    const keep = 1 - e
-    return {
-      x: tx + (dx * Math.cos(angle) - dy * Math.sin(angle)) * keep,
-      y: ty + (dx * Math.sin(angle) + dy * Math.cos(angle)) * keep,
-      alpha: 1 - p ** 4,
-      speed: 1,
-    }
-  }
-  // Se disipa rápido: no llega a cruzarse con el número que viene detrás.
-  const fade = 1 - since / 0.85
-  if (fade <= 0) return null
-  // El viento: empuja hacia la derecha y hacia arriba, cada vez más, con un
-  // remolino propio por mota.
-  return {
-    x: point.x + point.vx * since + 40 * Math.sin(point.wave + since * point.spin * 2) * since,
-    y: point.y + point.vy * since - 90 * since * since,
-    alpha: fade,
-    speed: 1,
-  }
-}
-
 function drawNameReveal(ctx, scene, time) {
   const reveal = scene.nameReveal
   const cue = scene.script.name
-  if (!reveal || !cue || time < cue.start || time > cue.out + 2) return
-  const buffer = grainBuffer(scene)
-  const before = time - 1 / 45
-  const gather = scene.countHero && scene.script.count ? scene.script.count.start : null
-  // Mientras forma, más brillo; encendido, el polvo queda como chispas encima.
-  const lit = easeOutCubic(phase(time, cue.lit, 0.4))
-  for (const point of reveal.points) {
-    const at = namePointAt(point, time, cue, gather)
-    if (!at) continue
-    const twinkle = 0.75 + 0.25 * Math.sin(point.wave * 3 + time * 6)
-    const alpha = at.alpha * twinkle * (0.95 - 0.55 * lit * (time < cue.out ? 1 : 0))
-    const prev = at.speed ? namePointAt(point, before, cue, gather) : null
-    if (prev) streak(buffer, prev.x, prev.y, at.x, at.y, point.r, point.tint, alpha)
-    else splat(buffer, at.x, at.y, point.r, point.tint, alpha)
-  }
-  ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-  flushGrainBuffer(buffer, ctx)
-  ctx.restore()
-
-  // Las letras nítidas: se encienden con un fogonazo y se borran de izquierda
-  // a derecha cuando sopla el viento, con el borde fundido en el polvo.
-  if (lit <= 0) return
-  const { box } = reveal
-  // Con cuenta regresiva las letras se borran más rápido: el centro queda
-  // libre para el número.
-  const wind = easeInOutSine(phase(time, cue.out, gather ? 0.42 : 0.75))
-  if (wind >= 1) return
-  let layer = reveal.layer
-  if (wind > 0) {
-    const fctx = reveal.fade.getContext('2d')
-    const front = lerp(-160, WIDTH + 40, wind)
-    const edge = fctx.createLinearGradient(front, 0, front + 200, 0)
-    edge.addColorStop(0, 'rgba(0, 0, 0, 0)')
-    edge.addColorStop(1, 'rgba(0, 0, 0, 1)')
-    fctx.globalCompositeOperation = 'copy'
-    fctx.drawImage(reveal.layer, 0, 0)
-    fctx.globalCompositeOperation = 'destination-in'
-    fctx.fillStyle = edge
-    fctx.fillRect(0, 0, WIDTH, box.height)
-    layer = reveal.fade
-  }
-  ctx.save()
-  // Un empujón lento hacia la cámara mientras está encendido.
+  if (!reveal || !cue || time < cue.start) return
+  const toCount = Boolean(scene.countHero && scene.script.count)
+  const enter = easeOutCubic(phase(time, cue.start, NAME.enter))
+  const leave = easeInOutSine(phase(time, cue.out, toCount ? NAME.leaveToCount : NAME.leave))
+  if (enter <= 0 || leave >= 1) return
+  const { box, layer } = reveal
+  // Un empujón lento hacia la cámara mientras está a la vista.
   const push = 1 + 0.035 * easeOutCubic(phase(time, cue.lit, cue.out - cue.lit + 0.8))
-  ctx.translate(CX, STAGE_Y)
-  ctx.scale(push, push)
-  ctx.translate(-CX, -STAGE_Y)
-  ctx.globalAlpha = lit
-  ctx.drawImage(layer, box.x, box.y)
-  // El destello de la apertura vuelve, más corto, cuando el nombre se enciende.
-  drawFlare(
-    ctx,
-    CX,
-    box.y + box.height / 2,
-    Math.exp(-Math.max(0, time - cue.lit) * 3) * lit * 0.85 * (1 - wind),
-    lerp(260, WIDTH * 0.95, easeOutExpo(phase(time, cue.lit, 0.4))),
-  )
-  const flash = Math.exp(-Math.max(0, time - cue.lit) * 5) * lit
-  if (flash > 0.02) {
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.shadowColor = SKY
-    ctx.shadowBlur = 40
-    ctx.globalAlpha = 0.9 * flash
-    ctx.drawImage(layer, box.x, box.y)
-  }
-  ctx.restore()
   ctx.save()
   ctx.translate(CX, STAGE_Y)
   ctx.scale(push, push)
   ctx.translate(-CX, -STAGE_Y)
-  drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.35, 1.05), 150)
+  // Sube desde la línea de corte (el borde de abajo del renglón) y se va
+  // subiendo un poco más mientras se funde.
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, box.y - NAME.rise, WIDTH, box.height + NAME.rise)
+  ctx.clip()
+  ctx.globalAlpha = easeOutCubic(clamp01(enter * 1.4)) * (1 - leave)
+  ctx.drawImage(layer, box.x, box.y + (1 - enter) * box.height * 0.55 - leave * NAME.rise * 0.5)
+  ctx.restore()
+  if (leave <= 0) drawSweep(ctx, reveal.sweep, phase(time, cue.lit + 0.2, 1.05), 150)
   ctx.restore()
 }
 
@@ -3201,10 +2835,11 @@ function marksSweep(lockup, boxes) {
  * @param {{ duration?: number }} [options]  el guion depende de la duración (15 por defecto)
  */
 export async function prepareStoryScene(data, { duration } = {}) {
-  // Los otros diseños tienen su propio módulo (se cargan recién al elegirlos).
-  const design = storyDesign(data.design)
-  if (design !== 'gala' && isEventStory(data)) {
-    const { prepareDesignScene } = await DESIGN_MODULES[design]()
+  // Los otros diseños tienen su propio módulo (se cargan recién al pedirlos;
+  // los que vienen "Próximamente" también, para su miniatura).
+  const load = DESIGN_MODULES[data.design]
+  if (load && isEventStory(data)) {
+    const { prepareDesignScene } = await load()
     return prepareDesignScene(data, { duration: storyDuration(duration) })
   }
   const display = readToken('--font-headline', "'Barlow Condensed', 'Arial Narrow', sans-serif")
@@ -3245,7 +2880,7 @@ export async function prepareStoryScene(data, { duration } = {}) {
   lockup.introSweep = marksSweep(lockup, lockup.intro)
   lockup.headerSweep = marksSweep(lockup, lockup.header)
 
-  const nameReveal = buildNameReveal(data.athleteName, display, seeded(`${seed}:nombre`), seeded(`${seed}:viento`))
+  const nameReveal = buildNameReveal(data.athleteName, display)
 
   // La maqueta se mide en un lienzo aparte con las fuentes ya cargadas.
   const measure = makeCanvas(8, 8).getContext('2d')
@@ -3336,18 +2971,11 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   ctx.fillStyle = scene.palette.obsidian
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
-  // Golpe de cámara del impacto, centrado en el sello. Vale 0 mucho antes del
-  // último cuadro: la imagen fija no lo lleva.
+  // Sacudón del drop. Vale 0 mucho antes del último cuadro: la imagen fija no
+  // lo lleva.
   const drop = scene.script.drop == null ? -1 : t - scene.script.drop
-  const shake = burstShake(t - IMPACT, 1)
   const dropShake = burstShake(drop, DROP.shake)
-  if (shake.x || shake.y || dropShake.x || dropShake.y) ctx.translate(shake.x + dropShake.x, shake.y + dropShake.y)
-  const punch = burstPunch(t - IMPACT, 0.05)
-  if (punch > 0) {
-    ctx.translate(CX, scene.lockup.centerY)
-    ctx.scale(1 + punch, 1 + punch)
-    ctx.translate(-CX, -scene.lockup.centerY)
-  }
+  if (dropShake.x || dropShake.y) ctx.translate(dropShake.x, dropShake.y)
   // Empujón de cámara en cada acento del pulso (y en el drop), centrado en el
   // escenario.
   const push = ACCENT.punch * accentLevel(t, scene.accents, { soft: false }) + burstPunch(drop, DROP.punch)
@@ -3359,7 +2987,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
 
   // Antes del impacto, el fondo apenas velado.
   ctx.save()
-  ctx.globalAlpha = t < IMPACT ? PRELIT.base + (1 - PRELIT.base) * 0.5 * (t / IMPACT) : 1
+  ctx.globalAlpha = lerp(PRELIT.base, 1, easeInOutSine(phase(t, 0, OPENING.light)))
   applyDepth(ctx, depthOf(DEPTH_FAR, travel))
   ctx.drawImage(scene.base, 0, 0)
   ctx.restore()
@@ -3369,15 +2997,6 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   drawVignette(ctx)
   drawImpact(ctx, scene, t)
 
-  // Apertura: todo un poco más oscuro mientras se enciende el sello; se abre a
-  // medida que entra el cartel.
-  const dim = t < IMPACT ? 0 : 1 - easeInOutSine(phase(t, IMPACT + 0.16, 1.9))
-  if (dim > 0) {
-    ctx.globalAlpha = dim * 0.35
-    ctx.fillStyle = scene.palette.obsidian
-    ctx.fillRect(0, 0, WIDTH, HEIGHT)
-    ctx.globalAlpha = 1
-  }
 
 
   ctx.save()
