@@ -23,14 +23,14 @@ export function useTicketAvailability(eventSlug) {
  * el request con `useTicketAvailability` a través del mismo store, así que la
  * pantalla no pide dos veces lo mismo.
  *
- * Default abierto: si el dato todavía no llegó o el API falló, la pantalla se
- * arma completa y el 409 del backend sigue siendo la última palabra. Cerrar por
- * falta de dato dejaría la venta caída por un problema de red.
+ * Hasta que llega la disponibilidad no se ofrece Mercado Pago: si los chunks
+ * fallan, el default anterior lo dejaba como único medio. Transferencia y
+ * efectivo aparecen cuando el servidor los confirma.
  */
 const CHECKOUT_PENDING = {
   ticketEnabled: true,
   ticketManualEnabled: false,
-  channels: { mercado_pago: true, bank_transfer: false, cash_pitbull: false, wise_transfer: false },
+  channels: { mercado_pago: false, bank_transfer: false, cash_pitbull: false, wise_transfer: false },
   bankTransfer: { alias: '', cbu: '', holder: '' },
   cashPayment: null,
 }
