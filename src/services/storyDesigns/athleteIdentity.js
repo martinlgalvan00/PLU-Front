@@ -627,8 +627,36 @@ function canvasOf(width, height) {
   return K.makeCanvas(Math.max(2, Math.ceil(width)), Math.max(2, Math.ceil(height)))
 }
 
-/** Una letra con su material plateado, una vez por cuerpo y peso. */
-function glyph(ch, { family, weight, size }) {
+// Las letras ya dibujadas y los lienzos de trabajo se comparten entre escenas
+// (la vista previa, el video y la imagen fija arman cada una la suya): menos
+// lienzos vivos en la GPU. Los de trabajo se limpian enteros en cada cuadro y
+// el dibujo es sincrónico, así que compartirlos es seguro.
+const GLYPHS = new Map()
+const GLYPHS_MAX = 800
+let scratch = null
+
+function scratchCanvases() {
+  scratch ??= {
+    work: canvasOf(WIDTH, HEIGHT),
+    shine: canvasOf(WIDTH, HEIGHT),
+    small: canvasOf(WIDTH / 6, HEIGHT / 6),
+  }
+  return scratch
+}
+
+/** Una letra con su material plateado, una vez por cuerpo, peso y familia. */
+function glyph(ch, options) {
+  const key = `${options.family}|${options.weight}|${options.size}|${ch}`
+  let sprite = GLYPHS.get(key)
+  if (!sprite) {
+    if (GLYPHS.size >= GLYPHS_MAX) GLYPHS.clear()
+    sprite = drawGlyph(ch, options)
+    GLYPHS.set(key, sprite)
+  }
+  return sprite
+}
+
+function drawGlyph(ch, { family, weight, size }) {
   const probe = canvasOf(8, 8).getContext('2d')
   probe.font = `${weight} ${size}px ${family}`
   const m = probe.measureText(ch)
@@ -755,10 +783,8 @@ export function buildAthleteIdentity(scene, measure) {
     hero: hero?.info ?? null,
     band: bandOf(sig),
     photo: Boolean(scene.photo),
-    // Lienzos de trabajo, reusados en cada cuadro.
-    work: canvasOf(WIDTH, HEIGHT),
-    shine: canvasOf(WIDTH, HEIGHT),
-    small: canvasOf(WIDTH / 6, HEIGHT / 6),
+    // Lienzos de trabajo, reusados en cada cuadro (y entre escenas).
+    ...scratchCanvases(),
     hidden: false,
     extraOpening: (extra) => sig.slots('opening', extra),
     stateAt: (t) => signatureStateAt(plan, t),
@@ -843,20 +869,9 @@ function lettersAt(layer, scene, t) {
       index < firstCount || movers < 2 ? 0 : (spread * (index - firstCount)) / (movers - 1),
     )
   } else {
-    const perWord = st.levels ? 0.07 : 0.045
-    const inside = 0.006
-    // Va adelante la palabra que está del lado hacia el que viaja la firma
-    // (al bajar, la última): así un renglón nunca atraviesa al otro.
-    const down = to.reduce((sum, b, index) => sum + b.y - from[index].y, 0) > 0
-    const lastWord = words[words.length - 1]
-    let firstOfWord = 0
-    delays = words.map((word, index) => {
-      if (index > 0 && words[index - 1] !== word) firstOfWord = index
-      return (down ? lastWord - word : word) * perWord + (index - firstOfWord) * inside
-    })
-    const widest = Math.max(...delays)
-    const cap = move.duration * 0.3
-    if (widest > cap) delays = delays.map((d) => (d * cap) / widest)
+    // Los viajes: la firma viaja rígida, como un bloque (todas las letras con
+    // el mismo tiempo), así la frase se lee entera durante todo el cruce.
+    delays = words.map(() => 0)
   }
   const spread = Math.max(...delays)
   const each = move.duration - spread
@@ -890,21 +905,20 @@ function lettersAt(layer, scene, t) {
     const b = to[index]
     const local = phase(t, move.at + delays[index], each)
     const p = ease(local)
-    // En los viajes x va un poco adelante de y: la trayectoria se curva.
-    const px = travel ? easeOutCubic(local) * 0.35 + p * 0.65 : p
+    // En los viajes, un arco suave: x arranca antes y y llega después.
+    const px = travel ? ease(clamp01(local / 0.8)) : p
+    const py = travel ? ease(clamp01((local - 0.2) / 0.8)) : p
     return {
       x: lerp(a.x, b.x, px),
-      y: lerp(a.y, b.y, p),
+      y: lerp(a.y, b.y, py),
       size: logLerp(a.size, b.size, p),
       index,
       p,
     }
   })
   if (!travel) return list
-  // A mitad de camino la firma entera se acerca a cámara (crece desde su
-  // centro): profundidad sin 3D falso. Desde el centro de toda la firma y no
-  // de cada palabra, así los espacios entre palabras crecen con ellas y dos
-  // palabras nunca se tocan.
+  // A mitad de camino la firma entera se acerca apenas a cámara (crece desde
+  // su centro): profundidad sin 3D falso, y los espacios crecen con ella.
   let x0 = Infinity
   let x1 = -Infinity
   let ySum = 0
@@ -916,7 +930,7 @@ function lettersAt(layer, scene, t) {
   const cx = (x0 + x1) / 2
   const cy = ySum / list.length
   return list.map((l) => {
-    const depth = 1 + 0.14 * Math.sin(Math.PI * l.p)
+    const depth = 1 + 0.08 * Math.sin(Math.PI * l.p)
     return {
       x: cx + (l.x - cx) * depth,
       y: cy + (l.y - cy) * depth,
@@ -957,15 +971,21 @@ function flareAt(scene, t) {
     [F?.impact, 0.75],
   ]) {
     if (!Number.isFinite(at)) continue
+    // Se apaga del todo en 1,2 s, y siempre antes del tramo quieto del final.
+    const span = Math.min(1.2, F.end - STILL_TAIL - at)
     const since = t - at
-    if (since < 0 || since > 1.2) continue
-    const fade = 1 - clamp01((since - 0.8) / 0.4)
+    if (span <= 0 || since < 0 || since > span) continue
+    const fade = 1 - clamp01((since - span * 0.66) / (span * 0.34))
     level = Math.max(level, weight * Math.min(1, since / 0.05) * Math.exp(-since / 0.45) * fade)
   }
   return clamp01(level * power)
 }
 
 const SWEEP_NORM = Math.hypot(1, 0.45)
+
+// Los últimos 0,6 s quedan quietos (el motor frena todo ahí): el último cuadro
+// es la imagen fija.
+const STILL_TAIL = 0.6
 
 /** Los barridos de luz: [inicio, duración]. Terminan antes del último cuadro. */
 function sweepsOf(layer, scene) {
@@ -986,7 +1006,7 @@ function sweepsOf(layer, scene) {
   // Cierre: después del gran golpe, una pasada lenta que termina antes de que
   // el barrido frío del afiche (Acto IV, F.impact + 1,9·tempo) baje por él.
   const finaleStart = F.impact + 0.3 * F.tempo
-  const finaleLength = Math.min(1.4 * F.tempo, F.end - 0.35 - finaleStart)
+  const finaleLength = Math.min(1.4 * F.tempo, F.end - STILL_TAIL - finaleStart)
   if (finaleLength > 0.35) out.push([finaleStart, finaleLength])
   return out
 }

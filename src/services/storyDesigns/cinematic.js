@@ -918,7 +918,13 @@ function drawIntro(ctx, scene, t) {
   const focus = easeOutCubic(reveal)
   const breathe =
     1 + 0.012 * easeInOutSine(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
-  const through = easeInCubic(phase(t, act.end - 0.75 * act.tempo, 0.95 * act.tempo))
+  // La salida: la cámara atraviesa los escudos. En los videos cortos el gesto
+  // se lleva una parte mayor del acto y la curva se vuelve pareja (seno): una
+  // aceleración comprimida a la mitad apaga la luz de golpe.
+  const short = clamp01((1 - act.tempo) / 0.5)
+  const lead = Math.max(0.75 * act.tempo, lerp(0, 0.6, short))
+  const exit = phase(t, act.end - lead, lead + 0.2 * act.tempo)
+  const through = lerp(easeInCubic(exit), easeInOutSine(exit), short)
   if (through >= 1) return
   // En el golpe, el borde de los escudos agarra la luz y se apaga despacio.
   const since = t - act.impact
@@ -933,7 +939,7 @@ function drawIntro(ctx, scene, t) {
     const mark = scene.stage.marks[index]
     litLogo(ctx, logo, CX + (mark.x - CX) * (1 + 1.7 * through), mark.y, {
       scale: mark.scale * lerp(1.07, 1, focus) * breathe * (1 + 1.5 * through),
-      alpha: (1 - through) ** 1.5,
+      alpha: (1 - through) ** lerp(1.5, 2.2, short),
       lit: easeInOutSine(reveal),
       from: 'up',
       blur: Math.max(0.55 * (1 - focus), through) * scene.profile.blur,

@@ -419,7 +419,10 @@ export function countActTimes(act, profile = 'cinematico') {
   const pre = Math.max(0.2, act.impact - act.start)
   const after = Math.max(0.4, act.end - act.impact)
   const land = Math.min(p.land, pre * 0.6)
-  const exit = Math.min(COUNT.exit, after * 0.32)
+  // Con poco tiempo después del golpe (7 s), la salida se lleva una parte
+  // mayor: plegar una cifra de ~770 px en menos de ~8 cuadros es un salto de
+  // luz fuera de golpe.
+  const exit = Math.min(COUNT.exit, Math.max(after * 0.32, Math.min(0.4, after * 0.44)))
   // El barrido satinado: una sola pasada mientras el número está quieto, antes
   // de la salida. Si no hay tiempo, no hay barrido.
   // Arranca cuando se apagó el pulso del golpe y DÍAS ya va por la mitad.
@@ -482,11 +485,16 @@ export function drawCountAct(ctx, scene, t) {
   const exitSpan = times.exit.end - times.exit.start
   const u = phase(t, times.exit.start, exitSpan)
   const words = easeInCubic(clamp01(u / 0.45))
-  const foldRaw = clamp01(u / COUNT.fold)
+  // En una salida corta el pliegue ocupa casi toda la salida (la raya se abre
+  // encima del final del pliegue) para repartir la luz en más cuadros.
+  const share = exitSpan < 0.6 ? 0.9 : COUNT.fold
+  const foldRaw = clamp01(u / share)
   // Siempre llega frenando a la línea: si se aplasta acelerando hasta el
   // final, el último cuadro salta de cifra a raya (un salto de luz fuera de
   // golpe, que el codificador paga en bloques).
-  const fold = lerp(easeInOutSine(foldRaw), easeInOutCubic(foldRaw), p.fold)
+  // En una salida corta el pliegue es siempre el más parejo (seno).
+  const curve = p.fold * clamp01((exitSpan - 0.4) / 0.3)
+  const fold = lerp(easeInOutSine(foldRaw), easeInOutCubic(foldRaw), curve)
   const fade = 1 - words
 
   // Anticipación: la línea del apellido (la apaga el Acto II en sus primeros
@@ -541,7 +549,7 @@ export function drawCountAct(ctx, scene, t) {
       if (s > 0 && s < 1) drawSheen(ctx, hero, y, scale, s, p.sheen)
     }
   } else {
-    drawFolding(ctx, act, scale, fold, foldRaw, blur, u, p)
+    drawFolding(ctx, act, { scale, fold, foldRaw, share, blur, u, p })
   }
 
   // El eco: en el golpe, un pulso de luz con la forma de la cifra se abre
@@ -649,7 +657,7 @@ function drawSheen(ctx, hero, y, scale, s, strength) {
   ctx.restore()
 }
 
-function drawFolding(ctx, act, scale, fold, foldRaw, blur, u, p) {
+function drawFolding(ctx, act, { scale, fold, foldRaw, share, blur, u, p }) {
   const { hero } = act
   const cy = act.lineY
   const sy = scale * lerp(1, 0.012, fold)
@@ -679,7 +687,7 @@ function drawFolding(ctx, act, scale, fold, foldRaw, blur, u, p) {
   ctx.restore()
 
   // La raya: aparece cuando el número ya es casi una línea y se abre.
-  const spread = phase(u, COUNT.fold * FOLD_HANDOFF, 1 - COUNT.fold * FOLD_HANDOFF)
+  const spread = phase(u, share * FOLD_HANDOFF, 1 - share * FOLD_HANDOFF)
   if (spread > 0) {
     const from = (hero.width / 2) * sx
     drawCutLine(ctx, cy, lerp(from, act.exitLine.half, easeOutCubic(spread)), clamp01(spread * 3))

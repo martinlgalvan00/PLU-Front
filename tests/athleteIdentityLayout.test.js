@@ -121,7 +121,7 @@ describe('Firma del atleta: el plan de estados', () => {
         }
         // Todo queda quieto bastante antes del último cuadro (que es la imagen fija).
         const last = plan[plan.length - 1]
-        expect(last.at + last.duration).toBeLessThanOrEqual(acts.finale.end - 0.5)
+        expect(last.at + last.duration).toBeLessThanOrEqual(acts.finale.end - 0.6)
       })
     }
   }
