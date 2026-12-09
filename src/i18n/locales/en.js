@@ -5596,6 +5596,8 @@ export default {
     formatVideo: 'Video',
     durationAria: 'Video length',
     durationOption: '{{count}} s',
+    musicHintChorus: 'On Instagram, start your song at the chorus: the video hits right away.',
+    musicHintDrop: 'On Instagram, start your song about 6 seconds before the drop: the number lands right on it.',
     videoHint: '{{count}}-second 1080 × 1920 video, ready for your story. Your QR is not included.',
     videoWorking: 'Preparing the video… meanwhile you can share the image.',
     videoSaved: 'Done: the video is saved. Post it to your story and tag @pluarg.',

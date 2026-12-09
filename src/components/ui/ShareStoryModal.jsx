@@ -611,6 +611,17 @@ export default function ShareStoryModal({
                 ])}
               />
             ) : null}
+            {wantsVideo ? (
+              // La música la pone el atleta en Instagram: le decimos desde dónde,
+              // según dónde explota el video (de entrada, o en el drop del número).
+              <p className="share-story__music">
+                {t(
+                  duration >= 15 && active?.data?.event?.countdown
+                    ? 'shareStory.musicHintDrop'
+                    : 'shareStory.musicHintChorus',
+                )}
+              </p>
+            ) : null}
           </div>
         ) : null}
 

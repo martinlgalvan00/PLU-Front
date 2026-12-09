@@ -391,6 +391,9 @@ describe('ShareStoryModal', () => {
         expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/),
       )
 
+      // Sin cuenta regresiva no hay drop: la guía de música es la del estribillo.
+      expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
+
       // Volver a 7 usa el que ya estaba hecho.
       fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
       await screen.findByLabelText(/Video de la historia/)
@@ -399,6 +402,22 @@ describe('ShareStoryModal', () => {
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       expect(screen.queryByRole('tab', { name: /^7 s/ })).toBeNull()
+    })
+
+    it('la guía de música dice desde dónde poner el tema según dónde explota el video', async () => {
+      const withCount = [
+        { ...designs[0], data: { ...designs[0].data, event: { title: 'Pitbull Classic', countdown: { text: 'Faltan 3 días', value: '3' } } } },
+      ]
+      renderModal({ designs: withCount })
+      await screen.findByLabelText(/Video de la historia/)
+      // 7 s explota de entrada: el tema va desde el estribillo.
+      expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
+      // 15 s explota en el drop del número: el tema arranca antes.
+      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
+      expect(screen.getByText(/unos 6 segundos antes del drop/)).toBeTruthy()
+      // En imagen no hay guía de música.
+      fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
+      expect(screen.queryByText(/antes del drop/)).toBeNull()
     })
 
     it('si el video falla, lo dice y deja la imagen disponible', async () => {
