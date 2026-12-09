@@ -489,7 +489,10 @@ function tonePortrait(img, width, height, { focusY = 0.38 } = {}) {
   const x = Math.min(0, Math.max(width - w, width / 2 - focus.x * w))
   const y = Math.min(0, Math.max(height - h, height * focusY - focus.y * h))
   const layer = makeCanvas(width, height)
-  const lctx = layer.getContext('2d')
+  // En CPU: Chrome a veces la escalaba por GPU y a veces no, y la imagen fija
+  // difería del último cuadro del video en la foto (medido 09/12: hasta 8
+  // niveles en ~8000 px; así, idénticos). Igual se lee entera acá abajo.
+  const lctx = layer.getContext('2d', { willReadFrequently: true })
   lctx.drawImage(img, x, y, w, h)
   // Dónde quedó el sujeto en el recorte (para acercar la cámara hacia él).
   // No se llama `focus`: en un elemento del DOM pisaría su método focus() (en
