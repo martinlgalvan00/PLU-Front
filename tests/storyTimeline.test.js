@@ -58,6 +58,24 @@ describe('guion de cada duración', () => {
     }
   })
 
+  it('explota casi de entrada y cada llegada cae en el pulso de 120 BPM', () => {
+    // La canción la pone el atleta en Instagram, casi siempre desde el
+    // estribillo: el video no puede tardar en arrancar.
+    const impact = 0.2
+    const onBeat = (at) => Math.abs(((at - impact) / 0.5) - Math.round((at - impact) / 0.5)) < 1e-9
+    for (const duration of STORY_DURATIONS) {
+      for (const options of [{}, { name: false }, { count: false }]) {
+        const script = storyScript(duration, options)
+        expect(script.hits.length).toBeGreaterThan(0)
+        expect(script.hits.every(onBeat)).toBe(true)
+      }
+      const script = storyScript(duration)
+      expect(script.hits).toEqual([script.name.lit, script.count.land, script.handoff])
+      // El nombre entra apenas sube el sello: nada de intro lenta.
+      expect(script.name.start).toBeLessThan(2.5)
+    }
+  })
+
   it('sin nombre o sin cuenta regresiva el tramo que falta no deja hueco', () => {
     const noName = storyScript(15, { name: false })
     expect(noName.name).toBeNull()
