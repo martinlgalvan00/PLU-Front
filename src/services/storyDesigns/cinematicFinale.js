@@ -46,7 +46,16 @@ import { drawCutLine, metalFill, posterDateParts, textSprite } from './cinematic
  */
 
 const { WIDTH, CX, ICE, SAFE_TOP, SAFE_BOTTOM } = K
-const { clamp01, lerp, phase, easeOutCubic, easeOutQuint, easeOutExpo, easeInOutCubic, easeInOutSine } = K
+const {
+  clamp01,
+  lerp,
+  phase,
+  easeOutCubic,
+  easeOutQuint,
+  easeOutExpo,
+  easeInOutCubic,
+  easeInOutSine,
+} = K
 const easeInQuad = (p) => p * p
 const smooth = (p) => {
   const x = clamp01(p)
@@ -79,6 +88,14 @@ const POSTER = Object.freeze({
   logoAir: 0.5, // del mes a los escudos
   logo: 196, // lado visible de cada escudo, px
   logoGap: 100, // px entre escudos
+  // Con títulos largos la mayúscula baja y todo lo que se mide en ella también:
+  // estos pisos (px de cuerpo, o de aire) sostienen la lectura y la jerarquía.
+  eyebrowFloor: 32,
+  daysFloor: 64,
+  monthFloor: 32,
+  leadingFloor: 30, // que la línea de luz no quede pegada a un renglón (subrayado)
+  logoRef: 200, // mayúscula del título con la que el escudo va entero
+  logoMin: 0.72, // el escudo nunca pesa más que la fecha
   ruleHalf: 0.3, // medio ancho del filete, en anchos de título
 })
 
@@ -135,7 +152,7 @@ export function finaleActTimes(span) {
         line: { start: S + 0.4 * pre, open: I - 0.18 * pre, out: I + 0.45 },
         first: { start: I - 0.42 * pre, duration: 0.34 * pre },
         last: { start: I - 0.2 * pre, duration: 0.2 * pre },
-        dust: { start: S + 0.45 * pre, end: Math.min(E - STILL, I + 1.2) },
+        dust: { start: S + 0.45 * pre },
       }
     : {
         // Cada fase termina antes de que empiece la que la tapa: los puntos
@@ -149,20 +166,26 @@ export function finaleActTimes(span) {
         line: { start: before(0.66), open: before(0.3), out: I + 0.55 },
         first: { start: before(0.42), duration: 0.36 * kp },
         last: { start: before(0.24), duration: 0.24 * kp },
-        dust: { start: before(1.1), end: Math.min(E - STILL, later(1.9)) },
+        dust: { start: before(1.1) },
       }
   const slow = Math.max(0.55, Math.min(1, ka))
+  // Lo del golpe se apaga antes del tramo quieto (en el compacto llega justo).
+  const rest = E - STILL
+  const hit = (start, duration) => ({
+    start,
+    duration: Math.max(0.05, Math.min(duration, rest - start)),
+  })
   return {
     compact,
     start: S,
     impact: I,
     end: E,
     ...reveal,
-    punch: { start: I, duration: 0.75 },
-    shock: { start: I + 0.02, duration: 0.95 },
-    chroma: { start: I, duration: 0.3 },
-    pulse: { start: I + 0.14, duration: 0.55 },
-    flare: { start: I, duration: 1.2 },
+    punch: hit(I, 0.75),
+    shock: hit(I + 0.02, 0.95),
+    chroma: hit(I, 0.3),
+    pulse: hit(I + 0.14, 0.55),
+    flare: hit(I, 1.2),
     rule: { start: later(0.55), duration: 0.5 * slow },
     day1: { start: later(0.7), duration: 0.42 * slow },
     dash: { start: later(0.86), duration: 0.32 * slow },
@@ -193,29 +216,86 @@ function dayOf(value) {
  * línea del mes ('DE DICIEMBRE DE 2026' · 'DECEMBER 2026'). Sin fecha cargada
  * usa el texto del evento ("12–13 dic 2026"); sin nada, null: no se inventa.
  */
-export function finaleDateLines({ startsAt, endsAt, dateLine } = {}, locale = 'es-AR', { year = false } = {}) {
-  const start = dayOf(startsAt)
-  if (!start) {
-    const parts = posterDateParts(dateLine)
-    if (!parts.range) return null
-    const days = parts.range.split(/\s*—\s*/)
-    return { days, month: year && parts.year ? parts.year : '' }
-  }
+export function finaleDateLines(
+  { startsAt, endsAt, dateLine } = {},
+  locale = 'es-AR',
+  options = {},
+) {
+  const { year = false } = options
   const tag = String(locale).toLowerCase().startsWith('en') ? 'en-US' : 'es-AR'
-  const format = (options, date) => new Intl.DateTimeFormat(tag, { timeZone: ZONE, ...options }).format(date)
+  const start = dayOf(startsAt)
+  if (!start) return dateLineParts(dateLine, tag, year)
+  const format = (options, date) =>
+    new Intl.DateTimeFormat(tag, { timeZone: ZONE, ...options }).format(date)
   const end = dayOf(endsAt)
-  const key = (date) => format({ year: 'numeric', month: '2-digit', day: '2-digit' }, date)
+  // Se comparan números aaaammdd del día de Buenos Aires: el texto del idioma
+  // no ordena ('02/12' < '28/11').
+  const key = (date) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: ZONE,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    }).formatToParts(date)
+    const part = (type) => Number(parts.find((entry) => entry.type === type).value)
+    return part('year') * 10000 + part('month') * 100 + part('day')
+  }
   const multi = end && key(end) > key(start)
   const day = (date) => format({ day: 'numeric' }, date)
-  const monthKey = (date) => format({ year: 'numeric', month: '2-digit' }, date)
-  if (multi && monthKey(end) !== monthKey(start)) {
+  if (multi && Math.floor(key(end) / 100) !== Math.floor(key(start) / 100)) {
     const short = (date) => format({ month: 'short' }, date).replace('.', '').toUpperCase()
     const yearText = year ? format({ year: 'numeric' }, end) : ''
     return { days: [`${day(start)} ${short(start)}`, `${day(end)} ${short(end)}`], month: yearText }
   }
-  // "12 de diciembre de 2026" / "December 12, 2026": el conector entre el día
-  // y el mes (y el año) sale del idioma, no de un texto fijo.
-  const last = multi ? end : start
+  return {
+    days: multi ? [day(start), day(end)] : [day(start)],
+    month: monthLine(multi ? end : start, tag, year),
+  }
+}
+
+/**
+ * Sin fechas cargadas, el texto del evento ("12–13 dic 2026"): si el mes va
+ * pegado al último día, sale a su línea como con fechas ('DE DICIEMBRE').
+ */
+function dateLineParts(dateLine, tag, year) {
+  const parts = posterDateParts(dateLine)
+  if (!parts.range) return null
+  const days = parts.range.split(/\s*—\s*/)
+  const tail = /^(\d{1,2})\s+(\p{L}+)\.?$/u.exec(days.at(-1))
+  const month =
+    tail && days.slice(0, -1).every((text) => /^\d{1,2}$/.test(text))
+      ? monthIndex(tail[2], tag)
+      : -1
+  if (month < 0) return { days, month: year && parts.year ? parts.year : '' }
+  const withYear = year && /^\d{4}$/.test(parts.year)
+  // Mediodía de Buenos Aires: el día no se corre con la zona.
+  const date = new Date(Date.UTC(withYear ? Number(parts.year) : 2026, month, 15, 15))
+  return { days: [...days.slice(0, -1), tail[1]], month: monthLine(date, tag, withYear) }
+}
+
+/** El mes (completo o abreviado, con o sin tildes) en el idioma, o -1. */
+function monthIndex(word, tag) {
+  const clean = (text) =>
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f.]/g, '')
+      .toLowerCase()
+  const wanted = clean(word)
+  for (let month = 0; month < 12; month += 1) {
+    const date = new Date(Date.UTC(2026, month, 15, 15))
+    const name = (style) =>
+      clean(new Intl.DateTimeFormat(tag, { timeZone: ZONE, month: style }).format(date))
+    if (wanted === name('short') || (wanted.length >= 3 && name('long').startsWith(wanted)))
+      return month
+  }
+  return -1
+}
+
+/**
+ * "DE DICIEMBRE" / "DECEMBER" (con `year`, "DE DICIEMBRE DE 2026" / "DECEMBER
+ * 2026"): el conector entre el día y el mes (y el año) sale del idioma.
+ */
+function monthLine(last, tag, year) {
   const parts = new Intl.DateTimeFormat(tag, {
     timeZone: ZONE,
     day: 'numeric',
@@ -245,10 +325,7 @@ export function finaleDateLines({ startsAt, endsAt, dateLine } = {}, locale = 'e
     if (between.length && yearIndex > monthIndex && dayIndex < monthIndex) words.push(...between)
     words.push(parts[yearIndex].value)
   }
-  return {
-    days: multi ? [day(start), day(end)] : [day(start)],
-    month: words.join(' ').toUpperCase(),
-  }
+  return words.join(' ').toUpperCase()
 }
 
 // ---- Medidas -------------------------------------------------------------------
@@ -259,18 +336,28 @@ function capRatio(measure, weight, family) {
   return (measure.measureText('H').actualBoundingBoxAscent || 70) / 100
 }
 
-/** Las palabras en `count` renglones lo más parejos posible. */
+/**
+ * Cuánto vale un corte: el cuerpo al que entra (1 / renglón más ancho) por lo
+ * parejo que queda (un renglón corto suelto, como «RAW», resta).
+ */
+function splitScore(widths) {
+  const widest = Math.max(...widths)
+  return (0.72 + 0.28 * (Math.min(...widths) / widest)) / widest
+}
+
+/** Las palabras en `count` renglones: el corte que mejor puntúa. */
 function splitLines(measure, words, count) {
   if (count <= 1 || words.length <= 1) return [words.join(' ')]
   let best = null
   const visit = (from, left, acc) => {
     if (left === 1) {
       const lines = [...acc, words.slice(from).join(' ')]
-      const widest = Math.max(...lines.map((line) => measure.measureText(line).width))
-      if (!best || widest < best.widest) best = { lines, widest }
+      const score = splitScore(lines.map((line) => measure.measureText(line).width))
+      if (!best || score > best.score) best = { lines, score }
       return
     }
-    for (let cut = from + 1; cut <= words.length - left + 1; cut += 1) visit(cut, left - 1, [...acc, words.slice(from, cut).join(' ')])
+    for (let cut = from + 1; cut <= words.length - left + 1; cut += 1)
+      visit(cut, left - 1, [...acc, words.slice(from, cut).join(' ')])
   }
   visit(0, Math.min(count, words.length), [])
   return best.lines
@@ -290,8 +377,12 @@ function fitTitle(measure, title, family) {
     const lines = splitLines(measure, words, count)
     const widths = lines.map((line) => measure.measureText(line).width)
     const common = Math.min(POSTER.titleMax, (POSTER.titleWidth / Math.max(...widths)) * 100)
-    const sizes = widths.map((width) => Math.min(common * POSTER.lineRatio, (POSTER.titleWidth / width) * 100, POSTER.titleMax))
-    if (!best || common > best.common * 1.08) best = { lines, sizes, common }
+    const sizes = widths.map((width) =>
+      Math.min(common * POSTER.lineRatio, (POSTER.titleWidth / width) * 100, POSTER.titleMax),
+    )
+    // Un renglón más solo si gana de verdad (cuerpo y parejo, juntos).
+    const score = Math.min(POSTER.titleMax / 100, splitScore(widths) * POSTER.titleWidth)
+    if (!best || score > best.score * 1.08) best = { lines, sizes, common, score }
   }
   return best
 }
@@ -303,15 +394,17 @@ function layoutOf(fit, f, { cap600, cap500, eyebrow, date, logos }) {
   const C = caps[0]
   const out = { sizes, caps, C }
   let y = 0
+  const cap = (ratio, floor) => Math.max(C * ratio, floor * cap500)
   if (eyebrow) {
-    out.eyebrowSize = (C * POSTER.eyebrow) / cap500
-    y += C * POSTER.eyebrow
+    const eyebrowCap = cap(POSTER.eyebrow, POSTER.eyebrowFloor)
+    out.eyebrowSize = eyebrowCap / cap500
+    y += eyebrowCap
     out.eyebrowBase = y
     y += C * POSTER.eyebrowAir
   }
   out.baselines = []
   caps.forEach((cap, index) => {
-    if (index > 0) y += C * POSTER.leading
+    if (index > 0) y += Math.max(C * POSTER.leading, POSTER.leadingFloor)
     y += cap
     out.baselines.push(y)
   })
@@ -324,29 +417,41 @@ function layoutOf(fit, f, { cap600, cap500, eyebrow, date, logos }) {
     y += C * POSTER.ruleAir
     out.ruleY = y
     y += C * POSTER.daysAir
-    out.daysSize = (C * POSTER.days) / cap500
-    y += C * POSTER.days
+    const daysCap = cap(POSTER.days, POSTER.daysFloor)
+    out.daysSize = daysCap / cap500
+    y += daysCap
     out.daysBase = y
     if (date.month) {
       y += C * POSTER.monthAir
-      out.monthSize = (C * POSTER.month) / cap500
-      y += C * POSTER.month
+      const monthCap = cap(POSTER.month, POSTER.monthFloor)
+      out.monthSize = monthCap / cap500
+      y += monthCap
       out.monthBase = y
     }
   }
+  out.logoSide = POSTER.logo * Math.min(1, Math.max(POSTER.logoMin, C / POSTER.logoRef))
   if (logos) {
     y += C * (date ? POSTER.logoAir : 0.6)
-    out.logoY = y + POSTER.logo / 2
-    y += POSTER.logo
+    out.logoY = y + out.logoSide / 2
+    y += out.logoSide
   }
   out.height = y
-  out.fixed = logos ? POSTER.logo : 0
+  out.fixed = logos ? out.logoSide : 0
   return out
 }
 
 function shift(layout, dy) {
   const moved = { ...layout, baselines: layout.baselines.map((y) => y + dy) }
-  for (const key of ['eyebrowBase', 'titleTop', 'titleBase', 'cutY', 'ruleY', 'daysBase', 'monthBase', 'logoY']) {
+  for (const key of [
+    'eyebrowBase',
+    'titleTop',
+    'titleBase',
+    'cutY',
+    'ruleY',
+    'daysBase',
+    'monthBase',
+    'logoY',
+  ]) {
     if (Number.isFinite(layout[key])) moved[key] = layout[key] + dy
   }
   return moved
@@ -369,7 +474,10 @@ function tinted(source, color) {
 function resized(source, w, h) {
   let current = source
   while (current.width > w * 2 || current.height > h * 2) {
-    const next = K.makeCanvas(Math.max(w, Math.round(current.width / 2)), Math.max(h, Math.round(current.height / 2)))
+    const next = K.makeCanvas(
+      Math.max(w, Math.round(current.width / 2)),
+      Math.max(h, Math.round(current.height / 2)),
+    )
     const nctx = next.getContext('2d')
     nctx.imageSmoothingQuality = 'high'
     nctx.drawImage(current, 0, 0, next.width, next.height)
@@ -422,7 +530,14 @@ function drawGlyph(ctx, sprite, image, x, y, scale, alpha) {
   }
   const m = ctx.getTransform()
   // Origen en coordenadas del cuadro, a través de la transformación de cámara.
-  ctx.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f)
+  ctx.setTransform(
+    m.a * scale,
+    m.b * scale,
+    m.c * scale,
+    m.d * scale,
+    m.a * x + m.c * y + m.e,
+    m.b * x + m.d * y + m.f,
+  )
   ctx.drawImage(image, -sprite.left, -sprite.baseline)
   ctx.setTransform(m)
 }
@@ -460,7 +575,8 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
   // Entrada: COMPITO enorme y EN… debajo (en los cortos, todo en un renglón).
   const bigTrack = 0.015
   measure.font = `600 100px ${family}`
-  const lineWidth = (text) => measure.measureText(text).width + Math.max(0, text.length - 1) * bigTrack * 100
+  const lineWidth = (text) =>
+    measure.measureText(text).width + Math.max(0, text.length - 1) * bigTrack * 100
   const big = compact
     ? Math.min(150, (900 / lineWidth(full)) * 100)
     : Math.min(260, (880 / Math.max(lineWidth(head), lineWidth(tail + dots))) * 100)
@@ -469,7 +585,9 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
   const gap = bigCap * 0.3
   const blockHeight = bigCap * lines.length + gap * (lines.length - 1)
   // Si la cuenta dejó su línea encendida, COMPITO nace de esa misma línea.
-  const firstBase = Number.isFinite(lineY) ? Math.max(800, Math.min(1060, lineY - 4)) : 960 - blockHeight / 2 + bigCap
+  const firstBase = Number.isFinite(lineY)
+    ? Math.max(800, Math.min(1060, lineY - 4))
+    : 960 - blockHeight / 2 + bigCap
   measure.font = `600 ${big}px ${family}`
   const bigPos = []
   const rowHalf = []
@@ -479,7 +597,10 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
     rowHalf.push(width / 2)
     const left = CX - width / 2
     for (let index = 0; index < line.length; index += 1) {
-      bigPos[offset + index] = { x: left + measure.measureText(line.slice(0, index)).width + index * bigTrack * big, y: firstBase + row * (bigCap + gap) }
+      bigPos[offset + index] = {
+        x: left + measure.measureText(line.slice(0, index)).width + index * bigTrack * big,
+        y: firstBase + row * (bigCap + gap),
+      }
     }
     offset += line.length + 1 // el espacio que separa los renglones en `full`
   })
@@ -488,8 +609,18 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
   for (let index = 0; index < full.length; index += 1) {
     const ch = full[index]
     if (ch === ' ' || !bigPos[index]) continue
-    const bigSprite = textSprite(measure, ch, { weight: 600, size: big, family, fill: metalFill(ICE) })
-    const smallSprite = textSprite(measure, ch, { weight: 500, size: small, family, fill: metalFill(ICE) })
+    const bigSprite = textSprite(measure, ch, {
+      weight: 600,
+      size: big,
+      family,
+      fill: metalFill(ICE),
+    })
+    const smallSprite = textSprite(measure, ch, {
+      weight: 500,
+      size: small,
+      family,
+      fill: metalFill(ICE),
+    })
     bigSprite.soft = softened(bigSprite.canvas, 7)
     letters.push({
       ch,
@@ -516,10 +647,26 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
 
   const center = { x: CX, y: firstBase - bigCap + blockHeight / 2 }
   const shine = K.buildSweep(
-    (c) => letters.forEach((letter) => c.drawImage(letter.bigSprite.canvas, letter.big.x - letter.bigSprite.left, letter.big.y - letter.bigSprite.baseline)),
+    (c) =>
+      letters.forEach((letter) =>
+        c.drawImage(
+          letter.bigSprite.canvas,
+          letter.big.x - letter.bigSprite.left,
+          letter.big.y - letter.bigSprite.baseline,
+        ),
+      ),
     { x: 0, y: center.y - blockHeight / 2 - 40, width: WIDTH, height: blockHeight + 80 },
   )
-  return { letters, big, small, bigCap, rows: lines.map((_, row) => firstBase + row * (bigCap + gap)), rowHalf, center, shine }
+  return {
+    letters,
+    big,
+    small,
+    bigCap,
+    rows: lines.map((_, row) => firstBase + row * (bigCap + gap)),
+    rowHalf,
+    center,
+    shine,
+  }
 }
 
 /** El título gigante, solo contorno, a media resolución (cruza el fondo). */
@@ -540,23 +687,97 @@ function buildGhost(measure, title, family, size) {
   return { canvas, scale: 2, width: canvas.width * 2, height: canvas.height * 2 }
 }
 
-/** Polvo fino alrededor del título: lo atrae la tensión y lo empuja la onda. */
+/**
+ * Polvo fino alrededor del título: lo atrae la tensión, lo empuja la onda y
+ * después queda suspendido en la luz hasta el final, subiendo muy despacio.
+ * Tres tamaños (z): el lejano es chico y tenue, el cercano más grande y suave.
+ */
 function buildDust(random, cx, cy, count) {
   const dust = []
   for (let index = 0; index < count; index += 1) {
     const angle = random() * Math.PI * 2
-    const radius = 170 + random() ** 0.7 * 520
+    const radius = 150 + random() ** 0.65 * 600
+    const z = 0.3 + random() * 0.7
     dust.push({
       x: cx + Math.cos(angle) * radius * 1.15,
-      y: cy + Math.sin(angle) * radius * 0.9,
-      r: 0.5 + random() * 1.1,
-      z: 0.35 + random() * 0.65,
+      y: cy + Math.sin(angle) * radius * 0.95,
+      r: 0.45 + random() * 1.15,
+      z,
       alpha: 0.35 + random() * 0.55,
-      sway: 0.6 + random() * 1.2,
+      sway: 0.35 + random() * 0.8,
       phase: random() * Math.PI * 2,
+      rise: (5 + random() * 12) * z, // px/s, los cercanos suben más rápido (parallax)
     })
   }
   return dust
+}
+
+/**
+ * Bokeh: pocas luces grandes y muy desenfocadas en primer plano, que aparecen
+ * con el golpe y derivan despacio hasta el final (la profundidad del afiche).
+ */
+function buildBokeh(random, count, avoid) {
+  // El título ocupa casi todo el ancho: su franja (con aire) queda libre.
+  const top = 300
+  const span = 1300 - (avoid.bottom - avoid.top)
+  const bokeh = []
+  for (let index = 0; index < count; index += 1) {
+    const side = index % 2 === 0 ? -1 : 1
+    const along = random() * span
+    bokeh.push({
+      // Fuera de la columna del texto: a los costados y en las esquinas.
+      x: CX + side * (300 + random() * 260),
+      y: top + along < avoid.top ? top + along : top + along + (avoid.bottom - avoid.top),
+      size: 60 + random() * 110,
+      alpha: 0.07 + random() * 0.09,
+      dx: (random() - 0.5) * 14, // px/s
+      dy: -(4 + random() * 10),
+      phase: random() * Math.PI * 2,
+    })
+  }
+  return bokeh
+}
+
+/** Una mota: núcleo nítido y halo corto (se lee como un punto de luz, no como bruma). */
+function buildMoteSprite() {
+  const canvas = K.makeCanvas(64, 64)
+  const ctx = canvas.getContext('2d')
+  const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  glow.addColorStop(0, 'rgba(246, 251, 255, 1)')
+  glow.addColorStop(0.1, 'rgba(232, 244, 255, 0.95)')
+  glow.addColorStop(0.28, 'rgba(176, 214, 244, 0.32)')
+  glow.addColorStop(0.6, 'rgba(140, 192, 236, 0.07)')
+  glow.addColorStop(1, 'rgba(140, 192, 236, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, 64, 64)
+  return canvas
+}
+
+/** Un bokeh: un disco desenfocado, apenas más claro en el borde (como en una lente). */
+function buildBokehSprite() {
+  const canvas = K.makeCanvas(256, 256)
+  const ctx = canvas.getContext('2d')
+  const disc = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
+  disc.addColorStop(0, 'rgba(150, 200, 240, 0.55)')
+  disc.addColorStop(0.72, 'rgba(160, 208, 244, 0.7)')
+  disc.addColorStop(0.86, 'rgba(186, 222, 250, 0.85)')
+  disc.addColorStop(0.95, 'rgba(160, 208, 244, 0.25)')
+  disc.addColorStop(1, 'rgba(150, 200, 240, 0)')
+  ctx.fillStyle = disc
+  ctx.fillRect(0, 0, 256, 256)
+  return softened(canvas, 4)
+}
+
+/** Cuánto ilumina la franja satinada al punto (x, y): el polvo también la refleja. */
+function sweepLight(sweep, p, band, x, y) {
+  if (!sweep || p <= 0 || p >= 1) return 0
+  const along = sweep.height
+  const center = -band * 2 + easeInOutSine(p) * (along + band * 4)
+  const tilt = sweep.width * 0.3
+  const px = x - sweep.x
+  const py = y - sweep.y - (center - band)
+  const k = (px * tilt + py * 2 * band) / (tilt * tilt + 4 * band * band)
+  return Math.max(0, 1 - Math.abs(k - 0.5) / 0.14) * Math.sin(Math.PI * p) ** 0.6
 }
 
 // ---- Construcción ----------------------------------------------------------------
@@ -580,7 +801,11 @@ export function buildFinaleAct(scene, measure) {
   const date =
     show.date === false
       ? null
-      : finaleDateLines({ ...scene.texts?.dates, dateLine: scene.texts?.dateLine }, scene.texts?.locale, { year: show.year === true })
+      : finaleDateLines(
+          { ...scene.texts?.dates, dateLine: scene.texts?.dateLine },
+          scene.texts?.locale,
+          { year: show.year === true },
+        )
   const marks = (scene.logos ?? [])
     .map((logo, index) => ({ logo, scale: scene.stage?.marks?.[index]?.scale ?? 1 }))
     .filter((mark) => mark.logo?.sharp)
@@ -608,7 +833,12 @@ export function buildFinaleAct(scene, measure) {
   // El título: material satinado, versión desenfocada (estelas, pulso) y dos
   // copias teñidas (el fleco cromático del golpe).
   const lines = fit.lines.map((text, index) => {
-    const sprite = textSprite(measure, text, { weight: 600, size: layout.sizes[index], family, fill: metalFill(ICE) })
+    const sprite = textSprite(measure, text, {
+      weight: 600,
+      size: layout.sizes[index],
+      family,
+      fill: metalFill(ICE),
+    })
     sprite.soft = softened(sprite.canvas, 12)
     sprite.cyan = tinted(sprite.canvas, 'rgb(80, 196, 255)')
     sprite.warm = tinted(sprite.canvas, 'rgb(255, 120, 96)')
@@ -624,17 +854,28 @@ export function buildFinaleAct(scene, measure) {
     const naturalGap = layout.daysSize * 0.24
     const dashLength = layout.daysSize * 0.42
     const raw = date.days.map((text) => measure.measureText(text).width)
-    const rawWidth = raw.reduce((sum, width) => sum + width, 0) + (date.days.length > 1 ? dashLength + naturalGap * 2 : 0)
-    const daysSize = rawWidth > POSTER.daysWidth ? (layout.daysSize * POSTER.daysWidth) / rawWidth : layout.daysSize
+    const rawWidth =
+      raw.reduce((sum, width) => sum + width, 0) +
+      (date.days.length > 1 ? dashLength + naturalGap * 2 : 0)
+    const daysSize =
+      rawWidth > POSTER.daysWidth
+        ? (layout.daysSize * POSTER.daysWidth) / rawWidth
+        : layout.daysSize
     const k = daysSize / layout.daysSize
     const days = date.days.map((text) => {
-      const sprite = textSprite(measure, text, { weight: 500, size: daysSize, family, fill: metalFill(ICE) })
+      const sprite = textSprite(measure, text, {
+        weight: 500,
+        size: daysSize,
+        family,
+        fill: metalFill(ICE),
+      })
       sprite.soft = softened(sprite.canvas, 8)
       return sprite
     })
     const gapPx = naturalGap * k
     const dash = date.days.length > 1 ? dashLength * k : 0
-    const total = days.reduce((sum, sprite) => sum + sprite.width, 0) + (dash ? dash + gapPx * 2 : 0)
+    const total =
+      days.reduce((sum, sprite) => sum + sprite.width, 0) + (dash ? dash + gapPx * 2 : 0)
     let x = CX - total / 2
     const centers = days.map((sprite, index) => {
       const center = x + sprite.width / 2
@@ -645,7 +886,14 @@ export function buildFinaleAct(scene, measure) {
     dateAct = {
       days,
       centers,
-      dash: dash ? { x: CX - total / 2 + days[0].width + gapPx + dash / 2, half: dash / 2, y: layout.daysBase - daysCap * 0.5, width: Math.max(2, daysCap * 0.06) } : null,
+      dash: dash
+        ? {
+            x: CX - total / 2 + days[0].width + gapPx + dash / 2,
+            half: dash / 2,
+            y: layout.daysBase - daysCap * 0.5,
+            width: Math.max(2, daysCap * 0.06),
+          }
+        : null,
       month: date.month,
       monthSize: layout.monthSize,
       ruleHalf: titleWidth * POSTER.ruleHalf,
@@ -654,29 +902,58 @@ export function buildFinaleAct(scene, measure) {
 
   // Los escudos, en fila y centrados, con su lado visible fijo.
   const logoRow = marks.map((mark, index) => {
-    const scale = (POSTER.logo / mark.logo.size) * mark.scale
-    const offset = marks.length > 1 ? (index === 0 ? -1 : 1) * ((POSTER.logo + POSTER.logoGap) / 2) : 0
-    return { logo: posterLogo(mark.logo, scale), x: CX + offset, y: layout.logoY, side: index === 0 ? -1 : 1 }
+    const scale = (layout.logoSide / mark.logo.size) * mark.scale
+    const offset =
+      marks.length > 1 ? (index === 0 ? -1 : 1) * ((layout.logoSide + POSTER.logoGap) / 2) : 0
+    return {
+      logo: posterLogo(mark.logo, scale),
+      x: CX + offset,
+      y: layout.logoY,
+      side: index === 0 ? -1 : 1,
+    }
   })
 
   // La línea que dejó la cuenta al plegarse el número (si la hay y empalma).
   const exit = scene.countAct?.exitLine
-  const handover = exit && Number.isFinite(exit.y) && Math.abs((exit.at ?? span.start) - span.start) < 0.05 ? exit : null
-  const eyebrow = label ? buildEyebrow(measure, label, family, layout, cap600, times.compact, handover?.y) : null
+  const handover =
+    exit && Number.isFinite(exit.y) && Math.abs((exit.at ?? span.start) - span.start) < 0.05
+      ? exit
+      : null
+  const eyebrow = label
+    ? buildEyebrow(measure, label, family, layout, cap600, times.compact, handover?.y)
+    : null
 
   // Una sola luz satinada para todo el afiche (título, fecha, escudos).
-  const bottom = Number.isFinite(layout.logoY) ? layout.logoY + POSTER.logo / 2 : (layout.monthBase ?? layout.daysBase ?? layout.titleBase)
+  const bottom = Number.isFinite(layout.logoY)
+    ? layout.logoY + layout.logoSide / 2
+    : (layout.monthBase ?? layout.daysBase ?? layout.titleBase)
   const sweepTop = (layout.eyebrowBase ?? layout.titleTop) - 80
   const sweep = times.sweep
     ? K.buildSweep(
         (c) => {
-          lines.forEach((sprite, index) => c.drawImage(sprite.canvas, Math.round(CX - sprite.left - sprite.width / 2), Math.round(layout.baselines[index] - sprite.baseline)))
+          lines.forEach((sprite, index) =>
+            c.drawImage(
+              sprite.canvas,
+              Math.round(CX - sprite.left - sprite.width / 2),
+              Math.round(layout.baselines[index] - sprite.baseline),
+            ),
+          )
           if (dateAct) {
-            dateAct.days.forEach((sprite, index) => c.drawImage(sprite.canvas, Math.round(dateAct.centers[index] - sprite.left - sprite.width / 2), Math.round(layout.daysBase - sprite.baseline)))
+            dateAct.days.forEach((sprite, index) =>
+              c.drawImage(
+                sprite.canvas,
+                Math.round(dateAct.centers[index] - sprite.left - sprite.width / 2),
+                Math.round(layout.daysBase - sprite.baseline),
+              ),
+            )
           }
           for (const mark of logoRow) {
             c.globalAlpha = 0.6
-            c.drawImage(mark.logo.sharp, Math.round(mark.x - mark.logo.side / 2), Math.round(mark.y - mark.logo.side / 2))
+            c.drawImage(
+              mark.logo.sharp,
+              Math.round(mark.x - mark.logo.side / 2),
+              Math.round(mark.y - mark.logo.side / 2),
+            )
             c.globalAlpha = 1
           }
         },
@@ -687,15 +964,38 @@ export function buildFinaleAct(scene, measure) {
   const act = {
     times,
     layout,
-    thread: buildThread(times, layout, eyebrow, handover, Math.max(...lines.map((sprite) => sprite.width))),
+    thread: buildThread(
+      times,
+      layout,
+      eyebrow,
+      handover,
+      Math.max(...lines.map((sprite) => sprite.width)),
+    ),
     lines,
     titleWidth,
     eyebrow,
     date: dateAct,
     logos: logoRow,
     ghost: times.ghost ? buildGhost(measure, title, family, layout.sizes[0] * 2.3) : null,
-    dust: buildDust(K.seeded(`finale:${scene.seed ?? ''}`), CX, layout.cutY, times.compact ? 34 : 64),
+    dust: buildDust(
+      K.seeded(`finale:${scene.seed ?? ''}`),
+      CX,
+      layout.cutY,
+      times.compact ? 52 : 110,
+    ),
+    bokeh: buildBokeh(K.seeded(`finale:bokeh:${scene.seed ?? ''}`), times.compact ? 6 : 10, {
+      top: layout.titleTop - 110,
+      bottom: layout.titleBase + 110,
+    }),
+    moteSprite: buildMoteSprite(),
+    bokehSprite: buildBokehSprite(),
     sweep,
+    // Para el motor: la onda del GRAND BOOM en coordenadas de composición
+    // (antes de la cámara), o null fuera de ella. Sus motas la siguen.
+    shockAt: (t) => {
+      const shock = shockAt(times, t)
+      return shock && { x: CX, y: layout.cutY, radius: shock.radius, fade: shock.fade }
+    },
   }
   // El golpe es CLASSIC: el bloom y la línea de luz del motor salen de la
   // línea entre renglones; la cámara mira al centro del afiche.
@@ -705,6 +1005,20 @@ export function buildFinaleAct(scene, measure) {
 }
 
 // ---- Cuadro ----------------------------------------------------------------------
+
+/**
+ * El reloj del polvo: corre normal y frena con velocidad continua hasta
+ * detenerse donde empieza la fija, así el último tramo queda quieto y
+ * coincide con el PNG.
+ */
+function settled(times, t) {
+  const rest = times.end - STILL
+  const w = Math.max(0.2, Math.min(1, (rest - times.impact) / 2))
+  const from = rest - w
+  if (t <= from) return t
+  const u = Math.min(1, (t - from) / w)
+  return from + w * (u - (u * u) / 2)
+}
 
 /** La onda expansiva: radio y fuerza a `since` segundos del golpe. */
 function shockAt(times, t) {
@@ -750,14 +1064,22 @@ function drawShock(ctx, act, shock, strength) {
     const y0 = Math.max(0, Math.floor(cy - outer))
     const x1 = Math.min(canvas.width, Math.ceil(cx + outer))
     const y1 = Math.min(canvas.height, Math.ceil(cy + outer))
-    if (x1 > x0 && y1 > y0) ctx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0)
+    if (x1 > x0 && y1 > y0)
+      ctx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0)
     ctx.restore()
   }
   // El frente de la onda: un borde de luz casi invisible.
   const edge = 0.028 * shock.fade * strength.impact
   if (edge > 0.004 && radius > 8) {
     ctx.globalCompositeOperation = 'lighter'
-    const ring = ctx.createRadialGradient(cx, cy, Math.max(0, radius - 22 * zoom), cx, cy, radius + 22 * zoom)
+    const ring = ctx.createRadialGradient(
+      cx,
+      cy,
+      Math.max(0, radius - 22 * zoom),
+      cx,
+      cy,
+      radius + 22 * zoom,
+    )
     ring.addColorStop(0, 'rgba(150, 205, 245, 0)')
     ring.addColorStop(0.5, `rgba(205, 232, 252, ${edge})`)
     ring.addColorStop(1, 'rgba(150, 205, 245, 0)')
@@ -774,7 +1096,10 @@ function drawGhost(ctx, act, t, shock) {
   const p = phase(t, window.start, window.end - window.start)
   // Mientras COMPITO EN… vuela por delante, el fantasma se retira a medias.
   const flying = Math.sin(Math.PI * phase(t, act.times.travel.start, act.times.travel.duration))
-  const envelope = smooth(phase(t, window.start, 0.45)) * (1 - smooth(phase(t, window.end - 0.7, 0.7))) * (1 - 0.6 * flying)
+  const envelope =
+    smooth(phase(t, window.start, 0.45)) *
+    (1 - smooth(phase(t, window.end - 0.7, 0.7))) *
+    (1 - 0.6 * flying)
   const pushed = shock ? easeOutCubic(shock.p) : t > act.times.impact ? 1 : 0
   const scale = 1 + 0.14 * pushed
   const x = lerp(CX + 560, CX - 560, easeInOutSine(p))
@@ -787,34 +1112,52 @@ function drawGhost(ctx, act, t, shock) {
   ctx.restore()
 }
 
-function drawDust(ctx, scene, act, t, shock, strength) {
+function drawDust(ctx, act, now, shock) {
   const window = act.times.dust
-  if (t <= window.start || t >= window.end || !scene.glow) return
+  if (now <= window.start) return
+  const t = settled(act.times, now)
   const I = act.times.impact
   const cx = CX
   const cy = act.layout.cutY
+  const since = Math.max(0, t - I)
   const gather = smooth(phase(t, window.start, I - window.start))
-  const envelope = smooth(phase(t, window.start, 0.4)) * (1 - smooth(phase(t, window.end - 0.8, 0.8)))
+  // Entra con la tensión, brilla en el golpe y queda a media luz, suspendido.
+  const envelope = smooth(phase(t, window.start, 0.4)) * lerp(1, 0.8, smooth((since - 0.5) / 1.4))
   if (envelope <= 0.01) return
   const radius = shock ? shock.radius : t > I ? 1550 : 0
+  const sweepP = act.times.sweep ? phase(now, act.times.sweep.start, act.times.sweep.duration) : 0
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   for (const mote of act.dust) {
-    // La tensión los acerca a la línea; la onda los empuja hacia afuera
-    // cuando los alcanza, y siguen derivando.
+    // La tensión los acerca a la línea; la onda los empuja hacia afuera cuando
+    // los alcanza y se frenan; después flotan. Nada depende del perfil: la
+    // posición del último cuadro es la misma en los tres (el PNG es uno).
     let x = mote.x + (cx - mote.x) * 0.24 * gather * mote.z
     let y = mote.y + (cy - mote.y) * 0.24 * gather * mote.z
     const dx = x - cx
     const dy = y - cy
     const distance = Math.hypot(dx, dy) || 1
     const reached = smooth((radius - distance) / 180)
-    const since = Math.max(0, t - I)
-    const push = reached * (150 + 26 * since) * mote.z * strength.impact
-    x += (dx / distance) * push + Math.sin(t * mote.sway + mote.phase) * 6 * mote.z
-    y += (dy / distance) * push + Math.cos(t * mote.sway * 0.8 + mote.phase) * 5 * mote.z
-    const size = mote.r * mote.z * 7 * (1 + 0.5 * reached * (1 - smooth(since / 0.6)))
-    ctx.globalAlpha = mote.alpha * mote.z * envelope * 0.75
-    ctx.drawImage(scene.glow, x - size / 2, y - size / 2, size, size)
+    const push = reached * 170 * mote.z * (1 - Math.exp(-since / 0.35))
+    x += (dx / distance) * push + Math.sin(t * mote.sway + mote.phase) * 9 * mote.z
+    y +=
+      (dy / distance) * push +
+      Math.cos(t * mote.sway * 0.8 + mote.phase) * 6 * mote.z -
+      mote.rise * since
+    const lit = 1 + 1.6 * sweepLight(act.sweep, sweepP, 150, x, y)
+    const size = (5 + mote.r * mote.z * 14) * (1 + 0.5 * reached * (1 - smooth(since / 0.6)))
+    ctx.globalAlpha = Math.min(1, mote.alpha * (0.35 + 0.65 * mote.z) * envelope * 0.8 * lit)
+    ctx.drawImage(act.moteSprite, x - size / 2, y - size / 2, size, size)
+  }
+  // El bokeh nace con el golpe (la onda lo enciende) y queda.
+  const bloom = smooth(since / 0.8)
+  if (bloom > 0.01) {
+    for (const light of act.bokeh) {
+      const x = light.x + light.dx * since + Math.sin(t * 0.4 + light.phase) * 10
+      const y = light.y + light.dy * since
+      ctx.globalAlpha = light.alpha * bloom
+      ctx.drawImage(act.bokehSprite, x - light.size / 2, y - light.size / 2, light.size, light.size)
+    }
   }
   ctx.restore()
 }
@@ -858,7 +1201,10 @@ function drawEyebrow(ctx, act, t, strength) {
     const x = lerp(bigX, letter.small.x, qx)
     const y = lerp(bigY, letter.small.y, qy)
     // Asentada, exactamente su cuerpo: así se dibuja 1:1 y queda nítida en la fija.
-    const size = travel >= 1 ? eyebrow.small : Math.exp(lerp(Math.log(eyebrow.big * breathe), Math.log(eyebrow.small), q))
+    const size =
+      travel >= 1
+        ? eyebrow.small
+        : Math.exp(lerp(Math.log(eyebrow.big * breathe), Math.log(eyebrow.small), q))
     const weight = smooth((travel - 0.25) / 0.5)
     // Mientras sube desde su línea (solo antes del vuelo), la línea la recorta.
     const rising = rise < 1 && travel <= 0
@@ -873,18 +1219,43 @@ function drawEyebrow(ctx, act, t, strength) {
     const drop = (1 - rise) * eyebrow.bigCap * 1.05
     const bigScale = size / eyebrow.big
     if (weight < 1) {
-      drawGlyph(ctx, letter.bigSprite, letter.bigSprite.canvas, x, y + drop, bigScale, alpha * (1 - weight))
+      drawGlyph(
+        ctx,
+        letter.bigSprite,
+        letter.bigSprite.canvas,
+        x,
+        y + drop,
+        bigScale,
+        alpha * (1 - weight),
+      )
       // Estela vertical: al subir desde la línea y al volar.
       const speed = rising ? 1 - rise : Math.sin(Math.PI * clamp01(travel)) * (travel > 0 ? 1 : 0)
       if (speed > 0.05 && strength.blur > 0) {
         const direction = rising ? 1 : 1
         for (let sample = 1; sample <= 3; sample += 1) {
           const k = sample / 3
-          drawGlyph(ctx, letter.bigSprite, letter.bigSprite.soft, x, y + drop + direction * k * 40 * speed, bigScale, alpha * (1 - weight) * (1 - k) * 0.4 * speed * strength.blur)
+          drawGlyph(
+            ctx,
+            letter.bigSprite,
+            letter.bigSprite.soft,
+            x,
+            y + drop + direction * k * 40 * speed,
+            bigScale,
+            alpha * (1 - weight) * (1 - k) * 0.4 * speed * strength.blur,
+          )
         }
       }
     }
-    if (weight > 0) drawGlyph(ctx, letter.smallSprite, letter.smallSprite.canvas, x, y, size / eyebrow.small, alpha * weight)
+    if (weight > 0)
+      drawGlyph(
+        ctx,
+        letter.smallSprite,
+        letter.smallSprite.canvas,
+        x,
+        y,
+        size / eyebrow.small,
+        alpha * weight,
+      )
     if (rising) ctx.restore()
   }
   ctx.globalAlpha = 1
@@ -909,7 +1280,12 @@ function drawTitle(ctx, act, t, strength) {
   const I = times.impact
   const since = t - I
   // Cuánto cede el título en el golpe (y vuelve, sin rebote).
-  const punch = since >= 0 ? 0.022 * strength.impact * (1 - easeOutQuint(phase(t, times.punch.start, times.punch.duration))) : 0
+  const punch =
+    since >= 0
+      ? 0.022 *
+        strength.impact *
+        (1 - easeOutQuint(phase(t, times.punch.start, times.punch.duration)))
+      : 0
   const scale = 1 + punch
   ctx.save()
   if (scale !== 1) {
@@ -946,7 +1322,10 @@ function drawTitle(ctx, act, t, strength) {
       if (strength.blur > 0) {
         for (let sample = 1; sample <= 3; sample += 1) {
           const k = sample / 3
-          drawLine(ctx, sprite, CX, baseline - travel - k * 46 * speed, { image: sprite.soft, alpha: 0.36 * (1 - k) * strength.blur * Math.min(1, speed) })
+          drawLine(ctx, sprite, CX, baseline - travel - k * 46 * speed, {
+            image: sprite.soft,
+            alpha: 0.36 * (1 - k) * strength.blur * Math.min(1, speed),
+          })
         }
       }
     } else {
@@ -960,7 +1339,11 @@ function drawTitle(ctx, act, t, strength) {
       ctx.translate(-CX, -(baseline - layout.caps[index] / 2))
       const blur = (1 - raw) * 0.75 * strength.blur
       drawLine(ctx, sprite, CX, baseline + travel, { alpha: clamp01(raw * 2.4) * (1 - blur * 0.6) })
-      if (blur > 0.02) drawLine(ctx, sprite, CX, baseline + travel, { image: sprite.soft, alpha: clamp01(raw * 2.4) * blur })
+      if (blur > 0.02)
+        drawLine(ctx, sprite, CX, baseline + travel, {
+          image: sprite.soft,
+          alpha: clamp01(raw * 2.4) * blur,
+        })
     }
     ctx.restore()
   })
@@ -974,8 +1357,14 @@ function drawTitle(ctx, act, t, strength) {
       const k = chroma ** 2 * strength.impact
       ctx.globalCompositeOperation = 'lighter'
       lines.forEach((sprite, index) => {
-        drawLine(ctx, sprite, CX - 5 * k, layout.baselines[index], { image: sprite.cyan, alpha: 0.3 * k })
-        drawLine(ctx, sprite, CX + 5 * k, layout.baselines[index], { image: sprite.warm, alpha: 0.22 * k })
+        drawLine(ctx, sprite, CX - 5 * k, layout.baselines[index], {
+          image: sprite.cyan,
+          alpha: 0.3 * k,
+        })
+        drawLine(ctx, sprite, CX + 5 * k, layout.baselines[index], {
+          image: sprite.warm,
+          alpha: 0.22 * k,
+        })
       })
       ctx.globalCompositeOperation = 'source-over'
     }
@@ -985,7 +1374,9 @@ function drawTitle(ctx, act, t, strength) {
       const level = 0.34 * envelope * strength.bloom
       if (level > 0.005) {
         ctx.globalCompositeOperation = 'lighter'
-        lines.forEach((sprite, index) => drawLine(ctx, sprite, CX, layout.baselines[index], { image: sprite.soft, alpha: level }))
+        lines.forEach((sprite, index) =>
+          drawLine(ctx, sprite, CX, layout.baselines[index], { image: sprite.soft, alpha: level }),
+        )
         ctx.globalCompositeOperation = 'source-over'
       }
     }
@@ -1041,7 +1432,11 @@ function threadAt(keys, t) {
     if (t <= b.t) {
       const a = keys[index - 1]
       const q = easeInOutSine(phase(t, a.t, b.t - a.t))
-      return { y: lerp(a.y, b.y, q), half: lerp(a.half, b.half, q), alpha: lerp(a.alpha, b.alpha, q) }
+      return {
+        y: lerp(a.y, b.y, q),
+        half: lerp(a.half, b.half, q),
+        alpha: lerp(a.alpha, b.alpha, q),
+      }
     }
   }
   return keys[keys.length - 1]
@@ -1058,7 +1453,13 @@ function drawCut(ctx, act, t, strength) {
   }
   const since = t - times.impact
   if (since >= 0 && since < times.flare.duration) {
-    K.drawFlare(ctx, CX, act.layout.cutY, Math.exp(-since * 3.2) * 0.42 * strength.bloom, lerp(150, WIDTH * 0.44, easeOutExpo(clamp01(since / 0.3))))
+    K.drawFlare(
+      ctx,
+      CX,
+      act.layout.cutY,
+      Math.exp(-since * 3.2) * 0.42 * strength.bloom,
+      lerp(150, WIDTH * 0.44, easeOutExpo(clamp01(since / 0.3))),
+    )
   }
 }
 
@@ -1087,7 +1488,8 @@ function drawDate(ctx, scene, act, t) {
     const y = layout.daysBase + (1 - q) * 16
     const blur = 1 - smooth(raw * 1.3)
     drawLine(ctx, sprite, date.centers[index], y, { alpha: q * (1 - blur * 0.7), crisp: raw >= 1 })
-    if (blur > 0.02) drawLine(ctx, sprite, date.centers[index], y, { image: sprite.soft, alpha: q * blur })
+    if (blur > 0.02)
+      drawLine(ctx, sprite, date.centers[index], y, { image: sprite.soft, alpha: q * blur })
   })
   ctx.globalAlpha = 1
   // El guion se dibuja desde el centro.
@@ -1128,21 +1530,29 @@ function drawLogos(ctx, act, t, strength) {
     // cerca; convergen, se enderezan y la luz los barre desde afuera.
     const depth = mark.side < 0 ? lerp(0.84, 1, q) : lerp(1.16, 1, q)
     const drift = (1 - q) * 46 * mark.side
-    litLogo(ctx, mark.logo, raw >= 1 ? Math.round(mark.x) : mark.x + drift, raw >= 1 ? Math.round(mark.y) : mark.y + (1 - q) * 10, {
-      scale: depth,
-      alpha: clamp01(raw * 2.2),
-      lit: easeInOutSine(clamp01(raw / 0.7)),
-      from: mark.side < 0 ? 'left' : 'right',
-      blur: (1 - q) * strength.blur,
-      halo: 0.3 * (1 - q),
-      rotate: (1 - q) * 0.035 * mark.side,
-    })
+    litLogo(
+      ctx,
+      mark.logo,
+      raw >= 1 ? Math.round(mark.x) : mark.x + drift,
+      raw >= 1 ? Math.round(mark.y) : mark.y + (1 - q) * 10,
+      {
+        scale: depth,
+        alpha: clamp01(raw * 2.2),
+        lit: easeInOutSine(clamp01(raw / 0.7)),
+        from: mark.side < 0 ? 'left' : 'right',
+        blur: (1 - q) * strength.blur,
+        halo: 0.3 * (1 - q),
+        rotate: (1 - q) * 0.035 * mark.side,
+      },
+    )
   })
   // Un filete vertical finísimo entre los dos: la firma conjunta.
   if (logos.length > 1) {
-    const q = easeOutQuint(phase(t, times.logos.start + times.logos.duration * 0.45, times.logos.duration * 0.6))
+    const q = easeOutQuint(
+      phase(t, times.logos.start + times.logos.duration * 0.45, times.logos.duration * 0.6),
+    )
     if (q > 0) {
-      const half = POSTER.logo * 0.26 * q
+      const half = act.layout.logoSide * 0.26 * q
       ctx.globalAlpha = 0.34
       ctx.fillStyle = 'rgb(206, 224, 240)'
       ctx.fillRect(CX - 0.6, Math.round(logos[0].y) - half, 1.2, half * 2)
@@ -1192,13 +1602,20 @@ export function drawFinaleAct(ctx, scene, t) {
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   drawGhost(ctx, act, t, shock)
-  drawDust(ctx, scene, act, t, shock, strength)
+  drawDust(ctx, act, t, shock)
   if (shock) drawShock(ctx, act, shock, strength)
   drawCut(ctx, act, t, strength)
   drawEyebrow(ctx, act, t, strength)
   drawTitle(ctx, act, t, strength)
   drawDate(ctx, scene, act, t)
   drawLogos(ctx, act, t, strength)
-  if (act.sweep && act.times.sweep) drawColdSweep(ctx, act.sweep, phase(t, act.times.sweep.start, act.times.sweep.duration), 150, 0.55)
+  if (act.sweep && act.times.sweep)
+    drawColdSweep(
+      ctx,
+      act.sweep,
+      phase(t, act.times.sweep.start, act.times.sweep.duration),
+      150,
+      0.7,
+    )
   ctx.restore()
 }

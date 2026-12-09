@@ -493,7 +493,9 @@ function tonePortrait(img, width, height, { focusY = 0.38 } = {}) {
   const lctx = layer.getContext('2d')
   lctx.drawImage(img, x, y, w, h)
   // Dónde quedó el sujeto en el recorte (para acercar la cámara hacia él).
-  layer.focus = { x: x + focus.x * w, y: y + focus.y * h }
+  // No se llama `focus`: en un elemento del DOM pisaría su método focus() (en
+  // el navegador de los tests, el de todos los elementos a la vez).
+  layer.subject = { x: x + focus.x * w, y: y + focus.y * h }
   // B/N a mano (ctx.filter no existe en todos los Safari).
   const data = lctx.getImageData(0, 0, width, height)
   const px = data.data
@@ -642,7 +644,7 @@ function drawPortraitHero(ctx, scene, time) {
   // El acercamiento no se detiene mientras la foto está en pantalla.
   const zoom = 1 + PORTRAIT.push * phase(time, 0, leave + PORTRAIT.out)
   // Hacia el sujeto, no hacia el centro: la cámara se acerca a él.
-  const focus = scene.portraitHero.focus ?? { x: CX, y: PORTRAIT.focusY }
+  const focus = scene.portraitHero.subject ?? { x: CX, y: PORTRAIT.focusY }
   ctx.save()
   ctx.globalAlpha = level * PORTRAIT.alpha
   ctx.translate(focus.x, focus.y)

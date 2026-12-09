@@ -116,7 +116,11 @@ function impactsAt(scene, t) {
       }
     }
   }
-  return { dim: Math.min(0.7, dim), bloom, recoil, focus }
+  // La recuperación nunca entra en el tramo quieto del final: en los videos
+  // cortos se completa antes (y el último cuadro no depende del perfil).
+  const stop = acts.finale.end - STILL
+  const calm = 1 - smooth(phase(t, stop - 0.35, 0.35))
+  return { dim: Math.min(0.7, dim), bloom: bloom * calm, recoil: recoil * calm, focus }
 }
 
 // ---- Cruces ------------------------------------------------------------------------
@@ -233,8 +237,9 @@ function blendRig(scene, t, weights) {
 // Una cámara para toda la pieza: se acerca despacio a los escudos, se corre
 // apenas de costado con el atleta, retrocede antes de la cuenta (la tensión)
 // y en el cierre arranca cerca, se abre para revelar el título y vuelve a
-// acercarse muy lento hasta el último cuadro. Cada plano la sigue según su
-// profundidad: el fondo casi no se mueve, la bruma un poco, el texto entero.
+// acercarse muy lento, hasta 0,6 s antes del final (el último cuadro es la
+// imagen fija: queda quieto en cualquier duración). Cada plano la sigue según
+// su profundidad: el fondo casi no se mueve, la bruma un poco, el texto entero.
 function camOf(name, act, t, scene) {
   const span = Math.max(0.01, act.end - act.start)
   const before = phase(t, act.start, Math.max(0.01, act.impact - act.start))
@@ -259,16 +264,21 @@ function camOf(name, act, t, scene) {
         fx,
         fy,
       }
-    default:
+    default: {
+      const settle = phase(t, act.impact, Math.max(0.3, act.end - STILL - act.impact))
       return {
-        zoom: 0.05 * (1 - easeOutCubic(before)) + 0.028 * easeInOutSine(after),
+        zoom: 0.05 * (1 - easeOutCubic(before)) + 0.028 * easeInOutSine(settle),
         x: 0,
         y: 0,
         fx,
         fy,
       }
+    }
   }
 }
+
+// Lo que queda quieto antes del último cuadro (la imagen fija).
+const STILL = 0.6
 
 function cameraAt(scene, t, weights, hit) {
   const cam = { zoom: 0, x: 0, y: 0, fx: 0, fy: 0 }
@@ -696,6 +706,20 @@ function drawRoom(ctx, scene, rig, light) {
   ctx.restore()
 }
 
+/**
+ * El reloj del aire (bruma y polvo): corre con el video y, al final, frena con
+ * velocidad continua hasta detenerse `STILL` antes del último cuadro, como el
+ * polvo del cierre. Así la imagen fija es un momento quieto, no un corte.
+ */
+function airClock(scene, t) {
+  const stop = scene.timeline.acts.finale.end - STILL
+  const ramp = Math.min(1.2, Math.max(0.3, stop * 0.25))
+  const from = stop - ramp
+  if (t <= from) return t
+  const u = Math.min(1, (t - from) / ramp)
+  return from + ramp * (u - (u * u) / 2)
+}
+
 function drawFog(ctx, scene, t, layer, alpha) {
   if (alpha <= 0.004) return
   const fog = scene.fog[layer]
@@ -827,7 +851,7 @@ function drawPhoto(ctx, scene, t, weights, cam, hit) {
   }
   level *= 1 - hit.dim * 0.6
   if (level <= 0.005) return
-  const focus = photo.focus ?? { x: CX, y: HEIGHT * 0.38 }
+  const focus = photo.subject ?? { x: CX, y: HEIGHT * 0.38 }
   // La cámara se acerca a la persona, no al centro del cuadro.
   const photoCam = {
     ...cam,
@@ -1155,6 +1179,7 @@ function drawFrame(ctx, scene, t) {
   const cam = cameraAt(scene, t, weights, hit)
   const light = clamp01(rig.ambient * (1 - hit.dim))
   const atmosphere = scene.options.atmosphere
+  const air = airClock(scene, t)
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
@@ -1162,11 +1187,11 @@ function drawFrame(ctx, scene, t) {
   drawPhoto(ctx, scene, t, weights, cam, hit)
   withCamera(ctx, cam, 0.3, () => {
     drawRoom(ctx, scene, rig, light)
-    drawFog(ctx, scene, t, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
+    drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
   })
   withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim)))
   const shock = scene.finaleAct?.shockAt?.(t) ?? null
-  withCamera(ctx, cam, DUST.far.depth, () => drawDust(ctx, scene, t, 'far', light, shock))
+  withCamera(ctx, cam, DUST.far.depth, () => drawDust(ctx, scene, air, 'far', light, shock))
   withCamera(ctx, cam, 1, () => {
     drawIntro(ctx, scene, t)
     drawAthlete(ctx, scene, t)
@@ -1174,10 +1199,10 @@ function drawFrame(ctx, scene, t) {
     drawFinaleAct(ctx, scene, t)
   })
   withCamera(ctx, cam, 1.25, () => {
-    drawFog(ctx, scene, t, 1, rig.fog * atmosphere * (0.2 + light) * 0.22)
-    drawDust(ctx, scene, t, 'mid', light, shock)
+    drawFog(ctx, scene, air, 1, rig.fog * atmosphere * (0.2 + light) * 0.22)
+    drawDust(ctx, scene, air, 'mid', light, shock)
   })
-  withCamera(ctx, cam, DUST.near.depth, () => drawDust(ctx, scene, t, 'near', light, shock))
+  withCamera(ctx, cam, DUST.near.depth, () => drawDust(ctx, scene, air, 'near', light, shock))
   withCamera(ctx, cam, 1, () => drawBloom(ctx, scene, hit))
   // La firma va encima del bloom, la bruma y las motas (nunca la tapan) y se
   // mueve poco con la cámara.

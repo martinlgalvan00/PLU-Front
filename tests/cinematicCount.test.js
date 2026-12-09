@@ -32,6 +32,15 @@ describe('Acto III: tiempos de la cuenta regresiva', () => {
         // La salida cierra el acto.
         expect(times.exit.end).toBe(act.end)
         expect(times.exit.start).toBeGreaterThan(act.impact)
+        // El barrido satinado pasa una sola vez, con el pulso del golpe ya apagado
+        // y antes de la salida.
+        if (times.sheen) {
+          expect(times.sheen.start).toBeGreaterThanOrEqual(
+            times.echo.start + times.echo.duration - 1e-9,
+          )
+          expect(times.sheen.start + times.sheen.duration).toBeLessThan(times.exit.start)
+          expect(times.sheen.duration).toBeGreaterThanOrEqual(0.45)
+        }
       })
     }
   }
@@ -60,6 +69,16 @@ describe('Acto III: perfiles', () => {
     expect(intense.overshoot).toBeGreaterThan(0)
     expect(elegant.overshoot).toBe(0)
     expect(cinematic.overshoot).toBe(0)
+    // El brillo satinado es la firma del elegante; en el intenso apenas se ve.
+    expect(elegant.sheen).toBeGreaterThan(cinematic.sheen)
+    expect(cinematic.sheen).toBeGreaterThan(intense.sheen)
+  })
+
+  it('el barrido satinado aparece cuando hay pausa y no en la cuenta comprimida', () => {
+    expect(
+      countActTimes({ start: 8.6, impact: 9.6, end: 12.5 }, 'elegante').sheen.duration,
+    ).toBeCloseTo(1.2, 9)
+    expect(countActTimes({ start: 5, impact: 5.4, end: 6.1 }, 'elegante').sheen).toBeNull()
   })
 
   it('un perfil desconocido o ausente cae en cinemático', () => {
