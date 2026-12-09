@@ -89,8 +89,8 @@ const IMPACTS = Object.freeze({
   count: { lead: 0.5, dim: 0.5, bloom: 0.62, recoil: 0.02, settle: 0.9 },
   finale: { lead: 0.75, dim: 0.55, bloom: 0.9, recoil: 0.024, settle: 1.6 },
 })
-const ATTACK = 0.14
-const RELEASE = 0.22
+const ATTACK = 0.18
+const RELEASE = 0.4
 
 function impactsAt(scene, t) {
   const { acts, order } = scene.timeline

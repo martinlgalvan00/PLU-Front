@@ -46,17 +46,7 @@ import { drawCutLine, metalFill, posterDateParts, textSprite } from './cinematic
  */
 
 const { WIDTH, CX, ICE, SAFE_TOP, SAFE_BOTTOM } = K
-const {
-  clamp01,
-  lerp,
-  phase,
-  easeOutCubic,
-  easeOutQuint,
-  easeOutExpo,
-  easeInOutCubic,
-  easeInOutSine,
-} = K
-const easeInQuad = (p) => p * p
+const { clamp01, lerp, phase, easeOutCubic, easeOutQuint, easeOutExpo, easeInOutSine } = K
 const smooth = (p) => {
   const x = clamp01(p)
   return x * x * (3 - 2 * x)
@@ -101,6 +91,8 @@ const POSTER = Object.freeze({
 
 // Lo que tiene que quedar quieto antes del último cuadro.
 const STILL = 0.6
+// El golpe primario: lo que tarda CLASSIC en revelarse desde la línea (s).
+const PRIMARY = 0.18
 // La coreografía de referencia: la del video de 15 s.
 const REF_PRE = 1.75
 const REF_AFTER = 3.82
@@ -137,8 +129,9 @@ export function finaleActTimes(span) {
   const after = Math.max(0.6, E - I)
   const compact = pre < 1.4
   const kp = pre / REF_PRE
-  // Más largo que el de 15 s no se ralentiza: lo que sobra queda como afiche vivo.
-  const ka = Math.min(1.1, Math.max(0.18, (after - STILL) / (REF_AFTER - STILL)))
+  // Más largo que el de 15 s se ralentiza hasta 1,35× (el de 20 s); lo que
+  // sobra queda como afiche vivo.
+  const ka = Math.min(1.35, Math.max(0.18, (after - STILL) / (REF_AFTER - STILL)))
   const before = (x) => I - x * kp
   const later = (x) => I + x * ka
   const reveal = compact
@@ -151,47 +144,62 @@ export function finaleActTimes(span) {
         ghost: null,
         line: { start: S + 0.4 * pre, open: I - 0.18 * pre, out: I + 0.45 },
         first: { start: I - 0.42 * pre, duration: 0.34 * pre },
-        last: { start: I - 0.2 * pre, duration: 0.2 * pre },
+        last: { start: I, duration: PRIMARY },
         dust: { start: S + 0.45 * pre },
       }
     : {
-        // Cada fase termina antes de que empiece la que la tapa: los puntos
-        // antes del vuelo, el vuelo antes de que PITBULL salga de la línea.
-        word1: { start: S, duration: 0.42 * kp },
-        word2: { start: before(1.36), duration: 0.28 * kp },
-        dots: { start: before(1.12), step: 0.06 * kp, duration: 0.12 * kp },
-        shine: { start: before(1.5), duration: 0.55 * kp },
-        travel: { start: before(0.9), duration: 0.48 * kp },
+        // Cada fase termina antes de que empiece la que la tapa: la luz y los
+        // puntos antes del vuelo, el vuelo antes de que PITBULL salga de la
+        // línea. Letra por letra, sin latigazo; el vuelo, largo y en sine.
+        word1: { start: S, duration: 0.7 * kp },
+        word2: { start: before(1.5), duration: 0.45 * kp },
+        dots: { start: before(1.25), step: 0.05 * kp, duration: 0.15 * kp },
+        shine: { start: before(1.3), duration: 0.3 * kp },
+        travel: { start: before(0.98), duration: 0.6 * kp },
         ghost: { start: before(1.3), end: later(1.25) },
         line: { start: before(0.66), open: before(0.3), out: I + 0.55 },
-        first: { start: before(0.42), duration: 0.36 * kp },
-        last: { start: before(0.24), duration: 0.24 * kp },
+        // Anticipación: PITBULL sube desde la línea y se asienta justo antes.
+        first: { start: before(0.38), duration: 0.33 * kp },
+        // Golpe primario: CLASSIC se revela en el golpe, en 180 ms, y frena.
+        last: { start: I, duration: PRIMARY },
         dust: { start: before(1.1) },
       }
-  const slow = Math.max(0.55, Math.min(1, ka))
-  // Lo del golpe se apaga antes del tramo quieto (en el compacto llega justo).
+  // Las entradas duran ≥ 0,8 s en el de 15 s y se estiran con el de 20 s.
+  const slow = Math.max(0.55, Math.min(1.35, ka))
+  // Todo lo de después del golpe termina antes del tramo quieto (en el
+  // compacto llega justo).
   const rest = E - STILL
   const hit = (start, duration) => ({
     start,
     duration: Math.max(0.05, Math.min(duration, rest - start)),
   })
+  const logoStart = later(1.25)
+  const stagger = 0.14 * slow
   return {
     compact,
     start: S,
     impact: I,
     end: E,
     ...reveal,
+    // Primario en el golpe: la cámara cede apenas y la luz se expande.
     punch: hit(I, 0.75),
-    shock: hit(I + 0.02, 0.95),
-    chroma: hit(I, 0.3),
-    pulse: hit(I + 0.14, 0.55),
     flare: hit(I, 1.2),
-    rule: { start: later(0.55), duration: 0.5 * slow },
-    day1: { start: later(0.7), duration: 0.42 * slow },
-    dash: { start: later(0.86), duration: 0.32 * slow },
-    day2: { start: later(0.96), duration: 0.42 * slow },
-    month: { start: later(1.08), duration: 0.55 * slow },
-    logos: { start: later(1.15), duration: 0.9 * slow, stagger: 0.1 * slow },
+    // Secundario, escalonado: el fleco, la onda y el pulso de las letras.
+    chroma: hit(I + 0.1, 0.28),
+    shock: hit(I + 0.12, 0.95),
+    pulse: hit(I + 0.2, 0.55),
+    rule: hit(later(0.45), 0.9 * slow),
+    day1: hit(later(0.6), 0.9 * slow),
+    dash: hit(later(0.82), 0.86 * slow),
+    day2: hit(later(0.9), 0.9 * slow),
+    month: hit(later(1.08), 1.0 * slow),
+    // Con dos escudos, el segundo entra un escalón después: los dos llegan
+    // antes del tramo quieto.
+    logos: {
+      start: logoStart,
+      duration: Math.max(0.05, Math.min(1.15 * slow, rest - logoStart - stagger)),
+      stagger,
+    },
     // Sin lugar para cruzar entera antes del tramo quieto, no hay luz final.
     sweep: ka >= 0.45 ? { start: later(1.9), duration: 1.25 * ka } : null,
   }
@@ -572,16 +580,15 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
   const smallWidth = measure.measureText(full).width + extra
   const smallLeft = CX - smallWidth / 2
 
-  // Entrada: COMPITO enorme y EN… debajo (en los cortos, todo en un renglón).
+  // Entrada: la frase grande en el mismo renglón que el afiche, así viaja
+  // como un solo bloque (posición, cuerpo y espaciado) sin cambiar de layout.
   const bigTrack = 0.015
   measure.font = `600 100px ${family}`
   const lineWidth = (text) =>
     measure.measureText(text).width + Math.max(0, text.length - 1) * bigTrack * 100
-  const big = compact
-    ? Math.min(150, (900 / lineWidth(full)) * 100)
-    : Math.min(260, (880 / Math.max(lineWidth(head), lineWidth(tail + dots))) * 100)
+  const big = Math.min(compact ? 150 : 200, (900 / lineWidth(full)) * 100)
   const bigCap = big * cap600
-  const lines = compact ? [full] : tail ? [head, `${tail}${dots}`] : [full]
+  const lines = [full]
   const gap = bigCap * 0.3
   const blockHeight = bigCap * lines.length + gap * (lines.length - 1)
   // Si la cuenta dejó su línea encendida, COMPITO nace de esa misma línea.
@@ -1182,24 +1189,23 @@ function drawEyebrow(ctx, act, t, strength) {
       alpha = easeOutCubic(q)
     } else {
       const window = letter.group === 0 ? times.word1 : times.word2
-      const delay = letter.order * window.duration * 0.42
-      const q = phase(t, window.start + delay, window.duration * 0.58)
+      // Escalonado chico y cada letra lenta: sube con una curva suave.
+      const delay = letter.order * window.duration * 0.3
+      const q = phase(t, window.start + delay, window.duration * 0.7)
       if (q <= 0) continue
-      rise = easeOutExpo(q)
-      alpha = clamp01(q * 3)
+      rise = easeOutCubic(q)
+      alpha = clamp01(q * 2.2)
       spread = lerp(1.14, 1, easeOutCubic(phase(t, window.start, window.duration)))
     }
     // Vuelo: posición y cuerpo interpolados, el peso se cruza a mitad de camino.
     // EN… viaja en arco: primero se corre a la derecha y después sube, así no
     // cruza a COMPITO, que se achica en su renglón.
-    const q = easeInOutCubic(travel)
-    const after = letter.group > 0 && eyebrow.rows.length > 1
-    const qx = after ? easeInOutCubic(clamp01(travel * 1.3)) : q
-    const qy = after ? easeInOutCubic(clamp01((travel - 0.22) / 0.78)) : q
+    // Vuelo: toda la frase con la misma curva, un bloque que se achica.
+    const q = easeInOutSine(travel)
     const bigX = eyebrow.center.x + (letter.big.x - eyebrow.center.x) * spread * breathe
     const bigY = eyebrow.center.y + (letter.big.y - eyebrow.center.y) * breathe
-    const x = lerp(bigX, letter.small.x, qx)
-    const y = lerp(bigY, letter.small.y, qy)
+    const x = lerp(bigX, letter.small.x, q)
+    const y = lerp(bigY, letter.small.y, q)
     // Asentada, exactamente su cuerpo: así se dibuja 1:1 y queda nítida en la fija.
     const size =
       travel >= 1
@@ -1314,11 +1320,12 @@ function drawTitle(ctx, act, t, strength) {
     else ctx.rect(0, -2000, WIDTH, layout.cutY + 2000)
     ctx.clip()
     if (falling) {
-      // CLASSIC cae acelerando: su llegada es el golpe. Estela vertical.
-      const q = easeInQuad(raw)
+      // CLASSIC sale de la línea en el golpe y frena hasta asentarse: en
+      // ~5 cuadros, repartido (una curva más brusca lo revela en uno). Estela.
+      const q = easeOutCubic(raw)
       const travel = (1 - q) * layout.caps[index] * 1.08
-      const speed = 2 * raw
-      drawLine(ctx, sprite, CX, baseline - travel, { alpha: clamp01(raw * 4) })
+      const speed = 2 * (1 - q)
+      drawLine(ctx, sprite, CX, baseline - travel, { alpha: clamp01(raw * 6) })
       if (strength.blur > 0) {
         for (let sample = 1; sample <= 3; sample += 1) {
           const k = sample / 3
@@ -1352,7 +1359,9 @@ function drawTitle(ctx, act, t, strength) {
   // El golpe sobre las letras: un fleco cromático de unos cuadros y, apenas
   // después, el segundo pulso (las letras sueltan luz y se apagan).
   if (since >= 0) {
-    const chroma = 1 - phase(t, times.chroma.start, times.chroma.duration)
+    // Solo dentro de su ventana (arranca después del golpe, en el secundario).
+    const chroma =
+      t >= times.chroma.start ? 1 - phase(t, times.chroma.start, times.chroma.duration) : 0
     if (chroma > 0.01) {
       const k = chroma ** 2 * strength.impact
       ctx.globalCompositeOperation = 'lighter'
@@ -1457,7 +1466,8 @@ function drawCut(ctx, act, t, strength) {
       ctx,
       CX,
       act.layout.cutY,
-      Math.exp(-since * 3.2) * 0.42 * strength.bloom,
+      // Ataque corto: la luz se enciende en ~2 cuadros, no en uno.
+      smooth(since / 0.08) * Math.exp(-since * 3.2) * 0.42 * strength.bloom,
       lerp(150, WIDTH * 0.44, easeOutExpo(clamp01(since / 0.3))),
     )
   }
@@ -1468,7 +1478,7 @@ function drawDate(ctx, scene, act, t) {
   if (!date) return
   const { layout, times } = act
   // El filete: se abre desde el centro, finísimo.
-  const rule = easeOutQuint(phase(t, times.rule.start, times.rule.duration))
+  const rule = easeInOutSine(phase(t, times.rule.start, times.rule.duration))
   if (rule > 0 && layout.ruleY) {
     const half = date.ruleHalf * rule
     const fade = ctx.createLinearGradient(CX - half, 0, CX + half, 0)
@@ -1494,7 +1504,7 @@ function drawDate(ctx, scene, act, t) {
   ctx.globalAlpha = 1
   // El guion se dibuja desde el centro.
   if (date.dash) {
-    const q = easeOutQuint(phase(t, times.dash.start, times.dash.duration))
+    const q = easeInOutSine(phase(t, times.dash.start, times.dash.duration))
     if (q > 0) {
       ctx.fillStyle = 'rgba(226, 236, 246, 0.9)'
       const half = date.dash.half * q
@@ -1525,7 +1535,7 @@ function drawLogos(ctx, act, t, strength) {
     const start = times.logos.start + index * times.logos.stagger
     const raw = phase(t, start, times.logos.duration)
     if (raw <= 0) return
-    const q = easeOutQuint(raw)
+    const q = easeInOutSine(raw)
     // Cada uno desde su plano: el primero de más lejos, el segundo de más
     // cerca; convergen, se enderezan y la luz los barre desde afuera.
     const depth = mark.side < 0 ? lerp(0.84, 1, q) : lerp(1.16, 1, q)

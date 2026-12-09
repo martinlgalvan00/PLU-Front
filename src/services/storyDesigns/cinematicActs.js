@@ -173,7 +173,10 @@ export function textSprite(
   const descent = Math.max(0, metrics.actualBoundingBoxDescent || 0)
   const margin = pad || Math.ceil(size * 0.12) + stroke
   const canvas = canvasOf(width + margin * 2, ascent + descent + margin * 2)
-  const ctx = canvas.getContext('2d')
+  // En CPU: Chrome rasteriza el texto por GPU o por CPU según los lienzos vivos
+  // al armar la escena, y dos armados seguidos daban bytes distintos (la imagen
+  // fija no coincidía con el último cuadro del video).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const baseline = margin + ascent
   ctx.font = font
   ctx.textAlign = 'left'

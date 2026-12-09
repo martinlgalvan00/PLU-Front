@@ -34,7 +34,7 @@ const SPANS = [
 
 /** Lo que pasa antes del golpe: [canal, comienzo, fin]. */
 function beforeImpact(times) {
-  const { word1, word2, dots, shine, travel, line, first, last, ghost, dust } = times
+  const { word1, word2, dots, shine, travel, line, first, ghost, dust } = times
   const windows = [
     ['word1', word1.start, word1.start + word1.duration],
     ['word2', word2.start, word2.start + word2.duration],
@@ -43,7 +43,6 @@ function beforeImpact(times) {
     ['travel', travel.start, travel.start + travel.duration],
     ['line (se abre)', line.start, line.open],
     ['first', first.start, first.start + first.duration],
-    ['last', last.start, last.start + last.duration],
     ['dust (entra)', dust.start, dust.start],
   ]
   if (shine) windows.push(['shine', shine.start, shine.start + shine.duration])
@@ -53,7 +52,8 @@ function beforeImpact(times) {
 
 /** Lo que pasa después del golpe: [canal, comienzo, fin]. */
 function afterImpact(times) {
-  const physics = ['punch', 'shock', 'chroma', 'pulse', 'flare']
+  // CLASSIC (`last`) es el golpe primario: se revela desde el golpe.
+  const physics = ['last', 'punch', 'shock', 'chroma', 'pulse', 'flare']
   const choreography = ['rule', 'day1', 'dash', 'day2', 'month']
   const windows = [...physics, ...choreography].map((name) => [
     name,
@@ -84,9 +84,18 @@ describe('Acto IV: tiempos del cierre', () => {
       expect(outside).toEqual([])
     })
 
-    it(`${name}: CLASSIC termina de caer exactamente en el golpe`, () => {
+    it(`${name}: CLASSIC se revela en el golpe primario (100–180 ms desde el golpe)`, () => {
       const { last } = finaleActTimes(span)
-      expect(last.start + last.duration).toBeCloseTo(span.impact, 10)
+      expect(last.start).toBeCloseTo(span.impact, 10)
+      expect(last.duration).toBeGreaterThanOrEqual(0.1)
+      expect(last.duration).toBeLessThanOrEqual(0.18)
+    })
+
+    it(`${name}: el secundario no arranca en el mismo cuadro que el golpe`, () => {
+      const times = finaleActTimes(span)
+      for (const name of ['chroma', 'shock', 'pulse']) {
+        expect(times[name].start - span.impact, name).toBeGreaterThanOrEqual(0.09)
+      }
     })
 
     it(`${name}: lo de después del golpe termina 0,6 s antes del último cuadro`, () => {
