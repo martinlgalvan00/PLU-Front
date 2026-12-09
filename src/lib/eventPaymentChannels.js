@@ -203,9 +203,9 @@ export function openEventChannelsFor(overrides, concept) {
  * apruebe. Vendido dentro de esa ventana, el QR no alcanza a emitirse antes de
  * que abra la puerta, y lo que queda es una devolución.
  *
- * Por eso los canales que esperan comprobante cierran antes que la venta:
- * Mercado Pago y el efectivo en el lugar siguen hasta `ticketSalesClosesAt`,
- * la transferencia y Wise no.
+ * Por eso Wise cierra antes que la venta. La transferencia y el efectivo
+ * siguen hasta `ticketSalesClosesAt`: son los medios con los que se cobra
+ * cuando Mercado Pago no está en el checkout.
  *
  * Es una constante y no un campo por evento a propósito: sale de los dos
  * plazos que ya están escritos en el circuito. Hacerla configurable pide una
@@ -215,12 +215,11 @@ export function openEventChannelsFor(overrides, concept) {
 export const MANUAL_TICKET_LEAD_HOURS = 72
 
 /**
- * Los canales a los que aplica ese corte: los que esperan un comprobante y una
- * aprobación. El efectivo queda afuera porque se paga en la sede y se acredita
- * en el momento, sin demora que cubrir — cerrarlo tres días antes dejaba sin
- * medio a quien justamente quería pagar en el lugar.
+ * Wise es el único canal de entradas que cierra 72 horas antes: el USD se
+ * acredita a mano y no es el medio de esta semana. Transferencia y efectivo
+ * siguen abiertos hasta el cierre de venta del evento.
  */
-export const MANUAL_TICKET_DEADLINE_CHANNELS = Object.freeze(['bank_transfer', 'wise_transfer'])
+export const MANUAL_TICKET_DEADLINE_CHANNELS = Object.freeze(['wise_transfer'])
 
 /** Momento en que dejan de ofrecerse los canales manuales. */
 export function manualTicketChannelsCloseAt(startsAt) {

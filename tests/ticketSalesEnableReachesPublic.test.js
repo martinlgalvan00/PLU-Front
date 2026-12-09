@@ -69,16 +69,14 @@ describe('habilitar la venta de entradas llega al público', () => {
     expect(conOverrideVacio.paymentChannels.ticket.mercado_pago).toBe(true)
   })
 
-  it('sobre la fecha se cae la transferencia, pero la venta sigue abierta', () => {
-    // El corte de 72 horas no cierra la venta: saca los medios que esperan
-    // comprobante y deja Mercado Pago y el efectivo en el lugar, que se
-    // acreditan en el momento.
+  it('sobre la fecha se cae Wise, y transferencia y efectivo siguen', () => {
     const venta = ventaPublica({ now: TREINTA_SEIS_HORAS_ANTES })
 
     expect(venta.ticketEnabled).toBe(true)
     expect(venta.paymentChannels.ticket.mercado_pago).toBe(true)
-    expect(venta.paymentChannels.ticket.bank_transfer).toBe(false)
+    expect(venta.paymentChannels.ticket.bank_transfer).toBe(true)
     expect(venta.paymentChannels.ticket.cash_pitbull).toBe(true)
+    expect(venta.paymentChannels.ticket.wise_transfer).toBe(false)
     expect(venta.ticketManualEnabled).toBe(true)
   })
 
@@ -110,13 +108,14 @@ describe('cada corte cierra por su cuenta y se puede nombrar', () => {
     expect(ventaPublica({ overrides: { ticket: TODOS_CERRADOS } }).ticketEnabled).toBe(false)
   })
 
-  it('el plazo manual, solo si Mercado Pago y el efectivo ya estaban cerrados', () => {
+  it('el plazo manual cierra Wise y deja la transferencia', () => {
     const soloTransferencia = { ticket: { mercado_pago: false, cash_pitbull: false } }
+    const cerca = ventaPublica({ overrides: soloTransferencia, now: TREINTA_SEIS_HORAS_ANTES })
 
     expect(ventaPublica({ overrides: soloTransferencia }).ticketEnabled).toBe(true)
-    expect(
-      ventaPublica({ overrides: soloTransferencia, now: TREINTA_SEIS_HORAS_ANTES }).ticketEnabled,
-    ).toBe(false)
+    expect(cerca.ticketEnabled).toBe(true)
+    expect(cerca.paymentChannels.ticket.bank_transfer).toBe(true)
+    expect(cerca.paymentChannels.ticket.wise_transfer).toBe(false)
   })
 
   it('cerrar entradas no arrastra inscripción ni afiliación', () => {

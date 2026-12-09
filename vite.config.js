@@ -48,6 +48,9 @@ export default defineConfig(({ mode }) => {
           // arranque: esto es lo que lo destraba. No recarga la pestaña.
           skipWaiting: true,
           navigateFallback: 'index.html',
+          // Un chunk pedido como navegación no puede caer en index.html: el
+          // navegador lo rechaza por MIME text/html y deja el checkout roto.
+          navigateFallbackDenylist: [/^\/assets\//, /^\/api\//],
           globPatterns: ['**/*.{js,css,html,woff2}'],
           globIgnores: [...CHECKIN_SHELL_PRECACHE_IGNORE],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
@@ -64,7 +67,7 @@ export default defineConfig(({ mode }) => {
               urlPattern: /\/assets\/.+\.(?:js|css|woff2)$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'plu-door-assets',
+                cacheName: 'plu-door-assets-v2',
                 expiration: {
                   // Con 64, abrir el panel o el sitio en el mismo teléfono
                   // desalojaba piezas de la puerta (~50 chunks) y una recarga
