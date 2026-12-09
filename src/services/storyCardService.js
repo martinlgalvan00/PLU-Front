@@ -2123,7 +2123,7 @@ function drawCountHero(ctx, scene, time) {
     ctx.translate(CX, STAGE_Y)
     ctx.scale(scale, scale)
     ctx.translate(-CX, -STAGE_Y)
-    ctx.fillStyle = ICE
+    ctx.fillStyle = metal(ctx, ICE, hero.baseline, hero.size)
     if (roll < 1) {
       drawCountdownTicks(ctx, hero, roll)
     } else {
@@ -2404,7 +2404,7 @@ function headlineBlock(fit, { family, color }) {
           length,
           'raw',
           (c, p = 1) => {
-            c.fillStyle = lineColor
+            c.fillStyle = metal(c, lineColor, baseline, size)
             c.font = font
             if (p >= 1) {
               c.textAlign = 'center'
@@ -2725,7 +2725,7 @@ function nameBlock(ctx, name, { display }) {
           'raw',
           (c, p = 1) => {
             c.font = font(size)
-            c.fillStyle = ICE
+            c.fillStyle = metal(c, ICE, baseline, size)
             c.textAlign = 'left'
             const base = c.globalAlpha
             c.globalAlpha = base * easeOutCubic(clamp01(p * 1.8))
@@ -3055,6 +3055,29 @@ function drawItem(ctx, entry, time) {
 // escudos del encabezado mientras el cartel está quieto. Es dorado claro y no
 // blanco: sobre las letras hielo un reflejo blanco no se ve. Ninguno llega al
 // último cuadro: la imagen fija no los lleva.
+
+// El material de la tipografía display: hielo satinado (blanco arriba, plata
+// azulada abajo) en vez de un blanco plano, y lo mismo en celeste. Solo en
+// texto grande: en uno chico el degradé no se lee y lo ensucia.
+const METAL = {
+  [ICE]: ['#ffffff', '#e9f2f9', '#a9c3d8'],
+  [SKY]: ['#bfe6fb', '#80c6ee', '#4d93c2'],
+}
+
+/**
+ * Relleno con material para un renglón display de `size` px apoyado en
+ * `baseline` (en las coordenadas actuales del lienzo). Un color sin material
+ * vuelve tal cual.
+ */
+function metal(ctx, color, baseline, size) {
+  const stops = METAL[color]
+  if (!stops) return color
+  const gradient = ctx.createLinearGradient(0, baseline - size * 0.74, 0, baseline + size * 0.02)
+  gradient.addColorStop(0, stops[0])
+  gradient.addColorStop(0.5, stops[1])
+  gradient.addColorStop(1, stops[2])
+  return gradient
+}
 
 /** Máscara con la forma que dibuja `drawShape` dentro del recuadro (una vez por escena). */
 function buildSweep(drawShape, { x, y, width, height }) {
@@ -3555,6 +3578,7 @@ export const storyKit = Object.freeze({
   drawFlare,
   buildSweep,
   drawSweep,
+  metal,
   drawVignette,
   ditherCanvas,
   tonePortrait,

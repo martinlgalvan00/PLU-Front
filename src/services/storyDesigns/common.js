@@ -124,27 +124,9 @@ export function nameLines(name) {
   return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')]
 }
 
-// El material de los titulares: hielo satinado (blanco arriba, plata azulada
-// abajo) en vez de un blanco plano, y lo mismo en celeste. Solo en tipografía
-// grande: en un texto chico el degradé no se lee y lo ensucia.
-const METAL = {
-  [K.ICE]: ['#ffffff', '#e9f2f9', '#a9c3d8'],
-  [K.SKY]: ['#bfe6fb', '#80c6ee', '#4d93c2'],
-}
-
-/**
- * Relleno con material para un renglón de tipografía display de `size` px
- * apoyado en `baseline` (en las coordenadas actuales del lienzo). Un color sin
- * material vuelve tal cual.
- */
+/** El material de los titulares (el mismo de gala): ver `metal` en storyCardService. */
 export function metal(ctx, color, baseline, size) {
-  const stops = METAL[color]
-  if (!stops) return color
-  const gradient = ctx.createLinearGradient(0, baseline - size * 0.74, 0, baseline + size * 0.02)
-  gradient.addColorStop(0, stops[0])
-  gradient.addColorStop(0.5, stops[1])
-  gradient.addColorStop(1, stops[2])
-  return gradient
+  return K.metal(ctx, color, baseline, size)
 }
 
 // El reflejo del cartel: una sola franja dorada clara cruza el título ya
