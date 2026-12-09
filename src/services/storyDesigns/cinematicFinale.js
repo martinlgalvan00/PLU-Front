@@ -138,14 +138,16 @@ export function finaleActTimes(span) {
         dust: { start: S + 0.45 * pre, end: Math.min(E - STILL, I + 1.2) },
       }
     : {
+        // Cada fase termina antes de que empiece la que la tapa: los puntos
+        // antes del vuelo, el vuelo antes de que PITBULL salga de la línea.
         word1: { start: S, duration: 0.42 * kp },
-        word2: { start: before(1.3), duration: 0.3 * kp },
-        dots: { start: before(1.05), step: 0.075 * kp, duration: 0.14 * kp },
-        shine: { start: before(1.42), duration: 0.62 * kp },
-        travel: { start: before(0.8), duration: 0.52 * kp },
+        word2: { start: before(1.36), duration: 0.28 * kp },
+        dots: { start: before(1.12), step: 0.06 * kp, duration: 0.12 * kp },
+        shine: { start: before(1.5), duration: 0.55 * kp },
+        travel: { start: before(0.9), duration: 0.48 * kp },
         ghost: { start: before(1.3), end: later(1.25) },
         line: { start: before(0.66), open: before(0.3), out: I + 0.55 },
-        first: { start: before(0.48), duration: 0.38 * kp },
+        first: { start: before(0.42), duration: 0.36 * kp },
         last: { start: before(0.24), duration: 0.24 * kp },
         dust: { start: before(1.1), end: Math.min(E - STILL, later(1.9)) },
       }
@@ -770,7 +772,9 @@ function drawGhost(ctx, act, t, shock) {
   const window = act.times.ghost
   if (!ghost || t <= window.start || t >= window.end) return
   const p = phase(t, window.start, window.end - window.start)
-  const envelope = smooth(phase(t, window.start, 0.45)) * (1 - smooth(phase(t, window.end - 0.7, 0.7)))
+  // Mientras COMPITO EN… vuela por delante, el fantasma se retira a medias.
+  const flying = Math.sin(Math.PI * phase(t, act.times.travel.start, act.times.travel.duration))
+  const envelope = smooth(phase(t, window.start, 0.45)) * (1 - smooth(phase(t, window.end - 0.7, 0.7))) * (1 - 0.6 * flying)
   const pushed = shock ? easeOutCubic(shock.p) : t > act.times.impact ? 1 : 0
   const scale = 1 + 0.14 * pushed
   const x = lerp(CX + 560, CX - 560, easeInOutSine(p))

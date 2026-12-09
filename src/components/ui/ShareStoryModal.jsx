@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { AtSign, Check, Copy, Download, ImageDown, ImagePlus, Pause, Play, Share2, X } from 'lucide-react'
+import {
+  AtSign,
+  Check,
+  Copy,
+  Download,
+  ImageDown,
+  ImagePlus,
+  Pause,
+  Play,
+  Share2,
+  X,
+} from 'lucide-react'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -144,7 +155,8 @@ export default function ShareStoryModal({
   const pieceOf = (design) => (design && isEventStory(design.data) ? videoDesign : 'gala')
   const variantOf = (design) => {
     const piece = pieceOf(design)
-    const look = piece === 'gala' ? `${style}${design && isEventStory(design.data) ? `.${mode}` : ''}` : piece
+    const look =
+      piece === 'gala' ? `${style}${design && isEventStory(design.data) ? `.${mode}` : ''}` : piece
     return `${look}${photoSuffix}`
   }
   const renderKey = (id) => `${id}|${variantOf(designs.find((design) => design.id === id))}`
@@ -613,7 +625,10 @@ export default function ShareStoryModal({
           >
             {STORY_DESIGNS.map((piece) => {
               const selected = videoDesign === piece
-              const thumb = thumbs[`${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`]
+              const thumb =
+                thumbs[
+                  `${active.id}|${piece === 'gala' ? `${style}.${mode}` : piece}${photoSuffix}`
+                ]
               return (
                 <button
                   key={piece}
@@ -695,7 +710,10 @@ export default function ShareStoryModal({
                   setIntensity(next)
                   setStatus('idle')
                 }}
-                options={STORY_INTENSITIES.map((value) => [value, t(`shareStory.intensities.${value}`)])}
+                options={STORY_INTENSITIES.map((value) => [
+                  value,
+                  t(`shareStory.intensities.${value}`),
+                ])}
               />
             ) : null}
             {wantsVideo ? (

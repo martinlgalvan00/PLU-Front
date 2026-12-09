@@ -1,4 +1,5 @@
 import { storyKit as K, storyIntensity, storyStyle } from '../storyCardService.js'
+import { buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
 import { buildCountAct, drawCountAct, drawCutLine, softened } from './cinematicActs.js'
 import { buildFinaleAct, drawFinaleAct } from './cinematicFinale.js'
 import { cinematicTimeline } from './cinematicTimeline.js'
@@ -66,6 +67,8 @@ export function cinematicOptions(data) {
     atmosphere: unit(given.atmosphere, CINEMATIC_DEFAULTS.atmosphere),
     show: { ...CINEMATIC_DEFAULTS.show, ...given.show },
     markers: { ...given.markers },
+    // Estilo de la firma del atleta (luxury · bold · editorial; vacío = luxury).
+    signature: given.signature,
   }
 }
 
@@ -98,9 +101,15 @@ function impactsAt(scene, t) {
       dim = Math.max(dim, spec.dim * easeInCubic(1 + since / spec.lead) * weight)
     } else if (since >= 0 && since < spec.settle * 3) {
       const attack = Math.min(1, since / 0.05)
-      const glow = spec.bloom * attack * Math.exp(-since / (spec.settle * 0.32)) * scene.profile.bloom * weight
+      const glow =
+        spec.bloom * attack * Math.exp(-since / (spec.settle * 0.32)) * scene.profile.bloom * weight
       bloom += glow
-      recoil += spec.recoil * attack * (1 - easeOutCubic(clamp01(since / spec.settle))) * scene.profile.camera * weight
+      recoil +=
+        spec.recoil *
+        attack *
+        (1 - easeOutCubic(clamp01(since / spec.settle))) *
+        scene.profile.camera *
+        weight
       if (glow > strongest) {
         strongest = glow
         focus = scene.focus[name]
@@ -198,7 +207,18 @@ function rigOf(name, act, t) {
 }
 
 function blendRig(scene, t, weights) {
-  const rig = { ambient: 0, roomX: 0, roomY: 0, beamX: 0, beamAngle: 0, beamSpread: 0, beam: 0, rim: 0, rimAngle: 0, fog: 0 }
+  const rig = {
+    ambient: 0,
+    roomX: 0,
+    roomY: 0,
+    beamX: 0,
+    beamAngle: 0,
+    beamSpread: 0,
+    beam: 0,
+    rim: 0,
+    rimAngle: 0,
+    fog: 0,
+  }
   for (const name of scene.timeline.order) {
     const w = weights[name]
     if (!w) continue
@@ -224,11 +244,29 @@ function camOf(name, act, t, scene) {
     case 'intro':
       return { zoom: 0.035 * easeInOutSine(phase(t, act.start, span)), x: 0, y: 0, fx, fy }
     case 'athlete':
-      return { zoom: 0.015 + 0.035 * easeInOutSine(phase(t, act.start, span)), x: lerp(16, -16, phase(t, act.start, span)), y: 0, fx, fy }
+      return {
+        zoom: 0.015 + 0.035 * easeInOutSine(phase(t, act.start, span)),
+        x: lerp(16, -16, phase(t, act.start, span)),
+        y: 0,
+        fx,
+        fy,
+      }
     case 'count':
-      return { zoom: 0.03 * (1 - easeInOutSine(before)) + 0.02 * easeInOutSine(after), x: 0, y: 0, fx, fy }
+      return {
+        zoom: 0.03 * (1 - easeInOutSine(before)) + 0.02 * easeInOutSine(after),
+        x: 0,
+        y: 0,
+        fx,
+        fy,
+      }
     default:
-      return { zoom: 0.05 * (1 - easeOutCubic(before)) + 0.028 * easeInOutSine(after), x: 0, y: 0, fx, fy }
+      return {
+        zoom: 0.05 * (1 - easeOutCubic(before)) + 0.028 * easeInOutSine(after),
+        x: 0,
+        y: 0,
+        fx,
+        fy,
+      }
   }
 }
 
@@ -270,7 +308,10 @@ export { softened }
  * y desenfocarlo sin volver a componer el texto en cada cuadro.
  * { canvas, width, ax, ay, size }: (ax, ay) es el inicio de la línea de base.
  */
-export function textLayer(text, { family, weight = HEADLINE_WEIGHT, size, spacing = 0, fill = ICE, plain = false }) {
+export function textLayer(
+  text,
+  { family, weight = HEADLINE_WEIGHT, size, spacing = 0, fill = ICE, plain = false },
+) {
   const measure = K.makeCanvas(8, 8).getContext('2d')
   const font = `${weight} ${size}px ${family}`
   measure.font = font
@@ -299,7 +340,13 @@ export function blurOf(layer, factor = 9) {
  * Dibuja una capa de texto con su línea de base en (x, baseline).
  * align: 'left' | 'center' | 'right' · blur: 0..1 (mezcla con el desenfoque)
  */
-export function drawTextLayer(ctx, layer, x, baseline, { align = 'center', scale = 1, alpha = 1, blur = 0 } = {}) {
+export function drawTextLayer(
+  ctx,
+  layer,
+  x,
+  baseline,
+  { align = 'center', scale = 1, alpha = 1, blur = 0 } = {},
+) {
   if (!layer || alpha <= 0.002) return
   const left = align === 'center' ? -layer.width / 2 : align === 'right' ? -layer.width : 0
   ctx.save()
@@ -321,11 +368,24 @@ export function drawTextLayer(ctx, layer, x, baseline, { align = 'center', scale
  * Estela de movimiento: copias desenfocadas detrás de la capa, en la
  * dirección en la que viene (dx, dy en px). Solo en los cuadros rápidos.
  */
-export function drawSmear(ctx, layer, x, baseline, dx, dy, { align = 'center', scale = 1, alpha = 1, samples = 4 } = {}) {
+export function drawSmear(
+  ctx,
+  layer,
+  x,
+  baseline,
+  dx,
+  dy,
+  { align = 'center', scale = 1, alpha = 1, samples = 4 } = {},
+) {
   if (!layer || alpha <= 0.01 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) return
   for (let index = 1; index <= samples; index += 1) {
     const k = index / samples
-    drawTextLayer(ctx, layer, x + dx * k, baseline + dy * k, { align, scale, alpha: alpha * (1 - k) * 0.5, blur: 1 })
+    drawTextLayer(ctx, layer, x + dx * k, baseline + dy * k, {
+      align,
+      scale,
+      alpha: alpha * (1 - k) * 0.5,
+      blur: 1,
+    })
   }
 }
 
@@ -356,7 +416,15 @@ function buildLogo(image, size, { square }) {
   gctx.globalCompositeOperation = 'source-in'
   gctx.fillStyle = 'rgb(150, 200, 238)'
   gctx.fillRect(0, 0, side, side)
-  return { sharp, dark, halo: softened(glow, 7), blur: softened(sharp, 9), side, size, temp: K.makeCanvas(side, side) }
+  return {
+    sharp,
+    dark,
+    halo: softened(glow, 7),
+    blur: softened(sharp, 9),
+    side,
+    size,
+    temp: K.makeCanvas(side, side),
+  }
 }
 
 /** Degradé de barrido: opaco detrás del frente de luz, transparente delante. */
@@ -382,7 +450,13 @@ function wipeGradient(c, side, lit, from, soft = 0.35) {
  * Un escudo en (x, y): la silueta y, detrás del frente de luz, el escudo
  * real (lit 0..1 desde `from`). halo: el borde encendido · blur: desenfoque.
  */
-export function litLogo(ctx, logo, x, y, { scale = 1, alpha = 1, lit = 1, from = 'left', blur = 0, halo = 0, rotate = 0 } = {}) {
+export function litLogo(
+  ctx,
+  logo,
+  x,
+  y,
+  { scale = 1, alpha = 1, lit = 1, from = 'left', blur = 0, halo = 0, rotate = 0 } = {},
+) {
   if (!logo || alpha <= 0.002) return
   const half = logo.side / 2
   ctx.save()
@@ -547,7 +621,11 @@ function buildFog(random, { steel }) {
       const fx = smooth(gx - x0)
       const fy = smooth(gy - y0)
       const at = (i, j) => values[Math.min(ch, j) * (cw + 1) + Math.min(cw, i)]
-      return lerp(lerp(at(x0, y0), at(x0 + 1, y0), fx), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), fx), fy)
+      return lerp(
+        lerp(at(x0, y0), at(x0 + 1, y0), fx),
+        lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), fx),
+        fy,
+      )
     }
   }
   const coarse = grid(5)
@@ -706,7 +784,12 @@ function drawPhoto(ctx, scene, t, weights, cam, hit) {
   if (level <= 0.005) return
   const focus = photo.focus ?? { x: CX, y: HEIGHT * 0.38 }
   // La cámara se acerca a la persona, no al centro del cuadro.
-  const photoCam = { ...cam, fx: focus.x, fy: focus.y, zoom: cam.zoom + 0.06 * phase(t, 0, scene.end) }
+  const photoCam = {
+    ...cam,
+    fx: focus.x,
+    fy: focus.y,
+    zoom: cam.zoom + 0.06 * phase(t, 0, scene.end),
+  }
   ctx.save()
   ctx.globalAlpha = level
   withCamera(ctx, photoCam, 0.6, () => ctx.drawImage(photo, 0, 0))
@@ -764,12 +847,19 @@ function drawIntro(ctx, scene, t) {
   const span = Math.max(0.2, act.impact - act.start)
   const reveal = phase(t, act.start + span * 0.2, span * 0.8)
   const focus = easeOutCubic(reveal)
-  const breathe = 1 + 0.012 * easeInOutSine(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
+  const breathe =
+    1 + 0.012 * easeInOutSine(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
   const through = easeInCubic(phase(t, act.end - 0.75 * act.tempo, 0.95 * act.tempo))
   if (through >= 1) return
   // En el golpe, el borde de los escudos agarra la luz y se apaga despacio.
   const since = t - act.impact
-  const flare = since < 0 ? 0 : Math.min(1, since / 0.05) * Math.exp(-since / 0.45) * scene.options.impact * scene.profile.bloom
+  const flare =
+    since < 0
+      ? 0
+      : Math.min(1, since / 0.05) *
+        Math.exp(-since / 0.45) *
+        scene.options.impact *
+        scene.profile.bloom
   scene.logos.forEach((logo, index) => {
     const mark = scene.stage.marks[index]
     litLogo(ctx, logo, CX + (mark.x - CX) * (1 + 1.7 * through), mark.y, {
@@ -806,10 +896,15 @@ function buildAthleteAct(scene, measure, athlete) {
   if (!last) return null
   const { display, body } = scene.fonts
   measure.font = `600 330px ${display}`
-  const size = Math.max(96, Math.min(330, Math.floor((330 * 888) / measure.measureText(last).width)))
+  const size = Math.max(
+    96,
+    Math.min(330, Math.floor((330 * 888) / measure.measureText(last).width)),
+  )
   const surname = textLayer(last, { family: display, weight: 600, size })
   measure.font = `500 60px ${display}`
-  const firstSize = first ? Math.min(60, Math.floor((60 * 860) / K.trackedWidth(measure, first, 16))) : 0
+  const firstSize = first
+    ? Math.min(60, Math.floor((60 * 860) / K.trackedWidth(measure, first, 16)))
+    : 0
   const sports = scene.options.show.sportsData ? sportsLines(scene.texts) : []
   const base = sports.length ? 1420 : 1480
   const top = base - size * 0.78 - (first ? firstSize + 40 : 0)
@@ -860,7 +955,7 @@ function drawAthlete(ctx, scene, t) {
 
   // El nombre: aparece mientras los escudos se van y se asienta cerrando el
   // interletrado. Después, la pausa.
-  if (piece.first) {
+  if (piece.first && !scene.identity) {
     const lead = Math.min(0.9 * tempo, (impact - act.start) * 0.8)
     const p = phase(t, act.start, lead)
     const e = easeOutExpo(p)
@@ -876,7 +971,7 @@ function drawAthlete(ctx, scene, t) {
 
   // El apellido sube desde su línea con el golpe (la máscara es la línea de base).
   const rise = easeOutExpo(phase(t, impact - 0.08 * tempo, 0.6 * tempo))
-  if (rise > 0) {
+  if (rise > 0 && !scene.identity) {
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, base - surname.size * 1.06, WIDTH, surname.size * 1.2)
@@ -891,7 +986,7 @@ function drawAthlete(ctx, scene, t) {
 
   // El eco del golpe: una copia desenfocada que se abre y se apaga.
   const echo = phase(t, impact, 0.8)
-  if (echo > 0 && echo < 1) {
+  if (!scene.identity && echo > 0 && echo < 1) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     const grow = 1 + 0.2 * easeOutCubic(echo)
@@ -904,17 +999,22 @@ function drawAthlete(ctx, scene, t) {
     ctx.restore()
   }
 
-  // Los datos deportivos, cuando el apellido ya se asentó.
+  // Los datos deportivos, cuando el apellido ya se asentó. Con la firma
+  // persistente van debajo de su apellido (que puede ocupar dos renglones) y
+  // se apagan cuando el apellido se recoge, para no quedar sueltos.
   if (piece.sports.length) {
     const p = phase(t, impact + 0.75 * tempo, 0.8 * tempo)
-    if (p > 0) {
+    const gather = scene.identity?.plan?.find((move) => move.kind === 'gather')
+    const gone = gather ? easeInCubic(phase(t, gather.at - 0.1, gather.duration)) : 0
+    if (p > 0 && gone < 1) {
+      const top = scene.identity?.hero?.surnameBase ?? base
       ctx.save()
-      ctx.globalAlpha *= easeOutCubic(p)
+      ctx.globalAlpha *= easeOutCubic(p) * (1 - gone)
       ctx.textAlign = 'left'
       piece.sports.forEach((line, index) => {
         ctx.font = `${index ? 500 : 600} ${index ? 30 : 34}px ${index ? piece.body : piece.display}`
         ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : SKY
-        const y = base + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
+        const y = top + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
         K.tracked(ctx, line, NAME_X, y, (index ? 3 : 6) + 10 * (1 - easeOutExpo(p)))
       })
       ctx.restore()
@@ -986,6 +1086,10 @@ export async function prepareDesignScene(data, { duration }) {
   scene.stage = logoStage(scene)
   const measure = K.makeCanvas(8, 8).getContext('2d')
   scene.athleteAct = timeline.acts.athlete ? buildAthleteAct(scene, measure, texts.athlete) : null
+  // La firma del atleta: el nombre completo, legible en todos los cuadros, que
+  // muta entre firma y protagonista. El cierre arma su afiche debajo de ella.
+  scene.identity = buildAthleteIdentity(scene, measure)
+  scene.signatureBand = scene.identity?.band ?? null
   scene.countAct = timeline.acts.count ? buildCountAct(scene, measure) : null
   scene.finaleAct = buildFinaleAct(scene, measure)
   // El bloom sale donde está el protagonista de cada golpe.
@@ -1026,6 +1130,9 @@ function drawFrame(ctx, scene, t) {
     drawMotes(ctx, scene, t, light)
   })
   withCamera(ctx, cam, 1, () => drawBloom(ctx, scene, hit))
+  // La firma va encima del bloom, la bruma y las motas (nunca la tapan) y se
+  // mueve poco con la cámara.
+  withCamera(ctx, cam, 0.35, () => drawAthleteIdentity(ctx, scene, t))
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   ctx.drawImage(scene.vignette, 0, 0)
