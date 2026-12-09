@@ -30,6 +30,7 @@ import {
   verifyLabelKey,
 } from '../../hooks/useCompetitorCredentialExport.js'
 import { formatStoryDateRange, storyCardFilename, storyCountdown } from '../../services/storyCardService.js'
+import { storyCompeteSlot, storyScheduleSlot } from '../../services/competeDayStory.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 
@@ -392,6 +393,9 @@ export default function QrCredentialSection({
       const facts = competitorFacts(primaryMeet, { locale })
       const place = [event?.venue, event?.location].filter(Boolean).join(' · ')
       const startsAt = event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO
+      // La víspera y el día de SU tanda la pieza dice "Mañana/Hoy compito"
+      // (en un torneo de dos días puede competir el segundo: "Es hoy" mentía).
+      const compete = storyCompeteSlot(primaryMeet.schedule, { locale })
       designs.push({
         id: 'event',
         label: t('shareStory.eventLabel', { event: primaryMeet.event }),
@@ -407,8 +411,13 @@ export default function QrCredentialSection({
             dateLine: formatStoryDateRange(startsAt, event?.endsAt, locale),
             place,
             detail: [facts?.division, ...(facts?.categories ?? [])].filter(Boolean).join(' · '),
+            weightClass: facts?.weightClass?.label ?? '',
+            // Su turno del cronograma: con día asignado, la pieza muestra SU día.
+            slot: storyScheduleSlot(primaryMeet.schedule, { locale }),
             // Se cuenta el día en que se abre el modal: cada uno ve lo que falta hoy.
-            countdown: storyCountdown(startsAt, event?.endsAt, { t }),
+            countdown: compete
+              ? { text: t(compete.when === 'today' ? 'shareStory.competeToday' : 'shareStory.competeTomorrow'), value: '' }
+              : storyCountdown(startsAt, event?.endsAt, { t }),
           },
           labels: { ...brand, eyebrow: t('shareStory.eventEyebrow') },
         },
