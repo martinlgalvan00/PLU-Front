@@ -1,4 +1,4 @@
-import { formatScheduleTime } from '../lib/eventSchedule.js'
+import { formatScheduleDate, formatScheduleTime, hasScheduledDay } from '../lib/eventSchedule.js'
 
 /**
  * competeDayStory.js — PLU ARG
@@ -57,5 +57,28 @@ export function storyCompeteSlot(schedule, { now = Date.now(), locale = 'es' } =
     platform: hasSession ? (schedule.platform ?? '') : '',
     time: hasSession ? formatScheduleTime(schedule.startsAt, locale) : '',
     weighIn: hasSession ? formatScheduleTime(schedule.weighInAt, locale) : '',
+  }
+}
+
+/**
+ * El turno del atleta para la historia "Compito en": su día, su hora, su tanda
+ * y su plataforma, tal como están en el cronograma. Vale cualquier día (no
+ * solo la víspera): en cuanto le asignan día, la historia muestra SU día y no
+ * el rango del torneo. Sin día asignado, null.
+ *
+ * @returns {null | { day: string, time: string, session: string, platform: string }}
+ *   day: "sáb 12 dic" · time: "10:30" · session: "Tanda A" · platform: "Plataforma 1"
+ *   ('' en lo que todavía no está asignado).
+ */
+export function storyScheduleSlot(schedule, { locale = 'es' } = {}) {
+  if (!hasScheduledDay(schedule)) return null
+  const day = formatScheduleDate(schedule, locale)
+  if (!day) return null
+  const hasSession = Boolean(schedule.sessionId)
+  return {
+    day,
+    time: hasSession ? formatScheduleTime(schedule.startsAt, locale) : '',
+    session: hasSession ? (schedule.sessionName ?? '') : '',
+    platform: hasSession ? (schedule.platform ?? '') : '',
   }
 }

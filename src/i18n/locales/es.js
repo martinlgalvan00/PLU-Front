@@ -5669,6 +5669,9 @@ export default {
     countdownDays: 'Faltan {{count}} días',
     countdownTomorrow: 'Es mañana',
     countdownToday: 'Es hoy',
+    // El día de SU tanda (no el del torneo): la historia del que compite.
+    competeToday: 'Hoy compito',
+    competeTomorrow: 'Mañana compito',
     tagTitle: 'Etiquetá a {{handle}}',
     tagHint: 'Al subirla, pegá la mención en el sticker de Instagram.',
     tagCopy: 'Copiar',

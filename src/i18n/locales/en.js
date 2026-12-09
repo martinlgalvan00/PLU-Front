@@ -5546,6 +5546,8 @@ export default {
     countdownDays: '{{count}} days to go',
     countdownTomorrow: 'It’s tomorrow',
     countdownToday: 'It’s today',
+    competeToday: 'Competing today',
+    competeTomorrow: 'Competing tomorrow',
     tagTitle: 'Tag {{handle}}',
     tagHint: 'When you post it, paste the mention into the Instagram sticker.',
     tagCopy: 'Copy',

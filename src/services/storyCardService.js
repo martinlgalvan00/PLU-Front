@@ -1982,12 +1982,21 @@ function drawCountHero(ctx, scene, time) {
   const leave = phase(time, cue.leave, 0.4)
   const out = 1 - easeOutCubic(leave)
 
-  // Sin número ("ES HOY"): el texto grande entra, late y se apaga.
+  // Con turno, la cuenta se achica y sube para dejarle lugar (ver heroLift).
+  const { m, dy } = heroLift(time, scene.script)
+  const lifted = (c) => {
+    c.translate(CX, STAGE_Y + dy)
+    c.scale(m, m)
+    c.translate(-CX, -STAGE_Y)
+  }
+
+  // Sin número ("HOY COMPITO"): el texto grande entra, late y se apaga.
   if (!hero.parts.digits.length) {
     const words = enter * out
     const lift = (1 - enter) * 26 + easeInCubic(leave) * 30
     if (words <= 0) return
     ctx.save()
+    lifted(ctx)
     ctx.globalAlpha = words
     ctx.font = `${HEADLINE_WEIGHT} ${hero.fit.size}px ${display}`
     ctx.fillStyle = ICE
@@ -2008,10 +2017,14 @@ function drawCountHero(ctx, scene, time) {
   const fly = target ? easeInOutCubic(phase(time, cue.leave, HERO.flight)) : 0
   if (fly >= 1 || (!target && enter * out <= 0)) return
 
+  ctx.save()
+  lifted(ctx)
   drawHeroWords(ctx, hero, words, lift)
+  ctx.restore()
 
   const since = time - cue.land
   ctx.save()
+  lifted(ctx)
   ctx.font = `600 ${hero.size}px ${display}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
@@ -2042,6 +2055,7 @@ function drawCountHero(ctx, scene, time) {
     }
     ctx.restore()
     ctx.save()
+    lifted(ctx)
     ctx.translate(CX, STAGE_Y)
     ctx.scale(scale, scale)
     ctx.translate(-CX, -STAGE_Y)
@@ -2053,9 +2067,15 @@ function drawCountHero(ctx, scene, time) {
   // El vuelo: cada cifra va del centro a su celda de la cápsula, achicándose y
   // virando de hielo a celeste, hasta calzar con la que queda en el cartel.
   // Sale de donde la dejó el acercamiento, sin salto.
-  const push = heroPush(time, cue)
+  // Con turno, sale de donde lo dejó el achique (el vuelo no hereda `lifted`).
+  ctx.restore()
+  ctx.save()
+  ctx.font = `600 ${hero.size}px ${display}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  const push = heroPush(time, cue) * m
   const scale = lerp(push, target.size / hero.size, fly)
-  const fromY = STAGE_Y + (hero.baseline - STAGE_Y) * push
+  const fromY = STAGE_Y + dy + (hero.baseline - STAGE_Y) * push
   ctx.fillStyle = mixRgb(ICE_RGB, SKY_RGB, fly)
   hero.parts.digits.forEach((digit, index) => {
     const fromX = CX + (hero.xs[index] - CX) * push
@@ -2066,6 +2086,111 @@ function drawCountHero(ctx, scene, time) {
     ctx.restore()
   })
   ctx.restore()
+}
+
+// ---- El turno del atleta ------------------------------------------------------
+//
+// Después del golpe del número, su turno: "SÁB 12 DIC · 10:30", la tanda y la
+// plataforma, y su categoría. Es lo que hace que la historia sea SUYA y no la
+// de cualquier inscripto. Los tiempos los da `script.schedule` ({ start, lit,
+// out }); en las duraciones cortas no hay tramo y el turno queda solo en el
+// cartel. Mientras dura, "FALTAN / 3 / DÍAS" se achica y sube como un bloque,
+// y al terminar el número vuela al cartel desde ahí.
+
+const LIFT = Object.freeze({ scale: 0.46, rise: -260, duration: 0.6 })
+
+/** Cuánto se achicó (`m`) y subió (`dy`) la cuenta protagonista para dejarle lugar al turno. */
+function heroLift(time, script) {
+  const cue = script.schedule
+  if (!cue || !script.count) return { m: 1, dy: 0 }
+  const a = easeInOutCubic(phase(time, cue.start, LIFT.duration))
+  return { m: lerp(1, LIFT.scale, a), dy: LIFT.rise * a }
+}
+
+/** Mide el turno una vez por escena; null si la inscripción todavía no tiene día. */
+function buildScheduleHero(ctx, event, { display }, { withCount }) {
+  const slot = event?.slot
+  if (!slot?.day) return null
+  const day = [slot.day, slot.time].filter(Boolean).join(' · ').toUpperCase()
+  const sub = [slot.session, slot.platform].filter(Boolean).join(' · ').toUpperCase()
+  const cls = competitorClass(event)
+  const rows = [
+    { kind: 'day', text: day, size: fitSize(ctx, day, { weight: 600, family: display, size: 124, minSize: 64, maxWidth: TEXT_WIDTH, spacing: 4 }), spacing: 4 },
+    sub && { kind: 'sub', text: sub, size: fitSize(ctx, sub, { weight: 600, family: display, size: 56, minSize: 34, maxWidth: TEXT_WIDTH, spacing: 8 }), spacing: 8 },
+    classText(cls) && {
+      kind: 'class',
+      text: classText(cls),
+      parts: cls,
+      size: fitSize(ctx, classText(cls), { weight: 600, family: display, size: 48, minSize: 30, maxWidth: TEXT_WIDTH, spacing: 5 }),
+      spacing: 5,
+    },
+  ].filter(Boolean)
+  // Cada renglón ocupa su cuerpo y un aire proporcional; entre el turno y la
+  // categoría, un filete.
+  const gapAfter = { day: 0.42, sub: 0.9, class: 0 }
+  const total = rows.reduce((sum, row) => sum + row.size * (0.78 + gapAfter[row.kind]), 0)
+  // Con la cuenta arriba, el turno va debajo de ella; sin cuenta, al centro.
+  let y = withCount ? 960 : STAGE_Y - total / 2
+  for (const row of rows) {
+    row.baseline = y + row.size * 0.78
+    y = row.baseline + row.size * gapAfter[row.kind]
+  }
+  const dayRow = rows[0]
+  const classIndex = rows.findIndex((row) => row.kind === 'class')
+  // El filete va a mitad de camino entre el turno y la categoría.
+  const rule =
+    classIndex > 0
+      ? (rows[classIndex - 1].baseline + rows[classIndex].baseline - rows[classIndex].size * 0.78) / 2
+      : null
+  return {
+    rows,
+    family: display,
+    rule,
+    sweep: buildSweep(
+      (c) => {
+        c.font = `600 ${dayRow.size}px ${display}`
+        c.fillStyle = ICE
+        trackedCenter(c, dayRow.text, CX, dayRow.baseline, dayRow.spacing)
+      },
+      { x: 0, y: dayRow.baseline - dayRow.size * 0.8, width: WIDTH, height: dayRow.size * 0.95 },
+    ),
+  }
+}
+
+function drawScheduleHero(ctx, scene, time) {
+  const hero = scene.scheduleHero
+  const cue = scene.script.schedule
+  if (!hero || !cue || time < cue.start || time > cue.out + 0.4) return
+  const gone = easeOutCubic(phase(time, cue.out, 0.35))
+  ctx.save()
+  ctx.textBaseline = 'alphabetic'
+  hero.rows.forEach((row, index) => {
+    // Entran escalonados, cerrando el interletrado como el titular.
+    const p = phase(time, cue.start + 0.4 + index * 0.12, 0.7)
+    if (p <= 0) return
+    const e = easeOutQuint(p)
+    ctx.globalAlpha = easeOutCubic(clamp01(p * 1.6)) * (1 - gone)
+    if (ctx.globalAlpha <= 0) return
+    ctx.font = `600 ${row.size}px ${hero.family}`
+    const y = row.baseline + (1 - e) * 18 - gone * 24
+    const spacing = row.spacing + (1 - e) * 16
+    if (row.kind === 'class') {
+      drawClassLine(ctx, row.parts, y, spacing)
+      return
+    }
+    ctx.fillStyle = row.kind === 'sub' ? SKY : ICE
+    trackedCenter(ctx, row.text, CX, y, spacing)
+  })
+  // El filete entre el turno y la categoría se abre desde el centro.
+  if (hero.rule != null) {
+    const w = easeOutQuint(phase(time, cue.start + 0.35, 0.8)) * 70
+    ctx.globalAlpha = 1 - gone
+    ctx.fillStyle = HAIRLINE
+    ctx.fillRect(CX - w, hero.rule, w * 2, 1.5)
+  }
+  ctx.restore()
+  // En el tiempo fuerte, un reflejo cruza el día.
+  drawSweep(ctx, hero.sweep, phase(time, cue.lit, 0.9), 140)
 }
 
 /** Imagen centrada dentro de un cuadrado, sin deformarla. */
@@ -2551,6 +2676,70 @@ function athleteBlocks(ctx, fonts, name, detail) {
   ]
 }
 
+/**
+ * La categoría del que compite: la clase de peso ("−83 KG") y lo demás
+ * ("OPEN · RAW"), sin repetir la clase si ya venía entre las categorías.
+ */
+function competitorClass({ weightClass, detail } = {}) {
+  const weight = String(weightClass ?? '').toUpperCase()
+  const same = (text) => text.replace(/[−–-]/g, '-').replace(/\s+/g, '').toLowerCase()
+  const rest = String(detail ?? '')
+    .split('·')
+    .map((part) => part.trim())
+    .filter((part) => part && (!weight || same(part) !== same(weight)))
+    .join(' · ')
+    .toUpperCase()
+  return { weight, rest }
+}
+
+const CLASS_JOINER = '  ·  '
+
+/** Texto de la categoría en una línea (para medirla). */
+const classText = ({ weight, rest }) => [weight, rest].filter(Boolean).join(CLASS_JOINER)
+
+/** La categoría centrada: la clase en celeste y el resto en gris. Con la fuente ya puesta. */
+function drawClassLine(c, { weight, rest }, baseline, spacing) {
+  const lead = weight ? trackedWidth(c, weight, spacing) : 0
+  const tailText = weight && rest ? `${CLASS_JOINER}${rest}` : rest
+  const tail = tailText ? trackedWidth(c, tailText, spacing) + (weight ? spacing : 0) : 0
+  const x = CX - (lead + tail) / 2
+  c.textAlign = 'left'
+  if (weight) {
+    c.fillStyle = SKY
+    tracked(c, weight, x, baseline, spacing)
+  }
+  if (tailText) {
+    c.fillStyle = MUTED
+    tracked(c, tailText, x + lead + (weight ? spacing : 0), baseline, spacing)
+  }
+}
+
+/**
+ * Debajo del nombre del que compite, su categoría como dato propio, en la
+ * tipografía del titular. Es lo que lo distingue de los otros inscriptos.
+ */
+function competitorClassBlock(ctx, event, { display }) {
+  const parts = competitorClass(event)
+  const text = classText(parts)
+  if (!text) return spacer(0)
+  const spacing = 5
+  const size = fitSize(ctx, text, { weight: 600, family: display, size: 46, minSize: 30, maxWidth: TEXT_WIDTH, spacing })
+  return {
+    height: Math.round(size * 1.5),
+    build: (y, clock) => {
+      const start = clock.t
+      clock.t += 0.13
+      const baseline = y + Math.round(size * 1.05)
+      return [
+        item(start, 0.9, 'rise', (c) => {
+          c.font = `600 ${size}px ${display}`
+          drawClassLine(c, parts, baseline, spacing)
+        }),
+      ]
+    },
+  }
+}
+
 /** El titular más grande que entra en lo que deja el resto de la pila. */
 function fitTitle(ctx, text, rest, { family, maxSize, minSize, maxLines }) {
   return fitHeadline(ctx, text.toUpperCase(), {
@@ -2571,12 +2760,17 @@ function eventItems(ctx, data, fonts, start, script) {
   const { name, year } = splitYear(event.title)
   // El año va entre filetes solo si la fecha no lo dice: "2026" y "12–13 DIC
   // 2026" juntos repetían el dato.
-  const yearShown = year && !String(event.dateLine ?? '').includes(year)
+  // Con su turno asignado, la fecha es la de SU día y su hora ("SÁB 12 DIC ·
+  // 10:30"), y la tanda y la plataforma van con la sede. Sin turno, el torneo.
+  const slot = event.slot
+  const dateLine = slot ? [slot.day, slot.time].filter(Boolean).join(' · ') : event.dateLine
+  const place = slot ? [slot.session, slot.platform, event.place].filter(Boolean).join(' · ') : event.place
+  const yearShown = year && !String(dateLine ?? '').includes(year)
 
   const after = [
     yearShown ? flankedBlock(year, { body }) : dividerBlock(),
     spacer(18),
-    lineBlock(ctx, event.dateLine, {
+    lineBlock(ctx, dateLine, {
       height: 82,
       offset: 62,
       weight: 600,
@@ -2587,11 +2781,12 @@ function eventItems(ctx, data, fonts, start, script) {
       spacing: 4,
       upper: true,
     }),
-    lineBlock(ctx, event.place, { height: 50, offset: 34, weight: 500, family: body, size: 28, minSize: 20, color: MUTED }),
+    lineBlock(ctx, place, { height: 50, offset: 34, weight: 500, family: body, size: 28, minSize: 20, color: MUTED }),
     ...(event.countdown
       ? [spacer(24), countdownBlock(ctx, event.countdown, fonts, { handoff: script.handoff }), spacer(30)]
       : [spacer(34)]),
-    ...athleteBlocks(ctx, fonts, data.athleteName, event.detail),
+    nameBlock(ctx, data.athleteName, fonts),
+    competitorClassBlock(ctx, event, fonts),
   ]
   const eyebrow = eyebrowBlock(labels.eyebrow, fonts)
   const title = fitTitle(ctx, name, eyebrow.height + heightOf(after), {
@@ -2953,8 +3148,9 @@ export async function prepareStoryScene(data, { duration } = {}) {
   const measure = makeCanvas(8, 8).getContext('2d')
   const isEvent = data.kind !== 'result' && (data.kind === 'event' || data.kind === 'ticket') && Boolean(data.event?.title)
   const countHero = isEvent && data.event.countdown ? buildCountHero(measure, data.event.countdown, fonts) : null
+  const scheduleHero = isEvent ? buildScheduleHero(measure, data.event, fonts, { withCount: Boolean(countHero) }) : null
   const length = storyDuration(duration)
-  const script = storyScript(length, { name: Boolean(nameReveal), count: Boolean(countHero) })
+  const script = storyScript(length, { name: Boolean(nameReveal), count: Boolean(countHero), schedule: Boolean(scheduleHero) })
   const start = script.block
 
   const piece =
@@ -2991,6 +3187,7 @@ export async function prepareStoryScene(data, { duration } = {}) {
     lockup,
     nameReveal,
     countHero,
+    scheduleHero,
     script,
     portraitHero: photo && nameReveal ? buildPortraitHero(photo, palette) : null,
     accents: storyAccents(script, storyStillTime(length)),
@@ -3073,6 +3270,7 @@ export function drawStoryFrame(ctx, scene, time = null, duration = scene.duratio
   drawFinaleGlint(ctx, scene, t, end)
   drawNameReveal(ctx, scene, t)
   drawCountHero(ctx, scene, t)
+  drawScheduleHero(ctx, scene, t)
   drawLockup(ctx, scene, t)
   ctx.restore()
   ctx.restore()

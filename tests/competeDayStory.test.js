@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { storyCompeteSlot } from '../src/services/competeDayStory.js'
+import { storyCompeteSlot, storyScheduleSlot } from '../src/services/competeDayStory.js'
 
 vi.mock('../src/services/analyticsService.js', () => ({ trackEvent: vi.fn() }))
 
@@ -93,5 +93,30 @@ describe('trackStoryStep', () => {
     expect(trackEvent).not.toHaveBeenCalled()
     trackStoryStep(STORY_STEPS.OPENED, { format: 'gif' })
     expect(trackEvent).toHaveBeenLastCalledWith('story_opened', expect.objectContaining({ metadata: {} }))
+  })
+})
+
+describe('storyScheduleSlot', () => {
+  it('con tanda asignada da su día, hora, tanda y plataforma', () => {
+    expect(storyScheduleSlot(schedule)).toEqual({
+      day: 'dom 13 dic',
+      time: '10:30',
+      session: 'Tanda B',
+      platform: 'Plataforma 1',
+    })
+  })
+
+  it('con día pero sin tanda da solo el día', () => {
+    expect(storyScheduleSlot({ dayId: 'day-1', dayDate: '2026-12-12' })).toEqual({
+      day: 'sáb 12 dic',
+      time: '',
+      session: '',
+      platform: '',
+    })
+  })
+
+  it('sin día asignado no hay turno', () => {
+    expect(storyScheduleSlot(null)).toBeNull()
+    expect(storyScheduleSlot({ dayDate: '2026-12-12' })).toBeNull()
   })
 })
