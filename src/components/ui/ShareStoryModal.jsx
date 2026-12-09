@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
   STORY_DESIGNS,
+  STORY_DESIGNS_SOON,
   STORY_DURATIONS,
   STORY_STYLES,
   STORY_DEFAULT_DURATION,
@@ -50,7 +51,7 @@ function canShareFile(file) {
  * imagen: al tocar "Compartir" ya está listo.
  *
  * Personalización: en "Compito en", el diseño del video (STORY_DESIGNS, una
- * fila de miniaturas); en gala, además, el estilo de luz (STORY_STYLES); y,
+ * fila de miniaturas, con los de STORY_DESIGNS_SOON como "Próximamente"); en gala, además, el estilo de luz (STORY_STYLES); y,
  * si hay foto de perfil, usarla o no. Cada combinación se dibuja una vez y
  * queda guardada mientras el modal está abierto: volver a una ya vista es
  * instantáneo.
@@ -212,7 +213,7 @@ export default function ShareStoryModal({
     if (!open || !photoToken || !offersDesigns) return undefined
     let cancelled = false
     ;(async () => {
-      for (const piece of STORY_DESIGNS) {
+      for (const piece of [...STORY_DESIGNS, ...STORY_DESIGNS_SOON]) {
         const key = `${active.id}|${piece === 'gala' ? style : piece}${photoSuffix}`
         if (cancelled) return
         if (thumbsRef.current[key]) continue
@@ -573,6 +574,27 @@ export default function ShareStoryModal({
                 >
                   <span className="share-story__cut-thumb" aria-hidden>
                     {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : null}
+                  </span>
+                  <span className="share-story__cut-label">
+                    {t(`shareStory.videoDesigns.${piece}`)}
+                  </span>
+                </button>
+              )
+            })}
+            {STORY_DESIGNS_SOON.map((piece) => {
+              const thumb = thumbs[`${active.id}|${piece}${photoSuffix}`]
+              return (
+                <button
+                  key={piece}
+                  type="button"
+                  role="radio"
+                  aria-checked={false}
+                  disabled
+                  className="share-story__cut is-soon"
+                >
+                  <span className="share-story__cut-thumb" aria-hidden>
+                    {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : null}
+                    <span className="share-story__cut-soon">{t('shareStory.comingSoon')}</span>
                   </span>
                   <span className="share-story__cut-label">
                     {t(`shareStory.videoDesigns.${piece}`)}

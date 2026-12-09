@@ -35,6 +35,7 @@ vi.mock('../src/services/eventCardService.js', () => ({
 
 const {
   STORY_DESIGNS,
+  STORY_DESIGNS_SOON,
   STORY_STYLES,
   formatStoryDateRange,
   isEventStory,
@@ -110,9 +111,11 @@ describe('storyCardService', () => {
     expect(storyStyle('toString')).toBe('atlantico')
   })
 
-  it('los diseños del video: gala y los tres nuevos; cualquier otro cae en gala', () => {
-    expect(STORY_DESIGNS).toEqual(['gala', 'plataforma', 'monumental', 'nacional'])
-    expect(storyDesign('nacional')).toBe('nacional')
+  it('los diseños del video: se elige gala, nacional viene después; cualquier otro cae en gala', () => {
+    expect(STORY_DESIGNS).toEqual(['gala'])
+    expect(STORY_DESIGNS_SOON).toEqual(['nacional'])
+    expect(storyDesign('gala')).toBe('gala')
+    expect(storyDesign('nacional')).toBe('gala')
     expect(storyDesign('otro')).toBe('gala')
     expect(storyDesign(undefined)).toBe('gala')
   })
@@ -195,23 +198,21 @@ describe('ShareStoryModal', () => {
     expect(renderStoryCard).toHaveBeenCalledTimes(2)
   })
 
-  it('el diseño del video redibuja "Compito en" y esconde el estilo de luz, que es de gala', async () => {
+  it('el selector muestra gala elegida y nacional como "Próximamente", sin poder elegirlo', async () => {
     renderModal()
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
     const group = screen.getByRole('radiogroup', { name: 'Diseño del video' })
-    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(4)
-    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(4))
-    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(STORY_DESIGNS)
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2)
+    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(2))
+    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(['gala', 'nacional'])
     expect(screen.getByRole('radio', { name: 'Gala' }).getAttribute('aria-checked')).toBe('true')
+    const soon = screen.getByRole('radio', { name: /Nacional/ })
+    expect(soon.hasAttribute('disabled')).toBe(true)
+    expect(soon.textContent).toContain('Próximamente')
     expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Monumental' }))
-    await waitFor(() =>
-      expect(renderStoryCard).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: 'event', design: 'monumental' }),
-      ),
-    )
-    expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    fireEvent.click(soon)
+    expect(renderStoryCard).not.toHaveBeenCalledWith(expect.objectContaining({ design: 'nacional' }))
 
     // "Soy atleta PLU" no tiene diseños: sin selector y con su estilo de luz.
     fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
