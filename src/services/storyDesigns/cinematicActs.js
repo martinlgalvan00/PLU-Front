@@ -293,7 +293,8 @@ function countWord(measure, text, fonts) {
   const edge = (index) =>
     measure.measureText(chars.slice(0, index).join('')).width + index * COUNT.wordTrack
   const left = CX - (edge(chars.length) - COUNT.wordTrack) / 2
-  const mid = (chars.length - 1) / 2
+  // De izquierda a derecha: desde el centro hacia afuera, a mitad de camino
+  // FALTAN se leía «ALTA» (otra palabra) y DÍAS, «ÍA».
   const letters = sprites
     .map((sprite, index) =>
       sprite
@@ -301,7 +302,7 @@ function countWord(measure, text, fonts) {
             sprite,
             soft: softened(sprite.canvas, 7),
             x: left + edge(index) + sprite.width / 2,
-            order: Math.abs(index - mid) / Math.max(1, mid),
+            order: index / Math.max(1, chars.length - 1),
           }
         : null,
     )
@@ -578,10 +579,11 @@ function drawCountWord(ctx, word, y, { start, duration }, t, fade, exit) {
   const spread = lerp(COUNT.wordSpread, 1, easeOutCubic(phase(t, start, duration)))
   const baseline = y + exit * -46
   for (const letter of word.letters) {
-    const q = phase(t, start + letter.order * duration * 0.42, duration * 0.58)
+    // Una ola corta: la palabra sube casi entera y se lee desde el comienzo.
+    const q = phase(t, start + letter.order * duration * 0.2, duration * 0.8)
     const alpha = clamp01(q * 3) * fade * 0.92
     if (alpha <= 0.002) continue
-    const rise = easeOutExpo(q)
+    const rise = CURVES.reveal(q)
     const x = CX + (letter.x - CX) * spread
     const drop = (1 - rise) * word.cap * 1.05
     ctx.save()
