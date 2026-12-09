@@ -92,12 +92,14 @@ export const STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT })
  * cuadro del video de 15 s (`STORY_STILL_TIME`); el de 20 s termina en la
  * misma pieza (solo cambia por dónde anda el polvo).
  */
-export const STORY_DURATIONS = Object.freeze([5, 7, 15, 20])
+// Solo las dos piezas completas (decisión del usuario, 09/12): las cortas
+// apuraban todo y la historia se lee mejor con tiempo.
+export const STORY_DURATIONS = Object.freeze([15, 20])
 // La pieza completa (y la imagen fija, su último cuadro) es la de 15 s.
 export const STORY_TIMELINE = Object.freeze({ fps: 30, duration: 15 })
-// La que se ofrece primero: la pieza larga, con los cuatro actos completos
-// (decisión del usuario, 09/12). La de 7 s sigue para el que quiere algo corto.
-export const STORY_DEFAULT_DURATION = 20
+// La que se ofrece primero: la de 15 s, así el video que sale por defecto
+// termina en la misma imagen que el PNG.
+export const STORY_DEFAULT_DURATION = 15
 
 /** Segundo del último cuadro de un video de `duration` segundos. */
 export function storyStillTime(duration = STORY_TIMELINE.duration) {
@@ -189,13 +191,10 @@ const HERO = Object.freeze({ size: 620, roll: 1.25, flight: 0.8 })
 //   countAt/blockAt: dónde arranca el número o el cartel cuando no hay nombre
 //   tempo: qué tan rápido se arma el cartel (1 = la pieza completa)
 //   schedule: si hay lugar para el tramo del horario después del golpe
-// 7 s: impacto inmediato (atleta en el primer segundo, número antes de los
-// 3 s). 15 s: la pieza equilibrada (golpe entre los 5 y los 7 s, donde suele
-// caer el estribillo). 20 s: la inmersiva (el atleta hasta los 6 s y el
-// horario con aire). En 5 s solo entra el cartel.
+// 15 s: la pieza equilibrada (golpe entre los 5 y los 7 s, donde suele caer
+// el estribillo). 20 s: la inmersiva (el atleta hasta los 6 s y el horario
+// con aire).
 const SHAPES = Object.freeze({
-  5: { flight: 0.5, name: false, hero: false, blockAt: 1, tempo: 1.5, schedule: false },
-  7: { flight: 0.7, name: { lit: 1.15, lead: 0.6, hold: 0.4, gap: 0.35 }, hero: true, roll: 0.6, hold: 0.4, countAt: 1.1, blockAt: 1, tempo: 1.4, schedule: false },
   15: { flight: 1.3, name: { lit: 3.15, lead: 1.1, hold: 1.15, gap: 0.6 }, hero: true, roll: HERO.roll, hold: 0.85, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
   20: { flight: 1.6, name: { lit: 3.65, lead: 1.1, hold: 2.05, gap: 0.6 }, hero: true, roll: HERO.roll, hold: 0.85, holds: { count: 1, schedule: 1.6 }, countAt: 2.1, blockAt: 1.95, tempo: 1, schedule: true },
 })
@@ -663,7 +662,7 @@ function drawPortraitHero(ctx, scene, time) {
 // duración (`IRIS`): en 7 s es un parpadeo, en 20 s una revelación lenta.
 //   from/to: radio del pozo al empezar y al terminar · shade: la penumbra
 
-const IRIS = Object.freeze({ from: 300, to: 1500, shade: 0.86, open: { 5: 0.5, 7: 0.6, 15: 1.3, 20: 1.7 } })
+const IRIS = Object.freeze({ from: 300, to: 1500, shade: 0.86, open: { 15: 1.3, 20: 1.7 } })
 
 function drawIris(ctx, scene, time) {
   const length = IRIS.open[scene.duration] ?? IRIS.open[15]

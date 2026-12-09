@@ -252,7 +252,7 @@ export default function ShareStoryModal({
         ),
       })
     : t(
-        duration >= 15 && active?.data?.event?.countdown
+        active?.data?.event?.countdown
           ? 'shareStory.musicHintDrop'
           : 'shareStory.musicHintChorus',
       )

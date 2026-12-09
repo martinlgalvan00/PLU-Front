@@ -20,13 +20,15 @@ describe('línea de tiempo del video de historias', () => {
     expect(STORY_STILL_TIME).toBeLessThan(STORY_TIMELINE.duration)
   })
 
-  it('se elige entre 5, 7, 15 y 20 segundos; se ofrece 20 y la pieza completa es la de 15', () => {
-    expect(STORY_DURATIONS).toEqual([5, 7, 15, 20])
-    expect(STORY_DEFAULT_DURATION).toBe(20)
+  it('se elige entre 15 y 20 segundos; se ofrece 15, la pieza completa', () => {
+    expect(STORY_DURATIONS).toEqual([15, 20])
+    expect(STORY_DEFAULT_DURATION).toBe(15)
     expect(STORY_TIMELINE.duration).toBe(15)
     expect(storyDuration(20)).toBe(20)
-    expect(storyDuration('7')).toBe(7)
-    // Cualquier otra cosa cae en la de base (no se genera un video de 3 s).
+    expect(storyDuration('20')).toBe(20)
+    // Cualquier otra cosa cae en la de base: ya no hay videos cortos.
+    expect(storyDuration(7)).toBe(15)
+    expect(storyDuration(5)).toBe(15)
     expect(storyDuration(3)).toBe(15)
     expect(storyDuration(undefined)).toBe(15)
   })
@@ -64,8 +66,8 @@ describe('guion de cada duración', () => {
   })
 
   it('el golpe grande cae en el tramo de la cuenta de cada duración, con la subida antes', () => {
-    // 7 s: entre 2 y 3,5 · 15 s: entre 4,5 y 7,5 · 20 s: entre 6 y 10.
-    const windows = { 7: [2, 3.5], 15: [4.5, 7.5], 20: [6, 10] }
+    // 15 s: entre 4,5 y 7,5 · 20 s: entre 6 y 10.
+    const windows = { 15: [4.5, 7.5], 20: [6, 10] }
     for (const [duration, [from, to]] of Object.entries(windows)) {
       for (const options of [{}, { schedule: true }]) {
         const script = storyScript(Number(duration), options)
@@ -88,24 +90,6 @@ describe('guion de cada duración', () => {
     }
     // Sin pedirlo, no hay tramo de horario.
     expect(storyScript(15).schedule).toBeNull()
-  })
-
-  it('los cortos explotan de entrada y dejan el cartel armado para leerlo', () => {
-    const five = storyScript(5, { schedule: true })
-    expect(five.name).toBeNull()
-    expect(five.count).toBeNull()
-    expect(five.schedule).toBeNull()
-    expect(five.tempo).toBeGreaterThan(1)
-    expect(five.block).toBeLessThan(1.5)
-    const seven = storyScript(7, { schedule: true })
-    // El atleta aparece en el primer segundo y se va antes de los 2 s.
-    expect(seven.name.start).toBeLessThan(1)
-    expect(seven.name.out).toBeLessThanOrEqual(2)
-    expect(seven.schedule).toBeNull()
-    // El número aterriza con el golpe enseguida y llega al cartel con tiempo.
-    expect(seven.drop).toBeLessThan(3)
-    expect(storyStillTime(7) - seven.handoff).toBeGreaterThan(2.5)
-    for (const script of [five, seven]) expect(script.intro).toBeLessThan(1)
   })
 
   it('explota casi de entrada y cada llegada cae en el pulso de 120 BPM', () => {

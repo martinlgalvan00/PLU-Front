@@ -7,15 +7,17 @@ import { storyStillTime } from '../storyCardService.js'
  */
 
 // Cada duración con su reparto: [largo del acto, segundo del golpe dentro
-// del acto]. La de 20 s no es la de 15 estirada: la anticipación de los
-// escudos y la del cierre son más largas y el atleta respira más; la de 7 s
-// cuenta lo mismo a la mitad del tempo. La de 5 s es la condensada: los
-// escudos y el gran final, sin atleta ni cuenta (decisión del usuario).
+// del acto]. Solo las dos piezas completas (decisión del usuario, 09/12: más
+// elegante y más lento). La de 15 s sigue el guion de referencia del usuario:
+// escudos hasta 2,6 s, el atleta (el apellido monumental y su vuelta a firma)
+// hasta 6,6, la cuenta hasta 9,1, COMPITO EN… hasta ~10,5, el golpe del título
+// en 10,85 y la fecha y los escudos entre 11,8 y 13,2; el resto es el afiche
+// vivo. Los actos se superponen en sus bordes (cruces de luz y salidas que
+// siguen mientras entra el siguiente). La de 20 s no es la de 15 estirada:
+// cada acto va ~1,33 veces más lento (`tempo`).
 const PLAN = Object.freeze({
-  5: { intro: [1.6, 0.85], finale: [3.4, 1.15] },
-  7: { intro: [1.3, 0.7], athlete: [1.7, 0.6], count: [1.4, 0.5], finale: [2.6, 1.0] },
-  15: { intro: [2.8, 1.5], athlete: [3.8, 1.25], count: [2.8, 0.75], finale: [5.6, 1.75] },
-  20: { intro: [3.8, 2.1], athlete: [4.8, 1.5], count: [3.9, 1.0], finale: [7.5, 2.3] },
+  15: { intro: [2.6, 1.4], athlete: [4.0, 1.3], count: [2.5, 0.75], finale: [5.9, 1.75] },
+  20: { intro: [3.4, 1.9], athlete: [5.4, 1.75], count: [3.2, 1.0], finale: [8.0, 2.35] },
 })
 const ACTS = ['intro', 'athlete', 'count', 'finale']
 
@@ -80,10 +82,11 @@ function planActs(duration, { athlete, count }) {
   return { acts, order, lengths }
 }
 
-// El tempo del acto: la de 15 s es 1; las cortas van más rápido y la de 20 s
-// apenas más lenta (lo demás es aire, no cámara lenta).
+// El tempo del acto: la de 15 s es 1 y la de 20 s, hasta 1,35 (todo lo que
+// escala con el tempo va más lento, no solo con más aire). Un acto apretado
+// por un marcador va más rápido, hasta 0,45.
 function tempoOf(name, length) {
-  return Math.min(1.15, Math.max(0.45, length / PLAN[15][name][0]))
+  return Math.min(1.35, Math.max(0.45, length / PLAN[15][name][0]))
 }
 
 /**

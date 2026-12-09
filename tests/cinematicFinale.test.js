@@ -14,13 +14,23 @@ const VARIANTS = [
   ['sin cuenta', { count: false }],
   ['sin atleta ni cuenta', { athlete: false, count: false }],
 ]
-const SPANS = [5, 7, 15, 20].flatMap((duration) =>
-  VARIANTS.map(([label, options]) => ({
-    name: `${duration} s, ${label}`,
-    duration,
-    span: cinematicTimeline(duration, options).acts.finale,
-  })),
-)
+// Con el guion ninguno es compacto: solo un marcador que adelanta mucho el
+// golpe del cierre de 15 s deja su anticipación por debajo de 1,4 s (en 20 s
+// el cierre no puede estirarse tanto y el marcador no llega).
+const SPANS = [
+  ...[15, 20].flatMap((duration) =>
+    VARIANTS.map(([label, options]) => ({
+      name: `${duration} s, ${label}`,
+      squeezed: false,
+      span: cinematicTimeline(duration, options).acts.finale,
+    })),
+  ),
+  {
+    name: '15 s, golpe marcado temprano',
+    squeezed: true,
+    span: cinematicTimeline(15, { markers: { finale: 6 } }).acts.finale,
+  },
+]
 
 /** Lo que pasa antes del golpe: [canal, comienzo, fin]. */
 function beforeImpact(times) {
@@ -63,7 +73,7 @@ function afterImpact(times) {
 }
 
 describe('Acto IV: tiempos del cierre', () => {
-  for (const { name, duration, span } of SPANS) {
+  for (const { name, squeezed, span } of SPANS) {
     it(`${name}: lo de antes del golpe cae entre el comienzo del acto y el golpe`, () => {
       const times = finaleActTimes(span)
       expect(times).toMatchObject({ start: span.start, impact: span.impact, end: span.end })
@@ -90,8 +100,8 @@ describe('Acto IV: tiempos del cierre', () => {
     it(`${name}: compacto solo con menos de 1,4 s antes del golpe`, () => {
       const times = finaleActTimes(span)
       expect(times.compact).toBe(span.impact - span.start < 1.4)
-      // Con este guion, los de 5 y 7 s son los compactos.
-      expect(times.compact).toBe(duration <= 7)
+      // Con el guion, solo el golpe marcado temprano es compacto.
+      expect(times.compact).toBe(squeezed)
       // En compacto no hay luz sobre COMPITO ni título fantasma.
       if (times.compact) {
         expect(times.shine).toBeNull()

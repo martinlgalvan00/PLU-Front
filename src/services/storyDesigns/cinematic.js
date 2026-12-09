@@ -2,6 +2,7 @@ import { storyKit as K, storyIntensity, storyStyle } from '../storyCardService.j
 import { buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
 import { buildCountAct, drawCountAct, drawCutLine, softened } from './cinematicActs.js'
 import { buildFinaleAct, drawFinaleAct } from './cinematicFinale.js'
+import { CURVES, smootherstep, speedOf } from './cinematicMotion.js'
 import { cinematicTimeline } from './cinematicTimeline.js'
 import { drawContained, nameLines, prepareCommon } from './common.js'
 
@@ -78,13 +79,18 @@ export function cinematicOptions(data) {
 //   lead: cuánto antes baja la luz (la tensión) · dim: cuánto baja
 //   bloom: la luz que suelta el impacto · recoil: cuánto cede la cámara
 //   settle: lo que tarda en volver a quedarse quieta
+// Ningún canal salta en un cuadro: la luz contenida se suelta en `RELEASE`
+// mientras el destello sube en `ATTACK` (el golpe primario, ~4 cuadros), y lo
+// demás se recupera con su propia curva.
 // El del cierre es el más grande: es el clímax de la pieza.
 const IMPACTS = Object.freeze({
-  intro: { lead: 0.45, dim: 0.25, bloom: 0.8, recoil: 0.022, settle: 1.0 },
-  athlete: { lead: 0.35, dim: 0.28, bloom: 0.36, recoil: 0.016, settle: 1.1 },
-  count: { lead: 0.5, dim: 0.5, bloom: 0.62, recoil: 0.026, settle: 0.9 },
-  finale: { lead: 0.75, dim: 0.55, bloom: 0.9, recoil: 0.032, settle: 1.6 },
+  intro: { lead: 0.45, dim: 0.25, bloom: 0.8, recoil: 0.016, settle: 1.0 },
+  athlete: { lead: 0.35, dim: 0.28, bloom: 0.36, recoil: 0.012, settle: 1.1 },
+  count: { lead: 0.5, dim: 0.5, bloom: 0.62, recoil: 0.02, settle: 0.9 },
+  finale: { lead: 0.75, dim: 0.55, bloom: 0.9, recoil: 0.024, settle: 1.6 },
 })
+const ATTACK = 0.14
+const RELEASE = 0.22
 
 function impactsAt(scene, t) {
   const { acts, order } = scene.timeline
@@ -96,20 +102,22 @@ function impactsAt(scene, t) {
   let strongest = 0
   for (const name of order) {
     const spec = IMPACTS[name]
+    // En 20 s la luz vuelve más despacio después de cada golpe (el tempo).
+    const settle = spec.settle * Math.max(1, acts[name].tempo ?? 1)
     const since = t - acts[name].impact
-    if (since < 0 && since > -spec.lead) {
-      dim = Math.max(dim, spec.dim * easeInCubic(1 + since / spec.lead) * weight)
-    } else if (since >= 0 && since < spec.settle * 3) {
-      const attack = Math.min(1, since / 0.05)
-      const glow =
-        spec.bloom * attack * Math.exp(-since / (spec.settle * 0.32)) * scene.profile.bloom * weight
+    if (since > -spec.lead && since < RELEASE) {
+      // La tensión se carga hasta el golpe y se suelta mientras sube la luz.
+      const charge =
+        since < 0 ? CURVES.anticipation(1 + since / spec.lead) : 1 - smootherstep(since / RELEASE)
+      dim = Math.max(dim, spec.dim * charge * weight)
+    }
+    if (since >= 0 && since < settle * 3) {
+      const attack = smootherstep(since / ATTACK)
+      const decay = Math.exp(-Math.max(0, since - ATTACK) / (settle * 0.32))
+      const glow = spec.bloom * attack * decay * scene.profile.bloom * weight
       bloom += glow
       recoil +=
-        spec.recoil *
-        attack *
-        (1 - easeOutCubic(clamp01(since / spec.settle))) *
-        scene.profile.camera *
-        weight
+        spec.recoil * attack * (1 - CURVES.recovery(since / settle)) * scene.profile.camera * weight
       if (glow > strongest) {
         strongest = glow
         focus = scene.focus[name]
@@ -915,23 +923,24 @@ function drawIntro(ctx, scene, t) {
   if (t > act.end + 0.6) return
   const span = Math.max(0.2, act.impact - act.start)
   const reveal = phase(t, act.start + span * 0.2, span * 0.8)
-  const focus = easeOutCubic(reveal)
+  const focus = CURVES.reveal(reveal)
   const breathe =
     1 + 0.012 * easeInOutSine(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
-  // La salida: la cámara atraviesa los escudos. En los videos cortos el gesto
-  // se lleva una parte mayor del acto y la curva se vuelve pareja (seno): una
-  // aceleración comprimida a la mitad apaga la luz de golpe.
-  const short = clamp01((1 - act.tempo) / 0.5)
-  const lead = Math.max(0.75 * act.tempo, lerp(0, 0.6, short))
-  const exit = phase(t, act.end - lead, lead + 0.2 * act.tempo)
-  const through = lerp(easeInCubic(exit), easeInOutSine(exit), short)
-  if (through >= 1) return
-  // En el golpe, el borde de los escudos agarra la luz y se apaga despacio.
+  // La salida: la cámara atraviesa los escudos. Acelera y frena (no termina a
+  // toda velocidad, que se leía como un corte) y los escudos se apagan antes
+  // de que frene, mientras el atleta ya entra (se superponen ~0,25 s).
+  const lead = 0.85 * act.tempo
+  const exit = phase(t, act.end - lead, lead + 0.25 * act.tempo)
+  const through = CURVES.move(exit)
+  const gone = CURVES.gentle(clamp01(exit / 0.8))
+  if (gone >= 1) return
+  // En el golpe, el borde de los escudos agarra la luz (en ~4 cuadros, no en
+  // uno) y se apaga despacio.
   const since = t - act.impact
   const flare =
     since < 0
       ? 0
-      : Math.min(1, since / 0.05) *
+      : smootherstep(since / 0.12) *
         Math.exp(-since / 0.45) *
         scene.options.impact *
         scene.profile.bloom
@@ -939,10 +948,11 @@ function drawIntro(ctx, scene, t) {
     const mark = scene.stage.marks[index]
     litLogo(ctx, logo, CX + (mark.x - CX) * (1 + 1.7 * through), mark.y, {
       scale: mark.scale * lerp(1.07, 1, focus) * breathe * (1 + 1.5 * through),
-      alpha: (1 - through) ** lerp(1.5, 2.2, short),
+      alpha: 1 - gone,
       lit: easeInOutSine(reveal),
       from: 'up',
-      blur: Math.max(0.55 * (1 - focus), through) * scene.profile.blur,
+      // Desenfoque de movimiento: sigue a la velocidad, no al recorrido.
+      blur: Math.max(0.55 * (1 - focus), speedOf(CURVES.move, exit)) * scene.profile.blur,
       halo: 0.3 * (1 - reveal) + 0.12 + 0.75 * flare,
     })
   })
@@ -1078,7 +1088,7 @@ function drawAthlete(ctx, scene, t) {
   // persistente van debajo de su apellido (que puede ocupar dos renglones) y
   // se apagan cuando el apellido se recoge, para no quedar sueltos.
   if (piece.sports.length) {
-    const p = phase(t, impact + 0.75 * tempo, 0.8 * tempo)
+    const p = phase(t, impact + 0.75 * tempo, tempo)
     const gather = scene.identity?.plan?.find((move) => move.kind === 'gather')
     const gone = gather ? easeInCubic(phase(t, gather.at - 0.1, gather.duration)) : 0
     if (p > 0 && gone < 1) {
@@ -1091,7 +1101,7 @@ function drawAthlete(ctx, scene, t) {
         ctx.font = `${index ? 500 : 600} ${index ? 30 : 34}px ${index ? piece.body : piece.display}`
         ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : SKY
         const y = top + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
-        const spacing = (index ? 3 : 6) + 10 * (1 - easeOutExpo(p))
+        const spacing = (index ? 3 : 6) + 10 * (1 - easeOutCubic(p))
         if (centered) K.trackedCenter(ctx, line, CX, y, spacing)
         else K.tracked(ctx, line, NAME_X, y, spacing)
       })

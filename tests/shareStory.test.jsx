@@ -402,30 +402,30 @@ describe('ShareStoryModal', () => {
       }
     })
 
-    it('el video arranca en 20 s y se puede pedir de 5, 7 o 15; cada duración se genera una vez', async () => {
+    it('el video arranca en 15 s y se puede pedir de 20 (sin cortos); cada duración se genera una vez', async () => {
       renderModal()
       await screen.findByLabelText(/Video de la historia/)
-      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(20)
-      expect(screen.getByRole('tab', { name: /^20 s/ }).getAttribute('aria-selected')).toBe('true')
-      expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/)
-      for (const seconds of [5, 7, 15]) expect(screen.getByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeTruthy()
+      expect(renderStoryVideo.mock.calls[0][1].duration).toBe(15)
+      expect(screen.getByRole('tab', { name: /^15 s/ }).getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/)
+      for (const seconds of [5, 7]) expect(screen.queryByRole('tab', { name: new RegExp(`^${seconds} s`) })).toBeNull()
 
-      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
-      expect(renderStoryVideo.mock.calls[1][1].duration).toBe(15)
+      expect(renderStoryVideo.mock.calls[1][1].duration).toBe(20)
       await screen.findByLabelText(/Video de la historia/)
       await waitFor(() =>
-        expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/),
+        expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/),
       )
 
-      // Volver a 20 usa el que ya estaba hecho.
-      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
+      // Volver a 15 usa el que ya estaba hecho.
+      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
       await screen.findByLabelText(/Video de la historia/)
       expect(renderStoryVideo).toHaveBeenCalledTimes(2)
 
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
-      expect(screen.queryByRole('tab', { name: /^20 s/ })).toBeNull()
+      expect(screen.queryByRole('tab', { name: /^15 s/ })).toBeNull()
     })
 
     it('el cierre es estético por defecto y se puede pedir el informativo', async () => {
@@ -449,15 +449,14 @@ describe('ShareStoryModal', () => {
       ]
       renderModal({ designs: withCount })
       await screen.findByLabelText(/Video de la historia/)
-      // Estético: el golpe es el del cierre (a los 14,8 s en el de 20).
-      expect(screen.getByText(/unos 15 segundos antes del drop: el cierre explota/)).toBeTruthy()
-      fireEvent.click(screen.getByRole('tab', { name: /^7 s/ }))
-      expect(screen.getByText(/unos 5 segundos antes del drop/)).toBeTruthy()
-      // Informativo: 7 s explota de entrada; 15 s, en el drop del número.
+      // Estético: el golpe es el del cierre (a los 10,85 s en el de 15 y a
+      // los 14,35 s en el de 20).
+      expect(screen.getByText(/unos 11 segundos antes del drop: el cierre explota/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
+      expect(screen.getByText(/unos 14 segundos antes del drop: el cierre explota/)).toBeTruthy()
+      // Informativo: en el drop del número.
       fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
-      expect(screen.getByText(/poné tu tema desde el estribillo/)).toBeTruthy()
-      fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
-      expect(screen.getByText(/unos 6 segundos antes del drop/)).toBeTruthy()
+      expect(screen.getByText(/unos 6 segundos antes del drop: el número aterriza/)).toBeTruthy()
       // En imagen no hay guía de música.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       expect(screen.queryByText(/antes del drop/)).toBeNull()

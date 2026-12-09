@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { storyStillTime } from '../src/services/storyCardService.js'
 import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
-const DURATIONS = [5, 7, 15, 20]
+const DURATIONS = [15, 20]
 const VARIANTS = [{}, { count: false }, { athlete: false }, { athlete: false, count: false }]
 // Lo mínimo antes y después del golpe de cada acto (si el guion trae menos,
 // manda el guion).
@@ -25,7 +25,7 @@ function expectPlayable({ acts, order, impacts, climax }, duration, plan) {
       Math.min(post, planned.end - planned.impact) - 1e-9,
     )
     expect(act.tempo).toBeGreaterThanOrEqual(0.45)
-    expect(act.tempo).toBeLessThanOrEqual(1.15)
+    expect(act.tempo).toBeLessThanOrEqual(1.35)
   }
   expect(impacts).toEqual(order.map((name) => acts[name].impact))
   expect(climax).toBe(acts.finale.impact)
@@ -45,14 +45,14 @@ function seeded(seed) {
 describe('gala estética: marcadores de golpe', () => {
   it('sin marcadores (o con marcadores que no son números) el guion es exactamente el de siempre', () => {
     const { acts } = cinematicTimeline(15)
-    expect(acts.intro).toMatchObject({ start: 0, impact: 1.5, tempo: 1 })
-    expect(acts.intro.end).toBeCloseTo(2.8, 10)
-    expect(acts.athlete.start).toBeCloseTo(2.8, 10)
-    expect(acts.athlete.impact).toBeCloseTo(4.05, 10)
+    expect(acts.intro).toMatchObject({ start: 0, impact: 1.4, tempo: 1 })
+    expect(acts.intro.end).toBeCloseTo(2.6, 10)
+    expect(acts.athlete.start).toBeCloseTo(2.6, 10)
+    expect(acts.athlete.impact).toBeCloseTo(3.9, 10)
     expect(acts.count.start).toBeCloseTo(6.6, 10)
     expect(acts.count.impact).toBeCloseTo(7.35, 10)
-    expect(acts.finale.start).toBeCloseTo(9.4, 10)
-    expect(acts.finale.impact).toBeCloseTo(11.15, 10)
+    expect(acts.finale.start).toBeCloseTo(9.1, 10)
+    expect(acts.finale.impact).toBeCloseTo(10.85, 10)
     for (const duration of DURATIONS) {
       for (const variant of VARIANTS) {
         const plan = cinematicTimeline(duration, variant)
@@ -96,15 +96,15 @@ describe('gala estética: marcadores de golpe', () => {
 
   it('un marcador imposible queda en el segundo posible más cercano', () => {
     const still = storyStillTime(15)
-    // El tramo previo al golpe de los escudos se estira hasta 1,8 veces (1,5 → 2,7 s)
+    // El tramo previo al golpe de los escudos se estira hasta 1,8 veces (1,4 → 2,52 s)
     // y se achica hasta su mínimo de lectura (0,6 s).
-    expect(cinematicTimeline(15, { markers: { intro: 40 } }).acts.intro.impact).toBeCloseTo(2.7, 9)
+    expect(cinematicTimeline(15, { markers: { intro: 40 } }).acts.intro.impact).toBeCloseTo(2.52, 9)
     expect(cinematicTimeline(15, { markers: { intro: -5 } }).acts.intro.impact).toBeCloseTo(0.6, 9)
     // Después del golpe del cierre quedan al menos 1,6 s para asentarse.
     expect(cinematicTimeline(15, { markers: { finale: 14.9 } }).climax).toBeCloseTo(still - 1.6, 9)
     // Y no puede caer tan temprano que el cierre quede eterno (más de 1,8 veces su tramo final).
     const early = cinematicTimeline(15, { markers: { finale: 2 } })
-    expect(early.acts.finale.end - early.climax).toBeCloseTo((still - 11.15) * 1.8, 9)
+    expect(early.acts.finale.end - early.climax).toBeCloseTo((still - 10.85) * 1.8, 9)
   })
 
   it('cualquier combinación sigue siendo un video posible, determinista y monótono', () => {
@@ -137,9 +137,10 @@ describe('gala estética: marcadores de golpe', () => {
     expect([...timeline.impacts].sort((a, b) => a - b)).toEqual(timeline.impacts)
   })
 
-  it('el de 5 s ignora los marcadores de actos que no tiene', () => {
-    expect(cinematicTimeline(5, { markers: { athlete: 2, count: 3 } })).toEqual(
-      cinematicTimeline(5),
+  it('se ignoran los marcadores de actos que la pieza no tiene', () => {
+    const bare = { athlete: false, count: false }
+    expect(cinematicTimeline(15, { ...bare, markers: { athlete: 2, count: 3 } })).toEqual(
+      cinematicTimeline(15, bare),
     )
   })
 })

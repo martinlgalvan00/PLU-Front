@@ -32,7 +32,7 @@ describe('gala estética: la firma persistente del atleta', () => {
   })
 
   it('recorre firma → protagonista → firma de la cuenta → firma del cierre', () => {
-    for (const duration of [7, 15, 20]) {
+    for (const duration of [15, 20]) {
       const { acts } = cinematicTimeline(duration)
       const plan = signaturePlan(acts)
       expect(plan.map((move) => move.to)).toEqual([
@@ -56,8 +56,8 @@ describe('gala estética: la firma persistente del atleta', () => {
     }
   })
 
-  it('en 5 s (sin atleta ni cuenta) va de la apertura al cierre', () => {
-    const { acts } = cinematicTimeline(5)
+  it('sin atleta ni cuenta va de la apertura al cierre', () => {
+    const { acts } = cinematicTimeline(15, { athlete: false, count: false })
     const plan = signaturePlan(acts)
     expect(plan.map((move) => move.to)).toEqual(['finale'])
     expect(signatureStateAt(plan, 0)).toBe('opening')
