@@ -564,10 +564,14 @@ function focalPoint(img) {
   return { x: sx / sum, y: sy / sum }
 }
 
-/** Foto de perfil en B/N con viraje atlántico, fundida a la obsidiana. */
+/**
+ * Foto de perfil en B/N con viraje atlántico, fundida a la obsidiana. Con el
+ * mismo encuadre que el retrato de la apertura (cuadro completo, mismo punto
+ * de interés): cuando el retrato baja a fondo cambia la luz, no la imagen.
+ */
 function drawPortrait(ctx, img, { obsidian }) {
   const areaH = 1180
-  const layer = tonePortrait(img, WIDTH, areaH)
+  const layer = tonePortrait(img, WIDTH, HEIGHT)
 
   ctx.save()
   ctx.globalAlpha = 0.7
