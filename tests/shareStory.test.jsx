@@ -4,12 +4,17 @@ import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
 const renderStoryCard = vi.fn(async (data) => new Blob([data.kind], { type: 'image/png' }))
 const renderStoryThumbnail = vi.fn(async (data) => new Blob([data.design], { type: 'image/jpeg' }))
+const storyImageFromFile = vi.fn(async (file) => {
+  if (!file.type.startsWith('image/')) throw new Error('story_image_invalid')
+  return 'data:image/jpeg;base64,ZWxlZ2lkYQ=='
+})
 const downloadCard = vi.fn()
 
 vi.mock('../src/services/storyCardService.js', async (importOriginal) => ({
   ...(await importOriginal()),
   renderStoryCard,
   renderStoryThumbnail,
+  storyImageFromFile,
 }))
 const canRenderStoryVideo = vi.fn(() => false)
 // Como el real: asíncrono, con progreso y cortando si lo cancelan (un efecto
@@ -240,6 +245,27 @@ describe('ShareStoryModal', () => {
     renderModal({ designs: [designs[0]] })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
     expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+  })
+
+  it('cualquier imagen del teléfono entra en la pieza; un archivo que no es imagen avisa', async () => {
+    renderModal({ designs: [designs[0]] })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    const input = screen.getByTestId('share-story-image-input')
+
+    fireEvent.change(input, { target: { files: [new File(['x'], 'notas.txt', { type: 'text/plain' })] } })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    const image = new File(['x'], 'gimnasio.jpg', { type: 'image/jpeg' })
+    fireEvent.change(input, { target: { files: [image] } })
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ photoDataUrl: 'data:image/jpeg;base64,ZWxlZ2lkYQ==' }),
+      ),
+    )
+    expect(storyImageFromFile).toHaveBeenLastCalledWith(image)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Con imagen' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Cambiar imagen' })).toBeTruthy()
   })
 
   it('sin codificador de video no ofrece el formato video', async () => {

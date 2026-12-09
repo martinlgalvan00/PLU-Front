@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AtSign, Check, Copy, Download, ImageDown, Pause, Play, Share2, X } from 'lucide-react'
+import { AtSign, Check, Copy, Download, ImageDown, ImagePlus, Pause, Play, Share2, X } from 'lucide-react'
 import PublicDialogFrame from './PublicDialogFrame.jsx'
 import SegmentedSwitch from './SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -13,6 +13,7 @@ import {
   isEventStory,
   renderStoryCard,
   renderStoryThumbnail,
+  storyImageFromFile,
 } from '../../services/storyCardService.js'
 import {
   canRenderStoryVideo,
@@ -69,7 +70,9 @@ function canShareFile(file) {
  *   designs   [{ id, label, caption, data, filename, shareText }]
  *             `data` es lo que recibe renderStoryCard, salvo la foto, que
  *             viaja como `photoUrl` y se inlinea acá una sola vez.
- *   photoUrl  foto de perfil (URL firmada) opcional.
+ *   photoUrl  foto de perfil (URL firmada) opcional. Además, el atleta puede
+ *             elegir cualquier imagen de su teléfono (storyImageFromFile): se
+ *             prepara ahí mismo y no se sube a ningún lado.
  *   title     título del modal (por defecto "Compartí tu temporada").
  *   video     ofrecer la versión en video (por defecto, sí).
  */
@@ -90,6 +93,10 @@ export default function ShareStoryModal({
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [videoDesign, setVideoDesign] = useState(STORY_DESIGNS[0])
   const [withPhoto, setWithPhoto] = useState(true)
+  // Sube con cada imagen elegida del teléfono (0: la foto de perfil, si hay).
+  const [customPhoto, setCustomPhoto] = useState(0)
+  const [imageError, setImageError] = useState(false)
+  const fileInputRef = useRef(null)
   // Miniaturas del selector de diseño ("event|nacional:foto"): URL o 'error'.
   const [thumbs, setThumbs] = useState({})
   // Por diseño y variante ("event|obsidiana:foto"): la URL del PNG o 'error'.
@@ -119,7 +126,8 @@ export default function ShareStoryModal({
   const [playingKey, setPlayingKey] = useState(null)
   const designsKey = designs.map((design) => design.id).join('|')
 
-  const photoSuffix = withPhoto && photoUrl ? ':foto' : ''
+  const hasPhoto = Boolean(photoUrl) || customPhoto > 0
+  const photoSuffix = withPhoto && hasPhoto ? (customPhoto ? `:img${customPhoto}` : ':foto') : ''
   // El diseño del video solo cambia "Compito en"; el estilo de luz, solo gala.
   const pieceOf = (design) => (design && isEventStory(design.data) ? videoDesign : 'gala')
   const variantOf = (design) => {
@@ -147,6 +155,8 @@ export default function ShareStoryModal({
     setThumbs({})
     setVideos({})
     setPhotoToken(0)
+    setCustomPhoto(0)
+    setImageError(false)
     videoStatusRef.current = {}
     setFormat(video && canRenderStoryVideo() ? 'video' : 'image')
     blobsRef.current = {}
@@ -233,6 +243,22 @@ export default function ShareStoryModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, photoToken, offersDesigns, active?.id, style, photoSuffix])
+  // Una imagen del teléfono reemplaza la foto de la pieza (todas las piezas).
+  const pickImage = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      photoDataUrlRef.current = await storyImageFromFile(file)
+      setImageError(false)
+      setWithPhoto(true)
+      setCustomPhoto((value) => value + 1)
+      setStatus('idle')
+    } catch {
+      setImageError(true)
+    }
+  }
+
   const activeSrc = active ? renders[renderKey(active.id)] : null
   const imageReady = Boolean(activeSrc) && activeSrc !== 'error'
   // Mientras se dibuja la variante nueva queda a la vista la anterior del
@@ -676,7 +702,7 @@ export default function ShareStoryModal({
               </span>
             </div>
           ) : null}
-          {photoUrl ? (
+          {hasPhoto ? (
             <button
               type="button"
               role="switch"
@@ -688,10 +714,32 @@ export default function ShareStoryModal({
               }}
             >
               <span className="share-story__switch" aria-hidden />
-              {t('shareStory.withPhoto')}
+              {t(customPhoto ? 'shareStory.withImage' : 'shareStory.withPhoto')}
             </button>
           ) : null}
+          <button
+            type="button"
+            className="share-story__photo share-story__pick"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={!photoToken}
+          >
+            <ImagePlus size={16} aria-hidden />
+            {t(customPhoto ? 'shareStory.changeImage' : 'shareStory.pickImage')}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            data-testid="share-story-image-input"
+            onChange={pickImage}
+          />
         </div>
+        {imageError ? (
+          <p className="share-story__image-error" role="alert">
+            {t('shareStory.imageError')}
+          </p>
+        ) : null}
 
         <div className="share-story__actions">
           <button

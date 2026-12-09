@@ -458,8 +458,24 @@
 .share-story__look {
   align-items: center;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   justify-content: space-between;
+}
+
+.share-story__pick {
+  padding: 0 16px 0 14px;
+}
+
+.share-story__pick:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.share-story__image-error {
+  color: var(--color-danger-text);
+  font-size: 13px;
+  margin: -4px 0 0;
 }
 
 .share-story__styles {
