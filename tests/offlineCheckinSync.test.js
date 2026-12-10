@@ -611,6 +611,48 @@ describe('syncPendingCheckins', () => {
     expect(conflicts).toHaveLength(1)
   })
 
+  // t5-6: con el motor, el propio ingreso registrado con otra clave (el
+  // escaneo en vivo que quedó en duda y pasó a la cola) salía como conflicto:
+  // la persona del puesto veía un doble ingreso que no existió.
+  describe('motor encendido: el propio ingreso con otra clave', () => {
+    const engineConflict = (checkIn) =>
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn,
+        accreditation: { outcome: 'ALREADY_CHECKED_IN', replayed: false, retryable: false },
+      })
+    const AT = { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true }
+
+    it('confirmado por el servidor como de este teléfono, a la hora del escaneo: sincronizado', async () => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T10:00:20.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice: true }))
+
+      const [result] = await syncPendingCheckins()
+
+      expect(result.outcome).toBe('ok')
+      expect(conflicts).toHaveLength(0)
+    })
+
+    it('de este teléfono pero horas antes del escaneo: es otro ingreso, conflicto', async () => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T18:00:00.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice: true }))
+
+      expect((await syncPendingCheckins())[0].outcome).toBe('conflict')
+    })
+
+    it.each([
+      ['sin dato del teléfono', undefined],
+      ['otro teléfono', false],
+    ])('%s: sigue siendo conflicto', async (_label, byThisDevice) => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T10:00:20.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice }))
+
+      expect((await syncPendingCheckins())[0].outcome).toBe('conflict')
+      expect(conflicts).toHaveLength(1)
+    })
+  })
+
   it('PLU06 de esta cuenta pero ANTERIOR al escaneo offline es un doble ingreso: conflicto', async () => {
     pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T18:30:00.000Z' })
     checkInTicket.mockRejectedValue(
