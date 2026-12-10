@@ -45,6 +45,17 @@ const PATH_ALIASES = Object.freeze({
   // La ruta canónica del calendario es `/calendario`.
   '/eventos': 'events',
   '/evento': 'events',
+  // Lo que se escribe de memoria o se copia de un flyer, una historia o un
+  // grupo de WhatsApp la semana de un torneo: antes caía en el 404.
+  '/afiliarse': 'members',
+  '/afiliate': 'members',
+  '/registro': 'register',
+  '/registrarse': 'register',
+  '/login': 'login',
+  '/ingresar': 'login',
+  '/entrar': 'login',
+  '/staff': 'staffApplication',
+  '/nacional': 'national',
 })
 
 const PATH_TO_VIEW = Object.freeze({
