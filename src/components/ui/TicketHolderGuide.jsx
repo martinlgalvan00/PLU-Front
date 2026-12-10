@@ -9,6 +9,7 @@ import { useGateGuideCopy } from './useGateGuideCopy.js'
  * cuenta tiene una entrada que abre la entrada en calor.
  */
 export const TICKET_GUIDE_CHAPTERS = Object.freeze([
+  { id: 'comoFunciona', file: 'como-funciona' },
   { id: 'entrar', file: 'entrar' },
   { id: 'puerta', file: 'puerta' },
   { id: 'entrenador', file: 'entrenador', coachOnly: true },

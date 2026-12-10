@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Graba los videos de "Cómo usar tu entrada" (Mis entradas →
- * TicketHolderGuide): entrar con el QR, qué pasa en la puerta, la entrada de
+ * TicketHolderGuide): cómo funciona (la introducción), entrar con el QR, qué pasa en la puerta, la entrada de
  * entrenador, tandas y horarios, y sin señal o en papel. Pantallas reales con
  * la piel de marca, personas, códigos y cronograma ficticios (stories
  * `Demo/TutorialEntrada` y el puesto de `Demo/PuestoSeguridad` con su API
@@ -15,7 +15,7 @@
  * portada del capítulo). Requiere ffmpeg y red para las fuentes de la marca.
  *
  * Opciones: --storybook=http://localhost:6036
- *           --only=entrar,puerta,entrenador,cronograma,sin-senal
+ *           --only=como-funciona,entrar,puerta,entrenador,cronograma,sin-senal
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,6 +67,80 @@ const sceneCover = (kicker, title, text) => chapterCover(kicker, title, text, FO
 
 const CHAPTERS = [
   {
+    // La introducción: todo el recorrido en medio minuto, para quien nunca
+    // entró con un QR. El detalle de cada parte queda en los capítulos que siguen.
+    file: 'como-funciona',
+    title: 'Cómo funciona',
+    steps: 5,
+    opening: chapterCover(
+      'Antes de empezar',
+      'Cómo funciona tu entrada',
+      'Tu QR, la puerta y qué hacer si algo falla. En medio minuto.',
+      FOOT,
+    ),
+    closing: `
+      <span class="k">Para recordar</span>
+      <h1 class="t">Tres cosas</h1>
+      <ul class="list">
+        <li><b>Tu QR</b>En Mis entradas y en el mail. Uno por persona.</li>
+        <li><b>Respaldo</b>El código de puerta y el PDF, para cuando no se lee o no hay señal.</li>
+        <li><b>Dudas</b>Mesa de acreditación, con tu DNI.</li>
+      </ul>
+      ${FOOT}`,
+    closingHold: 4600,
+    scenes: [
+      {
+        story: 'demo-tutorialentrada--entrada',
+        ready: WALLET,
+        async run(page) {
+          const chapter = { steps: 5, context: 'Cómo funciona' }
+          const qr = page.locator('.ticket-pass-preview__qr')
+          await step(page, chapter, 1, 'Tu entrada es este QR. Está en Mis entradas y en el mail.', qr, { hold: 2200 })
+          await step(
+            page,
+            chapter,
+            2,
+            'Uno por persona: cada nombre tiene el suyo.',
+            page.locator('.buyer-tickets-wallet__switcher'),
+            { hold: 500 },
+          )
+          await tap(page, page.getByRole('button', { name: 'Martín Ferraro', exact: true }), { after: 700 })
+          await tap(page, page.getByRole('button', { name: 'Lucía Ferraro', exact: true }), { after: 400 })
+          await step(
+            page,
+            chapter,
+            3,
+            '¿No se lee? Este código hace lo mismo.',
+            page.locator('.ticket-pass-preview__gate'),
+            { hold: 2200 },
+          )
+          await step(
+            page,
+            chapter,
+            4,
+            'Solo seguridad registra tu ingreso: si lo escaneás con tu cámara, no se gasta.',
+            qr,
+            { hold: 3000 },
+          )
+        },
+      },
+      {
+        cover: sceneCover('En la puerta', 'Dos colores', 'Azul: te están cotejando. Verde: entraste.'),
+        station: GATE,
+        camera: 'spectator',
+        async run(page) {
+          const chapter = { steps: 5, context: 'Cómo funciona' }
+          await step(page, chapter, 5, 'En la puerta, seguridad escanea tu QR.', station.scanner(page), { hold: 300 })
+          await station.confirm(page).waitFor({ timeout: 25_000 })
+          await step(page, chapter, 5, 'Azul: está cotejando tu nombre.', station.person(page), { hold: 2200 })
+          await tap(page, station.confirm(page), { after: 700 })
+          await station.outcome(page, 'checked_in')
+          await step(page, chapter, 5, 'Verde: entraste.', station.verdict(page), { hold: 1800 })
+        },
+      },
+    ],
+  },
+  {
     file: 'entrar',
     title: 'Entrar con tu QR',
     steps: 5,
@@ -110,7 +184,7 @@ const CHAPTERS = [
             chapter,
             3,
             '¿No se lee? Decile este código a seguridad.',
-            page.locator('.buyer-tickets-wallet__gate'),
+            page.locator('.ticket-pass-preview__gate'),
             { hold: 2100 },
           )
           const door = page.getByRole('button', { name: 'Mostrar en la puerta', exact: true })
@@ -159,7 +233,7 @@ const CHAPTERS = [
             chapter,
             1,
             'Si no se lee, dictá tu código de puerta.',
-            page.locator('.buyer-tickets-wallet__gate'),
+            page.locator('.ticket-pass-preview__gate'),
             { hold: 2200 },
           )
         },

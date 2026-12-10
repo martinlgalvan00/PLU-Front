@@ -103,7 +103,7 @@ const PARTS = [
       await tap(page, page.getByRole('button', { name: 'Martín Ferraro', exact: true }), { after: 800 })
       await tap(page, page.getByRole('button', { name: 'Lucía Ferraro', exact: true }), { after: 500 })
       await step(page, chapter, 2, 'Este QR es el que se escanea en la puerta.', page.locator('.ticket-pass-preview__qr'), { hold: 1900 })
-      await step(page, chapter, 3, '¿No se lee? Decile este código a seguridad.', page.locator('.buyer-tickets-wallet__gate'), { hold: 2100 })
+      await step(page, chapter, 3, '¿No se lee? Decile este código a seguridad.', page.locator('.ticket-pass-preview__gate'), { hold: 2100 })
       const door = page.getByRole('button', { name: 'Mostrar en la puerta', exact: true })
       await step(page, chapter, 4, 'En la fila, tocá «Mostrar en la puerta».', door, { hold: 1200 })
       await focus(page, null)

@@ -27,20 +27,21 @@ describe('TicketHolderGuide', () => {
   it('lista los videos y no reproduce nada hasta que la persona da play', () => {
     renderGuide()
     const chapters = screen.getByRole('list', { name: 'Videos sobre tu entrada' })
-    expect(chapters.querySelectorAll('li')).toHaveLength(4)
+    expect(chapters.querySelectorAll('li')).toHaveLength(5)
+    expect(screen.getByText('Cómo funciona')).toBeTruthy()
     expect(screen.getByText('Qué pasa en la puerta')).toBeTruthy()
     expect(screen.queryByText('Si sos entrenador')).toBeNull()
     expect(screen.getByText('Entrar con tu QR')).toBeTruthy()
     // Sin play no hay video ni pedido del .mp4: solo el póster en diferido.
     expect(video()).toBeNull()
     const poster = document.querySelector('.ticket-guide__player img')
-    expect(poster.getAttribute('src')).toBe('/tutorials/entradas/entrar.webp')
+    expect(poster.getAttribute('src')).toBe('/tutorials/entradas/como-funciona.webp')
     expect(poster.getAttribute('loading')).toBe('lazy')
     expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
-    expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrar.mp4')
-    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/entrar.webp')
+    expect(video().getAttribute('src')).toBe('/tutorials/entradas/como-funciona.mp4')
+    expect(video().getAttribute('poster')).toBe('/tutorials/entradas/como-funciona.webp')
     expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalled()
   })
 
@@ -59,13 +60,13 @@ describe('TicketHolderGuide', () => {
     renderGuide()
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     fireEvent.ended(video())
-    expect(screen.getByText('1 de 4 vistos')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente.*Qué pasa en la puerta/ }))
-    expect(video().getAttribute('src')).toBe('/tutorials/entradas/puerta.mp4')
+    expect(screen.getByText('1 de 5 vistos')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente.*Entrar con tu QR/ }))
+    expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrar.mp4')
 
     cleanup()
     renderGuide()
-    expect(screen.getByText('1 de 4 vistos')).toBeTruthy()
+    expect(screen.getByText('1 de 5 vistos')).toBeTruthy()
   })
 
   it('en tandas y horarios lleva al cronograma de cada torneo de la cuenta', () => {
@@ -85,7 +86,7 @@ describe('TicketHolderGuide', () => {
   it('con una entrada de entrenador suma el capítulo de los dos QR', () => {
     renderGuide({ coach: true })
     const chapters = screen.getByRole('list', { name: 'Videos sobre tu entrada' })
-    expect(chapters.querySelectorAll('li')).toHaveLength(5)
+    expect(chapters.querySelectorAll('li')).toHaveLength(6)
     fireEvent.click(screen.getByRole('button', { name: /Si sos entrenador/ }))
     expect(video().getAttribute('src')).toBe('/tutorials/entradas/entrenador.mp4')
     for (const text of es.ticketGuide.chapters.entrenador.steps)

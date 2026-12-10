@@ -8,6 +8,7 @@ import GateGuide from './GateGuide.jsx'
  * `scripts/record-athlete-tutorial.mjs`.
  */
 export const ATHLETE_GUIDE_CHAPTERS = Object.freeze([
+  { id: 'comoFunciona', file: 'como-funciona' },
   { id: 'mostrar', file: 'mostrar' },
   { id: 'seguridad', file: 'seguridad' },
   { id: 'codigo', file: 'codigo' },
