@@ -285,3 +285,79 @@ describe('puesto de Seguridad: búsqueda por DNI', () => {
     }
   })
 })
+
+describe('puesto de Seguridad: DNI con varias credenciales o con fallas', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+
+  it('una entrada cancelada del mismo DNI no se considera: identifica la vigente', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const locateTicketForCheckIn = vi.fn(async (token) => coachTickets[token] ?? null)
+    const lookupCheckinCredentials = vi.fn(async () => [
+      { kind: 'ticket', code: 'c9999999-9999-4999-8999-999999999999', status: 'cancelada' },
+      { kind: 'ticket', code: GATE_TOKEN, status: 'pagada' },
+    ])
+    const server = listen(appWith({ lookupCheckinCredentials, locateTicketForCheckIn }))
+    try {
+      const body = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(body).toMatchObject({ outcome: 'identified', person: { credential: 'Espectador' } })
+      expect(locateTicketForCheckIn.mock.calls.map(([token]) => token)).not.toContain(
+        'c9999999-9999-4999-8999-999999999999',
+      )
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('una credencial que ya no existe (reemitida o borrada) no frena a la otra del mismo DNI', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const STALE = 'c8888888-8888-4888-8888-888888888888'
+    const lookupCheckinCredentials = vi.fn(async () => [
+      { kind: 'ticket', code: STALE, status: 'pagada' },
+      { kind: 'ticket', code: GATE_TOKEN, status: 'pagada' },
+    ])
+    const server = listen(appWith({ lookupCheckinCredentials }))
+    try {
+      const response = await scan(server, `DNI:${DNI}`, { mode: 'preview' })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ outcome: 'identified', person: { credential: 'Espectador' } })
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si la base falla al ubicar una credencial, el puesto no recibe "no encontrada"', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const locateTicketForCheckIn = vi.fn(async () => {
+      throw Object.assign(new Error('supabase caído'), { status: 503 })
+    })
+    const server = listen(appWith({ locateTicketForCheckIn }))
+    try {
+      const response = await scan(server, `DNI:${DNI}`, { mode: 'preview' })
+      const body = await response.json().catch(() => ({}))
+      // Una caída se reintenta o se valida con la lista; "no está" mandaría a la persona afuera.
+      expect(response.status).toBeGreaterThanOrEqual(500)
+      expect(body.outcome).not.toBe('not_found')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si solo tiene la credencial de otra zona, dice "otra zona" y no "no encontrada"', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession({
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    const lookupCheckinCredentials = vi.fn(async () => [{ kind: 'ticket', code: GATE_TOKEN, status: 'pagada' }])
+    const checkIn = vi.fn(async (token) => ({ ticket: { qr_token: token }, checkIn: { id: 'in-1' } }))
+    const server = listen(appWith({ lookupCheckinCredentials, checkIn }))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('wrong_zone')
+      // Confirmado igual, la zona del puesto viaja a la RPC, que es la que la hace cumplir.
+      await scan(server, `DNI:${DNI}`, { mode: 'commit' })
+      expect(checkIn).toHaveBeenCalledOnce()
+      expect(checkIn.mock.calls[0][3]).toBe('athletes_coaches')
+    } finally {
+      await server.close()
+    }
+  })
+})
