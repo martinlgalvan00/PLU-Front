@@ -1306,6 +1306,8 @@ export default {
       offline_door_code: 'Spoken door codes cannot be checked offline. Scan the QR code or send them to the help desk.',
       member_code: 'The station does not look up member numbers. Ask for the QR, the XXX-XXX code or their ID; if they have none, send them to the help desk.',
       offline_dni: 'No ID lookup offline. Ask for the QR or the code, or use the paper list.',
+      dni_throttled:
+        'Too many ID lookups in a row at this station: paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
       dni: {
         mode: 'ID',
         modeShort: 'ID',

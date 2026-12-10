@@ -3266,7 +3266,7 @@ export function createTicketRoutes({
         chosenRank = rank
       }
     }
-    stationDniAttempts.record(req.auth.user.id, Boolean(chosen))
+    stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
     return chosen
   }
 

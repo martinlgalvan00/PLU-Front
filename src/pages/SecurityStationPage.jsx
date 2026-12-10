@@ -547,7 +547,13 @@ export default function SecurityStationPage({
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
         // Sólo la falta de respuesta deja la duda: un 429 o un 400 son un
-        // "no se registró".
+        // "no se registró". El freno del DNI dice qué hacer, no "esperá".
+        if (viaDni && error.status === 429) {
+          forgetStationPending(eventSlug)
+          showScan({ ...NO_SCAN, outcome: 'dni_throttled' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
         if (outcome !== 'uncertain') forgetStationPending(eventSlug)
         if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
@@ -782,7 +788,15 @@ export default function SecurityStationPage({
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.
               // No es el "no pudimos confirmar" de un ingreso en duda.
-              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+              result = {
+                ...NO_SCAN,
+                outcome:
+                  outcome === 'uncertain'
+                    ? 'preview_uncertain'
+                    : viaDni && outcome === 'rate_limited'
+                      ? 'dni_throttled'
+                      : outcome,
+              }
             }
           }
         }
@@ -888,6 +902,7 @@ export default function SecurityStationPage({
     'offline_not_found',
     'offline_door_code',
     'offline_dni',
+    'dni_throttled',
     'offline_no_list',
     'offline_credential_invalid',
     'member_code',

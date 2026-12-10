@@ -1318,6 +1318,8 @@ export default {
       offline_door_code: 'Sin señal el código dictado no se valida. Escaneá el QR o derivá a la mesa.',
       member_code: 'El puesto no busca por número de socio. Pedí el QR, el código XXX-XXX o el DNI; si no tiene nada, derivá a la mesa.',
       offline_dni: 'Sin señal no se busca por DNI. Pedí el QR o el código, o usá la planilla.',
+      dni_throttled:
+        'Muchas búsquedas por DNI seguidas en este puesto: se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
       dni: {
         mode: 'DNI',
         modeShort: 'DNI',
