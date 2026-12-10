@@ -1090,13 +1090,31 @@ export function createTicketRoutes({
     )
   }
 
+  /**
+   * Una lectura por pedido: el limiter de "Mis entradas" cuenta por esta misma
+   * cuenta (ticketAccountOrClientKey) y el handler la vuelve a pedir sin otra
+   * consulta.
+   */
   function ticketAccountFromRequest(req) {
-    return resolveTicketAccount({
+    req.ticketAccountLookup ??= resolveTicketAccount({
       req,
       prisma,
       supabase: getSupabaseAdmin?.() ?? null,
     })
+    return req.ticketAccountLookup
   }
+
+  /**
+   * Arranca la lectura de la cuenta antes del limiter. El `catch` vacío solo
+   * evita el aviso de promesa sin manejar si el limiter corta antes: el
+   * handler sigue recibiendo el error al esperar la misma promesa.
+   */
+  function startTicketAccountLookup(req, _res, next) {
+    ticketAccountFromRequest(req).catch(() => {})
+    next()
+  }
+
+  const ticketMineLimiterChain = [startTicketAccountLookup, ticketMineLimiter]
 
   async function rememberBuyerAccount(orderId, account) {
     if (!orderId || !account?.id) return
@@ -1347,7 +1365,7 @@ export function createTicketRoutes({
    * orden completa y el asistente sólo la fila de su documento. Sin sesión
    * no hay listado — el invitado sigue por `/orders/lookup`.
    */
-  router.get('/mine', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const account = await ticketAccountFromRequest(req)
       if (!account?.id) throw new HttpError(401, 'No autenticado.')
@@ -1414,7 +1432,7 @@ export function createTicketRoutes({
 
   router.post(
     '/mine/claim',
-    ticketMineLimiter,
+    ...ticketMineLimiterChain,
     validateBody(claimConfirmSchema),
     async (req, res, next) => {
       try {
@@ -1461,7 +1479,7 @@ export function createTicketRoutes({
    * listado: solo el comprador y solo con el QR vivo (`presentTicket`). El
    * asistente tiene el QR bloqueado y no se lo lleva por acá.
    */
-  router.get('/mine/:ticketId/wallet/google', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine/:ticketId/wallet/google', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const config = readGoogleWalletConfig(env)
       if (!config) throw new HttpError(404, 'Google Wallet no está disponible.', { code: 'wallet_unavailable' })
@@ -1517,7 +1535,7 @@ export function createTicketRoutes({
    */
   router.post(
     '/mine/:ticketId/day',
-    ticketMineLimiter,
+    ...ticketMineLimiterChain,
     validateBody(changeTicketDaySchema),
     async (req, res, next) => {
       try {
