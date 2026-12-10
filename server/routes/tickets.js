@@ -4477,7 +4477,13 @@ export function createTicketRoutes({
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
+      // La cola de la mesa también reintenta un ingreso suyo cuya respuesta se
+      // perdió: ese PLU06 es el mismo ingreso, no un "ya usada" (auditoría
+      // 10/12, como en la cola del puesto).
+      if (
+        authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+        && !isOwnLostStationAdmission(error, req.body)
+      ) {
         await recordScanEvent(getSupabaseAdmin?.(), {
           eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
@@ -4575,7 +4581,10 @@ export function createTicketRoutes({
           registrationId,
           warmup: zoneScope === 'athletes_coaches',
         })
-        if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
+        if (
+          authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, req.body)
+        ) {
           await recordScanEvent(getSupabaseAdmin?.(), {
             eventId: authorizedEventId, registrationId, gate, zoneScope,
             kind: 'registration', outcome: scanOutcomeFromError(error),
