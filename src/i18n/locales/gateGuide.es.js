@@ -26,6 +26,18 @@ export default {
     allDone: 'Listo: ya los viste todos.',
     viewEvent: 'Ver el cronograma de {{event}}',
     chapters: {
+      comoFunciona: {
+        title: 'Cómo funciona',
+        summary: 'Tu entrada en medio minuto: el QR, la puerta y los respaldos.',
+        steps: [
+          'Tu entrada es un QR. Está en Mi cuenta → Mis entradas y en el mail de la compra.',
+          'Hay uno por persona: si compraste para varias, cada nombre tiene el suyo. Si otra persona va a entrar, mandale su QR.',
+          'Solo el puesto de seguridad registra tu ingreso. Si escaneás el QR con la cámara de tu teléfono, no se gasta.',
+          'En la puerta lo escanean. En su pantalla, azul es que están cotejando tu nombre y verde que entraste.',
+          'Si el QR no se lee, tu código de puerta hace lo mismo. Con el PDF entrás aunque no tengas señal.',
+          'Ante cualquier duda, andá a la mesa de acreditación con tu DNI.',
+        ],
+      },
       entrar: {
         title: 'Entrar con tu QR',
         summary: 'Dónde está, cómo mostrarlo y qué hacer si no se lee.',
@@ -87,6 +99,18 @@ export default {
     chaptersAria: 'Videos sobre tu ingreso al torneo',
     allDone: 'Listo: ya los viste todos.',
     chapters: {
+      comoFunciona: {
+        title: 'Cómo funciona',
+        summary: 'Tu credencial en medio minuto: un QR, dos puertas y los respaldos.',
+        steps: [
+          'Tu credencial está en Mi cuenta → Credencial: un solo QR para todos tus torneos.',
+          'Es personal: seguridad coteja tu cara con la foto de tu perfil. Tenela al día.',
+          'Sirve en la puerta general y, el día que competís, en la entrada en calor.',
+          'Solo el puesto de seguridad registra tu ingreso. Si escaneás el QR con la cámara de tu teléfono, no se gasta.',
+          'En su pantalla, azul es que están cotejando tu ficha y verde que pasaste.',
+          'Si el QR no se lee, dictá tu código de puerta. Ante cualquier duda, andá a la mesa de acreditación con tu DNI.',
+        ],
+      },
       mostrar: {
         title: 'Tu QR en la puerta',
         summary: 'Un solo QR para tus torneos, en vivo desde tu cuenta.',

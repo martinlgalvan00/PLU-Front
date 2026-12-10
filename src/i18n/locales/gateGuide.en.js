@@ -22,6 +22,18 @@ export default {
     allDone: 'Done: you watched them all.',
     viewEvent: 'See the {{event}} schedule',
     chapters: {
+      comoFunciona: {
+        title: 'How it works',
+        summary: 'Your ticket in half a minute: the QR, the door and the backups.',
+        steps: [
+          'Your ticket is a QR. It is in My account → My tickets and in the purchase email.',
+          'There is one per person: if you bought for several, each name has its own. If someone else is going in, send them their QR.',
+          'Only the security station records your entry. Scanning the QR with your phone camera does not use it up.',
+          'At the door they scan it. On their screen, blue means they are checking your name and green means you are in.',
+          'If the QR will not scan, your door code does the same. With the PDF you get in even without signal.',
+          'If anything goes wrong, go to the accreditation desk with your ID.',
+        ],
+      },
       entrar: {
         title: 'Get in with your QR',
         summary: 'Where it is, how to show it and what to do if it won’t scan.',
@@ -83,6 +95,18 @@ export default {
     chaptersAria: 'Videos about getting in to the meet',
     allDone: 'Done: you watched them all.',
     chapters: {
+      comoFunciona: {
+        title: 'How it works',
+        summary: 'Your credential in half a minute: one QR, two doors and the backups.',
+        steps: [
+          'Your credential is in My account → Credential: one QR for all your meets.',
+          'It is personal: security checks your face against your profile photo. Keep it up to date.',
+          'It works at the main door and, on the day you compete, at the warm-up area.',
+          'Only the security station records your entry. Scanning the QR with your phone camera does not use it up.',
+          'On their screen, blue means they are checking your card and green means you are in.',
+          'If the QR will not scan, read out your door code. If anything goes wrong, go to the accreditation desk with your ID.',
+        ],
+      },
       mostrar: {
         title: 'Your QR at the door',
         summary: 'One QR for your meets, live from your account.',
