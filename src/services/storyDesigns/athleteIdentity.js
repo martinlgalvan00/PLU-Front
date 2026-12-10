@@ -567,6 +567,9 @@ export function buildHeroStates(measure, parts, style, family, { sports, sig, ph
   // El apellido chico sobre su línea de luz, y el monumental.
   const lineSmall = []
   const hero = []
+  // Cada letra del apellido monumental (pluma y línea de base): las motas
+  // del puente desde los escudos se juntan en sus formas.
+  const glyphs = []
   pick.lines.forEach((line, index) => {
     const small = measureLine(measure, line.text, { family, weight: st.weight })
     const fit = fitLine(small, {
@@ -578,6 +581,10 @@ export function buildHeroStates(measure, parts, style, family, { sports, sig, ph
     })
     lineSmall.push(...lineSlots(small, fit.size, fit.track, CX, 'center', bases[index]))
     hero.push(...lineSlots(line, size, 0.01, CX, 'center', bases[index]))
+    const xs = placeLine(line, size, 0.01, CX, 'center')
+    line.chars.forEach((ch, k) => {
+      if (ch !== ' ') glyphs.push({ ch, x: xs[k], y: bases[index] })
+    })
   })
   const widest = Math.max(...pick.lines.map((line) => lineWidth(line, size, 0.01)))
   return {
@@ -592,6 +599,8 @@ export function buildHeroStates(measure, parts, style, family, { sports, sig, ph
       surnameSize: size,
       surnameLines: pick.lines.length,
       surnameWidth: widest,
+      surnameGlyphs: glyphs,
+      surnameFont: `${st.heroWeight} ${size}px ${family}`,
       top: (firstLine ? firstBase - firstFit.size : bases[0] - size * 0.78) - 10,
       firstBase,
       firstSize: firstFit?.size ?? 0,

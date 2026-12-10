@@ -785,7 +785,52 @@ function drawFog(ctx, scene, t, layer, alpha) {
   ctx.restore()
 }
 
-function drawBeams(ctx, scene, rig, light) {
+// Los rayos dentro del foco (11/12, del video viejo: la luz de escenario se
+// lee por sus haces, no por un cono liso). Dos capas de rayos finos que se
+// mecen apenas en sentidos contrarios y respiran fuera de fase: los haces se
+// mueven sin que nada parpadee. `alpha` es sobre el nivel del foco.
+const RAYS = Object.freeze({ alpha: 0.85, sway: 0.03, rate: 0.33, breathe: 0.35, pulse: 0.7 })
+
+/** Una capa de rayos: haces finos que nacen arriba del cuadro y se abren. */
+function buildRays(cold, seed) {
+  const random = K.seeded(seed)
+  const waves = Array.from({ length: 7 }, (_, k) => ({
+    f: 28 + k * 19 + random() * 14,
+    phase: random() * Math.PI * 2,
+    weight: 0.6 + random() * 0.6,
+  }))
+  const total = waves.reduce((sum, w) => sum + w.weight, 0)
+  const w = 300
+  const h = 520
+  const apex = 70
+  return fromAlpha(w, h, 4, cold, (x, y) => {
+    const v = y / h
+    const theta = Math.atan2(x - w / 2, y + apex)
+    let stripes = 0
+    for (const wave of waves) stripes += wave.weight * (0.5 + 0.5 * Math.sin(theta * wave.f + wave.phase))
+    const shaft = (stripes / total) ** 4
+    const cone = Math.exp(-((theta / 0.36) ** 2))
+    return shaft * cone * (1 - v) ** 1.25 * smooth(v * 4) * 1.6
+  })
+}
+
+function drawRays(ctx, scene, rig, light, t) {
+  const level = clamp01(rig.beam * (0.45 + light * 0.75)) * RAYS.alpha
+  if (level <= 0.01 || !scene.rays) return
+  scene.rays.forEach((rays, k) => {
+    const side = k ? -1 : 1
+    ctx.save()
+    ctx.globalAlpha =
+      level * (1 - RAYS.breathe + RAYS.breathe * Math.sin(t * RAYS.pulse + k * Math.PI))
+    ctx.translate(rig.beamX, -160)
+    ctx.rotate(rig.beamAngle + side * RAYS.sway * Math.sin(t * RAYS.rate + k * 1.3))
+    ctx.scale(rig.beamSpread, 1)
+    ctx.drawImage(rays, -rays.width / 2, 0)
+    ctx.restore()
+  })
+}
+
+function drawBeams(ctx, scene, rig, light, t) {
   const { beam } = scene
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
@@ -798,6 +843,7 @@ function drawBeams(ctx, scene, rig, light) {
     ctx.scale(rig.beamSpread, 1)
     ctx.drawImage(beam, -beam.width / 2, 0)
     ctx.restore()
+    drawRays(ctx, scene, rig, light, t)
   }
   // Las luces de costado, desde las esquinas de arriba hacia el centro.
   if (rig.rim > 0.01) {
@@ -1099,6 +1145,108 @@ function drawBridge(ctx, scene, t) {
   K.drawFlare(ctx, CX, lerp(LOGO_Y, lineY + 10, travel), strength, reach)
 }
 
+// El apellido que se arma con motas (11/12, del video viejo): cuando la
+// lámina de los escudos sube, caen motas de luz desde arriba que se juntan en
+// las formas de las letras del apellido y se encienden y se apagan cuando el
+// apellido sube a su lugar. `step`: grilla (px) donde se buscan los puntos de
+// las letras; `spread`, de cuán lejos (en x) cae cada una; `settle`, lo que
+// tardan en apagarse al llegar (s).
+const NAME_DUST = Object.freeze({
+  count: 260,
+  step: 5,
+  size: [7, 14],
+  alpha: [0.55, 1],
+  spread: 560,
+  sway: 70,
+  settle: 0.38,
+  photo: 0.7,
+})
+
+function buildNameDust(scene) {
+  const hero = scene.identity?.hero
+  const { intro, athlete } = scene.timeline.acts
+  if (!hero?.surnameGlyphs?.length || !hero.surnameFont || !athlete || !intro) return null
+  const top = Math.floor(Math.min(...hero.surnameBases) - hero.surnameSize)
+  const height = Math.ceil(Math.max(...hero.surnameBases) - top + hero.surnameSize * 0.1)
+  const canvas = K.makeCanvas(WIDTH, height)
+  const c = canvas.getContext('2d', { willReadFrequently: true })
+  c.font = hero.surnameFont
+  c.textAlign = 'left'
+  c.textBaseline = 'alphabetic'
+  c.fillStyle = '#fff'
+  for (const glyph of hero.surnameGlyphs) c.fillText(glyph.ch, glyph.x, glyph.y - top)
+  const data = c.getImageData(0, 0, WIDTH, height).data
+  const spots = []
+  for (let y = 0; y < height; y += NAME_DUST.step) {
+    for (let x = 0; x < WIDTH; x += NAME_DUST.step) {
+      if (data[(y * WIDTH + x) * 4 + 3] > 160) spots.push([x, y + top])
+    }
+  }
+  if (!spots.length) return null
+  const random = K.seeded(`cine:${scene.seed}:nombre`)
+  const pick = ([from, to]) => from + random() * (to - from)
+  // Empiezan a caer cuando la lámina ya sube; las últimas salen casi un
+  // segundo antes del golpe del apellido y todas llegan con él.
+  const from = intro.impact + 0.95 * intro.tempo
+  const land = athlete.impact
+  const last = Math.max(from + 0.2, land - 0.9 * athlete.tempo)
+  return Array.from({ length: NAME_DUST.count }, () => {
+    const [tx, ty] = spots[Math.floor(random() * spots.length)]
+    return {
+      tx,
+      ty,
+      x0: tx + (random() - 0.5) * NAME_DUST.spread,
+      y0: -80 + random() * 380,
+      born: lerp(from, last, random() ** 0.8),
+      arrive: land - 0.14 + random() * 0.12,
+      sway: (random() - 0.5) * 2 * NAME_DUST.sway,
+      size: pick(NAME_DUST.size),
+      alpha: pick(NAME_DUST.alpha),
+    }
+  })
+}
+
+function nameDustAt(p, d) {
+  const e = smootherstep(p)
+  return {
+    x: lerp(d.x0, d.tx, e) + d.sway * Math.sin(Math.PI * p),
+    y: lerp(d.y0, d.ty, e),
+  }
+}
+
+function drawNameDust(ctx, scene, t) {
+  const dust = scene.nameDust
+  if (!dust) return
+  const mute = (scene.photo ? NAME_DUST.photo : 1) * scene.options.impact
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  for (const d of dust) {
+    if (t < d.born || t > d.arrive + NAME_DUST.settle) continue
+    const span = d.arrive - d.born
+    const p = clamp01((t - d.born) / span)
+    const out = phase(t, d.arrive, NAME_DUST.settle)
+    // Al llegar se encienden un instante y se apagan dentro de la letra.
+    const alpha =
+      d.alpha * mute * smootherstep(clamp01(p / 0.2)) * (1 - out) * (1 + 0.8 * Math.sin(Math.PI * out))
+    if (alpha <= 0.01) continue
+    const size = d.size * (1 + 0.5 * out)
+    const at = nameDustAt(p, d)
+    if (p < 1) {
+      for (const [k, weight] of [
+        [1, 0.32],
+        [2, 0.14],
+      ]) {
+        const ghost = nameDustAt(clamp01((t - 0.03 * k - d.born) / span), d)
+        ctx.globalAlpha = Math.min(1, alpha * weight)
+        ctx.drawImage(scene.mote, ghost.x - size / 2, ghost.y - size / 2, size, size)
+      }
+    }
+    ctx.globalAlpha = Math.min(1, alpha)
+    ctx.drawImage(scene.mote, at.x - size / 2, at.y - size / 2, size, size)
+  }
+  ctx.restore()
+}
+
 // ---- Acto II · el atleta -----------------------------------------------------------------
 //
 // Editorial, a la izquierda y en el tercio de abajo (con foto, la cara queda
@@ -1242,10 +1390,11 @@ function drawAthlete(ctx, scene, t) {
       const centered = scene.identity?.hero?.align === 'center'
       ctx.textAlign = 'left'
       piece.sports.forEach((line, index) => {
-        ctx.font = `${index ? 500 : 600} ${index ? 30 : 34}px ${index ? piece.body : piece.display}`
+        // (11/12: de 34 a 44 px; a 34 la división y la categoría casi no se leían.)
+        ctx.font = `${index ? 500 : 600} ${index ? 30 : 44}px ${index ? piece.body : piece.display}`
         ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : SKY
         const y = top + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
-        const spacing = (index ? 3 : 6) + 10 * (1 - easeOutCubic(p))
+        const spacing = (index ? 3 : 9) + 10 * (1 - easeOutCubic(p))
         if (centered) K.trackedCenter(ctx, line, CX, y, spacing)
         else K.tracked(ctx, line, NAME_X, y, spacing)
       })
@@ -1300,6 +1449,7 @@ export async function prepareDesignScene(data, { duration }) {
     base: buildBase(K.seeded('cine:fondo'), light),
     vignette: buildVignette(),
     beam: buildBeam(light),
+    rays: [buildRays(light.cold, 'cine:rayos:a'), buildRays(light.cold, 'cine:rayos:b')],
     glow: buildGlow(light),
     streak: buildStreak(light),
     fog: [buildFog(K.seeded(`${seed}:bruma`), light), buildFog(K.seeded(`${seed}:bruma:2`), light)],
@@ -1330,6 +1480,7 @@ export async function prepareDesignScene(data, { duration }) {
   // La firma del atleta: el nombre completo, legible en todos los cuadros, que
   // muta entre firma y protagonista. El cierre arma su afiche debajo de ella.
   scene.identity = buildAthleteIdentity(scene, measure)
+  scene.nameDust = buildNameDust(scene)
   scene.signatureBand = scene.identity?.band ?? null
   scene.countAct = timeline.acts.count ? buildCountAct(scene, measure) : null
   scene.finaleAct = buildFinaleAct(scene, measure)
@@ -1364,6 +1515,7 @@ function drawFrame(ctx, scene, t) {
   // (nunca la tapan ni la desenfocan) y se mueve poco con la cámara.
   withCamera(ctx, cam, 0.35, () => {
     drawBridge(ctx, scene, t)
+    drawNameDust(ctx, scene, t)
     drawAthleteIdentity(ctx, scene, t)
   })
   ctx.globalCompositeOperation = 'source-over'
@@ -1387,7 +1539,9 @@ function drawWorld(ctx, scene, t, { weights, rig, hit, cam }) {
     drawRoom(ctx, scene, rig, light)
     drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
   })
-  withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim)))
+  // Los rayos se mecen con el reloj del aire: frenan con el polvo y terminan
+  // igual en 15 y 20 s (la imagen fija es el último cuadro de los dos).
+  withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim), air))
   const shock = scene.finaleAct?.shockAt?.(t) ?? shockAt(scene, t)
   const opening = introAirAt(scene, t)
   withCamera(ctx, cam, DUST.far.depth, () =>
