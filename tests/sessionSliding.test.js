@@ -210,3 +210,28 @@ describe('apiRequest: expiración de sesión', () => {
     expect(events).toEqual([])
   })
 })
+
+describe('extendSessionIfActive en el puesto de Seguridad', () => {
+  // La sesión del puesto vive hasta el cierre del evento con cookie
+  // persistente. En sus últimas 4 h la renovación la cambiaba por una cookie
+  // de sesión del navegador: si el teléfono cerraba el navegador o la PWA, el
+  // guardia quedaba afuera antes del cierre. Ahora la cookie se reemite con su vencimiento.
+  it('la cookie renovada del puesto sigue siendo persistente', async () => {
+    const now = new Date('2026-12-13T23:00:00Z') // 20:00 AR del día 2
+    const close = new Date('2026-12-14T03:00:00Z')
+    const { session, prisma, req, res } = buildDoubles({
+      createdAt: new Date('2026-12-12T11:00:00Z').getTime(),
+      expiresAt: close.getTime(),
+    })
+    await extendSessionIfActive({
+      prisma,
+      result: { session, user: { role: 'seguridad_plu_arg' } },
+      req,
+      res,
+      now,
+    })
+    expect(res.cookie).toHaveBeenCalled()
+    const options = res.cookie.mock.calls[0][2]
+    expect(options.maxAge).toBeGreaterThan(0)
+  })
+})

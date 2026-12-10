@@ -88,6 +88,19 @@ export async function extendSessionIfActive({ prisma, result, req, res, now = ne
 
   const nowMs = now.getTime()
   const expiresAtMs = session.expiresAt?.getTime?.() ?? 0
+  // El puesto de Seguridad no desliza: su sesión vive hasta el cierre del
+  // evento (o del acceso) y la cookie es persistente. Lo único que hace falta
+  // es que la cookie acompañe a la fila cuando el cierre se movió
+  // (`syncSecurityAccessToEventClose`). Antes caía en la ventana de 8 h y, en
+  // las últimas 4 h, la cookie pasaba a ser de sesión del navegador.
+  if (result?.user?.role === 'seguridad_plu_arg') {
+    const token = req.cookies?.[SESSION_COOKIE_NAME]
+    const remaining = expiresAtMs - nowMs
+    if (token && remaining > 0) {
+      res.cookie(SESSION_COOKIE_NAME, token, getSessionCookieOptions(process.env, { maxAgeMs: remaining }))
+    }
+    return null
+  }
   if (expiresAtMs - nowMs > SESSION_DURATION_MS / 2) return null
 
   const createdAtMs = session.createdAt?.getTime?.() ?? expiresAtMs - SESSION_DURATION_MS

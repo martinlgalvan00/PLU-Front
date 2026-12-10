@@ -78,3 +78,27 @@ describe('vencimiento de credenciales de Seguridad al cambiar las jornadas', () 
     expect(prisma.user.updateMany).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * Las sesiones del puesto nacen con el vencimiento del acceso (= cierre del
+ * evento) y la cookie con ese mismo Max-Age. Correr el acceso al cierre nuevo
+ * sin correr la sesión deja al puesto que pasó la noche apagado deslogueado
+ * a la medianoche del cierre viejo. Se corren junto con el acceso.
+ */
+describe('sesiones del puesto al cambiar el cierre del evento', () => {
+  it('las sesiones vivas que vencían con el cierre viejo pasan al nuevo', async () => {
+    const prisma = {
+      user: { updateMany: vi.fn(async () => ({ count: 2 })) },
+      session: { updateMany: vi.fn(async () => ({ count: 2 })) },
+    }
+    await syncSecurityAccessToEventClose(prisma, { eventId: EVENT_ID, previousEvent: oneDay, event: twoDays, now: NOW })
+    expect(prisma.session.updateMany).toHaveBeenCalledWith({
+      where: {
+        revokedAt: null,
+        expiresAt: new Date('2026-12-13T03:00:00.000Z'),
+        user: { role: 'seguridad_plu_arg', eventId: EVENT_ID, status: 'active' },
+      },
+      data: { expiresAt: new Date('2026-12-14T03:00:00.000Z') },
+    })
+  })
+})
