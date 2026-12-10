@@ -171,9 +171,27 @@ export function reviewExpiredOfflineScan(error, ticket, offlineScannedAt, now = 
  * y no le dice al titular que su QR ya se usó. Nunca rompe la respuesta: si
  * la lectura falla, el conflicto sale igual, sin el detalle.
  */
+/**
+ * ¿El último ingreso registrado de esta credencial lo hizo este dispositivo?
+ * Sale del rastro de escaneos: la cola sin señal lo guarda en `device_id` y el
+ * puesto en vivo en `metadata.stationDevice`. null si el rastro no lo dice.
+ */
+async function admittedByDevice(client, { ticketId, registrationId }, deviceId) {
+  try {
+    let query = client.from('checkin_scan_events').select('device_id, metadata').eq('outcome', 'checked_in')
+    query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
+    const { data, error } = await query.order('scanned_at', { ascending: false }).limit(1)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    const recorded = data[0].device_id ?? data[0].metadata?.stationDevice ?? null
+    return recorded ? recorded === deviceId : null
+  } catch {
+    return null
+  }
+}
+
 export async function describeExistingCheckIn(
   client,
-  { ticketId = null, registrationId = null, warmup = false, userId = null },
+  { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null },
 ) {
   if (!client?.from || (!ticketId && !registrationId)) return null
   try {
@@ -188,10 +206,18 @@ export async function describeExistingCheckIn(
     if (error || !Array.isArray(data) || data.length === 0) return null
     const row = data[0]
     const label = String(row.scanned_by_label ?? '')
+    const byCurrentAccount = Boolean(userId) && label.startsWith(`${userId}:`)
+    // La misma cuenta abierta en dos teléfonos: sin esto, el ingreso del otro
+    // teléfono se tomaba por el propio cuya respuesta se perdió y el doble
+    // ingreso no quedaba a la vista. Sin dato (pedido sin dispositivo o rastro
+    // sin él) no va: se decide como antes.
+    const byThisDevice =
+      byCurrentAccount && deviceId ? await admittedByDevice(client, { ticketId, registrationId }, deviceId) : null
     return {
       at: row.scanned_at ?? null,
       gate: row.gate ?? null,
-      byCurrentAccount: Boolean(userId) && label.startsWith(`${userId}:`),
+      byCurrentAccount,
+      ...(byThisDevice === null ? {} : { byThisDevice }),
     }
   } catch {
     return null

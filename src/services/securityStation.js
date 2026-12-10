@@ -5,6 +5,7 @@ import {
   enqueueCheckin,
   findInAllowlist,
   getAllowlist,
+  getDeviceId,
   markCheckedInLocally,
   ticketLocalWindowKey,
 } from '../lib/offlineCheckinDb.js'
@@ -51,6 +52,7 @@ export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview =
     body: JSON.stringify({
       eventSlug,
       code,
+      deviceId: getDeviceId(),
       ...(preview ? { mode: 'preview' } : {}),
       ...(typedDni ? { dniEntry: 'typed' } : {}),
     }),
@@ -175,6 +177,8 @@ export function resolveStationReplay(result, pending, code, nowMs = Date.now()) 
   if (result?.outcome !== 'already_used' || !pending || pending.code !== code) return result
   if (nowMs - pending.at > STATION_REPLAY_WINDOW_MS) return result
   if (result.previous?.byCurrentAccount !== true) return result
+  // Misma cuenta, otro teléfono: no es la respuesta perdida de este.
+  if (result.previous?.byThisDevice === false) return result
   const previousAt = Date.parse(result.previous.at ?? '')
   const serverNow = Date.parse(result.serverNow ?? '')
   if (!Number.isFinite(previousAt) || !Number.isFinite(serverNow)) return result

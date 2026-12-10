@@ -126,6 +126,17 @@ function lookupMetadata(value) {
 }
 
 /**
+ * Teléfono del puesto que hizo un ingreso en vivo (`station:<id>`). La cola sin
+ * señal ya lo guarda en `device_id`; el ingreso en vivo no puede usar esa
+ * columna (es parte de la clave única de la cola), así que va acá.
+ */
+function stationDeviceMetadata(value) {
+  const device = value?.stationDevice
+  if (typeof device !== 'string' || !/^station:[A-Za-z0-9._:-]{1,112}$/.test(device)) return {}
+  return { stationDevice: device }
+}
+
+/**
  * Fila lista para insertar en `checkin_scan_events`. Nunca guarda el token
  * crudo del QR (es una credencial al portador) ni nombre/DNI -- sólo el
  * fingerprint y los FKs, en la misma lógica que dejó de exponer DNI en la
@@ -175,6 +186,7 @@ export function buildScanEventRow({
       ...overrideMetadata(metadata),
       ...paperMetadata(metadata),
       ...lookupMetadata(metadata),
+      ...stationDeviceMetadata(metadata),
     },
   }
 }

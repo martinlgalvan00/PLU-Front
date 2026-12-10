@@ -49,8 +49,14 @@ function stationSession(extra = {}) {
 }
 
 /** Supabase mínimo: el evento del puesto, el ingreso previo y la telemetría que se escribe. */
-function supabaseDouble({ existingCheckIn = null } = {}) {
+function supabaseDouble({ existingCheckIn = null, scanTrail = null } = {}) {
   const telemetry = []
+  const trail = {
+    select: () => trail,
+    eq: () => trail,
+    order: () => trail,
+    limit: async () => ({ data: scanTrail ? [scanTrail] : [], error: null }),
+  }
   const checkIns = {
     select: () => checkIns,
     eq: () => checkIns,
@@ -63,6 +69,16 @@ function supabaseDouble({ existingCheckIn = null } = {}) {
     telemetry,
     from: (table) => {
       if (table === 'check_ins') return checkIns
+      if (table === 'checkin_scan_events' && scanTrail) {
+        return {
+          ...trail,
+          upsert: (rows) => {
+            telemetry.push(...rows)
+            return { select: async () => ({ data: [], error: null }) }
+          },
+          insert: async () => ({ data: null, error: null }),
+        }
+      }
       if (table === 'events') {
         return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: openEvent }) }) }) }
       }
@@ -237,6 +253,39 @@ describe('sincronización del puesto', () => {
       const body = await response.json()
       expect(body.code).toBe('PLU06')
       expect(body.details?.checkIn ?? body.checkIn).toMatchObject({ byCurrentAccount: true })
+    } finally {
+      await server.close()
+    }
+  })
+
+  // t5-5: la misma cuenta abierta en dos teléfonos. El servidor dice si el
+  // ingreso lo hizo este teléfono; el de otro es un doble ingreso.
+  it.each([
+    ['otro teléfono', { device_id: 'station:otro-telefono', metadata: {} }, false],
+    ['este teléfono', { device_id: null, metadata: { stationDevice: `station:${DEVICE_ID}` } }, true],
+  ])('un PLU06 de esta cuenta dice si fue %s', async (_label, scanTrail, expected) => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const server = listen(
+      appWith(
+        {
+          checkIn: vi.fn(async () => {
+            throw new HttpError(409, 'Esta entrada ya fue utilizada.', { code: 'PLU06' })
+          }),
+        },
+        supabaseDouble({
+          existingCheckIn: {
+            scanned_at: '2026-12-12T14:00:00Z',
+            gate: 'Puerta Norte',
+            scanned_by_label: 'puerta-1:puerta-1@plu.test',
+          },
+          scanTrail,
+        }),
+      ),
+    )
+    try {
+      const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+      const body = await response.json()
+      expect(body.details?.checkIn ?? body.checkIn).toMatchObject({ byCurrentAccount: true, byThisDevice: expected })
     } finally {
       await server.close()
     }

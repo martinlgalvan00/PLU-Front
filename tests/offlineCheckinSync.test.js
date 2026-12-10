@@ -477,6 +477,24 @@ describe('syncPendingCheckins', () => {
     expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'synced' }))
   })
 
+  // t5-5: el servidor ahora dice también si fue este teléfono. La misma cuenta
+  // en otro teléfono, aunque sea a la misma hora del envío, es un doble ingreso.
+  it('PLU06 de esta cuenta pero de otro teléfono, a la hora del envío: es conflicto', async () => {
+    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T09:59:00.000Z' })
+    checkInTicket.mockRejectedValue(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true, byThisDevice: false },
+      }),
+    )
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result.outcome).not.toBe('ok')
+    expect(conflicts).toHaveLength(1)
+  })
+
   // Auditoría 09/12 (A-04): el servidor solo dice "fue esta cuenta", y la
   // cuenta puede estar en otro teléfono. Sin un envío propio cerca de esa
   // hora, el PLU06 es otro escaneo del mismo QR: un doble ingreso.
