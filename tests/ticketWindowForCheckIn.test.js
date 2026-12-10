@@ -20,6 +20,7 @@ describe('ticketWindowForCheckIn', () => {
       valid_from: '2026-12-01T00:00:00.000Z',
       valid_until: '2026-12-02T00:00:00.000Z',
       access_usage_mode: null,
+      qr_validity_mode: null,
       event_slug: null,
     })
   })
@@ -39,6 +40,7 @@ describe('ticketWindowForCheckIn', () => {
       valid_from: '2026-11-03T12:00:00.000Z',
       valid_until: '2026-11-04T12:00:00.000Z',
       access_usage_mode: null,
+      qr_validity_mode: null,
       event_slug: null,
     })
   })
