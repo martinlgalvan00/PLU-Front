@@ -5924,6 +5924,7 @@ export default {
         rateHint: 'Promedio de 10 min: {{perMinute}}/min',
         duplicates: 'Intentos con entrada ya usada',
         rejectedHint: '{{invalid}} QR inválidos · {{notEligible}} no habilitados',
+        rejectedHintWithDenied: '{{invalid}} QR inválidos · {{notEligible}} no habilitados · {{denied}} "No pasa"',
         offline: 'Ingresos sin señal',
         conflicts: '{{count}} rechazados al sincronizar',
         peopleNote:

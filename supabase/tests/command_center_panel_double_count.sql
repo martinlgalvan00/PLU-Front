@@ -3,8 +3,8 @@
 -- 'ready' (evidence 'operator', con device_id: useCheckInWorkspace.js:1051) y
 -- "Registrar" graba 'checked_in' del servidor (evidence 'server', sin
 -- device_id: tickets.js:4254). El tablero suma las dos como ingresos y las
--- agrupa en dos puestos distintos. Documenta el comportamiento actual: el
--- assert dice lo que DEBERÍA dar (1 ingreso, 1 puesto) y hoy falla.
+-- agrupa en dos puestos distintos. El assert dice lo que debe dar (1 ingreso,
+-- 1 puesto); falla sin 20280121100000_command_center_counts_once.
 -- Transacción con rollback.
 --
 --   docker cp supabase/tests/command_center_panel_double_count.sql supabase_db_PLU-Front:/tmp/t.sql

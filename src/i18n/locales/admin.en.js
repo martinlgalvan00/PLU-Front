@@ -5845,6 +5845,7 @@ export default {
         rateHint: '10-min average: {{perMinute}}/min',
         duplicates: 'Attempts with a used ticket',
         rejectedHint: '{{invalid}} invalid QR · {{notEligible}} not eligible',
+        rejectedHintWithDenied: '{{invalid}} invalid QR · {{notEligible}} not eligible · {{denied}} turned away',
         offline: 'Entries without signal',
         conflicts: '{{count}} rejected on sync',
         peopleNote:
