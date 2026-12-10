@@ -57,6 +57,27 @@ describe('Afiliación · Qué sigue', () => {
     expect(flowTitle([pitbullClosed, nextOpen])).toBe('Barbell Submission')
   })
 
+  it('elige el abierto más cercano por fecha aunque la lista llegue desordenada', () => {
+    const laterOpen = {
+      slug: 'meet-agosto-2027',
+      title: 'Meet de Agosto',
+      status: 'inscripcion_abierta',
+      dateISO: '2027-08-14',
+    }
+    expect(flowTitle([pitbullClosed, laterOpen, nextOpen])).toBe('Barbell Submission')
+  })
+
+  it('no invita a un meet que ya pasó aunque haya quedado abierto', () => {
+    const staleOpen = {
+      slug: 'meet-viejo-2026',
+      title: 'Meet Viejo',
+      status: 'inscripcion_abierta',
+      dateISO: '2026-06-01',
+    }
+    expect(flowTitle([pitbullClosed, staleOpen])).toBe('Calendario oficial')
+    expect(flowTitle([pitbullClosed, staleOpen, nextOpen])).toBe('Barbell Submission')
+  })
+
   it('sin ningún meet abierto manda al calendario, no a un torneo cerrado', () => {
     expect(flowTitle([pitbullClosed])).toBe('Calendario oficial')
   })

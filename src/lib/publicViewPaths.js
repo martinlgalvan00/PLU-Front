@@ -76,7 +76,10 @@ export function matchPublicViewPath(
   pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
 ) {
   const path = normalizePathname(pathname)
-  return PATH_TO_VIEW[path] ?? null
+  // Las rutas fijas no distinguen mayúsculas ("/Login" sale del teclado del
+  // teléfono o de copiar una historia). Solo esta tabla: las rutas con token o
+  // slug se resuelven en otro lado y sí distinguen.
+  return PATH_TO_VIEW[path] ?? PATH_TO_VIEW[path.toLowerCase()] ?? null
 }
 
 /**

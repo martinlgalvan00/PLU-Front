@@ -17,6 +17,9 @@ export function venueTitleWithoutLocality(venue, locality = '') {
   const parts = name.split(/\s+[-–—·|]\s+/)
   if (parts.length < 2) return name
   const tail = fold(parts.at(-1)).trim()
-  if (!tail || !fold(locality).includes(tail)) return name
+  if (!tail) return name
+  // Por palabras enteras: "- B" no se come por aparecer dentro de "B1832".
+  const words = ` ${fold(locality).replace(/[^a-z0-9]+/g, ' ').trim()} `
+  if (!words.includes(` ${tail.replace(/[^a-z0-9]+/g, ' ').trim()} `)) return name
   return parts.slice(0, -1).join(' - ').trim()
 }
