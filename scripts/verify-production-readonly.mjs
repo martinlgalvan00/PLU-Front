@@ -10,6 +10,7 @@
 //   node scripts/verify-production-readonly.mjs
 //   node scripts/verify-production-readonly.mjs --url https://preview.example
 //   node scripts/verify-production-readonly.mjs --expect-by-ticket   (falla si la ruta no está desplegada)
+//   node scripts/verify-production-readonly.mjs --expect-cron        (falla si falta CRON_SECRET)
 //
 // Sale con 1 si algún control obligatorio falla.
 
@@ -97,12 +98,24 @@ await check('La API llega a sus dos bases y tiene su configuración', async () =
 // El router de tareas programadas corta antes de rutear: 503 si el despliegue
 // no tiene el secreto, 401 si lo tiene y el pedido no lo trae. Se pide una
 // tarea que no existe para que no haya forma de ejecutar ninguna.
-await check('Las tareas programadas tienen su secreto cargado', async () => {
-  const r = await call('/api/internal/jobs/sondeo-inexistente')
-  const state =
-    r.status === 401 ? 'cargado' : r.status === 503 ? 'FALTA: no corre ninguna tarea programada' : 'respuesta inesperada'
-  return { ok: r.status === 401, detail: `HTTP ${r.status}: ${state}` }
-})
+// Sin el secreto no corre el cron de Vercel, pero las tareas igual corren
+// cada 5 minutos mientras haya un panel de admin abierto
+// (POST /api/admin-maintenance/run): es aviso, no falla. --expect-cron lo
+// vuelve obligatorio.
+await check(
+  'El cron de Vercel tiene su secreto cargado',
+  async () => {
+    const r = await call('/api/internal/jobs/sondeo-inexistente')
+    const state =
+      r.status === 401
+        ? 'cargado'
+        : r.status === 503
+          ? 'FALTA: las tareas corren solo con un panel de admin abierto'
+          : 'respuesta inesperada'
+    return { ok: r.status === 401, detail: `HTTP ${r.status}: ${state}` }
+  },
+  { required: flag('expect-cron') },
+)
 
 // Rutas de la puerta: sin sesión tienen que cortar en 401 y sin datos.
 const CLOSED = [
