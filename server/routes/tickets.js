@@ -4042,6 +4042,18 @@ export function createTicketRoutes({
             : {}),
           ...stationSnapshot(closesAt),
           ...(verdict ? { accreditation: publicVerdict(verdict) } : {}),
+          // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
+          // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
+          // token ni el documento.
+          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+            ? {
+                admitted: target.ticketId
+                  ? { ticketId: target.ticketId }
+                  : target.registrationId
+                    ? { registrationId: target.registrationId }
+                    : undefined,
+              }
+            : {}),
         })
       } catch (error) {
         next(error)

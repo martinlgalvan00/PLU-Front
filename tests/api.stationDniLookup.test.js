@@ -517,3 +517,38 @@ describe('puesto de Seguridad: DNI con varias credenciales o con fallas', () => 
     }
   })
 })
+
+describe('puesto de Seguridad: lo que entra por DNI vuelve con su fila', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+
+  it('el ingreso por DNI devuelve el id de la entrada, sin token ni documento', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const server = listen(appWith({}))
+    try {
+      const response = await scan(server, `DNI:${DNI}`)
+      const text = await response.text()
+      const body = JSON.parse(text)
+      expect(body.outcome).toBe('checked_in')
+      expect(body.admitted).toEqual({ ticketId: 'ticket-gate' })
+      expect(text).not.toContain(GATE_TOKEN)
+      expect(text).not.toContain(DNI)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('el QR común no la necesita y la vista previa tampoco', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const server = listen(appWith({}))
+    try {
+      const qr = await (await scan(server, GATE_TOKEN)).json()
+      expect(qr.outcome).toBe('checked_in')
+      expect(qr).not.toHaveProperty('admitted')
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview).not.toHaveProperty('admitted')
+    } finally {
+      await server.close()
+    }
+  })
+})

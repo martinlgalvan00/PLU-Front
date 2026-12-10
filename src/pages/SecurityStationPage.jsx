@@ -551,7 +551,7 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
-        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code)
+        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code, response?.admitted ?? null)
         // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
         // al próximo latido.
         if (pendingRef.current > 0) void syncOffline()
