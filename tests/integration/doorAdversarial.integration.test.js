@@ -657,6 +657,26 @@ describe('reintentos y sincronización repetida', { retry: 0 }, () => {
     }
   })
 
+  it('la sincronización del puesto confirma el ingreso sin devolver datos de la entrada ni de la persona', async () => {
+    const [[ticket]] = await issue(types.general, 1)
+
+    const first = await stationSync(cookies.gateA, {
+      qrToken: ticket.qr_token,
+      deviceId: 'audit-device-1',
+      clientId: randomUUID(),
+      offlineScannedAt: new Date().toISOString(),
+    })
+
+    expect(first.status).toBe(200)
+    expect(Object.keys(first.body).sort()).toEqual(['checkIn', 'serverNow'])
+    expect(Object.keys(first.body.checkIn).sort()).toEqual(['access_window_key', 'gate', 'id', 'scanned_at'])
+    const text = JSON.stringify(first.body)
+    for (const secret of [ticket.qr_token, ticket.gate_code, ticket.attendee_dni]) {
+      expect(secret).toBeTruthy()
+      expect(text).not.toContain(secret)
+    }
+  })
+
   it('la vista previa no consume y "No pasa" no registra ingreso', async () => {
     const [[ticket]] = await issue(types.general, 1)
 

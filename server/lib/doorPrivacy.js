@@ -71,6 +71,28 @@ export function limitCredentialIdentity(credential) {
 }
 
 /**
+ * Respuesta de la cola del puesto al sincronizar un ingreso. La RPC devuelve la
+ * fila entera de la entrada o de la inscripción (token del QR, código de
+ * puerta, documento, mail): al escanear en vivo el puesto no recibe nada de
+ * eso, y al sincronizar tampoco lo necesita. Lo único que la cola usa es la
+ * fila del ingreso, para darlo por registrado, y el veredicto del motor.
+ */
+export function stationSyncBody(result) {
+  const row = result?.checkIn
+  return {
+    checkIn: row?.id
+      ? {
+          id: row.id,
+          scanned_at: row.scanned_at ?? null,
+          gate: row.gate ?? null,
+          access_window_key: row.access_window_key ?? null,
+        }
+      : null,
+    ...(result?.accreditation ? { accreditation: result.accreditation } : {}),
+  }
+}
+
+/**
  * Un ingreso offline se acredita el día que se sincroniza. Si el escaneo fue
  * otra jornada, acreditarlo consumiría el ingreso de hoy: queda para revisión.
  * El cliente ya aplica esta regla; acá la repite el servidor para que un
