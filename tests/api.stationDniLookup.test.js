@@ -532,6 +532,27 @@ describe('puesto de Seguridad: lo que entra por DNI vuelve con su fila', () => {
       expect(body.admitted).toEqual({ ticketId: 'ticket-gate' })
       expect(text).not.toContain(GATE_TOKEN)
       expect(text).not.toContain(DNI)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('el QR común no la necesita y la vista previa tampoco', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const server = listen(appWith({}))
+    try {
+      const qr = await (await scan(server, GATE_TOKEN)).json()
+      expect(qr.outcome).toBe('checked_in')
+      expect(qr).not.toHaveProperty('admitted')
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview).not.toHaveProperty('admitted')
+    } finally {
+      await server.close()
+    }
+  })
+})
+
 describe('puesto de Seguridad: un DNI de personas distintas va a la mesa', () => {
   const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
   const OTHER = 'b6666666-6666-4666-8666-666666666666'
@@ -576,16 +597,6 @@ describe('puesto de Seguridad: un DNI de personas distintas va a la mesa', () =>
     }
   })
 
-  it('el QR común no la necesita y la vista previa tampoco', async () => {
-    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
-    const server = listen(appWith({}))
-    try {
-      const qr = await (await scan(server, GATE_TOKEN)).json()
-      expect(qr.outcome).toBe('checked_in')
-      expect(qr).not.toHaveProperty('admitted')
-      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
-      expect(preview.outcome).toBe('identified')
-      expect(preview).not.toHaveProperty('admitted')
   it('la misma persona escrita distinto sigue de largo', async () => {
     readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
     const repo = withNames('Ana Pérez', 'ANA B. PEREZ')
