@@ -247,6 +247,10 @@ jobs:
         if: matrix.shard == 1
         run: npm run db:verify:payments
       - name: Install Playwright Chromium for checkout E2E
+        # Igual que el E2E de abajo: si la integración falla, este paso se
+        # salteaba y el E2E corría sin navegador. Una sola falla real quedaba
+        # tapada por decenas de "Executable doesn't exist".
+        if: success() || failure()
         run: npx playwright install --with-deps chromium
       - name: Checkout E2E (shard ${{ matrix.shard }}/2)
         if: success() || failure()
