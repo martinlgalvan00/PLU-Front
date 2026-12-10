@@ -101,7 +101,10 @@ try {
               accessRole: { connect: { id: role.id } },
               eventId: null,
               eventSlug: null,
-              securityZoneId: null,
+              // Relación y no `securityZoneId: null`: con `accessRole: { connect }`
+              // en el mismo update, Prisma no acepta mezclar una FK suelta y
+              // rechazaba el cambio entero.
+              ...(user.securityZoneId ? { securityZone: { disconnect: true } } : {}),
             },
           })
 

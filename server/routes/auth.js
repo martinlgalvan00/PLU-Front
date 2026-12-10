@@ -206,6 +206,17 @@ export function createAuthRoutes({
   ).replace(/\/$/, '')
   const accessLinkSecret = env?.AUTH_SECRET ?? process.env.AUTH_SECRET
 
+  // Administrador de Seguridad (coordinador_seguridad, activo) con el evento
+  // asignado. Lo usa el login del link de la puerta para aceptar su clave de atleta.
+  async function coordinatesSecurityOfEvent(prisma, user, eventSlug) {
+    if (user?.accessRole?.key !== 'coordinador_seguridad' || user.accessRole.active === false) return false
+    const access = await prisma.userEventAccess.findFirst({
+      where: { userId: user.id, eventSlug },
+      select: { id: true },
+    })
+    return Boolean(access)
+  }
+
   // Ventana de protección contra el doble clic en "Reenviar por email". Sin
   // rotar, el link es el mismo y la clave de idempotencia (derivada del token)
   // también: el despachador devolvía el estado del envío anterior (`sent`) y la
@@ -741,12 +752,16 @@ export function createAuthRoutes({
             email,
             password,
           })
+          // El Administrador de Seguridad de ESE evento también: la consulta a
+          // UserEventAccess corre solo si la clave de atleta ya coincidió, para
+          // no sumar tiempo a los rechazos.
           athletePassword =
             athleteMatches &&
-            user?.role === 'seguridad_plu_arg' &&
-            user.status === 'active' &&
-            Boolean(user.eventSlug) &&
-            user.eventSlug === eventSlug
+            user?.status === 'active' &&
+            ((user.role === 'seguridad_plu_arg' &&
+              Boolean(user.eventSlug) &&
+              user.eventSlug === eventSlug) ||
+              (await coordinatesSecurityOfEvent(prisma, user, eventSlug)))
           passwordMatches = athletePassword
         }
 
