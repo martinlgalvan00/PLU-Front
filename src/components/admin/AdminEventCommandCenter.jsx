@@ -164,11 +164,18 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
             <AnalyticsStatTile
               label={t('admin.eventEditor.security.commandCenter.duplicates')}
               value={attempts.alreadyUsed ?? 0}
-              hint={t('admin.eventEditor.security.commandCenter.rejectedHint', {
-                invalid: attempts.invalid ?? 0,
-                notEligible: attempts.notEligible ?? 0,
-                denied: attempts.deniedByStaff ?? 0,
-              })}
+              // `deniedByStaff` llega con 20280121100000; con la función
+              // anterior en la base no se inventa un cero.
+              hint={t(
+                Number.isFinite(attempts.deniedByStaff)
+                  ? 'admin.eventEditor.security.commandCenter.rejectedHintWithDenied'
+                  : 'admin.eventEditor.security.commandCenter.rejectedHint',
+                {
+                  invalid: attempts.invalid ?? 0,
+                  notEligible: attempts.notEligible ?? 0,
+                  denied: attempts.deniedByStaff,
+                },
+              )}
               tone={(attempts.alreadyUsed ?? 0) > 0 ? 'alert' : 'default'}
               icon={Repeat}
             />

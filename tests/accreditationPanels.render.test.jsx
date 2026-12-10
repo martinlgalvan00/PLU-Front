@@ -76,6 +76,18 @@ describe('AdminEventCommandCenter', () => {
     expect(onLoad).toHaveBeenCalledWith('pitbull-classic-2026')
   })
 
+  it('con la función anterior del tablero (sin deniedByStaff ni previewed) no inventa números', async () => {
+    const { deniedByStaff: _omit, ...oldAttempts } = SNAPSHOT.attempts
+    const onLoad = vi.fn(async () => ({ ...SNAPSHOT, attempts: oldAttempts }))
+    const { container } = render(
+      <I18nProvider>
+        <AdminEventCommandCenter eventSlug="pitbull-classic-2026" onLoad={onLoad} />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText('3 QR inválidos · 1 no habilitados')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/undefined|NaN|No pasa/)
+  })
+
   it('si falta la migración lo dice con todas las letras', async () => {
     const error = Object.assign(new Error('Error interno'), {
       status: 503,
