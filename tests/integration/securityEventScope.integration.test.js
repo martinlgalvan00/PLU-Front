@@ -14,8 +14,6 @@ import {
 } from './helpers/supabaseTestClient.js'
 import { stationEmail } from '../../src/services/securityTeamLive.js'
 
-const EVENT_SLUG = 'pitbull-classic-2026'
-
 const scopeAdmin = createSupabaseTestClient()
 const createdEventIds = []
 
@@ -122,23 +120,21 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
         eventSlug: otherEvent.slug,
       })
 
-      const { data: event } = await supabaseAdmin
-        .from('events')
-        .select('id')
-        .eq('slug', EVENT_SLUG)
-        .single()
-      const { data: ticketType } = await supabaseAdmin
+      // Evento propio con fecha relativa: el sembrado (Pitbull Classic) cierra la
+      // transferencia 72 h antes de su fecha y el POST de la orden pasa a 409.
+      const ownEvent = await createOpenEvent('scope-propio')
+      const { data: ticketType, error: ticketTypeError } = await supabaseAdmin
         .from('ticket_types')
+        .insert({ event_id: ownEvent.id, name: 'General', price: 12000 })
         .select('id')
-        .eq('event_id', event.id)
-        .eq('name', 'Día 1')
         .single()
+      expect(ticketTypeError).toBeNull()
 
       const order = await fetch(`${target.url}/api/tickets/orders`, {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({
-          eventSlug: EVENT_SLUG,
+          eventSlug: ownEvent.slug,
           provider: 'manual',
           idempotencyKey: randomUUID(),
           accessToken: randomBytes(32).toString('base64url'),
@@ -167,8 +163,8 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
       const qrToken = issued.qr_token
       const ticketEventId = orderBody.tickets[0].event_id
 
-      // Pitbull Classic es diciembre: sin reabrir la vigencia el check-in
-      // del evento propio cae en 409/PLU14 antes de ejercitar el alcance.
+      // Sin reabrir la vigencia el check-in del evento propio cae en 409/PLU14
+      // antes de ejercitar el alcance.
       const updateError = await markTicketReadyForCheckin(supabaseAdmin, orderBody.tickets[0].id)
       expect(updateError).toBeNull()
 
@@ -189,7 +185,7 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
       expect(legacyScanner.status).toBe(403)
 
       // La cuenta de seguridad de OTRO evento no puede abrir el puesto ajeno...
-      const forbidden = await stationScan(wrongEventCookie, EVENT_SLUG)
+      const forbidden = await stationScan(wrongEventCookie, ownEvent.slug)
       expect(forbidden.status, await forbidden.clone().text()).toBe(403)
 
       // ...y desde su propio puesto la entrada ajena no la deja pasar.
@@ -203,16 +199,16 @@ describe('check-in respeta el evento asignado a una cuenta seguridad_plu_arg', (
         role: 'seguridad_plu_arg',
         email: 'seguridad-evento-correcto@pluarg.test',
         eventId: ticketEventId,
-        eventSlug: EVENT_SLUG,
+        eventSlug: ownEvent.slug,
       })
       users.push(rightEventStaff)
 
       const { cookie: rightEventCookie } = await loginStaff(target.url, {
         email: rightEventStaff.email,
-        eventSlug: EVENT_SLUG,
+        eventSlug: ownEvent.slug,
       })
 
-      const allowed = await stationScan(rightEventCookie, EVENT_SLUG)
+      const allowed = await stationScan(rightEventCookie, ownEvent.slug)
       const allowedBody = await allowed.json()
       expect(allowed.status, JSON.stringify(allowedBody)).toBe(200)
       expect(allowedBody.outcome).toBe('checked_in')

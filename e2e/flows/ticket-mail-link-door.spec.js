@@ -132,7 +132,7 @@ for (const theme of ['light', 'dark']) {
 
     const wallet = page.locator('.buyer-tickets-wallet').first()
     await expect(wallet).toBeVisible({ timeout: 20_000 })
-    await expect(wallet.locator('.buyer-tickets-wallet__gate-value').first()).toHaveText('K4M-7QP')
+    await expect(wallet.locator('.ticket-pass-preview__gate-code').first()).toHaveText('K4M-7QP')
 
     // Sin desborde lateral en el teléfono.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
