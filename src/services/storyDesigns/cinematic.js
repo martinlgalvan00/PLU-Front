@@ -11,6 +11,7 @@ import {
   WAVE,
 } from './cinematicIntro.js'
 import { CURVES, smootherstep } from './cinematicMotion.js'
+import { COUNT_DUST, drawCountDust, planCountDust, sampleOpaque } from './cinematicCountDust.js'
 import { cinematicTimeline } from './cinematicTimeline.js'
 import { cameraMoveAt, cameraPassTimes, drawCameraMove } from './cinematicTransitions.js'
 import { drawContained, nameLines, prepareCommon } from './common.js'
@@ -842,7 +843,8 @@ function buildRays(cold, seed) {
     const v = y / h
     const theta = Math.atan2(x - w / 2, y + apex)
     let stripes = 0
-    for (const wave of waves) stripes += wave.weight * (0.5 + 0.5 * Math.sin(theta * wave.f + wave.phase))
+    for (const wave of waves)
+      stripes += wave.weight * (0.5 + 0.5 * Math.sin(theta * wave.f + wave.phase))
     const shaft = (stripes / total) ** 4
     const cone = Math.exp(-((theta / 0.36) ** 2))
     return shaft * cone * (1 - v) ** 1.25 * smooth(v * 4) * 1.6
@@ -910,7 +912,8 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
   ctx.globalCompositeOperation = 'lighter'
   for (const mote of motes) {
     let y = ((((mote.y - t * mote.rise) % span) + span) % span) - margin
-    let x = mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway + drift * currentAt(mote.x, y, t)
+    let x =
+      mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway + drift * currentAt(mote.x, y, t)
     let size = mote.size
     if (air) {
       // La apertura: el macro amplía más los planos de cerca (parallax), la
@@ -953,7 +956,9 @@ function drawEmbers(ctx, scene, t, light, shock, air, motion = 1) {
   const where = (ember, at) => {
     let y = ((((ember.y - at * ember.rise) % span) + span) % span) - margin
     let x =
-      ember.x + Math.sin(at * ember.sway + ember.phase) * EMBERS.sway + currentAt(ember.x, y, at) * 1.2
+      ember.x +
+      Math.sin(at * ember.sway + ember.phase) * EMBERS.sway +
+      currentAt(ember.x, y, at) * 1.2
     if (air) {
       const dx = x - air.x
       const dy = y - air.y
@@ -1223,10 +1228,9 @@ const NAME_DUST = Object.freeze({
   photo: 0.7,
 })
 
-function buildNameDust(scene) {
-  const hero = scene.identity?.hero
-  const { intro, athlete } = scene.timeline.acts
-  if (!hero?.surnameGlyphs?.length || !hero.surnameFont || !athlete || !intro) return null
+/** Los puntos de las letras del apellido monumental, en el cuadro ([[x, y], …]). */
+function surnameSpots(hero) {
+  if (!hero?.surnameGlyphs?.length || !hero.surnameFont) return []
   const top = Math.floor(Math.min(...hero.surnameBases) - hero.surnameSize)
   const height = Math.ceil(Math.max(...hero.surnameBases) - top + hero.surnameSize * 0.1)
   const canvas = K.makeCanvas(WIDTH, height)
@@ -1237,12 +1241,14 @@ function buildNameDust(scene) {
   c.fillStyle = '#fff'
   for (const glyph of hero.surnameGlyphs) c.fillText(glyph.ch, glyph.x, glyph.y - top)
   const data = c.getImageData(0, 0, WIDTH, height).data
-  const spots = []
-  for (let y = 0; y < height; y += NAME_DUST.step) {
-    for (let x = 0; x < WIDTH; x += NAME_DUST.step) {
-      if (data[(y * WIDTH + x) * 4 + 3] > 160) spots.push([x, y + top])
-    }
-  }
+  return sampleOpaque(data, WIDTH, height, NAME_DUST.step).map(([x, y]) => [x, y + top])
+}
+
+function buildNameDust(scene) {
+  const hero = scene.identity?.hero
+  const { intro, athlete } = scene.timeline.acts
+  if (!athlete || !intro) return null
+  const spots = surnameSpots(hero)
   if (!spots.length) return null
   const random = K.seeded(`cine:${scene.seed}:nombre`)
   const pick = ([from, to]) => from + random() * (to - from)
@@ -1314,6 +1320,35 @@ function emblemNameDust(scene, spots, random, pick, land) {
   return out
 }
 
+/**
+ * Las motas que el apellido suelta al recogerse y que arman la cifra de la
+ * cuenta (ver cinematicCountDust.js). Sin la recogida de la firma, sin cifra
+ * o con los números que ruedan (la de 20 s ya llena ese tramo), no hay.
+ */
+function buildCountDust(scene) {
+  const act = scene.countAct
+  const span = scene.timeline.acts.count
+  const gather = scene.identity?.plan?.find((move) => move.kind === 'gather')
+  if (!act?.hero?.canvas || act.roll || !span || !gather) return null
+  const from = surnameSpots(scene.identity.hero)
+  const { hero } = act
+  const { width, height } = hero.canvas
+  const data = hero.canvas
+    .getContext('2d', { willReadFrequently: true })
+    .getImageData(0, 0, width, height).data
+  const ox = CX - hero.left - hero.width / 2
+  const oy = act.baseline - hero.baseline
+  const to = sampleOpaque(data, width, height).map(([x, y]) => [x + ox, y + oy])
+  const dust = planCountDust({
+    from,
+    to,
+    gather,
+    impact: span.impact,
+    random: K.seeded(`cine:${scene.seed}:cuenta`),
+  })
+  return dust.length ? dust : null
+}
+
 function nameDustAt(p, d) {
   const e = smootherstep(p)
   // Las que salen de un escudo siguen subiendo un instante (el impulso de la
@@ -1338,7 +1373,11 @@ function drawNameDust(ctx, scene, t) {
     const out = phase(t, d.arrive, NAME_DUST.settle)
     // Al llegar se encienden un instante y se apagan dentro de la letra.
     const alpha =
-      d.alpha * mute * smootherstep(clamp01(p / 0.2)) * (1 - out) * (1 + 0.8 * Math.sin(Math.PI * out))
+      d.alpha *
+      mute *
+      smootherstep(clamp01(p / 0.2)) *
+      (1 - out) *
+      (1 + 0.8 * Math.sin(Math.PI * out))
     if (alpha <= 0.01) continue
     const size = d.size * (1 + 0.5 * out)
     const at = nameDustAt(p, d)
@@ -1601,6 +1640,7 @@ export async function prepareDesignScene(data, { duration }) {
   scene.nameDust = buildNameDust(scene)
   scene.signatureBand = scene.identity?.band ?? null
   scene.countAct = timeline.acts.count ? buildCountAct(scene, measure) : null
+  scene.countDust = buildCountDust(scene)
   scene.finaleAct = buildFinaleAct(scene, measure)
   // El bloom sale donde está el protagonista de cada golpe.
   for (const name of Object.keys(scene.focus)) {
@@ -1669,6 +1709,13 @@ function drawWorld(ctx, scene, t, { weights, rig, hit, cam }) {
     drawIntroAct(ctx, scene, t)
     drawAthlete(ctx, scene, t)
     drawCountAct(ctx, scene, t)
+    drawCountDust(
+      ctx,
+      scene.countDust,
+      scene.mote,
+      t,
+      (scene.photo ? COUNT_DUST.photo : 1) * scene.options.impact,
+    )
     drawFinaleAct(ctx, scene, t)
   })
   withCamera(ctx, cam, 1.25, () => {
