@@ -133,3 +133,50 @@ describe('stationPreviewVerdict — nunca un falso rechazo', () => {
     await expect(stationPreviewVerdict(clientWith([]), { target: null, now })).resolves.toBeNull()
   })
 })
+
+describe('stationPreviewVerdict — inscripción sin confirmar', () => {
+  /** event_registrations con un estado; check_ins vacío. */
+  const withRegistration = (status) => ({
+    from: (table) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        limit: async () => ({ data: [], error: null }),
+        maybeSingle: async () => ({ data: table === 'event_registrations' ? { status } : null, error: null }),
+      }
+      return query
+    },
+  })
+  const registration = { registrationId: 'r-9' }
+
+  it('pendiente o cancelada: "no habilitado" en la lectura, sin abrir la ficha', async () => {
+    for (const status of ['pendiente_pago', 'pendiente', 'cancelada']) {
+      await expect(
+        stationPreviewVerdict(withRegistration(status), { target: registration, zoneScope: 'gate_tickets', now }),
+      ).resolves.toEqual({ outcome: 'not_ready', errorCode: 'PLU05' })
+    }
+  })
+
+  it('confirmada sigue a la ficha', async () => {
+    await expect(
+      stationPreviewVerdict(withRegistration('confirmada'), { target: registration, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('si no se puede leer el estado no rechaza: el commit decide', async () => {
+    const failing = {
+      from: () => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          limit: async () => ({ data: [], error: null }),
+          maybeSingle: async () => ({ data: null, error: { message: 'timeout' } }),
+        }
+        return query
+      },
+    }
+    await expect(stationPreviewVerdict(failing, { target: registration, zoneScope: 'gate_tickets', now })).resolves.toBeNull()
+  })
+})
