@@ -72,7 +72,9 @@ export function isDoorTimeout(error) {
  * manda el servidor con el PLU06 (`{ at, gate, byCurrentAccount }`).
  */
 export function isOwnLostAdmission(checkIn, { retried = false } = {}) {
-  return Boolean(retried) && checkIn?.byCurrentAccount === true
+  // La misma cuenta en otro teléfono no es "mi respuesta perdida": es otro
+  // ingreso (el servidor lo dice con `byThisDevice: false`).
+  return Boolean(retried) && checkIn?.byCurrentAccount === true && checkIn?.byThisDevice !== false
 }
 
 /** Detalle del ingreso con el que chocó un PLU06, normalizado. */
@@ -83,6 +85,7 @@ export function existingCheckIn(error) {
     at: typeof raw.at === 'string' ? raw.at : null,
     gate: typeof raw.gate === 'string' ? raw.gate : null,
     byCurrentAccount: raw.byCurrentAccount === true,
+    byThisDevice: typeof raw.byThisDevice === 'boolean' ? raw.byThisDevice : null,
   }
 }
 

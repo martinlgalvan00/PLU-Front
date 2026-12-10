@@ -77,7 +77,8 @@ export function stationCheckinAllowlist(protectedList) {
 
 /** Entra en el ETag: un cambio de forma obliga a los puestos a bajarla de nuevo. */
 // `warmup1`: la lista trae el dato de entrada en calor (20280107100000).
-export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1`
+// `bundle1`: cada entrada trae su juego (`bundleId`) para el freno sin señal.
+export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1-bundle1`
 
 /**
  * La puerta coteja documento, nacimiento y foto sólo de quien tiene
@@ -129,15 +130,69 @@ export function assertOfflineScanSameDay(offlineScannedAt, now = new Date()) {
   })
 }
 
+// Tope de la hora del escaneo sin señal que manda el teléfono: no más de un
+// minuto en el futuro (relojes corridos) ni más vieja que lo que un teléfono
+// guarda una cola (48 h, como el reloj de la puerta).
+const OFFLINE_SCAN_FUTURE_SKEW_MS = 60_000
+const OFFLINE_SCAN_MAX_AGE_MS = 48 * 60 * 60 * 1000
+
+/**
+ * Un ingreso sin señal que pasó cuando la entrada valía y llegó cuando ya había
+ * vencido (escaneo 23:30, sincronización 00:10). `staff_check_in_ticket` decide
+ * con la hora de la sincronización y dice PLU15: la persona ya entró, y
+ * cerrarlo como "vencida" borraba su ingreso sin rastro. Queda para revisión
+ * (PLU17), como el de otra jornada: el centro de control lo ve.
+ *
+ * No acredita nada: la vigencia guardada en la entrada puede estar vieja (si
+ * se movió una jornada), así que sólo convierte un rechazo en revisión.
+ * Devuelve el error de revisión, o null si no corresponde.
+ */
+export function reviewExpiredOfflineScan(error, ticket, offlineScannedAt, now = new Date()) {
+  if (error?.details?.code !== 'PLU15') return null
+  if (typeof offlineScannedAt !== 'string' || offlineScannedAt.length > 40) return null
+  const scannedAt = Date.parse(offlineScannedAt)
+  const from = Date.parse(ticket?.ticket?.valid_from ?? '')
+  const until = Date.parse(ticket?.ticket?.valid_until ?? '')
+  const current = now.getTime()
+  if (!Number.isFinite(scannedAt) || !Number.isFinite(until)) return null
+  if (scannedAt > current + OFFLINE_SCAN_FUTURE_SKEW_MS) return null
+  if (scannedAt < current - OFFLINE_SCAN_MAX_AGE_MS) return null
+  if (Number.isFinite(from) && scannedAt < from) return null
+  if (scannedAt >= until) return null
+  return new HttpError(
+    409,
+    'Entró sin señal cuando la entrada valía y venció antes de sincronizar: queda para revisión.',
+    { code: 'PLU17', reason: 'expired_after_offline_scan' },
+  )
+}
+
 /**
  * Quién y cuándo registró el ingreso que choca (PLU06). Si fue esta misma
  * cuenta, el puesto sabe que es su propio ingreso cuya respuesta se perdió
  * y no le dice al titular que su QR ya se usó. Nunca rompe la respuesta: si
  * la lectura falla, el conflicto sale igual, sin el detalle.
  */
+/**
+ * ¿El último ingreso registrado de esta credencial lo hizo este dispositivo?
+ * Sale del rastro de escaneos: la cola sin señal lo guarda en `device_id` y el
+ * puesto en vivo en `metadata.stationDevice`. null si el rastro no lo dice.
+ */
+async function admittedByDevice(client, { ticketId, registrationId }, deviceId) {
+  try {
+    let query = client.from('checkin_scan_events').select('device_id, metadata').eq('outcome', 'checked_in')
+    query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
+    const { data, error } = await query.order('scanned_at', { ascending: false }).limit(1)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    const recorded = data[0].device_id ?? data[0].metadata?.stationDevice ?? null
+    return recorded ? recorded === deviceId : null
+  } catch {
+    return null
+  }
+}
+
 export async function describeExistingCheckIn(
   client,
-  { ticketId = null, registrationId = null, warmup = false, userId = null },
+  { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null },
 ) {
   if (!client?.from || (!ticketId && !registrationId)) return null
   try {
@@ -152,10 +207,18 @@ export async function describeExistingCheckIn(
     if (error || !Array.isArray(data) || data.length === 0) return null
     const row = data[0]
     const label = String(row.scanned_by_label ?? '')
+    const byCurrentAccount = Boolean(userId) && label.startsWith(`${userId}:`)
+    // La misma cuenta abierta en dos teléfonos: sin esto, el ingreso del otro
+    // teléfono se tomaba por el propio cuya respuesta se perdió y el doble
+    // ingreso no quedaba a la vista. Sin dato (pedido sin dispositivo o rastro
+    // sin él) no va: se decide como antes.
+    const byThisDevice =
+      byCurrentAccount && deviceId ? await admittedByDevice(client, { ticketId, registrationId }, deviceId) : null
     return {
       at: row.scanned_at ?? null,
       gate: row.gate ?? null,
-      byCurrentAccount: Boolean(userId) && label.startsWith(`${userId}:`),
+      byCurrentAccount,
+      ...(byThisDevice === null ? {} : { byThisDevice }),
     }
   } catch {
     return null

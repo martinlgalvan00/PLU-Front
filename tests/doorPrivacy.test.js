@@ -187,6 +187,48 @@ describe('detalle del conflicto PLU06', () => {
     ).resolves.toEqual({ at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', byCurrentAccount: true })
   })
 
+  // t5-5: la misma cuenta abierta en dos teléfonos. El rastro de escaneos dice
+  // qué teléfono hizo el ingreso: el de otro no es "mi respuesta perdida".
+  function clientWithTrail(checkInRows, scanRows) {
+    const build = (rows) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        like: () => query,
+        not: () => query,
+        order: () => query,
+        limit: async () => ({ data: rows, error: null }),
+      }
+      return query
+    }
+    return { from: (table) => build(table === 'checkin_scan_events' ? scanRows : checkInRows) }
+  }
+  const OWN = [{ scanned_at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', scanned_by_label: 'user-1:guardia@plu.ar' }]
+
+  it('misma cuenta, otro teléfono (cola sin señal): no es propio de este', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: 'station:B', metadata: {} }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toMatchObject({ byCurrentAccount: true, byThisDevice: false })
+  })
+
+  it('misma cuenta, otro teléfono (ingreso en vivo): no es propio de este', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: { stationDevice: 'station:B' } }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result.byThisDevice).toBe(false)
+  })
+
+  it('este mismo teléfono: sigue siendo propio', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: { stationDevice: 'station:A' } }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toMatchObject({ byCurrentAccount: true, byThisDevice: true })
+  })
+
+  it('sin rastro del dispositivo no se afirma nada (queda como antes)', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: {} }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toEqual({ at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', byCurrentAccount: true })
+  })
+
   it('un ingreso de otra cuenta no es propio aunque el id empiece igual', async () => {
     const client = fakeClient([{ scanned_at: 'x', gate: null, scanned_by_label: 'user-10:otro@plu.ar' }])
     const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1' })

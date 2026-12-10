@@ -38,6 +38,8 @@ async function seed() {
         ticketCode: 'TCK-AAA111',
         attendeeName: 'Ana Pérez',
         status: 'pagada',
+        validFrom: '2020-01-01T03:00:00Z',
+        validUntil: '2099-01-01T03:00:00Z',
         credentialScopes: [],
       },
     ],
@@ -75,7 +77,7 @@ describe('ingreso confirmado en vivo en el puesto', () => {
   })
 
   it('lo que entró por DNI se marca por el id que devolvió el servidor', async () => {
-    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { ticketId: 't1' })).toBe(true)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 't1' } })).toBe(true)
 
     // La captura del QR de esa entrada, sin señal, ya no pasa en este puesto.
     const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
@@ -84,12 +86,12 @@ describe('ingreso confirmado en vivo en el puesto', () => {
   })
 
   it('un atleta que entró por DNI también se marca', async () => {
-    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { registrationId: 'r1' })).toBe(true)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'r1' } })).toBe(true)
   })
 
   it('un id que la lista no tiene no marca a nadie', async () => {
-    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { ticketId: 'otro' })).toBe(false)
-    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { registrationId: 'otro' })).toBe(false)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 'otro' } })).toBe(false)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'otro' } })).toBe(false)
     const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
     expect(result.outcome).toBe('queued_offline')
   })
@@ -135,6 +137,8 @@ describe('con señal y algo en la cola: ¿ya pasó por este teléfono?', () => {
           ticketCode: 'TCK-AAA111',
           attendeeName: 'Ana Pérez',
           status: 'pagada',
+          validFrom: '2020-01-01T03:00:00Z',
+          validUntil: '2099-01-01T03:00:00Z',
           checkedInAt: '2026-12-12T13:00:00Z',
           credentialScopes: [],
         },

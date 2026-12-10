@@ -25,6 +25,8 @@ vi.mock('../src/lib/api.js', () => ({
 }))
 
 vi.mock('../src/lib/offlineCheckinDb.js', () => ({
+  // El escaneo en vivo manda el id del teléfono (t5-5).
+  getDeviceId: vi.fn(() => 'puesto-de-prueba'),
   getAllowlist: vi.fn(async () => null),
   findInAllowlist: vi.fn(async () => null),
   enqueueCheckin: vi.fn(),

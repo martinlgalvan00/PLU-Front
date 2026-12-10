@@ -31,7 +31,21 @@ export const CHECKIN_SYNC = Object.freeze({
   // Una lista guardada hace más de un día y medio ya no describe el evento:
   // se descarta al leerla.
   allowlistMaxAgeMs: 36 * 60 * 60_000,
+  // Cada cuánto vuelven a la cola los agotados con el puesto abierto. Antes
+  // sólo volvían con el evento 'online' o con "Reintentar": con el wifi
+  // "conectado" y el servidor intermitente, ese evento no llega nunca y los
+  // ingresos quedaban trabados hasta perderse a medianoche.
+  exhaustedReopenMs: 5 * 60_000,
 })
+
+/**
+ * ¿Toca reabrir los agotados? Hay alguno (en la cola, no pendiente de salir),
+ * hay señal, y pasó el intervalo desde la última vez.
+ */
+export function shouldReopenExhausted({ pending, due, online, lastReopenAt, now, everyMs = CHECKIN_SYNC.exhaustedReopenMs }) {
+  if (!online || !(pending > due)) return false
+  return !Number.isFinite(lastReopenAt) || now - lastReopenAt >= everyMs
+}
 
 /**
  * Espera antes del próximo intento. `attemptCount` es el que acaba de fallar

@@ -602,6 +602,36 @@ export function createSupabaseTicketRepository(client) {
     assertSupabaseResult(await client.rpc(name, args), fallback)
 
   /**
+   * Juego de cada credencial del evento (`tickets.bundle_id`), para la lista
+   * sin señal: un juego es una persona en la puerta general. La RPC de la
+   * lista no lo trae; se lee aparte, de a páginas, solo las que tienen juego.
+   * Si la lectura falla la lista sale igual, sin el dato (la puerta no se traba
+   * por esto y sin señal se decide como antes).
+   */
+  async function ticketBundles(eventSlug) {
+    const bundles = new Map()
+    const PAGE = 1000
+    try {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client
+          .from('tickets')
+          .select('id, bundle_id, event:events!inner(slug)')
+          .eq('event.slug', eventSlug)
+          .not('bundle_id', 'is', null)
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data ?? []) if (row?.id && row.bundle_id) bundles.set(row.id, row.bundle_id)
+        if (!data || data.length < PAGE) break
+      }
+    } catch (error) {
+      console.warn('No se pudieron leer los juegos de credenciales de la lista:', error?.message)
+      return null
+    }
+    return bundles
+  }
+
+  /**
    * El rótulo de la cortesía ("Invitado especial", "Prensa") es lo que la
    * puerta muestra en grande al escanear (`credential_label`). La RPC lo
    * guarda sólo en la orden, así que se copia a la credencial. Es texto: los
@@ -946,12 +976,23 @@ export function createSupabaseTicketRepository(client) {
         },
         'No se pudo actualizar la excepción de acceso de la entrada.',
       ),
-    allowlist: (eventSlug) =>
-      rpc(
-        'staff_get_event_checkin_allowlist',
-        { p_event_slug: eventSlug },
-        'No se pudo descargar la lista de ingreso.',
-      ),
+    async allowlist(eventSlug) {
+      const [list, bundles] = await Promise.all([
+        rpc(
+          'staff_get_event_checkin_allowlist',
+          { p_event_slug: eventSlug },
+          'No se pudo descargar la lista de ingreso.',
+        ),
+        ticketBundles(eventSlug),
+      ])
+      if (!bundles?.size || !Array.isArray(list?.tickets)) return list
+      return {
+        ...list,
+        tickets: list.tickets.map((ticket) =>
+          bundles.has(ticket?.ticketId) ? { ...ticket, bundleId: bundles.get(ticket.ticketId) } : ticket,
+        ),
+      }
+    },
     /**
      * Sello corto de la lista. Si la función todavía no está en esta base
      * (migración sin aplicar), devolvemos null y el endpoint baja el JSON

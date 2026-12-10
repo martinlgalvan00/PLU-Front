@@ -34,7 +34,7 @@ import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFe
 import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
-import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
   listPending,
@@ -67,6 +67,7 @@ import { warmupAdmits } from '../lib/warmupAccess.js'
 import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode.js'
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
+import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -139,9 +140,8 @@ function readTutorialWatched() {
     return 0
   }
 }
-// Sin señal, el puesto valida contra la lista descargada (modo C). La zona se
-// recuerda en la pestaña para poder abrirlo sin señal después de recargar.
-const ZONE_KEY = (eventSlug) => `plu:station-zone:${eventSlug}`
+// Sin señal, el puesto valida contra la lista descargada (modo C). La zona sale
+// de la sesión y se recuerda en la pestaña, por cuenta (lib/stationZone.js).
 const NO_OFFLINE = { hasList: false, listAt: null, pending: 0 }
 // Tras un "sin respuesta" del servidor, los escaneos siguientes van directo a
 // la lista un rato: sin esto cada persona esperaba el timeout entero.
@@ -159,26 +159,12 @@ const OFFLINE_STATUSES = new Set([
 ])
 
 
-function readZoneScope(eventSlug) {
-  try {
-    return sessionStorage.getItem(ZONE_KEY(eventSlug)) || null
-  } catch {
-    return null
-  }
-}
-
-function rememberZoneScope(eventSlug, scope) {
-  try {
-    if (scope) sessionStorage.setItem(ZONE_KEY(eventSlug), scope)
-    else sessionStorage.removeItem(ZONE_KEY(eventSlug))
-  } catch {
-    // Sin almacenamiento la zona vive solo en memoria.
-  }
-}
-
 export default function SecurityStationPage({
   eventSlug,
   zoneName,
+  // Cuenta y zona de la sesión: la zona decide sin señal (ver stationZone.js).
+  accountId = null,
+  sessionZone = STATION_ZONE_UNKNOWN,
   kiosk = false,
   onExit,
   onReauthenticate,
@@ -231,7 +217,13 @@ export default function SecurityStationPage({
   const [closingAt, setClosingAt] = useState(null)
   const closeTimerRef = useRef(null)
   const clearTimerRef = useRef(null)
-  const zoneScopeRef = useRef(readZoneScope(eventSlug))
+  // La de la sesión manda; si no la trae, la que esta cuenta dejó guardada.
+  // El puesto se monta por evento y cuenta (key en SecurityGatePage).
+  const [initialZone] = useState(() => initialStationZone({ eventSlug, accountId, sessionZone }))
+  const zoneScopeRef = useRef(initialZone)
+  useEffect(() => {
+    rememberStationZone(eventSlug, accountId, initialZone)
+  }, [accountId, eventSlug, initialZone])
   const syncingRef = useRef(false)
   const [stationSyncing, setStationSyncing] = useState(false)
   const pendingRef = useRef(0)
@@ -355,7 +347,7 @@ export default function SecurityStationPage({
       if (lockedRef.current) return
       if (data.zoneScope !== undefined) {
         zoneScopeRef.current = data.zoneScope ?? null
-        rememberZoneScope(eventSlug, zoneScopeRef.current)
+        rememberStationZone(eventSlug, accountId, zoneScopeRef.current)
       }
       setAccess('ready')
       markDegraded(false)
@@ -377,7 +369,7 @@ export default function SecurityStationPage({
     } finally {
       refreshingRef.current = false
     }
-  }, [eventSlug, lockStation, markDegraded, readOffline, syncOffline, updateDeadline])
+  }, [accountId, eventSlug, lockStation, markDegraded, readOffline, syncOffline, updateDeadline])
 
   useEffect(() => {
     activeRef.current = true
@@ -425,9 +417,23 @@ export default function SecurityStationPage({
   // Con ingresos en el teléfono y señal, la cola sale cada ~25 s (como en el
   // panel) y no sólo con el latido de un minuto. Cada ingreso conserva su
   // espera propia (backoff): esto no martilla al servidor.
+  // Los agotados vuelven a la cola cada ~5 min (B8): no sólo con el evento
+  // 'online', que con el wifi conectado y el servidor intermitente no llega.
+  const lastReopenRef = useRef(Date.now())
   useEffect(() => {
     const timer = setInterval(() => {
-      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) void syncOffline()
+      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) {
+        const now = Date.now()
+        const reopen = shouldReopenExhausted({
+          pending: pendingRef.current,
+          due: pendingDueRef.current,
+          online: navigator.onLine,
+          lastReopenAt: lastReopenRef.current,
+          now,
+        })
+        if (reopen) lastReopenRef.current = now
+        void syncOffline({ reopen })
+      }
     }, CHECKIN_SYNC.intervalMs)
     return () => clearInterval(timer)
   }, [syncOffline])
@@ -555,7 +561,12 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
-        if (stationOutcomeAdmits(result.outcome)) void rememberStationAdmission(eventSlug, code, response?.admitted ?? null)
+        if (stationOutcomeAdmits(result.outcome)) {
+          void rememberStationAdmission(eventSlug, code, {
+            admitted: response?.admitted ?? null,
+            zoneScope: zoneScopeRef.current,
+          })
+        }
         // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
         // al próximo latido.
         if (pendingRef.current > 0) void syncOffline()

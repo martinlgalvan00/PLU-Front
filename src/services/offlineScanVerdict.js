@@ -1,7 +1,7 @@
 import { doorDate } from '../lib/doorClock.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
-import { ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
+import { competitorAccessWindowKey, ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
 import { WARMUP_ZONE_SCOPE, offlineWarmupAccess } from '../lib/warmupAccess.js'
 import {
   applyTicketZoneOutcome,
@@ -18,6 +18,18 @@ export function offlineTicketSyncable(entry) {
   return Boolean(entry?.qrToken || entry?.ticketId)
 }
 
+/**
+ * ¿El servidor marcó hoy como jornada no habilitada para esta entrada? La
+ * marca (`validityStatus`) es del día en que bajó la lista, que dice
+ * `accessWindowKey`. Si bajó otro día, no aplica; si no se sabe de qué día es,
+ * se toma como de hoy (pedir señal es seguro, dejar pasar no).
+ */
+function notEnabledToday(entry, now) {
+  if (entry.validityStatus !== 'not_available_today') return false
+  const key = String(entry.accessWindowKey ?? '')
+  return !key.startsWith('event_day:') || key === competitorAccessWindowKey(now)
+}
+
 /** Id de fila estable: la lista v2 no trae el token. */
 function offlineTicketRowId(entry) {
   return `tkt-${entry.ticketId ?? entry.qrToken ?? entry.qrHash ?? entry.ticketCode}`
@@ -32,7 +44,12 @@ export function buildOfflineScanResult(found, zoneScope) {
   if (!found) return { outcome: 'not_found', offline: true }
 
   const { kind, entry } = found
-  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally
+  // Otra credencial del mismo juego que abre la puerta general ya entró hoy:
+  // en la puerta general es la misma persona (PLU06 "con su otra credencial").
+  // Las demás zonas siguen con su regla (una vez por QR y día).
+  const bundleSiblingUsed =
+    kind === 'ticket' && Boolean(found.bundleSibling) && (zoneScope == null || zoneScope === 'gate_tickets')
+  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally || bundleSiblingUsed
 
   if (kind === 'ticket') {
     if (ticketRequiresLiveDoor(entry)) {
@@ -67,7 +84,14 @@ export function buildOfflineScanResult(found, zoneScope) {
         zoneScope,
       )
     }
-    const validity = ticketValidityStatus(entry, doorDate())
+    const now = doorDate()
+    const validity = ticketValidityStatus(entry, now)
+    // Una vigencia que no se resuelve o una jornada que su tipo no habilita:
+    // con señal el servidor la rechaza (PLU14). Sin señal no se aprueba. La
+    // excepción es "desde el primer escaneo": sin escanear todavía no tiene
+    // vigencia, y el servidor la arranca al registrarla.
+    const unresolved =
+      validity === TICKET_VALIDITY_STATUS.UNKNOWN && entry.validityMode !== 'from_first_scan'
     const verdict = alreadyUsed
       ? 'already_used'
       : entry.status !== 'pagada'
@@ -76,7 +100,9 @@ export function buildOfflineScanResult(found, zoneScope) {
           ? 'not_yet_valid'
           : validity === TICKET_VALIDITY_STATUS.EXPIRED
             ? 'expired'
-            : 'ready'
+            : unresolved || notEnabledToday(entry, now)
+              ? 'needs_online'
+              : 'ready'
     // Lista v2 sin `ticketId` (servidor viejo) y sin escanear el QR: no hay con
     // qué sincronizar el ingreso después. Pide señal en vez de encolarlo.
     const outcome = verdict === 'ready' && !offlineTicketSyncable(entry) ? 'needs_online' : verdict
@@ -87,6 +113,10 @@ export function buildOfflineScanResult(found, zoneScope) {
         offline: true,
         localList: true,
         canCheckIn: outcome === 'ready',
+        // La pantalla puede decir "entró con su otra credencial" (y cuál).
+        ...(bundleSiblingUsed && !entry.checkedInAt && !entry.checkedInLocally
+          ? { usedBy: 'bundle_sibling', siblingCredentialLabel: found.bundleSibling.credentialLabel ?? null }
+          : {}),
         qrToken: entry.qrToken,
         status: alreadyUsed ? 'usada' : entry.status,
         row: {
@@ -119,7 +149,9 @@ export function buildOfflineScanResult(found, zoneScope) {
   // Entrada en calor: decide con el dato de la lista y cuenta su propio
   // ingreso del día (ventana `warmup:`), no el de la puerta general.
   const warmup = zoneScope === WARMUP_ZONE_SCOPE ? offlineWarmupAccess(entry.warmup, doorDate()) : null
-  const used = warmup ? Boolean(warmup.checkedInAt) || Boolean(entry.checkedInLocally) : alreadyUsed
+  // La entrada en calor cuenta su propio ingreso de hoy, no el de la puerta
+  // general (marcas locales distintas, como las claves del servidor).
+  const used = warmup ? Boolean(warmup.checkedInAt) || Boolean(entry.warmupCheckedInLocally) : alreadyUsed
   const status = registrationCheckinStatus({
     status: entry.status,
     checkedInAt: used ? 'offline' : null,

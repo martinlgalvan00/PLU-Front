@@ -31,6 +31,8 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   getAllowlist: vi.fn(async () => db.allowlist),
   findInAllowlist: (...args) => db.find(...args),
   enqueueCheckin: (...args) => db.enqueue(...args),
+  // Sin juegos en esta lista: el hallazgo sale tal cual.
+  withBundleSibling: (_allowlist, found) => found,
 }))
 
 const { createTicketSigningKeys } = await import('../server/modules/ticketCredentials/ticketSigningKeys.js')
@@ -86,6 +88,8 @@ function row(t, extra = {}) {
     ticketTypeName: 'Entrada general',
     credentialScopes: [],
     status: 'pagada',
+    validFrom: '2020-01-01T03:00:00Z',
+    validUntil: '2099-01-01T03:00:00Z',
     ...extra,
   }
 }

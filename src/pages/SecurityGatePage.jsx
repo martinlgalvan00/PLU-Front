@@ -26,6 +26,7 @@ import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
 import { securityStationAccessError } from '../services/securityStation.js'
+import { sessionStationZone } from '../lib/stationZone.js'
 
 // Con el ConfigProvider de antd, igual que la ruta /checkin de App.jsx: sin él
 // la tabla de la lista toma el tema claro por defecto aunque la puerta esté
@@ -205,6 +206,8 @@ export default function SecurityGatePage({
           key={`${eventSlug}:${session.id}`}
           eventSlug={eventSlug}
           zoneName={session.securityZone?.name}
+          accountId={session.id}
+          sessionZone={sessionStationZone(session)}
           kiosk={kiosk}
           onExit={onExit}
           onReauthenticate={onReauthenticate}

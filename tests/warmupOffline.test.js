@@ -65,8 +65,15 @@ describe('entrada en calor sin señal (lista con el dato)', () => {
     })
     expect(buildOfflineScanResult(passedWarmup, 'athletes_coaches').outcome).toBe('already_used')
 
-    const admittedHere = registration({ competesDay: '2026-12-12', coachingDays: [] }, { checkedInLocally: true })
+    // Las marcas locales también van por zona: la de la entrada en calor
+    // frena ahí; la de la puerta general, no.
+    const admittedHere = registration(
+      { competesDay: '2026-12-12', coachingDays: [] },
+      { warmupCheckedInLocally: true },
+    )
     expect(buildOfflineScanResult(admittedHere, 'athletes_coaches').outcome).toBe('already_used')
+    const admittedAtMainGate = registration({ competesDay: '2026-12-12', coachingDays: [] }, { checkedInLocally: true })
+    expect(buildOfflineScanResult(admittedAtMainGate, 'athletes_coaches').outcome).toBe('ready')
   })
 
   it('el ingreso de ayer a la entrada en calor no frena el de hoy (lista de 36 h)', () => {

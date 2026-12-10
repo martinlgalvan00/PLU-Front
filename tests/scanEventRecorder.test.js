@@ -156,3 +156,19 @@ describe('recordScanEvents', () => {
     )
   })
 })
+
+describe('teléfono del ingreso en vivo (t5-5)', () => {
+  const base = { eventId: 'e1', outcome: 'checked_in', evidence: 'server', ticketId: 't1' }
+
+  it('guarda el teléfono del puesto en el rastro', () => {
+    const row = buildScanEventRow({ ...base, metadata: { stationDevice: 'station:7b2e-9d3f' } })
+    expect(row.metadata).toMatchObject({ stationDevice: 'station:7b2e-9d3f' })
+    expect(row.device_id).toBeNull()
+  })
+
+  it('descarta lo que no es un id de puesto', () => {
+    for (const stationDevice of ['7b2e', 'station:', 'station:<script>', 42, `station:${'x'.repeat(200)}`]) {
+      expect(buildScanEventRow({ ...base, metadata: { stationDevice } }).metadata.stationDevice).toBeUndefined()
+    }
+  })
+})
