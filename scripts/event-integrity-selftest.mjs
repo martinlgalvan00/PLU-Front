@@ -61,6 +61,16 @@ const seed = [
   ticket(16, { order_id: `'${ON}'` }),
   ticket(17, { attendee_dni: `''` }),
   ticket(18, { access_override_enabled: true, access_override_valid_from: AR('2026-12-01 00:00'), access_override_valid_until: AR('2026-12-11 23:59') }),
+  // Cobros: transferencia y efectivo
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider, manual_payment_channel, payment_proof_uploaded_at) values ('${u(931)}', '${E}', 100, 'cancelado', 'TORD-PROOF', 'manual', 'bank_transfer', now() - interval '2 days');`,
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider, manual_payment_channel) values ('${u(932)}', '${E}', 100, 'cancelado', 'TORD-CASH-VENCIDA', 'manual', 'cash_pitbull');`,
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider, manual_payment_channel, reservation_expires_at) values ('${u(933)}', '${E}', 100, 'pendiente', 'TORD-CASH-PEND', 'manual', 'cash_pitbull', '2026-12-11 09:00-03');`,
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider, manual_payment_channel, payment_proof_uploaded_at) values ('${u(934)}', '${E}', 100, 'pendiente', 'TORD-ESPERA', 'manual', 'bank_transfer', now() - interval '20 hours');`,
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider, manual_payment_channel) values ('${u(935)}', '${E}', 300, 'aprobado', 'TORD-SIN-AUDIT', 'manual', 'bank_transfer');`,
+  ticket(41, { order_id: `'${u(935)}'`, unit_price: 100 }),
+  `insert into public.ticket_orders(id, event_id, amount, status, reference, provider) values ('${u(936)}', '${E}', 100, 'aprobado', 'TORD-VACIA', 'manual');`,
+  `insert into public.ticket_types(id, event_id, name, price, quota, qr_validity_mode, access_usage_mode) values ('${u(914)}', '${E}', 'cupo1', 0, 1, 'event_days', 'once_per_event_day');`,
+  ticket(42, { ticket_type_id: `'${u(914)}'` }), ticket(43, { ticket_type_id: `'${u(914)}'` }),
   // Competidores
   reg(101, { event_day_id: 'null' }),
   reg(102, { event_day_id: `'${DF}'` }),
