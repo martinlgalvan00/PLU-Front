@@ -236,8 +236,10 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
       paperAdmitted: 1,
       paperRejected: 1,
     })
+    // Los puestos se agrupan por cuenta (20280121100000): el mismo teléfono en
+    // vivo y desde su cola es un solo puesto, con la etiqueta de la cuenta.
     const stations = snapshot.stations.map((station) => station.station)
-    expect(stations).toEqual(['dev-1'])
+    expect(stations).toEqual(['Puesto 1'])
     expect(snapshot.stations[0]).toMatchObject({ scansToday: 3, admittedToday: 2, offlineToday: 2 })
 
     const gates = Object.fromEntries(snapshot.byGate.map((row) => [row.gate, row.count]))
