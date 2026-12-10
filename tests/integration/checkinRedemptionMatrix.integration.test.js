@@ -1084,12 +1084,11 @@ describe('H. entradas compradas: transferencia y efectivo, hasta la puerta', { r
     await gateQr(subject, { caso: 'efectivo online pagado en la sede (en término)' }, admitted([KEY_TODAY]))
   })
 
-  // Hoy la reserva en efectivo vence (≈24 h), la orden se cancela sola y en la
-  // sede no hay cómo acreditarla: "Acreditar" pide comprobante y "Rehabilitar"
-  // no toma lo que venció el sistema. El arreglo está en
-  // fix/efectivo-en-sede-vencido (dd). `it.fails` hasta que entre: ahí este caso
-  // se pone rojo y hay que pasarlo a `it`.
-  it.fails('efectivo online vencido: en la sede se cobra y entra [HUECO CONOCIDO: hoy no se puede acreditar]', async () => {
+  // La reserva en efectivo vencía a las 24 h y en la sede no había cómo
+  // acreditarla. Desde 20280118100000 (aplicada en la base real el 10/12) la
+  // reserva dura hasta el día después del evento y, si igual vence, "Acreditar"
+  // la cobra sin comprobante. El caso exige que entre por cualquiera de los dos.
+  it('efectivo online vencido: en la sede se cobra y entra', async () => {
     const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra, { channel: 'cash_pitbull' })
     expect(response.status, JSON.stringify(response.body)).toBe(201)
     const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
