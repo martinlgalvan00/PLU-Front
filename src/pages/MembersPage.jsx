@@ -21,7 +21,7 @@ import { env } from '../config/env.js'
 import { isPaidCheckoutOpen } from '../lib/registrationSchedule.js'
 import { PRICING } from '../lib/constants.js'
 import { money } from '../lib/format.js'
-import { getFeaturedEvent, getPitbullClassicEvent } from '../lib/eventNavigation.js'
+import { getFeaturedEvent, getFutureEventsByDate, getPitbullClassicEvent } from '../lib/eventNavigation.js'
 import { isRegistrationOpen } from '../lib/status.js'
 import { getPublicEventStatus } from '../lib/publicRegistrationPhase.js'
 import { resolveEventPricing, resolveLiveComboOffer } from '../lib/eventPricing.js'
@@ -243,7 +243,8 @@ export default function MembersPage({
   const flowEvent = useMemo(() => {
     const isOpen = (event) => isRegistrationOpen(getPublicEventStatus(event))
     if (featuredEvent && isOpen(featuredEvent)) return featuredEvent
-    return events.find((event) => event && isOpen(event)) ?? null
+    // Por fecha y sin pasados: la lista del panel llega en cualquier orden.
+    return getFutureEventsByDate(events).find(isOpen) ?? null
   }, [events, featuredEvent])
   const goToEvent = () => {
     if (onSelectEvent && flowEvent) {

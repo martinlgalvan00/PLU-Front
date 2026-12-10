@@ -31,6 +31,10 @@ describe('la ruta que mandan los emails de pago', () => {
     expect(resolvePathnamePublicView('/login')).toBe('login')
     expect(resolvePathnamePublicView('/staff')).toBe('staffApplication')
     expect(resolvePathnamePublicView('/nacional')).toBe('national')
+    // Con mayúscula (teclado del teléfono, copiado de una historia) también.
+    expect(resolvePathnamePublicView('/Login')).toBe('login')
+    expect(resolvePathnamePublicView('/AFILIARSE')).toBe('members')
+    expect(resolvePathnamePublicView('/Afiliacion')).toBe('members')
     // La navegación interna sigue usando la canónica.
     expect(buildPublicViewPath('members')).toBe('/afiliacion')
   })
