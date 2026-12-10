@@ -22,6 +22,8 @@ import { isPaidCheckoutOpen } from '../lib/registrationSchedule.js'
 import { PRICING } from '../lib/constants.js'
 import { money } from '../lib/format.js'
 import { getFeaturedEvent, getPitbullClassicEvent } from '../lib/eventNavigation.js'
+import { isRegistrationOpen } from '../lib/status.js'
+import { getPublicEventStatus } from '../lib/publicRegistrationPhase.js'
 import { resolveEventPricing, resolveLiveComboOffer } from '../lib/eventPricing.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { MOTION_VIEWPORT } from '../motion/tokens.ts'
@@ -235,14 +237,22 @@ export default function MembersPage({
     }
     onNavigate(canUseAthleteCheckout ? 'competition' : 'register')
   }
+  // "Qué sigue" invita a inscribirse: tiene que apuntar a un meet con la
+  // inscripción abierta. El destacado si lo está; si cerró (la semana del
+  // torneo), el próximo abierto; sin ninguno, el calendario.
+  const flowEvent = useMemo(() => {
+    const isOpen = (event) => isRegistrationOpen(getPublicEventStatus(event))
+    if (featuredEvent && isOpen(featuredEvent)) return featuredEvent
+    return events.find((event) => event && isOpen(event)) ?? null
+  }, [events, featuredEvent])
   const goToEvent = () => {
-    if (onSelectEvent && featuredEvent) {
-      onSelectEvent(featuredEvent)
+    if (onSelectEvent && flowEvent) {
+      onSelectEvent(flowEvent)
       return
     }
     onNavigate?.('events')
   }
-  const canOpenFeaturedEvent = Boolean(onSelectEvent && featuredEvent)
+  const canOpenFlowEvent = Boolean(onSelectEvent && flowEvent)
 
   const gridClassName = [
     'membership-grid',
@@ -490,7 +500,7 @@ export default function MembersPage({
           <FlowList className="members-flow" {...railListProps}>
             <RailItem className="members-flow__door" {...railItemProps}>
               <h3 className="members-flow__title">
-                {canOpenFeaturedEvent ? featuredEvent.title : t('pages.members.flowCalendarTitle')}
+                {canOpenFlowEvent ? flowEvent.title : t('pages.members.flowCalendarTitle')}
               </h3>
               <p className="members-flow__text">{t('pages.members.flowEventLead')}</p>
               <button
@@ -499,7 +509,7 @@ export default function MembersPage({
                 onClick={goToEvent}
               >
                 <span>
-                  {canOpenFeaturedEvent
+                  {canOpenFlowEvent
                     ? t('pages.members.flowEventCta')
                     : t('pages.members.flowCalendarCta')}
                 </span>
