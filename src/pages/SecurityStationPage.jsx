@@ -1119,6 +1119,7 @@ export default function SecurityStationPage({
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
+            rescanReady={scan.outcome === 'uncertain' || scan.outcome === 'preview_uncertain'}
             privateStation
             dniLookup={!kiosk}
             onScan={handleScan}
