@@ -35,13 +35,19 @@ export default function StationDoorListDownload({ eventSlug, online = true }) {
             ? t('securityGate.station.list.throttled')
             : t('securityGate.station.list.hint')
 
+  const failed = online && (state.status === 'failed' || state.status === 'throttled')
+
   return (
     <section className="station-backup" aria-labelledby="station-backup-heading">
       <FileDown size={18} aria-hidden />
       <div className="station-backup__copy">
         <strong id="station-backup-heading">{t('securityGate.station.list.heading')}</strong>
+        {/* Región viva sin rol "status": el puesto ya tiene la suya (el
+            resultado del escaneo). Anuncia sólo lo que cambia al tocar
+            "Bajar lista"; una falla se anuncia como alerta. */}
         <span
-          role={state.status === 'failed' || state.status === 'throttled' ? 'alert' : 'status'}
+          aria-live="polite"
+          role={failed ? 'alert' : undefined}
           data-state={online ? state.status : 'offline'}
         >
           {message}

@@ -72,6 +72,19 @@ const RESULT_CLEAR_MS = 8_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
 
 /** Veredictos que llevan debajo qué hacer (admin.checkin.scanner.next.*). */
+// Estados propios del puesto que se dibujan como los del servidor: título
+// corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
+const STATION_BRIEF = new Set([
+  'offline',
+  'offline_not_found',
+  'offline_door_code',
+  'offline_dni',
+  'offline_no_list',
+  'offline_credential_invalid',
+  'member_code',
+  'dni_qr',
+  'dni_throttled',
+])
 const STATION_NEXT_STEPS = new Set([
   'checked_in',
   'already_used',
@@ -1069,9 +1082,11 @@ export default function SecurityStationPage({
             status === 'checked_in' && resultPerson?.practice
               ? t('securityGate.station.practice.admitted')
               : t(
-                  customStatus
-                    ? `securityGate.station.${status}`
-                    : `admin.checkin.scanner.outcome.${status}`,
+                  STATION_BRIEF.has(status)
+                    ? `securityGate.station.brief.${status}`
+                    : customStatus
+                      ? `securityGate.station.${status}`
+                      : `admin.checkin.scanner.outcome.${status}`,
                 )
           }
           person={resultPerson}
@@ -1080,7 +1095,9 @@ export default function SecurityStationPage({
           clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
           next={
-            !candidate && STATION_NEXT_STEPS.has(status)
+            !candidate && STATION_BRIEF.has(status)
+              ? t(`securityGate.station.briefNext.${status}`)
+              : !candidate && STATION_NEXT_STEPS.has(status)
               ? t(
                   status === 'not_found' && scan.viaDni
                     ? 'securityGate.station.dni.notFoundNext'

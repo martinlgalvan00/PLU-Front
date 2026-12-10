@@ -1306,6 +1306,30 @@ export default {
       offline_door_code: 'Spoken door codes cannot be checked offline. Scan the QR code or send them to the help desk.',
       member_code: 'The station does not look up member numbers. Ask for the QR, the XXX-XXX code or their ID; if they have none, send them to the help desk.',
       offline_dni: 'No ID lookup offline. Ask for the QR or the code, or use the paper list.',
+      // Station-only states drawn like "Already in": a short title on the
+      // colour band and the instruction below it.
+      brief: {
+        offline: 'Offline and no list',
+        offline_not_found: 'Not on the list',
+        offline_door_code: 'Spoken codes cannot be checked offline',
+        offline_dni: 'No ID lookup offline',
+        offline_no_list: 'No list on this phone',
+        offline_credential_invalid: 'Invalid credential',
+        member_code: 'Member numbers are not looked up',
+        dni_qr: 'That is an ID, not a ticket',
+        dni_throttled: 'ID lookups paused',
+      },
+      briefNext: {
+        offline: 'Send them to the help desk or use the paper list.',
+        offline_not_found: 'Do not let in: send them to the help desk.',
+        offline_door_code: 'Scan the QR or send them to the help desk.',
+        offline_dni: 'Ask for the QR or the code, or use the paper list.',
+        offline_no_list: 'Send them to the help desk or use the paper list.',
+        offline_credential_invalid: 'It was replaced or is not valid. Do not let in: send them to the help desk.',
+        member_code: 'Ask for the QR, the XXX-XXX code or their ID. If they have none, send them to the help desk.',
+        dni_qr: 'Do not admit. Ask for the ticket QR, or take the ID card and search it in the ID tab.',
+        dni_throttled: 'Paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
+      },
       list: {
         heading: 'Backup without the system',
         hint: 'Download the list when your shift starts. If the system is down, open it on your phone without signal and search it.',

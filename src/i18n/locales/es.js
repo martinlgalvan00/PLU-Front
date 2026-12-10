@@ -1318,6 +1318,30 @@ export default {
       offline_door_code: 'Sin señal el código dictado no se valida. Escaneá el QR o derivá a la mesa.',
       member_code: 'El puesto no busca por número de socio. Pedí el QR, el código XXX-XXX o el DNI; si no tiene nada, derivá a la mesa.',
       offline_dni: 'Sin señal no se busca por DNI. Pedí el QR o el código, o usá la planilla.',
+      // Estados propios del puesto con el mismo dibujo que "Ya ingresó":
+      // un título corto en la banda de color y la indicación debajo.
+      brief: {
+        offline: 'Sin señal y sin lista',
+        offline_not_found: 'No está en la lista',
+        offline_door_code: 'Sin señal el código dictado no se valida',
+        offline_dni: 'Sin señal no se busca por DNI',
+        offline_no_list: 'Sin lista en el teléfono',
+        offline_credential_invalid: 'Credencial no válida',
+        member_code: 'No se busca por número de socio',
+        dni_qr: 'Es un DNI, no una entrada',
+        dni_throttled: 'Búsquedas por DNI en pausa',
+      },
+      briefNext: {
+        offline: 'Derivá a la mesa o usá la planilla en papel.',
+        offline_not_found: 'No pasa: derivá a la mesa.',
+        offline_door_code: 'Escaneá el QR o derivá a la mesa.',
+        offline_dni: 'Pedí el QR o el código, o usá la planilla.',
+        offline_no_list: 'Derivá a la mesa o usá la planilla en papel.',
+        offline_credential_invalid: 'Fue reemplazada o no es válida. No pasa: derivá a la mesa.',
+        member_code: 'Pedí el QR, el código XXX-XXX o el DNI. Si no tiene nada, derivá a la mesa.',
+        dni_qr: 'No pasa. Pedí el QR de la entrada, o el DNI en mano y buscalo en la pestaña DNI.',
+        dni_throttled: 'Se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
+      },
       list: {
         heading: 'Respaldo sin sistema',
         hint: 'Bajá la lista al empezar el turno. Si el sistema no anda, la abrís en el teléfono sin señal y la buscás con la lupa.',

@@ -517,7 +517,7 @@ export const PracticaAtletaEnCalor = {
 export const NumeroDeSocioALaMesa = {
   play: async ({ canvasElement }) => {
     const canvas = await scanByCode(canvasElement, '26 865')
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no busca por número de socio'))
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('No se busca por número de socio. Pedí el QR'))
     await expect(stationPosts).toHaveLength(0)
   },
 }
@@ -616,7 +616,13 @@ export const DniFrenoDeBusquedas = {
   beforeEach: mockDniStation({ throttled: true }),
   play: async ({ canvasElement }) => {
     const canvas = await searchByDni(canvasElement)
-    await expect(await canvas.findByText(/muchas búsquedas por dni/i, {}, { timeout: 15000 })).toBeVisible()
+    // Título corto en la banda y qué hacer debajo (el anuncio lee los dos).
+    const verdict = await canvas.findByText(/^búsquedas por dni en pausa$/i, { selector: 'strong' }, { timeout: 10000 })
+    await waitFor(() => expect(verdict).toBeVisible())
+    await waitFor(() =>
+      expect(canvas.getByText(/pedí el qr o el código xxx-xxx/i, { selector: 'p.station-result__next' })).toBeVisible(),
+    )
+    await expect(canvas.getByRole('status')).toHaveTextContent(/en pausa\. se frena unos minutos/i)
     await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).toBeNull()
   },
 }

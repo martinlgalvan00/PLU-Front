@@ -28,7 +28,10 @@ describe('lista de respaldo del puesto: descarga', () => {
   it('arranca con la consigna y una sola acción, rotulada por su título', () => {
     renderDownload()
     expect(screen.getByRole('region', { name: /respaldo sin sistema/i })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toMatch(/al empezar el turno/i)
+    expect(screen.getByText(/al empezar el turno/i)).toBeTruthy()
+    // La consigna fija no compite con el estado del escaneo del puesto.
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(button().disabled).toBe(false)
   })
 
@@ -41,9 +44,10 @@ describe('lista de respaldo del puesto: descarga', () => {
     expect(downloadStationDoorList).toHaveBeenCalledTimes(1)
     expect(button().getAttribute('aria-busy')).toBe('true')
     expect(button().disabled).toBe(true)
-    expect(screen.getByRole('status').textContent).toMatch(/preparando/i)
+    expect(screen.getByText(/preparando/i).getAttribute('aria-live')).toBe('polite')
     finish(12)
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/12 personas/))
+    await waitFor(() => expect(screen.getByText(/12 personas/)).toBeTruthy())
+    expect(screen.queryByRole('status')).toBeNull()
     expect(button().disabled).toBe(false)
     expect(button().hasAttribute('aria-busy')).toBe(false)
   })
@@ -52,7 +56,7 @@ describe('lista de respaldo del puesto: descarga', () => {
     downloadStationDoorList.mockResolvedValue(1)
     renderDownload()
     fireEvent.click(button())
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/1 persona\./))
+    await waitFor(() => expect(screen.getByText(/1 persona\./)).toBeTruthy())
   })
 
   it('el freno de descargas (429) avisa como alerta y deja reintentar', async () => {
@@ -77,7 +81,8 @@ describe('lista de respaldo del puesto: descarga', () => {
   it('sin señal no se puede bajar y explica que use la que ya tiene', () => {
     renderDownload({ online: false })
     expect(button().disabled).toBe(true)
-    expect(screen.getByRole('status').textContent).toMatch(/se baja con señal/i)
+    expect(screen.getByText(/se baja con señal/i)).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
     fireEvent.click(button())
     expect(downloadStationDoorList).not.toHaveBeenCalled()
   })
