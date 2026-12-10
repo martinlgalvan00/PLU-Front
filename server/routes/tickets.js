@@ -175,6 +175,7 @@ import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import { doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
+import { parseStationDniCode } from '../../shared/stationDniCode.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -257,6 +258,7 @@ import {
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
+import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
 
 const attendeeSchema = z.object({
   fullName: z.string().trim().min(3),
@@ -3196,7 +3198,81 @@ export function createTicketRoutes({
     return { athleteDoor: true, credentialToken, registrationId, credential, eventId }
   }
 
+  /**
+   * Búsqueda por DNI del puesto (`DNI:<número>`, shared/stationDniCode.js).
+   * Trae las credenciales vigentes de ESE DNI en el evento del puesto y las
+   * resuelve como si se hubiera escaneado cada QR. No elige todavía: la
+   * elección necesita el evento validado y la zona (`pickStationDniTarget`).
+   * Nunca devuelve la lista al puesto.
+   */
+  async function lookupStationDni(req, eventSlug, { dni, via }) {
+    if (!stationDniAttempts.check(req.auth.user.id).ok) {
+      throw new HttpError(429, 'Demasiadas búsquedas por DNI. Esperá un momento.', { code: 'dni_lookup_throttled' })
+    }
+    const eventId = await repo().resolveEventIdBySlug(eventSlug)
+    const matches = eventId ? await repo().lookupCheckinCredentials(eventId, { dni }) : []
+    const candidates = []
+    for (const match of matches) {
+      if (!match?.code || match.status === 'cancelada') continue
+      const found = await lookupStationCredential(req, eventSlug, match.code).catch((error) => {
+        if (error.status === 400 || error.status === 404) return null
+        throw error
+      })
+      if (found) candidates.push(found)
+    }
+    return { dniLookup: { via, fingerprint: dniFingerprint(dni) }, candidates }
+  }
+
+  // Si ninguna credencial del DNI pasa, se muestra el rechazo más útil para
+  // la puerta: "ya ingresó" dice más que "otra zona".
+  const DNI_FALLBACK_RANK = { already_used: 0, not_ready: 1, wrong_zone: 2 }
+
+  /**
+   * De las credenciales del DNI, la que sirve en esta puerta: la primera que
+   * el preview no rechaza (un entrenador tiene Espectador para la tribuna y
+   * ENTRENADOR para la entrada en calor; quien compró los dos días tiene dos
+   * pases). Lee lo mismo que el preview, sin escribir. Cuenta en el freno
+   * por cuenta: lo que no encuentra a nadie suma a los fallos.
+   */
+  async function pickStationDniTarget(req, event, zoneScope, located) {
+    const targets = []
+    for (const found of located.candidates) {
+      try {
+        const target = matchStationCredential(req, event, found)
+        if (target) targets.push(target)
+      } catch (error) {
+        if (!error?.status || error.status >= 500) throw error
+      }
+    }
+    let chosen = null
+    let chosenRank = Infinity
+    for (const target of targets) {
+      const person = target.registrationId
+        ? await stationPerson(req, event, target).catch(() => null)
+        : null
+      const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
+        target,
+        ticket: { status: target.ticketStatus ?? null },
+        zoneScope,
+        person,
+      })
+      if (!early) {
+        chosen = target
+        break
+      }
+      const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
+      if (rank < chosenRank) {
+        chosen = target
+        chosenRank = rank
+      }
+    }
+    stationDniAttempts.record(req.auth.user.id, Boolean(chosen))
+    return chosen
+  }
+
   async function lookupStationCredential(req, eventSlug, rawCode) {
+    const dniLookup = parseStationDniCode(rawCode)
+    if (dniLookup) return lookupStationDni(req, eventSlug, dniLookup)
     const prepared = prepareCheckinScan(rawCode)
     if (prepared.kind === 'door') {
       if (!doorCodeAttempts.check(req.auth.user.id).ok) {
@@ -3640,8 +3716,11 @@ export function createTicketRoutes({
   // Un código dictado comparte el balde de IP de /door-code y /checkin/lookup
   // (además del freno por cuenta). El QR no: varios puestos detrás del wifi
   // del estadio no tienen que quedarse sin cupo por los códigos tipeados.
+  // La búsqueda por DNI también: es lo más fácil de probar al azar.
   const stationDoorCodeLimiter = (req, res, next) =>
-    normalizeGateCode(req.validatedBody?.code) ? doorCodeLookupLimiter(req, res, next) : next()
+    normalizeGateCode(req.validatedBody?.code) || parseStationDniCode(req.validatedBody?.code)
+      ? doorCodeLookupLimiter(req, res, next)
+      : next()
 
   router.post(
     '/checkin/station',
@@ -3677,7 +3756,27 @@ export function createTicketRoutes({
         let personRead = null
         let verdict = null
         try {
-          target = matchStationCredential(req, event, await lookupRead)
+          const lookup = await lookupRead
+          if (lookup?.dniLookup) {
+            target = await pickStationDniTarget(req, event, zoneScope, lookup)
+            // El rastro dice que entró por DNI y con qué huella (con clave),
+            // nunca el número. Tampoco va el DNI a los logs.
+            scan.metadata = {
+              lookup: { via: `dni_${lookup.dniLookup.via}`, fingerprint: lookup.dniLookup.fingerprint },
+            }
+            logger.info('checkin.station_dni_lookup', {
+              eventId: event.id,
+              actor: user.id ?? null,
+              gate,
+              mode: mode ?? 'commit',
+              via: lookup.dniLookup.via,
+              found: Boolean(target),
+              candidates: lookup.candidates.length,
+              fingerprint: lookup.dniLookup.fingerprint,
+            })
+          } else {
+            target = matchStationCredential(req, event, lookup)
+          }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {
             throw new HttpError(410, 'El evento terminó y el puesto está cerrado.', { code: 'security_event_closed' })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PRACTICE_DNIS,
   PRACTICE_DOOR_CODES,
   PRACTICE_KINDS,
   parsePracticeScan,
@@ -37,6 +38,15 @@ describe('QR de práctica', () => {
       const prepared = prepareCheckinScan(code)
       expect(prepared.kind === 'door' ? prepared.display : code).toBe(code)
     }
+  })
+
+  it('los DNI de práctica se reconocen en la pestaña DNI y tipeados en Código', () => {
+    expect(parsePracticeScan(`DNI:${PRACTICE_DNIS.athlete}`)).toEqual({ kind: 'athlete', copy: 0, dni: true })
+    expect(parsePracticeScan('00.000.002')).toEqual({ kind: 'coach', copy: 0, dni: true })
+    expect(parsePracticeScan(`DNI:${PRACTICE_DNIS.spectator}:barcode`)).toEqual({ kind: 'spectator', copy: 0, dni: true })
+    // Ningún DNI real empieza con ceros: un documento cualquiera no es práctica.
+    expect(parsePracticeScan('DNI:30123456')).toBeNull()
+    expect(parsePracticeScan('30123456')).toBeNull()
   })
 
   it('nada real se toma por práctica', () => {

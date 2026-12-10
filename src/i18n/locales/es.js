@@ -1316,7 +1316,16 @@ export default {
       queued_offline: 'Pasa · guardado sin señal',
       offline_not_found: 'No está en la lista del teléfono. No pasa: derivá a la mesa.',
       offline_door_code: 'Sin señal el código dictado no se valida. Escaneá el QR o derivá a la mesa.',
-      member_code: 'El puesto no busca por número de socio. Pedí el QR o el código XXX-XXX; si no lo tiene, derivá a la mesa.',
+      member_code: 'El puesto no busca por número de socio. Pedí el QR, el código XXX-XXX o el DNI; si no tiene nada, derivá a la mesa.',
+      offline_dni: 'Sin señal no se busca por DNI. Pedí el QR o el código, o usá la planilla.',
+      dni: {
+        mode: 'DNI',
+        modeShort: 'DNI',
+        label: 'DNI de la persona',
+        hint: 'Pedile el documento y escribí el número completo. Solo aparece quien tiene entrada o inscripción en este evento.',
+        submit: 'Buscar',
+        notFoundNext: 'No figura con ese DNI en este evento. No pasa: derivá a la mesa.',
+      },
       offline_no_list: 'Sin lista guardada en este teléfono. Derivá a la mesa o usá la planilla en papel.',
       offline_credential_invalid: 'Credencial no válida o reemplazada. No pasa: derivá a la mesa.',
       offlineNote: {
@@ -1412,13 +1421,13 @@ export default {
           },
           manual: {
             title: 'Cuando el QR no se lee',
-            summary: 'Las entradas y la credencial del atleta traen un código de seis caracteres (XXX-XXX) debajo del QR. Sin QR ni código, va a la mesa.',
+            summary: 'Las entradas y la credencial del atleta traen un código de seis caracteres (XXX-XXX) debajo del QR. Sin QR ni código, se busca por DNI con el documento en la mano.',
             steps: [
               'Tocá Código.',
               'Escribí el código de la entrada o de la credencial del atleta. El guion y las mayúsculas se ponen solos.',
               'Tocá Verificar: aparece la misma ficha que con el QR.',
               'Confirmá el ingreso.',
-              'Sin QR ni código XXX-XXX (solo DNI o número de socio): este puesto no los busca. Derivá a la mesa.',
+              'Sin QR ni código: tocá DNI, pedile el documento y escribí el número completo. Aparece la misma ficha: cotejá la cara con la foto del documento y confirmá. El número de socio no se busca; si no figura, derivá a la mesa.',
             ],
           },
           reject: {
@@ -1516,7 +1525,7 @@ export default {
               'Es el QR de su cuenta, no una entrada: logo de PLU al centro y un anillo que gira.',
               'Debajo, "En vivo" con la hora corriendo. Si la hora está quieta, puede ser una captura: pedile que abra su cuenta.',
               'La ficha del puesto trae su foto: la cara tiene que ser la misma.',
-              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, derivá a la mesa: este puesto no busca por número de socio ni por DNI.',
+              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, buscalo en DNI con su documento. Si no figura, derivá a la mesa.',
             ],
           },
           coach: {

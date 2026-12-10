@@ -35,6 +35,22 @@ export const PRACTICE_DOOR_CODES = Object.freeze({
   spectator: 'PRA-ESP',
 })
 
+/**
+ * DNI de práctica para la pestaña DNI del puesto. Ningún documento real
+ * empieza con ceros, así que nunca chocan con una persona: 00.000.001 atleta,
+ * 00.000.002 entrenador, 00.000.003 espectador. Igual que los QR de práctica,
+ * no salen del teléfono.
+ */
+export const PRACTICE_DNIS = Object.freeze({
+  athlete: '00000001',
+  coach: '00000002',
+  spectator: '00000003',
+})
+
+const DNI_KIND = Object.freeze(
+  Object.fromEntries(Object.entries(PRACTICE_DNIS).map(([kind, dni]) => [dni, kind])),
+)
+
 const DOOR_CODE_KIND = Object.freeze(
   Object.fromEntries(Object.entries(PRACTICE_DOOR_CODES).map(([kind, code]) => [code, kind])),
 )
@@ -57,6 +73,12 @@ export function parsePracticeScan(raw) {
   if (qr) {
     const kind = SLUG_KIND[qr[1].toLowerCase()]
     return kind ? { kind, copy: Number(qr[2]) } : null
+  }
+  // `DNI:00000001` (pestaña DNI) o el número tipeado en Código.
+  const dni = /^(?:DNI:)?([\d.\s-]+?)(?::(?:typed|barcode))?$/i.exec(text)
+  if (dni) {
+    const kind = DNI_KIND[dni[1].replace(/\D/g, '')]
+    if (kind) return { kind, copy: 0, dni: true }
   }
   const compact = text.toUpperCase().replace(/[\s-]+/g, '')
   if (compact.length === 6) {

@@ -1,34 +1,19 @@
 import { useId, useState } from 'react'
 import Button from '../ui/Button.jsx'
 import { Field } from '../ui/FormFields.jsx'
-import Pill from '../ui/Pill.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { parsePaperLines } from '../../lib/paperSheetLines.js'
 import { digitizePaperSheet } from '../../services/ticketApi.js'
+import PaperDigitizationResults from './PaperDigitizationResults.jsx'
 import '../../styles/pages/admin-event-security.css'
 
 const MAX_ROWS = 50
-const OUTCOME_TONE = {
-  checked_in: 'success',
-  already_used: 'warning',
-  other_day: 'warning',
-  ambiguous: 'warning',
-  not_ready: 'danger',
-  not_yet_valid: 'danger',
-  expired: 'danger',
-  wrong_zone: 'danger',
-  not_found: 'danger',
-  invalid_ref: 'danger',
-  invalid_time: 'danger',
-  invalid: 'danger',
-}
-
 /**
  * Carga de una planilla de contingencia marcada a mano. Cada fila pasa por la
  * misma regla de ingreso que el QR; los choques se muestran, no se pisan.
  */
 export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizePaperSheet }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const linesId = useId()
   const hintId = useId()
   const [listReference, setListReference] = useState('')
@@ -37,11 +22,6 @@ export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizeP
   const [error, setError] = useState('')
   const [response, setResponse] = useState(null)
   const { entries, invalid } = parsePaperLines(text)
-  const timeFormatter = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'America/Argentina/Buenos_Aires',
-  })
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -82,9 +62,6 @@ export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizeP
       setBusy(false)
     }
   }
-
-  const results = response?.results ?? []
-  const admitted = results.filter((row) => row.outcome === 'checked_in').length
 
   return (
     <section
@@ -138,50 +115,7 @@ export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizeP
         </Button>
       </form>
 
-      {response ? (
-        <div className="admin-paper-digitization__result" role="status">
-          <p>
-            {t('admin.eventEditor.security.paper.summary', { admitted, total: results.length })}
-            {response.listStatus === 'superseded' || response.listStatus === 'unregistered' ? (
-              <>
-                {' '}
-                <Pill tone="warning">
-                  {t(`admin.eventEditor.security.paper.listStatus.${response.listStatus}`)}
-                </Pill>
-              </>
-            ) : null}
-          </p>
-          <ul>
-            {results.map((row) => (
-              <li key={row.ref}>
-                <code>{row.ref}</code>
-                <Pill tone={OUTCOME_TONE[row.outcome] ?? 'neutral'}>
-                  {t(`admin.eventEditor.security.paper.outcome.${row.outcome}`)}
-                </Pill>
-                {row.previous ? (
-                  <span>
-                    {row.previous.sameList
-                      ? t('admin.eventEditor.security.paper.previousSame')
-                      : t('admin.eventEditor.security.paper.previous', {
-                          time: row.previous.at ? timeFormatter.format(new Date(row.previous.at)) : '—',
-                          gate: row.previous.gate || '—',
-                        })}
-                  </span>
-                ) : null}
-                {row.dayLocked ? <span>{t('admin.eventEditor.security.paper.dayLocked')}</span> : null}
-                {row.dayConflict ? (
-                  <Pill tone="danger">
-                    {t('admin.eventEditor.security.paper.dayConflict', { day: row.lockedDay ?? '' })}
-                  </Pill>
-                ) : null}
-                {row.dayLockFailed ? (
-                  <Pill tone="warning">{t('admin.eventEditor.security.paper.dayLockFailed')}</Pill>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {response ? <PaperDigitizationResults response={response} /> : null}
     </section>
   )
 }

@@ -58,6 +58,7 @@ import {
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
+import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 
 const ACCESS_REFRESH_MS = 60_000
@@ -77,6 +78,7 @@ const STATION_NEXT_STEPS = new Set([
   'not_ready',
   'no_registration',
   'expired',
+  'door_malformed',
 ])
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
@@ -129,6 +131,7 @@ const OFFLINE_STATUSES = new Set([
   'queued_offline',
   'offline_not_found',
   'offline_door_code',
+  'offline_dni',
   'offline_no_list',
   'offline_credential_invalid',
 ])
@@ -453,6 +456,16 @@ export default function SecurityStationPage({
       scanningRef.current = true
       setBusy(true)
       setGate('idle')
+      // La lista del teléfono no tiene DNI (sólo huellas de los QR): sin
+      // servidor, la búsqueda por DNI no se puede validar.
+      const viaDni = Boolean(parseStationDniCode(code))
+      if (viaDni && (!navigator.onLine || Date.now() < degradedUntilRef.current)) {
+        showScan({ ...NO_SCAN, outcome: 'offline_dni' })
+        playCheckinFeedback('invalid', feedback)
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
       if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
         try {
           await scanOffline(code, feedback)
@@ -491,7 +504,7 @@ export default function SecurityStationPage({
         if (!activeRef.current || lockedRef.current) return
         updateDeadline(result.closesAt)
         if (lockedRef.current) return
-        showScan(normalizeStationScan(result))
+        showScan({ ...normalizeStationScan(result), viaDni })
         playCheckinFeedback(
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
@@ -509,7 +522,7 @@ export default function SecurityStationPage({
         // 429: el servidor no registró nada (límite de pedidos de la cuenta,
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
-        if (outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
+        if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
           await scanOffline(code, feedback)
           return
@@ -523,7 +536,7 @@ export default function SecurityStationPage({
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
         // registrado, la cola lo reconoce como el mismo ingreso al sincronizar.
-        else if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
+        else if (!viaDni && outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
           if (stationFailureIsOutage(error)) markDegraded(true)
           const offlineOutcome = await scanOffline(code, feedback)
           // Ya pasó con la lista y quedó en la cola, que reconcilia con el
@@ -626,7 +639,11 @@ export default function SecurityStationPage({
    * responde con el ingreso ya hecho y se muestra tal cual.
    */
   const handleScan = useCallback(
-    async (code, feedback) => {
+    async (scanned, feedback) => {
+      // Un DNI tipeado en Código (7 u 8 dígitos, nada más) es la búsqueda por
+      // DNI: el número de socio no se busca en el puesto, el documento sí.
+      let code = scanned
+      if (!kiosk && !parseStationDniCode(code) && normalizeDni(code)) code = buildStationDniCode(code)
       // QR de práctica (hoja de entrenamiento): antes del servidor y de la
       // lista sin señal, así nunca se registra, se encola ni se audita.
       const practice = parsePracticeScan(code)
@@ -643,10 +660,22 @@ export default function SecurityStationPage({
         openCandidate(code, feedback, { person, local: true, practice: true })
         return
       }
+      // Búsqueda por DNI (tercera vía): necesita al servidor. Sin señal se dice
+      // en vez de probar la lista, que no tiene documentos.
+      const viaDni = Boolean(parseStationDniCode(code))
+      if (viaDni) {
+        if (kiosk) return
+        if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+        if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'offline_dni' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
+      }
       // El puesto no busca por número de socio (decisión de privacidad): ni con
       // señal ni contra la lista del teléfono. Se deriva a la mesa. Un código
       // con letras ambiguas (O, 0, I, 1, L) se explica en vez de "inválido".
-      const typed = prepareCheckinScan(code).kind
+      const typed = viaDni ? 'dni' : prepareCheckinScan(code).kind
       if (typed === 'member' || typed === 'malformed') {
         if (candidateRef.current || scanningRef.current || lockedRef.current) return
         const outcome = typed === 'member' ? 'member_code' : 'door_malformed'
@@ -688,7 +717,7 @@ export default function SecurityStationPage({
             const response = await scanSecurityStation(eventSlug, code, { preview: true })
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
-            result = { ...normalizeStationScan(response), local: false }
+            result = { ...normalizeStationScan(response), local: false, viaDni }
           } catch (error) {
             if (!activeRef.current || lockedRef.current) return
             const reason = securityStationAccessError(error)
@@ -702,9 +731,11 @@ export default function SecurityStationPage({
             // se identifica con la lista. Con 429 el servidor sí contesta: no
             // se pasa a "sin respuesta" por 30 s, y un código dictado (que la
             // lista no valida) dice "esperá un momento", no "sin señal".
+            // El DNI tampoco: la lista no lo tiene.
             const listFallback =
-              outcome === 'uncertain' ||
-              (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door')
+              !viaDni &&
+              (outcome === 'uncertain' ||
+                (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door'))
             if (listFallback && (await getAllowlist(eventSlug).catch(() => null))) {
               if (outcome === 'uncertain' && stationFailureIsOutage(error)) markDegraded(true)
               result = await previewOffline()
@@ -815,6 +846,7 @@ export default function SecurityStationPage({
     'degraded_ready',
     'offline_not_found',
     'offline_door_code',
+    'offline_dni',
     'offline_no_list',
     'offline_credential_invalid',
     'member_code',
@@ -976,7 +1008,11 @@ export default function SecurityStationPage({
           note={localNote}
           next={
             !candidate && STATION_NEXT_STEPS.has(status)
-              ? t(`admin.checkin.scanner.next.${status}`)
+              ? t(
+                  status === 'not_found' && scan.viaDni
+                    ? 'securityGate.station.dni.notFoundNext'
+                    : `admin.checkin.scanner.next.${status}`,
+                )
               : ''
           }
         />
@@ -1050,6 +1086,7 @@ export default function SecurityStationPage({
             compact
             holdRepeat
             privateStation
+            dniLookup={!kiosk}
             onScan={handleScan}
           />
         )}

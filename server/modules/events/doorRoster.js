@@ -23,7 +23,7 @@ const IN_CHUNK = 150
 const ATHLETE_COLUMNS = 'id, full_name, document_id, birth_date, sex'
 const COACH_COLUMNS = 'coach_athlete_id, coach_name, coach_self_coached'
 
-function isMissingSchema(error) {
+export function isMissingSchema(error) {
   return (
     Boolean(error) &&
     (isMissingRelation(error) || isMissingSchemaColumn(error) || error.code === '42P01')
@@ -31,7 +31,7 @@ function isMissingSchema(error) {
 }
 
 /** Todas las filas de una consulta, de a PAGE (PostgREST corta en 1000). */
-async function selectAll(buildQuery, message) {
+export async function selectAll(buildQuery, message) {
   const rows = []
   for (let from = 0; ; from += PAGE) {
     const page =
@@ -42,11 +42,11 @@ async function selectAll(buildQuery, message) {
 }
 
 /** `.in()` partido en tandas: 250 UUIDs juntos arman una URL demasiado larga. */
-async function selectIn(client, table, columns, ids, message) {
+export async function selectIn(client, table, columns, ids, message, column = 'id') {
   const rows = []
   for (let index = 0; index < ids.length; index += IN_CHUNK) {
     const chunk = ids.slice(index, index + IN_CHUNK)
-    const result = await client.from(table).select(columns).in('id', chunk)
+    const result = await client.from(table).select(columns).in(column, chunk)
     if (result.error) return { rows, error: result.error }
     rows.push(...assertSupabaseResult(result, message))
   }
@@ -122,6 +122,7 @@ export function assembleDoorRoster({
       : (athlete.coach_name ?? null)
     return {
       registrationId: registration.id,
+      athleteId: registration.athlete_id ?? null,
       fullName: athlete.full_name ?? '',
       documentId: athlete.document_id ?? '',
       birthDate: athlete.birth_date ?? null,
@@ -233,6 +234,9 @@ export async function loadDoorRoster(client, eventSlug) {
   return {
     eventId: event.id,
     event: { slug: event.slug, title: event.title, startsAt: event.starts_at },
+    // Para la planilla de puerta completa (doorSheet.js), que nombra los días
+    // de cada entrada. La ruta del padrón no los devuelve.
+    days,
     rows: assembleDoorRoster({ registrations, athletes, days, sessions, coachLinks, coachNames }),
   }
 }

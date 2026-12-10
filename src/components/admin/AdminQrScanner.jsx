@@ -21,6 +21,7 @@ import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraErr
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
 import { qrScanRegion } from '../../lib/qrScanRegion.js'
+import { buildStationDniCode, formatDni, normalizeDni } from '../../../shared/stationDniCode.js'
 
 // Tras tantas lecturas fallidas seguidas del detector nativo se pasa a jsQR
 // (a ~10 lecturas por segundo, unos 2 s).
@@ -74,6 +75,9 @@ export default function AdminQrScanner({
   onFeedbackPrefsChange,
   onScan,
   privateStation = false,
+  // Puesto de Seguridad: suma la pestaña DNI (tercera vía, con el número
+  // completo). Lo que se busca sale por `onScan` como `DNI:<número>`.
+  dniLookup = false,
 }) {
   const { t } = useI18n()
   const videoRef = useRef(null)
@@ -81,6 +85,7 @@ export default function AdminQrScanner({
   const lastScanRef = useRef({ value: '', at: 0 })
   const [mode, setMode] = useState('camera')
   const [manualValue, setManualValue] = useState('')
+  const [dniValue, setDniValue] = useState('')
   const [listening, setListening] = useState(false)
   const [speechNote, setSpeechNote] = useState('')
   const [cameraError, setCameraError] = useState(null)
@@ -139,8 +144,11 @@ export default function AdminQrScanner({
     () => [
       ['camera', t('admin.checkin.scanner.modeCamera'), t('admin.checkin.scanner.modeCameraShort')],
       ['manual', t('admin.checkin.scanner.modeManual'), t('admin.checkin.scanner.modeManualShort')],
+      ...(dniLookup
+        ? [['dni', t('securityGate.station.dni.mode'), t('securityGate.station.dni.modeShort')]]
+        : []),
     ],
-    [t],
+    [dniLookup, t],
   )
 
   function updateFeedbackPrefs(next) {
@@ -555,6 +563,13 @@ export default function AdminQrScanner({
     }
   }
 
+  function handleDniSubmit(event) {
+    event.preventDefault()
+    const code = buildStationDniCode(dniValue)
+    if (code && emitScan(code, 'manual')) setDniValue('')
+  }
+
+  const dniReady = Boolean(normalizeDni(dniValue))
   const cameraBlocked = mode === 'camera' && Boolean(cameraError) && cameraError !== 'unsupported'
   const cameraErrorKind = ['missing', 'busy', 'unknown'].includes(cameraError) ? cameraError : 'permission'
   const cameraMessageKey = cameraErrorKind === 'permission'
@@ -566,7 +581,7 @@ export default function AdminQrScanner({
 
   return (
     <section
-      className={`admin-checkin-scanner${compact ? ' admin-checkin-scanner--compact' : ''}`}
+      className={`admin-checkin-scanner${compact ? ' admin-checkin-scanner--compact' : ''}${dniLookup ? ' admin-checkin-scanner--dni' : ''}`}
       aria-label={t('admin.checkin.scanner.title')}
     >
       <div className="admin-checkin-scanner__top">
@@ -758,6 +773,41 @@ export default function AdminQrScanner({
             </p>
           )}
         </div>
+      ) : mode === 'dni' ? (
+        <form className="admin-checkin-scanner__manual admin-checkin-scanner__manual--dni" onSubmit={handleDniSubmit}>
+          <label className="admin-checkin-scanner__manual-label" htmlFor="admin-checkin-dni">
+            {t('securityGate.station.dni.label')}
+          </label>
+          <div className="admin-checkin-scanner__manual-row">
+            <input
+              id="admin-checkin-dni"
+              className="admin-checkin-scanner__manual-input"
+              autoComplete="off"
+              disabled={disabled || halted}
+              enterKeyHint="search"
+              inputMode="numeric"
+              maxLength={10}
+              name="checkin-dni"
+              placeholder="30.123.456"
+              aria-describedby="admin-checkin-dni-hint"
+              spellCheck={false}
+              value={dniValue}
+              onChange={(event) => setDniValue(formatDni(event.target.value))}
+            />
+            <div className="admin-checkin-scanner__manual-actions">
+              <button
+                type="submit"
+                className="btn btn--primary btn--sm"
+                disabled={disabled || halted || !dniReady}
+              >
+                {t('securityGate.station.dni.submit')}
+              </button>
+            </div>
+          </div>
+          <p id="admin-checkin-dni-hint" className="admin-checkin-scanner__manual-hint">
+            {t('securityGate.station.dni.hint')}
+          </p>
+        </form>
       ) : (
         <form className="admin-checkin-scanner__manual" onSubmit={handleManualSubmit}>
           <label className="admin-checkin-scanner__manual-label" htmlFor="admin-checkin-manual">

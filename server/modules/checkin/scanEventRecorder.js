@@ -105,6 +105,21 @@ function paperMetadata(value) {
 }
 
 /**
+ * Cómo se ubicó a la persona cuando no fue por el QR: búsqueda por DNI en el
+ * puesto (tipeado o leído del documento). Sólo la vía y una huella con clave
+ * (HMAC), nunca el número.
+ */
+const LOOKUP_VIAS = new Set(['dni_typed', 'dni_barcode'])
+function lookupMetadata(value) {
+  const lookup = value?.lookup
+  if (!lookup || !LOOKUP_VIAS.has(lookup.via)) return {}
+  const fingerprint = typeof lookup.fingerprint === 'string' && /^[0-9a-f]{16,64}$/.test(lookup.fingerprint)
+    ? lookup.fingerprint
+    : null
+  return { lookup: { via: lookup.via, fingerprint } }
+}
+
+/**
  * Fila lista para insertar en `checkin_scan_events`. Nunca guarda el token
  * crudo del QR (es una credencial al portador) ni nombre/DNI -- sólo el
  * fingerprint y los FKs, en la misma lógica que dejó de exponer DNI en la
@@ -149,7 +164,12 @@ export function buildScanEventRow({
     offline: Boolean(offline),
     error_code: errorCode ? String(errorCode).slice(0, 20) : null,
     scanned_at: clampScannedAt(scannedAt),
-    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata), ...paperMetadata(metadata) },
+    metadata: {
+      ...validityMetadata(metadata),
+      ...overrideMetadata(metadata),
+      ...paperMetadata(metadata),
+      ...lookupMetadata(metadata),
+    },
   }
 }
 
