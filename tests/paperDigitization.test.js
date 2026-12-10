@@ -4,6 +4,7 @@ import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { HttpError } from '../server/lib/errors.js'
 import {
   paperClientId,
+  paperDayTiming,
   paperMarkTiming,
   parsePaperRef,
 } from '../server/modules/checkin/paperDigitization.js'
@@ -49,6 +50,17 @@ describe('paperMarkTiming: solo lo marcado hoy (hora argentina) es un ingreso', 
     expect(paperMarkTiming('2026-12-11T20:00:00-03:00', now)).toBe('other_day')
     expect(paperMarkTiming('2026-12-12T23:50:00-03:00', now)).toBe('future')
     expect(paperMarkTiming('no-es-hora', now)).toBe('invalid')
+  })
+})
+
+describe('paperDayTiming: la X sin hora sólo sabe el día', () => {
+  const now = new Date('2026-12-12T23:30:00-03:00')
+
+  it('hoy, otra jornada, futuro e inválido', () => {
+    expect(paperDayTiming('2026-12-12', now)).toBe('today')
+    expect(paperDayTiming('2026-12-11', now)).toBe('other_day')
+    expect(paperDayTiming('2026-12-13', now)).toBe('future')
+    expect(paperDayTiming('12/12', now)).toBe('invalid')
   })
 })
 
@@ -159,6 +171,56 @@ describe('POST /api/tickets/checkin/paper', () => {
       expect(row).toMatchObject({ offline: true, evidence: 'operator', device_id: `paper:${LIST}` })
       expect(row.metadata.paper).toMatchObject({ listReference: LIST, ref: 'TCK-00012', operator: 'JP' })
       expect(JSON.stringify(row)).not.toContain('qr-1')
+    } finally {
+      server.close()
+    }
+  })
+
+  it('la X sin hora registra con la hora de la carga y la auditoría dice que no se anotó', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client, upserts } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const checkIn = vi.fn(async () => ({ ticket: { id: 't-1' }, checkIn: { id: 'in-1' } }))
+    const setPaperCheckInTime = vi.fn(async () => true)
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn, setPaperCheckInTime } }),
+    )
+    try {
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00012', markedDay: day }],
+      })
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.results).toEqual([{ ref: 'TCK-00012', outcome: 'checked_in', timeUnknown: true }])
+      expect(checkIn).toHaveBeenCalledTimes(1)
+      // No se inventa una hora para el ingreso.
+      expect(setPaperCheckInTime).not.toHaveBeenCalled()
+      const row = upserts.find((u) => u.table === 'checkin_scan_events').values[0]
+      expect(row.metadata.paper).toMatchObject({ markedAt: null, timeUnknown: true, markedDay: day })
+    } finally {
+      server.close()
+    }
+  })
+
+  it('cada fila lleva hora o sólo día, no las dos ni ninguna', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client } = fakeSupabase()
+    const checkIn = vi.fn()
+    const server = listen(buildApp({ supabaseAdmin: client, ticketRepository: { checkIn } }))
+    try {
+      for (const entry of [
+        { ref: 'TCK-00012' },
+        { ref: 'TCK-00012', markedAt: today(), markedDay: '2026-12-12' },
+        { ref: 'TCK-00012', markedDay: '12/12' },
+      ]) {
+        const response = await post(server, { eventSlug: EVENT_SLUG, listReference: LIST, entries: [entry] })
+        expect(response.status).toBe(400)
+      }
+      expect(checkIn).not.toHaveBeenCalled()
     } finally {
       server.close()
     }

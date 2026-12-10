@@ -173,7 +173,7 @@ function ticketAddonCatalog(rules) {
 }
 import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
-import { doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
+import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { parseStationDniCode } from '../../shared/stationDniCode.js'
 import {
@@ -248,6 +248,7 @@ import { competitorAccessWindowKey } from '../../src/lib/ticketValidityPolicy.js
 import {
   paperClientId,
   paperListStatus,
+  paperDayTiming,
   paperMarkTiming,
   parsePaperRef,
   resolvePaperRef,
@@ -259,6 +260,8 @@ import {
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
+import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
+import { loadDoorSheet } from '../modules/events/doorSheet.js'
 
 const attendeeSchema = z.object({
   fullName: z.string().trim().min(3),
@@ -642,11 +645,22 @@ const paperBatchSchema = z.object({
     .array(
       z.object({
         ref: z.string().trim().min(3).max(24),
-        markedAt: z.string().trim().min(1).refine((value) => Number.isFinite(Date.parse(value)), {
-          message: 'Hora de la planilla inválida.',
-        }),
+        markedAt: z
+          .string()
+          .trim()
+          .min(1)
+          .refine((value) => Number.isFinite(Date.parse(value)), {
+            message: 'Hora de la planilla inválida.',
+          })
+          .optional(),
+        // Marcada sin hora (sólo la X): el día de la planilla. La hora no se
+        // inventa: el ingreso queda con la de la carga y la auditoría lo dice.
+        markedDay: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         operator: z.string().trim().max(12).optional(),
         note: z.string().trim().max(200).optional(),
+      })
+      .refine((entry) => Boolean(entry.markedAt) !== Boolean(entry.markedDay), {
+        message: 'Cada fila lleva la hora de la planilla o, si no se anotó, sólo el día.',
       }),
     )
     .min(1)
@@ -3145,6 +3159,12 @@ export function createTicketRoutes({
     next()
   }
 
+  const stationDoorListAttempts = createDoorCodeAttemptGuard({
+    maxFailures: 6,
+    windowMs: 10 * 60_000,
+    lockMs: 10 * 60_000,
+  })
+
   async function stationEvent(req, eventSlug) {
     const user = req.auth.user
     if (user.role !== 'seguridad_plu_arg') {
@@ -3528,6 +3548,55 @@ export function createTicketRoutes({
     try {
       await stationEvent(req, req.params.eventSlug)
       await sendCheckinAllowlist(req, res, req.params.eventSlug, { station: true })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * Lista de respaldo del puesto (cuarta vía): quién puede entrar por la
+   * puerta de esta cuenta, para bajarla en PDF al teléfono y trabajar si el
+   * sistema no anda. Recortada a propósito (stationDoorList.js): sólo
+   * habilitados de la zona de la cuenta y los últimos cuatro del DNI. Cada
+   * descarga queda auditada antes de responder; si la auditoría falla, no hay
+   * lista. Seis descargas cada 10 minutos por cuenta: alcanza para bajarla al
+   * empezar el turno y repetirla si se perdió, no para recorrer eventos.
+   */
+  router.get('/checkin/station/:eventSlug/door-list', ...stationGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const eventSlug = req.params.eventSlug
+      assertEventSlugScope(req, eventSlug)
+      await stationEvent(req, eventSlug)
+      const user = req.auth.user
+      const attemptKey = `door-list:${user.id}`
+      if (!stationDoorListAttempts.check(attemptKey).ok) {
+        throw new HttpError(429, 'Ya bajaste la lista varias veces. Probá en unos minutos.', {
+          code: 'door_list_throttled',
+        })
+      }
+      stationDoorListAttempts.record(attemptKey, false)
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+      const zoneScope = user.securityZone?.scope ?? null
+      const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
+      const list = projectStationDoorList(rows, { zoneScope })
+      const audit = await client.from('domain_audit_logs').insert({
+        action: 'event.station_door_list_exported',
+        entity_type: 'event',
+        entity_id: eventId,
+        actor_type: 'staff',
+        actor_id: `${user.id}:${user.email}`,
+        metadata: { eventSlug, rows: list.length, zoneScope },
+      })
+      if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+      res.set('Cache-Control', 'private, no-store')
+      res.json({
+        event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
+        zoneName: user.securityZone?.name ?? null,
+        days,
+        rows: list,
+        generatedAt: new Date().toISOString(),
+      })
     } catch (error) {
       next(error)
     }
@@ -4071,7 +4140,10 @@ export function createTicketRoutes({
         const telemetry = []
         for (const entry of entries) {
           const parsed = parsePaperRef(entry.ref)
-          const timing = paperMarkTiming(entry.markedAt)
+          const timeUnknown = !entry.markedAt
+          const timing = timeUnknown ? paperDayTiming(entry.markedDay) : paperMarkTiming(entry.markedAt)
+          // Sólo para trabar el día de un pase de 1 día: el mediodía de ese día.
+          const markedInstant = timeUnknown ? `${entry.markedDay}T12:00:00-03:00` : entry.markedAt
           let outcome
           let target = null
           let previous = null
@@ -4085,7 +4157,7 @@ export function createTicketRoutes({
               const found = await resolvePaperRef(client, eventId, parsed)
               if (found.status === 'found') {
                 target = found
-                dayLock = await lockPaperDay(found, entry.markedAt, req, listReference)
+                dayLock = await lockPaperDay(found, markedInstant, req, listReference)
               }
             }
           } else if (timing !== 'today') {
@@ -4101,7 +4173,7 @@ export function createTicketRoutes({
                   ? await repo().checkIn(found.qrToken, gate, actor(req), null)
                   : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
                 outcome = 'checked_in'
-                await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
+                if (!timeUnknown) await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
               } catch (error) {
                 if (!error?.status || error.status >= 500 || error.status === 429) throw error
                 errorCode = error?.details?.code ?? null
@@ -4118,7 +4190,13 @@ export function createTicketRoutes({
               }
             }
           }
-          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}), ...dayLock })
+          results.push({
+            ref: parsed?.ref ?? entry.ref,
+            outcome,
+            ...(timeUnknown ? { timeUnknown: true } : {}),
+            ...(previous ? { previous } : {}),
+            ...dayLock,
+          })
           telemetry.push({
             eventId,
             // El registro de escaneos tiene un vocabulario cerrado: lo que no
@@ -4135,13 +4213,14 @@ export function createTicketRoutes({
             clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
             offline: true,
             errorCode: errorCode ?? (outcome === 'checked_in' || outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
-            scannedAt: entry.markedAt,
+            scannedAt: entry.markedAt ?? null,
             metadata: {
               paper: {
                 listReference,
                 listStatus,
                 ref: parsed?.ref ?? entry.ref,
-                markedAt: entry.markedAt,
+                markedAt: entry.markedAt ?? null,
+                ...(timeUnknown ? { timeUnknown: true, markedDay: entry.markedDay } : {}),
                 operator: entry.operator,
                 note: entry.note,
                 ...(dayLock.dayLocked ? { dayLocked: true } : {}),

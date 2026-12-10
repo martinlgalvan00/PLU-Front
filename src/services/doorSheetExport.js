@@ -51,7 +51,7 @@ function eventDayText(day, locale) {
 }
 
 /** Día de un instante, con el nombre del día del evento si coincide. */
-function instantDayText(iso, days, locale) {
+export function instantDayText(iso, days, locale) {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
@@ -60,7 +60,7 @@ function instantDayText(iso, days, locale) {
   return eventDay ? eventDayText(eventDay, locale) : formatScheduleDate({ dayDate: key }, locale)
 }
 
-function daysText(row, days, locale, t) {
+export function daysText(row, days, locale, t) {
   const access = row.access ?? { mode: 'all' }
   let text
   if (access.mode === 'days') {

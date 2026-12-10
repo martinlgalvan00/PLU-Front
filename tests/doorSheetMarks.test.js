@@ -125,15 +125,34 @@ describe('parseDoorSheet', () => {
       ]),
       { day: DAY, now: NOW },
     )
-    expect(result.entries.map((entry) => entry.ref)).toEqual(['TCK-00012'])
+    expect(result.entries.map((entry) => entry.ref)).toEqual(['TCK-00012', 'TCK-00013'])
     expect(result.issues).toEqual([
-      { line: 3, name: 'Bruno Sosa', ref: 'TCK-00013', reason: 'no_time' },
       { line: 4, name: 'Carla Díaz', ref: '', reason: 'no_ref' },
       { line: 5, name: 'Ana Ruiz bis', ref: 'TCK-00012', reason: 'duplicate' },
       { line: 6, name: 'Dante Paz', ref: 'TCK-00015', reason: 'bad_time' },
       { line: 7, name: 'Eva Luna', ref: 'TCK-00016', reason: 'future' },
       { line: 8, name: 'Fede', ref: 'T!', reason: 'bad_ref' },
     ])
+  })
+
+  it('la X sin hora entra con el día de las marcas y sin inventar la hora', () => {
+    const result = parseDoorSheet(sheets([row('Bruno Sosa', 'TCK-00013', 'X', null, 'MG')]), {
+      day: DAY,
+      now: NOW,
+    })
+    expect(result.issues).toEqual([])
+    expect(result.entries).toEqual([{ ref: 'TCK-00013', markedDay: DAY, operator: 'MG' }])
+    expect(result.entries[0]).not.toHaveProperty('markedAt')
+    expect(result.marks[0]).toMatchObject({ ref: 'TCK-00013', markedAt: null, timeUnknown: true })
+  })
+
+  it('la X sin hora de un día que no llegó no se acepta', () => {
+    const result = parseDoorSheet(sheets([row('Bruno Sosa', 'TCK-00013', 'X', null)]), {
+      day: '2099-01-01',
+      now: NOW,
+    })
+    expect(result.entries).toEqual([])
+    expect(result.issues).toEqual([{ line: 2, name: 'Bruno Sosa', ref: 'TCK-00013', reason: 'future' }])
   })
 
   it('marca las filas de otro día para avisarlo antes de enviar', () => {

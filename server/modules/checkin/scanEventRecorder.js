@@ -83,7 +83,8 @@ function paperMetadata(value) {
     typeof text === 'string' ? text.replace(/\p{Cc}/gu, '').trim().slice(0, max) : ''
   const listReference = clean(paper.listReference, 80)
   if (!listReference) return {}
-  const markedAt = new Date(paper.markedAt)
+  // Sin hora anotada no hay instante: `new Date(null)` daría 1970.
+  const markedAt = paper.markedAt ? new Date(paper.markedAt) : new Date(NaN)
   return {
     paper: {
       listReference,
@@ -92,6 +93,11 @@ function paperMetadata(value) {
         : 'unknown',
       ref: clean(paper.ref, 24),
       markedAt: Number.isFinite(markedAt.getTime()) ? markedAt.toISOString() : null,
+      // Marca sin hora: queda el día de la planilla y la señal de que la hora
+      // no se anotó. La hora del registro es la de la carga, no una inventada.
+      ...(paper.timeUnknown === true
+        ? { timeUnknown: true, markedDay: /^\d{4}-\d{2}-\d{2}$/.test(paper.markedDay) ? paper.markedDay : null }
+        : {}),
       operator: clean(paper.operator, 12) || null,
       note: clean(paper.note, 200) || null,
       // Fila de otra jornada: si fijó (o no pudo fijar) el día de un pase de 1 día.

@@ -55,6 +55,7 @@ export default function DoorSheetWorkbook({
     [preview],
   )
   const otherDayCount = (preview?.marks ?? []).filter((mark) => mark.otherDay).length
+  const noTimeCount = (preview?.marks ?? []).filter((mark) => mark.timeUnknown).length
   const readyCount = preview?.entries?.length ?? 0
   const blocked = !preview?.ok || otherEvent || readyCount === 0 || listReference.length < 3
   const dayText = (value) => formatScheduleDate({ dayDate: value }, locale) || value
@@ -221,6 +222,11 @@ export default function DoorSheetWorkbook({
             {day !== today ? (
               <p className="admin-event-security__notice admin-event-security__notice--warning" role="note">
                 {t('admin.doorSheet.upload.notToday', { day: dayText(day) })}
+              </p>
+            ) : null}
+            {noTimeCount > 0 ? (
+              <p className="admin-event-security__notice" role="note">
+                {t('admin.doorSheet.upload.noTime', { count: noTimeCount })}
               </p>
             ) : null}
             {otherDayCount > 0 && day === today ? (
