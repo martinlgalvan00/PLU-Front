@@ -144,6 +144,7 @@ export default function AdminEventWorkspace({
   canReadResults = false,
   canWriteResults = false,
   canViewEventClosing = false,
+  canSeeRevenue = false,
   editor = null,
   event,
   inNav = false,
@@ -888,6 +889,7 @@ export default function AdminEventWorkspace({
             <AdminEventDashboard
               event={event}
               registrationCounts={registrationCounts}
+              showRevenue={canSeeRevenue}
               tickets={tickets}
             />
             {canViewEventClosing && event?.id ? (

@@ -287,6 +287,10 @@ export async function buildStaffUser({
   // la cuenta tiene acceso. Con esta opción la cuenta nace con el rol de sistema
   // `organizador_evento`; sin ella, todo sigue como antes.
   eventAccess = null,
+  // Rol por evento con el que nace la cuenta (`coordinador_seguridad` para el
+  // Administrador de Seguridad). Solo cuenta con `eventAccess`.
+  accessRoleKey = 'organizador_evento',
+  accessRoleName = 'Organizador',
 } = {}) {
   const userKey = email
     .toLowerCase()
@@ -307,8 +311,8 @@ export async function buildStaffUser({
       ? {
           role: 'operador_plu_arg',
           accessRole: {
-            key: 'organizador_evento',
-            name: 'Organizador',
+            key: accessRoleKey,
+            name: accessRoleName,
             active: true,
           },
           eventAccess,
