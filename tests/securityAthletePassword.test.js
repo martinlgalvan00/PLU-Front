@@ -110,3 +110,76 @@ describe('verifyAthletePasswordForDoor', () => {
     expect(verify).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('verifyAthletePasswordForDoor: fallas parciales de la base', () => {
+  // Cliente que registra los filtros y puede fallar en una tabla puntual.
+  function recordingClient({ athlete, credential, usedResets = [], failTable = null }) {
+    const filters = []
+    const rows = {
+      athletes: athlete,
+      athlete_credentials: credential,
+      athlete_password_reset_tokens: usedResets,
+    }
+    return {
+      filters,
+      from(table) {
+        const result = failTable === table ? { data: null, error: { message: 'down' } } : { data: rows[table], error: null }
+        const chain = {
+          select: () => chain,
+          eq: (column, value) => {
+            filters.push([table, column, value])
+            return chain
+          },
+          not: () => chain,
+          limit: () => Promise.resolve(result),
+          maybeSingle: () => Promise.resolve(result),
+        }
+        return chain
+      },
+    }
+  }
+
+  it('busca al atleta por el mail normalizado y dentro de la organización', async () => {
+    const client = recordingClient({ athlete: verified, credential })
+    const verify = vi.fn().mockResolvedValue(true)
+    await verifyAthletePasswordForDoor(client, { email: '  Atleta@Mail.com ', password: 'su-clave' }, {
+      verify,
+      organizationId: 'org-1',
+    })
+    expect(client.filters).toContainEqual(['athletes', 'email', 'atleta@mail.com'])
+    expect(client.filters).toContainEqual(['athletes', 'organization_id', 'org-1'])
+  })
+
+  it('si falla leer la clave guardada, no abre el puesto', async () => {
+    const verify = vi.fn().mockResolvedValue(true)
+    const client = recordingClient({ athlete: verified, credential, failTable: 'athlete_credentials' })
+    await expect(verifyAthletePasswordForDoor(client, login, { verify })).resolves.toBe(false)
+    expect(verify).not.toHaveBeenCalledWith('su-clave', '$2b$12$hash')
+  })
+
+  it('sin mail verificado, si falla leer las recuperaciones, no abre el puesto', async () => {
+    const verify = vi.fn().mockResolvedValue(true)
+    const client = recordingClient({
+      athlete: { ...verified, email_verified_at: null },
+      credential,
+      usedResets: [{ id: 'tok-1' }],
+      failTable: 'athlete_password_reset_tokens',
+    })
+    await expect(verifyAthletePasswordForDoor(client, login, { verify })).resolves.toBe(false)
+    expect(verify).not.toHaveBeenCalledWith('su-clave', '$2b$12$hash')
+  })
+
+  it('sin clave tipeada no consulta la base', async () => {
+    const client = recordingClient({ athlete: verified, credential })
+    const verify = vi.fn().mockResolvedValue(true)
+    await expect(verifyAthletePasswordForDoor(client, { email: 'a@b.c', password: '' }, { verify })).resolves.toBe(false)
+    expect(client.filters).toEqual([])
+  })
+
+  it('si bcrypt lanza, responde false en vez de cortar el login', async () => {
+    const verify = vi.fn().mockRejectedValue(new Error('bcrypt roto'))
+    await expect(
+      verifyAthletePasswordForDoor(recordingClient({ athlete: verified, credential }), login, { verify }),
+    ).resolves.toBe(false)
+  })
+})
