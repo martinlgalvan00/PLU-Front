@@ -262,7 +262,7 @@ corregido **en esta rama y verificado en la base aislada**, no desplegado.
 | O-01 | P2 | `/checkin/station/sync` y las rutas del panel devuelven la fila cruda de la RPC (DNI, `qr_token`, `gate_code`) a la cuenta de puesto, que en la ruta en vivo no los recibe | Leído en `tickets.js` | Proyección explícita |
 | O-02 | P2 | H2: el ingreso sin señal del día 1 sincronizado después de medianoche se cierra en el cliente y la entrada de 1 día no queda trabada | Sin llamador en `dev` | Integrar la otra rama |
 | O-03 | P2 | Puesto bloqueado al cerrar el evento con cola pendiente: el 410 agota los reintentos y esos ingresos no llegan nunca | Relevado | Permitir sincronizar después del cierre |
-| O-04 | P2 | La cola da por sincronizado cualquier 2xx, y cierra con 404/409 sin cuerpo | Relevado | Exigir `checkIn.id` |
+| O-04 | P2 | La cola daba por sincronizado cualquier 2xx, y cerraba con 404/409 sin cuerpo | Reproducido con tests (12 fallaban antes) | **Corregido el 09/12:** la cola exige la fila del ingreso (`checkIn.id`) y solo toma como veredicto un 404/409 con código de la API; lo demás se reintenta y, agotado, queda en la cola a la vista |
 | O-05 | P2 | Dos pestañas del mismo puesto se pisan la cola (sin Web Locks) | Relevado | `navigator.locks` |
 | O-06 | P2 | Al llegar la lista v2 cambia la clave local (token → huella) y un ingreso ya hecho en ese teléfono deja de reconocerse | Reproducido por el agente con módulos reales | Migrar las claves al bajar la lista |
 | O-07 | P2 | El límite de 900 pedidos/5 min es por cuenta: varios teléfonos con una cuenta se bloquean entre sí y el 429 manda el puesto a la lista | Leído; en la simulación apareció con códigos dictados | Límite por sesión |

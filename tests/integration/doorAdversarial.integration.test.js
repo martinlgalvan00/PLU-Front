@@ -630,6 +630,33 @@ describe('reintentos y sincronización repetida', { retry: 0 }, () => {
     expect(await checkIns(ticket.id)).toHaveLength(1)
   })
 
+  it('todo ingreso registrado responde con su fila: es lo que la cola sin señal exige para darlo por sincronizado', async () => {
+    const [[viaSync], [viaPanel], [viaRow]] = await issue(types.general, 3)
+
+    const responses = [
+      [viaSync, await stationSync(cookies.gateA, {
+        qrToken: viaSync.qr_token,
+        deviceId: 'audit-device-1',
+        clientId: randomUUID(),
+        offlineScannedAt: new Date().toISOString(),
+      })],
+      [viaPanel, await panelScan(cookies.admin, viaPanel.qr_token)],
+      [viaRow, await fetch(`${target.url}/api/tickets/checkin/by-ticket/${viaRow.id}`, {
+        method: 'POST',
+        headers: authHeaders(cookies.admin),
+        body: JSON.stringify({ eventSlug: event.slug, gate: 'Mesa' }),
+      }).then(async (response) => ({ status: response.status, body: await response.json().catch(() => null) }))],
+    ]
+
+    for (const [ticket, response] of responses) {
+      expect(response.status).toBe(200)
+      const rows = await checkIns(ticket.id)
+      expect(rows).toHaveLength(1)
+      // offlineCheckinSync.confirmsAdmission: sin este id la cola reintenta.
+      expect(response.body.checkIn?.id).toBe(rows[0].id)
+    }
+  })
+
   it('la vista previa no consume y "No pasa" no registra ingreso', async () => {
     const [[ticket]] = await issue(types.general, 1)
 

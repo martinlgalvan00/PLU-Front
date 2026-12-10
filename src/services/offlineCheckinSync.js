@@ -210,6 +210,28 @@ export const PANEL_SYNC_API = Object.freeze({
   registration: (entry, options) => checkInRegistration(entry.registrationId, entry.gate, options),
 })
 
+/**
+ * Un 2xx prueba el ingreso solo si trae su fila (`checkIn.id`; con el motor
+ * puede venir dentro del veredicto). Cualquier otro 2xx — un cuerpo vacío, una
+ * página de un intermediario, una versión del servidor que responde otra cosa —
+ * no dice que la persona quedó registrada, y darlo por sincronizado borraría
+ * de la cola un ingreso que el servidor no tiene.
+ */
+function confirmsAdmission(response) {
+  return Boolean(response?.checkIn?.id ?? response?.accreditation?.checkIn?.id)
+}
+
+/**
+ * Un 404 o un 409 es un veredicto sobre este ingreso solo si lo firma la API
+ * con su código (PLU02, PLU06, PLU15…). Sin código es otra cosa: una ruta que
+ * no existe en el despliegue, un proxy, una respuesta cortada. Eso no descarta
+ * a nadie de la cola.
+ */
+function isSignedVerdict(error) {
+  const body = error?.body
+  return Boolean(body && typeof body === 'object' && (body.code || body.alreadyUsed))
+}
+
 async function syncEntry(entry, now, api = PANEL_SYNC_API) {
   const day = entryDayKey(entry)
   if (day && day !== competitorAccessWindowKey(new Date(now))) {
@@ -225,11 +247,12 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
   // jornada lo deja para revisión (PLU17) en vez de quemar el de hoy.
   const offlineScannedAt = typeof entry.queuedAt === 'string' ? entry.queuedAt : undefined
   try {
+    let response
     if (entry.kind === 'ticket') {
       const reason = typeof entry.reason === 'string' ? entry.reason.trim() : ''
       const forced =
         (entry.force === 'validity' || entry.force === 'zone') && reason.length >= 8
-      await api.ticket(entry, {
+      response = await api.ticket(entry, {
         eventSlug: entry.eventSlug,
         offlineScannedAt,
         timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
@@ -237,15 +260,22 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
         ...(forced ? { force: entry.force, reason } : {}),
       })
     } else {
-      await api.registration(entry, {
+      response = await api.registration(entry, {
         eventSlug: entry.eventSlug,
         offlineScannedAt,
         timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
         ...(idempotencyKey ? { idempotencyKey } : {}),
       })
     }
+    // Se reintenta con la misma clave: si el servidor sí lo había guardado,
+    // vuelve como el propio ingreso; si no, lo registra. Gasta intentos, y al
+    // agotarlos queda en la cola a la vista, nunca como "sincronizado".
+    if (!confirmsAdmission(response)) return scheduleRetry(entry, 'unconfirmed', now)
   } catch (error) {
     const failure = classifyCheckinFailure(error)
+    if ((failure === 'not_found' || failure === 'rejected') && !isSignedVerdict(error)) {
+      return scheduleRetry(entry, 'unsigned', now)
+    }
     switch (failure) {
       case 'other_event':
         outcome = 'rejected'
