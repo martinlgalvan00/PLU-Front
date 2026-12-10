@@ -369,7 +369,7 @@ describe('juego de credenciales: una persona en la puerta general', { retry: 0 }
   })
 
   it('si el ENTRENADOR entró primero a la entrada en calor, el Espectador abre la puerta general una sola vez', async () => {
-    // Decisión del usuario (10/12, 20280122100000): el ENTRENADOR sólo abre
+    // Decisión del usuario (10/12, 20280123100000): el ENTRENADOR sólo abre
     // el calor, así que su ingreso no gasta la puerta general. Tres intentos
     // simultáneos del Espectador (QR, código y panel): entra uno.
     const [[spectator, coach]] = await issue(types.coach, 1)

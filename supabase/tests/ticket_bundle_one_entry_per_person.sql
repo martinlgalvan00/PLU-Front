@@ -1,6 +1,6 @@
 -- Un juego de credenciales es una persona en la puerta general
 -- (20280115100000), contando sólo credenciales que abren la puerta general
--- (20280122100000: el ENTRENADOR que entró al calor no frena a su
+-- (20280123100000: el ENTRENADOR que entró al calor no frena a su
 -- Espectador). Contra las RPC reales, en una transacción con rollback.
 --
 --   docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/ticket_bundle_one_entry_per_person.sql

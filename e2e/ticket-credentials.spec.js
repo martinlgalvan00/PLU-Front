@@ -144,7 +144,7 @@ test.describe('Credenciales de ingreso', () => {
 
     // 1. La de Espectador abre la puerta principal, que es lo que se le vendió.
     //    El ENTRENADOR que entra al calor no gasta la puerta general
-    //    (20280122100000): el orden entre las dos no importa.
+    //    (20280123100000): el orden entre las dos no importa.
     const puerta = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: espectador.qr_token,
       p_gate: 'Puerta principal',

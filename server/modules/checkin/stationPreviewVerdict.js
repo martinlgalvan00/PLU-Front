@@ -60,7 +60,7 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     // Un juego es UNA persona en la puerta general (20280115): si otra
     // credencial del juego QUE ABRE LA GENERAL ya entró hoy, el commit da
     // PLU06 "ya ingresó con su credencial …". El ENTRENADOR que sólo abre el
-    // calor no cuenta (20280122): su Espectador sigue pasando. La ficha dice
+    // calor no cuenta (20280123): su Espectador sigue pasando. La ficha dice
     // lo mismo que el commit, sin esperar a "Confirmar".
     if (effectiveZone(scopes, zoneScope) === 'gate_tickets') {
       const sibling = await siblingEntered(client, target.ticketId, keys)
@@ -108,7 +108,7 @@ function effectiveZone(scopes, zoneScope) {
 /**
  * ¿Otra credencial del mismo juego (mismo `bundle_id` y tipo) que abre la
  * puerta general ya registró un ingreso con alguna de estas claves? Misma
- * lectura que plu_private.ticket_bundle_sibling_entry (20280122): sin scopes
+ * lectura que plu_private.ticket_bundle_sibling_entry (20280123): sin scopes
  * cuenta como puerta general. Si algo falla, no rechaza.
  */
 async function siblingEntered(client, ticketId, keys) {

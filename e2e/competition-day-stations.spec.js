@@ -182,7 +182,7 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
           await assertScanResult(warmup, { outcome: IDENTIFIED, label: 'ENTRENADOR' })
         })(),
       ])
-      // Desde 20280122 el ingreso del ENTRENADOR (sólo calor) no frena al
+      // Desde 20280123 el ingreso del ENTRENADOR (sólo calor) no frena al
       // Espectador en la puerta general: confirmar los dos a la vez entra
       // una vez cada uno, en cualquier orden.
       await Promise.all([markGateEntry(gate), markGateEntry(warmup)])
