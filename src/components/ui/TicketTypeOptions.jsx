@@ -2,6 +2,7 @@ import '../../styles/components/ticket-type-options.css'
 import { CalendarDays, DoorOpen, Flame, Minus, Plus, ShieldCheck, Users } from 'lucide-react'
 import { money } from '../../lib/format.js'
 import { ticketTypeNameParts } from '../../lib/eventPricing.js'
+import { TICKET_QR_VALIDITY_MODE } from '../../lib/ticketValidityPolicy.js'
 
 /**
  * TicketTypeOptions — elegir entrada sabiendo qué abre — PLU ARG
@@ -94,9 +95,14 @@ function TicketTypeBody({ type, locale, t, showAddons }) {
         {(type.accessDays ?? []).length ? (
           <span className="ticket-type-options__validity">
             <CalendarDays size={14} strokeWidth={1.8} aria-hidden />
-            {t('pages.tickets.ticketTypes.validity', {
-              days: type.accessDays.map((day) => day.label).join(' · '),
-            })}
+            {type.validityMode === TICKET_QR_VALIDITY_MODE.FIRST_ENTRY_DAY &&
+            type.accessDays.length > 1
+              ? t('pages.tickets.ticketTypes.validityOneOf', {
+                  days: type.accessDays.map((day) => day.label).join(t('pages.tickets.ticketTypes.daysOr')),
+                })
+              : t('pages.tickets.ticketTypes.validity', {
+                  days: type.accessDays.map((day) => day.label).join(' · '),
+                })}
           </span>
         ) : null}
 

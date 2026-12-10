@@ -4894,6 +4894,8 @@ export default {
         opens: 'Qué abre',
         includes: 'Incluye',
         validity: 'Válida únicamente: {{days}}',
+        validityOneOf: 'Un solo día, a elección: {{days}}',
+        daysOr: ' o ',
         credentials_one: '1 credencial · 1 QR',
         credentials_other: '{{count}} credenciales · {{count}} QR',
         quotaNote: 'Ocupa un solo lugar del cupo',

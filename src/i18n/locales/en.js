@@ -4841,6 +4841,8 @@ export default {
         opens: 'What it opens',
         includes: 'Includes',
         validity: 'Valid only: {{days}}',
+        validityOneOf: 'One day of your choice: {{days}}',
+        daysOr: ' or ',
         credentials_one: '1 credential · 1 QR',
         credentials_other: '{{count}} credentials · {{count}} QR codes',
         quotaNote: 'Takes a single spot',
