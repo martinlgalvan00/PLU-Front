@@ -184,8 +184,13 @@ async function login(url, email, password, eventSlug) {
 function mailDouble() {
   const rows = new Map()
   const send = vi.fn().mockResolvedValue({ messageId: 'm-1' })
+  let entityRows = []
   return {
     send,
+    setEntityRows: (next) => {
+      entityRows = next
+    },
+    entityRows: (ids) => entityRows.filter((row) => ids.includes(row.entity_id)),
     brevo: { configured: true, send },
     notificationRepository: {
       async beginEmail(input) {
@@ -824,6 +829,82 @@ describe('actividad de ingreso del equipo de Seguridad', () => {
       expect(byId[dos.user.id].firstLoginAt).toBeNull()
       // Nada que identifique la red ni la sesión sale del servidor.
       expect(JSON.stringify(activity)).not.toMatch(/ipHash|tokenHash/)
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('dice si llegó el mail de acceso de cada cuenta y a qué despliegue lleva su enlace', async () => {
+    const mail = mailDouble()
+    const asked = []
+    mail.notificationRepository.listEntityEmails = async (input) => {
+      asked.push(input)
+      return mail.entityRows(input.entityIds)
+    }
+    const { target, cookie, bulk } = await setup({ mail })
+    try {
+      const [uno, dos] = (
+        await (
+          await bulk({
+            users: [
+              { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+              { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+            ],
+          })
+        ).json()
+      ).created
+      mail.setEntityRows([
+        // Del más nuevo al más viejo: el reenvío de Uno manda sobre el primero.
+        {
+          entity_id: uno.user.id,
+          status: 'delivered',
+          created_at: '2026-12-10T16:22:00.000Z',
+          delivered_at: '2026-12-10T16:22:09.000Z',
+          link: 'https://plu-git-dev-equipo.vercel.app/evento/pitbull-classic-2026/seguridad',
+        },
+        {
+          entity_id: uno.user.id,
+          status: 'bounced',
+          created_at: '2026-12-10T16:00:00.000Z',
+          link: 'https://www.powerliftingunited.ar/evento/pitbull-classic-2026/seguridad',
+        },
+      ])
+
+      const body = await (await readActivity(target, cookie)).json()
+      const byId = Object.fromEntries(body.activity.map((item) => [item.userId, item]))
+
+      expect(asked[0]).toMatchObject({ type: 'security_access', entityType: 'security_user' })
+      expect(asked[0].entityIds.sort()).toEqual([uno.user.id, dos.user.id].sort())
+      expect(body.invitesAvailable).toBe(true)
+      expect(body.deployment).toEqual({ host: 'localhost:5173', target: 'local' })
+      expect(byId[uno.user.id].invite).toMatchObject({
+        status: 'delivered',
+        at: '2026-12-10T16:22:09.000Z',
+        linkHost: 'plu-git-dev-equipo.vercel.app',
+        linkTarget: 'preview',
+        count: 2,
+      })
+      // Sin mail registrado: null, que la pantalla lee como "no se le mandó".
+      expect(byId[dos.user.id].invite).toBeNull()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('si el registro de mails no responde, el ingreso se informa igual', async () => {
+    const mail = mailDouble()
+    mail.notificationRepository.listEntityEmails = async () => {
+      throw new Error('supabase caído')
+    }
+    const { target, cookie, bulk } = await setup({ mail })
+    try {
+      await bulk({ users: [{ name: 'Puerta Uno', email: 'puerta1@pluarg.test' }] })
+      const response = await readActivity(target, cookie)
+      const body = await response.json()
+      expect(response.status).toBe(200)
+      expect(body.invitesAvailable).toBe(false)
+      expect(body.activity).toHaveLength(1)
+      expect(body.activity[0].invite).toBeUndefined()
     } finally {
       await target.close()
     }
