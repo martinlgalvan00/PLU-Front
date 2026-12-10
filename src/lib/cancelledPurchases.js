@@ -64,9 +64,14 @@ export function isNoticeRelevant(item, now = new Date()) {
  */
 export function closedTicketPurchases(mine) {
   const byKey = new Map()
-  function add(order) {
+  // A quien está vinculado sólo por DNI no le llega la referencia de la
+  // compra: su aviso se distingue por la entrada, no por evento y estado.
+  function add(order, attendeeTicketId = null) {
     if (!order || !isClosedTicketOrder(order)) return
-    const key = `ticket:${order.reference ?? `${order.eventSlug ?? ''}:${order.status}`}`
+    const key = `ticket:${
+      order.reference ??
+      (attendeeTicketId ? `attendee:${attendeeTicketId}` : `${order.eventSlug ?? ''}:${order.status}`)
+    }`
     if (byKey.has(key)) return
     byKey.set(key, {
       key,
@@ -78,7 +83,7 @@ export function closedTicketPurchases(mine) {
     })
   }
   for (const item of mine?.orders ?? []) add(item?.order)
-  for (const item of mine?.attendeeTickets ?? []) add(item?.order)
+  for (const item of mine?.attendeeTickets ?? []) add(item?.order, item?.ticket?.id ?? null)
   for (const order of mine?.closedOrders ?? []) add(order)
   return [...byKey.values()]
 }

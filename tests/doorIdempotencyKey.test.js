@@ -11,7 +11,7 @@ vi.mock('../src/lib/api.js', async (importOriginal) => ({
 }))
 
 const { runDoorAdmission, newDoorIdempotencyKey } = await import('../src/services/doorRetry.js')
-const { classifyCheckinFailure, isRetryableCheckinFailure } = await import('../src/services/checkinFailure.js')
+const { classifyCheckinFailure, isPendingOperation, isRetryableCheckinFailure } = await import('../src/services/checkinFailure.js')
 const { checkinRejectionOutcome } = await import('../src/services/checkinScanService.js')
 const { scanSecurityStation, rememberStationPending, recallStationPending } = await import(
   '../src/services/securityStation.js'
@@ -58,6 +58,25 @@ describe('respuestas del motor en la puerta', () => {
     const error = new ApiError('en curso', { status: 409, body: { code: 'operation_pending' } })
     expect(classifyCheckinFailure(error)).toBe('server')
     expect(isRetryableCheckinFailure(error)).toBe(true)
+  })
+
+  it('una acción que deja subir operation_pending se reintenta con la misma clave y termina aceptada', async () => {
+    const keys = []
+    const pending = new ApiError('en curso', { status: 409, body: { code: 'operation_pending' } })
+    const action = async (attempt, { idempotencyKey }) => {
+      keys.push(idempotencyKey)
+      // Mismo patrón que checkInTicketAction: lo pendiente sube, no se mapea.
+      if (attempt === 1) {
+        if (isPendingOperation(pending)) throw pending
+      }
+      return { outcome: 'ok' }
+    }
+    const result = await runDoorAdmission(action, { sleep })
+    expect(result.outcome).toBe('ok')
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBe(keys[1])
+    // Y si algún camino lo mapea igual, no es "sin pago".
+    expect(checkinRejectionOutcome(pending)).toBe('uncertain')
   })
 
   it('reemitida o conflicto de clave nunca se muestran como "sin pago"', () => {

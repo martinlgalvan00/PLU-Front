@@ -11,6 +11,7 @@ import {
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationCheckinAllowlist,
 } from '../server/lib/doorPrivacy.js'
 import { loggablePath } from '../server/middleware/requestContext.js'
 
@@ -276,5 +277,31 @@ describe('stationSyncBody: lo que vuelve al puesto al sincronizar su cola', () =
     const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
     expect(stationSyncBody(null)).toEqual({ checkIn: null })
     expect(stationSyncBody({ checkIn: { gate: 'x' } })).toEqual({ checkIn: null })
+  })
+})
+
+describe('lista del puesto de Seguridad', () => {
+  it('no lleva documentos ni números de socio, pero sí lo que valida sin señal', () => {
+    const protectedList = protectCheckinAllowlist(RAW_ALLOWLIST, 'pitbull-classic-2026')
+    const station = stationCheckinAllowlist(protectedList)
+    const serialized = JSON.stringify(station)
+
+    expect(serialized).not.toContain('PLU-ARG-2026-00000865')
+    expect(serialized).not.toContain(protectedList.registrations[0].documentHash)
+    expect(serialized).not.toContain(protectedList.tickets[0].attendeeDocumentHash)
+    for (const row of station.tickets) {
+      expect(row).not.toHaveProperty('attendeeDocumentHash')
+      expect(row).not.toHaveProperty('attendeeDocumentLast4')
+    }
+    for (const row of station.registrations) {
+      expect(row).not.toHaveProperty('documentHash')
+      expect(row).not.toHaveProperty('documentLast4')
+      expect(row).not.toHaveProperty('memberCode')
+    }
+    // Lo que el puesto usa: huellas del QR, nombre, tipo y la sal.
+    expect(station.tickets[0].qrHash).toBe(protectedList.tickets[0].qrHash)
+    expect(station.tickets[0].attendeeName).toBe(protectedList.tickets[0].attendeeName)
+    expect(station.registrations[0].credentialHash).toBe(protectedList.registrations[0].credentialHash)
+    expect(station.privacy).toEqual(protectedList.privacy)
   })
 })

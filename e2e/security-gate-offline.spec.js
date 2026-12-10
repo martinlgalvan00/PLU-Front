@@ -32,6 +32,15 @@ test.beforeAll(async () => {
   })
 })
 
+/**
+ * DNI de 8 dígitos único por corrida. Con el resto de Date.now() sin
+ * rellenar, durante 10 s de cada 1000 salían 6 dígitos y la base lo rechazaba
+ * ("Datos de asistente invalidos"): la prueba fallaba sin tocar el puesto.
+ */
+function uniqueDni(prefix) {
+  return `${prefix}${String(Date.now() % 1_000_000).padStart(6, '0')}`
+}
+
 async function buyPaidTicket({ fullName, dni }) {
   const idempotencyKey = `e2e-gate-offline-${randomUUID()}`
   const { data, error } = await admin.rpc('create_ticket_order_v2', {
@@ -103,7 +112,7 @@ test.describe('Puesto de seguridad — cola sin señal', () => {
     page,
     context,
   }) => {
-    const ticket = await buyPaidTicket({ fullName: 'Olga Sinseñal', dni: `42${Date.now() % 1_000_000}` })
+    const ticket = await buyPaidTicket({ fullName: 'Olga Sinseñal', dni: uniqueDni('42') })
     await openStationWithList(page)
 
     await goOffline(page, context)
@@ -140,7 +149,7 @@ test.describe('Puesto de seguridad — cola sin señal', () => {
     page,
     context,
   }) => {
-    const ticket = await buyPaidTicket({ fullName: 'Nora Proxy', dni: `43${Date.now() % 1_000_000}` })
+    const ticket = await buyPaidTicket({ fullName: 'Nora Proxy', dni: uniqueDni('43') })
     await openStationWithList(page)
 
     await goOffline(page, context)

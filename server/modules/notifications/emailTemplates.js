@@ -1187,6 +1187,29 @@ const BODIES = {
     }
   },
 
+  ticket_claim: (p) => {
+    const count = Number(p.orderCount) || 1
+    const purchases = count === 1 ? 'la compra de entradas hecha' : `las ${count} compras de entradas hechas`
+    return {
+      title: 'Pasá tus entradas a tu cuenta',
+      preheader: 'Confirmá para ver tus entradas en Mi cuenta. El enlace vence en 24 horas.',
+      eyebrow: 'Entradas',
+      body: [
+        paragraph(
+          `Desde la cuenta <strong>${escapeHtml(p.accountLabel)}</strong> pidieron traer ${purchases} con este correo. Si fuiste vos, confirmalo con la sesión iniciada en esa cuenta:`,
+        ),
+        button(p.claimUrl, 'Pasar mis entradas a mi cuenta'),
+        fallbackLink(p.claimUrl),
+        noticePanel(
+          'El enlace vence en 24 horas y solo funciona con la cuenta que lo pidió. Tus entradas no cambian: siguen valiendo los mismos QR.',
+        ),
+        paragraph('Si no lo pediste vos, ignorá este correo: sin abrir el enlace no pasa nada.', {
+          muted: true,
+        }),
+      ].join(''),
+    }
+  },
+
   ticket_cancelled: (p) => ({
     title: 'Tu entrada fue cancelada',
     preheader: `Tu entrada para ${p.eventTitle} fue cancelada y el QR ya no habilita el ingreso.`,

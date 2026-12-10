@@ -125,6 +125,29 @@ export function formatScheduleTime(iso, locale = 'es') {
 }
 
 /**
+ * Hora de algo que pudo haber pasado otro día (la lista del puesto): si no es
+ * de hoy en Argentina, lleva el día adelante ("sáb 12 dic 21:40"). Una lista
+ * de anoche que decía solo "21:40" parecía recién bajada.
+ */
+export function formatStampTime(iso, locale = 'es', now = new Date()) {
+  const time = formatScheduleTime(iso, locale)
+  if (!time) return ''
+  const day = (value) =>
+    new Date(value).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  if (day(iso) === day(now)) return time
+  const date = new Date(iso)
+    .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'America/Argentina/Buenos_Aires',
+    })
+    .replaceAll('.', '')
+    .replace(',', '')
+  return `${date} ${time}`
+}
+
+/**
  * Línea principal para la puerta: "Día 2 · sáb 14 nov · Tanda B".
  * Devuelve '' cuando no hay día asignado — el consumidor decide qué decir en
  * ese caso, porque el copy cambia según dónde se muestre.

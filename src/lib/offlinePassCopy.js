@@ -15,6 +15,8 @@
  *   rechaza: por eso la pantalla dice cuándo se guardó.
  */
 
+import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from './ticketHolderState.js'
+
 const STORAGE_KEY = 'plu:offline-pass:v1'
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000
 const MAX_TICKETS = 24
@@ -61,6 +63,33 @@ function fresh(part, now) {
   return Number.isFinite(savedAt) && now - savedAt < COPY_TTL_MS && savedAt <= now + 60_000
 }
 
+function isoText(value) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value.slice(0, 40) : null
+}
+
+/**
+ * ¿La entrada de la copia sigue abriendo la puerta ahora? La misma regla que
+ * la billetera (`holderCredentialState`) con lo que se guardó con señal: un
+ * pase de 1 día ya usado no se muestra el otro día, y nada vencido se muestra.
+ * Lo que la copia no puede saber es un ingreso posterior a guardarla: por eso
+ * el pase de 1 día sin día fijado lleva su aviso en la pantalla.
+ */
+export function offlineTicketIsLive(ticket, now = Date.now()) {
+  const state = holderCredentialState(
+    {
+      validityMode: ticket?.validityMode ?? null,
+      accessActivatedAt: ticket?.accessActivatedAt ?? null,
+      validFrom: ticket?.validFrom ?? null,
+      validUntil: ticket?.validUntil ?? null,
+      // '' = se sabe que esta credencial no entró (la otra del juego pudo).
+      checkedInAt: ticket?.entered ? (ticket.accessActivatedAt ?? 'entered') : null,
+      checkIns: ticket?.entered ? undefined : [],
+    },
+    new Date(now),
+  )
+  return state === HOLDER_CREDENTIAL_STATE.LIVE
+}
+
 function sanitizeAthlete(athlete) {
   const qrText = text(athlete?.qrText, 600)
   if (!qrText) return null
@@ -85,6 +114,11 @@ function sanitizeTicket(ticket) {
     eventTitle: text(ticket.eventTitle),
     ticketTypeName: text(ticket.ticketTypeName),
     dayLabel: text(ticket.dayLabel),
+    validityMode: text(ticket.validityMode, 40),
+    accessActivatedAt: isoText(ticket.accessActivatedAt),
+    validFrom: isoText(ticket.validFrom),
+    validUntil: isoText(ticket.validUntil),
+    entered: ticket.entered === true,
   }
 }
 
@@ -156,7 +190,9 @@ export function readOfflinePassCopy(now = Date.now()) {
   const copy = readRaw()
   if (!copy) return null
   const athlete = copy.athlete && fresh(copy.athlete, now) ? copy.athlete : null
-  const tickets = copy.tickets && fresh(copy.tickets, now) ? copy.tickets.items ?? [] : []
+  const tickets = (copy.tickets && fresh(copy.tickets, now) ? copy.tickets.items ?? [] : []).filter(
+    (ticket) => offlineTicketIsLive(ticket, now),
+  )
   if (!athlete && !tickets.length) return null
   const times = [athlete?.savedAt, tickets.length ? copy.tickets.savedAt : null]
     .filter(Boolean)

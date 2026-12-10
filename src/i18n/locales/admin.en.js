@@ -5790,7 +5790,7 @@ export default {
       credentialEmailError: 'Could not send the email.',
       paper: {
         title: 'Digitize a paper sheet',
-        lead: 'Enter the rows marked by hand during the fallback. Each one goes through the same rule as the QR; if the person had already entered, the clash is shown and nothing is overwritten. Digitize the same day: rows from another day go to review.',
+        lead: 'Enter the rows marked by hand during the fallback. Each one goes through the same rule as the QR; if the person had already entered, the clash is shown and nothing is overwritten. Digitize the same day: rows from another day go to review (a one-day pass is still locked to the day on the sheet).',
         listLabel: 'List number',
         linesLabel: 'Marked rows',
         linesHint: 'One per line: Ref. time initials note. {{count}} of {{max}} per batch.',
@@ -5804,6 +5804,9 @@ export default {
         summary: '{{admitted}} of {{total}} rows recorded as entries.',
         previous: 'had already entered at {{time}} through {{gate}}',
         previousSame: 'already recorded from this sheet',
+        dayLocked: 'one-day pass: locked to the day on the sheet, it will not enter on another day',
+        dayLockFailed: 'Could not lock the pass day: check it before letting it in',
+        dayConflict: 'One-day pass that had already entered on {{day}}: used on two different days, check it',
         listStatus: {
           superseded: 'List replaced by a newer version',
           unregistered: 'List not registered',

@@ -4,6 +4,51 @@ Auditoría de la misión "Enterprise QR Lifecycle 3.0", hecha sobre el código, 
 hosteada real, no sobre la documentación previa. El Pitbull Classic es el 12 y 13/12: el plan
 separa lo que conviene antes del evento de lo que va después (§35 de la misión).
 
+## Actualización 10/12/2026 (lee esto primero)
+
+**La §0 quedó vieja.** Al 10/12 la base hosteada tiene **todas** las migraciones 2028 hasta
+`20280116110000` (verificado con `schema_migrations` y `pg_get_functiondef`, no con notas). El
+código que corre sigue siendo `main`. Con eso:
+
+- **H1, H3 y la regla "una persona por compra" están activas en la base real**
+  (`20280113100000`, `20280115100000`). Las pruebas `ticket_first_entry_day_flow`,
+  `ticket_chosen_day_flow`, `ticket_bundle_entry_day_flow` y
+  `ticket_bundle_one_entry_per_person` pasaron contra la base real dentro de una transacción con
+  rollback: un pase de 1 día que entró el sábado queda rechazado el domingo, aunque se fuerce.
+- **H4** está cubierto por `20280116110000` (el reembolso con otro pago en curso devuelve las
+  entradas a `pendiente_pago`).
+
+### Auditoría de `dev` del 10/12 (rama `fix/qr-flujo-dev`)
+
+Cuatro revisiones independientes (compra y emisión, billetera del titular, puerta con señal,
+puerta sin señal), con cada hallazgo verificado en el código antes de corregirlo.
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| Planilla en papel cargada **otro día**: quedaba "a revisión" pero no trababa el día de un pase de 1 día; podía volver a entrar | `POST /checkin/paper` llama a `staff_lock_ticket_day_from_paper` (la RPC ya estaba en la base y nadie la llamaba). El panel avisa si no se pudo trabar | `paperDigitization.test.js` |
+| Lista del puesto de Seguridad bajaba hash y últimos 4 del DNI y número de socio, aunque el puesto no busca por DNI | `stationCheckinAllowlist` los saca; ETag propio del puesto | `doorPrivacy.test.js` |
+| `409 operation_pending` (motor idempotente) se tomaba como rechazo y no se reintentaba | `isPendingOperation`: se propaga y se reintenta con la misma clave; resultado "incierto" | `doorIdempotencyKey.test.js` |
+| Puesto: un escaneo con cola pendiente podía adelantarse a la cola; el pendiente de un kiosco no se reconocía | Se vacía la cola antes de escanear y se reusa el pendiente | suites del puesto |
+| Ingreso **forzado** no quedaba en la memoria local del panel (un segundo escaneo sin señal lo dejaba pasar) | `handleForceCheckIn` registra el ingreso como los demás | suites del panel |
+| Copia del QR sin señal: un pase de 1 día ya usado ayer seguía mostrándose como válido | La copia guarda vigencia y uso y descarta lo vencido; nota "vale solo el día que entraste" | `offlinePassCopy.test.jsx` |
+| Billetera abierta a la medianoche seguía mostrando "vigente" | Recarga a las 00:00 de Argentina, al volver la señal y al volver a la pestaña; manda el vencimiento local | `buyerTicketsWallet.render.test.jsx` |
+| Billetera leía el modo de vigencia **guardado al vender** y la puerta el **actual** del tipo | Se presenta con `ticket_types.qr_validity_mode` | `accountTicketsTypeMode.test.js` |
+| Titular vinculado solo por DNI recibía la referencia de la compra (con el mail abre toda la compra en `/orders/lookup`) | `reference: null` para el rol asistente | `api.accountTickets.test.js` |
+| Filas del panel sin `accessUsageMode`/`accessWindowKey`: un pase de 2 días quedaba como `once_total` en la cola local | Se copian a la fila | `checkinWorkspaceService.test.js` |
+| Puesto sin señal: "lista de las 21:40" sin día, una lista de anoche parecía de hoy | `formatStampTime` agrega el día si no es de hoy | `doorClock.test.js` |
+| **H6** | `createNativeQrDetector` (solo con `qr_code` en `getSupportedFormats()`), y paso a jsQR tras 20 fallos seguidos de `detect()` | `nativeQrDetector.test.js` |
+| **H7** + carreras de compra | `20280117100000`: la reapertura bloquea el evento antes de contar el cupo; un comprobante no revive una orden cerrada; no se aprueba una orden sin entradas por pagar; las órdenes de MP rechazadas y vencidas liberan cupo | `ticket_capacity_and_proof_races.sql` (ensayada en la base real con rollback, **sin aplicar**) |
+
+| **H10** | Candado por referencia en el botón y, en el servidor, uno por cuenta y evento mientras el pedido está en curso (409 `test_ticket_in_flight`) | `api.ticketOrderLifecycle.test.js` |
+| Enlace del mail sin revocar | La firma `k` suma las reemisiones de la compra (`credential_generation`). Sin reemisiones queda igual, así que los mails ya enviados siguen abriendo; al reemitir, el enlace viejo deja de abrir y el reenvío sale con el nuevo | `ticketOpenLink.test.js`, `api.ticketResend.test.js` |
+
+Sigue abierto y documentado:
+- **H2:** la puerta trata el pase de 1 día como "necesita señal" en el panel y en el puesto, así que el riesgo queda en el plan B.
+- **H5:** solo aplica con el motor. Reusar la clave del intento en vivo no alcanza: la huella del motor incluye `offlineScannedAt` y daría `idempotency_conflict`. Hay que consultar `staff_get_checkin_operation` antes de reencolar.
+- **El pase estático de Google Wallet.**
+- **El reembolso parcial.**
+- **El comprobante de pago que reintenta el outbox después de una reemisión:** sale con el enlace sin reemisiones, que no abre y pide el mail. Nunca abre de más.
+
 ## 0. Qué corre de verdad en producción
 
 Es lo más importante del informe: casi todo lo que `dev` trae para la puerta **no está activo**.
@@ -64,11 +109,11 @@ Cada uno fue verificado en el código o en la base antes de entrar a este inform
 | H3 | Media | Ingreso forzado por vigencia (`force='validity'`) sobre una entrada de 1 día no traba el día: la misma entrada vuelve a entrar otro día | `staff_force_check_in_ticket` vigente: el bloque de trabado está dentro de `if p_force <> 'validity'` | Abierto. Acción de supervisor, con motivo y auditada |
 | H4 | Media | Reembolso con otro pago pendiente: la precedencia `aprobado > pendiente > reembolsado` deja la orden "pendiente" y las entradas `pagada` hasta que el otro pago vence | `apply_ticket_mercado_pago_payment` (`20260824110000`, vigente) | Abierto; **detectable** con el script nuevo. Hoy no hay casos |
 | H5 | Media | Un timeout cuyo ingreso sí se registró se reencola con otra clave y al sincronizar aparece como doble ingreso (conflicto falso) | `offlineCheckinDb.js` (clave `localId` nueva), `offlineCheckinSync.js` | Abierto. Con el motor encendido, reutilizar la clave del intento en vivo |
-| H6 | Media | `BarcodeDetector` sin verificar `getSupportedFormats()`: en un navegador que expone la API sin QR, la cámara dice "lista" y nunca lee | `AdminQrScanner.jsx` | Abierto. En iPhone no aplica (Safari usa jsQR) |
-| H7 | Baja | Las órdenes de MP rechazadas retienen cupo (`pendiente_pago`) | `expire_ticket_reservations` solo vence `creado`/`pendiente` | Abierto. **1 caso real**: TCK-00001045 |
+| H6 | Media | `BarcodeDetector` sin verificar `getSupportedFormats()`: en un navegador que expone la API sin QR, la cámara dice "lista" y nunca lee | `AdminQrScanner.jsx` | **Corregido en `fix/qr-flujo-dev`** (10/12) |
+| H7 | Baja | Las órdenes de MP rechazadas retienen cupo (`pendiente_pago`) | `expire_ticket_reservations` solo vence `creado`/`pendiente` | **Corregido en `fix/qr-flujo-dev`**: `20280117100000`, sin aplicar. **1 caso real**: TCK-00001045 |
 | H8 | Info | No hay modelo de salida ni de presencia: no se puede mostrar la ocupación actual como exacta | Sin tabla ni RPC de salida | Por diseño. El tablero no debe presentar "ocupación" |
 | H9 | Baja | Ruta `POST /checkin/by-ticket/:id` llamada por el cliente y sin implementar | `src/services/ticketApi.js`, sin ruta en `server/routes/tickets.js` | Solo se alcanza con la lista v2 (`20280101`, sin aplicar) |
-| H10 | Baja | Doble clic en "Generar entrada de prueba" crea dos órdenes (DNI sintético aleatorio) | `POST /guests/:slug/test` | Abierto |
+| H10 | Baja | Doble clic en "Generar entrada de prueba" crea dos órdenes (DNI sintético aleatorio) | `POST /guests/:slug/test` | **Corregido en `fix/qr-flujo-dev`** (10/12) |
 | H11 | Baja | Las funciones legacy `check_in_ticket(uuid,text)` y `check_in_registration(uuid,text)` siguen ejecutables por `service_role`, sin ventana ni zona; el servidor no las llama | `20260706030200` | Se revocan con `20280103` |
 
 ## 4. Reconciliación (nuevo, solo lectura)

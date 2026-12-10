@@ -22,6 +22,7 @@ import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.j
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { readOrderCredentialGenerations } from './ticketOpenLink.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -189,7 +190,7 @@ const BUYER_ORDER_SELECTS = [
 ]
 
 const BUYER_TICKET_DAYS =
-  'ticket_types(name, ticket_type_days(event_days(id, label, date, day_index)))'
+  'ticket_types(name, qr_validity_mode, ticket_type_days(event_days(id, label, date, day_index)))'
 const BUYER_TICKET_CORE =
   'id, order_id, bundle_id, ticket_code, qr_token, attendee_name, status, credential_label, credential_scopes, is_primary_credential, addons'
 
@@ -561,6 +562,25 @@ function mapTicketOrderRow(order) {
   }
 }
 
+/** Ver `listClaimableOrdersByEmail`. */
+async function readClaimableOrders(client, email, { now = new Date(), limit = 20 } = {}) {
+  const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const rows = assertSupabaseResult(
+    await client
+      .from('ticket_orders')
+      .select('id, reference, event:events!inner(starts_at)')
+      .ilike('buyer_email', exactEmailPattern(email))
+      .is('buyer_athlete_id', null)
+      .is('buyer_staff_user_id', null)
+      .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
+      .gte('event.starts_at', since)
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    'No se pudieron leer las compras del mail.',
+  )
+  return (rows ?? []).map((row) => ({ id: row.id, reference: row.reference }))
+}
+
 export function createSupabaseTicketRepository(client) {
   requireSupabaseClient(client)
   const rpc = async (name, args, fallback) =>
@@ -752,6 +772,38 @@ export function createSupabaseTicketRepository(client) {
      * verificado puede reclamarla después.
      * No pisa un dueño ya grabado: un reintento no se la lleva otra cuenta.
      */
+    /**
+     * Compras sin dueño hechas con ese mail, de eventos que no pasaron hace más
+     * de tres días, que todavía se pueden traer a una cuenta. Las cerradas
+     * (canceladas, rechazadas, reembolsadas) no se traen.
+     */
+    async listClaimableOrdersByEmail(email, { now = new Date(), limit = 20 } = {}) {
+      return readClaimableOrders(client, email, { now, limit })
+    },
+    /**
+     * Pasa a la cuenta las compras sin dueño de ese mail (las mismas que lista
+     * `listClaimableOrdersByEmail`). Una compra que ya tiene dueño no se toca.
+     */
+    async claimOrdersByEmail(account, email, { now = new Date() } = {}) {
+      if (!account?.id || !email) return []
+      const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+      const orders = await readClaimableOrders(client, email, { now })
+      if (!orders.length) return []
+      const updated = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .update({ [column]: account.id })
+          .in(
+            'id',
+            orders.map((order) => order.id),
+          )
+          .is('buyer_athlete_id', null)
+          .is('buyer_staff_user_id', null)
+          .select('id, reference'),
+        'No se pudieron pasar las compras a la cuenta.',
+      )
+      return updated ?? []
+    },
     async attachBuyerAccount(orderId, account) {
       if (!orderId || !account?.id) return null
       const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
@@ -1124,6 +1176,23 @@ export function createSupabaseTicketRepository(client) {
         { p_check_in_id: checkInId, p_marked_at: markedAt },
         'No se pudo registrar la hora de la planilla.',
       ),
+    /**
+     * Planilla de otra jornada: no registra un ingreso, pero en un pase de 1
+     * día a elección fija el día del juego en el día marcado (20280115100000).
+     * Así el sábado tildado en papel y cargado el domingo no vuelve a entrar
+     * el domingo. Devuelve `{ locked, reason?, activatedAt? }`.
+     */
+    lockTicketDayFromPaper: (ticketId, markedAt, actorLabel, listReference) =>
+      rpc(
+        'staff_lock_ticket_day_from_paper',
+        {
+          p_ticket_id: ticketId,
+          p_marked_at: markedAt,
+          p_actor: actorLabel,
+          p_list_reference: listReference,
+        },
+        'No se pudo fijar el día de la entrada desde la planilla.',
+      ),
     /** Foto en vivo del operativo: personas, intentos, ritmo y puestos. */
     commandCenter: (eventSlug, { rateMinutes } = {}) =>
       rpc(
@@ -1333,10 +1402,35 @@ export function createSupabaseTicketRepository(client) {
     findOrderByReference(reference) {
       return loadBuyerOrder(client, reference, null)
     },
+    /** Suma de reemisiones de cada compra: entra en la firma del enlace del mail. */
+    orderCredentialGenerations(orderIds) {
+      return readOrderCredentialGenerations(client, orderIds)
+    },
     /**
      * Orden lista para el mail de confirmación: reenvío de staff (por id) o
      * del comprador (referencia + mail). No devuelve el token de acceso.
      */
+    /**
+     * Compras acreditadas con ese mail para eventos que todavía no pasaron
+     * (o pasaron hace menos de tres días). Sólo ids: el reenvío vuelve a leer
+     * cada una con `findOrderForConfirmation`. Sirve a "perdí el mail" sin
+     * código de compra; el mail sale a esa misma casilla.
+     */
+    async listApprovedOrderIdsByEmail(email, { now = new Date(), limit = 10 } = {}) {
+      const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, created_at, event:events!inner(starts_at)')
+          .ilike('buyer_email', exactEmailPattern(email))
+          .eq('status', 'aprobado')
+          .gte('event.starts_at', since)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+        'No se pudieron leer las compras del mail.',
+      )
+      return (rows ?? []).map((row) => row.id)
+    },
     async findOrderForConfirmation({ orderId = null, reference = null, email = null } = {}) {
       let orderQuery = client
         .from('ticket_orders')

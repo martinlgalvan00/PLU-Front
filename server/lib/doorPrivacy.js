@@ -54,6 +54,27 @@ export function protectCheckinAllowlist(allowlist, eventSlug) {
   return { tickets, registrations, privacy: { version: DOOR_PRIVACY_VERSION, salt } }
 }
 
+/**
+ * Lista del puesto de Seguridad. El puesto, por decisión de privacidad
+ * (docs/ACCREDITATION_SECURITY.md), no busca por DNI ni por número de socio:
+ * solo por el QR o el código de la entrada. Entonces tampoco tiene por qué
+ * llevarse esos datos de todo el evento al teléfono. La huella del documento
+ * viaja con su sal y sus últimos cuatro: quedan ~10⁴ candidatos por persona,
+ * que se recorren al instante. Se quitan la huella, los cuatro dígitos y el
+ * número de socio; queda lo que el puesto usa para validar sin señal.
+ */
+export function stationCheckinAllowlist(protectedList) {
+  return {
+    ...protectedList,
+    tickets: (protectedList?.tickets ?? []).map(
+      ({ attendeeDocumentHash: _hash, attendeeDocumentLast4: _last4, ...row }) => row,
+    ),
+    registrations: (protectedList?.registrations ?? []).map(
+      ({ documentHash: _hash, documentLast4: _last4, memberCode: _member, ...row }) => row,
+    ),
+  }
+}
+
 /** Entra en el ETag: un cambio de forma obliga a los puestos a bajarla de nuevo. */
 // `warmup1`: la lista trae el dato de entrada en calor (20280107100000).
 export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1`

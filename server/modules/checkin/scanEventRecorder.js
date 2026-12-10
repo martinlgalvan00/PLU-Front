@@ -94,6 +94,12 @@ function paperMetadata(value) {
       markedAt: Number.isFinite(markedAt.getTime()) ? markedAt.toISOString() : null,
       operator: clean(paper.operator, 12) || null,
       note: clean(paper.note, 200) || null,
+      // Fila de otra jornada: si fijó (o no pudo fijar) el día de un pase de 1 día.
+      ...(paper.dayLocked === true ? { dayLocked: true } : {}),
+      ...(paper.dayLockFailed === true ? { dayLockFailed: true } : {}),
+      ...(paper.dayConflict === true
+        ? { dayConflict: true, lockedDay: String(paper.lockedDay ?? '').slice(0, 10) }
+        : {}),
     },
   }
 }

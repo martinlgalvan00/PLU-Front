@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import CompetitorCredentialTicket from './CompetitorCredentialTicket.jsx'
@@ -6,6 +6,7 @@ import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets
 import { WARMUP_ZONE_SCOPE } from '../../lib/warmupAccess.js'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
+import TicketClaimPanel from '../../components/ui/TicketClaimPanel.jsx'
 import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
 import { ticketStoryDesigns } from '../../services/ticketStoryService.js'
 import { meRequest } from '../../lib/api.js'
@@ -55,13 +56,17 @@ function TestTicketGenerator({ events, onGenerated }) {
   const options = useMemo(() => eventsAcceptingGuests(events), [events])
   const [eventSlug, setEventSlug] = useState('')
   const [busy, setBusy] = useState(false)
+  // Dos clics en el mismo cuadro llegan antes de que `busy` se pinte: el
+  // candado va en una referencia, si no salían dos entradas de prueba.
+  const inFlightRef = useRef(false)
   const [message, setMessage] = useState({ tone: '', text: '' })
   const selected = eventSlug || options[0]?.slug || ''
 
   if (options.length === 0) return null
 
   async function handleGenerate() {
-    if (busy || !selected) return
+    if (inFlightRef.current || !selected) return
+    inFlightRef.current = true
     setBusy(true)
     setMessage({ tone: '', text: '' })
     try {
@@ -74,6 +79,7 @@ function TestTicketGenerator({ events, onGenerated }) {
     } catch (error) {
       setMessage({ tone: 'error', text: error?.message || t('account.tickets.testError') })
     } finally {
+      inFlightRef.current = false
       setBusy(false)
     }
   }
@@ -240,6 +246,8 @@ export default function AccountTicketsSection({
           />
         </Suspense>
       ) : null}
+      {/* Compras hechas con otro mail: se traen con un enlace a ese mail. */}
+      <TicketClaimPanel onClaimed={accountTickets.reload} />
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
       {storyDesigns.length > 0 ? (
         <ShareStoryModal

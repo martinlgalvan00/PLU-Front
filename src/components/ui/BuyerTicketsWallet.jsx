@@ -148,8 +148,15 @@ export default function BuyerTicketsWallet({
       ? zoneScopeList(selectedScopes, t)
       : ''
 
+  // El servidor dice cómo estaba al leer; la hora del teléfono, cómo está
+  // ahora. Si la lectura quedó de ayer (sin señal a la medianoche), un pase de
+  // 1 día "vivo" ya está vencido. De la hora local sólo se toma el vencimiento:
+  // "usada" lo decide el servidor, que sabe qué credencial del juego entró.
+  const localHolderState = selected ? holderCredentialState(selected) : null
   const holderState = selected
-    ? selected.credentialState || holderCredentialState(selected)
+    ? localHolderState === HOLDER_CREDENTIAL_STATE.EXPIRED
+      ? HOLDER_CREDENTIAL_STATE.EXPIRED
+      : selected.credentialState || localHolderState
     : null
   const qrLive = holderState === HOLDER_CREDENTIAL_STATE.LIVE && Boolean(selected?.qrToken)
   const qrSpent =

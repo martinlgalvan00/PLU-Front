@@ -25,6 +25,11 @@ import {
   signTicketOpenKey,
   ticketOpenKeyMatches,
 } from '../modules/ticketing/ticketOpenLink.js'
+import {
+  maskAccountEmail,
+  readTicketClaimToken,
+  signTicketClaimToken,
+} from '../modules/ticketing/ticketClaimLink.js'
 import { HttpError } from '../lib/errors.js'
 import { isMissingSchemaColumn } from '../lib/supabaseRpc.js'
 import {
@@ -38,6 +43,7 @@ import {
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationCheckinAllowlist,
   stationSyncBody,
 } from '../lib/doorPrivacy.js'
 import { PRIVATE_REVALIDATE_CACHE, PUBLIC_CACHE_SECONDS, publicReadCache } from '../lib/http.js'
@@ -845,6 +851,16 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Reemisiones de la compra, para firmar o verificar el enlace del mail. Un
+   * repositorio sin la lectura (pruebas, base vieja) no tuvo reemisiones.
+   */
+  async function orderOpenKeyGeneration(orderId) {
+    if (!orderId || typeof repo().orderCredentialGenerations !== 'function') return 0
+    const generations = await repo().orderCredentialGenerations([orderId])
+    return generations.get(orderId) ?? 0
+  }
+
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
     const order = result?.order
     if (!order || (!resend && result?.duplicate)) return null
@@ -880,7 +896,14 @@ export function createTicketRoutes({
       appUrl,
       resend,
       now,
-      openKey: signTicketOpenKey(order.reference),
+      openKey: signTicketOpenKey(order.reference, {
+        generation: await orderOpenKeyGeneration(order.id).catch((error) => {
+          // Sin la cuenta, el enlace sale como si no hubiera reemisiones: si
+          // las hubo, no abre (pide el mail), nunca abre de más.
+          logger.warn('ticket.open_key_generation_failed', { err: error, orderId: order.id })
+          return 0
+        }),
+      }),
     })
     if (!delivery) return null
     const sent = await sendBestEffort('ticket_confirmation', delivery)
@@ -1339,6 +1362,92 @@ export function createTicketRoutes({
     }
   })
 
+  const claimRequestSchema = z.object({ email: z.string().trim().email().max(254) })
+  const claimConfirmSchema = z.object({ token: z.string().trim().min(10).max(2000) })
+
+  /**
+   * "Compré con otro mail": la cuenta pide traer las compras sin dueño de ese
+   * mail. El enlace sale a ESE mail (prueba que lo controla) y sólo funciona
+   * con esta cuenta (ticketClaimLink.js). La respuesta es la misma haya o no
+   * compras, y sale antes de buscar. Un mail por cuenta, dirección y hora.
+   */
+  router.post(
+    '/mine/claim-requests',
+    ticketOrderLookupLimiter,
+    validateBody(claimRequestSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const email = req.validatedBody.email.toLowerCase()
+        // Igual que el reenvío por mail: se trabaja antes de responder, con
+        // un piso de tiempo que no deja ver si ese mail tiene compras.
+        await withUniformLatency(async () => {
+          const repository = repo()
+          if (typeof repository.listClaimableOrdersByEmail !== 'function') return
+          const orders = await repository.listClaimableOrdersByEmail(email)
+          if (!orders.length) return
+          const token = signTicketClaimToken({ kind: account.kind, id: account.id, email })
+          if (!token) {
+            logger.warn('ticket.claim_unsigned', { reason: 'missing_secret' })
+            return
+          }
+          const hour = new Date().toISOString().slice(0, 13)
+          await sendBestEffort('ticket_claim', {
+            to: email,
+            entityType: 'ticket_order',
+            entityId: orders[0].id,
+            idempotencyKey: `email:ticket-claim:${account.kind}:${account.id}:${email}:${hour}`,
+            params: {
+              claimUrl: `${appUrl}/mi-cuenta?section=entradas&claim=${encodeURIComponent(token)}`,
+              accountLabel: maskAccountEmail(account.email) || 'tu cuenta de PLU',
+              orderCount: orders.length,
+            },
+          })
+        }, 'ticket.claim_request_failed')
+        res.status(202).json({ status: 'queued' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/mine/claim',
+    ticketMineLimiter,
+    validateBody(claimConfirmSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const claim = readTicketClaimToken(req.validatedBody.token)
+        if (claim.status === 'expired') {
+          throw new HttpError(410, 'El enlace venció. Pedí uno nuevo desde Mis entradas.')
+        }
+        if (claim.status !== 'ok') throw new HttpError(400, 'El enlace no es válido.')
+        if (claim.kind !== account.kind || claim.id !== String(account.id)) {
+          throw new HttpError(
+            403,
+            'Este enlace es de otra cuenta. Iniciá sesión con la cuenta que lo pidió.',
+          )
+        }
+        const repository = repo()
+        if (typeof repository.claimOrdersByEmail !== 'function') {
+          throw new HttpError(503, 'No se pudieron pasar las compras a la cuenta.')
+        }
+        const claimed = await repository.claimOrdersByEmail(account, claim.email)
+        logger.info('ticket.orders_claimed', {
+          accountKind: account.kind,
+          accountId: account.id,
+          orders: claimed.map((order) => order.id),
+        })
+        res.json({ claimed: claimed.length })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   /**
    * Qué wallets están configuradas. Sin emisor real el botón no aparece: un
    * pase que aparenta estar integrado y no abre nada es peor que no tenerlo.
@@ -1443,10 +1552,13 @@ export function createTicketRoutes({
       const openKey = typeof req.query.k === 'string' ? req.query.k.trim() : ''
       let found = null
       if (openKey) {
-        if (!ticketOpenKeyMatches(reference, openKey)) {
+        found = await repo().findOrderByReference(reference)
+        // La firma lleva las reemisiones de la compra: el enlace de un mail
+        // anterior a una reemisión ya no abre el QR nuevo.
+        const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+        if (!found || !ticketOpenKeyMatches(reference, openKey, { generation })) {
           throw new HttpError(404, 'No encontramos una compra con esos datos.')
         }
-        found = await repo().findOrderByReference(reference)
       } else {
         const emailResult = z.string().trim().email().safeParse(req.query.email)
         if (!emailResult.success) {
@@ -1512,18 +1624,77 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         const { reference, email, k } = req.validatedBody
-        const found =
-          k && ticketOpenKeyMatches(reference, k)
-            ? await repo().findOrderForConfirmation({ reference })
-            : email
-              ? await repo().findOrderForConfirmation({ reference, email })
-              : null
+        let found = null
+        if (k) {
+          const candidate = await repo().findOrderForConfirmation({ reference })
+          const generation = candidate ? await orderOpenKeyGeneration(candidate.order?.id) : 0
+          if (candidate && ticketOpenKeyMatches(reference, k, { generation })) found = candidate
+        }
+        if (!found && email) found = await repo().findOrderForConfirmation({ reference, email })
         res.json(
           await resendFoundOrder(found, 'No encontramos una compra con esos datos.'),
         )
       } catch (error) {
         next(error)
       }
+    },
+  )
+
+  /**
+   * Corre `work` y no responde antes de `UNIFORM_LATENCY_MS`: el pedido tarda
+   * lo mismo haya o no algo que mandar. Un error se registra y no cambia la
+   * respuesta (que tampoco puede decir si había compras).
+   */
+  const UNIFORM_LATENCY_MS = env.NODE_ENV === 'test' ? 0 : 1_500
+  async function withUniformLatency(work, failureEvent) {
+    const floor = new Promise((resolve) => setTimeout(resolve, UNIFORM_LATENCY_MS))
+    try {
+      await work()
+    } catch (error) {
+      logger.warn(failureEvent, { err: error })
+    }
+    await floor
+  }
+
+  const resendByEmailSchema = z.object({
+    email: z.string().trim().email().max(254),
+  })
+
+  /**
+   * "Perdí el mail y no tengo el código": con el mail solo, se reenvían las
+   * compras acreditadas de eventos vigentes A ESA MISMA CASILLA. La respuesta
+   * es siempre la misma y sale antes de buscar (no dice si el mail compró ni
+   * tarda distinto). El tope de un reenvío por compra y por día lo pone la
+   * clave del outbox (`ticketConfirmationIdempotencyKey`), así que repetir el
+   * pedido no llena la casilla de nadie.
+   */
+  router.post(
+    '/orders/resend-by-email',
+    ticketOrderLookupLimiter,
+    validateBody(resendByEmailSchema),
+    async (req, res) => {
+      const { email } = req.validatedBody
+      // El trabajo termina ANTES de responder: en Vercel la función puede
+      // congelarse apenas sale la respuesta y el mail no saldría. El piso de
+      // tiempo iguala la respuesta compre o no compre ese mail.
+      await withUniformLatency(async () => {
+        const repository = repo()
+        if (typeof repository.listApprovedOrderIdsByEmail !== 'function') return
+        const orderIds = await repository.listApprovedOrderIdsByEmail(email)
+        for (const orderId of orderIds) {
+          try {
+            const found = await repository.findOrderForConfirmation({ orderId })
+            if (found?.order?.status !== 'aprobado') continue
+            await sendTicketConfirmation(
+              { order: found.order, tickets: found.tickets, event: found.event ?? null, duplicate: false },
+              { resend: true },
+            )
+          } catch (error) {
+            logger.warn('ticket.resend_by_email_failed', { orderId, err: error })
+          }
+        }
+      }, 'ticket.resend_by_email_failed')
+      res.status(202).json({ status: 'queued' })
     },
   )
 
@@ -2151,17 +2322,30 @@ export function createTicketRoutes({
    * puede recorrer QR → puerta sin cobrar nada. No sale por mail. Ocupa cupo
    * como cualquier invitado hasta que se la da de baja desde la lista.
    */
+  // Pedido de entrada de prueba en curso, por cuenta y evento: un doble envío
+  // que llega a la misma instancia no emite dos (el panel ya bloquea el botón).
+  const testTicketsInFlight = new Set()
+
   router.post(
     '/guests/:eventSlug/test',
     ...ticketAccessOverrideGuard,
     staffLimiter,
     validateBody(testTicketSchema),
     async (req, res, next) => {
+      let lockKey = null
       try {
         assertEventSlugScope(req, req.params.eventSlug)
         const staffId = req.auth?.user?.id
         if (!staffId) throw new HttpError(401, 'No autenticado.')
         const eventSlug = req.params.eventSlug
+        lockKey = `${staffId}:${eventSlug}`
+        if (testTicketsInFlight.has(lockKey)) {
+          lockKey = null
+          throw new HttpError(409, 'Ya se está generando tu entrada de prueba.', {
+            code: 'test_ticket_in_flight',
+          })
+        }
+        testTicketsInFlight.add(lockKey)
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
         const ticketTypeId =
@@ -2219,6 +2403,8 @@ export function createTicketRoutes({
         }
       } catch (error) {
         next(error)
+      } finally {
+        if (lockKey) testTicketsInFlight.delete(lockKey)
       }
     },
   )
@@ -2259,7 +2445,18 @@ export function createTicketRoutes({
       const eventSlug = String(req.query.eventSlug ?? '')
       if (!eventSlug) throw new HttpError(400, 'Falta eventSlug.')
       assertEventSlugScope(req, eventSlug)
-      res.json({ tickets: attachStaffBuyerOpenKeys(await repo().listForEvent(eventSlug)) })
+      const rows = await repo().listForEvent(eventSlug)
+      let generations = new Map()
+      if (typeof repo().orderCredentialGenerations === 'function') {
+        try {
+          generations = await repo().orderCredentialGenerations(
+            (Array.isArray(rows) ? rows : []).map((row) => row?.order?.id),
+          )
+        } catch (error) {
+          logger.warn('ticket.open_key_generation_failed', { err: error })
+        }
+      }
+      res.json({ tickets: attachStaffBuyerOpenKeys(rows, generations) })
     } catch (error) {
       next(error)
     }
@@ -2381,7 +2578,7 @@ export function createTicketRoutes({
    * puesto de Seguridad): ETag por revisión, tokens de atleta y documentos
    * como huellas (protectCheckinAllowlist). Quien llama ya validó el alcance.
    */
-  async function sendCheckinAllowlist(req, res, eventSlug) {
+  async function sendCheckinAllowlist(req, res, eventSlug, { station = false } = {}) {
     const ticketRepo = repo()
     const revision =
       typeof ticketRepo.allowlistRevision === 'function'
@@ -2389,7 +2586,7 @@ export function createTicketRoutes({
         : null
     const cache = checkinAllowlistCache(
       eventSlug,
-      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}` : revision,
+      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}${station ? '|station1' : ''}` : revision,
       req.headers['if-none-match'],
     )
     if (cache.etag) {
@@ -2401,8 +2598,10 @@ export function createTicketRoutes({
       }
     }
     const allowlist = await ticketRepo.allowlist(eventSlug)
+    const protectedList = protectCheckinAllowlist(allowlist, eventSlug)
     const body = {
-      ...protectCheckinAllowlist(allowlist, eventSlug),
+      // El puesto no lleva documentos ni números de socio (no los busca).
+      ...(station ? stationCheckinAllowlist(protectedList) : protectedList),
       competitorDoorWindow: await allowlistDoorWindow(ticketRepo, allowlist),
       serverNow: new Date().toISOString(),
     }
@@ -3219,7 +3418,7 @@ export function createTicketRoutes({
   router.get('/checkin/station/:eventSlug/allowlist', ...stationGuard, staffLimiter, async (req, res, next) => {
     try {
       await stationEvent(req, req.params.eventSlug)
-      await sendCheckinAllowlist(req, res, req.params.eventSlug)
+      await sendCheckinAllowlist(req, res, req.params.eventSlug, { station: true })
     } catch (error) {
       next(error)
     }
@@ -3663,6 +3862,42 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Fila marcada en otra jornada. No es un ingreso de hoy (queda a revisión),
+   * pero un pase de 1 día a elección tiene que quedar trabado en el día del
+   * papel: si no, el sábado tildado a mano y cargado el domingo volvía a
+   * entrar el domingo. La RPC no inserta ingresos: sólo fija el día del juego,
+   * y sólo si ese día la entrada abría la puerta. Cualquier otra entrada
+   * vuelve con `locked: 0` y no cambia.
+   */
+  function argentinaDay(iso) {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return null
+    return date.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  }
+
+  async function lockPaperDay(found, markedAt, req, listReference) {
+    if (found?.kind !== 'ticket' || !found.ticketId) return {}
+    if (typeof repo().lockTicketDayFromPaper !== 'function') return { dayLockFailed: true }
+    try {
+      const locked = await repo().lockTicketDayFromPaper(found.ticketId, markedAt, actor(req), listReference)
+      if (Number(locked?.locked) > 0) return { dayLocked: true }
+      // Ya tenía el día fijado: si es OTRO día que el del papel, la entrada se
+      // usó dos días distintos y quien revisa la planilla lo tiene que ver.
+      if (locked?.reason === 'already_locked' && locked.activatedAt) {
+        const lockedDay = argentinaDay(locked.activatedAt)
+        return lockedDay && lockedDay !== argentinaDay(markedAt)
+          ? { dayConflict: true, lockedDay }
+          : { dayLocked: true }
+      }
+      if (locked?.reason === 'not_valid_that_day') return { dayLockFailed: true }
+      return {}
+    } catch (error) {
+      console.warn('paper: no se pudo fijar el día del pase:', error?.message)
+      return { dayLockFailed: true }
+    }
+  }
+
   router.post(
     '/checkin/paper',
     ...paperDigitizationGuard,
@@ -3688,10 +3923,20 @@ export function createTicketRoutes({
           let target = null
           let previous = null
           let errorCode = null
+          let dayLock = {}
           if (!parsed) {
             outcome = 'invalid_ref'
+          } else if (timing === 'other_day') {
+            outcome = 'other_day'
+            if (parsed.kind === 'ticket') {
+              const found = await resolvePaperRef(client, eventId, parsed)
+              if (found.status === 'found') {
+                target = found
+                dayLock = await lockPaperDay(found, entry.markedAt, req, listReference)
+              }
+            }
           } else if (timing !== 'today') {
-            outcome = timing === 'other_day' ? 'other_day' : 'invalid_time'
+            outcome = 'invalid_time'
           } else {
             const found = await resolvePaperRef(client, eventId, parsed)
             if (found.status !== 'found') {
@@ -3720,7 +3965,7 @@ export function createTicketRoutes({
               }
             }
           }
-          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}) })
+          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}), ...dayLock })
           telemetry.push({
             eventId,
             // El registro de escaneos tiene un vocabulario cerrado: lo que no
@@ -3746,6 +3991,9 @@ export function createTicketRoutes({
                 markedAt: entry.markedAt,
                 operator: entry.operator,
                 note: entry.note,
+                ...(dayLock.dayLocked ? { dayLocked: true } : {}),
+                ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
+                ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
               },
             },
           })

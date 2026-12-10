@@ -224,6 +224,11 @@ export function buildCheckinRows({
       validFrom: ticket.validFrom ?? null,
       validUntil: ticket.validUntil ?? null,
       validityMode: ticket.validityMode ?? null,
+      // Sin esto el ingreso por fila quedaba como `once_total` en el teléfono:
+      // la marca local y la cola no cruzaban con la clave por jornada de la
+      // misma entrada, y una captura del QR pasaba de nuevo sin señal.
+      accessUsageMode: ticket.accessUsageMode ?? null,
+      accessWindowKey: ticket.accessWindowKey ?? null,
     }))
 
   return [...athleteRows, ...ticketRows].sort((left, right) => {

@@ -85,6 +85,7 @@ import {
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_PAYMENTS_TAB,
   ACCOUNT_CREDENTIAL_TAB,
+  ACCOUNT_TICKETS_TAB,
   DEFAULT_ACCOUNT_TAB,
   accountTabFromSectionParam,
   getTransitionDirection,
@@ -117,6 +118,15 @@ import {
   isEventScopedSession,
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
+import { peekTicketClaim } from './lib/ticketClaimParam.js'
+
+/**
+ * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
+ * sesión), la cuenta abre en Mis entradas: ahí se confirma.
+ */
+function defaultAccountTab() {
+  return peekTicketClaim() ? ACCOUNT_TICKETS_TAB : DEFAULT_ACCOUNT_TAB
+}
 
 function currentAthleteRecord(app) {
   if (app.session?.role !== 'athlete_plu') return null
@@ -308,7 +318,7 @@ export default function App() {
   // `?section=` llega en los emails de pago; sin leerlo, "revisá el estado de
   // tu pago" abría la cuenta en la credencial.
   const [profileTab, setProfileTab] = useState(
-    () => accountTabFromSectionParam() ?? DEFAULT_ACCOUNT_TAB,
+    () => accountTabFromSectionParam() ?? defaultAccountTab(),
   )
   const [profileTabNonce, setProfileTabNonce] = useState(0)
   const [ticketEventSlug, setTicketEventSlug] = useState(() =>
@@ -399,6 +409,22 @@ export default function App() {
       cancelled = true
     }
   }, [app.clearInvalidSession, app.enterAthleteContext, app.session, app.sessionPending, view])
+
+  // `/mi-cuenta` sin ninguna sesión (link de un mail abierto en otro
+  // dispositivo, sesión vencida): antes quedaba en "página no encontrada".
+  // Va al login y, al entrar, vuelve a la misma ficha (`?section=`, o Mis
+  // entradas si trae un enlace para pasar compras a la cuenta).
+  useEffect(() => {
+    if (app.sessionPending) return
+    if (view !== 'profile' && view !== 'membership') return
+    if (app.session) return
+    setPendingAthleteDestination({
+      view: 'profile',
+      options: { tab: accountTabFromSectionParam() ?? defaultAccountTab() },
+    })
+    if (buildPublicViewPath('login')) pushPublicViewPath('login')
+    setView('login')
+  }, [app.session, app.sessionPending, view])
 
   // Calendario → página de un evento (y de un evento a otro) es la misma vista
   // `events`: con la vista sola como clave no había transición ni vuelta al
@@ -746,7 +772,7 @@ export default function App() {
       }
 
       if (resolvedView === 'profile') {
-        setProfileTab(resolvedOptions.tab || DEFAULT_ACCOUNT_TAB)
+        setProfileTab(resolvedOptions.tab || defaultAccountTab())
         setProfileTabNonce((current) => current + 1)
       }
       if (resolvedView === 'competition' && resolvedOptions.eventSlug) {

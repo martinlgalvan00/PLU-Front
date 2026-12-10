@@ -131,4 +131,32 @@ describe('TicketOrderLookup', () => {
     fireEvent.click(screen.getByRole('button', { name: /Buscar mi entrada/ }))
     await screen.findByText('No encontramos una compra con esos datos. Revisá el código y el mail.')
   })
+
+  it('sin el código, pide las entradas sólo con el mail y no dice si compró', async () => {
+    const onRecoverByEmail = vi.fn().mockResolvedValue({ status: 'queued' })
+    render(
+      <I18nProvider>
+        <TicketOrderLookup onLookup={vi.fn()} onRecoverByEmail={onRecoverByEmail} />
+      </I18nProvider>,
+    )
+    fireEvent.click(screen.getByText('¿Ya compraste? Buscá tu entrada'))
+    fireEvent.click(screen.getByRole('button', { name: /No tenés el código/ }))
+    expect(screen.queryByLabelText('Código de la compra')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Mail con el que compraste'), {
+      target: { value: 'ayelen@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Mandarme mis entradas/ }))
+    await waitFor(() => expect(onRecoverByEmail).toHaveBeenCalledWith('ayelen@example.com'))
+    expect((await screen.findByRole('status')).textContent).toMatch(/Si ese mail tiene entradas acreditadas/)
+    // Vuelve al formulario con código.
+    fireEvent.click(screen.getByRole('button', { name: /Tengo el código/ }))
+    expect(screen.getByLabelText('Código de la compra')).toBeTruthy()
+  })
+
+  it('sin onRecoverByEmail no ofrece el pedido por mail', () => {
+    renderLookup(vi.fn())
+    fireEvent.click(screen.getByText('¿Ya compraste? Buscá tu entrada'))
+    expect(screen.queryByRole('button', { name: /No tenés el código/ })).toBeNull()
+  })
 })
+

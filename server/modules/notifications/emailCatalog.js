@@ -284,6 +284,19 @@ export const EMAIL_CATALOG = Object.freeze({
     optOutAllowed: false,
     critical: true,
   },
+  // "Traer a mi cuenta las compras de otro mail": el enlace va a ese mail y
+  // sólo funciona con la cuenta que lo pidió (ticketClaimLink.js). Es una
+  // credencial de un día: se redacta en el outbox.
+  ticket_claim: {
+    category: EMAIL_CATEGORIES.account,
+    templateEnv: 'BREVO_TEMPLATE_TICKET_CLAIM',
+    subject: 'Confirmá que querés pasar tus entradas a tu cuenta · PLU ARG',
+    entityType: 'ticket_order',
+    requiredParams: ['claimUrl', 'accountLabel', 'orderCount'],
+    sensitiveParams: ['claimUrl'],
+    optOutAllowed: false,
+    critical: true,
+  },
   // El staff canceló una orden de entradas ya acreditada: el QR deja de abrir
   // la puerta y el comprador tiene que enterarse antes de llegar al evento.
   ticket_cancelled: {

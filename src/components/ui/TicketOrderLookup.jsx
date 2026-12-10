@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LoaderCircle, Search } from 'lucide-react'
+import { LoaderCircle, Mail, Search } from 'lucide-react'
 import Button from './Button.jsx'
 import { Field } from './FormFields.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -14,7 +14,7 @@ import '../../styles/components/ticket-order-lookup.css'
  * alcanza para que la pantalla de al lado (TicketPurchaseSection) muestre el
  * QR con el render que ya existe -- esta pieza sólo resuelve la búsqueda.
  */
-export default function TicketOrderLookup({ onLookup, onResend }) {
+export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail }) {
   const { t } = useI18n()
   const [initialReference] = useState(() => getTicketsRouteOrderReference() ?? '')
   const [openKey] = useState(() => getTicketsRouteOpenKey() ?? '')
@@ -25,6 +25,10 @@ export default function TicketOrderLookup({ onLookup, onResend }) {
   const [resending, setResending] = useState(false)
   const [matched, setMatched] = useState(null)
   const [feedback, setFeedback] = useState(null)
+  // Sin el código de compra (vive en el mail perdido) se piden las entradas
+  // sólo con el mail: llegan a esa casilla, la pantalla no muestra nada.
+  const [byEmail, setByEmail] = useState(false)
+  const [recovering, setRecovering] = useState(false)
   const lookupRef = useRef(onLookup)
   const onResendRef = useRef(onResend)
   lookupRef.current = onLookup
@@ -118,6 +122,30 @@ export default function TicketOrderLookup({ onLookup, onResend }) {
     }
   }
 
+  async function handleRecover(event) {
+    event.preventDefault()
+    if (!email.trim() || recovering || !onRecoverByEmail) return
+    setRecovering(true)
+    setFeedback(null)
+    try {
+      await onRecoverByEmail(email.trim())
+      setFeedback({ tone: 'info', message: t('pages.tickets.lookup.recoverSent') })
+    } catch (error) {
+      setFeedback({
+        tone: 'error',
+        message: error?.status === 429 ? error.message : t('pages.tickets.lookup.recoverFailed'),
+      })
+    } finally {
+      setRecovering(false)
+    }
+  }
+
+  function switchMode(next) {
+    setByEmail(next)
+    setFeedback(null)
+    setMatched(null)
+  }
+
   if (!open) {
     return (
       <button type="button" className="ticket-order-lookup__toggle" onClick={() => setOpen(true)}>
@@ -128,8 +156,35 @@ export default function TicketOrderLookup({ onLookup, onResend }) {
 
   return (
     <div className="ticket-order-lookup">
-      <p className="ticket-order-lookup__title">{t('pages.tickets.lookup.title')}</p>
-      <p className="ticket-order-lookup__lead">{t('pages.tickets.lookup.lead')}</p>
+      <p className="ticket-order-lookup__title">
+        {t(byEmail ? 'pages.tickets.lookup.recoverTitle' : 'pages.tickets.lookup.title')}
+      </p>
+      <p className="ticket-order-lookup__lead">
+        {t(byEmail ? 'pages.tickets.lookup.recoverLead' : 'pages.tickets.lookup.lead')}
+      </p>
+      {byEmail ? (
+        <form className="ticket-order-lookup__form" onSubmit={handleRecover}>
+          <Field
+            label={t('pages.tickets.lookup.emailLabel')}
+            name="recover-email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder={t('pages.tickets.lookup.emailPlaceholder')}
+            autoComplete="email"
+            inputMode="email"
+            required
+          />
+          <Button type="submit" variant="secondary" disabled={recovering}>
+            {recovering ? (
+              <LoaderCircle size={15} aria-hidden className="is-spinning" />
+            ) : (
+              <Mail size={15} aria-hidden />
+            )}
+            {recovering ? t('pages.tickets.lookup.recovering') : t('pages.tickets.lookup.recoverSubmit')}
+          </Button>
+        </form>
+      ) : (
       <form className="ticket-order-lookup__form" onSubmit={handleSubmit}>
         <Field
           label={t('pages.tickets.lookup.referenceLabel')}
@@ -163,6 +218,16 @@ export default function TicketOrderLookup({ onLookup, onResend }) {
           </Button>
         ) : null}
       </form>
+      )}
+      {onRecoverByEmail ? (
+        <button
+          type="button"
+          className="ticket-order-lookup__switch"
+          onClick={() => switchMode(!byEmail)}
+        >
+          {t(byEmail ? 'pages.tickets.lookup.haveCode' : 'pages.tickets.lookup.noCode')}
+        </button>
+      ) : null}
       {feedback ? (
         <p
           className={`ticket-order-lookup__feedback ticket-order-lookup__feedback--${feedback.tone}`}

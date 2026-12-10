@@ -5869,7 +5869,7 @@ export default {
       credentialEmailError: 'No se pudo enviar el email.',
       paper: {
         title: 'Digitalizar planilla en papel',
-        lead: 'Cargá las filas marcadas a mano durante la contingencia. Cada una pasa por la misma regla que el QR; si la persona ya había entrado, se muestra el choque y no se pisa nada. Digitalizá el mismo día: lo de otra jornada queda a revisión.',
+        lead: 'Cargá las filas marcadas a mano durante la contingencia. Cada una pasa por la misma regla que el QR; si la persona ya había entrado, se muestra el choque y no se pisa nada. Digitalizá el mismo día: lo de otra jornada queda a revisión (un pase de 1 día igual queda fijado en el día del papel).',
         listLabel: 'Número de listado',
         linesLabel: 'Filas marcadas',
         linesHint: 'Una por línea: Ref. hora iniciales observación. {{count}} de {{max}} por envío.',
@@ -5883,6 +5883,9 @@ export default {
         summary: '{{admitted}} de {{total}} filas registradas como ingreso.',
         previous: 'ya había ingresado a las {{time}} por {{gate}}',
         previousSame: 'ya estaba cargada desde esta planilla',
+        dayLocked: 'pase de 1 día: quedó fijado en el día del papel y no vuelve a entrar otro día',
+        dayLockFailed: 'No se pudo fijar el día del pase: revisalo antes de dejarla entrar',
+        dayConflict: 'Pase de 1 día que ya había entrado el {{day}}: se usó dos días distintos, revisalo',
         listStatus: {
           superseded: 'Listado reemplazado por una versión nueva',
           unregistered: 'Listado no registrado',

@@ -28,8 +28,8 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { setDoorBusy } from '../lib/doorActivity.js'
-import { doorNow } from '../lib/doorClock.js'
-import { formatScheduleTime } from '../lib/eventSchedule.js'
+import { doorDate, doorNow } from '../lib/doorClock.js'
+import { formatStampTime } from '../lib/eventSchedule.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
@@ -81,6 +81,8 @@ const STATION_NEXT_STEPS = new Set([
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
+// Cuánto espera un escaneo con señal a que salga la cola de un corte anterior.
+const PRE_SCAN_DRAIN_MS = 3_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
 // Primero el turno entero, después lo básico (escanear y confirmar), uno por tipo
 // de QR y uno por situación ("Cada pantalla" recorre los rechazos del servidor).
@@ -203,6 +205,8 @@ export default function SecurityStationPage({
   const syncingRef = useRef(false)
   const [stationSyncing, setStationSyncing] = useState(false)
   const pendingRef = useRef(0)
+  // Lo que todavía puede salir (sin los agotados, que esperan a "Reintentar").
+  const pendingDueRef = useRef(0)
   const degradedUntilRef = useRef(0)
 
   const markDegraded = useCallback((on) => {
@@ -222,6 +226,9 @@ export default function SecurityStationPage({
       pending: pending.filter((entry) => !entry.force).length,
     }
     pendingRef.current = next.pending
+    pendingDueRef.current = pending.filter(
+      (entry) => !entry.force && entry.status !== 'exhausted',
+    ).length
     if (activeRef.current) setOffline(next)
     return next
   }, [eventSlug])
@@ -405,7 +412,7 @@ export default function SecurityStationPage({
         zoneScope: zoneScopeRef.current,
         gate: zoneName || null,
       })
-      if (!activeRef.current || lockedRef.current) return
+      if (!activeRef.current || lockedRef.current) return result.outcome
       showScan({
         outcome: result.outcome,
         person: result.person,
@@ -416,6 +423,7 @@ export default function SecurityStationPage({
       playCheckinFeedback(result.outcome, feedback)
       void readOffline()
       if (kiosk && result.outcome === 'queued_offline') await pulseTurnstile()
+      return result.outcome
     },
     [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, zoneName],
   )
@@ -447,6 +455,19 @@ export default function SecurityStationPage({
         (pendingScanRef.current?.code === code ? pendingScanRef.current : null)
         ?? (await recallStationPending(eventSlug, code))
       const idempotencyKey = pending?.key ?? newDoorIdempotencyKey()
+      // Quedó algo de un corte en este teléfono: sale antes que este escaneo.
+      // Si no, la captura de un QR que acaba de pasar sin señal entraba como
+      // un ingreso nuevo, porque el servidor todavía no conocía el primero.
+      // Sólo la cola (sin bajar la lista) y con tope: con señal floja el
+      // escaneo no puede quedar esperando la sincronización entera. Si no
+      // alcanza, sigue: lo que quedó sale en la próxima pasada.
+      if (pendingDueRef.current > 0 && navigator.onLine) {
+        await Promise.race([
+          syncPendingCheckins({ eventSlug, api: STATION_SYNC_API, skipForced: true }).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, PRE_SCAN_DRAIN_MS)),
+        ])
+        void readOffline()
+      }
       try {
         const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)
@@ -483,14 +504,21 @@ export default function SecurityStationPage({
         // reconocerlo cuando la persona lo vuelva a mostrar.
         const pendingAt = pending?.at ?? Date.now()
         pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
-        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
+        if (outcome === 'uncertain') await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
         // registrado, la cola lo reconoce como el mismo ingreso al sincronizar.
         else if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
           if (stationFailureIsOutage(error)) markDegraded(true)
-          await scanOffline(code, feedback)
+          const offlineOutcome = await scanOffline(code, feedback)
+          // Ya pasó con la lista y quedó en la cola, que reconcilia con el
+          // servidor. La duda no se guarda: si no, otra persona con la captura
+          // de este QR salía en verde como "el mismo ingreso" por 2 minutos.
+          if (offlineOutcome === 'queued_offline') {
+            pendingScanRef.current = null
+            forgetStationPending(eventSlug)
+          }
         } else showScan({ ...NO_SCAN, outcome })
       } finally {
         scanningRef.current = false
@@ -504,6 +532,7 @@ export default function SecurityStationPage({
       lockStation,
       markDegraded,
       pulseTurnstile,
+      readOffline,
       scanOffline,
       showScan,
       syncOffline,
@@ -613,6 +642,15 @@ export default function SecurityStationPage({
       }
       if (kiosk) return commitScan(code, feedback)
       if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+      // Reescaneo de un ingreso que quedó en duda (se perdió la respuesta): va
+      // directo a registrar con su misma clave. La ficha previa lo mostraba
+      // "ya ingresó" en rojo al titular cuyo ingreso sí había quedado grabado.
+      if (
+        pendingScanRef.current?.code === code ||
+        (await recallStationPending(eventSlug, code).catch(() => null))
+      ) {
+        return commitScan(code, feedback)
+      }
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
         lockStation('closed')
         return
@@ -787,12 +825,12 @@ export default function SecurityStationPage({
           : waiting
             ? ScanLine
             : CircleAlert
-  const listTime = offline.listAt ? formatScheduleTime(offline.listAt, locale) : ''
+  const listTime = offline.listAt ? formatStampTime(offline.listAt, locale, doorDate()) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
   const localNote = candidate
     ? candidate.local && candidate.listAt
       ? t('securityGate.station.offlineNote.local', {
-          time: formatScheduleTime(candidate.listAt, locale),
+          time: formatStampTime(candidate.listAt, locale, doorDate()),
         })
       : ''
     : showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
@@ -800,7 +838,7 @@ export default function SecurityStationPage({
           scan.outcome === 'queued_offline'
             ? 'securityGate.station.offlineNote.queued'
             : 'securityGate.station.offlineNote.local',
-          { time: formatScheduleTime(scan.listAt, locale) },
+          { time: formatStampTime(scan.listAt, locale, doorDate()) },
         )
       : ''
   const syncLine = accessClosed

@@ -185,6 +185,8 @@ describe('compras de entradas atadas a la cuenta', () => {
       expect(body.attendeeTickets[0].ticket.qr_locked).toBe(true)
       expect(JSON.stringify(body)).not.toContain('qr-propio')
       expect(body.attendeeTickets[0].order.buyer_email).toBeUndefined()
+      // Referencia + mail abren la compra en /orders/lookup: tampoco viaja.
+      expect(body.attendeeTickets[0].order.reference).toBeNull()
       expect(JSON.stringify(body)).not.toContain('secret-buyer@example.com')
       expect(JSON.stringify(body)).not.toContain('secret-qr')
     } finally {
