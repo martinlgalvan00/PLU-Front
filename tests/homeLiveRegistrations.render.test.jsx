@@ -166,4 +166,14 @@ describe('inscriptos reales en la landing', () => {
     // La portada sigue en pie: el título del evento se muestra igual.
     expect(screen.getAllByText('Meet sin backend').length).toBeGreaterThan(0)
   })
+
+  it('con la inscripción cerrada la banda dice qué se cerró, no "Cerrado" a secas', async () => {
+    fetchSummary.mockResolvedValue({ capacity: 80, registered: 0, remaining: 80, recent: [] })
+
+    renderHome({ ...eventFor('meet-cerrado', 'Meet cerrado'), status: 'cerrado' })
+
+    await waitFor(() => expect(fetchSummary).toHaveBeenCalledWith('meet-cerrado'))
+    const kicker = document.querySelector('.pitbull-spotlight__home-kicker')
+    expect(kicker?.textContent).toBe('Inscripción cerrada')
+  })
 })
