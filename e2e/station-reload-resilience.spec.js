@@ -151,33 +151,46 @@ test.describe('Puesto de seguridad — recargas y señal intermitente', () => {
     await expect.poll(() => checkInCount(ticket.id), { timeout: 60_000, intervals: [1_000] }).toBe(1)
   })
 
-  test('si la pestaña se recarga con el registro en vuelo, el reescaneo reconoce el ingreso en vez de dar "ya ingresó"', async ({
+  test('si el sistema mata la pestaña con el registro en vuelo, el reescaneo reconoce el ingreso en vez de dar "ya ingresó"', async ({
     page,
+    context,
   }) => {
     const ticket = await buyPaidTicket({ fullName: 'Vera Vuelo', dni: uniqueDni('46') })
     await openStationWithList(page)
 
     // El registro llega al servidor y se graba, pero la respuesta nunca vuelve:
-    // la pestaña se recarga antes (el sistema la descartó, el guardia tocó F5).
+    // el sistema mata la pestaña (Android la descarta al pasar a WhatsApp) sin
+    // que corra nada más de la página. Una recarga prolija no sirve para esto:
+    // aborta el pedido y deja correr el catch.
     let registered = false
     await page.route(STATION_ROUTE, async (route) => {
       if (route.request().postDataJSON()?.mode === 'preview') return route.continue()
       await route.fetch()
       registered = true
-      // Sin respuesta: queda colgado hasta la recarga.
+      // Sin respuesta: queda colgado hasta que muere la pestaña.
     })
     await scanCredential(page, ticketCredentialScanValue(ticket.qr_token, fixture.ticketEventSlug))
     await assertScanResult(page, { outcome: IDENTIFIED, name: 'Vera Vuelo' })
     await confirmEntry(page)
     await expect.poll(() => registered, { timeout: 3_000, intervals: [50] }).toBe(true)
-    await page.reload()
-    await page.unroute(STATION_ROUTE)
     expect(await checkInCount(ticket.id)).toBe(1)
 
-    await expect(page.locator('.checkin-app--station')).toBeVisible({ timeout: 20_000 })
-    await switchToManualScan(page)
-    await scanCredential(page, ticketCredentialScanValue(ticket.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /ingreso registrado/i })
+    // Lo que el navegador conserva de la pestaña al descartarla es su estado en
+    // ese instante; al volver a ella la reabre con ese sessionStorage.
+    const tabState = await page.evaluate(() => JSON.stringify(Object.entries(window.sessionStorage)))
+    await page.close({ runBeforeUnload: false })
+    const revived = await context.newPage()
+    await revived.addInitScript((entries) => {
+      if (window.sessionStorage.getItem('e2e:revived')) return
+      for (const [key, value] of JSON.parse(entries)) window.sessionStorage.setItem(key, value)
+      window.sessionStorage.setItem('e2e:revived', '1')
+    }, tabState)
+    await openSecurityGate(revived, fixture.ticketEventSlug)
+
+    await expect(revived.locator('.checkin-app--station')).toBeVisible({ timeout: 20_000 })
+    await switchToManualScan(revived)
+    await scanCredential(revived, ticketCredentialScanValue(ticket.qr_token, fixture.ticketEventSlug))
+    await assertScanResult(revived, { outcome: /ingreso registrado/i })
     expect(await checkInCount(ticket.id)).toBe(1)
   })
 })
