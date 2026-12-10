@@ -20,15 +20,34 @@ export function dniFingerprint(dni, secret = process.env.AUTH_SECRET) {
   return createHmac('sha256', key).update(`station-dni:${dni}`).digest('hex').slice(0, 32)
 }
 
+const VOLUME_WINDOW_MS = 10 * 60_000
+
 /**
  * Freno por cuenta. Los "fallos" de `misses` son DNI sin coincidencia en el
- * evento: 8 en 5 minutos traban la búsqueda 2 minutos. `volume` cuenta cada
- * búsqueda: 80 en 10 minutos (una ficha son dos pedidos, ver y confirmar)
- * traban 5 minutos. Una puerta real usa el DNI de respaldo, muy por debajo.
+ * evento: 8 distintos en 5 minutos traban la búsqueda 2 minutos. `volume`
+ * cuenta DNI distintos: 80 en 10 minutos traban 5 minutos.
+ *
+ * Cuenta personas, no pedidos: una ficha son dos pedidos con el mismo DNI (ver
+ * y confirmar, o ver y "No pasa"), y volver a buscar el mismo número mal
+ * tipeado no es probar otro. Contando pedidos, un puesto que trabajaba por DNI
+ * porque las cámaras fallaban se trababa a las 40 personas en 10 minutos.
+ * Recorrer el padrón exige números distintos, que siguen sumando.
  */
 export function createStationDniGuard({ now = () => Date.now() } = {}) {
   const misses = createDoorCodeAttemptGuard({ now, maxFailures: 8, windowMs: 5 * 60_000, lockMs: 2 * 60_000 })
-  const volume = createDoorCodeAttemptGuard({ now, maxFailures: 80, windowMs: 10 * 60_000, lockMs: 5 * 60_000 })
+  const volume = createDoorCodeAttemptGuard({ now, maxFailures: 80, windowMs: VOLUME_WINDOW_MS, lockMs: 5 * 60_000 })
+  // Por cuenta: huella del DNI -> última vez que se buscó.
+  const seen = new Map()
+  function alreadyCounted(key, dniKey) {
+    if (!dniKey) return false
+    const clock = now()
+    const forKey = seen.get(key) ?? new Map()
+    for (const [fp, at] of forKey) if (clock - at >= VOLUME_WINDOW_MS) forKey.delete(fp)
+    const counted = forKey.has(dniKey)
+    forKey.set(dniKey, clock)
+    seen.set(key, forKey)
+    return counted
+  }
   return {
     /** `{ ok }`: false si la cuenta está trabada por cualquiera de los dos. */
     check(key) {
@@ -36,8 +55,13 @@ export function createStationDniGuard({ now = () => Date.now() } = {}) {
       const b = volume.check(key)
       return a.ok && b.ok ? { ok: true } : { ok: false, retryAt: Math.max(a.retryAt ?? 0, b.retryAt ?? 0) }
     },
-    /** Cada búsqueda suma al volumen; las que no encuentran, también a `misses`. */
-    record(key, found) {
+    /**
+     * Cada DNI distinto suma al volumen; los que no encuentran, también a
+     * `misses`. `dniKey` (la huella del DNI) es lo que hace contar una vez por
+     * persona; sin ella cuenta cada pedido, como antes.
+     */
+    record(key, found, dniKey = null) {
+      if (alreadyCounted(key, dniKey)) return
       volume.record(key, false)
       misses.record(key, found)
     },

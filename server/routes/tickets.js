@@ -295,6 +295,16 @@ function assertTicketValidity(verified) {
   }
 }
 
+/** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
+function ticketOutsideWindow(window) {
+  try {
+    assertTicketValidity(window)
+    return false
+  } catch {
+    return true
+  }
+}
+
 /** Contexto temporal que queda junto al intento de puerta, sin PII ni token. */
 function ticketScanValidityMetadata(verified) {
   const ticket = verified?.ticket ?? verified
@@ -3184,6 +3194,12 @@ export function createTicketRoutes({
     // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
     // registrar ingreso.
     mode: z.enum(['preview', 'commit', 'deny']).optional(),
+    // Un `DNI:<número>` sólo vale tipeado en la pestaña DNI, con el documento
+    // en la mano. Leído por la cámara (un QR impreso con el número) el DNI
+    // haría de credencial al portador: sin esta marca no se busca a nadie.
+    // La exige el servidor para que una pestaña con la versión anterior no
+    // pueda saltearla.
+    dniEntry: z.enum(['typed']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3255,6 +3271,12 @@ export function createTicketRoutes({
    * por cuenta: lo que no encuentra a nadie suma a los fallos.
    */
   async function pickStationDniTarget(req, event, zoneScope, located) {
+    // Fuera de su ventana (la entrada del domingo, el sábado; la del sábado,
+    // el domingo): sólo se elige si ninguna otra pasa. El preview no mira la
+    // vigencia y la confirmación la rechazaba (PLU14/PLU15) aunque la persona
+    // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
+    // es la única, decide la confirmación como siempre.
+    let outOfWindow = null
     const targets = []
     for (const found of located.candidates) {
       try {
@@ -3277,7 +3299,12 @@ export function createTicketRoutes({
         person,
       })
       if (!early) {
+        if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
+          outOfWindow ??= target
+          continue
+        }
         chosen = target
+        chosenRank = -1
         break
       }
       const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
@@ -3286,7 +3313,8 @@ export function createTicketRoutes({
         chosenRank = rank
       }
     }
-    stationDniAttempts.record(req.auth.user.id, Boolean(chosen))
+    if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
+    stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
     return chosen
   }
 
@@ -3368,6 +3396,7 @@ export function createTicketRoutes({
         signedGeneration: found.signedGeneration ?? null,
         // Sólo para el veredicto de lectura del preview; no va a la telemetría.
         ticketStatus: found.ticket.status ?? null,
+        ticketWindow: { valid_from: found.ticket.valid_from ?? null, valid_until: found.ticket.valid_until ?? null },
       }
     }
     return found.eventId === event.id
@@ -3749,6 +3778,14 @@ export function createTicketRoutes({
    * inflaba "ya usadas" y "rechazos sin señal" del centro de comando con algo
    * que entró una sola vez. El veredicto al puesto no cambia (409 con quién),
    * y la cola decide con sus propias horas (isSameQueuedAdmission).
+   *
+   * Tiene tope arriba: el intento en vivo ocurre junto al escaneo (el pedido
+   * corta a los 4 s y recién ahí se encola). Un ingreso de esta misma cuenta
+   * mucho después es otro: la captura del QR que ya había pasado sin señal,
+   * mostrada cuando volvió la red. Ese doble ingreso sí va a la telemetría.
+   * El otro caso propio (un envío anterior de esta misma cola cuya respuesta se
+   * perdió) ya dejó su fila con el mismo dispositivo y id de cliente, así que
+   * volver a anotarlo no duplica nada (índice device_id/client_id).
    */
   const OWN_LOST_ADMISSION_SKEW_MS = 60_000
   function isOwnLostStationAdmission(error, body) {
@@ -3758,7 +3795,10 @@ export function createTicketRoutes({
     const admittedAt = Date.parse(checkIn.at ?? '')
     const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
     if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
-    return admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS
+    return (
+      admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS &&
+      admittedAt <= scannedAt + OWN_LOST_ADMISSION_SKEW_MS
+    )
   }
 
   function recordStationSync(req, body, { eventId, gate, zoneScope, ticket = null, outcome, errorCode = null }) {
@@ -3809,8 +3849,14 @@ export function createTicketRoutes({
         const eventRead = stationEvent(req, eventSlug)
         // La búsqueda se adelanta sólo para una cuenta de Seguridad de este
         // evento: cualquier otra no gasta una lectura antes del 403.
-        const lookupRead =
-          user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+        const dniWithoutTyping = Boolean(parseStationDniCode(code)) && req.validatedBody.dniEntry !== 'typed'
+        const lookupRead = dniWithoutTyping
+          ? Promise.reject(
+              new HttpError(400, 'El DNI se busca tipeado en la pestaña DNI, con el documento en la mano.', {
+                code: 'dni_not_typed',
+              }),
+            )
+          : user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
             ? lookupStationCredential(req, eventSlug, code)
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
@@ -3858,6 +3904,7 @@ export function createTicketRoutes({
               credential: _credential,
               holder: _holder,
               ticketStatus: _ticketStatus,
+              ticketWindow: _ticketWindow,
               signedGeneration,
               ...located
             } = target

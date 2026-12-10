@@ -129,11 +129,13 @@ function appWith(repo, { supabase = supabaseDouble() } = {}) {
   })
 }
 
+// La pestaña DNI manda la marca de tipeado; los tests de búsqueda la llevan.
 function scan(server, code, extra = {}) {
+  const typed = String(code).startsWith('DNI:') ? { dniEntry: 'typed' } : {}
   return fetch(`${server.url}/api/tickets/checkin/station`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ eventSlug: 'torneo-a', code, ...extra }),
+    body: JSON.stringify({ eventSlug: 'torneo-a', code, ...typed, ...extra }),
   })
 }
 
@@ -280,6 +282,160 @@ describe('puesto de Seguridad: búsqueda por DNI', () => {
       expect(statuses[8]).toBe(429)
       // Trabada, ya ni consulta la base.
       expect(lookupCheckinCredentials).toHaveBeenCalledTimes(8)
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('puesto de Seguridad: el DNI sólo vale tipeado', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+
+  it.each(['preview', 'commit', 'deny'])(
+    'un DNI sin la marca de tipeado (%s) no busca a nadie, no ingresa y queda auditado',
+    async (mode) => {
+      readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+      const inserts = []
+      const lookupCheckinCredentials = vi.fn()
+      const checkIn = vi.fn()
+      const server = listen(appWith({ lookupCheckinCredentials, checkIn }, { supabase: supabaseDouble({ inserts }) }))
+      try {
+        // Como lo mandaría una pestaña vieja que leyó con la cámara un QR impreso con el número.
+        const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ eventSlug: 'torneo-a', code: `DNI:${DNI}`, mode }),
+        })
+        expect(response.status).toBe(200)
+        const text = await response.text()
+        const body = JSON.parse(text)
+        expect(body.outcome).toBe('invalid')
+        expect(body).not.toHaveProperty('person')
+        expect(text).not.toContain(DNI)
+        expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+        expect(checkIn).not.toHaveBeenCalled()
+        const rows = inserts.filter((row) => row?.outcome === 'invalid')
+        expect(rows).toHaveLength(1)
+        expect(rows[0].error_code ?? rows[0].errorCode ?? JSON.stringify(rows[0])).toContain('dni_not_typed')
+        expect(JSON.stringify(inserts)).not.toContain(DNI)
+      } finally {
+        await server.close()
+      }
+    },
+  )
+
+  it('una marca distinta de "typed" se rechaza por validación', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const lookupCheckinCredentials = vi.fn()
+    const server = listen(appWith({ lookupCheckinCredentials }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ eventSlug: 'torneo-a', code: `DNI:${DNI}`, dniEntry: 'camera', mode: 'preview' }),
+      })
+      expect(response.status).toBe(400)
+      expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('un QR común no necesita la marca', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const server = listen(appWith({}))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ eventSlug: 'torneo-a', code: GATE_TOKEN, mode: 'preview' }),
+      })
+      expect((await response.json()).outcome).toBe('identified')
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('puesto de Seguridad: el DNI elige la entrada vigente hoy', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+  const SUNDAY = 'b4444444-4444-4444-8444-444444444444'
+  const SATURDAY = 'b5555555-5555-4555-8555-555555555555'
+  const hour = 3_600_000
+  const iso = (ms) => new Date(Date.now() + ms).toISOString()
+  const spectator = (id, from, until) => ({
+    id,
+    event_id: EVENT_ID,
+    status: 'pagada',
+    valid_from: from,
+    valid_until: until,
+    holder: {
+      attendee_name: 'Espectador Ficticio',
+      credential_label: 'Espectador',
+      ticket_type_name: id,
+      credential_scopes: ['gate_tickets'],
+    },
+  })
+
+  function twoDays(sunday, saturday) {
+    const tickets = { [SUNDAY]: sunday, [SATURDAY]: saturday }
+    return {
+      // La del domingo se compró primero: antes salía elegida aunque no abra hoy.
+      lookupCheckinCredentials: vi.fn(async () => [
+        { kind: 'ticket', code: SUNDAY, status: 'pagada' },
+        { kind: 'ticket', code: SATURDAY, status: 'pagada' },
+      ]),
+      locateTicketForCheckIn: vi.fn(async (token) => tickets[token] ?? null),
+      checkIn: vi.fn(async (token) => ({ ticket: { qr_token: token }, checkIn: { id: 'in-1' } })),
+    }
+  }
+
+  it('compró primero la del domingo: el sábado entra con la del sábado', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(20 * hour), iso(30 * hour)),
+      spectator('sabado', iso(-2 * hour), iso(6 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview.person.detail).toBe('sabado')
+
+      await scan(server, `DNI:${DNI}`)
+      expect(repo.checkIn).toHaveBeenCalledTimes(1)
+      expect(repo.checkIn.mock.calls[0][0]).toBe(SATURDAY)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('la del sábado ya venció: el domingo entra con la del domingo', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(-1 * hour), iso(8 * hour)),
+      spectator('sabado', iso(-26 * hour), iso(-18 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      await scan(server, `DNI:${DNI}`)
+      expect(repo.checkIn.mock.calls[0][0]).toBe(SUNDAY)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si ninguna abre hoy, igual se elige una y decide la confirmación', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(20 * hour), iso(30 * hour)),
+      spectator('sabado', iso(44 * hour), iso(54 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview.person.detail).toBe('domingo')
     } finally {
       await server.close()
     }

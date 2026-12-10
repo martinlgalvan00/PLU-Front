@@ -572,6 +572,20 @@
   text-align: center;
 }
 
+/* Ficha encontrada por DNI: el aviso de pedir el documento no se esconde en
+   pantallas chicas (a diferencia de los atajos de teclado). */
+.station-confirm__dni {
+  align-items: center;
+  color: var(--admin-text, inherit);
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: var(--space-2, 8px);
+  justify-content: center;
+  margin: 0;
+  text-align: center;
+}
+
 /* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
 .checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
   opacity: 0.45;

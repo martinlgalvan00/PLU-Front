@@ -1341,6 +1341,9 @@ export default {
         entered: 'Ya ingresó: {{when}} · {{gate}}',
         footer: 'Lista de puerta PLU · {{when}}',
       },
+      dni_qr: 'Ese QR tiene un número de documento, no es una entrada. No pasa: pedí el QR de la entrada o el DNI en mano y buscalo en la pestaña DNI.',
+      dni_throttled:
+        'Muchas búsquedas por DNI seguidas en este puesto: se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
       dni: {
         mode: 'DNI',
         modeShort: 'DNI',
@@ -1583,6 +1586,7 @@ export default {
         reject: 'No pasa',
         keys: 'Enter confirma · Esc cancela',
         expires: 'Si no confirmás en {{seconds}} s, la ficha se cierra sin registrar nada.',
+        dniCheck: 'Encontrado por DNI: pedí el documento y fijate que número y nombre coincidan antes de confirmar.',
       },
       turnstileFailed: 'El ingreso quedó registrado, pero el molinete no respondió.',
       retryTurnstile: 'Reintentar apertura',

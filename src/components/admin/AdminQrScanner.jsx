@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import SegmentedSwitch from '../ui/SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { SCAN_COOLDOWN_MS, shouldAcceptScan } from '../../lib/checkinScanCooldown.js'
+import { scanHoldActive, shouldAcceptScan } from '../../lib/checkinScanCooldown.js'
 import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraError.js'
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
@@ -69,6 +69,9 @@ export default function AdminQrScanner({
   disabled = false,
   feedbackPrefs,
   holdRepeat = false,
+  // El resultado en pantalla pide volver a leer el mismo código (escaneo en
+  // duda): el QR que sigue quieto en el recuadro se vuelve a leer.
+  rescanReady = false,
   // Texto del botón del código manual cuando enviar no registra (el puesto
   // con confirmación dice "Verificar", no "Registrar").
   manualSubmitLabel,
@@ -121,6 +124,7 @@ export default function AdminQrScanner({
   const onScanRef = useRef(onScan)
   const feedbackRef = useRef(activeFeedbackPrefs)
   const holdRepeatRef = useRef(holdRepeat)
+  const rescanReadyRef = useRef(rescanReady)
   useEffect(() => {
     if (privateStation && busyRef.current && !halted && lastScanRef.current.value) {
       lastScanRef.current.at = Date.now()
@@ -130,6 +134,9 @@ export default function AdminQrScanner({
   useEffect(() => {
     holdRepeatRef.current = holdRepeat
   }, [holdRepeat])
+  useEffect(() => {
+    rescanReadyRef.current = rescanReady
+  }, [rescanReady])
   useEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
@@ -178,7 +185,13 @@ export default function AdminQrScanner({
     const value = raw?.trim()
     const now = Date.now()
     const last = lastScanRef.current
-    const hold = holdRepeatRef.current && (!privateStation || now - last.at < SCAN_COOLDOWN_MS)
+    const hold = scanHoldActive({
+      holdRepeat: holdRepeatRef.current,
+      privateStation,
+      rescanReady: rescanReadyRef.current,
+      now,
+      lastAt: last.at,
+    })
     if (
       !shouldAcceptScan({
         value,
@@ -201,7 +214,9 @@ export default function AdminQrScanner({
 
     lastScanRef.current = { value, at: now }
     if (source === 'camera') setDetectTick((tick) => tick + 1)
-    onScanRef.current?.(value, feedbackRef.current)
+    // El origen viaja con el código: lo tipeado (o dictado) puede ser una
+    // búsqueda por DNI; lo que leyó la cámara, nunca.
+    onScanRef.current?.(value, feedbackRef.current, { source })
     return true
   }, [privateStation])
 

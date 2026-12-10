@@ -2,6 +2,7 @@ import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  IdCard,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -52,11 +53,13 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
   stationFailureIsOutage,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
+import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
@@ -136,6 +139,7 @@ const OFFLINE_STATUSES = new Set([
   'offline_no_list',
   'offline_credential_invalid',
 ])
+
 
 function readZoneScope(eventSlug) {
   try {
@@ -448,7 +452,7 @@ export default function SecurityStationPage({
 
   /** Registra el ingreso: directo en el molinete, o al confirmar la ficha. */
   const commitScan = useCallback(
-    async (code, feedback) => {
+    async (code, feedback, { typedDni = false } = {}) => {
       if (scanningRef.current || lockedRef.current || access !== 'ready') return
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
         lockStation('closed')
@@ -496,8 +500,31 @@ export default function SecurityStationPage({
         ])
         void readOffline()
       }
+      // Lo que quedó en la cola todavía no lo conoce el servidor: si esta
+      // credencial ya pasó por este teléfono, es la captura de un QR que entró
+      // sin señal, no un ingreso nuevo (en el molinete no hay ficha que lo frene).
+      const here =
+        pendingRef.current > 0 && !pending
+          ? await admittedOnThisPhone({ eventSlug, code, zoneScope: zoneScopeRef.current, gate: zoneName || null })
+          : null
+      if (here) {
+        if (activeRef.current && !lockedRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt })
+          playCheckinFeedback('already_used', feedback)
+          void syncOffline()
+        }
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
+      // La duda se guarda ANTES de mandar: si la pestaña se recarga (o el
+      // sistema la descarta) con el pedido en vuelo, el reescaneo reusa la
+      // clave y reconoce el ingreso que sí pudo haber quedado grabado, en vez
+      // de mostrarle "ya ingresó" en rojo a quien acaba de entrar.
+      const pendingAt = pending?.at ?? Date.now()
+      await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
       try {
-        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
+        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey, typedDni: typedDni && viaDni })
         const result = resolveStationReplay(response, pending, code)
         if (degradedUntilRef.current) markDegraded(false)
         pendingScanRef.current = null
@@ -523,6 +550,15 @@ export default function SecurityStationPage({
         // 429: el servidor no registró nada (límite de pedidos de la cuenta,
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
+        // Sólo la falta de respuesta deja la duda: un 429 o un 400 son un
+        // "no se registró". El freno del DNI dice qué hacer, no "esperá".
+        if (viaDni && error.status === 429) {
+          forgetStationPending(eventSlug)
+          showScan({ ...NO_SCAN, outcome: 'dni_throttled' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
+        if (outcome !== 'uncertain') forgetStationPending(eventSlug)
         if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
           await scanOffline(code, feedback)
@@ -530,9 +566,7 @@ export default function SecurityStationPage({
         }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        const pendingAt = pending?.at ?? Date.now()
         pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
-        if (outcome === 'uncertain') await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
@@ -565,6 +599,7 @@ export default function SecurityStationPage({
       showScan,
       syncOffline,
       updateDeadline,
+      zoneName,
     ],
   )
 
@@ -585,6 +620,9 @@ export default function SecurityStationPage({
         local: Boolean(result.local),
         listAt: result.listAt ?? null,
         practice: Boolean(result.practice),
+        // Llegó por la pestaña DNI: la ficha pide el documento y el ingreso
+        // vuelve a mandar la marca de tipeado.
+        typedDni: Boolean(result.typedDni),
       }
       candidateRef.current = next
       setCandidate(next)
@@ -617,7 +655,7 @@ export default function SecurityStationPage({
       admitPractice(current.person, current.feedback)
       return
     }
-    void commitScan(current.code, current.feedback)
+    void commitScan(current.code, current.feedback, { typedDni: current.typedDni })
   }, [admitPractice, closeCandidate, commitScan])
 
   const rejectCandidate = useCallback(() => {
@@ -628,7 +666,7 @@ export default function SecurityStationPage({
     // Queda en la auditoría como decisión del puesto. Sin esperar ni avisar
     // si falla: la persona ya no pasa. Sin señal no se reporta.
     if (!current.local && navigator.onLine) {
-      void denySecurityStation(eventSlug, current.code).catch(() => {})
+      void denySecurityStation(eventSlug, current.code, { typedDni: current.typedDni }).catch(() => {})
     }
   }, [closeCandidate, eventSlug, showScan])
 
@@ -640,7 +678,14 @@ export default function SecurityStationPage({
    * responde con el ingreso ya hecho y se muestra tal cual.
    */
   const handleScan = useCallback(
-    async (scanned, feedback) => {
+    async (scanned, feedback, { source = 'camera' } = {}) => {
+      // Un QR impreso con un número de documento no es una entrada (ver isCameraReadDni).
+      if (isCameraReadDni(scanned, source)) {
+        if (candidateRef.current || scanningRef.current || lockedRef.current) return
+        showScan({ outcome: 'dni_qr', person: null, previous: null })
+        playCheckinFeedback('invalid', feedback)
+        return
+      }
       // Un DNI tipeado en Código (7 u 8 dígitos, nada más) es la búsqueda por
       // DNI: el número de socio no se busca en el puesto, el documento sí.
       let code = scanned
@@ -664,6 +709,8 @@ export default function SecurityStationPage({
       // Búsqueda por DNI (tercera vía): necesita al servidor. Sin señal se dice
       // en vez de probar la lista, que no tiene documentos.
       const viaDni = Boolean(parseStationDniCode(code))
+      // Sólo llega acá tipeado: lo leído por la cámara con forma de DNI ya salió arriba.
+      const typedDni = viaDni && source === 'manual'
       if (viaDni) {
         if (kiosk) return
         if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
@@ -684,7 +731,7 @@ export default function SecurityStationPage({
         playCheckinFeedback('invalid', feedback)
         return
       }
-      if (kiosk) return commitScan(code, feedback)
+      if (kiosk) return commitScan(code, feedback, { typedDni })
       if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
       // Reescaneo de un ingreso que quedó en duda (se perdió la respuesta): va
       // directo a registrar con su misma clave. La ficha previa lo mostraba
@@ -693,7 +740,7 @@ export default function SecurityStationPage({
         pendingScanRef.current?.code === code ||
         (await recallStationPending(eventSlug, code).catch(() => null))
       ) {
-        return commitScan(code, feedback)
+        return commitScan(code, feedback, { typedDni })
       }
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
         lockStation('closed')
@@ -715,10 +762,24 @@ export default function SecurityStationPage({
           result = await previewOffline()
         } else {
           try {
-            const response = await scanSecurityStation(eventSlug, code, { preview: true })
+            const response = await scanSecurityStation(eventSlug, code, { preview: true, typedDni })
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
-            result = { ...normalizeStationScan(response), local: false, viaDni }
+            result = { ...normalizeStationScan(response), local: false, viaDni, typedDni }
+            // El servidor dice "habilitado", pero todavía no recibió lo que
+            // quedó en la cola de este teléfono (ver commitScan).
+            if (result.outcome === 'identified' && pendingRef.current > 0) {
+              const here = await admittedOnThisPhone({
+                eventSlug,
+                code,
+                zoneScope: zoneScopeRef.current,
+                gate: zoneName || null,
+              })
+              if (here) {
+                result = { ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt }
+                void syncOffline()
+              }
+            }
           } catch (error) {
             if (!activeRef.current || lockedRef.current) return
             const reason = securityStationAccessError(error)
@@ -743,7 +804,15 @@ export default function SecurityStationPage({
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.
               // No es el "no pudimos confirmar" de un ingreso en duda.
-              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+              result = {
+                ...NO_SCAN,
+                outcome:
+                  outcome === 'uncertain'
+                    ? 'preview_uncertain'
+                    : viaDni && outcome === 'rate_limited'
+                      ? 'dni_throttled'
+                      : outcome,
+              }
             }
           }
         }
@@ -774,6 +843,7 @@ export default function SecurityStationPage({
       practiceCopy,
       readOffline,
       showScan,
+      syncOffline,
       updateDeadline,
       zoneName,
     ],
@@ -848,9 +918,11 @@ export default function SecurityStationPage({
     'offline_not_found',
     'offline_door_code',
     'offline_dni',
+    'dni_throttled',
     'offline_no_list',
     'offline_credential_invalid',
     'member_code',
+    'dni_qr',
     'queued_offline',
     'ready',
     'unavailable',
@@ -1043,6 +1115,12 @@ export default function SecurityStationPage({
                 {t('securityGate.station.confirm.reject')}
               </button>
             </div>
+            {candidate.typedDni && (
+              <p className="station-confirm__dni" role="note">
+                <IdCard size={18} aria-hidden />
+                {t('securityGate.station.confirm.dniCheck')}
+              </p>
+            )}
             <p className="station-confirm__hint">
               {t('securityGate.station.confirm.keys')}
               <span className="visually-hidden">
@@ -1086,6 +1164,7 @@ export default function SecurityStationPage({
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
+            rescanReady={scan.outcome === 'uncertain' || scan.outcome === 'preview_uncertain'}
             privateStation
             dniLookup={!kiosk}
             onScan={handleScan}
