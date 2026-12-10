@@ -28,8 +28,9 @@ function doorHash(salt, normalized) {
  * - Código dictado de la entrada: no viaja. Son ~8,9e8 valores y su huella se
  *   recorre en minutos. Sin señal, el puesto busca por nombre o DNI.
  * - Documentos: huella (ofuscación, no secreto) y últimos cuatro.
- * Lo encolado sin token (búsqueda por DNI) se sincroniza por `ticketId`, que
- * no abre la puerta: ninguna ruta de escaneo lo acepta como credencial.
+ * Lo encolado sin token (búsqueda por DNI) se sincroniza por `ticketId` en
+ * `POST /checkin/by-ticket/:ticketId`: sólo para el panel (la cuenta de
+ * puesto recibe 403), con las mismas reglas que un escaneo y sin forzar.
  */
 export function protectCheckinAllowlist(allowlist, eventSlug) {
   const salt = doorPrivacySalt(eventSlug)

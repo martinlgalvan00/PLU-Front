@@ -371,6 +371,77 @@ describe('syncPendingCheckins', () => {
     expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'synced' }))
   })
 
+  // Auditoría 09/12 (A-04): el servidor solo dice "fue esta cuenta", y la
+  // cuenta puede estar en otro teléfono. Sin un envío propio cerca de esa
+  // hora, el PLU06 es otro escaneo del mismo QR: un doble ingreso.
+  it('PLU06 de esta misma cuenta registrado mucho después del escaneo y sin envío previo: es conflicto, no "sincronizado"', async () => {
+    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T20:00:00.000Z' })
+    checkInTicket.mockRejectedValue(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        // Otro teléfono de la misma cuenta lo registró 7 minutos después.
+        checkIn: { at: '2026-12-05T20:07:00.000Z', gate: 'Puerta 2', byCurrentAccount: true },
+      }),
+    )
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result).toMatchObject({ outcome: 'conflict', reason: 'PLU06' })
+    expect(conflicts).toHaveLength(1)
+    expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'conflict' }))
+  })
+
+  it('PLU06 de esta misma cuenta entre los envíos que quedaron sin respuesta: era el propio ingreso', async () => {
+    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T20:00:00.000Z' })
+    // Primer envío a las 20:30: se corta la red después de que el servidor guardó.
+    vi.setSystemTime(new Date('2026-12-05T20:30:00.000Z'))
+    checkInTicket.mockRejectedValueOnce(apiError(0))
+    const [first] = await syncPendingCheckins()
+    expect(first).toMatchObject({ outcome: 'retry', transient: true })
+    expect(pending[0]).toMatchObject({
+      firstSentAt: '2026-12-05T20:30:00.000Z',
+      lastSentAt: '2026-12-05T20:30:00.000Z',
+    })
+
+    // Reenvío: el servidor contesta con el ingreso que guardó en ese envío.
+    vi.setSystemTime(new Date('2026-12-05T20:40:00.000Z'))
+    checkInTicket.mockRejectedValueOnce(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn: { at: '2026-12-05T20:29:57.000Z', gate: 'Puerta 1', byCurrentAccount: true },
+      }),
+    )
+    const [second] = await syncPendingCheckins()
+    vi.useRealTimers()
+
+    expect(second.outcome).toBe('ok')
+    expect(conflicts).toHaveLength(0)
+  })
+
+  it('PLU06 de esta misma cuenta fuera de la ventana de los envíos propios: conflicto aunque haya habido un envío', async () => {
+    pending.push({
+      ...ticketEntry('a'),
+      queuedAt: '2026-12-05T20:00:00.000Z',
+      firstSentAt: '2026-12-05T20:30:00.000Z',
+      lastSentAt: '2026-12-05T20:30:00.000Z',
+    })
+    checkInTicket.mockRejectedValue(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        // Registrado 15 minutos antes del primer envío de este teléfono.
+        checkIn: { at: '2026-12-05T20:15:00.000Z', gate: 'Puerta 2', byCurrentAccount: true },
+      }),
+    )
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result).toMatchObject({ outcome: 'conflict', reason: 'PLU06' })
+    expect(conflicts).toHaveLength(1)
+  })
+
   it('regresión: operation_pending no cierra la entrada; se reintenta con la misma clave', async () => {
     const { forgetLocalAdmission } = await import('../src/lib/offlineCheckinDb.js')
     forgetLocalAdmission.mockClear()

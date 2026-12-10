@@ -3,9 +3,11 @@
  *
  * El código es corto a propósito. Una cuenta de puerta
  * comprometida no puede probarlos en ráfaga: 12 fallos en un minuto traban
- * esa cuenta 30 segundos. Un acierto perdona un fallo (no borra todos): en una
- * fila real —donde casi todos los códigos existen— los typos se diluyen, pero
- * intercalar un código válido cada tantos ya no permite recorrer el resto.
+ * esa cuenta 30 segundos. Un acierto no perdona fallos: con el perdón de uno
+ * por acierto, alternar un código válido conocido (el de cualquier entrada
+ * propia) con cada intento recorría el espacio sin trabarse nunca. Los fallos
+ * vencen solos al minuto, y nadie que tipea códigos reales en una fila falla
+ * 12 veces en ese minuto.
  * El código en sí no se guarda.
  */
 
@@ -35,14 +37,7 @@ export function createDoorCodeAttemptGuard({
     },
     record(key, found) {
       if (!key) return { ok: true }
-      if (found) {
-        const bucket = buckets.get(key)
-        if (bucket) {
-          bucket.failures.shift()
-          if (!bucket.failures.length && bucket.lockedUntil <= now()) buckets.delete(key)
-        }
-        return { ok: true }
-      }
+      if (found) return { ok: true }
       const clock = now()
       const bucket = bucketFor(key)
       bucket.failures = bucket.failures.filter((at) => clock - at < windowMs)

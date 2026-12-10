@@ -107,6 +107,18 @@ describe('entradas de la cuenta', () => {
     expect(claim.ops).toContainEqual(['ilike', 'buyer_email', 'camila@example.com'])
   })
 
+  // Auditoría 09/12 (A-07): `_` y `%` son comodines de ILIKE.
+  it('el mail del reclamo viaja literal: sus guiones bajos no son comodines', async () => {
+    const client = scriptedClient(() => [])
+    const repo = createSupabaseTicketRepository(client)
+    await repo.listTicketsForAccount({ ...athlete, email: 'cami_la%@example.com', emailVerified: true })
+    const claims = client.calls.filter((call) => call.ops.some((op) => op[0] === 'ilike'))
+    expect(claims.length).toBeGreaterThan(0)
+    for (const claim of claims) {
+      expect(claim.ops).toContainEqual(['ilike', 'buyer_email', 'cami\\_la\\%@example.com'])
+    }
+  })
+
   it('no duplica la entrada que ya está en una orden del comprador', async () => {
     const client = scriptedClient((record) => {
       if (record.table === 'ticket_orders') {

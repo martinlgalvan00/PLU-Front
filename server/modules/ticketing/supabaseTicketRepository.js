@@ -243,12 +243,23 @@ async function readWithFallback(attempts, fallback) {
   return assertSupabaseResult(last, fallback)
 }
 
+/**
+ * El mail se compara sin distinguir mayúsculas, pero literal. En un patrón de
+ * ILIKE `_` y `%` son comodines: sin escaparlos, la cuenta `ana_perez@…`
+ * reclamaba la compra (con sus QR) de `ana.perez@…`, y el mail dejaba de ser
+ * un segundo factor en la consulta pública. `*` (que PostgREST traduce a
+ * `%`) no llega hasta acá: no pasa la validación de mail de los bordes.
+ */
+function exactEmailPattern(email) {
+  return String(email).replace(/[\\%_]/g, '\\$&')
+}
+
 async function loadBuyerOrder(client, reference, email) {
   const order = await readWithFallback(
     BUYER_ORDER_SELECTS.map(
       (columns) => () => {
         let query = client.from('ticket_orders').select(columns).eq('reference', reference)
-        if (email) query = query.ilike('buyer_email', email)
+        if (email) query = query.ilike('buyer_email', exactEmailPattern(email))
         return query.maybeSingle()
       },
     ),
@@ -339,7 +350,7 @@ async function loadOrdersForAccount(client, account) {
           .select(columns)
           .is('buyer_athlete_id', null)
           .is('buyer_staff_user_id', null)
-          .ilike('buyer_email', email)
+          .ilike('buyer_email', exactEmailPattern(email))
           .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
           .order('created_at', { ascending: false })
           .limit(ACCOUNT_ORDER_LIMIT),
@@ -378,7 +389,10 @@ async function loadClosedOrdersForAccount(client, account) {
   const email = legacyEmailClaim(account)
   if (!email) return owned ?? []
   const legacy = await read((query) =>
-    query.is('buyer_athlete_id', null).is('buyer_staff_user_id', null).ilike('buyer_email', email),
+    query
+      .is('buyer_athlete_id', null)
+      .is('buyer_staff_user_id', null)
+      .ilike('buyer_email', exactEmailPattern(email)),
   )
   return mergeOrders([owned ?? [], legacy ?? []])
     .sort((left, right) => String(right.updated_at ?? '').localeCompare(String(left.updated_at ?? '')))
@@ -1332,7 +1346,7 @@ export function createSupabaseTicketRepository(client) {
       if (orderId) orderQuery = orderQuery.eq('id', orderId)
       else {
         orderQuery = orderQuery.eq('reference', reference)
-        if (email) orderQuery = orderQuery.ilike('buyer_email', email)
+        if (email) orderQuery = orderQuery.ilike('buyer_email', exactEmailPattern(email))
       }
       const order = assertSupabaseResult(
         await orderQuery.maybeSingle(),

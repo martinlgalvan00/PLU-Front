@@ -87,6 +87,10 @@ const ORGANIZER_ALLOWED = new Set([
   // assertEventSlugScope (tests/api.checkinLookup.test.js).
   'POST /api/tickets/checkin/lookup',
   'POST /api/tickets/checkin/:qrToken',
+  // Ingreso por fila de la lista offline: mismo handler que el escaneo, con el
+  // evento validado sobre la entrada resuelta y sin ingreso forzado
+  // (tests/integration/doorAdversarial.integration.test.js, "ingreso por fila").
+  'POST /api/tickets/checkin/by-ticket/:ticketId',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
   'GET /api/tickets/checkin/scan-report/:eventSlug',

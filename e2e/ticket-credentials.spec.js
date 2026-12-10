@@ -142,7 +142,20 @@ test.describe('Credenciales de ingreso', () => {
       .in('id', [espectador.id, entrenador.id])
     expect(payError).toBeNull()
 
-    // 1. La de ENTRENADOR abre la entrada en calor.
+    // 1. La de Espectador abre la puerta principal, que es lo que se le vendió.
+    //    Va primero: el juego es una persona en la puerta general
+    //    (20280115100000), así que si el ENTRENADOR ya hubiera entrado a la
+    //    entrada en calor este QR no dejaría pasar a nadie más.
+    const puerta = await admin.rpc('staff_check_in_ticket', {
+      p_qr_token: espectador.qr_token,
+      p_gate: 'Puerta principal',
+      p_actor: 'e2e',
+      p_zone_scope: 'gate_tickets',
+    })
+    expect(puerta.error).toBeNull()
+    expect(puerta.data.ticket.credential_label).toBe('Espectador')
+
+    // 2. La de ENTRENADOR abre la entrada en calor ese mismo día.
     const ok = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: entrenador.qr_token,
       p_gate: 'Calentamiento',
@@ -152,7 +165,7 @@ test.describe('Credenciales de ingreso', () => {
     expect(ok.error).toBeNull()
     expect(ok.data.ticket.credential_label).toBe('ENTRENADOR')
 
-    // 2. La misma credencial dos veces, no. Es lo que evita que una entrada
+    // 3. La misma credencial dos veces, no. Es lo que evita que una entrada
     //    circule entre varias personas en la puerta.
     const repetida = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: entrenador.qr_token,
@@ -162,7 +175,7 @@ test.describe('Credenciales de ingreso', () => {
     })
     expect(repetida.error?.message).toMatch(/ya fue utilizada/i)
 
-    // 3. La de espectador NO abre la entrada en calor: es el punto de tener
+    // 4. La de espectador NO abre la entrada en calor: es el punto de tener
     //    dos credenciales en vez de una.
     const zonaEquivocada = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: espectador.qr_token,
@@ -171,16 +184,6 @@ test.describe('Credenciales de ingreso', () => {
       p_zone_scope: 'athletes_coaches',
     })
     expect(zonaEquivocada.error?.message).toMatch(/no habilita esta zona/i)
-
-    // 4. Pero sí abre la puerta principal, que es lo que se le vendió.
-    const puerta = await admin.rpc('staff_check_in_ticket', {
-      p_qr_token: espectador.qr_token,
-      p_gate: 'Puerta principal',
-      p_actor: 'e2e',
-      p_zone_scope: 'gate_tickets',
-    })
-    expect(puerta.error).toBeNull()
-    expect(puerta.data.ticket.credential_label).toBe('Espectador')
   })
 
   /**

@@ -3758,10 +3758,14 @@ export function createTicketRoutes({
     },
   )
 
-  router.post('/checkin/:qrToken', ...doorGuard, staffLimiter, async (req, res, next) => {
+  /**
+   * Ingreso desde el panel. `scanned` es lo que llegó en la URL (QR, QR
+   * firmado o código dictado) o, en la ruta por fila, el token ya resuelto.
+   */
+  async function panelCheckIn(req, res, next, scanned, { allowForce = true } = {}) {
     let ticket
     let authorizedEventId
-    let qrToken = req.params.qrToken
+    let qrToken = scanned
     const gate = resolveGateLabel(req)
     const zoneScopeResult = scannerZoneScope(req).then(
       (scope) => ({ scope }),
@@ -3777,6 +3781,9 @@ export function createTicketRoutes({
       }
       const force = parsedForce.data.force ?? null
       const forceReason = parsedForce.data.reason ?? null
+      if (force && !allowForce) {
+        throw new HttpError(400, 'El ingreso por fila no admite excepciones: escaneá el QR.')
+      }
       if (force && !hasPermission(req.auth.user, 'admin.checkin.override')) {
         // Con código: no es la sesión. Sin él, la cola offline lo tomaba por
         // sesión vencida, purgaba las listas y no cerraba nunca el ingreso.
@@ -3787,19 +3794,19 @@ export function createTicketRoutes({
       // La app manda siempre el token; un código dictado en la URL pasa por el
       // mismo freno que en /door-code.
       // Lo firmado primero: un "PT<n>:" nunca se interpreta como código de puerta.
-      const signed = looksLikeSignedTicketCredential(req.params.qrToken)
-      const gateCode = signed ? null : normalizeGateCode(req.params.qrToken)
+      const signed = looksLikeSignedTicketCredential(scanned)
+      const gateCode = signed ? null : normalizeGateCode(scanned)
       // La generación del PT1 verificado viaja al motor: si una reemisión
       // commitea mientras este ingreso espera el lock, sale REVOKED.
       let signedGeneration = null
       if (gateCode) {
         qrToken = (await resolveScannedDoorCode(req, gateCode)).qrToken
       } else if (signed) {
-        const resolved = await signedTickets().resolve(req.params.qrToken)
+        const resolved = await signedTickets().resolve(scanned)
         qrToken = resolved.qrToken
         signedGeneration = Number.isInteger(resolved.generation) ? resolved.generation : null
       } else {
-        qrToken = String(req.params.qrToken ?? '').trim()
+        qrToken = String(scanned ?? '').trim()
       }
       ticket = await loadTicketBeforeCheckIn(repo(), qrToken)
       const eventId = verifiedTicketEventId(ticket)
@@ -3880,7 +3887,29 @@ export function createTicketRoutes({
       }
       next(error)
     }
+  }
+
+  /**
+   * Fila de la lista offline v2, que no trae el token del QR: el panel manda
+   * el id de la entrada (`checkInTicketById`). Mismas reglas que un escaneo
+   * (evento del puesto, pago, vigencia, zona, uso único), sin ingreso forzado.
+   * Sin esta ruta el pedido caía en un 404 que la cola offline cerraba como
+   * "entrada no encontrada", y el ingreso guardado sin señal se perdía.
+   */
+  router.post('/checkin/by-ticket/:ticketId', ...doorGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const ticketId = z.string().uuid().safeParse(req.params.ticketId)
+      if (!ticketId.success) throw new HttpError(400, 'Entrada inválida.')
+      const qrToken = await repo().findQrTokenByTicketId(ticketId.data)
+      if (!qrToken) throw new HttpError(404, 'Entrada no encontrada.', { code: 'PLU02' })
+      await panelCheckIn(req, res, next, qrToken, { allowForce: false })
+    } catch (error) {
+      next(error)
+    }
   })
+  router.post('/checkin/:qrToken', ...doorGuard, staffLimiter, (req, res, next) =>
+    panelCheckIn(req, res, next, req.params.qrToken),
+  )
   router.post(
     '/checkin/:qrToken/addons/:addonId/redeem',
     ...doorGuard,
