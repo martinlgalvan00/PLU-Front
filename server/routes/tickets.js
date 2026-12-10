@@ -851,6 +851,16 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Reemisiones de la compra, para firmar o verificar el enlace del mail. Un
+   * repositorio sin la lectura (pruebas, base vieja) no tuvo reemisiones.
+   */
+  async function orderOpenKeyGeneration(orderId) {
+    if (!orderId || typeof repo().orderCredentialGenerations !== 'function') return 0
+    const generations = await repo().orderCredentialGenerations([orderId])
+    return generations.get(orderId) ?? 0
+  }
+
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
     const order = result?.order
     if (!order || (!resend && result?.duplicate)) return null
@@ -886,7 +896,14 @@ export function createTicketRoutes({
       appUrl,
       resend,
       now,
-      openKey: signTicketOpenKey(order.reference),
+      openKey: signTicketOpenKey(order.reference, {
+        generation: await orderOpenKeyGeneration(order.id).catch((error) => {
+          // Sin la cuenta, el enlace sale como si no hubiera reemisiones: si
+          // las hubo, no abre (pide el mail), nunca abre de más.
+          logger.warn('ticket.open_key_generation_failed', { err: error, orderId: order.id })
+          return 0
+        }),
+      }),
     })
     if (!delivery) return null
     const sent = await sendBestEffort('ticket_confirmation', delivery)
@@ -1535,10 +1552,13 @@ export function createTicketRoutes({
       const openKey = typeof req.query.k === 'string' ? req.query.k.trim() : ''
       let found = null
       if (openKey) {
-        if (!ticketOpenKeyMatches(reference, openKey)) {
+        found = await repo().findOrderByReference(reference)
+        // La firma lleva las reemisiones de la compra: el enlace de un mail
+        // anterior a una reemisión ya no abre el QR nuevo.
+        const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+        if (!found || !ticketOpenKeyMatches(reference, openKey, { generation })) {
           throw new HttpError(404, 'No encontramos una compra con esos datos.')
         }
-        found = await repo().findOrderByReference(reference)
       } else {
         const emailResult = z.string().trim().email().safeParse(req.query.email)
         if (!emailResult.success) {
@@ -1604,12 +1624,13 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         const { reference, email, k } = req.validatedBody
-        const found =
-          k && ticketOpenKeyMatches(reference, k)
-            ? await repo().findOrderForConfirmation({ reference })
-            : email
-              ? await repo().findOrderForConfirmation({ reference, email })
-              : null
+        let found = null
+        if (k) {
+          const candidate = await repo().findOrderForConfirmation({ reference })
+          const generation = candidate ? await orderOpenKeyGeneration(candidate.order?.id) : 0
+          if (candidate && ticketOpenKeyMatches(reference, k, { generation })) found = candidate
+        }
+        if (!found && email) found = await repo().findOrderForConfirmation({ reference, email })
         res.json(
           await resendFoundOrder(found, 'No encontramos una compra con esos datos.'),
         )
@@ -2301,17 +2322,30 @@ export function createTicketRoutes({
    * puede recorrer QR → puerta sin cobrar nada. No sale por mail. Ocupa cupo
    * como cualquier invitado hasta que se la da de baja desde la lista.
    */
+  // Pedido de entrada de prueba en curso, por cuenta y evento: un doble envío
+  // que llega a la misma instancia no emite dos (el panel ya bloquea el botón).
+  const testTicketsInFlight = new Set()
+
   router.post(
     '/guests/:eventSlug/test',
     ...ticketAccessOverrideGuard,
     staffLimiter,
     validateBody(testTicketSchema),
     async (req, res, next) => {
+      let lockKey = null
       try {
         assertEventSlugScope(req, req.params.eventSlug)
         const staffId = req.auth?.user?.id
         if (!staffId) throw new HttpError(401, 'No autenticado.')
         const eventSlug = req.params.eventSlug
+        lockKey = `${staffId}:${eventSlug}`
+        if (testTicketsInFlight.has(lockKey)) {
+          lockKey = null
+          throw new HttpError(409, 'Ya se está generando tu entrada de prueba.', {
+            code: 'test_ticket_in_flight',
+          })
+        }
+        testTicketsInFlight.add(lockKey)
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
         const ticketTypeId =
@@ -2369,6 +2403,8 @@ export function createTicketRoutes({
         }
       } catch (error) {
         next(error)
+      } finally {
+        if (lockKey) testTicketsInFlight.delete(lockKey)
       }
     },
   )
@@ -2409,7 +2445,18 @@ export function createTicketRoutes({
       const eventSlug = String(req.query.eventSlug ?? '')
       if (!eventSlug) throw new HttpError(400, 'Falta eventSlug.')
       assertEventSlugScope(req, eventSlug)
-      res.json({ tickets: attachStaffBuyerOpenKeys(await repo().listForEvent(eventSlug)) })
+      const rows = await repo().listForEvent(eventSlug)
+      let generations = new Map()
+      if (typeof repo().orderCredentialGenerations === 'function') {
+        try {
+          generations = await repo().orderCredentialGenerations(
+            (Array.isArray(rows) ? rows : []).map((row) => row?.order?.id),
+          )
+        } catch (error) {
+          logger.warn('ticket.open_key_generation_failed', { err: error })
+        }
+      }
+      res.json({ tickets: attachStaffBuyerOpenKeys(rows, generations) })
     } catch (error) {
       next(error)
     }

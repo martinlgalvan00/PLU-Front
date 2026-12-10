@@ -27,10 +27,10 @@ describe('clave de órdenes de entradas', () => {
   })
 
   it('sin clave no firma enlaces ni acepta el firmado con la cadena pública', () => {
-    const forged = signTicketOpenKey('TORD-abc123', PUBLIC_DEV_SECRET)
-    expect(signTicketOpenKey('TORD-abc123', null)).toBeNull()
-    expect(ticketOpenKeyMatches('TORD-abc123', forged, null)).toBe(false)
+    const forged = signTicketOpenKey('TORD-abc123', { secret: PUBLIC_DEV_SECRET })
+    expect(signTicketOpenKey('TORD-abc123', { secret: null })).toBeNull()
+    expect(ticketOpenKeyMatches('TORD-abc123', forged, { secret: null })).toBe(false)
     const realSecret = resolveTicketOrderSecret({ NODE_ENV: 'production', AUTH_SECRET: 'secreto-de-auth' })
-    expect(ticketOpenKeyMatches('TORD-abc123', forged, realSecret)).toBe(false)
+    expect(ticketOpenKeyMatches('TORD-abc123', forged, { secret: realSecret })).toBe(false)
   })
 })

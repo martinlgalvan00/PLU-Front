@@ -9,7 +9,7 @@ import {
   listMailablePasses,
   ticketRevealMailSettled,
 } from '../modules/notifications/ticketConfirmationMail.js'
-import { signTicketOpenKey } from '../modules/ticketing/ticketOpenLink.js'
+import { readOrderCredentialGenerations, signTicketOpenKey } from '../modules/ticketing/ticketOpenLink.js'
 import { partitionTicketsByReveal } from '../../src/lib/ticketReveal.js'
 
 /**
@@ -96,6 +96,15 @@ export async function runTicketRevealMailJob({
       return createEmailDispatcher({ repository, brevo, env }).send('ticket_confirmation', delivery)
     })
 
+  // El enlace del mail lleva las reemisiones de la compra: con una entrada
+  // reemitida, el enlace de un mail anterior ya no abre el QR nuevo.
+  let generations = new Map()
+  try {
+    generations = await readOrderCredentialGenerations(client, orders.map((order) => order.id))
+  } catch (error) {
+    logger.warn('ticket.reveal_mail_generations_failed', { err: error })
+  }
+
   let sent = 0
   for (const order of orders) {
     const event = order.event ?? null
@@ -112,7 +121,9 @@ export async function runTicketRevealMailJob({
       event,
       appUrl,
       now,
-      openKey: order.reference ? signTicketOpenKey(order.reference) : null,
+      openKey: order.reference
+        ? signTicketOpenKey(order.reference, { generation: generations.get(order.id) ?? 0 })
+        : null,
       idempotencyKey: ticketRevealIdempotencyKey(
         order.id,
         split.visible.map((entry) => entry.ticket.id),

@@ -39,9 +39,15 @@ puerta sin señal), con cada hallazgo verificado en el código antes de corregir
 | **H6** | `createNativeQrDetector` (solo con `qr_code` en `getSupportedFormats()`), y paso a jsQR tras 20 fallos seguidos de `detect()` | `nativeQrDetector.test.js` |
 | **H7** + carreras de compra | `20280117100000`: la reapertura bloquea el evento antes de contar el cupo; un comprobante no revive una orden cerrada; no se aprueba una orden sin entradas por pagar; las órdenes de MP rechazadas y vencidas liberan cupo | `ticket_capacity_and_proof_races.sql` (ensayada en la base real con rollback, **sin aplicar**) |
 
-Sigue abierto y documentado: H2 (la puerta trata el pase de 1 día como "necesita señal", así que
-el riesgo queda en el plan B), H5 (solo con el motor), H10, el pase estático de Google Wallet, el
-link del mail que no se revoca al reemitir y el reembolso parcial.
+| **H10** | Candado por referencia en el botón y, en el servidor, uno por cuenta y evento mientras el pedido está en curso (409 `test_ticket_in_flight`) | `api.ticketOrderLifecycle.test.js` |
+| Enlace del mail sin revocar | La firma `k` suma las reemisiones de la compra (`credential_generation`). Sin reemisiones queda igual, así que los mails ya enviados siguen abriendo; al reemitir, el enlace viejo deja de abrir y el reenvío sale con el nuevo | `ticketOpenLink.test.js`, `api.ticketResend.test.js` |
+
+Sigue abierto y documentado:
+- **H2:** la puerta trata el pase de 1 día como "necesita señal" en el panel y en el puesto, así que el riesgo queda en el plan B.
+- **H5:** solo aplica con el motor. Reusar la clave del intento en vivo no alcanza: la huella del motor incluye `offlineScannedAt` y daría `idempotency_conflict`. Hay que consultar `staff_get_checkin_operation` antes de reencolar.
+- **El pase estático de Google Wallet.**
+- **El reembolso parcial.**
+- **El comprobante de pago que reintenta el outbox después de una reemisión:** sale con el enlace sin reemisiones, que no abre y pide el mail. Nunca abre de más.
 
 ## 0. Qué corre de verdad en producción
 
@@ -107,7 +113,7 @@ Cada uno fue verificado en el código o en la base antes de entrar a este inform
 | H7 | Baja | Las órdenes de MP rechazadas retienen cupo (`pendiente_pago`) | `expire_ticket_reservations` solo vence `creado`/`pendiente` | **Corregido en `fix/qr-flujo-dev`**: `20280117100000`, sin aplicar. **1 caso real**: TCK-00001045 |
 | H8 | Info | No hay modelo de salida ni de presencia: no se puede mostrar la ocupación actual como exacta | Sin tabla ni RPC de salida | Por diseño. El tablero no debe presentar "ocupación" |
 | H9 | Baja | Ruta `POST /checkin/by-ticket/:id` llamada por el cliente y sin implementar | `src/services/ticketApi.js`, sin ruta en `server/routes/tickets.js` | Solo se alcanza con la lista v2 (`20280101`, sin aplicar) |
-| H10 | Baja | Doble clic en "Generar entrada de prueba" crea dos órdenes (DNI sintético aleatorio) | `POST /guests/:slug/test` | Abierto |
+| H10 | Baja | Doble clic en "Generar entrada de prueba" crea dos órdenes (DNI sintético aleatorio) | `POST /guests/:slug/test` | **Corregido en `fix/qr-flujo-dev`** (10/12) |
 | H11 | Baja | Las funciones legacy `check_in_ticket(uuid,text)` y `check_in_registration(uuid,text)` siguen ejecutables por `service_role`, sin ventana ni zona; el servidor no las llama | `20260706030200` | Se revocan con `20280103` |
 
 ## 4. Reconciliación (nuevo, solo lectura)

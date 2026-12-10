@@ -310,6 +310,48 @@ describe('Lista de invitados', () => {
     )
   })
 
+  it('un doble envío no emite dos entradas de prueba', async () => {
+    let release
+    const gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const issued = [
+      {
+        order: order({ id: 'o-test', status: 'aprobado', buyer_email: null }),
+        tickets: [{ id: 't-test', is_primary_credential: true, gate_code: 'K4M-7QP' }],
+      },
+    ]
+    await withApp(
+      async ({ post, repo }) => {
+        const first = post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        // El segundo llega mientras el primero todavía está emitiendo.
+        await vi.waitFor(() => expect(repo.issueGuestTickets).toHaveBeenCalledTimes(1))
+        const second = await post('/api/tickets/guests/pitbull-classic-2026/test', {})
+        expect(second.status).toBe(409)
+        expect((await second.json()).code).toBe('test_ticket_in_flight')
+        release()
+        expect((await first).status).toBe(201)
+        expect(repo.issueGuestTickets).toHaveBeenCalledTimes(1)
+        // Terminado el primero, se puede pedir otra.
+        expect((await post('/api/tickets/guests/pitbull-classic-2026/test', {})).status).toBe(201)
+      },
+      {
+        repository: {
+          firstActiveTicketTypeId: vi.fn().mockResolvedValue(TYPE_ID),
+          issueGuestTickets: vi.fn(async () => {
+            await gate
+            return { issued, skipped: [] }
+          }),
+          assignOrderOwner: vi.fn().mockResolvedValue(undefined),
+          openTestTicketWindow: vi.fn().mockResolvedValue({
+            validFrom: '2026-11-30T12:00:00.000Z',
+            validUntil: '2026-12-01T12:00:00.000Z',
+          }),
+        },
+      },
+    )
+  })
+
   it('si falla después de emitir, da de baja la entrada de prueba para no dejarla ocupando cupo', async () => {
     const issued = [
       { order: order({ id: 'o-huerfana', status: 'aprobado' }), tickets: [{ id: 't', is_primary_credential: true }] },

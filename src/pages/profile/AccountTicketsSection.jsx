@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import CompetitorCredentialTicket from './CompetitorCredentialTicket.jsx'
@@ -56,13 +56,17 @@ function TestTicketGenerator({ events, onGenerated }) {
   const options = useMemo(() => eventsAcceptingGuests(events), [events])
   const [eventSlug, setEventSlug] = useState('')
   const [busy, setBusy] = useState(false)
+  // Dos clics en el mismo cuadro llegan antes de que `busy` se pinte: el
+  // candado va en una referencia, si no salían dos entradas de prueba.
+  const inFlightRef = useRef(false)
   const [message, setMessage] = useState({ tone: '', text: '' })
   const selected = eventSlug || options[0]?.slug || ''
 
   if (options.length === 0) return null
 
   async function handleGenerate() {
-    if (busy || !selected) return
+    if (inFlightRef.current || !selected) return
+    inFlightRef.current = true
     setBusy(true)
     setMessage({ tone: '', text: '' })
     try {
@@ -75,6 +79,7 @@ function TestTicketGenerator({ events, onGenerated }) {
     } catch (error) {
       setMessage({ tone: 'error', text: error?.message || t('account.tickets.testError') })
     } finally {
+      inFlightRef.current = false
       setBusy(false)
     }
   }

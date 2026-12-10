@@ -22,6 +22,7 @@ import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.j
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { readOrderCredentialGenerations } from './ticketOpenLink.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -1400,6 +1401,10 @@ export function createSupabaseTicketRepository(client) {
     },
     findOrderByReference(reference) {
       return loadBuyerOrder(client, reference, null)
+    },
+    /** Suma de reemisiones de cada compra: entra en la firma del enlace del mail. */
+    orderCredentialGenerations(orderIds) {
+      return readOrderCredentialGenerations(client, orderIds)
     },
     /**
      * Orden lista para el mail de confirmación: reenvío de staff (por id) o
