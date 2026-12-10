@@ -72,6 +72,7 @@ import {
   verifyPassword,
 } from '../services/passwordService.js'
 import { ensureSupabaseSessionToken } from '../services/supabaseAuthBridge.js'
+import { verifyAthletePasswordForDoor } from '../services/securityAthletePassword.js'
 import { ACCESS_ROLE_INCLUDE, permissionKeysFromAccessRole } from '../services/accessControlService.js'
 import { assertEventAccess, isEventScoped } from '../lib/eventScope.js'
 import {
@@ -722,7 +723,22 @@ export function createAuthRoutes({
         // La comparación se hace SIEMPRE, incluso sin usuario: si cortáramos por
         // short-circuit, un email inexistente respondería sin pagar el bcrypt y
         // el tiempo de respuesta revelaría qué cuentas existen.
-        const passwordMatches = await verifyPassword(password, user?.passwordHash)
+        let passwordMatches = await verifyPassword(password, user?.passwordHash)
+
+        // Puerta: quien ya es atleta entra al puesto con su contraseña de atleta
+        // (mismo mail, casilla probada). Solo en el link de su evento, para que
+        // esa clave no abra la cuenta de puerta desde /acceder.
+        let athletePassword = false
+        if (
+          !passwordMatches &&
+          user?.role === 'seguridad_plu_arg' &&
+          user.status === 'active' &&
+          user.eventSlug &&
+          user.eventSlug === eventSlug
+        ) {
+          athletePassword = await verifyAthletePasswordForDoor(getSupabaseAdmin?.(), { email, password })
+          passwordMatches = athletePassword
+        }
 
         if (!user || user.status !== 'active' || !passwordMatches) {
           // Se cuenta el fallo incluso cuando la cuenta no existe: si sólo
@@ -834,7 +850,11 @@ export function createAuthRoutes({
             actorId: user.id,
             status: 'succeeded',
             severity: 'success',
-            metadata: { method: 'password', roleKey: serialized.roleKey, remember },
+            metadata: {
+              method: athletePassword ? 'athlete_password' : 'password',
+              roleKey: serialized.roleKey,
+              remember,
+            },
           },
           req,
         )
