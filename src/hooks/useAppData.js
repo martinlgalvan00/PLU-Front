@@ -244,6 +244,8 @@ import { selectionFromForm } from '../../shared/registrationSelection.js'
 import { matchesRegistrationEventFilter } from '../lib/athleteEventStatus.js'
 import { clearOfflinePassCopy } from '../lib/offlinePassCopy.js'
 import { setOfflineCheckinOwner } from '../lib/offlineCheckinOwner.js'
+import { readStationSessionSnapshot, rememberStationSession } from '../lib/stationSessionSnapshot.js'
+import { matchSecurityGateRoute } from '../lib/securityGateRoute.js'
 import { fetchResource } from '../lib/resourceCache.js'
 import { PUBLIC_RESOURCE_KEYS } from '../services/publicResourceKeys.js'
 
@@ -334,7 +336,12 @@ export function useAppData() {
     sessionRef.current = next
     // La cola de ingresos sin señal sabe quién está (H9): cada ingreso sale
     // con la sesión de quien lo registró. Un updater no cambia la cuenta.
-    if (typeof next !== 'function') setOfflineCheckinOwner(next)
+    if (typeof next !== 'function') {
+      setOfflineCheckinOwner(next)
+      // El puesto de Seguridad tiene que poder reabrir sin señal (ver
+      // stationSessionSnapshot.js): se recuerda la cuenta confirmada.
+      rememberStationSession(next)
+    }
     setSessionState(next)
   }, [])
   const getSession = useCallback(() => sessionRef.current, [])
@@ -1112,6 +1119,17 @@ export function useAppData() {
       return !error.status || error.status === 0 || error.status !== 401
     }
 
+    // El servidor no pudo contestar (sin red, 5xx) y la pestaña es el puesto
+    // de Seguridad: se abre con la cuenta que el servidor confirmó la última
+    // vez, para que la lista y la cola del teléfono sigan a mano. El primer
+    // pedido con señal la vuelve a juzgar (401 = sesión vencida).
+    function restoreStationWithoutServer() {
+      if (superseded() || sessionRef.current) return
+      const route = matchSecurityGateRoute()
+      const snapshot = route ? readStationSessionSnapshot(route.eventSlug) : null
+      if (snapshot) setSession(snapshot)
+    }
+
     function isConfirmedAbsent(user, error) {
       if (user) return false
       if (!error) return true
@@ -1158,6 +1176,7 @@ export function useAppData() {
             staffError?.message ?? staffError,
           )
         }
+        restoreStationWithoutServer()
         return
       }
       if (staffError && staffError.status !== 401) {
@@ -1195,7 +1214,10 @@ export function useAppData() {
       }
 
       // 5xx o red: la cookie puede seguir viva. No borrar la sesión en memoria.
-      if (isProbeUncertain(staffError) || isProbeUncertain(athleteError)) return
+      if (isProbeUncertain(staffError) || isProbeUncertain(athleteError)) {
+        if (isProbeUncertain(staffError)) restoreStationWithoutServer()
+        return
+      }
 
       const bothCookiesGone =
         isConfirmedAbsent(staffUser, staffError) &&
