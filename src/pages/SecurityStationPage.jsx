@@ -11,6 +11,7 @@ import {
   Clock,
   LockKeyhole,
   LogOut,
+  History,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -54,6 +55,7 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  stationOutcomeAdmits,
   admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
@@ -76,6 +78,8 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // Estados propios del puesto que se dibujan como los del servidor: título
 // corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
 const STATION_BRIEF = new Set([
+  // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
+  'replayed_admission',
   'offline',
   'offline_not_found',
   'offline_door_code',
@@ -551,11 +555,11 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
-        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code, response?.admitted ?? null)
+        if (stationOutcomeAdmits(result.outcome)) void rememberStationAdmission(eventSlug, code, response?.admitted ?? null)
         // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
         // al próximo latido.
         if (pendingRef.current > 0) void syncOffline()
-        if (kiosk && result.outcome === 'checked_in') await pulseTurnstile()
+        if (kiosk && stationOutcomeAdmits(result.outcome)) await pulseTurnstile()
       } catch (error) {
         if (!activeRef.current || lockedRef.current) return
         const reason = securityStationAccessError(error)
@@ -958,6 +962,8 @@ export default function SecurityStationPage({
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
+    : status === 'replayed_admission'
+    ? History
     : status === 'practice_ok'
     ? GraduationCap
     : passed
@@ -1101,6 +1107,7 @@ export default function SecurityStationPage({
                     : customStatus
                       ? `securityGate.station.${status}`
                       : `admin.checkin.scanner.outcome.${status}`,
+                  { seconds: scan.agoSeconds ?? 0 },
                 )
           }
           person={resultPerson}

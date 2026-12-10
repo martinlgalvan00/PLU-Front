@@ -156,3 +156,11 @@ describe('scanStationOffline: lo que no se puede juzgar sin señal', () => {
     expect(db.find).not.toHaveBeenCalled()
   })
 })
+
+describe('normalizeStationScan: QR reemplazado (auditoría 10/12)', () => {
+  it('muestra "credencial no válida · fue reemplazada", no "no es un QR de PLU"', () => {
+    expect(normalizeStationScan({ outcome: 'invalid', reason: 'reissued' }).outcome).toBe('offline_credential_invalid')
+    expect(normalizeStationScan({ outcome: 'invalid' }).outcome).toBe('invalid')
+    expect(normalizeStationScan({ outcome: 'not_ready', reason: 'reissued' }).outcome).toBe('not_ready')
+  })
+})

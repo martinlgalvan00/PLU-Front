@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { getDefaultPermissionsForRole, isEventScopedRole } from '../../src/lib/permissions.js'
 import { ACCESS_ROLE_INCLUDE, permissionKeysFromAccessRole } from './accessControlService.js'
 import { isStoredAccessCurrent } from './securityAccessCredential.js'
@@ -25,7 +25,9 @@ export function hashToken(token) {
 
 function hashOptionalValue(value) {
   if (!value) return null
-
+  // Una IP se adivina (2^32): con clave, como la auditoría (auditoría 10/12).
+  const key = String(process.env.AUTH_SECRET ?? '').trim()
+  if (key) return createHmac('sha256', key).update(`session-ip:${value}`).digest('hex')
   return createHash('sha256').update(String(value)).digest('hex')
 }
 

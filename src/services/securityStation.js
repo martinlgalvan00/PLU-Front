@@ -149,7 +149,14 @@ export function normalizeStationScan(result) {
   const previous = text(result?.previous?.at)
     ? { at: result.previous.at, gate: text(result.previous.gate) }
     : null
-  return { outcome: result?.outcome ?? null, person, previous }
+  // QR reemplazado por una reemisión: la misma pantalla que sin señal
+  // ("Credencial no válida · Fue reemplazada…"), no "No es un QR de PLU".
+  const outcome =
+    result?.outcome === 'invalid' && result?.reason === 'reissued'
+      ? 'offline_credential_invalid'
+      : (result?.outcome ?? null)
+  const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
+  return { outcome, person, previous, ...(agoSeconds != null ? { agoSeconds } : {}) }
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */
@@ -166,11 +173,24 @@ export const STATION_REPLAY_WINDOW_MS = 120_000
  * misma cuenta, y ocurrió dentro de la ventana (con la hora del servidor). Un
  * QR repetido por otra persona, o el de otro puesto, sigue saliendo en rojo.
  *
+ * Sale en ámbar (`replayed_admission`, "Ingreso registrado hace X s"), no en
+ * el verde de un ingreso nuevo: en esos dos minutos el mismo QR lo puede
+ * mostrar otra persona, y quien está en la puerta tiene que ver que es el
+ * ingreso de antes y cotejar que sea la misma (auditoría 10/12). Lo mismo
+ * cuando el motor repite la operación de la misma clave (`replayed`).
+ *
  * @param {object} result  respuesta de POST /checkin/station
  * @param {{ code: string, at: number } | null} pending  escaneo en duda
  * @param {string} code  código del reintento
  */
 export function resolveStationReplay(result, pending, code, nowMs = Date.now()) {
+  if (result?.outcome === 'checked_in' && result?.accreditation?.replayed === true) {
+    const at = Date.parse(result.accreditation.checkIn?.scannedAt ?? result.accreditation.completedAt ?? '')
+    const serverNow = Date.parse(result.serverNow ?? '')
+    const agoSeconds =
+      Number.isFinite(at) && Number.isFinite(serverNow) ? Math.max(0, Math.round((serverNow - at) / 1000)) : null
+    return { ...result, outcome: 'replayed_admission', replayed: true, ...(agoSeconds != null ? { agoSeconds } : {}) }
+  }
   if (result?.outcome !== 'already_used' || !pending || pending.code !== code) return result
   if (nowMs - pending.at > STATION_REPLAY_WINDOW_MS) return result
   if (result.previous?.byCurrentAccount !== true) return result
@@ -178,8 +198,17 @@ export function resolveStationReplay(result, pending, code, nowMs = Date.now()) 
   const serverNow = Date.parse(result.serverNow ?? '')
   if (!Number.isFinite(previousAt) || !Number.isFinite(serverNow)) return result
   if (serverNow - previousAt > STATION_REPLAY_WINDOW_MS) return result
-  const { previous: _previous, ...admitted } = result
-  return { ...admitted, outcome: 'checked_in', replayed: true }
+  return {
+    ...result,
+    outcome: 'replayed_admission',
+    replayed: true,
+    agoSeconds: Math.max(0, Math.round((serverNow - previousAt) / 1000)),
+  }
+}
+
+/** Ingreso que vale para abrir el molinete y recordar en el teléfono. */
+export function stationOutcomeAdmits(outcome) {
+  return outcome === 'checked_in' || outcome === 'replayed_admission'
 }
 
 const PENDING_KEY = (eventSlug) => `plu:station-pending:${eventSlug}`

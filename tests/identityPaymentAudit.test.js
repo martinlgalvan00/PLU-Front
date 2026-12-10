@@ -81,3 +81,25 @@ describe('auditoria de identidad y pagos', () => {
     expect(requestAppHost({})).toBeNull()
   })
 })
+
+describe('huellas con clave de valores que se adivinan (auditoría 10/12)', () => {
+  it('la IP y el código de acceso no se invierten con un sha256 sin clave', async () => {
+    const { createHash } = await import('node:crypto')
+    const { keyedAuditFingerprint } = await import('../server/modules/audit/operationalAuditWriter.js')
+    const plain = (value) => createHash('sha256').update(value).digest('hex')
+    const env = { AUTH_SECRET: 'secreto-de-prueba' }
+
+    const ipHash = requestAuditMetadata({ ip: '203.0.113.10', get: () => '' }, {}, env).ipHash
+    expect(ipHash).toBeTruthy()
+    expect(ipHash).not.toBe(plain('203.0.113.10'))
+
+    expect(keyedAuditFingerprint('access_code', 'AB2-K4M', 'secreto-de-prueba')).not.toBe(plain('ab2-k4m'))
+    // Estable con la misma clave (sirve para correlacionar) y distinta con otra.
+    expect(keyedAuditFingerprint('access_code', 'AB2-K4M', 'secreto-de-prueba')).toBe(
+      keyedAuditFingerprint('access_code', 'ab2-k4m', 'secreto-de-prueba'),
+    )
+    expect(keyedAuditFingerprint('access_code', 'AB2-K4M', 'otra')).not.toBe(
+      keyedAuditFingerprint('access_code', 'AB2-K4M', 'secreto-de-prueba'),
+    )
+  })
+})

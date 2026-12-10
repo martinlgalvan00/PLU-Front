@@ -371,6 +371,35 @@ describe('motor de acreditación en las rutas de puerta', () => {
     }
   })
 
+  it('puesto en vivo: un QR reemplazado por una reemisión es inválido, no "sin pago"', async () => {
+    // Auditoría 10/12: salía not_ready ("no habilitado, falta el pago") y el
+    // rastro lo contaba como no habilitado.
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const supabase = supabaseDouble()
+    const accredit = vi.fn(async () => accepted({ outcome: 'REVOKED', errorCode: 'credential_reissued', checkIn: null, result: null }))
+    const server = listen(appWith({
+      accredit,
+      lookupStationCredential: undefined,
+      locateTicketForCheckIn: vi.fn(async () => ({
+        id: 'ticket-1', event_id: EVENT_ID, status: 'pagada', events: { slug: 'torneo-a' },
+      })),
+    }, supabase))
+    try {
+      const response = await post(
+        server,
+        '/api/tickets/checkin/station',
+        { eventSlug: 'torneo-a', code: QR_TOKEN },
+        { 'Idempotency-Key': KEY },
+      )
+      const body = await response.json()
+      expect(response.status).toBe(200)
+      expect(body).toMatchObject({ outcome: 'invalid', reason: 'reissued' })
+      expect(supabase.telemetry.map((row) => row.outcome)).toEqual(['invalid'])
+    } finally {
+      await server.close()
+    }
+  })
+
   it('consulta de una operación: sólo de la propia cuenta y dentro del alcance', async () => {
     const operation = { outcome: 'ACCEPTED', operationId: 'op-1', idempotencyKey: KEY, replayed: true, checkIn: { id: 'in-1' } }
     const rpc = vi.fn(async () => ({ data: operation, error: null }))
