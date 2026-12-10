@@ -182,12 +182,10 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
           await assertScanResult(warmup, { outcome: IDENTIFIED, label: 'ENTRENADOR' })
         })(),
       ])
-      // El juego de credenciales es UNA persona en la puerta general
-      // (20280115100000): primero entra por la puerta con el Espectador y
-      // después abre el calor con ENTRENADOR. Al revés, la puerta lo frena
-      // (ver el test de abajo): confirmar los dos a la vez sería una carrera.
-      await markGateEntry(gate)
-      await markGateEntry(warmup)
+      // Desde 20280123 el ingreso del ENTRENADOR (sólo calor) no frena al
+      // Espectador en la puerta general: confirmar los dos a la vez entra
+      // una vez cada uno, en cualquier orden.
+      await Promise.all([markGateEntry(gate), markGateEntry(warmup)])
 
       // El calor no deja pasar dos veces la misma credencial.
       await scanCredential(warmup, scanValue(day, trainer))
@@ -200,7 +198,7 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
     }
   })
 
-  test('entrenador que abrió el calor primero: su Espectador ya no pasa por la puerta general', async ({
+  test('entrenador que abrió el calor primero: su Espectador igual pasa por la puerta general, una vez', async ({
     browser,
   }) => {
     const gateContext = await browser.newContext()
@@ -218,13 +216,15 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
       await assertScanResult(warmup, { outcome: IDENTIFIED, label: 'ENTRENADOR' })
       await markGateEntry(warmup)
 
-      // La misma persona ya está adentro: el segundo QR no deja pasar a otro.
-      // La vista previa ya lo dice (B9): ni ficha "Cotejá y confirmá" ni botón
-      // de confirmar, el mismo rechazo que daría el registro.
+      // Decisión del usuario (10/12): el ENTRENADOR sólo abre el calor, así que
+      // su ingreso no gasta la puerta general. El Espectador abre la ficha
+      // normal y entra; un segundo escaneo del mismo QR ya rebota.
+      await identify(gate, day, spectator, 'Rosa Primero Calor')
+      await markGateEntry(gate)
       await scanCredential(gate, scanValue(day, spectator))
       await expect(gate.locator(STATION_RESULT)).toContainText(/ya ingresó/i, { timeout: 15_000 })
       await expect(confirmButton(gate)).toHaveCount(0)
-      expect(await checkInCounts(admin, [spectator.id, trainer.id])).toEqual({ [spectator.id]: 0, [trainer.id]: 1 })
+      expect(await checkInCounts(admin, [spectator.id, trainer.id])).toEqual({ [spectator.id]: 1, [trainer.id]: 1 })
     } finally {
       await gateContext.close()
       await warmupContext.close()

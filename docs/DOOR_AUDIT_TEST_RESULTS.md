@@ -92,7 +92,7 @@ real); "sim" es la simulación; "sql" es `supabase/tests/`.
 | Reemisión contra escaneo del QR viejo en vuelo (12 rondas) | adv | entra a lo sumo una vez |
 | Operador de otro evento, sin sesión, cuenta de puesto en el panel | adv | 403 / 401 / 403 |
 | Vista previa no consume; "no dejar pasar" no registra | adv | sin fila |
-| Juego Espectador + ENTRENADOR: una persona en la puerta general | adv, sql `ticket_bundle_one_entry_per_person` | 1 fila en la general |
+| Juego Espectador + ENTRENADOR: una persona en la puerta general; el ENTRENADOR que sólo abre el calor no la gasta (10/12) | adv, sql `ticket_bundle_one_entry_per_person` | 1 fila en la general |
 | Mail parecido no abre la compra ajena | adv "la compra de otro…" | 404; cuenta sin órdenes |
 | Pase de 2 días: una vez por jornada | adv, sql `ticket_bundle_entry_day_flow`, E2E | 1 fila por día |
 
