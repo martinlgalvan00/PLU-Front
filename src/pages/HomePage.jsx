@@ -21,6 +21,7 @@ import {
   getPitbullClassicEvent,
 } from '../lib/eventNavigation.js'
 import { hasSeenHomeGuide } from '../lib/homeGuideStorage.js'
+import { canBuyEventTickets } from '../lib/eventPublicActions.js'
 import { useHelp } from '../providers/HelpProvider.jsx'
 import { resolvePublicRegistrationPhase } from '../lib/publicRegistrationPhase.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
@@ -129,8 +130,14 @@ export default function HomePage({
   // fija aparece. Es el único auto-abrir de la app y existe porque el público
   // que se traba en estos trámites no busca un botón de ayuda por su cuenta.
   // `HelpDock` marca "vista" al abrirse, así que no insiste después.
+  // Con entradas del meet destacado a la venta no se abre: esa semana la
+  // mayoría entra a comprar una entrada de público, y una hoja que dice
+  // "Crear mi cuenta" le tapa justo la compra. El botón de ayuda sigue ahí.
+  const launchTicketsOnSale = Boolean(launchEvent) && canBuyEventTickets(launchEvent)
   const handleStickyVisible = useCallback(() => {
-    if (guideAutoOpenedRef.current || isLoggedInAthlete || hasSeenHomeGuide()) return
+    if (guideAutoOpenedRef.current || isLoggedInAthlete || launchTicketsOnSale || hasSeenHomeGuide()) {
+      return
+    }
     if (
       typeof window.matchMedia === 'function' &&
       !window.matchMedia('(max-width: 640px)').matches
@@ -139,7 +146,7 @@ export default function HomePage({
     }
     guideAutoOpenedRef.current = true
     openHelp('home-first-visit')
-  }, [isLoggedInAthlete, openHelp])
+  }, [isLoggedInAthlete, launchTicketsOnSale, openHelp])
 
   return (
     <main className="home-page">

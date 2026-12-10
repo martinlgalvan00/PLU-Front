@@ -8537,9 +8537,32 @@
 }
 
 @media (max-width: 640px) {
+  /* En el teléfono el pie con dirección y botones iba ENCIMA de un mapa de
+     280 px y se comía dos tercios: el pin quedaba debajo del rótulo y el +/−
+     se montaba sobre el crédito. Acá va debajo del mapa, sólido, y el mapa
+     queda entero a la vista. */
   .pitbull-venue__dock {
     align-items: stretch;
+    background: var(--plu-cool-950, #0f1218);
     flex-direction: column;
+    padding: 22px 16px 16px;
+    position: relative;
+  }
+
+  [data-theme='light'] .pitbull-venue__dock {
+    background: #14171c;
+  }
+
+  .pitbull-venue__dock::before {
+    bottom: auto;
+    top: 0;
+  }
+
+  /* Con el pie afuera, abajo a la derecha está libre: el zoom baja ahí y ya
+     no tapa el crédito del mapa (que sigue arriba a la izquierda). */
+  .pitbull-venue__map .competition-map--venue .maplibregl-ctrl-top-right {
+    bottom: 0;
+    top: auto;
   }
 
   .pitbull-venue__travel {
@@ -8964,11 +8987,20 @@
 
 /* Desktop: copy a la izquierda, el pase como objeto a la derecha. */
 @media (min-width: 900px) {
+  /* El borde que alinea el pase con el contenedor va SUMADO a la columna,
+     no adentro: con la columna fija, en pantallas anchas ese relleno se comía
+     la tarjeta (300 px a 1568, ~180 a 1920) y el talón cortaba evento, sede
+     y titular. */
   .pitbull-tickets-band {
+    --pitbull-band-edge: max(
+      var(--layout-gutter-lg),
+      calc((100vw - var(--max-width-content)) / 2 + var(--layout-gutter-lg))
+    );
+
     align-items: center;
     column-gap: clamp(32px, 5vw, 80px);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(26rem, 40vw, 35rem));
+    grid-template-columns: minmax(0, 1fr) calc(clamp(24rem, 32vw, 27rem) + var(--pitbull-band-edge));
   }
 
   .pitbull-tickets-band__content {
@@ -8984,10 +9016,7 @@
   .pitbull-tickets-band__pass {
     display: block;
     padding-block: clamp(36px, 5vw, 56px);
-    padding-inline-end: max(
-      var(--layout-gutter-lg),
-      calc((100vw - var(--max-width-content)) / 2 + var(--layout-gutter-lg))
-    );
+    padding-inline-end: var(--pitbull-band-edge);
     position: relative;
     z-index: 2;
   }

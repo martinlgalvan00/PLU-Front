@@ -100,6 +100,48 @@ describe('TicketTypeOptions', () => {
   })
 
   /**
+   * El pase de un día lista los dos días porque vale en cualquiera, y el
+   * primer ingreso lo traba. "Válida únicamente: Día 1 · Día 2" se leía como
+   * una entrada de dos días.
+   */
+  it('una entrada de un día a elección no dice que vale los dos días', () => {
+    const { ticketTypes } = ticketPricingFromEvent({
+      ...EVENT,
+      ticketTypes: [
+        {
+          id: 'tt-un-dia',
+          name: 'Público 1 día',
+          price: 17000,
+          dayIndexes: [0, 1],
+          validityMode: 'first_entry_day',
+          credentials: [{ label: 'Entrada general', zoneScopes: ['gate_tickets'] }],
+        },
+      ],
+    })
+    function OneDay() {
+      const { locale, t } = useI18n()
+      return (
+        <TicketTypeOptions
+          locale={locale}
+          name="ticket-type"
+          onChange={() => {}}
+          t={t}
+          ticketTypes={ticketTypes}
+          value="tt-un-dia"
+        />
+      )
+    }
+    render(
+      <I18nProvider>
+        <OneDay />
+      </I18nProvider>,
+    )
+    const label = screen.getByRole('radio', { name: /Público 1 día/ }).closest('label')
+    expect(label.textContent).toContain('Un solo día, a elección: Día 1 o Día 2')
+    expect(label.textContent).not.toContain('Válida únicamente')
+  })
+
+  /**
    * "Cupo 20" con dos credenciales son 20 lugares y 40 QR. Decir sólo uno de
    * los dos números es lo que confunde.
    */

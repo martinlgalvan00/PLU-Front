@@ -25,6 +25,16 @@ describe('la ruta que mandan los emails de pago', () => {
     expect(resolvePathnamePublicView('/mi-cuenta')).toBe('profile')
   })
 
+  it('las rutas que se escriben de memoria llegan a su vista, no al 404', () => {
+    expect(resolvePathnamePublicView('/afiliarse')).toBe('members')
+    expect(resolvePathnamePublicView('/registro')).toBe('register')
+    expect(resolvePathnamePublicView('/login')).toBe('login')
+    expect(resolvePathnamePublicView('/staff')).toBe('staffApplication')
+    expect(resolvePathnamePublicView('/nacional')).toBe('national')
+    // La navegación interna sigue usando la canónica.
+    expect(buildPublicViewPath('members')).toBe('/afiliacion')
+  })
+
   it('la ruta canónica del perfil sigue siendo /perfil', () => {
     // El alias se reconoce al entrar; no se propaga a la navegación interna.
     expect(buildPublicViewPath('profile')).toBe('/perfil')

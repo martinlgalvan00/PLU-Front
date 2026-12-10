@@ -38,7 +38,7 @@ export default {
   args: {
     eventTitle: 'Pitbull Classic 2026',
     date: 'Sábado 12 de diciembre',
-    venue: 'La Troupe Multiespacio',
+    venue: 'La Troupé multieventos',
     dayLabel: 'Día 1 · sáb 12 dic',
     accessTitle: 'Público general',
     zones: '',
