@@ -1534,7 +1534,7 @@ export default {
           queued_offline: ['Verde punteado · guardado sin señal', 'Confirmaste sin internet: quedó guardado en el teléfono.', 'Pasa. Se envía solo cuando vuelve la señal.'],
           wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir, o pedile el otro QR si tiene dos.'],
           already_used: ['Rojo · ya ingresó', 'Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.', 'No pasa. Si dice que no entró, derivá a la mesa.'],
-          not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar o inscripción sin confirmar).', 'No pasa: derivá a la mesa.'],
+          not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar, inscripción sin confirmar o afiliación vencida).', 'No pasa: derivá a la mesa.'],
           expired: ['Rojo · QR vencido', 'La entrada ya no vale: por ejemplo, era para otro día. Aparece al tocar Confirmar.', 'No pasa: derivá a la mesa.'],
           other_event: ['Rojo · otro evento', 'Es una entrada de otro torneo.', 'No pasa: derivá a la mesa.'],
           not_found: ['Rojo · no encontrada', 'El QR no es de PLU, está dañado o el código no existe.', 'No pasa: derivá a la mesa.'],
