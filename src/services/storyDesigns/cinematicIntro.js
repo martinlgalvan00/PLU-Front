@@ -1,6 +1,14 @@
 import { storyKit as K } from '../storyCardService.js'
 import { CURVES, cubicBezier, smootherstep, speedOf } from './cinematicMotion.js'
 import { drawContained } from './common.js'
+import {
+  buildEmblemDust,
+  cutFace,
+  DISSOLVE_SPAN,
+  drawEmblemDust,
+  heroFaceAt,
+  sampleEmblem,
+} from './cinematicEmblemDust.js'
 
 /**
  * Acto I · la co-marca — la apertura con los dos escudos.
@@ -119,6 +127,9 @@ const ORBIT = Object.freeze({
   turbulence: 0.16,
   burst: 0.5,
 })
+// La estela de cada partícula del remolino: cuántas muestras hacia atrás,
+// cada cuánto (s) y su ancho y brillo relativos a la mota.
+const ORBIT_TRAIL = Object.freeze({ steps: 7, dt: 0.022, width: 0.16, alpha: 0.55 })
 // El golpe en la luz: cuánto más se encienden el filo y el halo (elegido en
 // el laboratorio de la apertura, 09/12: con 1 el golpe no se leía).
 const FLARE = 1.35
@@ -252,6 +263,7 @@ function buildEmblem(logo, source, mark, index, random) {
     logo,
     mark,
     res,
+    samples: sampleEmblem(pixels, n, res, logo.size, random),
     face: settled(face.canvas),
     rim: settled(rim.canvas),
     edge,
@@ -292,6 +304,20 @@ export function buildIntroAct(scene, sources) {
     buildEmblem(logo, sources[index], scene.stage.marks[index], index, random),
   )
   const intro = { emblems, orbits: [], caption: buildCaption(scene) }
+  // Los escudos hechos de luz: cada uno se arma y se desarma con sus puntos.
+  const pair = emblems.length > 1
+  const times = timesOf(act)
+  intro.dust = emblems.map((emblem) =>
+    buildEmblemDust({
+      points: emblem.samples,
+      radius: emblem.logo.size / 2,
+      hero: !pair || emblem.index === 1,
+      act,
+      random,
+      exitAt: (h) => cutStart(act, times, emblem.index) + h * DISSOLVE_SPAN * times.exit.duration,
+      stateAt: (t) => emblemAt(scene, emblem, t),
+    }),
+  )
   emblems.forEach((emblem) => {
     const particles = buildOrbit(random, emblem)
     // Cuándo la alcanza la onda: depende de dónde está en el golpe.
@@ -333,6 +359,11 @@ function buildCaption(scene) {
 }
 
 // ---- El tiempo ---------------------------------------------------------------------------
+
+/** Cuándo empieza a desarmarse cada escudo (el segundo, un instante después). */
+function cutStart(act, times, index) {
+  return times.exit.start + index * LIFT.stagger * act.tempo
+}
 
 function timesOf(act) {
   const pre = Math.max(0.2, act.impact - act.start)
@@ -418,7 +449,13 @@ export function emblemAt(scene, emblem, t) {
   const lit = hero ? lerp(0.3, 1, ARRIVE(phase(t, act.start, 0.95 * times.pre))) : lerp(0.6, 1, settle)
   // El reflejo cruza cada escudo ya en su lugar, primero PLU.
   const shine = phase(t, act.impact + (0.34 + index * 0.14) * T, 0.75 * T)
+  // La cara: el del torneo aparece mientras sus puntos aterrizan; en la
+  // subida, una costura de luz baja y lo de arriba se suelta en polvo.
+  const form = hero ? heroFaceAt(act, t) : 1
+  const cut = phase(t, cutStart(act, times, index), DISSOLVE_SPAN * times.exit.duration)
   return {
+    form,
+    cut,
     x: x + (CX - mark.x) * LIFT.gather * through,
     y: mark.y + hover - travel * through,
     scale:
@@ -606,6 +643,7 @@ function composeFace(emblem, s) {
   }
   c.globalCompositeOperation = 'source-over'
   c.globalAlpha = 1
+  cutFace(c, n, s.cut ?? 0)
 }
 
 function drawEmblem(ctx, emblem, s) {
@@ -617,7 +655,8 @@ function drawEmblem(ctx, emblem, s) {
   if (s.halo > 0.01) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha *= Math.min(1, s.halo)
+    // El halo se va antes que la cara: sin él, lo desarmado no deja un disco gris.
+    ctx.globalAlpha *= Math.min(1, s.halo) * (s.form ?? 1) * (1 - smootherstep(clamp01((s.cut ?? 0) * 3)))
     const w = logo.side * s.scale
     ctx.drawImage(logo.halo, s.x - (w * cos) / 2, s.y - w / 2, w * cos, w)
     ctx.restore()
@@ -625,7 +664,12 @@ function drawEmblem(ctx, emblem, s) {
   // El canto: asoma del lado que se acerca (como el lomo de un libro que se
   // gira), solo mientras está girado.
   const turn = Math.sin(s.rotY)
-  if (Math.abs(turn) > 0.02) {
+  // El canto es la silueta entera detrás de la cara: mientras la cara se arma
+  // o se desarma se vería como un disco gris, así que se apaga.
+  const solid = (s.form ?? 1) ** 3 * (1 - smootherstep(clamp01((s.cut ?? 0) / 0.08)))
+  if (Math.abs(turn) > 0.02 && solid > 0.01) {
+    ctx.save()
+    ctx.globalAlpha *= solid
     const edge = projected(emblem.edge, emblem.edgeView, s, 1)
     const depth = EDGE_DEPTH * logo.size * s.scale * turn
     // Una capa por píxel visible: el canto se lee macizo, no en escalones.
@@ -637,8 +681,10 @@ function drawEmblem(ctx, emblem, s) {
     ctx.globalAlpha *= EDGE_LIP * Math.min(1, Math.abs(turn) * 1.6)
     drawCentered(ctx, edge, s.x - depth / steps, s.y)
     ctx.restore()
+    ctx.restore()
   }
   composeFace(emblem, s)
+  ctx.globalAlpha *= s.form ?? 1
   drawCentered(ctx, projected(emblem.temp, emblem.scratch, s, emblem.res), s.x, s.y)
   ctx.restore()
 }
@@ -678,6 +724,8 @@ function drawOrbits(ctx, scene, states, t, front) {
   const calm = 1 - 0.75 * smootherstep(phase(t, act.impact + 0.3, 0.9))
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
+  ctx.strokeStyle = 'rgb(200, 228, 250)'
+  ctx.lineCap = 'round'
   intro.emblems.forEach((emblem, index) => {
     const s = states[index]
     if (s.alpha <= 0.01) return
@@ -689,17 +737,19 @@ function drawOrbits(ctx, scene, states, t, front) {
       const alpha = p.alpha * born * calm * s.alpha * (0.45 + 0.55 * (at.z + 1) * 0.5)
       if (alpha <= 0.01) continue
       const size = p.size * (1 + 0.3 * at.z) * s.scale
-      // Estela: dos muestras de antes, solo cuando van rápido (la carga).
-      const before = orbitPoint(scene, emblem, s, p, t - 0.03, release)
-      if (Math.hypot(at.x - before.x, at.y - before.y) > 5) {
-        for (const [k, weight] of [
-          [1, 0.3],
-          [2, 0.14],
-        ]) {
-          const ghost = orbitPoint(scene, emblem, s, p, t - 0.03 * k, release)
-          ctx.globalAlpha = alpha * weight
-          ctx.drawImage(scene.mote, ghost.x - size / 2, ghost.y - size / 2, size, size)
-        }
+      // Estela: el arco que recorrió recién, cada vez más fino y tenue (el
+      // remolino se lee como trazos de luz curvos, no como puntos sueltos).
+      let prev = at
+      for (let k = 1; k <= ORBIT_TRAIL.steps; k += 1) {
+        const ghost = orbitPoint(scene, emblem, s, p, t - ORBIT_TRAIL.dt * k, release)
+        const fade = 1 - k / (ORBIT_TRAIL.steps + 1)
+        ctx.globalAlpha = alpha * ORBIT_TRAIL.alpha * fade
+        ctx.lineWidth = Math.max(0.8, size * ORBIT_TRAIL.width * fade)
+        ctx.beginPath()
+        ctx.moveTo(prev.x, prev.y)
+        ctx.lineTo(ghost.x, ghost.y)
+        ctx.stroke()
+        prev = ghost
       }
       ctx.globalAlpha = alpha
       ctx.drawImage(scene.mote, at.x - size / 2, at.y - size / 2, size, size)
@@ -743,17 +793,38 @@ function drawSparks(ctx, scene, states, t) {
 export function drawIntroAct(ctx, scene, t) {
   const intro = scene.introAct
   const act = scene.timeline.acts.intro
-  if (!intro || !act || t > act.end + 0.8) return
+  if (!intro || !act || t > act.end + 1.6) return
   const states = intro.emblems.map((emblem) => emblemAt(scene, emblem, t))
   drawShock(ctx, scene, t)
-  if (states.every((s) => s.alpha <= 0.002)) return
+  if (states.every((s) => s.alpha <= 0.002)) {
+    // Lo último que se soltó sigue subiendo después de que los escudos se fueron.
+    drawDust(ctx, scene, states, t)
+    return
+  }
   drawOrbits(ctx, scene, states, t, false)
   drawHaloRings(ctx, scene, states, t)
   drawDivider(ctx, scene, states, t)
   intro.emblems.forEach((emblem, index) => drawEmblem(ctx, emblem, states[index]))
+  drawDust(ctx, scene, states, t)
   drawOrbits(ctx, scene, states, t, true)
   drawSparks(ctx, scene, states, t)
   drawCaption(ctx, scene, states, t)
+}
+
+/** Las partículas de cada escudo: el armado, el chorro de PLU y el desarme. */
+function drawDust(ctx, scene, states, t) {
+  const intro = scene.introAct
+  if (!intro.dust) return
+  const pair = states.length > 1
+  const heroIndex = pair ? 1 : 0
+  intro.emblems.forEach((emblem, index) => {
+    const hero = index === heroIndex
+    const from = states[heroIndex]
+    const source = hero
+      ? { radius: emblem.logo.size / 2 }
+      : { x: from.x, y: from.y, radius: (emblem.logo.size / 2) * from.scale }
+    drawEmblemDust(ctx, scene, intro.dust[index], states[index], t, { hero, source })
+  })
 }
 
 /** El radio del aro de un escudo, en px del cuadro. */
@@ -784,9 +855,11 @@ function drawHaloRings(ctx, scene, states, t) {
     const start = hero ? -Math.PI / 2 : Math.PI / 2
     const r = ringRadius(scene, s)
     const squash = Math.cos(s.rotY)
+    const keep = 1 - smootherstep(clamp01((s.cut ?? 0) * 1.6))
+    if (keep <= 0.01) return
     ctx.strokeStyle = 'rgb(190, 224, 248)'
     ctx.lineWidth = HALO_RING.width
-    ctx.globalAlpha = HALO_RING.alpha * s.alpha
+    ctx.globalAlpha = HALO_RING.alpha * s.alpha * keep
     ctx.beginPath()
     ctx.ellipse(s.x, s.y, r * squash, r, 0, start, start + sweep)
     ctx.stroke()
@@ -828,14 +901,26 @@ function drawShock(ctx, scene, t) {
     if (p <= 0 || p >= 1) continue
     const r = lerp(start, WIDTH * SHOCK.reach, easeOutCubic(p))
     const alpha = (1 - p) ** 1.6 * SHOCK.alpha * weight * scene.options.impact
-    ctx.strokeStyle = 'rgb(210, 234, 252)'
+    // Un frente de luz con cuerpo: una banda suave que se ensancha al
+    // alejarse (el aire que empuja) y un filo fino adelante.
+    const band = lerp(18, 90, p)
+    const inner = Math.max(0, r - band)
+    const glow = ctx.createRadialGradient(CX, LOGO_Y, inner, CX, LOGO_Y, r + 2)
+    glow.addColorStop(0, 'rgba(117, 191, 234, 0)')
+    glow.addColorStop(0.75, 'rgba(150, 205, 240, 0.22)')
+    glow.addColorStop(0.97, 'rgba(225, 241, 255, 0.55)')
+    glow.addColorStop(1, 'rgba(225, 241, 255, 0)')
     ctx.globalAlpha = alpha
-    ctx.lineWidth = 2
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(CX, LOGO_Y, r + 2, 0, Math.PI * 2)
+    ctx.arc(CX, LOGO_Y, inner, 0, Math.PI * 2, true)
+    ctx.fill()
+    ctx.strokeStyle = 'rgb(230, 244, 255)'
+    ctx.globalAlpha = alpha * 0.8
+    ctx.lineWidth = 1.4
     ctx.beginPath()
     ctx.arc(CX, LOGO_Y, r, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.globalAlpha = alpha * 0.12
-    ctx.lineWidth = 14
     ctx.stroke()
   }
   ctx.restore()
@@ -847,7 +932,8 @@ function drawCaption(ctx, scene, states, t) {
   if (!caption) return
   const act = scene.timeline.acts.intro
   const show = smootherstep(phase(t, act.impact + CAPTION.at * act.tempo, CAPTION.span * act.tempo))
-  const alpha = show * Math.min(...states.map((s) => s.alpha))
+  const gone = Math.max(...states.map((s) => s.cut ?? 0))
+  const alpha = show * Math.min(...states.map((s) => s.alpha)) * (1 - smootherstep(clamp01(gone * 1.4)))
   if (alpha <= 0.01) return
   const lift = states.reduce((sum, s, i) => sum + s.y - scene.introAct.emblems[i].mark.y, 0) / states.length
   const mark = scene.introAct.emblems[0].mark
@@ -870,7 +956,10 @@ function drawDivider(ctx, scene, states, t) {
   const grow = CURVES.reveal(
     phase(t, act.impact + DIVIDER.start * act.tempo, DIVIDER.span * act.tempo),
   )
-  const alpha = grow * Math.min(states[0].alpha, states[1].alpha)
+  const alpha =
+    grow *
+    Math.min(states[0].alpha, states[1].alpha) *
+    (1 - smootherstep(clamp01(Math.max(states[0].cut ?? 0, states[1].cut ?? 0) * 1.6)))
   if (alpha <= 0.01) return
   const [a, b] = states
   const x = (a.x + b.x) / 2
