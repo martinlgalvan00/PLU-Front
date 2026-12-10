@@ -1,0 +1,208 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createApp } from '../server/app.js'
+import { concretePath, listRoutes } from './helpers/expressRoutes.js'
+import {
+  authHeaders,
+  buildStaffUser,
+  createPrismaDouble,
+  loginStaff,
+} from './integration/helpers/staffSession.js'
+import { listen } from './integration/helpers/supabaseTestClient.js'
+
+/**
+ * CONTRATO DE LOS ROLES DE SEGURIDAD SOBRE TODAS LAS RUTAS.
+ *
+ * Recorre cada ruta del API con una sesión de puerta (`seguridad_plu_arg`) y con
+ * una de Administrador de Seguridad (`coordinador_seguridad`). Cuenta como
+ * "alcanzada" toda ruta protegida por sesión de staff que no responde 401 ni 403
+ * (un 400 o un 404 del handler quiere decir que el guard ya dejó pasar).
+ *
+ * Las listas de abajo son exactas: si una ruta nueva se abre para estos roles
+ * sin pasar por acá, el test falla; si una de la lista se cierra, también, para
+ * que la lista no quede vieja. Es el complemento de api.eventScopeContract
+ * (organizador) para las dos cuentas que el día del evento tienen los guardias.
+ */
+const EVENT = { eventId: '11111111-1111-4111-8111-111111111111', eventSlug: 'torneo-a-2026' }
+
+// El teléfono del guardia: el puesto, su foto, la cola sin señal, el estado de
+// una operación idempotente y las claves públicas para validar QR firmados.
+const DOOR_ALLOWED = [
+  'GET /api/ticket-credentials/keys',
+  'GET /api/tickets/checkin/operations/:key',
+  'GET /api/tickets/checkin/station/:eventSlug',
+  'GET /api/tickets/checkin/station/:eventSlug/allowlist',
+  'GET /api/tickets/checkin/station/portrait',
+  'POST /api/tickets/checkin/station',
+  'POST /api/tickets/checkin/station/sync',
+]
+
+// Administrador de Seguridad del evento. Todo filtra por el evento asignado
+// (api.eventScopeContract, api.eventScopeTeam, coordinatorEventScope).
+const COORDINATOR_ALLOWED = [
+  // Cuenta propia.
+  'GET /api/tickets/mine',
+  'POST /api/auth/athlete-session',
+  'POST /api/auth/me/email',
+  'POST /api/auth/me/password',
+  // Panel del evento: resumen, estructura y vendidas (sin montos: c80b0a90).
+  'GET /api/events/',
+  'GET /api/platform-settings/',
+  'GET /api/tickets/',
+  // Equipo de puerta: cuentas, links, actividad y zonas.
+  'GET /api/auth/security-users',
+  'GET /api/auth/security-users/:userId/access-link',
+  'GET /api/auth/security-users/access-activity',
+  'PATCH /api/auth/security-users/:userId/status',
+  'POST /api/auth/security-users',
+  'POST /api/auth/security-users/:userId/access-link',
+  'POST /api/auth/security-users/bulk',
+  'POST /api/auth/security-users/deactivate-all',
+  'GET /api/security-zones/',
+  'POST /api/security-zones/',
+  'POST /api/security-zones/preset',
+  'PATCH /api/security-zones/:zoneId',
+  'DELETE /api/security-zones/:zoneId',
+  'PATCH /api/security-zones/members/:userId',
+  // Puerta y su control: escaneo, búsqueda, código de atleta, planilla, rastro e incidentes.
+  'GET /api/tickets/credentials/:code/portrait',
+  'POST /api/tickets/checkin/:qrToken',
+  'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
+  'POST /api/tickets/checkin/by-ticket/:ticketId',
+  'POST /api/tickets/checkin/incidents',
+  'POST /api/tickets/checkin/lookup',
+  'POST /api/tickets/checkin/paper',
+  'POST /api/tickets/checkin/preview',
+  'POST /api/tickets/checkin/scan-events',
+  'POST /api/tickets/checkin/trail',
+  'POST /api/tickets/door-code/athlete',
+  'POST /api/tickets/registrations/:registrationId/checkin',
+  // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
+  'GET /api/tickets/allowlist/:eventSlug',
+  'GET /api/tickets/checkin/command-center/:eventSlug',
+  'GET /api/tickets/checkin/scan-report/:eventSlug',
+  'GET /api/events/:eventSlug/door-sheet',
+  // Vigencia de una entrada puntual (admin.checkin.override).
+  'PUT /api/tickets/:ticketId/access-override',
+  // Habilitar entradas en la puerta (admin.tickets.enable): ver el comprobante
+  // de una transferencia pendiente y aprobarla, rechazarla, reabrirla o
+  // saldarla en efectivo. Toca plata: decisión pendiente del usuario (10/12).
+  'GET /api/tickets/orders/:orderId/proof',
+  'GET /api/tickets/orders/:orderId/proof-url',
+  'POST /api/tickets/orders/:orderId/approve',
+  'POST /api/tickets/orders/:orderId/reject',
+  'POST /api/tickets/orders/:orderId/reopen',
+  'POST /api/tickets/orders/:orderId/settle',
+]
+
+function supabaseDouble() {
+  const rows = { data: [], error: null }
+  const eventRow = {
+    id: EVENT.eventId,
+    slug: EVENT.eventSlug,
+    title: 'Torneo A',
+    status: 'published',
+    starts_at: '2026-12-12T12:00:00.000Z',
+    ends_at: '2026-12-13T23:00:00.000Z',
+  }
+  const chain = (table) => {
+    const q = {
+      select: () => q,
+      order: () => q,
+      eq: () => q,
+      in: () => q,
+      is: () => q,
+      or: () => q,
+      not: () => q,
+      gte: () => q,
+      lte: () => q,
+      like: () => q,
+      limit: () => q,
+      range: () => q,
+      maybeSingle: async () => ({ data: table === 'events' ? eventRow : null, error: null }),
+      single: async () => ({ data: table === 'events' ? eventRow : null, error: null }),
+      then: (resolve, reject) => Promise.resolve(rows).then(resolve, reject),
+    }
+    return q
+  }
+  return {
+    from: vi.fn(chain),
+    rpc: vi.fn(async () => ({ data: null, error: null })),
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }) }) },
+  }
+}
+
+// Los parámetros del evento van con el evento ASIGNADO: con un slug inventado,
+// toda ruta por evento daría 403 por "otro evento" y el contrato no vería si el
+// permiso alcanza. El resto de los parámetros quedan de ejemplo (404 del handler).
+function assignedEvent(path) {
+  return path.replace(/:(eventSlug|slug)\b/g, EVENT.eventSlug).replace(/:eventId\b/g, EVENT.eventId)
+}
+
+async function probe(baseUrl, route, cookie) {
+  const response = await fetch(`${baseUrl}${concretePath(assignedEvent(route.path))}`, {
+    method: route.method,
+    headers: authHeaders(cookie),
+    body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.method) ? '{}' : undefined,
+    redirect: 'manual',
+  })
+  let body = null
+  try {
+    body = await response.json()
+  } catch {
+    // sin JSON
+  }
+  return { status: response.status, code: body?.code ?? null }
+}
+
+/** Rutas protegidas por sesión de staff a las que la cuenta llega (ni 401 ni 403). */
+async function reachableRoutes(user) {
+  const prisma = createPrismaDouble([user])
+  const app = createApp({ prisma, supabaseAdmin: supabaseDouble() })
+  const { routes, unmatched } = listRoutes(app)
+  const target = listen(app)
+  try {
+    expect(unmatched).toEqual([])
+    const { cookie } = await loginStaff(target.url, {
+      email: user.email,
+      eventSlug: EVENT.eventSlug,
+    })
+    const reached = []
+    let protectedCount = 0
+    for (const route of routes) {
+      const anonymous = await probe(target.url, route, null)
+      if (anonymous.status !== 401) continue
+      const result = await probe(target.url, route, cookie)
+      if (result.status === 401) continue
+      protectedCount += 1
+      if (result.status !== 403) reached.push(`${route.method} ${route.path}`)
+    }
+    return { reached: reached.sort(), protectedCount }
+  } finally {
+    await target.close()
+  }
+}
+
+describe('contrato de los roles de Seguridad sobre TODAS las rutas', () => {
+  it('la cuenta de puerta solo llega a las rutas del puesto', async () => {
+    const door = await buildStaffUser({
+      role: 'seguridad_plu_arg',
+      email: 'puerta-contrato@plu.test',
+      ...EVENT,
+    })
+    const { reached, protectedCount } = await reachableRoutes(door)
+    expect(protectedCount).toBeGreaterThan(200)
+    expect(reached).toEqual([...DOOR_ALLOWED].sort())
+  }, 240_000)
+
+  it('el Administrador de Seguridad solo llega a la lista revisada', async () => {
+    const coordinator = await buildStaffUser({
+      email: 'coord-contrato@plu.test',
+      eventAccess: [EVENT],
+      accessRoleKey: 'coordinador_seguridad',
+      accessRoleName: 'Administrador de Seguridad',
+    })
+    const { reached, protectedCount } = await reachableRoutes(coordinator)
+    expect(protectedCount).toBeGreaterThan(200)
+    expect(reached).toEqual([...COORDINATOR_ALLOWED].sort())
+  }, 240_000)
+})
