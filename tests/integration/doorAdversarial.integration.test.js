@@ -174,11 +174,14 @@ async function issue(typeId, count, eventRow = event) {
   )
 }
 
-function stationScan(cookie, code, { mode, eventRow = event } = {}) {
+function stationScan(cookie, code, { mode, eventRow = event, dniEntry } = {}) {
+  // Como la pestaña DNI: un DNI viaja con la marca de tipeado (sin ella, el
+  // servidor lo trata como leído por cámara y no busca a nadie).
+  const entry = dniEntry === undefined ? (String(code).startsWith('DNI:') ? 'typed' : null) : dniEntry
   return fetch(`${target.url}/api/tickets/checkin/station`, {
     method: 'POST',
     headers: authHeaders(cookie),
-    body: JSON.stringify({ eventSlug: eventRow.slug, code, ...(mode ? { mode } : {}) }),
+    body: JSON.stringify({ eventSlug: eventRow.slug, code, ...(mode ? { mode } : {}), ...(entry ? { dniEntry: entry } : {}) }),
   }).then(async (response) => ({ status: response.status, body: await response.json().catch(() => null) }))
 }
 
@@ -536,6 +539,19 @@ describe('tercera vía: búsqueda por DNI completo en el puesto', { retry: 0 }, 
   // mismo control de pago, día, zona y uso único.
   const dniOf = async (ticketId) =>
     must(await admin.from('tickets').select('attendee_dni').eq('id', ticketId).single()).attendee_dni
+
+  it('un DNI sin la marca de tipeado (leído por cámara) no busca a nadie ni registra', async () => {
+    const [[ticket]] = await issue(types.general, 1)
+    const dni = await dniOf(ticket.id)
+    for (const mode of ['preview', undefined]) {
+      const result = await stationScan(cookies.gateA, `DNI:${dni}`, { mode, dniEntry: null })
+      expect(result.status, JSON.stringify(result.body)).toBe(200)
+      expect(result.body.outcome).toBe('invalid')
+      expect(result.body).not.toHaveProperty('person')
+      expect(JSON.stringify(result.body)).not.toContain(dni)
+    }
+    expect(await checkIns(ticket.id)).toHaveLength(0)
+  })
 
   it('identifica, registra una vez y la otra puerta ve "ya ingresó"; la respuesta no trae el DNI', async () => {
     const [[ticket]] = await issue(types.general, 1)

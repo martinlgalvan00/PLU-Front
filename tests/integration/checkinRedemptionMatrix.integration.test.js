@@ -340,6 +340,8 @@ const VIAS = {
     post('/api/tickets/checkin/station', cookie, {
       eventSlug: subject.event.slug,
       code: `DNI:${subject.kind === 'ticket' ? subject.ticket.attendee_dni : subject.dni}`,
+      // La pestaña DNI lo manda: un DNI sin la marca (leído por cámara) no busca a nadie.
+      dniEntry: 'typed',
     }).then((raw) => ({ verdict: stationVerdict(raw), raw })),
   sinSenal: (subject, cookie, { scannedAt = new Date() } = {}) =>
     post('/api/tickets/checkin/station/sync', cookie, {
