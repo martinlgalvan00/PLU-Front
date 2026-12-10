@@ -29,7 +29,7 @@ import { useI18n } from '../i18n/I18nProvider.jsx'
 import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
-import { formatStampTime } from '../lib/eventSchedule.js'
+import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
@@ -122,6 +122,9 @@ const NO_OFFLINE = { hasList: false, listAt: null, pending: 0 }
 // Tras un "sin respuesta" del servidor, los escaneos siguientes van directo a
 // la lista un rato: sin esto cada persona esperaba el timeout entero.
 const DEGRADED_MS = 30_000
+// Desde cuándo el puesto avisa que cierra con ingresos sin enviar. Al cierre
+// la cuenta vence y lo que quedó en el teléfono ya no puede subir.
+const CLOSING_WARN_MS = 60 * 60_000
 const OFFLINE_STATUSES = new Set([
   'queued_offline',
   'offline_not_found',
@@ -199,6 +202,7 @@ export default function SecurityStationPage({
   const refreshingRef = useRef(false)
   const lockedRef = useRef(false)
   const closesAtRef = useRef(null)
+  const [closingAt, setClosingAt] = useState(null)
   const closeTimerRef = useRef(null)
   const clearTimerRef = useRef(null)
   const zoneScopeRef = useRef(readZoneScope(eventSlug))
@@ -293,11 +297,21 @@ export default function SecurityStationPage({
     (closesAt) => {
       clearTimeout(closeTimerRef.current)
       closesAtRef.current = closesAt ? Date.parse(closesAt) : null
-      if (closesAtRef.current === null) return
+      if (closesAtRef.current === null) {
+        setClosingAt(null)
+        return
+      }
       const checkDeadline = () => {
         const remaining = closesAtRef.current - doorNow()
-        if (remaining <= 0) lockStation('closed')
-        else closeTimerRef.current = setTimeout(checkDeadline, Math.min(remaining, 2_147_483_647))
+        if (remaining <= 0) {
+          lockStation('closed')
+          return
+        }
+        // Dos paradas: la hora del aviso y la del cierre.
+        const warning = remaining <= CLOSING_WARN_MS
+        setClosingAt(warning ? closesAtRef.current : null)
+        const wait = warning ? remaining : remaining - CLOSING_WARN_MS
+        closeTimerRef.current = setTimeout(checkDeadline, Math.min(wait, 2_147_483_647))
       }
       checkDeadline()
     },
@@ -841,8 +855,16 @@ export default function SecurityStationPage({
           { time: formatStampTime(scan.listAt, locale, doorDate()) },
         )
       : ''
+  const pendingSuffix = offline.pending === 1 ? 'One' : ''
   const syncLine = accessClosed
-    ? ''
+    ? access === 'closed' && offline.pending > 0
+      ? t(`securityGate.station.sync.closedPending${pendingSuffix}`, { count: offline.pending })
+      : ''
+    : closingAt && offline.pending > 0
+      ? t(`securityGate.station.sync.closing${pendingSuffix}`, {
+          count: offline.pending,
+          time: formatScheduleTime(new Date(closingAt).toISOString(), locale),
+        })
     : usingList
       ? t(
           `securityGate.station.sync.${online ? 'degraded' : 'offline'}${
