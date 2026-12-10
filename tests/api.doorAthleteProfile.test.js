@@ -239,3 +239,73 @@ describe('foto del competidor para la puerta', () => {
     }
   })
 })
+
+describe('foto del competidor: fallas y números de socio', () => {
+  let seq = 0
+  function freshDoorSession() {
+    // Una cuenta por test: el freno de socios vive en memoria del proceso.
+    seq += 1
+    const session = doorSession()
+    return { user: { ...session.user, id: `puerta-foto-${seq}` } }
+  }
+  const portrait = (server, code) =>
+    fetch(`${server.url}/api/tickets/credentials/${encodeURIComponent(code)}/portrait?eventSlug=torneo-a`, { headers })
+
+  it('una credencial que ya no existe es "sin foto", no un error del servidor', async () => {
+    readSessionFromRequest.mockResolvedValue(freshDoorSession())
+    const staffCredential = vi.fn(async () => {
+      throw Object.assign(new Error('no existe'), { status: 404 })
+    })
+    const server = listen(appWith({ staffCredential }))
+    try {
+      expect((await portrait(server, TOKEN)).status).toBe(404)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('una caída de la base al leer la credencial no se disfraza de "sin foto"', async () => {
+    readSessionFromRequest.mockResolvedValue(freshDoorSession())
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const staffCredential = vi.fn(async () => {
+      throw Object.assign(new Error('supabase caído'), { status: 503 })
+    })
+    const server = listen(appWith({ staffCredential }))
+    try {
+      expect((await portrait(server, TOKEN)).status).toBeGreaterThanOrEqual(500)
+    } finally {
+      error.mockRestore()
+      await server.close()
+    }
+  })
+
+  it('frena a la cuenta que recorre números de socio sin inscripción y ya no consulta', async () => {
+    readSessionFromRequest.mockResolvedValue(freshDoorSession())
+    const staffCredential = vi.fn(async () => credential({ registration: false }))
+    const server = listen(appWith({ staffCredential }))
+    try {
+      const statuses = []
+      for (let index = 0; index < 13; index += 1) {
+        statuses.push((await portrait(server, `26 ${String(800 + index)}`)).status)
+      }
+      expect(statuses.slice(0, 12).every((status) => status === 404)).toBe(true)
+      expect(statuses[12]).toBe(429)
+      expect(staffCredential).toHaveBeenCalledTimes(12)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('las fotos por QR no suman al freno de números de socio', async () => {
+    readSessionFromRequest.mockResolvedValue(freshDoorSession())
+    const staffCredential = vi.fn(async () => credential({ registration: false }))
+    const server = listen(appWith({ staffCredential }))
+    try {
+      const statuses = []
+      for (let index = 0; index < 13; index += 1) statuses.push((await portrait(server, TOKEN)).status)
+      expect(statuses.every((status) => status === 404)).toBe(true)
+    } finally {
+      await server.close()
+    }
+  })
+})
