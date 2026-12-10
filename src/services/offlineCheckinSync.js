@@ -108,11 +108,17 @@ async function scheduleRetry(entry, failure, now) {
   if (TRANSIENT_FAILURES.has(failure)) {
     const transientCount = (entry.transientCount ?? 0) + 1
     const nextAttemptAt = new Date(now + nextRetryDelayMs(transientCount)).toISOString()
+    // Cuándo salió este envío sin respuesta: si el servidor igual lo guardó,
+    // el PLU06 del reenvío se reconoce como propio por esta hora
+    // (isSameQueuedAdmission), no por la cuenta sola.
+    const sentAt = new Date(doorNow()).toISOString()
     await updatePending(entry.localId, {
       transientCount,
       status: 'pending',
       nextAttemptAt,
       lastError: failure,
+      firstSentAt: entry.firstSentAt ?? sentAt,
+      lastSentAt: sentAt,
     })
     return {
       localId: entry.localId,
@@ -163,18 +169,31 @@ function entryDayKey(entry) {
 const OWN_ADMISSION_SKEW_MS = 60_000
 
 /**
- * El PLU06 es este mismo ingreso (llegó antes y se perdió la respuesta) solo si
- * lo registró esta cuenta DESPUÉS del escaneo offline. Uno anterior es otro
- * ingreso: la misma captura del QR escaneada en vivo y después sin señal. Eso
- * es un doble ingreso y va a conflictos. El servidor guarda su propia hora al
- * sincronizar; `queuedAt` ya es la hora del teléfono corregida con la del servidor.
+ * El PLU06 es este mismo ingreso (llegó y se perdió la respuesta) solo si esta
+ * cuenta lo registró cuando este teléfono lo estaba mandando: junto al escaneo
+ * (el intento en vivo que agotó su tiempo y cayó a la cola) o entre los envíos
+ * de la cola que quedaron sin respuesta. La cuenta puede estar abierta en otro
+ * teléfono, y el servidor solo sabe decir "fue esta cuenta": un ingreso de la
+ * misma cuenta fuera de esos momentos es otro escaneo del mismo QR (una
+ * captura reenviada, otro puesto sin señal). Eso es un doble ingreso y va a
+ * conflictos, no a "sincronizado". Uno anterior al escaneo también.
+ * El servidor guarda su propia hora al sincronizar; `queuedAt` y los envíos
+ * ya son la hora del teléfono corregida con la del servidor.
  */
 function isSameQueuedAdmission(checkIn, entry) {
   if (!isOwnLostAdmission(checkIn, { retried: true })) return false
   const at = Date.parse(checkIn?.at ?? '')
   const queued = Date.parse(entry?.queuedAt ?? '')
   if (!Number.isFinite(at) || !Number.isFinite(queued)) return false
-  return at >= queued - OWN_ADMISSION_SKEW_MS
+  if (at < queued - OWN_ADMISSION_SKEW_MS) return false
+  if (at <= queued + OWN_ADMISSION_SKEW_MS) return true
+  const firstSent = Date.parse(entry?.firstSentAt ?? '')
+  const lastSent = Date.parse(entry?.lastSentAt ?? '')
+  if (!Number.isFinite(firstSent) || !Number.isFinite(lastSent)) return false
+  return (
+    at >= firstSent - CHECKIN_SYNC.syncRequestTimeoutMs - OWN_ADMISSION_SKEW_MS &&
+    at <= lastSent + OWN_ADMISSION_SKEW_MS
+  )
 }
 
 // Mismo formato que acepta el servidor (Idempotency-Key).

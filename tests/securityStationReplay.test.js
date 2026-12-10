@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { STATION_REPLAY_WINDOW_MS, resolveStationReplay } from '../src/services/securityStation.js'
+import {
+  STATION_REPLAY_WINDOW_MS,
+  resolveStationReplay,
+  stationFailureIsOutage,
+} from '../src/services/securityStation.js'
 
 const NOW = Date.parse('2026-12-12T15:00:30Z')
 const CODE = 'ABC-DEF'
@@ -95,5 +99,22 @@ describe('escaneo en duda guardado: sobrevive a recargar la pestaña', () => {
     expect(await recallStationPending('otro-evento', CODE, NOW)).toBeNull()
     forgetStationPending(SLUG)
     expect(await recallStationPending(SLUG, CODE, NOW)).toBeNull()
+  })
+})
+
+// Auditoría 09/12 (A-06): un QR con el texto "PT1:A" devolvía 503 y el puesto
+// quedaba 30 s validando contra la lista, sin ver los ingresos de otras puertas.
+describe('stationFailureIsOutage: qué falla pasa el puesto a la lista por un rato', () => {
+  it('sin respuesta, timeout o 5xx del servidor: sí', () => {
+    expect(stationFailureIsOutage({ status: 0, body: { timeoutMs: 8000 } })).toBe(true)
+    expect(stationFailureIsOutage(new TypeError('Failed to fetch'))).toBe(true)
+    expect(stationFailureIsOutage({ status: 500, body: { error: 'Error interno' } })).toBe(true)
+    expect(stationFailureIsOutage({ status: 502, body: null })).toBe(true)
+  })
+
+  it('una credencial firmada que el servidor no puede verificar: no, depende de lo escaneado', () => {
+    expect(
+      stationFailureIsOutage({ status: 503, body: { error: 'Error interno', code: 'TICKET_CREDENTIAL_UNAVAILABLE' } }),
+    ).toBe(false)
   })
 })
