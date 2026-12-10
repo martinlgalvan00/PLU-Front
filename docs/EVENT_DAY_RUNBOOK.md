@@ -16,6 +16,12 @@ los hallazgos y los límites conocidos. Antes del torneo hay que pasar el
    Una cuenta de puerta sin evento asignado no entra (deny-by-default). Hay
    que evitar compartir una cuenta entre dos teléfonos: el sistema reconoce
    "esto lo entré yo" por cuenta, no por dispositivo.
+   **Cada cuenta de la puerta general tiene que tener su zona asignada.** Un
+   escáner sin zona (una cuenta "Sin zona" o el escáner del panel) no aplica
+   la regla de una persona por juego ni la de zona equivocada: el QR de
+   ENTRENADOR entra aunque el de Espectador ya haya entrado. El panel se usa
+   en la mesa de acreditación, no en la fila general
+   (`DOOR_INDEPENDENT_AUDIT.md`, A-05).
 3. **Abrir cada puesto en su teléfono con conexión** antes de que abra la
    puerta, para que el reloj del puesto se ajuste al del servidor
    (`doorClock`).
