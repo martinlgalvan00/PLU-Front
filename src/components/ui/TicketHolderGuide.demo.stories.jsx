@@ -19,7 +19,7 @@ const EVENT = {
   title: 'Pitbull Classic 2026',
   slug: 'pitbull-classic-2026',
   date: '12 y 13 de diciembre',
-  venue: 'La Troupe Multiespacio',
+  venue: 'La Troupé multieventos',
 }
 
 const DAYS = [

@@ -23,7 +23,7 @@ const eventDesign = {
     event: {
       title: 'Pitbull Classic',
       dateLine: '12–13 dic 2026',
-      place: 'La Troupe Multiespacio · Banfield, Buenos Aires',
+      place: 'La Troupé multieventos · Banfield, Buenos Aires',
       detail: 'Open · Raw',
     },
     labels: { ...brand, eyebrow: 'COMPITO EN' },
