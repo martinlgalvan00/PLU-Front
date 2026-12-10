@@ -437,10 +437,13 @@ Reglas:
 - El rol de sistema **Administrador de Seguridad** (`coordinador_seguridad`)
   también es por evento, con `baseRole` `operador_plu_arg` para no mezclarse
   con las cuentas de puerta. Puede leer sus eventos, armar el equipo y las
-  zonas, ver quién compró y el QR, escanear, habilitar o rechazar una orden
-  de **entradas** de ese evento (`admin.tickets.enable`) y dejar una vigencia
-  individual para que el mismo QR siga abriendo. No cobra afiliaciones,
-  inscripciones, tienda ni el libro de caja, no edita el evento y no
+  zonas, ver quién compró y el QR, escanear, seguir los escaneos (tablero,
+  informe y planilla: `admin.checkin.audit`) y dejar una vigencia individual
+  para que el mismo QR siga abriendo (`admin.checkin.override`). **No toca
+  plata** (decisión del 10/12/2026): no ve comprobantes ni habilita, rechaza,
+  reabre o salda órdenes de entradas (`admin.tickets.enable` quedó afuera; eso
+  es de Finanzas), no ve montos en el resumen ni cuentas de cobro. Tampoco
+  cobra afiliaciones, inscripciones, tienda ni el libro de caja, no edita el evento y no
   administra usuarios globales. Las cuentas que da de alta siguen siendo
   `seguridad_plu_arg` atadas a ese evento. El lote de cambio de rol tampoco
   lo admite.
