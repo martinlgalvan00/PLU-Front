@@ -337,6 +337,87 @@ describe('cuenta de puerta en el login general', () => {
     }
   })
 
+  describe('con la contraseña de su cuenta de atleta', () => {
+    const ATHLETE_PASSWORD = 'clave-de-atleta-123'
+
+    // Evento + atleta con el mismo mail que la cuenta de puerta.
+    async function supabaseWithAthlete({ verified = true, usedReset = false } = {}) {
+      const tables = {
+        events: {
+          id: 'evt-1',
+          slug: 'pitbull-classic-2026',
+          title: 'Pitbull Classic',
+          ends_at: '2099-12-16T22:00:00.000Z',
+          event_days: [],
+        },
+        athletes: {
+          id: 'ath-1',
+          status: 'registrado',
+          email_verified_at: verified ? '2026-09-01T00:00:00.000Z' : null,
+        },
+        athlete_credentials: { password_hash: await hashPassword(ATHLETE_PASSWORD) },
+        athlete_password_reset_tokens: usedReset ? [{ id: 'tok-1' }] : [],
+      }
+      return {
+        from: (table) => {
+          const result = { data: tables[table] ?? null, error: null }
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            not: () => chain,
+            limit: async () => result,
+            maybeSingle: async () => result,
+            insert: async () => ({ error: null }),
+          }
+          return chain
+        },
+      }
+    }
+
+    async function login(supabaseAdmin, { eventSlug } = {}) {
+      const guard = await buildGuard()
+      const target = listen(createApp({ prisma: createPrismaDouble([guard]), supabaseAdmin, env: ENV }))
+      try {
+        const response = await fetch(`${target.url}/api/auth/login`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ email: guard.email, password: ATHLETE_PASSWORD, eventSlug }),
+        })
+        return { status: response.status, body: await response.json() }
+      } finally {
+        await target.close()
+      }
+    }
+
+    it('entra al puesto desde el link de su evento', async () => {
+      const { status, body } = await login(await supabaseWithAthlete(), {
+        eventSlug: 'pitbull-classic-2026',
+      })
+      expect(status).toBe(200)
+      expect(body.user.eventSlug).toBe('pitbull-classic-2026')
+    })
+
+    it('entra si no verificó el mail pero usó un link de recuperación', async () => {
+      const { status } = await login(await supabaseWithAthlete({ verified: false, usedReset: true }), {
+        eventSlug: 'pitbull-classic-2026',
+      })
+      expect(status).toBe(200)
+    })
+
+    it('no entra si la casilla nunca se probó', async () => {
+      const { status } = await login(await supabaseWithAthlete({ verified: false }), {
+        eventSlug: 'pitbull-classic-2026',
+      })
+      expect(status).toBe(401)
+    })
+
+    it('desde el login general no abre la cuenta de puerta', async () => {
+      const { status, body } = await login(await supabaseWithAthlete())
+      expect(status).toBe(401)
+      expect(body.code).toBeUndefined()
+    })
+  })
+
   it('con la clave incorrecta no revela que la cuenta es de puerta', async () => {
     const guard = await buildGuard()
     const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
