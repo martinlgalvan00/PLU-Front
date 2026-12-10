@@ -225,6 +225,25 @@ export function createSupabaseNotificationRepository(client) {
       )
     },
 
+    /**
+     * Los mails de un tipo enviados a un grupo de entidades (las cuentas de
+     * puerta de un evento), del más nuevo al más viejo. Del payload solo sale
+     * `loginUrl`, que no es sensible: dice a qué despliegue lleva el enlace.
+     */
+    async listEntityEmails({ type, entityType, entityIds = [], limit = 500 } = {}) {
+      const ids = [...new Set(entityIds.filter(Boolean).map(String))]
+      if (!type || ids.length === 0) return []
+      let query = client
+        .from('transactional_email_logs')
+        .select('entity_id, status, created_at, sent_at, delivered_at, bounced_at, error_code, link:payload->>loginUrl')
+        .eq('template_key', type)
+        .in('entity_id', ids)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(limit, 2000))
+      if (entityType) query = query.eq('entity_type', entityType)
+      return assertResult(await query, 'No se pudieron leer los mails de acceso.') ?? []
+    },
+
     /** Listado para el panel admin. */
     async listEmailLogs({ status, type, email, limit = 50, offset = 0 } = {}) {
       let query = client

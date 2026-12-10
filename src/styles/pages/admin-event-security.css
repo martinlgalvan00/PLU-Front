@@ -301,6 +301,19 @@
   margin: 0;
 }
 
+/* El modificador de error se usaba sin estilo: "No se pudo guardar el cambio"
+   salía en el verde del aviso de éxito. */
+.admin-event-security__notice--error {
+  color: var(--admin-status-danger);
+}
+
+/* Aviso que pide una acción sin ser un error (enlace a otro despliegue). */
+.admin-event-security__notice--warning {
+  border-left: 2px solid var(--admin-status-warning);
+  color: var(--admin-ink);
+  padding-left: 10px;
+}
+
 .security-team-builder__tools button,
 .security-team-builder__import button,
 .security-team-delivery__head > button,
@@ -2209,6 +2222,43 @@
 }
 
 .admin-team-live__today small {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+/* Habilitación del equipo: embudo de mail de acceso → ingreso. */
+.admin-team-live__onboarding {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-team-live__onboarding header {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-team-live__onboarding h4 {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-team-live__onboarding header p {
+  color: var(--admin-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* Mail de acceso de una persona, debajo de su último ingreso. */
+.admin-team-live__invite {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.admin-team-live__invite small {
   color: var(--admin-muted);
   font-size: 12px;
 }

@@ -61,9 +61,12 @@ function ticketRows() {
   return [{ id: 't1', is_primary_credential: true }]
 }
 
-async function withApp(run, { createOrder, approve, role = 'admin_maximal' } = {}) {
-  const staff = await buildStaffUser({ role, email: 'mostrador@plu.test' })
-  const send = vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
+async function withApp(
+  run,
+  { createOrder, approve, role = 'admin_maximal', eventAccess = null, send: sendOverride } = {},
+) {
+  const staff = await buildStaffUser({ role, email: 'mostrador@plu.test', eventAccess })
+  const send = sendOverride ?? vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
 
   const app = createApp({
     prisma: createPrismaDouble([staff]),
@@ -90,7 +93,80 @@ async function withApp(run, { createOrder, approve, role = 'admin_maximal' } = {
   }
 }
 
+const VERCEL_REQUEST_CONTEXT = Symbol.for('@vercel/request-context')
+
 describe('POST /api/tickets/orders/manual', () => {
+  it('Organizador de un evento: vende en su evento (antes 403 con el guard global)', async () => {
+    const createOrder = vi
+      .fn()
+      .mockResolvedValue({ order: pendingOrder(), tickets: ticketRows(), duplicate: false })
+    const approve = vi
+      .fn()
+      .mockResolvedValue({ order: approvedOrder(), tickets: ticketRows(), duplicate: false })
+
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody())
+        expect(response.status).toBe(201)
+        expect((await response.json()).approved).toBe(true)
+        expect(createOrder).toHaveBeenCalledTimes(1)
+      },
+      { createOrder, approve, eventAccess: [{ eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' }] },
+    )
+  })
+
+  it('Organizador de un evento: no vende en otro evento (403, sin crear la orden)', async () => {
+    const createOrder = vi.fn()
+    const approve = vi.fn()
+
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ eventSlug: 'otro-torneo-2027' }))
+        expect(response.status).toBe(403)
+        expect((await response.json()).code).toBe('event_not_assigned')
+        expect(createOrder).not.toHaveBeenCalled()
+        expect(approve).not.toHaveBeenCalled()
+      },
+      { createOrder, approve, eventAccess: [{ eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' }] },
+    )
+  })
+
+  it('efectivo en Vercel: responde con el QR sin esperar al mail, que sigue con waitUntil', async () => {
+    const createOrder = vi
+      .fn()
+      .mockResolvedValue({ order: pendingOrder(), tickets: ticketRows(), duplicate: false })
+    const approve = vi
+      .fn()
+      .mockResolvedValue({ order: approvedOrder(), tickets: ticketRows(), duplicate: false })
+    // Brevo colgado: si la venta lo esperara, la respuesta no llegaría nunca.
+    let releaseMail
+    const send = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          releaseMail = () => resolve({ messageId: 'brevo-1' })
+        }),
+    )
+    const pending = []
+    globalThis[VERCEL_REQUEST_CONTEXT] = { get: () => ({ waitUntil: (promise) => pending.push(promise) }) }
+    try {
+      await withApp(
+        async ({ post }) => {
+          const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull' }))
+          expect(response.status).toBe(201)
+          expect((await response.json()).approved).toBe(true)
+          // El mail quedó en manos de waitUntil, todavía sin salir.
+          expect(pending).toHaveLength(1)
+          await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+          releaseMail()
+          await Promise.all(pending)
+        },
+        { createOrder, approve, send },
+      )
+    } finally {
+      delete globalThis[VERCEL_REQUEST_CONTEXT]
+    }
+  })
+
   it('efectivo: crea la orden, la aprueba en el mismo request y avisa por mail', async () => {
     const createOrder = vi
       .fn()

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Activity, QrCode, RefreshCw, ShieldCheck, Users, WifiOff } from 'lucide-react'
+import { Activity, LogIn, Mail, QrCode, RefreshCw, ShieldCheck, UserRoundX, Users, WifiOff } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AdminEmptyState from './AdminEmptyState.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
@@ -14,7 +14,12 @@ import { useEventSecurityDirectory } from '../../hooks/useEventSecurityDirectory
 import { useSecurityAccessActivity } from '../../hooks/useSecurityAccessActivity.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getSecurityAccessActivityRequest } from '../../lib/api.js'
-import { accessNeedsReview, describeDevice } from '../../services/securityAccessActivity.js'
+import {
+  accessNeedsReview,
+  buildOnboardingFunnel,
+  describeDevice,
+  inviteLinkMismatch,
+} from '../../services/securityAccessActivity.js'
 import { buildTeamLive } from '../../services/securityTeamLive.js'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
@@ -134,6 +139,19 @@ export default function AdminEventTeamLive({
     })
   }
 
+  const funnel = useMemo(
+    () =>
+      showAccess
+        ? buildOnboardingFunnel({
+            people: live.people,
+            byUser: access.byUser,
+            invitesAvailable: access.invitesAvailable,
+            deployment: access.deployment,
+          })
+        : null,
+    [showAccess, live.people, access.byUser, access.invitesAvailable, access.deployment],
+  )
+
   const error = directory.error ?? feed.error
   const loading = directory.loading && !directory.users.length
 
@@ -242,6 +260,10 @@ export default function AdminEventTeamLive({
               hint={t('admin.eventEditor.security.teamLive.kpiOfflineHint')}
             />
           </div>
+
+          {funnel && funnel.total > 0 ? (
+            <OnboardingFunnel funnel={funnel} deployment={access.deployment} t={t} />
+          ) : null}
 
           <div className="admin-team-live__zones" role="list" aria-label={t('admin.eventEditor.security.teamLive.zonesTitle')}>
             {[
@@ -361,6 +383,7 @@ export default function AdminEventTeamLive({
                       <td data-label={t('admin.eventEditor.security.teamLive.access')}>
                         <PersonAccess
                           activity={access.byUser?.get(person.user.id)}
+                          deployment={access.deployment}
                           loaded={access.byUser != null}
                           person={person}
                           t={t}
@@ -415,16 +438,20 @@ export default function AdminEventTeamLive({
  * los que explica una persona. Solo informa: cortar el acceso es reemplazar la
  * credencial, que pide confirmación.
  */
-function PersonAccess({ activity, loaded, onOpenCredential, person, t, when }) {
+function PersonAccess({ activity, deployment, loaded, onOpenCredential, person, t, when }) {
   const key = (name, values) => t(`admin.eventEditor.security.teamLive.${name}`, values)
 
   if (!loaded || !activity) {
     return <span className="admin-team-live__access-none">{key('accessUnavailable')}</span>
   }
+  const invite = <InviteLine invite={activity.invite} deployment={deployment} t={t} when={when} />
   if (!activity.firstLoginAt) {
     return (
       <div className="admin-team-live__access">
-        <span className="admin-team-live__access-none">{key('accessNever')}</span>
+        <div className="admin-team-live__access-main">
+          <span className="admin-team-live__access-none">{key('accessNever')}</span>
+          {invite}
+        </div>
         {onOpenCredential ? (
           <AdminIconButton
             icon={QrCode}
@@ -453,6 +480,7 @@ function PersonAccess({ activity, loaded, onOpenCredential, person, t, when }) {
         <strong>{sessionsLabel}</strong>
         {activity.activeSessions ? <small>{devicesLabel}</small> : null}
         <small>{key('accessLast', { when: when(activity.lastLoginAt) })}</small>
+        {invite}
         {review ? (
           <span className="admin-team-live__access-review" title={key('accessReviewHint')}>
             <Pill tone="warning">{key('accessReview')}</Pill>
@@ -483,5 +511,105 @@ function PersonAccess({ activity, loaded, onOpenCredential, person, t, when }) {
         />
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Embudo de habilitación: a cuántas personas les llegó el acceso, cuántas ya
+ * entraron y quiénes faltan. Arriba de todo, el aviso de enlaces que llevan a
+ * otro despliegue: es lo que deja a alguien en el sitio equivocado.
+ */
+function OnboardingFunnel({ deployment, funnel, t }) {
+  const key = (name, values) => t(`admin.eventEditor.security.teamLive.${name}`, values)
+  const { mail } = funnel
+
+  let mailValue = '—'
+  let mailHint = key('onboardingMailUnknown')
+  let mailTone = 'default'
+  if (mail) {
+    mailValue = key('onboardingOf', { count: mail.delivered, total: funnel.total })
+    const parts = ['sent', 'pending', 'failed', 'none']
+      .filter((part) => mail[part] > 0)
+      .map((part) => key(`onboardingMailPart.${part}${mail[part] === 1 ? 'One' : 'Many'}`, { count: mail[part] }))
+    mailHint = parts.length ? parts.join(' · ') : key('onboardingMailAll')
+    mailTone = mail.failed > 0 ? 'alert' : mail.delivered === funnel.total ? 'celeste' : 'default'
+  }
+
+  const shown = funnel.waiting.slice(0, 3).map((user) => user.name || user.email)
+  const rest = funnel.waiting.length - shown.length
+  const waitingHint = !funnel.waiting.length
+    ? key('onboardingWaitingNone')
+    : rest > 0
+      ? key('onboardingWaitingMore', { names: shown.join(', '), count: rest })
+      : shown.join(', ')
+
+  return (
+    <section className="admin-team-live__onboarding" aria-labelledby="admin-team-onboarding-title">
+      <header>
+        <h4 id="admin-team-onboarding-title">{key('onboardingTitle')}</h4>
+        <p>
+          {deployment?.target
+            ? key('onboardingLead', { target: key(`deploymentTarget.${deployment.target}`) })
+            : key('onboardingLeadPlain')}
+        </p>
+      </header>
+      {mail?.mismatch ? (
+        <p className="admin-event-security__notice admin-event-security__notice--warning" role="alert">
+          {key(mail.mismatch === 1 ? 'onboardingMismatchOne' : 'onboardingMismatchMany', {
+            count: mail.mismatch,
+            current: key(`deploymentTarget.${deployment.target}`),
+          })}
+        </p>
+      ) : null}
+      <div className="admin-command-center__kpis" role="group" aria-label={key('onboardingTitle')}>
+        <AnalyticsStatTile icon={Mail} label={key('onboardingMail')} value={mailValue} hint={mailHint} tone={mailTone} />
+        <AnalyticsStatTile
+          icon={LogIn}
+          label={key('onboardingEntered')}
+          value={funnel.entered}
+          tone={funnel.entered > 0 ? 'celeste' : 'default'}
+          hint={key('onboardingOfEnabled', { total: funnel.total })}
+        />
+        <AnalyticsStatTile
+          icon={UserRoundX}
+          label={key('onboardingWaiting')}
+          value={funnel.waiting.length}
+          tone={funnel.waiting.length > 0 ? 'gold' : 'default'}
+          hint={waitingHint}
+        />
+      </div>
+    </section>
+  )
+}
+
+/**
+ * El mail de acceso de una persona: si llegó, cuándo, y a qué despliegue lleva
+ * su enlace. Sin dato del registro de mails (`invite` undefined) no dice nada.
+ */
+function InviteLine({ deployment, invite, t, when }) {
+  const key = (name, values) => t(`admin.eventEditor.security.teamLive.${name}`, values)
+  if (invite === undefined) return null
+  if (invite === null) return <small>{key('inviteNone')}</small>
+
+  const status = invite.at
+    ? key(`inviteStatus.${invite.status}`, { when: when(invite.at) })
+    : key(`inviteStatus.${invite.status}`, { when: '' }).trim()
+  const mismatch = inviteLinkMismatch(invite, deployment)
+  const target = invite.linkTarget ? key(`deploymentShort.${invite.linkTarget}`) : null
+
+  return (
+    <span className="admin-team-live__invite">
+      {invite.status === 'failed' ? (
+        <Pill tone="warning">{status}</Pill>
+      ) : (
+        <small>{status}</small>
+      )}
+      {mismatch ? (
+        <Pill tone="warning">{key('inviteLinkTo', { target })}</Pill>
+      ) : target ? (
+        <small>{key('inviteLinkTo', { target })}</small>
+      ) : null}
+      {invite.count > 1 ? <small>{key('inviteCount', { count: invite.count })}</small> : null}
+    </span>
   )
 }

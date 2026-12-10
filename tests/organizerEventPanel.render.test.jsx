@@ -134,6 +134,8 @@ function renderEvents(overrides = {}) {
         canManageUsers={false}
         canManageEventTeam
         canValidatePayments
+        // El organizador tiene `admin.payments.read`: AdminPage le pasa la recaudación.
+        canSeeRevenue
         eventScoped
         onApprovePayment={vi.fn(async () => ({}))}
         onApproveTicketOrder={vi.fn(async () => ({}))}

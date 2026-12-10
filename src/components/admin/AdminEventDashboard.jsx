@@ -20,6 +20,9 @@ export default function AdminEventDashboard({
   event,
   registrationCounts = null,
   tickets = [],
+  // Plata solo para quien ve cobros (`admin.payments.read`). El Administrador
+  // de Seguridad mira la puerta: emitidas e ingresos, no recaudación.
+  showRevenue = false,
 }) {
   const { t, locale } = useI18n()
 
@@ -74,7 +77,7 @@ export default function AdminEventDashboard({
           <div className="admin-event-dashboard__figure">
             <dt>{t('admin.eventDashboard.ticketsLabel')}</dt>
             <dd>
-              <strong>{money(revenue, locale)}</strong>
+              <strong>{showRevenue ? money(revenue, locale) : tickets.length}</strong>
             </dd>
             <small>
               {pendingTickets > 0

@@ -42,6 +42,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Cobros: listado por evento y acciones sobre una orden, que verifican el evento
   // de la orden antes de actuar (tests/api.eventScopePayments.test.js).
   'GET /api/events/:eventSlug/payments',
+  // Venta de mostrador: verifica el evento del cuerpo antes de crear nada
+  // (tests/api.manualTicketOrder.test.js).
+  'POST /api/tickets/orders/manual',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',

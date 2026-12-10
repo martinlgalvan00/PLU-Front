@@ -83,7 +83,14 @@ async function setup({ role = 'organizer' } = {}) {
           email: 'org-catalogo@plu.test',
           eventAccess: [{ eventId: A.id, eventSlug: A.slug }],
         })
-      : await buildStaffUser({ email: 'admin-catalogo@plu.test' })
+      : role === 'security_admin'
+        ? await buildStaffUser({
+            email: 'seg-admin-catalogo@plu.test',
+            eventAccess: [{ eventId: A.id, eventSlug: A.slug }],
+            accessRoleKey: 'coordinador_seguridad',
+            accessRoleName: 'Administrador de Seguridad',
+          })
+        : await buildStaffUser({ email: 'admin-catalogo@plu.test' })
   const supabase = createSupabase()
   const target = listen(
     createApp({ prisma: createPrismaDouble([user]), supabaseAdmin: supabase.client }),
@@ -164,6 +171,20 @@ describe('organizador: catálogo de cuentas de cobro', () => {
       expect(result.body.profiles.map((profile) => profile.id).sort()).toEqual(['p-bank', 'p-mp', 'p-old'])
       const mp = result.body.profiles.find((profile) => profile.id === 'p-mp')
       expect(mp.config.accountEmail).toBe('finanzas@plu.test')
+    } finally {
+      await ctx.target.close()
+    }
+  })
+})
+
+describe('Administrador de Seguridad: nada de cobros', () => {
+  it('no lee el catálogo de cuentas de cobro (alias, CBU, titular, CUIT)', async () => {
+    const ctx = await setup({ role: 'security_admin' })
+    try {
+      const result = await call(ctx, 'GET', '/api/payment-profiles?kind=bank_transfer')
+      expect(result.status).toBe(403)
+      expect(JSON.stringify(result.body ?? {})).not.toContain('plu.cobros')
+      expect(ctx.supabase.rpc).not.toHaveBeenCalled()
     } finally {
       await ctx.target.close()
     }

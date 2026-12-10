@@ -193,6 +193,7 @@ import {
   serializeAccountTickets,
 } from '../modules/ticketing/accountTickets.js'
 import { assertEventAccess } from '../lib/eventScope.js'
+import { runAfterResponse } from '../lib/afterResponse.js'
 import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
@@ -735,7 +736,6 @@ export function createTicketRoutes({
     scopedPermissions: ['admin.checkin.audit'],
   })
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
-  const financeWriteGuard = requirePermission('admin.payments.approve', { prisma })
   // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
   // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
   const scopedFinanceWriteGuard = requirePermission(
@@ -1892,11 +1892,15 @@ export function createTicketRoutes({
    */
   router.post(
     '/orders/manual',
-    ...financeWriteGuard,
+    // Finanzas, también la de un evento (el Organizador): el panel le muestra
+    // "Venta manual" con `admin.payments.approve` y el guard global le daba
+    // 403. Con alcance, sólo vende en los eventos que tiene asignados.
+    ...scopedFinanceWriteGuard,
     staffLimiter,
     validateBody(createManualOrderSchema),
     async (req, res, next) => {
       try {
+        if (req.eventScope) assertEventAccess(req, { slug: req.validatedBody.eventSlug })
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
@@ -1924,11 +1928,17 @@ export function createTicketRoutes({
         }
         assertValidationEnabled(toggles, 'ticket')
         const approveResult = await repo().approve(created.order.id, actor(req))
-        await sendTicketConfirmation(approveResult).catch((error) =>
-          logger.warn('email.ticket_confirmation_failed', {
-            orderId: approveResult?.order?.id,
-            err: error,
-          }),
+        // La persona espera en la mesa: el QR sale ya y el mail, detrás
+        // (waitUntil en Vercel; sin él, antes de responder como siempre).
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(approveResult).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: approveResult?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
         )
         res.status(201).json({ ...approveResult, approved: true })
       } catch (error) {
@@ -1960,11 +1970,16 @@ export function createTicketRoutes({
         // cerró— este mail es la única forma de que se entere de que su entrada
         // ya vale. El rechazo ya avisaba; la aprobación no, que era el lado que
         // más importa.
-        await sendTicketConfirmation(result).catch((error) =>
-          logger.warn('email.ticket_confirmation_failed', {
-            orderId: result?.order?.id,
-            err: error,
-          }),
+        // El panel pasa a la orden siguiente sin esperar al proveedor de mail.
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
         )
         res.json(result)
       } catch (error) {
