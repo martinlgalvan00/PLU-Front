@@ -2612,7 +2612,7 @@ export default {
       'Todavía no hay zonas. Sin ellas, el puesto lee todo el meet. El estándar arma puerta, pesaje, calentamiento y plataforma.',
     created: 'Zona creada.',
     updated: 'Zona actualizada.',
-    deleted: 'Zona eliminada. Las personas asignadas quedaron sin zona.',
+    deleted: 'Zona eliminada.',
     assigned: 'Reparto actualizado.',
     accessSent: 'Accesos enviados. Los links anteriores de esa zona quedaron anulados.',
     sendAccess: 'Enviar accesos ({{count}})',
@@ -5924,6 +5924,7 @@ export default {
         rateHint: 'Promedio de 10 min: {{perMinute}}/min',
         duplicates: 'Intentos con entrada ya usada',
         rejectedHint: '{{invalid}} QR inválidos · {{notEligible}} no habilitados',
+        rejectedHintWithDenied: '{{invalid}} QR inválidos · {{notEligible}} no habilitados · {{denied}} "No pasa"',
         offline: 'Ingresos sin señal',
         conflicts: '{{count}} rechazados al sincronizar',
         peopleNote:

@@ -2582,7 +2582,7 @@ export default {
       'No zones yet. Without them, the post reads the whole meet. A standard meet sets up gate, weigh-in, warm-up and platform.',
     created: 'Zone created.',
     updated: 'Zone updated.',
-    deleted: 'Zone deleted. The people assigned to it now have no zone.',
+    deleted: 'Zone deleted.',
     assigned: 'Assignment updated.',
     accessSent: 'Access links sent. Previous links for that zone are now void.',
     sendAccess: 'Send access links ({{count}})',
@@ -5845,6 +5845,7 @@ export default {
         rateHint: '10-min average: {{perMinute}}/min',
         duplicates: 'Attempts with a used ticket',
         rejectedHint: '{{invalid}} invalid QR · {{notEligible}} not eligible',
+        rejectedHintWithDenied: '{{invalid}} invalid QR · {{notEligible}} not eligible · {{denied}} turned away',
         offline: 'Entries without signal',
         conflicts: '{{count}} rejected on sync',
         peopleNote:

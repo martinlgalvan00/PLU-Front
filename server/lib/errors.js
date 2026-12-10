@@ -50,6 +50,14 @@ export function errorHandler(err, req, res, _next) {
   }
   // Opciones válidas cuando el pedido eligió una división que no corresponde.
   if (Array.isArray(err.details?.allowed)) body.allowed = err.details.allowed
+  // Ingreso sin señal de otra jornada: si el día del pase quedó trabado en el
+  // día del escaneo, o si el juego ya tenía OTRO día (se usó dos días).
+  if (err.details?.code === 'PLU17') {
+    for (const key of ['dayLocked', 'dayLockFailed', 'dayConflict']) {
+      if (err.details[key] === true) body[key] = true
+    }
+    if (typeof err.details.lockedDay === 'string') body.lockedDay = err.details.lockedDay
+  }
   // Campos concretos del conflicto (ej. email/documento ya usados en el alta).
   if (err.details?.fields && typeof err.details.fields === 'object') {
     body.fields = err.details.fields

@@ -35,7 +35,7 @@ const SNAPSHOT = {
     { gate: 'Puerta Sur', count: 561 },
     { gate: 'Atletas', count: 188 },
   ],
-  attempts: { alreadyUsed: 14, invalid: 5, notEligible: 3, offline: 37, rejectedOffline: 2 },
+  attempts: { alreadyUsed: 14, invalid: 5, notEligible: 3, deniedByStaff: 4, offline: 37, rejectedOffline: 2 },
   stations: [
     { station: 'dev-1', label: 'Lucía Paz · lucia@pluarg.com.ar', gate: 'Puerta Norte', lastScanAt: minute(0.3), scansLast15: 64, admittedToday: 402, offlineToday: 0 },
     { station: 'dev-2', label: 'Martín Ríos · martin@pluarg.com.ar', gate: 'Puerta Sur', lastScanAt: minute(11), scansLast15: 3, admittedToday: 311, offlineToday: 37 },

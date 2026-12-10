@@ -61,7 +61,7 @@ import {
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
 import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
-import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
+import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode.js'
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 
@@ -736,11 +736,12 @@ export default function SecurityStationPage({
       // El puesto no busca por número de socio (decisión de privacidad): ni con
       // señal ni contra la lista del teléfono. Se deriva a la mesa. Un código
       // con letras ambiguas (O, 0, I, 1, L) se explica en vez de "inválido".
-      const typed = viaDni ? 'dni' : prepareCheckinScan(code).kind
-      if (typed === 'member' || typed === 'malformed') {
+      // Lo que leyó la cámara no es un código tipeado: un QR de wifi o con
+      // texto suelto sigue y sale "Código inválido", no "XXX-XXX".
+      const rejected = viaDni ? null : stationTypedRejection(code, source)
+      if (rejected) {
         if (candidateRef.current || scanningRef.current || lockedRef.current) return
-        const outcome = typed === 'member' ? 'member_code' : 'door_malformed'
-        showScan({ outcome, person: null, previous: null })
+        showScan({ outcome: rejected, person: null, previous: null })
         playCheckinFeedback('invalid', feedback)
         return
       }

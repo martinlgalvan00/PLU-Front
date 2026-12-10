@@ -36,6 +36,7 @@ const SNAPSHOT = {
     alreadyUsed: 7,
     invalid: 3,
     notEligible: 1,
+    deniedByStaff: 2,
     offline: 4,
     rejectedOffline: 2,
     paperAdmitted: 9,
@@ -65,12 +66,26 @@ describe('AdminEventCommandCenter', () => {
     expect(await screen.findByText('Espectadores hoy')).toBeTruthy()
     expect(screen.getByText('de 400 entradas emitidas · 25%')).toBeTruthy()
     expect(screen.getByText('2 rechazados al sincronizar')).toBeTruthy()
+    // El "No pasa" de Seguridad (20280121100000) se ve junto a los rechazos.
+    expect(screen.getByText('3 QR inválidos · 1 no habilitados · 2 "No pasa"')).toBeTruthy()
     expect(
       screen.getByText('Planillas de papel hoy: 9 filas registradas como ingreso y 1 para revisar.'),
     ).toBeTruthy()
     expect(screen.getByRole('table')).toBeTruthy()
     expect(screen.getByText('Ana · ana@plu.test')).toBeTruthy()
     expect(onLoad).toHaveBeenCalledWith('pitbull-classic-2026')
+  })
+
+  it('con la función anterior del tablero (sin deniedByStaff ni previewed) no inventa números', async () => {
+    const { deniedByStaff: _omit, ...oldAttempts } = SNAPSHOT.attempts
+    const onLoad = vi.fn(async () => ({ ...SNAPSHOT, attempts: oldAttempts }))
+    const { container } = render(
+      <I18nProvider>
+        <AdminEventCommandCenter eventSlug="pitbull-classic-2026" onLoad={onLoad} />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText('3 QR inválidos · 1 no habilitados')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/undefined|NaN|No pasa/)
   })
 
   it('si falta la migración lo dice con todas las letras', async () => {

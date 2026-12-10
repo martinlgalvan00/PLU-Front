@@ -133,3 +133,126 @@ describe('stationPreviewVerdict — nunca un falso rechazo', () => {
     await expect(stationPreviewVerdict(clientWith([]), { target: null, now })).resolves.toBeNull()
   })
 })
+
+/** Base mínima por tabla: tickets (con juego) y check_ins. */
+function bundleClient({ tickets, checkIns }) {
+  return {
+    from: (table) => {
+      let result = table === 'tickets' ? tickets : checkIns
+      const query = {
+        select: () => query,
+        eq: (column, value) => ((result = result.filter((row) => row[column] === value)), query),
+        in: (column, values) => ((result = result.filter((row) => values.includes(row[column]))), query),
+        limit: async () => ({ data: result, error: null }),
+      }
+      return query
+    },
+  }
+}
+
+describe('stationPreviewVerdict — juego Espectador + ENTRENADOR (una persona en la puerta general)', () => {
+  const tickets = [
+    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador' },
+    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
+    { id: 'otro', bundle_id: 'b-2', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
+  ]
+  const spectator = { ticketId: 'spec', holder: { credential_scopes: ['gate_tickets'] } }
+  const coach = { ticketId: 'coach', holder: { credential_scopes: ['athletes_coaches'] } }
+
+  it('el ENTRENADOR ya entró hoy a la entrada en calor: el Espectador en la puerta general no abre la ficha', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'ENTRENADOR' })
+  })
+
+  it('sin puesto asignado cuenta como puerta general (mismo criterio que el SQL)', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-12' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: null, now }),
+    ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06' })
+  })
+
+  it('el Espectador ya entró: el ENTRENADOR en la entrada en calor sigue abriendo la ficha', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'spec', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: coach, ticket: paid, zoneScope: 'athletes_coaches', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('el ingreso de ayer de la otra credencial (pase por día) no lo frena hoy', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-11' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('el ingreso de una credencial de OTRO juego no cuenta', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'otro', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+})
+
+describe('stationPreviewVerdict — inscripción sin confirmar', () => {
+  /** event_registrations con un estado; check_ins vacío. */
+  const withRegistration = (status) => ({
+    from: (table) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        limit: async () => ({ data: [], error: null }),
+        maybeSingle: async () => ({ data: table === 'event_registrations' ? { status } : null, error: null }),
+      }
+      return query
+    },
+  })
+  const registration = { registrationId: 'r-9' }
+
+  it('pendiente o cancelada: "no habilitado" en la lectura, sin abrir la ficha', async () => {
+    for (const status of ['pendiente_pago', 'pendiente', 'cancelada']) {
+      await expect(
+        stationPreviewVerdict(withRegistration(status), { target: registration, zoneScope: 'gate_tickets', now }),
+      ).resolves.toEqual({ outcome: 'not_ready', errorCode: 'PLU05' })
+    }
+  })
+
+  it('confirmada sigue a la ficha', async () => {
+    await expect(
+      stationPreviewVerdict(withRegistration('confirmada'), { target: registration, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('si no se puede leer el estado no rechaza: el commit decide', async () => {
+    const failing = {
+      from: () => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          limit: async () => ({ data: [], error: null }),
+          maybeSingle: async () => ({ data: null, error: { message: 'timeout' } }),
+        }
+        return query
+      },
+    }
+    await expect(stationPreviewVerdict(failing, { target: registration, zoneScope: 'gate_tickets', now })).resolves.toBeNull()
+  })
+})

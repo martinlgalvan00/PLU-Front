@@ -383,3 +383,22 @@ export function prepareCheckinScan(raw) {
 
   return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
 }
+
+/**
+ * Lo que el puesto rechaza sin preguntarle a nadie, según cómo llegó el texto.
+ * - Un número de socio: el puesto no busca por socio (privacidad), con o sin
+ *   señal.
+ * - Un código tipeado o dictado que no se entiende (letras ambiguas, largo
+ *   equivocado): se explica el formato XXX-XXX.
+ * Lo que leyó la cámara es un QR, nunca un código mal tipeado: un QR de wifi o
+ * con texto suelto sigue al servidor (o a la lista) y sale "Código inválido".
+ * @param {string} raw
+ * @param {'camera' | 'manual' | undefined} source
+ * @returns {'member_code' | 'door_malformed' | null}
+ */
+export function stationTypedRejection(raw, source) {
+  const kind = prepareCheckinScan(raw).kind
+  if (kind === 'member') return 'member_code'
+  if (kind === 'malformed' && source !== 'camera') return 'door_malformed'
+  return null
+}
