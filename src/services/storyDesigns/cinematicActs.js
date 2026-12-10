@@ -1,5 +1,5 @@
 import { storyKit as K } from '../storyCardService.js'
-import { CURVES } from './cinematicMotion.js'
+import { CURVES, cubicBezier, smootherstep } from './cinematicMotion.js'
 
 /**
  * Gala cinematográfica, modo Estético — Acto III, la cuenta regresiva.
@@ -309,6 +309,13 @@ const COUNT = Object.freeze({
   textOnly: 300, // tope del cuerpo de "ES HOY" / "ES MAÑANA"
 })
 
+// Los números que ruedan antes del golpe (la de 20 s, como en el video viejo):
+// cuántos números antes del que queda y desde qué tempo del acto aparecen. Un
+// número que se va sube y se apaga mientras el siguiente sube desde abajo,
+// cada vez más despacio, hasta que el último aterriza en el golpe.
+const ROLL = Object.freeze({ steps: 5, minTempo: 1.2, gap: 0.12, margin: 24, blur: 0.7 })
+const ROLL_EASE = cubicBezier(0.22, 0.6, 0.3, 1)
+
 // Lo que tarda la línea de un acto en reemplazar a la del anterior (el
 // anterior la apaga en ese mismo tramo).
 const LINE_HANDOVER = 0.15
@@ -417,6 +424,7 @@ export function buildCountAct(scene, measure) {
   hero.glow = softened(hero.canvas, 40)
   hero.sheen = canvasOf(hero.canvas.width, hero.canvas.height)
   const baseline = lineY + hero.cap / 2
+  const roll = buildRoll(scene, measure, value, display)
   const before = countWord(
     measure,
     String(countdown.before ?? '')
@@ -440,7 +448,27 @@ export function buildCountAct(scene, measure) {
     beforeY: baseline - hero.cap - COUNT.gap,
     afterY: baseline + COUNT.gap + (after?.cap ?? 0),
     exitLine: exitLine(scene, lineY),
+    roll,
   }
+}
+
+/** Los números que ruedan (del más alto al anterior al que queda), o null. */
+function buildRoll(scene, measure, value, display) {
+  const tempo = scene.timeline?.acts?.count?.tempo ?? 1
+  if (tempo < ROLL.minTempo || !/^\d{1,3}$/.test(value)) return null
+  const n = Number(value)
+  return Array.from({ length: ROLL.steps }, (_, k) => String(n + ROLL.steps - k)).map((text) => {
+    const size = K.fitSize(measure, text, {
+      weight: 600,
+      family: display,
+      size: COUNT.size,
+      minSize: 300,
+      maxWidth: COUNT.width,
+    })
+    const sprite = sculptedSprite(measure, text, { weight: 600, size, family: display })
+    sprite.soft = softened(sprite.canvas, 16)
+    return sprite
+  })
 }
 
 /**
@@ -482,6 +510,8 @@ export function countActTimes(act, profile = 'cinematico') {
     words: { start: act.start, duration: Math.min(0.55 * k, pre * 0.85) },
     line: { start: act.start, end: act.impact },
     land: { start: act.impact - land, end: act.impact },
+    // Los números ruedan desde que FALTAN va por la mitad hasta el golpe.
+    roll: { start: act.start + Math.min(0.55 * k, pre * 0.85) * 0.5, end: act.impact },
     after: {
       start: act.impact + Math.min(0.2, after * 0.12),
       duration: Math.min(0.5 * k, after * 0.3),
@@ -565,9 +595,15 @@ export function drawCountAct(ctx, scene, t) {
   drawCountWord(ctx, act.before, act.beforeY, times.words, t, fade, -words)
   drawCountWord(ctx, act.after, act.afterY, times.after, t, fade, words)
 
+  // La de 20 s: antes del golpe los números ruedan hasta el que queda.
+  if (act.roll && t < span.impact) {
+    drawRoll(ctx, act, times.roll, t, y)
+    return
+  }
+
   // El número: entra entero en el aterrizaje (escala, alfa y desenfoque de
   // movimiento), se queda acercándose apenas y sale plegándose en la línea.
-  const landing = phase(t, times.land.start, times.land.end - times.land.start)
+  const landing = act.roll ? 1 : phase(t, times.land.start, times.land.end - times.land.start)
   if (landing <= 0) return
   const settle = easeOutQuint(phase(t, span.impact, 0.5))
   let scale = lerp(p.from, 1, easeOutExpo(landing))
@@ -605,6 +641,42 @@ export function drawCountAct(ctx, scene, t) {
     })
     ctx.restore()
   }
+}
+
+/**
+ * Los números que ruedan, como un contador: pasan por una ventana fija entre
+ * FALTAN y la línea (sin pisar las palabras), uno detrás del otro y cada paso
+ * más lento; el último, el que queda, llega quieto, entero y nítido justo en
+ * el golpe (ahí la ventana ya no recorta nada).
+ */
+function drawRoll(ctx, act, span, t, y) {
+  const p = phase(t, span.start, span.end - span.start)
+  if (p <= 0) return
+  const seq = [...act.roll, act.hero]
+  const pos = ROLL_EASE(p) * (seq.length - 1)
+  const i = Math.min(seq.length - 2, Math.floor(pos))
+  const f = pos - i
+  const cap = act.hero.cap
+  // Una celda por número: el que viene está justo debajo del que se va.
+  const travel = cap * (1 + ROLL.gap)
+  const blur = ROLL.blur * (1 - p)
+  const enter = smootherstep(clamp01(p / 0.12))
+  ctx.save()
+  const top = (act.before ? act.beforeY : y - cap) + ROLL.margin
+  ctx.beginPath()
+  ctx.rect(0, Math.min(top, y - cap - 8), WIDTH, y + cap * 0.3 - Math.min(top, y - cap - 8))
+  ctx.clip()
+  const draw = (sprite, off) => {
+    const yy = y + off
+    // Cada cifra se apaga al acercarse a los bordes de la ventana.
+    const edge = 1 - smootherstep(clamp01((Math.abs(off) / travel - 0.35) / 0.65))
+    const alpha = enter * edge
+    if (alpha <= 0.01) return
+    drawFocused(ctx, sprite, CX, yy, { alpha, scale: 1, blur, ox: CX, oy: yy - sprite.cap / 2 })
+  }
+  draw(seq[i], -f * travel)
+  draw(seq[i + 1], (1 - f) * travel)
+  ctx.restore()
 }
 
 /**

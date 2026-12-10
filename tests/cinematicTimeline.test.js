@@ -28,14 +28,17 @@ describe('gala estética: el guion de cuatro actos', () => {
   it('el de 20 s no es el de 15 estirado: el cierre arranca después y su golpe tiene más anticipación', () => {
     const long = cinematicTimeline(20).acts
     const short = cinematicTimeline(15).acts
-    expect(long.finale.start).toBeCloseTo(12, 10)
-    expect(short.finale.start).toBeCloseTo(9.1, 10)
-    // Y no es solo aire: en 20 s cada acto va más lento (tempo de 1,25 a 1,35).
+    expect(long.finale.start).toBeCloseTo(13.6, 10)
+    expect(short.finale.start).toBeCloseTo(9.3, 10)
+    // Y no es solo aire: en 20 s cada acto va más lento (11/12: la apertura y
+    // la cuenta, las que más; el cierre, apenas, para no quedarse quieto).
     for (const name of ['intro', 'athlete', 'count', 'finale']) {
       expect(short[name].tempo).toBe(1)
-      expect(long[name].tempo).toBeGreaterThanOrEqual(1.25)
-      expect(long[name].tempo).toBeLessThanOrEqual(1.35)
+      expect(long[name].tempo).toBeGreaterThanOrEqual(1.1)
+      expect(long[name].tempo).toBeLessThanOrEqual(1.65)
     }
+    expect(long.intro.tempo).toBeGreaterThan(1.5)
+    expect(long.count.tempo).toBeGreaterThan(long.finale.tempo)
     expect(long.finale.impact - long.finale.start).toBeGreaterThan(
       short.finale.impact - short.finale.start,
     )
@@ -64,8 +67,8 @@ describe('gala estética: el guion de cuatro actos', () => {
     expect(acts.finale.impact).toBeCloseTo(12.4, 9)
     expect(climax).toBe(acts.finale.impact)
     // El marcador corre el acto entero: uno imposible queda donde más lejos
-    // llega la anticipación (1,4 s del guion × 1,8).
-    expect(acts.intro.impact).toBeCloseTo(2.52, 10)
+    // llega la anticipación (1,05 s del guion × 1,8).
+    expect(acts.intro.impact).toBeCloseTo(1.89, 10)
     expect(impacts).toEqual([
       acts.intro.impact,
       acts.athlete.impact,

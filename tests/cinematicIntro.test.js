@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   emblemAt,
   introAirAt,
-  lensAt,
   LOGO_Y,
   orbitPoint,
 } from '../src/services/storyDesigns/cinematicIntro.js'
@@ -16,7 +15,8 @@ function sceneFor(duration) {
     timeline,
     options: { impact: 1 },
     profile: { impact: 1, bloom: 1, blur: 1 },
-    introAct: { detail: { x: 230, y: 800 } },
+    stage: { size: 372 },
+    introAct: {},
   }
 }
 const MARKS = [
@@ -24,8 +24,9 @@ const MARKS = [
   { x: 766, y: LOGO_Y, scale: 0.93 },
 ]
 const emblems = MARKS.map((mark, index) => ({ mark, index }))
+const CX = 540
 
-describe('Acto I: la firma de titanio', () => {
+describe('Acto I: la co-marca', () => {
   for (const duration of [15, 20]) {
     const scene = sceneFor(duration)
     const act = scene.timeline.acts.intro
@@ -35,16 +36,36 @@ describe('Acto I: la firma de titanio', () => {
       return out
     }
 
-    it(`${duration} s: en el golpe cada escudo está en su lugar, de frente`, () => {
+    it(`${duration} s: el escudo del torneo abre solo, en el centro y en foco; PLU espera atrás`, () => {
+      const [plu, event] = emblems
+      const first = emblemAt(scene, event, act.start)
+      // El primer cuadro ya lo muestra (la miniatura no es un cuadro negro).
+      expect(first.alpha).toBeGreaterThanOrEqual(0.35)
+      expect(first.x).toBeCloseTo(CX, 6)
+      const atHit = emblemAt(scene, event, act.impact)
+      expect(atHit.x).toBeCloseTo(CX, 6)
+      expect(atHit.alpha).toBe(1)
+      expect(atHit.blur).toBeLessThan(0.02)
+      // Más grande que en la lámina: es el protagonista.
+      expect(atHit.scale / event.mark.scale).toBeGreaterThan(1.1)
+      for (const t of samples(act.start, act.impact)) {
+        expect(emblemAt(scene, plu, t).alpha).toBeLessThan(0.01)
+      }
+    })
+
+    it(`${duration} s: después del golpe se separan y quedan cada uno en su lugar, de frente`, () => {
+      const settled = act.impact + 0.62 * act.tempo
       for (const emblem of emblems) {
-        const s = emblemAt(scene, emblem, act.impact)
+        const s = emblemAt(scene, emblem, settled)
         expect(s.x).toBeCloseTo(emblem.mark.x, 0)
-        expect(s.y).toBeCloseTo(emblem.mark.y, 0)
-        expect(Math.abs(s.rotY)).toBeLessThan(0.01)
-        // La anticipación los recoge apenas (nunca más de un 2 %).
+        expect(s.y).toBeCloseTo(emblem.mark.y, -1)
         expect(Math.abs(s.scale / emblem.mark.scale - 1)).toBeLessThan(0.025)
         expect(s.alpha).toBe(1)
       }
+      // PLU sale de atrás: arranca en el centro, del lado contrario.
+      const leaving = emblemAt(scene, emblems[0], act.impact + 0.1 * act.tempo)
+      expect(leaving.x).toBeLessThanOrEqual(CX)
+      expect(leaving.x).toBeGreaterThan(emblems[0].mark.x)
     })
 
     it(`${duration} s: las partículas llegan de lejos, se cierran y el golpe las despide sin saltos`, () => {
@@ -68,34 +89,14 @@ describe('Acto I: la firma de titanio', () => {
       expect(radius(act.impact + 1, 1)).toBeCloseTo(radius(act.impact + 1.3, 1), 6)
     })
 
-    it(`${duration} s: el macro arranca en foco y sin halo encima del detalle`, () => {
-      const first = emblemAt(scene, emblems[0], act.start)
-      expect(first.blur).toBeLessThan(0.02)
-      expect(first.halo).toBeLessThan(0.08)
-      // Ya abierto el plano, el foco por distancia vuelve (el macro se fue).
-      expect(lensAt(scene, act.impact).zoom).toBe(1)
-    })
-
-    it(`${duration} s: la llegada gira entre 8° y 18°, sin vueltas`, () => {
+    it(`${duration} s: casi de frente siempre (solo respiran unos grados), sin vueltas`, () => {
       const deg = (rad) => (Math.abs(rad) * 180) / Math.PI
       for (const emblem of emblems) {
-        const turns = samples(act.start, act.impact).map((t) =>
-          deg(emblemAt(scene, emblem, t).rotY),
-        )
-        expect(Math.max(...turns)).toBeGreaterThanOrEqual(8)
-        expect(Math.max(...turns)).toBeLessThanOrEqual(18)
-        // En toda la apertura (portal incluido) nunca llega a ponerse de canto.
         const all = samples(act.start, act.end + act.tempo).map((t) =>
           deg(emblemAt(scene, emblem, t).rotY),
         )
-        expect(Math.max(...all)).toBeLessThan(30)
+        expect(Math.max(...all)).toBeLessThan(4)
       }
-    })
-
-    it(`${duration} s: el segundo escudo llega después que el primero`, () => {
-      const firstSeen = (emblem) =>
-        samples(act.start, act.impact).find((t) => emblemAt(scene, emblem, t).alpha > 0.05)
-      expect(firstSeen(emblems[1]) - firstSeen(emblems[0])).toBeGreaterThanOrEqual(0.1)
     })
 
     it(`${duration} s: sin saltos de un cuadro a otro (a 60 fps)`, () => {
@@ -103,7 +104,7 @@ describe('Acto I: la firma de titanio', () => {
         let before = emblemAt(scene, emblem, act.start)
         for (const t of samples(act.start + 1 / 60, act.end + act.tempo)) {
           const s = emblemAt(scene, emblem, t)
-          // Hasta en el portal, que es lo más rápido, menos de 30 px por cuadro.
+          // Hasta en la separación y la subida, menos de 30 px por cuadro.
           expect(Math.abs(s.x - before.x)).toBeLessThan(30)
           expect(Math.abs(s.scale - before.scale)).toBeLessThan(0.03)
           expect(Math.abs(s.alpha - before.alpha)).toBeLessThan(0.12)
@@ -112,28 +113,11 @@ describe('Acto I: la firma de titanio', () => {
       }
     })
 
-    it(`${duration} s: el macro arranca cerca y termina en el plano entero antes del golpe`, () => {
-      const first = lensAt(scene, act.start)
-      expect(first.zoom).toBeGreaterThan(3)
-      expect(first.fx).toBe(scene.introAct.detail.x)
-      const open = lensAt(scene, act.impact)
-      expect(open.zoom).toBe(1)
-      expect(open.fx).toBe(540)
-      expect(open.fy).toBe(LOGO_Y)
-      // Se abre siempre (nunca vuelve a acercarse).
-      let zoom = first.zoom
-      for (const t of samples(act.start, act.impact)) {
-        const next = lensAt(scene, t).zoom
-        expect(next).toBeLessThanOrEqual(zoom + 1e-12)
-        zoom = next
-      }
-    })
-
     it(`${duration} s: los escudos se van del todo poco después del acto`, () => {
       for (const emblem of emblems) {
         expect(emblemAt(scene, emblem, act.end + 0.5 * act.tempo).alpha).toBe(0)
       }
-      // El aire de la apertura (macro, carga y portal) tampoco queda pegado al acto siguiente.
+      // El aire de la apertura (carga y portal) tampoco queda pegado al acto siguiente.
       expect(introAirAt(scene, act.end + 1.1)).toBeNull()
     })
   }

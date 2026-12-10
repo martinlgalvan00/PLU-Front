@@ -8,18 +8,31 @@ import { storyStillTime } from '../storyCardService.js'
 
 // Cada duración con su reparto: [largo del acto, segundo del golpe dentro
 // del acto]. Solo las dos piezas completas (decisión del usuario, 09/12: más
-// elegante y más lento). La de 15 s sigue el guion de referencia del usuario:
+// elegante y más lento). La de 15 s seguía el guion de referencia del usuario:
 // escudos hasta 2,6 s, el atleta (el apellido monumental y su vuelta a firma)
 // hasta 6,6, la cuenta hasta 9,1, COMPITO EN… hasta ~10,5, el golpe del título
 // en 10,85 y la fecha y los escudos entre 11,8 y 13,2; el resto es el afiche
 // vivo. Los actos se superponen en sus bordes (cruces de luz y salidas que
 // siguen mientras entra el siguiente). La de 20 s no es la de 15 estirada:
 // cada acto va ~1,33 veces más lento (`tempo`).
+//
+// 10/12 (pedido: "más eficiente la introducción"): los escudos llegan antes
+// al golpe y salen subiendo, sin la vitrina larga ni el portal; la apertura
+// pasa de 2,6 a 2,2 s (de 3,4 a 2,9 en la de 20) y ese tiempo va al atleta,
+// cuyo apellido cae antes (1,05 s después de que empieza su acto, no 1,3).
+// 11/12: la apertura vuelve a 2,8 s para la coreografía del video viejo
+// (solo, golpe, co-marca con rótulo y subida); el tiempo sale del atleta y
+// del cierre. La de 20 s no es la de 15 estirada parejo: la apertura (4,6 s)
+// y la cuenta (3,6 s, con los números que ruedan) son las que más crecen, y
+// el cierre deja de quedarse quieto tanto tiempo.
 const PLAN = Object.freeze({
-  15: { intro: [2.6, 1.4], athlete: [4.0, 1.3], count: [2.5, 0.75], finale: [5.9, 1.75] },
-  20: { intro: [3.4, 1.9], athlete: [5.4, 1.75], count: [3.2, 1.0], finale: [8.0, 2.35] },
+  15: { intro: [2.8, 1.05], athlete: [4.0, 1.05], count: [2.5, 0.75], finale: [5.7, 1.75] },
+  20: { intro: [4.6, 1.7], athlete: [5.4, 1.45], count: [3.6, 1.6], finale: [6.4, 2.35] },
 })
 const ACTS = ['intro', 'athlete', 'count', 'finale']
+// Lo más lento que va un acto respecto del de 15 s (11/12: de 1,35 a 1,65,
+// para la apertura pausada de la de 20).
+const MAX_TEMPO = 1.65
 
 // Lo mínimo que necesita cada acto para leerse, partido en antes y después
 // de su golpe: antes, su anticipación (la del cierre lleva la frase «COMPITO
@@ -86,7 +99,7 @@ function planActs(duration, { athlete, count }) {
 // escala con el tempo va más lento, no solo con más aire). Un acto apretado
 // por un marcador va más rápido, hasta 0,45.
 function tempoOf(name, length) {
-  return Math.min(1.35, Math.max(0.45, length / PLAN[15][name][0]))
+  return Math.min(MAX_TEMPO, Math.max(0.45, length / PLAN[15][name][0]))
 }
 
 /**

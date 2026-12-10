@@ -1,5 +1,5 @@
 import { storyKit as K, storyIntensity, storyStyle } from '../storyCardService.js'
-import { athleteNameParts, buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
+import { buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
 import { buildCountAct, drawCountAct, drawCutLine, softened } from './cinematicActs.js'
 import { buildFinaleAct, drawFinaleAct } from './cinematicFinale.js'
 import {
@@ -12,6 +12,7 @@ import {
 } from './cinematicIntro.js'
 import { CURVES, smootherstep } from './cinematicMotion.js'
 import { cinematicTimeline } from './cinematicTimeline.js'
+import { cameraMoveAt, cameraPassTimes, drawCameraMove } from './cinematicTransitions.js'
 import { drawContained, nameLines, prepareCommon } from './common.js'
 
 /**
@@ -53,7 +54,8 @@ export const CINEMATIC_PROFILES = Object.freeze({
 })
 
 // Los valores por defecto del generador (decisión del usuario, 09/12):
-// escudos al 100 %, impacto al 100 %, atmósfera al 55 % y todo a la vista.
+// escudos al 100 %, impacto al 100 % y todo a la vista; la atmósfera subió
+// del 55 % al 75 % el 10/12 (pedido: "el fondo más animado con partículas").
 //   logoPresence: tamaño de los escudos (1 = un 34 % del ancho cada uno)
 //   impact: peso global de los golpes · atmosphere: densidad de bruma y motas
 //   show: qué se muestra (los datos deportivos van con el atleta, no en el cierre)
@@ -61,7 +63,7 @@ export const CINEMATIC_PROFILES = Object.freeze({
 export const CINEMATIC_DEFAULTS = Object.freeze({
   logoPresence: 1,
   impact: 1,
-  atmosphere: 0.55,
+  atmosphere: 0.75,
   show: Object.freeze({ date: true, athlete: true, countdown: true, sportsData: true }),
   markers: Object.freeze({}),
 })
@@ -669,11 +671,43 @@ function buildFog(random, { steel }) {
 // mecen apenas: sin parpadeos, sin puntos duros y ninguna cruza rápido. Las
 // cantidades son las de la densidad atmosférica 1; el brillo sigue la luz de
 // cada acto y la onda del golpe del cierre las empuja.
+// Subida en px/s y vaivén en px. Hasta el 10/12 subían a 2–20 px/s (en todo
+// el video una mota recorría menos de un décimo del alto: el fondo se leía
+// quieto); ahora el aire se mueve, más rápido cuanto más cerca.
 const DUST = Object.freeze({
-  far: { count: 300, depth: 0.55, size: [3, 7], rise: [2, 6], sway: 6, alpha: [0.18, 0.4] },
-  mid: { count: 110, depth: 1.25, size: [9, 22], rise: [7, 18], sway: 16, alpha: [0.26, 0.55] },
-  near: { count: 18, depth: 1.9, size: [80, 170], rise: [10, 20], sway: 28, alpha: [0.1, 0.2] },
+  far: { count: 300, depth: 0.55, size: [3, 7], rise: [8, 22], sway: 12, alpha: [0.18, 0.4] },
+  mid: { count: 120, depth: 1.25, size: [9, 22], rise: [26, 62], sway: 30, alpha: [0.26, 0.55] },
+  near: { count: 18, depth: 1.9, size: [80, 170], rise: [34, 70], sway: 46, alpha: [0.1, 0.2] },
 })
+
+// Las chispas: pocas, chicas y rápidas, con una estela corta hacia abajo
+// (la dirección de donde vienen) y un titileo lento; una de cada siete, oro.
+// Viven en el plano del texto, entre el polvo del medio y el de cerca.
+const EMBERS = Object.freeze({
+  count: 52,
+  depth: 1.1,
+  size: [10, 20],
+  rise: [70, 150],
+  sway: 22,
+  alpha: [0.5, 0.95],
+  trail: 0.22,
+  gold: 7,
+})
+
+function buildEmbers(random, density) {
+  const pick = ([from, to]) => from + random() * (to - from)
+  return Array.from({ length: Math.round(EMBERS.count * density) }, (_, index) => ({
+    x: random() * WIDTH,
+    y: random() * HEIGHT,
+    size: pick(EMBERS.size),
+    rise: pick(EMBERS.rise),
+    sway: 0.4 + random() * 0.6,
+    phase: random() * Math.PI * 2,
+    twinkle: 1.2 + random() * 2.2,
+    alpha: pick(EMBERS.alpha),
+    gold: index % EMBERS.gold === 3,
+  }))
+}
 
 function buildDust(random, density) {
   const pick = ([from, to]) => from + random() * (to - from)
@@ -822,6 +856,55 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
   ctx.restore()
 }
 
+/** Las chispas que suben: un punto de luz con su estela. */
+function drawEmbers(ctx, scene, t, light, shock, air) {
+  const embers = scene.embers
+  const level = clamp01(0.35 + light)
+  if (!embers?.length || level <= 0.01) return
+  const margin = 80
+  const span = HEIGHT + margin * 2
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  for (const ember of embers) {
+    let y = ((((ember.y - t * ember.rise) % span) + span) % span) - margin
+    let x = ember.x + Math.sin(t * ember.sway + ember.phase) * EMBERS.sway
+    if (air) {
+      const dx = x - air.x
+      const dy = y - air.y
+      const d = Math.hypot(dx, dy) || 1
+      const grow = 1 + air.warp * EMBERS.depth
+      const pull = (air.pull * EMBERS.depth * Math.min(1, d / 260)) / d
+      x = air.x + dx * (grow - pull)
+      y = air.y + dy * (grow - pull)
+    }
+    if (shock) {
+      const dx = x - shock.x
+      const dy = y - shock.y
+      const d = Math.hypot(dx, dy) || 1
+      const push = shock.fade * Math.exp(-(((d - shock.radius) / 180) ** 2)) * 90
+      x += (dx / d) * push
+      y += (dy / d) * push
+    }
+    const glow = 0.6 + 0.4 * Math.sin(t * ember.twinkle + ember.phase * 3)
+    const alpha = ember.alpha * glow * level
+    if (alpha <= 0.01) continue
+    // La estela: lo que recorrió en `trail` segundos, cada vez más tenue.
+    const length = ember.rise * EMBERS.trail
+    const tail = ctx.createLinearGradient(0, y, 0, y + length)
+    const tint = ember.gold ? '255, 214, 120' : '200, 228, 250'
+    tail.addColorStop(0, `rgba(${tint}, 0.9)`)
+    tail.addColorStop(1, `rgba(${tint}, 0)`)
+    ctx.globalAlpha = alpha * 0.55
+    ctx.fillStyle = tail
+    const w = Math.max(1.2, ember.size * 0.16)
+    ctx.fillRect(x - w / 2, y, w, length)
+    ctx.globalAlpha = alpha
+    const sprite = ember.gold ? scene.goldMote : scene.mote
+    ctx.drawImage(sprite, x - ember.size / 2, y - ember.size / 2, ember.size, ember.size)
+  }
+  ctx.restore()
+}
+
 function drawBloom(ctx, scene, hit) {
   if (hit.bloom <= 0.01 || !hit.focus) return
   const { x, y } = hit.focus
@@ -861,61 +944,12 @@ function buildPhoto(image) {
   return toned
 }
 
-// ---- Sin foto: el apellido como forma ------------------------------------------------
+// ---- Sin foto ----------------------------------------------------------------------------
 //
-// Sin imagen, el lugar de la foto lo ocupa el apellido, enorme y translúcido:
-// un contorno fino y un relleno apenas visible, más ancho que el cuadro (los
-// bordes lo cortan: se lee como forma, no como un segundo nombre). Deriva con
-// la cámara durante el acto del atleta y se apaga antes del golpe de la cuenta
-// (el cierre y la imagen fija no lo tienen).
-// En el tercio de abajo: arriba se superponía con el apellido y se leía doble.
-const GHOST = Object.freeze({ width: 1.75, y: 1470, drift: 150, alpha: 0.075 })
-
-function buildGhost(scene, measure, name) {
-  const last = athleteNameParts(name)?.last
-  const { athlete, count } = scene.timeline.acts
-  if (!last || !athlete) return null
-  const family = scene.fonts.display
-  measure.font = `600 100px ${family}`
-  const size = Math.min(
-    640,
-    Math.floor((100 * WIDTH * GHOST.width) / measure.measureText(last).width),
-  )
-  measure.font = `600 ${size}px ${family}`
-  const width = Math.ceil(measure.measureText(last).width) + 24
-  const height = Math.ceil(size * 0.86) + 24
-  const canvas = K.makeCanvas(width, height)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.font = `600 ${size}px ${family}`
-  ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = 'rgba(150, 190, 228, 0.22)'
-  ctx.fillText(last, 12, height - 12 - size * 0.02)
-  ctx.lineWidth = 2.5
-  ctx.strokeStyle = 'rgba(206, 226, 244, 1)'
-  ctx.strokeText(last, 12, height - 12 - size * 0.02)
-  return {
-    canvas,
-    from: athlete.start - 0.4,
-    to: count ? count.impact - 0.3 : athlete.end,
-  }
-}
-
-function drawGhost(ctx, scene, t, cam) {
-  const ghost = scene.ghost
-  if (!ghost || t <= ghost.from || t >= ghost.to) return
-  const span = ghost.to - ghost.from
-  const p = (t - ghost.from) / span
-  // Entra y sale con la luz; nunca más de un 7,5 %.
-  const level = GHOST.alpha * smooth(p / 0.3) * (1 - smooth((p - 0.72) / 0.28))
-  if (level <= 0.002) return
-  const x = CX + GHOST.drift * (0.5 - easeInOutSine(p)) - ghost.canvas.width / 2
-  ctx.save()
-  ctx.globalAlpha = level
-  withCamera(ctx, cam, 0.35, () =>
-    ctx.drawImage(ghost.canvas, x, GHOST.y - ghost.canvas.height / 2),
-  )
-  ctx.restore()
-}
+// Sin imagen, el acto del atleta queda en el cuarto: el foco, la bruma y el
+// polvo, sin otra figura detrás del apellido. (Hasta el 10/12 iba el apellido
+// enorme en contorno en el tercio de abajo; recortado por los bordes, se leía
+// como un error y no como forma.)
 
 function photoLevel(name, act, t) {
   switch (name) {
@@ -930,6 +964,37 @@ function photoLevel(name, act, t) {
   }
 }
 
+/**
+ * La cámara sobre la foto, como un plano filmado y no una diapositiva: entra
+ * abierta y corrida con el atleta, avanza hacia la cara durante todo su acto
+ * (con un golpe de acercamiento cuando cae el apellido), sigue entrando muy
+ * despacio detrás de la cuenta y el cierre, y queda quieta en el tramo del
+ * final. Los valores van antes de la profundidad del plano (0,6).
+ */
+const PHOTO_MOVE = Object.freeze({ push: 0.2, tail: 0.08, punch: 0.07, pan: 40 })
+
+function photoDrift(scene, t) {
+  const athlete = scene.timeline.acts.athlete
+  const still = scene.timeline.acts.finale.end - STILL
+  if (!athlete) return { zoom: PHOTO_MOVE.tail * easeInOutSine(phase(t, 0, still)), x: 0 }
+  const span = Math.max(0.01, athlete.end - athlete.start)
+  const push = easeInOutSine(phase(t, athlete.start - 0.4, span + 0.4))
+  const tail = easeInOutSine(phase(t, athlete.end, Math.max(0.01, still - athlete.end)))
+  // El golpe del apellido: acerca de un tirón y suelta despacio.
+  const since = t - athlete.impact
+  const punch =
+    since > 0 ? smootherstep(since / 0.1) * Math.exp(-since / 0.55) * scene.options.impact : 0
+  return {
+    zoom:
+      PHOTO_MOVE.push * push +
+      PHOTO_MOVE.tail * tail +
+      PHOTO_MOVE.punch * punch * scene.profile.camera,
+    // Se corre con el acercamiento (nunca más que el margen que da el zoom:
+    // el borde de la foto no se ve).
+    x: -PHOTO_MOVE.pan * push,
+  }
+}
+
 function drawPhoto(ctx, scene, t, weights, cam, hit) {
   const photo = scene.photo
   if (!photo) return
@@ -941,11 +1006,13 @@ function drawPhoto(ctx, scene, t, weights, cam, hit) {
   if (level <= 0.005) return
   const focus = photo.subject ?? { x: CX, y: HEIGHT * 0.38 }
   // La cámara se acerca a la persona, no al centro del cuadro.
+  const drift = photoDrift(scene, t)
   const photoCam = {
     ...cam,
     fx: focus.x,
     fy: focus.y,
-    zoom: cam.zoom + 0.06 * phase(t, 0, scene.end),
+    x: cam.x + drift.x,
+    zoom: cam.zoom + drift.zoom,
   }
   ctx.save()
   ctx.globalAlpha = level
@@ -1238,6 +1305,8 @@ export async function prepareDesignScene(data, { duration }) {
     fog: [buildFog(K.seeded(`${seed}:bruma`), light), buildFog(K.seeded(`${seed}:bruma:2`), light)],
     mote: buildMote(light),
     dust: buildDust(K.seeded(`${seed}:polvo`), options.atmosphere),
+    embers: buildEmbers(K.seeded(`${seed}:chispas`), options.atmosphere),
+    goldMote: buildMote({ cold: [255, 210, 120] }),
     logos,
     photo: common.photo ? buildPhoto(common.photo) : null,
     // Dónde mira la cámara y dónde suelta la luz cada golpe.
@@ -1247,14 +1316,17 @@ export async function prepareDesignScene(data, { duration }) {
       count: { fx: CX, fy: 960 },
       finale: { fx: CX, fy: 1080 },
     },
-    // Para el encoder: un cuadro clave en cada golpe; el del cierre es el drop.
-    script: { hits: timeline.impacts, drop: timeline.climax },
+    // Para el encoder: un cuadro clave en cada golpe (el del cierre es el
+    // drop) y en el pico de cada pase de cámara, donde el cuadro entero cambia.
+    script: {
+      hits: [...timeline.impacts, ...cameraPassTimes(timeline)],
+      drop: timeline.climax,
+    },
   }
   scene.stage = logoStage(scene)
   scene.introAct = buildIntroAct(scene, marks)
   const measure = K.makeCanvas(8, 8).getContext('2d')
   scene.athleteAct = timeline.acts.athlete ? buildAthleteAct(scene, measure, texts.athlete) : null
-  scene.ghost = scene.photo ? null : buildGhost(scene, measure, texts.athlete)
   // La firma del atleta: el nombre completo, legible en todos los cuadros, que
   // muta entre firma y protagonista. El cierre arma su afiche debajo de ella.
   scene.identity = buildAthleteIdentity(scene, measure)
@@ -1276,15 +1348,41 @@ function drawFrame(ctx, scene, t) {
   const rig = blendRig(scene, t, weights)
   const hit = impactsAt(scene, t)
   const cam = cameraAt(scene, t, weights, hit)
+  // Los pases y las sacudidas mueven el mundo entero: se compone aparte y se
+  // pasa al cuadro con el movimiento. Fuera de ellos se dibuja directo.
+  const move = cameraMoveAt(scene, t)
+  if (move.active) {
+    scene.cameraBuffer ??= K.makeCanvas(WIDTH, HEIGHT)
+    const world = scene.cameraBuffer.getContext('2d')
+    drawWorld(world, scene, t, { weights, rig, hit, cam })
+    drawCameraMove(ctx, scene.cameraBuffer, move)
+  } else {
+    drawWorld(ctx, scene, t, { weights, rig, hit, cam })
+  }
+  ctx.save()
+  // La firma va encima del bloom, la bruma, las motas y los pases de cámara
+  // (nunca la tapan ni la desenfocan) y se mueve poco con la cámara.
+  withCamera(ctx, cam, 0.35, () => {
+    drawBridge(ctx, scene, t)
+    drawAthleteIdentity(ctx, scene, t)
+  })
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1
+  ctx.drawImage(scene.vignette, 0, 0)
+  ctx.restore()
+}
+
+/** El mundo: todo menos la firma y la viñeta. */
+function drawWorld(ctx, scene, t, { weights, rig, hit, cam }) {
   const light = clamp01(rig.ambient * (1 - hit.dim))
   const atmosphere = scene.options.atmosphere
   const air = airClock(scene, t)
   ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   ctx.drawImage(scene.base, 0, 0)
   drawPhoto(ctx, scene, t, weights, cam, hit)
-  drawGhost(ctx, scene, t, cam)
   withCamera(ctx, cam, 0.3, () => {
     drawRoom(ctx, scene, rig, light)
     drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
@@ -1305,18 +1403,10 @@ function drawFrame(ctx, scene, t) {
     drawFog(ctx, scene, air, 1, rig.fog * atmosphere * (0.2 + light) * 0.22)
     drawDust(ctx, scene, air, 'mid', light, shock, opening)
   })
+  withCamera(ctx, cam, EMBERS.depth, () => drawEmbers(ctx, scene, air, light, shock, opening))
   withCamera(ctx, cam, DUST.near.depth, () =>
     drawDust(ctx, scene, air, 'near', light, shock, opening),
   )
   withCamera(ctx, cam, 1, () => drawBloom(ctx, scene, hit))
-  // La firma va encima del bloom, la bruma y las motas (nunca la tapan) y se
-  // mueve poco con la cámara.
-  withCamera(ctx, cam, 0.35, () => {
-    drawBridge(ctx, scene, t)
-    drawAthleteIdentity(ctx, scene, t)
-  })
-  ctx.globalCompositeOperation = 'source-over'
-  ctx.globalAlpha = 1
-  ctx.drawImage(scene.vignette, 0, 0)
   ctx.restore()
 }

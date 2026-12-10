@@ -449,11 +449,11 @@ describe('ShareStoryModal', () => {
       ]
       renderModal({ designs: withCount })
       await screen.findByLabelText(/Video de la historia/)
-      // Estético: el golpe es el del cierre (a los 10,85 s en el de 15 y a
-      // los 14,35 s en el de 20).
+      // Estético: el golpe es el del cierre (a los 11,05 s en el de 15 y a
+      // los 15,95 s en el de 20).
       expect(screen.getByText(/unos 11 segundos antes del drop: el cierre explota/)).toBeTruthy()
       fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
-      expect(screen.getByText(/unos 14 segundos antes del drop: el cierre explota/)).toBeTruthy()
+      expect(screen.getByText(/unos 16 segundos antes del drop: el cierre explota/)).toBeTruthy()
       // Informativo: en el drop del número.
       fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
       expect(screen.getByText(/unos 6 segundos antes del drop: el número aterriza/)).toBeTruthy()

@@ -25,7 +25,7 @@ function expectPlayable({ acts, order, impacts, climax }, duration, plan) {
       Math.min(post, planned.end - planned.impact) - 1e-9,
     )
     expect(act.tempo).toBeGreaterThanOrEqual(0.45)
-    expect(act.tempo).toBeLessThanOrEqual(1.35)
+    expect(act.tempo).toBeLessThanOrEqual(1.65)
   }
   expect(impacts).toEqual(order.map((name) => acts[name].impact))
   expect(climax).toBe(acts.finale.impact)
@@ -45,14 +45,15 @@ function seeded(seed) {
 describe('gala estética: marcadores de golpe', () => {
   it('sin marcadores (o con marcadores que no son números) el guion es exactamente el de siempre', () => {
     const { acts } = cinematicTimeline(15)
-    expect(acts.intro).toMatchObject({ start: 0, impact: 1.4, tempo: 1 })
-    expect(acts.intro.end).toBeCloseTo(2.6, 10)
-    expect(acts.athlete.start).toBeCloseTo(2.6, 10)
-    expect(acts.athlete.impact).toBeCloseTo(3.9, 10)
-    expect(acts.count.start).toBeCloseTo(6.6, 10)
-    expect(acts.count.impact).toBeCloseTo(7.35, 10)
-    expect(acts.finale.start).toBeCloseTo(9.1, 10)
-    expect(acts.finale.impact).toBeCloseTo(10.85, 10)
+    // Guion del 11/12: apertura de 2,8 s (la coreografía del video viejo).
+    expect(acts.intro).toMatchObject({ start: 0, impact: 1.05, tempo: 1 })
+    expect(acts.intro.end).toBeCloseTo(2.8, 10)
+    expect(acts.athlete.start).toBeCloseTo(2.8, 10)
+    expect(acts.athlete.impact).toBeCloseTo(3.85, 10)
+    expect(acts.count.start).toBeCloseTo(6.8, 10)
+    expect(acts.count.impact).toBeCloseTo(7.55, 10)
+    expect(acts.finale.start).toBeCloseTo(9.3, 10)
+    expect(acts.finale.impact).toBeCloseTo(11.05, 10)
     for (const duration of DURATIONS) {
       for (const variant of VARIANTS) {
         const plan = cinematicTimeline(duration, variant)
@@ -96,15 +97,15 @@ describe('gala estética: marcadores de golpe', () => {
 
   it('un marcador imposible queda en el segundo posible más cercano', () => {
     const still = storyStillTime(15)
-    // El tramo previo al golpe de los escudos se estira hasta 1,8 veces (1,4 → 2,52 s)
+    // El tramo previo al golpe de los escudos se estira hasta 1,8 veces (1,05 → 1,89 s)
     // y se achica hasta su mínimo de lectura (0,6 s).
-    expect(cinematicTimeline(15, { markers: { intro: 40 } }).acts.intro.impact).toBeCloseTo(2.52, 9)
+    expect(cinematicTimeline(15, { markers: { intro: 40 } }).acts.intro.impact).toBeCloseTo(1.89, 9)
     expect(cinematicTimeline(15, { markers: { intro: -5 } }).acts.intro.impact).toBeCloseTo(0.6, 9)
     // Después del golpe del cierre quedan al menos 1,6 s para asentarse.
     expect(cinematicTimeline(15, { markers: { finale: 14.9 } }).climax).toBeCloseTo(still - 1.6, 9)
     // Y no puede caer tan temprano que el cierre quede eterno (más de 1,8 veces su tramo final).
     const early = cinematicTimeline(15, { markers: { finale: 2 } })
-    expect(early.acts.finale.end - early.climax).toBeCloseTo((still - 10.85) * 1.8, 9)
+    expect(early.acts.finale.end - early.climax).toBeCloseTo((still - 11.05) * 1.8, 9)
   })
 
   it('cualquier combinación sigue siendo un video posible, determinista y monótono', () => {

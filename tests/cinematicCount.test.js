@@ -4,11 +4,12 @@ import {
   countActTimes,
   posterDateParts,
 } from '../src/services/storyDesigns/cinematicActs.js'
+import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
 // Los tramos de la cuenta en los guiones de 15 y 20 s (start, golpe, fin, tempo).
 const ACTS = {
-  15: { start: 6.6, impact: 7.35, end: 9.1, tempo: 1 },
-  20: { start: 8.8, impact: 9.8, end: 12, tempo: 1.28 },
+  15: { start: 6.8, impact: 7.55, end: 9.3, tempo: 1 },
+  20: { start: 10, impact: 11.6, end: 13.6, tempo: 1.44 },
 }
 const PROFILES = ['elegante', 'cinematico', 'intenso']
 
@@ -111,5 +112,15 @@ describe('fecha del póster', () => {
     expect(posterDateParts('12–13 dic', '2026')).toEqual({ range: '12—13 DIC', year: '2026' })
     expect(posterDateParts('', '')).toEqual({ range: '', year: '' })
     expect(posterDateParts(null)).toEqual({ range: '', year: '' })
+  })
+
+  it('en la de 20 s los números ruedan desde que FALTAN va por la mitad y el último cae en el golpe', () => {
+    const act = cinematicTimeline(20).acts.count
+    const times = countActTimes(act)
+    expect(times.roll.end).toBe(act.impact)
+    expect(times.roll.start).toBeGreaterThan(times.words.start)
+    expect(times.roll.start).toBeLessThan(times.words.start + times.words.duration)
+    // Tiempo para leer varios números, no un parpadeo.
+    expect(times.roll.end - times.roll.start).toBeGreaterThan(1)
   })
 })
