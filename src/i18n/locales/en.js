@@ -4708,7 +4708,7 @@ export default {
       categoryCourses: 'Courses',
       dockCount: '{{count}} available',
       ticketsHeading: 'Calendar',
-      ticketsLead: 'Upcoming dates with ticket sales open.',
+      ticketsLead: 'Upcoming dates on the official calendar and their ticket status.',
       ticketsLeadSoon: 'Upcoming official calendar dates. Sales open with paid checkout.',
       noEvents: 'There are no other events with open ticket sales yet.',
       emptyEyebrow: 'Tickets',
