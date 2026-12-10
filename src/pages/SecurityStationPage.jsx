@@ -947,6 +947,7 @@ export default function SecurityStationPage({
     'offline_credential_invalid',
     'member_code',
     'dni_qr',
+    'dni_ambiguous',
     'queued_offline',
     'ready',
     'unavailable',

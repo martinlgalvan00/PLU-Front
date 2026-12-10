@@ -532,6 +532,45 @@ describe('puesto de Seguridad: lo que entra por DNI vuelve con su fila', () => {
       expect(body.admitted).toEqual({ ticketId: 'ticket-gate' })
       expect(text).not.toContain(GATE_TOKEN)
       expect(text).not.toContain(DNI)
+describe('puesto de Seguridad: un DNI de personas distintas va a la mesa', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+  const OTHER = 'b6666666-6666-4666-8666-666666666666'
+  const holder = (name) => ({
+    attendee_name: name,
+    credential_label: 'Espectador',
+    ticket_type_name: 'GENERAL',
+    credential_scopes: ['gate_tickets'],
+  })
+  function withNames(first, second) {
+    const tickets = {
+      [GATE_TOKEN]: { id: 'ticket-a', event_id: EVENT_ID, status: 'pagada', holder: holder(first) },
+      [OTHER]: { id: 'ticket-b', event_id: EVENT_ID, status: 'pagada', holder: holder(second) },
+    }
+    return {
+      lookupCheckinCredentials: vi.fn(async () => [
+        { kind: 'ticket', code: GATE_TOKEN, status: 'pagada' },
+        { kind: 'ticket', code: OTHER, status: 'pagada' },
+      ]),
+      locateTicketForCheckIn: vi.fn(async (token) => tickets[token] ?? null),
+      checkIn: vi.fn(async (token) => ({ ticket: { qr_token: token }, checkIn: { id: 'in-1' } })),
+    }
+  }
+
+  it('nombres sin ninguna palabra en común: ni ficha ni ingreso, y queda en el rastro', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const inserts = []
+    const repo = withNames('Nicolás López', 'María Benítez')
+    const server = listen(appWith(repo, { supabase: supabaseDouble({ inserts }) }))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('dni_ambiguous')
+      expect(preview).not.toHaveProperty('person')
+      const commit = await (await scan(server, `DNI:${DNI}`)).json()
+      expect(commit.outcome).toBe('dni_ambiguous')
+      expect(repo.checkIn).not.toHaveBeenCalled()
+      const rows = inserts.filter((row) => JSON.stringify(row).includes('dni_ambiguous'))
+      expect(rows.length).toBeGreaterThan(0)
+      expect(JSON.stringify(inserts)).not.toContain('López')
     } finally {
       await server.close()
     }
@@ -547,6 +586,33 @@ describe('puesto de Seguridad: lo que entra por DNI vuelve con su fila', () => {
       const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
       expect(preview.outcome).toBe('identified')
       expect(preview).not.toHaveProperty('admitted')
+  it('la misma persona escrita distinto sigue de largo', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = withNames('Ana Pérez', 'ANA B. PEREZ')
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si sólo una de las dos abre esta zona, no hay ambigüedad', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    // La de "María" es de la entrada en calor: en la puerta general no cuenta.
+    const repo = withNames('Nicolás López', 'María Benítez')
+    const warmupOnly = { ...holder('María Benítez'), credential_scopes: ['athletes_coaches'] }
+    const base = repo.locateTicketForCheckIn
+    repo.locateTicketForCheckIn = vi.fn(async (token) => {
+      const ticket = await base(token)
+      return token === 'b6666666-6666-4666-8666-666666666666' ? { ...ticket, holder: warmupOnly } : ticket
+    })
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview.person.name).toBe('Nicolás López')
     } finally {
       await server.close()
     }

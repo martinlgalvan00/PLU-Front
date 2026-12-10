@@ -1365,6 +1365,7 @@ export default {
         entered: 'Ya ingresó: {{when}} · {{gate}}',
         footer: 'Lista de puerta PLU · {{when}}',
       },
+      dni_ambiguous: 'Ese DNI figura en credenciales de personas distintas. No pasa por acá: derivá a la mesa.',
       dni_qr: 'Ese QR tiene un número de documento, no es una entrada. No pasa: pedí el QR de la entrada o el DNI en mano y buscalo en la pestaña DNI.',
       dni_throttled:
         'Muchas búsquedas por DNI seguidas en este puesto: se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
