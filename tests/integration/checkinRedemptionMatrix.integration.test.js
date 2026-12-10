@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../server/app.js'
 import { buildCredentialUrl } from '../../src/lib/credentialQr.js'
+import { athleteSessionCookie, createTestAthlete } from './helpers/athleteSession.js'
 import { manualChannelsOpen } from './helpers/platformToggles.js'
 import { authHeaders, buildStaffUser, createPrismaDouble, loginStaff } from './helpers/staffSession.js'
 import { createSupabaseTestClient, listen } from './helpers/supabaseTestClient.js'
@@ -465,7 +466,17 @@ afterAll(async () => {
     await admin.from('event_days').delete().eq('event_id', eventId)
     await admin.from('events').delete().eq('id', eventId)
   }
-  if (createdAthleteIds.length) await admin.from('athletes').delete().in('id', createdAthleteIds)
+  if (createdAthleteIds.length) {
+    // Las inscripciones pagas (grupo I) dejan órdenes, sesiones y documentos del atleta.
+    const athleteOrders = must(await admin.from('athlete_payment_orders').select('id').in('athlete_id', createdAthleteIds))
+    if (athleteOrders.length) {
+      await admin.from('athlete_payments').delete().in('order_id', athleteOrders.map((order) => order.id))
+    }
+    await admin.from('athlete_payment_orders').delete().in('athlete_id', createdAthleteIds)
+    await admin.from('athlete_sessions').delete().in('athlete_id', createdAthleteIds)
+    await admin.from('athlete_documents').delete().in('athlete_id', createdAthleteIds)
+    await admin.from('athletes').delete().in('id', createdAthleteIds)
+  }
   await target?.close()
   if (process.env.MATRIX_REPORT) writeFileSync(process.env.MATRIX_REPORT, renderReport())
 })
@@ -1125,5 +1136,226 @@ describe('H. entradas compradas: transferencia y efectivo, hasta la puerta', { r
       expect((await staffAction(subject, 'approve')).status).toBe(200)
     }
     await gateQr(subject, { caso: 'última entrada, la que ganó' }, admitted([KEY_TODAY]))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// I. Inscripciones de atletas pagadas por los medios reales, hasta la puerta
+// ---------------------------------------------------------------------------
+
+async function registrationEvent() {
+  if (fx.insc) return fx.insc
+  const eventRow = await createEvent('inscripciones', [0, 1])
+  must(
+    await admin
+      .from('events')
+      .update({ status: 'inscripcion_abierta', price: 15000 })
+      .eq('id', eventRow.id)
+      .select('id'),
+  )
+  fx.insc = eventRow
+  return eventRow
+}
+
+/** El atleta se inscribe con su sesión, como en la web. La inscripción se hace días antes del torneo. */
+async function enroll(paymentMethod) {
+  const eventRow = await registrationEvent()
+  const athleteId = await createTestAthlete(admin, { email: `matriz-insc-${randomUUID().slice(0, 8)}@pluarg.test` })
+  createdAthleteIds.push(athleteId)
+  const cookie = await athleteSessionCookie(admin, athleteId)
+  must(
+    await admin
+      .from('events')
+      .update({
+        starts_at: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+        ends_at: new Date(Date.now() + 4 * 86_400_000).toISOString(),
+      })
+      .eq('id', eventRow.id)
+      .select('id'),
+  )
+  let response
+  try {
+    response = await post('/api/athletes/me/registrations', cookie, {
+      eventSlug: eventRow.slug,
+      division: 'Open',
+      modalities: ['full_power'],
+      category: 'Raw',
+      bodyweightKg: 90,
+      declaredWeightClass: '90',
+      competitionBestTotalKg: 500,
+      paymentMethod,
+      idempotencyKey: randomUUID(),
+    })
+  } finally {
+    // Llega el día: el torneo empieza hoy.
+    must(
+      await admin
+        .from('events')
+        .update({
+          starts_at: new Date(Date.now() - 3_600_000).toISOString(),
+          ends_at: new Date(Date.now() + 86_400_000 + 3_600_000).toISOString(),
+        })
+        .eq('id', eventRow.id)
+        .select('id'),
+    )
+  }
+  expect(response.status, JSON.stringify(response.body)).toBe(201)
+  const registration = must(
+    await admin
+      .from('event_registrations')
+      .select('id, status, payment_order_id')
+      .eq('event_id', eventRow.id)
+      .eq('athlete_id', athleteId)
+      .single(),
+  )
+  // El cronograma lo pone a competir hoy (lo que hace la importación del panel).
+  must(
+    await admin
+      .from('event_registrations')
+      .update({ event_day_id: eventRow.byOffset[0].id })
+      .eq('id', registration.id)
+      .select('id'),
+  )
+  const athleteRow = must(await admin.from('athletes').select('credential_token, document_id').eq('id', athleteId).single())
+  const code = must(await admin.from('athlete_gate_codes').select('gate_code').eq('athlete_id', athleteId).single())
+  return {
+    kind: 'registration',
+    event: eventRow,
+    registrationId: registration.id,
+    orderId: registration.payment_order_id,
+    athleteCookie: cookie,
+    qr: buildCredentialUrl({ code: athleteRow.credential_token }),
+    gateCode: code.gate_code,
+    dni: athleteRow.document_id,
+  }
+}
+
+async function registrationState(subject) {
+  const registration = must(await admin.from('event_registrations').select('status').eq('id', subject.registrationId).single())
+  const order = must(
+    await admin.from('athlete_payment_orders').select('status, expires_at, manual_payment_channel').eq('id', subject.orderId).single(),
+  )
+  return { registration: registration.status, order: order.status, channel: order.manual_payment_channel, expiresAt: order.expires_at }
+}
+
+const athleteProof = (subject) =>
+  post(`/api/athletes/me/payment-orders/${subject.orderId}/proof`, subject.athleteCookie, {
+    proofPath: `${subject.orderId}/comprobante.pdf`,
+  })
+
+const financeAction = (subject, action, body = {}) =>
+  post(`/api/athletes/admin/payment-orders/${subject.orderId}/${action}`, adminCookie, body)
+
+const competitorScan = async (subject, row, { via = 'qr', zone = GATE, expected }) =>
+  check({ grupo: 'I inscripción', puerta: zone, ...row }, {
+    subject,
+    via,
+    cookie: await station(subject.event, `i-${via}`, zone),
+    expected,
+  })
+
+const notFoundCompetitor = { verdict: 'not_found', keys: [], scan: 'not_found', orphanScan: true }
+
+describe('I. inscripciones pagas: transferencia y efectivo, hasta la puerta y el calor', { retry: 0 }, () => {
+  it('transferencia: pendiente no entra; con comprobante tampoco; aprobada queda CONFIRMADA (no "pagada") y entra por QR, XXX-XXX y DNI', async () => {
+    const subject = await enroll('manual_link')
+    expect(await registrationState(subject)).toMatchObject({ registration: 'pendiente_pago', channel: 'bank_transfer' })
+    await competitorScan(subject, { caso: 'transferencia sin pagar' }, { expected: rejected('not_ready') })
+
+    const proof = await athleteProof(subject)
+    expect(proof.status, JSON.stringify(proof.body)).toBe(200)
+    expect(await registrationState(subject)).toMatchObject({ registration: 'pendiente_pago', order: 'validacion_manual' })
+    await competitorScan(subject, { caso: 'transferencia con comprobante, sin aprobar' }, { via: 'codigo', expected: rejected('not_ready') })
+
+    const approved = await financeAction(subject, 'approve')
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    // El rojo "no habilitado" de la matriz (inscripción 'pagada' sin confirmar) no puede salir de una aprobación.
+    expect(await registrationState(subject)).toMatchObject({ registration: 'confirmada', order: 'aprobado' })
+
+    await competitorScan(subject, { caso: 'transferencia aprobada · puerta' }, { expected: admitted([KEY_TODAY]) })
+    await competitorScan(subject, { caso: 'transferencia aprobada · calor por XXX-XXX' }, {
+      via: 'codigo',
+      zone: WARMUP,
+      expected: admitted([KEY_TODAY, WARMUP_KEY_TODAY]),
+    })
+    await competitorScan(subject, { caso: 'transferencia aprobada · puerta otra vez por DNI' }, {
+      via: 'dni',
+      expected: rejected('already_used', [KEY_TODAY, WARMUP_KEY_TODAY]),
+    })
+  })
+
+  it('transferencia rechazada: no entra; con el comprobante, el cobro forzado de Finanzas la confirma y entra', async () => {
+    const subject = await enroll('manual_link')
+    expect((await athleteProof(subject)).status).toBe(200)
+    const rejectedOrder = await financeAction(subject, 'reject', { reason: 'matriz: el comprobante no coincide' })
+    expect(rejectedOrder.status, JSON.stringify(rejectedOrder.body)).toBe(200)
+    const afterReject = await registrationState(subject)
+    expect(afterReject.order).toBe('rechazado')
+    expect(afterReject.registration).not.toBe('confirmada')
+    await competitorScan(subject, { caso: `transferencia rechazada (inscripción ${afterReject.registration})` }, {
+      expected: afterReject.registration === 'cancelada' ? notFoundCompetitor : rejected('not_ready'),
+    })
+
+    const settled = await financeAction(subject, 'force-settle', { reason: 'matriz: el pago sí llegó', reference: 'MATRIZ-1' })
+    expect(settled.status, JSON.stringify(settled.body)).toBe(200)
+    expect(await registrationState(subject)).toMatchObject({ registration: 'confirmada', order: 'aprobado' })
+    await competitorScan(subject, { caso: 'transferencia rechazada y acreditada por Finanzas' }, { expected: admitted([KEY_TODAY]) })
+  })
+
+  it('transferencia sin comprobante al vencer: cancelada, no se ubica en la puerta y no se acredita sin comprobante', async () => {
+    const subject = await enroll('manual_link')
+    expect((await registrationState(subject)).expiresAt, 'la transferencia reserva con vencimiento').toBeTruthy()
+    must(
+      await admin
+        .from('athlete_payment_orders')
+        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .eq('id', subject.orderId)
+        .select('id'),
+    )
+    must(await admin.rpc('expire_domain_orders', { p_now: new Date().toISOString() }))
+    expect(await registrationState(subject)).toMatchObject({ registration: 'cancelada', order: 'cancelado' })
+    await competitorScan(subject, { caso: 'transferencia vencida sin comprobante' }, { expected: notFoundCompetitor })
+
+    const settled = await financeAction(subject, 'force-settle', { reason: 'matriz: acreditar la vencida' })
+    expect(settled.status, JSON.stringify(settled.body)).not.toBe(200)
+    await competitorScan(subject, { caso: 'transferencia vencida, intento de acreditar' }, { expected: notFoundCompetitor })
+  })
+
+  it('efectivo en la sede: no vence antes del torneo; cobrado sin comprobante queda CONFIRMADA y entra a la puerta y al calor', async () => {
+    const subject = await enroll('cash_pitbull')
+    expect(await registrationState(subject)).toMatchObject({ registration: 'pendiente_pago', channel: 'cash_pitbull' })
+    must(await admin.rpc('expire_domain_orders', { p_now: new Date().toISOString() }))
+    expect((await registrationState(subject)).registration).toBe('pendiente_pago')
+    await competitorScan(subject, { caso: 'efectivo sin cobrar' }, { expected: rejected('not_ready') })
+
+    const approved = await financeAction(subject, 'approve')
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    expect(await registrationState(subject)).toMatchObject({ registration: 'confirmada', order: 'aprobado' })
+    await competitorScan(subject, { caso: 'efectivo cobrado en la sede · puerta' }, { expected: admitted([KEY_TODAY]) })
+    await competitorScan(subject, { caso: 'efectivo cobrado en la sede · calor' }, {
+      zone: WARMUP,
+      expected: admitted([KEY_TODAY, WARMUP_KEY_TODAY]),
+    })
+  })
+
+  it('pago aprobado de una inscripción que Seguridad/staff marcó observada: qué estado queda', async () => {
+    const subject = await enroll('cash_pitbull')
+    must(
+      await admin.from('event_registrations').update({ status: 'observada' }).eq('id', subject.registrationId).select('id'),
+    )
+    const approved = await financeAction(subject, 'approve')
+    const state = await registrationState(subject)
+    observed.push({
+      grupo: 'I inscripción',
+      caso: `observada y después pago aprobado → HTTP ${approved.status}, inscripción ${state.registration}`,
+      via: 'aprobación',
+      puerta: '—',
+      verdict: state.registration,
+      keys: '—',
+      scan: '—',
+      expected: { verdict: state.registration },
+    })
+    // Invariante: ninguna aprobación deja la inscripción 'pagada' sin confirmar.
+    expect(state.registration).not.toBe('pagada')
   })
 })
