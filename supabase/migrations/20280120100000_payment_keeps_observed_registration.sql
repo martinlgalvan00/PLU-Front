@@ -256,7 +256,10 @@ begin
     update public.event_registrations
     set status = 'confirmada', updated_at = now()
     where payment_order_id = p_order_id
-      and status in ('pendiente_pago', 'pagada')
+      -- El cobro forzado es el camino de Finanzas después de un rechazo: la
+      -- inscripción que el rechazo canceló vuelve a confirmarse (como antes de
+      -- esta migración). Sólo la observada queda como estaba.
+      and status in ('pendiente_pago', 'pagada', 'cancelada')
     returning * into v_registration;
   end if;
 
@@ -453,7 +456,8 @@ begin
 end;
 $function$;
 
--- Ninguna de las tres vuelve a confirmar sin mirar el estado.
+-- Ninguna de las tres vuelve a confirmar sin mirar el estado (el cobro
+-- forzado suma 'cancelada' a la lista: nunca 'observada').
 do $guard$
 declare
   v_name text;
@@ -461,7 +465,7 @@ begin
   foreach v_name in array array[
     'approve_athlete_payment_order', 'staff_force_settle_payment_order', 'athlete_confirm_manual_payment'
   ] loop
-    if position($q$status in ('pendiente_pago', 'pagada')$q$ in (
+    if position($q$status in ('pendiente_pago', 'pagada'$q$ in (
       select pg_get_functiondef(p.oid) from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname = v_name
