@@ -85,6 +85,7 @@ import {
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_PAYMENTS_TAB,
   ACCOUNT_CREDENTIAL_TAB,
+  ACCOUNT_TICKETS_TAB,
   DEFAULT_ACCOUNT_TAB,
   accountTabFromSectionParam,
   getTransitionDirection,
@@ -117,6 +118,15 @@ import {
   isEventScopedSession,
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
+import { peekTicketClaim } from './lib/ticketClaimParam.js'
+
+/**
+ * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
+ * sesión), la cuenta abre en Mis entradas: ahí se confirma.
+ */
+function defaultAccountTab() {
+  return peekTicketClaim() ? ACCOUNT_TICKETS_TAB : DEFAULT_ACCOUNT_TAB
+}
 
 function currentAthleteRecord(app) {
   if (app.session?.role !== 'athlete_plu') return null
@@ -308,7 +318,7 @@ export default function App() {
   // `?section=` llega en los emails de pago; sin leerlo, "revisá el estado de
   // tu pago" abría la cuenta en la credencial.
   const [profileTab, setProfileTab] = useState(
-    () => accountTabFromSectionParam() ?? DEFAULT_ACCOUNT_TAB,
+    () => accountTabFromSectionParam() ?? defaultAccountTab(),
   )
   const [profileTabNonce, setProfileTabNonce] = useState(0)
   const [ticketEventSlug, setTicketEventSlug] = useState(() =>
@@ -746,7 +756,7 @@ export default function App() {
       }
 
       if (resolvedView === 'profile') {
-        setProfileTab(resolvedOptions.tab || DEFAULT_ACCOUNT_TAB)
+        setProfileTab(resolvedOptions.tab || defaultAccountTab())
         setProfileTabNonce((current) => current + 1)
       }
       if (resolvedView === 'competition' && resolvedOptions.eventSlug) {

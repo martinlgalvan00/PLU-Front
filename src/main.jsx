@@ -10,6 +10,7 @@ import { reloadOnStaleChunks } from './lib/staleChunkReload.js'
 import { initTheme } from './lib/theme.js'
 import { startBootReveal } from './lib/bootReveal.js'
 import { purgeLegacyCreatedOrder } from './services/storageService.js'
+import { captureTicketClaimFromUrl } from './lib/ticketClaimParam.js'
 import './styles/index.css'
 
 initTheme()
@@ -19,6 +20,9 @@ document.documentElement.lang = localStorage.getItem('plu-arg-locale') === 'en' 
 // escrita en `localStorage`, que de otro modo se queda ahí para siempre en el
 // navegador de cualquiera que ya pasó por el checkout.
 purgeLegacyCreatedOrder()
+// Enlace "pasar mis entradas a mi cuenta": se guarda antes de que el login
+// o el router toquen la URL (ticketClaimParam.js).
+captureTicketClaimFromUrl()
 registerCheckinServiceWorker()
 reloadOnStaleChunks()
 

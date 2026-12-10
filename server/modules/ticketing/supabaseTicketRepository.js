@@ -561,6 +561,25 @@ function mapTicketOrderRow(order) {
   }
 }
 
+/** Ver `listClaimableOrdersByEmail`. */
+async function readClaimableOrders(client, email, { now = new Date(), limit = 20 } = {}) {
+  const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const rows = assertSupabaseResult(
+    await client
+      .from('ticket_orders')
+      .select('id, reference, event:events!inner(starts_at)')
+      .ilike('buyer_email', exactEmailPattern(email))
+      .is('buyer_athlete_id', null)
+      .is('buyer_staff_user_id', null)
+      .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
+      .gte('event.starts_at', since)
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    'No se pudieron leer las compras del mail.',
+  )
+  return (rows ?? []).map((row) => ({ id: row.id, reference: row.reference }))
+}
+
 export function createSupabaseTicketRepository(client) {
   requireSupabaseClient(client)
   const rpc = async (name, args, fallback) =>
@@ -752,6 +771,38 @@ export function createSupabaseTicketRepository(client) {
      * verificado puede reclamarla después.
      * No pisa un dueño ya grabado: un reintento no se la lleva otra cuenta.
      */
+    /**
+     * Compras sin dueño hechas con ese mail, de eventos que no pasaron hace más
+     * de tres días, que todavía se pueden traer a una cuenta. Las cerradas
+     * (canceladas, rechazadas, reembolsadas) no se traen.
+     */
+    async listClaimableOrdersByEmail(email, { now = new Date(), limit = 20 } = {}) {
+      return readClaimableOrders(client, email, { now, limit })
+    },
+    /**
+     * Pasa a la cuenta las compras sin dueño de ese mail (las mismas que lista
+     * `listClaimableOrdersByEmail`). Una compra que ya tiene dueño no se toca.
+     */
+    async claimOrdersByEmail(account, email, { now = new Date() } = {}) {
+      if (!account?.id || !email) return []
+      const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+      const orders = await readClaimableOrders(client, email, { now })
+      if (!orders.length) return []
+      const updated = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .update({ [column]: account.id })
+          .in(
+            'id',
+            orders.map((order) => order.id),
+          )
+          .is('buyer_athlete_id', null)
+          .is('buyer_staff_user_id', null)
+          .select('id, reference'),
+        'No se pudieron pasar las compras a la cuenta.',
+      )
+      return updated ?? []
+    },
     async attachBuyerAccount(orderId, account) {
       if (!orderId || !account?.id) return null
       const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'

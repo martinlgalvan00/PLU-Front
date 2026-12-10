@@ -25,6 +25,11 @@ import {
   signTicketOpenKey,
   ticketOpenKeyMatches,
 } from '../modules/ticketing/ticketOpenLink.js'
+import {
+  maskAccountEmail,
+  readTicketClaimToken,
+  signTicketClaimToken,
+} from '../modules/ticketing/ticketClaimLink.js'
 import { HttpError } from '../lib/errors.js'
 import { isMissingSchemaColumn } from '../lib/supabaseRpc.js'
 import {
@@ -1339,6 +1344,90 @@ export function createTicketRoutes({
       next(error)
     }
   })
+
+  const claimRequestSchema = z.object({ email: z.string().trim().email().max(254) })
+  const claimConfirmSchema = z.object({ token: z.string().trim().min(10).max(2000) })
+
+  /**
+   * "Compré con otro mail": la cuenta pide traer las compras sin dueño de ese
+   * mail. El enlace sale a ESE mail (prueba que lo controla) y sólo funciona
+   * con esta cuenta (ticketClaimLink.js). La respuesta es la misma haya o no
+   * compras, y sale antes de buscar. Un mail por cuenta, dirección y hora.
+   */
+  router.post(
+    '/mine/claim-requests',
+    ticketOrderLookupLimiter,
+    validateBody(claimRequestSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const email = req.validatedBody.email.toLowerCase()
+        res.status(202).json({ status: 'queued' })
+        void (async () => {
+          const repository = repo()
+          if (typeof repository.listClaimableOrdersByEmail !== 'function') return
+          const orders = await repository.listClaimableOrdersByEmail(email)
+          if (!orders.length) return
+          const token = signTicketClaimToken({ kind: account.kind, id: account.id, email })
+          if (!token) {
+            logger.warn('ticket.claim_unsigned', { reason: 'missing_secret' })
+            return
+          }
+          const hour = new Date().toISOString().slice(0, 13)
+          await sendBestEffort('ticket_claim', {
+            to: email,
+            entityType: 'ticket_order',
+            entityId: orders[0].id,
+            idempotencyKey: `email:ticket-claim:${account.kind}:${account.id}:${email}:${hour}`,
+            params: {
+              claimUrl: `${appUrl}/mi-cuenta?section=entradas&claim=${encodeURIComponent(token)}`,
+              accountLabel: maskAccountEmail(account.email) || 'tu cuenta de PLU',
+              orderCount: orders.length,
+            },
+          })
+        })().catch((error) => logger.warn('ticket.claim_request_failed', { err: error }))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/mine/claim',
+    ticketMineLimiter,
+    validateBody(claimConfirmSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const claim = readTicketClaimToken(req.validatedBody.token)
+        if (claim.status === 'expired') {
+          throw new HttpError(410, 'El enlace venció. Pedí uno nuevo desde Mis entradas.')
+        }
+        if (claim.status !== 'ok') throw new HttpError(400, 'El enlace no es válido.')
+        if (claim.kind !== account.kind || claim.id !== String(account.id)) {
+          throw new HttpError(
+            403,
+            'Este enlace es de otra cuenta. Iniciá sesión con la cuenta que lo pidió.',
+          )
+        }
+        const repository = repo()
+        if (typeof repository.claimOrdersByEmail !== 'function') {
+          throw new HttpError(503, 'No se pudieron pasar las compras a la cuenta.')
+        }
+        const claimed = await repository.claimOrdersByEmail(account, claim.email)
+        logger.info('ticket.orders_claimed', {
+          accountKind: account.kind,
+          accountId: account.id,
+          orders: claimed.map((order) => order.id),
+        })
+        res.json({ claimed: claimed.length })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   /**
    * Qué wallets están configuradas. Sin emisor real el botón no aparece: un

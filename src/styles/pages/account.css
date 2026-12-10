@@ -6152,6 +6152,18 @@
   color: var(--color-status-danger, var(--color-text-primary));
 }
 
+/* "¿Compraste con otro mail?": misma línea de acción que la entrada de prueba. */
+.account-tickets__claim-form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  width: 100%;
+}
+
+.account-tickets__claim-form .field {
+  width: min(100%, 360px);
+}
+
 /* "¿Quién es tu entrenador/a?" — se responde dentro del aviso (CoachQuestionBanner).
    Mismo idioma que el código de verificación de mail: campo + acción en una fila. */
 .account-coach-question {

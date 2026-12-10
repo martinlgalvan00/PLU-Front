@@ -6,6 +6,7 @@ import SearchableTicketWallets from '../../components/ui/SearchableTicketWallets
 import { WARMUP_ZONE_SCOPE } from '../../lib/warmupAccess.js'
 import { useAccountTickets } from '../../hooks/useAccountTickets.js'
 import CancelledPurchasesNotice from '../../components/ui/CancelledPurchasesNotice.jsx'
+import TicketClaimPanel from '../../components/ui/TicketClaimPanel.jsx'
 import ShareStoryModal from '../../components/ui/ShareStoryModal.jsx'
 import { ticketStoryDesigns } from '../../services/ticketStoryService.js'
 import { meRequest } from '../../lib/api.js'
@@ -240,6 +241,8 @@ export default function AccountTicketsSection({
           />
         </Suspense>
       ) : null}
+      {/* Compras hechas con otro mail: se traen con un enlace a ese mail. */}
+      <TicketClaimPanel onClaimed={accountTickets.reload} />
       {canTest ? <TestTicketGenerator events={events} onGenerated={accountTickets.reload} /> : null}
       {storyDesigns.length > 0 ? (
         <ShareStoryModal
