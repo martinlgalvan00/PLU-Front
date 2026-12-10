@@ -2357,7 +2357,7 @@ export default {
     },
     emailVerification: {
       title: 'Confirm your email',
-      lead: 'To join or register for a meet, confirm your email. Request the link with Resend email.',
+      lead: 'To join, register for a meet or see in My tickets what you bought with this email, confirm your email. Request the link with Resend email.',
       resend: 'Resend email',
       sending: 'Sending the email...',
       sent: 'We resent the email. Check your inbox and spam folder.',

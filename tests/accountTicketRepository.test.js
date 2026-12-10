@@ -336,6 +336,32 @@ describe('compras cerradas: aparte y sin entradas', () => {
     }
   })
 
+  it('el titular por DNI de una compra pagada ve su entrada, pero sin QR, código ni referencia', () => {
+    const body = serializeAccountTickets({
+      attendeeTickets: [
+        { order: { status: 'aprobado', reference: 'TORD-AP', event }, ticket: ticket('ap', 'pagada') },
+      ],
+    })
+    const [held] = body.attendeeTickets
+    expect(held.role).toBe('attendee')
+    expect(held.ticket).toMatchObject({ id: 'ap', attendee_name: 'Camila', status: 'pagada', qr_locked: true })
+    expect(held.ticket.qr_token).toBeNull()
+    expect(held.ticket.gate_code).toBeNull()
+    expect(held.ticket.signed_credential).toBeUndefined()
+    // La referencia + el mail abren la compra entera en /orders/lookup.
+    expect(held.order.reference).toBeNull()
+    expect(held.order.eventSlug).toBe('pitbull')
+    expect(JSON.stringify(body)).not.toContain('qr-ap')
+  })
+
+  it('la misma entrada, vista por la cuenta compradora, sí lleva su QR', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [{ order: { status: 'aprobado', reference: 'TORD-AP', event }, tickets: [ticket('ap', 'pagada')] }],
+    })
+    expect(body.orders[0].order.reference).toBe('TORD-AP')
+    expect(body.orders[0].tickets[0].qr_token).toBe('qr-ap')
+  })
+
   it('al asistente de una orden cancelada no le viaja QR', () => {
     const body = serializeAccountTickets({
       attendeeTickets: [

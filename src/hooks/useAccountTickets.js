@@ -211,6 +211,16 @@ export function useAccountTickets(session) {
     }
   }, [enabled, reload, state])
 
+  // Confirmar el correo suma las compras hechas con ese mail antes de tener
+  // cuenta (legacyEmailClaim, server/modules/ticketing/accountTickets.js):
+  // sin volver a leer, quien acababa de confirmar seguía viendo "Todavía no
+  // hay entradas" hasta recargar la página.
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return undefined
+    window.addEventListener('plu:email-verified', reload)
+    return () => window.removeEventListener('plu:email-verified', reload)
+  }, [enabled, reload])
+
   // Si la primera lectura falló (se abrió sin señal), vuelve a intentar sola
   // al recuperar la señal, sin esperar a que toquen "Reintentar".
   useEffect(() => {
