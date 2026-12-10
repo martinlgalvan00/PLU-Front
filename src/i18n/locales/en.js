@@ -1307,6 +1307,8 @@ export default {
       member_code: 'The station does not look up member numbers. Ask for the QR, the XXX-XXX code or their ID; if they have none, send them to the help desk.',
       offline_dni: 'No ID lookup offline. Ask for the QR or the code, or use the paper list.',
       dni_qr: 'That QR holds an ID number, not a ticket. Do not admit: ask for the ticket QR, or take the ID card and search it in the ID tab.',
+      dni_throttled:
+        'Too many ID lookups in a row at this station: paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
       dni: {
         mode: 'ID',
         modeShort: 'ID',

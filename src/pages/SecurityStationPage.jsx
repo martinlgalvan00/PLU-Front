@@ -52,6 +52,7 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
   stationFailureIsOutage,
@@ -498,6 +499,29 @@ export default function SecurityStationPage({
         ])
         void readOffline()
       }
+      // Lo que quedó en la cola todavía no lo conoce el servidor: si esta
+      // credencial ya pasó por este teléfono, es la captura de un QR que entró
+      // sin señal, no un ingreso nuevo (en el molinete no hay ficha que lo frene).
+      const here =
+        pendingRef.current > 0 && !pending
+          ? await admittedOnThisPhone({ eventSlug, code, zoneScope: zoneScopeRef.current, gate: zoneName || null })
+          : null
+      if (here) {
+        if (activeRef.current && !lockedRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt })
+          playCheckinFeedback('already_used', feedback)
+          void syncOffline()
+        }
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
+      // La duda se guarda ANTES de mandar: si la pestaña se recarga (o el
+      // sistema la descarta) con el pedido en vuelo, el reescaneo reusa la
+      // clave y reconoce el ingreso que sí pudo haber quedado grabado, en vez
+      // de mostrarle "ya ingresó" en rojo a quien acaba de entrar.
+      const pendingAt = pending?.at ?? Date.now()
+      await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
       try {
         const response = await scanSecurityStation(eventSlug, code, { idempotencyKey, typedDni: typedDni && viaDni })
         const result = resolveStationReplay(response, pending, code)
@@ -525,6 +549,15 @@ export default function SecurityStationPage({
         // 429: el servidor no registró nada (límite de pedidos de la cuenta,
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
+        // Sólo la falta de respuesta deja la duda: un 429 o un 400 son un
+        // "no se registró". El freno del DNI dice qué hacer, no "esperá".
+        if (viaDni && error.status === 429) {
+          forgetStationPending(eventSlug)
+          showScan({ ...NO_SCAN, outcome: 'dni_throttled' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
+        if (outcome !== 'uncertain') forgetStationPending(eventSlug)
         if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
           await scanOffline(code, feedback)
@@ -532,9 +565,7 @@ export default function SecurityStationPage({
         }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        const pendingAt = pending?.at ?? Date.now()
         pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
-        if (outcome === 'uncertain') await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
@@ -567,6 +598,7 @@ export default function SecurityStationPage({
       showScan,
       syncOffline,
       updateDeadline,
+      zoneName,
     ],
   )
 
@@ -733,6 +765,20 @@ export default function SecurityStationPage({
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
             result = { ...normalizeStationScan(response), local: false, viaDni, typedDni }
+            // El servidor dice "habilitado", pero todavía no recibió lo que
+            // quedó en la cola de este teléfono (ver commitScan).
+            if (result.outcome === 'identified' && pendingRef.current > 0) {
+              const here = await admittedOnThisPhone({
+                eventSlug,
+                code,
+                zoneScope: zoneScopeRef.current,
+                gate: zoneName || null,
+              })
+              if (here) {
+                result = { ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt }
+                void syncOffline()
+              }
+            }
           } catch (error) {
             if (!activeRef.current || lockedRef.current) return
             const reason = securityStationAccessError(error)
@@ -757,7 +803,15 @@ export default function SecurityStationPage({
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.
               // No es el "no pudimos confirmar" de un ingreso en duda.
-              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+              result = {
+                ...NO_SCAN,
+                outcome:
+                  outcome === 'uncertain'
+                    ? 'preview_uncertain'
+                    : viaDni && outcome === 'rate_limited'
+                      ? 'dni_throttled'
+                      : outcome,
+              }
             }
           }
         }
@@ -788,6 +842,7 @@ export default function SecurityStationPage({
       practiceCopy,
       readOffline,
       showScan,
+      syncOffline,
       updateDeadline,
       zoneName,
     ],
@@ -862,6 +917,7 @@ export default function SecurityStationPage({
     'offline_not_found',
     'offline_door_code',
     'offline_dni',
+    'dni_throttled',
     'offline_no_list',
     'offline_credential_invalid',
     'member_code',
@@ -1107,6 +1163,7 @@ export default function SecurityStationPage({
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
+            rescanReady={scan.outcome === 'uncertain' || scan.outcome === 'preview_uncertain'}
             privateStation
             dniLookup={!kiosk}
             onScan={handleScan}

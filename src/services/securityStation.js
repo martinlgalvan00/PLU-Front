@@ -347,6 +347,18 @@ function offlinePrevious(found) {
 }
 
 /**
+ * ¿Ya pasó por ESTE teléfono hoy? Con señal, el servidor todavía no conoce lo
+ * que quedó en la cola (esperando su próximo reintento, o el vaciado previo
+ * no llegó a tiempo): un "habilitado" suyo para la captura de un QR que ya
+ * pasó sin señal era un doble ingreso que nadie veía. Se consulta sólo con
+ * algo pendiente en la cola; devuelve el veredicto local o null.
+ */
+export async function admittedOnThisPhone({ eventSlug, code, zoneScope = null, gate = null }) {
+  const local = await scanStationOffline({ eventSlug, code, zoneScope, gate, preview: true }).catch(() => null)
+  return local?.outcome === 'already_used' && local.byThisPhone ? local : null
+}
+
+/**
  * Escaneo sin señal en el puesto. Valida contra la lista descargada con la
  * misma regla que el escáner del panel (buildOfflineScanResult) y, si está
  * habilitado, lo deja en la cola persistente antes de decir "pasa". Lo que
@@ -409,6 +421,9 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
               : null
             : offlinePrevious(found),
       local: true,
+      // Lo dejó pasar este teléfono (en vivo o a la cola), no lo sabía la lista.
+      byThisPhone:
+        verdict.outcome === 'already_used' && !verdict.warmup && Boolean(found?.entry?.checkedInLocally),
       listAt,
     }
   }
