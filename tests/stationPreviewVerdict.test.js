@@ -47,3 +47,89 @@ describe('stationPreviewVerdict — entradas', () => {
     await expect(stationPreviewVerdict(client, { target, ticket: paid, now })).resolves.toBeNull()
   })
 })
+
+const athlete = { registrationId: 'r-1' }
+const WARMUP = 'athletes_coaches'
+
+describe('stationPreviewVerdict — competidores (día del torneo)', () => {
+  it('un competidor que ya entró hoy por la puerta general no abre la ficha', async () => {
+    const client = clientWith([{ id: 'c', registration_id: 'r-1', access_window_key: 'event_day:2026-12-12' }])
+    await expect(stationPreviewVerdict(client, { target: athlete, zoneScope: 'gate_tickets', now })).resolves.toEqual({
+      outcome: 'already_used',
+      errorCode: 'PLU06',
+    })
+  })
+
+  it('en la entrada en calor cuenta su propio ingreso, no el de la puerta general', async () => {
+    const gateOnly = clientWith([{ id: 'c', registration_id: 'r-1', access_window_key: 'event_day:2026-12-12' }])
+    await expect(stationPreviewVerdict(gateOnly, { target: athlete, zoneScope: WARMUP, now })).resolves.toBeNull()
+
+    const warmedUp = clientWith([{ id: 'c', registration_id: 'r-1', access_window_key: 'warmup:event_day:2026-12-12' }])
+    await expect(stationPreviewVerdict(warmedUp, { target: athlete, zoneScope: WARMUP, now })).resolves.toMatchObject({
+      outcome: 'already_used',
+    })
+  })
+
+  it('el ingreso del día 1 no frena al competidor el día 2', async () => {
+    const client = clientWith([{ id: 'c', registration_id: 'r-1', access_window_key: 'event_day:2026-12-12' }])
+    const dayTwo = new Date('2026-12-13T15:00:00Z')
+    await expect(stationPreviewVerdict(client, { target: athlete, zoneScope: 'gate_tickets', now: dayTwo })).resolves.toBeNull()
+  })
+
+  it('sin turno hoy, la entrada en calor lo frena en ámbar sin leer la base', async () => {
+    const client = { from: () => { throw new Error('no debería consultar') } }
+    const person = { warmup: { allowed: false, reason: 'not_today' } }
+    await expect(stationPreviewVerdict(client, { target: athlete, zoneScope: WARMUP, person, now })).resolves.toEqual({
+      outcome: 'wrong_zone',
+      errorCode: 'PLU16',
+    })
+  })
+
+  it('sin turno hoy igual entra por la puerta general (la regla es sólo de la entrada en calor)', async () => {
+    const person = { warmup: { allowed: false, reason: 'not_today' } }
+    await expect(
+      stationPreviewVerdict(clientWith([]), { target: athlete, zoneScope: 'gate_tickets', person, now }),
+    ).resolves.toBeNull()
+  })
+
+  it('a las 23:30 de Argentina todavía es el mismo día (UTC ya cambió)', async () => {
+    const client = clientWith([{ id: 'c', registration_id: 'r-1', access_window_key: 'event_day:2026-12-12' }])
+    const lateNight = new Date('2026-12-13T02:30:00Z')
+    await expect(stationPreviewVerdict(client, { target: athlete, zoneScope: 'gate_tickets', now: lateNight })).resolves.toMatchObject({
+      outcome: 'already_used',
+    })
+  })
+})
+
+describe('stationPreviewVerdict — nunca un falso rechazo', () => {
+  it('una entrada sin pago acreditado sale en "no habilitado" antes de mirar ingresos', async () => {
+    await expect(
+      stationPreviewVerdict(clientWith([]), { target, ticket: { status: 'pendiente_pago' }, now }),
+    ).resolves.toEqual({ outcome: 'not_ready', errorCode: 'PLU05' })
+  })
+
+  it('una entrada general en la entrada en calor sale en ámbar', async () => {
+    const holderTarget = { ticketId: 't-1', holder: { credential_scopes: ['gate_tickets'] } }
+    await expect(
+      stationPreviewVerdict(clientWith([]), { target: holderTarget, ticket: paid, zoneScope: WARMUP, now }),
+    ).resolves.toEqual({ outcome: 'wrong_zone', errorCode: 'PLU16' })
+  })
+
+  it('si la base falla (error o excepción) no rechaza: el commit decide', async () => {
+    const failing = {
+      from: () => {
+        const query = { select: () => query, eq: () => query, in: () => query, limit: async () => ({ data: null, error: { message: 'timeout' } }) }
+        return query
+      },
+    }
+    const throwing = { from: () => { throw new Error('pooler caído') } }
+    for (const client of [failing, throwing]) {
+      await expect(stationPreviewVerdict(client, { target, ticket: paid, now })).resolves.toBeNull()
+      await expect(stationPreviewVerdict(client, { target: athlete, zoneScope: WARMUP, now })).resolves.toBeNull()
+    }
+  })
+
+  it('sin credencial identificada no hay veredicto', async () => {
+    await expect(stationPreviewVerdict(clientWith([]), { target: null, now })).resolves.toBeNull()
+  })
+})
