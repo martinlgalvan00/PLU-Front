@@ -83,15 +83,9 @@ const COORDINATOR_ALLOWED = [
   'GET /api/events/:eventSlug/door-sheet',
   // Vigencia de una entrada puntual (admin.checkin.override).
   'PUT /api/tickets/:ticketId/access-override',
-  // Habilitar entradas en la puerta (admin.tickets.enable): ver el comprobante
-  // de una transferencia pendiente y aprobarla, rechazarla, reabrirla o
-  // saldarla en efectivo. Toca plata: decisión pendiente del usuario (10/12).
-  'GET /api/tickets/orders/:orderId/proof',
-  'GET /api/tickets/orders/:orderId/proof-url',
-  'POST /api/tickets/orders/:orderId/approve',
-  'POST /api/tickets/orders/:orderId/reject',
-  'POST /api/tickets/orders/:orderId/reopen',
-  'POST /api/tickets/orders/:orderId/settle',
+  // Sin plata (10/12, decisión del usuario): comprobantes y aprobar, rechazar,
+  // reabrir o saldar órdenes quedan en Finanzas. Si alguna vuelve a esta lista,
+  // es porque alguien le devolvió admin.tickets.enable al rol.
 ]
 
 function supabaseDouble() {

@@ -493,15 +493,15 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'admin.payments.approve',
     'admin.event_team.write',
   ],
-  // Puerta de los eventos asignados: equipo, zonas, lista, escaneo,
-  // habilitar entradas de ese evento y forzar un ingreso pago.
-  // Sin cobros de atletas, inscripciones ni edición del evento.
+  // Puerta de los eventos asignados: equipo, zonas, lista, escaneo, seguimiento
+  // de escaneos y forzar un ingreso pago. Nada de plata (10/12, decisión del
+  // usuario): ni comprobantes ni habilitar órdenes de entradas, que siguen en
+  // Finanzas. Tampoco cobros de atletas, inscripciones ni edición del evento.
   coordinador_seguridad: [
     'admin.events.read',
     'admin.checkin.execute',
     'admin.checkin.audit',
     'admin.event_team.write',
-    'admin.tickets.enable',
     'admin.checkin.override',
   ],
 })
