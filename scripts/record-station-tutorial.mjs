@@ -317,8 +317,8 @@ async function mockStationApi(page, zoneScope) {
         registrationId: 'demo-reg-1',
         credentialHash: await hashDoorToken(salt, TOKENS.athlete),
         athleteName: PEOPLE.athlete.name,
-        // Lo que muestra la lista "por sincronizar": nunca el documento entero.
-        documentLast4: '4821',
+        // Misma forma que la lista real del puesto (stationCheckinAllowlist):
+        // sin huella ni últimos cuatro del documento ni número de socio.
         category: 'Raw',
         division: 'Open',
         status: 'confirmada',
@@ -782,7 +782,7 @@ const CHAPTERS = {
       await step(page, this, 3, 'El número de arriba cuenta cuántos faltan enviar.', pendingChip(page), { hold: 2400 })
       await step(page, this, 4, 'Tocalo para ver quiénes son.', pendingChip(page), { hold: 1200 })
       await tap(page, pendingChip(page), { after: 500 })
-      await step(page, this, 4, 'Nombre, últimos cuatro del DNI y hora.', pendingPanel(page), { hold: 3200 })
+      await step(page, this, 4, 'Nombre, si es atleta o entrada, y la hora.', pendingPanel(page), { hold: 3200 })
       await tap(page, page.getByRole('button', { name: /cerrar lista/i }), { after: 400 })
       await context.setOffline(false)
       await page.evaluate(() => window.dispatchEvent(new Event('online')))

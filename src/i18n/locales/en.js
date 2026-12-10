@@ -1434,7 +1434,7 @@ export default {
               'The signal drops: Offline shows up at the top right.',
               'Keep scanning and confirming as usual. The card comes from the list on the phone.',
               'Dashed green: let in and saved. The number at the top counts how many are left to send.',
-              'Tap that number to see who they are: name and last four digits of their ID.',
+              'Tap that number to see who they are: name, whether it is an athlete or a ticket, and the time.',
               'When the signal is back they are sent on their own. Do not leave the station or switch phones until the number disappears.',
             ],
           },
