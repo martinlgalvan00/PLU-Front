@@ -71,11 +71,17 @@ export async function prepareCommon(data, { duration, portrait = true }) {
     // La fecha del torneo tal como la trae el evento ("12–13 dic 2026").
     dateLine: String(event.dateLine ?? ''),
     // Las fechas crudas (ISO), para el que las compone a su manera.
-    dates: { startsAt: event.startsAt ?? null, endsAt: event.endsAt ?? null, day: slot?.date ?? null },
+    dates: {
+      startsAt: event.startsAt ?? null,
+      endsAt: event.endsAt ?? null,
+      day: slot?.date ?? null,
+    },
     // El idioma de la app, para el que compone fechas con Intl.
     locale: data.locale === 'en' ? 'en-US' : 'es-AR',
     // En números, como un afiche: SU día si ya tiene turno, si no el torneo.
-    posterDate: slot?.date ? storyPosterDate(slot.date) : storyPosterDate(event.startsAt, event.endsAt),
+    posterDate: slot?.date
+      ? storyPosterDate(slot.date)
+      : storyPosterDate(event.startsAt, event.endsAt),
   }
 
   const script = K.storyScript(duration, {

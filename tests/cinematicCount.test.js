@@ -5,11 +5,10 @@ import {
   posterDateParts,
 } from '../src/services/storyDesigns/cinematicActs.js'
 
-// Los tramos de la cuenta en los guiones de 7, 15 y 20 s (start, golpe, fin).
+// Los tramos de la cuenta en los guiones de 15 y 20 s (start, golpe, fin, tempo).
 const ACTS = {
-  7: { start: 3, impact: 3.4, end: 4.4 },
-  15: { start: 6.2, impact: 6.95, end: 9.5 },
-  20: { start: 8, impact: 8.8, end: 12 },
+  15: { start: 6.6, impact: 7.35, end: 9.1, tempo: 1 },
+  20: { start: 8.8, impact: 9.8, end: 12, tempo: 1.28 },
 }
 const PROFILES = ['elegante', 'cinematico', 'intenso']
 
@@ -32,6 +31,19 @@ describe('Acto III: tiempos de la cuenta regresiva', () => {
         // La salida cierra el acto.
         expect(times.exit.end).toBe(act.end)
         expect(times.exit.start).toBeGreaterThan(act.impact)
+        // La salida es una transición de escena: nunca en pocos cuadros.
+        expect(times.exit.end - times.exit.start).toBeGreaterThanOrEqual(0.65)
+        // El barrido satinado pasa una sola vez, con el pulso del golpe ya apagado
+        // y, como mucho, en el primer tramo de la salida (la cifra apenas se aleja).
+        expect(times.sheen).not.toBeNull()
+        expect(times.sheen.start).toBeGreaterThanOrEqual(
+          times.echo.start + times.echo.duration - 1e-9,
+        )
+        const exitSpan = times.exit.end - times.exit.start
+        expect(times.sheen.start + times.sheen.duration).toBeLessThanOrEqual(
+          times.exit.start + 0.4 * exitSpan + 1e-9,
+        )
+        expect(times.sheen.duration).toBeGreaterThanOrEqual(0.45)
       })
     }
   }
@@ -50,16 +62,29 @@ describe('Acto III: perfiles', () => {
   it('cada perfil tiene su coreografía, no solo otra velocidad', () => {
     const [elegant, cinematic, intense] = PROFILES.map((id) => actProfile({ id }).count)
     // Más fuerza = el número entra desde más lejos, aterriza más rápido y se
-    // pliega en la línea con un pliegue más acelerado y un destello mayor.
+    // aleja más al salir, con un destello mayor en la línea. Ninguno lo
+    // deforma: la salida es en profundidad, con escala pareja.
     expect(elegant.from).toBeLessThan(cinematic.from)
     expect(cinematic.from).toBeLessThan(intense.from)
     expect(elegant.land).toBeGreaterThan(intense.land)
     expect(elegant.collapse).toBeLessThan(intense.collapse)
-    expect(elegant.fold).toBeLessThan(intense.fold)
+    expect(elegant.recede).toBeLessThan(cinematic.recede)
+    expect(cinematic.recede).toBeLessThan(intense.recede)
+    for (const profile of [elegant, cinematic, intense]) expect(profile.fold).toBeUndefined()
     // Gestos propios: solo el intenso se pasa al aterrizar.
     expect(intense.overshoot).toBeGreaterThan(0)
     expect(elegant.overshoot).toBe(0)
     expect(cinematic.overshoot).toBe(0)
+    // El brillo satinado es la firma del elegante; en el intenso apenas se ve.
+    expect(elegant.sheen).toBeGreaterThan(cinematic.sheen)
+    expect(cinematic.sheen).toBeGreaterThan(intense.sheen)
+  })
+
+  it('el barrido satinado aparece cuando hay pausa y no en la cuenta comprimida', () => {
+    expect(
+      countActTimes({ start: 8.6, impact: 9.6, end: 12.5 }, 'elegante').sheen.duration,
+    ).toBeCloseTo(1.2, 9)
+    expect(countActTimes({ start: 5, impact: 5.4, end: 6.1 }, 'elegante').sheen).toBeNull()
   })
 
   it('un perfil desconocido o ausente cae en cinemático', () => {

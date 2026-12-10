@@ -1,4 +1,5 @@
 import { storyKit as K } from '../storyCardService.js'
+import { CURVES } from './cinematicMotion.js'
 
 /**
  * Gala cinematográfica, modo Estético — Acto III, la cuenta regresiva.
@@ -46,9 +47,9 @@ export const CUT_Y = 1000
 //   from: escala con la que entra el número · land: cuánto tarda en aterrizar
 //   blur: desenfoque de movimiento al entrar y al salir · flare: destello sobre
 //   la línea · echo: brillo del pulso de luz del golpe · collapse: el destello
-//   cuando el número termina de plegarse en la línea · fold: la curva del
-//   pliegue (0 parejo, 1 acelerado) · overshoot: el número se pasa apenas y
-//   vuelve (solo intenso)
+//   de la línea cuando el número termina de irse · recede: cuánto se aleja el
+//   número al salir (escala pareja, nunca se aplasta) · overshoot: el número
+//   se pasa apenas y vuelve (solo intenso)
 // Cierre (cinematicFinale.js):
 //   rise: lo que tarda el primer renglón en subir · fall: lo que tarda el
 //   último en caer · settle: escala del título al llegar · flare: destello ·
@@ -62,9 +63,10 @@ const PROFILES = Object.freeze({
       blur: 0.35,
       flare: 0.3,
       echo: 0.2,
-      collapse: 0.2,
-      fold: 0,
+      collapse: 0.12,
+      recede: 0.08,
       overshoot: 0,
+      sheen: 0.42,
     },
     finale: { rise: 0.95, fall: 0.5, settle: 1.025, flare: 0.35, focus: 0.9 },
   },
@@ -75,9 +77,10 @@ const PROFILES = Object.freeze({
       blur: 0.8,
       flare: 0.65,
       echo: 0.38,
-      collapse: 0.5,
-      fold: 0.7,
+      collapse: 0.3,
+      recede: 0.12,
       overshoot: 0,
+      sheen: 0.34,
     },
     finale: { rise: 0.75, fall: 0.3, settle: 1.05, flare: 0.7, focus: 0.7 },
   },
@@ -88,9 +91,10 @@ const PROFILES = Object.freeze({
       blur: 1,
       flare: 0.95,
       echo: 0.55,
-      collapse: 0.85,
-      fold: 1,
+      collapse: 0.55,
+      recede: 0.16,
       overshoot: 0.02,
+      sheen: 0.24,
     },
     finale: { rise: 0.55, fall: 0.2, settle: 1.075, flare: 1, focus: 0.5 },
   },
@@ -169,7 +173,10 @@ export function textSprite(
   const descent = Math.max(0, metrics.actualBoundingBoxDescent || 0)
   const margin = pad || Math.ceil(size * 0.12) + stroke
   const canvas = canvasOf(width + margin * 2, ascent + descent + margin * 2)
-  const ctx = canvas.getContext('2d')
+  // En CPU: Chrome rasteriza el texto por GPU o por CPU según los lienzos vivos
+  // al armar la escena, y dos armados seguidos daban bytes distintos (la imagen
+  // fija no coincidía con el último cuadro del video).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const baseline = margin + ascent
   ctx.font = font
   ctx.textAlign = 'left'
@@ -189,6 +196,49 @@ export function textSprite(
 }
 
 export const metalFill = (color) => (ctx, baseline, size) => K.metal(ctx, color, baseline, size)
+
+// La cifra tallada: satinado direccional (la luz entra de arriba a la izquierda,
+// como la banda de reflejo de toda la pieza) y un canto en acero que asoma
+// hacia abajo a la derecha, del 2 % del cuerpo. Sin biseles ni sombras duras:
+// se lee como una pieza, no como un número en 3D.
+const SCULPT = Object.freeze({
+  stops: Object.freeze([
+    [0, '#ffffff'],
+    [0.36, '#f0f5f9'],
+    [0.62, '#cbd8e4'],
+    [1, '#8ea5b9'],
+  ]),
+  depth: 0.02,
+  near: [96, 116, 138], // el canto junto a la cara
+  far: [20, 32, 48], // el fondo del canto
+})
+
+function sculptFill(ctx, baseline, size) {
+  const gradient = ctx.createLinearGradient(0, baseline - size * 0.76, size * 0.34, baseline)
+  for (const [at, color] of SCULPT.stops) gradient.addColorStop(at, color)
+  return gradient
+}
+
+/** Un renglón display tallado: la cara de `textSprite` sobre su canto. */
+export function sculptedSprite(measure, text, options) {
+  const face = textSprite(measure, text, { ...options, fill: sculptFill })
+  const steps = Math.max(2, Math.round(options.size * SCULPT.depth))
+  const canvas = canvasOf(face.canvas.width, face.canvas.height)
+  // En CPU, como la cara (ver textSprite).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `${options.weight} ${options.size}px ${options.family}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${options.spacing ?? 0}px`
+  for (let k = steps; k >= 1; k -= 1) {
+    const mix = k / steps
+    const [r, g, b] = SCULPT.near.map((value, i) => Math.round(lerp(value, SCULPT.far[i], mix)))
+    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+    ctx.fillText(text, face.left + k * 0.5, face.baseline + k)
+  }
+  ctx.drawImage(face.canvas, 0, 0)
+  return { ...face, canvas }
+}
 
 /**
  * Dibuja una capa con su línea de base en (x, y), escalada `scale` alrededor
@@ -250,12 +300,11 @@ const COUNT = Object.freeze({
   width: 900, // ancho máximo de las cifras
   word: 60, // cuerpo de FALTAN / DÍAS
   wordTrack: 16, // espaciado asentado de las palabras
-  wordOpen: 40, // espaciado con el que entran
+  wordSpread: 1.14, // la palabra entra abierta y se cierra hasta su espaciado
   gap: 72, // aire entre el número y cada palabra
   echo: 1.22, // escala hasta la que se abre el pulso de luz del golpe
-  push: 0.03, // lo que la cámara se acerca al número mientras está quieto
-  exit: 0.6, // lo que tarda la salida (el número se pliega en la línea)
-  fold: 0.68, // parte de la salida en la que el número se pliega; el resto, la línea se abre
+  push: 0.045, // lo que la cámara se acerca al número mientras está quieto
+  exit: 0.8, // lo que tarda la salida (el número se aleja y se disuelve hacia la línea)
   handoff: 0.3, // medio ancho de la línea que recibe el cierre, en anchos de cuadro
   textOnly: 300, // tope del cuerpo de "ES HOY" / "ES MAÑANA"
 })
@@ -264,12 +313,44 @@ const COUNT = Object.freeze({
 // anterior la apaga en ese mismo tramo).
 const LINE_HANDOVER = 0.15
 
-// FALTAN / DÍAS se dibujan en cada cuadro (el espaciado se anima): acá solo se
-// miden.
+// FALTAN / DÍAS: una capa por letra, porque entran como el «COMPITO EN…» del
+// cierre (un solo lenguaje en todo el video): cada letra sube desde su línea
+// de base, empezando por las del centro, mientras la palabra entera se cierra.
 function countWord(measure, text, fonts) {
   if (!text) return null
-  measure.font = `500 ${COUNT.word}px ${fonts.display}`
-  return { text, cap: measure.measureText('H').actualBoundingBoxAscent || COUNT.word * 0.7 }
+  const font = `500 ${COUNT.word}px ${fonts.display}`
+  const chars = Array.from(text)
+  const sprites = chars.map((char) =>
+    char.trim()
+      ? textSprite(measure, char, {
+          weight: 500,
+          size: COUNT.word,
+          family: fonts.display,
+          fill: ICE,
+        })
+      : null,
+  )
+  measure.font = font
+  measure.letterSpacing = '0px'
+  const cap = measure.measureText('H').actualBoundingBoxAscent || COUNT.word * 0.7
+  const edge = (index) =>
+    measure.measureText(chars.slice(0, index).join('')).width + index * COUNT.wordTrack
+  const left = CX - (edge(chars.length) - COUNT.wordTrack) / 2
+  // De izquierda a derecha: desde el centro hacia afuera, a mitad de camino
+  // FALTAN se leía «ALTA» (otra palabra) y DÍAS, «ÍA».
+  const letters = sprites
+    .map((sprite, index) =>
+      sprite
+        ? {
+            sprite,
+            soft: softened(sprite.canvas, 7),
+            x: left + edge(index) + sprite.width / 2,
+            order: index / Math.max(1, chars.length - 1),
+          }
+        : null,
+    )
+    .filter(Boolean)
+  return { text, cap, letters }
 }
 
 /**
@@ -299,15 +380,15 @@ export function buildCountAct(scene, measure) {
       maxWidth: TEXT_WIDTH,
       spacing: 4,
     })
-    const hero = textSprite(measure, text, {
+    const hero = sculptedSprite(measure, text, {
       weight: 600,
       size,
       family: display,
-      fill: metalFill(ICE),
       spacing: 4,
     })
     hero.soft = softened(hero.canvas, 14)
     hero.glow = softened(hero.canvas, 36)
+    hero.sheen = canvasOf(hero.canvas.width, hero.canvas.height)
     return {
       hero,
       before: null,
@@ -325,16 +406,16 @@ export function buildCountAct(scene, measure) {
     minSize: 300,
     maxWidth: COUNT.width,
   })
-  const hero = textSprite(measure, value, {
+  const hero = sculptedSprite(measure, value, {
     weight: 600,
     size,
     family: display,
-    fill: metalFill(ICE),
   })
   // Dos desenfoques: uno corto para el movimiento y uno ancho para el pulso
   // de luz del golpe (con el corto, el pulso se leía como una copia corrida).
   hero.soft = softened(hero.canvas, 16)
   hero.glow = softened(hero.canvas, 40)
+  hero.sheen = canvasOf(hero.canvas.width, hero.canvas.height)
   const baseline = lineY + hero.cap / 2
   const before = countWord(
     measure,
@@ -380,17 +461,34 @@ export function countActTimes(act, profile = 'cinematico') {
   const pre = Math.max(0.2, act.impact - act.start)
   const after = Math.max(0.4, act.end - act.impact)
   const land = Math.min(p.land, pre * 0.6)
-  const exit = Math.min(COUNT.exit, after * 0.32)
+  // En 20 s (tempo > 1) las entradas, el pulso, el satinado y la salida van
+  // más lentos; el aterrizaje no: es el golpe.
+  const k = Math.max(1, act.tempo ?? 1)
+  // La salida es una transición de escena (~0,7 s), nunca menos de 0,45 s:
+  // irse en pocos cuadros es un salto de luz fuera de golpe.
+  const exit = Math.min(COUNT.exit * k, Math.max(0.45, after * 0.42))
+  // El barrido satinado: una sola pasada mientras el número está quieto; puede
+  // seguir en el primer tramo de la salida, cuando la cifra apenas se aleja.
+  // Si no hay tiempo, no hay barrido.
+  // Arranca cuando se apagó el pulso del golpe y DÍAS ya va por la mitad.
+  const settled =
+    act.impact +
+    Math.max(
+      Math.min(0.6 * k, after * 0.4),
+      Math.min(0.2, after * 0.12) + Math.min(0.25, after * 0.15),
+    )
+  const sheenSpan = Math.min(1.2 * k, act.end - exit * 0.6 - settled)
   return {
-    words: { start: act.start, duration: Math.min(0.55, pre * 0.85) },
+    words: { start: act.start, duration: Math.min(0.55 * k, pre * 0.85) },
     line: { start: act.start, end: act.impact },
     land: { start: act.impact - land, end: act.impact },
     after: {
       start: act.impact + Math.min(0.2, after * 0.12),
-      duration: Math.min(0.5, after * 0.3),
+      duration: Math.min(0.5 * k, after * 0.3),
     },
-    echo: { start: act.impact, duration: Math.min(0.6, after * 0.4) },
+    echo: { start: act.impact, duration: Math.min(0.6 * k, after * 0.4) },
     exit: { start: act.end - exit, end: act.end },
+    sheen: sheenSpan >= 0.45 ? { start: settled, duration: sheenSpan } : null,
   }
 }
 
@@ -428,15 +526,14 @@ export function drawCountAct(ctx, scene, t) {
   const y = act.baseline
 
   // La salida: las palabras se cierran hacia la línea y se apagan; el número
-  // se pliega en ella (queda una raya de luz del ancho de la cifra) y la raya
-  // se abre: de esa misma línea nace el título del cierre. Es el gesto
-  // contrario al golpe y distinto de la salida de los escudos (la cámara los
-  // atraviesa): dos salidas seguidas iguales se leían como plantilla.
-  const exitSpan = times.exit.end - times.exit.start
-  const u = phase(t, times.exit.start, exitSpan)
-  const words = easeInCubic(clamp01(u / 0.45))
-  const foldRaw = clamp01(u / COUNT.fold)
-  const fold = lerp(easeInOutSine(foldRaw), easeInCubic(foldRaw), p.fold)
+  // se aleja en profundidad (escala pareja: nunca se aplasta) mientras se
+  // disuelve en la bruma de arriba hacia abajo, y en su base queda la línea
+  // encendida, que se abre: de esa misma línea nace el título del cierre. Es
+  // distinta de la salida de los escudos (la cámara los atraviesa): dos
+  // salidas seguidas iguales se leían como plantilla.
+  const u = phase(t, times.exit.start, times.exit.end - times.exit.start)
+  const depth = u > 0 ? CURVES.gentle(u) : 0
+  const words = CURVES.gentle(clamp01(u / 0.6))
   const fade = 1 - words
 
   // Anticipación: la línea del apellido (la apaga el Acto II en sus primeros
@@ -465,22 +562,8 @@ export function drawCountAct(ctx, scene, t) {
 
   // Las palabras: FALTAN se asienta cerrando el espaciado durante la
   // anticipación; DÍAS, después del golpe.
-  const drawWord = (sprite, wy, start, duration, direction) => {
-    if (!sprite) return
-    const q = easeOutCubic(phase(t, start, duration))
-    if (q <= 0) return
-    ctx.save()
-    ctx.globalAlpha = q * fade * 0.92
-    ctx.font = `500 ${COUNT.word}px ${scene.fonts.display}`
-    ctx.fillStyle = ICE
-    ctx.textBaseline = 'alphabetic'
-    // Al salir se acercan a la línea (FALTAN baja, DÍAS sube).
-    const drift = direction * ((1 - q) * 14 - words * 46)
-    K.trackedCenter(ctx, sprite.text, CX, wy + drift, lerp(COUNT.wordOpen, COUNT.wordTrack, q))
-    ctx.restore()
-  }
-  drawWord(act.before, act.beforeY, times.words.start, times.words.duration, -1)
-  drawWord(act.after, act.afterY, times.after.start, times.after.duration, 1)
+  drawCountWord(ctx, act.before, act.beforeY, times.words, t, fade, -words)
+  drawCountWord(ctx, act.after, act.afterY, times.after, t, fade, words)
 
   // El número: entra entero en el aterrizaje (escala, alfa y desenfoque de
   // movimiento), se queda acercándose apenas y sale plegándose en la línea.
@@ -495,13 +578,15 @@ export function drawCountAct(ctx, scene, t) {
   scale *= 1 + COUNT.push * hold
   const alpha = clamp01(landing * 1.6)
   // Desenfocado mientras viaja; nítido del todo en el golpe (es el cuadro más
-  // limpio del acto) y apenas desenfocado mientras se pliega.
-  const blur = Math.max(p.blur * (1 - clamp01(landing / 0.7)), fold * 0.5 * p.blur)
+  // limpio del acto) y otra vez apenas desenfocado mientras se aleja.
+  const blur = Math.max(p.blur * (1 - clamp01(landing / 0.7)), depth * 0.6 * p.blur)
+  const away = scale * lerp(1, 1 - p.recede, depth)
 
-  if (fold <= 0) {
-    drawFocused(ctx, hero, CX, y, { alpha, scale, blur, ox: CX, oy: y - hero.cap / 2 })
-  } else {
-    drawFolding(ctx, act, scale, fold, blur, u, p)
+  if (u <= 0) drawFocused(ctx, hero, CX, y, { alpha, scale, blur, ox: CX, oy: y - hero.cap / 2 })
+  else drawReceding(ctx, act, { scale: away, u, blur, p })
+  if (times.sheen) {
+    const s = phase(t, times.sheen.start, times.sheen.duration)
+    if (s > 0 && s < 1) drawSheen(ctx, hero, y, away, s, p.sheen * (1 - CURVES.move(u)))
   }
 
   // El eco: en el golpe, un pulso de luz con la forma de la cifra se abre
@@ -512,7 +597,7 @@ export function drawCountAct(ctx, scene, t) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     drawSprite(ctx, hero, CX, y, {
-      alpha: p.echo * (1 - easeOutCubic(e)) * (1 - fold),
+      alpha: p.echo * (1 - easeOutCubic(e)) * (1 - depth),
       scale: scale * lerp(1, COUNT.echo, easeOutCubic(e)),
       image: hero.glow,
       ox: CX,
@@ -523,44 +608,131 @@ export function drawCountAct(ctx, scene, t) {
 }
 
 /**
- * El número plegándose en la línea: se aplasta hacia ella (más ancho y más
- * brillante a medida que se achica) hasta ser una raya del ancho de la
- * cifra, que después se abre hasta el ancho que recibe el cierre.
+ * Una palabra de la cuenta entrando como el «COMPITO EN…» del cierre: cada
+ * letra sube desde su línea de base (recortada ahí, como si saliera de una
+ * ranura de luz), las del centro primero, con una estela desenfocada que se
+ * apaga al llegar; la palabra entera se cierra de `wordSpread` a su espaciado.
+ * `exit` (0 a 1) la acerca a la línea del número al salir: FALTAN baja y DÍAS
+ * sube (el signo dice hacia dónde).
  */
-function drawFolding(ctx, act, scale, fold, blur, u, p) {
-  const { hero } = act
-  const cy = act.lineY
-  const sy = scale * lerp(1, 0.012, fold)
-  const sx = scale * lerp(1, 1.08, fold)
-  const left = CX - hero.left - hero.width / 2
-  const top = act.baseline - hero.baseline
-  const draw = (image, alpha) => {
-    if (alpha <= 0.002) return
+function drawCountWord(ctx, word, y, { start, duration }, t, fade, exit) {
+  if (!word) return
+  const spread = lerp(COUNT.wordSpread, 1, easeOutCubic(phase(t, start, duration)))
+  const baseline = y + exit * -46
+  for (const letter of word.letters) {
+    // Una ola corta: la palabra sube casi entera y se lee desde el comienzo.
+    const q = phase(t, start + letter.order * duration * 0.2, duration * 0.8)
+    const alpha = clamp01(q * 3) * fade * 0.92
+    if (alpha <= 0.002) continue
+    const rise = CURVES.reveal(q)
+    const x = CX + (letter.x - CX) * spread
+    const drop = (1 - rise) * word.cap * 1.05
     ctx.save()
-    ctx.globalAlpha = Math.min(1, alpha)
-    ctx.translate(CX, cy)
-    ctx.scale(sx, sy)
-    ctx.translate(-CX, -cy)
-    ctx.drawImage(image, left, top)
+    if (rise < 1) {
+      ctx.beginPath()
+      ctx.rect(
+        x - letter.sprite.width,
+        baseline - word.cap * 2,
+        letter.sprite.width * 2,
+        word.cap * 2 + 4,
+      )
+      ctx.clip()
+      for (const k of [1 / 3, 2 / 3]) {
+        drawSprite(ctx, letter.sprite, x, baseline + drop + k * 40 * (1 - rise), {
+          alpha: alpha * 0.4 * (1 - k) * (1 - rise),
+          image: letter.soft,
+        })
+      }
+    }
+    drawSprite(ctx, letter.sprite, x, baseline + drop, { alpha })
     ctx.restore()
   }
-  const b = clamp01(blur)
-  const body = 1 - clamp01((fold - 0.85) / 0.15)
-  draw(hero.canvas, body * (1 - b))
-  draw(hero.soft, body * b)
-  // La luz se concentra a medida que se pliega.
+}
+
+/**
+ * El barrido satinado: una franja de luz en diagonal que recorre la cifra una
+ * sola vez mientras está quieta (recortada a su forma; entra y sale sin
+ * corte). Es el brillo del metal, no un destello: no cambia la luz del cuadro.
+ */
+function drawSheen(ctx, hero, y, scale, s, strength) {
+  const layer = hero.sheen
+  const lctx = layer?.getContext('2d')
+  if (!lctx || strength <= 0) return
+  const { width: w, height: h } = layer
+  const dx = 1 / Math.hypot(1, 0.45)
+  const dy = 0.45 * dx
+  const band = w * 0.22
+  const center = lerp(-band, w * dx + h * dy + band, easeInOutSine(s))
+  const gradient = lctx.createLinearGradient(
+    (center - band) * dx,
+    (center - band) * dy,
+    (center + band) * dx,
+    (center + band) * dy,
+  )
+  gradient.addColorStop(0, 'rgba(235, 245, 255, 0)')
+  gradient.addColorStop(0.5, 'rgba(235, 245, 255, 1)')
+  gradient.addColorStop(1, 'rgba(235, 245, 255, 0)')
+  lctx.globalCompositeOperation = 'source-over'
+  lctx.clearRect(0, 0, w, h)
+  lctx.fillStyle = gradient
+  lctx.fillRect(0, 0, w, h)
+  lctx.globalCompositeOperation = 'destination-in'
+  lctx.drawImage(hero.canvas, 0, 0)
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
-  draw(hero.glow, fold * 0.55 * body)
+  drawSprite(ctx, hero, CX, y, {
+    alpha: strength * Math.sin(Math.PI * s),
+    scale,
+    image: layer,
+    ox: CX,
+    oy: y - hero.cap / 2,
+  })
   ctx.restore()
+}
 
-  // La raya: aparece cuando el número ya es casi una línea y se abre.
-  const spread = phase(u, COUNT.fold - 0.08, 1 - COUNT.fold + 0.08)
-  if (spread > 0) {
-    const from = (hero.width / 2) * sx
-    drawCutLine(ctx, cy, lerp(from, act.exitLine.half, easeOutCubic(spread)), clamp01(spread * 3))
-    // El destello del pliegue: breve, sobre la línea.
-    const flash = Math.sin(Math.PI * clamp01(spread * 1.6)) * p.collapse
-    if (flash > 0.01) K.drawFlare(ctx, CX, cy, flash, lerp(120, WIDTH * 0.34, easeOutCubic(spread)))
+/**
+ * El número yéndose: se aleja (escala pareja, la cifra nunca se deforma) y se
+ * disuelve de arriba hacia abajo con un borde suave; la línea se enciende en
+ * su base y se abre hasta el ancho que recibe el cierre.
+ */
+function drawReceding(ctx, act, { scale, u, blur, p }) {
+  const { hero } = act
+  const layer = hero.sheen
+  const lctx = layer?.getContext('2d')
+  const oy = act.baseline - hero.cap / 2
+  if (lctx) {
+    // El borde de la disolución baja por la cifra (en coordenadas de la capa):
+    // arriba ya es bruma, abajo sigue entera.
+    const softness = hero.cap * 0.5
+    const top = hero.baseline - hero.cap - softness / 2
+    const edge = lerp(top, hero.baseline + softness / 2, CURVES.move(u))
+    const b = clamp01(blur)
+    lctx.globalCompositeOperation = 'source-over'
+    lctx.globalAlpha = 1
+    lctx.clearRect(0, 0, layer.width, layer.height)
+    lctx.globalAlpha = 1 - b
+    lctx.drawImage(hero.canvas, 0, 0)
+    if (hero.soft && b > 0.02) {
+      lctx.globalAlpha = b
+      lctx.drawImage(hero.soft, 0, 0)
+    }
+    lctx.globalAlpha = 1
+    const mask = lctx.createLinearGradient(0, edge - softness / 2, 0, edge + softness / 2)
+    mask.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    mask.addColorStop(1, 'rgba(0, 0, 0, 1)')
+    lctx.globalCompositeOperation = 'destination-in'
+    lctx.fillStyle = mask
+    lctx.fillRect(0, 0, layer.width, layer.height)
+    lctx.globalCompositeOperation = 'source-over'
+    drawSprite(ctx, hero, CX, act.baseline, { scale, image: layer, ox: CX, oy })
   }
+
+  // La línea: se enciende en la base de la cifra mientras la disolución baja
+  // y se abre hasta el ancho que recibe el cierre (llega entera al final).
+  const lit = CURVES.gentle(clamp01((u - 0.15) / 0.45))
+  const spread = CURVES.shared(phase(u, 0.45, 0.55))
+  const from = (hero.width / 2) * scale
+  drawCutLine(ctx, act.lineY, lerp(from, act.exitLine.half, spread), lit)
+  const flash = Math.sin(Math.PI * spread) * p.collapse * 0.6
+  if (flash > 0.01) K.drawFlare(ctx, CX, act.lineY, flash, lerp(120, WIDTH * 0.34, spread))
 }

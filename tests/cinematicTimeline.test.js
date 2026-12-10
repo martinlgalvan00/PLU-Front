@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { storyPosterDate, storyStillTime, STORY_DEFAULT_MODE, storyMode } from '../src/services/storyCardService.js'
+import {
+  storyPosterDate,
+  storyStillTime,
+  STORY_DEFAULT_MODE,
+  storyMode,
+} from '../src/services/storyCardService.js'
 import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
 describe('gala estética: el guion de cuatro actos', () => {
   it('los actos van uno detrás del otro y cubren todo el video', () => {
-    for (const duration of [7, 15, 20]) {
+    for (const duration of [15, 20]) {
       const { acts, order } = cinematicTimeline(duration)
       expect(order).toEqual(['intro', 'athlete', 'count', 'finale'])
       expect(acts.intro.start).toBe(0)
@@ -23,16 +28,26 @@ describe('gala estética: el guion de cuatro actos', () => {
   it('el de 20 s no es el de 15 estirado: el cierre arranca después y su golpe tiene más anticipación', () => {
     const long = cinematicTimeline(20).acts
     const short = cinematicTimeline(15).acts
-    expect(long.finale.start).toBeCloseTo(12.5, 10)
-    expect(short.finale.start).toBeCloseTo(9.4, 10)
-    expect(long.finale.impact - long.finale.start).toBeGreaterThan(short.finale.impact - short.finale.start)
-    expect(long.intro.impact - long.intro.start).toBeGreaterThan(short.intro.impact - short.intro.start)
+    expect(long.finale.start).toBeCloseTo(12, 10)
+    expect(short.finale.start).toBeCloseTo(9.1, 10)
+    // Y no es solo aire: en 20 s cada acto va más lento (tempo de 1,25 a 1,35).
+    for (const name of ['intro', 'athlete', 'count', 'finale']) {
+      expect(short[name].tempo).toBe(1)
+      expect(long[name].tempo).toBeGreaterThanOrEqual(1.25)
+      expect(long[name].tempo).toBeLessThanOrEqual(1.35)
+    }
+    expect(long.finale.impact - long.finale.start).toBeGreaterThan(
+      short.finale.impact - short.finale.start,
+    )
+    expect(long.intro.impact - long.intro.start).toBeGreaterThan(
+      short.intro.impact - short.intro.start,
+    )
   })
 
-  it('el de 5 s es el condensado: escudos y gran final, sin atleta ni cuenta', () => {
-    const { order, climax, acts } = cinematicTimeline(5)
-    expect(order).toEqual(['intro', 'finale'])
-    expect(climax).toBe(acts.finale.impact)
+  it('en 15 s el atleta tiene tiempo para que el apellido monumental se quede quieto', () => {
+    const { athlete } = cinematicTimeline(15).acts
+    expect(athlete.end - athlete.start).toBeGreaterThanOrEqual(3.9)
+    expect(athlete.end - athlete.impact).toBeGreaterThanOrEqual(2.6)
   })
 
   it('sin cuenta (torneo sin fecha) su tiempo pasa a los otros actos', () => {
@@ -42,13 +57,21 @@ describe('gala estética: el guion de cuatro actos', () => {
     expect(acts.athlete.end - acts.athlete.start).toBeGreaterThan(3.8)
   })
 
-  it('los golpes se pueden correr con marcadores, siempre dentro de su acto', () => {
-    const { acts, impacts, climax } = cinematicTimeline(15, { markers: { finale: 12.4, intro: 40 } })
-    expect(acts.finale.impact).toBe(12.4)
-    expect(climax).toBe(12.4)
-    // Un marcador fuera del acto queda en el borde: el golpe nunca se sale.
-    expect(acts.intro.impact).toBeCloseTo(acts.intro.end - 0.5, 10)
-    expect(impacts).toEqual([acts.intro.impact, acts.athlete.impact, acts.count.impact, 12.4])
+  it('los golpes se pueden correr con marcadores, sin salirse de lo que se puede leer', () => {
+    const { acts, impacts, climax } = cinematicTimeline(15, {
+      markers: { finale: 12.4, intro: 40 },
+    })
+    expect(acts.finale.impact).toBeCloseTo(12.4, 9)
+    expect(climax).toBe(acts.finale.impact)
+    // El marcador corre el acto entero: uno imposible queda donde más lejos
+    // llega la anticipación (1,4 s del guion × 1,8).
+    expect(acts.intro.impact).toBeCloseTo(2.52, 10)
+    expect(impacts).toEqual([
+      acts.intro.impact,
+      acts.athlete.impact,
+      acts.count.impact,
+      acts.finale.impact,
+    ])
   })
 
   it('una duración desconocida usa el guion de 15 s', () => {
