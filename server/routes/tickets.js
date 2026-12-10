@@ -63,7 +63,9 @@ import { PROOF_BUCKET } from '../lib/supabaseAdmin.js'
 async function loadTicketBeforeCheckIn(repository, qrToken) {
   if (typeof repository.locateTicketForCheckIn === 'function') {
     const located = await repository.locateTicketForCheckIn(qrToken)
-    if (!located) throw new HttpError(404, 'Entrada no encontrada.')
+    // Con código: es un veredicto ("no existe"), no una falla de red. Sin él,
+    // la cola del puesto lo reintentaba hasta agotarse (B6).
+    if (!located) throw new HttpError(404, 'Entrada no encontrada.', { code: 'PLU02' })
     // Con el slug, el alcance del puesto se compara sin otra ida a la base.
     return located.event_slug ? { ticket: located, event: { slug: located.event_slug } } : { ticket: located }
   }

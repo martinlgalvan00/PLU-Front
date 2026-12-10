@@ -197,6 +197,22 @@ describe('sincronización del puesto', () => {
     }
   })
 
+  // B6: sin código, la cola lo tomaba por una falla de red y lo reintentaba
+  // hasta agotarse; con PLU02 es un veredicto y se cierra como "no está".
+  it('una entrada que no existe vuelve 404 con PLU02, un veredicto que la cola cierra', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const server = listen(appWith({ checkIn, locateTicketForCheckIn: vi.fn(async () => null) }))
+    try {
+      const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+      expect(response.status).toBe(404)
+      expect(await response.json()).toMatchObject({ code: 'PLU02' })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
   it('un PLU06 vuelve con quién lo registró para que la cola reconozca su propio ingreso', async () => {
     readSessionFromRequest.mockResolvedValue(stationSession())
     const server = listen(
