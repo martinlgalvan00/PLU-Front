@@ -26,6 +26,11 @@
  * Uso (variables del runner de integración, ver scripts/run-integration-tests.mjs):
  *   node scripts/load/door-event-simulation.mjs --attendees 1500 --gates 8 --concurrency 40 --seed 7
  *   (--code-share 0.05 para corridas grandes: el límite de códigos dictados es por minuto)
+ *
+ * Con `--rate N` las llegadas dejan de esperar a que haya un lugar libre: entran
+ * N por segundo (Poisson) pase lo que pase, como la fila real. Es la forma de
+ * ver si la latencia se sostiene o se acumula a un ritmo dado; `--concurrency`
+ * mide en cambio el techo del sistema.
  */
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
@@ -47,6 +52,8 @@ const SEED = Number(args.seed ?? 7)
 const KEEP = args.keep === 'true'
 // Parte de las llegadas que dictan el código en vez de mostrar el QR.
 const CODE_SHARE = Number(args['code-share'] ?? 0.25)
+// Llegadas por segundo a ritmo fijo (modelo abierto). Sin esto, modelo cerrado.
+const RATE = args.rate ? Number(args.rate) : null
 
 const supabaseUrl = process.env.SUPABASE_URL ?? ''
 let supabaseHost = ''
@@ -62,6 +69,17 @@ if (!['127.0.0.1', 'localhost', '::1'].includes(supabaseHost)) {
 if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
   console.error('Falta SUPABASE_SERVICE_ROLE_KEY (service role del Supabase local).')
   process.exit(2)
+}
+
+// Cuántas idas a la base cuesta cada escaneo: en producción cada una es un
+// viaje de red desde la función, así que es lo que más pesa en la latencia.
+const supabaseOrigin = new URL(supabaseUrl).origin
+let databaseCalls = 0
+const nativeFetch = globalThis.fetch
+globalThis.fetch = (input, init) => {
+  const url = typeof input === 'string' ? input : (input?.url ?? String(input))
+  if (url.startsWith(supabaseOrigin)) databaseCalls += 1
+  return nativeFetch(input, init)
 }
 
 const { createApp } = await import('../../server/app.js')
@@ -474,8 +492,32 @@ for (const person of shuffle(people)) {
   }
 }
 const doorStarted = performance.now()
-await pool(shuffle(arrivals), CONCURRENCY)
+const databaseCallsAtDoor = databaseCalls
+const requestsAtDoor = latencies.length
+let maxInFlight = 0
+if (RATE) {
+  let inFlight = 0
+  let at = 0
+  await Promise.all(
+    shuffle(arrivals).map((task) => {
+      at += (-Math.log(1 - random()) / RATE) * 1000
+      return new Promise((resolve) => setTimeout(resolve, at)).then(async () => {
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        try {
+          await task()
+        } finally {
+          inFlight -= 1
+        }
+      })
+    }),
+  )
+} else {
+  await pool(shuffle(arrivals), CONCURRENCY)
+}
 const doorWallMs = performance.now() - doorStarted
+const doorRequests = latencies.length - requestsAtDoor
+const databaseCallsPerScan = doorRequests ? Math.round(((databaseCalls - databaseCallsAtDoor) / doorRequests) * 100) / 100 : null
 
 // Reconexión: la cola del puesto sin señal, y después la cola entera otra vez.
 const syncStats = { accepted: 0, conflicts: 0, replayedOwn: 0, unexpected: 0 }
@@ -576,7 +618,10 @@ const summary = {
   seed: SEED,
   attendees: ATTENDEES,
   gates: GATES,
-  concurrency: CONCURRENCY,
+  concurrency: RATE ? null : CONCURRENCY,
+  arrivalRatePerSecond: RATE,
+  maxInFlight: RATE ? maxInFlight : null,
+  databaseCallsPerScan,
   codeShare: CODE_SHARE,
   requests: latencies.length,
   doorWallMs: Math.round(doorWallMs),

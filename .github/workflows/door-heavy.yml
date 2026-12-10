@@ -1,0 +1,129 @@
+name: Puerta — pruebas pesadas
+
+# Lo que no entra en el CI de cada PR por tiempo: un evento completo simulado,
+# la fila a ritmo de llegada fijo, la carrera sobre una misma entrada y el
+# reinicio de Postgres en plena carga. Todo contra el Supabase LOCAL del
+# runner, con datos sintéticos: los scripts se niegan a correr contra otro host.
+#
+# Corre a pedido (antes de un torneo, después de tocar la puerta) y una vez por
+# semana, para que una regresión de rendimiento no espere al próximo evento.
+on:
+  workflow_dispatch:
+    inputs:
+      attendees:
+        description: Asistentes del evento simulado
+        default: '3000'
+      rate:
+        description: Llegadas por segundo en la corrida a ritmo fijo
+        default: '25'
+  schedule:
+    - cron: '0 9 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: door-heavy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  door-heavy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ATTENDEES: ${{ inputs.attendees || '3000' }}
+      RATE: ${{ inputs.rate || '25' }}
+      AUTH_SECRET: door-heavy-ci-only-secret
+      PAYMENTS_MOCK: 'true'
+      APP_PRODUCTION: 'false'
+      SECURITY_USER_LIFECYCLE_JOB_ENABLED: 'false'
+      SHARED_RATE_LIMIT_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Start Supabase (con reintentos)
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start; then exit 0; fi
+            echo "::warning title=supabase start::intento $attempt falló; reintentando"
+            supabase stop --no-backup || true
+            sleep $((attempt * 20))
+          done
+          echo "::error title=supabase start::no levantó en 3 intentos"
+          exit 1
+      - run: supabase db reset
+      - name: Export Supabase local connection as env vars
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          {
+            echo "SUPABASE_URL=${API_URL}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY}"
+            echo "LOAD_SUPABASE_URL=${API_URL}"
+            echo "LOAD_SERVICE_KEY=${SERVICE_ROLE_KEY}"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Suite adversarial (Postgres real, sin reintentos)
+        run: npx vitest run --project integration tests/integration/doorAdversarial.integration.test.js
+      - name: Evento completo, techo del sistema
+        # Modelo cerrado: 50 pedidos en vuelo todo el tiempo. Conciliación
+        # contra la base al final; cualquier diferencia corta con exit 1.
+        run: |
+          node scripts/load/door-event-simulation.mjs \
+            --attendees "$ATTENDEES" --gates 14 --concurrency 50 --seed 23 --code-share 0.02 \
+            | tee simulation-closed.json
+      - name: Evento completo, fila a ritmo fijo
+        # Modelo abierto: las llegadas no esperan a que haya lugar. Si la
+        # latencia se acumula a este ritmo, acá se ve.
+        run: |
+          node scripts/load/door-event-simulation.mjs \
+            --attendees "$ATTENDEES" --gates 14 --rate "$RATE" --seed 29 --code-share 0.02 \
+            | tee simulation-open.json
+      - name: Sembrar la base de carga
+        run: |
+          docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres \
+            -v n=6000 -v slug=load-door < scripts/load/seed-door-load.sql
+      - name: Carrera sobre una misma entrada, entradas distintas y reintentos
+        # 200 pedidos simultáneos sobre una entrada (tiene que quedar una fila),
+        # 1.000 entradas distintas y 200 reenvíos de un ingreso ya confirmado.
+        run: |
+          node scripts/load/door-checkin-load.mjs \
+            --slug load-door --same 200 --distinct 1000 --concurrency 50 --retry 200 \
+            | tee race-same.json
+      - name: Reinicio de Postgres en plena carga
+        run: |
+          node scripts/load/door-restart-chaos.mjs \
+            --slug load-door --container supabase_db_PLU-Front \
+            --tickets 4500 --concurrency 12 --restart-after 150 \
+            | tee chaos-restart.json
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "### Puerta — pruebas pesadas"
+            for file in simulation-closed.json simulation-open.json; do
+              [ -f "$file" ] || continue
+              node -e "
+                const text = require('fs').readFileSync('$file', 'utf8')
+                const s = JSON.parse(text.slice(text.lastIndexOf('\n{')))
+                const l = s.latencyMs
+                console.log('- **$file**: ' + (s.pass ? 'pasa' : 'FALLA') + ', ' + s.requests + ' pedidos, p50 ' + l.p50 + ' / p95 ' + l.p95 + ' / p99 ' + l.p99 + ' ms, ' + s.databaseCallsPerScan + ' idas a la base por escaneo, ' + s.violationCount + ' diferencias')
+              " || echo "- **$file**: sin resumen legible"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: door-heavy-results
+          path: |
+            simulation-closed.json
+            simulation-open.json
+            race-same.json
+            chaos-restart.json
+          if-no-files-found: ignore
