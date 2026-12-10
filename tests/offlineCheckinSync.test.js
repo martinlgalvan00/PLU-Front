@@ -48,6 +48,8 @@ const ticketEntry = (localId, qrToken = `qr-${localId}`) => ({
   gate: 'Puerta 1',
 })
 const apiError = (status, body = {}) => new ApiError('x', { status, body })
+// Lo que devuelve el servidor al registrar un ingreso: siempre trae su fila.
+const admitted = { checkIn: { id: 'ci-1' } }
 const timeoutMs = CHECKIN_SYNC.syncRequestTimeoutMs
 
 beforeEach(() => {
@@ -70,7 +72,7 @@ describe('syncPendingCheckins', () => {
       ticketKey: 'huella',
       gate: 'Puerta 1',
     })
-    checkInTicketById.mockResolvedValue({})
+    checkInTicketById.mockResolvedValue(admitted)
     await syncPendingCheckins({ eventSlug: 'pitbull' })
     expect(checkInTicket).not.toHaveBeenCalled()
     expect(checkInTicketById).toHaveBeenCalledWith(
@@ -92,7 +94,7 @@ describe('syncPendingCheckins', () => {
       gate: 'Puerta 1',
     })
     pending.push(row('a', 'tkt-a'), row('b', 'tkt-b'))
-    checkInTicketById.mockResolvedValue({})
+    checkInTicketById.mockResolvedValue(admitted)
     await syncPendingCheckins({ eventSlug: 'pitbull' })
     expect(checkInTicketById.mock.calls.map((call) => call[0]).sort()).toEqual(['tkt-a', 'tkt-b'])
   })
@@ -102,7 +104,7 @@ describe('syncPendingCheckins', () => {
       { ...ticketEntry('otro'), eventSlug: 'otro-evento' },
       { ...ticketEntry('este'), eventSlug: 'pitbull' },
     )
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
     const [first, second] = await Promise.all([
       syncPendingCheckins({ eventSlug: 'pitbull' }),
       syncPendingCheckins({ eventSlug: 'pitbull' }),
@@ -132,7 +134,7 @@ describe('syncPendingCheckins', () => {
 
   it('sincroniza en orden FIFO y vacía la cola', async () => {
     pending.push(ticketEntry('a'), ticketEntry('b'))
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
 
     const results = await syncPendingCheckins()
 
@@ -209,9 +211,9 @@ describe('syncPendingCheckins', () => {
     expect(pending).toHaveLength(2)
   })
 
-  it('un 404 descarta la entrada: ese QR ya no existe', async () => {
+  it('un 404 de la credencial (PLU02) descarta la entrada: ese QR ya no existe', async () => {
     pending.push(ticketEntry('a'))
-    checkInTicket.mockRejectedValue(apiError(404))
+    checkInTicket.mockRejectedValue(apiError(404, { code: 'PLU02' }))
 
     const [result] = await syncPendingCheckins()
 
@@ -219,9 +221,91 @@ describe('syncPendingCheckins', () => {
     expect(pending).toHaveLength(0)
   })
 
+  it.each([
+    ['la ruta no existe en este despliegue', { error: 'Ruta no encontrada' }],
+    ['sin cuerpo', {}],
+    ['una página de error ajena', '<html>404</html>'],
+  ])('regresión O-04: un 404 que no habla de la credencial (%s) no la descarta', async (_label, body) => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockRejectedValue(apiError(404, body))
+
+    const [result] = await syncPendingCheckins({ now: 1_000 })
+
+    expect(result.outcome).toBe('retry')
+    expect(pending).toHaveLength(1)
+    expect(pending[0].attemptCount).toBe(1)
+    expect(conflicts).toEqual([])
+  })
+
+  it('regresión O-04: un 409 sin código no es un veredicto sobre el ingreso', async () => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockRejectedValue(apiError(409, {}))
+
+    const [result] = await syncPendingCheckins({ now: 1_000 })
+
+    expect(result.outcome).toBe('retry')
+    expect(pending).toHaveLength(1)
+    expect(conflicts).toEqual([])
+  })
+
+  it.each([
+    ['un objeto vacío', {}],
+    ['sin cuerpo', undefined],
+    ['null', null],
+    ['una página HTML', '<!doctype html><html></html>'],
+    ['la fila en null', { checkIn: null }],
+    ['una fila sin id', { checkIn: { gate: 'Puerta 1' } }],
+  ])('regresión O-04: un 200 que no trae la fila del ingreso (%s) no lo da por sincronizado', async (_label, body) => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockResolvedValue(body)
+
+    const [result] = await syncPendingCheckins({ now: 1_000 })
+
+    expect(result.outcome).toBe('retry')
+    expect(pending).toHaveLength(1)
+    expect(pending[0].status).toBe('pending')
+    expect(pending[0].lastError).toBe('unconfirmed')
+    expect(noteSyncJournal).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'synced' }))
+  })
+
+  it('regresión O-04: si el 200 sin fila se repite, el ingreso queda agotado y a la vista, no borrado', async () => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockResolvedValue({})
+
+    let result
+    for (let round = 0; round < CHECKIN_SYNC.maxAttempts; round += 1) {
+      pending[0].nextAttemptAt = null
+      ;[result] = await syncPendingCheckins({ now: 1_000 })
+    }
+
+    expect(result.outcome).toBe('exhausted')
+    expect(pending).toHaveLength(1)
+    expect(pending[0].status).toBe('exhausted')
+  })
+
+  it('con el motor, la fila del ingreso también puede venir dentro del veredicto', async () => {
+    pending.push(ticketEntry('a'))
+    checkInTicket.mockResolvedValue({ checkIn: null, accreditation: { outcome: 'accepted', checkIn: { id: 'ci-9' } } })
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result.outcome).toBe('ok')
+    expect(pending).toEqual([])
+  })
+
+  it('una inscripción sin la fila del ingreso tampoco se da por sincronizada', async () => {
+    pending.push({ localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'Puerta 1' })
+    checkInRegistration.mockResolvedValue({ registration: { id: 'reg-1' } })
+
+    const [result] = await syncPendingCheckins({ now: 1_000 })
+
+    expect(result.outcome).toBe('retry')
+    expect(pending).toHaveLength(1)
+  })
+
   it('las inscripciones de atletas viajan por su propio endpoint', async () => {
     pending.push({ localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'Pesaje', eventSlug: 'pitbull' })
-    checkInRegistration.mockResolvedValue({})
+    checkInRegistration.mockResolvedValue(admitted)
 
     const [result] = await syncPendingCheckins()
 
@@ -231,7 +315,7 @@ describe('syncPendingCheckins', () => {
 
   it('no manda dos veces el mismo QR en el mismo drenaje', async () => {
     pending.push(ticketEntry('a', 'same'), ticketEntry('b', 'same'))
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
 
     const results = await syncPendingCheckins()
 
@@ -262,7 +346,7 @@ describe('syncPendingCheckins', () => {
       force: 'validity',
       reason: 'Llegó antes de la ventana',
     })
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
 
     const [result] = await syncPendingCheckins()
 
@@ -276,7 +360,7 @@ describe('syncPendingCheckins', () => {
 
   it('no manda la excepción si el motivo no alcanza', async () => {
     pending.push({ ...ticketEntry('a'), force: 'zone', reason: 'corto' })
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
 
     await syncPendingCheckins()
 
@@ -322,8 +406,8 @@ describe('syncPendingCheckins', () => {
       { ...ticketEntry('t'), eventSlug: 'pitbull', queuedAt },
       { localId: 'r', kind: 'registration', registrationId: 'reg-1', gate: 'P', eventSlug: 'pitbull', queuedAt },
     )
-    checkInTicket.mockResolvedValue({})
-    checkInRegistration.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
+    checkInRegistration.mockResolvedValue(admitted)
 
     await syncPendingCheckins({ eventSlug: 'pitbull', now: Date.parse('2026-12-05T11:00:00.000Z') })
 
@@ -553,7 +637,7 @@ describe('syncPendingCheckins', () => {
       windowKey: 'once_total',
       queuedAt: '2026-12-05T22:00:00.000Z',
     })
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue(admitted)
 
     const [result] = await syncPendingCheckins({
       eventSlug: 'pitbull',
@@ -570,7 +654,7 @@ describe('syncPendingCheckins con el transporte del puesto de Seguridad', () => 
       { ...ticketEntry('t-1'), eventSlug: 'torneo-a' },
       { ...ticketEntry('t-2'), eventSlug: 'torneo-a', force: 'validity', reason: 'motivo largo' },
     )
-    const api = { ticket: vi.fn(async () => ({})), registration: vi.fn() }
+    const api = { ticket: vi.fn(async () => admitted), registration: vi.fn() }
     const results = await syncPendingCheckins({ eventSlug: 'torneo-a', api, skipForced: true })
     expect(api.ticket).toHaveBeenCalledOnce()
     expect(api.ticket.mock.calls[0][0]).toMatchObject({ localId: 't-1' })
