@@ -354,7 +354,7 @@ export const PITBULL_CLASSIC = {
   dateShort: '12–13 dic 2026',
   dateDay: '12–13',
   dateMonth: 'Dic',
-  venue: 'La Troupe Multiespacio',
+  venue: 'La Troupé multieventos',
   location: 'Banfield, Buenos Aires',
   slots: 200,
   registered: 48,
@@ -403,7 +403,7 @@ export const PITBULL_BENEFITS_SPECTATORS = [
     id: 'show',
     icon: 'Ticket',
     title: 'Entrada general',
-    desc: 'Dos jornadas de competencia en La Troupe Multiespacio, Banfield.',
+    desc: 'Dos jornadas de competencia en La Troupé multieventos, Banfield.',
   },
   {
     id: 'access',

@@ -3106,7 +3106,7 @@ export default {
       venueEyebrow: 'Punto de encuentro confirmado',
       venueTitle: 'Pitbull Classic',
       venueDesc:
-        'Organiza PLU Argentina en La Troupe Multiespacio, Banfield. Consultá la ficha del evento para ver sede, fecha y toda la información operativa publicada.',
+        'Organiza PLU Argentina en La Troupé multieventos, Banfield. Consultá la ficha del evento para ver sede, fecha y toda la información operativa publicada.',
       venueCta: 'Ver Pitbull Classic',
       directoryEyebrow: 'Directorio de sedes',
       directoryTitle: 'El padrón público está en preparación',
@@ -3786,7 +3786,7 @@ export default {
         { label: 'Plataforma', value: 'Flujo y jueceo PLU USA' },
       ],
       featureHook:
-        'Dos jornadas en La Troupe Multiespacio, Banfield. Pesaje, briefing y flujo de plataforma según estándar PLU USA.',
+        'Dos jornadas en La Troupé multieventos, Banfield. Pesaje, briefing y flujo de plataforma según estándar PLU USA.',
       featureBackEyebrow: 'Sede y formato',
       featureBackCategories: 'Modalidades',
       flipHint: 'Ver sede y formato',
@@ -4060,7 +4060,7 @@ export default {
         'Referencia operativa por jornada. Los horarios exactos se confirman con el equipo organizador.',
       locationIndex: '05',
       locationEyebrow: 'Sede',
-      locationTitle: 'La Troupe Multiespacio',
+      locationTitle: 'La Troupé multieventos',
       locationLead: 'Gallo 148, Banfield. Sede confirmada para Pitbull Classic 2026.',
       locationVenueLabel: 'Venue',
       locationAddressLabel: 'Dirección',

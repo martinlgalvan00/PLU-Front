@@ -79,6 +79,7 @@ import {
 import { resolveAthleteEventStatus } from '../lib/athleteEventStatus.js'
 import { describePublicCapacity } from '../lib/eventCapacityPublic.js'
 import { resolvePublicInscriptionCopy } from '../lib/eventInscriptionCopy.js'
+import { venueTitleWithoutLocality } from '../lib/eventVenueName.js'
 import { hasCurrentMembership } from '../services/membershipService.js'
 import AnimatedNumber from '../motion/AnimatedNumber.tsx'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
@@ -1331,8 +1332,14 @@ export default function PitbullPage({
     pitbullEvent?.displayDate ||
     (pitbullEvent?.dateISO ? formatDayMonth(pitbullEvent.dateISO, locale) : '') ||
     (isLegacyPitbull ? PITBULL_CLASSIC.dateShort : '')
+  // El nombre de la sede lo manda el panel (es el que ya muestran la entrada,
+  // el PDF y la tienda); calle, coordenadas y link de Maps siguen siendo los
+  // verificados. Sin "- Banfield": la localidad ya va en la línea de abajo.
   const editorialVenue = isLegacyPitbull
-    ? PITBULL_VENUE
+    ? {
+        ...PITBULL_VENUE,
+        name: venueTitleWithoutLocality(pitbullEvent?.venue, PITBULL_VENUE.locality) || PITBULL_VENUE.name,
+      }
     : {
         name: pitbullEvent?.venue || pitbullEvent?.title || '',
         // Calle y número cargados en el panel: Maps y Waze llegan a la puerta,
