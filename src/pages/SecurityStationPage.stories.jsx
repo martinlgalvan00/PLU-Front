@@ -1,5 +1,6 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import {
+  forgetLocalAdmission,
   getAllowlist,
   listPending,
   purgeDoorAllowlists,
@@ -210,6 +211,10 @@ const OFFLINE_QR = 'b2222222-2222-4222-8222-222222222222'
 function mockServerDown({ rateLimited = false, closesInMs = null } = {}) {
   const original = globalThis.fetch
   const salt = doorPrivacySalt(OFFLINE_SLUG)
+  // Una sola hora de cierre, como la del servidor: calcularla en cada pedido
+  // daba un cierre distinto en cada refresco y el puesto no dejaba de
+  // re-renderizar.
+  const closesAt = closesInMs ? new Date(Date.now() + closesInMs).toISOString() : null
   globalThis.fetch = async (input, init) => {
     const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
     if (url.endsWith(`/checkin/station/${OFFLINE_SLUG}/allowlist`)) {
@@ -234,7 +239,7 @@ function mockServerDown({ rateLimited = false, closesInMs = null } = {}) {
     }
     if (url.endsWith(`/checkin/station/${OFFLINE_SLUG}`)) {
       return json({
-        closesAt: closesInMs ? new Date(Date.now() + closesInMs).toISOString() : '2099-12-07T03:00:00.000Z',
+        closesAt: closesAt ?? '2099-12-07T03:00:00.000Z',
         serverNow: new Date().toISOString(),
         zoneScope: 'gate_tickets',
       })
@@ -252,6 +257,10 @@ function mockServerDown({ rateLimited = false, closesInMs = null } = {}) {
     globalThis.fetch = original
     const pending = await listPending(OFFLINE_SLUG).catch(() => [])
     await Promise.all(pending.map((entry) => removePending(entry.localId)))
+    // La marca local de "ya entró" sobrevive a la cola y a la lista: sin
+    // borrarla, la story siguiente con el mismo QR ve "Ya ingresó". Va antes
+    // de borrar la lista porque su clave sale de la sal de la lista.
+    await forgetLocalAdmission(OFFLINE_SLUG, { qrToken: OFFLINE_QR }).catch(() => {})
     await purgeDoorAllowlists(OFFLINE_SLUG).catch(() => {})
   }
 }
@@ -294,11 +303,14 @@ export const CierraConIngresosSinEnviar = {
     const canvas = await scanByCode(canvasElement, `https://www.pluarg.com/verificar?credencial=${OFFLINE_QR}`)
     await waitFor(() => expect(canvas.getByText('Lucía Ferraro')).toBeInTheDocument(), { timeout: 15000 })
     await confirmEntry(canvas)
+    // La línea de estado se repite en la región que lee el lector de
+    // pantalla: alcanza con que esté (getByText fallaría con dos).
     await waitFor(
       () =>
         expect(
-          canvas.getByText(/Queda 1 ingreso sin enviar y el puesto cierra a las \d{2}:\d{2}\. Buscá señal/),
-        ).toBeInTheDocument(),
+          canvas.getAllByText(/Queda 1 ingreso sin enviar y el puesto cierra a las \d{2}:\d{2}\. Buscá señal/)
+            .length,
+        ).toBeGreaterThan(0),
       { timeout: 5000 },
     )
   },
