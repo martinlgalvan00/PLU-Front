@@ -18,6 +18,9 @@ import { WARMUP_ZONE_SCOPE } from '../../../src/lib/warmupAccess.js'
  * commit, que es la autoridad.
  *
  * - Entrada sin pago acreditado → `not_ready` (PLU05, primer chequeo del SQL).
+ * - Inscripción que no está `confirmada` → `not_ready` (PLU05, primer chequeo
+ *   de `staff_check_in_registration`). Antes abría la ficha y el rechazo
+ *   llegaba recién al confirmar.
  * - Credencial que no abre la zona del puesto → `wrong_zone` (PLU16; misma
  *   regla que el SQL: sin scopes es puerta general).
  * - La otra credencial de su juego ya entró hoy y esta es la puerta general →
@@ -75,6 +78,10 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     const warmup = zoneScope === WARMUP_ZONE_SCOPE
     if (warmup && person?.warmup && person.warmup.allowed === false) {
       return { outcome: 'wrong_zone', errorCode: 'PLU16' }
+    }
+    const status = await registrationStatus(client, target.registrationId)
+    if (status && status !== 'confirmada') {
+      return { outcome: 'not_ready', errorCode: 'PLU05' }
     }
     const today = competitorAccessWindowKey(now)
     const key = today ? (warmup ? `warmup:${today}` : today) : null
@@ -136,5 +143,21 @@ async function hasCheckInWithKey(client, { ticketId = null, registrationId = nul
     return data.length > 0
   } catch {
     return false
+  }
+}
+
+/** Estado de la inscripción; `null` si no se pudo leer (el commit decide). */
+async function registrationStatus(client, registrationId) {
+  if (!client?.from || !registrationId) return null
+  try {
+    const { data, error } = await client
+      .from('event_registrations')
+      .select('status')
+      .eq('id', registrationId)
+      .maybeSingle()
+    if (error || !data) return null
+    return typeof data.status === 'string' ? data.status : null
+  } catch {
+    return null
   }
 }

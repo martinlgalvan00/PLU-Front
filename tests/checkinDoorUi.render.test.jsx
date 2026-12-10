@@ -56,6 +56,19 @@ describe('AdminQrScanner: cámara', () => {
     expect(screen.getByRole('button', { name: /escribir código/i })).toBeTruthy()
   })
 
+  it('lo tipeado llega marcado como manual: el puesto distingue un QR de un código', async () => {
+    getUserMedia.mockRejectedValue(named('NotFoundError'))
+    const onScan = vi.fn()
+    withI18n(<AdminQrScanner onScan={onScan} />)
+    fireEvent.click(await screen.findByRole('button', { name: /escribir código/i }))
+    const input = await screen.findByRole('textbox')
+    fireEvent.change(input, { target: { value: 'K4M-7QP' } })
+    fireEvent.submit(input.closest('form'))
+    expect(onScan).toHaveBeenCalledTimes(1)
+    expect(onScan.mock.calls[0][0]).toBe('K4M-7QP')
+    expect(onScan.mock.calls[0][2]).toEqual({ source: 'manual' })
+  })
+
   it('sin cámara en el equipo lo dice, en vez de pedir permisos que ya están bien', async () => {
     getUserMedia.mockRejectedValue(named('NotFoundError'))
     renderScanner()
