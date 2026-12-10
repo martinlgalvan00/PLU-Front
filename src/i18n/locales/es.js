@@ -1446,7 +1446,7 @@ export default {
               'Se corta la señal: arriba a la derecha aparece Sin conexión.',
               'Seguí escaneando y confirmando como siempre. La ficha sale de la lista del teléfono.',
               'Verde punteado: pasa y queda guardado. El número de arriba cuenta cuántos faltan enviar.',
-              'Tocá ese número para ver quiénes son: nombre y últimos cuatro del DNI.',
+              'Tocá ese número para ver quiénes son: nombre, si es atleta o entrada, y la hora.',
               'Al volver la señal se envían solos. No salgas del puesto ni cambies de teléfono hasta que el número desaparezca.',
             ],
           },
