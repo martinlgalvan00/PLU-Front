@@ -31,6 +31,8 @@ begin
       ('aprobación de Finanzas', 'approve', 'cancelada', 'cancelada'),
       ('cobro forzado', 'force', 'pendiente_pago', 'confirmada'),
       ('cobro forzado', 'force', 'observada', 'observada'),
+      -- Después de un rechazo, Finanzas cobra a la fuerza: la inscripción vuelve.
+      ('cobro forzado', 'force', 'cancelada', 'confirmada'),
       ('declaración financiada', 'financed', 'pendiente_pago', 'confirmada'),
       ('declaración financiada', 'financed', 'observada', 'observada')
     ) as c(label, via, before_status, after_status)
