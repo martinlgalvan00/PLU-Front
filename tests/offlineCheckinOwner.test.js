@@ -71,7 +71,7 @@ describe('H9: la cola offline tiene dueño', () => {
     await logout()
 
     setOfflineCheckinOwner(ACCOUNT_B)
-    checkInTicket.mockResolvedValue({})
+    checkInTicket.mockResolvedValue({ checkIn: { id: 'ci-1' } })
     const results = await syncPendingCheckins({ eventSlug: SLUG })
 
     expect(checkInTicket).not.toHaveBeenCalled()
@@ -101,7 +101,7 @@ describe('H9: la cola offline tiene dueño', () => {
     await logout()
     setOfflineCheckinOwner(ACCOUNT_B)
 
-    const api = { ticket: vi.fn(), registration: vi.fn(async () => ({})) }
+    const api = { ticket: vi.fn(), registration: vi.fn(async () => ({ checkIn: { id: 'ci-1' } })) }
     await syncPendingCheckins({ eventSlug: SLUG, api, skipForced: true })
 
     expect(api.registration).not.toHaveBeenCalled()
@@ -201,7 +201,7 @@ describe('H9: ingresos viejos sin dueño (encolados antes del arreglo)', () => {
     memory.set('pendingQueue', [legacy('viejo-1', 'qr-a'), legacy('viejo-2', 'qr-b')])
     setOfflineCheckinOwner(ACCOUNT_B)
     // El primero sale; el segundo no tiene señal y queda en la cola.
-    checkInTicket.mockResolvedValueOnce({}).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    checkInTicket.mockResolvedValueOnce({ checkIn: { id: 'ci-1' } }).mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await syncPendingCheckins({ eventSlug: SLUG, concurrency: 1 })
 
     expect(checkInTicket).toHaveBeenCalledTimes(2)

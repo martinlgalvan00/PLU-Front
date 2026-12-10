@@ -47,6 +47,18 @@ export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview =
   })
 }
 
+/**
+ * ¿Esta falla dice que el servidor no está? Sólo eso justifica dejar el puesto
+ * validando contra la lista por un rato. "No puedo verificar esta credencial
+ * firmada" (503 `TICKET_CREDENTIAL_UNAVAILABLE`) depende de lo que se escaneó:
+ * el servidor contestó, y el próximo escaneo tiene que volver a consultarlo.
+ * Sin esta distinción, mostrar un QR con el texto "PT1:A" dejaba el puesto
+ * 30 s sin ver los ingresos de las otras puertas.
+ */
+export function stationFailureIsOutage(error) {
+  return error?.body?.code !== 'TICKET_CREDENTIAL_UNAVAILABLE'
+}
+
 export function securityStationAccessError(error) {
   const code = error?.body?.code
   if (code === 'security_event_closed' || code === 'security_event_missing') return 'closed'

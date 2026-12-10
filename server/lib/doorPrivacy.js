@@ -28,8 +28,9 @@ function doorHash(salt, normalized) {
  * - Código dictado de la entrada: no viaja. Son ~8,9e8 valores y su huella se
  *   recorre en minutos. Sin señal, el puesto busca por nombre o DNI.
  * - Documentos: huella (ofuscación, no secreto) y últimos cuatro.
- * Lo encolado sin token (búsqueda por DNI) se sincroniza por `ticketId`, que
- * no abre la puerta: ninguna ruta de escaneo lo acepta como credencial.
+ * Lo encolado sin token (búsqueda por DNI) se sincroniza por `ticketId` en
+ * `POST /checkin/by-ticket/:ticketId`: sólo para el panel (la cuenta de
+ * puesto recibe 403), con las mismas reglas que un escaneo y sin forzar.
  */
 export function protectCheckinAllowlist(allowlist, eventSlug) {
   const salt = doorPrivacySalt(eventSlug)
@@ -67,6 +68,28 @@ export function limitCredentialIdentity(credential) {
   const { document_id: _document, birth_date: _birth, photo_path: _photo, ...athlete } =
     credential.athlete
   return { ...credential, athlete }
+}
+
+/**
+ * Respuesta de la cola del puesto al sincronizar un ingreso. La RPC devuelve la
+ * fila entera de la entrada o de la inscripción (token del QR, código de
+ * puerta, documento, mail): al escanear en vivo el puesto no recibe nada de
+ * eso, y al sincronizar tampoco lo necesita. Lo único que la cola usa es la
+ * fila del ingreso, para darlo por registrado, y el veredicto del motor.
+ */
+export function stationSyncBody(result) {
+  const row = result?.checkIn
+  return {
+    checkIn: row?.id
+      ? {
+          id: row.id,
+          scanned_at: row.scanned_at ?? null,
+          gate: row.gate ?? null,
+          access_window_key: row.access_window_key ?? null,
+        }
+      : null,
+    ...(result?.accreditation ? { accreditation: result.accreditation } : {}),
+  }
 }
 
 /**

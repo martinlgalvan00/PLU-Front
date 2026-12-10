@@ -13,6 +13,8 @@ const UUID_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  */
 
 const SPOKEN = Object.freeze({
+  // Sin prototipo: "doble constructor" buscaba `SPOKEN.constructor` y rompía.
+  __proto__: null,
   a: 'A',
   be: 'B',
   b: 'B',
@@ -245,6 +247,7 @@ function interpretSpokenGateCode(raw) {
  * Si ninguna alternativa cierra, devuelve el primer código mal formado.
  */
 const MEMBER_DIGIT = Object.freeze({
+  __proto__: null,
   cero: '0',
   zero: '0',
   uno: '1',

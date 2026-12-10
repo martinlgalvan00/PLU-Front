@@ -53,6 +53,7 @@ import {
   scanSecurityStation,
   scanStationOffline,
   securityStationAccessError,
+  stationFailureIsOutage,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
@@ -483,7 +484,7 @@ export default function SecurityStationPage({
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
         // registrado, la cola lo reconoce como el mismo ingreso al sincronizar.
         else if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
-          markDegraded(true)
+          if (stationFailureIsOutage(error)) markDegraded(true)
           await scanOffline(code, feedback)
         } else showScan({ ...NO_SCAN, outcome })
       } finally {
@@ -646,7 +647,7 @@ export default function SecurityStationPage({
               outcome === 'uncertain' ||
               (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door')
             if (listFallback && (await getAllowlist(eventSlug).catch(() => null))) {
-              if (outcome === 'uncertain') markDegraded(true)
+              if (outcome === 'uncertain' && stationFailureIsOutage(error)) markDegraded(true)
               result = await previewOffline()
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.

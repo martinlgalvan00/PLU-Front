@@ -193,6 +193,21 @@ jobs:
         # del código XXX-XXX del atleta (20280112100000). Corre en una
         # transacción con rollback: no deja datos para los tests de después.
         run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/athlete_gate_code_flow.sql
+      - name: Door SQL flows
+        if: matrix.shard == 1
+        # Reglas de la puerta que viven en las RPC: día del pase de 1 día,
+        # juego de credenciales, una persona por juego (20280115100000), ciclo
+        # de la orden, entrada en calor, reemisión que revoca el código dictado
+        # (20280116100000) y reembolso con otro pago en curso (20280116110000).
+        # Cada archivo corre en una transacción con rollback.
+        run: |
+          for flow in ticket_first_entry_day_flow ticket_bundle_entry_day_flow ticket_chosen_day_flow \
+            ticket_bundle_one_entry_per_person ticket_order_lifecycle_flow competitor_coach_warmup_flow \
+            ticket_reissue_rotates_gate_code ticket_refund_with_pending_payment; do
+            echo "::group::$flow"
+            docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$flow.sql"
+            echo "::endgroup::"
+          done
       - name: Ticket expiry and reopen SQL flow
         # El vencimiento no se come un comprobante, la reapertura acredita la
         # orden vencida y no rehabilita una que canceló el staff
@@ -232,6 +247,10 @@ jobs:
         if: matrix.shard == 1
         run: npm run db:verify:payments
       - name: Install Playwright Chromium for checkout E2E
+        # Igual que el E2E de abajo: si la integración falla, este paso se
+        # salteaba y el E2E corría sin navegador. Una sola falla real quedaba
+        # tapada por decenas de "Executable doesn't exist".
+        if: success() || failure()
         run: npx playwright install --with-deps chromium
       - name: Checkout E2E (shard ${{ matrix.shard }}/2)
         if: success() || failure()

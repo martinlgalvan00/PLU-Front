@@ -229,3 +229,52 @@ describe('tokens fuera de los logs', () => {
     expect(loggablePath('/api/payments/orders/123')).toBe('/api/payments/orders/123')
   })
 })
+
+describe('stationSyncBody: lo que vuelve al puesto al sincronizar su cola', () => {
+  const row = {
+    id: 'ci-1',
+    scanned_at: '2026-12-12T13:00:00.000Z',
+    gate: 'Puerta 1',
+    access_window_key: 'event_day:2026-12-12',
+    ticket_id: 'tkt-1',
+    scanned_by: 'guardia@plu.test',
+  }
+
+  it('devuelve la fila del ingreso y nada de la entrada ni de la persona', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const body = stationSyncBody({
+      ticket: { id: 'tkt-1', qr_token: 'secreto', gate_code: 'K4M-7QP', attendee_dni: '30111222', buyer_email: 'a@b.c' },
+      checkIn: row,
+    })
+    expect(body).toEqual({
+      checkIn: {
+        id: 'ci-1',
+        scanned_at: '2026-12-12T13:00:00.000Z',
+        gate: 'Puerta 1',
+        access_window_key: 'event_day:2026-12-12',
+      },
+    })
+    expect(JSON.stringify(body)).not.toMatch(/secreto|K4M-7QP|30111222|a@b\.c|guardia/)
+  })
+
+  it('tampoco devuelve la inscripción del atleta', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const body = stationSyncBody({ registration: { id: 'reg-1', athlete_id: 'ath-1', credential_token: 'tok' }, checkIn: row })
+    expect(Object.keys(body)).toEqual(['checkIn'])
+  })
+
+  it('conserva el veredicto del motor, que es lo que la cola necesita en un replay', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const accreditation = { outcome: 'accepted', replayed: true, checkIn: { id: 'ci-1' } }
+    expect(stationSyncBody({ ticket: { qr_token: 'secreto' }, checkIn: null, accreditation })).toEqual({
+      checkIn: null,
+      accreditation,
+    })
+  })
+
+  it('sin resultado no inventa una fila', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    expect(stationSyncBody(null)).toEqual({ checkIn: null })
+    expect(stationSyncBody({ checkIn: { gate: 'x' } })).toEqual({ checkIn: null })
+  })
+})

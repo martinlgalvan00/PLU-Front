@@ -46,6 +46,7 @@
     "db:migrate": "npm run setup:all",
     "db:seed": "node scripts/prisma-supabase.mjs seed",
     "db:verify:payments": "node scripts/verify-payment-database.mjs",
+    "verify:production": "node scripts/verify-production-readonly.mjs",
     "db:verify:fixed-price": "node scripts/verify-fixed-price-promotion.mjs",
     "db:verify:requote": "node scripts/verify-requote-open-order.mjs",
     "db:verify:cancel": "node scripts/verify-cancel-open-order.mjs",

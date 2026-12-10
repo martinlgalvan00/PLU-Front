@@ -119,7 +119,8 @@ begin
   v_failed := false;
   begin
     perform public.staff_check_in_ticket(v_later.qr_token, 'Puerta', 'staff:test', null);
-  exception when sqlstate 'PLU05' then
+  -- "Todavía no habilitada" es PLU14; PLU05 quedó sólo para el pago sin acreditar.
+  exception when sqlstate 'PLU14' then
     v_failed := true;
   end;
   if not v_failed then
