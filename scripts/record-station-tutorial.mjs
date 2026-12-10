@@ -708,7 +708,7 @@ const CHAPTERS = {
         context: 'Rojo · Puerta general',
         async run(page) {
           await outcome(page, 'not_ready')
-          await step(page, this, 3, 'La entrada existe, pero el pago no está acreditado.', verdict(page), { hold: 2600 })
+          await step(page, this, 3, 'Existe, pero no está habilitada: pago sin acreditar, inscripción sin confirmar o afiliación vencida.', verdict(page), { hold: 2600 })
           await step(page, this, 3, `Qué hacés: ${GUIDE.sounds.not_ready[2]}`, nextLine(page), { hold: 2800 })
         },
       },
