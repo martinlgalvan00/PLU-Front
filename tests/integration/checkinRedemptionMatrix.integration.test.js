@@ -1338,24 +1338,15 @@ describe('I. inscripciones pagas: transferencia y efectivo, hasta la puerta y el
     })
   })
 
-  it('pago aprobado de una inscripción que Seguridad/staff marcó observada: qué estado queda', async () => {
+  // 20280120100000: el pago se acredita, pero la observación del staff no se pisa.
+  it('pago aprobado de una inscripción observada: la orden se aprueba y la inscripción sigue observada, sin entrar', async () => {
     const subject = await enroll('cash_pitbull')
     must(
       await admin.from('event_registrations').update({ status: 'observada' }).eq('id', subject.registrationId).select('id'),
     )
     const approved = await financeAction(subject, 'approve')
-    const state = await registrationState(subject)
-    observed.push({
-      grupo: 'I inscripción',
-      caso: `observada y después pago aprobado → HTTP ${approved.status}, inscripción ${state.registration}`,
-      via: 'aprobación',
-      puerta: '—',
-      verdict: state.registration,
-      keys: '—',
-      scan: '—',
-      expected: { verdict: state.registration },
-    })
-    // Invariante: ninguna aprobación deja la inscripción 'pagada' sin confirmar.
-    expect(state.registration).not.toBe('pagada')
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    expect(await registrationState(subject)).toMatchObject({ registration: 'observada', order: 'aprobado' })
+    await competitorScan(subject, { caso: 'observada con el pago aprobado' }, { expected: rejected('not_ready') })
   })
 })
