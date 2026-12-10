@@ -5806,6 +5806,7 @@ export default {
         previousSame: 'already recorded from this sheet',
         dayLocked: 'one-day pass: locked to the day on the sheet, it will not enter on another day',
         dayLockFailed: 'Could not lock the pass day: check it before letting it in',
+        dayConflict: 'One-day pass that had already entered on {{day}}: used on two different days, check it',
         listStatus: {
           superseded: 'List replaced by a newer version',
           unregistered: 'List not registered',

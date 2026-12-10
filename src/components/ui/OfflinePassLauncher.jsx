@@ -24,10 +24,33 @@ function useOnline() {
   )
 }
 
-/** La copia como estado: se relee cuando se guarda, se borra o vence. */
+// Medianoche de Argentina (UTC−3, sin horario de verano).
+function msToArgentinaMidnight(now = Date.now()) {
+  const date = new Date(now)
+  let at = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 3, 0, 0)
+  if (at <= now) at += 24 * 60 * 60 * 1000
+  return at - now
+}
+
+/**
+ * La copia como estado: se relee cuando se guarda, se borra o vence, y a la
+ * medianoche de Argentina. Con la hoja abierta de un día para el otro, el
+ * pase de 1 día ya usado tiene que salir de la copia sin esperar otro guardado.
+ */
 function useOfflinePassCopy() {
   const [copy, setCopy] = useState(() => readOfflinePassCopy())
   useEffect(() => subscribeOfflinePassCopy(() => setCopy(readOfflinePassCopy())), [])
+  useEffect(() => {
+    let timer = 0
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        setCopy(readOfflinePassCopy())
+        schedule()
+      }, msToArgentinaMidnight() + 2_000)
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
+  }, [])
   return copy
 }
 

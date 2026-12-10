@@ -318,6 +318,64 @@ describe('POST /api/tickets/checkin/paper', () => {
     }
   })
 
+  it('si el pase ya tenía fijado OTRO día, la fila avisa que se usó dos días', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const markedAt = new Date(Date.now() - 86_400_000).toISOString()
+    const otherDay = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    const lockTicketDayFromPaper = vi.fn(async () => ({
+      locked: 0,
+      reason: 'already_locked',
+      activatedAt: otherDay,
+    }))
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn: vi.fn(), lockTicketDayFromPaper } }),
+    )
+    try {
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00012', markedAt }],
+      })
+      expect(response.status).toBe(200)
+      const [row] = (await response.json()).results
+      expect(row).toMatchObject({ ref: 'TCK-00012', outcome: 'other_day', dayConflict: true })
+      expect(row.lockedDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    } finally {
+      server.close()
+    }
+  })
+
+  it('si ya tenía fijado el MISMO día del papel, queda como fijado', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const markedAt = new Date(Date.now() - 86_400_000).toISOString()
+    const lockTicketDayFromPaper = vi.fn(async () => ({
+      locked: 0,
+      reason: 'already_locked',
+      activatedAt: markedAt,
+    }))
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn: vi.fn(), lockTicketDayFromPaper } }),
+    )
+    try {
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00012', markedAt }],
+      })
+      expect((await response.json()).results).toEqual([
+        { ref: 'TCK-00012', outcome: 'other_day', dayLocked: true },
+      ])
+    } finally {
+      server.close()
+    }
+  })
+
   it('el operador de puerta no digitaliza y la coordinación no toca eventos ajenos', async () => {
     const { client } = fakeSupabase()
     const server = listen(buildApp({ supabaseAdmin: client }))

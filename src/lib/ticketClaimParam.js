@@ -29,12 +29,34 @@ export function captureTicketClaimFromUrl(win = typeof window === 'undefined' ? 
   return token
 }
 
-export function peekTicketClaim() {
+/**
+ * Vencimiento que trae el propio enlace (lo firma el servidor; acá sólo se
+ * lee para no dejar la cuenta abriendo en Mis entradas con uno viejo).
+ */
+function claimExpiresAt(token) {
   try {
-    return storage()?.getItem(STORAGE_KEY) || null
+    const payload = String(token).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')
+    const data = JSON.parse(atob(payload))
+    return Number.isFinite(data?.x) ? data.x : null
   } catch {
     return null
   }
+}
+
+export function peekTicketClaim(now = Date.now()) {
+  let token = null
+  try {
+    token = storage()?.getItem(STORAGE_KEY) || null
+  } catch {
+    return null
+  }
+  if (!token) return null
+  const expiresAt = claimExpiresAt(token)
+  if (expiresAt !== null && expiresAt <= now) {
+    clearTicketClaim()
+    return null
+  }
+  return token
 }
 
 export function clearTicketClaim() {

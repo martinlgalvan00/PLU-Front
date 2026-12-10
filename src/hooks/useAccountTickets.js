@@ -97,6 +97,10 @@ export function offlineTicketsFromWallets(wallets) {
 const DAY_MS = 24 * 60 * 60 * 1000
 // Una vuelta a la pestaña no relee si la última lectura es más nueva que esto.
 const VISIBLE_RELOAD_MS = 60_000
+// QR que ya tendría que estar revelado y sigue sellado: relee cada 15 s
+// durante 10 minutos.
+const SEALED_RETRY_MS = 15_000
+const SEALED_RETRY_WINDOW_MS = 10 * 60_000
 
 /** Próxima medianoche de Argentina (UTC−3, sin horario de verano), en ms. */
 export function nextArgentinaMidnight(now = Date.now()) {
@@ -116,7 +120,14 @@ export function nextWalletRefreshAt(wallets, now = Date.now()) {
   for (const wallet of wallets ?? []) {
     for (const ticket of wallet.tickets ?? []) {
       const reveal = Date.parse(ticket?.revealAt ?? '')
-      if (Number.isFinite(reveal) && reveal > now) at = Math.min(at, reveal + 3_000)
+      if (!Number.isFinite(reveal)) continue
+      if (reveal > now) at = Math.min(at, reveal + 3_000)
+      // Ya debería estar revelado y sigue sellado (el reloj del teléfono va
+      // adelantado respecto del servidor): se reintenta seguido un rato, en
+      // vez de esperar a la medianoche con la cuenta regresiva en cero.
+      else if (ticket.passSealed && now - reveal < SEALED_RETRY_WINDOW_MS) {
+        at = Math.min(at, now + SEALED_RETRY_MS)
+      }
     }
   }
   return at
@@ -199,6 +210,14 @@ export function useAccountTickets(session) {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [enabled, reload, state])
+
+  // Si la primera lectura falló (se abrió sin señal), vuelve a intentar sola
+  // al recuperar la señal, sin esperar a que toquen "Reintentar".
+  useEffect(() => {
+    if (!enabled || state.status !== 'error' || typeof window === 'undefined') return undefined
+    window.addEventListener('online', reload)
+    return () => window.removeEventListener('online', reload)
+  }, [enabled, reload, state.status])
 
   // Cambiar el día de una entrada y volver a leer la lista: la jornada que se
   // ve (y el plazo) vienen del servidor, no se reconstruyen acá.

@@ -96,8 +96,9 @@ begin
 
   -- ── La reapertura bloquea el evento antes de contar el cupo ───────────────
   v_def := pg_get_functiondef('public.staff_reopen_cancelled_ticket_order(uuid, text, text)'::regprocedure);
-  if position('from public.events where id = v_order.event_id for update' in v_def)
-     > position('select limit_count into v_limit' in v_def) then
+  if position('from public.events where id = v_order.event_id for update' in v_def) = 0
+     or position('from public.events where id = v_order.event_id for update' in v_def)
+        > position('select limit_count into v_limit' in v_def) then
     raise exception '6. la reapertura cuenta el cupo antes de bloquear el evento';
   end if;
 

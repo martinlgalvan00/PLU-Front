@@ -4,9 +4,42 @@ import { Field } from './FormFields.jsx'
 import { clearTicketClaim, peekTicketClaim } from '../../lib/ticketClaimParam.js'
 import { confirmTicketClaim, requestTicketClaim } from '../../services/ticketApi.js'
 
-// Un mismo enlace se confirma una sola vez aunque el componente se monte dos
-// veces (StrictMode, cambio de ficha mientras viaja el pedido).
-const inFlight = new Set()
+// Un enlace se confirma una sola vez aunque el panel se monte dos veces
+// (StrictMode, cambiar de ficha mientras viaja el pedido): cada montaje se
+// suscribe al mismo pedido y todos muestran su resultado.
+const claims = new Map()
+
+// Sólo una respuesta definitiva descarta el enlace. Sin sesión (401), con
+// límite de pedidos (429) o sin red, el enlace queda para el próximo intento.
+const TERMINAL_STATUSES = new Set([400, 403, 410])
+
+function claimOnce(token, confirm) {
+  let pending = claims.get(token)
+  if (!pending) {
+    pending = confirm(token).then(
+      (result) => {
+        clearTicketClaim()
+        return { ok: true, count: Number(result?.claimed) || 0 }
+      },
+      (error) => {
+        if (TERMINAL_STATUSES.has(error?.status)) clearTicketClaim()
+        // Lo que no es definitivo se puede volver a intentar en el próximo montaje.
+        else claims.delete(token)
+        return { ok: false, status: error?.status ?? 0 }
+      },
+    )
+    claims.set(token, pending)
+  }
+  return pending
+}
+
+function failureKey(status) {
+  if (status === 403) return 'otherAccount'
+  if (status === 410) return 'expired'
+  if (status === 400) return 'invalid'
+  if (status === 401) return 'signIn'
+  return 'failed'
+}
 
 /**
  * "¿Compraste con otro mail?": trae a esta cuenta las compras hechas con un
@@ -22,40 +55,28 @@ export default function TicketClaimPanel({ onClaimed, request = requestTicketCla
 
   useEffect(() => {
     const token = peekTicketClaim()
-    if (!token || inFlight.has(token)) return undefined
-    inFlight.add(token)
+    if (!token) return undefined
     let active = true
     setMessage({ tone: '', text: t('account.tickets.claim.confirming') })
-    confirm(token)
-      .then((result) => {
-        clearTicketClaim()
-        const count = Number(result?.claimed) || 0
-        if (active) {
-          setMessage({
-            tone: 'ok',
-            text:
-              count > 0
-                ? t(`account.tickets.claim.done_${count === 1 ? 'one' : 'other'}`, { count })
-                : t('account.tickets.claim.nothing'),
-          })
-        }
-        if (count > 0) onClaimed?.()
-      })
-      .catch((error) => {
-        // 401: la sesión no está lista todavía; el enlace queda para el próximo intento.
-        if (error?.status !== 401) clearTicketClaim()
-        if (!active) return
-        const key =
-          error?.status === 403
-            ? 'otherAccount'
-            : error?.status === 410
-              ? 'expired'
-              : error?.status === 400
-                ? 'invalid'
-                : 'failed'
-        setMessage({ tone: 'error', text: t(`account.tickets.claim.${key}`) })
-      })
-      .finally(() => inFlight.delete(token))
+    claimOnce(token, confirm).then((outcome) => {
+      if (!active) return
+      if (outcome.ok) {
+        setMessage({
+          tone: 'ok',
+          text:
+            outcome.count > 0
+              ? t(`account.tickets.claim.done_${outcome.count === 1 ? 'one' : 'other'}`, {
+                  count: outcome.count,
+                })
+              : t('account.tickets.claim.nothing'),
+        })
+        // La lista se recarga desde el montaje vivo: si la de un montaje
+        // anterior leyó antes del cambio, ésta trae las compras nuevas.
+        if (outcome.count > 0) onClaimed?.()
+        return
+      }
+      setMessage({ tone: 'error', text: t(`account.tickets.claim.${failureKey(outcome.status)}`) })
+    })
     return () => {
       active = false
     }

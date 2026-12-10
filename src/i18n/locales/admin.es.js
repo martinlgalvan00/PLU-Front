@@ -5885,6 +5885,7 @@ export default {
         previousSame: 'ya estaba cargada desde esta planilla',
         dayLocked: 'pase de 1 día: quedó fijado en el día del papel y no vuelve a entrar otro día',
         dayLockFailed: 'No se pudo fijar el día del pase: revisalo antes de dejarla entrar',
+        dayConflict: 'Pase de 1 día que ya había entrado el {{day}}: se usó dos días distintos, revisalo',
         listStatus: {
           superseded: 'Listado reemplazado por una versión nueva',
           unregistered: 'Listado no registrado',

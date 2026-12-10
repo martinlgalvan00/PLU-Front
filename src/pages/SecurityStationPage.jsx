@@ -81,6 +81,8 @@ const STATION_NEXT_STEPS = new Set([
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
+// Cuánto espera un escaneo con señal a que salga la cola de un corte anterior.
+const PRE_SCAN_DRAIN_MS = 3_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
 // Primero lo básico (escanear y confirmar), después uno por tipo de QR y uno
 // por situación.
@@ -198,6 +200,8 @@ export default function SecurityStationPage({
   const syncingRef = useRef(false)
   const [stationSyncing, setStationSyncing] = useState(false)
   const pendingRef = useRef(0)
+  // Lo que todavía puede salir (sin los agotados, que esperan a "Reintentar").
+  const pendingDueRef = useRef(0)
   const degradedUntilRef = useRef(0)
 
   const markDegraded = useCallback((on) => {
@@ -217,6 +221,9 @@ export default function SecurityStationPage({
       pending: pending.filter((entry) => !entry.force).length,
     }
     pendingRef.current = next.pending
+    pendingDueRef.current = pending.filter(
+      (entry) => !entry.force && entry.status !== 'exhausted',
+    ).length
     if (activeRef.current) setOffline(next)
     return next
   }, [eventSlug])
@@ -446,7 +453,16 @@ export default function SecurityStationPage({
       // Quedó algo de un corte en este teléfono: sale antes que este escaneo.
       // Si no, la captura de un QR que acaba de pasar sin señal entraba como
       // un ingreso nuevo, porque el servidor todavía no conocía el primero.
-      if (pendingRef.current > 0) await syncOffline()
+      // Sólo la cola (sin bajar la lista) y con tope: con señal floja el
+      // escaneo no puede quedar esperando la sincronización entera. Si no
+      // alcanza, sigue: lo que quedó sale en la próxima pasada.
+      if (pendingDueRef.current > 0 && navigator.onLine) {
+        await Promise.race([
+          syncPendingCheckins({ eventSlug, api: STATION_SYNC_API, skipForced: true }).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, PRE_SCAN_DRAIN_MS)),
+        ])
+        void readOffline()
+      }
       try {
         const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)

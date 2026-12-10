@@ -169,6 +169,11 @@ export default function AdminPaperDigitization({ eventSlug, onSubmit = digitizeP
                   </span>
                 ) : null}
                 {row.dayLocked ? <span>{t('admin.eventEditor.security.paper.dayLocked')}</span> : null}
+                {row.dayConflict ? (
+                  <Pill tone="danger">
+                    {t('admin.eventEditor.security.paper.dayConflict', { day: row.lockedDay ?? '' })}
+                  </Pill>
+                ) : null}
                 {row.dayLockFailed ? (
                   <Pill tone="warning">{t('admin.eventEditor.security.paper.dayLockFailed')}</Pill>
                 ) : null}

@@ -2270,6 +2270,7 @@ export default {
         expired: 'The link expired. Request a new one here.',
         invalid: 'The link is not valid. Request a new one here.',
         failed: "We couldn't bring the purchases. Try opening the email link again.",
+        signIn: 'Sign in with the account you requested the link from and we finish it here.',
       },
       testLead:
         'To test the QR and the gate: a free ticket labeled "Test", in your name and valid for 24 hours from now. It holds a spot until you cancel it in Sales → Issue.',

@@ -2292,6 +2292,7 @@ export default {
         expired: 'El enlace venció. Pedí uno nuevo desde acá.',
         invalid: 'El enlace no es válido. Pedí uno nuevo desde acá.',
         failed: 'No pudimos traer las compras. Probá de nuevo abriendo el enlace del mail.',
+        signIn: 'Iniciá sesión con la cuenta desde la que pediste el enlace y lo terminamos acá.',
       },
       testLead:
         'Para probar el QR y la puerta: una entrada sin cargo, rotulada "Prueba", a tu nombre y válida por 24 horas desde que la generás. Ocupa un lugar hasta que la des de baja en Venta → Emitir.',

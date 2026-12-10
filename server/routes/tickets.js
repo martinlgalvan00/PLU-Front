@@ -1363,8 +1363,9 @@ export function createTicketRoutes({
         const account = await ticketAccountFromRequest(req)
         if (!account?.id) throw new HttpError(401, 'No autenticado.')
         const email = req.validatedBody.email.toLowerCase()
-        res.status(202).json({ status: 'queued' })
-        void (async () => {
+        // Igual que el reenvío por mail: se trabaja antes de responder, con
+        // un piso de tiempo que no deja ver si ese mail tiene compras.
+        await withUniformLatency(async () => {
           const repository = repo()
           if (typeof repository.listClaimableOrdersByEmail !== 'function') return
           const orders = await repository.listClaimableOrdersByEmail(email)
@@ -1386,7 +1387,8 @@ export function createTicketRoutes({
               orderCount: orders.length,
             },
           })
-        })().catch((error) => logger.warn('ticket.claim_request_failed', { err: error }))
+        }, 'ticket.claim_request_failed')
+        res.status(202).json({ status: 'queued' })
       } catch (error) {
         next(error)
       }
@@ -1617,6 +1619,22 @@ export function createTicketRoutes({
     },
   )
 
+  /**
+   * Corre `work` y no responde antes de `UNIFORM_LATENCY_MS`: el pedido tarda
+   * lo mismo haya o no algo que mandar. Un error se registra y no cambia la
+   * respuesta (que tampoco puede decir si había compras).
+   */
+  const UNIFORM_LATENCY_MS = env.NODE_ENV === 'test' ? 0 : 1_500
+  async function withUniformLatency(work, failureEvent) {
+    const floor = new Promise((resolve) => setTimeout(resolve, UNIFORM_LATENCY_MS))
+    try {
+      await work()
+    } catch (error) {
+      logger.warn(failureEvent, { err: error })
+    }
+    await floor
+  }
+
   const resendByEmailSchema = z.object({
     email: z.string().trim().email().max(254),
   })
@@ -1633,10 +1651,12 @@ export function createTicketRoutes({
     '/orders/resend-by-email',
     ticketOrderLookupLimiter,
     validateBody(resendByEmailSchema),
-    (req, res) => {
+    async (req, res) => {
       const { email } = req.validatedBody
-      res.status(202).json({ status: 'queued' })
-      void (async () => {
+      // El trabajo termina ANTES de responder: en Vercel la función puede
+      // congelarse apenas sale la respuesta y el mail no saldría. El piso de
+      // tiempo iguala la respuesta compre o no compre ese mail.
+      await withUniformLatency(async () => {
         const repository = repo()
         if (typeof repository.listApprovedOrderIdsByEmail !== 'function') return
         const orderIds = await repository.listApprovedOrderIdsByEmail(email)
@@ -1652,7 +1672,8 @@ export function createTicketRoutes({
             logger.warn('ticket.resend_by_email_failed', { orderId, err: error })
           }
         }
-      })().catch((error) => logger.warn('ticket.resend_by_email_failed', { err: error }))
+      }, 'ticket.resend_by_email_failed')
+      res.status(202).json({ status: 'queued' })
     },
   )
 
@@ -3802,12 +3823,28 @@ export function createTicketRoutes({
    * y sólo si ese día la entrada abría la puerta. Cualquier otra entrada
    * vuelve con `locked: 0` y no cambia.
    */
+  function argentinaDay(iso) {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return null
+    return date.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  }
+
   async function lockPaperDay(found, markedAt, req, listReference) {
     if (found?.kind !== 'ticket' || !found.ticketId) return {}
     if (typeof repo().lockTicketDayFromPaper !== 'function') return { dayLockFailed: true }
     try {
       const locked = await repo().lockTicketDayFromPaper(found.ticketId, markedAt, actor(req), listReference)
-      return Number(locked?.locked) > 0 ? { dayLocked: true } : {}
+      if (Number(locked?.locked) > 0) return { dayLocked: true }
+      // Ya tenía el día fijado: si es OTRO día que el del papel, la entrada se
+      // usó dos días distintos y quien revisa la planilla lo tiene que ver.
+      if (locked?.reason === 'already_locked' && locked.activatedAt) {
+        const lockedDay = argentinaDay(locked.activatedAt)
+        return lockedDay && lockedDay !== argentinaDay(markedAt)
+          ? { dayConflict: true, lockedDay }
+          : { dayLocked: true }
+      }
+      if (locked?.reason === 'not_valid_that_day') return { dayLockFailed: true }
+      return {}
     } catch (error) {
       console.warn('paper: no se pudo fijar el día del pase:', error?.message)
       return { dayLockFailed: true }
@@ -3909,6 +3946,7 @@ export function createTicketRoutes({
                 note: entry.note,
                 ...(dayLock.dayLocked ? { dayLocked: true } : {}),
                 ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
+                ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
               },
             },
           })

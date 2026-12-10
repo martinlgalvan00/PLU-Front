@@ -410,6 +410,22 @@ export default function App() {
     }
   }, [app.clearInvalidSession, app.enterAthleteContext, app.session, app.sessionPending, view])
 
+  // `/mi-cuenta` sin ninguna sesión (link de un mail abierto en otro
+  // dispositivo, sesión vencida): antes quedaba en "página no encontrada".
+  // Va al login y, al entrar, vuelve a la misma ficha (`?section=`, o Mis
+  // entradas si trae un enlace para pasar compras a la cuenta).
+  useEffect(() => {
+    if (app.sessionPending) return
+    if (view !== 'profile' && view !== 'membership') return
+    if (app.session) return
+    setPendingAthleteDestination({
+      view: 'profile',
+      options: { tab: accountTabFromSectionParam() ?? defaultAccountTab() },
+    })
+    if (buildPublicViewPath('login')) pushPublicViewPath('login')
+    setView('login')
+  }, [app.session, app.sessionPending, view])
+
   // Calendario → página de un evento (y de un evento a otro) es la misma vista
   // `events`: con la vista sola como clave no había transición ni vuelta al
   // tope, y entrar a un evento desde el footer dejaba la pantalla en el footer.
