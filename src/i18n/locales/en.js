@@ -1585,6 +1585,8 @@ export default {
     ticketKicker: 'Ticket',
     memberCode: 'Member {{code}}',
     gateHint: "If the QR won't scan, read this code out to security.",
+    oneDayPending: 'One-day pass: valid on the first day you enter. If you already entered on another day, it will not open again.',
+    oneDayLocked: 'One-day pass: valid only today, the day you entered.',
     staleNote:
       'This is the last version this phone saw with signal. If you changed your QR on another device, this copy will not work: go to the accreditation desk with your ID.',
   },

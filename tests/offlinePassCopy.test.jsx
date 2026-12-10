@@ -120,6 +120,70 @@ describe('copia del QR para usar sin señal', () => {
   })
 })
 
+describe('copia sin señal de un pase de 1 día (12 o 13/12)', () => {
+  // Sábado 12/12 14:00 y domingo 13/12 14:00, hora argentina.
+  const SATURDAY = Date.parse('2026-12-12T17:00:00.000Z')
+  const SUNDAY = Date.parse('2026-12-13T17:00:00.000Z')
+  const oneDay = {
+    ...ticket,
+    validityMode: 'first_entry_day',
+    validFrom: '2026-12-12T00:00:00-03:00',
+    validUntil: '2026-12-14T00:00:00-03:00',
+  }
+
+  it('guardada después de entrar el sábado: el domingo no muestra el QR', () => {
+    saveOfflinePassCopy({
+      owner: 'ath-1',
+      now: SATURDAY,
+      tickets: [{ ...oneDay, accessActivatedAt: '2026-12-12T10:05:00-03:00', entered: true }],
+    })
+    // El sábado ya entró con este QR: tampoco se vuelve a mostrar.
+    expect(readOfflinePassCopy(SATURDAY)).toBeNull()
+    expect(readOfflinePassCopy(SUNDAY)).toBeNull()
+  })
+
+  it('la otra credencial del juego sigue el sábado y el domingo ya no', () => {
+    saveOfflinePassCopy({
+      owner: 'ath-1',
+      now: SATURDAY,
+      tickets: [{ ...oneDay, accessActivatedAt: '2026-12-12T10:05:00-03:00', entered: false }],
+    })
+    expect(readOfflinePassCopy(SATURDAY).tickets).toHaveLength(1)
+    expect(readOfflinePassCopy(SUNDAY)).toBeNull()
+  })
+
+  it('sin día fijado vale cualquiera de los dos, y nada después del 13', () => {
+    saveOfflinePassCopy({ owner: 'ath-1', now: SATURDAY, tickets: [oneDay] })
+    expect(readOfflinePassCopy(SUNDAY).tickets).toHaveLength(1)
+    expect(readOfflinePassCopy(Date.parse('2026-12-14T04:00:00.000Z'))).toBeNull()
+  })
+
+  it('de la billetera guarda la vigencia y si esta credencial entró', () => {
+    const [item] = offlineTicketsFromWallets([
+      {
+        event: { title: 'Pitbull Classic 2026' },
+        tickets: [
+          {
+            id: 't1',
+            qrToken: 'qr-1',
+            eventSlug: 'pitbull-classic-2026',
+            validityMode: 'first_entry_day',
+            accessActivatedAt: '2026-12-12T10:05:00-03:00',
+            validFrom: '2026-12-12T00:00:00-03:00',
+            validUntil: '2026-12-13T00:00:00-03:00',
+            checkedInAt: null,
+          },
+        ],
+      },
+    ])
+    expect(item).toMatchObject({
+      validityMode: 'first_entry_day',
+      accessActivatedAt: '2026-12-12T10:05:00-03:00',
+      entered: false,
+    })
+  })
+})
+
 describe('botón "Ver mi QR guardado"', () => {
   async function renderLauncher(props) {
     const { default: OfflinePassLauncher } = await import('../src/components/ui/OfflinePassLauncher.jsx')
@@ -141,6 +205,16 @@ describe('botón "Ver mi QR guardado"', () => {
     expect(dialog.textContent).toContain('K7M-2QD')
     expect(dialog.textContent).toContain('Camila Rearte')
     expect(dialog.textContent).toContain('cantale este código a seguridad')
+  })
+
+  it('un pase de 1 día sin día fijado avisa que vale un solo día', async () => {
+    saveOfflinePassCopy({
+      owner: 'ath-1',
+      tickets: [{ ...ticket, validityMode: 'first_entry_day', validUntil: '2099-01-01T00:00:00Z' }],
+    })
+    await renderLauncher({ session: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mi QR guardado' }))
+    expect(screen.getByRole('dialog').textContent).toContain('Pase de 1 día: vale el primer día que entres')
   })
 
   it('con la sesión cargada no aparece: Mi QR ya lo muestra', async () => {
@@ -172,5 +246,19 @@ describe('botón "Ver mi QR guardado"', () => {
     } finally {
       onLine.mockRestore()
     }
+  })
+})
+
+describe('relectura automática de la billetera', () => {
+  it('la medianoche de Argentina es a las 03:00 UTC', async () => {
+    const { nextArgentinaMidnight, nextWalletRefreshAt } = await import('../src/hooks/useAccountTickets.js')
+    // Sábado 12/12 23:59 en Argentina → domingo 00:00.
+    expect(nextArgentinaMidnight(Date.parse('2026-12-13T02:59:00Z'))).toBe(Date.parse('2026-12-13T03:00:00Z'))
+    expect(nextArgentinaMidnight(Date.parse('2026-12-13T03:00:00Z'))).toBe(Date.parse('2026-12-14T03:00:00Z'))
+    // Un QR sellado que se revela antes de la medianoche manda la relectura.
+    const now = Date.parse('2026-12-11T12:00:00Z')
+    const at = nextWalletRefreshAt([{ tickets: [{ revealAt: '2026-12-11T15:00:00Z' }] }], now)
+    expect(at).toBe(Date.parse('2026-12-11T15:00:03Z'))
+    expect(nextWalletRefreshAt([], now)).toBe(Date.parse('2026-12-12T03:00:05Z'))
   })
 })

@@ -38,6 +38,7 @@ import {
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationCheckinAllowlist,
   stationSyncBody,
 } from '../lib/doorPrivacy.js'
 import { PRIVATE_REVALIDATE_CACHE, PUBLIC_CACHE_SECONDS, publicReadCache } from '../lib/http.js'
@@ -2381,7 +2382,7 @@ export function createTicketRoutes({
    * puesto de Seguridad): ETag por revisión, tokens de atleta y documentos
    * como huellas (protectCheckinAllowlist). Quien llama ya validó el alcance.
    */
-  async function sendCheckinAllowlist(req, res, eventSlug) {
+  async function sendCheckinAllowlist(req, res, eventSlug, { station = false } = {}) {
     const ticketRepo = repo()
     const revision =
       typeof ticketRepo.allowlistRevision === 'function'
@@ -2389,7 +2390,7 @@ export function createTicketRoutes({
         : null
     const cache = checkinAllowlistCache(
       eventSlug,
-      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}` : revision,
+      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}${station ? '|station1' : ''}` : revision,
       req.headers['if-none-match'],
     )
     if (cache.etag) {
@@ -2401,8 +2402,10 @@ export function createTicketRoutes({
       }
     }
     const allowlist = await ticketRepo.allowlist(eventSlug)
+    const protectedList = protectCheckinAllowlist(allowlist, eventSlug)
     const body = {
-      ...protectCheckinAllowlist(allowlist, eventSlug),
+      // El puesto no lleva documentos ni números de socio (no los busca).
+      ...(station ? stationCheckinAllowlist(protectedList) : protectedList),
       competitorDoorWindow: await allowlistDoorWindow(ticketRepo, allowlist),
       serverNow: new Date().toISOString(),
     }
@@ -3219,7 +3222,7 @@ export function createTicketRoutes({
   router.get('/checkin/station/:eventSlug/allowlist', ...stationGuard, staffLimiter, async (req, res, next) => {
     try {
       await stationEvent(req, req.params.eventSlug)
-      await sendCheckinAllowlist(req, res, req.params.eventSlug)
+      await sendCheckinAllowlist(req, res, req.params.eventSlug, { station: true })
     } catch (error) {
       next(error)
     }
@@ -3663,6 +3666,26 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Fila marcada en otra jornada. No es un ingreso de hoy (queda a revisión),
+   * pero un pase de 1 día a elección tiene que quedar trabado en el día del
+   * papel: si no, el sábado tildado a mano y cargado el domingo volvía a
+   * entrar el domingo. La RPC no inserta ingresos: sólo fija el día del juego,
+   * y sólo si ese día la entrada abría la puerta. Cualquier otra entrada
+   * vuelve con `locked: 0` y no cambia.
+   */
+  async function lockPaperDay(found, markedAt, req, listReference) {
+    if (found?.kind !== 'ticket' || !found.ticketId) return {}
+    if (typeof repo().lockTicketDayFromPaper !== 'function') return { dayLockFailed: true }
+    try {
+      const locked = await repo().lockTicketDayFromPaper(found.ticketId, markedAt, actor(req), listReference)
+      return Number(locked?.locked) > 0 ? { dayLocked: true } : {}
+    } catch (error) {
+      console.warn('paper: no se pudo fijar el día del pase:', error?.message)
+      return { dayLockFailed: true }
+    }
+  }
+
   router.post(
     '/checkin/paper',
     ...paperDigitizationGuard,
@@ -3688,10 +3711,20 @@ export function createTicketRoutes({
           let target = null
           let previous = null
           let errorCode = null
+          let dayLock = {}
           if (!parsed) {
             outcome = 'invalid_ref'
+          } else if (timing === 'other_day') {
+            outcome = 'other_day'
+            if (parsed.kind === 'ticket') {
+              const found = await resolvePaperRef(client, eventId, parsed)
+              if (found.status === 'found') {
+                target = found
+                dayLock = await lockPaperDay(found, entry.markedAt, req, listReference)
+              }
+            }
           } else if (timing !== 'today') {
-            outcome = timing === 'other_day' ? 'other_day' : 'invalid_time'
+            outcome = 'invalid_time'
           } else {
             const found = await resolvePaperRef(client, eventId, parsed)
             if (found.status !== 'found') {
@@ -3720,7 +3753,7 @@ export function createTicketRoutes({
               }
             }
           }
-          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}) })
+          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}), ...dayLock })
           telemetry.push({
             eventId,
             // El registro de escaneos tiene un vocabulario cerrado: lo que no
@@ -3746,6 +3779,8 @@ export function createTicketRoutes({
                 markedAt: entry.markedAt,
                 operator: entry.operator,
                 note: entry.note,
+                ...(dayLock.dayLocked ? { dayLocked: true } : {}),
+                ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
               },
             },
           })

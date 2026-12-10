@@ -65,6 +65,32 @@ const tickets = [
 ]
 
 describe('checkinWorkspaceService', () => {
+  it('la fila de una entrada conserva su modo de uso y su clave de jornada', () => {
+    const rows = buildCheckinRows({
+      athletes: [],
+      memberships: [],
+      registrations: [],
+      tickets: [
+        {
+          id: 'tk-2d',
+          eventSlug: 'pitbull-2026',
+          ticketCode: 'TCK-2D',
+          attendeeName: 'Dos Días',
+          status: 'pagada',
+          accessUsageMode: 'once_per_event_day',
+          accessWindowKey: 'event_day:2026-12-12',
+        },
+      ],
+      eventSlug: 'pitbull-2026',
+      ticketTypes,
+    })
+    // Sin esto la cola y la marca local la tomaban como `once_total`.
+    expect(rows[0]).toMatchObject({
+      accessUsageMode: 'once_per_event_day',
+      accessWindowKey: 'event_day:2026-12-12',
+    })
+  })
+
   it('no cuenta como listo al competidor que debe afiliación', () => {
     const rows = buildCheckinRows({
       athletes,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import jsQR from 'jsqr'
+import { createNativeQrDetector } from '../../lib/nativeQrDetector.js'
 import {
   CameraOff,
   Expand,
@@ -20,6 +21,10 @@ import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraErr
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
 import { qrScanRegion } from '../../lib/qrScanRegion.js'
+
+// Tras tantas lecturas fallidas seguidas del detector nativo se pasa a jsQR
+// (a ~10 lecturas por segundo, unos 2 s).
+const NATIVE_DETECTOR_MAX_FAILURES = 20
 
 // Frame de trabajo para el decoder de respaldo (jsQR) -- más chico que la
 // resolución real de la cámara para no cargar la CPU en celulares de gama
@@ -289,6 +294,10 @@ export default function AdminQrScanner({
     let canvas
     let ctx
     let fallbackPass = 0
+    // Fallos seguidos del detector nativo. Hay Android que lo declaran pero
+    // tiran en cada `detect()` (sin modelo de QR instalado): sin este corte la
+    // cámara quedaba abierta sin leer nada y la puerta pasaba a mano.
+    let detectorFailures = 0
 
     function scheduleDecode() {
       decodeTimer = window.setTimeout(() => {
@@ -323,7 +332,15 @@ export default function AdminQrScanner({
 
       try {
         if (detector) {
-          const codes = await detector.detect(videoRef.current)
+          let codes = []
+          try {
+            codes = await detector.detect(videoRef.current)
+            detectorFailures = 0
+          } catch (error) {
+            detectorFailures += 1
+            if (detectorFailures >= NATIVE_DETECTOR_MAX_FAILURES) detector = undefined
+            throw error
+          }
           if (!cancelled && codes.length > 0) emitScan(codes[0].rawValue)
         } else {
           const result = scanFrameWithFallback(videoRef.current)
@@ -350,9 +367,10 @@ export default function AdminQrScanner({
       // BarcodeDetector nativo cuando está disponible (más liviano, usa
       // aceleración del navegador); si no (ej. Safari/iOS), jsQR en JS puro
       // cubre el resto de los navegadores en vez de forzar el modo manual.
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-        detector = new window.BarcodeDetector({ formats: ['qr_code'] })
-      }
+      // Sólo si declara QR entre sus formatos: algunos lo exponen sin ese
+      // formato y el constructor o cada lectura fallan en silencio.
+      detector = await createNativeQrDetector()
+      if (cancelled) return
 
       for (let attempt = 1; attempt <= DOOR_OPEN_ATTEMPTS; attempt += 1) {
         try {

@@ -37,7 +37,7 @@ import {
   updateStaffUserStatusRequest,
   setStaffUserEventAccessRequest,
 } from '../lib/api.js'
-import { existingCheckIn, isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { DEFAULT_FORM } from '../lib/constants.js'
 import { normalizeAdminFacetValue, registrationMatchesDivision } from '../lib/adminPeopleFilters.js'
 import { env } from '../config/env.js'
@@ -2507,6 +2507,8 @@ export function useAppData() {
         setTickets((current) => current.map((item) => (item.qrToken === qrToken ? updated : item)))
         return { outcome: 'ok', ticket: updated }
       } catch (error) {
+        // En curso con el motor: sube para que la puerta reintente con la misma clave.
+        if (isPendingOperation(error)) throw error
         if (error instanceof ApiError && error.status === 409) {
           // `checkIn`: cuándo, por dónde y si fue esta misma cuenta (PLU06).
           return {
@@ -2577,6 +2579,7 @@ export function useAppData() {
         }
         return { outcome: 'ok', registration }
       } catch (error) {
+        if (isPendingOperation(error)) throw error
         if (error instanceof ApiError && error.status === 409) {
           if (error.body?.alreadyUsed) return { outcome: 'already_used', checkIn: existingCheckIn(error) }
           // Hoy no le toca la entrada en calor (no compite ni entrena a quien compite).

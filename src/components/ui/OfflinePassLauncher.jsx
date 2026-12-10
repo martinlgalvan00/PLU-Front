@@ -61,7 +61,7 @@ function OfflinePassQr({ qrText }) {
   return <CredentialQr src={state.src} failed={state.failed} size="fill" instant className="offline-pass__qr" />
 }
 
-function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText }) {
+function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText, note = null }) {
   const { t } = useI18n()
   return (
     <li className="offline-pass__card">
@@ -70,6 +70,7 @@ function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText }) {
         {title ? <h3 className="offline-pass__title">{title}</h3> : null}
         {holder ? <p className="offline-pass__holder">{holder}</p> : null}
         {detail ? <p className="offline-pass__detail">{detail}</p> : null}
+        {note ? <p className="offline-pass__detail">{note}</p> : null}
       </header>
       <div className="offline-pass__qr-frame">
         <OfflinePassQr qrText={qrText} />
@@ -137,6 +138,13 @@ function OfflinePassSheet({ copy, onClose }) {
               detail={[ticket.ticketTypeName, ticket.gateCode ? null : ticket.ticketCode].filter(Boolean).join(' · ')}
               gateCode={ticket.gateCode}
               qrText={ticket.qrText}
+              note={
+                ticket.validityMode === 'first_entry_day'
+                  ? ticket.accessActivatedAt
+                    ? t('offlinePass.oneDayLocked')
+                    : t('offlinePass.oneDayPending')
+                  : null
+              }
             />
           ))}
         </ul>

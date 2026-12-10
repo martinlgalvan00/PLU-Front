@@ -50,7 +50,7 @@ import { resolveDoorScan } from '../services/checkinScanBudget.js'
 import { buildOfflineScanResult } from '../services/offlineScanVerdict.js'
 import { downloadAllowlist as refreshCheckinAllowlist } from '../services/offlineCheckinSync.js'
 import { reportScanAttempt } from '../services/checkinTelemetry.js'
-import { classifyCheckinFailure, existingCheckIn, isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { classifyCheckinFailure, existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
@@ -175,6 +175,7 @@ async function admitTicketRowById(row, { eventSlug, gate, timeoutMs, idempotency
     const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs, idempotencyKey })
     return { outcome: 'ok', ticket: { ...ticket, checkedInAt: checkIn?.scannedAt ?? null } }
   } catch (error) {
+    if (isPendingOperation(error)) throw error
     if (error instanceof ApiError && error.status === 409) {
       return { outcome: checkinRejectionOutcome(error), error: error.message, checkIn: existingCheckIn(error) }
     }
@@ -1884,6 +1885,11 @@ export function useCheckInWorkspace({
       refreshLiveCheckins()
       if (result?.outcome === 'ok') {
         playCheckinFeedback('checkin_ok', feedbackPrefs)
+        // Igual que un ingreso normal: si después se corta la señal, la misma
+        // captura no vuelve a salir "encolada" contra la lista de este teléfono.
+        rememberAdmitted(admissionRowIds(scanResult))
+        persistLiveAdmission(scanResult)
+        markHistoryAdmission(scanResult, 'ok')
         setScanResult({
           ...scanResult,
           outcome: 'checked_in',

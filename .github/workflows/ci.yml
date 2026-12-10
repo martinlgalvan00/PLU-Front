@@ -198,12 +198,13 @@ jobs:
         # Reglas de la puerta que viven en las RPC: día del pase de 1 día,
         # juego de credenciales, una persona por juego (20280115100000), ciclo
         # de la orden, entrada en calor, reemisión que revoca el código dictado
-        # (20280116100000) y reembolso con otro pago en curso (20280116110000).
+        # (20280116100000), reembolso con otro pago en curso (20280116110000) y
+        # carreras de cupo y de comprobante (20280117100000).
         # Cada archivo corre en una transacción con rollback.
         run: |
           for flow in ticket_first_entry_day_flow ticket_bundle_entry_day_flow ticket_chosen_day_flow \
             ticket_bundle_one_entry_per_person ticket_order_lifecycle_flow competitor_coach_warmup_flow \
-            ticket_reissue_rotates_gate_code ticket_refund_with_pending_payment; do
+            ticket_reissue_rotates_gate_code ticket_refund_with_pending_payment ticket_capacity_and_proof_races; do
             echo "::group::$flow"
             docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$flow.sql"
             echo "::endgroup::"

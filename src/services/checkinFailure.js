@@ -34,6 +34,16 @@ export function classifyCheckinFailure(error) {
   return 'other'
 }
 
+/**
+ * Con el motor de acreditación: el primer envío de esta misma clave todavía
+ * no terminó en la base. No es un rechazo del QR (puede terminar aceptado):
+ * las acciones de puerta lo dejan subir para que `runDoorAttempts` reintente
+ * con la misma clave, en vez de mostrarlo como "sin pago".
+ */
+export function isPendingOperation(error) {
+  return error instanceof ApiError && error.status === 409 && error.body?.code === 'operation_pending'
+}
+
 /** El pedido puede reintentarse o resolverse con la lista local sin mentirle al operador. */
 export function isRetryableCheckinFailure(error) {
   return ['network', 'rate_limited', 'server'].includes(classifyCheckinFailure(error))

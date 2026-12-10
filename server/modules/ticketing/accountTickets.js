@@ -67,9 +67,9 @@ export function legacyEmailClaim(account) {
   return email || null
 }
 
-function presentOrderMeta(order) {
+function presentOrderMeta(order, { withReference = true } = {}) {
   return {
-    reference: order?.reference ?? null,
+    reference: withReference ? (order?.reference ?? null) : null,
     status: order?.status ?? null,
     eventTitle: order?.event?.title ?? order?.eventTitle ?? null,
     eventSlug: order?.event?.slug ?? order?.eventSlug ?? null,
@@ -112,7 +112,20 @@ function presentTicketDays(ticket, paid, now) {
   }
 }
 
-export function presentTicket(ticket, paid, leadMinutes, now = new Date(), signingKeys = getTicketSigningKeys()) {
+/**
+ * La puerta decide con el modo VIGENTE del tipo (`resolve_ticket_type_access_window`
+ * lee `ticket_types.qr_validity_mode`), no con la foto tomada al vender. Si el
+ * organizador cambió el modo con entradas ya vendidas, la billetera tiene que
+ * leer lo mismo que la puerta: si no, un pase que pasó a "1 día" seguía
+ * mostrándose vivo y con los dos días después de entrar.
+ */
+function withTypeValidityMode(ticket) {
+  const typeMode = ticket?.ticket_types?.qr_validity_mode
+  return typeMode && typeMode !== ticket.qr_validity_mode ? { ...ticket, qr_validity_mode: typeMode } : ticket
+}
+
+export function presentTicket(rawTicket, paid, leadMinutes, now = new Date(), signingKeys = getTicketSigningKeys()) {
+  const ticket = withTypeValidityMode(rawTicket)
   const reveal = paid ? ticketRevealState(ticket, leadMinutes, now) : { sealed: false, revealAt: null }
   // La orden acreditada no alcanza: la credencial viaja sólo con la entrada
   // `pagada`. Una revocada sola, o una lectura a mitad de un cambio de
@@ -209,7 +222,10 @@ export function serializeAccountTickets({
       const leadMinutes = resolveTicketRevealLeadMinutes(order?.event ?? order)
       return {
         role: 'attendee',
-        order: presentOrderMeta(order),
+        // La referencia + el mail abren la compra entera (QR y códigos) en
+        // /orders/lookup: a quien está vinculado sólo por DNI no le viaja,
+        // igual que el QR (lockHolderCredential).
+        order: presentOrderMeta(order, { withReference: false }),
         ticket: lockHolderCredential(presentTicket(ticket, paid, leadMinutes)),
       }
     }),

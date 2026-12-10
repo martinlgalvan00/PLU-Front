@@ -1599,6 +1599,8 @@ export default {
     ticketKicker: 'Entrada',
     memberCode: 'Socio {{code}}',
     gateHint: 'Si no lee el QR, cantale este código a seguridad.',
+    oneDayPending: 'Pase de 1 día: vale el primer día que entres. Si ya entraste otro día, no vuelve a abrir.',
+    oneDayLocked: 'Pase de 1 día: vale solo hoy, el día de tu ingreso.',
     staleNote:
       'Es la última versión que este teléfono vio con señal. Si cambiaste el QR en otro dispositivo, esta copia no sirve: andá a la mesa de acreditación con tu DNI.',
   },

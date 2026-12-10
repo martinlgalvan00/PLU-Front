@@ -189,7 +189,7 @@ const BUYER_ORDER_SELECTS = [
 ]
 
 const BUYER_TICKET_DAYS =
-  'ticket_types(name, ticket_type_days(event_days(id, label, date, day_index)))'
+  'ticket_types(name, qr_validity_mode, ticket_type_days(event_days(id, label, date, day_index)))'
 const BUYER_TICKET_CORE =
   'id, order_id, bundle_id, ticket_code, qr_token, attendee_name, status, credential_label, credential_scopes, is_primary_credential, addons'
 
@@ -1123,6 +1123,23 @@ export function createSupabaseTicketRepository(client) {
         'staff_set_paper_check_in_time',
         { p_check_in_id: checkInId, p_marked_at: markedAt },
         'No se pudo registrar la hora de la planilla.',
+      ),
+    /**
+     * Planilla de otra jornada: no registra un ingreso, pero en un pase de 1
+     * día a elección fija el día del juego en el día marcado (20280115100000).
+     * Así el sábado tildado en papel y cargado el domingo no vuelve a entrar
+     * el domingo. Devuelve `{ locked, reason?, activatedAt? }`.
+     */
+    lockTicketDayFromPaper: (ticketId, markedAt, actorLabel, listReference) =>
+      rpc(
+        'staff_lock_ticket_day_from_paper',
+        {
+          p_ticket_id: ticketId,
+          p_marked_at: markedAt,
+          p_actor: actorLabel,
+          p_list_reference: listReference,
+        },
+        'No se pudo fijar el día de la entrada desde la planilla.',
       ),
     /** Foto en vivo del operativo: personas, intentos, ritmo y puestos. */
     commandCenter: (eventSlug, { rateMinutes } = {}) =>
