@@ -1320,7 +1320,7 @@ export default {
         zone: 'Station: {{zone}}',
         generated: 'Generated {{when}} · {{count}} people allowed in',
         howTo1: 'Search by name with the PDF search and match the last 4 digits of the ID with the document.',
-        howTo2: 'If they read out the XXX-XXX code, search for the code and check that the name matches.',
+        howTo2: 'If they read out the code, check that it starts the same and that the name and the last 4 ID digits match.',
         howTo3: 'Write each entry on paper: name or code, time and initials. It gets loaded later.',
         private: 'Internal Security use. Do not share or forward it.',
         empty: 'Nobody is allowed in through this station.',

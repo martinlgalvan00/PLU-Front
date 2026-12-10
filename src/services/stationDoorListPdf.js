@@ -12,6 +12,7 @@
  */
 import { jsPDF } from 'jspdf'
 import { apiGet } from '../lib/api.js'
+import { maskGateCode } from '../lib/ticketGateCode.js'
 import { formatScheduleTime } from '../lib/eventSchedule.js'
 import { daysText, instantDayText } from './doorSheetExport.js'
 import { downloadBlob } from './exportService.js'
@@ -62,7 +63,8 @@ export function stationDoorListRows(data, { locale = 'es', t }) {
     return {
       letter: listLetter(row.name),
       name: row.name || t('securityGate.station.unnamed'),
-      code: row.gateCode || '',
+      // El servidor ya lo manda recortado; esto cubre una respuesta vieja.
+      code: maskGateCode(row.gateCode),
       detail,
       entered,
     }

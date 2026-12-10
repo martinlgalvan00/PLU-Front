@@ -1332,7 +1332,7 @@ export default {
         zone: 'Puesto: {{zone}}',
         generated: 'Generada el {{when}} · {{count}} personas habilitadas',
         howTo1: 'Buscá por nombre con la lupa del PDF y cotejá los últimos 4 del DNI con el documento.',
-        howTo2: 'Si dicta el código XXX-XXX, buscá el código y fijate que el nombre coincida.',
+        howTo2: 'Si dicta el código, fijate que empiece igual y que el nombre y los últimos 4 del DNI coincidan.',
         howTo3: 'Anotá cada ingreso en papel: nombre o código, hora e iniciales. Después se carga.',
         private: 'Uso interno de Seguridad. No la compartas ni la reenvíes.',
         empty: 'No hay personas habilitadas para este puesto.',

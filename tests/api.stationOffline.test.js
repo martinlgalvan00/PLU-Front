@@ -312,6 +312,77 @@ describe('sincronización del puesto', () => {
     })
   })
 
+  describe('falla técnica al sincronizar (auditoría 10/12)', () => {
+    // Antes se anotaba como `invalid` con el device_id/client_id del ingreso:
+    // el reintento, con el mismo id, chocaba con el índice único y el ingreso
+    // real no quedaba en el rastro (y el tablero mostraba un conflicto falso).
+    const offlineRows = (supabase) => supabase.telemetry.filter((row) => row.offline === true)
+
+    it.each([
+      ['una base caída (503)', () => new HttpError(503, 'Base caída.')],
+      ['un límite (429)', () => new HttpError(429, 'Demasiados pedidos.')],
+      ['un error sin status (red, timeout)', () => new Error('fetch failed')],
+    ])('%s no deja rechazo, y el reintento deja el ingreso', async (_caso, failure) => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      let down = true
+      const checkIn = vi.fn(async (token) => {
+        if (down) throw failure()
+        return { ticket: { qr_token: token }, checkIn: { id: 'in-1' } }
+      })
+      const server = listen(appWith({ checkIn }, supabase))
+      try {
+        const body = { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: new Date().toISOString() }
+        const failed = await sync(server, body)
+        expect(failed.status).toBeGreaterThanOrEqual(429)
+        expect(offlineRows(supabase)).toEqual([])
+
+        down = false
+        expect((await sync(server, body)).status).toBe(200)
+        expect(offlineRows(supabase)).toEqual([
+          expect.objectContaining({ outcome: 'checked_in', client_id: LOCAL_ID, device_id: `station:${DEVICE_ID}` }),
+        ])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('lo mismo con la credencial de atleta', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      const checkInRegistration = vi.fn(async () => {
+        throw new HttpError(503, 'Base caída.')
+      })
+      const server = listen(appWith({ checkInRegistration }, supabase))
+      try {
+        const response = await sync(server, {
+          kind: 'registration',
+          registrationId: REGISTRATION_ID,
+          offlineScannedAt: new Date().toISOString(),
+        })
+        expect(response.status).toBe(503)
+        expect(offlineRows(supabase)).toEqual([])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('un rechazo de verdad (PLU05) sí queda en el rastro', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      const checkIn = vi.fn(async () => {
+        throw new HttpError(409, 'La entrada no está pagada.', { code: 'PLU05' })
+      })
+      const server = listen(appWith({ checkIn }, supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: new Date().toISOString() })
+        expect(offlineRows(supabase)).toEqual([expect.objectContaining({ outcome: 'not_ready', error_code: 'PLU05' })])
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
   it('un competidor escaneado otra jornada queda para revisión (PLU17)', async () => {
     readSessionFromRequest.mockResolvedValue(
       stationSession({ securityZone: { name: 'Puerta Atletas', scope: 'athletes_only' } }),
