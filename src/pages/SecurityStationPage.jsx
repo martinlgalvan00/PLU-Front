@@ -1095,6 +1095,12 @@ export default function SecurityStationPage({
             role="group"
             aria-label={t('securityGate.station.identified')}
           >
+            {candidate.typedDni && (
+              <p className="station-confirm__dni" role="note">
+                <IdCard size={20} aria-hidden />
+                <span>{t('securityGate.station.confirm.dniCheck')}</span>
+              </p>
+            )}
             <div className="station-confirm__actions">
               <button
                 ref={confirmRef}
@@ -1114,12 +1120,6 @@ export default function SecurityStationPage({
                 {t('securityGate.station.confirm.reject')}
               </button>
             </div>
-            {candidate.typedDni && (
-              <p className="station-confirm__dni" role="note">
-                <IdCard size={18} aria-hidden />
-                {t('securityGate.station.confirm.dniCheck')}
-              </p>
-            )}
             <p className="station-confirm__hint">
               {t('securityGate.station.confirm.keys')}
               <span className="visually-hidden">
