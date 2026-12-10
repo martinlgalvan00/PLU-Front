@@ -37,6 +37,14 @@ vi.mock('../src/services/eventRegistrationApi.js', () => ({
     Promise.resolve({ capacity: 80, registered: 0, remaining: 80, recent: [] }),
 }))
 
+// Si el meet destacado vende entradas o no lo decide este doble: la portada no
+// abre la ayuda sola esa semana.
+const ticketsOnSale = vi.hoisted(() => ({ value: false }))
+vi.mock('../src/lib/eventPublicActions.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  canBuyEventTickets: () => ticketsOnSale.value,
+}))
+
 const HomePage = (await import('../src/pages/HomePage.jsx')).default
 
 beforeAll(() => {
@@ -569,12 +577,12 @@ describe('portada', () => {
     expect(screen.queryByRole('button', { name: /cómo funciona/i })).toBeNull()
   })
 
-  function renderHomeWithHelp() {
+  function renderHomeWithHelp(events = []) {
     render(
       <I18nProvider>
         <AssistProvider>
           <HelpProvider>
-            <HomePage events={[]} onNavigate={() => {}} onSelectEvent={() => {}} />
+            <HomePage events={events} onNavigate={() => {}} onSelectEvent={() => {}} />
             <HelpLayer view="home" onNavigate={() => {}} onSelectEvent={() => {}} />
           </HelpProvider>
         </AssistProvider>
@@ -593,6 +601,18 @@ describe('portada', () => {
     cleanup()
     renderHomeWithHelp()
     expect(screen.queryByRole('dialog', { name: /qué tengo que hacer/i })).toBeNull()
+  })
+
+  it('con entradas del meet destacado a la venta no se abre sola: no tapa la compra', () => {
+    scrolledIntoStickyRange()
+    ticketsOnSale.value = true
+    try {
+      renderHomeWithHelp([EVENT])
+      expect(screen.queryByRole('dialog', { name: /qué tengo que hacer/i })).toBeNull()
+      expect(hasSeenHomeGuide()).toBe(false)
+    } finally {
+      ticketsOnSale.value = false
+    }
   })
 })
 
