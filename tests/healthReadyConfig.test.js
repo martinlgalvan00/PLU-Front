@@ -39,7 +39,9 @@ describe('/ready y la configuración de producción', () => {
 
   it('en producción lista lo que falta, y con pagos simulados no pide Mercado Pago', () => {
     expect(missingProductionConfig(COMPLETE)).toEqual([])
-    expect(missingProductionConfig({ ...COMPLETE, CRON_SECRET: ' ' })).toEqual(['CRON_SECRET'])
+    expect(missingProductionConfig({ ...COMPLETE, BREVO_API_KEY: ' ' })).toEqual(['BREVO_API_KEY'])
+    // Sin CRON_SECRET las tareas las dispara el panel: no frena el /ready.
+    expect(missingProductionConfig({ ...COMPLETE, CRON_SECRET: '' })).toEqual([])
     const { MERCADO_PAGO_ACCESS_TOKEN: _token, ...withoutMp } = COMPLETE
     expect(missingProductionConfig(withoutMp)).toEqual(['MERCADO_PAGO_ACCESS_TOKEN'])
     expect(missingProductionConfig({ ...withoutMp, PAYMENTS_MOCK: 'true' })).toEqual([])
@@ -47,13 +49,13 @@ describe('/ready y la configuración de producción', () => {
 
   it('una variable faltante da 503 sin decir cuál en la respuesta pública', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { status, body } = await ready({ ...COMPLETE, CRON_SECRET: '' })
+    const { status, body } = await ready({ ...COMPLETE, BREVO_API_KEY: '' })
 
     expect(status).toBe(503)
     expect(body).toMatchObject({ status: 'not_ready', failing: ['config'] })
     expect(body.checks).toEqual({ prisma: true, supabase: true, config: false })
-    expect(JSON.stringify(body)).not.toContain('CRON_SECRET')
-    expect(error).toHaveBeenCalledWith('[ready] config: faltan variables', 'CRON_SECRET')
+    expect(JSON.stringify(body)).not.toContain('BREVO_API_KEY')
+    expect(error).toHaveBeenCalledWith('[ready] config: faltan variables', 'BREVO_API_KEY')
     error.mockRestore()
   })
 
