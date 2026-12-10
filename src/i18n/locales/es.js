@@ -4759,7 +4759,7 @@ export default {
       categoryCourses: 'Cursos',
       dockCount: '{{count}} disponibles',
       ticketsHeading: 'Calendario',
-      ticketsLead: 'Próximas fechas con venta de entradas abierta.',
+      ticketsLead: 'Próximas fechas del calendario oficial y el estado de su venta.',
       ticketsLeadSoon: 'Próximas fechas del calendario oficial. La venta abre con los cobros.',
       noEvents: 'Todavía no hay otros eventos con venta de entradas abierta.',
       emptyEyebrow: 'Entradas',
