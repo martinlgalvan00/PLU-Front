@@ -61,7 +61,8 @@ describe('verifyAthletePasswordForDoor', () => {
     await expect(
       verifyAthletePasswordForDoor(fakeClient({ athlete, credential }), login, { verify }),
     ).resolves.toBe(false)
-    expect(verify).not.toHaveBeenCalled()
+    // Nunca contra su clave guardada; solo la comparación de relleno.
+    expect(verify).not.toHaveBeenCalledWith('su-clave', '$2b$12$hash')
   })
 
   it('no abre el puesto a un atleta bloqueado', async () => {
@@ -85,6 +86,27 @@ describe('verifyAthletePasswordForDoor', () => {
     await expect(
       verifyAthletePasswordForDoor(fakeClient({ fail: 'athletes' }), login, { verify }),
     ).resolves.toBe(false)
-    expect(verify).not.toHaveBeenCalled()
+    // El relleno puede "coincidir" en el doble: igual responde false, y nunca
+    // se compara contra un hash real.
+    for (const call of verify.mock.calls) expect(call[1]).toBeNull()
+  })
+
+  it('cada rechazo paga una comparación de bcrypt, como el caso con clave guardada', async () => {
+    const cases = [
+      fakeClient(),
+      fakeClient({ athlete: verified }),
+      fakeClient({ athlete: { ...verified, status: 'bloqueado' }, credential }),
+      fakeClient({ athlete: { ...verified, email_verified_at: null }, credential }),
+      fakeClient({ fail: 'athletes' }),
+      null,
+    ]
+    for (const client of cases) {
+      const verify = vi.fn().mockResolvedValue(false)
+      await verifyAthletePasswordForDoor(client, login, { verify })
+      expect(verify).toHaveBeenCalledTimes(1)
+    }
+    const verify = vi.fn().mockResolvedValue(false)
+    await verifyAthletePasswordForDoor(fakeClient({ athlete: verified, credential }), login, { verify })
+    expect(verify).toHaveBeenCalledTimes(1)
   })
 })

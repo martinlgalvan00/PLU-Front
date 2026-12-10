@@ -14,13 +14,26 @@ import { verifyPassword } from './passwordService.js'
  *
  * Nunca lanza: ante cualquier falla (Supabase caído, sin cliente) responde
  * false y el login sigue con el 401 de siempre.
+ *
+ * Cada rechazo paga una comparación de bcrypt (contra el hash de relleno de
+ * `verifyPassword`), igual que el caso con clave guardada: sin eso, un mail
+ * sin atleta respondía más rápido que uno con atleta y el tiempo delataba
+ * quién está registrado.
  */
 export async function verifyAthletePasswordForDoor(
   client,
   { email, password },
   { organizationId = PRIMARY_ORGANIZATION_ID, verify = verifyPassword } = {},
 ) {
-  if (!client || !email || !password) return false
+  const rejected = async () => {
+    try {
+      await verify(String(password ?? ''), null)
+    } catch {
+      // Solo iguala el tiempo: su resultado no cuenta.
+    }
+    return false
+  }
+  if (!client || !email || !password) return rejected()
   try {
     const { data: athlete, error } = await client
       .from('athletes')
@@ -28,14 +41,14 @@ export async function verifyAthletePasswordForDoor(
       .eq('organization_id', organizationId)
       .eq('email', String(email).trim().toLowerCase())
       .maybeSingle()
-    if (error || !athlete || athlete.status === 'bloqueado') return false
+    if (error || !athlete || athlete.status === 'bloqueado') return rejected()
 
     const { data: credential, error: credentialError } = await client
       .from('athlete_credentials')
       .select('password_hash')
       .eq('athlete_id', athlete.id)
       .maybeSingle()
-    if (credentialError || !credential?.password_hash) return false
+    if (credentialError || !credential?.password_hash) return rejected()
 
     if (!athlete.email_verified_at) {
       const { data: usedReset, error: resetError } = await client
@@ -44,11 +57,11 @@ export async function verifyAthletePasswordForDoor(
         .eq('athlete_id', athlete.id)
         .not('used_at', 'is', null)
         .limit(1)
-      if (resetError || !usedReset?.length) return false
+      if (resetError || !usedReset?.length) return rejected()
     }
 
     return await verify(password, credential.password_hash)
   } catch {
-    return false
+    return rejected()
   }
 }
