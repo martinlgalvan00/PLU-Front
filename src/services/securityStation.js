@@ -1,4 +1,5 @@
 import { apiGetMeta, apiRequest } from '../lib/api.js'
+import { STATION_ZONE_UNKNOWN } from '../lib/stationZone.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
 import {
   enqueueCheckin,
@@ -402,7 +403,15 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const doorCode = prepareCheckinScan(code).kind === 'door'
     return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
   }
-  const verdict = buildOfflineScanResult(found, zoneScope)
+  // Zona desconocida (pestaña nueva sin respuesta del servidor): se juzga como
+  // puerta general para no perder los rechazos ("ya ingresó", "no pagó"), pero
+  // nunca se aprueba: la zona podía cerrarle el paso y sin ella no se sabe.
+  const zoneUnknown = zoneScope === STATION_ZONE_UNKNOWN
+  const judged = buildOfflineScanResult(found, zoneUnknown ? null : zoneScope)
+  const verdict =
+    zoneUnknown && judged.outcome === 'ready'
+      ? { ...judged, outcome: 'needs_online', canCheckIn: false }
+      : judged
   // La entrada en calor resuelta con la lista se muestra igual que con señal.
   const person = verdict.warmup
     ? { ...offlinePerson(found), warmup: { allowed: verdict.warmup.allowed, reason: verdict.warmup.reason } }
