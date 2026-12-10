@@ -40,6 +40,7 @@ import { checkinAllowlistCache } from '../lib/checkinAllowlistCache.js'
 import {
   ALLOWLIST_SHAPE_REVISION,
   assertOfflineScanSameDay,
+  reviewExpiredOfflineScan,
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
@@ -3762,7 +3763,10 @@ export function createTicketRoutes({
           await recordStationSync(req, body, { eventId, gate, zoneScope, outcome: 'checked_in' })
         }
         res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
-      } catch (error) {
+      } catch (caught) {
+        // B7: vencida al sincronizar, pero el escaneo fue dentro de la vigencia.
+        const error =
+          (body.kind === 'ticket' && reviewExpiredOfflineScan(caught, ticket, body.offlineScannedAt)) || caught
         await attachExistingCheckIn(error, req, {
           ticketId: ticket?.ticket?.id ?? null,
           registrationId: body.kind === 'registration' ? body.registrationId : null,
@@ -4463,7 +4467,9 @@ export function createTicketRoutes({
         },
       })
       res.json({ ...result, serverNow: new Date().toISOString() })
-    } catch (error) {
+    } catch (caught) {
+      // Vencida al sincronizar, pero escaneada sin señal dentro de la vigencia.
+      const error = reviewExpiredOfflineScan(caught, ticket, req.body?.offlineScannedAt) || caught
       await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null })
       // Un token que no resolvió a ninguna entrada no tiene event_id que
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el

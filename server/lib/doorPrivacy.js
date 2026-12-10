@@ -129,6 +129,42 @@ export function assertOfflineScanSameDay(offlineScannedAt, now = new Date()) {
   })
 }
 
+// Tope de la hora del escaneo sin señal que manda el teléfono: no más de un
+// minuto en el futuro (relojes corridos) ni más vieja que lo que un teléfono
+// guarda una cola (48 h, como el reloj de la puerta).
+const OFFLINE_SCAN_FUTURE_SKEW_MS = 60_000
+const OFFLINE_SCAN_MAX_AGE_MS = 48 * 60 * 60 * 1000
+
+/**
+ * Un ingreso sin señal que pasó cuando la entrada valía y llegó cuando ya había
+ * vencido (escaneo 23:30, sincronización 00:10). `staff_check_in_ticket` decide
+ * con la hora de la sincronización y dice PLU15: la persona ya entró, y
+ * cerrarlo como "vencida" borraba su ingreso sin rastro. Queda para revisión
+ * (PLU17), como el de otra jornada: el centro de control lo ve.
+ *
+ * No acredita nada: la vigencia guardada en la entrada puede estar vieja (si
+ * se movió una jornada), así que sólo convierte un rechazo en revisión.
+ * Devuelve el error de revisión, o null si no corresponde.
+ */
+export function reviewExpiredOfflineScan(error, ticket, offlineScannedAt, now = new Date()) {
+  if (error?.details?.code !== 'PLU15') return null
+  if (typeof offlineScannedAt !== 'string' || offlineScannedAt.length > 40) return null
+  const scannedAt = Date.parse(offlineScannedAt)
+  const from = Date.parse(ticket?.ticket?.valid_from ?? '')
+  const until = Date.parse(ticket?.ticket?.valid_until ?? '')
+  const current = now.getTime()
+  if (!Number.isFinite(scannedAt) || !Number.isFinite(until)) return null
+  if (scannedAt > current + OFFLINE_SCAN_FUTURE_SKEW_MS) return null
+  if (scannedAt < current - OFFLINE_SCAN_MAX_AGE_MS) return null
+  if (Number.isFinite(from) && scannedAt < from) return null
+  if (scannedAt >= until) return null
+  return new HttpError(
+    409,
+    'Entró sin señal cuando la entrada valía y venció antes de sincronizar: queda para revisión.',
+    { code: 'PLU17', reason: 'expired_after_offline_scan' },
+  )
+}
+
 /**
  * Quién y cuándo registró el ingreso que choca (PLU06). Si fue esta misma
  * cuenta, el puesto sabe que es su propio ingreso cuya respuesta se perdió

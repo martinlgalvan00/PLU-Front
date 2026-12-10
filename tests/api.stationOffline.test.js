@@ -242,6 +242,65 @@ describe('sincronización del puesto', () => {
     }
   })
 
+  // B7: una entrada de un solo uso que pasó sin señal a las 23:30 y se
+  // sincronizó a las 00:10, cuando ya había vencido. Cerrarla como vencida
+  // borraba el ingreso de alguien que ya estaba adentro.
+  describe('vencida al sincronizar, escaneada dentro de la vigencia', () => {
+    const expiredRepo = (validUntil) => ({
+      locateTicketForCheckIn: vi.fn(async () => ({
+        id: 'ticket-1',
+        event_id: EVENT_ID,
+        valid_from: new Date(Date.now() - 6 * 60 * 60_000).toISOString(),
+        valid_until: validUntil,
+      })),
+      checkIn: vi.fn(async () => {
+        throw new HttpError(409, 'Esta entrada ya venció.', { code: 'PLU15' })
+      }),
+    })
+
+    it('queda para revisión (PLU17), no se cierra como vencida', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const scannedAt = new Date(Date.now() - 40 * 60_000).toISOString()
+      const validUntil = new Date(Date.now() - 10 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: scannedAt })
+        expect(response.status).toBe(409)
+        expect(await response.json()).toMatchObject({ code: 'PLU17' })
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('escaneada después de vencer sigue siendo vencida (PLU15)', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const validUntil = new Date(Date.now() - 40 * 60_000).toISOString()
+      const scannedAt = new Date(Date.now() - 10 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: scannedAt })
+        expect(await response.json()).toMatchObject({ code: 'PLU15' })
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('una hora de escaneo en el futuro o sin hora no abre la revisión', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const validUntil = new Date(Date.now() + 60 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const future = new Date(Date.now() + 30 * 60_000).toISOString()
+        const ahead = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: future })
+        expect(await ahead.json()).toMatchObject({ code: 'PLU15' })
+        const none = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+        expect(await none.json()).toMatchObject({ code: 'PLU15' })
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
   describe('telemetría de un PLU06 al sincronizar', () => {
     const plu06Repo = () => ({
       checkIn: vi.fn(async () => {
