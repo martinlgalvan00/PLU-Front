@@ -167,7 +167,10 @@
   [data-outcome='unavailable'],
   /* Válida, pero para otra puerta: se redirige, no se rechaza a la persona.
      Mismo ámbar que su sonido (checkinFeedback) y que el tutorial. */
-  [data-outcome='wrong_zone']
+  [data-outcome='wrong_zone'],
+  /* Ingreso de antes reconocido en el reintento: pasa si es la misma persona,
+     pero no es el verde de un ingreso nuevo (auditoría 10/12). */
+  [data-outcome='replayed_admission']
 ) {
   --station-tone: var(--admin-status-warning);
 }
@@ -177,8 +180,9 @@
 }
 
 /* Identificado, esperando que Seguridad confirme: el color de la marca, ni
-   verde (todavía no pasa) ni rojo (no se rechazó). */
-.station-result[data-outcome='identified'] {
+   verde (todavía no pasa) ni rojo (no se rechazó). La práctica confirmada
+   también: nunca el verde de un ingreso real. */
+.station-result:is([data-outcome='identified'], [data-outcome='practice_ok']) {
   --station-tone: var(--admin-brand);
 }
 

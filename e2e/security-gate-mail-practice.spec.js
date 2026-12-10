@@ -103,7 +103,7 @@ async function openMailLink(page, code) {
 async function confirmPractice(page) {
   const confirm = page.locator('.station-confirm')
   await confirm.getByRole('button', { name: /confirmar ingreso/i }).click()
-  await expect(page.locator('.station-result')).toContainText(/práctica · así se ve un ingreso confirmado/i, {
+  await expect(page.locator('.station-result')).toContainText(/práctica: no entró nadie/i, {
     timeout: 10_000,
   })
 }

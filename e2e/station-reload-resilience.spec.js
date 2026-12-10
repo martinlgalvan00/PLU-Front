@@ -191,6 +191,9 @@ test.describe('Puesto de seguridad — recargas y señal intermitente', () => {
     await switchToManualScan(revived)
     await scanCredential(revived, ticketCredentialScanValue(ticket.qr_token, fixture.ticketEventSlug))
     await assertScanResult(revived, { outcome: /ingreso registrado/i })
+    // Es el ingreso de antes, reconocido: ámbar con "hace X s", no el verde de
+    // un ingreso nuevo (auditoría 10/12).
+    await expect(revived.locator('.station-result')).toHaveAttribute('data-outcome', 'replayed_admission')
     expect(await checkInCount(ticket.id)).toBe(1)
   })
 })

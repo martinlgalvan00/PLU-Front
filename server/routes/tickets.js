@@ -295,6 +295,30 @@ function assertTicketValidity(verified) {
   }
 }
 
+/**
+ * ¿Hay, entre las credenciales de un DNI, dos titulares que no comparten
+ * ninguna palabra del nombre? ("Ana Pérez" y "Ana B. Pérez" son la misma;
+ * "Nicolás López" y "María Benítez", no). Sin nombre no se juzga.
+ */
+export function holderNamesDiverge(names) {
+  const words = (name) =>
+    new Set(
+      String(name ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .filter((word) => word.length > 2),
+    )
+  const sets = names.map(words).filter((set) => set.size > 0)
+  for (let i = 0; i < sets.length; i += 1) {
+    for (let j = i + 1; j < sets.length; j += 1) {
+      if (![...sets[i]].some((word) => sets[j].has(word))) return true
+    }
+  }
+  return false
+}
+
 /** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
 function ticketOutsideWindow(window) {
   try {
@@ -2837,12 +2861,22 @@ export function createTicketRoutes({
       try {
         const { eventSlug, ticketCode, dni } = req.validatedBody
         assertEventSlugScope(req, eventSlug)
+        // Número de compra probado al azar: suma al mismo freno que el código
+        // dictado (auditoría 10/12). El DNI tiene el suyo en el limitador.
+        const accountKey = req.auth?.user?.id ? String(req.auth.user.id) : ''
+        if (ticketCode && !doorCodeAttempts.check(accountKey).ok) {
+          throw new HttpError(429, 'Demasiados códigos incorrectos. Esperá un momento y reintentá.')
+        }
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-        const matches = await repo().lookupCheckinCredentials(eventId, {
+        const found = await repo().lookupCheckinCredentials(eventId, {
           ticketCode: ticketCode ?? null,
           dni: dni ?? null,
         })
+        if (ticketCode) await doorCodeAttempts.record(accountKey, found.length > 0)
+        // El código dictado no viaja: la mesa no lo usa (sigue por el QR) y es
+        // una segunda forma de entrar con esa entrada (auditoría 10/12).
+        const matches = found.map(({ gateCode: _gateCode, ...match }) => match)
         // Rastro de búsquedas sin coincidencia: es la señal de alguien probando
         // códigos al azar. Sin el valor buscado (un DNI no va a los logs).
         if (matches.length === 0) {
@@ -2876,6 +2910,10 @@ export function createTicketRoutes({
         const gate = req.auth?.user?.securityZone?.name || null
         const zoneScope = await scannerZoneScope(req)
         const actorLabel = scanActor(req)
+        // Los prefijos `station:` y `paper:` los pone el servidor (cola del
+        // puesto y planilla): el tablero los cuenta aparte. Un teléfono no los
+        // puede usar para hacerse pasar por otro canal (auditoría 10/12).
+        const reportedDevice = /^(station|paper):/i.test(deviceId) ? `panel:${deviceId}`.slice(0, 120) : deviceId
 
         const resolvedTickets = await Promise.all(
           attempts.map((attempt) =>
@@ -2892,7 +2930,11 @@ export function createTicketRoutes({
           const resolvedTicket = resolvedTickets[index]
           return {
             eventId,
-            outcome: attempt.outcome,
+            // Un ingreso lo afirma sólo el servidor ('checked_in' con evidencia
+            // 'server'). Lo que reporta el teléfono es, como mucho, una lectura
+            // lista para confirmar: si dijera 'checked_in', se podían inventar
+            // ingresos en el rastro y en el tablero (auditoría 10/12).
+            outcome: attempt.outcome === 'checked_in' ? 'ready' : attempt.outcome,
             kind: attempt.kind,
             evidence: 'operator',
             ticketId: resolvedTicket?.event_id === eventId ? resolvedTicket.id : null,
@@ -2900,7 +2942,7 @@ export function createTicketRoutes({
             gate,
             zoneScope,
             actorLabel,
-            deviceId,
+            deviceId: reportedDevice,
             clientId: attempt.clientId,
             offline: attempt.offline,
             scannedAt: attempt.scannedAt,
@@ -3300,6 +3342,10 @@ export function createTicketRoutes({
     }
     let chosen = null
     let chosenRank = Infinity
+    // Las que pasan, con el nombre de su titular: si son de personas
+    // distintas (un DNI usado para otro, o mal cargado), no se elige ninguna.
+    const usable = []
+    const usableOutOfWindow = []
     for (const target of targets) {
       const person = target.registrationId
         ? await stationPerson(req, event, target).catch(() => null)
@@ -3311,13 +3357,18 @@ export function createTicketRoutes({
         person,
       })
       if (!early) {
+        const name = target.registrationId ? person?.name : target.holder?.attendee_name
         if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
           outOfWindow ??= target
+          usableOutOfWindow.push(name)
           continue
         }
-        chosen = target
-        chosenRank = -1
-        break
+        usable.push(name)
+        if (chosenRank !== -1) {
+          chosen = target
+          chosenRank = -1
+        }
+        continue
       }
       const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
       if (rank < chosenRank) {
@@ -3327,6 +3378,7 @@ export function createTicketRoutes({
     }
     if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
     await stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
+    if (holderNamesDiverge(usable.length ? usable : usableOutOfWindow)) return { ambiguous: true }
     return chosen
   }
 
@@ -3914,7 +3966,14 @@ export function createTicketRoutes({
           if (closesAt && closesAt.getTime() <= Date.now()) {
             throw new HttpError(410, 'El evento terminó y el puesto está cerrado.', { code: 'security_event_closed' })
           }
-          if (!target) {
+          // El DNI trae credenciales de personas distintas: ninguna ficha, a
+          // la mesa. En el rastro queda como inválido con su código.
+          const ambiguous = Boolean(target?.ambiguous)
+          if (ambiguous) target = null
+          if (ambiguous) {
+            outcome = 'dni_ambiguous'
+            scan.errorCode = 'dni_ambiguous'
+          } else if (!target) {
             outcome = 'not_found'
           } else {
             // Ni el titular ni la credencial van a la telemetría.
@@ -3991,7 +4050,10 @@ export function createTicketRoutes({
           ) {
             throw error
           }
+          // QR reemplazado por una reemisión: no es "sin pago" (not_ready), es
+          // un QR que ya no vale; hay que pedir el vigente (auditoría 10/12).
           outcome = code === 'event_scope' ? 'other_event'
+            : code === 'credential_reissued' ? 'invalid'
             : error.status === 404 ? 'not_found'
             : SCAN_OUTCOME_BY_ERROR_CODE[code] ?? (error.status === 409 ? 'not_ready' : 'invalid')
           scan.errorCode = code ?? null
@@ -4019,13 +4081,14 @@ export function createTicketRoutes({
             : recordScanEvent(getSupabaseAdmin?.(), {
                 kind: 'unknown',
                 ...scan,
-                outcome: outcome === 'other_event' ? 'invalid' : outcome,
+                outcome: outcome === 'other_event' || outcome === 'dni_ambiguous' ? 'invalid' : outcome,
               }),
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
         res.json({
           outcome,
+          ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
           // tiene que enterarse en vez de recibir un 200 mudo.
@@ -4042,6 +4105,18 @@ export function createTicketRoutes({
             : {}),
           ...stationSnapshot(closesAt),
           ...(verdict ? { accreditation: publicVerdict(verdict) } : {}),
+          // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
+          // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
+          // token ni el documento.
+          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+            ? {
+                admitted: target.ticketId
+                  ? { ticketId: target.ticketId }
+                  : target.registrationId
+                    ? { registrationId: target.registrationId }
+                    : undefined,
+              }
+            : {}),
         })
       } catch (error) {
         next(error)
@@ -4467,7 +4542,13 @@ export function createTicketRoutes({
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
+      // La cola de la mesa también reintenta un ingreso suyo cuya respuesta se
+      // perdió: ese PLU06 es el mismo ingreso, no un "ya usada" (auditoría
+      // 10/12, como en la cola del puesto).
+      if (
+        authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+        && !isOwnLostStationAdmission(error, req.body)
+      ) {
         await recordScanEvent(getSupabaseAdmin?.(), {
           eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
@@ -4565,7 +4646,10 @@ export function createTicketRoutes({
           registrationId,
           warmup: zoneScope === 'athletes_coaches',
         })
-        if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
+        if (
+          authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, req.body)
+        ) {
           await recordScanEvent(getSupabaseAdmin?.(), {
             eventId: authorizedEventId, registrationId, gate, zoneScope,
             kind: 'registration', outcome: scanOutcomeFromError(error),

@@ -466,7 +466,7 @@ export const PracticaEspectador = {
     await expect(canvas.getByText('Práctica')).toBeInTheDocument()
     await confirmEntry(canvas)
     await waitFor(() =>
-      expect(canvas.getByRole('status')).toHaveTextContent('Práctica · así se ve un ingreso confirmado'),
+      expect(canvas.getByRole('status')).toHaveTextContent(/^Práctica: no entró nadie · /),
     )
     await expect(stationPosts).toHaveLength(0)
   },
@@ -507,7 +507,7 @@ export const PracticaAtletaEnCalor = {
     await waitFor(() => expect(canvas.getByText('Atleta de práctica')).toBeInTheDocument())
     await confirmEntry(canvas)
     await waitFor(() =>
-      expect(canvas.getByRole('status')).toHaveTextContent('Práctica · así se ve un ingreso confirmado'),
+      expect(canvas.getByRole('status')).toHaveTextContent(/^Práctica: no entró nadie · /),
     )
     await expect(stationPosts).toHaveLength(0)
   },

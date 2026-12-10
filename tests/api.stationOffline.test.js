@@ -254,6 +254,32 @@ describe('sincronización del puesto', () => {
       }
     })
 
+    it('la cola de la mesa: su propio ingreso con la respuesta perdida tampoco se anota como "ya usada"', async () => {
+      // Auditoría 10/12: el panel sincroniza por /checkin/:qr con offlineScannedAt.
+      readSessionFromRequest.mockResolvedValue({
+        user: { id: 'staff-1', email: 'staff-1@plu.test', permissions: ['admin.checkin.execute'] },
+      })
+      const runCase = async (label) => {
+        const supabase = supabaseDouble({
+          existingCheckIn: { scanned_at: '2026-12-12T14:00:05Z', gate: 'Mesa', scanned_by_label: label },
+        })
+        const server = listen(appWith({ ...plu06Repo(), resolveEventIdBySlug: vi.fn(async () => EVENT_ID) }, supabase))
+        try {
+          const response = await fetch(`${server.url}/api/tickets/checkin/${QR_TOKEN}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ eventSlug: 'torneo-a', offlineScannedAt: '2026-12-12T14:00:00.000Z' }),
+          })
+          expect(response.status).toBe(409)
+          return supabase.telemetry.filter((row) => row.outcome === 'already_used')
+        } finally {
+          await server.close()
+        }
+      }
+      expect(await runCase('staff-1:staff-1@plu.test')).toHaveLength(0)
+      expect(await runCase('staff-2:staff-2@plu.test')).toHaveLength(1)
+    })
+
     it('si lo registró otra cuenta, el choque sí queda en la telemetría', async () => {
       readSessionFromRequest.mockResolvedValue(stationSession())
       const supabase = supabaseDouble({

@@ -17,6 +17,8 @@ const FEEDBACK_BY_OUTCOME = {
   // auditivamente que todavía falta sincronizar este ingreso.
   queued_offline: 'offline',
   wrong_zone: 'warning',
+  // Ingreso de antes reconocido en el reintento: hay que cotejar a la persona.
+  replayed_admission: 'warning',
   other_event: 'error',
   // Antes caían al 'warning' por defecto -- el mismo pitido que "ya usada" o
   // "sin pago". Un QR vencido tiene que sonar distinto de un simple "todavía
@@ -32,6 +34,8 @@ const FEEDBACK_BY_OUTCOME = {
   rate_limited: 'warning',
   needs_online: 'warning',
   multiple_matches: 'warning',
+  // Puesto: el DNI es de credenciales de personas distintas; va a la mesa.
+  dni_ambiguous: 'warning',
   // El ingreso no quedó guardado en ningún lado: es un error, no una espera.
   storage_failed: 'error',
 }

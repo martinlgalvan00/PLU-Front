@@ -48,8 +48,8 @@ describe('classifySecurityUsers', () => {
     expect(result.purgeEventIds).toEqual(['evt-old'])
   })
 
-  it('trata como huérfano al evento ausente del Map (borrado de Supabase)', () => {
-    const users = [{ eventId: 'evt-gone', status: 'active' }]
+  it('evento ausente del Map (borrado de Supabase): desactiva ya, no purga en la misma corrida', () => {
+    const users = [{ eventId: 'evt-gone', status: 'active', updatedAt: '2026-07-01T00:00:00Z' }]
     const result = classifySecurityUsers({
       users,
       eventsById: new Map(),
@@ -57,7 +57,21 @@ describe('classifySecurityUsers', () => {
       graceMs: GRACE_MS,
     })
     expect(result.disableEventIds).toEqual(['evt-gone'])
-    expect(result.purgeEventIds).toEqual(['evt-gone'])
+    expect(result.purgeEventIds).toEqual([])
+  })
+
+  it('huérfano: purga recién cuando todas sus cuentas llevan la gracia desactivadas', () => {
+    const fresh = new Date(NOW.getTime() - GRACE_MS / 2).toISOString()
+    const old = new Date(NOW.getTime() - GRACE_MS - 1000).toISOString()
+    const purge = (users) =>
+      classifySecurityUsers({ users, eventsById: new Map(), now: NOW, graceMs: GRACE_MS }).purgeEventIds
+    expect(purge([{ eventId: 'evt-gone', status: 'disabled', updatedAt: fresh }])).toEqual([])
+    expect(purge([
+      { eventId: 'evt-gone', status: 'disabled', updatedAt: old },
+      { eventId: 'evt-gone', status: 'active', updatedAt: old },
+    ])).toEqual([])
+    expect(purge([{ eventId: 'evt-gone', status: 'disabled' }])).toEqual([])
+    expect(purge([{ eventId: 'evt-gone', status: 'disabled', updatedAt: old }])).toEqual(['evt-gone'])
   })
 
   it('ignora cuentas sin eventId', () => {

@@ -2,6 +2,7 @@ import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  GraduationCap,
   IdCard,
   ArrowLeft,
   BookOpen,
@@ -10,6 +11,7 @@ import {
   Clock,
   LockKeyhole,
   LogOut,
+  History,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -53,6 +55,7 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  stationOutcomeAdmits,
   admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
@@ -75,6 +78,8 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // Estados propios del puesto que se dibujan como los del servidor: título
 // corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
 const STATION_BRIEF = new Set([
+  // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
+  'replayed_admission',
   'offline',
   'offline_not_found',
   'offline_door_code',
@@ -550,11 +555,11 @@ export default function SecurityStationPage({
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
-        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code)
+        if (stationOutcomeAdmits(result.outcome)) void rememberStationAdmission(eventSlug, code, response?.admitted ?? null)
         // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
         // al próximo latido.
         if (pendingRef.current > 0) void syncOffline()
-        if (kiosk && result.outcome === 'checked_in') await pulseTurnstile()
+        if (kiosk && stationOutcomeAdmits(result.outcome)) await pulseTurnstile()
       } catch (error) {
         if (!activeRef.current || lockedRef.current) return
         const reason = securityStationAccessError(error)
@@ -650,11 +655,14 @@ export default function SecurityStationPage({
 
   // Práctica confirmada: el mismo veredicto que daría el servidor en esta zona
   // (un espectador en la entrada en calor sale en ámbar), sin registrar nada.
+  // Lo que pasaría nunca se ve ni suena como un ingreso real (verde y pitido
+  // de ingreso): con la fila apurada se pasa con el pitido, y la hoja de
+  // práctica está en el PDF y se puede imprimir el día del evento.
   const admitPractice = useCallback(
     (person, feedback) => {
-      const outcome = warmupAdmits(person.warmup, zoneScopeRef.current) ? 'checked_in' : 'wrong_zone'
+      const outcome = warmupAdmits(person.warmup, zoneScopeRef.current) ? 'practice_ok' : 'wrong_zone'
       showScan({ outcome, person, previous: null, local: true })
-      playCheckinFeedback(outcome === 'checked_in' ? 'checkin_ok' : outcome, feedback)
+      playCheckinFeedback(outcome === 'practice_ok' ? 'identified' : outcome, feedback)
     },
     [showScan],
   )
@@ -716,7 +724,13 @@ export default function SecurityStationPage({
           return
         }
         playCheckinFeedback('identified', feedback)
-        openCandidate(code, feedback, { person, local: true, practice: true })
+        // El DNI de práctica tipeado muestra el mismo aviso que uno real.
+        openCandidate(code, feedback, {
+          person,
+          local: true,
+          practice: true,
+          typedDni: Boolean(practice.dni) && source === 'manual',
+        })
         return
       }
       // Búsqueda por DNI (tercera vía): necesita al servidor. Sin señal se dice
@@ -937,6 +951,7 @@ export default function SecurityStationPage({
     'offline_credential_invalid',
     'member_code',
     'dni_qr',
+    'dni_ambiguous',
     'queued_offline',
     'ready',
     'unavailable',
@@ -947,6 +962,10 @@ export default function SecurityStationPage({
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
+    : status === 'replayed_admission'
+    ? History
+    : status === 'practice_ok'
+    ? GraduationCap
     : passed
     ? CheckCircle2
     : status === 'queued_offline'
@@ -1079,8 +1098,8 @@ export default function SecurityStationPage({
           status={status}
           Icon={StatusIcon}
           label={
-            // Práctica confirmada: se ve como un ingreso, pero dice que no lo es.
-            status === 'checked_in' && resultPerson?.practice
+            // Práctica confirmada: dice qué pasaría, sin el verde de un ingreso.
+            status === 'practice_ok'
               ? t('securityGate.station.practice.admitted')
               : t(
                   STATION_BRIEF.has(status)
@@ -1088,6 +1107,7 @@ export default function SecurityStationPage({
                     : customStatus
                       ? `securityGate.station.${status}`
                       : `admin.checkin.scanner.outcome.${status}`,
+                  { seconds: scan.agoSeconds ?? 0 },
                 )
           }
           person={resultPerson}
