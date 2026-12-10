@@ -1321,6 +1321,7 @@ export default {
       // Estados propios del puesto con el mismo dibujo que "Ya ingresó":
       // un título corto en la banda de color y la indicación debajo.
       brief: {
+        replayed_admission: 'Ingreso registrado hace {{seconds}} s',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
         offline_door_code: 'Sin señal el código dictado no se valida',
@@ -1332,6 +1333,7 @@ export default {
         dni_throttled: 'Búsquedas por DNI en pausa',
       },
       briefNext: {
+        replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
         offline_door_code: 'Escaneá el QR o derivá a la mesa.',
