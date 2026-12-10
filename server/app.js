@@ -31,7 +31,7 @@ import { createTicketCredentialRoutes } from './routes/ticketCredentials.js'
 import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
 import { createShopOrderRoutes } from './routes/shopOrders.js'
-import { createInternalJobRoutes } from './routes/internalJobs.js'
+import { createAdminMaintenanceRoutes, createInternalJobRoutes } from './routes/internalJobs.js'
 import { createEventShareRoutes } from './routes/eventShare.js'
 import { errorHandler, notFoundHandler } from './lib/errors.js'
 import { getPrisma } from './lib/prisma.js'
@@ -186,6 +186,15 @@ export function createApp(deps = {}) {
       getPrisma: () => deps.prisma ?? getPrisma(),
       getSupabaseAdmin: resolveSupabaseAdmin,
       repository: deps.registrationAccessRepository,
+    }),
+  )
+  app.use(
+    '/api/admin-maintenance',
+    createAdminMaintenanceRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+      env: deps.env ?? process.env,
+      runners: deps.jobRunners,
     }),
   )
   app.use(

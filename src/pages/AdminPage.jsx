@@ -25,26 +25,20 @@ import lazyWithRetry from '../lib/lazyWithRetry.js'
 // operador que solo usa Atletas y Pagos no tiene por qué bajar el código de
 // Roles, Auditoría, Tienda o PLU USA.
 import DashboardSection from './admin/DashboardSection.jsx'
-import {
-  clearAdminEventRoute,
-  shouldClearAdminEventWorkspace,
-} from '../lib/adminEventRoute.js'
+import { clearAdminEventRoute, shouldClearAdminEventWorkspace } from '../lib/adminEventRoute.js'
 import {
   getAccessRoleKey,
   hasAnyPermission,
   hasPermission,
   isEventScopedSession,
 } from '../lib/permissions.js'
-import {
-  canEnableTicketOrders,
-  canManageEventTeam,
-  canOverrideCheckIn,
-} from '../lib/roles.js'
+import { canEnableTicketOrders, canManageEventTeam, canOverrideCheckIn } from '../lib/roles.js'
 import { findUnreconciledApprovedPayments } from '../services/paymentReconciliationService.js'
 import { searchPaymentOrders } from '../services/paymentService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { preloadUiFlags } from '../services/uiFlagsService.js'
 import { useAdminTour } from '../providers/AdminTourProvider.jsx'
+import { useAdminMaintenanceTick } from '../hooks/useAdminMaintenanceTick.js'
 
 const AthleteDetailSection = lazyWithRetry(() => import('./admin/AthleteDetailSection.jsx'))
 const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'))
@@ -59,10 +53,14 @@ const PluUsaSection = lazyWithRetry(() => import('./admin/PluUsaSection.jsx'))
 const RegistrationsSection = lazyWithRetry(() => import('./admin/RegistrationsSection.jsx'))
 const ScheduleBoardSection = lazyWithRetry(() => import('./admin/ScheduleBoardSection.jsx'))
 const CheckInSection = lazyWithRetry(() => import('./admin/CheckInSection.jsx'))
-const PaymentsOperationsSection = lazyWithRetry(() => import('./admin/PaymentsOperationsSection.jsx'))
+const PaymentsOperationsSection = lazyWithRetry(
+  () => import('./admin/PaymentsOperationsSection.jsx'),
+)
 const FinanceSection = lazyWithRetry(() => import('./admin/FinanceSection.jsx'))
 const PricingSection = lazyWithRetry(() => import('./admin/PricingSection.jsx'))
-const RegistrationAccessSection = lazyWithRetry(() => import('./admin/RegistrationAccessSection.jsx'))
+const RegistrationAccessSection = lazyWithRetry(
+  () => import('./admin/RegistrationAccessSection.jsx'),
+)
 const ShopSection = lazyWithRetry(() => import('./admin/ShopSection.jsx'))
 const UsersSection = lazyWithRetry(() => import('./admin/UsersSection.jsx'))
 const RolesSection = lazyWithRetry(() => import('./admin/RolesSection.jsx'))
@@ -282,7 +280,9 @@ export default function AdminPage({
     }
     const open = [...adminEvents]
       .filter((event) => !['finalizado', 'cerrado'].includes(event.status))
-      .sort((left, right) => String(left.startsAt ?? '').localeCompare(String(right.startsAt ?? '')))
+      .sort((left, right) =>
+        String(left.startsAt ?? '').localeCompare(String(right.startsAt ?? '')),
+      )
     return open[0] ?? adminEvents[0] ?? null
   }, [adminEvents, checkinEventSlug])
 
@@ -300,6 +300,12 @@ export default function AdminPage({
   useEffect(() => {
     preloadUiFlags('staff')
   }, [])
+
+  // Las tareas programadas (pagos, vencimientos, mails) corren con el panel
+  // abierto: no dependen de CRON_SECRET. Las cuentas por evento no las disparan.
+  useAdminMaintenanceTick(
+    hasPermission(authorization, 'admin.dashboard.read') && !isEventScopedSession(authorization),
+  )
 
   // El recorrido automático es por rol (shared/uiTours.js). Layout effect: corre
   // antes de los effects de las secciones que lo arrancan al montar.
@@ -694,9 +700,7 @@ export default function AdminPage({
           onNavigateRoles={
             allowedSections.includes('roles') ? () => setSection('roles') : undefined
           }
-          onOpenAthlete={
-            allowedSections.includes('athletes') ? handleSelectAthlete : undefined
-          }
+          onOpenAthlete={allowedSections.includes('athletes') ? handleSelectAthlete : undefined}
           onResetPassword={onResetStaffPassword}
           onUpdateRole={onUpdateUserRole}
           onUpdateStatus={onUpdateUserStatus}
@@ -827,7 +831,9 @@ export default function AdminPage({
 
     if (section === 'staff_applications') {
       return (
-        <StaffApplicationsSection canEdit={hasPermission(authorization, 'admin.staff_applications.approve')} />
+        <StaffApplicationsSection
+          canEdit={hasPermission(authorization, 'admin.staff_applications.approve')}
+        />
       )
     }
 

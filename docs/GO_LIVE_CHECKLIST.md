@@ -56,14 +56,17 @@ Contexto en [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) y
 ## 4. Vercel
 
 - [ ] *(solo lectura)* Variables cargadas en Production (nombres, no
-  valores): `AUTH_SECRET`, `CRON_SECRET`, `SUPABASE_URL`, la clave de
+  valores): `AUTH_SECRET`, `SUPABASE_URL`, la clave de
   servicio de Supabase, `DATABASE_URL`, el token y el secreto de webhook de
   MP, el collector id de MP, la clave de cifrado de perfiles de cobro y la
   clave de Brevo.
   - Con el código de esta rama, `/api/ready` responde 503 con
     `failing: ["config"]` si falta una de las críticas, y el log dice cuál.
-  - En particular `CRON_SECRET`: sin esa variable, los crons responden 401 y
-    la recuperación diaria de pagos no corre.
+  - `CRON_SECRET` y `PLU_SIGNING_KEYS` son opcionales. Sin `CRON_SECRET` los
+    crons de Vercel responden 503 y las tareas (recuperación de pagos,
+    vencimientos, mails, bajas de cuentas temporales) las dispara el panel
+    abierto cada 5 minutos: si nadie del staff abre el panel, no corren. Sin
+    `PLU_SIGNING_KEYS` la firma de documentos deriva su clave de `AUTH_SECRET`.
 - [ ] *(solo lectura)* Vercel → Cron Jobs: los 10 crons muestran su última
   corrida con 200, sobre todo `payment-recovery`, `payment-revalidation` y
   `security-user-lifecycle`.
