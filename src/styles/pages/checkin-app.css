@@ -3632,6 +3632,41 @@
   padding: 10px 14px;
 }
 
+.station-backup {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-backup > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-backup__copy {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.station-backup__copy strong {
+  color: var(--admin-ink);
+  font-size: 14px;
+}
+
+.station-backup__copy [data-state='failed'],
+.station-backup__copy [data-state='throttled'] {
+  color: var(--admin-status-danger);
+}
+
 .station-tutorial-hint > svg {
   color: var(--admin-brand);
   flex: none;

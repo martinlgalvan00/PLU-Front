@@ -19,6 +19,7 @@ import {
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
 import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
+import StationDoorListDownload from '../components/admin/StationDoorListDownload.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
@@ -1098,6 +1099,9 @@ export default function SecurityStationPage({
               {t('securityGate.station.tutorial.hintAction')}
             </button>
           </p>
+        )}
+        {access === 'ready' && !kiosk && !candidate && (
+          <StationDoorListDownload eventSlug={eventSlug} online={online} />
         )}
       </main>
       )}

@@ -50,6 +50,18 @@ export function paperMarkTiming(markedAt, now = new Date()) {
 }
 
 /**
+ * La misma regla para una marca sin hora: sólo se sabe el día (AAAA-MM-DD) de
+ * la planilla. Hoy registra el ingreso con la hora de la carga; otro día va a
+ * revisión; un día que todavía no llegó no se acepta.
+ */
+export function paperDayTiming(markedDay, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(markedDay ?? ''))) return 'invalid'
+  const today = argentinaDay(now)
+  if (markedDay > today) return 'future'
+  return markedDay === today ? 'today' : 'other_day'
+}
+
+/**
  * UUID estable por (planilla, fila): el reenvío de la misma planilla no
  * duplica la telemetría (índice único device_id + client_id).
  */
