@@ -131,6 +131,52 @@ describe('APIs de dominio unificadas', () => {
   })
 })
 
+describe('login de atleta y bloqueo de la cuenta de puerta (auditoría 10/12)', () => {
+  // /acceder prueba primero el login de staff y su 401 suma un fallo al mail.
+  // Una persona de puerta que también es atleta, con la casilla probada,
+  // limpia ese contador al entrar bien a su cuenta de atleta.
+  async function athleteLogin({ verified }) {
+    const passwordHash = await hashPassword('clave-atleta-segura-2026')
+    const athleteRepository = {
+      findLogin: vi.fn().mockResolvedValue({
+        id: '11111111-1111-4111-8111-111111111111',
+        full_name: 'Ana Perez',
+        email: 'ana@example.com',
+        status: 'registrado',
+        email_verified_at: verified ? '2026-11-01T12:00:00Z' : null,
+        password_hash: passwordHash,
+      }),
+    }
+    const rpc = vi.fn(async () => ({ data: { locked: false }, error: null }))
+    const supabaseAdmin = {
+      rpc,
+      from: vi.fn(() => ({ insert: vi.fn().mockResolvedValue({ data: null, error: null }) })),
+    }
+    const target = listen(createApp({ athleteRepository, supabaseAdmin }))
+    try {
+      const response = await fetch(`${target.url}/api/athletes/login`, {
+        method: 'POST',
+        headers: mutationHeaders,
+        body: JSON.stringify({ email: 'ana@example.com', password: 'clave-atleta-segura-2026' }),
+      })
+      expect(response.status).toBe(200)
+      return rpc.mock.calls
+        .filter(([name]) => name === 'clear_identity_failures')
+        .map(([, args]) => args.p_scope)
+    } finally {
+      await target.close()
+    }
+  }
+
+  it('con la casilla probada limpia también los fallos de staff de ese mail', async () => {
+    expect(await athleteLogin({ verified: true })).toEqual(['athlete_login', 'staff_login'])
+  })
+
+  it('sin la casilla probada no toca la cuenta de staff', async () => {
+    expect(await athleteLogin({ verified: false })).toEqual(['athlete_login'])
+  })
+})
+
 describe('routing de dominio Supabase', () => {
   it('resuelve el evento de una inscripcion desde Supabase y no desde Prisma', async () => {
     const maybeSingle = vi.fn().mockResolvedValue({

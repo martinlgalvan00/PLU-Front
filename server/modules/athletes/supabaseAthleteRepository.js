@@ -355,7 +355,7 @@ export function createSupabaseAthleteRepository(
       const athlete = assertSupabaseResult(
         await client
           .from('athletes')
-          .select('id,full_name,email,status')
+          .select('id,full_name,email,status,email_verified_at')
           .eq('organization_id', organizationId)
           .eq('email', email.toLowerCase())
           .maybeSingle(),
