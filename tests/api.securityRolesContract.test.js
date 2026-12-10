@@ -31,6 +31,9 @@ const DOOR_ALLOWED = [
   'GET /api/tickets/checkin/operations/:key',
   'GET /api/tickets/checkin/station/:eventSlug',
   'GET /api/tickets/checkin/station/:eventSlug/allowlist',
+  // Lista de respaldo en PDF (feat/puesto-lista-pdf): sólo su evento y su
+  // zona, últimos 4 del DNI, 6 descargas cada 10 min y auditada antes de salir.
+  'GET /api/tickets/checkin/station/:eventSlug/door-list',
   'GET /api/tickets/checkin/station/portrait',
   'POST /api/tickets/checkin/station',
   'POST /api/tickets/checkin/station/sync',
