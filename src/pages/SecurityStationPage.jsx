@@ -513,6 +513,12 @@ export default function SecurityStationPage({
         if (activeRef.current) setBusy(false)
         return
       }
+      // La duda se guarda ANTES de mandar: si la pestaña se recarga (o el
+      // sistema la descarta) con el pedido en vuelo, el reescaneo reusa la
+      // clave y reconoce el ingreso que sí pudo haber quedado grabado, en vez
+      // de mostrarle "ya ingresó" en rojo a quien acaba de entrar.
+      const pendingAt = pending?.at ?? Date.now()
+      await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
       try {
         const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)
@@ -540,6 +546,9 @@ export default function SecurityStationPage({
         // 429: el servidor no registró nada (límite de pedidos de la cuenta,
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
+        // Sólo la falta de respuesta deja la duda: un 429 o un 400 son un
+        // "no se registró".
+        if (outcome !== 'uncertain') forgetStationPending(eventSlug)
         if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
           await scanOffline(code, feedback)
@@ -547,9 +556,7 @@ export default function SecurityStationPage({
         }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        const pendingAt = pending?.at ?? Date.now()
         pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
-        if (outcome === 'uncertain') await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
