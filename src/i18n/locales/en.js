@@ -1280,7 +1280,7 @@ export default {
     station: {
       practice: {
         badge: 'Practice',
-        admitted: 'Practice · this is what a confirmed entry looks like',
+        admitted: 'Practice: nobody was admitted',
         note: 'Training QR: it records no entry and admits no one.',
         names: {
           athlete: 'Practice athlete',
@@ -1355,6 +1355,7 @@ export default {
         entered: 'Already in: {{when}} · {{gate}}',
         footer: 'PLU door list · {{when}}',
       },
+      dni_ambiguous: 'That ID number is on credentials for different people. Not admitted here: send them to the help desk.',
       dni_qr: 'That QR holds an ID number, not a ticket. Do not admit: ask for the ticket QR, or take the ID card and search it in the ID tab.',
       dni_throttled:
         'Too many ID lookups in a row at this station: paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
@@ -1523,7 +1524,7 @@ export default {
           queued_offline: ['Dashed green · saved offline', 'You confirmed without internet: it was saved on the phone.', 'Let in. It is sent on its own when the signal is back.'],
           wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use, or ask for their other QR if they have two.'],
           already_used: ['Red · already entered', 'That QR already got in today. Usually a screenshot of a ticket someone else already used.', 'Not let in. If they say they did not get in, send them to the desk.'],
-          not_ready: ['Red · not enabled', 'The ticket or registration exists, but it is not enabled yet (payment not credited or registration not confirmed).', 'Not let in: send them to the desk.'],
+          not_ready: ['Red · not enabled', 'The ticket or registration exists, but it is not enabled yet (payment not credited, registration not confirmed or membership expired).', 'Not let in: send them to the desk.'],
           expired: ['Red · QR expired', 'The ticket is no longer valid: for example, it was for another day. Shows after tapping Confirm.', 'Not let in: send them to the desk.'],
           other_event: ['Red · other event', 'It is a ticket for another competition.', 'Not let in: send them to the desk.'],
           not_found: ['Red · not found', 'The QR is not from PLU, is damaged or the code does not exist.', 'Not let in: send them to the desk.'],

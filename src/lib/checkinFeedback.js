@@ -34,6 +34,8 @@ const FEEDBACK_BY_OUTCOME = {
   rate_limited: 'warning',
   needs_online: 'warning',
   multiple_matches: 'warning',
+  // Puesto: el DNI es de credenciales de personas distintas; va a la mesa.
+  dni_ambiguous: 'warning',
   // El ingreso no quedó guardado en ningún lado: es un error, no una espera.
   storage_failed: 'error',
 }

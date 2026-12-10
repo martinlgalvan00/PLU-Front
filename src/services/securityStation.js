@@ -305,6 +305,11 @@ export const STATION_SYNC_API = Object.freeze({
   registration: syncStationCheckin,
 })
 
+/** Forma de `findInAllowlist` para una fila ya ubicada. */
+function withKind(kind, entry) {
+  return entry ? { kind, entry } : null
+}
+
 /**
  * Ingreso confirmado EN VIVO: se anota en la lista de este teléfono. Sin esto,
  * si la señal se cortaba enseguida, la misma captura del QR volvía a pasar
@@ -312,12 +317,18 @@ export const STATION_SYNC_API = Object.freeze({
  * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
  * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
  */
-export async function rememberStationAdmission(eventSlug, code) {
+export async function rememberStationAdmission(eventSlug, code, admitted = null) {
   try {
     const allowlist = await getAllowlist(eventSlug)
     if (!allowlist || !code) return false
     let found = null
-    if (looksLikeSignedTicketCredential(code)) {
+    // Entró por DNI: el código no es un QR, la fila se ubica por el id que
+    // devolvió el servidor.
+    if (admitted?.ticketId || admitted?.registrationId) {
+      found = admitted.ticketId
+        ? withKind('ticket', allowlist.tickets?.find((row) => row?.ticketId === admitted.ticketId))
+        : withKind('registration', allowlist.registrations?.find((row) => row?.registrationId === admitted.registrationId))
+    } else if (looksLikeSignedTicketCredential(code)) {
       const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist)
       found = judged?.outcome ? null : (judged?.found ?? null)
     } else {

@@ -33,9 +33,16 @@ const VOLUME_WINDOW_MS = 10 * 60_000
  * porque las cámaras fallaban se trababa a las 40 personas en 10 minutos.
  * Recorrer el padrón exige números distintos, que siguen sumando.
  */
-export function createStationDniGuard({ now = () => Date.now() } = {}) {
-  const misses = createDoorCodeAttemptGuard({ now, maxFailures: 8, windowMs: 5 * 60_000, lockMs: 2 * 60_000 })
-  const volume = createDoorCodeAttemptGuard({ now, maxFailures: 80, windowMs: VOLUME_WINDOW_MS, lockMs: 5 * 60_000 })
+export function createStationDniGuard({ now = () => Date.now(), shared = false, getClient, env } = {}) {
+  // `shared`: los dos frenos cuentan también en la base (ver doorCodeAttempts.js).
+  const misses = createDoorCodeAttemptGuard({
+    now, maxFailures: 8, windowMs: 5 * 60_000, lockMs: 2 * 60_000,
+    name: shared ? 'station-dni-miss' : null, getClient, env,
+  })
+  const volume = createDoorCodeAttemptGuard({
+    now, maxFailures: 80, windowMs: VOLUME_WINDOW_MS, lockMs: 5 * 60_000,
+    name: shared ? 'station-dni-volume' : null, getClient, env,
+  })
   // Por cuenta: huella del DNI -> última vez que se buscó.
   const seen = new Map()
   function alreadyCounted(key, dniKey) {
@@ -60,12 +67,11 @@ export function createStationDniGuard({ now = () => Date.now() } = {}) {
      * `misses`. `dniKey` (la huella del DNI) es lo que hace contar una vez por
      * persona; sin ella cuenta cada pedido, como antes.
      */
-    record(key, found, dniKey = null) {
+    async record(key, found, dniKey = null) {
       if (alreadyCounted(key, dniKey)) return
-      volume.record(key, false)
-      misses.record(key, found)
+      await Promise.all([volume.record(key, false), misses.record(key, found)])
     },
   }
 }
 
-export const stationDniAttempts = createStationDniGuard()
+export const stationDniAttempts = createStationDniGuard({ shared: true })

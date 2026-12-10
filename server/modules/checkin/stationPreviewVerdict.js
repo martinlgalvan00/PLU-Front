@@ -18,6 +18,9 @@ import { WARMUP_ZONE_SCOPE } from '../../../src/lib/warmupAccess.js'
  * commit, que es la autoridad.
  *
  * - Entrada sin pago acreditado → `not_ready` (PLU05, primer chequeo del SQL).
+ * - Inscripción que no está `confirmada` → `not_ready` (PLU05, primer chequeo
+ *   de `staff_check_in_registration`). Antes abría la ficha y el rechazo
+ *   llegaba recién al confirmar.
  * - Credencial que no abre la zona del puesto → `wrong_zone` (PLU16; misma
  *   regla que el SQL: sin scopes es puerta general).
  * - La otra credencial de su juego ya entró hoy y esta es la puerta general →
@@ -27,6 +30,8 @@ import { WARMUP_ZONE_SCOPE } from '../../../src/lib/warmupAccess.js'
  *   pasa la vigencia, su clave es exactamente ésa, así que el insert chocaría.
  *   Las claves `once_total` no se miran (dependen del modo de vigencia del
  *   tipo, que esta lectura no trae).
+ * - Competidor sin afiliación vigente hoy (si el evento la exige) →
+ *   `not_ready` (PLU05, la misma lectura que el commit).
  * - Competidor en la entrada en calor sin turno hoy (`warmup.allowed === false`
  *   con la misma RPC que usa el commit) → `wrong_zone`.
  *
@@ -76,7 +81,17 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     if (warmup && person?.warmup && person.warmup.allowed === false) {
       return { outcome: 'wrong_zone', errorCode: 'PLU16' }
     }
+    const status = await registrationStatus(client, target.registrationId)
+    if (status && status !== 'confirmada') {
+      return { outcome: 'not_ready', errorCode: 'PLU05' }
+    }
     const today = competitorAccessWindowKey(now)
+    // Afiliación vencida o inactiva: el commit la rechaza con PLU05 (misma
+    // regla que staff_check_in_registration, 20271208). Antes la ficha abría
+    // "Cotejá y confirmá" y el rojo llegaba al confirmar.
+    if (await membershipLapsed(client, target.registrationId, argentinaDate(today))) {
+      return { outcome: 'not_ready', errorCode: 'PLU05', reason: 'membership_lapsed' }
+    }
     const key = today ? (warmup ? `warmup:${today}` : today) : null
     if (key && (await hasCheckInWithKey(client, { registrationId: target.registrationId }, key))) {
       return { outcome: 'already_used', errorCode: 'PLU06' }
@@ -134,6 +149,67 @@ async function hasCheckInWithKey(client, { ticketId = null, registrationId = nul
     const { data, error } = await query.in('access_window_key', keys).limit(1)
     if (error || !Array.isArray(data)) return false
     return data.length > 0
+  } catch {
+    return false
+  }
+}
+
+/** Estado de la inscripción; `null` si no se pudo leer (el commit decide). */
+async function registrationStatus(client, registrationId) {
+  if (!client?.from || !registrationId) return null
+  try {
+    const { data, error } = await client
+      .from('event_registrations')
+      .select('status')
+      .eq('id', registrationId)
+      .maybeSingle()
+    if (error || !data) return null
+    return typeof data.status === 'string' ? data.status : null
+  } catch {
+    return null
+  }
+}
+
+/** `event_day:AAAA-MM-DD` → `AAAA-MM-DD` (fecha argentina de hoy). */
+function argentinaDate(windowKey) {
+  const match = /^event_day:(\d{4}-\d{2}-\d{2})$/.exec(String(windowKey ?? ''))
+  return match ? match[1] : null
+}
+
+/**
+ * ¿El competidor NO tiene una afiliación vigente hoy, en un evento que la
+ * exige? Misma regla que staff_check_in_registration: alguna afiliación
+ * `activa` con inicio ≤ hoy (sin inicio, vale) y vencimiento ≥ hoy (sin
+ * vencimiento, NO vale); `requires_membership` nulo cuenta como sí. Fechas
+ * argentinas. Cualquier lectura que falle devuelve false: decide el commit.
+ */
+async function membershipLapsed(client, registrationId, today) {
+  if (!client?.from || !registrationId || !today) return false
+  try {
+    const registration = await client
+      .from('event_registrations')
+      .select('athlete_id, event_id')
+      .eq('id', registrationId)
+      .limit(1)
+    const row = registration?.data?.[0]
+    if (registration?.error || !row?.athlete_id || !row?.event_id) return false
+    const event = await client.from('events').select('requires_membership').eq('id', row.event_id).limit(1)
+    if (event?.error || !event?.data?.[0]) return false
+    if (event.data[0].requires_membership === false) return false
+    const memberships = await client
+      .from('memberships')
+      .select('start_date, expiration_date')
+      .eq('athlete_id', row.athlete_id)
+      .eq('status', 'activa')
+      .limit(50)
+    if (memberships?.error || !Array.isArray(memberships?.data)) return false
+    const current = memberships.data.some(
+      (membership) =>
+        String(membership.start_date ?? today).slice(0, 10) <= today &&
+        membership.expiration_date != null &&
+        String(membership.expiration_date).slice(0, 10) >= today,
+    )
+    return !current
   } catch {
     return false
   }
