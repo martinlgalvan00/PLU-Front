@@ -3997,7 +3997,10 @@ export function createTicketRoutes({
           ) {
             throw error
           }
+          // QR reemplazado por una reemisión: no es "sin pago" (not_ready), es
+          // un QR que ya no vale; hay que pedir el vigente (auditoría 10/12).
           outcome = code === 'event_scope' ? 'other_event'
+            : code === 'credential_reissued' ? 'invalid'
             : error.status === 404 ? 'not_found'
             : SCAN_OUTCOME_BY_ERROR_CODE[code] ?? (error.status === 409 ? 'not_ready' : 'invalid')
           scan.errorCode = code ?? null
@@ -4032,6 +4035,7 @@ export function createTicketRoutes({
         res.set('Server-Timing', timing.header())
         res.json({
           outcome,
+          ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
           // tiene que enterarse en vez de recibir un 200 mudo.

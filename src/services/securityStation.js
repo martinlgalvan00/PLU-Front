@@ -149,7 +149,13 @@ export function normalizeStationScan(result) {
   const previous = text(result?.previous?.at)
     ? { at: result.previous.at, gate: text(result.previous.gate) }
     : null
-  return { outcome: result?.outcome ?? null, person, previous }
+  // QR reemplazado por una reemisión: la misma pantalla que sin señal
+  // ("Credencial no válida · Fue reemplazada…"), no "No es un QR de PLU".
+  const outcome =
+    result?.outcome === 'invalid' && result?.reason === 'reissued'
+      ? 'offline_credential_invalid'
+      : (result?.outcome ?? null)
+  return { outcome, person, previous }
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */
