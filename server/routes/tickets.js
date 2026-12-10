@@ -295,6 +295,30 @@ function assertTicketValidity(verified) {
   }
 }
 
+/**
+ * ¿Hay, entre las credenciales de un DNI, dos titulares que no comparten
+ * ninguna palabra del nombre? ("Ana Pérez" y "Ana B. Pérez" son la misma;
+ * "Nicolás López" y "María Benítez", no). Sin nombre no se juzga.
+ */
+export function holderNamesDiverge(names) {
+  const words = (name) =>
+    new Set(
+      String(name ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .filter((word) => word.length > 2),
+    )
+  const sets = names.map(words).filter((set) => set.size > 0)
+  for (let i = 0; i < sets.length; i += 1) {
+    for (let j = i + 1; j < sets.length; j += 1) {
+      if (![...sets[i]].some((word) => sets[j].has(word))) return true
+    }
+  }
+  return false
+}
+
 /** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
 function ticketOutsideWindow(window) {
   try {
@@ -3300,6 +3324,10 @@ export function createTicketRoutes({
     }
     let chosen = null
     let chosenRank = Infinity
+    // Las que pasan, con el nombre de su titular: si son de personas
+    // distintas (un DNI usado para otro, o mal cargado), no se elige ninguna.
+    const usable = []
+    const usableOutOfWindow = []
     for (const target of targets) {
       const person = target.registrationId
         ? await stationPerson(req, event, target).catch(() => null)
@@ -3311,13 +3339,18 @@ export function createTicketRoutes({
         person,
       })
       if (!early) {
+        const name = target.registrationId ? person?.name : target.holder?.attendee_name
         if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
           outOfWindow ??= target
+          usableOutOfWindow.push(name)
           continue
         }
-        chosen = target
-        chosenRank = -1
-        break
+        usable.push(name)
+        if (chosenRank !== -1) {
+          chosen = target
+          chosenRank = -1
+        }
+        continue
       }
       const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
       if (rank < chosenRank) {
@@ -3327,6 +3360,7 @@ export function createTicketRoutes({
     }
     if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
     await stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
+    if (holderNamesDiverge(usable.length ? usable : usableOutOfWindow)) return { ambiguous: true }
     return chosen
   }
 
@@ -3914,7 +3948,14 @@ export function createTicketRoutes({
           if (closesAt && closesAt.getTime() <= Date.now()) {
             throw new HttpError(410, 'El evento terminó y el puesto está cerrado.', { code: 'security_event_closed' })
           }
-          if (!target) {
+          // El DNI trae credenciales de personas distintas: ninguna ficha, a
+          // la mesa. En el rastro queda como inválido con su código.
+          const ambiguous = Boolean(target?.ambiguous)
+          if (ambiguous) target = null
+          if (ambiguous) {
+            outcome = 'dni_ambiguous'
+            scan.errorCode = 'dni_ambiguous'
+          } else if (!target) {
             outcome = 'not_found'
           } else {
             // Ni el titular ni la credencial van a la telemetría.
@@ -4019,7 +4060,7 @@ export function createTicketRoutes({
             : recordScanEvent(getSupabaseAdmin?.(), {
                 kind: 'unknown',
                 ...scan,
-                outcome: outcome === 'other_event' ? 'invalid' : outcome,
+                outcome: outcome === 'other_event' || outcome === 'dni_ambiguous' ? 'invalid' : outcome,
               }),
         ])
         timing.mark('finish')

@@ -1353,6 +1353,7 @@ export default {
         entered: 'Already in: {{when}} · {{gate}}',
         footer: 'PLU door list · {{when}}',
       },
+      dni_ambiguous: 'That ID number is on credentials for different people. Not admitted here: send them to the help desk.',
       dni_qr: 'That QR holds an ID number, not a ticket. Do not admit: ask for the ticket QR, or take the ID card and search it in the ID tab.',
       dni_throttled:
         'Too many ID lookups in a row at this station: paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
