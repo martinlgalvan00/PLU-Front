@@ -683,16 +683,31 @@ const DUST = Object.freeze({
 // Las chispas: pocas, chicas y rápidas, con una estela corta hacia abajo
 // (la dirección de donde vienen) y un titileo lento; una de cada siete, oro.
 // Viven en el plano del texto, entre el polvo del medio y el de cerca.
+// (11/12: subían en línea recta con una estela recta hacia abajo y se leían
+// como lluvia. Ahora siguen las corrientes del aire (CURRENT) y la estela es
+// el camino curvo que hicieron, afinándose.)
 const EMBERS = Object.freeze({
   count: 52,
   depth: 1.1,
-  size: [10, 20],
-  rise: [70, 150],
+  size: [9, 18],
+  rise: [45, 105],
   sway: 22,
   alpha: [0.5, 0.95],
-  trail: 0.22,
+  trail: { steps: 6, dt: 0.045, width: 0.2 },
   gold: 7,
 })
+
+// Las corrientes del aire: un campo suave y continuo que corre a todas las
+// partículas del fondo según dónde están. Vecinas se mueven parecido (se lee
+// aire que circula, no puntos que tiemblan cada uno por su lado).
+const CURRENT = Object.freeze({ amp: [30, 13], freq: [0.0042, 0.011], rate: [0.42, 0.75] })
+
+function currentAt(x, y, t) {
+  return (
+    CURRENT.amp[0] * Math.sin(y * CURRENT.freq[0] + t * CURRENT.rate[0] + x * 0.0011) +
+    CURRENT.amp[1] * Math.sin(y * CURRENT.freq[1] - t * CURRENT.rate[1] + x * 0.003)
+  )
+}
 
 function buildEmbers(random, density) {
   const pick = ([from, to]) => from + random() * (to - from)
@@ -721,6 +736,8 @@ function buildDust(random, density) {
       sway: 0.12 + random() * 0.3,
       phase: random() * Math.PI * 2,
       alpha: pick(spec.alpha),
+      // El titileo: lento y distinto en cada una (sin parpadeos).
+      twinkle: 0.5 + random() * 1.4,
     }))
   }
   return layers
@@ -737,6 +754,24 @@ function buildMote({ cold }) {
   dot.addColorStop(1, `rgba(${cold.join(', ')}, 0)`)
   ctx.fillStyle = dot
   ctx.fillRect(0, 0, 64, 64)
+  return canvas
+}
+
+/**
+ * Un disco de bokeh: lo que deja una luz fuera de foco en una lente, con el
+ * borde apenas más encendido que el centro (no una mancha difusa).
+ */
+function buildBokeh({ cold }) {
+  const canvas = K.makeCanvas(128, 128)
+  const ctx = canvas.getContext('2d')
+  const disc = ctx.createRadialGradient(64, 64, 0, 64, 64, 62)
+  disc.addColorStop(0, `rgba(${cold.join(', ')}, 0.26)`)
+  disc.addColorStop(0.72, `rgba(${cold.join(', ')}, 0.3)`)
+  disc.addColorStop(0.9, 'rgba(236, 246, 255, 0.4)')
+  disc.addColorStop(0.97, `rgba(${cold.join(', ')}, 0.12)`)
+  disc.addColorStop(1, `rgba(${cold.join(', ')}, 0)`)
+  ctx.fillStyle = disc
+  ctx.fillRect(0, 0, 128, 128)
   return canvas
 }
 
@@ -866,14 +901,16 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
   const motes = scene.dust[name]
   if (!motes.length || level <= 0.01) return
   // Las de cerca son grandes y fuera de foco: el brillo del cuarto, no la mota.
-  const sprite = name === 'near' ? scene.glow : scene.mote
+  const sprite = name === 'near' ? scene.bokeh : scene.mote
+  // Cuánto los lleva la corriente: más a los de cerca (paralaje).
+  const drift = name === 'far' ? 0.45 : name === 'mid' ? 1 : 1.4
   const margin = spec.size[1]
   const span = HEIGHT + margin * 2
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   for (const mote of motes) {
     let y = ((((mote.y - t * mote.rise) % span) + span) % span) - margin
-    let x = mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway
+    let x = mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway + drift * currentAt(mote.x, y, t)
     let size = mote.size
     if (air) {
       // La apertura: el macro amplía más los planos de cerca (parallax), la
@@ -896,14 +933,15 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
       x += (dx / d) * push
       y += (dy / d) * push
     }
-    ctx.globalAlpha = mote.alpha * level
+    const twinkle = name === 'near' ? 1 : 0.62 + 0.38 * Math.sin(t * mote.twinkle + mote.phase * 2)
+    ctx.globalAlpha = mote.alpha * level * twinkle * (name === 'near' ? 0.55 : 1)
     ctx.drawImage(sprite, x - size / 2, y - size / 2, size, size)
   }
   ctx.restore()
 }
 
 /** Las chispas que suben: un punto de luz con su estela. */
-function drawEmbers(ctx, scene, t, light, shock, air) {
+function drawEmbers(ctx, scene, t, light, shock, air, motion = 1) {
   const embers = scene.embers
   const level = clamp01(0.35 + light)
   if (!embers?.length || level <= 0.01) return
@@ -911,9 +949,11 @@ function drawEmbers(ctx, scene, t, light, shock, air) {
   const span = HEIGHT + margin * 2
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
-  for (const ember of embers) {
-    let y = ((((ember.y - t * ember.rise) % span) + span) % span) - margin
-    let x = ember.x + Math.sin(t * ember.sway + ember.phase) * EMBERS.sway
+  ctx.lineCap = 'round'
+  const where = (ember, at) => {
+    let y = ((((ember.y - at * ember.rise) % span) + span) % span) - margin
+    let x =
+      ember.x + Math.sin(at * ember.sway + ember.phase) * EMBERS.sway + currentAt(ember.x, y, at) * 1.2
     if (air) {
       const dx = x - air.x
       const dy = y - air.y
@@ -931,19 +971,30 @@ function drawEmbers(ctx, scene, t, light, shock, air) {
       x += (dx / d) * push
       y += (dy / d) * push
     }
+    return { x, y }
+  }
+  for (const ember of embers) {
+    const { x, y } = where(ember, t)
     const glow = 0.6 + 0.4 * Math.sin(t * ember.twinkle + ember.phase * 3)
     const alpha = ember.alpha * glow * level
     if (alpha <= 0.01) continue
-    // La estela: lo que recorrió en `trail` segundos, cada vez más tenue.
-    const length = ember.rise * EMBERS.trail
-    const tail = ctx.createLinearGradient(0, y, 0, y + length)
-    const tint = ember.gold ? '255, 214, 120' : '200, 228, 250'
-    tail.addColorStop(0, `rgba(${tint}, 0.9)`)
-    tail.addColorStop(1, `rgba(${tint}, 0)`)
-    ctx.globalAlpha = alpha * 0.55
-    ctx.fillStyle = tail
-    const w = Math.max(1.2, ember.size * 0.16)
-    ctx.fillRect(x - w / 2, y, w, length)
+    // La estela: el camino curvo de los últimos instantes, afinándose. (Con el
+    // reloj del aire quieto al final, no hay estela: la imagen fija es limpia.)
+    ctx.strokeStyle = ember.gold ? 'rgb(255, 214, 120)' : 'rgb(200, 228, 250)'
+    let prev = { x, y }
+    const { steps, dt, width } = EMBERS.trail
+    for (let k = 1; k <= steps && motion > 0.02; k += 1) {
+      const back = where(ember, t - dt * motion * k)
+      if (Math.abs(back.y - prev.y) > 120) break
+      const fade = 1 - k / (steps + 1)
+      ctx.globalAlpha = alpha * 0.5 * fade
+      ctx.lineWidth = Math.max(0.7, ember.size * width * fade)
+      ctx.beginPath()
+      ctx.moveTo(prev.x, prev.y)
+      ctx.lineTo(back.x, back.y)
+      ctx.stroke()
+      prev = back
+    }
     ctx.globalAlpha = alpha
     const sprite = ember.gold ? scene.goldMote : scene.mote
     ctx.drawImage(sprite, x - ember.size / 2, y - ember.size / 2, ember.size, ember.size)
@@ -1151,8 +1202,18 @@ function drawBridge(ctx, scene, t) {
 // apellido sube a su lugar. `step`: grilla (px) donde se buscan los puntos de
 // las letras; `spread`, de cuán lejos (en x) cae cada una; `settle`, lo que
 // tardan en apagarse al llegar (s).
+//
+// Ronda 13 (pedido: "seguir mejorando"): con escudos, las motas NACEN en los
+// escudos. Cada una es un punto de la cara que se suelta en la costura de luz
+// y que no sube como polvo (`emit` falso: antes se apagaba sin verse); sale
+// con su color, sube apenas (sigue el impulso de la subida) y viaja a su
+// letra. El logo se convierte en el apellido: entre la salida de los escudos
+// y el golpe del atleta ya no queda el cuadro vacío. `fromEmblems`: cuántas
+// de las motas salen de los escudos; `lift`, cuánto suben antes de caer (px).
 const NAME_DUST = Object.freeze({
   count: 260,
+  fromEmblems: 380,
+  lift: 150,
   step: 5,
   size: [7, 14],
   alpha: [0.55, 1],
@@ -1190,6 +1251,8 @@ function buildNameDust(scene) {
   const from = intro.impact + 0.95 * intro.tempo
   const land = athlete.impact
   const last = Math.max(from + 0.2, land - 0.9 * athlete.tempo)
+  const fromEmblems = emblemNameDust(scene, spots, random, pick, land)
+  if (fromEmblems.length) return fromEmblems
   return Array.from({ length: NAME_DUST.count }, () => {
     const [tx, ty] = spots[Math.floor(random() * spots.length)]
     return {
@@ -1206,11 +1269,59 @@ function buildNameDust(scene) {
   })
 }
 
+/**
+ * Las motas del apellido que nacen en los escudos: puntos de la cara que se
+ * sueltan sin subir como polvo, repartidos entre los dos escudos. Cada una
+ * sale donde se soltó su punto, con su color, en el instante en que se suelta.
+ * Vacío si no hay escudos de luz (sin logos o sin apertura): ahí caen desde
+ * arriba, como antes.
+ */
+function emblemNameDust(scene, spots, random, pick, land) {
+  const sources = (scene.introAct?.dust ?? []).map((dust) =>
+    dust.filter((d) => !d.emit && Number.isFinite(d.free) && d.free < land - 0.45),
+  )
+  const total = sources.reduce((sum, list) => sum + list.length, 0)
+  if (!total) return []
+  const out = []
+  for (let i = 0; i < NAME_DUST.fromEmblems; i += 1) {
+    // Alternan entre escudos (en proporción a cuántos puntos tiene cada uno).
+    let k = Math.floor(random() * total)
+    let list = sources[0]
+    for (const candidate of sources) {
+      if (k < candidate.length) {
+        list = candidate
+        break
+      }
+      k -= candidate.length
+    }
+    const d = list[Math.floor(random() * list.length)]
+    const [tx, ty] = spots[Math.floor(random() * spots.length)]
+    const born = d.free
+    out.push({
+      tx,
+      ty,
+      x0: d.anchor.x + d.lx * d.anchor.scale,
+      y0: d.anchor.y + d.ly * d.anchor.scale,
+      born,
+      arrive: land - 0.14 + random() * 0.12,
+      sway: (random() - 0.5) * 2 * NAME_DUST.sway * 0.6,
+      lift: NAME_DUST.lift * (0.6 + 0.8 * random()),
+      size: pick(NAME_DUST.size) * 0.85,
+      alpha: pick(NAME_DUST.alpha),
+      color: d.color,
+    })
+  }
+  return out
+}
+
 function nameDustAt(p, d) {
   const e = smootherstep(p)
+  // Las que salen de un escudo siguen subiendo un instante (el impulso de la
+  // subida) y caen a su letra en un solo arco, sin quiebre.
+  const arc = d.lift ? d.lift * Math.sin(Math.PI * Math.min(1, p * 1.6)) * (1 - p) : 0
   return {
     x: lerp(d.x0, d.tx, e) + d.sway * Math.sin(Math.PI * p),
-    y: lerp(d.y0, d.ty, e),
+    y: lerp(d.y0, d.ty, e) - arc,
   }
 }
 
@@ -1243,6 +1354,12 @@ function drawNameDust(ctx, scene, t) {
     }
     ctx.globalAlpha = Math.min(1, alpha)
     ctx.drawImage(scene.mote, at.x - size / 2, at.y - size / 2, size, size)
+    // Las que nacen en un escudo salen con su color y se enfrían en el viaje.
+    if (d.color && p < 0.6) {
+      ctx.globalAlpha = Math.min(1, alpha * (1 - p / 0.6))
+      ctx.fillStyle = d.color
+      ctx.fillRect(at.x - 1.5, at.y - 1.5, 3, 3)
+    }
   }
   ctx.restore()
 }
@@ -1454,6 +1571,7 @@ export async function prepareDesignScene(data, { duration }) {
     streak: buildStreak(light),
     fog: [buildFog(K.seeded(`${seed}:bruma`), light), buildFog(K.seeded(`${seed}:bruma:2`), light)],
     mote: buildMote(light),
+    bokeh: buildBokeh(light),
     dust: buildDust(K.seeded(`${seed}:polvo`), options.atmosphere),
     embers: buildEmbers(K.seeded(`${seed}:chispas`), options.atmosphere),
     goldMote: buildMote({ cold: [255, 210, 120] }),
@@ -1557,7 +1675,11 @@ function drawWorld(ctx, scene, t, { weights, rig, hit, cam }) {
     drawFog(ctx, scene, air, 1, rig.fog * atmosphere * (0.2 + light) * 0.22)
     drawDust(ctx, scene, air, 'mid', light, shock, opening)
   })
-  withCamera(ctx, cam, EMBERS.depth, () => drawEmbers(ctx, scene, air, light, shock, opening))
+  // Cuánto corre el aire en este momento (frena a 0 antes del último cuadro).
+  const motion = clamp01((air - airClock(scene, t - 0.02)) / 0.02)
+  withCamera(ctx, cam, EMBERS.depth, () =>
+    drawEmbers(ctx, scene, air, light, shock, opening, motion),
+  )
   withCamera(ctx, cam, DUST.near.depth, () =>
     drawDust(ctx, scene, air, 'near', light, shock, opening),
   )
