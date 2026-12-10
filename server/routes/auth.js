@@ -728,15 +728,22 @@ export function createAuthRoutes({
         // Puerta: quien ya es atleta entra al puesto con su contraseña de atleta
         // (mismo mail, casilla probada). Solo en el link de su evento, para que
         // esa clave no abra la cuenta de puerta desde /acceder.
+        // Se prueba en TODO login fallido desde el link de un evento, sea quien
+        // sea el mail, y el resultado solo cuenta para su cuenta de puerta: si
+        // se probara solo para las cuentas de seguridad del evento, el tiempo
+        // extra de esa verificación delataría quién está en el equipo.
         let athletePassword = false
-        if (
-          !passwordMatches &&
-          user?.role === 'seguridad_plu_arg' &&
-          user.status === 'active' &&
-          user.eventSlug &&
-          user.eventSlug === eventSlug
-        ) {
-          athletePassword = await verifyAthletePasswordForDoor(getSupabaseAdmin?.(), { email, password })
+        if (!passwordMatches && eventSlug) {
+          const athleteMatches = await verifyAthletePasswordForDoor(getSupabaseAdmin?.(), {
+            email,
+            password,
+          })
+          athletePassword =
+            athleteMatches &&
+            user?.role === 'seguridad_plu_arg' &&
+            user.status === 'active' &&
+            Boolean(user.eventSlug) &&
+            user.eventSlug === eventSlug
           passwordMatches = athletePassword
         }
 
