@@ -167,6 +167,7 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
               hint={t('admin.eventEditor.security.commandCenter.rejectedHint', {
                 invalid: attempts.invalid ?? 0,
                 notEligible: attempts.notEligible ?? 0,
+                denied: attempts.deniedByStaff ?? 0,
               })}
               tone={(attempts.alreadyUsed ?? 0) > 0 ? 'alert' : 'default'}
               icon={Repeat}

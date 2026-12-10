@@ -36,6 +36,7 @@ const SNAPSHOT = {
     alreadyUsed: 7,
     invalid: 3,
     notEligible: 1,
+    deniedByStaff: 2,
     offline: 4,
     rejectedOffline: 2,
     paperAdmitted: 9,
@@ -65,6 +66,8 @@ describe('AdminEventCommandCenter', () => {
     expect(await screen.findByText('Espectadores hoy')).toBeTruthy()
     expect(screen.getByText('de 400 entradas emitidas · 25%')).toBeTruthy()
     expect(screen.getByText('2 rechazados al sincronizar')).toBeTruthy()
+    // El "No pasa" de Seguridad (20280121100000) se ve junto a los rechazos.
+    expect(screen.getByText('3 QR inválidos · 1 no habilitados · 2 "No pasa"')).toBeTruthy()
     expect(
       screen.getByText('Planillas de papel hoy: 9 filas registradas como ingreso y 1 para revisar.'),
     ).toBeTruthy()
