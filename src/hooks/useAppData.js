@@ -38,6 +38,7 @@ import {
   setStaffUserEventAccessRequest,
 } from '../lib/api.js'
 import { existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { shouldTryAthleteLogin } from '../lib/loginFallback.js'
 import { DEFAULT_FORM } from '../lib/constants.js'
 import { normalizeAdminFacetValue, registrationMatchesDivision } from '../lib/adminPeopleFilters.js'
 import { env } from '../config/env.js'
@@ -3401,12 +3402,9 @@ export function useAppData() {
         // 429 además de 401: el login de staff se prueba primero en cada
         // intento, así que si su limiter se agota (por ejemplo, muchos atletas
         // detrás del mismo NAT) no puede bloquear el login de atleta, que
-        // tiene su propio cupo.
-        if (error?.status !== 401 && error?.status !== 429) throw error
-        // Desde la puerta (viene `eventSlug`) entra sólo Seguridad: ante un 429
-        // se muestra "demasiados intentos" tal cual. Caer al login de atleta lo
-        // tapaba con su 401 y la persona leía "credenciales inválidas".
-        if (error?.status === 429 && credentialsOrAccountType?.eventSlug) throw error
+        // tiene su propio cupo. Desde la puerta, un 429 o un acceso vencido se
+        // muestran tal cual (shouldTryAthleteLogin).
+        if (!shouldTryAthleteLogin(error, credentialsOrAccountType)) throw error
         // Cuenta de puerta con la clave correcta: la misma persona puede tener
         // cuenta de atleta con ese mail y esa clave, así que se prueba igual.
         // Si eso tampoco entra, manda el aviso de "cuenta de puerta" (que dice
