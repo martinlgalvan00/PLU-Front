@@ -260,3 +260,33 @@ export function formatIdentityDocumentId(documentId) {
   if (/^STAFF[-_]/i.test(value)) return 'Staff'
   return value
 }
+
+/**
+ * Fecha corta de un evento para listas: "6–7 mar" con dos jornadas del mismo
+ * mes, "12 dic" con una. Los eventos que solo existen en la base no traen el
+ * `date` editorial de los estáticos y la lista los mostraba "a confirmar".
+ * @param {{ date?: string, dateISO?: string, eventDays?: { date?: string }[] }} event
+ */
+export function compactEventDate(event, locale = 'es') {
+  if (!event) return ''
+  if (event.date) return event.date
+  const days = [
+    ...new Set(
+      (event.eventDays ?? [])
+        .map((day) => String(day?.date ?? '').slice(0, 10))
+        .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso)),
+    ),
+  ].sort()
+  if (days.length >= 2 && days[0].slice(0, 7) === days.at(-1).slice(0, 7)) {
+    // "7 mar" en es, "Mar 7" en en: el día de inicio va pegado al número.
+    const parts = dateFormatter(uiLocale(locale), { day: 'numeric', month: 'short' }).formatToParts(
+      new Date(`${days.at(-1)}T12:00:00`),
+    )
+    const firstDay = String(Number(days[0].slice(8, 10)))
+    return parts
+      .map((part) => (part.type === 'day' ? `${firstDay}–${part.value}` : part.value.replace('.', '')))
+      .join('')
+  }
+  if (days.length >= 2) return `${formatDayMonth(days[0], locale)} – ${formatDayMonth(days.at(-1), locale)}`
+  return formatDayMonth(days[0] ?? event.dateISO ?? '', locale)
+}
