@@ -31,8 +31,12 @@ jobs:
         run: |
           set -euo pipefail
           # Tres intentos espaciados: un blip de red del runner no es una caída.
+          # `-o` y no `>`: con `>` cada reintento (un 503 "not_ready" también se
+          # reintenta) sumaba su cuerpo al archivo, el JSON quedaba roto y la
+          # alerta decía "SyntaxError" en vez de qué chequeo falló. Con `-o`
+          # curl descarta lo del intento anterior y queda la última respuesta.
           curl --show-error --silent --retry 3 --retry-all-errors --retry-delay 20 \
-            --max-time 20 "$PRODUCTION_URL/api/ready" > ready.json || {
+            --max-time 20 -o ready.json "$PRODUCTION_URL/api/ready" || {
               echo "::error title=API caída::$PRODUCTION_URL/api/ready no respondió."
               exit 1
             }
