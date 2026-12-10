@@ -48,7 +48,11 @@ begin
       null, false, 'denied_by_staff', null, now() - interval '9 seconds', '{}'::jsonb),
     -- Un QR que no existe.
     (v_org, v_event.id, 'not_found', 'ticket', 'server', 'Puerta 2', 'Pedro', null,
-      null, false, null, null, now() - interval '8 seconds', '{}'::jsonb);
+      null, false, null, null, now() - interval '8 seconds', '{}'::jsonb),
+    -- Un inválido sin código de error: con `error_code` NULL la condición del
+    -- "No pasa" daba NULL y el filtro lo descartaba (inválidos en 0).
+    (v_org, v_event.id, 'invalid', 'ticket', 'server', 'Puerta 2', 'Pedro', null,
+      null, false, null, null, now() - interval '7 seconds', '{}'::jsonb);
 
   v_center := public.staff_get_event_command_center('test-command-center-once', 30);
   raise notice 'tablero: %', v_center -> 'attempts';
@@ -61,8 +65,8 @@ begin
   if (v_center #>> '{attempts,deniedByStaff}')::int <> 2 then
     raise exception 'FALLO: "No pasa" % (esperado 2)', v_center #>> '{attempts,deniedByStaff}';
   end if;
-  if (v_center #>> '{attempts,invalid}')::int <> 1 then
-    raise exception 'FALLO: inválidos % (esperado 1, sin el "No pasa" viejo)', v_center #>> '{attempts,invalid}';
+  if (v_center #>> '{attempts,invalid}')::int <> 2 then
+    raise exception 'FALLO: inválidos % (esperado 2: el inexistente y el que no trae código, sin el "No pasa" viejo)', v_center #>> '{attempts,invalid}';
   end if;
   if (v_center #>> '{attempts,offline}')::int <> 1 or (v_center #>> '{attempts,rejectedOffline}')::int <> 1 then
     raise exception 'FALLO: sin señal % / conflictos % (esperado 1 / 1)',
