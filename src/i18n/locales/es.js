@@ -2383,7 +2383,7 @@ export default {
     },
     emailVerification: {
       title: 'Confirmá tu correo',
-      lead: 'Para afiliarte o inscribirte, confirmá tu correo. Pedí el enlace con Reenviar correo.',
+      lead: 'Para afiliarte, inscribirte o ver en Mis entradas lo que compraste con este mail, confirmá tu correo. Pedí el enlace con Reenviar correo.',
       resend: 'Reenviar correo',
       sending: 'Enviando el correo...',
       sent: 'Te reenviamos el correo. Revisá tu bandeja y el no deseado.',
