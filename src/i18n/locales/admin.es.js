@@ -8009,6 +8009,8 @@ export default {
       watchedMark: 'visto',
       next: 'Siguiente',
       replay: 'Ver de nuevo',
+      download: 'Descargar este video',
+      downloadHint: 'Para mandarlo por WhatsApp o mostrarlo sin conexión.',
       play: 'Ver video',
       allDone: 'Listo: viste todos los videos.',
       ended: 'Terminó «{{title}}».',
