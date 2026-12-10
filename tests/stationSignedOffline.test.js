@@ -180,6 +180,16 @@ describe('PT1 sin señal en el puesto', () => {
     expect(result.outcome).toBe('offline_credential_invalid')
   })
 
+  it('reemitida después de bajar la lista (generación nueva): se deriva como desconocida, no "no válida"', async () => {
+    const keys = keysFor()
+    const t = ticket()
+    await download(keys, await signedList(keys, [row(t, { credentialGeneration: 0 })]))
+    const reissued = issueTicketCredential(keys, { ...t, credential_generation: 1 })
+    const result = await scanStationOffline({ eventSlug: SLUG, code: reissued })
+    expect(result.outcome).toBe('offline_not_found')
+    expect(db.enqueue).not.toHaveBeenCalled()
+  })
+
   it('cancelada o ya usada: el mismo veredicto que cualquier entrada', async () => {
     const keys = keysFor()
     const cancelled = ticket()
