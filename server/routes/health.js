@@ -3,15 +3,17 @@ import { Router } from 'express'
 export const READY_PROBE_TTL_MS = 10_000
 
 /**
- * Variables sin las cuales producción "anda" pero falla en silencio: sin
- * CRON_SECRET los crons responden 401 y nadie recupera pagos; sin la clave de
- * Brevo no sale ninguna credencial; sin el secreto del webhook se rechazan las
- * notificaciones firmadas de MP. Nada de esto se ve hasta que pasa.
+ * Variables sin las cuales producción "anda" pero falla en silencio: sin la
+ * clave de Brevo no sale ninguna credencial; sin el secreto del webhook se
+ * rechazan las notificaciones firmadas de MP. Nada de esto se ve hasta que pasa.
+ * CRON_SECRET no se exige: sin él las tareas programadas las dispara el panel
+ * (`POST /api/admin-maintenance/run`), y la firma de documentos deriva su clave
+ * de AUTH_SECRET si falta PLU_SIGNING_KEYS.
  * Solo se exige en producción: preview y local corren con mocks.
  */
 export function missingProductionConfig(env = process.env) {
   if (env.VERCEL_ENV !== 'production') return []
-  const required = ['AUTH_SECRET', 'CRON_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'BREVO_API_KEY']
+  const required = ['AUTH_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'BREVO_API_KEY']
   if (env.PAYMENTS_MOCK !== 'true') {
     required.push('MERCADO_PAGO_ACCESS_TOKEN', 'MERCADO_PAGO_WEBHOOK_SECRET')
   }
