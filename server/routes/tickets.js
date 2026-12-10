@@ -38,6 +38,7 @@ import {
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationSyncBody,
 } from '../lib/doorPrivacy.js'
 import { PRIVATE_REVALIDATE_CACHE, PUBLIC_CACHE_SECONDS, publicReadCache } from '../lib/http.js'
 import { sendPortraitBinary } from '../lib/portraitBinaryCache.js'
@@ -3314,7 +3315,7 @@ export function createTicketRoutes({
           if (!viaEngine?.replayed) {
             await recordStationSync(req, body, { eventId, gate, zoneScope, ticket, outcome: 'checked_in' })
           }
-          res.json({ ...result, serverNow: new Date().toISOString() })
+          res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
           return
         }
         if ((await repo().getRegistrationEventId(body.registrationId)) !== event.id) {
@@ -3340,7 +3341,7 @@ export function createTicketRoutes({
         if (!viaEngine?.replayed) {
           await recordStationSync(req, body, { eventId, gate, zoneScope, outcome: 'checked_in' })
         }
-        res.json({ ...result, serverNow: new Date().toISOString() })
+        res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
       } catch (error) {
         await attachExistingCheckIn(error, req, {
           ticketId: ticket?.ticket?.id ?? null,
