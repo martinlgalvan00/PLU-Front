@@ -57,6 +57,9 @@ export function ticketWindowForCheckIn(row) {
     // Sin esto el freno PLU17 (pase por jornada sincronizado otro día) nunca
     // corría del lado del servidor: dependía solo del cliente.
     access_usage_mode: row.ticket_types?.access_usage_mode ?? null,
+    // Pase de 1 día (el primer ingreso fija el día del juego): un ingreso sin
+    // señal de otra jornada tiene que trabar ese día, no acreditarse hoy.
+    qr_validity_mode: row.qr_validity_mode ?? row.ticket_types?.qr_validity_mode ?? null,
     event_slug: row.events?.slug ?? null,
   }
 }
@@ -1028,7 +1031,7 @@ export function createSupabaseTicketRepository(client) {
       const result = await client
         .from('tickets')
         .select(
-          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until, attendee_name, credential_label, credential_scopes, ticket_types(name, access_usage_mode), events(slug)',
+          'id, event_id, status, valid_from, valid_until, qr_validity_mode, access_override_enabled, access_override_valid_from, access_override_valid_until, attendee_name, credential_label, credential_scopes, ticket_types(name, access_usage_mode, qr_validity_mode), events(slug)',
         )
         .eq('qr_token', qrToken)
         .maybeSingle()

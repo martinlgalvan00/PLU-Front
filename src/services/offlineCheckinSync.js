@@ -234,7 +234,13 @@ function isSignedVerdict(error) {
 
 async function syncEntry(entry, now, api = PANEL_SYNC_API) {
   const day = entryDayKey(entry)
-  if (day && day !== competitorAccessWindowKey(new Date(now))) {
+  const previousDay = Boolean(day && day !== competitorAccessWindowKey(new Date(now)))
+  // Una credencial de atleta de otra jornada no se manda: no hay nada que
+  // trabar. Una ENTRADA sí: el servidor no la acredita hoy (PLU17) pero fija
+  // el día de su juego en el del escaneo. Sin eso, el espectador que entró el
+  // sábado sin señal dejaba el juego sin día y el domingo abría su QR de
+  // entrenador (o el mismo, en otro puesto).
+  if (previousDay && entry.kind !== 'ticket') {
     return closeEntry(entry, 'rejected', 'previous_day')
   }
 
@@ -294,7 +300,7 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
           reason = 'idempotency_conflict'
         } else if (isOfflineReviewRejection(error)) {
           outcome = 'rejected'
-          reason = 'offline_review'
+          reason = previousDay ? 'previous_day' : 'offline_review'
         } else if (isAlreadyAdmittedConflict(error)) {
           // Ya estaba registrado por esta misma cuenta: es este ingreso, que
           // llegó antes y cuya respuesta se perdió. Queda sincronizado.

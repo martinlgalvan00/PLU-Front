@@ -362,3 +362,141 @@ describe('sincronización del puesto', () => {
     }
   })
 })
+
+/**
+ * Pase de 1 día con juego (Espectador + ENTRENADOR): el sábado el puesto hace
+ * pasar al espectador sin señal y la cola recién sube el domingo. No se acredita
+ * hoy (PLU17), pero el día del juego tiene que quedar trabado en el sábado: si
+ * no, el domingo el QR de entrenador (o el mismo, en otro puesto) volvía a abrir.
+ */
+describe('cola sin señal de otra jornada en un pase de 1 día', () => {
+  const dayPass = { id: 'ticket-1', event_id: EVENT_ID, access_usage_mode: 'once_per_event_day' }
+
+  it('queda para revisión y traba el día del juego en el día del escaneo', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 2, activatedAt: '2026-12-12T22:30:00.000Z' }))
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), checkIn, lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLocked: true })
+      expect(lockTicketDayFromPaper).toHaveBeenCalledWith(
+        'ticket-1',
+        '2026-01-01T15:00:00.000Z',
+        expect.stringContaining('puerta-1'),
+        `Sin señal station:${DEVICE_ID}`,
+      )
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si el día no se pudo trabar, igual queda para revisión (no se acredita)', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => {
+      throw new Error('base caída')
+    })
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), checkIn, lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLockFailed: true })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('la misma jornada no traba nada aparte: el ingreso lo hace la RPC', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const lockTicketDayFromPaper = vi.fn()
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: new Date().toISOString(),
+      })
+      expect(response.status).toBe(200)
+      expect(lockTicketDayFromPaper).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('pase de 1 día de uso único (once_total) sincronizado otro día', () => {
+  it('no se acredita hoy: traba el día del juego en el del escaneo y queda para revisión', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 2, activatedAt: '2026-01-01T15:00:00.000Z' }))
+    const server = listen(
+      appWith({
+        locateTicketForCheckIn: vi.fn(async () => ({
+          id: 'ticket-1',
+          event_id: EVENT_ID,
+          access_usage_mode: 'once_total',
+          qr_validity_mode: 'first_entry_day',
+        })),
+        checkIn,
+        lockTicketDayFromPaper,
+      }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLocked: true })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('una entrada de uso único que no es de 1 día sigue acreditándose pasada la medianoche', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const lockTicketDayFromPaper = vi.fn()
+    const server = listen(
+      appWith({
+        locateTicketForCheckIn: vi.fn(async () => ({
+          id: 'ticket-1',
+          event_id: EVENT_ID,
+          access_usage_mode: 'once_total',
+          qr_validity_mode: 'event_days',
+        })),
+        lockTicketDayFromPaper,
+      }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(200)
+      expect(lockTicketDayFromPaper).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+})
