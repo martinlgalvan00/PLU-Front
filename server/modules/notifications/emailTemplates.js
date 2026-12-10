@@ -833,7 +833,9 @@ const BODIES = {
       ? [
           sectionHeading('Inscripción'),
           paragraph(
-            'Tu inscripción quedó confirmada. Para entrar usás el QR de tu credencial, el mismo de tu perfil.',
+            p.registrationUnderReview
+              ? 'El pago quedó acreditado, pero tu inscripción sigue en revisión por la organización: todavía no habilita el ingreso.'
+              : 'Tu inscripción quedó confirmada. Para entrar usás el QR de tu credencial, el mismo de tu perfil.',
           ),
           dataPanel([
             ['Evento', p.eventTitle],

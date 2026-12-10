@@ -76,6 +76,11 @@ export function buildPaymentConfirmationParams({
     venue: event?.venue ?? '',
     division: registration?.division ?? '',
     category: registration?.category ?? '',
+    // Pago acreditado sobre una inscripción observada (20280120100000): la
+    // inscripción sigue en revisión y el mail no puede decir "confirmada".
+    // Sin estado (Mercado Pago no siempre lo trae) se asume la confirmación.
+    registrationUnderReview:
+      includesRegistration && Boolean(registration?.status) && registration.status !== 'confirmada',
     eventUrl,
 
     ticketQuantity: Array.isArray(result?.tickets) ? result.tickets.length : '',
