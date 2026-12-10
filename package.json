@@ -23,6 +23,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "oxlint src server",
+    "monitor:dev": "node scripts/monitor-dev.mjs",
     "lock:check": "node scripts/check-lockfile.mjs",
     "format": "prettier --write \"src/**/*.{js,jsx,css}\" \"server/**/*.js\" \"tests/**/*.js\"",
     "test": "npm run test:unit && npm run test:storybook",
