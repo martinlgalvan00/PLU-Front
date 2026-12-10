@@ -115,7 +115,7 @@ describe('syncPendingCheckins', () => {
     expect(pending.map((item) => item.localId)).toEqual(['otro'])
   })
 
-  it('deja para revisión el ingreso de una jornada anterior sin enviarlo como ingreso de hoy', async () => {
+  it('manda el ingreso de una jornada anterior con su hora: el servidor lo deja a revisión y queda en el rastro', async () => {
     pending.push({
       localId: 'ayer',
       eventSlug: 'pitbull',
@@ -123,13 +123,35 @@ describe('syncPendingCheckins', () => {
       registrationId: 'reg-1',
       queuedAt: '2026-10-28T23:00:00-03:00',
     })
+    checkInRegistration.mockRejectedValue(apiError(409, { code: 'PLU17' }))
+    const [result] = await syncPendingCheckins({
+      eventSlug: 'pitbull',
+      now: Date.parse('2026-10-29T09:00:00-03:00'),
+    })
+    expect(checkInRegistration).toHaveBeenCalledWith(
+      'reg-1',
+      undefined,
+      expect.objectContaining({ offlineScannedAt: '2026-10-28T23:00:00-03:00' }),
+    )
+    expect(result).toMatchObject({ outcome: 'rejected', reason: 'offline_review' })
+    expect(conflicts).toEqual([expect.objectContaining({ eventSlug: 'pitbull', localId: 'ayer' })])
+    expect(pending).toHaveLength(0)
+  })
+
+  it('sin hora del escaneo, el de otra jornada se cierra en el teléfono: no puede consumir la de hoy', async () => {
+    pending.push({
+      localId: 'sin-hora',
+      eventSlug: 'pitbull',
+      kind: 'ticket',
+      qrToken: 'qr-sin-hora',
+      windowKey: 'event_day:2026-10-28',
+    })
     const [result] = await syncPendingCheckins({
       eventSlug: 'pitbull',
       now: Date.parse('2026-10-29T09:00:00-03:00'),
     })
     expect(result).toMatchObject({ outcome: 'rejected', reason: 'previous_day' })
-    expect(conflicts).toEqual([expect.objectContaining({ eventSlug: 'pitbull', localId: 'ayer' })])
-    expect(checkInRegistration).not.toHaveBeenCalled()
+    expect(checkInTicket).not.toHaveBeenCalled()
   })
 
   it('sincroniza en orden FIFO y vacía la cola', async () => {
@@ -613,21 +635,27 @@ describe('syncPendingCheckins', () => {
     expect(conflicts[0]).toMatchObject({ localId: 'a', reason: 'offline_review' })
   })
 
-  it('un pase por jornadas encolado otro día queda para revisión sin enviarse', async () => {
+  it('un pase por jornadas encolado otro día se manda y queda a revisión por el servidor (PLU17)', async () => {
     pending.push({
       ...ticketEntry('dia1'),
       eventSlug: 'pitbull',
       windowKey: 'event_day:2026-12-05',
       queuedAt: '2026-12-05T22:00:00.000Z',
     })
+    checkInTicket.mockRejectedValue(apiError(409, { code: 'PLU17' }))
 
     const [result] = await syncPendingCheckins({
       eventSlug: 'pitbull',
       now: Date.parse('2026-12-06T12:00:00-03:00'),
     })
 
-    expect(result).toMatchObject({ outcome: 'rejected', reason: 'previous_day' })
-    expect(checkInTicket).not.toHaveBeenCalled()
+    expect(checkInTicket).toHaveBeenCalledWith(
+      'qr-dia1',
+      'Puerta 1',
+      expect.objectContaining({ offlineScannedAt: '2026-12-05T22:00:00.000Z' }),
+    )
+    expect(result).toMatchObject({ outcome: 'rejected', reason: 'offline_review' })
+    expect(pending).toHaveLength(0)
   })
 
   it('una entrada de una sola vez encolada ayer no se juzga en el cliente', async () => {

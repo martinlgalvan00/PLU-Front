@@ -233,8 +233,15 @@ function isSignedVerdict(error) {
 }
 
 async function syncEntry(entry, now, api = PANEL_SYNC_API) {
+  // Un ingreso de otra jornada también sale: el servidor lo deja a revisión
+  // (PLU17) y lo anota en el rastro, así el centro de control lo ve entre los
+  // rechazados al sincronizar. Cerrarlo acá sin mandarlo borraba del teléfono
+  // a alguien que entró sin que quedara rastro en ningún lado. Solo si no hay
+  // hora del escaneo (sin ella el servidor no puede saber que fue otro día) se
+  // cierra en el teléfono, para no consumir la jornada de hoy.
   const day = entryDayKey(entry)
-  if (day && day !== competitorAccessWindowKey(new Date(now))) {
+  const hasScanTime = typeof entry.queuedAt === 'string' && Number.isFinite(Date.parse(entry.queuedAt))
+  if (day && !hasScanTime && day !== competitorAccessWindowKey(new Date(now))) {
     return closeEntry(entry, 'rejected', 'previous_day')
   }
 
