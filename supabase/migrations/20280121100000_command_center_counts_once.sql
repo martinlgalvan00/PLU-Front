@@ -161,7 +161,7 @@ begin
   cross join lateral (
     select
       coalesce(e.device_id, '') like 'paper:%' as paper,
-      e.outcome = 'denied_by_staff' or (e.outcome = 'invalid' and e.error_code = 'denied_by_staff') as denied
+      e.outcome = 'denied_by_staff' or (e.outcome = 'invalid' and coalesce(e.error_code, '') = 'denied_by_staff') as denied
   ) p
   where e.event_id = v_event.id
     and e.scanned_at >= v_day_start and e.scanned_at < v_day_end;
