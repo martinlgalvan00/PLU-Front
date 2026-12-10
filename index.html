@@ -20,6 +20,37 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
     <title>PLU Argentina — Powerlifting United</title>
     <script>
+      /* plu-boot-stale-entry:start
+         Index viejo servido por el service worker de antes de un deploy: pide
+         un JS de entrada que ya no existe y la pantalla queda en blanco. La
+         recuperación de src/lib/staleChunkReload.js vive dentro de ese JS y no
+         llega a correr; este guardián sí. Recarga una sola vez (misma clave y
+         enfriamiento) y la recarga ya trae el index nuevo. Sólo antes de que
+         la app monte: después, los chunks los cubre `vite:preloadError`. */
+      ;(function () {
+        window.addEventListener(
+          'error',
+          function (event) {
+            var el = event.target
+            if (!el || el.tagName !== 'SCRIPT') return
+            if (!/\/assets\/[^/?#]+\.js(?:[?#]|$)/.test(el.src || '')) return
+            var root = document.getElementById('root')
+            if (root && root.childElementCount > 0) return
+            if (navigator.onLine === false) return
+            try {
+              var key = 'plu-stale-chunk-reload-at'
+              var now = Date.now()
+              if (now - (Number(sessionStorage.getItem(key)) || 0) < 30000) return
+              sessionStorage.setItem(key, String(now))
+            } catch (error) {
+              return
+            }
+            window.location.reload()
+          },
+          true,
+        )
+      })()
+      /* plu-boot-stale-entry:end */
       /* Tema antes del primer paint. Sin esto el documento pinta el default
          (dark) y recién al ejecutar main.jsx cambia a light: con la transición
          de tema activa, ese salto se ve como un flash animado en cada carga.
