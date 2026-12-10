@@ -1,5 +1,7 @@
 import AdminEventCommandCenter from './AdminEventCommandCenter.jsx'
 import AdminPaperDigitization from './AdminPaperDigitization.jsx'
+import DoorSheetWorkbook from './DoorSheetWorkbook.jsx'
+import { DOOR_SHEET_MARKER } from '../../lib/doorSheetMarks.js'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
 import '../../styles/pages/admin-analytics.css'
@@ -78,5 +80,55 @@ export const PaperDigitization = {
         ),
       })}
     />
+  ),
+}
+
+/** Excel marcado de ejemplo: lo que devolvería read-excel-file al subirlo. */
+const MARKED_SHEET = [
+  {
+    sheet: 'Planilla de puerta',
+    data: [
+      ['Nombre', 'Código de entrada (Ref.)', 'Ya ingresó (sistema)', 'Ingresó (X)', 'Hora', 'Iniciales', 'Nota'],
+      ['Ana Ruiz', 'TCK-00012', '', 'X', '00:05', 'JP', ''],
+      ['Bruno Sosa', 'TCK-00013', '', 'X', '00:06', 'JP', 'sin pulsera'],
+      ['Carla Díaz', 'INS-1A2B3C4D', '', 'x', '00:07', 'MG', ''],
+      ['Dante Paz', 'TCK-00014', '', 'X', '', 'MG', ''],
+      ['Eva Luna', '', '', 'X', '00:09', 'MG', ''],
+      ['Federico Gómez', 'TCK-00016', '', '', '', '', ''],
+    ],
+  },
+  {
+    sheet: 'Datos',
+    data: [
+      [DOOR_SHEET_MARKER, 'v1'],
+      ['event', 'pitbull-classic-2026'],
+      ['reference', 'PADRON-PITBULL-CLASSIC-2026-202612121400'],
+    ],
+  },
+]
+
+/** Capítulo "Papel" del panel: planilla completa arriba, carga por líneas abajo. */
+export const DoorSheet = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 40 }}>
+      <DoorSheetWorkbook
+        eventSlug="pitbull-classic-2026"
+        onDownload={async () => 412}
+        onReadFile={async () => ({ ok: true, sheets: MARKED_SHEET })}
+        onSubmit={async ({ entries }) => ({
+          listStatus: 'unregistered',
+          results: entries.map((entry, index) =>
+            index === 1
+              ? {
+                  ref: entry.ref,
+                  outcome: 'already_used',
+                  previous: { at: minute(40), gate: 'Puerta Norte', sameList: false },
+                }
+              : { ref: entry.ref, outcome: 'checked_in' },
+          ),
+        })}
+      />
+      <AdminPaperDigitization eventSlug="pitbull-classic-2026" onSubmit={async () => ({ results: [] })} />
+    </div>
   ),
 }

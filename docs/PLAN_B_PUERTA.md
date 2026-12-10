@@ -64,6 +64,13 @@ Lo decide **solo el responsable de puerta**.
    de la medianoche**, desde el panel del evento → Zonas y seguridad → En vivo
    → "Digitalizar planilla en papel". Una planilla del sábado cargada el
    domingo traba el domingo, no el sábado.
+6. Si se usó la **planilla de puerta completa en Excel** (Zonas y seguridad →
+   Papel → "Planilla en Excel"), se sube ese mismo archivo marcado en
+   "Cargar la planilla marcada": cada fila con algo en **Ingresó (X)** y una
+   **Hora** se carga sola por el mismo camino. Antes de enviar muestra cuántas
+   filas están marcadas y cuáles no se entienden (sin hora, sin código, código
+   repetido). Elegir bien el **día de las marcas**: es el que traba los pases
+   de 1 día.
 
 ## Prohibido
 
@@ -86,6 +93,8 @@ Lo decide **solo el responsable de puerta**.
       con cuenta de puerta propia.
 - [ ] Listados impresos por rango (padrón en PDF desde Zonas y seguridad →
       Documentos) y hoja de incidencias, en un sobre por puesto.
+- [ ] Planilla de puerta completa en Excel (Zonas y seguridad → Papel) bajada
+      el mismo día, con todos: competidores y entradas, con código de puerta.
 - [ ] Simulacro de 10 minutos: un ingreso bueno, uno repetido, uno de otro
       evento, uno con código de puerta y uno con el puesto en modo avión.
 - [ ] Avisar a los asistentes: **llevar el PDF descargado** (funciona sin

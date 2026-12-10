@@ -103,6 +103,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
   // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
   'POST /api/tickets/checkin/paper',
+  // Planilla de puerta completa: mismo guard que digitalizar (admin.checkin.audit)
+  // y assertEventAccess del slug (tests/api.doorSheet.test.js).
+  'GET /api/events/:eventSlug/door-sheet',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',
