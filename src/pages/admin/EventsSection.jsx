@@ -419,6 +419,7 @@ export default function EventsSection({
   // Cierre del evento (caja y resultado): lectura de Finanzas de toda la
   // organización. Una cuenta por evento nunca lo ve.
   canViewEventClosing = false,
+  canSeeRevenue = false,
   canManageUsers,
   // Equipo de puerta del evento: lo gestionan quienes administran usuarios Y el
   // organizador (con `admin.event_team.write`) sobre sus eventos. Sin valor, vale
@@ -1933,6 +1934,7 @@ export default function EventsSection({
           canSetTicketWindow={canSetTicketWindow}
           canReadResults={canReadResults}
           canViewEventClosing={canViewEventClosing && !eventScoped}
+          canSeeRevenue={canSeeRevenue}
           canWriteResults={canWriteResults}
           editor={
             formOpen && draft.id && EDITOR_SECTIONS.has(consoleSection) ? (

@@ -173,6 +173,7 @@ export default function OrganizerAppPage({
               canValidatePayments={canValidatePayments}
               canSetRegistrationStatus={canSetRegistrationStatus}
               canViewScanReport={hasPermission(authorization, 'admin.checkin.audit')}
+              canSeeRevenue={hasPermission(authorization, 'admin.payments.read')}
               eventScoped
               showSoldTickets={!canEdit && canCheckIn}
               gatePendingIds={canReadRegistrations ? gatePendingIds : undefined}
