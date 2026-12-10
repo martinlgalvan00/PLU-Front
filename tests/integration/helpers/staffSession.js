@@ -163,6 +163,9 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
             if (!allowed.includes(user.role)) return false
           }
           if (where?.eventId && user.eventId !== where.eventId) return false
+          if (where && 'securityZoneId' in where && (user.securityZoneId ?? null) !== where.securityZoneId) {
+            return false
+          }
           if (emailFilter && !emailFilter.includes(user.email)) return false
           return true
         })

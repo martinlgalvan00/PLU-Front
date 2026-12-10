@@ -249,20 +249,44 @@ describe('zonas de seguridad — /api/security-zones', () => {
     }
   })
 
-  it('borrar una zona deja a su gente sin zona, no sin cuenta', async () => {
-    const { cookie, target, users } = await setup({
+  it('no borra una zona con cuentas asignadas: sin zona abrirían todas las puertas', async () => {
+    const zone = {
+      id: 'zone-1',
+      eventId: EVENT.id,
+      eventSlug: EVENT.slug,
+      name: 'Puerta principal',
+      scope: 'gate_tickets',
+      sortOrder: 0,
+      shiftStart: null,
+      shiftEnd: null,
+    }
+    const { cookie, target, users, zones } = await setup({
       securityUsers: [securityUser({ securityZoneId: 'zone-1' })],
+      zones: [zone],
+    })
+    try {
+      const response = await fetch(`${target.url}/api/security-zones/zone-1`, {
+        method: 'DELETE',
+        headers: authHeaders(cookie),
+      })
+
+      expect(response.status).toBe(409)
+      const body = await response.json()
+      expect(body.code).toBe('zone_in_use')
+      expect(body.error).toContain('Camila Vera')
+      expect(zones).toHaveLength(1)
+      expect(users.find((user) => user.id === 'usr-sec-1').securityZoneId).toBe('zone-1')
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('una zona sin cuentas asignadas se borra', async () => {
+    const { cookie, target } = await setup({
+      securityUsers: [securityUser({ securityZoneId: 'zone-2' })],
       zones: [
-        {
-          id: 'zone-1',
-          eventId: EVENT.id,
-          eventSlug: EVENT.slug,
-          name: 'Puerta principal',
-          scope: 'gate_tickets',
-          sortOrder: 0,
-          shiftStart: null,
-          shiftEnd: null,
-        },
+        { id: 'zone-1', eventId: EVENT.id, eventSlug: EVENT.slug, name: 'Vacía', scope: 'gate_tickets', sortOrder: 0, shiftStart: null, shiftEnd: null },
+        { id: 'zone-2', eventId: EVENT.id, eventSlug: EVENT.slug, name: 'Con gente', scope: 'gate_tickets', sortOrder: 1, shiftStart: null, shiftEnd: null },
       ],
     })
     try {
@@ -272,11 +296,7 @@ describe('zonas de seguridad — /api/security-zones', () => {
       })
 
       expect(response.status).toBe(200)
-      expect((await response.json()).zones).toEqual([])
-
-      const survivor = users.find((user) => user.id === 'usr-sec-1')
-      expect(survivor).toBeDefined()
-      expect(survivor.securityZoneId).toBeNull()
+      expect((await response.json()).zones.map((item) => item.id)).toEqual(['zone-2'])
     } finally {
       await target.close()
     }

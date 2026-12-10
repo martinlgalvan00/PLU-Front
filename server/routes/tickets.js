@@ -3712,8 +3712,8 @@ export function createTicketRoutes({
             throw new HttpError(403, 'Esta credencial es de otro evento.', { code: 'event_scope' })
           }
           eventId = event.id
-          if (ticket?.ticket?.access_usage_mode === 'once_per_event_day') {
-            assertOfflineScanSameDay(body.offlineScannedAt)
+          if (offlineDayMatters(ticket)) {
+            await assertTicketOfflineSameDay(ticket, body.offlineScannedAt, req, `Sin señal ${stationDevice ?? 'puesto'}`)
           }
           const viaEngine = await accreditWithEngine(req, idempotencyKey, {
             eventId,
@@ -4161,6 +4161,40 @@ export function createTicketRoutes({
     return date.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
   }
 
+  /**
+   * Un ingreso sin señal de OTRA jornada no se acredita hoy (PLU17: queda para
+   * revisión), pero en un pase de 1 día tiene que trabar el día del juego en el
+   * día del escaneo, igual que la planilla de papel. Si no, el sábado sin señal
+   * sincronizado el domingo dejaba el juego sin día y el domingo volvía a
+   * abrir: con el mismo QR en otro puesto o con la otra credencial del juego
+   * (Espectador / ENTRENADOR). La RPC sólo fija el día, no inserta ingresos, y
+   * no hace nada si el pase no es de 1 día o ya tenía día.
+   */
+  /**
+   * "Otra jornada" importa en un pase por día (entra una vez cada jornada) y en
+   * un pase de 1 día (el primer ingreso fija el día de todo el juego), aunque
+   * su uso sea `once_total`: acreditar hoy un ingreso sin señal de ayer movía
+   * el día del juego a hoy y la otra credencial volvía a abrir.
+   */
+  function offlineDayMatters(ticket) {
+    return (
+      ticket?.ticket?.access_usage_mode === 'once_per_event_day' ||
+      ticket?.ticket?.qr_validity_mode === 'first_entry_day'
+    )
+  }
+
+  async function assertTicketOfflineSameDay(ticket, offlineScannedAt, req, source) {
+    try {
+      assertOfflineScanSameDay(offlineScannedAt)
+    } catch (error) {
+      if (error?.details?.code === 'PLU17' && ticket?.ticket?.id) {
+        const lock = await lockPaperDay({ kind: 'ticket', ticketId: ticket.ticket.id }, offlineScannedAt, req, source)
+        error.details = { ...error.details, ...lock }
+      }
+      throw error
+    }
+  }
+
   async function lockPaperDay(found, markedAt, req, listReference) {
     if (found?.kind !== 'ticket' || !found.ticketId) return {}
     if (typeof repo().lockTicketDayFromPaper !== 'function') return { dayLockFailed: true }
@@ -4375,8 +4409,8 @@ export function createTicketRoutes({
       // "Otra jornada" solo existe para un pase por día. Una entrada de un solo
       // uso escaneada a las 23:58 y sincronizada a las 00:03 es el mismo
       // ingreso: rechazarla dejaba la entrada sin consumir y el QR habilitado.
-      if (ticket?.ticket?.access_usage_mode === 'once_per_event_day') {
-        assertOfflineScanSameDay(req.body?.offlineScannedAt)
+      if (offlineDayMatters(ticket)) {
+        await assertTicketOfflineSameDay(ticket, req.body?.offlineScannedAt, req, 'Sin señal (panel)')
       }
       const ticketStatus = ticket?.ticket?.status
       if (force && ticketStatus && ticketStatus !== 'pagada') {

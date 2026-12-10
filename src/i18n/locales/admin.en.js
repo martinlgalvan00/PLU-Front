@@ -2582,7 +2582,7 @@ export default {
       'No zones yet. Without them, the post reads the whole meet. A standard meet sets up gate, weigh-in, warm-up and platform.',
     created: 'Zone created.',
     updated: 'Zone updated.',
-    deleted: 'Zone deleted. The people assigned to it now have no zone.',
+    deleted: 'Zone deleted.',
     assigned: 'Assignment updated.',
     accessSent: 'Access links sent. Previous links for that zone are now void.',
     sendAccess: 'Send access links ({{count}})',

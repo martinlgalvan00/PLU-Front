@@ -219,11 +219,11 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
       await markGateEntry(warmup)
 
       // La misma persona ya está adentro: el segundo QR no deja pasar a otro.
-      // Hoy la vista previa todavía muestra la ficha ("Cotejá y confirmá");
-      // el freno está en el registro, que revalida todo desde cero.
-      await identify(gate, day, spectator, 'Rosa Primero Calor')
-      await confirmButton(gate).click()
+      // La vista previa ya lo dice (B9): ni ficha "Cotejá y confirmá" ni botón
+      // de confirmar, el mismo rechazo que daría el registro.
+      await scanCredential(gate, scanValue(day, spectator))
       await expect(gate.locator(STATION_RESULT)).toContainText(/ya ingresó/i, { timeout: 15_000 })
+      await expect(confirmButton(gate)).toHaveCount(0)
       expect(await checkInCounts(admin, [spectator.id, trainer.id])).toEqual({ [spectator.id]: 0, [trainer.id]: 1 })
     } finally {
       await gateContext.close()
