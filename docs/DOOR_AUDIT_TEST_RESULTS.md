@@ -216,9 +216,106 @@ Ejecutado por el agente de criptografía sobre los módulos reales, sin red:
 - Wi-Fi sin Internet, latencia alta, pérdida de paquetes, batería agotada.
 - Carga o caos contra Vercel o la base hosteada (prohibido por el alcance).
 - Restauración de un backup.
-- Mutation testing; pruebas de contrato automáticas entre cliente y servidor
-  (habrían detectado A-02).
+- Mutation testing.
 - Test de render de `SecurityStationPage` (A-06 queda cubierto por la función
   y por la respuesta real del servidor, no por la pantalla).
 - Storybook y el resto de los E2E fuera de los seis specs de la puerta.
 - Los hallazgos marcados "relevado" en el informe.
+
+## 10. Segunda ronda (09/12 a la noche): nivel productivo
+
+### 10.1 La fila a ritmo de llegada fijo
+
+`door-event-simulation.mjs --rate N` deja de esperar a que haya un lugar libre:
+entran N personas por segundo (llegadas de Poisson) pase lo que pase. Mide si
+la latencia se sostiene a un ritmo dado, que es lo que pasa en la puerta; el
+modo `--concurrency` de la sección 5 mide el techo.
+
+Base aislada local, 14 puestos, 2 % de códigos dictados:
+
+| Llegadas | Pedidos | p50 | p95 | p99 | Peor | Filas = admitidos | Diferencias |
+|---|---|---|---|---|---|---|---|
+| 7 por segundo | 825 | 46,9 ms | 66 ms | 67 ms | 82,8 ms | 610 = 610 | 0 |
+| 50 por segundo | 2.071 | 23,4 ms | 49,6 ms | 61,4 ms | 78,7 ms | 1.534 = 1.534 | 0 |
+| 150 por segundo | 4.143 | 19,4 ms | 47,7 ms | 108,6 ms | 261,4 ms | 3.057 = 3.057 | 0 |
+
+En las tres: 0 filas duplicadas, 0 ingresos sin fila, 0 filas sin explicar, 0
+ingresos de entradas impagas o de otra jornada, 0 juegos con dos ingresos a la
+puerta general. A 150 por segundo hubo 126 respuestas 429: es el límite de 90
+códigos dictados por minuto por cuenta, que la simulación alcanza porque
+comprime horas en segundos; esos pedidos esperaron y reintentaron.
+
+### 10.2 Cuánto pide la puerta de verdad
+
+Una persona tarda en pasar lo que tarda en mostrar el teléfono y recibir el
+veredicto. El escáner del panel no lee más de una vez cada ~2,2 s
+(`SCAN_COOLDOWN_MS` = 2.200 ms), así que el techo físico es de unos 0,45 ingresos por
+segundo por puesto:
+
+| Puestos | Techo físico | Para 1.000 personas | Para 3.000 personas |
+|---|---|---|---|
+| 4 | 1,8 por segundo | 9 min | 28 min |
+| 8 | 3,6 por segundo | 5 min | 14 min |
+| 14 | 6,3 por segundo | 3 min | 8 min |
+
+El servidor local sostuvo 150 por segundo sin acumular latencia y satura cerca
+de 250 (sección 6). El cuello de botella de la fila son las personas, no el
+sistema: la capacidad se compra con puestos, no con servidor.
+
+### 10.3 Costo de un escaneo
+
+Cada escaneo del puesto hace **4,26 idas a la base** en promedio, en tres
+etapas en serie: resolver la credencial y el evento (en paralelo), registrar el
+ingreso (una RPC, la única que escribe) y leer la ficha para la respuesta (en
+paralelo). En producción cada etapa es un viaje de red de la función a la base.
+
+Medido en producción, solo lectura y sin sesión (09/12, 22:10 ART):
+
+- La función corre en `gru1` y la base en `sa-east-1`: las dos en São Paulo.
+  No hay nada que ganar moviendo regiones.
+- Piso de la función sin tocar la base (`/api/health`): mediana 78 ms, peor
+  106 ms, medido desde Buenos Aires.
+- `/api/ready`, que sondea las dos bases: 177 a 384 ms.
+
+De ahí sale una **estimación**, no una medición: un escaneo en producción
+debería costar entre 250 y 350 ms. El tiempo real del puesto no se midió: hace
+falta una sesión de Seguridad y un teléfono en el lugar.
+
+### 10.4 Contrato cliente → servidor
+
+`tests/api.clientServerContract.test.js` lee cada llamado del frontend con un
+literal (`apiPost('/api/…')`, 290 llamados) y exige que la ruta exista en
+Express con ese método. Es lo que faltaba para A-02: el test incluye el caso de
+esa ruta ausente y falla sin ella. 4 de 4.
+
+### 10.5 Producción, solo lectura
+
+`npm run verify:production` (`scripts/verify-production-readonly.mjs`) no inicia
+sesión, no manda cookies y no llega a ningún handler con efecto. Corrida del
+09/12 a las 22:10 ART contra `https://www.powerliftingunited.ar`:
+
+| Control | Resultado |
+|---|---|
+| Portada, cabeceras de seguridad, redirección del dominio sin www | En orden |
+| API viva | En orden |
+| Rutas de la puerta sin sesión (4) | 401, sin datos |
+| POST sin la marca del navegador | 403 |
+| Registrar un ingreso sin sesión | 401 |
+| `/api/ready` | **503: falla `config`** |
+| Secreto de las tareas programadas | **Falta: no corre ninguna** |
+| Ingreso por fila sin señal (A-02) | **No desplegado** (producción corre `main`) |
+
+Las dos fallas son la misma causa y ya se habían visto el 08/12: al despliegue
+de producción le falta al menos una variable obligatoria (la lista está en
+`GO_LIVE_CHECKLIST.md`), entre ellas el secreto de las tareas programadas. Sin
+él no se recuperan pagos colgados ni vencen las órdenes. Se arregla desde
+Vercel (cargar la variable y redesplegar), no desde el código.
+
+### 10.6 Pipeline pesado
+
+`.github/workflows/door-heavy.yml` corre a pedido y los lunes: suite
+adversarial, evento completo en modo cerrado y a ritmo fijo, carrera sobre una
+misma entrada y reinicio de Postgres en plena carga. Todo contra el Supabase
+local del runner. No se ejecutó todavía en GitHub: los workflows a pedido solo
+aparecen cuando el archivo llega a la rama por defecto.
+

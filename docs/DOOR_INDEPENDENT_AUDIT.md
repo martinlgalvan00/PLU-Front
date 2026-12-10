@@ -30,10 +30,14 @@ Lo que falta para pasar a READY WITH KNOWN LIMITATIONS:
 1. Llevar el código de esta rama a `main` (PR a `dev` y después el release).
    Hasta entonces siguen vivos en producción A-02, A-04, A-06, A-07, A-08 y
    A-09.
-2. Decidir A-05 (escáner sin zona) o cumplir su mitigación operativa: ninguna
-   cuenta sin zona escaneando en la puerta general.
+2. Cumplir la mitigación operativa de A-05 (decidido el 09/12: runbook ahora,
+   código después del torneo): ninguna cuenta sin zona escaneando en la puerta
+   general.
 3. Probar el escáner en los teléfonos reales del torneo. Acá no se probó
    ninguna cámara ni dispositivo físico.
+4. Cargar en Vercel la variable que le falta a producción y redesplegar: el
+   chequeo de solo lectura del 09/12 dio `/api/ready` en 503 y las tareas
+   programadas sin secreto (`DOOR_AUDIT_TEST_RESULTS.md` §10.5).
 4. Integrar con la rama `feat/seguridad-dias-y-pareja`, que tiene sin commitear
    la migración `20280115100000` (ya aplicada en la hosteada) y el cierre de H2.
 
@@ -254,7 +258,7 @@ corregido **en esta rama y verificado en la base aislada**, no desplegado.
 
 | Id | Sev. | Qué | Verificación | Propuesta |
 |---|---|---|---|---|
-| A-05 | P1 (P0 si la puerta general opera con un escáner sin zona) | "Una persona por juego" y "zona equivocada" solo se evalúan si el escáner tiene zona. Con el panel, una cuenta de Seguridad sin zona o la planilla (`zoneScope=null`), el QR de ENTRENADOR entra después del de Espectador: dos personas con un pase | Reproducido en SQL con rollback (dos filas para un juego) | Decisión de producto: tratar al escáner sin zona como puerta general, o rechazarlo. Mientras tanto: toda cuenta de la puerta general con su zona asignada (runbook §1) |
+| A-05 | P1 (P0 si la puerta general opera con un escáner sin zona) | "Una persona por juego" y "zona equivocada" solo se evalúan si el escáner tiene zona. Con el panel, una cuenta de Seguridad sin zona o la planilla (`zoneScope=null`), el QR de ENTRENADOR entra después del de Espectador: dos personas con un pase | Reproducido en SQL con rollback (dos filas para un juego) | Decisión de producto: tratar al escáner sin zona como puerta general, o rechazarlo. **Decidido el 09/12:** para el Pitbull se cubre con el runbook (toda cuenta de la puerta general con su zona asignada, §1) y el cambio en la función de ingreso queda para después del 13/12 |
 | O-01 | P2 | `/checkin/station/sync` y las rutas del panel devuelven la fila cruda de la RPC (DNI, `qr_token`, `gate_code`) a la cuenta de puesto, que en la ruta en vivo no los recibe | Leído en `tickets.js` | Proyección explícita |
 | O-02 | P2 | H2: el ingreso sin señal del día 1 sincronizado después de medianoche se cierra en el cliente y la entrada de 1 día no queda trabada | Sin llamador en `dev` | Integrar la otra rama |
 | O-03 | P2 | Puesto bloqueado al cerrar el evento con cola pendiente: el 410 agota los reintentos y esos ingresos no llegan nunca | Relevado | Permitir sincronizar después del cierre |
