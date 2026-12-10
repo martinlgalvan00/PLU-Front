@@ -328,7 +328,10 @@ function mergeOrders(lists) {
 
 async function loadOrdersForAccount(client, account) {
   const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
-  const owned = await readAccountRows(
+  // Las propias y las del mail confirmado salen a la vez: son independientes
+  // y cada ida a la base suma ~80 ms a abrir Mis entradas en la puerta.
+  const email = legacyEmailClaim(account)
+  const ownedRead = readAccountRows(
     BUYER_ORDER_SELECTS.map(
       (columns) => () =>
         client
@@ -341,9 +344,8 @@ async function loadOrdersForAccount(client, account) {
     ),
     'No se pudieron leer las compras de la cuenta.',
   )
-  const email = legacyEmailClaim(account)
-  if (!email) return owned ?? []
-  const legacy = await readAccountRows(
+  if (!email) return (await ownedRead) ?? []
+  const legacyRead = readAccountRows(
     BUYER_ORDER_SELECTS.map(
       (columns) => () =>
         client
@@ -358,6 +360,7 @@ async function loadOrdersForAccount(client, account) {
     ),
     'No se pudieron leer las compras anteriores de la cuenta.',
   )
+  const [owned, legacy] = await Promise.all([ownedRead, legacyRead])
   return mergeOrders([owned ?? [], legacy ?? []])
 }
 
@@ -386,15 +389,18 @@ async function loadClosedOrdersForAccount(client, account) {
       ),
       'No se pudieron leer las compras cerradas de la cuenta.',
     )
-  const owned = await read((query) => query.eq(column, account.id))
   const email = legacyEmailClaim(account)
-  if (!email) return owned ?? []
-  const legacy = await read((query) =>
-    query
-      .is('buyer_athlete_id', null)
-      .is('buyer_staff_user_id', null)
-      .ilike('buyer_email', exactEmailPattern(email)),
-  )
+  const ownedRead = read((query) => query.eq(column, account.id))
+  if (!email) return (await ownedRead) ?? []
+  const [owned, legacy] = await Promise.all([
+    ownedRead,
+    read((query) =>
+      query
+        .is('buyer_athlete_id', null)
+        .is('buyer_staff_user_id', null)
+        .ilike('buyer_email', exactEmailPattern(email)),
+    ),
+  ])
   return mergeOrders([owned ?? [], legacy ?? []])
     .sort((left, right) => String(right.updated_at ?? '').localeCompare(String(left.updated_at ?? '')))
     .slice(0, ACCOUNT_CLOSED_ORDER_LIMIT)
@@ -419,10 +425,10 @@ async function loadTicketsForOrders(client, orderIds) {
   )
 }
 
-async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
+async function readAttendeeTicketRows(client, documentKeys) {
   const keys = [...new Set((documentKeys ?? []).filter(Boolean))]
   if (!keys.length) return []
-  const rows =
+  return (
     (await readAccountRows(
       ATTENDEE_TICKET_SELECTS.map(
         (columns) => () =>
@@ -435,7 +441,12 @@ async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
       ),
       'No se pudieron leer las entradas a tu nombre.',
     )) ?? []
-  return rows
+  )
+}
+
+/** Las del titular por DNI que no son ya de una compra de la cuenta. */
+function attendeeTicketsOutside(rows, ownedOrderIds) {
+  return (rows ?? [])
     .filter((row) => row?.order?.id && !ownedOrderIds.has(row.order.id))
     .map((row) => {
       const { order, ...ticket } = row
@@ -835,6 +846,15 @@ export function createSupabaseTicketRepository(client) {
       )
     },
     async listTicketsForAccount(account) {
+      // Dos tandas en vez de cinco: sólo las entradas de las compras esperan a
+      // las órdenes. Lo del titular por DNI y las compras cerradas salen junto
+      // con las órdenes; el filtro de duplicados se aplica después.
+      const attendeeRead = readAttendeeTicketRows(client, account.documentKeys)
+      const closedRead = loadClosedOrdersForAccount(client, account)
+      // Sin esto, si las órdenes fallan, las otras lecturas quedan rechazadas
+      // sin manejar.
+      attendeeRead.catch(() => {})
+      closedRead.catch(() => {})
       const orders = await loadOrdersForAccount(client, account)
       const orderIds = orders.map((order) => order.id)
       const tickets = await loadTicketsForOrders(client, orderIds)
@@ -848,10 +868,8 @@ export function createSupabaseTicketRepository(client) {
         order,
         tickets: byOrder.get(order.id) ?? [],
       }))
-      const [attendeeTickets, closedOrders] = await Promise.all([
-        loadAttendeeTickets(client, account.documentKeys, new Set(orderIds)),
-        loadClosedOrdersForAccount(client, account),
-      ])
+      const [attendeeRows, closedOrders] = await Promise.all([attendeeRead, closedRead])
+      const attendeeTickets = attendeeTicketsOutside(attendeeRows, new Set(orderIds))
       return { buyerOrders, attendeeTickets, closedOrders }
     },
     /**

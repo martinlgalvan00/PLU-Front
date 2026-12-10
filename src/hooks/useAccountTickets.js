@@ -101,6 +101,10 @@ const VISIBLE_RELOAD_MS = 60_000
 // durante 10 minutos.
 const SEALED_RETRY_MS = 15_000
 const SEALED_RETRY_WINDOW_MS = 10 * 60_000
+// La medianoche y la apertura del QR son la misma hora para todos: sin un
+// corrimiento por pestaña, todas las billeteras abiertas releían en el mismo
+// segundo. Hasta 20 s no cambia nada para quien la mira.
+const REFRESH_SPREAD_MS = 20_000
 
 /** Próxima medianoche de Argentina (UTC−3, sin horario de verano), en ms. */
 export function nextArgentinaMidnight(now = Date.now()) {
@@ -145,6 +149,8 @@ export function useAccountTickets(session) {
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((value) => value + 1), [])
   const loadedAtRef = useRef(0)
+  const spreadRef = useRef(null)
+  if (spreadRef.current === null) spreadRef.current = Math.floor(Math.random() * REFRESH_SPREAD_MS)
 
   useEffect(() => {
     if (!enabled) {
@@ -195,7 +201,10 @@ export function useAccountTickets(session) {
   // mostrando el domingo "Día 1 o Día 2" y el QR del pase ya usado.
   useEffect(() => {
     if (!enabled || state.status !== 'ready' || typeof window === 'undefined') return undefined
-    const delay = Math.min(Math.max(nextWalletRefreshAt(state.wallets) - Date.now(), 1_000), 2 ** 31 - 1)
+    const delay = Math.min(
+      Math.max(nextWalletRefreshAt(state.wallets) - Date.now(), 1_000) + spreadRef.current,
+      2 ** 31 - 1,
+    )
     const timer = window.setTimeout(reload, delay)
     const onVisible = () => {
       if (document.visibilityState === 'visible' && Date.now() - loadedAtRef.current > VISIBLE_RELOAD_MS) {

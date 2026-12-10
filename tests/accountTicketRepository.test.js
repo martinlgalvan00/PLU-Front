@@ -372,3 +372,69 @@ describe('compras cerradas: aparte y sin entradas', () => {
     expect(body.attendeeTickets[0].ticket.gate_code).toBeNull()
   })
 })
+
+describe('Mis entradas en dos tandas', () => {
+  // Cliente cuyas lecturas quedan colgadas hasta liberarlas: deja ver qué
+  // consultas salen antes de que vuelvan las órdenes.
+  function gatedClient({ failAll = false } = {}) {
+    const issued = []
+    const gates = []
+    function builder(table) {
+      const record = { table, ops: [] }
+      issued.push(record)
+      const api = {}
+      for (const name of ['select', 'eq', 'is', 'ilike', 'in', 'not', 'neq', 'order', 'limit']) {
+        api[name] = (...args) => {
+          record.ops.push([name, ...args])
+          return api
+        }
+      }
+      api.then = (resolve, reject) =>
+        new Promise((release) => gates.push(release)).then(() =>
+          failAll
+            ? { data: null, error: { message: 'caída', code: '500' } }
+            : { data: [], error: null },
+        ).then(resolve, reject)
+      return api
+    }
+    return {
+      issued,
+      releaseAll: () => gates.splice(0).forEach((release) => release()),
+      from: (table) => builder(table),
+    }
+  }
+  const verified = { ...athlete, emailVerified: true }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('órdenes propias, por mail, cerradas y titular por DNI salen juntas antes de la primera respuesta', async () => {
+    const client = gatedClient()
+    const pending = createSupabaseTicketRepository(client).listTicketsForAccount(verified)
+    await flush()
+    const tables = client.issued.map((call) => call.table)
+    // 2 de compras vigentes + 2 de cerradas + 1 del titular por DNI.
+    expect(tables.filter((table) => table === 'ticket_orders')).toHaveLength(4)
+    expect(tables.filter((table) => table === 'tickets')).toHaveLength(1)
+    for (let round = 0; round < 5; round += 1) {
+      client.releaseAll()
+      await flush()
+    }
+    // Sin compras no hay segunda tanda de entradas.
+    expect(client.issued.filter((call) => call.table === 'tickets')).toHaveLength(1)
+    await expect(pending).resolves.toEqual({ buyerOrders: [], attendeeTickets: [], closedOrders: [] })
+  })
+
+  it('con la base caída el error llega una vez y ninguna lectura queda sin manejar', async () => {
+    const client = gatedClient({ failAll: true })
+    const pending = createSupabaseTicketRepository(client).listTicketsForAccount(verified)
+    const settled = pending.then(
+      () => 'ok',
+      (error) => error,
+    )
+    for (let round = 0; round < 5; round += 1) {
+      client.releaseAll()
+      await flush()
+    }
+    const result = await settled
+    expect(result).toBeInstanceOf(Error)
+  })
+})
