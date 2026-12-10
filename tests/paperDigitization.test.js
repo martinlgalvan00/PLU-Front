@@ -392,3 +392,81 @@ describe('POST /api/tickets/checkin/paper', () => {
     }
   })
 })
+
+describe('POST /api/tickets/checkin/paper: lote cortado a mitad', () => {
+  const today = () => new Date(Date.now() - 60_000).toISOString()
+  const tickets = [
+    { id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00001' },
+    { id: 't-2', qr_token: 'qr-2', event_id: EVENT_ID, ticket_code: 'TCK-00002' },
+  ]
+
+  it('si la base se cae en la segunda fila, el lote falla y el reintento no duplica la primera', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const admitted = new Map()
+    let down = true
+    const checkIn = vi.fn(async (qrToken, gate) => {
+      if (qrToken === 'qr-2' && down) throw new HttpError(503, 'Base caída.')
+      if (admitted.has(qrToken)) {
+        throw new HttpError(409, 'Esta entrada ya fue utilizada para esta jornada.', { code: 'PLU06' })
+      }
+      admitted.set(qrToken, gate)
+      return { checkIn: { id: `in-${qrToken}` } }
+    })
+    const { client, upserts } = fakeSupabase({
+      tickets,
+      checkIns: [{ scanned_at: '2026-12-12T10:00:00-03:00', gate: `Planilla ${LIST}`, scanned_by_label: 'coord' }],
+    })
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn, setPaperCheckInTime: async () => true } }),
+    )
+    const batch = {
+      eventSlug: EVENT_SLUG,
+      listReference: LIST,
+      entries: [
+        { ref: 'TCK-00001', markedAt: today() },
+        { ref: 'TCK-00002', markedAt: today() },
+      ],
+    }
+    try {
+      const failed = await post(server, batch)
+      expect(failed.status).toBe(503)
+      // Sin respuesta por fila, la telemetría del lote no se escribió a medias.
+      expect(upserts.filter((u) => u.table === 'checkin_scan_events')).toEqual([])
+
+      down = false
+      const body = await (await post(server, batch)).json()
+      expect(body.results).toEqual([
+        {
+          ref: 'TCK-00001',
+          outcome: 'already_used',
+          // La misma planilla: la pantalla lo muestra como ya cargado, no como conflicto.
+          previous: { at: '2026-12-12T10:00:00-03:00', gate: `Planilla ${LIST}`, sameList: true },
+        },
+        { ref: 'TCK-00002', outcome: 'checked_in' },
+      ])
+      expect([...admitted.keys()]).toEqual(['qr-1', 'qr-2'])
+    } finally {
+      server.close()
+    }
+  })
+
+  it('un 429 del motor corta el lote en vez de marcar la fila como inválida', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const checkIn = vi.fn(async () => {
+      throw new HttpError(429, 'Demasiados ingresos seguidos.')
+    })
+    const { client, upserts } = fakeSupabase({ tickets })
+    const server = listen(buildApp({ supabaseAdmin: client, ticketRepository: { checkIn } }))
+    try {
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00001', markedAt: today() }],
+      })
+      expect(response.status).toBe(429)
+      expect(upserts.filter((u) => u.table === 'checkin_scan_events')).toEqual([])
+    } finally {
+      server.close()
+    }
+  })
+})
