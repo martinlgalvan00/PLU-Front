@@ -360,6 +360,16 @@ function scanOutcomeFromError(error) {
 }
 
 /**
+ * Falla técnica, no veredicto: sin status (red, timeout), 5xx o 429. No se
+ * anota en el rastro de escaneos. Anotarla como `invalid` inventaba un
+ * rechazo, y en la cola sin señal además tapaba el ingreso real del reintento
+ * (mismo device_id/client_id: el índice único descarta la segunda fila).
+ */
+function isTechnicalFailure(error) {
+  return !error?.status || error.status >= 500 || error.status === 429
+}
+
+/**
  * Huella extra de un ingreso sincronizado: la jornada en que se escaneó. La
  * misma clave con otra jornada es otro pedido (IDEMPOTENCY_CONFLICT), no un
  * reintento.
@@ -3754,7 +3764,10 @@ export function createTicketRoutes({
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
         })
-        if (eventId && !isEngineNonVerdict(error) && !isOwnLostStationAdmission(error, body)) {
+        if (
+          eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, body)
+        ) {
           await recordStationSync(req, body, {
             eventId,
             gate,
@@ -4185,97 +4198,113 @@ export function createTicketRoutes({
         const listStatus = await paperListStatus(client, listReference)
         const results = []
         const telemetry = []
-        for (const entry of entries) {
-          const parsed = parsePaperRef(entry.ref)
-          const timeUnknown = !entry.markedAt
-          const timing = timeUnknown ? paperDayTiming(entry.markedDay) : paperMarkTiming(entry.markedAt)
-          // Sólo para trabar el día de un pase de 1 día: el mediodía de ese día.
-          const markedInstant = timeUnknown ? `${entry.markedDay}T12:00:00-03:00` : entry.markedAt
-          let outcome
-          let target = null
-          let previous = null
-          let errorCode = null
-          let dayLock = {}
-          if (!parsed) {
-            outcome = 'invalid_ref'
-          } else if (timing === 'other_day') {
-            outcome = 'other_day'
-            if (parsed.kind === 'ticket') {
-              const found = await resolvePaperRef(client, eventId, parsed)
-              if (found.status === 'found') {
-                target = found
-                dayLock = await lockPaperDay(found, markedInstant, req, listReference)
+        try {
+          for (const entry of entries) {
+            const parsed = parsePaperRef(entry.ref)
+            const timeUnknown = !entry.markedAt
+            const timing = timeUnknown ? paperDayTiming(entry.markedDay) : paperMarkTiming(entry.markedAt)
+            // Sólo para trabar el día de un pase de 1 día: el mediodía de ese día.
+            const markedInstant = timeUnknown ? `${entry.markedDay}T12:00:00-03:00` : entry.markedAt
+            let outcome
+            let target = null
+            let previous = null
+            let errorCode = null
+            let dayLock = {}
+            if (!parsed) {
+              outcome = 'invalid_ref'
+            } else if (timing === 'other_day') {
+              outcome = 'other_day'
+              if (parsed.kind === 'ticket') {
+                const found = await resolvePaperRef(client, eventId, parsed)
+                if (found.status === 'found') {
+                  target = found
+                  dayLock = await lockPaperDay(found, markedInstant, req, listReference)
+                }
               }
-            }
-          } else if (timing !== 'today') {
-            outcome = 'invalid_time'
-          } else {
-            const found = await resolvePaperRef(client, eventId, parsed)
-            if (found.status !== 'found') {
-              outcome = found.status
+            } else if (timing !== 'today') {
+              outcome = 'invalid_time'
             } else {
-              target = found
-              try {
-                const admitted = found.kind === 'ticket'
-                  ? await repo().checkIn(found.qrToken, gate, actor(req), null)
-                  : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
-                outcome = 'checked_in'
-                if (!timeUnknown) await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
-              } catch (error) {
-                if (!error?.status || error.status >= 500 || error.status === 429) throw error
-                errorCode = error?.details?.code ?? null
-                outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
-              }
-              if (outcome === 'already_used') {
-                const existing = await describeExistingCheckIn(client, {
-                  ticketId: found.ticketId ?? null,
-                  registrationId: found.registrationId ?? null,
-                })
-                previous = existing
-                  ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
-                  : null
+              const found = await resolvePaperRef(client, eventId, parsed)
+              if (found.status !== 'found') {
+                outcome = found.status
+              } else {
+                target = found
+                try {
+                  const admitted = found.kind === 'ticket'
+                    ? await repo().checkIn(found.qrToken, gate, actor(req), null)
+                    : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
+                  outcome = 'checked_in'
+                  if (!timeUnknown) await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
+                } catch (error) {
+                  if (!error?.status || error.status >= 500 || error.status === 429) throw error
+                  errorCode = error?.details?.code ?? null
+                  outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
+                }
+                if (outcome === 'already_used') {
+                  const existing = await describeExistingCheckIn(client, {
+                    ticketId: found.ticketId ?? null,
+                    registrationId: found.registrationId ?? null,
+                  })
+                  previous = existing
+                    ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
+                    : null
+                }
               }
             }
-          }
-          results.push({
-            ref: parsed?.ref ?? entry.ref,
-            outcome,
-            ...(timeUnknown ? { timeUnknown: true } : {}),
-            ...(previous ? { previous } : {}),
-            ...dayLock,
-          })
-          telemetry.push({
-            eventId,
-            // El registro de escaneos tiene un vocabulario cerrado: lo que no
-            // es un veredicto de la puerta queda como inválido con su código.
-            outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
-              .includes(outcome) ? outcome : 'invalid',
-            kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
-            evidence: 'operator',
-            ticketId: target?.ticketId ?? null,
-            registrationId: target?.registrationId ?? null,
-            gate,
-            actorLabel: scanActor(req),
-            deviceId: `paper:${listReference}`.slice(0, 120),
-            clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
-            offline: true,
-            errorCode: errorCode ?? (outcome === 'checked_in' || outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
-            scannedAt: entry.markedAt ?? null,
-            metadata: {
-              paper: {
-                listReference,
-                listStatus,
-                ref: parsed?.ref ?? entry.ref,
-                markedAt: entry.markedAt ?? null,
-                ...(timeUnknown ? { timeUnknown: true, markedDay: entry.markedDay } : {}),
-                operator: entry.operator,
-                note: entry.note,
-                ...(dayLock.dayLocked ? { dayLocked: true } : {}),
-                ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
-                ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
+            results.push({
+              ref: parsed?.ref ?? entry.ref,
+              outcome,
+              ...(timeUnknown ? { timeUnknown: true } : {}),
+              ...(previous ? { previous } : {}),
+              ...dayLock,
+            })
+            // "Ya usada" por esta misma planilla es su propio ingreso, cargado en
+            // un lote anterior que se cortó: en el rastro es un ingreso, no un
+            // "QR copiado". Con el mismo client_id, si ya estaba no se duplica.
+            const traceOutcome = outcome === 'already_used' && previous?.sameList ? 'checked_in' : outcome
+            telemetry.push({
+              eventId,
+              // El registro de escaneos tiene un vocabulario cerrado: lo que no
+              // es un veredicto de la puerta queda como inválido con su código.
+              outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
+                .includes(traceOutcome) ? traceOutcome : 'invalid',
+              kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
+              evidence: 'operator',
+              ticketId: target?.ticketId ?? null,
+              registrationId: target?.registrationId ?? null,
+              gate,
+              actorLabel: scanActor(req),
+              deviceId: `paper:${listReference}`.slice(0, 120),
+              clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
+              offline: true,
+              errorCode: traceOutcome === 'checked_in'
+                ? null
+                : errorCode ?? (outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
+              // La X sin hora de otra jornada va a ese día, no a la hora de la
+              // carga: si no, contaba entre los rechazos de papel de hoy.
+              scannedAt: entry.markedAt ?? (timeUnknown && timing === 'other_day' ? markedInstant : null),
+              metadata: {
+                paper: {
+                  listReference,
+                  listStatus,
+                  ref: parsed?.ref ?? entry.ref,
+                  markedAt: entry.markedAt ?? null,
+                  ...(timeUnknown ? { timeUnknown: true, markedDay: entry.markedDay } : {}),
+                  operator: entry.operator,
+                  note: entry.note,
+                  ...(dayLock.dayLocked ? { dayLocked: true } : {}),
+                  ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
+                  ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
+                },
               },
-            },
-          })
+            })
+          }
+        } catch (error) {
+          // Lote cortado (base caída, límite): lo que ya entró queda en el
+          // rastro antes de devolver el error. Sin esto las filas admitidas no
+          // dejaban huella, y el reenvío las anotaba como "ya usadas".
+          await recordScanEvents(client, telemetry)
+          throw error
         }
         await recordScanEvents(client, telemetry)
         res.set('Cache-Control', 'private, no-store')
@@ -4399,7 +4428,7 @@ export function createTicketRoutes({
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      if (authorizedEventId && !isEngineNonVerdict(error)) {
+      if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
         await recordScanEvent(getSupabaseAdmin?.(), {
           eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
@@ -4497,7 +4526,7 @@ export function createTicketRoutes({
           registrationId,
           warmup: zoneScope === 'athletes_coaches',
         })
-        if (authorizedEventId && !isEngineNonVerdict(error)) {
+        if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
           await recordScanEvent(getSupabaseAdmin?.(), {
             eventId: authorizedEventId, registrationId, gate, zoneScope,
             kind: 'registration', outcome: scanOutcomeFromError(error),

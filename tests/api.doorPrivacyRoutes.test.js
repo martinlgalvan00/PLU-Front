@@ -773,6 +773,68 @@ describe('conflicto de ingreso (PLU06)', () => {
   })
 })
 
+describe('rastro de la mesa ante una falla técnica (auditoría 10/12)', () => {
+  // Un 5xx, un 429 o un corte de red no son un veredicto: antes quedaban como
+  // `invalid` e inflaban los rechazos del tablero justo en la hora pico.
+  function recordingSupabase() {
+    const rows = []
+    const base = supabaseDouble()
+    return {
+      rows,
+      from: (table) =>
+        table === 'checkin_scan_events'
+          ? {
+              upsert: (values) => {
+                rows.push(...values)
+                return { select: async () => ({ data: [], error: null }) }
+              },
+            }
+          : base.from(table),
+    }
+  }
+
+  it.each([
+    ['503', () => new HttpError(503, 'Base caída.')],
+    ['429', () => new HttpError(429, 'Demasiados pedidos.')],
+    ['sin status', () => new Error('fetch failed')],
+  ])('entrada con %s: no queda un rechazo en el rastro', async (_caso, failure) => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const supabase = recordingSupabase()
+    const checkIn = vi.fn(async () => {
+      throw failure()
+    })
+    const server = listen(appWith({ checkIn }, { supabase }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/${QR_TOKEN}`, { method: 'POST', headers, body: '{}' })
+      expect(response.status).toBeGreaterThanOrEqual(429)
+      expect(supabase.rows).toEqual([])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('inscripción con 503: no queda un rechazo; con PLU05 sí', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const supabase = recordingSupabase()
+    let failure = () => new HttpError(503, 'Base caída.')
+    const checkInRegistration = vi.fn(async () => {
+      throw failure()
+    })
+    const server = listen(appWith({ checkInRegistration }, { supabase }))
+    const post = () =>
+      fetch(`${server.url}/api/tickets/registrations/${REGISTRATION_ID}/checkin`, { method: 'POST', headers, body: '{}' })
+    try {
+      expect((await post()).status).toBe(503)
+      expect(supabase.rows).toEqual([])
+      failure = () => new HttpError(409, 'La inscripción no está confirmada.', { code: 'PLU05' })
+      expect((await post()).status).toBe(409)
+      expect(supabase.rows).toEqual([expect.objectContaining({ outcome: 'not_ready', error_code: 'PLU05' })])
+    } finally {
+      await server.close()
+    }
+  })
+})
+
 describe('ingreso offline sincronizado otra jornada', () => {
   const dayPassVerify = () =>
     vi.fn(async () => ({

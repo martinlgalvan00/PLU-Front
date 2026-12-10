@@ -352,6 +352,30 @@ describe('POST /api/tickets/checkin/paper', () => {
     }
   })
 
+  it('la X sin hora de otra jornada va al rastro de ese día, no a la hora de la carga', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client, upserts } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 0, reason: 'not_single_day' }))
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn: vi.fn(), lockTicketDayFromPaper } }),
+    )
+    try {
+      const day = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+      })
+      const body = await (
+        await post(server, { eventSlug: EVENT_SLUG, listReference: LIST, entries: [{ ref: 'TCK-00012', markedDay: day }] })
+      ).json()
+      expect(body.results[0]).toMatchObject({ outcome: 'other_day', timeUnknown: true })
+      const row = upserts.find((u) => u.table === 'checkin_scan_events').values[0]
+      expect(row.scanned_at).toBe(new Date(`${day}T12:00:00-03:00`).toISOString())
+    } finally {
+      server.close()
+    }
+  })
+
   it('si no se puede fijar el día del papel, la fila lo avisa y el lote sigue', async () => {
     readSessionFromRequest.mockResolvedValue(coordinator())
     const { client } = fakeSupabase({
@@ -492,8 +516,11 @@ describe('POST /api/tickets/checkin/paper: lote cortado a mitad', () => {
     try {
       const failed = await post(server, batch)
       expect(failed.status).toBe(503)
-      // Sin respuesta por fila, la telemetría del lote no se escribió a medias.
-      expect(upserts.filter((u) => u.table === 'checkin_scan_events')).toEqual([])
+      // Lo que entró antes del corte queda en el rastro (auditoría 10/12):
+      // antes no dejaba huella y el reenvío lo anotaba como "ya usada".
+      const scanRows = () => upserts.filter((u) => u.table === 'checkin_scan_events').flatMap((u) => u.values)
+      expect(scanRows()).toEqual([expect.objectContaining({ ticket_id: 't-1', outcome: 'checked_in' })])
+      const firstClientId = scanRows()[0].client_id
 
       down = false
       const body = await (await post(server, batch)).json()
@@ -507,6 +534,14 @@ describe('POST /api/tickets/checkin/paper: lote cortado a mitad', () => {
         { ref: 'TCK-00002', outcome: 'checked_in' },
       ])
       expect([...admitted.keys()]).toEqual(['qr-1', 'qr-2'])
+      // En el reenvío, el "ya usada" de esta misma planilla es su propio
+      // ingreso: en el rastro va como ingreso, con el mismo client_id (el
+      // índice único lo deduplica), nunca como "QR copiado".
+      const resent = scanRows().slice(1)
+      expect(resent).toEqual([
+        expect.objectContaining({ ticket_id: 't-1', outcome: 'checked_in', client_id: firstClientId, error_code: null }),
+        expect.objectContaining({ ticket_id: 't-2', outcome: 'checked_in' }),
+      ])
     } finally {
       server.close()
     }
