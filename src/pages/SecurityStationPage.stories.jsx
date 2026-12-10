@@ -230,6 +230,10 @@ function mockServerDown({ rateLimited = false, closesInMs = null } = {}) {
             ticketTypeName: 'Entrada general',
             status: 'pagada',
             credentialScopes: ['gate_tickets'],
+            // Las filas reales de la lista siempre traen vigencia: sin ella el
+            // juez sin señal pide señal (t5-2).
+            validFrom: '2020-01-01T03:00:00Z',
+            validUntil: '2099-01-01T03:00:00Z',
           },
         ],
         registrations: [],
