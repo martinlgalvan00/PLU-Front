@@ -9,8 +9,30 @@ import { execFileSync } from 'node:child_process'
  * `scripts/e2e-mercado-pago.mjs`: resuelve el proyecto local por su cuenta y
  * no toca la base hosteada en ningún punto.
  */
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+
+/** true sólo para una URL de esta máquina (el stack de Docker). */
+export function isLocalUrl(value) {
+  try {
+    return LOCAL_HOSTS.has(new URL(value).hostname)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * `SUPABASE_WORKDIR` apunta a otra copia de `supabase/` (otro project_id y
+ * otros puertos): así una sesión levanta su propio stack sin pisar el que
+ * está usando otra. Sin la variable, el `supabase/` del repo, como siempre.
+ */
+export function supabaseStatusArgs(workdir = process.env.SUPABASE_WORKDIR) {
+  const args = ['supabase', 'status', '-o', 'json']
+  if (workdir?.trim()) args.push('--workdir', workdir.trim())
+  return args
+}
+
 export function resolveLocalSupabase() {
-  const raw = execFileSync('npx', ['supabase', 'status', '-o', 'json'], {
+  const raw = execFileSync('npx', supabaseStatusArgs(), {
     encoding: 'utf8',
     shell: process.platform === 'win32',
   })
@@ -19,6 +41,12 @@ export function resolveLocalSupabase() {
     throw new Error(
       'Supabase local no está corriendo. Corré `npx supabase start` antes de los tests E2E.',
     )
+  }
+  // Freno explícito: nada de lo que arma este módulo puede salir de la máquina.
+  for (const value of [status.API_URL, status.DB_URL].filter(Boolean)) {
+    if (!isLocalUrl(value)) {
+      throw new Error(`El stack resuelto no es local (${new URL(value).hostname}): se corta acá.`)
+    }
   }
   return {
     url: status.API_URL,

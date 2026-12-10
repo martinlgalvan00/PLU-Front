@@ -37,6 +37,8 @@
     "e2e:mercado-pago": "node scripts/e2e-mercado-pago.mjs",
     "test:e2e": "playwright test",
     "test:e2e:flows": "playwright test --config playwright.flows.config.js",
+    "test:e2e:competencia": "playwright test e2e/competition-day-stations.spec.js e2e/competition-day-offline-burst.spec.js",
+    "ensayo:competencia": "node scripts/load/competition-day-rehearsal.mjs",
     "e2e:checkout-coupon": "playwright test",
     "e2e:checkout-coupon:headed": "playwright test --headed",
     "e2e:checkout-coupon:report": "playwright show-report e2e/.report",

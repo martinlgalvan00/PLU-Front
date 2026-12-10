@@ -13,12 +13,24 @@ export async function openSecurityGate(page, eventSlug) {
 
 // En ramas con login por pestañas arranca en "Código de puerta"; en las demás
 // el mail ya está a la vista. Sólo cambiamos de pestaña si existe.
+//
+// Se espera a que la pantalla de login termine de montar (pestaña o mail) antes
+// de decidir: con `isVisible()` de una sola vez, si la ruta lazy todavía no
+// había pintado, se salteaba el clic y el mail no aparecía nunca. El clic va
+// con tope propio y se reintenta: sin `actionTimeout`, un clic que no podía
+// completarse esperaba hasta el timeout del test.
 export async function chooseAccountLogin(page) {
   const accountTab = page.getByRole('tab', { name: /cuenta/i })
-  if (await accountTab.isVisible().catch(() => false)) {
-    await accountTab.click()
-  }
-  await expect(page.locator('input[name="email"]')).toBeVisible()
+  const email = page.locator('input[name="email"]')
+  await expect(accountTab.or(email).first()).toBeVisible({ timeout: 20_000 })
+  await expect(async () => {
+    if (await email.isVisible()) return
+    // El aviso de cookies puede pintarse tarde y tapar la pestaña.
+    const cookies = page.getByRole('button', { name: /^Aceptar todo$/i })
+    if (await cookies.isVisible()) await cookies.click({ timeout: 3_000 })
+    await accountTab.click({ timeout: 3_000 })
+    await expect(email).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 // Al pasar de "Código de puerta" a la cuenta, el cambio de panel anima los dos
