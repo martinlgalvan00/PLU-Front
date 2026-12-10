@@ -5044,6 +5044,16 @@ export default {
         resent: 'We resent your ticket. Check your inbox and spam.',
         already: 'We already resent it today. Check your inbox and spam.',
         resendFailed: "We couldn't resend the email. Try again in a moment.",
+        noCode: "Don't have the code? We'll email you your tickets",
+        haveCode: 'I have the purchase code',
+        recoverTitle: 'Get your tickets back',
+        recoverLead:
+          'Enter the email you bought with. If it has paid tickets, we send them to that same address with their QR codes.',
+        recoverSubmit: 'Send me my tickets',
+        recovering: 'Sending…',
+        recoverSent:
+          "Done. If that email has paid tickets, they'll arrive in a few minutes: check your inbox and spam. If nothing arrives, try another email you may have used. Creating your account with that email also shows them in My account.",
+        recoverFailed: "We couldn't send the request. Try again in a moment.",
       },
     },
     register: {

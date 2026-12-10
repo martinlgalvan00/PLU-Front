@@ -1354,6 +1354,27 @@ export function createSupabaseTicketRepository(client) {
      * Orden lista para el mail de confirmación: reenvío de staff (por id) o
      * del comprador (referencia + mail). No devuelve el token de acceso.
      */
+    /**
+     * Compras acreditadas con ese mail para eventos que todavía no pasaron
+     * (o pasaron hace menos de tres días). Sólo ids: el reenvío vuelve a leer
+     * cada una con `findOrderForConfirmation`. Sirve a "perdí el mail" sin
+     * código de compra; el mail sale a esa misma casilla.
+     */
+    async listApprovedOrderIdsByEmail(email, { now = new Date(), limit = 10 } = {}) {
+      const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, created_at, event:events!inner(starts_at)')
+          .ilike('buyer_email', exactEmailPattern(email))
+          .eq('status', 'aprobado')
+          .gte('event.starts_at', since)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+        'No se pudieron leer las compras del mail.',
+      )
+      return (rows ?? []).map((row) => row.id)
+    },
     async findOrderForConfirmation({ orderId = null, reference = null, email = null } = {}) {
       let orderQuery = client
         .from('ticket_orders')

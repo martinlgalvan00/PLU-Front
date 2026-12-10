@@ -1528,6 +1528,45 @@ export function createTicketRoutes({
     },
   )
 
+  const resendByEmailSchema = z.object({
+    email: z.string().trim().email().max(254),
+  })
+
+  /**
+   * "Perdí el mail y no tengo el código": con el mail solo, se reenvían las
+   * compras acreditadas de eventos vigentes A ESA MISMA CASILLA. La respuesta
+   * es siempre la misma y sale antes de buscar (no dice si el mail compró ni
+   * tarda distinto). El tope de un reenvío por compra y por día lo pone la
+   * clave del outbox (`ticketConfirmationIdempotencyKey`), así que repetir el
+   * pedido no llena la casilla de nadie.
+   */
+  router.post(
+    '/orders/resend-by-email',
+    ticketOrderLookupLimiter,
+    validateBody(resendByEmailSchema),
+    (req, res) => {
+      const { email } = req.validatedBody
+      res.status(202).json({ status: 'queued' })
+      void (async () => {
+        const repository = repo()
+        if (typeof repository.listApprovedOrderIdsByEmail !== 'function') return
+        const orderIds = await repository.listApprovedOrderIdsByEmail(email)
+        for (const orderId of orderIds) {
+          try {
+            const found = await repository.findOrderForConfirmation({ orderId })
+            if (found?.order?.status !== 'aprobado') continue
+            await sendTicketConfirmation(
+              { order: found.order, tickets: found.tickets, event: found.event ?? null, duplicate: false },
+              { resend: true },
+            )
+          } catch (error) {
+            logger.warn('ticket.resend_by_email_failed', { orderId, err: error })
+          }
+        }
+      })().catch((error) => logger.warn('ticket.resend_by_email_failed', { err: error }))
+    },
+  )
+
   router.post(
     '/orders/:orderId/resend',
     ...scopedFinanceWriteGuard,

@@ -502,6 +502,11 @@ export async function resendTicketOrderByBuyer(reference, email, { openKey } = {
   return apiPost('/api/tickets/orders/resend', body)
 }
 
+/** "Perdí el mail": las entradas acreditadas salen a esa misma casilla. */
+export async function recoverTicketOrdersByEmail(email) {
+  return apiPost('/api/tickets/orders/resend-by-email', { email })
+}
+
 export async function verifyTicketByQrToken(qrToken) {
   const { ticket: result } = await apiGet(`/api/tickets/verify/${qrToken}`)
   return { ticket: toCamelTicket(result.ticket, { event: result.event, checkIn: result.checkIn }) }

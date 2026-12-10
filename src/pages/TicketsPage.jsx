@@ -30,7 +30,7 @@ import {
   ticketPricingFromEvent,
 } from '../lib/eventPricing.js'
 import { resolvePublicTicketOffer, ticketOfferCopyKey } from '../lib/ticketSalesState.js'
-import { resendTicketOrderByBuyer } from '../services/ticketApi.js'
+import { recoverTicketOrdersByEmail, resendTicketOrderByBuyer } from '../services/ticketApi.js'
 import { ticketOrderAwaitingPayment } from '../services/ticketPassWatch.js'
 import { useAccountTickets } from '../hooks/useAccountTickets.js'
 import AccountTicketWallets from '../components/ui/AccountTicketWallets.jsx'
@@ -305,6 +305,7 @@ export default function TicketsPage({
               <TicketOrderLookup
                 onLookup={handleLookupTicketOrder}
                 onResend={resendTicketOrderByBuyer}
+                onRecoverByEmail={recoverTicketOrdersByEmail}
               />
             )}
           </div>

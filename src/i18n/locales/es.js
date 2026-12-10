@@ -5100,6 +5100,16 @@ export default {
         resent: 'Te reenviamos la entrada. Revisá la bandeja y el spam.',
         already: 'Hoy ya te la reenviamos. Revisá la bandeja y el spam.',
         resendFailed: 'No pudimos reenviar el mail. Intentá de nuevo en un momento.',
+        noCode: '¿No tenés el código? Te mandamos tus entradas al mail',
+        haveCode: 'Tengo el código de la compra',
+        recoverTitle: 'Recuperá tus entradas',
+        recoverLead:
+          'Poné el mail con el que compraste. Si hay entradas acreditadas a ese mail, te las mandamos ahí mismo con sus QR.',
+        recoverSubmit: 'Mandarme mis entradas',
+        recovering: 'Enviando…',
+        recoverSent:
+          'Listo. Si ese mail tiene entradas acreditadas, te llegan en unos minutos: revisá la bandeja y el spam. Si no llega nada, probá con otro mail que puedas haber usado. Creando tu cuenta con ese mail también las ves en Mi cuenta.',
+        recoverFailed: 'No pudimos hacer el pedido. Intentá de nuevo en un momento.',
       },
     },
     register: {

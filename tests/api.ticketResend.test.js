@@ -198,4 +198,50 @@ describe('reenvío del mail de entradas', () => {
       await server.close()
     }
   })
+
+  it('"perdí el mail": con el mail solo, reenvía a esa casilla y no dice si compró', async () => {
+    const mails = memoryMails()
+    const send = vi.fn().mockResolvedValue({ messageId: 'brevo-2' })
+    const listApprovedOrderIdsByEmail = vi.fn(async (email) =>
+      email.toLowerCase() === 'camila@example.com' ? [ORDER_ID] : [],
+    )
+    const findOrderForConfirmation = vi.fn(async ({ orderId }) => (orderId === ORDER_ID ? foundOrder() : null))
+    const app = createApp({
+      prisma: createPrismaDouble([]),
+      supabaseAdmin: null,
+      ticketRepository: { findOrderForConfirmation, listApprovedOrderIdsByEmail },
+      notificationRepository: mails,
+      brevo: { send, configured: true },
+      env: { ...process.env, NODE_ENV: 'test', VITE_APP_URL: 'https://plu.test' },
+    })
+    const server = listen(app)
+    const ask = (email) =>
+      fetch(`${server.url}/api/tickets/orders/resend-by-email`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email }),
+      })
+    try {
+      const unknown = await ask('nadie@example.com')
+      const known = await ask('Camila@Example.com')
+      // Misma respuesta compre o no compre.
+      expect(unknown.status).toBe(202)
+      expect(known.status).toBe(202)
+      expect(await unknown.json()).toEqual({ status: 'queued' })
+      expect(await known.json()).toEqual({ status: 'queued' })
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      // Va a la casilla de la compra, que es la que se pidió.
+      expect(JSON.stringify(send.mock.calls[0][0])).toContain('camila@example.com')
+
+      // Repetir el pedido el mismo día no vuelve a mandar.
+      await ask('camila@example.com')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(send).toHaveBeenCalledTimes(1)
+
+      const invalid = await ask('no-es-un-mail')
+      expect(invalid.status).toBe(400)
+    } finally {
+      await server.close()
+    }
+  })
 })
