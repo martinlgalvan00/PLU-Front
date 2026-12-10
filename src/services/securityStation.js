@@ -30,18 +30,29 @@ export function loadSecurityStation(eventSlug) {
  * "No pasa" sobre la ficha: el servidor lo registra en la auditoría
  * (`denied_by_staff`) sin tocar el ingreso.
  */
-export function denySecurityStation(eventSlug, code) {
+export function denySecurityStation(eventSlug, code, { typedDni = false } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
-    body: JSON.stringify({ eventSlug, code, mode: 'deny' }),
+    body: JSON.stringify({ eventSlug, code, mode: 'deny', ...(typedDni ? { dniEntry: 'typed' } : {}) }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
   })
 }
 
-export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false } = {}) {
+/**
+ * `typedDni`: el `DNI:<número>` salió de la pestaña DNI (tipeado con el
+ * documento en la mano). Lo decide quien llama según de dónde vino el código,
+ * nunca por la forma del texto: un QR impreso con el número no lo lleva y el
+ * servidor no busca a nadie.
+ */
+export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false, typedDni = false } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
-    body: JSON.stringify({ eventSlug, code, ...(preview ? { mode: 'preview' } : {}) }),
+    body: JSON.stringify({
+      eventSlug,
+      code,
+      ...(preview ? { mode: 'preview' } : {}),
+      ...(typedDni ? { dniEntry: 'typed' } : {}),
+    }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   })
@@ -138,7 +149,14 @@ export function normalizeStationScan(result) {
   const previous = text(result?.previous?.at)
     ? { at: result.previous.at, gate: text(result.previous.gate) }
     : null
-  return { outcome: result?.outcome ?? null, person, previous }
+  // QR reemplazado por una reemisión: la misma pantalla que sin señal
+  // ("Credencial no válida · Fue reemplazada…"), no "No es un QR de PLU".
+  const outcome =
+    result?.outcome === 'invalid' && result?.reason === 'reissued'
+      ? 'offline_credential_invalid'
+      : (result?.outcome ?? null)
+  const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
+  return { outcome, person, previous, ...(agoSeconds != null ? { agoSeconds } : {}) }
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */
@@ -155,11 +173,24 @@ export const STATION_REPLAY_WINDOW_MS = 120_000
  * misma cuenta, y ocurrió dentro de la ventana (con la hora del servidor). Un
  * QR repetido por otra persona, o el de otro puesto, sigue saliendo en rojo.
  *
+ * Sale en ámbar (`replayed_admission`, "Ingreso registrado hace X s"), no en
+ * el verde de un ingreso nuevo: en esos dos minutos el mismo QR lo puede
+ * mostrar otra persona, y quien está en la puerta tiene que ver que es el
+ * ingreso de antes y cotejar que sea la misma (auditoría 10/12). Lo mismo
+ * cuando el motor repite la operación de la misma clave (`replayed`).
+ *
  * @param {object} result  respuesta de POST /checkin/station
  * @param {{ code: string, at: number } | null} pending  escaneo en duda
  * @param {string} code  código del reintento
  */
 export function resolveStationReplay(result, pending, code, nowMs = Date.now()) {
+  if (result?.outcome === 'checked_in' && result?.accreditation?.replayed === true) {
+    const at = Date.parse(result.accreditation.checkIn?.scannedAt ?? result.accreditation.completedAt ?? '')
+    const serverNow = Date.parse(result.serverNow ?? '')
+    const agoSeconds =
+      Number.isFinite(at) && Number.isFinite(serverNow) ? Math.max(0, Math.round((serverNow - at) / 1000)) : null
+    return { ...result, outcome: 'replayed_admission', replayed: true, ...(agoSeconds != null ? { agoSeconds } : {}) }
+  }
   if (result?.outcome !== 'already_used' || !pending || pending.code !== code) return result
   if (nowMs - pending.at > STATION_REPLAY_WINDOW_MS) return result
   if (result.previous?.byCurrentAccount !== true) return result
@@ -167,8 +198,17 @@ export function resolveStationReplay(result, pending, code, nowMs = Date.now()) 
   const serverNow = Date.parse(result.serverNow ?? '')
   if (!Number.isFinite(previousAt) || !Number.isFinite(serverNow)) return result
   if (serverNow - previousAt > STATION_REPLAY_WINDOW_MS) return result
-  const { previous: _previous, ...admitted } = result
-  return { ...admitted, outcome: 'checked_in', replayed: true }
+  return {
+    ...result,
+    outcome: 'replayed_admission',
+    replayed: true,
+    agoSeconds: Math.max(0, Math.round((serverNow - previousAt) / 1000)),
+  }
+}
+
+/** Ingreso que vale para abrir el molinete y recordar en el teléfono. */
+export function stationOutcomeAdmits(outcome) {
+  return outcome === 'checked_in' || outcome === 'replayed_admission'
 }
 
 const PENDING_KEY = (eventSlug) => `plu:station-pending:${eventSlug}`
@@ -265,6 +305,11 @@ export const STATION_SYNC_API = Object.freeze({
   registration: syncStationCheckin,
 })
 
+/** Forma de `findInAllowlist` para una fila ya ubicada. */
+function withKind(kind, entry) {
+  return entry ? { kind, entry } : null
+}
+
 /**
  * Ingreso confirmado EN VIVO: se anota en la lista de este teléfono. Sin esto,
  * si la señal se cortaba enseguida, la misma captura del QR volvía a pasar
@@ -272,12 +317,18 @@ export const STATION_SYNC_API = Object.freeze({
  * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
  * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
  */
-export async function rememberStationAdmission(eventSlug, code) {
+export async function rememberStationAdmission(eventSlug, code, admitted = null) {
   try {
     const allowlist = await getAllowlist(eventSlug)
     if (!allowlist || !code) return false
     let found = null
-    if (looksLikeSignedTicketCredential(code)) {
+    // Entró por DNI: el código no es un QR, la fila se ubica por el id que
+    // devolvió el servidor.
+    if (admitted?.ticketId || admitted?.registrationId) {
+      found = admitted.ticketId
+        ? withKind('ticket', allowlist.tickets?.find((row) => row?.ticketId === admitted.ticketId))
+        : withKind('registration', allowlist.registrations?.find((row) => row?.registrationId === admitted.registrationId))
+    } else if (looksLikeSignedTicketCredential(code)) {
       const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist)
       found = judged?.outcome ? null : (judged?.found ?? null)
     } else {
@@ -333,6 +384,18 @@ function offlinePerson(found) {
 function offlinePrevious(found) {
   const at = found?.entry?.checkedInAt
   return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? { at, gate: null } : null
+}
+
+/**
+ * ¿Ya pasó por ESTE teléfono hoy? Con señal, el servidor todavía no conoce lo
+ * que quedó en la cola (esperando su próximo reintento, o el vaciado previo
+ * no llegó a tiempo): un "habilitado" suyo para la captura de un QR que ya
+ * pasó sin señal era un doble ingreso que nadie veía. Se consulta sólo con
+ * algo pendiente en la cola; devuelve el veredicto local o null.
+ */
+export async function admittedOnThisPhone({ eventSlug, code, zoneScope = null, gate = null }) {
+  const local = await scanStationOffline({ eventSlug, code, zoneScope, gate, preview: true }).catch(() => null)
+  return local?.outcome === 'already_used' && local.byThisPhone ? local : null
 }
 
 /**
@@ -398,6 +461,9 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
               : null
             : offlinePrevious(found),
       local: true,
+      // Lo dejó pasar este teléfono (en vivo o a la cola), no lo sabía la lista.
+      byThisPhone:
+        verdict.outcome === 'already_used' && !verdict.warmup && Boolean(found?.entry?.checkedInLocally),
       listAt,
     }
   }

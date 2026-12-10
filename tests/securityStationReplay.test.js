@@ -3,6 +3,7 @@ import {
   STATION_REPLAY_WINDOW_MS,
   resolveStationReplay,
   stationFailureIsOutage,
+  stationOutcomeAdmits,
 } from '../src/services/securityStation.js'
 
 const NOW = Date.parse('2026-12-12T15:00:30Z')
@@ -19,11 +20,31 @@ function alreadyUsed(previous = {}) {
 }
 
 describe('resolveStationReplay: la respuesta perdida no deja afuera al titular', () => {
-  it('el reintento del código en duda, acreditado por esta cuenta hace instantes, es un ingreso', () => {
+  it('el reintento del código en duda, acreditado por esta cuenta hace instantes, es el ingreso de antes, en ámbar', () => {
+    // Auditoría 10/12: salía en el verde de un ingreso nuevo. En esos dos
+    // minutos el mismo QR lo puede mostrar otra persona: quien está en la
+    // puerta tiene que ver "hace 10 s" y cotejar.
     const resolved = resolveStationReplay(alreadyUsed(), { code: CODE, at: NOW - 8000 }, CODE, NOW)
-    expect(resolved).toMatchObject({ outcome: 'checked_in', replayed: true })
+    expect(resolved).toMatchObject({ outcome: 'replayed_admission', replayed: true, agoSeconds: 10 })
     expect(resolved.person.name).toBe('Persona Ficticia')
-    expect(resolved.previous).toBeUndefined()
+    expect(resolved.previous).toMatchObject({ at: '2026-12-12T15:00:20Z', gate: 'Principal' })
+    expect(stationOutcomeAdmits(resolved.outcome)).toBe(true)
+  })
+
+  it('la operación repetida por el motor (misma clave) también es el ingreso de antes', () => {
+    const replayed = resolveStationReplay(
+      {
+        outcome: 'checked_in',
+        serverNow: '2026-12-12T15:00:30Z',
+        accreditation: { replayed: true, checkIn: { scannedAt: '2026-12-12T15:00:05Z' } },
+      },
+      null,
+      CODE,
+      NOW,
+    )
+    expect(replayed).toMatchObject({ outcome: 'replayed_admission', agoSeconds: 25 })
+    const fresh = { outcome: 'checked_in', accreditation: { replayed: false } }
+    expect(resolveStationReplay(fresh, null, CODE, NOW)).toBe(fresh)
   })
 
   it('sin un escaneo en duda, un ya usado sigue siendo ya usado', () => {
@@ -74,7 +95,7 @@ describe('escaneo en duda guardado: sobrevive a recargar la pestaña', () => {
     const pending = await recallStationPending(SLUG, CODE, NOW)
     expect(pending).toEqual({ code: CODE, at: NOW - 5000, key: null })
     expect(resolveStationReplay(alreadyUsed(), pending, CODE, NOW)).toMatchObject({
-      outcome: 'checked_in',
+      outcome: 'replayed_admission',
     })
   })
 

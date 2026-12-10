@@ -66,6 +66,7 @@ export default function PaperDigitizationResults({ response, names = null, showL
                     })}
               </span>
             ) : null}
+            {row.timeUnknown ? <span>{t('admin.eventEditor.security.paper.timeUnknown')}</span> : null}
             {row.dayLocked ? <span>{t('admin.eventEditor.security.paper.dayLocked')}</span> : null}
             {row.dayConflict ? (
               <Pill tone="danger">

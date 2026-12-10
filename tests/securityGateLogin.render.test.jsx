@@ -6,7 +6,10 @@ import { parseSecurityGateLink } from '../src/lib/securityGateRoute.js'
 import { normalizeGateCode } from '../src/lib/ticketGateCode.js'
 import SecurityGatePage from '../src/pages/SecurityGatePage.jsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.history.replaceState(null, '', '/')
+})
 
 const EVENT = { slug: 'pitbull-classic-2026', title: 'Pitbull Classic' }
 
@@ -78,6 +81,30 @@ describe('ingreso con código de puerta', () => {
     await waitFor(() =>
       expect(onLoginWithToken).toHaveBeenCalledWith({ code: 'AB2-K4M', eventSlug: EVENT.slug }),
     )
+  })
+
+  it('abrir el link del mail sin señal deja el código en el campo para reintentar', async () => {
+    // La URL se limpia al leerla: sin esto había que tipear el código del mail.
+    window.history.replaceState(null, '', `/evento/${EVENT.slug}/seguridad#c=ab2k4m`)
+    const offline = Object.assign(new TypeError('Failed to fetch'), { status: 0 })
+    const onLoginWithToken = vi.fn(async () => {
+      throw offline
+    })
+    renderGate(onLoginWithToken)
+    const input = await screen.findByRole('textbox', { name: 'Código de puerta' }, { timeout: 4000 })
+    expect(onLoginWithToken).toHaveBeenCalledWith({ code: 'ab2k4m', eventSlug: EVENT.slug })
+    expect(input.value).toBe('AB2-K4M')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('un código del link rechazado (401) no queda en el campo', async () => {
+    window.history.replaceState(null, '', `/evento/${EVENT.slug}/seguridad#c=ab2k4m`)
+    const rejected = Object.assign(new Error('no'), { status: 401 })
+    renderGate(vi.fn(async () => {
+      throw rejected
+    }))
+    const input = await screen.findByRole('textbox', { name: 'Código de puerta' })
+    expect(input.value).toBe('')
   })
 
   it('un código rechazado no se reintenta en bucle; corregirlo vuelve a mandar', async () => {

@@ -40,6 +40,18 @@ describe('checkinTelemetry', () => {
     expect(payload.attempts[0].clientId).toBeTruthy()
   })
 
+  it('un QR de otro evento queda como intento inválido (antes no dejaba rastro)', async () => {
+    const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
+    reportScanTelemetry.mockResolvedValue({ accepted: 1 })
+    const { reportScanAttempt } = await import('../src/services/checkinTelemetry.js')
+
+    reportScanAttempt({ eventSlug: 'evt', kind: 'ticket', outcome: 'other_event', qrToken: 'qr-ajeno' })
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(reportScanTelemetry).toHaveBeenCalledTimes(1)
+    expect(reportScanTelemetry.mock.calls[0][0].attempts[0]).toMatchObject({ outcome: 'invalid' })
+  })
+
   it('junta varios escaneos en un solo lote si ocurren antes del debounce', async () => {
     const { reportScanTelemetry } = await import('../src/services/ticketApi.js')
     reportScanTelemetry.mockResolvedValue({ accepted: 2 })
@@ -97,7 +109,8 @@ describe('checkinTelemetry', () => {
 
     expect(reportScanTelemetry).toHaveBeenCalledTimes(1)
     const { attempts } = reportScanTelemetry.mock.calls[0][0]
-    expect(attempts.map((attempt) => attempt.outcome)).toEqual(['expired'])
+    // other_event sí se reporta, como 'invalid' (auditoría 10/12).
+    expect(attempts.map((attempt) => attempt.outcome)).toEqual(['invalid', 'expired'])
   })
 
   it('la cola guardada sale en lotes de 50 y se borra cada lote confirmado', async () => {

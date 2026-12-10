@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
 
 const ALLOWED_SOURCES = new Set(['identity', 'payment'])
@@ -7,6 +7,22 @@ const ALLOWED_SEVERITIES = new Set(['info', 'success', 'warning', 'danger'])
 export function auditFingerprint(value) {
   if (!value) return null
   return createHash('sha256').update(String(value).trim().toLowerCase()).digest('hex')
+}
+
+/**
+ * Huella con clave para valores que se adivinan: una IPv4 (2^32), un código
+ * de 6 signos (31^6), un mail o un documento. Un sha256 sin clave de eso se
+ * invierte probando todos los valores (auditoría 10/12). Con AUTH_SECRET es un
+ * HMAC, como `dniFingerprint`; sin secreto (pruebas locales) queda el sha256.
+ * Los tokens de 122 bits siguen con `auditFingerprint`: ahí no hace falta
+ * y el rastro de un QR se busca por esa huella.
+ */
+export function keyedAuditFingerprint(purpose, value, secret = process.env.AUTH_SECRET) {
+  if (!value) return null
+  const normalized = String(value).trim().toLowerCase()
+  const key = String(secret ?? '').trim()
+  if (!key) return auditFingerprint(normalized)
+  return createHmac('sha256', key).update(`${purpose}:${normalized}`).digest('hex')
 }
 
 /**
@@ -24,7 +40,7 @@ export function requestAppHost(req) {
 export function requestAuditMetadata(req, metadata = {}, env = process.env) {
   return {
     ...metadata,
-    ipHash: auditFingerprint(req?.ip),
+    ipHash: keyedAuditFingerprint('ip', req?.ip, env?.AUTH_SECRET ?? process.env.AUTH_SECRET),
     userAgent: req?.get?.('user-agent')?.slice(0, 240) ?? null,
     appHost: requestAppHost(req),
     // `production` (dominio oficial), `preview` (DEV) o `development` (local).
@@ -87,5 +103,5 @@ export async function recordOperationalAuditEvent(
 }
 
 export function anonymousIdentityId(kind, value) {
-  return `${kind}:${auditFingerprint(value) ?? 'unknown'}`
+  return `${kind}:${keyedAuditFingerprint(kind, value) ?? 'unknown'}`
 }

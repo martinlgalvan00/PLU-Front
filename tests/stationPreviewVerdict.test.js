@@ -133,3 +133,233 @@ describe('stationPreviewVerdict — nunca un falso rechazo', () => {
     await expect(stationPreviewVerdict(clientWith([]), { target: null, now })).resolves.toBeNull()
   })
 })
+
+/** Base mínima por tabla: tickets (con juego) y check_ins. */
+function bundleClient({ tickets, checkIns }) {
+  return {
+    from: (table) => {
+      let result = table === 'tickets' ? tickets : checkIns
+      const query = {
+        select: () => query,
+        eq: (column, value) => ((result = result.filter((row) => row[column] === value)), query),
+        in: (column, values) => ((result = result.filter((row) => values.includes(row[column]))), query),
+        limit: async () => ({ data: result, error: null }),
+      }
+      return query
+    },
+  }
+}
+
+describe('stationPreviewVerdict — juego Espectador + ENTRENADOR (una persona en la puerta general)', () => {
+  const tickets = [
+    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador' },
+    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
+    { id: 'otro', bundle_id: 'b-2', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
+  ]
+  const spectator = { ticketId: 'spec', holder: { credential_scopes: ['gate_tickets'] } }
+  const coach = { ticketId: 'coach', holder: { credential_scopes: ['athletes_coaches'] } }
+
+  it('el ENTRENADOR ya entró hoy a la entrada en calor: el Espectador en la puerta general no abre la ficha', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'ENTRENADOR' })
+  })
+
+  it('sin puesto asignado cuenta como puerta general (mismo criterio que el SQL)', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-12' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: null, now }),
+    ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06' })
+  })
+
+  it('el Espectador ya entró: el ENTRENADOR en la entrada en calor sigue abriendo la ficha', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'spec', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: coach, ticket: paid, zoneScope: 'athletes_coaches', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('el ingreso de ayer de la otra credencial (pase por día) no lo frena hoy', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-11' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('el ingreso de una credencial de OTRO juego no cuenta', async () => {
+    const client = bundleClient({
+      tickets,
+      checkIns: [{ ticket_id: 'otro', access_window_key: 'once_total' }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+})
+
+describe('stationPreviewVerdict — inscripción sin confirmar', () => {
+  /** event_registrations con un estado; check_ins vacío. */
+  const withRegistration = (status) => ({
+    from: (table) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        limit: async () => ({ data: [], error: null }),
+        maybeSingle: async () => ({ data: table === 'event_registrations' ? { status } : null, error: null }),
+      }
+      return query
+    },
+  })
+  const registration = { registrationId: 'r-9' }
+
+  it('pendiente o cancelada: "no habilitado" en la lectura, sin abrir la ficha', async () => {
+    for (const status of ['pendiente_pago', 'pendiente', 'cancelada']) {
+      await expect(
+        stationPreviewVerdict(withRegistration(status), { target: registration, zoneScope: 'gate_tickets', now }),
+      ).resolves.toEqual({ outcome: 'not_ready', errorCode: 'PLU05' })
+    }
+  })
+
+  it('confirmada sigue a la ficha', async () => {
+    await expect(
+      stationPreviewVerdict(withRegistration('confirmada'), { target: registration, zoneScope: 'gate_tickets', now }),
+    ).resolves.toBeNull()
+  })
+
+  it('si no se puede leer el estado no rechaza: el commit decide', async () => {
+    const failing = {
+      from: () => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          limit: async () => ({ data: [], error: null }),
+          maybeSingle: async () => ({ data: null, error: { message: 'timeout' } }),
+        }
+        return query
+      },
+    }
+    await expect(stationPreviewVerdict(failing, { target: registration, zoneScope: 'gate_tickets', now })).resolves.toBeNull()
+  })
+})
+
+/** Base mínima por tabla para la afiliación del competidor. */
+function membershipClient({
+  requiresMembership = true,
+  memberships = [],
+  checkIns = [],
+  failOn = null,
+  registrationStatus = 'confirmada',
+} = {}) {
+  const tables = {
+    event_registrations: [{ id: 'r-1', athlete_id: 'a-1', event_id: 'e-1', status: registrationStatus }],
+    events: [{ id: 'e-1', requires_membership: requiresMembership }],
+    memberships: memberships.map((row) => ({ athlete_id: 'a-1', status: 'activa', ...row })),
+    check_ins: checkIns,
+  }
+  return {
+    from: (table) => {
+      if (table === failOn) throw new Error('pooler caído')
+      let result = tables[table] ?? []
+      const query = {
+        select: () => query,
+        eq: (column, value) => ((result = result.filter((row) => row[column] === value)), query),
+        in: (column, values) => ((result = result.filter((row) => values.includes(row[column]))), query),
+        limit: async () => ({ data: result, error: null }),
+        maybeSingle: async () => ({ data: result[0] ?? null, error: null }),
+      }
+      return query
+    },
+  }
+}
+
+describe('stationPreviewVerdict — afiliación del competidor', () => {
+  // 12/12 a las 12:00 de Argentina.
+  const noon = new Date('2026-12-12T15:00:00Z')
+  const lapsed = { outcome: 'not_ready', errorCode: 'PLU05', reason: 'membership_lapsed' }
+
+  it('afiliación vencida ayer: la ficha sale en "no habilitado", no en "Cotejá y confirmá"', async () => {
+    const client = membershipClient({ memberships: [{ start_date: '2026-01-01', expiration_date: '2026-12-11' }] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+  })
+
+  it('afiliación vigente hoy: no frena', async () => {
+    const client = membershipClient({ memberships: [{ start_date: '2026-01-01', expiration_date: '2026-12-12' }] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toBeNull()
+  })
+
+  it('una inactiva no cuenta aunque las fechas den', async () => {
+    const client = membershipClient({
+      memberships: [{ status: 'cancelada', start_date: '2026-01-01', expiration_date: '2027-12-31' }],
+    })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+  })
+
+  it('sin fecha de vencimiento no vale (como el SQL)', async () => {
+    const client = membershipClient({ memberships: [{ start_date: '2026-01-01', expiration_date: null }] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+  })
+
+  it('una que empieza mañana todavía no vale; sin fecha de inicio, sí', async () => {
+    const future = membershipClient({ memberships: [{ start_date: '2026-12-13', expiration_date: '2027-12-31' }] })
+    await expect(stationPreviewVerdict(future, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+    const open = membershipClient({ memberships: [{ start_date: null, expiration_date: '2027-12-31' }] })
+    await expect(stationPreviewVerdict(open, { target: athlete, now: noon })).resolves.toBeNull()
+  })
+
+  it('evento que no exige afiliación: no la mira', async () => {
+    const client = membershipClient({ requiresMembership: false, memberships: [] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toBeNull()
+  })
+
+  it('requires_membership nulo cuenta como que la exige (coalesce true del SQL)', async () => {
+    const client = membershipClient({ requiresMembership: null, memberships: [] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+  })
+
+  it('el último día a las 23:30 de Argentina todavía vale (UTC ya es el día siguiente)', async () => {
+    const lateNight = new Date('2026-12-13T02:30:00Z')
+    const client = membershipClient({ memberships: [{ start_date: '2026-01-01', expiration_date: '2026-12-12' }] })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: lateNight })).resolves.toBeNull()
+  })
+
+  it('vencida y además ya entró hoy: gana la afiliación, como en el commit', async () => {
+    const client = membershipClient({
+      memberships: [{ start_date: '2026-01-01', expiration_date: '2026-12-11' }],
+      checkIns: [{ registration_id: 'r-1', access_window_key: 'event_day:2026-12-12' }],
+    })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual(lapsed)
+  })
+
+  it('sin confirmar y además vencida: sale por la inscripción, como en el SQL (estado antes que afiliación)', async () => {
+    const client = membershipClient({
+      registrationStatus: 'pendiente_pago',
+      memberships: [{ start_date: '2026-01-01', expiration_date: '2026-12-11' }],
+    })
+    await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toEqual({
+      outcome: 'not_ready',
+      errorCode: 'PLU05',
+    })
+  })
+
+  it('si falla la lectura de la afiliación no rechaza: decide el commit', async () => {
+    for (const failOn of ['event_registrations', 'events', 'memberships']) {
+      const client = membershipClient({ memberships: [], failOn })
+      await expect(stationPreviewVerdict(client, { target: athlete, now: noon })).resolves.toBeNull()
+    }
+  })
+})

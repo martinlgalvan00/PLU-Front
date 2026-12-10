@@ -205,9 +205,27 @@ export function createSecurityZoneRoutes({ getPrisma }) {
     try {
       const zone = await requireZone(req.params.zoneId)
       assertEventAccess(req, { eventId: zone.eventId })
-      // La FK es ON DELETE SET NULL: las cuentas asignadas no se borran, quedan
-      // pendientes de zona. Borrar una zona nunca puede dejar sin acceso a
-      // alguien que ya está en la puerta.
+      // Una cuenta sin zona abre TODAS las puertas (el puesto no filtra por
+      // zona). La FK es ON DELETE SET NULL: borrar una zona con gente asignada
+      // le daba a esa gente acceso a todo sin que nadie lo decidiera. Primero
+      // se las reasigna; después se borra la zona.
+      const assigned = await getPrisma().user.findMany({
+        where: { securityZoneId: zone.id },
+        select: { email: true, profile: { select: { firstName: true, lastName: true } } },
+      })
+      if (assigned.length > 0) {
+        const names = assigned
+          .slice(0, 5)
+          .map((user) =>
+            [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.email,
+          )
+        const more = assigned.length > names.length ? ` y ${assigned.length - names.length} más` : ''
+        throw new HttpError(
+          409,
+          `La zona tiene ${assigned.length} cuenta${assigned.length === 1 ? '' : 's'} asignada${assigned.length === 1 ? '' : 's'} (${names.join(', ')}${more}). Pasalas a otra zona antes de borrarla: sin zona, una cuenta abre todas las puertas.`,
+          { code: 'zone_in_use' },
+        )
+      }
       await getPrisma().eventSecurityZone.delete({ where: { id: zone.id } })
       res.json({ zones: await listZones(zone.eventId) })
     } catch (error) {

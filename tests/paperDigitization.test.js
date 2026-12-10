@@ -4,6 +4,7 @@ import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { HttpError } from '../server/lib/errors.js'
 import {
   paperClientId,
+  paperDayTiming,
   paperMarkTiming,
   parsePaperRef,
 } from '../server/modules/checkin/paperDigitization.js'
@@ -49,6 +50,17 @@ describe('paperMarkTiming: solo lo marcado hoy (hora argentina) es un ingreso', 
     expect(paperMarkTiming('2026-12-11T20:00:00-03:00', now)).toBe('other_day')
     expect(paperMarkTiming('2026-12-12T23:50:00-03:00', now)).toBe('future')
     expect(paperMarkTiming('no-es-hora', now)).toBe('invalid')
+  })
+})
+
+describe('paperDayTiming: la X sin hora sólo sabe el día', () => {
+  const now = new Date('2026-12-12T23:30:00-03:00')
+
+  it('hoy, otra jornada, futuro e inválido', () => {
+    expect(paperDayTiming('2026-12-12', now)).toBe('today')
+    expect(paperDayTiming('2026-12-11', now)).toBe('other_day')
+    expect(paperDayTiming('2026-12-13', now)).toBe('future')
+    expect(paperDayTiming('12/12', now)).toBe('invalid')
   })
 })
 
@@ -159,6 +171,56 @@ describe('POST /api/tickets/checkin/paper', () => {
       expect(row).toMatchObject({ offline: true, evidence: 'operator', device_id: `paper:${LIST}` })
       expect(row.metadata.paper).toMatchObject({ listReference: LIST, ref: 'TCK-00012', operator: 'JP' })
       expect(JSON.stringify(row)).not.toContain('qr-1')
+    } finally {
+      server.close()
+    }
+  })
+
+  it('la X sin hora registra con la hora de la carga y la auditoría dice que no se anotó', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client, upserts } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const checkIn = vi.fn(async () => ({ ticket: { id: 't-1' }, checkIn: { id: 'in-1' } }))
+    const setPaperCheckInTime = vi.fn(async () => true)
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn, setPaperCheckInTime } }),
+    )
+    try {
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00012', markedDay: day }],
+      })
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.results).toEqual([{ ref: 'TCK-00012', outcome: 'checked_in', timeUnknown: true }])
+      expect(checkIn).toHaveBeenCalledTimes(1)
+      // No se inventa una hora para el ingreso.
+      expect(setPaperCheckInTime).not.toHaveBeenCalled()
+      const row = upserts.find((u) => u.table === 'checkin_scan_events').values[0]
+      expect(row.metadata.paper).toMatchObject({ markedAt: null, timeUnknown: true, markedDay: day })
+    } finally {
+      server.close()
+    }
+  })
+
+  it('cada fila lleva hora o sólo día, no las dos ni ninguna', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client } = fakeSupabase()
+    const checkIn = vi.fn()
+    const server = listen(buildApp({ supabaseAdmin: client, ticketRepository: { checkIn } }))
+    try {
+      for (const entry of [
+        { ref: 'TCK-00012' },
+        { ref: 'TCK-00012', markedAt: today(), markedDay: '2026-12-12' },
+        { ref: 'TCK-00012', markedDay: '12/12' },
+      ]) {
+        const response = await post(server, { eventSlug: EVENT_SLUG, listReference: LIST, entries: [entry] })
+        expect(response.status).toBe(400)
+      }
+      expect(checkIn).not.toHaveBeenCalled()
     } finally {
       server.close()
     }
@@ -290,6 +352,30 @@ describe('POST /api/tickets/checkin/paper', () => {
     }
   })
 
+  it('la X sin hora de otra jornada va al rastro de ese día, no a la hora de la carga', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const { client, upserts } = fakeSupabase({
+      tickets: [{ id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00012' }],
+    })
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 0, reason: 'not_single_day' }))
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn: vi.fn(), lockTicketDayFromPaper } }),
+    )
+    try {
+      const day = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+      })
+      const body = await (
+        await post(server, { eventSlug: EVENT_SLUG, listReference: LIST, entries: [{ ref: 'TCK-00012', markedDay: day }] })
+      ).json()
+      expect(body.results[0]).toMatchObject({ outcome: 'other_day', timeUnknown: true })
+      const row = upserts.find((u) => u.table === 'checkin_scan_events').values[0]
+      expect(row.scanned_at).toBe(new Date(`${day}T12:00:00-03:00`).toISOString())
+    } finally {
+      server.close()
+    }
+  })
+
   it('si no se puede fijar el día del papel, la fila lo avisa y el lote sigue', async () => {
     readSessionFromRequest.mockResolvedValue(coordinator())
     const { client } = fakeSupabase({
@@ -387,6 +473,95 @@ describe('POST /api/tickets/checkin/paper', () => {
       expect((await post(server, body)).status).toBe(403)
       readSessionFromRequest.mockResolvedValue(coordinator())
       expect((await post(server, { ...body, eventSlug: 'otro-evento' })).status).toBe(403)
+    } finally {
+      server.close()
+    }
+  })
+})
+
+describe('POST /api/tickets/checkin/paper: lote cortado a mitad', () => {
+  const today = () => new Date(Date.now() - 60_000).toISOString()
+  const tickets = [
+    { id: 't-1', qr_token: 'qr-1', event_id: EVENT_ID, ticket_code: 'TCK-00001' },
+    { id: 't-2', qr_token: 'qr-2', event_id: EVENT_ID, ticket_code: 'TCK-00002' },
+  ]
+
+  it('si la base se cae en la segunda fila, el lote falla y el reintento no duplica la primera', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const admitted = new Map()
+    let down = true
+    const checkIn = vi.fn(async (qrToken, gate) => {
+      if (qrToken === 'qr-2' && down) throw new HttpError(503, 'Base caída.')
+      if (admitted.has(qrToken)) {
+        throw new HttpError(409, 'Esta entrada ya fue utilizada para esta jornada.', { code: 'PLU06' })
+      }
+      admitted.set(qrToken, gate)
+      return { checkIn: { id: `in-${qrToken}` } }
+    })
+    const { client, upserts } = fakeSupabase({
+      tickets,
+      checkIns: [{ scanned_at: '2026-12-12T10:00:00-03:00', gate: `Planilla ${LIST}`, scanned_by_label: 'coord' }],
+    })
+    const server = listen(
+      buildApp({ supabaseAdmin: client, ticketRepository: { checkIn, setPaperCheckInTime: async () => true } }),
+    )
+    const batch = {
+      eventSlug: EVENT_SLUG,
+      listReference: LIST,
+      entries: [
+        { ref: 'TCK-00001', markedAt: today() },
+        { ref: 'TCK-00002', markedAt: today() },
+      ],
+    }
+    try {
+      const failed = await post(server, batch)
+      expect(failed.status).toBe(503)
+      // Lo que entró antes del corte queda en el rastro (auditoría 10/12):
+      // antes no dejaba huella y el reenvío lo anotaba como "ya usada".
+      const scanRows = () => upserts.filter((u) => u.table === 'checkin_scan_events').flatMap((u) => u.values)
+      expect(scanRows()).toEqual([expect.objectContaining({ ticket_id: 't-1', outcome: 'checked_in' })])
+      const firstClientId = scanRows()[0].client_id
+
+      down = false
+      const body = await (await post(server, batch)).json()
+      expect(body.results).toEqual([
+        {
+          ref: 'TCK-00001',
+          outcome: 'already_used',
+          // La misma planilla: la pantalla lo muestra como ya cargado, no como conflicto.
+          previous: { at: '2026-12-12T10:00:00-03:00', gate: `Planilla ${LIST}`, sameList: true },
+        },
+        { ref: 'TCK-00002', outcome: 'checked_in' },
+      ])
+      expect([...admitted.keys()]).toEqual(['qr-1', 'qr-2'])
+      // En el reenvío, el "ya usada" de esta misma planilla es su propio
+      // ingreso: en el rastro va como ingreso, con el mismo client_id (el
+      // índice único lo deduplica), nunca como "QR copiado".
+      const resent = scanRows().slice(1)
+      expect(resent).toEqual([
+        expect.objectContaining({ ticket_id: 't-1', outcome: 'checked_in', client_id: firstClientId, error_code: null }),
+        expect.objectContaining({ ticket_id: 't-2', outcome: 'checked_in' }),
+      ])
+    } finally {
+      server.close()
+    }
+  })
+
+  it('un 429 del motor corta el lote en vez de marcar la fila como inválida', async () => {
+    readSessionFromRequest.mockResolvedValue(coordinator())
+    const checkIn = vi.fn(async () => {
+      throw new HttpError(429, 'Demasiados ingresos seguidos.')
+    })
+    const { client, upserts } = fakeSupabase({ tickets })
+    const server = listen(buildApp({ supabaseAdmin: client, ticketRepository: { checkIn } }))
+    try {
+      const response = await post(server, {
+        eventSlug: EVENT_SLUG,
+        listReference: LIST,
+        entries: [{ ref: 'TCK-00001', markedAt: today() }],
+      })
+      expect(response.status).toBe(429)
+      expect(upserts.filter((u) => u.table === 'checkin_scan_events')).toEqual([])
     } finally {
       server.close()
     }

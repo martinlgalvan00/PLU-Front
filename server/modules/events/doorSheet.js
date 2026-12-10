@@ -20,7 +20,7 @@ import { assertSupabaseResult } from '../../lib/supabaseRpc.js'
 import { isMissingSchema, loadDoorRoster, selectAll, selectIn } from './doorRoster.js'
 
 const TICKET_COLUMNS =
-  'id, ticket_code, gate_code, attendee_name, attendee_dni, status, ticket_type_id, credential_label, access_activated_at, order_id'
+  'id, ticket_code, gate_code, attendee_name, attendee_dni, status, ticket_type_id, credential_label, credential_scopes, access_activated_at, order_id'
 
 /** Misma forma que espera `parsePaperRef` para una inscripción. */
 export function registrationPaperRef(registrationId) {
@@ -124,6 +124,8 @@ export function assembleDoorSheet({
       status: ticket.status ?? null,
       gateCode: ticket.gate_code ?? '',
       ticketCode: ticket.ticket_code ?? '',
+      // Qué puertas abre (para la lista del puesto, filtrada por zona).
+      credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : null,
       access: ticketAccess(type, daysByType.get(ticket.ticket_type_id) ?? [], ticket.access_activated_at),
       competesDay: null,
       checkIns: sortEntries(entriesByTicket.get(ticket.id)),

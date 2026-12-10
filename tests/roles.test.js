@@ -242,9 +242,10 @@ describe('roles', () => {
         'admin.checkin.execute',
         'admin.checkin.audit',
         'admin.event_team.write',
-        'admin.tickets.enable',
         'admin.checkin.override',
       ])
+      // Sin plata: no habilita órdenes de entradas ni ve comprobantes.
+      expect(canEnableTicketOrders(coordinator)).toBe(false)
       expect(getAllowedAdminSections(coordinator)).toEqual(['events'])
       expect(isCheckinOnly(coordinator)).toBe(false)
       expect(
@@ -269,7 +270,6 @@ describe('roles', () => {
       expect(canManageEventTeam(coordinator)).toBe(true)
       expect(canManageUsers(coordinator)).toBe(false)
       expect(canApproveManualPayments(coordinator)).toBe(false)
-      expect(canEnableTicketOrders(coordinator)).toBe(true)
       expect(canOverrideCheckIn(coordinator)).toBe(true)
       expect(canSetTicketAccessWindow(coordinator)).toBe(true)
       expect(

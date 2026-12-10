@@ -1951,6 +1951,15 @@ export function createAthleteRoutes({
           throw new HttpError(401, 'Credenciales invalidas.')
         }
         await clearIdentityFailures(identity)
+        // /acceder prueba primero el login de staff, y ese 401 suma un fallo al
+        // mail en `staff_login`. Una persona de puerta que también es atleta
+        // juntaba fallos con cada ingreso correcto a su cuenta y terminaba con
+        // la contraseña de la puerta bloqueada (auditoría 10/12). Sólo con la
+        // casilla probada: si no, cualquiera que diera de alta un atleta con el
+        // mail de un guardia le borraría los fallos a su cuenta de staff.
+        if (row.email_verified_at) {
+          await clearIdentityFailures({ ...identity, scope: IDENTITY_SCOPES.staffLogin })
+        }
         const remember = req.validatedBody.remember === true
         const session = await createAthleteSession({
           client: client(),

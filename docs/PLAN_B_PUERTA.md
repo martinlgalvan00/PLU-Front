@@ -66,11 +66,23 @@ Lo decide **solo el responsable de puerta**.
    domingo traba el domingo, no el sábado.
 6. Si se usó la **planilla de puerta completa en Excel** (Zonas y seguridad →
    Papel → "Planilla en Excel"), se sube ese mismo archivo marcado en
-   "Cargar la planilla marcada": cada fila con algo en **Ingresó (X)** y una
-   **Hora** se carga sola por el mismo camino. Antes de enviar muestra cuántas
-   filas están marcadas y cuáles no se entienden (sin hora, sin código, código
-   repetido). Elegir bien el **día de las marcas**: es el que traba los pases
-   de 1 día.
+   "Cargar la planilla marcada": cada fila con algo en **Ingresó (X)** se
+   carga sola por el mismo camino. Con **Hora**, el ingreso queda con esa hora;
+   con la X sola, entra con el **día de las marcas** y queda como "hora no
+   anotada" (registra la hora de la carga, no inventa otra). Antes de enviar
+   muestra cuántas filas están marcadas y cuáles no se entienden (sin código,
+   código repetido, hora ilegible). Elegir bien el **día de las marcas**: es
+   el que traba los pases de 1 día.
+7. **Lista del puesto en el teléfono.** Cada guardia baja desde su puesto
+   (abajo, "Respaldo sin sistema" → **Bajar lista (PDF)**) la lista de quienes
+   pueden entrar por su puerta: nombre, tipo, días, la **primera mitad del
+   código** (ABC-•••) y los **últimos 4 del DNI**. El código entero no va: abre
+   la puerta dictado, y un PDF reenviado o un teléfono perdido daría los de
+   toda la zona. Si alguien dicta el código, se coteja que empiece igual y que
+   el nombre y los últimos 4 coincidan. Se abre sin señal y se busca con la lupa del lector
+   de PDF. Las marcas van en papel (nombre o código, hora, iniciales) y las
+   carga el responsable. Se baja **con señal al empezar el turno** y se abre
+   una vez para que quede en el teléfono. Es de uso interno: no se reenvía.
 
 ## Prohibido
 
@@ -95,6 +107,10 @@ Lo decide **solo el responsable de puerta**.
       Documentos) y hoja de incidencias, en un sobre por puesto.
 - [ ] Planilla de puerta completa en Excel (Zonas y seguridad → Papel) bajada
       el mismo día, con todos: competidores y entradas, con código de puerta.
+- [ ] Cada guardia bajó la **lista del puesto en PDF** y la abrió una vez sin
+      señal (modo avión) para comprobar que se ve.
+- [ ] Al cambiar de guardia: **tocar Salir con señal** antes de pasar el
+      teléfono. Sin señal la sesión anterior puede quedar abierta.
 - [ ] Simulacro de 10 minutos: un ingreso bueno, uno repetido, uno de otro
       evento, uno con código de puerta y uno con el puesto en modo avión.
 - [ ] Avisar a los asistentes: **llevar el PDF descargado** (funciona sin

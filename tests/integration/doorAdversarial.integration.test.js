@@ -174,11 +174,14 @@ async function issue(typeId, count, eventRow = event) {
   )
 }
 
-function stationScan(cookie, code, { mode, eventRow = event } = {}) {
+function stationScan(cookie, code, { mode, eventRow = event, dniEntry } = {}) {
+  // Como la pestaña DNI: un DNI viaja con la marca de tipeado (sin ella, el
+  // servidor lo trata como leído por cámara y no busca a nadie).
+  const entry = dniEntry === undefined ? (String(code).startsWith('DNI:') ? 'typed' : null) : dniEntry
   return fetch(`${target.url}/api/tickets/checkin/station`, {
     method: 'POST',
     headers: authHeaders(cookie),
-    body: JSON.stringify({ eventSlug: eventRow.slug, code, ...(mode ? { mode } : {}) }),
+    body: JSON.stringify({ eventSlug: eventRow.slug, code, ...(mode ? { mode } : {}), ...(entry ? { dniEntry: entry } : {}) }),
   }).then(async (response) => ({ status: response.status, body: await response.json().catch(() => null) }))
 }
 
@@ -527,6 +530,79 @@ describe('baja y reemisión contra un ingreso en vuelo', { retry: 0 }, () => {
       expect(fresh.body.outcome).toBe(scan.body.outcome === 'checked_in' ? 'already_used' : 'checked_in')
       expect(await checkIns(ticket.id)).toHaveLength(1)
     }
+  })
+})
+
+describe('tercera vía: búsqueda por DNI completo en el puesto', { retry: 0 }, () => {
+  // Misma ruta que el QR (`DNI:<número>`, shared/stationDniCode.js): la base
+  // elige la credencial de ESTE evento que sirve en esa puerta y pasa por el
+  // mismo control de pago, día, zona y uso único.
+  const dniOf = async (ticketId) =>
+    must(await admin.from('tickets').select('attendee_dni').eq('id', ticketId).single()).attendee_dni
+
+  it('un DNI sin la marca de tipeado (leído por cámara) no busca a nadie ni registra', async () => {
+    const [[ticket]] = await issue(types.general, 1)
+    const dni = await dniOf(ticket.id)
+    for (const mode of ['preview', undefined]) {
+      const result = await stationScan(cookies.gateA, `DNI:${dni}`, { mode, dniEntry: null })
+      expect(result.status, JSON.stringify(result.body)).toBe(200)
+      expect(result.body.outcome).toBe('invalid')
+      expect(result.body).not.toHaveProperty('person')
+      expect(JSON.stringify(result.body)).not.toContain(dni)
+    }
+    expect(await checkIns(ticket.id)).toHaveLength(0)
+  })
+
+  it('identifica, registra una vez y la otra puerta ve "ya ingresó"; la respuesta no trae el DNI', async () => {
+    const [[ticket]] = await issue(types.general, 1)
+    const dni = await dniOf(ticket.id)
+
+    const preview = await stationScan(cookies.gateA, `DNI:${dni}`, { mode: 'preview' })
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200)
+    expect(preview.body.outcome).toBe('identified')
+    expect(await checkIns(ticket.id)).toHaveLength(0)
+
+    const commit = await stationScan(cookies.gateA, `DNI:${dni}`)
+    expect(commit.body?.outcome, JSON.stringify(commit)).toBe('checked_in')
+    const again = await stationScan(cookies.gateB, `DNI:${dni}`)
+    expect(again.body?.outcome, JSON.stringify(again)).toBe('already_used')
+    // El QR de la misma persona ya no abre: es el mismo ingreso.
+    expect((await stationScan(cookies.gateC, ticket.qr_token)).body?.outcome).toBe('already_used')
+    expect(await checkIns(ticket.id)).toHaveLength(1)
+    // El nombre de prueba es "Asistente <número>": se mira todo lo demás.
+    for (const response of [preview, commit, again]) {
+      const { person, ...rest } = response.body
+      const { name: _name, ...personRest } = person ?? {}
+      expect(JSON.stringify({ ...rest, person: personRest })).not.toContain(dni)
+    }
+  })
+
+  it('el DNI de alguien de otro evento, uno inexistente o uno parcial no registran nada', async () => {
+    const [[foreign]] = await issue(types.other, 1, otherEvent)
+    const foreignDni = await dniOf(foreign.id)
+    for (const code of [`DNI:${foreignDni}`, 'DNI:39999999', 'DNI:123456']) {
+      const result = await stationScan(cookies.gateA, code)
+      expect(result.body?.outcome, code).not.toBe('checked_in')
+    }
+    expect(await checkIns(foreign.id)).toHaveLength(0)
+  })
+
+  it('entrenador: en la puerta abre Espectador y en la entrada en calor ENTRENADOR, una vez cada una', async () => {
+    const [credentials] = await issue(types.coach, 1)
+    const dni = await dniOf(credentials[0].id)
+    expect((await stationScan(cookies.gateA, `DNI:${dni}`)).body?.outcome).toBe('checked_in')
+    expect((await stationScan(cookies.warmup, `DNI:${dni}`)).body?.outcome).toBe('checked_in')
+    expect((await stationScan(cookies.warmup, `DNI:${dni}`)).body?.outcome).toBe('already_used')
+    const rows = await checkIns(credentials.map((credential) => credential.id))
+    expect(rows).toHaveLength(2)
+    expect(new Set(rows.map((row) => row.ticket_id)).size).toBe(2)
+  })
+
+  it('una entrada solo del día 2 buscada por DNI hoy no entra', async () => {
+    const [[ticket]] = await issue(types.tomorrow, 1)
+    const result = await stationScan(cookies.gateA, `DNI:${await dniOf(ticket.id)}`)
+    expect(result.body?.outcome, JSON.stringify(result.body)).not.toBe('checked_in')
+    expect(await checkIns(ticket.id)).toHaveLength(0)
   })
 })
 

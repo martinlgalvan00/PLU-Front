@@ -192,8 +192,9 @@ function readMeta(sheets) {
  * Lee las hojas del archivo subido.
  *
  * Una fila cuenta como marcada si tiene algo en "Ingresó (X)" (que no sea
- * "no"/"0"/"-") o una hora. Toda fila marcada necesita referencia y hora: la
- * hora decide el día, y el día traba los pases de 1 día. Lo que no se entiende
+ * "no"/"0"/"-") o una hora. Toda fila marcada necesita referencia. Con hora,
+ * la hora decide el día; con la X sola, el día es el de las marcas y la hora
+ * queda como no anotada. El día traba los pases de 1 día. Lo que no se entiende
  * sale en `issues` con la fila de Excel y el motivo, y no se envía.
  *
  * @param {Array<{ sheet: string, data: unknown[][] }>} sheets
@@ -239,18 +240,24 @@ export function parseDoorSheet(sheets, { day, now = new Date() } = {}) {
     if (!ref) return issue('no_ref')
     if (!REF_PATTERN.test(ref)) return issue('bad_ref')
     if (seen.has(ref)) return issue('duplicate')
+    const operator = cellText(row, columns.initials).slice(0, 12)
+    const note = cellText(row, columns.note).slice(0, 200)
+    const extra = { ...(operator ? { operator } : {}), ...(note ? { note } : {}) }
+    // Sólo la X, sin hora: entra con el día de las marcas y sin hora. El
+    // servidor no la inventa: registra la de la carga y anota que no se anotó.
+    if (!hasValue(timeCell)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) return issue('no_time')
+      if (day > today) return issue('future')
+      seen.add(ref)
+      entries.push({ ref, markedDay: day, ...extra })
+      marks.push({ line, ref, name, markedAt: null, timeUnknown: true, otherDay: day !== today })
+      return
+    }
     const time = readMarkTime(timeCell, day)
     if (time.error) return issue(time.error)
     if (Date.parse(time.markedAt) > latest) return issue('future')
     seen.add(ref)
-    const operator = cellText(row, columns.initials).slice(0, 12)
-    const note = cellText(row, columns.note).slice(0, 200)
-    entries.push({
-      ref,
-      markedAt: time.markedAt,
-      ...(operator ? { operator } : {}),
-      ...(note ? { note } : {}),
-    })
+    entries.push({ ref, markedAt: time.markedAt, ...extra })
     marks.push({
       line,
       ref,
