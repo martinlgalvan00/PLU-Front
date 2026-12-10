@@ -2592,7 +2592,7 @@ export function createTicketRoutes({
       // Sin evento no hay inscripción que buscar: la respuesta sale recortada
       // (sin DNI, nacimiento ni foto) y alcanza con que la credencial exista.
       // Si no, cada consulta válida de un admin contaba como fallo.
-      memberCodeAttempts.record(
+      await memberCodeAttempts.record(
         accountKey,
         eventSlug ? Boolean(credential?.registration) : Boolean(credential),
       )
@@ -2626,7 +2626,7 @@ export function createTicketRoutes({
           if (error?.status === 404) return null
           throw error
         })
-      memberCodeAttempts.record(accountKey, Boolean(credential?.registration))
+      await memberCodeAttempts.record(accountKey, Boolean(credential?.registration))
       const path = credential?.registration ? credential?.athlete?.photo_path : null
       if (!path) throw new HttpError(404, 'Sin foto.')
       const supabase = getSupabaseAdmin?.()
@@ -3071,7 +3071,7 @@ export function createTicketRoutes({
     if (!allowed && (await isAthleteDoorCodeForEvent(req, gateCode))) {
       throw new HttpError(404, 'Entrada no encontrada.', { code: 'athlete_door_code' })
     }
-    doorCodeAttempts.record(accountKey, allowed)
+    await doorCodeAttempts.record(accountKey, allowed)
     if (!allowed) {
       logger.info('checkin.door_code_miss', { userId: accountKey || null })
       throw new HttpError(404, 'Entrada no encontrada.')
@@ -3156,7 +3156,7 @@ export function createTicketRoutes({
             if (!['event_scope', 'event_not_assigned'].includes(error?.details?.code)) throw error
           }
         }
-        doorCodeAttempts.record(accountKey, allowed)
+        await doorCodeAttempts.record(accountKey, allowed)
         if (!allowed) {
           logger.info('checkin.door_code_miss', { userId: accountKey || null })
           throw new HttpError(404, 'Credencial no encontrada.')
@@ -3183,6 +3183,8 @@ export function createTicketRoutes({
     maxFailures: 6,
     windowMs: 10 * 60_000,
     lockMs: 10 * 60_000,
+    // Compartido entre instancias: el tope de bajadas es por cuenta, no por lambda.
+    name: 'station-door-list',
   })
 
   async function stationEvent(req, eventSlug) {
@@ -3290,7 +3292,7 @@ export function createTicketRoutes({
     const targets = []
     for (const found of located.candidates) {
       try {
-        const target = matchStationCredential(req, event, found)
+        const target = await matchStationCredential(req, event, found)
         if (target) targets.push(target)
       } catch (error) {
         if (!error?.status || error.status >= 500) throw error
@@ -3324,7 +3326,7 @@ export function createTicketRoutes({
       }
     }
     if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
-    stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
+    await stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
     return chosen
   }
 
@@ -3374,17 +3376,17 @@ export function createTicketRoutes({
     return { registrationId, credential, eventId }
   }
 
-  function matchStationCredential(req, event, found) {
+  async function matchStationCredential(req, event, found) {
     if (found?.door && found.athleteDoor) {
       // Un código de atleta de otro evento (o sin inscripción) responde igual
       // que uno inexistente y suma al freno: no confirma que el código existe.
       const matchesEvent = Boolean(found.registrationId) && found.eventId === event.id
-      doorCodeAttempts.record(req.auth.user.id, matchesEvent)
+      await doorCodeAttempts.record(req.auth.user.id, matchesEvent)
       return matchesEvent ? { registrationId: found.registrationId, credential: found.credential } : null
     }
     if (found?.door) {
       const matchesEvent = found.ticket?.event_id === event.id
-      doorCodeAttempts.record(req.auth.user.id, matchesEvent)
+      await doorCodeAttempts.record(req.auth.user.id, matchesEvent)
       return matchesEvent
         ? {
             ticketId: found.ticket.id,
@@ -3613,7 +3615,7 @@ export function createTicketRoutes({
           code: 'door_list_throttled',
         })
       }
-      stationDoorListAttempts.record(attemptKey, false)
+      await stationDoorListAttempts.record(attemptKey, false)
       const client = getSupabaseAdmin?.()
       if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
       const zoneScope = user.securityZone?.scope ?? null
@@ -3906,7 +3908,7 @@ export function createTicketRoutes({
               fingerprint: lookup.dniLookup.fingerprint,
             })
           } else {
-            target = matchStationCredential(req, event, lookup)
+            target = await matchStationCredential(req, event, lookup)
           }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {

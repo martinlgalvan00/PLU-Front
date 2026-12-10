@@ -160,11 +160,24 @@ function clientAndEmailKey(req) {
   return `${clientKey(req)}|${email}`
 }
 
+/**
+ * Balde por IP del login de staff, con la puerta aparte. El cliente prueba
+ * primero este login y recién ante un 401 cae al de atleta (useAppData.login),
+ * así que en el wifi de la sede cada atleta que entra por /acceder gasta un
+ * cupo de esta IP. Con 200 compartidos, la contraseña de la puerta podía dar
+ * 429 justo en la fila. El login de la puerta manda `eventSlug` y cuenta en
+ * su propio balde (mismo tope): los atletas no se lo pueden comer.
+ */
+export function staffLoginIpKey(req) {
+  const eventSlug = String(req.body?.eventSlug ?? '').trim()
+  return eventSlug ? `${clientKey(req)}|puerta` : clientKey(req)
+}
+
 export const staffLoginIpLimiter = buildLimiter(
   15 * 60 * 1000,
   200,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
-  { name: 'staff-login-ip', mode: 'strict', skipInTest: true },
+  { name: 'staff-login-ip', mode: 'strict', skipInTest: true, keyGenerator: staffLoginIpKey },
 )
 
 export const staffLoginAccountLimiter = buildLimiter(
