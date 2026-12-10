@@ -32,7 +32,7 @@ import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFe
 import { setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
-import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
   listPending,
@@ -412,9 +412,23 @@ export default function SecurityStationPage({
   // Con ingresos en el teléfono y señal, la cola sale cada ~25 s (como en el
   // panel) y no sólo con el latido de un minuto. Cada ingreso conserva su
   // espera propia (backoff): esto no martilla al servidor.
+  // Los agotados vuelven a la cola cada ~5 min (B8): no sólo con el evento
+  // 'online', que con el wifi conectado y el servidor intermitente no llega.
+  const lastReopenRef = useRef(Date.now())
   useEffect(() => {
     const timer = setInterval(() => {
-      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) void syncOffline()
+      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) {
+        const now = Date.now()
+        const reopen = shouldReopenExhausted({
+          pending: pendingRef.current,
+          due: pendingDueRef.current,
+          online: navigator.onLine,
+          lastReopenAt: lastReopenRef.current,
+          now,
+        })
+        if (reopen) lastReopenRef.current = now
+        void syncOffline({ reopen })
+      }
     }, CHECKIN_SYNC.intervalMs)
     return () => clearInterval(timer)
   }, [syncOffline])
