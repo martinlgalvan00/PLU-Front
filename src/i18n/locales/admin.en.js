@@ -7875,6 +7875,8 @@ export default {
       watchedMark: 'watched',
       next: 'Next',
       replay: 'Watch again',
+      download: 'Download this video',
+      downloadHint: 'To send it on WhatsApp or show it offline.',
       play: 'Play video',
       allDone: 'Done: you watched every video.',
       ended: '“{{title}}” finished.',

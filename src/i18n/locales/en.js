@@ -1333,13 +1333,24 @@ export default {
       tutorial: {
         open: 'Tutorial',
         back: 'Back to the station',
-        hint: 'First time at the station? Watch the first tutorial video: it takes less than a minute.',
+        hint: 'First time at the station? Watch the first tutorial video: your whole shift in a minute.',
         hintAction: 'Watch tutorial',
       },
       guide: {
         title: 'How the station works',
-        lead: 'Seven short videos on the real screen. Start with the first one: it is all you need to open the gate. The rest cover each QR type and what to do when something goes wrong. Below: what each color means, what to do if something odd happens and what each credential looks like.',
+        lead: 'Nine short videos on the real screen, with the station sounds. Start with the first one: your whole shift in a minute. The rest cover each QR type, what each screen means and what to do when something goes wrong. Below: each color with when it shows up and what you do, what to do if something odd happens and what each credential looks like.',
         chapters: {
+          shift: {
+            title: 'Your shift, start to finish',
+            summary: 'Everything you do at the station, in order: sign in, check, scan and confirm, and close.',
+            steps: [
+              'Sign in with the link from the email. If it does not open, type the gate code from the email: once complete you are in.',
+              'The top shows your station: make sure it is yours. Sound on and volume up. It has to say Camera ready.',
+              'Point at the QR. Blue: check the face or the name. If it matches, Confirm entry. Green: let in.',
+              'If it is not green, they do not get in here: the line below tells you what to do. When in doubt, the desk.',
+              'If the signal drops, keep going. When you finish, wait until no number is left at the top right and tap Exit.',
+            ],
+          },
           athlete: {
             title: 'Athlete QR',
             summary: 'The competitor shows the QR from their account. The card shows their photo.',
@@ -1347,7 +1358,8 @@ export default {
               'Main gate: scan the QR from their account.',
               'The card says Competitor and shows their photo: check the face.',
               'If it is the same person, confirm. Green: they are in.',
-              'Warm-up area: check the Warm-up area line. If it says No, they are not competing or coaching anyone competing today: tap Deny.',
+              'Warm-up area: scan the same QR and check the Warm-up area line: it has to say Yes.',
+              'If they are not competing or coaching anyone competing today, the station stops them on its own in amber (does not open this zone): there is nothing to confirm.',
               'It says Yes and matches the photo: confirm.',
             ],
           },
@@ -1359,18 +1371,18 @@ export default {
               'No photo: check the name. It is valid even if someone else bought it.',
               'The Warm-up area line does not count at the main gate. If it matches, confirm.',
               'Warm-up area: scan the ENTRENADOR QR. The card says ENTRENADOR and Warm-up area: Yes.',
-              'Same name: confirm. If they show the Espectador QR, the card says No: ask for the ENTRENADOR QR.',
+              'Same name: confirm. If they show the Espectador QR, the station stops it in amber (does not open this zone): ask for the ENTRENADOR QR.',
             ],
           },
           spectator: {
             title: 'Spectator QR',
-            summary: 'A general ticket only opens the main gate. It does not get into the warm-up area.',
+            summary: 'A general ticket only opens the main gate. At the warm-up area the station stops it on its own.',
             steps: [
               'Main gate: scan the ticket.',
               'It says Entrada general and has no photo: check the name.',
               'The Warm-up area line does not count at the main gate. If it matches, confirm.',
-              'At the warm-up area, the Warm-up area line says No.',
-              'Tap Deny and send them to the main gate. If you confirm anyway, the station denies it in amber.',
+              'At the warm-up area the station stops it on its own: amber, does not open this zone. No card opens to confirm.',
+              'Nothing was recorded: send them to the main gate.',
             ],
           },
           scan: {
@@ -1404,6 +1416,18 @@ export default {
               'Send them to the accreditation desk.',
             ],
           },
+          states: {
+            title: 'Each screen: what happened and what you do',
+            summary: 'When the QR does not get in, the station tells you why. Six screens, one by one: when each one shows up and what you do.',
+            steps: [
+              'Amber · does not open this zone: the credential is valid, but for another gate. Tell them where to go.',
+              'Red · already entered: that QR already got in today; it shows when and through which gate. Not let in.',
+              'Red · not enabled: the ticket has no confirmed payment. Send them to the desk.',
+              'Red · QR expired: it is no longer valid (for example, it was for another day). It may only show after tapping Confirm. Send them to the desk.',
+              'Red · other event: it is a ticket for another competition. Send them to the desk.',
+              'Red · not found: the QR is not from PLU, is damaged or does not exist. Send them to the desk.',
+            ],
+          },
           offline: {
             title: 'Working without signal',
             summary: 'The station keeps working: it saves each entry on the phone and sends it on its own when internet is back.',
@@ -1416,8 +1440,8 @@ export default {
             ],
           },
         },
-        soundsTitle: 'What each color means',
-        soundsLead: 'Tap each one to hear how it sounds at the station.',
+        soundsTitle: 'What each screen means',
+        soundsLead: 'When it shows up and what you do. Tap each one to hear how it sounds at the station.',
         troubleTitle: 'If this happens, do this',
         trouble: [
           ['"Admission could not be confirmed"', 'Scan the same QR again. If they had already got in, the station recognises it and does not count it twice.'],
@@ -1428,14 +1452,33 @@ export default {
           ['The session expired', 'Sign in again with the gate code from the email. Entries saved offline are not lost: they are sent when you are back.'],
           ['Your shift ends', 'Before leaving, wait for signal and for the number at the top to disappear. If you leave with saved entries, they stay on this phone until someone signs in on it again.'],
         ],
+        // [name, when it shows up, what you do].
         sounds: {
-          identified: ['Blue · check and confirm', 'The code was read. Nobody has entered yet.'],
-          checkin_ok: ['Green · entry recorded', 'They are in. Scan the next person.'],
-          queued_offline: ['Dashed green · saved offline', 'Let in. Confirmed when internet is back.'],
-          already_used: ['Red · already entered', 'Shows when and through which gate. Not let in.'],
-          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate.'],
-          not_found: ['Red · not found', 'Not from this event or does not exist. Send them to the desk.'],
+          identified: ['Blue · check and confirm', 'The QR was read. Nobody has entered yet.', 'Check the face or the name. If it matches, Confirm entry; if not, Deny.'],
+          checkin_ok: ['Green · entry recorded', 'You confirmed and it was recorded.', 'Let in. Scan the next person.'],
+          queued_offline: ['Dashed green · saved offline', 'You confirmed without internet: it was saved on the phone.', 'Let in. It is sent on its own when the signal is back.'],
+          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use, or ask for their other QR if they have two.'],
+          already_used: ['Red · already entered', 'That QR already got in today. Usually a screenshot of a ticket someone else already used.', 'Not let in. If they say they did not get in, send them to the desk.'],
+          not_ready: ['Red · not enabled', 'The ticket exists, but the payment is not confirmed yet.', 'Not let in: send them to the desk.'],
+          expired: ['Red · QR expired', 'The ticket is no longer valid: for example, it was for another day. Shows after tapping Confirm.', 'Not let in: send them to the desk.'],
+          other_event: ['Red · other event', 'It is a ticket for another competition.', 'Not let in: send them to the desk.'],
+          not_found: ['Red · not found', 'The QR is not from PLU, is damaged or the code does not exist.', 'Not let in: send them to the desk.'],
+          offline_not_found: ['Amber · not on the list', 'Offline: the person was not on the list the phone downloaded.', 'Not let in: send them to the desk.'],
         },
+        checklist: [
+          ['Sign in', 'With the link from the email or the gate code.'],
+          ['Check', 'Your station at the top, sound up and Camera ready.'],
+          ['Scan and confirm', 'Blue: check. It matches: Confirm entry. Green: let in.'],
+          ['If it is not green', 'Not let in: read what to do below. When in doubt, the desk.'],
+          ['When you finish', 'No number at the top right, then tap Exit.'],
+        ],
+        legend: [
+          ['brand', 'Blue', 'Check and confirm. Not in yet.'],
+          ['success', 'Green', 'Let in. Recorded.'],
+          ['offline', 'Dashed green', 'Let in. Sent when the signal is back.'],
+          ['warning', 'Amber', 'Not through here: another gate, or check.'],
+          ['danger', 'Red', 'Not let in. Send them to the desk.'],
+        ],
         credentialsTitle: 'What the credentials look like',
         credentialsLead: 'The three QRs people will show you in line: what each one opens and what to check.',
         practice: {
@@ -1448,7 +1491,7 @@ export default {
         credentials: {
           athlete: {
             title: 'Athlete',
-            opens: 'Main gate. Warm-up area only if the card says Yes. If it says No, they are not competing or coaching anyone competing today.',
+            opens: 'Main gate. Warm-up area only if the card says Yes. If they are not competing or coaching anyone competing today, the station stops them on its own in amber.',
             alt: 'Competitor gate pass: verdict, name, QR with the PLU logo and live clock',
             checks: [
               'It is the QR from their account, not a ticket: PLU logo in the middle and a ring moving around it.',
@@ -1464,7 +1507,7 @@ export default {
             checks: [
               'The pass has two tabs, Entrenador and Espectador, and Credential says which one is showing.',
               'No photo: check the name. It is valid even if someone else bought it.',
-              'At the warm-up area, if they show the Espectador QR, the card says No: ask for the ENTRENADOR QR.',
+              'At the warm-up area, if they show the Espectador QR, the station stops it in amber: ask for the ENTRENADOR QR.',
               'It can be on the buyer\'s phone, printed or in the email PDF: it scans the same.',
             ],
           },
@@ -1475,7 +1518,7 @@ export default {
             checks: [
               'It is a ticket: PLU logo in the middle, "Ready for entry" and the holder\'s name.',
               'No photo: check the name on the ticket.',
-              'At the warm-up area the card says No: send them to the main gate.',
+              'At the warm-up area the station stops it in amber: send them to the main gate.',
               'It can also be printed or in the email PDF: it scans the same.',
             ],
           },

@@ -3045,6 +3045,51 @@
   outline-offset: -2px;
 }
 
+/* Descargar el capítulo: fila tocable, discreta, del mismo peso que los
+   pasos en texto. */
+.door-guide__download {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.door-guide__download:hover {
+  background: var(--admin-control-hover);
+}
+
+.door-guide__download:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.door-guide__download svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.door-guide__download span {
+  display: grid;
+  gap: 1px;
+}
+
+.door-guide__download strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.door-guide__download small {
+  color: var(--admin-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
 /* Pasos en texto: la alternativa al video, plegada. */
 .door-guide__steps-toggle summary {
   align-items: center;
@@ -3117,7 +3162,9 @@
 .door-guide__progress {
   display: grid;
   gap: 4px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Un segmento por capítulo (4 en la puerta del panel, 8 en el puesto). */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   margin-bottom: 6px;
   max-width: 220px;
 }
@@ -3369,6 +3416,14 @@
   color: var(--admin-ink-muted);
   font-size: 12.5px;
   line-height: 1.35;
+}
+
+/* Qué hacés: la instrucción, en tinta plena debajo de cuándo aparece (como
+   la línea "qué hacer" del veredicto real). */
+.door-guide__result-copy .door-guide__result-action {
+  color: var(--admin-ink);
+  font-weight: 600;
+  margin-top: 2px;
 }
 
 .door-guide__result-sound {
