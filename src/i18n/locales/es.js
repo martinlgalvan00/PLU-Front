@@ -1292,7 +1292,7 @@ export default {
     station: {
       practice: {
         badge: 'Práctica',
-        admitted: 'Práctica · así se ve un ingreso confirmado',
+        admitted: 'Práctica: no entró nadie',
         note: 'QR de entrenamiento: no registra ingresos ni habilita a nadie.',
         names: {
           athlete: 'Atleta de práctica',

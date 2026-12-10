@@ -1280,7 +1280,7 @@ export default {
     station: {
       practice: {
         badge: 'Practice',
-        admitted: 'Practice · this is what a confirmed entry looks like',
+        admitted: 'Practice: nobody was admitted',
         note: 'Training QR: it records no entry and admits no one.',
         names: {
           athlete: 'Practice athlete',
