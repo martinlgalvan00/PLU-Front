@@ -196,14 +196,15 @@ describe('GET /api/tickets/checkin/station/:slug/door-list', () => {
         kind: 'ticket',
         name: 'Ana Ruiz',
         typeName: 'Entrada general',
-        gateCode: 'K4M-7QP',
+        // Sólo la primera mitad: el código entero abre la puerta dictado.
+        gateCode: 'K4M-•••',
         documentLast4: '3456',
         access: { mode: 'all' },
         competesDay: null,
         entered: { at: '2099-12-06T13:05:00Z', gate: 'Puerta general' },
       })
       const text = JSON.stringify(body)
-      for (const secret of ['30123456', '30.123.456', '40111222', '@correo', '5555', 'TCK-', 'INS-']) {
+      for (const secret of ['30123456', '30.123.456', '40111222', '@correo', '5555', 'TCK-', 'INS-', '7QP', '2WX', '6PQ']) {
         expect(text).not.toContain(secret)
       }
       expect(inserts).toEqual([

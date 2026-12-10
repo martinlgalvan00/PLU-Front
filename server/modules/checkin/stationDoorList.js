@@ -12,12 +12,16 @@
  * - sólo quien abre la zona de la cuenta, si tiene una;
  * - del DNI, sólo los últimos cuatro: alcanzan para cotejar con el documento
  *   en la mano sin llevarse el padrón;
- * - ni mail ni teléfono ni la referencia de la planilla: el puesto no carga papel.
+ * - ni mail ni teléfono ni la referencia de la planilla: el puesto no carga papel;
+ * - del código XXX-XXX, sólo la primera mitad (auditoría 10/12): entero abre la
+ *   puerta dictado, y un PDF que se reenvía o un teléfono perdido daba los
+ *   códigos de toda la zona.
  */
 import {
   canZoneScanCredential,
   credentialOpensZone,
 } from '../../../src/services/securityZoneService.js'
+import { maskGateCode } from '../../../src/lib/ticketGateCode.js'
 
 const READY_STATUS = Object.freeze({ ticket: 'pagada', registration: 'confirmada' })
 
@@ -47,7 +51,7 @@ export function projectStationDoorList(rows = [], { zoneScope = null } = {}) {
         kind: row.kind,
         name: String(row.name ?? ''),
         typeName: row.kind === 'ticket' ? String(row.typeName ?? '') : null,
-        gateCode: String(row.gateCode ?? ''),
+        gateCode: maskGateCode(row.gateCode),
         documentLast4: documentLast4(row.documentId),
         access: row.access ?? { mode: 'all' },
         competesDay: row.competesDay ?? null,

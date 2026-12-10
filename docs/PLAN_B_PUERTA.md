@@ -75,8 +75,11 @@ Lo decide **solo el responsable de puerta**.
    el que traba los pases de 1 día.
 7. **Lista del puesto en el teléfono.** Cada guardia baja desde su puesto
    (abajo, "Respaldo sin sistema" → **Bajar lista (PDF)**) la lista de quienes
-   pueden entrar por su puerta: nombre, tipo, días, código XXX-XXX y los
-   **últimos 4 del DNI**. Se abre sin señal y se busca con la lupa del lector
+   pueden entrar por su puerta: nombre, tipo, días, la **primera mitad del
+   código** (ABC-•••) y los **últimos 4 del DNI**. El código entero no va: abre
+   la puerta dictado, y un PDF reenviado o un teléfono perdido daría los de
+   toda la zona. Si alguien dicta el código, se coteja que empiece igual y que
+   el nombre y los últimos 4 coincidan. Se abre sin señal y se busca con la lupa del lector
    de PDF. Las marcas van en papel (nombre o código, hora, iniciales) y las
    carga el responsable. Se baja **con señal al empezar el turno** y se abre
    una vez para que quede en el teléfono. Es de uso interno: no se reenvía.

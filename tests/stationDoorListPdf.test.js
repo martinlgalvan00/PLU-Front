@@ -60,7 +60,8 @@ describe('lista de respaldo del puesto en PDF', () => {
 
   it('cada renglón trae tipo, días, los últimos 4 del DNI y el ingreso previo', () => {
     const rows = stationDoorListRows(DATA, { locale: 'es', t })
-    expect(rows[0]).toMatchObject({ letter: 'A', name: 'Ána Ruiz', code: 'K4M-7QP' })
+    // Aunque llegue entero (servidor viejo), la lista imprime sólo la mitad.
+    expect(rows[0]).toMatchObject({ letter: 'A', name: 'Ána Ruiz', code: 'K4M-•••' })
     expect(rows[0].detail).toContain('Entrada general')
     expect(rows[0].detail).toContain('Todos los días')
     expect(rows[0].detail).toContain('DNI termina en 3456')
@@ -78,9 +79,10 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(Math.round(page.getWidth())).toBe(90)
     expect(Math.round(page.getHeight())).toBe(190)
     const text = pdf.output()
-    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-7QP', 'DNI termina en 3456']) {
+    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', 'DNI termina en 3456']) {
       expect(text).toContain(expected)
     }
+    expect(text).not.toContain('7QP')
   })
 
   it('con muchas personas pasa de página y numera', () => {
