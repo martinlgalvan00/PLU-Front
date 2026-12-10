@@ -66,6 +66,8 @@ const ALLOWLIST_TICKET = {
     qrToken: 'qr-1',
     ticketCode: 'TCK-1',
     status: 'pagada',
+    validFrom: '2020-01-01T03:00:00Z',
+    validUntil: '2099-01-01T03:00:00Z',
     attendeeName: 'Ana Torres',
     attendeeDni: '30111222',
     credentialScopes: ['gate_tickets'],

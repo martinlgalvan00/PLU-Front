@@ -40,6 +40,7 @@ import { checkinAllowlistCache } from '../lib/checkinAllowlistCache.js'
 import {
   ALLOWLIST_SHAPE_REVISION,
   assertOfflineScanSameDay,
+  reviewExpiredOfflineScan,
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
@@ -63,7 +64,9 @@ import { PROOF_BUCKET } from '../lib/supabaseAdmin.js'
 async function loadTicketBeforeCheckIn(repository, qrToken) {
   if (typeof repository.locateTicketForCheckIn === 'function') {
     const located = await repository.locateTicketForCheckIn(qrToken)
-    if (!located) throw new HttpError(404, 'Entrada no encontrada.')
+    // Con código: es un veredicto ("no existe"), no una falla de red. Sin él,
+    // la cola del puesto lo reintentaba hasta agotarse (B6).
+    if (!located) throw new HttpError(404, 'Entrada no encontrada.', { code: 'PLU02' })
     // Con el slug, el alcance del puesto se compara sin otra ida a la base.
     return located.event_slug ? { ticket: located, event: { slug: located.event_slug } } : { ticket: located }
   }
@@ -1078,9 +1081,12 @@ export function createTicketRoutes({
   /** Suma al conflicto PLU06 cuándo, dónde y si fue esta misma cuenta. */
   async function attachExistingCheckIn(error, req, target) {
     if (error?.details?.code !== 'PLU06') return
+    const device = req.validatedBody?.deviceId ?? null
     const checkIn = await describeExistingCheckIn(getSupabaseAdmin?.(), {
       ...target,
       userId: req.auth?.user?.id ?? null,
+      // La cola del puesto manda su dispositivo; el panel, no (queda null).
+      deviceId: device ? `station:${device}` : null,
     })
     if (checkIn) error.details = { ...error.details, checkIn }
   }
@@ -3239,6 +3245,9 @@ export function createTicketRoutes({
 
   const stationScanSchema = z.object({
     code: z.string().trim().min(1).max(500),
+    // Id de este teléfono: queda en el rastro del ingreso en vivo, así un
+    // PLU06 de la misma cuenta en otro teléfono no se toma por propio.
+    deviceId: z.string().trim().min(1).max(120).optional(),
     eventSlug: z.string().trim().min(1).max(200),
     // `preview` identifica a la persona sin registrar el ingreso: Seguridad
     // coteja la ficha y confirma con un segundo envío sin `mode` (o `commit`),
@@ -3812,7 +3821,10 @@ export function createTicketRoutes({
           await recordStationSync(req, body, { eventId, gate, zoneScope, outcome: 'checked_in' })
         }
         res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
-      } catch (error) {
+      } catch (caught) {
+        // B7: vencida al sincronizar, pero el escaneo fue dentro de la vigencia.
+        const error =
+          (body.kind === 'ticket' && reviewExpiredOfflineScan(caught, ticket, body.offlineScannedAt)) || caught
         await attachExistingCheckIn(error, req, {
           ticketId: ticket?.ticket?.id ?? null,
           registrationId: body.kind === 'registration' ? body.registrationId : null,
@@ -3859,6 +3871,8 @@ export function createTicketRoutes({
     if (error?.details?.code !== 'PLU06') return false
     const checkIn = error.details.checkIn
     if (checkIn?.byCurrentAccount !== true) return false
+    // Misma cuenta, otro teléfono: es un doble ingreso, no la respuesta perdida.
+    if (checkIn.byThisDevice === false) return false
     const admittedAt = Date.parse(checkIn.at ?? '')
     const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
     if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
@@ -3935,7 +3949,15 @@ export function createTicketRoutes({
         timing.mark('event')
         const gate = resolveGateLabel(req)
         const zoneScope = req.auth.user.securityZone?.scope ?? null
-        const scan = { eventId: event.id, gate, zoneScope, actorLabel: scanActor(req), evidence: 'server' }
+        const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
+        const scan = {
+          eventId: event.id,
+          gate,
+          zoneScope,
+          actorLabel: scanActor(req),
+          evidence: 'server',
+          ...(stationDevice ? { metadata: { stationDevice } } : {}),
+        }
         let outcome
         let target = null
         let personRead = null
@@ -3947,6 +3969,7 @@ export function createTicketRoutes({
             // El rastro dice que entró por DNI y con qué huella (con clave),
             // nunca el número. Tampoco va el DNI a los logs.
             scan.metadata = {
+              ...scan.metadata,
               lookup: { via: `dni_${lookup.dniLookup.via}`, fingerprint: lookup.dniLookup.fingerprint },
             }
             logger.info('checkin.station_dni_lookup', {
@@ -4069,6 +4092,7 @@ export function createTicketRoutes({
                 // Con esto el puesto reconoce su propio ingreso cuando la
                 // respuesta anterior se perdió (ver resolveStationReplay).
                 userId: req.auth.user.id,
+                deviceId: stationDevice,
               })
             : null,
           // El registro de escaneos no tiene "otro evento": queda como inválido
@@ -4100,6 +4124,7 @@ export function createTicketRoutes({
                   at: previous.at,
                   gate: previous.gate,
                   byCurrentAccount: previous.byCurrentAccount,
+                  byThisDevice: previous.byThisDevice ?? null,
                 },
               }
             : {}),
@@ -4536,7 +4561,9 @@ export function createTicketRoutes({
         },
       })
       res.json({ ...result, serverNow: new Date().toISOString() })
-    } catch (error) {
+    } catch (caught) {
+      // Vencida al sincronizar, pero escaneada sin señal dentro de la vigencia.
+      const error = reviewExpiredOfflineScan(caught, ticket, req.body?.offlineScannedAt) || caught
       await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null })
       // Un token que no resolvió a ninguna entrada no tiene event_id que
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el

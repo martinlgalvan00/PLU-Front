@@ -477,6 +477,24 @@ describe('syncPendingCheckins', () => {
     expect(noteSyncJournal).toHaveBeenCalledWith(expect.objectContaining({ localId: 'a', status: 'synced' }))
   })
 
+  // t5-5: el servidor ahora dice también si fue este teléfono. La misma cuenta
+  // en otro teléfono, aunque sea a la misma hora del envío, es un doble ingreso.
+  it('PLU06 de esta cuenta pero de otro teléfono, a la hora del envío: es conflicto', async () => {
+    pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T09:59:00.000Z' })
+    checkInTicket.mockRejectedValue(
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn: { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true, byThisDevice: false },
+      }),
+    )
+
+    const [result] = await syncPendingCheckins()
+
+    expect(result.outcome).not.toBe('ok')
+    expect(conflicts).toHaveLength(1)
+  })
+
   // Auditoría 09/12 (A-04): el servidor solo dice "fue esta cuenta", y la
   // cuenta puede estar en otro teléfono. Sin un envío propio cerca de esa
   // hora, el PLU06 es otro escaneo del mismo QR: un doble ingreso.
@@ -591,6 +609,48 @@ describe('syncPendingCheckins', () => {
 
     expect(result.outcome).toBe('conflict')
     expect(conflicts).toHaveLength(1)
+  })
+
+  // t5-6: con el motor, el propio ingreso registrado con otra clave (el
+  // escaneo en vivo que quedó en duda y pasó a la cola) salía como conflicto:
+  // la persona del puesto veía un doble ingreso que no existió.
+  describe('motor encendido: el propio ingreso con otra clave', () => {
+    const engineConflict = (checkIn) =>
+      apiError(409, {
+        code: 'PLU06',
+        alreadyUsed: true,
+        checkIn,
+        accreditation: { outcome: 'ALREADY_CHECKED_IN', replayed: false, retryable: false },
+      })
+    const AT = { at: '2026-12-05T10:00:00.000Z', gate: 'Puerta 1', byCurrentAccount: true }
+
+    it('confirmado por el servidor como de este teléfono, a la hora del escaneo: sincronizado', async () => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T10:00:20.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice: true }))
+
+      const [result] = await syncPendingCheckins()
+
+      expect(result.outcome).toBe('ok')
+      expect(conflicts).toHaveLength(0)
+    })
+
+    it('de este teléfono pero horas antes del escaneo: es otro ingreso, conflicto', async () => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T18:00:00.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice: true }))
+
+      expect((await syncPendingCheckins())[0].outcome).toBe('conflict')
+    })
+
+    it.each([
+      ['sin dato del teléfono', undefined],
+      ['otro teléfono', false],
+    ])('%s: sigue siendo conflicto', async (_label, byThisDevice) => {
+      pending.push({ ...ticketEntry('a'), queuedAt: '2026-12-05T10:00:20.000Z' })
+      checkInTicket.mockRejectedValue(engineConflict({ ...AT, byThisDevice }))
+
+      expect((await syncPendingCheckins())[0].outcome).toBe('conflict')
+      expect(conflicts).toHaveLength(1)
+    })
   })
 
   it('PLU06 de esta cuenta pero ANTERIOR al escaneo offline es un doble ingreso: conflicto', async () => {

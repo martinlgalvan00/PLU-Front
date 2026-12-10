@@ -3,6 +3,7 @@ import { apiRequest } from '../lib/api.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
 import { doorDate } from '../lib/doorClock.js'
 import { normalizeSignedCredentialText } from '../../shared/ticketCredential.js'
+import { withBundleSibling } from '../lib/offlineCheckinDb.js'
 import {
   SIGNED_OFFLINE_STATE,
   acceptSignedManifest,
@@ -180,7 +181,7 @@ export async function judgeSignedTicketOffline(eventSlug, code, allowlist) {
       // Vigente, ya usada o no habilitada: lo dice el mismo veredicto que el
       // resto de las entradas (zona, jornada, ingreso local en este teléfono).
       return {
-        found: { kind: 'ticket', entry: result.entry },
+        found: withBundleSibling(allowlist, { kind: 'ticket', entry: result.entry }, now),
         signedCredential: normalizeSignedCredentialText(code),
       }
   }

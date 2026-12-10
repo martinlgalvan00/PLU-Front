@@ -305,11 +305,17 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
         } else if (isAlreadyAdmittedConflict(error)) {
           // Ya estaba registrado por esta misma cuenta: es este ingreso, que
           // llegó antes y cuya respuesta se perdió. Queda sincronizado.
-          // Con el motor (`accreditation` en la respuesta) eso no puede pasar:
-          // el propio ingreso vuelve como replay 200 bajo la misma clave, así
-          // que un PLU06 es siempre otro ingreso (otro teléfono, misma cuenta).
+          // Con el motor (`accreditation` en la respuesta), el envío de esta
+          // misma entrada vuelve como replay 200 bajo su clave. Un PLU06 puede
+          // ser igual el propio ingreso registrado con OTRA clave: el escaneo
+          // en vivo que quedó en duda y el puesto pasó a la cola sin señal.
+          // Se toma por propio solo si el servidor confirma que fue este
+          // teléfono (`byThisDevice`); sin ese dato, como antes, es conflicto
+          // (la misma cuenta puede estar en otro teléfono).
           const viaEngine = Boolean(error?.body?.accreditation)
-          outcome = !viaEngine && isSameQueuedAdmission(existingCheckIn(error), entry) ? 'ok' : 'conflict'
+          const previous = existingCheckIn(error)
+          const own = isSameQueuedAdmission(previous, entry) && (!viaEngine || previous?.byThisDevice === true)
+          outcome = own ? 'ok' : 'conflict'
           reason = outcome === 'ok' ? null : (error?.body?.code ?? null)
         } else {
           outcome = 'rejected'

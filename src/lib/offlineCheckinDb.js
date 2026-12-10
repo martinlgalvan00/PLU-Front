@@ -13,6 +13,7 @@ import {
   TICKET_ACCESS_USAGE_MODE,
 } from './ticketValidityPolicy.js'
 import { normalizeGateCode } from './ticketGateCode.js'
+import { WARMUP_ZONE_SCOPE } from './warmupAccess.js'
 
 /**
  * offlineCheckinDb.js — PLU ARG
@@ -166,15 +167,39 @@ function hasTicketAdmit(admits, ticketKey, windowKey) {
   return Boolean(days && (days.has(null) || days.has(windowKey)))
 }
 
-function todayRegistrationIds(entries, now = doorDate()) {
-  const today = competitorAccessWindowKey(now)
+function todayRegistrationIds(entries, now = doorDate(), windowKey = competitorAccessWindowKey(now)) {
   const ids = new Set()
   for (const entry of entries ?? []) {
-    if (entry && typeof entry === 'object' && entry.registrationId && entry.windowKey === today) {
+    if (entry && typeof entry === 'object' && entry.registrationId && entry.windowKey === windowKey) {
       ids.add(entry.registrationId)
     }
   }
   return ids
+}
+
+/**
+ * Clave del ingreso de un competidor en este teléfono, la misma que usa el
+ * servidor: la puerta general es un ingreso por día (`event_day:…`) y la
+ * entrada en calor otro aparte (`warmup:event_day:…`). Sin la zona, el
+ * ingreso a la puerta general dejaba al atleta "ya ingresó" en la entrada en
+ * calor del mismo teléfono (y al revés), cuando el servidor lo deja pasar.
+ */
+export function registrationWindowKey(zoneScope, now = doorDate()) {
+  const day = competitorAccessWindowKey(now)
+  if (!day) return null
+  return zoneScope === WARMUP_ZONE_SCOPE ? `warmup:${day}` : day
+}
+
+function todayWarmupRegistrationIds(entries, now = doorDate()) {
+  return todayRegistrationIds(entries, now, registrationWindowKey(WARMUP_ZONE_SCOPE, now))
+}
+
+/** Marca de la entrada en calor de hoy, aparte de la de la puerta general. */
+function withWarmupAdmit(item, warmupIds, now) {
+  if (!item?.registrationId || !warmupIds.has(item.registrationId)) {
+    return item?.warmupCheckedInLocally ? { ...item, warmupCheckedInLocally: false } : item
+  }
+  return { ...item, warmupCheckedInLocally: true, warmupLocalWindowKey: registrationWindowKey(WARMUP_ZONE_SCOPE, now) }
 }
 
 /** El ingreso de ayer no sigue bloqueando la credencial. */
@@ -209,6 +234,10 @@ function refreshCompetitorDay(allowlist, now = doorDate()) {
       item.checkedInLocally = false
       changed = true
     }
+    if (item.warmupCheckedInLocally && item.warmupLocalWindowKey !== registrationWindowKey(WARMUP_ZONE_SCOPE, now)) {
+      item.warmupCheckedInLocally = false
+      changed = true
+    }
   }
   if (changed) invalidateAllowlistIndex(allowlist.eventSlug)
   return changed
@@ -218,6 +247,7 @@ function applyLocalAdmits(allowlist, admits, now = doorDate()) {
   if (!allowlist || !admits) return
   const tickets = new Set(ticketAdmits(admits).map((item) => item.key))
   const registrations = todayRegistrationIds(admits.registrations, now)
+  const warmupRegistrations = todayWarmupRegistrationIds(admits.registrations, now)
   const today = competitorAccessWindowKey(now)
   for (const item of allowlist.tickets ?? []) {
     const windowKey = ticketLocalWindowKey(item, now)
@@ -233,6 +263,10 @@ function applyLocalAdmits(allowlist, admits, now = doorDate()) {
     if (marked && !item.checkedInAt) {
       item.checkedInLocally = true
       item.localWindowKey = today
+    }
+    if (item.registrationId && warmupRegistrations.has(item.registrationId)) {
+      item.warmupCheckedInLocally = true
+      item.warmupLocalWindowKey = registrationWindowKey(WARMUP_ZONE_SCOPE, now)
     }
   }
 }
@@ -285,7 +319,13 @@ function buildAllowlistIndex(allowlist) {
   const ticketsByQr = new Map()
   const ticketsByHash = new Map()
   const ticketsByCode = new Map()
+  const ticketsByBundle = new Map()
   for (const item of allowlist.tickets ?? []) {
+    if (item.bundleId) {
+      const group = ticketsByBundle.get(item.bundleId)
+      if (group) group.push(item)
+      else ticketsByBundle.set(item.bundleId, [item])
+    }
     // Lista v1: token y código dictado en claro. v2: sólo la huella.
     indexOpaqueToken(ticketsByQr, item.qrToken, item)
     if (item.qrHash) ticketsByHash.set(item.qrHash, item)
@@ -313,11 +353,54 @@ function buildAllowlistIndex(allowlist) {
     ticketsByQr,
     ticketsByHash,
     ticketsByCode,
+    ticketsByBundle,
     registrationsByCredential,
     registrationsByQr,
     registrationsByHash,
     registrationsByMember,
   }
+}
+
+/** Sin scopes la credencial es de puerta general (como en el servidor). */
+function opensGeneralGate(scopes) {
+  return !Array.isArray(scopes) || scopes.length === 0 || scopes.includes('gate_tickets')
+}
+
+function sameTicketRow(a, b) {
+  if (a === b) return true
+  if (a.ticketId && b.ticketId) return a.ticketId === b.ticketId
+  if (a.qrHash && b.qrHash) return a.qrHash === b.qrHash
+  return Boolean(a.qrToken) && a.qrToken === b.qrToken
+}
+
+/**
+ * Otra credencial del mismo juego que ya entró hoy y abre la puerta general
+ * (`plu_private.ticket_bundle_sibling_entry`, 20280122): un juego es una
+ * persona en la puerta general. La del ENTRENADOR que solo abre la entrada en
+ * calor no cuenta. Cuenta el ingreso que trae la lista y el que hizo este
+ * teléfono sin señal. Devuelve esa credencial, o null.
+ */
+export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
+  if (!allowlist || !entry?.bundleId) return null
+  const siblings = indexFor(allowlist).ticketsByBundle.get(entry.bundleId) ?? []
+  const windowKey = ticketLocalWindowKey(entry, now)
+  for (const sibling of siblings) {
+    if (sameTicketRow(sibling, entry)) continue
+    if (entry.ticketTypeId && sibling.ticketTypeId && sibling.ticketTypeId !== entry.ticketTypeId) continue
+    if (!opensGeneralGate(sibling.credentialScopes)) continue
+    const sameWindow =
+      !sibling.accessWindowKey || !entry.accessWindowKey || sibling.accessWindowKey === entry.accessWindowKey
+    if (sibling.checkedInAt && sameWindow) return sibling
+    if (sibling.checkedInLocally && (!sibling.localWindowKey || sibling.localWindowKey === windowKey)) return sibling
+  }
+  return null
+}
+
+/** Suma al hallazgo de la lista la otra credencial del juego que ya entró. */
+export function withBundleSibling(allowlist, found, now = doorDate()) {
+  if (found?.kind !== 'ticket') return found
+  const sibling = bundleSiblingEntered(allowlist, found.entry, now)
+  return sibling ? { ...found, bundleSibling: { credentialLabel: sibling.credentialLabel ?? null } } : found
 }
 
 function indexFor(allowlist) {
@@ -490,9 +573,11 @@ async function writeAllowlist(eventSlug, data, { etag = null } = {}) {
       ),
       (item) => item.registrationId,
       [...todayRegistrationIds(admits.registrations, now)],
-    ).map((item) =>
-      item.checkedInLocally ? { ...item, localWindowKey: competitorAccessWindowKey(now) } : item,
-    ),
+    )
+      .map((item) =>
+        item.checkedInLocally ? { ...item, localWindowKey: competitorAccessWindowKey(now) } : item,
+      )
+      .map((item) => withWarmupAdmit(item, todayWarmupRegistrationIds(admits.registrations, now), now)),
   }
   await set(ALLOWLIST_KEY(eventSlug), payload, store)
   await set(ALLOWLIST_META_KEY(eventSlug), { downloadedAt, etag }, store)
@@ -601,7 +686,7 @@ export async function findInAllowlist(eventSlug, code) {
     readOpaqueToken(index.ticketsByQr, code) ??
     index.ticketsByCode.get(normalized) ??
     (gate ? index.ticketsByCode.get(gate.toLowerCase()) : undefined)
-  if (ticket) return { kind: 'ticket', entry: ticket }
+  if (ticket) return withBundleSibling(allowlist, { kind: 'ticket', entry: ticket })
 
   // Huella de lo escaneado, una sola vez para entradas y credenciales. El
   // puesto pasa el texto crudo de la cámara (puede ser el link del QR): se
@@ -617,7 +702,9 @@ export async function findInAllowlist(eventSlug, code) {
   // escaneado viaja con ella: la cola sincroniza con eso, no con el texto
   // crudo (un link entero no es un token y la sincronización lo rechaza).
   const hashedTicket = scannedHash ? index.ticketsByHash.get(scannedHash) : undefined
-  if (hashedTicket) return { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } }
+  if (hashedTicket) {
+    return withBundleSibling(allowlist, { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } })
+  }
 
   // `credentialToken` es el QR del perfil (uno por persona); `qrToken`, la
   // credencial impresa de la membresía, que se sigue aceptando. La lista
@@ -710,18 +797,22 @@ export async function findMatchesInAllowlist(
  */
 export function markCheckedInLocally(
   eventSlug,
-  { qrToken = null, qrHash = null, registrationId, windowKey = null } = {},
+  { qrToken = null, qrHash = null, registrationId, windowKey = null, zoneScope = null } = {},
 ) {
   return withStoreWrite(async () =>
     recordLocalAdmission(eventSlug, {
       ticketKey: await ticketLocalKey(eventSlug, { qrToken, qrHash }),
       registrationId,
       ticketWindowKey: windowKey,
+      registrationWindowKey: registrationId ? registrationWindowKey(zoneScope) : null,
     }),
   )
 }
 
-async function recordLocalAdmission(eventSlug, { ticketKey: localKey, registrationId, ticketWindowKey = null }) {
+async function recordLocalAdmission(
+  eventSlug,
+  { ticketKey: localKey, registrationId, ticketWindowKey = null, registrationWindowKey: registrationKey = null },
+) {
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {
     tickets: [],
     registrations: [],
@@ -738,7 +829,7 @@ async function recordLocalAdmission(eventSlug, { ticketKey: localKey, registrati
   ) {
     admits.tickets.push({ key: localKey, windowKey: ticketWindow })
   }
-  const windowKey = competitorAccessWindowKey(doorDate())
+  const windowKey = registrationKey ?? competitorAccessWindowKey(doorDate())
   const alreadyAdmitted = (admits.registrations ?? []).some(
     (entry) => entry?.registrationId === registrationId && entry?.windowKey === windowKey,
   )
@@ -864,6 +955,8 @@ export function enqueueCheckin({
   // De la entrada: para saber si consume el ingreso del día o el único.
   accessUsageMode = null,
   accessWindowKey = null,
+  // Zona del puesto: la entrada en calor es otro ingreso del competidor.
+  zoneScope = null,
 }) {
   // Una entrada se sincroniza con su token (escaneada) o con su id (fila de la
   // lista v2). Sin ninguno de los dos no hay con qué acreditarla después:
@@ -885,7 +978,7 @@ export function enqueueCheckin({
   const queuedAt = now.toISOString()
   const windowKey =
     kind === 'registration'
-      ? competitorAccessWindowKey(now)
+      ? registrationWindowKey(zoneScope, now)
       : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
   const ticketKey = kind === 'ticket' ? await ticketLocalKey(eventSlug, { qrToken, qrHash }) : null
   const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey })
@@ -944,6 +1037,7 @@ export function enqueueCheckin({
       ticketKey,
       registrationId,
       ticketWindowKey: kind === 'registration' ? null : windowKey,
+      registrationWindowKey: kind === 'registration' ? windowKey : null,
     })
   } catch {
     // La marca vuelve al bajar la lista: el ingreso sigue en la cola.
@@ -971,13 +1065,14 @@ export async function findLocalAdmission(
     registrationId = null,
     accessUsageMode = null,
     accessWindowKey = null,
+    zoneScope = null,
   } = {},
 ) {
   if (!eventSlug || (!qrToken && !qrHash && !registrationId)) return false
   const now = doorDate()
   const windowKey =
     kind === 'registration'
-      ? competitorAccessWindowKey(now)
+      ? registrationWindowKey(zoneScope, now)
       : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
   const ticketKey = kind === 'registration' ? null : await ticketLocalKey(eventSlug, { qrToken, qrHash })
   const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, windowKey })
@@ -985,7 +1080,7 @@ export async function findLocalAdmission(
   if (queue.some((item) => item.eventSlug === eventSlug && targetKey(item) === key)) return true
   const admits = (await get(LOCAL_ADMITS_KEY(eventSlug), store)) ?? {}
   if (kind === 'registration') {
-    return todayRegistrationIds(admits.registrations, now).has(registrationId)
+    return todayRegistrationIds(admits.registrations, now, windowKey).has(registrationId)
   }
   return hasTicketAdmit(admits, ticketKey, windowKey)
 }
@@ -1023,10 +1118,14 @@ export function forgetLocalAdmission(
       const key = itemTicketKey(item)
       if (key && (key === localKey || key === qrToken)) item.checkedInLocally = false
     }
+    const warmupKey = String(windowKey ?? '').startsWith('warmup:')
     for (const item of allowlist.registrations ?? []) {
       const match =
         (qrToken && item.qrToken === qrToken) || (registrationId && item.registrationId === registrationId)
-      if (match) item.checkedInLocally = false
+      if (!match) continue
+      // La entrada en calor y la puerta general son marcas distintas.
+      if (warmupKey) item.warmupCheckedInLocally = false
+      else item.checkedInLocally = false
     }
     // Lo que sigue guardado vuelve a marcarse: rechazar el pendiente de ayer
     // no puede reabrir a quien ya entró hoy por este teléfono.

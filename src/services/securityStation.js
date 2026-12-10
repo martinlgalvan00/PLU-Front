@@ -1,9 +1,11 @@
 import { apiGetMeta, apiRequest } from '../lib/api.js'
+import { STATION_ZONE_UNKNOWN } from '../lib/stationZone.js'
 import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
 import {
   enqueueCheckin,
   findInAllowlist,
   getAllowlist,
+  getDeviceId,
   markCheckedInLocally,
   ticketLocalWindowKey,
 } from '../lib/offlineCheckinDb.js'
@@ -50,6 +52,7 @@ export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview =
     body: JSON.stringify({
       eventSlug,
       code,
+      deviceId: getDeviceId(),
       ...(preview ? { mode: 'preview' } : {}),
       ...(typedDni ? { dniEntry: 'typed' } : {}),
     }),
@@ -194,6 +197,8 @@ export function resolveStationReplay(result, pending, code, nowMs = Date.now()) 
   if (result?.outcome !== 'already_used' || !pending || pending.code !== code) return result
   if (nowMs - pending.at > STATION_REPLAY_WINDOW_MS) return result
   if (result.previous?.byCurrentAccount !== true) return result
+  // Misma cuenta, otro teléfono: no es la respuesta perdida de este.
+  if (result.previous?.byThisDevice === false) return result
   const previousAt = Date.parse(result.previous.at ?? '')
   const serverNow = Date.parse(result.serverNow ?? '')
   if (!Number.isFinite(previousAt) || !Number.isFinite(serverNow)) return result
@@ -317,7 +322,9 @@ function withKind(kind, entry) {
  * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
  * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
  */
-export async function rememberStationAdmission(eventSlug, code, admitted = null) {
+// `admitted`: ids que devolvió el servidor (ingreso por DNI). `zoneScope`: la
+// zona del puesto (la entrada en calor es otro ingreso del competidor).
+export async function rememberStationAdmission(eventSlug, code, { admitted = null, zoneScope = null } = {}) {
   try {
     const allowlist = await getAllowlist(eventSlug)
     if (!allowlist || !code) return false
@@ -338,7 +345,7 @@ export async function rememberStationAdmission(eventSlug, code, admitted = null)
     if (!row) return false
     if (found.kind === 'registration') {
       if (!row.registrationId) return false
-      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId })
+      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId, zoneScope })
     } else {
       if (!row.qrToken && !row.qrHash) return false
       await markCheckedInLocally(eventSlug, {
@@ -442,7 +449,15 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const doorCode = prepareCheckinScan(code).kind === 'door'
     return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
   }
-  const verdict = buildOfflineScanResult(found, zoneScope)
+  // Zona desconocida (pestaña nueva sin respuesta del servidor): se juzga como
+  // puerta general para no perder los rechazos ("ya ingresó", "no pagó"), pero
+  // nunca se aprueba: la zona podía cerrarle el paso y sin ella no se sabe.
+  const zoneUnknown = zoneScope === STATION_ZONE_UNKNOWN
+  const judged = buildOfflineScanResult(found, zoneUnknown ? null : zoneScope)
+  const verdict =
+    zoneUnknown && judged.outcome === 'ready'
+      ? { ...judged, outcome: 'needs_online', canCheckIn: false }
+      : judged
   // La entrada en calor resuelta con la lista se muestra igual que con señal.
   const person = verdict.warmup
     ? { ...offlinePerson(found), warmup: { allowed: verdict.warmup.allowed, reason: verdict.warmup.reason } }
@@ -464,6 +479,8 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
       // Lo dejó pasar este teléfono (en vivo o a la cola), no lo sabía la lista.
       byThisPhone:
         verdict.outcome === 'already_used' && !verdict.warmup && Boolean(found?.entry?.checkedInLocally),
+      // Entró con otra credencial del mismo juego (puerta general).
+      ...(verdict.usedBy ? { usedBy: verdict.usedBy, siblingCredentialLabel: verdict.siblingCredentialLabel } : {}),
       listAt,
     }
   }
@@ -481,6 +498,7 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     queued = await enqueueCheckin({
       eventSlug,
       kind: ticket ? 'ticket' : 'registration',
+      zoneScope: zoneUnknown ? null : zoneScope,
       qrToken: ticket ? (row.qrToken ?? null) : null,
       ...(ticket && signedCredential
         ? { signedCredential, qrHash: row.qrHash ?? null, ticketId: row.ticketId ?? null }

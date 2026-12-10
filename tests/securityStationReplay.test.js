@@ -62,6 +62,13 @@ describe('resolveStationReplay: la respuesta perdida no deja afuera al titular',
     expect(resolveStationReplay(result, pending, CODE, NOW).outcome).toBe('already_used')
   })
 
+  it('la misma cuenta en otro teléfono no es la respuesta perdida de este (t5-5)', () => {
+    const pending = { code: CODE, at: NOW - 8000 }
+    const result = alreadyUsed({ byThisDevice: false })
+    expect(resolveStationReplay(result, pending, CODE, NOW).outcome).toBe('already_used')
+    expect(resolveStationReplay(alreadyUsed({ byThisDevice: true }), pending, CODE, NOW).outcome).toBe('replayed_admission')
+  })
+
   it('un ingreso previo viejo no se toma como el reintento', () => {
     const pending = { code: CODE, at: NOW - 8000 }
     const result = alreadyUsed({ at: new Date(NOW - STATION_REPLAY_WINDOW_MS - 1000).toISOString() })

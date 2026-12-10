@@ -240,7 +240,16 @@ export function apiGet(path, { signal } = {}) {
  */
 export function apiGetMeta(path, { etag = null, timeoutMs } = {}) {
   const headers = etag ? { 'If-None-Match': etag } : {}
-  return apiRequest(path, { headers, allowNotModified: true, ...(timeoutMs ? { timeoutMs } : {}) })
+  // Sin la caché HTTP del navegador: con `private, no-cache` y sin ETag propio
+  // (lista recién borrada), el navegador revalidaba con el suyo y ante un 304
+  // devolvía el cuerpo viejo, con un `serverNow` viejo que atrasaba el reloj
+  // de la puerta. El ETag propio sigue ahorrando la descarga.
+  return apiRequest(path, {
+    headers,
+    allowNotModified: true,
+    cache: 'no-store',
+    ...(timeoutMs ? { timeoutMs } : {}),
+  })
 }
 
 export { ApiError }
