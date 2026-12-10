@@ -3,6 +3,7 @@ import {
   TICKET_GATE_CODE_ALPHABET,
   generateGateCode,
   isGateCode,
+  maskGateCode,
   normalizeGateCode,
   resolveTicketDoorCredential,
 } from '../src/lib/ticketGateCode.js'
@@ -45,5 +46,18 @@ describe('código de puerta', () => {
   it('un código que no existe no se trata como otra credencial', async () => {
     await expect(resolveTicketDoorCredential('k4m-7qp', async () => null)).resolves.toBeNull()
     await expect(resolveTicketDoorCredential('k4m-7qp')).resolves.toBeNull()
+  })
+})
+
+describe('maskGateCode', () => {
+  it('deja sólo la primera mitad, normalizada', () => {
+    expect(maskGateCode('k4m 7qp')).toBe('K4M-•••')
+    expect(maskGateCode('K4M-7QP')).toBe('K4M-•••')
+  })
+
+  it('lo que no es un código no se imprime', () => {
+    expect(maskGateCode('')).toBe('')
+    expect(maskGateCode(null)).toBe('')
+    expect(maskGateCode('TCK-00012')).toBe('')
   })
 })

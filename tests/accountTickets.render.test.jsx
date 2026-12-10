@@ -136,6 +136,35 @@ describe('ficha Mis tickets de la cuenta', () => {
     expect(await screen.findByRole('heading', { name: 'Cómo usar tu entrada' })).toBeTruthy()
   })
 
+  it('al confirmar el correo vuelve a leer y aparecen las compras hechas con ese mail', async () => {
+    render(
+      <I18nProvider>
+        <AccountTicketsSection session={session} />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText('Todavía no hay entradas')).toBeTruthy()
+    expect(listMyTickets).toHaveBeenCalledTimes(1)
+
+    // El servidor ya reconoce el mail confirmado: la próxima lectura trae la compra.
+    listMyTickets.mockResolvedValue(mineWithTicket())
+    window.dispatchEvent(new CustomEvent('plu:email-verified'))
+
+    expect(await screen.findByText('Camila Rearte')).toBeTruthy()
+    expect(listMyTickets).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Todavía no hay entradas')).toBeNull()
+  })
+
+  it('sin sesión, confirmar un correo no consulta entradas', async () => {
+    render(
+      <I18nProvider>
+        <AccountTicketsSection session={null} />
+      </I18nProvider>,
+    )
+    window.dispatchEvent(new CustomEvent('plu:email-verified'))
+    await Promise.resolve()
+    expect(listMyTickets).not.toHaveBeenCalled()
+  })
+
   it('si la carga falla, ofrece reintentar en el mismo aviso', async () => {
     // Rechazo con objeto plano: un Error real hace fallar el test aunque se capture.
     listMyTickets.mockRejectedValueOnce({ message: 'offline' }).mockResolvedValue(mineWithTicket())

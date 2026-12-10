@@ -773,6 +773,68 @@ describe('conflicto de ingreso (PLU06)', () => {
   })
 })
 
+describe('rastro de la mesa ante una falla técnica (auditoría 10/12)', () => {
+  // Un 5xx, un 429 o un corte de red no son un veredicto: antes quedaban como
+  // `invalid` e inflaban los rechazos del tablero justo en la hora pico.
+  function recordingSupabase() {
+    const rows = []
+    const base = supabaseDouble()
+    return {
+      rows,
+      from: (table) =>
+        table === 'checkin_scan_events'
+          ? {
+              upsert: (values) => {
+                rows.push(...values)
+                return { select: async () => ({ data: [], error: null }) }
+              },
+            }
+          : base.from(table),
+    }
+  }
+
+  it.each([
+    ['503', () => new HttpError(503, 'Base caída.')],
+    ['429', () => new HttpError(429, 'Demasiados pedidos.')],
+    ['sin status', () => new Error('fetch failed')],
+  ])('entrada con %s: no queda un rechazo en el rastro', async (_caso, failure) => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const supabase = recordingSupabase()
+    const checkIn = vi.fn(async () => {
+      throw failure()
+    })
+    const server = listen(appWith({ checkIn }, { supabase }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/${QR_TOKEN}`, { method: 'POST', headers, body: '{}' })
+      expect(response.status).toBeGreaterThanOrEqual(429)
+      expect(supabase.rows).toEqual([])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('inscripción con 503: no queda un rechazo; con PLU05 sí', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession())
+    const supabase = recordingSupabase()
+    let failure = () => new HttpError(503, 'Base caída.')
+    const checkInRegistration = vi.fn(async () => {
+      throw failure()
+    })
+    const server = listen(appWith({ checkInRegistration }, { supabase }))
+    const post = () =>
+      fetch(`${server.url}/api/tickets/registrations/${REGISTRATION_ID}/checkin`, { method: 'POST', headers, body: '{}' })
+    try {
+      expect((await post()).status).toBe(503)
+      expect(supabase.rows).toEqual([])
+      failure = () => new HttpError(409, 'La inscripción no está confirmada.', { code: 'PLU05' })
+      expect((await post()).status).toBe(409)
+      expect(supabase.rows).toEqual([expect.objectContaining({ outcome: 'not_ready', error_code: 'PLU05' })])
+    } finally {
+      await server.close()
+    }
+  })
+})
+
 describe('ingreso offline sincronizado otra jornada', () => {
   const dayPassVerify = () =>
     vi.fn(async () => ({
@@ -958,6 +1020,40 @@ describe('código de puerta', () => {
       expect(findQrTokenByGateCode).not.toHaveBeenCalled()
     } finally {
       check.mockRestore()
+      await server.close()
+    }
+  })
+
+  it('en el puesto, un código dictado cuenta en el cupo de códigos igual que el tipeado', async () => {
+    // Antes el cupo decidía con normalizeGateCode: "ka cuatro eme siete cu pe"
+    // resolvía a K4M-7QP sin gastar el cupo de 90 por minuto.
+    readSessionFromRequest.mockResolvedValue(
+      doorSession({ id: 'puerta-dictado', role: 'seguridad_plu_arg', securityZone: null }),
+    )
+    const findQrTokenByGateCode = vi.fn(async () => QR_TOKEN)
+    const supabase = supabaseDouble(null, {
+      id: EVENT_ID,
+      slug: 'torneo-a',
+      ends_at: '2000-01-01T12:00:00Z',
+      event_days: [{ date: '2099-12-06' }],
+    })
+    const server = listen(appWith({ findQrTokenByGateCode }, { supabase }))
+    const attempts = vi.spyOn(doorCodeAttempts, 'check').mockReturnValue({ ok: true })
+    try {
+      const statuses = []
+      for (let index = 0; index < 91; index += 1) {
+        const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ eventSlug: 'torneo-a', code: 'ka cuatro eme siete cu pe', mode: 'preview' }),
+        })
+        statuses.push(response.status)
+      }
+      expect(statuses.slice(0, 90).every((status) => status !== 429)).toBe(true)
+      expect(statuses[0]).toBe(200)
+      expect(statuses[90]).toBe(429)
+    } finally {
+      attempts.mockRestore()
       await server.close()
     }
   })

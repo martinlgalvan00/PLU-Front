@@ -18,6 +18,7 @@ function workbook(event = 'pitbull') {
         ['Ana Ruiz', 'TCK-00012', null, 'X', '00:01', 'JP', null],
         ['Bruno Sosa', 'TCK-00013', null, 'X', null, null, null],
         ['Carla Díaz', 'INS-1A2B3C4D', null, null, null, null, null],
+        ['Dante Paz', 'T!', null, 'X', '00:02', null, null],
       ],
     },
     {
@@ -55,18 +56,24 @@ describe('DoorSheetWorkbook', () => {
     await pickFile()
 
     expect(screen.getByText('PADRON-PITBULL-202612121400')).toBeTruthy()
-    expect(screen.getByText('Fila 3')).toBeTruthy()
-    expect(screen.getByText('Bruno Sosa · marcada sin hora')).toBeTruthy()
+    expect(screen.getByText('Fila 5')).toBeTruthy()
+    expect(screen.getByText(/^Dante Paz · /)).toBeTruthy()
+    // La X sin hora entra con el día de las marcas y se avisa.
+    expect(screen.getByText(/1 filas tienen la X sin hora/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /^Cargar 1 ingresos del/ }))
-    expect(await screen.findByText('1 de 1 filas registradas como ingreso.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Cargar 2 ingresos del/ }))
+    expect(await screen.findByText('2 de 2 filas registradas como ingreso.')).toBeTruthy()
     expect(screen.getByText('Ana Ruiz')).toBeTruthy()
     expect(onSubmit).toHaveBeenCalledTimes(1)
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
       eventSlug: 'pitbull',
       listReference: 'PADRON-PITBULL-202612121400',
-      entries: [{ ref: 'TCK-00012', operator: 'JP' }],
+      entries: [
+        { ref: 'TCK-00012', operator: 'JP' },
+        { ref: 'TCK-00013', markedDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      ],
     })
+    expect(onSubmit.mock.calls[0][0].entries[1]).not.toHaveProperty('markedAt')
   })
 
   it('no carga una planilla de otro evento', async () => {
@@ -74,7 +81,7 @@ describe('DoorSheetWorkbook', () => {
     renderWorkbook({ onReadFile: async () => ({ ok: true, sheets: workbook('otro-evento') }), onSubmit })
     await pickFile()
     expect(screen.getByText(/Esta planilla es de otro evento \(otro-evento\)/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Cargar 1 ingresos/ }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: /^Cargar 2 ingresos/ }).disabled).toBe(true)
   })
 
   it('si el día de las marcas no es hoy, lo avisa antes de cargar', async () => {

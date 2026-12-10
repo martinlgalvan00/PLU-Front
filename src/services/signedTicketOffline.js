@@ -128,8 +128,14 @@ export async function evaluateSignedTicketOffline(code, context) {
   }
   const known = { ...signed, statusKnown: true, entry }
   const current = Number(entry.credentialGeneration ?? 0)
-  if (claims.generation !== current) {
+  // Más vieja que la lista: la reemplazó una reemisión (la captura de antes).
+  // Más nueva: la reemitieron DESPUÉS de bajar la lista, y es la que vale; el
+  // teléfono todavía no la conoce, igual que una entrada vendida después.
+  if (claims.generation < current) {
     return answer(SIGNED_OFFLINE_STATE.SUPERSEDED, { ...known, reason: 'superseded' })
+  }
+  if (claims.generation > current) {
+    return answer(SIGNED_OFFLINE_STATE.SIGNED_UNKNOWN, { ...signed, reason: 'reissued_after_manifest' })
   }
   if (entry.status !== 'pagada') {
     return answer(SIGNED_OFFLINE_STATE.NOT_ELIGIBLE, { ...known, reason: `status_${entry.status ?? 'unknown'}` })

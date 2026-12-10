@@ -517,7 +517,7 @@ export const PracticaAtletaEnCalor = {
 export const NumeroDeSocioALaMesa = {
   play: async ({ canvasElement }) => {
     const canvas = await scanByCode(canvasElement, '26 865')
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no busca por número de socio'))
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('No se busca por número de socio. Pedí el QR'))
     await expect(stationPosts).toHaveLength(0)
   },
 }
@@ -536,5 +536,93 @@ export const CodigoDictadoLimiteDePedidos = {
     const verdict = () => canvasElement.querySelector('.station-result__verdict')
     await waitFor(() => expect(verdict()).toHaveTextContent(/Esperá un momento/), { timeout: 15000 })
     await expect(verdict()).not.toHaveTextContent(/Sin señal/)
+  },
+}
+
+/** Cuerpos de los pedidos al puesto en las historias de DNI. */
+const dniBodies = []
+
+/**
+ * Puesto con la API simulada para la búsqueda por DNI: la vista previa
+ * identifica (o el freno responde 429) y se guarda cada cuerpo para revisar
+ * que la pestaña DNI mande la marca de tipeado.
+ */
+function mockDniStation({ throttled = false } = {}) {
+  return () => {
+    const original = globalThis.fetch
+    dniBodies.length = 0
+    globalThis.fetch = async (input, init) => {
+      const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
+      const snapshot = { closesAt: '2099-12-07T03:00:00.000Z', serverNow: new Date().toISOString() }
+      if (url.includes('/api/tickets/checkin/station/')) {
+        if (url.endsWith('/allowlist') || url.endsWith('/sync') || url.endsWith('/door-list')) {
+          return new Response(null, { status: 503 })
+        }
+        return json(snapshot)
+      }
+      if (url.endsWith('/api/tickets/checkin/station')) {
+        const body = JSON.parse(init?.body ?? '{}')
+        dniBodies.push(body)
+        if (throttled) {
+          return new Response(JSON.stringify({ code: 'dni_throttled' }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (body.mode === 'preview') return json({ outcome: 'identified', person: SPECTATOR, ...snapshot })
+        return json({ outcome: 'checked_in', person: SPECTATOR, ...snapshot })
+      }
+      return original(input, init)
+    }
+    return () => {
+      globalThis.fetch = original
+    }
+  }
+}
+
+async function searchByDni(canvasElement, dni = '30111222') {
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByRole('tab', { name: /dni/i }))
+  await userEvent.type(await canvas.findByLabelText(/dni de la persona/i), dni)
+  await userEvent.click(canvas.getByRole('button', { name: /^buscar$/i }))
+  return canvas
+}
+
+/**
+ * DNI tipeado que encuentra una entrada: la ficha pide el documento ANTES de
+ * los botones, y el pedido viaja con la marca de tipeado (el servidor rechaza
+ * un DNI sin ella, por si lo leyó la cámara de un QR impreso).
+ */
+export const DniEncontradoPideDocumento = {
+  args: { zoneName: 'Puerta principal' },
+  beforeEach: mockDniStation(),
+  play: async ({ canvasElement }) => {
+    const canvas = await searchByDni(canvasElement)
+    const note = await canvas.findByRole('note', {}, { timeout: 15000 })
+    await expect(note).toHaveTextContent(/encontrado por dni/i)
+    const confirm = canvas.getByRole('button', { name: /confirmar ingreso/i })
+    // Se lee antes de confirmar: el aviso va arriba de los botones.
+    await expect(note.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await expect(dniBodies[0]).toMatchObject({ code: 'DNI:30111222', mode: 'preview', dniEntry: 'typed' })
+  },
+}
+
+/**
+ * Muchas búsquedas por DNI seguidas: el freno no dice "esperá", dice qué
+ * hacer (QR, código, planilla o mesa) y no abre ninguna ficha.
+ */
+export const DniFrenoDeBusquedas = {
+  args: { zoneName: 'Puerta principal' },
+  beforeEach: mockDniStation({ throttled: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = await searchByDni(canvasElement)
+    // Título corto en la banda y qué hacer debajo (el anuncio lee los dos).
+    const verdict = await canvas.findByText(/^búsquedas por dni en pausa$/i, { selector: 'strong' }, { timeout: 10000 })
+    await waitFor(() => expect(verdict).toBeVisible())
+    await waitFor(() =>
+      expect(canvas.getByText(/pedí el qr o el código xxx-xxx/i, { selector: 'p.station-result__next' })).toBeVisible(),
+    )
+    await expect(canvas.getByRole('status')).toHaveTextContent(/en pausa\. se frena unos minutos/i)
+    await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).toBeNull()
   },
 }

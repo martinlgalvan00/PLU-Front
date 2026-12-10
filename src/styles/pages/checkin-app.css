@@ -572,6 +572,26 @@
   text-align: center;
 }
 
+/* Ficha encontrada por DNI: el aviso va antes de los botones (se lee antes
+   de confirmar) y no se esconde en pantallas chicas, a diferencia de los
+   atajos de teclado. El ícono acompaña a la primera línea del texto. */
+.station-confirm__dni {
+  align-items: flex-start;
+  color: inherit;
+  display: flex;
+  font-size: 15px;
+  font-weight: 600;
+  gap: var(--space-2, 8px);
+  line-height: 1.4;
+  margin: 0 auto;
+  max-width: 44ch;
+}
+
+.station-confirm__dni svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
 .checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
   opacity: 0.45;
@@ -3630,6 +3650,41 @@
   gap: 8px 12px;
   margin: 0;
   padding: 10px 14px;
+}
+
+.station-backup {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-backup > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-backup__copy {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.station-backup__copy strong {
+  color: var(--admin-ink);
+  font-size: 14px;
+}
+
+.station-backup__copy [data-state='failed'],
+.station-backup__copy [data-state='throttled'] {
+  color: var(--admin-status-danger);
 }
 
 .station-tutorial-hint > svg {

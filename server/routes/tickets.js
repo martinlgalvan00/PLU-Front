@@ -173,7 +173,7 @@ function ticketAddonCatalog(rules) {
 }
 import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
-import { doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
+import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { parseStationDniCode } from '../../shared/stationDniCode.js'
 import {
@@ -248,6 +248,7 @@ import { competitorAccessWindowKey } from '../../src/lib/ticketValidityPolicy.js
 import {
   paperClientId,
   paperListStatus,
+  paperDayTiming,
   paperMarkTiming,
   parsePaperRef,
   resolvePaperRef,
@@ -259,6 +260,8 @@ import {
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
+import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
+import { loadDoorSheet } from '../modules/events/doorSheet.js'
 
 const attendeeSchema = z.object({
   fullName: z.string().trim().min(3),
@@ -289,6 +292,16 @@ function assertTicketValidity(verified) {
   }
   if (Number.isFinite(until) && now >= until) {
     throw new HttpError(409, 'Este QR ya venció.', { code: 'PLU15' })
+  }
+}
+
+/** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
+function ticketOutsideWindow(window) {
+  try {
+    assertTicketValidity(window)
+    return false
+  } catch {
+    return true
   }
 }
 
@@ -344,6 +357,16 @@ const SCAN_OUTCOME_BY_ERROR_CODE = Object.freeze({
 
 function scanOutcomeFromError(error) {
   return SCAN_OUTCOME_BY_ERROR_CODE[error?.details?.code] ?? 'invalid'
+}
+
+/**
+ * Falla técnica, no veredicto: sin status (red, timeout), 5xx o 429. No se
+ * anota en el rastro de escaneos. Anotarla como `invalid` inventaba un
+ * rechazo, y en la cola sin señal además tapaba el ingreso real del reintento
+ * (mismo device_id/client_id: el índice único descarta la segunda fila).
+ */
+function isTechnicalFailure(error) {
+  return !error?.status || error.status >= 500 || error.status === 429
 }
 
 /**
@@ -642,11 +665,22 @@ const paperBatchSchema = z.object({
     .array(
       z.object({
         ref: z.string().trim().min(3).max(24),
-        markedAt: z.string().trim().min(1).refine((value) => Number.isFinite(Date.parse(value)), {
-          message: 'Hora de la planilla inválida.',
-        }),
+        markedAt: z
+          .string()
+          .trim()
+          .min(1)
+          .refine((value) => Number.isFinite(Date.parse(value)), {
+            message: 'Hora de la planilla inválida.',
+          })
+          .optional(),
+        // Marcada sin hora (sólo la X): el día de la planilla. La hora no se
+        // inventa: el ingreso queda con la de la carga y la auditoría lo dice.
+        markedDay: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         operator: z.string().trim().max(12).optional(),
         note: z.string().trim().max(200).optional(),
+      })
+      .refine((entry) => Boolean(entry.markedAt) !== Boolean(entry.markedDay), {
+        message: 'Cada fila lleva la hora de la planilla o, si no se anotó, sólo el día.',
       }),
     )
     .min(1)
@@ -3145,6 +3179,12 @@ export function createTicketRoutes({
     next()
   }
 
+  const stationDoorListAttempts = createDoorCodeAttemptGuard({
+    maxFailures: 6,
+    windowMs: 10 * 60_000,
+    lockMs: 10 * 60_000,
+  })
+
   async function stationEvent(req, eventSlug) {
     const user = req.auth.user
     if (user.role !== 'seguridad_plu_arg') {
@@ -3164,6 +3204,12 @@ export function createTicketRoutes({
     // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
     // registrar ingreso.
     mode: z.enum(['preview', 'commit', 'deny']).optional(),
+    // Un `DNI:<número>` sólo vale tipeado en la pestaña DNI, con el documento
+    // en la mano. Leído por la cámara (un QR impreso con el número) el DNI
+    // haría de credencial al portador: sin esta marca no se busca a nadie.
+    // La exige el servidor para que una pestaña con la versión anterior no
+    // pueda saltearla.
+    dniEntry: z.enum(['typed']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3235,6 +3281,12 @@ export function createTicketRoutes({
    * por cuenta: lo que no encuentra a nadie suma a los fallos.
    */
   async function pickStationDniTarget(req, event, zoneScope, located) {
+    // Fuera de su ventana (la entrada del domingo, el sábado; la del sábado,
+    // el domingo): sólo se elige si ninguna otra pasa. El preview no mira la
+    // vigencia y la confirmación la rechazaba (PLU14/PLU15) aunque la persona
+    // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
+    // es la única, decide la confirmación como siempre.
+    let outOfWindow = null
     const targets = []
     for (const found of located.candidates) {
       try {
@@ -3257,7 +3309,12 @@ export function createTicketRoutes({
         person,
       })
       if (!early) {
+        if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
+          outOfWindow ??= target
+          continue
+        }
         chosen = target
+        chosenRank = -1
         break
       }
       const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
@@ -3266,7 +3323,8 @@ export function createTicketRoutes({
         chosenRank = rank
       }
     }
-    stationDniAttempts.record(req.auth.user.id, Boolean(chosen))
+    if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
+    stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
     return chosen
   }
 
@@ -3348,6 +3406,7 @@ export function createTicketRoutes({
         signedGeneration: found.signedGeneration ?? null,
         // Sólo para el veredicto de lectura del preview; no va a la telemetría.
         ticketStatus: found.ticket.status ?? null,
+        ticketWindow: { valid_from: found.ticket.valid_from ?? null, valid_until: found.ticket.valid_until ?? null },
       }
     }
     return found.eventId === event.id
@@ -3533,6 +3592,55 @@ export function createTicketRoutes({
     }
   })
 
+  /**
+   * Lista de respaldo del puesto (cuarta vía): quién puede entrar por la
+   * puerta de esta cuenta, para bajarla en PDF al teléfono y trabajar si el
+   * sistema no anda. Recortada a propósito (stationDoorList.js): sólo
+   * habilitados de la zona de la cuenta y los últimos cuatro del DNI. Cada
+   * descarga queda auditada antes de responder; si la auditoría falla, no hay
+   * lista. Seis descargas cada 10 minutos por cuenta: alcanza para bajarla al
+   * empezar el turno y repetirla si se perdió, no para recorrer eventos.
+   */
+  router.get('/checkin/station/:eventSlug/door-list', ...stationGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const eventSlug = req.params.eventSlug
+      assertEventSlugScope(req, eventSlug)
+      await stationEvent(req, eventSlug)
+      const user = req.auth.user
+      const attemptKey = `door-list:${user.id}`
+      if (!stationDoorListAttempts.check(attemptKey).ok) {
+        throw new HttpError(429, 'Ya bajaste la lista varias veces. Probá en unos minutos.', {
+          code: 'door_list_throttled',
+        })
+      }
+      stationDoorListAttempts.record(attemptKey, false)
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+      const zoneScope = user.securityZone?.scope ?? null
+      const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
+      const list = projectStationDoorList(rows, { zoneScope })
+      const audit = await client.from('domain_audit_logs').insert({
+        action: 'event.station_door_list_exported',
+        entity_type: 'event',
+        entity_id: eventId,
+        actor_type: 'staff',
+        actor_id: `${user.id}:${user.email}`,
+        metadata: { eventSlug, rows: list.length, zoneScope },
+      })
+      if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+      res.set('Cache-Control', 'private, no-store')
+      res.json({
+        event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
+        zoneName: user.securityZone?.name ?? null,
+        days,
+        rows: list,
+        generatedAt: new Date().toISOString(),
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
   const stationSyncSchema = z
     .object({
       eventSlug: z.string().trim().min(1).max(200),
@@ -3656,7 +3764,10 @@ export function createTicketRoutes({
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
         })
-        if (eventId && !isEngineNonVerdict(error) && !isOwnLostStationAdmission(error, body)) {
+        if (
+          eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, body)
+        ) {
           await recordStationSync(req, body, {
             eventId,
             gate,
@@ -3680,6 +3791,14 @@ export function createTicketRoutes({
    * inflaba "ya usadas" y "rechazos sin señal" del centro de comando con algo
    * que entró una sola vez. El veredicto al puesto no cambia (409 con quién),
    * y la cola decide con sus propias horas (isSameQueuedAdmission).
+   *
+   * Tiene tope arriba: el intento en vivo ocurre junto al escaneo (el pedido
+   * corta a los 4 s y recién ahí se encola). Un ingreso de esta misma cuenta
+   * mucho después es otro: la captura del QR que ya había pasado sin señal,
+   * mostrada cuando volvió la red. Ese doble ingreso sí va a la telemetría.
+   * El otro caso propio (un envío anterior de esta misma cola cuya respuesta se
+   * perdió) ya dejó su fila con el mismo dispositivo y id de cliente, así que
+   * volver a anotarlo no duplica nada (índice device_id/client_id).
    */
   const OWN_LOST_ADMISSION_SKEW_MS = 60_000
   function isOwnLostStationAdmission(error, body) {
@@ -3689,7 +3808,10 @@ export function createTicketRoutes({
     const admittedAt = Date.parse(checkIn.at ?? '')
     const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
     if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
-    return admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS
+    return (
+      admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS &&
+      admittedAt <= scannedAt + OWN_LOST_ADMISSION_SKEW_MS
+    )
   }
 
   function recordStationSync(req, body, { eventId, gate, zoneScope, ticket = null, outcome, errorCode = null }) {
@@ -3717,8 +3839,11 @@ export function createTicketRoutes({
   // (además del freno por cuenta). El QR no: varios puestos detrás del wifi
   // del estadio no tienen que quedarse sin cupo por los códigos tipeados.
   // La búsqueda por DNI también: es lo más fácil de probar al azar.
+  // Decide con el mismo intérprete que la búsqueda (prepareCheckinScan): con
+  // normalizeGateCode, un código dictado ("ka cuatro eme…") resolvía a un
+  // XXX-XXX sin pasar por este cupo (auditoría 10/12).
   const stationDoorCodeLimiter = (req, res, next) =>
-    normalizeGateCode(req.validatedBody?.code) || parseStationDniCode(req.validatedBody?.code)
+    parseStationDniCode(req.validatedBody?.code) || prepareCheckinScan(req.validatedBody?.code).kind === 'door'
       ? doorCodeLookupLimiter(req, res, next)
       : next()
 
@@ -3740,8 +3865,14 @@ export function createTicketRoutes({
         const eventRead = stationEvent(req, eventSlug)
         // La búsqueda se adelanta sólo para una cuenta de Seguridad de este
         // evento: cualquier otra no gasta una lectura antes del 403.
-        const lookupRead =
-          user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+        const dniWithoutTyping = Boolean(parseStationDniCode(code)) && req.validatedBody.dniEntry !== 'typed'
+        const lookupRead = dniWithoutTyping
+          ? Promise.reject(
+              new HttpError(400, 'El DNI se busca tipeado en la pestaña DNI, con el documento en la mano.', {
+                code: 'dni_not_typed',
+              }),
+            )
+          : user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
             ? lookupStationCredential(req, eventSlug, code)
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
@@ -3789,6 +3920,7 @@ export function createTicketRoutes({
               credential: _credential,
               holder: _holder,
               ticketStatus: _ticketStatus,
+              ticketWindow: _ticketWindow,
               signedGeneration,
               ...located
             } = target
@@ -4069,87 +4201,113 @@ export function createTicketRoutes({
         const listStatus = await paperListStatus(client, listReference)
         const results = []
         const telemetry = []
-        for (const entry of entries) {
-          const parsed = parsePaperRef(entry.ref)
-          const timing = paperMarkTiming(entry.markedAt)
-          let outcome
-          let target = null
-          let previous = null
-          let errorCode = null
-          let dayLock = {}
-          if (!parsed) {
-            outcome = 'invalid_ref'
-          } else if (timing === 'other_day') {
-            outcome = 'other_day'
-            if (parsed.kind === 'ticket') {
-              const found = await resolvePaperRef(client, eventId, parsed)
-              if (found.status === 'found') {
-                target = found
-                dayLock = await lockPaperDay(found, entry.markedAt, req, listReference)
+        try {
+          for (const entry of entries) {
+            const parsed = parsePaperRef(entry.ref)
+            const timeUnknown = !entry.markedAt
+            const timing = timeUnknown ? paperDayTiming(entry.markedDay) : paperMarkTiming(entry.markedAt)
+            // Sólo para trabar el día de un pase de 1 día: el mediodía de ese día.
+            const markedInstant = timeUnknown ? `${entry.markedDay}T12:00:00-03:00` : entry.markedAt
+            let outcome
+            let target = null
+            let previous = null
+            let errorCode = null
+            let dayLock = {}
+            if (!parsed) {
+              outcome = 'invalid_ref'
+            } else if (timing === 'other_day') {
+              outcome = 'other_day'
+              if (parsed.kind === 'ticket') {
+                const found = await resolvePaperRef(client, eventId, parsed)
+                if (found.status === 'found') {
+                  target = found
+                  dayLock = await lockPaperDay(found, markedInstant, req, listReference)
+                }
               }
-            }
-          } else if (timing !== 'today') {
-            outcome = 'invalid_time'
-          } else {
-            const found = await resolvePaperRef(client, eventId, parsed)
-            if (found.status !== 'found') {
-              outcome = found.status
+            } else if (timing !== 'today') {
+              outcome = 'invalid_time'
             } else {
-              target = found
-              try {
-                const admitted = found.kind === 'ticket'
-                  ? await repo().checkIn(found.qrToken, gate, actor(req), null)
-                  : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
-                outcome = 'checked_in'
-                await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
-              } catch (error) {
-                if (!error?.status || error.status >= 500 || error.status === 429) throw error
-                errorCode = error?.details?.code ?? null
-                outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
-              }
-              if (outcome === 'already_used') {
-                const existing = await describeExistingCheckIn(client, {
-                  ticketId: found.ticketId ?? null,
-                  registrationId: found.registrationId ?? null,
-                })
-                previous = existing
-                  ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
-                  : null
+              const found = await resolvePaperRef(client, eventId, parsed)
+              if (found.status !== 'found') {
+                outcome = found.status
+              } else {
+                target = found
+                try {
+                  const admitted = found.kind === 'ticket'
+                    ? await repo().checkIn(found.qrToken, gate, actor(req), null)
+                    : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
+                  outcome = 'checked_in'
+                  if (!timeUnknown) await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
+                } catch (error) {
+                  if (!error?.status || error.status >= 500 || error.status === 429) throw error
+                  errorCode = error?.details?.code ?? null
+                  outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
+                }
+                if (outcome === 'already_used') {
+                  const existing = await describeExistingCheckIn(client, {
+                    ticketId: found.ticketId ?? null,
+                    registrationId: found.registrationId ?? null,
+                  })
+                  previous = existing
+                    ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
+                    : null
+                }
               }
             }
-          }
-          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}), ...dayLock })
-          telemetry.push({
-            eventId,
-            // El registro de escaneos tiene un vocabulario cerrado: lo que no
-            // es un veredicto de la puerta queda como inválido con su código.
-            outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
-              .includes(outcome) ? outcome : 'invalid',
-            kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
-            evidence: 'operator',
-            ticketId: target?.ticketId ?? null,
-            registrationId: target?.registrationId ?? null,
-            gate,
-            actorLabel: scanActor(req),
-            deviceId: `paper:${listReference}`.slice(0, 120),
-            clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
-            offline: true,
-            errorCode: errorCode ?? (outcome === 'checked_in' || outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
-            scannedAt: entry.markedAt,
-            metadata: {
-              paper: {
-                listReference,
-                listStatus,
-                ref: parsed?.ref ?? entry.ref,
-                markedAt: entry.markedAt,
-                operator: entry.operator,
-                note: entry.note,
-                ...(dayLock.dayLocked ? { dayLocked: true } : {}),
-                ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
-                ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
+            results.push({
+              ref: parsed?.ref ?? entry.ref,
+              outcome,
+              ...(timeUnknown ? { timeUnknown: true } : {}),
+              ...(previous ? { previous } : {}),
+              ...dayLock,
+            })
+            // "Ya usada" por esta misma planilla es su propio ingreso, cargado en
+            // un lote anterior que se cortó: en el rastro es un ingreso, no un
+            // "QR copiado". Con el mismo client_id, si ya estaba no se duplica.
+            const traceOutcome = outcome === 'already_used' && previous?.sameList ? 'checked_in' : outcome
+            telemetry.push({
+              eventId,
+              // El registro de escaneos tiene un vocabulario cerrado: lo que no
+              // es un veredicto de la puerta queda como inválido con su código.
+              outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
+                .includes(traceOutcome) ? traceOutcome : 'invalid',
+              kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
+              evidence: 'operator',
+              ticketId: target?.ticketId ?? null,
+              registrationId: target?.registrationId ?? null,
+              gate,
+              actorLabel: scanActor(req),
+              deviceId: `paper:${listReference}`.slice(0, 120),
+              clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
+              offline: true,
+              errorCode: traceOutcome === 'checked_in'
+                ? null
+                : errorCode ?? (outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
+              // La X sin hora de otra jornada va a ese día, no a la hora de la
+              // carga: si no, contaba entre los rechazos de papel de hoy.
+              scannedAt: entry.markedAt ?? (timeUnknown && timing === 'other_day' ? markedInstant : null),
+              metadata: {
+                paper: {
+                  listReference,
+                  listStatus,
+                  ref: parsed?.ref ?? entry.ref,
+                  markedAt: entry.markedAt ?? null,
+                  ...(timeUnknown ? { timeUnknown: true, markedDay: entry.markedDay } : {}),
+                  operator: entry.operator,
+                  note: entry.note,
+                  ...(dayLock.dayLocked ? { dayLocked: true } : {}),
+                  ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
+                  ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
+                },
               },
-            },
-          })
+            })
+          }
+        } catch (error) {
+          // Lote cortado (base caída, límite): lo que ya entró queda en el
+          // rastro antes de devolver el error. Sin esto las filas admitidas no
+          // dejaban huella, y el reenvío las anotaba como "ya usadas".
+          await recordScanEvents(client, telemetry)
+          throw error
         }
         await recordScanEvents(client, telemetry)
         res.set('Cache-Control', 'private, no-store')
@@ -4273,7 +4431,7 @@ export function createTicketRoutes({
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      if (authorizedEventId && !isEngineNonVerdict(error)) {
+      if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
         await recordScanEvent(getSupabaseAdmin?.(), {
           eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
@@ -4371,7 +4529,7 @@ export function createTicketRoutes({
           registrationId,
           warmup: zoneScope === 'athletes_coaches',
         })
-        if (authorizedEventId && !isEngineNonVerdict(error)) {
+        if (authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)) {
           await recordScanEvent(getSupabaseAdmin?.(), {
             eventId: authorizedEventId, registrationId, gate, zoneScope,
             kind: 'registration', outcome: scanOutcomeFromError(error),

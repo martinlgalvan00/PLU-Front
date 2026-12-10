@@ -51,6 +51,21 @@ export async function syncSecurityAccessToEventClose(prisma, { eventId, previous
     },
     data: { securityAccessExpiresAt: closesAt },
   })
+  // La sesión del puesto nace con el vencimiento del acceso (= el cierre), y
+  // la cookie con ese mismo Max-Age. Si sólo se corre el acceso, el puesto que
+  // pasó la noche apagado amanece deslogueado a la medianoche del cierre
+  // viejo. La cookie se vuelve a emitir con el vencimiento nuevo en el próximo
+  // pedido del puesto (`extendSessionIfActive`).
+  if (typeof prisma?.session?.updateMany === 'function') {
+    await prisma.session.updateMany({
+      where: {
+        revokedAt: null,
+        expiresAt: previousClosesAt,
+        user: { role: 'seguridad_plu_arg', eventId, status: 'active' },
+      },
+      data: { expiresAt: closesAt },
+    })
+  }
   return result?.count ?? 0
 }
 

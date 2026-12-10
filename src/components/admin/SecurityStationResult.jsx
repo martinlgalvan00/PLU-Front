@@ -146,7 +146,7 @@ export default function SecurityStationResult({
         veredicto dos veces seguidas se vuelva a leer. */}
     <p className="visually-hidden" role="status" aria-live="polite">
       {status && status !== 'ready' && status !== 'loading'
-        ? `${person?.practice ? `${t('securityGate.station.practice.badge')} · ` : ''}${label}${person?.name ? ` · ${person.name}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
+        ? `${person?.practice ? `${t('securityGate.station.practice.badge')} · ` : ''}${label}${person?.name ? ` · ${person.name}` : ''}${next ? `. ${next}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
         : ''}
     </p>
     <section

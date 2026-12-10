@@ -10,6 +10,7 @@ import {
   needsCheckinLookup,
   parseManualCheckinCode,
 } from '../lib/manualCheckinCode.js'
+import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { getFeedbackTone, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { CHECKIN_SYNC, isSnapshotFresh } from '../lib/checkinSyncConfig.js'
@@ -921,13 +922,25 @@ export function useCheckInWorkspace({
   )
 
   const handleScan = useCallback(
-    async (raw) => {
+    async (raw, _feedback, { source = 'camera' } = {}) => {
       // Hoja de práctica: ni servidor, ni lista sin señal, ni auditoría.
       if (parsePracticeScan(raw)) {
         const practiceResult = { outcome: 'practice' }
         setScanResult(practiceResult)
         prependHistoryEntry(buildHistoryEntry(practiceResult, String(raw ?? '').trim()))
         playCheckinFeedback('identified', feedbackPrefs)
+        return
+      }
+      // Un QR impreso con un número de documento no es una credencial: el DNI
+      // se busca tipeado, con el documento en la mano. Leído por la cámara
+      // abriría la entrada de esa persona a quien lo muestre. No se busca ni
+      // queda el número en el historial.
+      if (isCameraReadDni(raw, source)) {
+        const invalidResult = { outcome: 'invalid' }
+        setScanResult(invalidResult)
+        prependHistoryEntry(buildHistoryEntry(invalidResult, '—'))
+        playCheckinFeedback('invalid', feedbackPrefs)
+        reportScanAttempt({ eventSlug, kind: 'unknown', outcome: 'invalid' })
         return
       }
       const prepared = prepareCheckinScan(raw)
