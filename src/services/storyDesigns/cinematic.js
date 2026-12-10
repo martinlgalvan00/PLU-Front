@@ -1202,8 +1202,18 @@ function drawBridge(ctx, scene, t) {
 // apellido sube a su lugar. `step`: grilla (px) donde se buscan los puntos de
 // las letras; `spread`, de cuán lejos (en x) cae cada una; `settle`, lo que
 // tardan en apagarse al llegar (s).
+//
+// Ronda 13 (pedido: "seguir mejorando"): con escudos, las motas NACEN en los
+// escudos. Cada una es un punto de la cara que se suelta en la costura de luz
+// y que no sube como polvo (`emit` falso: antes se apagaba sin verse); sale
+// con su color, sube apenas (sigue el impulso de la subida) y viaja a su
+// letra. El logo se convierte en el apellido: entre la salida de los escudos
+// y el golpe del atleta ya no queda el cuadro vacío. `fromEmblems`: cuántas
+// de las motas salen de los escudos; `lift`, cuánto suben antes de caer (px).
 const NAME_DUST = Object.freeze({
   count: 260,
+  fromEmblems: 380,
+  lift: 150,
   step: 5,
   size: [7, 14],
   alpha: [0.55, 1],
@@ -1241,6 +1251,8 @@ function buildNameDust(scene) {
   const from = intro.impact + 0.95 * intro.tempo
   const land = athlete.impact
   const last = Math.max(from + 0.2, land - 0.9 * athlete.tempo)
+  const fromEmblems = emblemNameDust(scene, spots, random, pick, land)
+  if (fromEmblems.length) return fromEmblems
   return Array.from({ length: NAME_DUST.count }, () => {
     const [tx, ty] = spots[Math.floor(random() * spots.length)]
     return {
@@ -1257,11 +1269,59 @@ function buildNameDust(scene) {
   })
 }
 
+/**
+ * Las motas del apellido que nacen en los escudos: puntos de la cara que se
+ * sueltan sin subir como polvo, repartidos entre los dos escudos. Cada una
+ * sale donde se soltó su punto, con su color, en el instante en que se suelta.
+ * Vacío si no hay escudos de luz (sin logos o sin apertura): ahí caen desde
+ * arriba, como antes.
+ */
+function emblemNameDust(scene, spots, random, pick, land) {
+  const sources = (scene.introAct?.dust ?? []).map((dust) =>
+    dust.filter((d) => !d.emit && Number.isFinite(d.free) && d.free < land - 0.45),
+  )
+  const total = sources.reduce((sum, list) => sum + list.length, 0)
+  if (!total) return []
+  const out = []
+  for (let i = 0; i < NAME_DUST.fromEmblems; i += 1) {
+    // Alternan entre escudos (en proporción a cuántos puntos tiene cada uno).
+    let k = Math.floor(random() * total)
+    let list = sources[0]
+    for (const candidate of sources) {
+      if (k < candidate.length) {
+        list = candidate
+        break
+      }
+      k -= candidate.length
+    }
+    const d = list[Math.floor(random() * list.length)]
+    const [tx, ty] = spots[Math.floor(random() * spots.length)]
+    const born = d.free
+    out.push({
+      tx,
+      ty,
+      x0: d.anchor.x + d.lx * d.anchor.scale,
+      y0: d.anchor.y + d.ly * d.anchor.scale,
+      born,
+      arrive: land - 0.14 + random() * 0.12,
+      sway: (random() - 0.5) * 2 * NAME_DUST.sway * 0.6,
+      lift: NAME_DUST.lift * (0.6 + 0.8 * random()),
+      size: pick(NAME_DUST.size) * 0.85,
+      alpha: pick(NAME_DUST.alpha),
+      color: d.color,
+    })
+  }
+  return out
+}
+
 function nameDustAt(p, d) {
   const e = smootherstep(p)
+  // Las que salen de un escudo siguen subiendo un instante (el impulso de la
+  // subida) y caen a su letra en un solo arco, sin quiebre.
+  const arc = d.lift ? d.lift * Math.sin(Math.PI * Math.min(1, p * 1.6)) * (1 - p) : 0
   return {
     x: lerp(d.x0, d.tx, e) + d.sway * Math.sin(Math.PI * p),
-    y: lerp(d.y0, d.ty, e),
+    y: lerp(d.y0, d.ty, e) - arc,
   }
 }
 
@@ -1294,6 +1354,12 @@ function drawNameDust(ctx, scene, t) {
     }
     ctx.globalAlpha = Math.min(1, alpha)
     ctx.drawImage(scene.mote, at.x - size / 2, at.y - size / 2, size, size)
+    // Las que nacen en un escudo salen con su color y se enfrían en el viaje.
+    if (d.color && p < 0.6) {
+      ctx.globalAlpha = Math.min(1, alpha * (1 - p / 0.6))
+      ctx.fillStyle = d.color
+      ctx.fillRect(at.x - 1.5, at.y - 1.5, 3, 3)
+    }
   }
   ctx.restore()
 }

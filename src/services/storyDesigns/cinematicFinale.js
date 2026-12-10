@@ -122,7 +122,10 @@ function strengthOf(scene) {
  * estiran: son física, no coreografía. Con menos de 1,4 s antes del golpe la
  * frase entra entera y las fases se superponen (videos de 5 y 7 s).
  */
-export function finaleActTimes(span) {
+// Cuánto antes del final de la cuenta empieza a subir «COMPITO EN» (s, a tempo 1).
+const FINALE_LEAD = 0.3
+
+export function finaleActTimes(span, { lead = 0 } = {}) {
   const S = span.start
   const I = span.impact
   const E = span.end
@@ -152,7 +155,10 @@ export function finaleActTimes(span) {
         // Cada fase termina antes de que empiece la que la tapa: la luz y los
         // puntos antes del vuelo, el vuelo antes de que PITBULL salga de la
         // línea. Letra por letra, sin latigazo; el vuelo, largo y en sine.
-        word1: { start: S, duration: 0.7 * kp },
+        // `lead` (ronda 13): con cuenta, «COMPITO EN» empieza a subir de la
+        // línea mientras el número todavía se disuelve en ella (un relevo, no
+        // un cuadro con la línea sola). Termina donde terminaba.
+        word1: { start: S - lead, duration: 0.7 * kp + lead },
         word2: { start: before(1.5), duration: 0.45 * kp },
         dots: { start: before(1.25), step: 0.05 * kp, duration: 0.15 * kp },
         shine: { start: before(1.3), duration: 0.3 * kp },
@@ -178,7 +184,7 @@ export function finaleActTimes(span) {
   const stagger = 0.14 * slow
   return {
     compact,
-    start: S,
+    start: S - lead,
     impact: I,
     end: E,
     ...reveal,
@@ -804,7 +810,9 @@ export function buildFinaleAct(scene, measure) {
   const span = scene.timeline?.acts?.finale
   if (!title || !span) return null
   const family = scene.fonts.display
-  const times = finaleActTimes(span)
+  // Con cuenta, «COMPITO EN» releva al número en la línea (ronda 13).
+  const count = scene.timeline?.acts?.count
+  const times = finaleActTimes(span, { lead: count ? FINALE_LEAD * (count.tempo ?? 1) : 0 })
   const cap600 = capRatio(measure, 600, family)
   const cap500 = capRatio(measure, 500, family)
   const show = scene.options?.show ?? {}
