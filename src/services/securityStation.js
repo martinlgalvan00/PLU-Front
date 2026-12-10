@@ -284,7 +284,7 @@ export const STATION_SYNC_API = Object.freeze({
  * confundía al sincronizar con una respuesta perdida. Nunca falla hacia
  * afuera: sin lista o sin almacenamiento, el servidor sigue siendo quien decide.
  */
-export async function rememberStationAdmission(eventSlug, code) {
+export async function rememberStationAdmission(eventSlug, code, { zoneScope = null } = {}) {
   try {
     const allowlist = await getAllowlist(eventSlug)
     if (!allowlist || !code) return false
@@ -299,7 +299,7 @@ export async function rememberStationAdmission(eventSlug, code) {
     if (!row) return false
     if (found.kind === 'registration') {
       if (!row.registrationId) return false
-      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId })
+      await markCheckedInLocally(eventSlug, { registrationId: row.registrationId, zoneScope })
     } else {
       if (!row.qrToken && !row.qrHash) return false
       await markCheckedInLocally(eventSlug, {
@@ -450,6 +450,7 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     queued = await enqueueCheckin({
       eventSlug,
       kind: ticket ? 'ticket' : 'registration',
+      zoneScope: zoneUnknown ? null : zoneScope,
       qrToken: ticket ? (row.qrToken ?? null) : null,
       ...(ticket && signedCredential
         ? { signedCredential, qrHash: row.qrHash ?? null, ticketId: row.ticketId ?? null }

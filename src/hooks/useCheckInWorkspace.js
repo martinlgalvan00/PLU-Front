@@ -231,7 +231,7 @@ function ticketTemporalOutcome(ticket) {
  * en la cola (o ya lo dejó pasar hoy sin señal): el servidor todavía no lo
  * recibió. Se muestra "ya ingresó por este puesto" en lugar de abrir dos veces.
  */
-async function guardLocalAdmission(result, eventSlug) {
+async function guardLocalAdmission(result, eventSlug, zoneScope = null) {
   if (result?.outcome !== 'ready' || !result.canCheckIn) return result
   const ticket = result.row ?? result.ticket ?? {}
   try {
@@ -241,6 +241,7 @@ async function guardLocalAdmission(result, eventSlug) {
       registrationId: result.kind === 'registration' ? (result.registrationId ?? null) : null,
       accessUsageMode: ticket.accessUsageMode ?? result.ticket?.accessUsageMode ?? null,
       accessWindowKey: ticket.accessWindowKey ?? result.ticket?.accessWindowKey ?? null,
+      zoneScope,
     })
     if (!found) return result
   } catch {
@@ -1097,7 +1098,7 @@ export function useCheckInWorkspace({
           onNetwork: (late) => {
             if (isStale() || checkInLockRef.current || scanSettledRef.current) return
             if (late.source === 'network') {
-              void guardLocalAdmission(late.value, eventSlug).then((value) => {
+              void guardLocalAdmission(late.value, eventSlug, zoneScope).then((value) => {
                 if (isStale() || checkInLockRef.current || scanSettledRef.current) return
                 publish(value, { correct: true })
               })
@@ -1108,7 +1109,7 @@ export function useCheckInWorkspace({
         })
         if (isStale()) return
         if (decision.source === 'network') {
-          const value = await guardLocalAdmission(decision.value, eventSlug)
+          const value = await guardLocalAdmission(decision.value, eventSlug, zoneScope)
           if (isStale()) return
           publish(value)
           return
@@ -1175,7 +1176,7 @@ export function useCheckInWorkspace({
     const registration = target.kind === 'registration' || target.type === 'atleta'
     const row = target.row ?? target
     const marker = registration
-      ? { registrationId: target.registrationId ?? row.registrationId ?? null }
+      ? { registrationId: target.registrationId ?? row.registrationId ?? null, zoneScope }
       : {
           qrToken: target.qrToken ?? row.qrToken ?? null,
           qrHash: row.qrHash ?? null,
@@ -1280,6 +1281,7 @@ export function useCheckInWorkspace({
         qrHash: row.type === 'atleta' ? null : (row.qrHash ?? null),
         ticketId: row.type === 'atleta' ? null : (row.ticketId ?? null),
         registrationId: row.type === 'atleta' ? row.registrationId : null,
+        zoneScope,
         gate: securityZone?.name ?? null,
         label: row.ticketCode || null,
         ...(row.type === 'atleta' ? {} : admissionTicketFields(row)),
@@ -1612,6 +1614,7 @@ export function useCheckInWorkspace({
         qrHash: target.kind === 'ticket' ? (target.row?.qrHash ?? null) : null,
         ticketId: target.kind === 'ticket' ? (target.row?.ticketId ?? null) : null,
         registrationId: target.kind === 'registration' ? target.registrationId : null,
+        zoneScope,
         gate: securityZone?.name ?? null,
         label: target.row?.ticketCode || null,
         force,
@@ -1694,7 +1697,7 @@ export function useCheckInWorkspace({
     }
     const late = await pending.task
     if (late.source === 'network') {
-      const verdict = await guardLocalAdmission(pending.decorate(late.value), eventSlug)
+      const verdict = await guardLocalAdmission(pending.decorate(late.value), eventSlug, zoneScope)
       return { target: verdict, networkFailed: false, fromNetwork: true }
     }
     if (!isRetryableCheckinFailure(late.error)) throw late.error

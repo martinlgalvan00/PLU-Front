@@ -140,7 +140,9 @@ export function buildOfflineScanResult(found, zoneScope) {
   // Entrada en calor: decide con el dato de la lista y cuenta su propio
   // ingreso del día (ventana `warmup:`), no el de la puerta general.
   const warmup = zoneScope === WARMUP_ZONE_SCOPE ? offlineWarmupAccess(entry.warmup, doorDate()) : null
-  const used = warmup ? Boolean(warmup.checkedInAt) || Boolean(entry.checkedInLocally) : alreadyUsed
+  // La entrada en calor cuenta su propio ingreso de hoy, no el de la puerta
+  // general (marcas locales distintas, como las claves del servidor).
+  const used = warmup ? Boolean(warmup.checkedInAt) || Boolean(entry.warmupCheckedInLocally) : alreadyUsed
   const status = registrationCheckinStatus({
     status: entry.status,
     checkedInAt: used ? 'offline' : null,
