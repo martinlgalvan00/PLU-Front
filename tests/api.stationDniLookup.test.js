@@ -356,3 +356,88 @@ describe('puesto de Seguridad: el DNI sólo vale tipeado', () => {
     }
   })
 })
+
+describe('puesto de Seguridad: el DNI elige la entrada vigente hoy', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+  const SUNDAY = 'b4444444-4444-4444-8444-444444444444'
+  const SATURDAY = 'b5555555-5555-4555-8555-555555555555'
+  const hour = 3_600_000
+  const iso = (ms) => new Date(Date.now() + ms).toISOString()
+  const spectator = (id, from, until) => ({
+    id,
+    event_id: EVENT_ID,
+    status: 'pagada',
+    valid_from: from,
+    valid_until: until,
+    holder: {
+      attendee_name: 'Espectador Ficticio',
+      credential_label: 'Espectador',
+      ticket_type_name: id,
+      credential_scopes: ['gate_tickets'],
+    },
+  })
+
+  function twoDays(sunday, saturday) {
+    const tickets = { [SUNDAY]: sunday, [SATURDAY]: saturday }
+    return {
+      // La del domingo se compró primero: antes salía elegida aunque no abra hoy.
+      lookupCheckinCredentials: vi.fn(async () => [
+        { kind: 'ticket', code: SUNDAY, status: 'pagada' },
+        { kind: 'ticket', code: SATURDAY, status: 'pagada' },
+      ]),
+      locateTicketForCheckIn: vi.fn(async (token) => tickets[token] ?? null),
+      checkIn: vi.fn(async (token) => ({ ticket: { qr_token: token }, checkIn: { id: 'in-1' } })),
+    }
+  }
+
+  it('compró primero la del domingo: el sábado entra con la del sábado', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(20 * hour), iso(30 * hour)),
+      spectator('sabado', iso(-2 * hour), iso(6 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview.person.detail).toBe('sabado')
+
+      await scan(server, `DNI:${DNI}`)
+      expect(repo.checkIn).toHaveBeenCalledTimes(1)
+      expect(repo.checkIn.mock.calls[0][0]).toBe(SATURDAY)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('la del sábado ya venció: el domingo entra con la del domingo', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(-1 * hour), iso(8 * hour)),
+      spectator('sabado', iso(-26 * hour), iso(-18 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      await scan(server, `DNI:${DNI}`)
+      expect(repo.checkIn.mock.calls[0][0]).toBe(SUNDAY)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si ninguna abre hoy, igual se elige una y decide la confirmación', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const repo = twoDays(
+      spectator('domingo', iso(20 * hour), iso(30 * hour)),
+      spectator('sabado', iso(44 * hour), iso(54 * hour)),
+    )
+    const server = listen(appWith(repo))
+    try {
+      const preview = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      expect(preview.outcome).toBe('identified')
+      expect(preview.person.detail).toBe('domingo')
+    } finally {
+      await server.close()
+    }
+  })
+})

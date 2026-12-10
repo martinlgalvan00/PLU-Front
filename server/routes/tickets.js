@@ -292,6 +292,16 @@ function assertTicketValidity(verified) {
   }
 }
 
+/** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
+function ticketOutsideWindow(window) {
+  try {
+    assertTicketValidity(window)
+    return false
+  } catch {
+    return true
+  }
+}
+
 /** Contexto temporal que queda junto al intento de puerta, sin PII ni token. */
 function ticketScanValidityMetadata(verified) {
   const ticket = verified?.ticket ?? verified
@@ -3241,6 +3251,12 @@ export function createTicketRoutes({
    * por cuenta: lo que no encuentra a nadie suma a los fallos.
    */
   async function pickStationDniTarget(req, event, zoneScope, located) {
+    // Fuera de su ventana (la entrada del domingo, el sábado; la del sábado,
+    // el domingo): sólo se elige si ninguna otra pasa. El preview no mira la
+    // vigencia y la confirmación la rechazaba (PLU14/PLU15) aunque la persona
+    // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
+    // es la única, decide la confirmación como siempre.
+    let outOfWindow = null
     const targets = []
     for (const found of located.candidates) {
       try {
@@ -3263,7 +3279,12 @@ export function createTicketRoutes({
         person,
       })
       if (!early) {
+        if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
+          outOfWindow ??= target
+          continue
+        }
         chosen = target
+        chosenRank = -1
         break
       }
       const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
@@ -3272,6 +3293,7 @@ export function createTicketRoutes({
         chosenRank = rank
       }
     }
+    if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
     stationDniAttempts.record(req.auth.user.id, Boolean(chosen))
     return chosen
   }
@@ -3354,6 +3376,7 @@ export function createTicketRoutes({
         signedGeneration: found.signedGeneration ?? null,
         // Sólo para el veredicto de lectura del preview; no va a la telemetría.
         ticketStatus: found.ticket.status ?? null,
+        ticketWindow: { valid_from: found.ticket.valid_from ?? null, valid_until: found.ticket.valid_until ?? null },
       }
     }
     return found.eventId === event.id
@@ -3801,6 +3824,7 @@ export function createTicketRoutes({
               credential: _credential,
               holder: _holder,
               ticketStatus: _ticketStatus,
+              ticketWindow: _ticketWindow,
               signedGeneration,
               ...located
             } = target
