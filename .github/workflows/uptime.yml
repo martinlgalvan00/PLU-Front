@@ -47,3 +47,19 @@ jobs:
               process.exit(1)
             }
           "
+      - name: Door routes answer
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL || 'https://www.powerliftingunited.ar' }}
+        run: |
+          set -euo pipefail
+          # La API puede estar "lista" y la ruta del puesto caída (un import
+          # roto, un deploy a medias): es lo que usa la puerta el día del
+          # torneo. Sin sesión tiene que decir 401/403, nunca 404 ni 5xx. Es
+          # un GET sin cookie: no escribe auditoría ni gasta cupo de login.
+          status=$(curl --show-error --silent --output /dev/null --write-out '%{http_code}' \
+            --retry 3 --retry-delay 20 --max-time 20 \
+            "$PRODUCTION_URL/api/tickets/checkin/station/uptime-probe")
+          if [[ "$status" != "401" && "$status" != "403" ]]; then
+            echo "::error title=Puesto de puerta caído::/api/tickets/checkin/station respondió $status sin sesión (se esperaba 401)."
+            exit 1
+          fi
