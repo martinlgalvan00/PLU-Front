@@ -151,6 +151,13 @@ export default defineConfig(({ mode }) => {
     server: {
       // En Windows el default a veces queda solo en [::1] y 127.0.0.1:5173 no conecta.
       host: true,
+      // Playwright escribe trazas, videos y capturas dentro del repo mientras
+      // corre. Vigiladas, cada escritura le daba trabajo a Vite y el proxy de
+      // /api pasaba de ~20 ms a 1–2 s por pedido: los pedidos de la puerta
+      // (plazo de 4 s) vencían al azar y los e2e fallaban intermitentes.
+      watch: {
+        ignored: ['**/e2e/.test-results/**', '**/e2e/.auth/**', '**/playwright-report/**', '**/test-results/**'],
+      },
       proxy: {
         '/api': {
           target: apiProxyTarget,
