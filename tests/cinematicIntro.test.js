@@ -4,6 +4,7 @@ import {
   introAirAt,
   lensAt,
   LOGO_Y,
+  orbitPoint,
 } from '../src/services/storyDesigns/cinematicIntro.js'
 import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
@@ -44,6 +45,35 @@ describe('Acto I: la firma de titanio', () => {
         expect(Math.abs(s.scale / emblem.mark.scale - 1)).toBeLessThan(0.025)
         expect(s.alpha).toBe(1)
       }
+    })
+
+    it(`${duration} s: las partículas llegan de lejos, se cierran y el golpe las despide sin saltos`, () => {
+      // Una órbita circular (tilt 1): la distancia al escudo es el radio.
+      const emblem = { ...emblems[0], logo: { size: 300 } }
+      const p = { r: 0.8, w: 0.5, dir: 1, a0: 0, tilt: 1, roll: 0 }
+      const radius = (t, release = 0) => {
+        const s = emblemAt(scene, emblems[0], t)
+        const at = orbitPoint(scene, emblem, s, p, t, release)
+        return Math.hypot(at.x - s.x, at.y - s.y) / s.scale
+      }
+      const born = act.start + 0.4 * (act.impact - act.start)
+      // Atracción: al nacer están bastante más lejos que en el golpe.
+      expect(radius(born)).toBeGreaterThan(1.5 * radius(act.impact))
+      // Sin saltos a 60 fps: nunca más de un 8 % del escudo por cuadro.
+      const steps = samples(born, act.impact).map((t) => radius(t))
+      const jumps = steps.slice(1).map((r, i) => Math.abs(r - steps[i]))
+      expect(Math.max(...jumps)).toBeLessThan(0.08 * emblem.logo.size)
+      // El golpe las despide y, ya asentadas, la turbulencia se calmó.
+      expect(radius(act.impact + 0.4, 0.5)).toBeGreaterThan(radius(act.impact + 0.4, 0))
+      expect(radius(act.impact + 1, 1)).toBeCloseTo(radius(act.impact + 1.3, 1), 6)
+    })
+
+    it(`${duration} s: el macro arranca en foco y sin halo encima del detalle`, () => {
+      const first = emblemAt(scene, emblems[0], act.start)
+      expect(first.blur).toBeLessThan(0.02)
+      expect(first.halo).toBeLessThan(0.08)
+      // Ya abierto el plano, el foco por distancia vuelve (el macro se fue).
+      expect(lensAt(scene, act.impact).zoom).toBe(1)
     })
 
     it(`${duration} s: la llegada gira entre 8° y 18°, sin vueltas`, () => {

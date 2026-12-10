@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   athleteNameParts,
   buildAthleteIdentity,
+  buildHeroStates,
+  buildSignatureStates,
   fitLine,
   signatureBand,
   signaturePlan,
@@ -166,5 +168,47 @@ describe('Firma del atleta: la capa', () => {
       top: 250,
       bottom: 407,
     })
+  })
+})
+
+describe('Firma del atleta: el apellido monumental del Acto II', () => {
+  // Una medida sin canvas: cada letra mide 56 px a 100 px de cuerpo.
+  const measure = { font: '', measureText: (text) => ({ width: Array.from(text).length * 56 }) }
+  const layout = (name, { photo = false } = {}) => {
+    const parts = athleteNameParts(name)
+    const sig = buildSignatureStates(measure, parts, 'luxury', 'Barlow')
+    const hero = buildHeroStates(measure, parts, 'luxury', 'Barlow', { sports: false, sig, photo })
+    return { parts, sig, hero }
+  }
+
+  it.each(['Ana Paz', 'Agustín Di Santo', 'Juan Ignacio Fernández González'])(
+    'sin foto, %s queda en el centro óptico del cuadro',
+    (name) => {
+      const { info } = layout(name).hero
+      const center = (info.firstBase - info.firstSize * 0.72 + info.surnameBase) / 2
+      expect(Math.abs(center - 0.47 * 1920)).toBeLessThan(60)
+    },
+  )
+
+  it('con foto queda abajo: la parte de arriba es de la cara', () => {
+    expect(layout('Agustín Di Santo', { photo: true }).hero.info.surnameBase).toBe(1480)
+  })
+
+  it('si la firma corta dentro del apellido, el monumental corta en el mismo lugar', () => {
+    const { parts, sig, hero } = layout('Juan Ignacio Fernández González de la Torre Echeverría')
+    // La condición del caso: la firma va en dos renglones y el corte cae en el apellido.
+    expect(sig.cut).toBeGreaterThan(sig.firstUnits)
+    const firstLetters = Array.from(parts.first.replace(/ /g, '')).length
+    const rows = sig.slots('countdown').map((slot) => slot.y)
+    const top = Math.min(...rows)
+    const hero2 = hero.hero
+    const above = []
+    const below = []
+    rows.forEach((y, index) => {
+      if (index < firstLetters) return
+      ;(y === top ? above : below).push(hero2[index].y)
+    })
+    expect(above.length).toBeGreaterThan(0)
+    expect(Math.max(...above)).toBeLessThan(Math.min(...below))
   })
 })

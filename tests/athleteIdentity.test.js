@@ -35,15 +35,15 @@ describe('gala estética: la firma persistente del atleta', () => {
     for (const duration of [15, 20]) {
       const { acts } = cinematicTimeline(duration)
       const plan = signaturePlan(acts)
-      expect(plan.map((move) => move.to)).toEqual([
-        'hero-row',
-        'hero',
-        'hero-row',
-        'countdown',
-        'finale',
-      ])
+      expect(plan.map((move) => move.to)).toEqual(['hero-row', 'hero', 'countdown', 'finale'])
       expect(signatureStateAt(plan, 0)).toBe('opening')
-      expect(signatureStateAt(plan, acts.athlete.impact + 0.7 * acts.athlete.tempo)).toBe('hero')
+      // El apellido monumental termina de crecer y queda quieto antes de recogerse.
+      const rise = plan.find((move) => move.kind === 'impact')
+      const gather = plan.find((move) => move.kind === 'gather')
+      expect(gather.at - (rise.at + rise.duration)).toBeGreaterThanOrEqual(
+        0.9 * acts.athlete.tempo - 1e-9,
+      )
+      expect(signatureStateAt(plan, gather.at - 0.01)).toBe('hero')
       expect(signatureStateAt(plan, acts.count.impact)).toBe('countdown')
       // Asentada antes del último cuadro (la imagen fija).
       expect(signatureStateAt(plan, acts.finale.end)).toBe('finale')

@@ -75,7 +75,7 @@ const POSTER = Object.freeze({
   daysWidth: 760, // tope de ancho de la línea de días (fechas de dos meses)
   monthAir: 0.19,
   month: 0.17, // el mes: el mismo rótulo que COMPITO EN…, apenas más chico
-  monthTrack: 0.36,
+  monthTrack: 0.26, // en la letra editorial (más ancha que la display)
   logoAir: 0.5, // del mes a los escudos
   logo: 196, // lado visible de cada escudo, px
   logoGap: 100, // px entre escudos
@@ -734,10 +734,13 @@ function buildBokeh(random, count, avoid) {
     const along = random() * span
     bokeh.push({
       // Fuera de la columna del texto: a los costados y en las esquinas.
-      x: CX + side * (300 + random() * 260),
+      // Bien afuera de la columna: la fecha y los escudos quedan limpios.
+      x: CX + side * (380 + random() * 170),
       y: top + along < avoid.top ? top + along : top + along + (avoid.bottom - avoid.top),
-      size: 60 + random() * 110,
-      alpha: 0.07 + random() * 0.09,
+      // Desenfoque de lente chico (polvo fuera de foco), no manchas: con
+      // 60–170 px se leían como círculos decorativos alrededor de la fecha.
+      size: 26 + random() * 44,
+      alpha: 0.06 + random() * 0.07,
       dx: (random() - 0.5) * 14, // px/s
       dy: -(4 + random() * 10),
       phase: random() * Math.PI * 2,
@@ -855,10 +858,19 @@ export function buildFinaleAct(scene, measure) {
   const titleWidth = Math.max(...lines.map((sprite) => sprite.width))
 
   // La fecha: los días como capas (entran enteros), el mes se escribe en vivo
-  // mientras cierra su espaciado.
+  // mientras cierra su espaciado. Va en la letra editorial (la del cuerpo), no
+  // en la del título: el mismo alto de mayúscula que tendría en la display,
+  // con dígitos de peso medio que contrastan con el título condensado.
   let dateAct = null
   if (date && layout.daysSize) {
-    measure.font = `500 ${layout.daysSize}px ${family}`
+    const editorial = scene.fonts.body
+    const toEditorial = cap500 / capRatio(measure, 500, editorial)
+    layout = {
+      ...layout,
+      daysSize: layout.daysSize * toEditorial,
+      monthSize: layout.monthSize ? layout.monthSize * toEditorial : layout.monthSize,
+    }
+    measure.font = `500 ${layout.daysSize}px ${editorial}`
     const naturalGap = layout.daysSize * 0.24
     const dashLength = layout.daysSize * 0.42
     const raw = date.days.map((text) => measure.measureText(text).width)
@@ -874,7 +886,7 @@ export function buildFinaleAct(scene, measure) {
       const sprite = textSprite(measure, text, {
         weight: 500,
         size: daysSize,
-        family,
+        family: editorial,
         fill: metalFill(ICE),
       })
       sprite.soft = softened(sprite.canvas, 8)
@@ -890,7 +902,7 @@ export function buildFinaleAct(scene, measure) {
       x += sprite.width + (index === 0 && dash ? dash + gapPx * 2 : 0)
       return center
     })
-    const daysCap = daysSize * cap500
+    const daysCap = (daysSize * cap500) / toEditorial
     dateAct = {
       days,
       centers,
@@ -1120,11 +1132,21 @@ function drawGhost(ctx, act, t, shock) {
   ctx.restore()
 }
 
+// La deriva del polvo y del bokeh termina igual en 15 y en 20 s: la imagen
+// fija se arma con el guion de 15 s y tiene que ser también el último cuadro
+// del de 20. El vaivén termina en el mismo valor de su reloj y la subida
+// recorre lo mismo (en 20 s, más despacio). Son los valores con que terminaban
+// en 15 s: ese video no cambia.
+const DRIFT_AT_END = Object.freeze({ clock: 13.8666667, since: 3.0166667 })
+
 function drawDust(ctx, act, now, shock) {
   const window = act.times.dust
   if (now <= window.start) return
   const t = settled(act.times, now)
   const I = act.times.impact
+  const last = settled(act.times, act.times.end)
+  const clock = t - last + DRIFT_AT_END.clock
+  const drift = Math.max(0, t - I) * (DRIFT_AT_END.since / Math.max(0.5, last - I))
   const cx = CX
   const cy = act.layout.cutY
   const since = Math.max(0, t - I)
@@ -1147,11 +1169,11 @@ function drawDust(ctx, act, now, shock) {
     const distance = Math.hypot(dx, dy) || 1
     const reached = smooth((radius - distance) / 180)
     const push = reached * 170 * mote.z * (1 - Math.exp(-since / 0.35))
-    x += (dx / distance) * push + Math.sin(t * mote.sway + mote.phase) * 9 * mote.z
+    x += (dx / distance) * push + Math.sin(clock * mote.sway + mote.phase) * 9 * mote.z
     y +=
       (dy / distance) * push +
-      Math.cos(t * mote.sway * 0.8 + mote.phase) * 6 * mote.z -
-      mote.rise * since
+      Math.cos(clock * mote.sway * 0.8 + mote.phase) * 6 * mote.z -
+      mote.rise * drift
     const lit = 1 + 1.6 * sweepLight(act.sweep, sweepP, 150, x, y)
     const size = (5 + mote.r * mote.z * 14) * (1 + 0.5 * reached * (1 - smooth(since / 0.6)))
     ctx.globalAlpha = Math.min(1, mote.alpha * (0.35 + 0.65 * mote.z) * envelope * 0.8 * lit)
@@ -1161,8 +1183,8 @@ function drawDust(ctx, act, now, shock) {
   const bloom = smooth(since / 0.8)
   if (bloom > 0.01) {
     for (const light of act.bokeh) {
-      const x = light.x + light.dx * since + Math.sin(t * 0.4 + light.phase) * 10
-      const y = light.y + light.dy * since
+      const x = light.x + light.dx * drift + Math.sin(clock * 0.4 + light.phase) * 10
+      const y = light.y + light.dy * drift
       ctx.globalAlpha = light.alpha * bloom
       ctx.drawImage(act.bokehSprite, x - light.size / 2, y - light.size / 2, light.size, light.size)
     }
@@ -1520,7 +1542,7 @@ function drawDate(ctx, scene, act, t) {
       const q = easeOutCubic(raw)
       ctx.save()
       ctx.globalAlpha = q
-      ctx.font = `500 ${date.monthSize}px ${scene.fonts.display}`
+      ctx.font = `500 ${date.monthSize}px ${scene.fonts.body}`
       ctx.fillStyle = 'rgba(214, 226, 238, 0.86)'
       ctx.textBaseline = 'alphabetic'
       const track = date.monthSize * lerp(POSTER.monthTrack + 0.32, POSTER.monthTrack, q)

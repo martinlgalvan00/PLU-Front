@@ -197,6 +197,49 @@ export function textSprite(
 
 export const metalFill = (color) => (ctx, baseline, size) => K.metal(ctx, color, baseline, size)
 
+// La cifra tallada: satinado direccional (la luz entra de arriba a la izquierda,
+// como la banda de reflejo de toda la pieza) y un canto en acero que asoma
+// hacia abajo a la derecha, del 2 % del cuerpo. Sin biseles ni sombras duras:
+// se lee como una pieza, no como un número en 3D.
+const SCULPT = Object.freeze({
+  stops: Object.freeze([
+    [0, '#ffffff'],
+    [0.36, '#f0f5f9'],
+    [0.62, '#cbd8e4'],
+    [1, '#8ea5b9'],
+  ]),
+  depth: 0.02,
+  near: [96, 116, 138], // el canto junto a la cara
+  far: [20, 32, 48], // el fondo del canto
+})
+
+function sculptFill(ctx, baseline, size) {
+  const gradient = ctx.createLinearGradient(0, baseline - size * 0.76, size * 0.34, baseline)
+  for (const [at, color] of SCULPT.stops) gradient.addColorStop(at, color)
+  return gradient
+}
+
+/** Un renglón display tallado: la cara de `textSprite` sobre su canto. */
+export function sculptedSprite(measure, text, options) {
+  const face = textSprite(measure, text, { ...options, fill: sculptFill })
+  const steps = Math.max(2, Math.round(options.size * SCULPT.depth))
+  const canvas = canvasOf(face.canvas.width, face.canvas.height)
+  // En CPU, como la cara (ver textSprite).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `${options.weight} ${options.size}px ${options.family}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${options.spacing ?? 0}px`
+  for (let k = steps; k >= 1; k -= 1) {
+    const mix = k / steps
+    const [r, g, b] = SCULPT.near.map((value, i) => Math.round(lerp(value, SCULPT.far[i], mix)))
+    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+    ctx.fillText(text, face.left + k * 0.5, face.baseline + k)
+  }
+  ctx.drawImage(face.canvas, 0, 0)
+  return { ...face, canvas }
+}
+
 /**
  * Dibuja una capa con su línea de base en (x, y), escalada `scale` alrededor
  * de (ox, oy) (por defecto, el centro de su caja de mayúscula).
@@ -337,11 +380,10 @@ export function buildCountAct(scene, measure) {
       maxWidth: TEXT_WIDTH,
       spacing: 4,
     })
-    const hero = textSprite(measure, text, {
+    const hero = sculptedSprite(measure, text, {
       weight: 600,
       size,
       family: display,
-      fill: metalFill(ICE),
       spacing: 4,
     })
     hero.soft = softened(hero.canvas, 14)
@@ -364,11 +406,10 @@ export function buildCountAct(scene, measure) {
     minSize: 300,
     maxWidth: COUNT.width,
   })
-  const hero = textSprite(measure, value, {
+  const hero = sculptedSprite(measure, value, {
     weight: 600,
     size,
     family: display,
-    fill: metalFill(ICE),
   })
   // Dos desenfoques: uno corto para el movimiento y uno ancho para el pulso
   // de luz del golpe (con el corto, el pulso se leía como una copia corrida).

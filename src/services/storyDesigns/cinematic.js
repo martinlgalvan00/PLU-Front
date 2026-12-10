@@ -1,5 +1,5 @@
 import { storyKit as K, storyIntensity, storyStyle } from '../storyCardService.js'
-import { buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
+import { athleteNameParts, buildAthleteIdentity, drawAthleteIdentity } from './athleteIdentity.js'
 import { buildCountAct, drawCountAct, drawCutLine, softened } from './cinematicActs.js'
 import { buildFinaleAct, drawFinaleAct } from './cinematicFinale.js'
 import {
@@ -723,14 +723,20 @@ function drawRoom(ctx, scene, rig, light) {
  * El reloj del aire (bruma y polvo): corre con el video y, al final, frena con
  * velocidad continua hasta detenerse `STILL` antes del último cuadro, como el
  * polvo del cierre. Así la imagen fija es un momento quieto, no un corte.
+ * Termina siempre en `AIR_AT_END`, dure lo que dure el video: la imagen fija
+ * se arma con el guion de 15 s y tiene que ser también el último cuadro del de
+ * 20 s (el polvo y la bruma, en el mismo lugar).
  */
+const AIR_AT_END = 13.7666667 // el valor con que terminaba en 15 s (no cambia ese video)
+
 function airClock(scene, t) {
   const stop = scene.timeline.acts.finale.end - STILL
   const ramp = Math.min(1.2, Math.max(0.3, stop * 0.25))
   const from = stop - ramp
-  if (t <= from) return t
+  const end = from + ramp / 2
+  if (t <= from) return t - end + AIR_AT_END
   const u = Math.min(1, (t - from) / ramp)
-  return from + ramp * (u - (u * u) / 2)
+  return from + ramp * (u - (u * u) / 2) - end + AIR_AT_END
 }
 
 function drawFog(ctx, scene, t, layer, alpha) {
@@ -843,7 +849,7 @@ function drawBloom(ctx, scene, hit) {
 const PHOTO_FADE = Object.freeze({ from: 1080, to: 1480 })
 
 function buildPhoto(image) {
-  const toned = K.tonePortrait(image, WIDTH, HEIGHT)
+  const toned = K.tonePortrait(image, WIDTH, HEIGHT, { tone: 'split' })
   const ctx = toned.getContext('2d')
   const fade = ctx.createLinearGradient(0, PHOTO_FADE.from, 0, PHOTO_FADE.to)
   fade.addColorStop(0, 'rgba(0, 0, 0, 1)')
@@ -853,6 +859,62 @@ function buildPhoto(image) {
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
   ctx.clearRect(0, PHOTO_FADE.to, WIDTH, HEIGHT - PHOTO_FADE.to)
   return toned
+}
+
+// ---- Sin foto: el apellido como forma ------------------------------------------------
+//
+// Sin imagen, el lugar de la foto lo ocupa el apellido, enorme y translúcido:
+// un contorno fino y un relleno apenas visible, más ancho que el cuadro (los
+// bordes lo cortan: se lee como forma, no como un segundo nombre). Deriva con
+// la cámara durante el acto del atleta y se apaga antes del golpe de la cuenta
+// (el cierre y la imagen fija no lo tienen).
+// En el tercio de abajo: arriba se superponía con el apellido y se leía doble.
+const GHOST = Object.freeze({ width: 1.75, y: 1470, drift: 150, alpha: 0.075 })
+
+function buildGhost(scene, measure, name) {
+  const last = athleteNameParts(name)?.last
+  const { athlete, count } = scene.timeline.acts
+  if (!last || !athlete) return null
+  const family = scene.fonts.display
+  measure.font = `600 100px ${family}`
+  const size = Math.min(
+    640,
+    Math.floor((100 * WIDTH * GHOST.width) / measure.measureText(last).width),
+  )
+  measure.font = `600 ${size}px ${family}`
+  const width = Math.ceil(measure.measureText(last).width) + 24
+  const height = Math.ceil(size * 0.86) + 24
+  const canvas = K.makeCanvas(width, height)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `600 ${size}px ${family}`
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = 'rgba(150, 190, 228, 0.22)'
+  ctx.fillText(last, 12, height - 12 - size * 0.02)
+  ctx.lineWidth = 2.5
+  ctx.strokeStyle = 'rgba(206, 226, 244, 1)'
+  ctx.strokeText(last, 12, height - 12 - size * 0.02)
+  return {
+    canvas,
+    from: athlete.start - 0.4,
+    to: count ? count.impact - 0.3 : athlete.end,
+  }
+}
+
+function drawGhost(ctx, scene, t, cam) {
+  const ghost = scene.ghost
+  if (!ghost || t <= ghost.from || t >= ghost.to) return
+  const span = ghost.to - ghost.from
+  const p = (t - ghost.from) / span
+  // Entra y sale con la luz; nunca más de un 7,5 %.
+  const level = GHOST.alpha * smooth(p / 0.3) * (1 - smooth((p - 0.72) / 0.28))
+  if (level <= 0.002) return
+  const x = CX + GHOST.drift * (0.5 - easeInOutSine(p)) - ghost.canvas.width / 2
+  ctx.save()
+  ctx.globalAlpha = level
+  withCamera(ctx, cam, 0.35, () =>
+    ctx.drawImage(ghost.canvas, x, GHOST.y - ghost.canvas.height / 2),
+  )
+  ctx.restore()
 }
 
 function photoLevel(name, act, t) {
@@ -1027,10 +1089,13 @@ function buildAthleteAct(scene, measure, athlete) {
 }
 
 /** Las líneas de los datos deportivos: la categoría y el turno. */
+// En el modo estético, solo la división y la categoría (la identidad
+// deportiva). El día, el horario, la tanda y la plataforma son datos de la
+// credencial: en el afiche ensuciaban la composición (decisión del 09/12). El
+// modo Informativo los sigue mostrando.
 function sportsLines(texts) {
   const cls = K.classText(texts.cls ?? {})
-  const turn = [texts.day, texts.time, texts.session, texts.platform].filter(Boolean).join('  ·  ')
-  return [cls, turn].filter(Boolean)
+  return cls ? [cls] : []
 }
 
 function drawAthlete(ctx, scene, t) {
@@ -1189,6 +1254,7 @@ export async function prepareDesignScene(data, { duration }) {
   scene.introAct = buildIntroAct(scene, marks)
   const measure = K.makeCanvas(8, 8).getContext('2d')
   scene.athleteAct = timeline.acts.athlete ? buildAthleteAct(scene, measure, texts.athlete) : null
+  scene.ghost = scene.photo ? null : buildGhost(scene, measure, texts.athlete)
   // La firma del atleta: el nombre completo, legible en todos los cuadros, que
   // muta entre firma y protagonista. El cierre arma su afiche debajo de ella.
   scene.identity = buildAthleteIdentity(scene, measure)
@@ -1218,6 +1284,7 @@ function drawFrame(ctx, scene, t) {
   ctx.globalAlpha = 1
   ctx.drawImage(scene.base, 0, 0)
   drawPhoto(ctx, scene, t, weights, cam, hit)
+  drawGhost(ctx, scene, t, cam)
   withCamera(ctx, cam, 0.3, () => {
     drawRoom(ctx, scene, rig, light)
     drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)

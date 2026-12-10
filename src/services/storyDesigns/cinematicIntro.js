@@ -6,17 +6,19 @@ import { drawContained } from './common.js'
  * Acto I · la firma de titanio — la apertura con los dos escudos.
  *
  * Una sola toma, sin cortes:
- *   1. Macro. La cámara arranca muy cerca de un detalle del escudo de PLU, con
- *      la luz ya cruzándolo (el primer cuadro es la miniatura del video), y se
- *      abre.
+ *   1. Macro. La cámara arranca muy cerca de un detalle del escudo de PLU,
+ *      en foco (el archivo original, sin halo encima), con la luz ya
+ *      cruzándolo (el primer cuadro es la miniatura del video), y se abre.
  *   2. Llegada. Cada escudo viene de su plano, girado apenas en perspectiva
  *      (14° y −12°, como dos puertas que se cierran; nunca dan vueltas), y se
  *      endereza frenando justo antes del golpe. El segundo, 150 ms después.
- *   3. Carga. Las partículas que orbitan cada escudo se cierran y aceleran; el
- *      polvo del aire se acerca al centro.
- *   4. Golpe. El filo de titanio se enciende, la onda recorre el aire (cada
- *      partícula reacciona cuando la alcanza, no todas a la vez) y saltan
- *      unas pocas chispas en el borde.
+ *   3. Carga. Las partículas llegan en espiral desde lejos (atracción), con
+ *      una turbulencia que se calma al cerrarse sobre cada escudo; ahí aceleran
+ *      y el polvo del aire se acerca al centro.
+ *   4. Golpe, en capas: se recogen (anticipación), el filo de titanio y el
+ *      halo se encienden, la onda recorre el aire (cada partícula reacciona
+ *      cuando la alcanza, no todas a la vez), las de la órbita salen
+ *      despedidas con la turbulencia de vuelta y saltan chispas en el borde.
  *   5. Vitrina. Medio segundo: los escudos respiran (±3°), la luz les recorre
  *      el filo y un reflejo los cruza.
  *   6. Portal. Se abren como puertas hacia los costados y salen de cuadro
@@ -71,16 +73,29 @@ const ENTRANCES = Object.freeze([
   Object.freeze({ depth: 0.86, rot: 0.24, dx: -70, dy: 24 }),
   Object.freeze({ depth: 1.12, rot: -0.21, dx: 60, dy: -18 }),
 ])
-// Las partículas que orbitan cada escudo.
+// Las partículas que orbitan cada escudo. Nacen cuando la cámara ya se abrió
+// (en el macro serían manchas sobre el escudo) y llegan desde `spread` veces
+// su órbita, en espiral; `turbulence` ondula el radio mientras llegan y en el
+// estallido, y `burst` es cuánto más lejos las despide la onda.
 const ORBIT = Object.freeze({
-  count: 26,
+  count: 40,
   radius: [0.56, 0.98],
   speed: [0.3, 0.7],
   size: [8, 20],
   alpha: [0.5, 0.95],
   tilt: [0.2, 0.36],
   roll: 0.4,
+  birth: [0.4, 0.6],
+  spread: 2.6,
+  spiral: 1.6,
+  turbulence: 0.16,
+  burst: 0.85,
 })
+// El golpe en la luz: cuánto más se encienden el filo y el halo (elegido en
+// el laboratorio de la apertura, 09/12: con 1 el golpe no se leía).
+const FLARE = 1.35
+// Chispas por escudo en el golpe.
+const SPARKS = 5
 
 /** Dónde van los escudos: un tercio del ancho cada uno, en la misma altura. */
 export function logoStage(scene) {
@@ -176,7 +191,7 @@ function buildEmblem(logo, source, mark, index, random) {
   }
   rim.ctx.putImageData(rimData, 0, 0)
   // Puntos del filo (para las chispas), elegidos con la semilla.
-  for (let tries = 0; tries < 600 && points.length < 6; tries += 1) {
+  for (let tries = 0; tries < 600 && points.length < SPARKS; tries += 1) {
     const x = Math.floor(random() * n)
     const y = Math.floor(random() * n)
     const i = y * n + x
@@ -223,8 +238,7 @@ function buildOrbit(random, emblem) {
     alpha: pick(ORBIT.alpha),
     tilt: pick(ORBIT.tilt),
     roll: (random() - 0.5) * 2 * ORBIT.roll,
-    // Nacen cuando la cámara ya se abrió: en el macro serían manchas sobre el escudo.
-    birth: 0.45 + random() * 0.35,
+    birth: pick(ORBIT.birth),
   }))
 }
 
@@ -250,11 +264,11 @@ export function buildIntroAct(scene, sources) {
     })
     intro.orbits.push(particles)
   })
-  // Las chispas: tres por escudo, breves, solo en el golpe (cuando pasa el
+  // Las chispas: pocas por escudo, breves, solo en el golpe (cuando pasa el
   // reflejo no: un solo brillo a la vez).
   const I = act.impact
   intro.sparks = emblems.flatMap((emblem) =>
-    emblem.points.slice(0, 3).map((point, k) => ({
+    emblem.points.slice(0, SPARKS).map((point, k) => ({
       emblem: emblem.index,
       point,
       at: I + 0.03 + k * 0.07 + emblem.index * 0.05,
@@ -317,11 +331,17 @@ export function emblemAt(scene, emblem, t) {
       : -0.018 * (1 - smootherstep(since / 0.12)) +
         0.03 * smootherstep(since / 0.12) * Math.exp(-since / 0.32)
   const flare =
-    since < 0 ? 0 : smootherstep(since / 0.12) * Math.exp(-since / 0.45) * scene.options.impact
+    since < 0
+      ? 0
+      : smootherstep(since / 0.12) * Math.exp(-since / 0.45) * scene.options.impact * FLARE
   // La luz ya cruza el primer cuadro (la miniatura nunca es oscura) y termina
   // de encenderlos al asentarse.
   const lit = lerp(0.42, 1, ARRIVE(phase(t, act.start + delay, 0.95 * times.pre)))
   const lens = phase(t, act.start, LENS.span * times.pre)
+  // El macro enfoca el detalle del primer escudo: mientras la cámara está
+  // encima, ese escudo está en foco y sin halo (si no, el primer cuadro es un
+  // logo agrandado y borroso); al abrirse el plano vuelve el foco por distancia.
+  const macro = index === 0 ? macroOf(scene, t) : 0
   const shine = phase(t, act.impact + (0.08 + index * 0.14) * T, 0.75 * T)
   return {
     x: mark.x + from.dx * (1 - arrive) + (mark.x - CX) * 2.3 * through,
@@ -337,10 +357,11 @@ export function emblemAt(scene, emblem, t) {
     // Fuera de foco mientras está lejos; después, solo por velocidad.
     blur:
       Math.max(
-        0.45 * (1 - ARRIVE(q)),
+        0.45 * (1 - ARRIVE(q)) * (1 - macro),
         0.35 * speedOf(ARRIVE, q),
-        // La cámara que se abre también arrastra.
-        0.5 * speedOf(CURVES.gentle, lens),
+        // La cámara que se abre también arrastra (poco: con 0,5 el alejamiento
+        // se veía fuera de foco, no en movimiento).
+        0.3 * speedOf(CURVES.gentle, lens),
         0.9 * speedOf(CURVES.gentle, exit),
       ) * scene.profile.blur,
     alpha:
@@ -349,7 +370,7 @@ export function emblemAt(scene, emblem, t) {
     lit,
     light,
     rim: (0.22 + 0.2 * lit + 0.9 * flare * scene.profile.bloom) * (1 - 0.3 * show) + 0.55 * through,
-    halo: 0.12 + 0.3 * (1 - lit) + 0.7 * flare * scene.profile.bloom,
+    halo: (0.12 + 0.3 * (1 - lit)) * (1 - 0.85 * macro) + 0.7 * flare * scene.profile.bloom,
     shine:
       shine > 0 && shine < 1
         ? {
@@ -358,6 +379,11 @@ export function emblemAt(scene, emblem, t) {
           }
         : null,
   }
+}
+
+/** Cuánto del macro queda: 1 en el primer cuadro, 0 con el plano entero. */
+function macroOf(scene, t) {
+  return clamp01((lensAt(scene, t).zoom - 1) / (LENS.zoom - 1))
 }
 
 /** El detalle donde arranca el macro: el arco de arriba del primer escudo. */
@@ -397,7 +423,7 @@ export function introAirAt(scene, t) {
     x: CX,
     y: LOGO_Y,
     lens: lensAt(scene, t).zoom,
-    pull: 44 * load * (1 - release),
+    pull: 70 * load * (1 - release),
     warp: 0.22 * CURVES.gentle(phase(t, times.exit.start, times.exit.duration)),
   }
 }
@@ -572,14 +598,25 @@ function drawEmblem(ctx, emblem, s) {
 }
 
 /** Dónde está una partícula de la órbita: relativa al escudo, que la arrastra. */
-function orbitPoint(scene, emblem, s, p, t, release) {
+export function orbitPoint(scene, emblem, s, p, t, release) {
   const act = scene.timeline.acts.intro
   const times = timesOf(act)
   const load = smootherstep(phase(t, times.attract.start, times.attract.duration))
   const reach = emblem.logo.size * s.scale
-  // Se cierran y aceleran en la carga; la onda las despide un poco más lejos.
-  const r = p.r * reach * lerp(1, 0.7, load) * (1 + 0.5 * release)
-  const angle = p.a0 + p.w * (t - act.start) + p.dir * (2 * load + 1.2 * release)
+  // Llegan desde lejos en espiral; se cierran y aceleran en la carga; la onda
+  // las despide más lejos. La turbulencia vive mientras llegan y en el
+  // estallido (release·(1 − release) es 0 antes del golpe y al asentarse).
+  const far = 1 - ARRIVE(phase(t, act.start, 0.85 * times.pre))
+  const turb = ORBIT.turbulence * (far + 2.5 * release * (1 - release))
+  const r =
+    p.r *
+    reach *
+    lerp(1, 0.7, load) *
+    (1 + ORBIT.burst * release) *
+    (1 + (ORBIT.spread - 1) * far) *
+    (1 + turb * Math.sin(t * 2.6 + p.a0 * 3.1))
+  const angle =
+    p.a0 + p.w * (t - act.start) + p.dir * (2 * load + 1.2 * release + ORBIT.spiral * far)
   const lx = Math.cos(angle) * r
   const ly = Math.sin(angle) * r * p.tilt
   return {

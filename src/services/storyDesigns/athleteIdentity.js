@@ -39,7 +39,6 @@ const {
   lerp,
   phase,
   easeOutCubic,
-  easeOutExpo,
   easeInOutCubic,
   easeInOutSine,
 } = K
@@ -60,12 +59,15 @@ const STYLES = Object.freeze({
     weight: 500,
     heroWeight: 600,
     finaleWeight: 600,
-    finaleTrack: 0.22,
+    // Interletrado de firma, no de rótulo: con 0,34 em el nombre se leía letra
+    // por letra (auditoría del 09/12).
+    finaleTrack: 0.13,
     sizes: Object.freeze({ opening: 50, countdown: 66, finale: 88 }),
-    track: 0.34,
-    minTrack: 0.16,
-    min: 34,
-    stagger: 0.024,
+    track: 0.2,
+    minTrack: 0.1,
+    // Un nombre excepcional pasa a dos renglones antes de quedar diminuto.
+    min: 44,
+    stagger: 0.012,
     pace: 1,
     levels: false,
   }),
@@ -117,6 +119,7 @@ const HERO_WIDTH = Math.round(WIDTH * 0.85)
 const HERO_MAX = 330
 const HERO_LEADING = 0.86 // distancia entre renglones del apellido, en cuerpos
 const HERO_LABEL = 0.9 // el rótulo del nombre, en cuerpos de la firma de la cuenta
+const OPTICAL = 0.47 // el centro óptico del cuadro, en alto, para el héroe sin foto
 
 // ---- El nombre --------------------------------------------------------------------
 
@@ -270,24 +273,31 @@ function placeLine(line, size, track, anchor, align) {
  * La firma (apertura, cuenta y cierre): uno o dos renglones centrados arriba.
  * Devuelve { states, slots(name, extraTrack), oneLine }.
  */
-function buildSignatureStates(measure, parts, style, family) {
+export function buildSignatureStates(measure, parts, style, family) {
   const st = STYLES[style]
   const full = [parts.first, parts.last].filter(Boolean).join(' ')
   // Los dos renglones de la firma: en editorial, nombre y apellido; en los
   // otros estilos, el corte entre unidades que deja los renglones más parejos.
   let topText = parts.first
   let bottomText = parts.last
+  // Cuántas unidades del nombre van en el primer renglón cuando son dos.
+  const firstUnits = parts.first ? nameUnits(parts.first).length : 0
+  let cut = firstUnits
   if (!st.levels) {
     const units = nameUnits(full)
     let widest = Infinity
-    for (let cut = 1; cut < units.length; cut += 1) {
-      const a = measureLine(measure, units.slice(0, cut).join(' '), { family, weight: st.weight })
-      const b = measureLine(measure, units.slice(cut).join(' '), { family, weight: st.weight })
+    // El corte nunca parte el nombre de pila: así el apellido monumental del
+    // Acto II puede cortar en el mismo lugar y, al volver, cada palabra solo
+    // viaja hacia su renglón (ninguna cruza a otra).
+    for (let at = Math.max(1, firstUnits); at < units.length; at += 1) {
+      const a = measureLine(measure, units.slice(0, at).join(' '), { family, weight: st.weight })
+      const b = measureLine(measure, units.slice(at).join(' '), { family, weight: st.weight })
       const w = Math.max(lineWidth(a, REF, st.minTrack), lineWidth(b, REF, st.minTrack))
       if (w < widest) {
         widest = w
         topText = a.text
         bottomText = b.text
+        cut = at
       }
     }
   }
@@ -411,7 +421,7 @@ function buildSignatureStates(measure, parts, style, family) {
     return out
   }
 
-  return { states, slots, oneLine }
+  return { states, slots, oneLine, cut: oneLine ? null : cut, firstUnits }
 }
 
 /** Las letras (sin espacios) de un renglón ubicado: [{ x, y, size }]. */
@@ -434,10 +444,12 @@ function lineSlots(line, size, track, anchor, align, y) {
  * Un apellido de varias unidades que quedaría chico en un renglón
  * ("FERNÁNDEZ GONZÁLEZ") pasa a dos o tres, más grandes, cada uno con su línea.
  */
-function buildHeroStates(measure, parts, style, family, { sports }) {
+export function buildHeroStates(measure, parts, style, family, { sports, sig, photo }) {
   const st = STYLES[style]
   const lastUnits = nameUnits(parts.last)
-  const base = sports ? 1420 : 1480
+  // Con foto, abajo: la parte de arriba es de la cara. Sin foto se centra más
+  // abajo (ver `OPTICAL`).
+  let base = sports ? 1420 : 1480
   // El apellido en 1, 2 o 3 renglones (cortando entre unidades, lo más parejo
   // posible): gana el más grande, y un renglón más solo si agranda de verdad.
   // Nunca más ancho que HERO_WIDTH: si no entra, el cuerpo baja.
@@ -451,9 +463,17 @@ function buildHeroStates(measure, parts, style, family, { sports }) {
     }
     return out
   }
+  // Si la firma va en dos renglones y corta dentro del apellido, el apellido
+  // monumental corta (también) ahí.
+  const mustBreak = sig?.cut ? sig.cut - sig.firstUnits : 0
+  const breaksAt = (texts) => {
+    let count = 0
+    return texts.slice(0, -1).some((text) => (count += nameUnits(text).length) === mustBreak)
+  }
   for (let rows = 1; rows <= Math.min(3, lastUnits.length); rows += 1) {
     let best = null
     for (const texts of splits(lastUnits, rows)) {
+      if (mustBreak > 0 && !breaksAt(texts)) continue
       const lines = texts.map((text) =>
         measureLine(measure, text, { family, weight: st.heroWeight }),
       )
@@ -461,19 +481,27 @@ function buildHeroStates(measure, parts, style, family, { sports }) {
       const size = Math.min(cap, (HERO_WIDTH * REF) / Math.max(...lines.map((l) => l.width)))
       if (!best || size > best.size) best = { lines, size }
     }
-    options.push(best)
+    if (best) options.push(best)
   }
   let pick = options[0]
   for (const option of options.slice(1)) {
     if (pick.size < 230 && option.size > pick.size * 1.3) pick = option
   }
   const size = pick.size
+  const labelSize = st.sizes.countdown * HERO_LABEL
+  if (!photo) {
+    // Sin foto, el bloque entero (rótulo, apellido y datos) en el centro
+    // óptico del cuadro, un poco arriba del geométrico: nada de un cuadro con
+    // todo abajo y la mitad de arriba vacía.
+    const top = base - (pick.lines.length - 1) * size * HERO_LEADING - size * 0.78 - 46
+    const block = [top - labelSize * 0.72, base + (sports ? 110 : 0)]
+    base += Math.round(OPTICAL * HEIGHT - (block[0] + block[1]) / 2)
+  }
   const bases = pick.lines.map(
     (_, index) => base - (pick.lines.length - 1 - index) * size * HERO_LEADING,
   )
 
   // El rótulo: el cuerpo y el interletrado de la firma.
-  const labelSize = st.sizes.countdown * HERO_LABEL
   const firstBase = bases[0] - size * 0.78 - 46
   const firstLine = parts.first
     ? measureLine(measure, parts.first, { family, weight: st.weight })
@@ -507,7 +535,10 @@ function buildHeroStates(measure, parts, style, family, { sports }) {
   else {
     const units = nameUnits(full)
     let best = null
-    for (let cut = 1; cut < units.length; cut += 1) {
+    const cuts = sig?.cut
+      ? [sig.cut]
+      : Array.from({ length: units.length - 1 }, (_, index) => index + 1)
+    for (const cut of cuts) {
       const a = measureLine(measure, units.slice(0, cut).join(' '), { family, weight: st.weight })
       const b = measureLine(measure, units.slice(cut).join(' '), { family, weight: st.weight })
       const fa = fitLine(a, {
@@ -575,7 +606,7 @@ function buildHeroStates(measure, parts, style, family, { sports }) {
 // del motor (`scene.timeline.acts`), no de segundos fijos.
 
 // En el golpe: qué parte del tramo es posarse en la línea (el resto es crecer).
-const RISE_SPLIT = 0.38
+const RISE_SPLIT = 0.3
 
 /** Los viajes de la firma para una línea de tiempo de actos. */
 export function signaturePlan(acts, style = SIGNATURE_DEFAULT_STYLE, { photo = false } = {}) {
@@ -589,24 +620,39 @@ export function signaturePlan(acts, style = SIGNATURE_DEFAULT_STYLE, { photo = f
   }
   if (A) {
     const t = A.tempo
-    // El golpe: el apellido se posa en la línea de luz justo en A.impact y de
-    // ahí crece letra por letra. Con foto, más suave (la compresión del video
-    // se rompe si cambia mucho de golpe sobre una imagen con textura).
-    const rise = photo ? Math.max(0.6, 1 * t * st.pace) : 0.8 * t * st.pace
-    const riseAt = A.impact - RISE_SPLIT * rise
-    // Antes, baja entera cuando los escudos ya pasaron: un viaje vertical,
-    // legible, que termina antes de que el apellido se pose.
+    const pace = t * st.pace
+    // Las duraciones van de lo mínimo (lo que entra en un Acto II corto) a lo
+    // lento y amplio que pide la Gala: el apellido monumental siempre queda
+    // quieto al menos 0,9·tempo, y lo que sobre de ventana se reparte en
+    // movimientos más lentos.
+    const slow = { rise: (photo ? 1.25 : 1.15) * pace, recover: (photo ? 1.3 : 1.1) * pace }
+    const quick = { rise: photo ? Math.max(0.6, pace) : 0.8 * pace, recover: 0.85 * pace }
+    const hold = 0.9 * t
+    // La vuelta a la firma termina apenas después del acto (nunca encima del
+    // golpe del acto siguiente).
+    const leaveBy = Math.min(A.end + 0.2 * t, C ? C.impact - 0.4 : F.start + 0.3)
+    const need = (k) =>
+      (1 - RISE_SPLIT) * lerp(quick.rise, slow.rise, k) + lerp(quick.recover, slow.recover, k)
+    const room = leaveBy - A.impact - hold
+    const k = clamp01((room - need(0)) / (need(1) - need(0)))
     const arriveAt = A.start + 0.05 * t
-    go('hero-row', arriveAt, Math.min(0.85 * t * st.pace, riseAt - 0.04 - arriveAt), 'travel')
+    // El apellido se posa en la línea de luz justo en A.impact (sin comerle
+    // tiempo a la bajada: al menos 0,8 s) y de ahí crece letra por letra.
+    const rise = Math.min(lerp(quick.rise, slow.rise, k), (A.impact - arriveAt - 0.84) / RISE_SPLIT)
+    const recover = lerp(quick.recover, slow.recover, k)
+    const riseAt = A.impact - RISE_SPLIT * rise
+    // Baja entera cuando los escudos ya pasaron: un viaje vertical y legible.
+    go('hero-row', arriveAt, Math.min(1.05 * pace, riseAt - 0.04 - arriveAt), 'travel')
     go('hero', riseAt, rise, 'impact', 'hero-line', RISE_SPLIT)
-    // La salida en dos tiempos: el apellido se achica sobre su línea y vuelve
-    // al renglón; el nombre entero sube a la firma.
-    go('hero-row', A.end - 1.02 * t * st.pace, 0.45 * t * st.pace, 'gather', 'hero-line', 0.5)
-    go(C ? 'countdown' : 'finale', A.end - 0.57 * t * st.pace, 0.8 * t * st.pace, 'travel')
+    // La vuelta: un solo movimiento continuo del apellido monumental a la
+    // firma de arriba (posición, cuerpo e interletrado juntos, con velocidad y
+    // aceleración cero en los extremos). Se llama 'gather': el motor apaga
+    // los datos deportivos con él.
+    go(C ? 'countdown' : 'finale', leaveBy - recover, recover, 'gather')
   } else if (C) {
-    go('countdown', C.start - 0.2, 0.7, 'settle')
+    go('countdown', C.start - 0.2, 0.85 * C.tempo, 'settle')
   }
-  if (current !== 'finale') go('finale', F.start - 0.1, 0.7, 'settle')
+  if (current !== 'finale') go('finale', F.start - 0.15, 0.95 * F.tempo, 'settle')
   return moves
 }
 
@@ -666,7 +712,9 @@ function drawGlyph(ch, { family, weight, size }) {
   const left = Math.max(0, m.actualBoundingBoxLeft || 0)
   const width = Math.max(m.width, (m.actualBoundingBoxRight || 0) + left)
   const canvas = canvasOf(width + pad * 2 + left, ascent + descent + pad * 2)
-  const ctx = canvas.getContext('2d')
+  // Siempre por CPU: Chrome rasteriza el texto por GPU o por CPU según cuántos
+  // lienzos haya vivos, y el video y la imagen fija darían bytes distintos.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const ox = pad + left
   const baseline = pad + ascent
   ctx.font = `${weight} ${size}px ${family}`
@@ -705,10 +753,13 @@ export function buildAthleteIdentity(scene, measure) {
   const st = STYLES[style]
   const family = scene.fonts.display
   const acts = scene.timeline.acts
-  const sports = Boolean(scene.options?.show?.sportsData && (scene.texts.cls || scene.texts.day))
+  // Solo la línea de división y categoría (ver sportsLines en cinematic.js).
+  const sports = Boolean(scene.options?.show?.sportsData && K.classText(scene.texts.cls ?? {}))
 
   const sig = buildSignatureStates(measure, parts, style, family)
-  const hero = acts.athlete ? buildHeroStates(measure, parts, style, family, { sports }) : null
+  const hero = acts.athlete
+    ? buildHeroStates(measure, parts, style, family, { sports, sig, photo: Boolean(scene.photo) })
+    : null
   const letters = Array.from([parts.first, parts.last].filter(Boolean).join(' ')).filter(
     (c) => c !== ' ',
   )
@@ -813,11 +864,18 @@ export function signatureBand(scene) {
 
 // ---- Movimiento ---------------------------------------------------------------------------
 
+// Velocidad y aceleración cero en los dos extremos (Perlin): los cambios de
+// estado de un elemento compartido nunca arrancan ni frenan de golpe.
+const smootherstep = (p) => p * p * p * (p * (p * 6 - 15) + 10)
+
+// Curvas suaves: la sine tiene la mitad del pico de velocidad de la cúbica
+// (los viajes se leen calmos y sin estela larga). El único latigazo es el del
+// golpe del apellido, y aun ese es quint, no expo.
 const EASES = {
-  travel: easeInOutCubic,
-  impact: easeOutExpo,
-  gather: easeInOutCubic,
-  settle: easeInOutSine,
+  travel: smootherstep,
+  impact: easeOutCubic,
+  gather: smootherstep,
+  settle: smootherstep,
 }
 
 /** Las letras en `t`: [{ x, y, size, index }] (sin cámara). */
@@ -852,7 +910,10 @@ function lettersAt(layer, scene, t) {
 
   const from = slotsOf(move.from, move.at)
   const to = states[move.to] ?? slotsOf(move.to, t)
-  const ease = EASES[move.kind] ?? easeInOutCubic
+  // Sobre la foto, la vuelta con sine: el mismo arranque y frenado suaves con
+  // un pico de velocidad 16 % menor (menos cambio por cuadro para el códec).
+  const ease =
+    move.kind === 'gather' && layer.photo ? easeInOutSine : (EASES[move.kind] ?? easeInOutCubic)
   // En el golpe solo se mueve el apellido, letra por letra. En los viajes se
   // mueven las palabras (cada una entera, apenas escalonada por dentro), así
   // el nombre se lee durante todo el cruce.
@@ -876,6 +937,7 @@ function lettersAt(layer, scene, t) {
   const spread = Math.max(...delays)
   const each = move.duration - spread
   const travel = move.kind === 'travel'
+  const arc = travel || move.kind === 'gather'
   const logLerp = (a, b, q) => Math.exp(lerp(Math.log(a), Math.log(b), q))
   if (via) {
     // Dos tiempos: todas juntas hasta la línea de luz (la palabra se sigue
@@ -883,17 +945,22 @@ function lettersAt(layer, scene, t) {
     // tiempo es el que pega; con foto, sin el latigazo final.
     const landAt = move.at + move.split * move.duration
     const grow = Math.max(0.05, move.duration * (1 - move.split) - spread)
-    const second =
-      move.kind === 'impact' ? (layer.photo ? easeOutCubic : easeOutExpo) : easeInOutCubic
+    // El crecimiento: poderoso pero no agresivo (cúbica, sin latigazo).
+    const second = move.kind === 'impact' ? easeOutCubic : smootherstep
     return from.map((a, index) => {
       const m = via[index]
       const b = to[index]
       if (t < landAt) {
-        const q = easeInOutCubic(phase(t, move.at, move.split * move.duration))
+        // Del renglón a los renglones del apellido: primero se separan en
+        // vertical y después se acomodan en horizontal (ninguna palabra roza a
+        // la de al lado mientras cambia de renglón).
+        const local = phase(t, move.at, move.split * move.duration)
+        const qy = smootherstep(clamp01(local / 0.8))
+        const qx = smootherstep(clamp01((local - 0.2) / 0.8))
         return {
-          x: lerp(a.x, m.x, q),
-          y: lerp(a.y, m.y, q),
-          size: logLerp(a.size, m.size, q),
+          x: lerp(a.x, m.x, qx),
+          y: lerp(a.y, m.y, qy),
+          size: logLerp(a.size, m.size, qx),
           index,
         }
       }
@@ -906,12 +973,16 @@ function lettersAt(layer, scene, t) {
     const local = phase(t, move.at + delays[index], each)
     const p = ease(local)
     // En los viajes, un arco suave: x arranca antes y y llega después.
-    const px = travel ? ease(clamp01(local / 0.8)) : p
-    const py = travel ? ease(clamp01((local - 0.2) / 0.8)) : p
+    // En los viajes y en la vuelta, el cuerpo va con x: el interletrado nunca
+    // se aprieta ni se abre de más, y los renglones se acomodan antes de subir
+    // o bajar (no se pisan).
+    const lead = travel ? 0.2 : 0.12
+    const px = arc ? ease(clamp01(local / (1 - lead))) : p
+    const py = arc ? ease(clamp01((local - lead) / (1 - lead))) : p
     return {
       x: lerp(a.x, b.x, px),
       y: lerp(a.y, b.y, py),
-      size: logLerp(a.size, b.size, p),
+      size: logLerp(a.size, b.size, arc ? px : p),
       index,
       p,
     }
@@ -968,7 +1039,8 @@ function flareAt(scene, t) {
   for (const [at, weight] of [
     [I?.impact, 0.5],
     [C?.impact, 0.45],
-    [F?.impact, 0.75],
+    // el del cierre, un instante después del golpe del afiche (que va en fases)
+    [F ? F.impact + 0.1 : NaN, 0.75],
   ]) {
     if (!Number.isFinite(at)) continue
     // Se apaga del todo en 1,2 s, y siempre antes del tramo quieto del final.
@@ -1082,15 +1154,19 @@ export function drawAthleteIdentity(ctx, scene, t) {
   )
   list.forEach((l, index) => {
     const travel = travels[index]
+    // La estela le quita luz a la letra en vez de sumarle: una letra que
+    // viaja no brilla más que quieta (como en un obturador de verdad).
+    let own = lit
     if (travel > 6) {
       const strength = Math.min(1, travel / 30)
+      own = lit * (1 - 0.35 * strength)
       samples.forEach((sampleList, k) => {
         const sample = sampleList[index]
         const alpha = (strength * 1.1 * (1 - k / count)) / (count + 1)
         drawLetter(wctx, sprites[l.index], sample.x, sample.y, sample.size, alpha)
       })
     }
-    drawLetter(wctx, sprites[l.index], l.x, l.y, l.size, lit)
+    drawLetter(wctx, sprites[l.index], l.x, l.y, l.size, own)
   })
   wctx.restore()
 
@@ -1110,7 +1186,11 @@ export function drawAthleteIdentity(ctx, scene, t) {
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   ctx.imageSmoothingQuality = 'high'
-  ctx.globalAlpha = Math.min(0.75, (layer.photo ? 0.58 : 0.3) + flare * 0.15)
+  // Sobre la foto, la sombra de las letras grandes es un velo que además
+  // calma la textura que dejan al moverse (la compresión lo agradece).
+  const meanSize = list.reduce((sum, l) => sum + l.size, 0) / Math.max(1, list.length)
+  const big = layer.photo ? clamp01((meanSize - 90) / 150) : 0
+  ctx.globalAlpha = Math.min(0.8, (layer.photo ? 0.58 : 0.3) + flare * 0.15 + 0.2 * big)
   ctx.drawImage(small, bx * k, by * k, bw * k, bh * k, bx - 6, by - 2, bw + 12, bh + 10)
 
   // 3 · las letras
@@ -1187,14 +1267,16 @@ function drawHeroLight(ctx, scene, layer, t) {
   if (state !== 'hero') return
   const rise = layer.plan.find((move) => move.kind === 'impact')
   const settled = rise ? rise.at + rise.duration : A.impact
-  const echo = phase(t, settled - 0.25, 0.8)
+  // El eco: nace con el apellido ya quieto (antes aparecía a mitad de camino
+  // en un cuadro), crece y se apaga en una curva sin bordes.
+  const echo = phase(t, settled, 1.1 * A.tempo)
   if (echo > 0 && echo < 1) {
-    const grow = 1 + 0.18 * easeOutCubic(echo)
+    const grow = 1 + 0.16 * smootherstep(echo)
     const cx = layer.hero.x
     const cy = layer.hero.surnameBase - layer.hero.surnameSize * 0.36
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = 0.34 * (1 - echo) ** 1.6 * impact
+    ctx.globalAlpha = 0.34 * Math.sin(Math.PI * echo) ** 2 * impact
     ctx.translate(cx, cy)
     ctx.scale(grow, grow)
     ctx.drawImage(surname.glow, -cx, surname.top - cy)
@@ -1253,18 +1335,17 @@ function drawFinaleRule(ctx, scene, layer, t) {
 function drawHeroLine(ctx, scene, layer, t) {
   const rise = layer.plan.find((move) => move.kind === 'impact')
   const arrive = layer.plan.find((move) => move.to === 'hero-row')
-  const gather = layer.plan.find((move) => move.kind === 'gather')
   if (!rise || !arrive) return
   const landAt = rise.at + rise.split * rise.duration
   const settled = rise.at + rise.duration
   const open = easeOutCubic(phase(t, arrive.at + arrive.duration * 0.5, 0.6))
-  const fade = phase(t, settled, 0.7)
-  const flash = (since, length, decay) =>
-    since <= 0 || since >= length ? 0 : Math.exp(-since / decay) * (1 - since / length)
+  const fade = phase(t, settled, 0.9)
   let strength = 0.42 * open * (1 - fade)
-  strength += 0.55 * flash(t - landAt, 0.5, 0.14)
-  const burst = flash(t - settled + 0.12, 0.9, 0.24)
-  if (gather) strength += 0.3 * Math.sin(Math.PI * phase(t, gather.at, gather.duration))
+  // Los destellos nacen y se apagan en varios cuadros (nada aparece de golpe).
+  const swell = (since, length) =>
+    since <= 0 || since >= length ? 0 : Math.sin(Math.PI * (since / length)) ** 2
+  strength += 0.5 * swell(t - landAt + 0.1, 0.8)
+  const burst = swell(t - settled + 0.35, 1.2) * 0.85
   const mute = (layer.photo ? 0.35 : 1) * (scene.options?.impact ?? 1)
   if ((strength + burst) * mute <= 0.01) return
   const reach = lerp(140, Math.min(WIDTH * 0.48, layer.hero.surnameWidth * 0.62), open)
