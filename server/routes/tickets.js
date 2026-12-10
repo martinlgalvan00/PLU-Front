@@ -3680,6 +3680,14 @@ export function createTicketRoutes({
    * inflaba "ya usadas" y "rechazos sin señal" del centro de comando con algo
    * que entró una sola vez. El veredicto al puesto no cambia (409 con quién),
    * y la cola decide con sus propias horas (isSameQueuedAdmission).
+   *
+   * Tiene tope arriba: el intento en vivo ocurre junto al escaneo (el pedido
+   * corta a los 4 s y recién ahí se encola). Un ingreso de esta misma cuenta
+   * mucho después es otro: la captura del QR que ya había pasado sin señal,
+   * mostrada cuando volvió la red. Ese doble ingreso sí va a la telemetría.
+   * El otro caso propio (un envío anterior de esta misma cola cuya respuesta se
+   * perdió) ya dejó su fila con el mismo dispositivo y id de cliente, así que
+   * volver a anotarlo no duplica nada (índice device_id/client_id).
    */
   const OWN_LOST_ADMISSION_SKEW_MS = 60_000
   function isOwnLostStationAdmission(error, body) {
@@ -3689,7 +3697,10 @@ export function createTicketRoutes({
     const admittedAt = Date.parse(checkIn.at ?? '')
     const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
     if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
-    return admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS
+    return (
+      admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS &&
+      admittedAt <= scannedAt + OWN_LOST_ADMISSION_SKEW_MS
+    )
   }
 
   function recordStationSync(req, body, { eventId, gate, zoneScope, ticket = null, outcome, errorCode = null }) {

@@ -51,6 +51,7 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
   stationFailureIsOutage,
@@ -495,6 +496,23 @@ export default function SecurityStationPage({
         ])
         void readOffline()
       }
+      // Lo que quedó en la cola todavía no lo conoce el servidor: si esta
+      // credencial ya pasó por este teléfono, es la captura de un QR que entró
+      // sin señal, no un ingreso nuevo (en el molinete no hay ficha que lo frene).
+      const here =
+        pendingRef.current > 0 && !pending
+          ? await admittedOnThisPhone({ eventSlug, code, zoneScope: zoneScopeRef.current, gate: zoneName || null })
+          : null
+      if (here) {
+        if (activeRef.current && !lockedRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt })
+          playCheckinFeedback('already_used', feedback)
+          void syncOffline()
+        }
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
       try {
         const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
         const result = resolveStationReplay(response, pending, code)
@@ -564,6 +582,7 @@ export default function SecurityStationPage({
       showScan,
       syncOffline,
       updateDeadline,
+      zoneName,
     ],
   )
 
@@ -718,6 +737,20 @@ export default function SecurityStationPage({
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
             result = { ...normalizeStationScan(response), local: false, viaDni }
+            // El servidor dice "habilitado", pero todavía no recibió lo que
+            // quedó en la cola de este teléfono (ver commitScan).
+            if (result.outcome === 'identified' && pendingRef.current > 0) {
+              const here = await admittedOnThisPhone({
+                eventSlug,
+                code,
+                zoneScope: zoneScopeRef.current,
+                gate: zoneName || null,
+              })
+              if (here) {
+                result = { ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt }
+                void syncOffline()
+              }
+            }
           } catch (error) {
             if (!activeRef.current || lockedRef.current) return
             const reason = securityStationAccessError(error)
@@ -773,6 +806,7 @@ export default function SecurityStationPage({
       practiceCopy,
       readOffline,
       showScan,
+      syncOffline,
       updateDeadline,
       zoneName,
     ],
