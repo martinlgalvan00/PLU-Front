@@ -9,11 +9,26 @@ export function auditFingerprint(value) {
   return createHash('sha256').update(String(value).trim().toLowerCase()).digest('hex')
 }
 
-export function requestAuditMetadata(req, metadata = {}) {
+/**
+ * Dominio por el que llegó el pedido (`x-forwarded-host` detrás de Vercel).
+ * DEV y producción comparten la base: sin esto, un ingreso por la URL de DEV y
+ * uno por el dominio oficial quedaban iguales en la auditoría. Solo el host, en
+ * minúsculas y recortado: nunca la ruta ni la query (pueden llevar códigos).
+ */
+export function requestAppHost(req) {
+  const raw = req?.get?.('x-forwarded-host') || req?.get?.('host') || ''
+  const host = String(raw).split(',')[0].trim().toLowerCase()
+  return /^[a-z0-9.-]+(?::\d+)?$/.test(host) ? host.slice(0, 120) : null
+}
+
+export function requestAuditMetadata(req, metadata = {}, env = process.env) {
   return {
     ...metadata,
     ipHash: auditFingerprint(req?.ip),
     userAgent: req?.get?.('user-agent')?.slice(0, 240) ?? null,
+    appHost: requestAppHost(req),
+    // `production` (dominio oficial), `preview` (DEV) o `development` (local).
+    deployment: env?.VERCEL_ENV || (env?.VERCEL ? null : 'development'),
   }
 }
 
