@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../server/app.js'
 import { buildCredentialUrl } from '../../src/lib/credentialQr.js'
+import { manualChannelsOpen } from './helpers/platformToggles.js'
 import { authHeaders, buildStaffUser, createPrismaDouble, loginStaff } from './helpers/staffSession.js'
 import { createSupabaseTestClient, listen } from './helpers/supabaseTestClient.js'
 
@@ -418,7 +419,13 @@ const admitted = (keys) => ({ verdict: 'checked_in', keys, scan: 'checked_in' })
 const rejected = (verdict, keys = []) => ({ verdict, keys, scan: verdict })
 
 beforeAll(async () => {
-  target = listen(createApp({ supabaseAdmin: admin, prisma: createPrismaDouble(prismaUsers, { zones }) }))
+  target = listen(
+    createApp({
+      supabaseAdmin: admin,
+      prisma: createPrismaDouble(prismaUsers, { zones }),
+      platformSettingsRepository: manualChannelsOpen(),
+    }),
+  )
   const adminUser = await buildStaffUser({ role: 'admin_plu_arg', email: `matriz-admin-${randomUUID().slice(0, 8)}@pluarg.test` })
   prismaUsers.push(adminUser)
   adminCookie = (await loginStaff(target.url, { email: adminUser.email })).cookie
@@ -428,6 +435,20 @@ beforeAll(async () => {
   fx.dia2 = await createEvent('dia2', [-1, 0])
   fx.despues = await createEvent('despues', [-2, -1])
   for (const eventRow of [fx.antes, fx.dia1, fx.dia2, fx.despues]) eventRow.types = await createTypes(eventRow)
+  // Entradas que se COMPRAN (grupo H): con precio, sin la ruta de cortesías.
+  fx.dia1.types.compra = must(
+    await admin
+      .from('ticket_types')
+      .insert({ event_id: fx.dia1.id, name: 'Compra general', price: 12000, qr_validity_mode: 'event_days', access_usage_mode: 'once_per_event_day' })
+      .select('id')
+      .single(),
+  ).id
+  must(
+    await admin
+      .from('ticket_type_days')
+      .insert([0, 1].map((offset) => ({ ticket_type_id: fx.dia1.types.compra, event_day_id: fx.dia1.byOffset[offset].id })))
+      .select('ticket_type_id'),
+  )
 }, 120_000)
 
 afterAll(async () => {
@@ -852,5 +873,257 @@ describe('G. competidores', { retry: 0 }, () => {
     await check({ grupo: 'G competidor', caso: 'dia1 · puerta repetida', puerta: GATE }, {
       subject, via: 'qr', cookie: await station(fx.dia1, 'g-qr2', GATE), expected: rejected('already_used', [KEY_TODAY, WARMUP_KEY_TODAY]),
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H. Entradas COMPRADAS por los medios reales del Pitbull, hasta la puerta
+// ---------------------------------------------------------------------------
+
+async function buy(eventRow, typeId, { channel = 'bank_transfer' } = {}) {
+  dniSeq += 1
+  const accessToken = randomBytes(32).toString('base64url')
+  const response = await post('/api/tickets/orders', null, {
+    eventSlug: eventRow.slug,
+    provider: 'manual',
+    manualPaymentChannel: channel,
+    idempotencyKey: randomUUID(),
+    accessToken,
+    buyer: { name: `Comprador ${dniSeq}`, email: `matriz-compra-${dniSeq}@pluarg.test` },
+    attendees: [{ fullName: `Comprador ${dniSeq}`, dni: String(dniSeq), ticketTypeId: typeId, addonIds: [] }],
+  })
+  return { response, accessToken }
+}
+
+async function counterSale(eventRow, typeId, { idempotencyKey = randomUUID(), dni = null } = {}) {
+  if (!dni) {
+    dniSeq += 1
+    dni = String(dniSeq)
+  }
+  const response = await post('/api/tickets/orders/manual', adminCookie, {
+    eventSlug: eventRow.slug,
+    manualPaymentChannel: 'cash_pitbull',
+    idempotencyKey,
+    buyer: { name: `Mostrador ${dni}`, email: `matriz-mostrador-${dni}@pluarg.test` },
+    attendees: [{ fullName: `Mostrador ${dni}`, dni, ticketTypeId: typeId, addonIds: [] }],
+  })
+  return { response, idempotencyKey, dni }
+}
+
+async function orderSubject(eventRow, orderId, accessToken = null) {
+  const rows = must(
+    await admin
+      .from('tickets')
+      .select('id, order_id, bundle_id, qr_token, gate_code, ticket_code, attendee_dni, credential_label, credential_scopes, status')
+      .eq('order_id', orderId),
+  )
+  expect(rows.length, `la orden ${orderId} no tiene entradas`).toBeGreaterThan(0)
+  return { kind: 'ticket', event: eventRow, ticket: rows[0], tickets: rows, ids: rows.map((row) => row.id), orderId, accessToken }
+}
+
+async function orderState(subject) {
+  const order = must(
+    await admin
+      .from('ticket_orders')
+      .select('status, reservation_expires_at, created_at, payment_proof_path, cancelled_at, rejected_at')
+      .eq('id', subject.orderId)
+      .single(),
+  )
+  const tickets = must(await admin.from('tickets').select('status').in('id', subject.ids))
+  return { ...order, ticketStatuses: [...new Set(tickets.map((t) => t.status))].join(',') }
+}
+
+async function uploadProof(subject) {
+  const prepared = await post(`/api/tickets/orders/${subject.orderId}/proof-upload`, null, {
+    accessToken: subject.accessToken,
+    fileName: 'comprobante.pdf',
+    contentType: 'application/pdf',
+    size: 2048,
+  })
+  expect(prepared.status, JSON.stringify(prepared.body)).toBe(200)
+  const registered = await post(`/api/tickets/orders/${subject.orderId}/proof`, null, {
+    accessToken: subject.accessToken,
+    proofPath: prepared.body.path,
+  })
+  expect(registered.status, JSON.stringify(registered.body)).toBe(200)
+}
+
+const staffAction = (subject, action, body = {}) =>
+  post(`/api/tickets/orders/${subject.orderId}/${action}`, adminCookie, body)
+
+/** Lo que hace el cron con ESTA orden: se le vence la reserva y corre la limpieza. */
+async function expireReservation(subject) {
+  must(
+    await admin
+      .from('ticket_orders')
+      .update({ reservation_expires_at: new Date(Date.now() - 60_000).toISOString() })
+      .eq('id', subject.orderId)
+      .select('id'),
+  )
+  must(await admin.rpc('expire_ticket_reservations', { p_now: new Date().toISOString() }))
+}
+
+const gateQr = async (subject, row, expected) =>
+  check({ grupo: 'H compra', puerta: 'general', ...row }, {
+    subject,
+    via: 'qr',
+    cookie: await station(fx.dia1, 'h'),
+    expected,
+  })
+
+describe('H. entradas compradas: transferencia y efectivo, hasta la puerta', { retry: 0 }, () => {
+  it('transferencia: pendiente no entra; con comprobante tampoco; aprobada entra una vez', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra)
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    const created = await orderState(subject)
+    expect(created.ticketStatuses).toBe('pendiente_pago')
+    expect(created.reservation_expires_at, 'la transferencia reserva con vencimiento').toBeTruthy()
+
+    await gateQr(subject, { caso: 'transferencia recién comprada' }, rejected('not_ready'))
+    await uploadProof(subject)
+    expect((await orderState(subject)).status).toBe('pendiente')
+    await gateQr(subject, { caso: 'transferencia con comprobante, sin aprobar' }, rejected('not_ready'))
+
+    const approved = await staffAction(subject, 'approve')
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    expect((await orderState(subject)).ticketStatuses).toBe('pagada')
+    await gateQr(subject, { caso: 'transferencia aprobada' }, admitted([KEY_TODAY]))
+    await gateQr(subject, { caso: 'transferencia aprobada, 2.º escaneo' }, rejected('already_used', [KEY_TODAY]))
+  })
+
+  it('transferencia rechazada no entra; "reabrir" no la revive (la rechazó Finanzas); "Rehabilitar" sí y entra', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra)
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    await uploadProof(subject)
+
+    const rejectedOrder = await staffAction(subject, 'reject', { reason: 'matriz: el comprobante no coincide' })
+    expect(rejectedOrder.status, JSON.stringify(rejectedOrder.body)).toBe(200)
+    const afterReject = await orderState(subject)
+    expect([afterReject.status, afterReject.ticketStatuses]).toEqual(['rechazado', 'cancelada'])
+    await gateQr(subject, { caso: 'transferencia rechazada' }, rejected('not_ready'))
+
+    const reopened = await staffAction(subject, 'reopen', { reason: 'matriz: reabrir la rechazada' })
+    expect(reopened.status, JSON.stringify(reopened.body)).toBe(409)
+    expect((await orderState(subject)).ticketStatuses).toBe('cancelada')
+    await gateQr(subject, { caso: 'transferencia rechazada, intento de reabrir' }, rejected('not_ready'))
+
+    const reinstated = await staffAction(subject, 'reinstate')
+    expect(reinstated.status, JSON.stringify(reinstated.body)).toBe(200)
+    expect((await orderState(subject)).ticketStatuses).toBe('pagada')
+    await gateQr(subject, { caso: 'transferencia rechazada y rehabilitada' }, admitted([KEY_TODAY]))
+  })
+
+  it('transferencia sin comprobante al vencer la reserva: cancelada, no entra y no se acredita sin comprobante', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra)
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    await expireReservation(subject)
+    const expired = await orderState(subject)
+    expect([expired.status, expired.ticketStatuses]).toEqual(['cancelado', 'cancelada'])
+    await gateQr(subject, { caso: 'transferencia vencida sin comprobante' }, rejected('not_ready'))
+
+    // Sin comprobante no hay "Acreditar" que la reviva: se carga de nuevo como venta.
+    const settled = await staffAction(subject, 'settle', { reason: 'matriz: acreditar la vencida' })
+    expect(settled.status, JSON.stringify(settled.body)).toBe(409)
+    await gateQr(subject, { caso: 'transferencia vencida, intento de acreditar' }, rejected('not_ready'))
+  })
+
+  it('transferencia con comprobante cargado: la reserva vencida no la cancela y se aprueba igual', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra)
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    await uploadProof(subject)
+    await expireReservation(subject)
+    expect((await orderState(subject)).status).toBe('pendiente')
+    expect((await staffAction(subject, 'approve')).status).toBe(200)
+    await gateQr(subject, { caso: 'transferencia con comprobante después del vencimiento' }, admitted([KEY_TODAY]))
+  })
+
+  it('efectivo en el mostrador: entra al instante y el reintento no duplica entradas', async () => {
+    const first = await counterSale(fx.dia1, fx.dia1.types.compra)
+    expect(first.response.status, JSON.stringify(first.response.body)).toBe(201)
+    expect(first.response.body.approved).toBe(true)
+    const subject = await orderSubject(fx.dia1, first.response.body.order.id)
+    expect((await orderState(subject)).ticketStatuses).toBe('pagada')
+
+    // Doble toque en "Cobrar" (o reintento por señal): misma clave, la misma orden.
+    const retries = await Promise.all([
+      counterSale(fx.dia1, fx.dia1.types.compra, { idempotencyKey: first.idempotencyKey, dni: first.dni }),
+      counterSale(fx.dia1, fx.dia1.types.compra, { idempotencyKey: first.idempotencyKey, dni: first.dni }),
+    ])
+    for (const retry of retries) {
+      expect(retry.response.status, JSON.stringify(retry.response.body)).toBeLessThan(300)
+      expect(retry.response.body.order.id).toBe(first.response.body.order.id)
+    }
+    const tickets = must(await admin.from('tickets').select('id').eq('event_id', fx.dia1.id).eq('attendee_dni', first.dni))
+    expect(tickets).toHaveLength(subject.ids.length)
+
+    await gateQr(subject, { caso: 'efectivo en el mostrador' }, admitted([KEY_TODAY]))
+  })
+
+  it('efectivo online sin pagar: hasta pagar no entra; pagado en la sede, entra', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra, { channel: 'cash_pitbull' })
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    await gateQr(subject, { caso: 'efectivo online sin pagar' }, rejected('not_ready'))
+    const approved = await staffAction(subject, 'approve')
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    await gateQr(subject, { caso: 'efectivo online pagado en la sede (en término)' }, admitted([KEY_TODAY]))
+  })
+
+  // Hoy la reserva en efectivo vence (≈24 h), la orden se cancela sola y en la
+  // sede no hay cómo acreditarla: "Acreditar" pide comprobante y "Rehabilitar"
+  // no toma lo que venció el sistema. El arreglo está en
+  // fix/efectivo-en-sede-vencido (dd). `it.fails` hasta que entre: ahí este caso
+  // se pone rojo y hay que pasarlo a `it`.
+  it.fails('efectivo online vencido: en la sede se cobra y entra [HUECO CONOCIDO: hoy no se puede acreditar]', async () => {
+    const { response, accessToken } = await buy(fx.dia1, fx.dia1.types.compra, { channel: 'cash_pitbull' })
+    expect(response.status, JSON.stringify(response.body)).toBe(201)
+    const subject = await orderSubject(fx.dia1, response.body.order.id, accessToken)
+    await expireReservation(subject)
+
+    let accredited = await staffAction(subject, 'approve')
+    if (accredited.status !== 200) {
+      accredited = await staffAction(subject, 'settle', { reason: 'matriz: cobrado en la sede' })
+    }
+    expect(accredited.status, JSON.stringify(accredited.body)).toBe(200)
+    await gateQr(subject, { caso: 'efectivo online vencido, cobrado en la sede' }, admitted([KEY_TODAY]))
+  })
+
+  it('última entrada de un tipo: mostrador y compra online a la vez, una sola gana y sólo esa entra', async () => {
+    const lastType = must(
+      await admin
+        .from('ticket_types')
+        .insert({ event_id: fx.dia1.id, name: 'Última', price: 12000, quota: 1, qr_validity_mode: 'event_days', access_usage_mode: 'once_per_event_day' })
+        .select('id')
+        .single(),
+    ).id
+    must(
+      await admin
+        .from('ticket_type_days')
+        .insert([0, 1].map((offset) => ({ ticket_type_id: lastType, event_day_id: fx.dia1.byOffset[offset].id })))
+        .select('ticket_type_id'),
+    )
+
+    const [counter, online] = await Promise.all([
+      counterSale(fx.dia1, lastType),
+      buy(fx.dia1, lastType, { channel: 'bank_transfer' }),
+    ])
+    const statuses = [counter.response.status, online.response.status].sort()
+    expect(statuses, JSON.stringify([counter.response.body, online.response.body])).toEqual([201, 409])
+    const loser = counter.response.status === 409 ? counter.response : online.response
+    expect(loser.body.code).toBe('PLU04')
+    const live = must(await admin.from('tickets').select('id').eq('ticket_type_id', lastType).neq('status', 'cancelada'))
+    expect(live).toHaveLength(1)
+
+    const winnerOrderId = (counter.response.status === 201 ? counter.response : online.response).body.order.id
+    const subject = await orderSubject(fx.dia1, winnerOrderId, counter.response.status === 201 ? null : online.accessToken)
+    if (counter.response.status !== 201) {
+      await uploadProof(subject)
+      expect((await staffAction(subject, 'approve')).status).toBe(200)
+    }
+    await gateQr(subject, { caso: 'última entrada, la que ganó' }, admitted([KEY_TODAY]))
   })
 })
