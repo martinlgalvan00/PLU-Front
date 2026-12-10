@@ -1024,6 +1024,40 @@ describe('código de puerta', () => {
     }
   })
 
+  it('en el puesto, un código dictado cuenta en el cupo de códigos igual que el tipeado', async () => {
+    // Antes el cupo decidía con normalizeGateCode: "ka cuatro eme siete cu pe"
+    // resolvía a K4M-7QP sin gastar el cupo de 90 por minuto.
+    readSessionFromRequest.mockResolvedValue(
+      doorSession({ id: 'puerta-dictado', role: 'seguridad_plu_arg', securityZone: null }),
+    )
+    const findQrTokenByGateCode = vi.fn(async () => QR_TOKEN)
+    const supabase = supabaseDouble(null, {
+      id: EVENT_ID,
+      slug: 'torneo-a',
+      ends_at: '2000-01-01T12:00:00Z',
+      event_days: [{ date: '2099-12-06' }],
+    })
+    const server = listen(appWith({ findQrTokenByGateCode }, { supabase }))
+    const attempts = vi.spyOn(doorCodeAttempts, 'check').mockReturnValue({ ok: true })
+    try {
+      const statuses = []
+      for (let index = 0; index < 91; index += 1) {
+        const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ eventSlug: 'torneo-a', code: 'ka cuatro eme siete cu pe', mode: 'preview' }),
+        })
+        statuses.push(response.status)
+      }
+      expect(statuses.slice(0, 90).every((status) => status !== 429)).toBe(true)
+      expect(statuses[0]).toBe(200)
+      expect(statuses[90]).toBe(429)
+    } finally {
+      attempts.mockRestore()
+      await server.close()
+    }
+  })
+
   it('un código del evento del puesto cuenta como acierto e ingresa', async () => {
     readSessionFromRequest.mockResolvedValue(doorSession({ id: 'puerta-ok' }))
     const record = vi.spyOn(doorCodeAttempts, 'record')

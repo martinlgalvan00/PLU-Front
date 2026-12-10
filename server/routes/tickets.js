@@ -3839,8 +3839,11 @@ export function createTicketRoutes({
   // (además del freno por cuenta). El QR no: varios puestos detrás del wifi
   // del estadio no tienen que quedarse sin cupo por los códigos tipeados.
   // La búsqueda por DNI también: es lo más fácil de probar al azar.
+  // Decide con el mismo intérprete que la búsqueda (prepareCheckinScan): con
+  // normalizeGateCode, un código dictado ("ka cuatro eme…") resolvía a un
+  // XXX-XXX sin pasar por este cupo (auditoría 10/12).
   const stationDoorCodeLimiter = (req, res, next) =>
-    normalizeGateCode(req.validatedBody?.code) || parseStationDniCode(req.validatedBody?.code)
+    parseStationDniCode(req.validatedBody?.code) || prepareCheckinScan(req.validatedBody?.code).kind === 'door'
       ? doorCodeLookupLimiter(req, res, next)
       : next()
 
