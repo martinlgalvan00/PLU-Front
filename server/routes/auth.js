@@ -792,7 +792,9 @@ export function createAuthRoutes({
         // El alcance por evento pertenece a la cuenta, no al nombre del rol.
         // Esto también cubre futuros roles personalizados de operación.
         if (user.eventId && user.eventSlug !== eventSlug) {
-          await registerIdentityFailure(identity)
+          // La contraseña es correcta: no es un fallo para el bloqueo de la
+          // cuenta. Contarlo bloqueaba la clave de la puerta a quien entraba
+          // por /acceder (auditoría 10/12).
           await recordFailedLogin(req, email, 'event_scope_mismatch')
           // La contraseña ya se validó (igual que el aviso de invitación
           // vencida de arriba): decir que es una cuenta de puerta no revela

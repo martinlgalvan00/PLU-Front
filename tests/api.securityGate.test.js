@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { hashPassword } from '../server/services/passwordService.js'
 import { createAccessToken } from '../server/services/securityAccessToken.js'
@@ -279,6 +279,53 @@ describe('security-gate (login por credencial de acceso)', () => {
 })
 
 describe('cuenta de puerta en el login general', () => {
+  it('con la clave correcta desde /acceder no suma un fallo al bloqueo de la cuenta', async () => {
+    // Contarlo bloqueaba la clave de la puerta a quien entraba seguido por
+    // /acceder (auditoría 10/12): cinco "fallos" con la clave correcta.
+    const guard = await buildGuard({ passwordHash: await hashPassword(ADMIN_PASSWORD) })
+    const rpc = vi.fn(async () => ({ data: { locked: false }, error: null }))
+    const target = listen(createApp({
+      prisma: createPrismaDouble([guard]),
+      supabaseAdmin: { ...createSupabaseEventDouble(), rpc },
+      env: ENV,
+    }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: guard.email, password: ADMIN_PASSWORD }),
+      })
+      expect(response.status).toBe(401)
+      expect((await response.json()).code).toBe('event_scope_mismatch')
+      expect(rpc.mock.calls.map(([name]) => name)).not.toContain('register_identity_failure')
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('con una clave equivocada sí suma el fallo', async () => {
+    const guard = await buildGuard({ passwordHash: await hashPassword(ADMIN_PASSWORD) })
+    const rpc = vi.fn(async () => ({ data: { locked: false }, error: null }))
+    const target = listen(createApp({
+      prisma: createPrismaDouble([guard]),
+      supabaseAdmin: { ...createSupabaseEventDouble(), rpc },
+      env: ENV,
+    }))
+
+    try {
+      const response = await fetch(`${target.url}/api/auth/login`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: guard.email, password: 'otra-clave-cualquiera' }),
+      })
+      expect(response.status).toBe(401)
+      expect(rpc.mock.calls.map(([name]) => name)).toContain('register_identity_failure')
+    } finally {
+      await target.close()
+    }
+  })
+
   it('con la clave correcta dice que es de puerta y a qué evento ir', async () => {
     const guard = await buildGuard({ passwordHash: await hashPassword(ADMIN_PASSWORD) })
     const target = listen(createApp({ prisma: createPrismaDouble([guard]), env: ENV }))
