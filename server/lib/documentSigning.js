@@ -1,4 +1,6 @@
 import {
+  createHash,
+  createHmac,
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
@@ -37,9 +39,17 @@ import { logger } from './logger.js'
  * presenta sea su titular ni que siga vigente: eso lo responde la
  * verificación en línea contra la base (revocación y estado actual).
  *
+ * Sin `PLU_SIGNING_KEYS` en producción, la clave se deriva de `AUTH_SECRET`
+ * (separada por dominio, como `ticketOrderSecret.js`): siempre la misma
+ * mientras AUTH_SECRET no cambie, así que lo firmado sigue verificando entre
+ * deploys sin cargar otra variable. Su `kid` es `auth-<huella>` de la clave
+ * pública: si AUTH_SECRET rota, lo firmado antes deja de verificar
+ * ("unknown_key"). Para firmas que sobrevivan a esa rotación, `PLU_SIGNING_KEYS`.
+ *
  * Sin `PLU_SIGNING_KEYS` y fuera de producción se usa una clave efímera del
  * proceso (avisa en el log): sirve para desarrollo y tests, y lo firmado con
- * ella deja de verificar al reiniciar. En producción, sin claves no se firma.
+ * ella deja de verificar al reiniciar. En producción sin ninguna de las dos
+ * claves no se firma.
  */
 
 export const SIGNATURE_VERSION = 'v1'
@@ -47,6 +57,9 @@ export const MAX_TOKEN_LENGTH = 4096
 const KID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/
 const B64URL_PATTERN = /^[A-Za-z0-9_-]+$/
 const EPHEMERAL_KID = 'dev-ephemeral'
+const DERIVATION_LABEL = 'plu:document-signing:ed25519:v1'
+// Cabecera DER de una clave privada Ed25519 PKCS#8 (RFC 8410) seguida de la semilla de 32 bytes.
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 
 /** JSON con claves ordenadas: mismos datos, mismos bytes. */
 export function canonicalJson(value) {
@@ -94,6 +107,23 @@ function parseKeyring(raw) {
   return { activeKid, keys }
 }
 
+/** Clave Ed25519 determinística a partir de AUTH_SECRET. */
+export function deriveKeyringFromAuthSecret(authSecret) {
+  const seed = createHmac('sha256', authSecret).update(DERIVATION_LABEL).digest()
+  const privateKey = createPrivateKey({
+    key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+    format: 'der',
+    type: 'pkcs8',
+  })
+  const publicKey = createPublicKey(privateKey)
+  const fingerprint = createHash('sha256')
+    .update(publicKey.export({ type: 'spki', format: 'der' }))
+    .digest('hex')
+    .slice(0, 12)
+  const kid = `auth-${fingerprint}`
+  return { activeKid: kid, keys: new Map([[kid, { kid, privateKey, publicKey }]]), derived: true }
+}
+
 function ephemeralKeyring() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   return {
@@ -119,7 +149,10 @@ export function createDocumentSigner(env = process.env) {
       configError = error
       logger.error('document_signing.config_invalid', { message: error.message })
     }
-  } else if (!production) {
+  } else if (production) {
+    const authSecret = String(env.AUTH_SECRET ?? '').trim()
+    if (authSecret) keyring = deriveKeyringFromAuthSecret(authSecret)
+  } else {
     keyring = ephemeralKeyring()
     logger.warn('document_signing.ephemeral_key', {
       message: 'Sin PLU_SIGNING_KEYS: firmo con una clave efímera de desarrollo.',
@@ -132,7 +165,7 @@ export function createDocumentSigner(env = process.env) {
       503,
       configError
         ? 'La configuración de firma de documentos es inválida.'
-        : 'Falta PLU_SIGNING_KEYS para firmar documentos.',
+        : 'Falta PLU_SIGNING_KEYS (o AUTH_SECRET) para firmar documentos.',
       { code: 'SIGNING_UNAVAILABLE' },
     )
   }

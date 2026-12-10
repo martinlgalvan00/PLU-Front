@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 describe('Vercel deployment contract', () => {
   const config = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8'))
 
-  it('despliega únicamente las ramas estables', () => {
+  it('despliega únicamente las ramas estables y saltea commits que no tocan la app', () => {
     expect(config.git.deploymentEnabled).toEqual({
       main: true,
       dev: true,
@@ -14,6 +14,15 @@ describe('Vercel deployment contract', () => {
       // armaba un preview y agotaba los 100 deploys diarios de Vercel.
       '*/**': false,
     })
+    expect(config.ignoreCommand).toBe('node scripts/vercel-should-build.mjs')
+  })
+
+  it('cachea los estáticos con hash y no revalida el JS en cada visita', () => {
+    const cache = config.headers
+      .filter((rule) => rule.source === '/assets/:path*')
+      .flatMap((rule) => rule.headers)
+      .find((header) => header.key === 'Cache-Control')
+    expect(cache?.value).toBe('public, max-age=31536000, immutable')
   })
 
   it('mantiene una sola función Express y enruta /api antes del fallback SPA', () => {

@@ -100,6 +100,11 @@ línea.
 
 ## 5. Claves: generación, carga y rotación
 
+Sin `PLU_SIGNING_KEYS`, producción firma con una clave Ed25519 derivada de
+`AUTH_SECRET` (`kid` = `auth-<huella>`). Es estable entre deploys, pero si
+`AUTH_SECRET` rota, lo firmado antes deja de verificar. Para rotar sin perder
+la verificación de lo emitido, usar `PLU_SIGNING_KEYS`.
+
 Variable de entorno `PLU_SIGNING_KEYS` (JSON en una línea):
 
 ```json

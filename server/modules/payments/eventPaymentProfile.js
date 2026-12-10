@@ -140,14 +140,9 @@ export function applyEventTicketSalesSwitch(availability, eventRow) {
 /**
  * Canales manuales de entradas contra el calendario.
  *
- * Una transferencia necesita hasta 72 horas para convertirse en un QR (24 para
- * el comprobante, 48 para la aprobación). Vendida después de ese punto, la
- * entrada no llega: lo que queda es una devolución y alguien en la puerta
- * explicando. Mercado Pago y el efectivo en el lugar no tienen ese problema
- * (se acreditan en el momento) y siguen abiertos hasta que cierra la venta.
- *
- * Es lo mismo que ya hacía el operador a mano, cerrando transferencia unos
- * días antes; acá lo hace el calendario.
+ * Wise necesita tiempo para acreditarse y cierra 72 horas antes del evento.
+ * Transferencia y efectivo no: son el cobro público cuando Mercado Pago no
+ * se muestra, y siguen hasta el cierre de venta del evento.
  */
 export function applyManualTicketDeadline(availability, startsAt, now = new Date()) {
   if (!availability?.paymentChannels?.ticket) return availability
@@ -178,7 +173,7 @@ export function assertManualTicketDeadline(channel, startsAt, now = new Date()) 
   const label = CHANNEL_LABEL[channel] ?? channel
   throw new HttpError(
     409,
-    `El pago con ${label} cierra ${MANUAL_TICKET_LEAD_HOURS} horas antes del evento, porque la acreditación puede demorar hasta 48. Podés pagar con Mercado Pago.`,
+    `El pago con ${label} cierra ${MANUAL_TICKET_LEAD_HOURS} horas antes del evento, porque la acreditación puede demorar hasta 48 horas.`,
     { code: 'TICKET_MANUAL_DEADLINE_PASSED', closesAt: closeAt ? closeAt.toISOString() : null },
   )
 }

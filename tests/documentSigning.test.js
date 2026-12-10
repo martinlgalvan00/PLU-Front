@@ -40,7 +40,9 @@ describe('createDocumentSigner', () => {
   it('rechaza un payload alterado, una firma ajena y un kid cambiado', () => {
     const signer = signerWith({ k1: { privatePem: k1.privatePem } }, 'k1')
     const [v, kid, body, sig] = signer.sign({ id: 'x', role: 'spectator' }).token.split('.')
-    const forged = Buffer.from(JSON.stringify({ id: 'x', role: 'competitor' })).toString('base64url')
+    const forged = Buffer.from(JSON.stringify({ id: 'x', role: 'competitor' })).toString(
+      'base64url',
+    )
     expect(signer.verify([v, kid, forged, sig].join('.')).reason).toBe('bad_signature')
 
     const other = signerWith({ k9: { privatePem: pem().privatePem } }, 'k9')
@@ -75,6 +77,50 @@ describe('createDocumentSigner', () => {
     // Sacar una clave comprometida invalida todo lo que firmó.
     const purged = signerWith({ k2: { privatePem: k2.privatePem } }, 'k2')
     expect(purged.verify(old).reason).toBe('unknown_key')
+  })
+
+  it('en producción sin PLU_SIGNING_KEYS deriva una clave estable de AUTH_SECRET', () => {
+    const env = { NODE_ENV: 'production', AUTH_SECRET: 'secreto-de-produccion-para-test' }
+    const signer = createDocumentSigner(env)
+    expect(signer.available).toBe(true)
+    expect(signer.ephemeral).toBe(false)
+    expect(signer.activeKid).toMatch(/^auth-[0-9a-f]{12}$/)
+
+    // Mismo AUTH_SECRET, otro proceso (otro deploy): verifica lo ya firmado.
+    const { token } = signer.sign({ certificado: 'CERT-1' })
+    const otherDeploy = createDocumentSigner({ ...env })
+    expect(otherDeploy.activeKid).toBe(signer.activeKid)
+    expect(otherDeploy.verify(token)).toMatchObject({
+      ok: true,
+      payload: { certificado: 'CERT-1' },
+    })
+
+    // Otro AUTH_SECRET: otra clave, y lo anterior deja de verificar.
+    const rotated = createDocumentSigner({ ...env, AUTH_SECRET: 'otro-secreto' })
+    expect(rotated.activeKid).not.toBe(signer.activeKid)
+    expect(rotated.verify(token).reason).toBe('unknown_key')
+
+    const [published] = signer.publicKeys()
+    expect(published).toMatchObject({
+      kid: signer.activeKid,
+      alg: 'Ed25519',
+      active: true,
+      ephemeral: false,
+    })
+    expect(published.jwk.d).toBeUndefined()
+  })
+
+  it('PLU_SIGNING_KEYS sigue mandando sobre la clave derivada', () => {
+    const signer = createDocumentSigner({
+      NODE_ENV: 'production',
+      AUTH_SECRET: 'secreto-de-produccion-para-test',
+      PLU_SIGNING_KEYS: JSON.stringify({
+        activeKid: 'k9',
+        keys: { k9: { privatePem: pem().privatePem } },
+      }),
+    })
+    expect(signer.activeKid).toBe('k9')
+    expect(signer.publicKeys().map((key) => key.kid)).toEqual(['k9'])
   })
 
   it('en producción, sin claves no firma (503) y no inventa una efímera', () => {
