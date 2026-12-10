@@ -437,6 +437,8 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
       // Lo dejó pasar este teléfono (en vivo o a la cola), no lo sabía la lista.
       byThisPhone:
         verdict.outcome === 'already_used' && !verdict.warmup && Boolean(found?.entry?.checkedInLocally),
+      // Entró con otra credencial del mismo juego (puerta general).
+      ...(verdict.usedBy ? { usedBy: verdict.usedBy, siblingCredentialLabel: verdict.siblingCredentialLabel } : {}),
       listAt,
     }
   }

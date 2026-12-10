@@ -319,7 +319,13 @@ function buildAllowlistIndex(allowlist) {
   const ticketsByQr = new Map()
   const ticketsByHash = new Map()
   const ticketsByCode = new Map()
+  const ticketsByBundle = new Map()
   for (const item of allowlist.tickets ?? []) {
+    if (item.bundleId) {
+      const group = ticketsByBundle.get(item.bundleId)
+      if (group) group.push(item)
+      else ticketsByBundle.set(item.bundleId, [item])
+    }
     // Lista v1: token y código dictado en claro. v2: sólo la huella.
     indexOpaqueToken(ticketsByQr, item.qrToken, item)
     if (item.qrHash) ticketsByHash.set(item.qrHash, item)
@@ -347,11 +353,54 @@ function buildAllowlistIndex(allowlist) {
     ticketsByQr,
     ticketsByHash,
     ticketsByCode,
+    ticketsByBundle,
     registrationsByCredential,
     registrationsByQr,
     registrationsByHash,
     registrationsByMember,
   }
+}
+
+/** Sin scopes la credencial es de puerta general (como en el servidor). */
+function opensGeneralGate(scopes) {
+  return !Array.isArray(scopes) || scopes.length === 0 || scopes.includes('gate_tickets')
+}
+
+function sameTicketRow(a, b) {
+  if (a === b) return true
+  if (a.ticketId && b.ticketId) return a.ticketId === b.ticketId
+  if (a.qrHash && b.qrHash) return a.qrHash === b.qrHash
+  return Boolean(a.qrToken) && a.qrToken === b.qrToken
+}
+
+/**
+ * Otra credencial del mismo juego que ya entró hoy y abre la puerta general
+ * (`plu_private.ticket_bundle_sibling_entry`, 20280122): un juego es una
+ * persona en la puerta general. La del ENTRENADOR que solo abre la entrada en
+ * calor no cuenta. Cuenta el ingreso que trae la lista y el que hizo este
+ * teléfono sin señal. Devuelve esa credencial, o null.
+ */
+export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
+  if (!allowlist || !entry?.bundleId) return null
+  const siblings = indexFor(allowlist).ticketsByBundle.get(entry.bundleId) ?? []
+  const windowKey = ticketLocalWindowKey(entry, now)
+  for (const sibling of siblings) {
+    if (sameTicketRow(sibling, entry)) continue
+    if (entry.ticketTypeId && sibling.ticketTypeId && sibling.ticketTypeId !== entry.ticketTypeId) continue
+    if (!opensGeneralGate(sibling.credentialScopes)) continue
+    const sameWindow =
+      !sibling.accessWindowKey || !entry.accessWindowKey || sibling.accessWindowKey === entry.accessWindowKey
+    if (sibling.checkedInAt && sameWindow) return sibling
+    if (sibling.checkedInLocally && (!sibling.localWindowKey || sibling.localWindowKey === windowKey)) return sibling
+  }
+  return null
+}
+
+/** Suma al hallazgo de la lista la otra credencial del juego que ya entró. */
+export function withBundleSibling(allowlist, found, now = doorDate()) {
+  if (found?.kind !== 'ticket') return found
+  const sibling = bundleSiblingEntered(allowlist, found.entry, now)
+  return sibling ? { ...found, bundleSibling: { credentialLabel: sibling.credentialLabel ?? null } } : found
 }
 
 function indexFor(allowlist) {
@@ -637,7 +686,7 @@ export async function findInAllowlist(eventSlug, code) {
     readOpaqueToken(index.ticketsByQr, code) ??
     index.ticketsByCode.get(normalized) ??
     (gate ? index.ticketsByCode.get(gate.toLowerCase()) : undefined)
-  if (ticket) return { kind: 'ticket', entry: ticket }
+  if (ticket) return withBundleSibling(allowlist, { kind: 'ticket', entry: ticket })
 
   // Huella de lo escaneado, una sola vez para entradas y credenciales. El
   // puesto pasa el texto crudo de la cámara (puede ser el link del QR): se
@@ -653,7 +702,9 @@ export async function findInAllowlist(eventSlug, code) {
   // escaneado viaja con ella: la cola sincroniza con eso, no con el texto
   // crudo (un link entero no es un token y la sincronización lo rechaza).
   const hashedTicket = scannedHash ? index.ticketsByHash.get(scannedHash) : undefined
-  if (hashedTicket) return { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } }
+  if (hashedTicket) {
+    return withBundleSibling(allowlist, { kind: 'ticket', entry: { ...hashedTicket, qrToken: canonical } })
+  }
 
   // `credentialToken` es el QR del perfil (uno por persona); `qrToken`, la
   // credencial impresa de la membresía, que se sigue aceptando. La lista

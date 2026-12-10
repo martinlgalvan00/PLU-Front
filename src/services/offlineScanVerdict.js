@@ -44,7 +44,12 @@ export function buildOfflineScanResult(found, zoneScope) {
   if (!found) return { outcome: 'not_found', offline: true }
 
   const { kind, entry } = found
-  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally
+  // Otra credencial del mismo juego que abre la puerta general ya entró hoy:
+  // en la puerta general es la misma persona (PLU06 "con su otra credencial").
+  // Las demás zonas siguen con su regla (una vez por QR y día).
+  const bundleSiblingUsed =
+    kind === 'ticket' && Boolean(found.bundleSibling) && (zoneScope == null || zoneScope === 'gate_tickets')
+  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally || bundleSiblingUsed
 
   if (kind === 'ticket') {
     if (ticketRequiresLiveDoor(entry)) {
@@ -108,6 +113,10 @@ export function buildOfflineScanResult(found, zoneScope) {
         offline: true,
         localList: true,
         canCheckIn: outcome === 'ready',
+        // La pantalla puede decir "entró con su otra credencial" (y cuál).
+        ...(bundleSiblingUsed && !entry.checkedInAt && !entry.checkedInLocally
+          ? { usedBy: 'bundle_sibling', siblingCredentialLabel: found.bundleSibling.credentialLabel ?? null }
+          : {}),
         qrToken: entry.qrToken,
         status: alreadyUsed ? 'usada' : entry.status,
         row: {
