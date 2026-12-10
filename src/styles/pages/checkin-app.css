@@ -3788,6 +3788,24 @@
   }
 }
 
+/* Con la pestaña DNI son tres modos (QR / Código / DNI): en el teléfono,
+   Sonido y Vibración quedan en ícono, con su nombre accesible, para que
+   "Código" no se corte. */
+@media (max-width: 479px) {
+  .checkin-app .admin-checkin-scanner--dni .admin-checkin-scanner__feedback-label {
+    display: none;
+  }
+
+  /* Columnas a la medida del rótulo: "Código" toma lo que QR y DNI no usan. */
+  .checkin-app .admin-checkin-scanner--dni .segmented-switch--checkin {
+    grid-template-columns: repeat(var(--switch-count), minmax(min-content, auto));
+  }
+
+  .checkin-app .admin-checkin-scanner--dni .segmented-switch--checkin .segmented-switch__option {
+    padding-inline: 6px;
+  }
+}
+
 /* En los teléfonos más angostos las pestañas igual no entran todas: el borde
    derecho se desvanece para avisar que la fila se desliza. Los rótulos de
    Sonido y Vibración ceden (queda el ícono, con su nombre accesible): con

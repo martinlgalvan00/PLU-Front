@@ -2923,6 +2923,7 @@ export default {
         not_ready: 'Todavía no está habilitado. No pasa: derivá a la mesa.',
         no_registration: 'La afiliación sola no habilita. Para entrar a ver necesita una entrada.',
         expired: 'Ya no vale para hoy. No pasa: derivá a la mesa.',
+        door_malformed: 'Son 6 letras y números (XXX-XXX). Revisalo; si no lo tiene, buscalo por DNI.',
       },
       outcome: {
         ready: 'Habilitado para ingresar',
