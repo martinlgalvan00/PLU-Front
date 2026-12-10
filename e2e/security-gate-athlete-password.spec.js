@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { hashPassword } from '../server/services/passwordService.js'
 import { FIXTURE_PATH } from './global-setup.js'
-import { LOCAL_API_URL } from './local-env.js'
+import { LOCAL_API_URL, LOCAL_WEB_URL } from './local-env.js'
 import { resolveLocalSupabase } from './local-supabase.js'
 import { createPrisma } from './staff-fixture.js'
 import { accountLoginSubmit, chooseAccountLogin, openSecurityGate } from './security-gate-helpers.js'
@@ -19,6 +19,11 @@ import { accountLoginSubmit, chooseAccountLogin, openSecurityGate } from './secu
  *  - desde /acceder (login de staff sin evento) esa clave no abre la cuenta.
  * La clave propia de la cuenta de puerta sigue funcionando como siempre.
  */
+
+// Como el navegador: el API exige el header de mutación confiable y un Origin
+// permitido. Sin esto todo POST da 403 "Solicitud no confiable" y los casos de
+// rechazo pasaban por el motivo equivocado.
+const BROWSER_HEADERS = { Origin: LOCAL_WEB_URL, 'x-plu-request': 'browser' }
 
 const GATE_OWN_PASSWORD = 'E2eGate-Own-2026!'
 const ATHLETE_PASSWORD = 'Atleta-Pitbull-2026!'
@@ -148,8 +153,15 @@ test.describe('Puerta de seguridad — contraseña de atleta', () => {
 
   test('con la casilla sin probar, la clave de atleta no abre el puesto', async ({ page }) => {
     const { email } = await seedGateAthlete({ verified: false })
+    const login = page.waitForResponse(
+      (res) => res.url().includes('/api/auth/login') && res.request().method() === 'POST',
+    )
     await loginAtGate(page, { email, password: ATHLETE_PASSWORD })
-    await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 })
+    // La puerta no acepta esa clave para la cuenta de puerta.
+    expect((await login).status()).toBe(401)
+    // El cliente prueba después el login de atleta: es la clave real de esa
+    // persona, así que queda con su sesión de atleta, que no abre el puesto.
+    await expect(page.getByText(/no tiene acceso a este evento/i)).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.checkin-app')).toHaveCount(0)
   })
 
@@ -164,23 +176,32 @@ test.describe('Puerta de seguridad — contraseña de atleta', () => {
   }) => {
     const { email } = await seedGateAthlete({ verified: true })
     const res = await request.post(`${LOCAL_API_URL}/api/auth/login`, {
+      headers: BROWSER_HEADERS,
       data: { email, password: ATHLETE_PASSWORD },
     })
     expect(res.status()).toBe(401)
-    // Y con la clave propia, la misma cuenta sí responde: el 401 es por la
-    // clave de atleta, no por otra cosa de la cuenta.
+    expect((await res.json()).error).toMatch(/credenciales invalidas/i)
+    // Con la clave propia la misma cuenta sí se reconoce: el servidor dice que
+    // es de una puerta y manda al link. El rechazo de arriba es por la clave.
     const own = await request.post(`${LOCAL_API_URL}/api/auth/login`, {
+      headers: BROWSER_HEADERS,
       data: { email, password: GATE_OWN_PASSWORD },
     })
-    expect(own.status()).not.toBe(401)
+    expect(own.status()).toBe(401)
+    expect((await own.json()).eventSlug).toBe(fixture.ticketEventSlug)
   })
 
   test('en el link de OTRO evento la clave de atleta no entra', async ({ request }) => {
     const { email } = await seedGateAthlete({ verified: true })
     const res = await request.post(`${LOCAL_API_URL}/api/auth/login`, {
+      headers: BROWSER_HEADERS,
       data: { email, password: ATHLETE_PASSWORD, eventSlug: fixture.pausedEventSlug },
     })
-    expect(res.status()).toBeGreaterThanOrEqual(400)
-    expect(res.ok()).toBe(false)
+    // Ni siquiera se prueba la clave de atleta: credenciales inválidas, sin
+    // decir de qué puerta es la cuenta.
+    expect(res.status()).toBe(401)
+    const body = await res.json()
+    expect(body.error).toMatch(/credenciales invalidas/i)
+    expect(body.eventSlug).toBeUndefined()
   })
 })
