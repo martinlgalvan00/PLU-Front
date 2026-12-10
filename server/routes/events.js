@@ -74,6 +74,7 @@ import { createSupabaseAthleteRepository } from '../modules/athletes/supabaseAth
 import { createSupabaseTicketRepository } from '../modules/ticketing/supabaseTicketRepository.js'
 import { summarizeEventPayments } from '../modules/events/eventPaymentsSummary.js'
 import { loadDoorRoster } from '../modules/events/doorRoster.js'
+import { loadDoorSheet } from '../modules/events/doorSheet.js'
 
 /** Tope de cuotas de un concepto: `null` = decide Mercado Pago. */
 const INSTALLMENT_CAP_SCHEMA = z
@@ -1220,6 +1221,14 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
   // entradas y acreditaciones. Mismo techo que el borrado de atletas y de
   // cuentas de staff -- solo Super Admin, no `admin.events.write`.
   const deleteGuard = requirePermission('admin.events.delete', { prisma })
+  // Planilla de puerta completa: es del responsable de puerta, el mismo que
+  // después la digitaliza (`POST /api/tickets/checkin/paper`). Mismo permiso y
+  // mismo alcance por evento que esa ruta; la cuenta del puesto no lo tiene.
+  const doorSheetGuard = requirePermission(
+    'admin.checkin.audit',
+    { prisma },
+    { eventScoped: true, scopedPermissions: ['admin.checkin.audit'] },
+  )
   registerEventResultRoutes(router, { prisma, getSupabaseAdmin })
 
   router.get('/', ...scopedViewGuard, staffLimiter, async (req, res, next) => {
@@ -2524,6 +2533,36 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
       }
     },
   )
+
+  /**
+   * Planilla de puerta completa (plan B, Nivel 3): competidores y entradas con
+   * DNI, código de puerta, referencia de papel e ingresos ya hechos, para
+   * llevar en Excel si el sistema no anda y volver a cargarla marcada. Lleva
+   * DNI completo: cada descarga queda auditada y, si la auditoría falla, no se
+   * entregan los datos.
+   */
+  router.get('/:eventSlug/door-sheet', ...doorSheetGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const slug = parseEventSlug(req.params.eventSlug)
+      assertEventAccess(req, { slug })
+      const format = ['pdf', 'xlsx'].includes(req.query.format) ? req.query.format : 'xlsx'
+      const client = requireSupabaseClient(getSupabaseAdmin())
+      const { eventId, event, days, rows, counts } = await loadDoorSheet(client, slug)
+      const audit = await client.from('domain_audit_logs').insert({
+        action: 'event.door_sheet_exported',
+        entity_type: 'event',
+        entity_id: eventId,
+        actor_type: 'staff',
+        actor_id: `${req.auth.user.id}:${req.auth.user.email}`,
+        metadata: { format, rows: rows.length, ...counts, eventSlug: slug },
+      })
+      assertSupabaseResult(audit, 'No se pudo registrar la descarga de la planilla de puerta.')
+      res.set('Cache-Control', 'no-store')
+      res.json({ event, days, rows, generatedAt: new Date().toISOString() })
+    } catch (error) {
+      next(error)
+    }
+  })
 
   /** Reparto sugerido: llena las tandas de un día en orden de competencia. */
   router.post(

@@ -1866,6 +1866,168 @@
   color: var(--admin-text-secondary);
 }
 
+/* ── Planilla de puerta completa (bajar + subir marcada) ───────────── */
+.admin-event-security.admin-door-sheet {
+  gap: var(--space-sm);
+}
+
+.admin-door-sheet__upload {
+  background: var(--admin-surface-muted, transparent);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
+  max-width: 44rem;
+  padding: var(--space-lg);
+}
+
+.admin-door-sheet__upload-head {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-door-sheet__upload-head h4 {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-door-sheet__upload-head p {
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 62ch;
+}
+
+.admin-door-sheet__pick {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.admin-door-sheet__pick-button {
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.admin-door-sheet__pick:has(input:focus-visible) .admin-door-sheet__pick-button {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-door-sheet__pick:has(input:disabled) .admin-door-sheet__pick-button {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.admin-door-sheet__file {
+  color: var(--admin-muted);
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-door-sheet__fields {
+  align-items: end;
+  display: grid;
+  gap: var(--space-sm) var(--space-md);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.admin-door-sheet__reference {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.admin-door-sheet__reference span {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+}
+
+.admin-door-sheet__reference code {
+  color: var(--admin-ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.admin-door-sheet__summary {
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  list-style: none;
+  margin: 0;
+  padding: var(--space-sm) 0 0;
+}
+
+.admin-door-sheet__summary li {
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+}
+
+.admin-door-sheet__summary strong {
+  color: var(--admin-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-door-sheet__issues {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-door-sheet__issues p {
+  color: var(--admin-ink);
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-door-sheet__issues ul {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.admin-door-sheet__issues li {
+  border-top: 1px solid var(--admin-hairline);
+  color: var(--admin-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 10px;
+  padding: 6px 0;
+}
+
+.admin-door-sheet__line {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 4.5rem;
+}
+
+.admin-door-sheet__upload > .btn {
+  justify-self: end;
+  min-height: 44px;
+}
+
+@media (max-width: 640px) {
+  .admin-door-sheet__upload {
+    padding: var(--space-md);
+  }
+
+  .admin-door-sheet__upload > .btn {
+    justify-self: stretch;
+  }
+}
+
 /* ── Equipo en vivo ───────────────────────────────────────────────── */
 .admin-team-live {
   display: grid;
