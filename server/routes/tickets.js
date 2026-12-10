@@ -2837,12 +2837,22 @@ export function createTicketRoutes({
       try {
         const { eventSlug, ticketCode, dni } = req.validatedBody
         assertEventSlugScope(req, eventSlug)
+        // Número de compra probado al azar: suma al mismo freno que el código
+        // dictado (auditoría 10/12). El DNI tiene el suyo en el limitador.
+        const accountKey = req.auth?.user?.id ? String(req.auth.user.id) : ''
+        if (ticketCode && !doorCodeAttempts.check(accountKey).ok) {
+          throw new HttpError(429, 'Demasiados códigos incorrectos. Esperá un momento y reintentá.')
+        }
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-        const matches = await repo().lookupCheckinCredentials(eventId, {
+        const found = await repo().lookupCheckinCredentials(eventId, {
           ticketCode: ticketCode ?? null,
           dni: dni ?? null,
         })
+        if (ticketCode) doorCodeAttempts.record(accountKey, found.length > 0)
+        // El código dictado no viaja: la mesa no lo usa (sigue por el QR) y es
+        // una segunda forma de entrar con esa entrada (auditoría 10/12).
+        const matches = found.map(({ gateCode: _gateCode, ...match }) => match)
         // Rastro de búsquedas sin coincidencia: es la señal de alguien probando
         // códigos al azar. Sin el valor buscado (un DNI no va a los logs).
         if (matches.length === 0) {
