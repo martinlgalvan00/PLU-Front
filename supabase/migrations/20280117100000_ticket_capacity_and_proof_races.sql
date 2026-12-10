@@ -73,7 +73,11 @@ begin
   if v_order.status <> 'cancelado' then
     raise exception 'La orden no está cancelada.' using errcode = 'PLU03';
   end if;
-  if v_order.payment_proof_uploaded_at is null and v_order.payment_proof_path is null then
+  -- El efectivo en la sede no tiene comprobante nunca (20280118100000). Va
+  -- también acá porque 20280118 se aplicó en la base real ANTES que esta: si
+  -- esta corriera después sin la excepción, la pisaría.
+  if v_order.payment_proof_uploaded_at is null and v_order.payment_proof_path is null
+     and v_order.manual_payment_channel is distinct from 'cash_pitbull' then
     raise exception 'No hay comprobante para revisar.' using errcode = 'PLU03';
   end if;
 

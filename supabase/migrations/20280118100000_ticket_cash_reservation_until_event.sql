@@ -224,3 +224,22 @@ where provider = 'manual'
   and manual_payment_channel = 'cash_pitbull'
   and status in ('creado', 'pendiente')
   and reservation_expires_at is not null;
+
+-- Guard: la reapertura tiene que conservar la excepción del efectivo. Si una
+-- migración anterior (20280117100000) la redefinió sin ella, esto falla en
+-- vez de dejar a la sede sin forma de acreditar.
+do $verification$
+begin
+  if to_regprocedure('plu_private.ticket_cash_reservation_until_event()') is null
+     or not exists (
+       select 1 from pg_trigger
+       where tgname = 'ticket_orders_cash_reservation_until_event'
+         and tgrelid = 'public.ticket_orders'::regclass
+     ) then
+    raise exception '20280118100000: falta el trigger de la reserva en efectivo.';
+  end if;
+  if position('cash_pitbull' in pg_get_functiondef(
+       'public.staff_reopen_cancelled_ticket_order(uuid, text, text)'::regprocedure)) = 0 then
+    raise exception '20280118100000: staff_reopen_cancelled_ticket_order perdió la excepción del efectivo.';
+  end if;
+end $verification$;
