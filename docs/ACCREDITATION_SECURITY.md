@@ -516,6 +516,32 @@ El detalle de los 40 escenarios de falla con su evidencia está en
 
 ---
 
+## 9b. Búsqueda por DNI en el puesto (10/12/2026)
+
+Revierte, con resguardos, la decisión del 06/12 (b1854942) de que el puesto no
+buscara por DNI. La pidió el responsable del proyecto para la puerta del
+Pitbull: es la tercera vía, después del QR y del código XXX-XXX. La cuarta es la
+planilla en papel con re-carga.
+
+- **Solo el número completo.** 7 u 8 dígitos (`shared/stationDniCode.js`). Sin
+  búsqueda parcial ni por nombre. El número de socio sigue sin buscarse.
+- **Solo este evento.** `lookupCheckinCredentials(eventId, { dni })` y, de lo que
+  encuentra, solo las credenciales que la puerta del puesto puede abrir.
+- **Misma ficha que un QR.** Sale por `POST /checkin/station` como
+  `DNI:<número>`, con vista previa y confirmación. Al confirmar se revalidan
+  pago, día, zona y uso único. El puesto nunca ve una lista de candidatos: si la
+  persona tiene varias credenciales, el servidor elige la que abre esta puerta.
+- **Tope por cuenta.** 8 búsquedas sin resultado cada 5 min (bloqueo de 2 min) y
+  80 búsquedas cada 10 min (bloqueo de 5 min), más el límite por IP del código
+  de puerta.
+- **Auditoría sin el documento.** `checkin_scan_events.metadata.lookup = { via:
+  'dni_typed' | 'dni_barcode', fingerprint }`, donde `fingerprint` es un HMAC
+  con `AUTH_SECRET`. El DNI no se guarda ni se loguea.
+- **Sin señal, no.** La lista del teléfono no tiene documentos: el puesto lo
+  dice (`offline_dni`) y no prueba la lista.
+- **Práctica.** 00.000.001 (atleta), 00.000.002 (entrenador) y 00.000.003
+  (espectador) se resuelven en el teléfono y no registran nada.
+
 ## 10. Roles
 
 | Rol del pedido | Rol del sistema | Notas |
@@ -562,6 +588,7 @@ lista revisada.
 | 13 | Conflictos visibles | ✅ | escáner + Command Center | §7 |
 | 13 | Sin decidir por la hora local | ✅ | manda el servidor | `doorClock`, PLU17 |
 | 19 | Búsqueda de participantes | ✅ | DNI, número de compra, código | `POST /checkin/lookup` |
+| 19 | Búsqueda por DNI en el puesto | ✅ | §9b | `api.stationDniLookup`, `stationDniCode` |
 | 20 | Command Center | ✅ | §7 | tests de ruta |
 | 20 | Personas ≠ intentos | ✅ | §7 | RPC |
 | 21 | Gestión de dispositivos | 🟡 | por cuenta; puestos vistos por último escaneo | §7, decisión 5 |

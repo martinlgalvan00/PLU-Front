@@ -2881,6 +2881,7 @@ export default {
         not_ready: 'Not enabled yet. Not admitted: send them to the desk.',
         no_registration: 'Membership alone does not grant entry. To watch, they need a ticket.',
         expired: 'No longer valid for today. Not admitted: send them to the desk.',
+        door_malformed: 'It is 6 letters and numbers (XXX-XXX). Check it; if they do not have it, look them up by ID.',
       },
       outcome: {
         ready: 'Eligible for entry',

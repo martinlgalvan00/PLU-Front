@@ -1304,7 +1304,16 @@ export default {
       queued_offline: 'Let in · saved offline',
       offline_not_found: 'Not on the list on this phone. Do not let in: send them to the help desk.',
       offline_door_code: 'Spoken door codes cannot be checked offline. Scan the QR code or send them to the help desk.',
-      member_code: 'The station does not look up member numbers. Ask for the QR or the XXX-XXX code; if they have neither, send them to the help desk.',
+      member_code: 'The station does not look up member numbers. Ask for the QR, the XXX-XXX code or their ID; if they have none, send them to the help desk.',
+      offline_dni: 'No ID lookup offline. Ask for the QR or the code, or use the paper list.',
+      dni: {
+        mode: 'ID',
+        modeShort: 'ID',
+        label: 'Their ID number (DNI)',
+        hint: 'Ask for the document and type the full number. Only people with a ticket or registration for this event show up.',
+        submit: 'Search',
+        notFoundNext: 'Nobody with that ID in this event. Not admitted: send them to the help desk.',
+      },
       offline_no_list: 'No list saved on this phone. Send them to the help desk or use the paper list.',
       offline_credential_invalid: 'Invalid or replaced credential. Do not let in: send them to the help desk.',
       offlineNote: {
@@ -1396,13 +1405,13 @@ export default {
           },
           manual: {
             title: 'When the QR does not scan',
-            summary: 'Tickets and athlete credentials have a six-character code (XXX-XXX) under the QR. With neither QR nor code, they go to the desk.',
+            summary: 'Tickets and athlete credentials have a six-character code (XXX-XXX) under the QR. With neither, look them up by ID with the document in hand.',
             steps: [
               'Tap Code.',
               'Type the code from the ticket or the athlete credential. The dash and capitals are added for you.',
               'Tap Verify: the same card as with the QR shows up.',
               'Confirm the entry.',
-              'No QR and no XXX-XXX code (only an ID or member number): this station does not look them up. Send them to the help desk.',
+              'No QR and no code: tap ID, ask for the document and type the full number. The same card shows up: match the face with the ID photo and confirm. Member numbers are not looked up; if they are not listed, send them to the help desk.',
             ],
           },
           reject: {
@@ -1496,7 +1505,7 @@ export default {
               'It is the QR from their account, not a ticket: PLU logo in the middle and a ring moving around it.',
               'Below, "Live" with the time ticking. If the time is frozen, it may be a screenshot: ask them to open their account.',
               'The station card shows their photo: the face has to match.',
-              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, send them to the help desk: this station does not look up member numbers or ID numbers.',
+              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, look them up under ID with their document. If they are not listed, send them to the help desk.',
             ],
           },
           coach: {
