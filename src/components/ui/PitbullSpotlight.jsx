@@ -227,10 +227,14 @@ export default function PitbullSpotlight({
           ? PITBULL_CLASSIC.date
           : '')
     const homeDateTime = event?.startsAt ?? event?.dateISO ?? '2026-12-12'
-    const { label: statusLabel } = getStatusMeta(eventStatus, t)
     const registrationOpen = isRegistrationOpen(eventStatus)
     const isFinished = eventStatus === 'finalizado'
     const isClosed = eventStatus === 'cerrado'
+    // "Cerrado" a secas, al lado de "Comprar entradas", se leía como evento
+    // cerrado: lo cerrado es la inscripción de atletas (igual que en la ficha).
+    const statusLabel = isClosed
+      ? t('pages.pitbull.badgeClosed')
+      : getStatusMeta(eventStatus, t).label
     const checkoutOpen =
       registrationCheckoutEnabled &&
       isPaidCheckoutOpen(event, env, new Date(), { checkoutKind: 'registration' })
