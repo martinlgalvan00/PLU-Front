@@ -86,6 +86,8 @@ function row(t, extra = {}) {
     ticketTypeName: 'Entrada general',
     credentialScopes: [],
     status: 'pagada',
+    validFrom: '2020-01-01T03:00:00Z',
+    validUntil: '2099-01-01T03:00:00Z',
     ...extra,
   }
 }

@@ -37,6 +37,8 @@ const ticketEntry = (extra = {}) => ({
   credentialLabel: 'GENERAL',
   ticketTypeName: 'Entrada general',
   status: 'pagada',
+  validFrom: '2020-01-01T03:00:00Z',
+  validUntil: '2099-01-01T03:00:00Z',
   credentialScopes: [],
   ...extra,
 })

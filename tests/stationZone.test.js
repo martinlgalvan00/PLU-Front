@@ -131,6 +131,8 @@ describe('sin señal con la zona desconocida', () => {
           ticketCode: 'TCK-AAA111',
           attendeeName: 'Ana Pérez',
           status: 'pagada',
+          validFrom: '2020-01-01T03:00:00Z',
+          validUntil: '2099-01-01T03:00:00Z',
           credentialScopes: [],
         },
       ],
