@@ -2876,6 +2876,10 @@ export function createTicketRoutes({
         const gate = req.auth?.user?.securityZone?.name || null
         const zoneScope = await scannerZoneScope(req)
         const actorLabel = scanActor(req)
+        // Los prefijos `station:` y `paper:` los pone el servidor (cola del
+        // puesto y planilla): el tablero los cuenta aparte. Un teléfono no los
+        // puede usar para hacerse pasar por otro canal (auditoría 10/12).
+        const reportedDevice = /^(station|paper):/i.test(deviceId) ? `panel:${deviceId}`.slice(0, 120) : deviceId
 
         const resolvedTickets = await Promise.all(
           attempts.map((attempt) =>
@@ -2892,7 +2896,11 @@ export function createTicketRoutes({
           const resolvedTicket = resolvedTickets[index]
           return {
             eventId,
-            outcome: attempt.outcome,
+            // Un ingreso lo afirma sólo el servidor ('checked_in' con evidencia
+            // 'server'). Lo que reporta el teléfono es, como mucho, una lectura
+            // lista para confirmar: si dijera 'checked_in', se podían inventar
+            // ingresos en el rastro y en el tablero (auditoría 10/12).
+            outcome: attempt.outcome === 'checked_in' ? 'ready' : attempt.outcome,
             kind: attempt.kind,
             evidence: 'operator',
             ticketId: resolvedTicket?.event_id === eventId ? resolvedTicket.id : null,
@@ -2900,7 +2908,7 @@ export function createTicketRoutes({
             gate,
             zoneScope,
             actorLabel,
-            deviceId,
+            deviceId: reportedDevice,
             clientId: attempt.clientId,
             offline: attempt.offline,
             scannedAt: attempt.scannedAt,
