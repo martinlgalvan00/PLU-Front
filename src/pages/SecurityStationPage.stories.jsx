@@ -207,7 +207,7 @@ const OFFLINE_QR = 'b2222222-2222-4222-8222-222222222222'
  * La lista es la v2 que manda el servidor: la huella del QR y el id de la
  * entrada, sin el token ni el código dictado en claro.
  */
-function mockServerDown({ rateLimited = false } = {}) {
+function mockServerDown({ rateLimited = false, closesInMs = null } = {}) {
   const original = globalThis.fetch
   const salt = doorPrivacySalt(OFFLINE_SLUG)
   globalThis.fetch = async (input, init) => {
@@ -234,7 +234,7 @@ function mockServerDown({ rateLimited = false } = {}) {
     }
     if (url.endsWith(`/checkin/station/${OFFLINE_SLUG}`)) {
       return json({
-        closesAt: '2099-12-07T03:00:00.000Z',
+        closesAt: closesInMs ? new Date(Date.now() + closesInMs).toISOString() : '2099-12-07T03:00:00.000Z',
         serverNow: new Date().toISOString(),
         zoneScope: 'gate_tickets',
       })
@@ -276,6 +276,29 @@ export const SinRespuestaConLista = {
     // La cola se relee de IndexedDB después de guardar el ingreso: la línea de estado llega un tick más tarde.
     await waitFor(
       () => expect(canvas.getByText(/Sin respuesta del servidor · 1 ingreso por enviar/)).toBeInTheDocument(),
+      { timeout: 5000 },
+    )
+  },
+}
+
+/**
+ * Falta menos de una hora para el cierre y hay un ingreso sin enviar: al
+ * cierre la cuenta vence y lo que quedó en el teléfono ya no sube. El puesto
+ * lo dice con la hora, en vez de "por enviar" a secas.
+ */
+export const CierraConIngresosSinEnviar = {
+  args: { eventSlug: OFFLINE_SLUG, zoneName: 'Puerta Norte' },
+  beforeEach: () => mockServerDown({ closesInMs: 30 * 60_000 }),
+  play: async ({ canvasElement }) => {
+    await waitFor(async () => expect(await getAllowlist(OFFLINE_SLUG)).toBeTruthy(), { timeout: 15000 })
+    const canvas = await scanByCode(canvasElement, `https://www.pluarg.com/verificar?credencial=${OFFLINE_QR}`)
+    await waitFor(() => expect(canvas.getByText('Lucía Ferraro')).toBeInTheDocument(), { timeout: 15000 })
+    await confirmEntry(canvas)
+    await waitFor(
+      () =>
+        expect(
+          canvas.getByText(/Queda 1 ingreso sin enviar y el puesto cierra a las \d{2}:\d{2}\. Buscá señal/),
+        ).toBeInTheDocument(),
       { timeout: 5000 },
     )
   },

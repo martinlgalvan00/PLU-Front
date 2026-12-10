@@ -226,6 +226,71 @@ describe('sincronización del puesto', () => {
     }
   })
 
+  describe('telemetría de un PLU06 al sincronizar', () => {
+    const plu06Repo = () => ({
+      checkIn: vi.fn(async () => {
+        throw new HttpError(409, 'Esta entrada ya fue utilizada.', { code: 'PLU06' })
+      }),
+    })
+    const syncedRows = (supabase) => supabase.telemetry.filter((row) => row.offline === true)
+
+    it('su propio ingreso en vivo, con la respuesta perdida, no se anota como "ya usada" sin señal', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T14:00:05Z',
+          gate: 'Puerta Norte',
+          scanned_by_label: 'puerta-1:puerta-1@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(response.status).toBe(409)
+        expect((await response.json()).code).toBe('PLU06')
+        expect(syncedRows(supabase)).toHaveLength(0)
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('si lo registró otra cuenta, el choque sí queda en la telemetría', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T14:00:05Z',
+          gate: 'Puerta Sur',
+          scanned_by_label: 'puerta-2:puerta-2@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(syncedRows(supabase)).toEqual([expect.objectContaining({ outcome: 'already_used' })])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('si esta cuenta lo había registrado antes del escaneo sin señal, es un segundo ingreso y se anota', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T13:00:00Z',
+          gate: 'Puerta Norte',
+          scanned_by_label: 'puerta-1:puerta-1@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(syncedRows(supabase)).toEqual([expect.objectContaining({ outcome: 'already_used' })])
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
   it('un competidor escaneado otra jornada queda para revisión (PLU17)', async () => {
     readSessionFromRequest.mockResolvedValue(
       stationSession({ securityZone: { name: 'Puerta Atletas', scope: 'athletes_only' } }),
