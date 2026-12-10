@@ -126,14 +126,22 @@ export const Tutorial = {
     await expect(chapters
         .getAllByRole('button')
         .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'Tu turno, de principio a fin',
       'Escanear y confirmar',
       'QR de atleta',
       'QR de entrenador',
       'QR de espectador',
       'Cuando el QR no se lee',
       'Cuando algo no coincide',
+      'Cada pantalla: qué pasó y qué hacés',
       'Trabajar sin señal',
     ])
+    // Cada pantalla del puesto con cuándo aparece y qué se hace.
+    await expect(canvas.getByRole('heading', { name: 'Qué significa cada pantalla' })).toBeInTheDocument()
+    const screens = canvasElement.querySelectorAll('.door-guide__result')
+    await expect(screens).toHaveLength(10)
+    await expect(within(screens[4]).getByText('Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.')).toBeInTheDocument()
+    await expect(within(screens[4]).getByText('No pasa. Si dice que no entró, derivá a la mesa.')).toBeInTheDocument()
     await expect(canvas.getByRole('heading', { name: 'Cómo se ven las credenciales' })).toBeInTheDocument()
     // Los tres QR lado a lado, cada uno con qué abre.
     await expect(canvas.getAllByRole('img', { name: /QR/ })).toHaveLength(3)
@@ -442,14 +450,30 @@ export const PracticaAtletaRechazo = {
   },
 }
 
-/** En la entrada en calor el espectador de práctica sale en ámbar, como el real. */
+/**
+ * En la entrada en calor el espectador de práctica sale en ámbar al leerse,
+ * sin ficha para confirmar: igual que el real (el servidor lo frena en el preview).
+ */
 export const PracticaEspectadorEnCalor = {
   beforeEach: mockStation({ outcome: 'checked_in' }, { zoneScope: 'athletes_coaches' }),
   play: async ({ canvasElement }) => {
     const canvas = await scanByCode(canvasElement, 'PRA-ESP')
-    await waitFor(() => expect(canvas.getByText('Espectador de práctica')).toBeInTheDocument())
-    await confirmEntry(canvas)
     await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('no abre esta zona'))
+    await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).not.toBeInTheDocument()
+    await expect(stationPosts).toHaveLength(0)
+  },
+}
+
+/** El atleta de práctica sí abre la entrada en calor: ficha, confirmar y verde. */
+export const PracticaAtletaEnCalor = {
+  beforeEach: mockStation({ outcome: 'checked_in' }, { zoneScope: 'athletes_coaches' }),
+  play: async ({ canvasElement }) => {
+    const canvas = await scanByCode(canvasElement, 'PRA-ATE')
+    await waitFor(() => expect(canvas.getByText('Atleta de práctica')).toBeInTheDocument())
+    await confirmEntry(canvas)
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('Práctica · así se ve un ingreso confirmado'),
+    )
     await expect(stationPosts).toHaveLength(0)
   },
 }

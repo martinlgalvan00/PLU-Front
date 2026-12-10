@@ -1344,13 +1344,24 @@ export default {
       tutorial: {
         open: 'Tutorial',
         back: 'Volver al puesto',
-        hint: '¿Primera vez en el puesto? Mirá el primer video del tutorial: dura menos de un minuto.',
+        hint: '¿Primera vez en el puesto? Mirá el primer video del tutorial: en un minuto, todo tu turno.',
         hintAction: 'Ver tutorial',
       },
       guide: {
         title: 'Cómo funciona el puesto',
-        lead: 'Siete videos cortos sobre la pantalla real. Empezá por el primero: es todo lo que hace falta para abrir la puerta. Los demás explican cada tipo de QR y qué hacer cuando algo no sale. Abajo: qué significa cada color, qué hacer si pasa algo raro y cómo se ve cada credencial.',
+        lead: 'Nueve videos cortos sobre la pantalla real, con los sonidos del puesto. Empezá por el primero: en un minuto, todo tu turno. Los demás explican cada tipo de QR, qué significa cada pantalla y qué hacer cuando algo no sale. Abajo: cada color con cuándo aparece y qué hacés, qué hacer si pasa algo raro y cómo se ve cada credencial.',
         chapters: {
+          shift: {
+            title: 'Tu turno, de principio a fin',
+            summary: 'Todo lo que hacés en el puesto, en orden: entrar, revisar, escanear y confirmar, y cerrar.',
+            steps: [
+              'Entrá con el link del mail. Si no abre, tipeá el código de puerta del mail: al completarlo entrás solo.',
+              'Arriba dice tu puesto: fijate que sea el tuyo. Sonido prendido y volumen alto. Tiene que decir Cámara lista.',
+              'Apuntá al QR. Azul: cotejá la cara o el nombre. Si coincide, Confirmar ingreso. Verde: pasa.',
+              'Si no sale verde, no pasa por acá: la línea de abajo te dice qué hacer. Ante la duda, a la mesa.',
+              'Si se corta la señal, seguí igual. Al terminar, esperá a que no quede ningún número arriba a la derecha y tocá Salir.',
+            ],
+          },
           athlete: {
             title: 'QR de atleta',
             summary: 'El competidor muestra el QR de su cuenta. La ficha trae su foto.',
@@ -1358,7 +1369,8 @@ export default {
               'Puerta general: escaneá el QR de su cuenta.',
               'La ficha dice Competidor y trae su foto: cotejá la cara.',
               'Si es la misma persona, confirmá. Verde: entró.',
-              'Entrada en calor: mirá la línea Entrada en calor. Si dice No, hoy no compite ni entrena a nadie que compita: tocá No pasa.',
+              'Entrada en calor: escaneá el mismo QR y mirá la línea Entrada en calor: tiene que decir Sí.',
+              'Si hoy no compite ni entrena a nadie que compita, el puesto lo frena solo en ámbar (no abre esta zona): no hay nada que confirmar.',
               'Dice Sí y es la de la foto: confirmá.',
             ],
           },
@@ -1370,18 +1382,18 @@ export default {
               'No trae foto: cotejá el nombre. Vale aunque la haya comprado otra persona.',
               'La línea Entrada en calor no cuenta en la puerta general. Si coincide, confirmá.',
               'Entrada en calor: escaneá el QR ENTRENADOR. La ficha dice ENTRENADOR y Entrada en calor: Sí.',
-              'Mismo nombre: confirmá. Si te muestra el QR Espectador, la ficha dice No: pedile el QR ENTRENADOR.',
+              'Mismo nombre: confirmá. Si te muestra el QR Espectador, el puesto lo frena en ámbar (no abre esta zona): pedile el QR ENTRENADOR.',
             ],
           },
           spectator: {
             title: 'QR de espectador',
-            summary: 'La entrada general abre solo la puerta general. En la entrada en calor no pasa.',
+            summary: 'La entrada general abre solo la puerta general. En la entrada en calor el puesto la frena solo.',
             steps: [
               'Puerta general: escaneá la entrada.',
               'Dice Entrada general y no trae foto: cotejá el nombre.',
               'La línea Entrada en calor no cuenta en la puerta general. Si coincide, confirmá.',
-              'En la entrada en calor, la línea Entrada en calor dice No.',
-              'Tocá No pasa y mandala a la puerta general. Si igual confirmás, el puesto la rechaza en ámbar.',
+              'En la entrada en calor el puesto la frena solo: ámbar, no abre esta zona. No se abre la ficha para confirmar.',
+              'No se registró nada: mandala a la puerta general.',
             ],
           },
           scan: {
@@ -1415,6 +1427,18 @@ export default {
               'Derivá a la mesa de acreditación.',
             ],
           },
+          states: {
+            title: 'Cada pantalla: qué pasó y qué hacés',
+            summary: 'Cuando el QR no pasa, el puesto te dice por qué. Seis pantallas, una por una: cuándo aparece cada una y qué hacés.',
+            steps: [
+              'Ámbar · no abre esta zona: la credencial es válida, pero para otra puerta. Indicale a cuál ir.',
+              'Rojo · ya ingresó: ese QR ya entró hoy; dice a qué hora y por qué puerta. No pasa.',
+              'Rojo · no habilitado: la entrada no tiene el pago acreditado. A la mesa.',
+              'Rojo · QR vencido: ya no vale (por ejemplo, era de otro día). Puede aparecer recién al tocar Confirmar. A la mesa.',
+              'Rojo · otro evento: es una entrada de otro torneo. A la mesa.',
+              'Rojo · no encontrada: el QR no es de PLU, está dañado o no existe. A la mesa.',
+            ],
+          },
           offline: {
             title: 'Trabajar sin señal',
             summary: 'El puesto sigue andando: guarda cada ingreso en el teléfono y lo envía solo cuando vuelve internet.',
@@ -1427,8 +1451,8 @@ export default {
             ],
           },
         },
-        soundsTitle: 'Qué significa cada color',
-        soundsLead: 'Tocá cada uno para escuchar cómo suena en el puesto.',
+        soundsTitle: 'Qué significa cada pantalla',
+        soundsLead: 'Cuándo aparece y qué hacés. Tocá cada una para escuchar cómo suena en el puesto.',
         troubleTitle: 'Si pasa esto, hacé esto',
         trouble: [
           ['«No pudimos confirmar el ingreso»', 'Volvé a escanear el mismo QR. Si ya había entrado, el puesto lo reconoce y no lo cuenta dos veces.'],
@@ -1439,14 +1463,37 @@ export default {
           ['La sesión venció', 'Volvé a entrar con el código de puerta del mail. Lo guardado sin señal no se pierde: se envía al volver.'],
           ['Se termina tu turno', 'Antes de salir, esperá a tener señal y a que el número de arriba desaparezca. Si salís con ingresos guardados, quedan en este teléfono hasta que alguien vuelva a entrar en él.'],
         ],
+        // [nombre, cuándo aparece, qué hacés]. El capítulo "Cada pantalla" y su
+        // mapa de colores (scripts/record-station-tutorial.mjs) leen estos textos.
         sounds: {
-          identified: ['Azul · cotejá y confirmá', 'Se leyó el código. Todavía no entró nadie.'],
-          checkin_ok: ['Verde · ingreso registrado', 'Entró. Ya podés escanear al siguiente.'],
-          queued_offline: ['Verde punteado · guardado sin señal', 'Pasa. Se confirma cuando vuelva internet.'],
-          already_used: ['Rojo · ya ingresó', 'Muestra a qué hora y por qué puerta. No pasa.'],
-          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta.'],
-          not_found: ['Rojo · no encontrada', 'No es de este evento o no existe. Derivá a la mesa.'],
+          identified: ['Azul · cotejá y confirmá', 'Se leyó el QR. Todavía no entró nadie.', 'Mirá la cara o el nombre. Si coincide, Confirmar ingreso; si no, No pasa.'],
+          checkin_ok: ['Verde · ingreso registrado', 'Confirmaste y quedó registrado.', 'Pasa. Ya podés escanear al siguiente.'],
+          queued_offline: ['Verde punteado · guardado sin señal', 'Confirmaste sin internet: quedó guardado en el teléfono.', 'Pasa. Se envía solo cuando vuelve la señal.'],
+          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir, o pedile el otro QR si tiene dos.'],
+          already_used: ['Rojo · ya ingresó', 'Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.', 'No pasa. Si dice que no entró, derivá a la mesa.'],
+          not_ready: ['Rojo · no habilitado', 'La entrada existe, pero el pago todavía no está acreditado.', 'No pasa: derivá a la mesa.'],
+          expired: ['Rojo · QR vencido', 'La entrada ya no vale: por ejemplo, era para otro día. Aparece al tocar Confirmar.', 'No pasa: derivá a la mesa.'],
+          other_event: ['Rojo · otro evento', 'Es una entrada de otro torneo.', 'No pasa: derivá a la mesa.'],
+          not_found: ['Rojo · no encontrada', 'El QR no es de PLU, está dañado o el código no existe.', 'No pasa: derivá a la mesa.'],
+          offline_not_found: ['Ámbar · no está en la lista', 'Sin señal: la persona no estaba en la lista que bajó el teléfono.', 'No pasa: derivá a la mesa.'],
         },
+        // Lo que hace Seguridad en el turno, en cinco pasos: cierre del capítulo
+        // "Tu turno" y hoja para WhatsApp.
+        checklist: [
+          ['Entrá', 'Con el link del mail o el código de puerta.'],
+          ['Revisá', 'Tu puesto arriba, sonido alto y Cámara lista.'],
+          ['Escaneá y confirmá', 'Azul: cotejá. Coincide: Confirmar ingreso. Verde: pasa.'],
+          ['Si no es verde', 'No pasa: leé qué hacer debajo. Ante la duda, a la mesa.'],
+          ['Al terminar', 'Ningún número arriba a la derecha y tocá Salir.'],
+        ],
+        // Mapa de colores: cierre del capítulo "Cada pantalla" y resumen de la hoja para WhatsApp.
+        legend: [
+          ['brand', 'Azul', 'Cotejá y confirmá. Todavía no entró.'],
+          ['success', 'Verde', 'Pasa. Quedó registrado.'],
+          ['offline', 'Verde punteado', 'Pasa. Se envía cuando vuelva la señal.'],
+          ['warning', 'Ámbar', 'Por acá no: otra puerta, o revisá.'],
+          ['danger', 'Rojo', 'No pasa. Derivá a la mesa.'],
+        ],
         credentialsTitle: 'Cómo se ven las credenciales',
         credentialsLead: 'Los tres QR que te van a mostrar en la fila: qué abre cada uno y qué mirar.',
         practice: {
@@ -1459,7 +1506,7 @@ export default {
         credentials: {
           athlete: {
             title: 'Atleta',
-            opens: 'Puerta general. Entrada en calor solo si la ficha dice Sí. Si dice No, hoy no compite ni entrena a nadie que compita.',
+            opens: 'Puerta general. Entrada en calor solo si la ficha dice Sí. Si hoy no compite ni entrena a nadie que compita, el puesto lo frena solo en ámbar.',
             alt: 'Pase de puerta de un competidor: veredicto, nombre, QR con el logo de PLU y reloj en vivo',
             checks: [
               'Es el QR de su cuenta, no una entrada: logo de PLU al centro y un anillo que gira.',
@@ -1475,7 +1522,7 @@ export default {
             checks: [
               'El pase tiene dos pestañas, Entrenador y Espectador, y en Credencial dice cuál se está mostrando.',
               'No trae foto: cotejá el nombre. Vale aunque la haya comprado otra persona.',
-              'En la entrada en calor, si te muestra el QR Espectador, la ficha dice No: pedile el QR ENTRENADOR.',
+              'En la entrada en calor, si te muestra el QR Espectador, el puesto lo frena en ámbar: pedile el QR ENTRENADOR.',
               'Puede venir en el teléfono de quien la compró, impresa o en el PDF del mail: se escanea igual.',
             ],
           },
@@ -1486,7 +1533,7 @@ export default {
             checks: [
               'Es una entrada: logo de PLU al centro, "Listo para ingreso" y el nombre del titular.',
               'No trae foto: cotejá el nombre de la entrada.',
-              'En la entrada en calor la ficha dice No: mandala a la puerta general.',
+              'En la entrada en calor el puesto la frena en ámbar: mandala a la puerta general.',
               'También puede venir impresa o en el PDF del mail: se escanea igual.',
             ],
           },

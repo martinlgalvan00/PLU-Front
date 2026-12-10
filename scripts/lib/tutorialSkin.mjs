@@ -101,6 +101,22 @@ export const STATION_SKIN = skinScript(`
   html body #tut-card .spec dt { font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
     color: #52667d; margin: 0 0 5px; }
   html body #tut-card .spec dd { margin: 0; font-size: 14.5px; line-height: 1.45; font-weight: 500; text-wrap: pretty; }
+  html body #tut-card .k .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+    margin: 0 9px 0 0; vertical-align: -1px; }
+  html body #tut-card .s b { font-weight: 600; color: #101e30; }
+  html body #tut-card .legend { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+  html body #tut-card .legend li { display: grid; grid-template-columns: 16px 1fr; column-gap: 14px; row-gap: 2px;
+    padding: 12px 0; border-top: 1px solid rgba(16,30,48,.12); }
+  html body #tut-card .legend li:last-child { border-bottom: 1px solid rgba(16,30,48,.12); }
+  html body #tut-card .legend .dot { grid-row: span 2; align-self: center; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--c); box-sizing: border-box; }
+  html body #tut-card .legend .dot.is-dashed { background: transparent; border: 3px dashed var(--c); }
+  html body #tut-card .legend.is-steps li { grid-template-columns: 26px 1fr; }
+  html body #tut-card .legend .num { grid-row: span 2; align-self: center; display: grid; place-items: center;
+    width: 26px; height: 26px; border-radius: 50%; background: #194f91; color: #fff; font-style: normal;
+    font-size: 13px; font-weight: 700; }
+  html body #tut-card .legend b { font-size: 17px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+  html body #tut-card .legend span { grid-column: 2; font-size: 14.5px; line-height: 1.4; color: #2a3b52; text-wrap: pretty; }
   html body #tut-card .foot { position: absolute; left: 28px; right: 28px; bottom: 30px; display: flex;
     align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid rgba(16,30,48,.1);
     font-size: 11.5px; font-weight: 500; color: #52667d; letter-spacing: .04em; }

@@ -82,21 +82,26 @@ const STATION_NEXT_STEPS = new Set([
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
-// Primero lo básico (escanear y confirmar), después uno por tipo de QR y uno
-// por situación.
+// Primero el turno entero, después lo básico (escanear y confirmar), uno por tipo
+// de QR y uno por situación ("Cada pantalla" recorre los rechazos del servidor).
 const STATION_TUTORIAL = Object.freeze({
-  chapters: Object.freeze(['scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'offline']),
+  chapters: Object.freeze(['shift', 'scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'states', 'offline']),
   videoBase: '/tutorials/seguridad',
   guidePath: 'securityGate.station.guide',
   watchedKey: 'plu:station-tutorial:watched',
-  // Los colores y sonidos reales del resultado del puesto.
+  // Cada pantalla del puesto con su color y su sonido reales: cuándo aparece
+  // y qué se hace (securityGate.station.guide.sounds).
   results: Object.freeze([
     { outcome: 'identified', sound: 'identified', Icon: UserCheck, tone: 'action' },
     { outcome: 'checkin_ok', Icon: CheckCircle2, tone: 'success' },
     { outcome: 'queued_offline', Icon: Clock, tone: 'success' },
-    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
     { outcome: 'wrong_zone', Icon: CircleAlert, tone: 'warning' },
+    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
+    { outcome: 'not_ready', Icon: XCircle, tone: 'danger' },
+    { outcome: 'expired', Icon: XCircle, tone: 'danger' },
+    { outcome: 'other_event', Icon: XCircle, tone: 'danger' },
     { outcome: 'not_found', Icon: XCircle, tone: 'danger' },
+    { outcome: 'offline_not_found', sound: 'offline_not_found', Icon: WifiOff, tone: 'warning' },
   ]),
 })
 
@@ -585,7 +590,9 @@ export default function SecurityStationPage({
       if (practice) {
         if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
         const person = practicePerson(practice.kind, practiceCopy)
-        if (kiosk) {
+        // Como el servidor: lo que no abre esta zona sale en ámbar al leerse,
+        // sin ficha para confirmar (un espectador en la entrada en calor).
+        if (kiosk || !warmupAdmits(person.warmup, zoneScopeRef.current)) {
           admitPractice(person, feedback)
           return
         }
