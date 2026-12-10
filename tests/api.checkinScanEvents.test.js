@@ -131,6 +131,36 @@ describe('POST /api/tickets/checkin/scan-events', () => {
     }
   })
 
+  it('un "checked_in" del teléfono queda como lectura, y no se puede hacer pasar por puesto o planilla', async () => {
+    // Auditoría 10/12: con esto se inventaban ingresos en el rastro y en el
+    // tablero, o filas de "sin señal" de un puesto que no existía.
+    readSessionFromRequest.mockResolvedValue(staffSession())
+    const { client, upserts } = supabaseWriteSpy()
+    const server = listen(buildApp({ supabaseAdmin: client }))
+    try {
+      for (const deviceId of ['station:tel-ajeno', 'paper:PLANILLA-1', 'device-1']) {
+        await post(server, '/api/tickets/checkin/scan-events', {
+          eventSlug: 'pitbull-classic-2026',
+          deviceId,
+          attempts: [
+            {
+              clientId: crypto.randomUUID(),
+              scannedAt: new Date().toISOString(),
+              kind: 'ticket',
+              outcome: 'checked_in',
+              offline: true,
+            },
+          ],
+        })
+      }
+      const rows = upserts.flatMap((u) => u.rows)
+      expect(rows.map((row) => row.outcome)).toEqual(['ready', 'ready', 'ready'])
+      expect(rows.map((row) => row.device_id)).toEqual(['panel:station:tel-ajeno', 'panel:paper:PLANILLA-1', 'device-1'])
+    } finally {
+      server.close()
+    }
+  })
+
   it('sólo resuelve el ticketId cuando el token pertenece a ESTE evento', async () => {
     readSessionFromRequest.mockResolvedValue(staffSession())
     const { client, upserts } = supabaseWriteSpy()

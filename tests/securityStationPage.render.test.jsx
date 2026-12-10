@@ -1,0 +1,163 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DOOR_TRAPS } from '../scripts/door-traps.mjs'
+import { buildStationDniCode } from '../shared/stationDniCode.js'
+
+/*
+ * La pantalla del puesto de Seguridad, de punta a punta en el cliente: lo que
+ * el guardia ve según CÓMO llegó el texto (cámara o tipeado) y si hay señal.
+ * Lo único simulado es el lector (para elegir el origen), la API y el
+ * almacenamiento del teléfono; la decisión es la de la página real.
+ */
+
+const scanner = vi.hoisted(() => ({ onScan: null }))
+vi.mock('../src/components/admin/AdminQrScanner.jsx', () => ({
+  default: function ScannerStub({ onScan }) {
+    scanner.onScan = onScan
+    return <div data-testid="scanner" />
+  },
+}))
+
+const api = vi.hoisted(() => ({ request: vi.fn(), scans: [] }))
+vi.mock('../src/lib/api.js', () => ({
+  apiRequest: (...args) => api.request(...args),
+  apiGetMeta: vi.fn(async () => ({ data: null, serverNow: null })),
+}))
+
+vi.mock('../src/lib/offlineCheckinDb.js', () => ({
+  // El escaneo en vivo manda el id del teléfono (t5-5).
+  getDeviceId: vi.fn(() => 'puesto-de-prueba'),
+  getAllowlist: vi.fn(async () => null),
+  findInAllowlist: vi.fn(async () => null),
+  enqueueCheckin: vi.fn(),
+  listPending: vi.fn(async () => []),
+  purgeDoorAllowlists: vi.fn(async () => {}),
+  reopenExhaustedCheckins: vi.fn(async () => 0),
+}))
+
+vi.mock('../src/services/offlineCheckinSync.js', () => ({
+  downloadAllowlist: vi.fn(async () => null),
+  syncPendingCheckins: vi.fn(async () => ({ synced: 0 })),
+}))
+
+vi.mock('../src/lib/checkinFeedback.js', () => ({
+  installCheckinAudioUnlock: vi.fn(() => () => {}),
+  playCheckinFeedback: vi.fn(),
+}))
+
+const { I18nProvider } = await import('../src/i18n/I18nProvider.jsx')
+const { ThemeProvider } = await import('../src/providers/ThemeProvider.jsx')
+const { default: SecurityStationPage } = await import('../src/pages/SecurityStationPage.jsx')
+
+const CLOSES_AT = new Date(Date.now() + 6 * 3600_000).toISOString()
+
+/** Respuesta del servidor del puesto para cada texto escaneado. */
+function serverRoute(path, options = {}) {
+  if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+    const body = JSON.parse(options.body)
+    api.scans.push(body)
+    const trap = DOOR_TRAPS.find((item) => item.text === body.code)
+    return { outcome: trap ? trap.online : 'not_found', person: null, previous: null }
+  }
+  if (path.startsWith('/api/tickets/checkin/station/')) {
+    return { closesAt: CLOSES_AT, zoneScope: 'gate_tickets', zoneName: 'Puerta general' }
+  }
+  throw Object.assign(new Error('sin ruta en el test'), { status: 404 })
+}
+
+function setOnline(value) {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => value })
+}
+
+async function openStation() {
+  render(
+    <ThemeProvider>
+      <I18nProvider>
+        <SecurityStationPage eventSlug="pitbull-classic-2026" zoneName="Puerta general" onExit={() => {}} />
+      </I18nProvider>
+    </ThemeProvider>,
+  )
+  await screen.findByTestId('scanner')
+  await waitFor(() => expect(scanner.onScan).toBeTypeOf('function'))
+}
+
+async function scan(text, source) {
+  await act(async () => {
+    await scanner.onScan(text, {}, { source })
+  })
+}
+
+const result = () => document.querySelector('.station-result')
+
+beforeEach(() => {
+  setOnline(true)
+  api.scans = []
+  api.request.mockReset()
+  api.request.mockImplementation(async (path, options) => serverRoute(path, options))
+  window.matchMedia ??= () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  })
+  HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined)
+  HTMLMediaElement.prototype.pause = vi.fn()
+})
+
+afterEach(() => {
+  cleanup()
+  scanner.onScan = null
+})
+
+describe('puesto: QR trampa leídos por la cámara', () => {
+  for (const trap of DOOR_TRAPS.filter((item) => !item.typed && item.online === 'invalid')) {
+    it(`${trap.title}: "Código inválido", nunca "No se entendió el código de puerta"`, async () => {
+      await openStation()
+      await scan(trap.text, 'camera')
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/código inválido/i))
+      expect(result().textContent).not.toMatch(/no se entendió el código de puerta/i)
+      expect(document.querySelector('.station-confirm')).toBeNull()
+      expect(api.scans.at(-1)?.code).toBe(trap.text)
+    })
+  }
+
+  it('una entrada inventada: "Credencial no encontrada", sin ficha para confirmar', async () => {
+    const trap = DOOR_TRAPS.find((item) => item.id === 'token')
+    await openStation()
+    await scan(trap.text, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/credencial no encontrada/i))
+    expect(document.querySelector('.station-confirm')).toBeNull()
+  })
+})
+
+describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
+  it('un código tipeado ilegible explica el formato y no llama al servidor', async () => {
+    await openStation()
+    await scan('AB0-K1M', 'manual')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/no se entendió el código de puerta/i))
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('un número de socio no se busca, ni con señal', async () => {
+    await openStation()
+    await scan('26865', 'manual')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/número de socio/i))
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('un QR de práctica nunca llega al servidor', async () => {
+    await openStation()
+    await scan('PLU-PRACTICA:espectador:01', 'camera')
+    await waitFor(() => expect(document.body.textContent).toMatch(/práctica/i))
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('sin señal, el DNI se dice en vez de probar la lista', async () => {
+    await openStation()
+    setOnline(false)
+    await scan(buildStationDniCode('30123456'), 'manual')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/sin señal no se busca por dni/i))
+    expect(api.scans).toHaveLength(0)
+  })
+})

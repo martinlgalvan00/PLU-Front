@@ -117,6 +117,31 @@ describe('POST /api/tickets/checkin/lookup', () => {
       { role: 'operador_plu_arg' },
     )
   })
+
+  it('no devuelve el código dictado, y los números que no existen suman al freno (auditoría 10/12)', async () => {
+    const lookupCheckinCredentials = vi.fn().mockResolvedValue([{ ...MATCH, gateCode: 'K4M-7QP' }])
+    await withApp(
+      async ({ post }) => {
+        const found = await post('/api/tickets/checkin/lookup', { eventSlug: 'pitbull-classic-2026', ticketCode: 'TCK-00000412' })
+        expect(found.status).toBe(200)
+        expect((await found.json()).matches[0]).not.toHaveProperty('gateCode')
+
+        lookupCheckinCredentials.mockResolvedValue([])
+        const statuses = []
+        for (let index = 0; index < 13; index += 1) {
+          const miss = await post('/api/tickets/checkin/lookup', {
+            eventSlug: 'pitbull-classic-2026',
+            ticketCode: `TCK-${String(90000 + index).padStart(8, '0')}`,
+          })
+          statuses.push(miss.status)
+        }
+        expect(statuses.slice(0, 12).every((status) => status === 200)).toBe(true)
+        expect(statuses[12]).toBe(429)
+      },
+      // Último del archivo: el freno es por cuenta y dura 30 s.
+      { repository: { lookupCheckinCredentials } },
+    )
+  })
 })
 
 describe('forma del token del QR (repositorio)', () => {

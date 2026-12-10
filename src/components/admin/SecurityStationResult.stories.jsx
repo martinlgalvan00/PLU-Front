@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, Clock, ScanLine } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock, History, ScanLine } from 'lucide-react'
 import { expect, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/checkin-app.css'
@@ -102,6 +102,37 @@ export const CompetidorYaIngreso = {
     await expect(canvas.getByText(/No · hoy no compite ni entrena/)).toBeInTheDocument()
     await expect(canvas.getByText('Otro día')).toBeInTheDocument()
     await expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument()
+  },
+}
+
+/**
+ * La respuesta del primer intento se perdió y el reintento reconoce el ingreso
+ * que este teléfono había registrado: ámbar con "hace X s", no el verde de un
+ * ingreso nuevo. Pasa si es la misma persona (auditoría 10/12).
+ */
+export const IngresoReconocidoEnElReintento = {
+  args: {
+    status: 'replayed_admission',
+    label: 'Ingreso registrado hace 12 s',
+    Icon: History,
+    scanId: 3,
+    next: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
+    person: { kind: 'ticket', name: 'Lucía Benítez', credential: 'PÚBLICO GENERAL 1 DÍA', detail: null, portraitUrl: null },
+    previous: { at: '2026-12-12T17:40:18.000Z', gate: 'Puerta principal' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const result = canvasElement.querySelector('.station-result')
+    await expect(result).toHaveAttribute('data-outcome', 'replayed_admission')
+    await expect(canvas.getByRole('status')).toHaveTextContent('Ingreso registrado hace 12 s')
+    const card = within(result)
+    await expect(card.getByText(/Si es la misma persona, pasa/)).toBeInTheDocument()
+    await expect(card.getByText(/Ingresó a las .* por Puerta principal/)).toBeInTheDocument()
+    // Ámbar (aviso), nunca el verde de un ingreso nuevo.
+    const style = getComputedStyle(result)
+    const tone = style.getPropertyValue('--station-tone').trim()
+    await expect(tone).toBe(style.getPropertyValue('--admin-status-warning').trim())
+    await expect(tone).not.toBe(style.getPropertyValue('--admin-status-success').trim())
   },
 }
 

@@ -36,10 +36,13 @@ const MIN_INTERVAL_MS = 60_000
  * - Evento terminado, dentro de la gracia: desactivar sus cuentas activas.
  * - Evento terminado + gracia cumplida: purgar todas sus cuentas.
  * - Evento ausente del Map (consultado pero no volvió = borrado de Supabase,
- *   NO lectura fallida): huérfano -> desactivar ya y purgar (sin ends_at no
- *   hay ventana de gracia real; la cuenta no puede operar nunca más).
+ *   NO lectura fallida): huérfano -> desactivar ya. Purgar recién cuando
+ *   todas sus cuentas llevan la gracia desactivadas (`updatedAt` de la baja):
+ *   un evento que no volvió por un error de lectura o de configuración no
+ *   borra el equipo en una sola corrida (auditoría 10/12). La baja se revierte
+ *   reactivando; el borrado no.
  *
- * @param {{ users: Array<{ eventId: string | null, status: string }>, eventsById: Map<string, { endsAt: string | null }>, now: Date, graceMs: number }} params
+ * @param {{ users: Array<{ eventId: string | null, status: string, updatedAt?: Date | string | null }>, eventsById: Map<string, { endsAt: string | null }>, now: Date, graceMs: number }} params
  * @returns {{ disableEventIds: string[], purgeEventIds: string[] }}
  */
 export function classifySecurityUsers({ users, eventsById, now, graceMs }) {
@@ -51,10 +54,16 @@ export function classifySecurityUsers({ users, eventsById, now, graceMs }) {
   for (const eventId of eventIds) {
     const event = eventsById.get(eventId)
 
-    // Huérfano: el evento ya no existe en Supabase -> desactivar y purgar.
+    // Huérfano: el evento ya no existe en Supabase -> desactivar ya; purgar
+    // cuando todas sus cuentas cumplieron la gracia desactivadas.
     if (!event) {
       disableEventIds.push(eventId)
-      purgeEventIds.push(eventId)
+      const accounts = users.filter((user) => user.eventId === eventId)
+      const settled = accounts.every((user) => {
+        const since = user.updatedAt ? new Date(user.updatedAt).getTime() : Number.NaN
+        return user.status !== 'active' && Number.isFinite(since) && nowMs >= since + graceMs
+      })
+      if (settled) purgeEventIds.push(eventId)
       continue
     }
 
@@ -80,7 +89,7 @@ export async function runSecurityUserLifecycleJob({
   const graceMs = Number(env.SECURITY_USER_PURGE_GRACE_MS) || DEFAULT_GRACE_MS
   const users = await prisma.user.findMany({
     where: { role: SECURITY_ROLE },
-    select: { id: true, eventId: true, status: true },
+    select: { id: true, eventId: true, status: true, updatedAt: true },
   })
   const eventIds = users.map((user) => user.eventId).filter(Boolean)
   if (eventIds.length === 0) {
@@ -90,6 +99,14 @@ export async function runSecurityUserLifecycleJob({
   // Si esta lectura falla, fetchSupabaseEventsByIds tira -> el caller aborta la
   // corrida y no se toca ninguna cuenta (nunca borrar sobre lectura fallida).
   const eventsById = await fetchSupabaseEventsByIds(client, eventIds)
+  // Ningún evento de ninguna cuenta: lo más probable es una lectura contra
+  // otro proyecto o sin permisos, no que se hayan borrado todos. No se toca
+  // ninguna cuenta: dar de baja a todo el equipo la víspera de un torneo por
+  // un error de configuración es peor que esperar a la próxima corrida.
+  if (eventsById.size === 0) {
+    console.warn('security-user-lifecycle-job: la lectura no devolvió ningún evento; no se toca ninguna cuenta.')
+    return { disabled: 0, purged: 0, skipped: 'no_events_found', orphanGrants: 0 }
+  }
   const { disableEventIds, purgeEventIds } = classifySecurityUsers({
     users,
     eventsById,

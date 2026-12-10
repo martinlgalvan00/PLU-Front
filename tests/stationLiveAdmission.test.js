@@ -75,6 +75,26 @@ describe('ingreso confirmado en vivo en el puesto', () => {
     const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
     expect(result.outcome).toBe('queued_offline')
   })
+
+  it('lo que entró por DNI se marca por el id que devolvió el servidor', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 't1' } })).toBe(true)
+
+    // La captura del QR de esa entrada, sin señal, ya no pasa en este puesto.
+    const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
+    expect(result.outcome).toBe('already_used')
+    expect(await db.listPending(EVENT)).toEqual([])
+  })
+
+  it('un atleta que entró por DNI también se marca', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'r1' } })).toBe(true)
+  })
+
+  it('un id que la lista no tiene no marca a nadie', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 'otro' } })).toBe(false)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'otro' } })).toBe(false)
+    const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
+    expect(result.outcome).toBe('queued_offline')
+  })
 })
 
 describe('encolado sin señal', () => {

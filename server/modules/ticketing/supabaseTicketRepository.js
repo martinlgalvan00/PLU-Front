@@ -23,6 +23,7 @@ import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
 import { readOrderCredentialGenerations } from './ticketOpenLink.js'
+import { canonicalDni, dniStorageVariants } from '../../../shared/stationDniCode.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -1144,15 +1145,23 @@ export function createSupabaseTicketRepository(client) {
           'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
         )
         .eq('event_id', eventId)
+      // El DNI se compara normalizado de los dos lados: lo tipeado y lo
+      // guardado pueden traer puntos, espacios o un cero adelante. Se busca
+      // por sus formas posibles (exacto, con índice) y se vuelve a comparar.
+      const canonical = dni ? canonicalDni(dni) : null
+      if (!ticketCode && !canonical) return []
+      const variants = canonical ? dniStorageVariants(canonical) : []
+      const sameDni = (value) => canonicalDni(value) === canonical
       const filtered = ticketCode
         ? ticketQuery.eq('ticket_code', ticketCode)
-        : ticketQuery.eq('attendee_dni', dni)
-      const tickets = assertSupabaseResult(
+        : ticketQuery.in('attendee_dni', variants)
+      const ticketRows = assertSupabaseResult(
         await filtered
           .order('created_at', { ascending: true })
           .limit(10),
         'No se pudo buscar la entrada.',
       )
+      const tickets = ticketCode ? ticketRows : (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
 
       const matches = (tickets ?? []).map((ticket) => ({
         kind: 'ticket',
@@ -1167,16 +1176,17 @@ export function createSupabaseTicketRepository(client) {
 
       // Atletas: sólo por DNI (el número de entrada es de espectadores). El
       // token de credencial es el mismo que lleva el QR de su perfil.
-      if (dni) {
-        const athlete = assertSupabaseResult(
+      if (canonical) {
+        const athletes = assertSupabaseResult(
           await client
             .from('athletes')
             .select('id, full_name, document_id, credential_token')
-            .eq('document_id', dni)
-            .maybeSingle(),
+            .in('document_id', variants)
+            .limit(5),
           'No se pudo buscar el atleta.',
         )
-        if (athlete?.credential_token) {
+        for (const athlete of (athletes ?? []).filter((row) => sameDni(row.document_id))) {
+          if (!athlete?.credential_token) continue
           const registration = assertSupabaseResult(
             await client
               .from('event_registrations')

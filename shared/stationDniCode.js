@@ -50,3 +50,41 @@ export function formatDni(raw) {
   const digits = String(raw ?? '').replace(/\D/g, '').slice(0, 8)
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
+
+/**
+ * El DNI para comparar: sólo dígitos y sin ceros adelante ("07.123.456" y
+ * "7123456" son el mismo documento). null si no queda un número de 6 a 8
+ * cifras.
+ */
+export function canonicalDni(raw) {
+  const digits = String(raw ?? '').replace(/\D/g, '').replace(/^0+/, '')
+  return /^\d{6,8}$/.test(digits) ? digits : null
+}
+
+function dottedDni(digits) {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+/**
+ * Las formas en que el mismo DNI puede estar guardado (con puntos, espacios,
+ * guiones o un cero adelante), para buscarlo con un `in` exacto que use el
+ * índice. Quien llama vuelve a comparar con `canonicalDni`.
+ */
+export function dniStorageVariants(raw) {
+  const canonical = canonicalDni(raw)
+  if (!canonical) return []
+  const bases = new Set([canonical])
+  for (let padded = canonical; padded.length < 8; ) {
+    padded = `0${padded}`
+    bases.add(padded)
+  }
+  const variants = new Set()
+  for (const base of bases) {
+    const dotted = dottedDni(base)
+    variants.add(base)
+    variants.add(dotted)
+    variants.add(dotted.replace(/\./g, ' '))
+    variants.add(dotted.replace(/\./g, '-'))
+  }
+  return [...variants]
+}

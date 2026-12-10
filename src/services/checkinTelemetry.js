@@ -94,7 +94,12 @@ const REPORTABLE_OUTCOMES = new Set([
  * `checkinScanService.js` -- acá no se reinterpreta nada, sólo se arma la
  * fila y se decide cuándo mandarla.
  */
-export function reportScanAttempt({ eventSlug, kind = 'unknown', outcome, qrToken = null, offline = false }) {
+// Un QR de otro evento es un intento rechazado en esta puerta: el puesto ya
+// lo anota como 'invalid'; la mesa lo dejaba sin rastro (auditoría 10/12).
+const REPORTED_AS = Object.freeze({ other_event: 'invalid' })
+
+export function reportScanAttempt({ eventSlug, kind = 'unknown', outcome: rawOutcome, qrToken = null, offline = false }) {
+  const outcome = REPORTED_AS[rawOutcome] ?? rawOutcome
   if (!eventSlug || !outcome || !REPORTABLE_OUTCOMES.has(outcome)) return
 
   if (currentEventSlug && currentEventSlug !== eventSlug) {

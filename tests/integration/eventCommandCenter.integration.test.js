@@ -195,17 +195,20 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
     ).rejects.toMatchObject({ code: 'PLU06' })
 
     const now = new Date().toISOString()
+    // Lo que sube la cola de un puesto lo graba el servidor (evidence
+    // 'server'): solo eso cuenta como sin señal o conflicto (20280121100000).
     const telemetry = [
       { outcome: 'checked_in', device_id: 'dev-1', offline: false, actor_label: 'Puesto 1' },
-      { outcome: 'checked_in', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1' },
-      { outcome: 'already_used', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1' },
+      { outcome: 'checked_in', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1', evidence: 'server' },
+      { outcome: 'already_used', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1', evidence: 'server' },
       { outcome: 'checked_in', device_id: `paper:${list}`, offline: true, actor_label: 'Coord' },
+      // Sin error_code: tiene que contar como inválido igual.
       { outcome: 'invalid', device_id: `paper:${list}`, offline: true, actor_label: 'Coord' },
     ].map((row) => ({
+      evidence: 'operator',
       ...row,
       event_id: eventId,
       kind: 'ticket',
-      evidence: 'operator',
       gate: 'Puerta Norte',
       client_id: randomUUID(),
       scanned_at: now,
@@ -233,8 +236,10 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
       paperAdmitted: 1,
       paperRejected: 1,
     })
+    // Los puestos se agrupan por cuenta (20280121100000): el mismo teléfono en
+    // vivo y desde su cola es un solo puesto, con la etiqueta de la cuenta.
     const stations = snapshot.stations.map((station) => station.station)
-    expect(stations).toEqual(['dev-1'])
+    expect(stations).toEqual(['Puesto 1'])
     expect(snapshot.stations[0]).toMatchObject({ scansToday: 3, admittedToday: 2, offlineToday: 2 })
 
     const gates = Object.fromEntries(snapshot.byGate.map((row) => [row.gate, row.count]))

@@ -138,6 +138,11 @@ export default function SecurityStationResult({
   const KindIcon = person?.kind === 'ticket' ? Ticket : UserRound
   const meta = person?.detail ?? ''
   const time = previous ? formatScheduleTime(previous.at, locale) : ''
+  // La franja de práctica se anuncia antes del veredicto, salvo que el título
+  // ya lo diga ("Práctica: no entró nadie"): no repetir la palabra.
+  const practiceBadge = t('securityGate.station.practice.badge')
+  const practicePrefix =
+    person?.practice && !String(label ?? '').startsWith(practiceBadge) ? `${practiceBadge} · ` : ''
 
   return (
     <>
@@ -146,7 +151,7 @@ export default function SecurityStationResult({
         veredicto dos veces seguidas se vuelva a leer. */}
     <p className="visually-hidden" role="status" aria-live="polite">
       {status && status !== 'ready' && status !== 'loading'
-        ? `${person?.practice ? `${t('securityGate.station.practice.badge')} · ` : ''}${label}${person?.name ? ` · ${person.name}` : ''}${next ? `. ${next}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
+        ? `${practicePrefix}${label}${person?.name ? ` · ${person.name}` : ''}${next ? `. ${next}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
         : ''}
     </p>
     <section

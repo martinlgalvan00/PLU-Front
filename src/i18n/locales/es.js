@@ -1292,7 +1292,7 @@ export default {
     station: {
       practice: {
         badge: 'Práctica',
-        admitted: 'Práctica · así se ve un ingreso confirmado',
+        admitted: 'Práctica: no entró nadie',
         note: 'QR de entrenamiento: no registra ingresos ni habilita a nadie.',
         names: {
           athlete: 'Atleta de práctica',
@@ -1321,6 +1321,7 @@ export default {
       // Estados propios del puesto con el mismo dibujo que "Ya ingresó":
       // un título corto en la banda de color y la indicación debajo.
       brief: {
+        replayed_admission: 'Ingreso registrado hace {{seconds}} s',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
         offline_door_code: 'Sin señal el código dictado no se valida',
@@ -1332,6 +1333,7 @@ export default {
         dni_throttled: 'Búsquedas por DNI en pausa',
       },
       briefNext: {
+        replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
         offline_door_code: 'Escaneá el QR o derivá a la mesa.',
@@ -1365,6 +1367,7 @@ export default {
         entered: 'Ya ingresó: {{when}} · {{gate}}',
         footer: 'Lista de puerta PLU · {{when}}',
       },
+      dni_ambiguous: 'Ese DNI figura en credenciales de personas distintas. No pasa por acá: derivá a la mesa.',
       dni_qr: 'Ese QR tiene un número de documento, no es una entrada. No pasa: pedí el QR de la entrada o el DNI en mano y buscalo en la pestaña DNI.',
       dni_throttled:
         'Muchas búsquedas por DNI seguidas en este puesto: se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
@@ -1534,7 +1537,7 @@ export default {
           queued_offline: ['Verde punteado · guardado sin señal', 'Confirmaste sin internet: quedó guardado en el teléfono.', 'Pasa. Se envía solo cuando vuelve la señal.'],
           wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir, o pedile el otro QR si tiene dos.'],
           already_used: ['Rojo · ya ingresó', 'Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.', 'No pasa. Si dice que no entró, derivá a la mesa.'],
-          not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar o inscripción sin confirmar).', 'No pasa: derivá a la mesa.'],
+          not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar, inscripción sin confirmar o afiliación vencida).', 'No pasa: derivá a la mesa.'],
           expired: ['Rojo · QR vencido', 'La entrada ya no vale: por ejemplo, era para otro día. Aparece al tocar Confirmar.', 'No pasa: derivá a la mesa.'],
           other_event: ['Rojo · otro evento', 'Es una entrada de otro torneo.', 'No pasa: derivá a la mesa.'],
           not_found: ['Rojo · no encontrada', 'El QR no es de PLU, está dañado o el código no existe.', 'No pasa: derivá a la mesa.'],
