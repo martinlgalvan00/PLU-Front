@@ -1092,13 +1092,31 @@ export function createTicketRoutes({
     )
   }
 
+  /**
+   * Una lectura por pedido: el limiter de "Mis entradas" cuenta por esta misma
+   * cuenta (ticketAccountOrClientKey) y el handler la vuelve a pedir sin otra
+   * consulta.
+   */
   function ticketAccountFromRequest(req) {
-    return resolveTicketAccount({
+    req.ticketAccountLookup ??= resolveTicketAccount({
       req,
       prisma,
       supabase: getSupabaseAdmin?.() ?? null,
     })
+    return req.ticketAccountLookup
   }
+
+  /**
+   * Arranca la lectura de la cuenta antes del limiter. El `catch` vacío solo
+   * evita el aviso de promesa sin manejar si el limiter corta antes: el
+   * handler sigue recibiendo el error al esperar la misma promesa.
+   */
+  function startTicketAccountLookup(req, _res, next) {
+    ticketAccountFromRequest(req).catch(() => {})
+    next()
+  }
+
+  const ticketMineLimiterChain = [startTicketAccountLookup, ticketMineLimiter]
 
   async function rememberBuyerAccount(orderId, account) {
     if (!orderId || !account?.id) return
@@ -1349,7 +1367,7 @@ export function createTicketRoutes({
    * orden completa y el asistente sólo la fila de su documento. Sin sesión
    * no hay listado — el invitado sigue por `/orders/lookup`.
    */
-  router.get('/mine', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const account = await ticketAccountFromRequest(req)
       if (!account?.id) throw new HttpError(401, 'No autenticado.')
@@ -1416,7 +1434,7 @@ export function createTicketRoutes({
 
   router.post(
     '/mine/claim',
-    ticketMineLimiter,
+    ...ticketMineLimiterChain,
     validateBody(claimConfirmSchema),
     async (req, res, next) => {
       try {
@@ -1463,7 +1481,7 @@ export function createTicketRoutes({
    * listado: solo el comprador y solo con el QR vivo (`presentTicket`). El
    * asistente tiene el QR bloqueado y no se lo lleva por acá.
    */
-  router.get('/mine/:ticketId/wallet/google', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine/:ticketId/wallet/google', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const config = readGoogleWalletConfig(env)
       if (!config) throw new HttpError(404, 'Google Wallet no está disponible.', { code: 'wallet_unavailable' })
@@ -1519,7 +1537,7 @@ export function createTicketRoutes({
    */
   router.post(
     '/mine/:ticketId/day',
-    ticketMineLimiter,
+    ...ticketMineLimiterChain,
     validateBody(changeTicketDaySchema),
     async (req, res, next) => {
       try {
@@ -3638,7 +3656,7 @@ export function createTicketRoutes({
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
         })
-        if (eventId && !isEngineNonVerdict(error)) {
+        if (eventId && !isEngineNonVerdict(error) && !isOwnLostStationAdmission(error, body)) {
           await recordStationSync(req, body, {
             eventId,
             gate,
@@ -3652,6 +3670,27 @@ export function createTicketRoutes({
       }
     },
   )
+
+  /**
+   * PLU06 que es el mismo ingreso de esta cola: lo registró esta cuenta, y
+   * después de que el puesto lo escaneara. Pasa cuando el intento en vivo
+   * entró pero su respuesta se perdió (timeout) y el puesto lo encoló: la fila
+   * del intento en vivo va sin dispositivo, así que el índice
+   * device_id/client_id no la ve. Anotarlo como `already_used` sin señal
+   * inflaba "ya usadas" y "rechazos sin señal" del centro de comando con algo
+   * que entró una sola vez. El veredicto al puesto no cambia (409 con quién),
+   * y la cola decide con sus propias horas (isSameQueuedAdmission).
+   */
+  const OWN_LOST_ADMISSION_SKEW_MS = 60_000
+  function isOwnLostStationAdmission(error, body) {
+    if (error?.details?.code !== 'PLU06') return false
+    const checkIn = error.details.checkIn
+    if (checkIn?.byCurrentAccount !== true) return false
+    const admittedAt = Date.parse(checkIn.at ?? '')
+    const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
+    if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
+    return admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS
+  }
 
   function recordStationSync(req, body, { eventId, gate, zoneScope, ticket = null, outcome, errorCode = null }) {
     return recordScanEvent(getSupabaseAdmin?.(), {

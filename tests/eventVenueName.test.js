@@ -16,6 +16,9 @@ describe('venueTitleWithoutLocality', () => {
   it('deja el nombre entero si el último tramo no es la localidad', () => {
     expect(venueTitleWithoutLocality('Gimnasio Norte - Sede 2', locality)).toBe('Gimnasio Norte - Sede 2')
     expect(venueTitleWithoutLocality('Virtus fitness', locality)).toBe('Virtus fitness')
+    // Un tramo corto no se borra por aparecer dentro de otra palabra.
+    expect(venueTitleWithoutLocality('Gimnasio Norte - B', locality)).toBe('Gimnasio Norte - B')
+    expect(venueTitleWithoutLocality('Sala - Aires', 'Ciudad Autónoma de BuenosAires')).toBe('Sala - Aires')
   })
 
   it('sin nombre devuelve vacío para que el llamador use su respaldo', () => {
