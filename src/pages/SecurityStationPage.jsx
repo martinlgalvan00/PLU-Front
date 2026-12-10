@@ -532,6 +532,7 @@ export default function SecurityStationPage({
       lockStation,
       markDegraded,
       pulseTurnstile,
+      readOffline,
       scanOffline,
       showScan,
       syncOffline,
