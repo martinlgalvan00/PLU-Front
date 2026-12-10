@@ -151,39 +151,66 @@ function bundleClient({ tickets, checkIns }) {
 }
 
 describe('stationPreviewVerdict — juego Espectador + ENTRENADOR (una persona en la puerta general)', () => {
+  // b-1: Pitbull (el ENTRENADOR sólo abre el calor). b-3: un ENTRENADOR que
+  // además abre la puerta general. b-4: credencial vieja sin scopes.
   const tickets = [
-    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador' },
-    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
-    { id: 'otro', bundle_id: 'b-2', ticket_type_id: 'tt', credential_label: 'ENTRENADOR' },
+    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: ['gate_tickets'] },
+    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'] },
+    { id: 'otro', bundle_id: 'b-2', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: ['gate_tickets'] },
+    { id: 'spec3', bundle_id: 'b-3', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: ['gate_tickets'] },
+    {
+      id: 'coach3',
+      bundle_id: 'b-3',
+      ticket_type_id: 'tt',
+      credential_label: 'ENTRENADOR',
+      credential_scopes: ['gate_tickets', 'athletes_coaches'],
+    },
+    { id: 'spec4', bundle_id: 'b-4', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: ['gate_tickets'] },
+    { id: 'legacy4', bundle_id: 'b-4', ticket_type_id: 'tt', credential_label: 'Acompañante', credential_scopes: null },
   ]
   const spectator = { ticketId: 'spec', holder: { credential_scopes: ['gate_tickets'] } }
+  const spectator3 = { ticketId: 'spec3', holder: { credential_scopes: ['gate_tickets'] } }
+  const spectator4 = { ticketId: 'spec4', holder: { credential_scopes: ['gate_tickets'] } }
   const coach = { ticketId: 'coach', holder: { credential_scopes: ['athletes_coaches'] } }
 
-  it('el ENTRENADOR ya entró hoy a la entrada en calor: el Espectador en la puerta general no abre la ficha', async () => {
-    const client = bundleClient({
-      tickets,
-      checkIns: [{ ticket_id: 'coach', access_window_key: 'once_total' }],
-    })
+  it('10/12: el ENTRENADOR (sólo calor) ya entró hoy: el Espectador sigue abriendo la ficha en la puerta general', async () => {
+    for (const key of ['once_total', 'event_day:2026-12-12']) {
+      const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'coach', access_window_key: key }] })
+      await expect(
+        stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+      ).resolves.toBeNull()
+      await expect(
+        stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: null, now }),
+      ).resolves.toBeNull()
+    }
+  })
+
+  it('un ENTRENADOR que también abre la puerta general sí cuenta, aunque haya entrado por el calor', async () => {
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'coach3', access_window_key: 'once_total' }] })
     await expect(
-      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+      stationPreviewVerdict(client, { target: spectator3, ticket: paid, zoneScope: 'gate_tickets', now }),
     ).resolves.toEqual({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'ENTRENADOR' })
   })
 
   it('sin puesto asignado cuenta como puerta general (mismo criterio que el SQL)', async () => {
     const client = bundleClient({
       tickets,
-      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-12' }],
+      checkIns: [{ ticket_id: 'coach3', access_window_key: 'event_day:2026-12-12' }],
     })
     await expect(
-      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: null, now }),
+      stationPreviewVerdict(client, { target: spectator3, ticket: paid, zoneScope: null, now }),
     ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06' })
   })
 
+  it('una credencial sin scopes cuenta como de puerta general (coalesce del SQL)', async () => {
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'legacy4', access_window_key: 'once_total' }] })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator4, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'Acompañante' })
+  })
+
   it('el Espectador ya entró: el ENTRENADOR en la entrada en calor sigue abriendo la ficha', async () => {
-    const client = bundleClient({
-      tickets,
-      checkIns: [{ ticket_id: 'spec', access_window_key: 'once_total' }],
-    })
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'spec', access_window_key: 'once_total' }] })
     await expect(
       stationPreviewVerdict(client, { target: coach, ticket: paid, zoneScope: 'athletes_coaches', now }),
     ).resolves.toBeNull()
@@ -192,18 +219,15 @@ describe('stationPreviewVerdict — juego Espectador + ENTRENADOR (una persona e
   it('el ingreso de ayer de la otra credencial (pase por día) no lo frena hoy', async () => {
     const client = bundleClient({
       tickets,
-      checkIns: [{ ticket_id: 'coach', access_window_key: 'event_day:2026-12-11' }],
+      checkIns: [{ ticket_id: 'coach3', access_window_key: 'event_day:2026-12-11' }],
     })
     await expect(
-      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
+      stationPreviewVerdict(client, { target: spectator3, ticket: paid, zoneScope: 'gate_tickets', now }),
     ).resolves.toBeNull()
   })
 
   it('el ingreso de una credencial de OTRO juego no cuenta', async () => {
-    const client = bundleClient({
-      tickets,
-      checkIns: [{ ticket_id: 'otro', access_window_key: 'once_total' }],
-    })
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'otro', access_window_key: 'once_total' }] })
     await expect(
       stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'gate_tickets', now }),
     ).resolves.toBeNull()

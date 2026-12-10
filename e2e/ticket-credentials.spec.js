@@ -143,9 +143,8 @@ test.describe('Credenciales de ingreso', () => {
     expect(payError).toBeNull()
 
     // 1. La de Espectador abre la puerta principal, que es lo que se le vendió.
-    //    Va primero: el juego es una persona en la puerta general
-    //    (20280115100000), así que si el ENTRENADOR ya hubiera entrado a la
-    //    entrada en calor este QR no dejaría pasar a nadie más.
+    //    El ENTRENADOR que entra al calor no gasta la puerta general
+    //    (20280122100000): el orden entre las dos no importa.
     const puerta = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: espectador.qr_token,
       p_gate: 'Puerta principal',

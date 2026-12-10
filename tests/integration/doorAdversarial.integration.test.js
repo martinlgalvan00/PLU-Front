@@ -368,7 +368,10 @@ describe('juego de credenciales: una persona en la puerta general', { retry: 0 }
     expect(await checkIns([spectator.id, coach.id])).toHaveLength(2)
   })
 
-  it('si la persona entró primero a la entrada en calor, el Espectador no abre la puerta general', async () => {
+  it('si el ENTRENADOR entró primero a la entrada en calor, el Espectador abre la puerta general una sola vez', async () => {
+    // Decisión del usuario (10/12, 20280122100000): el ENTRENADOR sólo abre
+    // el calor, así que su ingreso no gasta la puerta general. Tres intentos
+    // simultáneos del Espectador (QR, código y panel): entra uno.
     const [[spectator, coach]] = await issue(types.coach, 1)
 
     const first = await stationScan(cookies.warmup, coach.qr_token)
@@ -379,8 +382,10 @@ describe('juego de credenciales: una persona en la puerta general', { retry: 0 }
       panelScan(cookies.admin, spectator.qr_token),
     ])
 
-    expect(second.filter(admitted)).toHaveLength(0)
-    expect((await checkIns([spectator.id, coach.id])).map((row) => row.ticket_id)).toEqual([coach.id])
+    expect(second.filter(admitted)).toHaveLength(1)
+    expect((await checkIns([spectator.id, coach.id])).map((row) => row.ticket_id).sort()).toEqual(
+      [spectator.id, coach.id].sort(),
+    )
   })
 })
 

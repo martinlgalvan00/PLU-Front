@@ -57,10 +57,11 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     if (await hasCheckInWithKey(client, { ticketId: target.ticketId }, keys)) {
       return { outcome: 'already_used', errorCode: 'PLU06' }
     }
-    // Un juego (Espectador + ENTRENADOR) es UNA persona en la puerta general
-    // (20280115): si la otra credencial ya entró hoy, el commit da PLU06 "ya
-    // ingresó con su credencial …". La ficha tiene que decir lo mismo: antes
-    // abría "Cotejá y confirmá" y el rojo llegaba recién al confirmar.
+    // Un juego es UNA persona en la puerta general (20280115): si otra
+    // credencial del juego QUE ABRE LA GENERAL ya entró hoy, el commit da
+    // PLU06 "ya ingresó con su credencial …". El ENTRENADOR que sólo abre el
+    // calor no cuenta (20280122): su Espectador sigue pasando. La ficha dice
+    // lo mismo que el commit, sin esperar a "Confirmar".
     if (effectiveZone(scopes, zoneScope) === 'gate_tickets') {
       const sibling = await siblingEntered(client, target.ticketId, keys)
       if (sibling) {
@@ -92,6 +93,11 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
   return null
 }
 
+/** Como el SQL: una credencial sin scopes abre la puerta general. */
+function opensGeneralGate(scopes) {
+  return !Array.isArray(scopes) || scopes.length === 0 || scopes.includes('gate_tickets')
+}
+
 /** Misma regla que plu_private.ticket_effective_zone: sin puesto, la puerta general si la abre. */
 function effectiveZone(scopes, zoneScope) {
   if (zoneScope) return zoneScope
@@ -100,9 +106,10 @@ function effectiveZone(scopes, zoneScope) {
 }
 
 /**
- * ¿Otra credencial del mismo juego (mismo `bundle_id` y tipo) ya registró un
- * ingreso con alguna de estas claves? Misma lectura que
- * plu_private.ticket_bundle_sibling_entry. Si algo falla, no rechaza.
+ * ¿Otra credencial del mismo juego (mismo `bundle_id` y tipo) que abre la
+ * puerta general ya registró un ingreso con alguna de estas claves? Misma
+ * lectura que plu_private.ticket_bundle_sibling_entry (20280122): sin scopes
+ * cuenta como puerta general. Si algo falla, no rechaza.
  */
 async function siblingEntered(client, ticketId, keys) {
   if (!client?.from || !ticketId || keys.length === 0) return null
@@ -112,11 +119,13 @@ async function siblingEntered(client, ticketId, keys) {
     if (own?.error || !bundle?.bundle_id) return null
     const siblings = await client
       .from('tickets')
-      .select('id, credential_label')
+      .select('id, credential_label, credential_scopes')
       .eq('bundle_id', bundle.bundle_id)
       .eq('ticket_type_id', bundle.ticket_type_id)
       .limit(10)
-    const others = (siblings?.data ?? []).filter((row) => row.id !== ticketId)
+    const others = (siblings?.data ?? []).filter(
+      (row) => row.id !== ticketId && opensGeneralGate(row.credential_scopes),
+    )
     if (siblings?.error || others.length === 0) return null
     const entered = await client
       .from('check_ins')
