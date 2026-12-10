@@ -129,11 +129,13 @@ function appWith(repo, { supabase = supabaseDouble() } = {}) {
   })
 }
 
+// La pestaña DNI manda la marca de tipeado; los tests de búsqueda la llevan.
 function scan(server, code, extra = {}) {
+  const typed = String(code).startsWith('DNI:') ? { dniEntry: 'typed' } : {}
   return fetch(`${server.url}/api/tickets/checkin/station`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ eventSlug: 'torneo-a', code, ...extra }),
+    body: JSON.stringify({ eventSlug: 'torneo-a', code, ...typed, ...extra }),
   })
 }
 
@@ -280,6 +282,75 @@ describe('puesto de Seguridad: búsqueda por DNI', () => {
       expect(statuses[8]).toBe(429)
       // Trabada, ya ni consulta la base.
       expect(lookupCheckinCredentials).toHaveBeenCalledTimes(8)
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('puesto de Seguridad: el DNI sólo vale tipeado', () => {
+  const gateZone = { securityZone: { name: 'Puerta general', scope: 'gate_tickets' } }
+
+  it.each(['preview', 'commit', 'deny'])(
+    'un DNI sin la marca de tipeado (%s) no busca a nadie, no ingresa y queda auditado',
+    async (mode) => {
+      readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+      const inserts = []
+      const lookupCheckinCredentials = vi.fn()
+      const checkIn = vi.fn()
+      const server = listen(appWith({ lookupCheckinCredentials, checkIn }, { supabase: supabaseDouble({ inserts }) }))
+      try {
+        // Como lo mandaría una pestaña vieja que leyó con la cámara un QR impreso con el número.
+        const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ eventSlug: 'torneo-a', code: `DNI:${DNI}`, mode }),
+        })
+        expect(response.status).toBe(200)
+        const text = await response.text()
+        const body = JSON.parse(text)
+        expect(body.outcome).toBe('invalid')
+        expect(body).not.toHaveProperty('person')
+        expect(text).not.toContain(DNI)
+        expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+        expect(checkIn).not.toHaveBeenCalled()
+        const rows = inserts.filter((row) => row?.outcome === 'invalid')
+        expect(rows).toHaveLength(1)
+        expect(rows[0].error_code ?? rows[0].errorCode ?? JSON.stringify(rows[0])).toContain('dni_not_typed')
+        expect(JSON.stringify(inserts)).not.toContain(DNI)
+      } finally {
+        await server.close()
+      }
+    },
+  )
+
+  it('una marca distinta de "typed" se rechaza por validación', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const lookupCheckinCredentials = vi.fn()
+    const server = listen(appWith({ lookupCheckinCredentials }))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ eventSlug: 'torneo-a', code: `DNI:${DNI}`, dniEntry: 'camera', mode: 'preview' }),
+      })
+      expect(response.status).toBe(400)
+      expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('un QR común no necesita la marca', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession(gateZone))
+    const server = listen(appWith({}))
+    try {
+      const response = await fetch(`${server.url}/api/tickets/checkin/station`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ eventSlug: 'torneo-a', code: GATE_TOKEN, mode: 'preview' }),
+      })
+      expect((await response.json()).outcome).toBe('identified')
     } finally {
       await server.close()
     }

@@ -1306,6 +1306,7 @@ export default {
       offline_door_code: 'Spoken door codes cannot be checked offline. Scan the QR code or send them to the help desk.',
       member_code: 'The station does not look up member numbers. Ask for the QR, the XXX-XXX code or their ID; if they have none, send them to the help desk.',
       offline_dni: 'No ID lookup offline. Ask for the QR or the code, or use the paper list.',
+      dni_qr: 'That QR holds an ID number, not a ticket. Do not admit: ask for the ticket QR, or take the ID card and search it in the ID tab.',
       dni: {
         mode: 'ID',
         modeShort: 'ID',
@@ -1544,6 +1545,7 @@ export default {
         reject: 'Deny',
         keys: 'Enter confirms · Esc cancels',
         expires: 'If you do not confirm within {{seconds}} s, the card closes without recording anything.',
+        dniCheck: 'Found by ID number: ask for the ID card and check that number and name match before confirming.',
       },
       turnstileFailed: 'Admission was recorded, but the turnstile did not respond.',
       retryTurnstile: 'Try opening again',

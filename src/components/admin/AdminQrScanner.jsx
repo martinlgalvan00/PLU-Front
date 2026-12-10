@@ -201,7 +201,9 @@ export default function AdminQrScanner({
 
     lastScanRef.current = { value, at: now }
     if (source === 'camera') setDetectTick((tick) => tick + 1)
-    onScanRef.current?.(value, feedbackRef.current)
+    // El origen viaja con el código: lo tipeado (o dictado) puede ser una
+    // búsqueda por DNI; lo que leyó la cámara, nunca.
+    onScanRef.current?.(value, feedbackRef.current, { source })
     return true
   }, [privateStation])
 

@@ -3164,6 +3164,12 @@ export function createTicketRoutes({
     // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
     // registrar ingreso.
     mode: z.enum(['preview', 'commit', 'deny']).optional(),
+    // Un `DNI:<número>` sólo vale tipeado en la pestaña DNI, con el documento
+    // en la mano. Leído por la cámara (un QR impreso con el número) el DNI
+    // haría de credencial al portador: sin esta marca no se busca a nadie.
+    // La exige el servidor para que una pestaña con la versión anterior no
+    // pueda saltearla.
+    dniEntry: z.enum(['typed']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -3740,8 +3746,14 @@ export function createTicketRoutes({
         const eventRead = stationEvent(req, eventSlug)
         // La búsqueda se adelanta sólo para una cuenta de Seguridad de este
         // evento: cualquier otra no gasta una lectura antes del 403.
-        const lookupRead =
-          user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+        const dniWithoutTyping = Boolean(parseStationDniCode(code)) && req.validatedBody.dniEntry !== 'typed'
+        const lookupRead = dniWithoutTyping
+          ? Promise.reject(
+              new HttpError(400, 'El DNI se busca tipeado en la pestaña DNI, con el documento en la mano.', {
+                code: 'dni_not_typed',
+              }),
+            )
+          : user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
             ? lookupStationCredential(req, eventSlug, code)
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.

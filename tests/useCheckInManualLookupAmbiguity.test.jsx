@@ -228,7 +228,7 @@ describe('#10 errores de la búsqueda manual con su veredicto honesto', () => {
     )
     const { result } = setup()
 
-    await act(() => result.current.handleScan('30.111.222'))
+    await act(() => result.current.handleScan('30.111.222', null, { source: 'manual' }))
 
     expect(result.current.scanResult.outcome).toBe('no_event_access')
   })

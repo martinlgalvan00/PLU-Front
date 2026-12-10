@@ -1318,6 +1318,7 @@ export default {
       offline_door_code: 'Sin señal el código dictado no se valida. Escaneá el QR o derivá a la mesa.',
       member_code: 'El puesto no busca por número de socio. Pedí el QR, el código XXX-XXX o el DNI; si no tiene nada, derivá a la mesa.',
       offline_dni: 'Sin señal no se busca por DNI. Pedí el QR o el código, o usá la planilla.',
+      dni_qr: 'Ese QR tiene un número de documento, no es una entrada. No pasa: pedí el QR de la entrada o el DNI en mano y buscalo en la pestaña DNI.',
       dni: {
         mode: 'DNI',
         modeShort: 'DNI',
@@ -1560,6 +1561,7 @@ export default {
         reject: 'No pasa',
         keys: 'Enter confirma · Esc cancela',
         expires: 'Si no confirmás en {{seconds}} s, la ficha se cierra sin registrar nada.',
+        dniCheck: 'Encontrado por DNI: pedí el documento y fijate que número y nombre coincidan antes de confirmar.',
       },
       turnstileFailed: 'El ingreso quedó registrado, pero el molinete no respondió.',
       retryTurnstile: 'Reintentar apertura',

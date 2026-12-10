@@ -30,18 +30,29 @@ export function loadSecurityStation(eventSlug) {
  * "No pasa" sobre la ficha: el servidor lo registra en la auditoría
  * (`denied_by_staff`) sin tocar el ingreso.
  */
-export function denySecurityStation(eventSlug, code) {
+export function denySecurityStation(eventSlug, code, { typedDni = false } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
-    body: JSON.stringify({ eventSlug, code, mode: 'deny' }),
+    body: JSON.stringify({ eventSlug, code, mode: 'deny', ...(typedDni ? { dniEntry: 'typed' } : {}) }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
   })
 }
 
-export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false } = {}) {
+/**
+ * `typedDni`: el `DNI:<número>` salió de la pestaña DNI (tipeado con el
+ * documento en la mano). Lo decide quien llama según de dónde vino el código,
+ * nunca por la forma del texto: un QR impreso con el número no lo lleva y el
+ * servidor no busca a nadie.
+ */
+export function scanSecurityStation(eventSlug, code, { idempotencyKey, preview = false, typedDni = false } = {}) {
   return apiRequest('/api/tickets/checkin/station', {
     method: 'POST',
-    body: JSON.stringify({ eventSlug, code, ...(preview ? { mode: 'preview' } : {}) }),
+    body: JSON.stringify({
+      eventSlug,
+      code,
+      ...(preview ? { mode: 'preview' } : {}),
+      ...(typedDni ? { dniEntry: 'typed' } : {}),
+    }),
     timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   })
