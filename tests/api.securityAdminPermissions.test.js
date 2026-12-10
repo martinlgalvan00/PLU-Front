@@ -12,8 +12,8 @@ vi.mock('../server/services/sessionService.js', () => ({
  * "Administrador de Seguridad" (coordinador_seguridad) tal como quedó en la
  * base real el 10/12/2026: auditoría de la puerta sí, plata no. Ve el tablero,
  * el informe de escaneos y la planilla de SU evento; no acredita órdenes ni
- * ve comprobantes de pago. Los permisos son los de la fila del rol, no los del
- * catálogo por defecto (que todavía incluye admin.tickets.enable).
+ * ve comprobantes de pago. Los permisos son los de la fila del rol en la base
+ * (src/lib/permissions.js los alinea desde qa/contrato-puerta).
  */
 const ROLE_PERMISSIONS_IN_PRODUCTION = [
   'admin.checkin.audit',
@@ -118,7 +118,7 @@ describe('Administrador de Seguridad: auditoría de su evento sí, plata no', ()
     expect(await request(method, path, body)).toBe(403)
   })
 
-  it('con admin.tickets.enable (el catálogo por defecto) sí llegaría a acreditar: la fila de la base es la que lo saca', async () => {
+  it('si alguien le vuelve a dar admin.tickets.enable, llega a acreditar: el 403 depende de ese permiso', async () => {
     const session = securityAdmin()
     session.user.permissions = [...ROLE_PERMISSIONS_IN_PRODUCTION, 'admin.tickets.enable']
     readSessionFromRequest.mockResolvedValue(session)
