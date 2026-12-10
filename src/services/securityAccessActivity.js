@@ -44,3 +44,48 @@ export function describeDevice(userAgent) {
   const system = SYSTEMS.find(([pattern]) => pattern.test(text))?.[1]
   return [browser, system].filter(Boolean).join(' · ')
 }
+
+/**
+ * ¿El enlace de este mail lleva a otro despliegue que el panel en el que se
+ * mira? Mientras Seguridad prueba en desarrollo, un enlace al sitio oficial (o
+ * al revés, después del pase) deja a la persona en el lugar equivocado.
+ */
+export function inviteLinkMismatch(invite, deployment) {
+  if (!invite?.linkTarget || !deployment?.target) return false
+  return invite.linkTarget !== deployment.target
+}
+
+/**
+ * Embudo de habilitación de las cuentas de puerta activas: a cuántas les llegó
+ * el mail de acceso, cuántas ya entraron y quiénes faltan. `byUser` es null
+ * mientras no cargó o si falló: sin datos no se inventa un embudo.
+ * `invitesAvailable` en false = el registro de mails no respondió: los conteos
+ * de mail quedan en null, los de ingreso siguen valiendo.
+ */
+export function buildOnboardingFunnel({ people = [], byUser, invitesAvailable = true, deployment = null }) {
+  if (!byUser) return null
+  const enabled = people.filter((person) => person.enabled)
+  const mail = { delivered: 0, sent: 0, pending: 0, failed: 0, none: 0, mismatch: 0 }
+  const waiting = []
+  let entered = 0
+
+  for (const person of enabled) {
+    const activity = byUser.get(person.user.id)
+    if (activity?.firstLoginAt) entered += 1
+    else waiting.push(person.user)
+
+    const invite = activity?.invite
+    if (!invite) mail.none += 1
+    else {
+      mail[invite.status] = (mail[invite.status] ?? 0) + 1
+      if (inviteLinkMismatch(invite, deployment)) mail.mismatch += 1
+    }
+  }
+
+  return {
+    total: enabled.length,
+    entered,
+    waiting,
+    mail: invitesAvailable ? mail : null,
+  }
+}

@@ -69,9 +69,26 @@ const activity = [
     activeSessions: 1,
     activeDevices: 1,
     sessions: [{ startedAt: minutesAgo(300), expiresAt: minutesAgo(-1500), active: true, userAgent: IPHONE }],
+    invite: { status: 'sent', at: minutesAgo(320), linkHost: 'plu-git-dev.vercel.app', linkTarget: 'preview', count: 1 },
   },
-  { userId: 'u3', firstLoginAt: null, lastLoginAt: null, activeSessions: 0, activeDevices: 0, sessions: [] },
+  {
+    userId: 'u3',
+    firstLoginAt: null,
+    lastLoginAt: null,
+    activeSessions: 0,
+    activeDevices: 0,
+    sessions: [],
+    invite: { status: 'delivered', at: minutesAgo(40), linkHost: 'www.powerliftingunited.ar', linkTarget: 'production', count: 2 },
+  },
 ]
+activity[0].invite = {
+  status: 'delivered',
+  at: minutesAgo(1810),
+  linkHost: 'plu-git-dev.vercel.app',
+  linkTarget: 'preview',
+  count: 1,
+}
+const DEV = { host: 'plu-git-dev.vercel.app', target: 'preview' }
 
 const credential = async () => ({
   url: 'https://pluarg.com/evento/pitbull-classic-2026/seguridad#c=AB2-K4M',
@@ -85,7 +102,7 @@ export const ConAcceso = {
     eventId: 'evt',
     eventSlug: 'pitbull-classic-2026',
     onLoad: snapshot,
-    onLoadAccess: async () => ({ activity }),
+    onLoadAccess: async () => ({ activity, invitesAvailable: true, deployment: DEV }),
     onListSecurityUsers: async () => users,
     onListZones: async () => zones,
     onAssignMember: async () => {},
@@ -97,6 +114,9 @@ export const ConAcceso = {
     await expect(await canvas.findByText('6 sesiones abiertas')).toBeInTheDocument()
     await expect(canvas.getByText('Revisar')).toBeInTheDocument()
     await expect(canvas.getByText('Todavía no entró')).toBeInTheDocument()
+    // Embudo de habilitación y el enlace que lleva a otro despliegue.
+    await expect(canvas.getByRole('heading', { name: 'Habilitación del equipo' })).toBeInTheDocument()
+    await expect(canvas.getByText('Enlace a producción')).toBeInTheDocument()
   },
 }
 

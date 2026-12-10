@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACCESS_ACTIVITY_RECENT_SESSIONS,
+  classifyAppLink,
   summarizeAccessActivity,
+  summarizeAccessInvites,
 } from '../server/services/securityAccessActivity.js'
 
 const NOW = new Date('2026-12-12T15:00:00.000Z')
@@ -94,5 +96,60 @@ describe('summarizeAccessActivity', () => {
     })
     expect(row.sessions[0].userAgent).toHaveLength(160)
     expect(JSON.stringify(row)).not.toMatch(/ipHash|tokenHash|abc|def/)
+  })
+})
+
+describe('classifyAppLink', () => {
+  it('distingue el sitio oficial, la vista previa de Vercel, local y otros', () => {
+    expect(classifyAppLink('https://www.powerliftingunited.ar/evento/x/seguridad')).toEqual({
+      host: 'www.powerliftingunited.ar',
+      target: 'production',
+    })
+    expect(classifyAppLink('https://powerliftingunited.ar').target).toBe('production')
+    expect(classifyAppLink('https://plu-git-dev-equipo.vercel.app/x').target).toBe('preview')
+    expect(classifyAppLink('http://localhost:5173').target).toBe('local')
+    expect(classifyAppLink('http://127.0.0.1:4173/x').target).toBe('local')
+    expect(classifyAppLink('https://otro-sitio.com').target).toBe('other')
+  })
+
+  it('sin un enlace válido devuelve null', () => {
+    expect(classifyAppLink('')).toBeNull()
+    expect(classifyAppLink(null)).toBeNull()
+    expect(classifyAppLink('[REDACTED]')).toBeNull()
+  })
+})
+
+describe('summarizeAccessInvites', () => {
+  it('toma el mail más nuevo de cada cuenta y cuenta los reenvíos', () => {
+    const invites = summarizeAccessInvites([
+      { entity_id: 'u1', status: 'delivered', created_at: 'c2', delivered_at: 'd2', link: 'https://www.powerliftingunited.ar/x' },
+      { entity_id: 'u2', status: 'sent', created_at: 'c3', sent_at: 's3', link: 'https://dev.vercel.app/x' },
+      { entity_id: 'u1', status: 'bounced', created_at: 'c1', link: 'https://dev.vercel.app/x' },
+    ])
+    expect(invites.get('u1')).toEqual({
+      status: 'delivered',
+      at: 'd2',
+      linkHost: 'www.powerliftingunited.ar',
+      linkTarget: 'production',
+      errorCode: null,
+      count: 2,
+    })
+    expect(invites.get('u2')).toMatchObject({ status: 'sent', at: 's3', linkTarget: 'preview', count: 1 })
+  })
+
+  it('agrupa los estados del registro como los lee quien organiza', () => {
+    const statusOf = (status) =>
+      summarizeAccessInvites([{ entity_id: 'u', status, created_at: 'c', error_code: 'X' }]).get('u')
+    expect(['processing', 'retrying', 'pending', 'raro'].map((s) => statusOf(s).status)).toEqual(
+      Array(4).fill('pending'),
+    )
+    for (const status of ['failed', 'rejected', 'bounced', 'skipped', 'suppressed']) {
+      expect(statusOf(status)).toMatchObject({ status: 'failed', errorCode: 'X' })
+    }
+    expect(statusOf('delivered').errorCode).toBeNull()
+  })
+
+  it('ignora filas sin cuenta', () => {
+    expect(summarizeAccessInvites([{ status: 'sent' }, null]).size).toBe(0)
   })
 })

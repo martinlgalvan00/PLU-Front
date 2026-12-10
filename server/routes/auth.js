@@ -33,7 +33,10 @@ import {
 import { accessTokenMatchesVersion, verifyAccessToken } from '../services/securityAccessToken.js'
 import {
   ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
+  ACCESS_INVITE_TEMPLATE,
+  classifyAppLink,
   summarizeAccessActivity,
+  summarizeAccessInvites,
 } from '../services/securityAccessActivity.js'
 import {
   createStaffEmailChangeToken,
@@ -1577,7 +1580,33 @@ export function createAuthRoutes({
             take: ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
           }),
         ])
-        res.json({ activity: summarizeAccessActivity({ users, sessions }) })
+        // El mail de acceso de cada cuenta: si llegó y a qué despliegue lleva su
+        // enlace. Si el registro de mails no responde, el ingreso se informa
+        // igual y la pantalla muestra el mail como "sin dato", no como fallido.
+        let invites = null
+        const repository = resolveNotificationRepository()
+        if (repository?.listEntityEmails && users.length) {
+          try {
+            invites = summarizeAccessInvites(
+              await repository.listEntityEmails({
+                type: ACCESS_INVITE_TEMPLATE,
+                entityType: 'security_user',
+                entityIds: users.map((user) => user.id),
+              }),
+            )
+          } catch {
+            invites = null
+          }
+        }
+        const activity = summarizeAccessActivity({ users, sessions }).map((row) => ({
+          ...row,
+          invite: invites ? (invites.get(row.userId) ?? null) : undefined,
+        }))
+        res.json({
+          activity,
+          invitesAvailable: invites != null,
+          deployment: classifyAppLink(resolveAppUrl(req)),
+        })
       } catch (error) {
         next(error)
       }
