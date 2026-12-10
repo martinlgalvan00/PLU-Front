@@ -7804,7 +7804,7 @@ export default {
   },
   doorSheet: {
     title: 'Full door sheet',
-    lead: 'Plan B if the system is down: everyone who may enter (competitors and every ticket) with ID, type, days, status, door code, entry code and what has already been checked in. Sorted by name as written, so the line can be split by letter. Blank columns at the end are for marking by hand.',
+    lead: 'Plan B if the system is down: everyone who may enter (competitors and every ticket) with ID, type, days, status, door code, entry code and what has already been checked in. Sorted by name as written, so the line can be split by letter. Blank columns at the end are for marking by hand. Download and print it before the gates open: it cannot be downloaded without internet.',
     xlsx: 'Sheet as Excel',
     pdf: 'Sheet as PDF',
     downloading: 'Generating…',

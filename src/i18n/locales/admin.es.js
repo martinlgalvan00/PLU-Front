@@ -7932,7 +7932,7 @@ export default {
   },
   doorSheet: {
     title: 'Planilla de puerta completa',
-    lead: 'Plan B si el sistema no anda: todos los que pueden entrar (competidores y cada entrada) con DNI, tipo, días, estado, código de puerta, código de entrada y lo que ya ingresó. Ordenada por nombre tal como figura, para partir la fila por letra. Al final trae columnas vacías para marcar a mano.',
+    lead: 'Plan B si el sistema no anda: todos los que pueden entrar (competidores y cada entrada) con DNI, tipo, días, estado, código de puerta, código de entrada y lo que ya ingresó. Ordenada por nombre tal como figura, para partir la fila por letra. Al final trae columnas vacías para marcar a mano. Bajala e imprimila antes de abrir la puerta: sin internet no se puede descargar.',
     xlsx: 'Planilla en Excel',
     pdf: 'Planilla en PDF',
     downloading: 'Generando…',
