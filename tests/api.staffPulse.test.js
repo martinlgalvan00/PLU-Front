@@ -6,6 +6,7 @@ import {
   createStaffPulseRepository,
   pulseDisplayName,
   pulsePersonState,
+  summarizePulseRequest,
   summarizePulses,
 } from '../server/modules/checkin/staffPulse.js'
 import { readSessionFromRequest } from '../server/services/sessionService.js'
@@ -395,3 +396,125 @@ describe('rutas del pulso', () => {
     }
   })
 })
+
+describe('telemetría y pedidos de chequeo', () => {
+  it('la fila guarda errores y pedido solo si vienen bien formados', () => {
+    const base = { id: PULSE_ID, eventId: EVENT_ID, accountId: 'u1', accountLabel: 'Ana', ok: true, now: NOW }
+    expect(buildPulseRow({ ...base, clientErrors: 3, requestId: EVENT_ID })).toMatchObject({
+      client_errors: 3,
+      request_id: EVENT_ID,
+    })
+    const plain = buildPulseRow({ ...base, clientErrors: -1, requestId: 'nope' })
+    expect(plain).not.toHaveProperty('client_errors')
+    expect(plain).not.toHaveProperty('request_id')
+  })
+
+  it('cuenta quién contestó desde el pedido y quién falta', () => {
+    const request = { id: 'r1', requestedAt: minutesAgo(10), requestedBy: 'Org', note: null }
+    const pulses = [
+      { accountId: 'u1', name: 'Ana', gate: 'Puerta', ok: true, answeredAt: minutesAgo(5) },
+      { accountId: 'u2', name: 'Beto', gate: 'Calor', ok: false, answeredAt: minutesAgo(4) },
+      { accountId: 'u3', name: 'Caro', gate: 'Pesaje', ok: true, answeredAt: minutesAgo(30) },
+      { accountId: 'u1', name: 'Ana', gate: 'Puerta', ok: true, answeredAt: minutesAgo(40) },
+      // Más de 2 h antes del pedido: ya no estaba operando, no se la espera.
+      { accountId: 'u9', name: 'Zoe', gate: 'Puerta', ok: true, answeredAt: minutesAgo(200) },
+    ]
+    expect(summarizePulseRequest(request, pulses)).toMatchObject({
+      answered: 2,
+      ok: 1,
+      issues: 1,
+      expected: 3,
+      missing: [{ accountId: 'u3', name: 'Caro', gate: 'Pesaje' }],
+    })
+  })
+
+  it('el resumen suma errores de la última hora y agrupa versiones', () => {
+    const summary = summarizePulses(
+      [
+        row({ answered_at: minutesAgo(5), client_errors: 2, app_release: 'index-new.js' }),
+        row({ answered_at: minutesAgo(50), client_errors: 1, app_release: 'index-new.js' }),
+        row({ account_id: 'u2', account_label: 'Beto', answered_at: minutesAgo(8), app_release: 'index-old.js', online: false }),
+      ],
+      [],
+      { now: NOW },
+    )
+    expect(summary.totals.clientErrorsLastHour).toBe(3)
+    expect(summary.totals.offlinePeople).toBe(1)
+    expect(summary.releases).toEqual([
+      { release: 'index-new.js', people: 1 },
+      { release: 'index-old.js', people: 1 },
+    ])
+    expect(summary.people.find((person) => person.accountId === 'u1').errorsLastHour).toBe(3)
+    expect(summary.lastRequest).toBeNull()
+  })
+
+  it('sin las columnas nuevas guarda la respuesta igual', async () => {
+    const inserted = []
+    const fake = {
+      from: () => ({
+        insert: async (value) => {
+          inserted.push(value)
+          return 'client_errors' in value
+            ? { error: { code: 'PGRST204', message: "Could not find the 'client_errors' column" } }
+            : { error: null }
+        },
+      }),
+    }
+    await expect(
+      createStaffPulseRepository(fake).record({
+        id: PULSE_ID,
+        eventId: EVENT_ID,
+        accountId: 'u1',
+        accountLabel: 'Ana',
+        ok: true,
+        clientErrors: 4,
+      }),
+    ).resolves.toEqual({ id: PULSE_ID, duplicate: false })
+    expect(inserted).toHaveLength(2)
+    expect(inserted[1]).not.toHaveProperty('client_errors')
+  })
+
+  it('dos pedidos seguidos devuelven el mismo y no vuelven a sonar', async () => {
+    const previous = { id: 'r1', requested_by: 'Org · org@plu.test', note: null, requested_at: new Date().toISOString() }
+    const insert = vi.fn()
+    const fake = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: previous, error: null }) }) }),
+          }),
+        }),
+        insert,
+      }),
+    }
+    const result = await createStaffPulseRepository(fake).request(EVENT_ID, { requestedBy: 'Otro' })
+    expect(result).toMatchObject({ recent: true, request: { id: 'r1', requestedBy: 'Org' } })
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('pedir chequeo: el Administrador puede, el puesto no', async () => {
+    const request = vi.fn(async () => ({ request: { id: 'r1' }, recent: false }))
+    const server = await listen(buildApp({ request }))
+    try {
+      readSessionFromRequest.mockResolvedValue(
+        session({ role: 'seguridad_plu_arg', permissions: ['admin.checkin.execute'], eventSlug: 'torneo', eventId: EVENT_ID }),
+      )
+      expect((await request_(server, '/api/tickets/checkin/pulse/torneo/request')).status).toBe(403)
+      readSessionFromRequest.mockResolvedValue(
+        session({ role: 'admin_plu_arg', permissions: ['admin.checkin.execute', 'admin.checkin.audit'] }),
+      )
+      const response = await request_(server, '/api/tickets/checkin/pulse/torneo/request', { note: 'Arranca la tanda 3' })
+      expect(response.status).toBe(201)
+      expect(request).toHaveBeenCalledWith(EVENT_ID, {
+        requestedBy: 'Staff Uno · staff@plu.test',
+        note: 'Arranca la tanda 3',
+      })
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+function request_(server, path, body = {}) {
+  return request(server, 'POST', path, body)
+}

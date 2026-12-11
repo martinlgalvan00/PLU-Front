@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { clientErrorCountSince } from '../lib/clientErrorReporter.js'
 import { isDoorBusy, subscribeDoorBusy } from '../lib/doorActivity.js'
 import { getDeviceId } from '../lib/offlineCheckinDb.js'
 import {
@@ -8,9 +9,11 @@ import {
   flushPulseOutbox,
   markPulseAnswered,
   nextPulseDueAt,
+  pulseRequestApplies,
   readPulseState,
 } from '../lib/staffPulse.js'
-import { sendStaffPulse } from '../services/staffPulseApi.js'
+import { getLatestPulseRequest, sendStaffPulse } from '../services/staffPulseApi.js'
+import { useBroadcastTopic } from './useBroadcastTopic.js'
 
 // Pasada la hora, se vuelve a mirar cada tanto por si el reloj del teléfono
 // se durmió (pantalla bloqueada): `setTimeout` largo no es confiable ahí.
@@ -24,6 +27,11 @@ const THANKS_MS = 2_600
  *   (`doorBusy` falso): nunca tapa un ingreso en pantalla.
  * - `answer(ok, { note, topics })`: guarda la hora en el teléfono, cierra la
  *   pregunta al toque y manda en segundo plano; sin señal queda en cola.
+ * - "Pedir chequeo ahora" desde Métricas abre la pregunta en el momento: el
+ *   aviso `pulse-request` llega por un tópico propio y el teléfono relee el
+ *   último pedido (sin señal, lo levanta al reconectar).
+ * - Cada respuesta lleva, sin que la persona haga nada, cuántos errores tuvo la
+ *   app en este teléfono desde la respuesta anterior.
  */
 export function useStaffPulse({
   eventSlug,
@@ -32,6 +40,7 @@ export function useStaffPulse({
   pendingOffline = null,
   online = null,
   send = sendStaffPulse,
+  fetchRequest = getLatestPulseRequest,
 }) {
   const active = Boolean(enabled && eventSlug && accountId)
   const [openedAt] = useState(() => Date.now())
@@ -40,12 +49,43 @@ export function useStaffPulse({
   const [thanks, setThanks] = useState(null)
   const [unavailable, setUnavailable] = useState(false)
   const [queued, setQueued] = useState(0)
+  // Pedido de chequeo que abrió la pregunta (se manda con la respuesta).
+  const [request, setRequest] = useState(null)
   const sendRef = useRef(send)
   sendRef.current = send
+  const fetchRequestRef = useRef(fetchRequest)
+  fetchRequestRef.current = fetchRequest
+  // Errores desde la respuesta anterior; la primera cuenta desde que abrió la app.
+  const lastAnswerRef = useRef(0)
   const telemetryRef = useRef({ pendingOffline, online })
   telemetryRef.current = { pendingOffline, online }
 
   useEffect(() => subscribeDoorBusy(setDoorBusyState), [])
+
+  // Un solo pedido en vuelo: varios avisos seguidos no multiplican lecturas.
+  const checkingRef = useRef(false)
+  const checkRequest = useCallback(async () => {
+    if (!active || unavailable || checkingRef.current) return
+    checkingRef.current = true
+    try {
+      const data = await fetchRequestRef.current(eventSlug)
+      const latest = data?.request ?? null
+      if (latest && pulseRequestApplies(latest, readPulseState(eventSlug, accountId))) {
+        setRequest(latest)
+      }
+    } catch {
+      // Sin señal o sin la migración: queda la pregunta de cada 40 minutos.
+    } finally {
+      checkingRef.current = false
+    }
+  }, [accountId, active, eventSlug, unavailable])
+
+  // No relee al volver a la pestaña: un pedido viejo no debe abrir nada, y el
+  // reloj de los 40 minutos ya cubre ese caso.
+  useBroadcastTopic(active ? `event-pulse:${eventSlug}` : null, ['pulse-request'], checkRequest, {
+    enabled: active && !unavailable,
+    refreshOnVisible: false,
+  })
 
   const flush = useCallback(async () => {
     if (!active) return
@@ -105,6 +145,8 @@ export function useStaffPulse({
     (ok, { note = '', topics = [] } = {}) => {
       if (!active) return
       const now = Date.now()
+      const clientErrors = clientErrorCountSince(lastAnswerRef.current)
+      lastAnswerRef.current = now
       const { pendingOffline: pending, online: isOnline } = telemetryRef.current
       const payload = buildPulsePayload({
         eventSlug,
@@ -115,20 +157,25 @@ export function useStaffPulse({
         online: typeof isOnline === 'boolean' ? isOnline : navigator.onLine,
         release: currentPulseRelease(),
         deviceId: safeDeviceId(),
+        clientErrors,
+        requestId: request?.id ?? null,
         now,
       })
-      markPulseAnswered(eventSlug, accountId, now)
+      markPulseAnswered(eventSlug, accountId, now, request?.id ?? null)
       enqueuePulse(payload, accountId)
       setDue(false)
+      setRequest(null)
       setThanks(ok ? 'ok' : 'issue')
       void flush()
     },
-    [accountId, active, eventSlug, flush],
+    [accountId, active, eventSlug, flush, request],
   )
 
+  const asked = due || Boolean(request)
   return {
-    open: active && !unavailable && due && !thanks,
-    visible: active && !unavailable && ((due && !doorBusy) || Boolean(thanks)),
+    open: active && !unavailable && asked && !thanks,
+    visible: active && !unavailable && ((asked && !doorBusy) || Boolean(thanks)),
+    request,
     doorBusy,
     thanks,
     queued,
