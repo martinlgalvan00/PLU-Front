@@ -6140,7 +6140,7 @@ export default {
       ticketSalesClosesAt: 'Sales close',
       ticketRevealLeadHours: 'Hours before the ticket can be viewed',
       ticketRevealLeadHint:
-        'The QR and the door code become visible this many hours before validity starts. 0 shows them as soon as payment is credited. It does not change when the door opens.',
+        'All of the event\'s tickets become visible together, this many hours before midnight of the first day: with 24 h, a Saturday–Sunday event shows every QR from Friday. 0 shows them as soon as payment is credited. It does not change when the door opens: each ticket gets in only on its day.',
       ticketRevealLeadPresets: 'Usual lead time',
       ticketRevealLeadImmediate: 'On payment',
       ticketRevealLeadPreset: '{{count}} h',

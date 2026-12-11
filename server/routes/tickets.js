@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { hasEventScopeAccess, hasPermission, isEventScopedRole } from '../../src/lib/permissions.js'
 import { resolveTicketTypeChannels } from '../../src/lib/ticketTypePaymentChannels.js'
 import { ticketValidityTiming } from '../../src/lib/ticketValidity.js'
-import { resolveTicketRevealLeadMinutes } from '../../src/lib/ticketReveal.js'
+import { resolveTicketRevealPolicy } from '../../src/lib/ticketReveal.js'
 import { normalizeGateCode } from '../../src/lib/ticketGateCode.js'
 import { prepareCheckinScan } from '../../src/lib/doorSpokenCode.js'
 import {
@@ -1441,7 +1441,7 @@ export function createTicketRoutes({
    */
   function serializeBuyerOrder(found, now = new Date()) {
     const paid = found.order.status === 'aprobado'
-    const leadMinutes = resolveTicketRevealLeadMinutes(found.order.event)
+    const revealPolicy = resolveTicketRevealPolicy(found.order.event)
     return {
       order: {
         reference: found.order.reference,
@@ -1452,10 +1452,10 @@ export function createTicketRoutes({
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,
         eventVenue: found.order.event?.venue ?? null,
-        ticketRevealLeadMinutes: leadMinutes,
+        ticketRevealLeadMinutes: revealPolicy.leadMinutes,
       },
       tickets: paid
-        ? (found.tickets ?? []).map((ticket) => presentTicket(ticket, true, leadMinutes, now))
+        ? (found.tickets ?? []).map((ticket) => presentTicket(ticket, true, revealPolicy, now))
         : [],
     }
   }

@@ -5,7 +5,7 @@ import {
   holderMayShowQr,
 } from '../../../src/lib/ticketHolderState.js'
 import { resolveTicketDayChange } from '../../../src/lib/ticketDayChange.js'
-import { resolveTicketRevealLeadMinutes, ticketRevealState } from '../../../src/lib/ticketReveal.js'
+import { resolveTicketRevealPolicy, ticketRevealState } from '../../../src/lib/ticketReveal.js'
 import { issueTicketCredential } from '../ticketCredentials/ticketCredentialService.js'
 import { getTicketSigningKeys } from '../ticketCredentials/ticketSigningKeys.js'
 import { readAthleteSession, ATHLETE_SESSION_COOKIE_NAME } from '../../services/athleteSessionService.js'
@@ -124,9 +124,9 @@ function withTypeValidityMode(ticket) {
   return typeMode && typeMode !== ticket.qr_validity_mode ? { ...ticket, qr_validity_mode: typeMode } : ticket
 }
 
-export function presentTicket(rawTicket, paid, leadMinutes, now = new Date(), signingKeys = getTicketSigningKeys()) {
+export function presentTicket(rawTicket, paid, revealPolicy, now = new Date(), signingKeys = getTicketSigningKeys()) {
   const ticket = withTypeValidityMode(rawTicket)
-  const reveal = paid ? ticketRevealState(ticket, leadMinutes, now) : { sealed: false, revealAt: null }
+  const reveal = paid ? ticketRevealState(ticket, revealPolicy, now) : { sealed: false, revealAt: null }
   // La orden acreditada no alcanza: la credencial viaja sólo con la entrada
   // `pagada`. Una revocada sola, o una lectura a mitad de un cambio de
   // estado, no se lleva su QR ni su código.
@@ -209,24 +209,24 @@ export function serializeAccountTickets({
   return {
     orders: open.map(({ order, tickets }) => {
       const paid = order?.status === 'aprobado'
-      const leadMinutes = resolveTicketRevealLeadMinutes(order?.event ?? order)
+      const revealPolicy = resolveTicketRevealPolicy(order?.event ?? order)
       return {
         role: 'buyer',
         order: presentOrderMeta(order),
-        tickets: (tickets ?? []).map((ticket) => presentTicket(ticket, paid, leadMinutes)),
+        tickets: (tickets ?? []).map((ticket) => presentTicket(ticket, paid, revealPolicy)),
       }
     }),
     closedOrders: closed.map(presentClosedOrder),
     attendeeTickets: attendeeTickets.map(({ order, ticket }) => {
       const paid = order?.status === 'aprobado'
-      const leadMinutes = resolveTicketRevealLeadMinutes(order?.event ?? order)
+      const revealPolicy = resolveTicketRevealPolicy(order?.event ?? order)
       return {
         role: 'attendee',
         // La referencia + el mail abren la compra entera (QR y códigos) en
         // /orders/lookup: a quien está vinculado sólo por DNI no le viaja,
         // igual que el QR (lockHolderCredential).
         order: presentOrderMeta(order, { withReference: false }),
-        ticket: lockHolderCredential(presentTicket(ticket, paid, leadMinutes)),
+        ticket: lockHolderCredential(presentTicket(ticket, paid, revealPolicy)),
       }
     }),
   }

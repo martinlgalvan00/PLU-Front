@@ -6219,7 +6219,7 @@ export default {
       ticketSalesClosesAt: 'Cierra la venta',
       ticketRevealLeadHours: 'Horas antes de mostrar la entrada',
       ticketRevealLeadHint:
-        'El QR y el código de puerta se habilitan para verlos esta cantidad de horas antes de que empiece la vigencia. 0 los muestra al acreditar el pago. No cambia cuándo abre la puerta.',
+        'Todas las entradas del evento se habilitan juntas, esta cantidad de horas antes de las 00:00 del primer día: con 24 h, un evento de sábado y domingo muestra todos los QR desde el viernes. 0 los muestra al acreditar el pago. No cambia cuándo abre la puerta: cada entrada pasa solo en su día.',
       ticketRevealLeadPresets: 'Anticipación habitual',
       ticketRevealLeadImmediate: 'Al pagar',
       ticketRevealLeadPreset: '{{count}} h',
