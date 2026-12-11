@@ -56,6 +56,66 @@
   outline-offset: 2px;
 }
 
+/* Formato del listado: dos opciones a la vista, la elegida marcada. */
+.security-pdf-action__format {
+  align-items: center;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+}
+
+/* "Formato" queda para el lector de pantalla: las dos opciones se explican
+   solas y así entran en una fila en la columna angosta del escritorio. */
+.security-pdf-action__format legend {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.security-pdf-action__format label {
+  align-items: center;
+  background-color: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  color: var(--admin-ink-muted, var(--color-text-secondary));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.security-pdf-action__format label.is-selected {
+  border-color: var(--admin-brand, var(--color-brand-action));
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.security-pdf-action__format input {
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+.security-pdf-action__format label:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
 .security-pdf-action small {
   color: var(--color-text-muted);
   font-size: 12px;

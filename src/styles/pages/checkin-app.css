@@ -2688,7 +2688,23 @@
   color: var(--color-warning, var(--plu-gold-400));
 }
 
+/* El rojo de "sin señal y sin lista" le gana al fondo neutro que la tarjeta
+   toma en el teléfono (más arriba, dentro del @media). */
+.checkin-app .admin-offline-sync-status--blocked {
+  background: var(--color-danger-bg);
+  border-color: color-mix(in srgb, var(--color-danger-text) 45%, transparent);
+}
+
+/* Ámbar fijo sobre blanco no llega a AA: en claro va el texto de aviso del
+   tema. */
+[data-theme='light'] .admin-offline-sync-status__pending,
+[data-theme='light'] .admin-offline-sync-status__meta--warning,
+[data-theme='light'] .checkin-app .admin-offline-sync-status--offline .admin-offline-sync-status__badge {
+  color: var(--color-warning-text);
+}
+
 .checkin-app .admin-offline-sync-status__title,
+.checkin-app .admin-offline-sync-status__lead,
 .checkin-app .admin-offline-sync-status__meta {
   overflow-wrap: break-word;
 }

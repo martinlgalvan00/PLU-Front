@@ -2932,6 +2932,40 @@ export default {
       opening: 'Opening the turnstile…',
     },
     offline: {
+      // What is happening and what to do, by phone state (see stateOf).
+      state: {
+        setup: {
+          title: 'Save the list on this phone',
+          lead: 'So you can keep validating if the signal drops. It takes a few seconds.',
+        },
+        blocked: {
+          title: 'No signal and no saved list',
+          lead: 'This phone cannot validate. Use the paper sheet or move to a station with signal.',
+        },
+        offline: {
+          title: 'No signal: keep scanning',
+          lead: 'Validating against the list saved at {{time}} (later sales not included). Each entry stays on this phone and is sent when the signal is back.',
+        },
+        pending: {
+          title: 'Entries to send: {{count}}',
+          lead: 'They send on their own in a few seconds. If they do not, tap Update and send.',
+        },
+        sending: {
+          title: 'Sending saved entries…',
+          lead: '{{count}} left to confirm. You can keep scanning.',
+        },
+        session: {
+          title: 'Your session expired',
+        },
+        failed: {
+          title: 'Could not send: {{count}}',
+          lead: 'They failed 3 times. The person is already on this phone and the line can keep moving. Tap Retry send.',
+        },
+        ready: {
+          title: 'List saved on this phone',
+          lead: 'Saved at {{time}}. It updates itself while there is signal.',
+        },
+      },
       online: 'Online',
       offline: 'Offline',
       pending: '{{count}} pending',
@@ -2949,14 +2983,9 @@ export default {
       previousDay: 'Admission from a previous day, pending review.',
       offlineReview: 'Offline admission sent to review by the server.',
       downloading: 'Downloading…',
-      lastDownloaded: 'List snapshot {{time}}. Later sales are not included.',
       exhausted:
         '{{count}} check-in(s) failed 3 times. They still show on this device and the line can keep moving. Retry the send when there is signal.',
       retryExhausted: 'Retry send',
-      lastSynced: 'sync {{time}}',
-      neverDownloaded: 'Download the list so you can keep working at the gate without network.',
-      setupTitle: 'Prepare offline mode',
-      readyTitle: 'Offline list ready',
       conflictsTitle: 'Conflicts resolved during sync',
       conflictsHint:
         "These offline check-ins weren't recorded. Check each person and the reason.",
@@ -3007,13 +3036,9 @@ export default {
         statusSent: 'Sent {{time}}',
         close: 'Close list',
       },
-      savedOnDevice:
-        'No internet. The entry stays on this phone and is recorded when the signal comes back.',
-      sendingNow: 'Back online. Sending the entries saved on this phone.',
-      waitingToSend: 'There are entries on this phone. They send when there is a signal.',
       queueTitle: 'Entries on this phone ({{count}})',
-      reloadAndSync: 'Reload and sync',
-      reloading: 'Reloading and syncing…',
+      reloadAndSync: 'Update and send',
+      reloading: 'Updating…',
       queueStatus: {
         pending: 'In queue',
         exhausted: 'Could not send',
@@ -7908,7 +7933,7 @@ export default {
     pending: '{{count}} admissions on this device still await confirmation.',
     localAdmission: 'Local admission',
     internalUse: 'Internal use · Access control',
-    documentSuffix: 'ID (last 4)',
+    documentSuffix: 'ID',
     time: 'Time',
     checklistSummary:
       '{{count}} people · {{done}} already in · {{ready}} eligible · {{blocked}} not allowed · data as of {{date}} (Argentina time)',
@@ -7937,6 +7962,17 @@ export default {
     incidentType: 'Type',
     incidentDetail: 'What happened',
     incidentSupervisor: 'Resolution and supervisor',
+    phoneHowTo:
+      'Sorted by name. Always check the last 4 of the ID. Green: can enter · red: cannot · grey: already in. You can also search with the PDF viewer.',
+    phoneStatReady: 'Can enter',
+    phoneStatDone: 'Already in',
+    phoneStatBlocked: 'Cannot enter',
+    phoneTotal: '{{count}} people · data from {{date}}',
+    phoneIndex: 'Tap a letter to jump there',
+    phoneBackToIndex: 'Back to index',
+    formatLegend: 'Format',
+    formatPhone: 'Phone',
+    formatPrint: 'A4 to print',
     rangeLegend: 'Initials',
     rangeFrom: 'from',
     rangeTo: 'to',
@@ -7977,8 +8013,8 @@ export default {
     historyToggle: 'Scan history',
     listToggle: 'Event allowlist',
     progressAria: 'Entry progress',
-    paperTitle: 'Paper list',
-    paperHint: 'Backup if everything fails: pick the initials and download the PDF.',
+    paperTitle: 'Backup list',
+    paperHint: 'If everything fails: save it to your phone to search by name, or as A4 to print.',
     progressDone: 'checked in',
     progressOf: 'of {{total}}',
     metric: {

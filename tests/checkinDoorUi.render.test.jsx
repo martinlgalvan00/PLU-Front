@@ -176,7 +176,7 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
     expect(screen.getByText('En cola')).toBeTruthy()
   })
 
-  it('sin internet la cola queda a la vista y no se puede sincronizar', () => {
+  it('sin internet la cola queda a la vista y no ofrece sincronizar', () => {
     const reload = vi.fn()
     withI18n(
       <AdminOfflineSyncStatus
@@ -191,10 +191,18 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
     expect(screen.getByText('Ana Torres')).toBeTruthy()
     expect(screen.getByText('En cola')).toBeTruthy()
     expect(screen.getByText(/Puerta/)).toBeTruthy()
-    const button = screen.getByRole('button', { name: /volver a cargar y sincronizar/i })
-    expect(button.disabled).toBe(true)
-    fireEvent.click(button)
+    // Sin señal no hay botones que no andan: solo qué pasa y qué hacer.
+    expect(screen.queryByRole('button', { name: /actualizar y enviar/i })).toBeNull()
+    expect(screen.getByText(/seguí escaneando/i)).toBeTruthy()
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('sin señal y sin lista avisa que el teléfono no puede validar', () => {
+    withI18n(
+      <AdminOfflineSyncStatus {...props} isOnline={false} lastDownloadedAt={null} pendingCount={0} />,
+    )
+    expect(screen.getByRole('status').textContent).toMatch(/planilla en papel/i)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 
   it('con señal, volver a cargar sincroniza la cola', () => {
@@ -211,7 +219,7 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
       />,
     )
     expect(screen.getByText('Sin sesión')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /volver a cargar y sincronizar/i }))
+    fireEvent.click(screen.getByRole('button', { name: /actualizar y enviar/i }))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 

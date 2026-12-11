@@ -4,6 +4,7 @@ import {
   checklistDigest,
   checklistRowReference,
   createCheckinListPdf,
+  createCheckinListPhonePdf,
   downloadCheckinListPdf,
   localListReference,
 } from '../src/services/securityPdfExport.js'
@@ -52,7 +53,7 @@ describe('planilla de control en PDF', () => {
   })
 
   it('lleva solo los 4 últimos del documento', () => {
-    expect(byName('Zoe Ruiz').cells[4]).toBe('1222')
+    expect(byName('Zoe Ruiz').cells[4]).toBe('···1222')
   })
 
   it('genera el PDF con varias páginas sin cortar filas', () => {
@@ -63,6 +64,42 @@ describe('planilla de control en PDF', () => {
     }))
     const pdf = createCheckinListPdf({ rows: many, eventDays: [], eventTitle: 'Evento', locale: 'es', t, now: NOW })
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1)
+  })
+
+  it('la versión para teléfono es vertical, del ancho de una pantalla y no corta filas', () => {
+    const many = Array.from({ length: 120 }, (_, index) => ({
+      ...rows[0],
+      id: `p${index}`,
+      name: `Persona con un nombre bastante largo ${String(index).padStart(3, '0')}`,
+    }))
+    const pdf = createCheckinListPhonePdf({ rows: many, eventDays: [], eventTitle: 'Evento', locale: 'es', t, now: NOW })
+    const size = pdf.internal.pageSize
+    expect(Math.round(size.getWidth())).toBe(90)
+    expect(size.getHeight()).toBeGreaterThan(size.getWidth())
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1)
+  })
+
+  it('baja la versión para teléfono por defecto y la A4 si se pide para imprimir', async () => {
+    const names = []
+    globalThis.URL.createObjectURL ??= () => 'blob:x'
+    globalThis.URL.revokeObjectURL ??= () => {}
+    const original = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
+      const element = original(tag)
+      if (tag === 'a') element.click = () => names.push(element.download)
+      return element
+    })
+    try {
+      const base = { rows, eventDays: [], eventSlug: 'pitbull-classic', eventTitle: 'Evento', locale: 'es', t, now: NOW, offline: true }
+      await downloadCheckinListPdf(base)
+      await downloadCheckinListPdf({ ...base, format: 'print' })
+      expect(names).toEqual([
+        'listado-oficial-telefono-pitbull-classic.pdf',
+        'listado-oficial-a4-pitbull-classic.pdf',
+      ])
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('numera las filas y lleva una referencia que no abre la puerta', () => {

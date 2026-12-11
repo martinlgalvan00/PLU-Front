@@ -2975,6 +2975,40 @@ export default {
       opening: 'Abriendo el molinete…',
     },
     offline: {
+      // Qué pasa y qué hacer, según el estado del teléfono (ver stateOf).
+      state: {
+        setup: {
+          title: 'Guardá la lista en este teléfono',
+          lead: 'Así seguís validando si se corta la señal. Tarda unos segundos.',
+        },
+        blocked: {
+          title: 'Sin señal y sin lista guardada',
+          lead: 'Este teléfono no puede validar. Usá la planilla en papel o pasá a un puesto con señal.',
+        },
+        offline: {
+          title: 'Sin señal: seguí escaneando',
+          lead: 'Se valida con la lista guardada a las {{time}} (no incluye ventas posteriores). Cada ingreso queda en este teléfono y se envía solo cuando vuelva la señal.',
+        },
+        pending: {
+          title: 'Ingresos por enviar: {{count}}',
+          lead: 'Se envían solos en unos segundos. Si no salen, tocá Actualizar y enviar.',
+        },
+        sending: {
+          title: 'Enviando ingresos guardados…',
+          lead: 'Quedan {{count}} por confirmar. Podés seguir escaneando.',
+        },
+        session: {
+          title: 'La sesión venció',
+        },
+        failed: {
+          title: 'No se pudieron enviar: {{count}}',
+          lead: 'Fallaron 3 veces. La persona ya figura en este teléfono y la fila puede seguir. Tocá Reintentar envío.',
+        },
+        ready: {
+          title: 'Lista guardada en este teléfono',
+          lead: 'Guardada a las {{time}}. Mientras haya señal se actualiza sola.',
+        },
+      },
       online: 'En línea',
       offline: 'Sin conexión',
       pending: '{{count}} pendientes',
@@ -2992,14 +3026,9 @@ export default {
       previousDay: 'Ingreso de una jornada anterior, pendiente de revisión.',
       offlineReview: 'Ingreso sin señal que el servidor mandó a revisión.',
       downloading: 'Descargando…',
-      lastDownloaded: 'Foto de la lista {{time}}. No incluye ventas posteriores.',
       exhausted:
         '{{count}} ingreso(s) fallaron 3 veces. La persona ya figura en este dispositivo y la fila puede seguir. Reintentá el envío cuando haya señal.',
       retryExhausted: 'Reintentar envío',
-      lastSynced: 'sync {{time}}',
-      neverDownloaded: 'Descargá la lista para poder operar sin red en la puerta.',
-      setupTitle: 'Prepará el modo offline',
-      readyTitle: 'Lista offline lista',
       conflictsTitle: 'Conflictos resueltos al sincronizar',
       conflictsHint:
         'Estos ingresos sin señal no se registraron. Revisá a cada persona con el motivo.',
@@ -3050,13 +3079,9 @@ export default {
         statusSending: 'Enviando…',
         statusSent: 'Enviado {{time}}',
       },
-      savedOnDevice:
-        'Sin internet. El ingreso queda en este teléfono y se registra solo cuando vuelva la señal.',
-      sendingNow: 'Hay señal. Se están enviando los ingresos guardados en este teléfono.',
-      waitingToSend: 'Hay ingresos en este teléfono. Se envían cuando haya señal.',
       queueTitle: 'Ingresos de este teléfono ({{count}})',
-      reloadAndSync: 'Volver a cargar y sincronizar',
-      reloading: 'Cargando y sincronizando…',
+      reloadAndSync: 'Actualizar y enviar',
+      reloading: 'Actualizando…',
       queueStatus: {
         pending: 'En cola',
         exhausted: 'No se pudo enviar',
@@ -8036,7 +8061,7 @@ export default {
     pending: '{{count}} ingresos en el dispositivo todavía esperan confirmación.',
     localAdmission: 'Ingreso local',
     internalUse: 'Uso interno · Control de acceso',
-    documentSuffix: 'Doc. (últ. 4)',
+    documentSuffix: 'DNI',
     time: 'Hora',
     checklistSummary:
       '{{count}} personas · {{done}} ya entraron · {{ready}} habilitadas · {{blocked}} no entran · datos de {{date}} (hora argentina)',
@@ -8065,6 +8090,17 @@ export default {
     incidentType: 'Tipo',
     incidentDetail: 'Qué pasó',
     incidentSupervisor: 'Resolución y supervisor',
+    phoneHowTo:
+      'Ordenado por nombre. Cotejá siempre los 4 últimos del DNI. Verde: puede pasar · rojo: no pasa · gris: ya entró. También podés buscar con la lupa del lector de PDF.',
+    phoneStatReady: 'Pueden pasar',
+    phoneStatDone: 'Ya entraron',
+    phoneStatBlocked: 'No pasan',
+    phoneTotal: '{{count}} personas · datos de {{date}}',
+    phoneIndex: 'Tocá una letra para ir directo',
+    phoneBackToIndex: 'Volver al índice',
+    formatLegend: 'Formato',
+    formatPhone: 'Teléfono',
+    formatPrint: 'A4 para imprimir',
     rangeLegend: 'Iniciales',
     rangeFrom: 'desde',
     rangeTo: 'hasta',
@@ -8106,8 +8142,8 @@ export default {
     historyToggle: 'Historial de escaneos',
     listToggle: 'Allowlist del evento',
     progressAria: 'Avance del ingreso',
-    paperTitle: 'Listado en papel',
-    paperHint: 'Respaldo si se cae todo: elegí las iniciales y descargá el PDF.',
+    paperTitle: 'Listado de respaldo',
+    paperHint: 'Si se cae todo: bajalo al teléfono para buscar por nombre, o en A4 para imprimir.',
     progressDone: 'ingresaron',
     progressOf: 'de {{total}}',
     // Cifras de la puerta. Cuentan credenciales de la lista (no escaneos):
