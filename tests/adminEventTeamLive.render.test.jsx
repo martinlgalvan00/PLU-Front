@@ -69,7 +69,7 @@ describe('AdminEventTeamLive', () => {
     expect(tile.textContent).toContain('3')
     expect(tile.textContent).not.toContain('5')
     expect(tile.textContent).toContain('2 rechazados al sincronizar')
-    expect(await screen.findByText('5 lecturas sin señal')).toBeTruthy()
+    expect(await screen.findByText('5 sin señal')).toBeTruthy()
   })
 
   it('sin la cifra del tablero muestra "—", no un cero inventado', async () => {

@@ -6017,6 +6017,7 @@ export default {
         ofIssued: 'de {{total}} entradas emitidas · {{percent}}%',
         competitorsToday: 'Competidores hoy',
         ofConfirmed: 'de {{total}} confirmados · {{percent}}%',
+        ofExpectedToday: 'de {{total}} que compiten hoy · {{percent}}%',
         rate: 'Ingresos último minuto',
         rateHint: 'Promedio de 10 min completos: {{perMinute}}/min · minuto en curso: {{current}}',
         duplicates: 'Intentos con entrada ya usada',
@@ -6026,6 +6027,14 @@ export default {
         conflicts: '{{count}} rechazados al sincronizar',
         peopleNote:
           'Acumulado del evento: {{spectators}} espectadores y {{competitors}} competidores. Una entrada con dos QR cuenta como una persona.',
+        rejectionNote:
+          'Rechazos de hoy: {{rejected}} de {{attempts}} intentos ({{percent}}%). El más frecuente: {{top}}.',
+        rejectionTop: {
+          alreadyUsed: 'entrada ya usada',
+          invalid: 'QR inválido',
+          notEligible: 'no habilitado',
+          deniedByStaff: '"No pasa"',
+        },
         paperNote:
           'Planillas de papel hoy: {{admitted}} filas registradas como ingreso y {{rejected}} para revisar.',
         rateTitle: 'Ingresos por minuto · últimos {{minutes}} min',
@@ -6042,13 +6051,14 @@ export default {
         stationsTitle: 'Puestos',
         stationsEmpty: 'Ningún puesto escaneó hoy.',
         stationsNote:
-          'El estado sale del último escaneo que llegó al servidor. Un puesto sin señal aparece quieto hasta que sincroniza.',
+          'El estado sale del último escaneo que llegó al servidor: un puesto sin señal aparece quieto hasta que sincroniza, y entonces sus ingresos se ubican a la hora en que se escanearon.',
         station: 'Puesto o cuenta',
         gate: 'Puerta',
         lastScan: 'Último escaneo',
         last15: 'Últimos 15 min',
         today: 'Ingresos hoy',
-        offlineCount: '{{count}} lecturas sin señal',
+        offlineCount: '{{count}} sin señal',
+        last15Value: '{{admitted}} ingresos · {{scans}} escaneos',
         stationState: {
           active: 'Activo · {{time}}',
           idle: 'Quieto · {{time}}',
@@ -6188,8 +6198,9 @@ export default {
         filterRejected: 'Rechazados',
         filterAdmitted: 'Habilitados',
         filterOffline: 'Sin señal',
-        searchLabel: 'Buscar por código o entrada',
-        searchPlaceholder: 'Buscar código o entrada',
+        searchLabel: 'Buscar por código, entrada o persona de staff',
+        searchPlaceholder: 'Código, entrada o quién escaneó',
+        hourSplit: '{{admitted}} ingresos · {{rejected}} rechazos',
         noMatches: 'Ningún intento coincide con el filtro.',
         columnWhen: 'Cuándo',
         columnOutcome: 'Motivo',

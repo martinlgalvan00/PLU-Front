@@ -17,6 +17,7 @@ const SNAPSHOT = {
     ticketsPending: 12,
     ticketsCancelled: 9,
     competitorsConfirmed: 212,
+    competitorsExpectedToday: 108,
     competitorsPending: 6,
     spectatorsInToday: 1263,
     spectatorsInTotal: 1263,
@@ -35,11 +36,11 @@ const SNAPSHOT = {
     { gate: 'Puerta Sur', count: 561 },
     { gate: 'Atletas', count: 188 },
   ],
-  attempts: { alreadyUsed: 14, invalid: 5, notEligible: 3, deniedByStaff: 4, offline: 37, rejectedOffline: 2 },
+  attempts: { admitted: 1451, alreadyUsed: 14, invalid: 5, notEligible: 3, deniedByStaff: 4, offline: 37, rejectedOffline: 2 },
   stations: [
-    { station: 'dev-1', label: 'Lucía Paz · lucia@pluarg.com.ar', gate: 'Puerta Norte', lastScanAt: minute(0.3), scansLast15: 64, admittedToday: 402, offlineToday: 0 },
-    { station: 'dev-2', label: 'Martín Ríos · martin@pluarg.com.ar', gate: 'Puerta Sur', lastScanAt: minute(11), scansLast15: 3, admittedToday: 311, offlineToday: 37 },
-    { station: 'dev-3', label: 'Puesto Atletas', gate: 'Atletas', lastScanAt: minute(48), scansLast15: 0, admittedToday: 188, offlineToday: 0 },
+    { station: 'dev-1', label: 'Lucía Paz · lucia@pluarg.com.ar', gate: 'Puerta Norte', lastScanAt: minute(0.3), scansLast15: 64, admittedLast15: 58, admittedToday: 402, offlineToday: 0 },
+    { station: 'dev-2', label: 'Martín Ríos · martin@pluarg.com.ar', gate: 'Puerta Sur', lastScanAt: minute(11), scansLast15: 3, admittedLast15: 2, admittedToday: 311, offlineToday: 37 },
+    { station: 'dev-3', label: 'Puesto Atletas', gate: 'Atletas', lastScanAt: minute(48), scansLast15: 0, admittedLast15: 0, admittedToday: 188, offlineToday: 0 },
   ],
 }
 

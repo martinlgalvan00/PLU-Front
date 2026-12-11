@@ -76,8 +76,11 @@ describe('AdminEventCommandCenter', () => {
     expect(
       screen.getByText('Promedio de 10 min completos: 1/min · minuto en curso: 5'),
     ).toBeTruthy()
-    // "N sin señal" del puesto son lecturas, no un subconjunto de los ingresos.
-    expect(screen.getByText(/4 lecturas sin señal/)).toBeTruthy()
+    // "N sin señal" del puesto: con 20280128150000 son los ingresos que subió
+    // su cola (un subconjunto de "Ingresos hoy").
+    expect(screen.getByText('50 · 4 sin señal')).toBeTruthy()
+    // Sin `admittedLast15` (función anterior) la columna queda como antes.
+    expect(screen.getByText('12')).toBeTruthy()
     expect(screen.getByRole('table')).toBeTruthy()
     expect(screen.getByText('Ana · ana@plu.test')).toBeTruthy()
     expect(onLoad).toHaveBeenCalledWith('pitbull-classic-2026')
@@ -93,6 +96,26 @@ describe('AdminEventCommandCenter', () => {
     )
     expect(await screen.findByText('3 QR inválidos · 1 no habilitados')).toBeTruthy()
     expect(container.textContent).not.toMatch(/undefined|NaN|No pasa/)
+  })
+
+  it('compara competidores contra los de hoy, resume los rechazos y da el ritmo por puesto', async () => {
+    const onLoad = vi.fn(async () => ({
+      ...SNAPSHOT,
+      people: { ...SNAPSHOT.people, competitorsExpectedToday: 60 },
+      attempts: { ...SNAPSHOT.attempts, admitted: 87 },
+      stations: [{ ...SNAPSHOT.stations[0], admittedLast15: 9 }],
+    }))
+    render(
+      <I18nProvider>
+        <AdminEventCommandCenter eventSlug="pitbull-classic-2026" onLoad={onLoad} />
+      </I18nProvider>,
+    )
+    // 30 de 60 que compiten hoy, no de los 120 confirmados de los dos días.
+    expect(await screen.findByText('de 60 que compiten hoy · 50%')).toBeTruthy()
+    expect(
+      screen.getByText('Rechazos de hoy: 13 de 100 intentos (13%). El más frecuente: entrada ya usada.'),
+    ).toBeTruthy()
+    expect(screen.getByText('9 ingresos · 12 escaneos')).toBeTruthy()
   })
 
   it('si falta la migración lo dice con todas las letras', async () => {

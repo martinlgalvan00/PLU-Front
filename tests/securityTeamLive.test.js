@@ -77,3 +77,29 @@ describe('buildTeamLive', () => {
     expect(orphan.withoutZone.members).toHaveLength(1)
   })
 })
+
+describe('buildTeamLive: ritmo de los últimos 15 min (20280128150000)', () => {
+  const station = (extra) => ({
+    station: 'Santi Gómez · santi@pluarg.com.ar',
+    label: 'Santi Gómez · santi@pluarg.com.ar',
+    lastScanAt: ago(1),
+    scansLast15: 4,
+    admittedToday: 10,
+    ...extra,
+  })
+
+  it('suma los ingresos de los últimos 15 min de cada persona', () => {
+    const { people } = buildTeamLive({
+      users,
+      zones,
+      stations: [station({ admittedLast15: 3 }), station({ station: 'otro', admittedLast15: 2 })],
+      serverNow: NOW,
+    })
+    expect(people.find((person) => person.user.id === 'u1').admittedLast15).toBe(5)
+  })
+
+  it('con la función anterior queda en null, no en un cero inventado', () => {
+    const { people } = buildTeamLive({ users, zones, stations: [station()], serverNow: NOW })
+    expect(people.find((person) => person.user.id === 'u1').admittedLast15).toBeNull()
+  })
+})

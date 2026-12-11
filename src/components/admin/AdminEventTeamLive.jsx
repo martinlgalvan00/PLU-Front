@@ -390,7 +390,14 @@ export default function AdminEventTeamLive({
                         {stateLabel(person)}
                       </Pill>
                     </td>
-                    <td data-label={t('admin.eventEditor.security.commandCenter.last15')}>{person.scansLast15}</td>
+                    <td data-label={t('admin.eventEditor.security.commandCenter.last15')}>
+                      {Number.isFinite(person.admittedLast15)
+                        ? t('admin.eventEditor.security.commandCenter.last15Value', {
+                            admitted: person.admittedLast15,
+                            scans: person.scansLast15,
+                          })
+                        : person.scansLast15}
+                    </td>
                     <td data-label={t('admin.eventEditor.security.commandCenter.today')}>
                       <span className="admin-team-live__today">
                         <strong>{person.admittedToday}</strong>
