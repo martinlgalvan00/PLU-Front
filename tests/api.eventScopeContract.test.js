@@ -115,6 +115,12 @@ const ORGANIZER_ALLOWED = new Set([
   // Planilla de puerta completa: mismo guard que digitalizar (admin.checkin.audit)
   // y assertEventAccess del slug (tests/api.doorSheet.test.js).
   'GET /api/events/:eventSlug/door-sheet',
+  // Habilitados de la entrada en calor: admin.event_team.write y assertEventAccess
+  // del slug (tests/api.warmupPasses.test.js: otro evento → 403).
+  'GET /api/events/:eventSlug/warmup-passes',
+  'GET /api/events/:eventSlug/warmup-passes/candidates',
+  'PUT /api/events/:eventSlug/warmup-passes/:athleteId',
+  'DELETE /api/events/:eventSlug/warmup-passes/:athleteId',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',
