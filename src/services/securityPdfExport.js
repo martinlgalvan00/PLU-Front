@@ -541,21 +541,38 @@ export function createCheckinListPdf({
  * Listado para el teléfono. El A4 apaisado, abierto en un celular, queda con
  * letra de 6 px y hay que hacer zoom y moverse de costado. Esta versión tiene
  * el ancho de una pantalla (90 mm): el lector la ajusta al ancho y la letra
- * queda del tamaño de la de una app. Una persona por bloque, de arriba abajo:
- * el nombre grande con su estado a la derecha (lo que se busca y lo que se
- * decide) y debajo el DNI, la referencia y qué le habilita. Mismas filas, mismo
- * orden y mismo registro que el A4: sólo cambia cómo se dibuja.
+ * queda del tamaño de la de una app.
+ *
+ * Se diseña como una pantalla, no como una hoja: portada con las tres cifras
+ * que importan en la puerta y un índice de letras que se tocan para saltar;
+ * después, una tarjeta por persona con una franja del color de su estado, el
+ * nombre grande y el estado en una pastilla; cada letra abre con su
+ * encabezado y un enlace para volver al índice. Mismas filas, orden, registro
+ * y huella que el A4: sólo cambia cómo se dibuja.
  */
-// 90 × 190 mm: la proporción de una pantalla, así cada hoja es una pantalla
-// y hay pocos cortes al deslizar.
+// 90 × 190 mm: la proporción de una pantalla, así cada hoja es una pantalla.
 const PHONE = Object.freeze({ width: 90, height: 190, margin: 5 })
-const PHONE_INK = '#16202b'
-const PHONE_MUTED = '#4a5868'
-const PHONE_RULE = '#d5dbe3'
-const PHONE_BAND = '#e3e8ee'
-// Estado: verde si puede pasar, rojo si no; quien ya entró, en tinta.
-const PHONE_STATE_COLOR = Object.freeze({ ready: '#17663a', done: PHONE_INK, blocked: '#a12a2a' })
 const PT = 0.3528
+// Colores de la paleta Argentine Strength (palette.css), en hex porque el PDF
+// no lee CSS.
+const PHONE_COLOR = Object.freeze({
+  midnight: '#101e30',
+  celeste: '#75bfea',
+  glacier: '#b9e3fa',
+  national: '#194f91',
+  ink: '#16202b',
+  muted: '#4a5868',
+  faint: '#7b8794',
+  rule: '#d5dbe3',
+  card: '#f4f6f9',
+  refCard: '#f2f9ff',
+})
+// Estado de cada persona: franja, pastilla y cifra de la portada.
+const PHONE_STATE = Object.freeze({
+  ready: { stripe: '#1f8a4c', pill: '#e3f3e9', text: '#17663a' },
+  done: { stripe: '#7b8794', pill: '#e6ebf1', text: '#16202b' },
+  blocked: { stripe: '#c0392b', pill: '#fbe9e9', text: '#a12a2a' },
+})
 
 export function createCheckinListPhonePdf({
   rows,
@@ -577,36 +594,44 @@ export function createCheckinListPhonePdf({
   const title = listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle')
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true })
   pdf.setProperties({ title, subject: eventTitle || eventSlug, creator: BRAND })
+  const C = PHONE_COLOR
   const left = PHONE.margin
   const right = PHONE.width - PHONE.margin
   const width = right - left
-  const bottom = PHONE.height - PHONE.margin - 5
-  const lineHeight = (size) => size * PT * 1.22
-  let y = PHONE.margin
+  const bottom = PHONE.height - 9
+  const lh = (size) => size * PT * 1.25
+  let y = 0
 
   const fit = (text, size, style, maxWidth) => {
     pdf.setFont('helvetica', style).setFontSize(size)
     return pdf.splitTextToSize(pdfText(text), maxWidth)
   }
+  /** Escribe renglones desde `y` (borde de arriba) y deja `y` debajo del último. */
   const write = (lines, size, style, color, x = left) => {
     pdf.setFont('helvetica', style).setFontSize(size).setTextColor(color)
     for (const line of lines) {
-      y += lineHeight(size)
-      pdf.text(line, x, y - lineHeight(size) * 0.22)
+      pdf.text(line, x, y + size * PT * 0.95)
+      y += lh(size)
     }
   }
 
-  // Primera hoja: qué listado es, de cuándo y cómo se lee.
-  write([BRAND], 7, 'normal', PHONE_MUTED)
-  y += 0.6
-  write(fit(title, 13, 'bold', width), 13, 'bold', PHONE_INK)
-  write(fit(eventTitle || eventSlug, 9.5, 'normal', width), 9.5, 'normal', PHONE_INK)
-  y += 1.4
-  const qrSize = listMeta?.qrDataUrl ? 17 : 0
-  const metaTop = y
+  // ── Portada ─────────────────────────────────────────────────────────────
+  const titleLines = fit(title, 15, 'bold', width)
+  const eventLines = fit(eventTitle || eventSlug, 9.5, 'normal', width)
+  const bandHeight = 8 + lh(6.5) + 1.5 + titleLines.length * lh(15) + 1 + eventLines.length * lh(9.5) + 6
+  pdf.setFillColor(C.midnight).rect(0, 0, PHONE.width, bandHeight, 'F')
+  y = 8
+  pdf.setFont('helvetica', 'bold').setFontSize(6.5).setTextColor(C.celeste)
+  pdf.text(pdfText(BRAND).toUpperCase(), left, y + 6.5 * PT * 0.95, { charSpace: 0.35 })
+  y += lh(6.5) + 1.5
+  write(titleLines, 15, 'bold', '#ffffff')
+  y += 1
+  write(eventLines, 9.5, 'normal', C.glacier)
+  y = bandHeight + 5
+
   if (listMeta) {
-    const metaWidth = width - (qrSize ? qrSize + 2 : 0)
-    write(fit(listMeta.reference, 8.5, 'bold', metaWidth), 8.5, 'bold', PHONE_INK)
+    const qrSize = listMeta.qrDataUrl ? 16 : 0
+    const metaWidth = width - 6 - (qrSize ? qrSize + 3 : 0)
     const metaLines = [
       listMeta.registered
         ? t('admin.securityPdf.listVersion', { version: listMeta.version, range: rangeLabel })
@@ -615,115 +640,189 @@ export function createCheckinListPhonePdf({
       listMeta.verificationCode
         ? t('admin.securityPdf.listCode', { code: listMeta.verificationCode })
         : t('admin.securityPdf.listCodeMissing'),
-    ]
-    for (const line of metaLines) write(fit(line, 7.5, 'normal', metaWidth), 7.5, 'normal', PHONE_MUTED)
+    ].flatMap((line) => fit(line, 7.5, 'normal', metaWidth))
+    const referenceLines = fit(listMeta.reference, 9, 'bold', metaWidth)
+    const cardHeight = Math.max(
+      3 + referenceLines.length * lh(9) + 0.6 + metaLines.length * lh(7.5) + 3,
+      qrSize ? qrSize + 6 : 0,
+    )
+    pdf.setFillColor(C.refCard).roundedRect(left, y, width, cardHeight, 2.2, 2.2, 'F')
+    const cardTop = y
+    y += 3
+    write(referenceLines, 9, 'bold', C.ink, left + 3)
+    y += 0.6
+    write(metaLines, 7.5, 'normal', C.muted, left + 3)
     if (qrSize) {
       try {
-        pdf.addImage(listMeta.qrDataUrl, 'PNG', right - qrSize, metaTop, qrSize, qrSize)
+        pdf.addImage(listMeta.qrDataUrl, 'PNG', right - 3 - qrSize, cardTop + 3, qrSize, qrSize)
       } catch {
         // Sin QR el listado sirve igual: el código va impreso.
       }
-      y = Math.max(y, metaTop + qrSize)
     }
-    y += 1.6
+    y = cardTop + cardHeight + 4
   }
+
+  // Las tres cifras de la puerta.
+  const stats = [
+    ['ready', counts.ready, 'admin.securityPdf.phoneStatReady'],
+    ['done', counts.done, 'admin.securityPdf.phoneStatDone'],
+    ['blocked', counts.unpaid + counts.blocked, 'admin.securityPdf.phoneStatBlocked'],
+  ]
+  const tileGap = 2
+  const tileWidth = (width - tileGap * 2) / 3
+  const tileHeight = 16
+  stats.forEach(([state, value, labelKey], index) => {
+    const x = left + index * (tileWidth + tileGap)
+    const tone = PHONE_STATE[state]
+    pdf.setFillColor(tone.pill).roundedRect(x, y, tileWidth, tileHeight, 2.2, 2.2, 'F')
+    pdf.setFont('helvetica', 'bold').setFontSize(17).setTextColor(tone.text)
+    pdf.text(String(value), x + 3, y + 8.2)
+    pdf.setFont('helvetica', 'bold').setFontSize(7).setTextColor(tone.text)
+    pdf.text(fit(t(labelKey), 7, 'bold', tileWidth - 5)[0], x + 3, y + 12.8)
+  })
+  y += tileHeight + 2.4
   write(
-    fit(
-      t('admin.securityPdf.checklistSummary', {
-        count: total,
-        done: counts.done,
-        ready: counts.ready,
-        blocked: counts.unpaid + counts.blocked,
-        date: dateLabel(cutoff, locale),
-      }),
-      8.5,
-      'bold',
-      width,
-    ),
-    8.5,
-    'bold',
-    PHONE_INK,
+    fit(t('admin.securityPdf.phoneTotal', { count: total, date: dateLabel(cutoff, locale) }), 7.5, 'normal', width),
+    7.5,
+    'normal',
+    C.muted,
   )
-  y += 0.8
+  y += 3
+
+  // Índice de letras: cada una se toca y lleva a su parte. Los enlaces se
+  // agregan al final, cuando se sabe en qué hoja quedó cada letra.
+  const letters = tableRows.filter((row) => row.divider).map((row) => row.divider)
+  const indexChips = []
+  if (letters.length > 1) {
+    write(fit(t('admin.securityPdf.phoneIndex'), 8.5, 'bold', width), 8.5, 'bold', C.ink)
+    y += 1.4
+    const chip = 9.2
+    const chipGap = 1.9
+    const perRow = Math.max(1, Math.floor((width + chipGap) / (chip + chipGap)))
+    letters.forEach((letter, index) => {
+      const x = left + (index % perRow) * (chip + chipGap)
+      const top = y + Math.floor(index / perRow) * (chip + chipGap)
+      pdf.setFillColor(C.national).roundedRect(x, top, chip, chip, 1.8, 1.8, 'F')
+      pdf.setFont('helvetica', 'bold').setFontSize(11).setTextColor('#ffffff')
+      pdf.text(pdfText(letter), x + chip / 2, top + chip / 2 + 1.4, { align: 'center' })
+      indexChips.push({ letter, x, top, size: chip })
+    })
+    y += Math.ceil(letters.length / perRow) * (chip + chipGap) + 2.4
+  }
+
   const notes = [
     offline && t('admin.securityPdf.offline'),
     pendingCount > 0 && t('admin.securityPdf.pending', { count: pendingCount }),
-    t('admin.securityPdf.phoneHowTo'),
-    listMeta && t('admin.securityPdf.listRestricted'),
   ].filter(Boolean)
   for (const note of notes) {
-    write(fit(note, 7.8, 'normal', width), 7.8, 'normal', PHONE_MUTED)
+    write(fit(note, 7.5, 'bold', width), 7.5, 'bold', '#8a4b00')
     y += 0.8
   }
-  y += 2
+  write(fit(t('admin.securityPdf.phoneHowTo'), 7.5, 'normal', width), 7.5, 'normal', C.muted)
+  if (listMeta) {
+    y += 0.8
+    write(fit(t('admin.securityPdf.listRestricted'), 6.8, 'normal', width), 6.8, 'normal', C.faint)
+  }
+  y += 3
 
-  // Hojas siguientes: una línea con el listado y la referencia.
+  // ── Hojas siguientes ────────────────────────────────────────────────────
+  const backLabel = pdfText(t('admin.securityPdf.phoneBackToIndex'))
   const continuation = () => {
     pdf.addPage([PHONE.width, PHONE.height], 'portrait')
-    y = PHONE.margin
-    pdf.setFont('helvetica', 'bold').setFontSize(8).setTextColor(PHONE_INK)
-    const reference = listMeta?.reference ? pdfText(listMeta.reference) : ''
-    const referenceWidth = reference ? pdf.getTextWidth(reference) + 3 : 0
-    pdf.text(pdf.splitTextToSize(pdfText(title), Math.max(15, width - referenceWidth))[0], left, y + 3)
-    if (reference) pdf.text(reference, right, y + 3, { align: 'right' })
-    y += 5
-    pdf.setDrawColor(PHONE_RULE).setLineWidth(0.2).line(left, y, right, y)
-    y += 1
+    pdf.setFillColor(C.midnight).rect(0, 0, PHONE.width, 9, 'F')
+    pdf.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(C.celeste)
+    const backWidth = pdf.getTextWidth(backLabel)
+    pdf.text(backLabel, right, 5.8, { align: 'right' })
+    pdf.link(right - backWidth - 1, 1.5, backWidth + 2, 6, { pageNumber: 1 })
+    pdf.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor('#ffffff')
+    pdf.text(fit(title, 7.5, 'bold', width - backWidth - 4)[0], left, 5.8)
+    y = 13
   }
 
-  const BOX = 4.4
-  const NAME = 11
-  const DETAIL = 8.8
-  const nameX = left + BOX + 2.4
+  // ── Personas ────────────────────────────────────────────────────────────
+  const letterPages = new Map()
+  const STRIPE = 1.6
+  const PAD = 3
+  const innerX = left + STRIPE + PAD
+  const innerWidth = right - PAD - innerX
+  const NAME = 11.5
+  const LINE = 8.5
+  const ACCESS = 8
+  const PILL = 7.5
   for (const row of tableRows) {
     if (row.divider) {
-      // La letra no queda sola al pie: necesita lugar para una persona más.
-      if (y + 7 + 16 > bottom) continuation()
-      pdf.setFillColor(PHONE_BAND).rect(left, y + 0.8, width, 6.4, 'F')
-      pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(PHONE_INK)
-      pdf.text(pdfText(row.divider), left + 2, y + 5.6)
-      y += 7.6
+      // La letra no queda sola al pie: necesita lugar para una tarjeta más.
+      if (y + 11 + 24 > bottom) continuation()
+      letterPages.set(row.divider, { page: pdf.getNumberOfPages(), top: y })
+      y += 2
+      pdf.setFont('helvetica', 'bold').setFontSize(17).setTextColor(C.ink)
+      pdf.text(pdfText(row.divider), left, y + 17 * PT * 0.8)
+      const letterWidth = pdf.getTextWidth(pdfText(row.divider))
+      // En la portada el índice ya está a la vista: sin enlace de vuelta.
+      const onCover = pdf.getNumberOfPages() === 1
+      pdf.setFont('helvetica', 'bold').setFontSize(7).setTextColor(C.national)
+      const backWidth = onCover ? -3 : pdf.getTextWidth(backLabel)
+      if (!onCover) {
+        pdf.text(backLabel, right, y + 4.4, { align: 'right' })
+        pdf.link(right - backWidth - 1, y + 0.6, backWidth + 2, 5.6, { pageNumber: 1 })
+      }
+      pdf.setDrawColor(C.rule).setLineWidth(0.25)
+      pdf.line(left + letterWidth + 2.5, y + 3.2, right - backWidth - 3, y + 3.2)
+      y += 9
       continue
     }
     const [, order, name, reference, documentTail, type, category, day, stateLabel, time] = row.cells
     const state = row.mark === 'done' ? 'done' : row.mark === 'blocked' ? 'blocked' : 'ready'
-    const stateText = pdfText([stateLabel, time].filter(Boolean).join(' '))
-    pdf.setFont('helvetica', 'bold').setFontSize(DETAIL)
-    const stateWidth = pdf.getTextWidth(stateText)
-    const nameLines = fit(name, NAME, 'bold', right - nameX - stateWidth - 2.5)
-    const idLine = [`N.º ${order}`, documentTail && `DNI ${documentTail}`, reference].filter(Boolean).join('  ·  ')
-    const accessLines = fit([type, category, day].filter(Boolean).join(' · '), DETAIL, 'normal', right - nameX)
-    const blockHeight =
-      2.2 + nameLines.length * lineHeight(NAME) + lineHeight(DETAIL) * (1 + accessLines.length) + 2.2
-    if (y + blockHeight > bottom) continuation()
+    const tone = PHONE_STATE[state]
+    const pillText = pdfText([stateLabel, time].filter(Boolean).join(' '))
+    pdf.setFont('helvetica', 'bold').setFontSize(PILL)
+    const pillWidth = pdf.getTextWidth(pillText) + 4
+    const nameLines = fit(name, NAME, 'bold', innerWidth - pillWidth - 2.5)
+    const idLines = fit(
+      [documentTail && `DNI ${documentTail}`, `N.º ${order}`, reference].filter(Boolean).join('  ·  '),
+      LINE,
+      'normal',
+      innerWidth,
+    )
+    const accessLines = fit([type, category, day].filter(Boolean).join(' · '), ACCESS, 'normal', innerWidth)
+    const cardHeight =
+      PAD + nameLines.length * lh(NAME) + 0.8 + idLines.length * lh(LINE) + accessLines.length * lh(ACCESS) + PAD - 0.6
+    if (y + cardHeight > bottom) continuation()
 
-    const top = y + 2.2
-    // Casilla: tildada si ya entró, tachada si no puede entrar.
-    const boxY = top + 0.2
-    pdf.setLineWidth(0.3).setDrawColor(state === 'blocked' ? '#9aa5b1' : PHONE_INK).rect(left, boxY, BOX, BOX)
-    if (state === 'done') {
-      pdf.setLineWidth(0.55).setDrawColor(PHONE_INK)
-      pdf.line(left + 0.9, boxY + 2.3, left + 1.9, boxY + 3.4)
-      pdf.line(left + 1.9, boxY + 3.4, left + 3.6, boxY + 1)
-    } else if (state === 'blocked') {
-      pdf.line(left, boxY + BOX, left + BOX, boxY)
-    }
-    pdf.setFont('helvetica', 'bold').setFontSize(DETAIL).setTextColor(PHONE_STATE_COLOR[state])
-    pdf.text(stateText, right, top + lineHeight(NAME) * 0.78, { align: 'right' })
+    // Franja del color del estado y la tarjeta encima.
+    pdf.setFillColor(tone.stripe).roundedRect(left, y, STRIPE + 3, cardHeight, 2, 2, 'F')
+    pdf.setFillColor(C.card).roundedRect(left + STRIPE, y, width - STRIPE, cardHeight, 2, 2, 'F')
+    pdf.rect(left + STRIPE, y, 2, cardHeight, 'F')
+    const top = y
+    // Pastilla del estado, arriba a la derecha.
+    const pillHeight = 5
+    pdf.setFillColor(tone.pill).roundedRect(right - PAD - pillWidth, top + PAD - 0.4, pillWidth, pillHeight, 2.5, 2.5, 'F')
+    pdf.setFont('helvetica', 'bold').setFontSize(PILL).setTextColor(tone.text)
+    pdf.text(pillText, right - PAD - pillWidth / 2, top + PAD - 0.4 + pillHeight / 2 + PILL * PT * 0.35, {
+      align: 'center',
+    })
 
-    y = top
-    write(nameLines, NAME, 'bold', row.muted ? PHONE_MUTED : PHONE_INK, nameX)
-    write(fit(idLine, DETAIL, 'normal', right - nameX), DETAIL, 'normal', PHONE_INK, nameX)
-    write(accessLines, DETAIL, 'normal', PHONE_MUTED, nameX)
-    y += 2.2
-    pdf.setDrawColor(PHONE_RULE).setLineWidth(0.15).line(left, y, right, y)
+    y = top + PAD
+    write(nameLines, NAME, 'bold', row.muted ? C.muted : C.ink, innerX)
+    y += 0.8
+    write(idLines, LINE, 'normal', C.ink, innerX)
+    write(accessLines, ACCESS, 'normal', C.muted, innerX)
+    y = top + cardHeight + 2
+  }
+
+  // Enlaces del índice, ya con la hoja de cada letra.
+  pdf.setPage(1)
+  for (const chip of indexChips) {
+    const target = letterPages.get(chip.letter)
+    if (target) pdf.link(chip.x, chip.top, chip.size, chip.size, { pageNumber: target.page })
   }
 
   const pages = pdf.getNumberOfPages()
+  const reference = listMeta?.reference ? `${pdfText(listMeta.reference)} · ` : ''
   for (let page = 1; page <= pages; page += 1) {
-    pdf.setPage(page).setFont('helvetica', 'normal').setFontSize(6.5).setTextColor(PHONE_MUTED)
-    pdf.text(t('admin.securityPdf.internalUse'), left, PHONE.height - PHONE.margin)
-    pdf.text(`${page} / ${pages}`, right, PHONE.height - PHONE.margin, { align: 'right' })
+    pdf.setPage(page).setFont('helvetica', 'normal').setFontSize(6.3).setTextColor(C.faint)
+    pdf.text(t('admin.securityPdf.internalUse'), left, PHONE.height - 4.5)
+    pdf.text(`${reference}${page} / ${pages}`, right, PHONE.height - 4.5, { align: 'right' })
   }
   return pdf
 }
