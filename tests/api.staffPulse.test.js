@@ -518,3 +518,29 @@ describe('telemetría y pedidos de chequeo', () => {
 function request_(server, path, body = {}) {
   return request(server, 'POST', path, body)
 }
+
+describe('tiempos de atención de los problemas', () => {
+  it('mediana de resolución y el abierto más viejo', () => {
+    const resolved = (answered, resolvedAfter) =>
+      row({
+        id: `r${answered}`,
+        ok: false,
+        note: 'algo pasa',
+        status: 'resolved',
+        answered_at: minutesAgo(answered),
+        resolved_at: minutesAgo(answered - resolvedAfter),
+        resolved_by: 'Org',
+      })
+    const open = row({ id: 'o1', ok: false, note: 'sin señal', status: 'open', answered_at: minutesAgo(25) })
+    const summary = summarizePulses([resolved(90, 10), resolved(60, 4), resolved(30, 20), open], [open], { now: NOW })
+    expect(summary.totals.resolvedInWindow).toBe(3)
+    expect(summary.totals.resolveMedianMinutes).toBe(10)
+    expect(summary.totals.oldestOpenMinutes).toBe(25)
+  })
+
+  it('sin problemas no inventa tiempos', () => {
+    const summary = summarizePulses([row({ answered_at: minutesAgo(5) })], [], { now: NOW })
+    expect(summary.totals.resolveMedianMinutes).toBeNull()
+    expect(summary.totals.oldestOpenMinutes).toBeNull()
+  })
+})

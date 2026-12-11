@@ -1032,6 +1032,7 @@ export default function CheckInAppPage({
           accountId={accountId}
           pendingOffline={unsentCount}
           online={workspace.offlineSync.isOnline}
+          gate={securityZone?.name ?? null}
         />
       ) : null}
 

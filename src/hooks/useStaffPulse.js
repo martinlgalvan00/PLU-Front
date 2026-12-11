@@ -18,7 +18,8 @@ import { useBroadcastTopic } from './useBroadcastTopic.js'
 // Pasada la hora, se vuelve a mirar cada tanto por si el reloj del teléfono
 // se durmió (pantalla bloqueada): `setTimeout` largo no es confiable ahí.
 const RECHECK_MS = 30_000
-const THANKS_MS = 2_600
+// Lo que dura el "gracias" (el CSS lo desvanece en los últimos 220 ms).
+const THANKS_MS = 1_850
 
 /**
  * "¿Está todo OK?" cada 40 minutos para quien opera la puerta.

@@ -268,6 +268,24 @@ export function summarizePulses(
     .map(mapPulse)
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
   const issues = pulses.filter((pulse) => !pulse.ok).slice(0, 40)
+  // Cuánto se tarda en atender un "Problema": mediana de los resueltos de la
+  // ventana, y hace cuánto espera el abierto más viejo.
+  const resolveMinutes = pulses
+    .filter((pulse) => !pulse.ok && pulse.status === 'resolved' && pulse.resolvedAt)
+    .map((pulse) => (Date.parse(pulse.resolvedAt) - Date.parse(pulse.answeredAt)) / 60_000)
+    .filter((minutes) => Number.isFinite(minutes) && minutes >= 0)
+    .sort((a, b) => a - b)
+  const resolveMedianMinutes = resolveMinutes.length
+    ? Math.round(
+        resolveMinutes.length % 2
+          ? resolveMinutes[(resolveMinutes.length - 1) / 2]
+          : (resolveMinutes[resolveMinutes.length / 2 - 1] + resolveMinutes[resolveMinutes.length / 2]) / 2,
+      )
+    : null
+  const oldestOpenAt = openIssues.reduce(
+    (oldest, issue) => Math.min(oldest, Date.parse(issue.answeredAt) || oldest),
+    Infinity,
+  )
   const active = people.filter((person) => person.state !== 'gone')
   // Qué versión de la app tiene cada teléfono activo: la más usada suele ser
   // la vigente; las demás son pestañas que no recargaron después de un deploy.
@@ -298,6 +316,9 @@ export function summarizePulses(
       pendingOffline: active.reduce((sum, person) => sum + (person.pendingOffline ?? 0), 0),
       clientErrorsLastHour: lastHour.reduce((sum, pulse) => sum + (pulse.clientErrors ?? 0), 0),
       offlinePeople: active.filter((person) => person.online === false).length,
+      resolvedInWindow: resolveMinutes.length,
+      resolveMedianMinutes,
+      oldestOpenMinutes: Number.isFinite(oldestOpenAt) ? Math.max(0, Math.round((now - oldestOpenAt) / 60_000)) : null,
     },
     people,
     series,

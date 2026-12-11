@@ -8208,6 +8208,8 @@ export default {
     requestAnswered: 'Contestaron {{answered}} de {{expected}}',
     requestMissing: 'Faltan: {{names}}',
     errorsColumn: 'Errores 1 h',
+    oldestOpen: 'El más viejo espera hace {{minutes}} min',
+    resolveMedian: 'Se resuelven en {{minutes}} min (mediana de {{count}})',
     title: 'Pulso del equipo',
     lead: 'Cada {{minutes}} min, quien opera la puerta contesta si está todo OK. Los «No» llegan acá con la explicación para salir a resolverlos.',
     live: 'En vivo · {{time}}',

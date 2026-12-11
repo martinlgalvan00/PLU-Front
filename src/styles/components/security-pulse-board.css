@@ -16,6 +16,21 @@
   font-weight: 650;
 }
 
+.security-pulse__issues-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.security-pulse__issues-head p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .security-pulse__issues > ul {
   display: grid;
   gap: var(--space-sm);
