@@ -178,14 +178,14 @@ export default function CheckInScanResult({
   const ticketZones = isTicket && scanResult.row
     ? ZONE_SCOPES.filter((zone) => credentialOpensZone(scanResult.row.credentialScopes, zone))
     : []
-  // Cuándo compite, en piezas: el día (con fecha y plataforma) se lee
-  // primero y grande; tanda, inicio y pesaje van en columnas debajo.
+  // Cuándo compite, en piezas: el día con su fecha se lee primero y grande,
+  // la plataforma en su propio renglón (partida al final de "dom 13 dic ·"
+  // se leía como un dato cortado) y tanda, inicio y pesaje en columnas.
   const schedule = scanResult.row?.schedule
   const scheduleDay = hasScheduledDay(schedule)
-    ? [schedule.dayLabel, formatScheduleDate(schedule, locale), schedule.platform]
-        .filter(Boolean)
-        .join(' · ')
+    ? [schedule.dayLabel, formatScheduleDate(schedule, locale)].filter(Boolean).join(' · ')
     : ''
+  const schedulePlatform = scheduleDay ? schedule.platform || '' : ''
   const scheduleFacts = schedule?.sessionId
     ? [
         ['session', t('admin.checkin.sessionLabel'), schedule.sessionName],
@@ -366,6 +366,12 @@ export default function CheckInScanResult({
             />
           ) : null}
           <p className="admin-checkin-result__person">
+            {/* Del competidor, la credencial es el rótulo de la ficha (como en
+                un pase impreso): arriba del nombre, no un titular suelto
+                entre el cronograma y los datos. */}
+            {isAthleteScan ? (
+              <span className="admin-checkin-result__role">{audienceLabel}</span>
+            ) : null}
             <strong className="admin-checkin-result__person-name">{scanPersonName}</strong>
             {/* DNI y edad en piezas que no se parten: "DNI 40111222 ·" en un
                 renglón y "28 años" en otro se leía como un número cortado. */}
@@ -403,6 +409,12 @@ export default function CheckInScanResult({
           </div>
           <p className="admin-checkin-result__compete-day">
             {scheduleDay || t('admin.checkin.scheduleUnassigned')}
+            {schedulePlatform ? (
+              <>
+                <span className="visually-hidden"> · </span>
+                <span className="admin-checkin-result__compete-platform">{schedulePlatform}</span>
+              </>
+            ) : null}
           </p>
           {scheduleFacts.length > 0 ? (
             <dl className="admin-checkin-result__compete-facts">
@@ -419,6 +431,7 @@ export default function CheckInScanResult({
 
       {scanResult.row && (
         <dl className="admin-checkin-result__meta">
+          {isAthleteScan ? null : (
           <div>
             <dt>{t('admin.checkin.type')}</dt>
             <dd className="admin-checkin-result__credential">
@@ -436,6 +449,7 @@ export default function CheckInScanResult({
               ) : null}
             </dd>
           </div>
+          )}
           {showCredentialLabel ? (
             <div>
               <dt>{t('admin.checkin.credentialFilter')}</dt>
