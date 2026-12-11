@@ -3573,6 +3573,36 @@ export function storyDaysUntil(startsAt, endsAt = null, now = Date.now()) {
 }
 
 /**
+ * Día (en Argentina) desde el que se puede compartir la historia de un
+ * evento: un mes de calendario antes de que empiece (06/03 → 06/02; si el
+ * mes anterior es más corto, su último día). Sin fecha, null: no se traba.
+ */
+export function storyShareOpensOn(startsAt) {
+  const start = argentineDay(startsAt)
+  if (start == null) return null
+  const date = new Date(start * DAY_MS)
+  const day = date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() - 1)
+  const lastOfMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+  date.setUTCDate(Math.min(day, lastOfMonth))
+  return Math.round(date.getTime() / DAY_MS)
+}
+
+/**
+ * Pedido del 11/12: la historia de un evento («Compito en», «Tengo mi
+ * entrada») se habilita un mes antes, aunque la inscripción o la entrada
+ * sean de mucho antes; anunciarlo con meses de anticipación no tenía sentido.
+ * Sin fecha conocida no se traba (no se puede saber cuándo abre).
+ */
+export function storyShareOpen(startsAt, now = Date.now()) {
+  const opens = storyShareOpensOn(startsAt)
+  const today = argentineDay(now)
+  if (opens == null || today == null) return true
+  return today >= opens
+}
+
+/**
  * La fecha del cartel en números, como en un afiche: "12.12.26", un torneo
  * de dos días "12–13.12.26" y uno que cruza de mes "30.11–01.12.26" (en días
  * de Argentina). Sin fecha, null: no se inventa.

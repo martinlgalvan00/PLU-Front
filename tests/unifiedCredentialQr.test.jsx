@@ -36,6 +36,47 @@ afterEach(() => {
 })
 
 describe('QR único por atleta', () => {
+  it('inscripto a un torneo de dentro de tres meses: todavía no ofrece «Compito en»', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-11T15:00:00-03:00'))
+    try {
+      render(
+        <I18nProvider>
+          <QrCredentialSection
+            athlete={{ id: 'athlete-2', fullName: 'Leo Paz', credentialToken: 'credential-token-2' }}
+            membership={{
+              id: 'membership-2',
+              status: 'activa',
+              memberCode: 'PLU-ARG-2026-015',
+              startDate: '2026-01-01',
+              expirationDate: '2099-12-31',
+            }}
+            registrations={[{
+              id: 'registration-2',
+              status: 'confirmada',
+              event: 'Barbell Submission',
+              eventSlug: 'barbell-submission-2027',
+              requiresMembership: true,
+            }]}
+            events={[{
+              id: 'event-barbell',
+              slug: 'barbell-submission-2027',
+              title: 'Barbell Submission',
+              startsAt: '2027-03-06T14:41:00-03:00',
+              endsAt: '2027-03-07T14:41:00-03:00',
+            }]}
+            onNavigateSection={vi.fn()}
+          />
+        </I18nProvider>,
+      )
+      await screen.findByTestId('credential-status')
+      // Se habilita el 06/02/2027; mientras tanto, solo la pieza de PLU.
+      expect(screen.getByTestId('share-story-designs').textContent).toBe('plu')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('genera una URL canónica sin afiliación ni evento embebidos', () => {
     const url = new URL(buildAthleteCredentialUrl('credential-token-1'))
 
