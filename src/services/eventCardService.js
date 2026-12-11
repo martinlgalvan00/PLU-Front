@@ -64,7 +64,11 @@ export async function inlineImageAsDataUrl(url, { timeoutMs = 6000 } = {}) {
   try {
     const response = await fetch(url, {
       mode: 'cors',
-      credentials: 'omit',
+      // same-origin y no omit: el retrato del atleta sale de
+      // /api/athletes/portrait, que pide la cookie de sesión. Con omit, si el
+      // navegador no lo tenía en caché la pieza salía sin foto y sin aviso.
+      // A otro origen (Supabase Storage) igual no viaja ninguna cookie.
+      credentials: 'same-origin',
       signal: controller.signal,
     })
     if (!response.ok) return null
