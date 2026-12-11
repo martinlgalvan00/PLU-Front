@@ -1347,7 +1347,7 @@ export default {
         generated: 'Generated {{when}} · {{count}} people allowed in',
         howTo1: 'Search by name with the PDF search and match the last 4 digits of the ID with the document.',
         howTo2: 'If they read out the code, check that it starts the same and that the name and the last 4 ID digits match.',
-        howTo3: 'Tick the box of whoever walks in and write the time. Ticked beforehand = ticket already used. Day and time without a tick = multi-day pass or competitor: they came in that day and may come back another day. It gets loaded later.',
+        howTo3: 'Tick the box of whoever walks in and write the time. Ticked = ticket already used. Day and time without a tick: if that day is TODAY, they already came in today and do not pass again; if it is another day, they may enter. It gets loaded later.',
         private: 'Internal Security use. Do not share or forward it.',
         empty: 'Nobody is allowed in through this station.',
         competitor: 'Competitor',

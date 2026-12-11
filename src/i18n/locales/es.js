@@ -1359,7 +1359,7 @@ export default {
         generated: 'Generada el {{when}} · {{count}} personas habilitadas',
         howTo1: 'Buscá por nombre con la lupa del PDF y cotejá los últimos 4 del DNI con el documento.',
         howTo2: 'Si dicta el código, fijate que empiece igual y que el nombre y los últimos 4 del DNI coincidan.',
-        howTo3: 'Al que entra, tildale la casilla y anotá la hora. Tildada de antes = ya usó su entrada. Día y hora sin tilde = pase de varios días o competidor: entró ese día y otro día puede volver a entrar. Después se carga.',
+        howTo3: 'Al que entra, tildale la casilla y anotá la hora. Tildada = ya usó su entrada. Con día y hora sin tilde: si ese día es HOY, ya entró hoy y no pasa de nuevo; si es otro día, puede entrar. Después se carga.',
         private: 'Uso interno de Seguridad. No la compartas ni la reenvíes.',
         empty: 'No hay personas habilitadas para este puesto.',
         competitor: 'Competidor',

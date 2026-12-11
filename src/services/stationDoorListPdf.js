@@ -136,16 +136,27 @@ function enteredTime(at, days, locale) {
 }
 
 /**
- * ¿El ingreso previo ya gastó la credencial? Sólo la tilda si no puede volver
- * a entrar: entrada de 1 día, o un evento de una sola jornada. Un pase de
- * varios días o un competidor que entró el sábado vuelve a entrar el domingo:
- * su casilla queda libre para el ingreso de hoy y la hora impresa dice qué
- * día entró.
+ * ¿El ingreso previo ya gastó la credencial? La tilda si no le queda ningún
+ * día habilitado después del día en que entró: la app no deja volver a
+ * entrar el mismo día, así que lo único que puede pasar es entrar otro día
+ * posterior. Cubre la entrada de 1 día (se gasta al entrar), el evento de
+ * una jornada, el pase de 2 días o el competidor que entró el último día, y
+ * una entrada de días puntuales. Un pase que todavía tiene días por delante
+ * queda con la casilla libre: la hora impresa dice qué día entró. Con
+ * vigencia por ventana no se sabe: no se tilda.
  */
 function entryUsesCredential(row, days) {
-  if (!row.entered) return false
-  if (days.length <= 1) return true
-  return row.kind === 'ticket' && (row.access?.mode ?? 'all') === 'one_day'
+  if (!row.entered?.at) return false
+  const at = new Date(row.entered.at)
+  if (Number.isNaN(at.getTime())) return false
+  const access = row.access ?? { mode: 'all' }
+  if (row.kind === 'ticket' && access.mode === 'one_day') return true
+  if (row.kind === 'ticket' && access.mode === 'window') return false
+  const ids = new Set(access.dayIds ?? [])
+  const allowed =
+    row.kind === 'ticket' && access.mode === 'days' ? days.filter((day) => ids.has(day.id)) : days
+  const entryDay = argentinaDay(at)
+  return !allowed.some((day) => String(day.date ?? '').slice(0, 10) > entryDay)
 }
 
 /**

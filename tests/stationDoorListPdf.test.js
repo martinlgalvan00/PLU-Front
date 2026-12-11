@@ -126,13 +126,43 @@ describe('lista de respaldo del puesto en PDF', () => {
       { locale: 'es', t },
     )
     expect(rows.map((row) => [row.order, row.name])).toEqual([[1, 'Ana Sol'], [2, 'Bruno Díaz'], [3, 'Zoe Paz']])
-    // Pase de 2 días que ya entró: la hora va con el día y la casilla queda
-    // libre (otro día vuelve a entrar).
-    expect(rows[0]).toMatchObject({ typeShort: 'Entrenador 2 días', daysShort: 'Todos los días', time: 'Día 2 08:40', checked: false })
+    // Pase de 2 días que entró el último día: la hora va con el día y la
+    // casilla sale tildada (no le quedan días).
+    expect(rows[0]).toMatchObject({ typeShort: 'Entrenador 2 días', daysShort: 'Todos los días', time: 'Día 2 08:40', checked: true })
     // El competidor entra todos los días: el día en que compite va en el tipo.
     expect(rows[1]).toMatchObject({ typeShort: 'Competidor · compite Día 2', daysShort: 'Todos los días', time: '', checked: false })
     // Entrada de 1 día ya usada: tildada, con el día.
     expect(rows[2]).toMatchObject({ typeShort: 'Público general 1 día', daysShort: '1 día: Día 1', time: 'Día 1 10:05', checked: true })
+  })
+
+  it('tilda sólo si no le queda ningún día habilitado después del ingreso', () => {
+    const days = [
+      { id: 'd1', label: 'Día 1', date: '2026-12-12', index: 0 },
+      { id: 'd2', label: 'Día 2', date: '2026-12-13', index: 1 },
+    ]
+    const d1 = { at: '2026-12-12T13:05:00Z', gate: 'Puerta' }
+    const d2 = { at: '2026-12-13T13:05:00Z', gate: 'Puerta' }
+    const checked = (row) =>
+      stationDoorListRows({ generatedAt: d2.at, days, rows: [{ name: 'X', ...row }] }, { locale: 'es', t })[0].checked
+    // Pase de 2 días / competidor: libre si entró el D1, tildado si entró el D2.
+    expect(checked({ kind: 'ticket', access: { mode: 'all' }, entered: d1 })).toBe(false)
+    expect(checked({ kind: 'ticket', access: { mode: 'all' }, entered: d2 })).toBe(true)
+    expect(checked({ kind: 'registration', competesDay: days[0], access: { mode: 'all' }, entered: d1 })).toBe(false)
+    expect(checked({ kind: 'registration', competesDay: days[0], access: { mode: 'all' }, entered: d2 })).toBe(true)
+    // Días puntuales: entrada del D2 que entró el D2, o D1+D2 que entró el D2.
+    expect(checked({ kind: 'ticket', access: { mode: 'days', dayIds: ['d2'] }, entered: d2 })).toBe(true)
+    expect(checked({ kind: 'ticket', access: { mode: 'days', dayIds: ['d1', 'd2'] }, entered: d1 })).toBe(false)
+    expect(checked({ kind: 'ticket', access: { mode: 'days', dayIds: ['d1'] }, entered: d1 })).toBe(true)
+    // 1 día se gasta al entrar; ventana no se sabe; sin ingreso, nunca.
+    expect(checked({ kind: 'ticket', access: { mode: 'one_day', lockedAt: d1.at }, entered: d1 })).toBe(true)
+    expect(checked({ kind: 'ticket', access: { mode: 'window' }, entered: d1 })).toBe(false)
+    expect(checked({ kind: 'ticket', access: { mode: 'all' }, entered: null })).toBe(false)
+    // Evento de una jornada: el ingreso la gasta.
+    const oneDay = stationDoorListRows(
+      { generatedAt: d1.at, days: [days[0]], rows: [{ name: 'X', kind: 'ticket', access: { mode: 'all' }, entered: d1 }] },
+      { locale: 'es', t },
+    )
+    expect(oneDay[0]).toMatchObject({ checked: true, time: '10:05' })
   })
 
   it('los días van cortos y el tipo sin paréntesis ni mayúsculas', () => {
