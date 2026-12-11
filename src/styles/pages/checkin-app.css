@@ -2551,10 +2551,13 @@
 .checkin-app .admin-checkin-scanner__manual-input {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 10px;
-  font-size: 16px;
-  min-height: 48px;
+  border-radius: 14px;
+  color: var(--admin-ink);
+  font-size: 17px;
+  font-weight: 500;
+  min-height: 56px;
   outline: none;
+  padding-inline: 16px 52px;
   transition:
     border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
     box-shadow var(--motion-fast, 150ms) var(--ease-standard, ease);
@@ -2564,6 +2567,121 @@
   border-color: var(--admin-focus);
   box-shadow: 0 0 0 3px var(--admin-focus-soft);
   outline: none;
+}
+
+.checkin-app .admin-checkin-scanner__manual-input::placeholder {
+  color: color-mix(in srgb, var(--admin-ink-muted) 70%, transparent);
+  font-weight: 400;
+}
+
+/* ── Código de puerta ─────────────────────────────────────────────────────
+   Mientras lo escrito tiene forma de código (XXX-XXX) el campo se lee como
+   el código impreso en la entrada: grande, centrado, con aire entre
+   caracteres y seis marcas debajo que dicen cuántos van. Con un DNI, un
+   número de compra o un enlace vuelve a ser un texto común. */
+.checkin-app .admin-checkin-scanner__code-field {
+  min-width: 0;
+  position: relative;
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-code .admin-checkin-scanner__manual-input {
+  font-size: clamp(24px, 6.4vw, 30px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  min-height: 76px;
+  padding: 6px 52px 18px;
+  text-align: center;
+  /* letter-spacing deja aire después del último carácter: sin compensarlo
+     el código queda corrido a la izquierda de las marcas. */
+  text-indent: 0.14em;
+  text-transform: uppercase;
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-code .admin-checkin-scanner__manual-input::placeholder {
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+.checkin-app .admin-checkin-scanner__code-slots {
+  bottom: 13px;
+  display: flex;
+  gap: 6px;
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.checkin-app .admin-checkin-scanner__code-slots i {
+  background: var(--admin-hairline-strong);
+  border-radius: 999px;
+  height: 3px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  width: 14px;
+}
+
+/* De a tres, como se dicta: el guion del código es este hueco. */
+.checkin-app .admin-checkin-scanner__code-slots i:nth-child(4) {
+  margin-left: 10px;
+}
+
+.checkin-app .admin-checkin-scanner__code-slots i.is-filled {
+  background: var(--admin-ink);
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-complete .admin-checkin-scanner__code-slots i {
+  background: var(--admin-status-success);
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-complete .admin-checkin-scanner__manual-input {
+  border-color: color-mix(in srgb, var(--admin-status-success) 55%, var(--admin-hairline-strong));
+}
+
+.checkin-app .admin-checkin-scanner__code-clear {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  transition: color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  width: 44px;
+}
+
+.checkin-app .admin-checkin-scanner__code-clear:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.checkin-app .admin-checkin-scanner__code-clear:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__code-slots i {
+    transition: none;
+  }
+}
+
+/* El rótulo del campo, en voz de rótulo: chico y en gris, no otra negrita
+   compitiendo con el código. */
+.checkin-app .admin-checkin-scanner__manual-label {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.checkin-app .admin-checkin-scanner__manual {
+  gap: 10px;
 }
 
 .checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__manual-row {
@@ -3295,27 +3413,41 @@
 }
 
 .checkin-app .admin-checkin-scanner__reticle span {
-  --door-corner: #8ac9e8;
-  --door-corner-len: 30px;
+  --door-corner: #f5faff;
+  --door-corner-len: 34px;
   --door-corner-w: 3px;
-  background:
-    linear-gradient(var(--door-corner), var(--door-corner)) top left / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) top left / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) top right / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) top right / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom left / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom left / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom right / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom right / var(--door-corner-w) var(--door-corner-len);
-  background-repeat: no-repeat;
+  --door-corner-radius: 20px;
+  background: none;
   border: 0;
-  border-radius: 6px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38);
-  width: min(62%, 248px);
+  border-radius: var(--door-corner-radius);
+  box-shadow: 0 0 0 9999px rgba(4, 6, 9, 0.46);
+  width: min(64%, 256px);
+}
+
+/* Esquinas con la curva del recuadro (antes eran escuadras rectas pintadas
+   con gradientes): un borde entero redondeado, enmascarado para que se vean
+   sólo los cuatro ángulos. Van en ::before con inset 0 para acompañar el
+   cierre de la lectura (door-qr-lock escala el span entero); ::after es el
+   destello de la lectura. */
+.checkin-app .admin-checkin-scanner__reticle span::before {
+  border: var(--door-corner-w) solid var(--door-corner);
+  border-radius: inherit;
+  content: '';
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  inset: 0;
+  -webkit-mask:
+    conic-gradient(at var(--door-corner-len) var(--door-corner-len), #0000 75%, #000 0)
+    0 0 / calc(100% - var(--door-corner-len)) calc(100% - var(--door-corner-len));
+  mask:
+    conic-gradient(at var(--door-corner-len) var(--door-corner-len), #0000 75%, #000 0)
+    0 0 / calc(100% - var(--door-corner-len)) calc(100% - var(--door-corner-len));
+  pointer-events: none;
+  position: absolute;
 }
 
 .checkin-app__scan-layout--verdict .admin-checkin-scanner__reticle span {
-  --door-corner-len: 18px;
+  --door-corner-len: 20px;
+  --door-corner-radius: 12px;
   width: min(54%, 120px);
 }
 
@@ -3352,10 +3484,145 @@
 }
 
 .checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__status {
-  background: rgba(8, 9, 12, 0.7);
-  bottom: 14px;
+  background: rgba(6, 8, 12, 0.66);
+  bottom: auto;
   font-size: 12.5px;
-  padding: 6px 14px;
+  font-weight: 500;
+  left: 12px;
+  max-width: calc(100% - 88px);
+  overflow: hidden;
+  padding: 7px 12px;
+  text-overflow: ellipsis;
+  top: 12px;
+  transform: none;
+}
+
+/* Con la ficha en pantalla el visor es chico y los controles van en fila
+   arriba: el estado sobra (lo que se mira es el veredicto). */
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner .admin-checkin-scanner__status,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner .admin-checkin-scanner__status,
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner .admin-checkin-scanner__aim,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner .admin-checkin-scanner__aim {
+  display: none;
+}
+
+/* "¿No lee?": aparece si la cámara mira un rato sin leer. Dice qué probar
+   (alejar, brillo, zoom) y deja la salida a mano: escribir el código. Va
+   debajo de la cámara como una línea de ayuda, sin tapar la imagen. */
+.checkin-app .admin-checkin-scanner__aim {
+  align-items: center;
+  animation: door-aim-in var(--motion-base, 220ms) var(--ease-out, ease-out) both;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 8px;
+  width: 100%;
+}
+
+.checkin-app .admin-checkin-scanner__aim p {
+  color: var(--admin-text-secondary, var(--admin-ink-muted));
+  flex: 1 1 200px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.checkin-app .admin-checkin-scanner__aim strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.checkin-app .admin-checkin-scanner__aim-action {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.checkin-app .admin-checkin-scanner__aim-action:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@keyframes door-aim-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__aim {
+    animation: none;
+  }
+}
+
+/* Linterna y 2× en una pastilla abajo al centro, entre el recuadro y el
+   borde: a mano del pulgar y sin tapar el QR. */
+.checkin-app .admin-checkin-scanner__lens {
+  background: rgba(6, 8, 12, 0.58);
+  border-radius: 999px;
+  bottom: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  display: flex;
+  gap: 4px;
+  left: 50%;
+  padding: 4px;
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn.is-active {
+  background: #f5faff;
+  border-color: #f5faff;
+  color: #080b10;
+}
+
+/* Visor chico (ficha en pantalla): no hay lugar debajo del recuadro; la
+   pastilla sube a la esquina que deja libre el estado. */
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner__lens,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner__lens {
+  bottom: auto;
+  left: 10px;
+  top: 10px;
+  transform: none;
+}
+
+/* Zoom: "2×" en texto, como en la cámara del teléfono. */
+.checkin-app .admin-checkin-scanner__float-btn--zoom span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .checkin-app .admin-checkin-scanner--compact {
@@ -4431,14 +4698,19 @@
   }
 }
 
-.checkin-app__station--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error) {
+.checkin-app__station--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error),
+/* La puerta (/checkin) también: su regla de veredicto perdía contra la de
+   teléfono de arriba (el :not() suma especificidad) y quedaba un recuadro de
+   120 px en una cámara de pantalla entera. */
+.checkin-app__scan-layout--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error) {
   aspect-ratio: 16 / 10;
   max-height: 180px;
   min-height: 140px;
 }
 
 .checkin-app__station--verdict .admin-checkin-scanner__reticle span {
-  --door-corner-len: 18px;
+  --door-corner-len: 20px;
+  --door-corner-radius: 12px;
   width: min(54%, 120px);
 }
 
