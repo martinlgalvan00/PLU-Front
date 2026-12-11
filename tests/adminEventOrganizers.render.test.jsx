@@ -97,3 +97,41 @@ describe('organizadores del evento', () => {
     expect(container.firstChild).toBeNull()
   })
 })
+
+describe('administradores de Seguridad del evento', () => {
+  const SECURITY_USERS = [
+    {
+      id: 'u-coord',
+      name: 'Cora Coordina',
+      email: 'cora@plu.test',
+      roleKey: 'coordinador_seguridad',
+      eventAccess: [{ eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' }],
+    },
+    {
+      id: 'u-admin',
+      name: 'Ana Administra',
+      email: 'ana@plu.test',
+      roleKey: 'admin_plu_arg',
+      eventAccess: [{ eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026' }],
+    },
+    { id: 'u-admin2', name: 'Beto Admin', email: 'beto@plu.test', roleKey: 'admin_plu_arg', eventAccess: [] },
+    ...USERS,
+  ]
+
+  it('muestra al Administrador general asignado, con su etiqueta, y permite sumar otro', () => {
+    renderSection({ role: 'coordinador_seguridad', users: SECURITY_USERS })
+    const list = screen.getByRole('list')
+    expect(within(list).getByText(/cora coordina/i)).toBeTruthy()
+    expect(within(list).getByText(/ana administra/i)).toBeTruthy()
+    expect(within(list).getByText(/administrador general/i)).toBeTruthy()
+    expect(within(list).queryByText(/olga organizadora/i)).toBeNull()
+    expect(screen.getByRole('option', { name: /beto admin/i })).toBeTruthy()
+  })
+
+  it('la lista de Organizadores no suma administradores generales', () => {
+    renderSection({ users: SECURITY_USERS })
+    const list = screen.getByRole('list')
+    expect(within(list).queryByText(/ana administra/i)).toBeNull()
+    expect(screen.queryByRole('option', { name: /beto admin/i })).toBeNull()
+  })
+})

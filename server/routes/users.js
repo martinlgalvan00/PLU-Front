@@ -76,6 +76,16 @@ function userInclude() {
   }
 }
 
+/**
+ * Administrador general (admin_plu_arg) que puede figurar como Administrador de
+ * Seguridad de un evento. Para él UserEventAccess no es un alcance (su sesión
+ * sigue siendo global: el alcance sale del rol): solo lo pone en la lista del
+ * equipo de Seguridad de ese evento. El Super Admin queda afuera a propósito.
+ */
+function isEventMemberAdmin(user) {
+  return (user?.accessRole?.key ?? user?.role) === 'admin_plu_arg'
+}
+
 async function auditRoleAssignment(prisma, { actorId, userId, beforeRoleKey, afterRoleKey }) {
   if (!prisma.auditLog?.create) return
 
@@ -354,21 +364,41 @@ export function createUserRoutes({
         include: userInclude(),
         orderBy: { createdAt: 'desc' },
       })
-      // Los eventos asignados viajan solo para cuentas de rol por evento: una consulta
-      // para todas, y ninguna si no hay organizadores.
+      // Los eventos asignados viajan solo para cuentas de rol por evento y para el
+      // Administrador general (que puede figurar en el equipo de Seguridad de un
+      // evento): una consulta para todas, y ninguna si no hay ninguna.
       const organizerIds = users
         .filter((user) => isEventScopedRole(user.accessRole ?? user.accessRole?.key ?? user.role))
         .map((user) => user.id)
-      if (organizerIds.length > 0 && typeof prismaClient.userEventAccess?.findMany === 'function') {
-        const grants = await prismaClient.userEventAccess.findMany({
-          where: { userId: { in: organizerIds } },
+      const memberIds = users.filter(isEventMemberAdmin).map((user) => user.id)
+      const grantIds = [...organizerIds, ...memberIds]
+      let grants = []
+      if (grantIds.length > 0 && typeof prismaClient.userEventAccess?.findMany === 'function') {
+        grants = await prismaClient.userEventAccess.findMany({
+          where: { userId: { in: grantIds } },
           select: { userId: true, eventId: true, eventSlug: true },
         })
         for (const user of users) {
-          user.eventAccess = grants.filter((grant) => grant.userId === user.id)
+          if (organizerIds.includes(user.id)) {
+            user.eventAccess = grants.filter((grant) => grant.userId === user.id)
+          }
         }
       }
-      res.json({ users: users.map(serializeUser) })
+      res.json({
+        users: users.map((user) => {
+          const serialized = serializeUser(user)
+          // serializeUser solo publica eventAccess de los roles por evento (es
+          // también la forma de la sesión). Para el Administrador general se suma
+          // acá: no le cambia el alcance, dice en qué equipos de Seguridad figura.
+          if (!memberIds.includes(user.id)) return serialized
+          return {
+            ...serialized,
+            eventAccess: grants
+              .filter((grant) => grant.userId === user.id)
+              .map(({ eventId, eventSlug }) => ({ eventId, eventSlug })),
+          }
+        }),
+      })
     } catch (error) {
       next(error)
     }
@@ -499,7 +529,10 @@ export function createUserRoutes({
       include: userInclude(),
     })
     if (!target) throw new HttpError(404, 'El usuario no existe.')
-    if (!isEventScopedRole(target.accessRole ?? target.accessRole?.key ?? target.role)) {
+    if (
+      !isEventScopedRole(target.accessRole ?? target.accessRole?.key ?? target.role) &&
+      !isEventMemberAdmin(target)
+    ) {
       throw new HttpError(400, 'Solo las cuentas por evento tienen eventos asignados.')
     }
     return target

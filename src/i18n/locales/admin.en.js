@@ -3095,6 +3095,7 @@ export default {
     securityTitle: 'Security administrators',
     securityLead: 'Manage the posts for “{{event}}” and see who scanned each credential.',
     securityEmpty: 'No security administrators assigned yet.',
+    globalAdminTag: 'General administrator',
     securityInviteTitle: 'Invite a security administrator',
     securityInvite: 'Invite to Security',
     securityAssignTitle: 'Add an existing security administrator',

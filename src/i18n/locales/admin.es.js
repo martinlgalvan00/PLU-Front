@@ -3138,6 +3138,7 @@ export default {
     securityTitle: 'Administradores de Seguridad',
     securityLead: 'Gestionan los puestos de «{{event}}» y ven quién escaneó cada credencial.',
     securityEmpty: 'Todavía no hay administradores de Seguridad asignados.',
+    globalAdminTag: 'Administrador general',
     securityInviteTitle: 'Invitar administrador de Seguridad',
     securityInvite: 'Invitar a Seguridad',
     securityAssignTitle: 'Sumar administrador de Seguridad existente',

@@ -187,4 +187,30 @@ describe('asignar eventos a un organizador', () => {
       await ctx.target.close()
     }
   })
+
+  it('el Administrador general puede figurar en el equipo de Seguridad de un evento sin perder alcance', async () => {
+    const generalAdmin = await buildStaffUser({ role: 'admin_plu_arg', email: 'admin-general@plu.test' })
+    const ctx = await setup()
+    ctx.users.push(generalAdmin)
+    try {
+      const put = await call(ctx, ctx.adminCookie, 'PUT', `/api/users/${generalAdmin.id}/event-access`, {
+        eventIds: [A.id],
+      })
+      expect(put.status).toBe(200)
+      expect(put.body.eventAccess).toMatchObject([{ eventId: A.id, eventSlug: A.slug }])
+      const list = await call(ctx, ctx.adminCookie, 'GET', '/api/users')
+      const listed = list.body.users.find((user) => user.id === generalAdmin.id)
+      expect(listed.eventScoped).toBe(false)
+      expect(listed.scope).toBe('global')
+      expect(listed.eventAccess).toEqual([{ eventId: A.id, eventSlug: A.slug }])
+      // Su sesión sigue siendo global: la asignación no lo encierra en el evento.
+      const cookie = (await loginStaff(ctx.target.url, { email: generalAdmin.email })).cookie
+      const me = await call(ctx, cookie, 'GET', '/api/auth/me')
+      expect(me.status).toBe(200)
+      expect(me.body.user.eventScoped).toBe(false)
+      expect(me.body.user.eventAccess).toBeUndefined()
+    } finally {
+      await ctx.target.close()
+    }
+  })
 })

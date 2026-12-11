@@ -1,10 +1,12 @@
-import { useId, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { CalendarCheck, UserPlus } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { Field } from '../ui/FormFields.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvitationRoute.js'
 import '../../styles/pages/admin-event-organizers.css'
+
+const GLOBAL_ADMIN_ROLE = 'admin_plu_arg'
 
 function displayName(t, user) {
   if (isPendingInviteEmail(user?.email) && (!user.name || user.name === PENDING_INVITE_NAME)) {
@@ -40,24 +42,32 @@ export default function AdminEventOrganizersSection({
   const [notice, setNotice] = useState('')
   const [assignUserId, setAssignUserId] = useState('')
 
+  // En Seguridad también figura el Administrador general asignado al evento:
+  // tiene todo el panel, pero el equipo del meet tiene que verlo como uno más.
+  const belongs = useCallback(
+    (user) => {
+      const key = user.roleKey ?? user.role
+      return key === role || (isSecurityAdmin && key === GLOBAL_ADMIN_ROLE)
+    },
+    [isSecurityAdmin, role],
+  )
+
   const organizersHere = useMemo(
     () =>
       users.filter(
         (user) =>
-          (user.roleKey ?? user.role) === role &&
-          (user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
+          belongs(user) && (user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
       ),
-    [eventId, role, users],
+    [belongs, eventId, users],
   )
 
   const assignableOrganizers = useMemo(
     () =>
       users.filter(
         (user) =>
-          (user.roleKey ?? user.role) === role &&
-          !(user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
+          belongs(user) && !(user.eventAccess ?? []).some((grant) => grant.eventId === eventId),
       ),
-    [eventId, role, users],
+    [belongs, eventId, users],
   )
 
   if (!canManage || !eventId) return null
@@ -166,7 +176,12 @@ export default function AdminEventOrganizersSection({
             <li key={user.id}>
               <span>
                 <strong>{displayName(t, user)}</strong>
-                <small>{isPendingInviteEmail(user.email) ? t('admin.users.openInviteEmail') : user.email}</small>
+                <small>
+                  {isPendingInviteEmail(user.email) ? t('admin.users.openInviteEmail') : user.email}
+                  {(user.roleKey ?? user.role) === GLOBAL_ADMIN_ROLE
+                    ? ` · ${t('admin.eventOrganizers.globalAdminTag')}`
+                    : ''}
+                </small>
               </span>
               <button
                 type="button"
