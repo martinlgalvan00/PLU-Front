@@ -27,6 +27,7 @@ import AdminEventRegistrationsPanel, {
 } from '../../components/admin/AdminEventRegistrationsPanel.jsx'
 import AdminEventQuickCreate from '../../components/admin/AdminEventQuickCreate.jsx'
 import AdminEventCommandCenter from '../../components/admin/AdminEventCommandCenter.jsx'
+import SecurityPulseBoard from '../../components/admin/SecurityPulseBoard.jsx'
 import AdminPaperDigitization from '../../components/admin/AdminPaperDigitization.jsx'
 import AdminEventScanReportSection from '../../components/admin/AdminEventScanReportSection.jsx'
 import AdminEventOrganizersSection from '../../components/admin/AdminEventOrganizersSection.jsx'
@@ -34,6 +35,7 @@ import AdminEventSecurityChapters from '../../components/admin/AdminEventSecurit
 import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBoard.jsx'
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
 import AdminEventTeamLive from '../../components/admin/AdminEventTeamLive.jsx'
+import AdminEventWarmupPasses from '../../components/admin/AdminEventWarmupPasses.jsx'
 import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
 import DoorSheetWorkbook from '../../components/admin/DoorSheetWorkbook.jsx'
 import AdminEventDocuments from '../../components/admin/AdminEventDocuments.jsx'
@@ -2182,10 +2184,18 @@ export default function EventsSection({
                           label: t('admin.eventEditor.security.chapterLive'),
                           hint: t('admin.eventEditor.security.chapterLiveHint'),
                           content: (
-                            <AdminEventCommandCenter
-                              key={`command-${selectedEvent.id}`}
-                              eventSlug={selectedEvent.slug}
-                            />
+                            <div className="checkin-app__metrics">
+                              {/* Pulso del equipo ("¿Está todo OK?" cada 40 min):
+                                  primero lo que hay que salir a resolver. */}
+                              <SecurityPulseBoard
+                                key={`pulse-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                              <AdminEventCommandCenter
+                                key={`command-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                            </div>
                           ),
                         },
                         {
@@ -2193,18 +2203,29 @@ export default function EventsSection({
                           label: t('admin.eventEditor.security.chapterTeam'),
                           hint: t('admin.eventEditor.security.chapterTeamHint'),
                           content: (
-                            <AdminEventTeamLive
-                              key={`team-${selectedEvent.id}`}
-                              canManageUsers={teamAccess}
-                              responsibles={securityResponsibles(users, selectedEvent.id, t)}
-                              eventId={selectedEvent.id}
-                              eventSlug={selectedEvent.slug}
-                              onAssignMember={onAssignSecurityZone}
-                              onCreateSecurityAccessLink={onCreateSecurityAccessLink}
-                              onListSecurityUsers={onListSecurityUsers}
-                              onListZones={onListSecurityZones}
-                              reloadToken={zonesReloadToken}
-                            />
+                            <div className="admin-event-workspace__security-stack">
+                              <AdminEventTeamLive
+                                key={`team-${selectedEvent.id}`}
+                                canManageUsers={teamAccess}
+                                responsibles={securityResponsibles(users, selectedEvent.id, t)}
+                                eventId={selectedEvent.id}
+                                eventSlug={selectedEvent.slug}
+                                onAssignMember={onAssignSecurityZone}
+                                onCreateSecurityAccessLink={onCreateSecurityAccessLink}
+                                onListSecurityUsers={onListSecurityUsers}
+                                onListZones={onListSecurityZones}
+                                reloadToken={zonesReloadToken}
+                              />
+                              {/* Excepciones de la entrada en calor: las maneja quien
+                                  arma el equipo (admin.event_team.write); el servidor
+                                  lo vuelve a exigir. */}
+                              {teamAccess ? (
+                                <AdminEventWarmupPasses
+                                  key={`warmup-${selectedEvent.id}`}
+                                  eventSlug={selectedEvent.slug}
+                                />
+                              ) : null}
+                            </div>
                           ),
                         },
                         {
