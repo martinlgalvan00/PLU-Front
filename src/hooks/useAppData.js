@@ -550,16 +550,18 @@ export function useAppData() {
       const epoch = eventsEpochRef.current
       // Por la caché de la visita: la página de Eventos lee esta misma respuesta
       // y no repite el pedido al entrar.
-      const request = fetchResource(PUBLIC_RESOURCE_KEYS.eventsCatalog, fetchPublishedEvents, {
-        force: true,
-      })
+      const request = fetchResource(
+        PUBLIC_RESOURCE_KEYS.eventsCatalog,
+        fresh ? () => fetchPublishedEvents({ fresh: true }) : fetchPublishedEvents,
+        { force: true },
+      )
         .then((remoteEvents) => {
           if (!active) return
           if (eventsEpochRef.current !== epoch) {
             // Respuesta vieja: se descarta y se pide de nuevo una vez.
             if (retriesLeft > 0) {
               refreshInFlight = null
-              void refreshPublicCatalog(retriesLeft - 1)
+              void refreshPublicCatalog(retriesLeft - 1, { fresh })
             }
             return
           }
@@ -586,7 +588,8 @@ export function useAppData() {
           if (refreshInFlight === request) refreshInFlight = null
           if (rerunRequested && refreshInFlight == null) {
             rerunRequested = false
-            void refreshPublicCatalog()
+            // Lo pidió un aviso en vivo: tampoco sirve la copia del CDN.
+            void refreshPublicCatalog(1, { fresh: true })
           }
         })
       refreshInFlight = request
