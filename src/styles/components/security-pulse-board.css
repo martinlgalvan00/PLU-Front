@@ -31,7 +31,6 @@
   align-content: start;
   padding: 12px 14px;
   border: 1px solid var(--admin-status-warning-border);
-  border-inline-start-width: 3px;
   border-radius: 10px;
   background: var(--admin-status-warning-bg);
   color: var(--admin-ink);
