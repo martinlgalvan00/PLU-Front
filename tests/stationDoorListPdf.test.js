@@ -86,7 +86,7 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(Math.round(page.getWidth())).toBe(210)
     expect(Math.round(page.getHeight())).toBe(297)
     const text = pdf.output()
-    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', '3456', 'Entró', 'N.º', 'Nombre', 'DNI', 'Código', 'Tipo', 'Días', 'Hora', '2 personas', '1 ya ingresaron', '10:05', 'Compite Día 1']) {
+    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', '3456', 'Entró', 'N.º', 'Nombre', 'DNI', 'Código', 'Tipo', 'Días', 'Hora', '2 personas', '1 ya ingresaron', '10:05', 'Competidor · compite Día 1']) {
       expect(text).toContain(expected)
     }
     expect(text).not.toContain('7QP')
@@ -104,6 +104,8 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(pdf.getNumberOfPages()).toBeLessThanOrEqual(4)
     const text = buildStationDoorListPdf(many, { locale: 'es', t, compress: false }).output()
     expect(text).toContain('Lista de puerta · Torneo A · continúa')
+    // La hoja que arranca en medio de la P repite la letra.
+    expect(text).toContain('P · sigue')
   })
 
   it('es un listado: ordenado por nombre, numerado y con columnas de una línea', () => {
@@ -124,10 +126,13 @@ describe('lista de respaldo del puesto en PDF', () => {
       { locale: 'es', t },
     )
     expect(rows.map((row) => [row.order, row.name])).toEqual([[1, 'Ana Sol'], [2, 'Bruno Díaz'], [3, 'Zoe Paz']])
-    expect(rows[0]).toMatchObject({ typeShort: 'Entrenador 2 días', daysShort: 'Todos los días', time: '08:40' })
-    expect(rows[1]).toMatchObject({ typeShort: 'Competidor', daysShort: 'Compite Día 2', time: '' })
-    // Entró otro día que el de la lista: lleva la fecha.
-    expect(rows[2]).toMatchObject({ typeShort: 'Público general 1 día', daysShort: '1 día: Día 1', time: '12/12 10:05' })
+    // Pase de 2 días que ya entró: la hora va con el día y la casilla queda
+    // libre (otro día vuelve a entrar).
+    expect(rows[0]).toMatchObject({ typeShort: 'Entrenador 2 días', daysShort: 'Todos los días', time: 'Día 2 08:40', checked: false })
+    // El competidor entra todos los días: el día en que compite va en el tipo.
+    expect(rows[1]).toMatchObject({ typeShort: 'Competidor · compite Día 2', daysShort: 'Todos los días', time: '', checked: false })
+    // Entrada de 1 día ya usada: tildada, con el día.
+    expect(rows[2]).toMatchObject({ typeShort: 'Público general 1 día', daysShort: '1 día: Día 1', time: 'Día 1 10:05', checked: true })
   })
 
   it('los días van cortos y el tipo sin paréntesis ni mayúsculas', () => {
@@ -139,6 +144,9 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(shortDaysText({ kind: 'ticket', access: { mode: 'days', dayIds: ['d2'] } }, days, t)).toBe('Día 2')
     expect(shortDaysText({ kind: 'ticket', access: { mode: 'days', dayIds: ['d1', 'd2'] } }, days, t)).toBe('Todos los días')
     expect(shortDaysText({ kind: 'ticket', access: { mode: 'window' } }, days, t)).toBe('Según vigencia')
+    // Días que no son del evento: en papel, consultar (no "todos los días").
+    expect(shortDaysText({ kind: 'ticket', access: { mode: 'days', dayIds: ['otro'] } }, days, t)).toBe('Consultar al supervisor')
+    expect(shortDaysText({ kind: 'registration', competesDay: days[1], access: { mode: 'all' } }, days, t)).toBe('Todos los días')
     expect(listTypeLabel('PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)')).toBe('Público general 2 días')
     expect(listTypeLabel('Entrada general')).toBe('Entrada general')
     expect(listTypeLabel('VIP')).toBe('Vip')
