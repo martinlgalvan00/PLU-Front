@@ -45,8 +45,9 @@
 /* ---- La pieza ---- */
 
 .share-story__stage {
+  align-content: center;
   display: grid;
-  place-items: center;
+  justify-items: center;
 }
 
 .share-story__preview {
@@ -508,10 +509,46 @@
   transform: translateX(12px);
 }
 
-/* Formato y, en video, la duración: dos selectores apilados. */
+/* Formato, duración e intensidad: cada selector con su rótulo a la vista
+   (antes eran tres barras iguales apiladas y no se entendía cuál era cuál). */
 .share-story__format {
   display: grid;
-  gap: 8px;
+  gap: 14px;
+}
+
+.share-story__field {
+  display: grid;
+  gap: 6px;
+}
+
+.share-story__field-label {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* Aviso bajo la vista previa: sin sonido, o que no pudo reproducirse. */
+.share-story__preview-note {
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 12px 0 0;
+  max-width: 100%;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.share-story__preview-note.is-issue {
+  color: var(--plu-warning-400, #fbbf24);
+}
+
+.share-story__preview-note a {
+  color: var(--color-text-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .share-story__format .segmented-switch {
@@ -689,9 +726,10 @@
     order: 1;
   }
 
+  /* Más baja: así los controles y las acciones entran sin tanto scroll. */
   .share-story__preview {
-    height: min(52vh, 460px);
-    height: min(52dvh, 460px);
+    height: min(46vh, 420px);
+    height: min(46dvh, 420px);
   }
 
   .share-story__designs {

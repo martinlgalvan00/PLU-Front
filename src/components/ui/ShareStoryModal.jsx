@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AtSign,
   Check,
@@ -146,6 +146,18 @@ export default function ShareStoryModal({
   // Qué video está corriendo (diseño y duración): al cambiar de video, el
   // nuevo arranca quieto hasta que avise que se reproduce.
   const [playingKey, setPlayingKey] = useState(null)
+  // Clave del video cuyo navegador no pudo reproducir la vista previa (Safari
+  // del iPhone, por ejemplo): se avisa y se ofrece abrirlo aparte en vez de
+  // dejar un botón que no hace nada.
+  const [issueKey, setIssueKey] = useState(null)
+  // Safari exige `muted` como atributo (React solo lo asigna como propiedad).
+  const setPreviewElement = useCallback((element) => {
+    previewRef.current = element
+    if (!element) return
+    element.muted = true
+    element.defaultMuted = true
+    element.setAttribute('muted', '')
+  }, [])
   const designsKey = designs.map((design) => design.id).join('|')
 
   const hasPhoto = Boolean(photoUrl) || customPhoto > 0
@@ -337,12 +349,23 @@ export default function ShareStoryModal({
   const videoFailed = wantsVideo && activeVideo?.status === 'error'
   const ready = wantsVideo ? videoReady : imageReady
   const playing = videoReady && playingKey === videoKey
+  const previewIssue = videoReady && issueKey === videoKey
 
-  function togglePreview() {
+  async function togglePreview() {
     const element = previewRef.current
     if (!element) return
-    if (element.paused) element.play().catch(() => setPlayingKey(null))
-    else element.pause()
+    if (!element.paused) {
+      element.pause()
+      return
+    }
+    try {
+      if (element.readyState === 0) element.load()
+      await element.play()
+      setIssueKey(null)
+    } catch (error) {
+      setPlayingKey(null)
+      if (error?.name !== 'AbortError') setIssueKey(videoKey)
+    }
   }
 
   function currentFile() {
@@ -457,7 +480,7 @@ export default function ShareStoryModal({
             <>
               <video
                 key={`${videoKey}:video`}
-                ref={previewRef}
+                ref={setPreviewElement}
                 src={activeVideo.url}
                 poster={activeSrc}
                 className="share-story__image share-story__video"
@@ -466,6 +489,9 @@ export default function ShareStoryModal({
                 muted
                 loop
                 playsInline
+                preload="auto"
+                disablePictureInPicture
+                onError={() => setIssueKey(videoKey)}
                 // Con movimiento reducido no arranca solo: queda el póster y el botón.
                 autoPlay={!reducedMotion}
                 onPlay={() => setPlayingKey(videoKey)}
@@ -525,6 +551,18 @@ export default function ShareStoryModal({
             </span>
           ) : null}
         </div>
+        {videoReady ? (
+          previewIssue ? (
+            <p className="share-story__preview-note is-issue" role="alert">
+              {t('shareStory.previewIssue')}{' '}
+              <a href={activeVideo.url} target="_blank" rel="noopener noreferrer">
+                {t('shareStory.previewOpen')}
+              </a>
+            </p>
+          ) : (
+            <p className="share-story__preview-note">{t('shareStory.previewMuted')}</p>
+          )
+        ) : null}
       </div>
 
       <div className="share-story__side">
@@ -584,45 +622,60 @@ export default function ShareStoryModal({
 
         {videoAvailable ? (
           <div className="share-story__format">
-            <SegmentedSwitch
-              active={format}
-              ariaLabel={t('shareStory.formatAria')}
-              onChange={(next) => {
-                setFormat(next)
-                setStatus('idle')
-              }}
-              options={[
-                ['image', t('shareStory.formatImage')],
-                ['video', t('shareStory.formatVideo')],
-              ]}
-            />
-            {wantsVideo ? (
+            <div className="share-story__field">
+              <span className="share-story__field-label" aria-hidden>
+                {t('shareStory.formatLabel')}
+              </span>
               <SegmentedSwitch
-                active={String(duration)}
-                ariaLabel={t('shareStory.durationAria')}
+                active={format}
+                ariaLabel={t('shareStory.formatAria')}
                 onChange={(next) => {
-                  setDuration(Number(next))
+                  setFormat(next)
                   setStatus('idle')
                 }}
-                options={STORY_DURATIONS.map((seconds) => [
-                  String(seconds),
-                  t('shareStory.durationOption', { count: seconds }),
-                ])}
+                options={[
+                  ['image', t('shareStory.formatImage')],
+                  ['video', t('shareStory.formatVideo')],
+                ]}
               />
+            </div>
+            {wantsVideo ? (
+              <div className="share-story__field">
+                <span className="share-story__field-label" aria-hidden>
+                  {t('shareStory.durationLabel')}
+                </span>
+                <SegmentedSwitch
+                  active={String(duration)}
+                  ariaLabel={t('shareStory.durationAria')}
+                  onChange={(next) => {
+                    setDuration(Number(next))
+                    setStatus('idle')
+                  }}
+                  options={STORY_DURATIONS.map((seconds) => [
+                    String(seconds),
+                    t('shareStory.durationOption', { count: seconds }),
+                  ])}
+                />
+              </div>
             ) : null}
             {wantsVideo && !offersDesigns ? (
-              <SegmentedSwitch
-                active={intensity}
-                ariaLabel={t('shareStory.intensityAria')}
-                onChange={(next) => {
-                  setIntensity(next)
-                  setStatus('idle')
-                }}
-                options={STORY_INTENSITIES.map((value) => [
-                  value,
-                  t(`shareStory.intensities.${value}`),
-                ])}
-              />
+              <div className="share-story__field">
+                <span className="share-story__field-label" aria-hidden>
+                  {t('shareStory.intensityLabel')}
+                </span>
+                <SegmentedSwitch
+                  active={intensity}
+                  ariaLabel={t('shareStory.intensityAria')}
+                  onChange={(next) => {
+                    setIntensity(next)
+                    setStatus('idle')
+                  }}
+                  options={STORY_INTENSITIES.map((value) => [
+                    value,
+                    t(`shareStory.intensities.${value}`),
+                  ])}
+                />
+              </div>
             ) : null}
             {wantsVideo ? (
               // La música la pone el atleta en Instagram: le decimos desde dónde,
