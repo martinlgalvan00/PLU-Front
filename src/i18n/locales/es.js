@@ -5789,6 +5789,7 @@ export default {
     pluEyebrow: 'AFILIACIÓN ACTIVA',
     pluHeadlineTop: 'Soy atleta',
     pluHeadlineBottom: 'PLU Argentina',
+    pluValidThrough: 'Vigente hasta',
     season: 'TEMPORADA {{year}}',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',

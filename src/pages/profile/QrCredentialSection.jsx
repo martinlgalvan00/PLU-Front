@@ -461,6 +461,13 @@ export default function QrCredentialSection({
             headlineTop: t('shareStory.pluHeadlineTop'),
             headlineBottom: t('shareStory.pluHeadlineBottom'),
             detail: validUntil ? t('account.qr.validUntil', { date: validUntil }) : '',
+            validThrough: t('shareStory.pluValidThrough'),
+          },
+          // La gala de la afiliación: el año es su acto III y el vencimiento,
+          // la última línea del afiche.
+          membership: {
+            season: credentialSeasonYear,
+            validUntil: membership?.expirationDate ?? null,
           },
         },
       })
@@ -472,6 +479,7 @@ export default function QrCredentialSection({
     events,
     hasCredential,
     locale,
+    membership?.expirationDate,
     membershipCurrent,
     myResults,
     primaryMeet,

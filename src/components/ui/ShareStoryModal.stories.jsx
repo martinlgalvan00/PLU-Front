@@ -45,7 +45,9 @@ const pluDesign = {
       headlineTop: 'Soy atleta',
       headlineBottom: 'PLU Argentina',
       detail: 'Vigente hasta 31 de ene de 2027',
+      validThrough: 'Vigente hasta',
     },
+    membership: { season: '2026', validUntil: '2027-01-31' },
   },
 }
 
@@ -142,27 +144,28 @@ export const EntradaSoloImagen = {
 }
 
 /**
- * Personalización de "Soy atleta PLU": el estilo de luz cambia la pieza
- * (Obsidiana) y, con foto de perfil, el interruptor la saca o la pone.
+ * "Soy atleta PLU" es la misma gala que "Compito en" (11/12): un solo video
+ * con el escudo PLU, el atleta, la temporada y el afiche. Sin estilos ni
+ * perfiles; sale sin foto y la de perfil se pide en el campo Foto.
  */
-export const EstiloYFoto = {
+export const AfiliacionGala = {
   args: { designs: [pluDesign], photoUrl: samplePhoto },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
-    const obsidian = within(dialog).getByRole('radio', { name: 'Obsidiana' })
-    await userEvent.click(obsidian)
-    await expect(obsidian).toHaveAttribute('aria-checked', 'true')
-    await expect(within(dialog).getByRole('radio', { name: 'Atlántico' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    )
-    const photo = within(dialog).getByRole('switch', { name: 'Con mi foto' })
-    await expect(photo).toHaveAttribute('aria-checked', 'true')
-    await userEvent.click(photo)
-    await expect(photo).toHaveAttribute('aria-checked', 'false')
     await expect(
       await within(dialog).findByRole('img', { name: /Soy atleta PLU/ }, { timeout: 8000 }),
     ).toBeInTheDocument()
+    await expect(within(dialog).queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    await expect(within(dialog).queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+    await expect(within(dialog).getByRole('tab', { name: /^Sin foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await userEvent.click(within(dialog).getByRole('tab', { name: /^Con foto/ }))
+    await expect(within(dialog).getByRole('tab', { name: /^Con foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   },
 }

@@ -833,6 +833,20 @@ export function isEventStory(data) {
   return data?.kind === 'event' && Boolean(data?.event?.title)
 }
 
+/**
+ * Si la pieza es "Soy atleta PLU" (la afiliación vigente) con su titular: desde
+ * el 11/12 es la misma gala cinematográfica que "Compito en", con su propio
+ * guion (el escudo PLU solo, el atleta, la temporada y el afiche).
+ */
+export function isPluStory(data) {
+  return data?.kind === 'plu' && Boolean(data?.labels?.headlineBottom)
+}
+
+/** Las piezas que son la gala cinematográfica: un solo video, sin estilos. */
+export function isGalaStory(data) {
+  return isEventStory(data) || isPluStory(data)
+}
+
 /** Un estilo de los ofrecidos (cualquier otro valor cae en el de base). */
 // Perfiles de intensidad: el mismo guion (los tiempos no cambian, así el
 // video sirve para cualquier canción sin depender de un BPM), con más o
@@ -3253,8 +3267,8 @@ export async function prepareStoryScene(data, { duration } = {}) {
   // los que vienen "Próximamente" también, para su miniatura).
   const load =
     DESIGN_MODULES[data.design] ??
-    (isEventStory(data) && storyMode(data.mode) === 'estetico' ? CINEMATIC_MODULE : null)
-  if (load && isEventStory(data)) {
+    (isGalaStory(data) && storyMode(data.mode) === 'estetico' ? CINEMATIC_MODULE : null)
+  if (load && isGalaStory(data)) {
     const { prepareDesignScene } = await load()
     return prepareDesignScene(data, { duration: storyDuration(duration) })
   }
