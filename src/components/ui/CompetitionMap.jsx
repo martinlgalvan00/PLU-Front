@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowRight, MapPin, RotateCcw, WifiOff } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import useEventTravelPlanner from '../../hooks/useEventTravelPlanner.js'
@@ -14,7 +14,35 @@ import { useTheme } from '../../providers/ThemeProvider.jsx'
 import '../../styles/components/competition-map.css'
 import EventTravelPlanner from './EventTravelPlanner.jsx'
 
-const OpenMapCanvas = lazy(() => import('./OpenMapCanvas.jsx'))
+const loadOpenMapCanvas = () => import('./OpenMapCanvas.jsx')
+
+/** Un `lazy` por intento: el que falló queda fallado para siempre. */
+function lazyMapCanvas(attempt) {
+  return Object.assign(lazy(loadOpenMapCanvas), { attempt })
+}
+
+/**
+ * Si el chunk del mapa (MapLibre, ~280 KB) no baja —señal floja en la sede,
+ * un deploy que lo borró—, el `lazy` tira el error hacia arriba y sin este
+ * límite se caía la página entera del evento (medido el 11/12: «Fallo de
+ * render en la vista events:…»). Acá se convierte en el estado `error` que el
+ * mapa ya sabe mostrar: el embed de OSM en la sede y el botón de reintento.
+ */
+class MapChunkBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError?.()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 function useNearViewport(rootMargin = '360px', { eager = false } = {}) {
   const ref = useRef(null)
@@ -395,6 +423,10 @@ export default function CompetitionMap({
   )
 
   const handleStatusChange = useCallback((state) => setProviderState(state), [])
+  const handleChunkError = useCallback(() => setProviderState('error'), [])
+  // Cada reintento arma un `lazy` nuevo (si el chunk ya bajó, el import sale
+  // de la caché del módulo).
+  const OpenMapCanvas = useMemo(() => lazyMapCanvas(canvasKey), [canvasKey])
   const handleRetry = useCallback(() => {
     setProviderState('idle')
     setCanvasKey((value) => value + 1)
@@ -471,31 +503,33 @@ export default function CompetitionMap({
             </>
           ) : null}
           {shouldLoad ? (
-            <Suspense
-              fallback={
-                <div className="competition-map__suspense-fallback" aria-busy="true" role="status">
-                  <span className="competition-map__skeleton-pulse" aria-hidden />
-                  <span>{t('pages.events.map.loadingTitle')}</span>
-                </div>
-              }
-            >
-              <OpenMapCanvas
-                key={canvasKey}
-                events={mappedEvents}
-                instantSelection={selectionIntent === 'keyboard'}
-                language={locale === 'en' ? 'en' : 'es'}
-                onSelectEvent={handleSelect}
-                onStatusChange={handleStatusChange}
-                originLabel={t('pages.events.map.originLabel')}
-                parkingLocations={travelPlanner.parkingState.data?.parking ?? []}
-                reducedMotion={reducedMotion}
-                resetLabel={t('pages.events.map.resetView')}
-                route={travelPlanner.routeState.data}
-                selectedEventId={resolvedSelectedId}
-                theme={theme}
-                userLocation={travelPlanner.userLocation}
-              />
-            </Suspense>
+            <MapChunkBoundary key={canvasKey} onError={handleChunkError}>
+              <Suspense
+                fallback={
+                  <div className="competition-map__suspense-fallback" aria-busy="true" role="status">
+                    <span className="competition-map__skeleton-pulse" aria-hidden />
+                    <span>{t('pages.events.map.loadingTitle')}</span>
+                  </div>
+                }
+              >
+                <OpenMapCanvas
+                  key={canvasKey}
+                  events={mappedEvents}
+                  instantSelection={selectionIntent === 'keyboard'}
+                  language={locale === 'en' ? 'en' : 'es'}
+                  onSelectEvent={handleSelect}
+                  onStatusChange={handleStatusChange}
+                  originLabel={t('pages.events.map.originLabel')}
+                  parkingLocations={travelPlanner.parkingState.data?.parking ?? []}
+                  reducedMotion={reducedMotion}
+                  resetLabel={t('pages.events.map.resetView')}
+                  route={travelPlanner.routeState.data}
+                  selectedEventId={resolvedSelectedId}
+                  theme={theme}
+                  userLocation={travelPlanner.userLocation}
+                />
+              </Suspense>
+            </MapChunkBoundary>
           ) : null}
         </div>
 
