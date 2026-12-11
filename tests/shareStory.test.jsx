@@ -222,7 +222,7 @@ describe('ShareStoryModal', () => {
     expect(renderStoryCard).toHaveBeenCalledTimes(2)
   })
 
-  it('"Compito en" es un solo video: gala sin foto, sin elegir diseño, cierre, estilo ni foto', async () => {
+  it('"Compito en" es un solo video: gala sin foto de entrada, sin elegir diseño, cierre ni estilo', async () => {
     inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
     renderModal({ photoUrl: 'https://example.test/foto.jpg' })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
@@ -237,12 +237,65 @@ describe('ShareStoryModal', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Diseño del video' })).toBeNull()
     expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
     expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
-    expect(screen.queryByTestId('share-story-image-input')).toBeNull()
+    expect(screen.getByRole('tab', { name: /^Sin foto/ }).getAttribute('aria-selected')).toBe('true')
 
     // "Soy atleta PLU" sigue con su estilo de luz y su foto.
     fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
     expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
     expect(screen.getByRole('switch', { name: 'Con mi foto' })).toBeTruthy()
+  })
+
+  it('"Compito en" con foto usa la de perfil y vuelve a sin foto', async () => {
+    inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
+    renderModal({ designs: [designs[0]], photoUrl: 'https://example.test/foto.jpg' })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ photoDataUrl: null }))
+    // Sin foto no hay nada que cambiar.
+    expect(screen.queryByRole('button', { name: 'Usar otra imagen' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Con foto/ }))
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: 'event',
+          design: 'gala',
+          intensity: 'cinematico',
+          photoDataUrl: 'data:image/png;base64,Zm90bw==',
+        }),
+      ),
+    )
+    expect(screen.getByRole('tab', { name: /^Con foto/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Usar otra imagen' })).toBeTruthy()
+
+    // Volver a sin foto reusa el PNG ya dibujado: no se dibuja de nuevo.
+    const calls = renderStoryCard.mock.calls.length
+    fireEvent.click(screen.getByRole('tab', { name: /^Sin foto/ }))
+    expect(screen.getByRole('tab', { name: /^Sin foto/ }).getAttribute('aria-selected')).toBe('true')
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    expect(renderStoryCard.mock.calls.length).toBe(calls)
+  })
+
+  it('"Compito en" sin foto de perfil: con foto abre el selector y usa la imagen elegida', async () => {
+    renderModal({ designs: [designs[0]] })
+    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    const input = screen.getByTestId('share-story-image-input')
+    const openPicker = vi.spyOn(input, 'click')
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Con foto/ }))
+    expect(openPicker).toHaveBeenCalledTimes(1)
+    // Hasta que no elige una imagen, sigue sin foto (cancelar no deja nada a medias).
+    expect(screen.getByRole('tab', { name: /^Sin foto/ }).getAttribute('aria-selected')).toBe('true')
+
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'tarima.jpg', { type: 'image/jpeg' })] },
+    })
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'event', photoDataUrl: 'data:image/jpeg;base64,ZWxlZ2lkYQ==' }),
+      ),
+    )
+    expect(screen.getByRole('tab', { name: /^Con foto/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Cambiar imagen' })).toBeTruthy()
   })
 
   it('con foto de perfil se puede sacar de la pieza; sin foto no hay interruptor', async () => {
@@ -447,6 +500,27 @@ describe('ShareStoryModal', () => {
       // En imagen no hay duración que elegir.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       expect(screen.queryByRole('tab', { name: /^15 s/ })).toBeNull()
+    })
+
+    it('el video de "Compito en" con foto se genera aparte y lleva la foto', async () => {
+      inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
+      renderModal({ designs: [designs[0]], photoUrl: 'https://example.test/foto.jpg' })
+      await fileReady()
+      expect(renderStoryVideo.mock.calls[0][0].photoDataUrl).toBeNull()
+
+      fireEvent.click(screen.getByRole('tab', { name: /^Con foto/ }))
+      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
+      expect(renderStoryVideo.mock.calls[1][0]).toMatchObject({
+        mode: 'estetico',
+        intensity: 'cinematico',
+        photoDataUrl: 'data:image/png;base64,Zm90bw==',
+      })
+      await fileReady()
+
+      // El sin foto ya estaba hecho: volver no lo genera otra vez.
+      fireEvent.click(screen.getByRole('tab', { name: /^Sin foto/ }))
+      await fileReady()
+      expect(renderStoryVideo).toHaveBeenCalledTimes(2)
     })
 
     it('el video de "Compito en" es siempre el estético, sin perfil ni cierre a elegir', async () => {

@@ -41,8 +41,9 @@ import {
 import '../../styles/components/share-story.css'
 
 // "Compito en" tiene un solo video (decisión del usuario, 10/12, ronda 15):
-// la gala cinematográfica sin foto, en atlántico y cinemático. No ofrece
-// diseño, cierre, estilo, perfil ni foto; las demás piezas sí.
+// la gala cinematográfica en atlántico y cinemático. No ofrece diseño, cierre,
+// estilo ni perfil; las demás piezas sí. Sale sin foto, y desde el 11/12 se
+// puede pedir con foto (la de perfil o una del teléfono).
 const EVENT_LOOK = Object.freeze({
   design: STORY_DESIGNS[0],
   mode: STORY_DEFAULT_MODE,
@@ -74,8 +75,8 @@ function canShareFile(file) {
  * segundos), una vez por combinación, y termina en la misma pieza que la
  * imagen: al tocar "Compartir" ya está listo.
  *
- * Personalización: "Compito en" no tiene (un solo video: EVENT_LOOK). Las
- * demás piezas ofrecen el estilo de luz (STORY_STYLES), el perfil del video
+ * Personalización: "Compito en" solo ofrece sin foto / con foto (un solo
+ * video: EVENT_LOOK; sin foto por defecto). Las demás piezas ofrecen el estilo de luz (STORY_STYLES), el perfil del video
  * y, si hay foto de perfil, usarla o no (o cualquier imagen del teléfono). Cada combinación se dibuja una vez y
  * queda guardada mientras el modal está abierto: volver a una ya vista es
  * instantáneo.
@@ -117,6 +118,8 @@ export default function ShareStoryModal({
   const [intensity, setIntensity] = useState(STORY_DEFAULT_INTENSITY)
   const [style, setStyle] = useState(STORY_STYLES[0])
   const [withPhoto, setWithPhoto] = useState(true)
+  // "Compito en" arranca sin foto (es el video elegido); la foto se pide.
+  const [eventPhoto, setEventPhoto] = useState(false)
   // Sube con cada imagen elegida del teléfono (0: la foto de perfil, si hay).
   const [customPhoto, setCustomPhoto] = useState(0)
   const [imageError, setImageError] = useState(false)
@@ -141,13 +144,22 @@ export default function ShareStoryModal({
   const designsKey = designs.map((design) => design.id).join('|')
 
   const hasPhoto = Boolean(photoUrl) || customPhoto > 0
-  const photoSuffix = withPhoto && hasPhoto ? (customPhoto ? `:img${customPhoto}` : ':foto') : ''
+  const suffixFor = (on) => (on && hasPhoto ? (customPhoto ? `:img${customPhoto}` : ':foto') : '')
+  const photoSuffix = suffixFor(withPhoto)
+  const eventPhotoSuffix = suffixFor(eventPhoto)
   const variantOf = (design) =>
-    fixedLook(design) ? `${EVENT_LOOK.style}.${EVENT_LOOK.mode}` : `${style}${photoSuffix}`
+    fixedLook(design)
+      ? `${EVENT_LOOK.style}.${EVENT_LOOK.mode}${eventPhotoSuffix}`
+      : `${style}${photoSuffix}`
   const renderKey = (id) => `${id}|${variantOf(designs.find((design) => design.id === id))}`
   const pieceData = (design) =>
     fixedLook(design)
-      ? { ...design.data, ...EVENT_LOOK, photoDataUrl: null, locale }
+      ? {
+          ...design.data,
+          ...EVENT_LOOK,
+          photoDataUrl: eventPhoto ? photoDataUrlRef.current : null,
+          locale,
+        }
       : {
           ...design.data,
           style,
@@ -158,7 +170,7 @@ export default function ShareStoryModal({
           locale,
         }
   // Lo que cambia los PNG (para el efecto que los dibuja).
-  const variant = `${style}|${locale}${photoSuffix}`
+  const variant = `${style}|${locale}${photoSuffix}|${eventPhotoSuffix}`
 
   // Al abrir (o si cambian los diseños o la foto): todo de cero y la foto
   // inlineada una sola vez.
@@ -171,6 +183,7 @@ export default function ShareStoryModal({
     setVideos({})
     setPhotoToken(0)
     setCustomPhoto(0)
+    setEventPhoto(false)
     setImageError(false)
     videoStatusRef.current = {}
     setFormat(video && canRenderStoryVideo() ? 'video' : 'image')
@@ -246,7 +259,9 @@ export default function ShareStoryModal({
     try {
       photoDataUrlRef.current = await storyImageFromFile(file)
       setImageError(false)
-      setWithPhoto(true)
+      // Elegir una imagen es pedirla en la pieza que se está viendo.
+      if (fixedLook(active)) setEventPhoto(true)
+      else setWithPhoto(true)
       setCustomPhoto((value) => value + 1)
       setStatus('idle')
     } catch {
@@ -555,25 +570,63 @@ export default function ShareStoryModal({
           </div>
         ) : null}
 
-        {videoAvailable ? (
+        {videoAvailable || offersDesigns ? (
           <div className="share-story__format">
-            <div className="share-story__field">
-              <span className="share-story__field-label" aria-hidden>
-                {t('shareStory.formatLabel')}
-              </span>
-              <SegmentedSwitch
-                active={format}
-                ariaLabel={t('shareStory.formatAria')}
-                onChange={(next) => {
-                  setFormat(next)
-                  setStatus('idle')
-                }}
-                options={[
-                  ['image', t('shareStory.formatImage')],
-                  ['video', t('shareStory.formatVideo')],
-                ]}
-              />
-            </div>
+            {videoAvailable ? (
+              <div className="share-story__field">
+                <span className="share-story__field-label" aria-hidden>
+                  {t('shareStory.formatLabel')}
+                </span>
+                <SegmentedSwitch
+                  active={format}
+                  ariaLabel={t('shareStory.formatAria')}
+                  onChange={(next) => {
+                    setFormat(next)
+                    setStatus('idle')
+                  }}
+                  options={[
+                    ['image', t('shareStory.formatImage')],
+                    ['video', t('shareStory.formatVideo')],
+                  ]}
+                />
+              </div>
+            ) : null}
+            {offersDesigns ? (
+              // Sin foto es el video elegido; con foto usa la de perfil o, si
+              // no hay, abre el selector del teléfono en el mismo toque.
+              <div className="share-story__field">
+                <span className="share-story__field-label" aria-hidden>
+                  {t('shareStory.photoLabel')}
+                </span>
+                <SegmentedSwitch
+                  active={eventPhoto && hasPhoto ? 'on' : 'off'}
+                  ariaLabel={t('shareStory.photoAria')}
+                  onChange={(next) => {
+                    setStatus('idle')
+                    if (next === 'off') {
+                      setEventPhoto(false)
+                      return
+                    }
+                    if (hasPhoto) setEventPhoto(true)
+                    else if (photoToken) fileInputRef.current?.click()
+                  }}
+                  options={[
+                    ['off', t('shareStory.photoOff')],
+                    ['on', t('shareStory.photoOn')],
+                  ]}
+                />
+                {eventPhoto && hasPhoto ? (
+                  <button
+                    type="button"
+                    className="share-story__photo share-story__pick share-story__pick--inline"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={16} aria-hidden />
+                    {t(customPhoto ? 'shareStory.changeImage' : 'shareStory.otherImage')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {wantsVideo ? (
               <div className="share-story__field">
                 <span className="share-story__field-label" aria-hidden>
@@ -673,17 +726,18 @@ export default function ShareStoryModal({
               <ImagePlus size={16} aria-hidden />
               {t(customPhoto ? 'shareStory.changeImage' : 'shareStory.pickImage')}
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              hidden
-              data-testid="share-story-image-input"
-              onChange={pickImage}
-            />
           </div>
         )}
-        {imageError && !offersDesigns ? (
+        {/* Uno solo para todas las piezas: "Compito en" lo abre desde su campo Foto. */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          data-testid="share-story-image-input"
+          onChange={pickImage}
+        />
+        {imageError ? (
           <p className="share-story__image-error" role="alert">
             {t('shareStory.imageError')}
           </p>

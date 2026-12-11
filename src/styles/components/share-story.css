@@ -402,6 +402,12 @@
   padding: 0 16px 0 14px;
 }
 
+/* "Compito en", con foto: cambiarla queda debajo del selector, a su medida. */
+.share-story__pick--inline {
+  justify-self: start;
+  margin-top: 2px;
+}
+
 .share-story__pick:disabled {
   cursor: default;
   opacity: 0.5;
