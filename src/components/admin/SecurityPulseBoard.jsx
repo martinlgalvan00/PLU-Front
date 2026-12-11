@@ -120,6 +120,7 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
   const [error, setError] = useState(null)
   const noteId = useId()
   const minutes = minutesSince(issue.answeredAt, now)
+  const topicsText = (issue.topics ?? []).map((topic) => t(`staffPulse.topics.${topic}`)).join(' · ')
 
   const confirm = async (event) => {
     event.preventDefault()
@@ -149,7 +150,8 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
           ))}
         </ul>
       ) : null}
-      <p className="security-pulse__issue-note">{issue.note}</p>
+      {/* Un aviso mandado solo con temas lleva los temas como texto: no repetirlos. */}
+      {issue.note && issue.note !== topicsText ? <p className="security-pulse__issue-note">{issue.note}</p> : null}
       {issue.pendingOffline > 0 || issue.online === false ? (
         <p className="security-pulse__issue-meta">
           <WifiOff size={14} aria-hidden />
@@ -382,7 +384,26 @@ export default function SecurityPulseBoard({
           </div>
 
           <div className="security-pulse__issues">
-            <h4>{t('admin.pulseBoard.openIssuesTitle')}</h4>
+            <div className="security-pulse__issues-head">
+              <h4>{t('admin.pulseBoard.openIssuesTitle')}</h4>
+              {Number.isFinite(totals.oldestOpenMinutes) || Number.isFinite(totals.resolveMedianMinutes) ? (
+                <p>
+                  {[
+                    Number.isFinite(totals.oldestOpenMinutes)
+                      ? t('admin.pulseBoard.oldestOpen', { minutes: totals.oldestOpenMinutes })
+                      : null,
+                    Number.isFinite(totals.resolveMedianMinutes)
+                      ? t('admin.pulseBoard.resolveMedian', {
+                          minutes: totals.resolveMedianMinutes,
+                          count: totals.resolvedInWindow,
+                        })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              ) : null}
+            </div>
             {openIssues.length ? (
               <ul>
                 {openIssues.map((issue) => (

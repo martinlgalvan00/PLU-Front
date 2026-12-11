@@ -108,59 +108,97 @@ describe('StaffPulsePrompt', () => {
   it('antes de la hora no pregunta', () => {
     markPulseAnswered(EVENT, ACCOUNT, Date.now())
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} />)
-    expect(screen.queryByText('¿Está todo OK en tu puesto?')).toBeNull()
+    expect(screen.queryByText('¿Todo OK en tu puesto?')).toBeNull()
   })
 
   it('Sí es un toque: manda, agradece y no vuelve a preguntar hasta dentro de 40 min', async () => {
     due()
     const send = vi.fn().mockResolvedValue({})
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} pendingOffline={2} online send={send} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Sí, todo OK' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Todo OK' }))
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     expect(send.mock.calls[0][0]).toMatchObject({ eventSlug: EVENT, ok: true, pendingOffline: 2, online: true })
-    expect(screen.getByText('Listo, gracias.')).toBeTruthy()
+    expect(screen.getByText('Gracias. La próxima, en 40 min.')).toBeTruthy()
     expect(nextPulseDueAt({ lastAnsweredAt: Date.now(), openedAt: 0 }) - Date.now()).toBeGreaterThan(
       PULSE_INTERVAL_MS - 5_000,
     )
   })
 
-  it('No exige contar qué pasa antes de mandar', async () => {
+  it('Problema: con tocar un tema alcanza; sin tema ni detalle no sale', async () => {
     due()
     const send = vi.fn().mockResolvedValue({})
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={send} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'No, hay un problema' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Avisar a la organización' }))
-    expect(screen.getByRole('alert').textContent).toMatch(/Escribí qué pasa/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Problema' }))
+    // El foco va al título: no se abre el teclado solo.
+    expect(document.activeElement?.textContent).toBe('¿Qué pasa?')
+    fireEvent.click(screen.getByRole('button', { name: 'Avisar' }))
+    expect(screen.getByRole('alert').textContent).toMatch(/Elegí qué pasa/)
     expect(send).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sin señal' }))
-    fireEvent.change(screen.getByLabelText('Contanos qué pasa'), {
-      target: { value: 'En calor no hay señal' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Avisar a la organización' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fila larga' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avisar' }))
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    // Sin detalle escrito, la explicación son los temas.
     expect(send.mock.calls[0][0]).toMatchObject({
       ok: false,
-      note: 'En calor no hay señal',
-      topics: ['signal'],
+      note: 'Sin señal · Fila larga',
+      topics: ['signal', 'crowd'],
     })
+  })
+
+  it('Problema con detalle escrito manda el detalle', async () => {
+    due()
+    const send = vi.fn().mockResolvedValue({})
+    withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={send} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Problema' }))
+    fireEvent.change(screen.getByLabelText('Detalle (opcional)'), {
+      target: { value: 'En calor no hay señal' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Avisar' }))
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0][0]).toMatchObject({ ok: false, note: 'En calor no hay señal' })
+    expect(send.mock.calls[0][0].topics).toBeUndefined()
+  })
+
+  it('Escape vuelve a la pregunta; nombra el puesto', async () => {
+    due()
+    withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} gate="Puerta 1" send={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Problema' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Sin señal' }), { key: 'Escape' })
+    expect(screen.getByText('¿Todo OK en Puerta 1?')).toBeTruthy()
+  })
+
+  it('sin contestar en 90 s se achica a una pastilla que vuelve a abrirse', async () => {
+    due()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} />)
+      await screen.findByText('¿Todo OK en tu puesto?')
+      act(() => vi.advanceTimersByTime(91_000))
+      expect(screen.queryByRole('button', { name: 'Todo OK' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '¿Todo OK?' }))
+      expect(screen.getByRole('button', { name: 'Todo OK' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('se esconde mientras hay un ingreso en pantalla y vuelve al liberarse', async () => {
     due()
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} />)
-    await screen.findByText('¿Está todo OK en tu puesto?')
+    await screen.findByText('¿Todo OK en tu puesto?')
     act(() => setDoorBusy(true))
-    expect(screen.queryByText('¿Está todo OK en tu puesto?')).toBeNull()
+    expect(screen.queryByText('¿Todo OK en tu puesto?')).toBeNull()
     act(() => setDoorBusy(false))
-    expect(screen.getByText('¿Está todo OK en tu puesto?')).toBeTruthy()
+    expect(screen.getByText('¿Todo OK en tu puesto?')).toBeTruthy()
   })
 
   it('no tapa una ficha que espera Pasa/No pasa', async () => {
     due()
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} hidden send={vi.fn()} />)
     await act(async () => {})
-    expect(screen.queryByText('¿Está todo OK en tu puesto?')).toBeNull()
+    expect(screen.queryByText('¿Todo OK en tu puesto?')).toBeNull()
   })
 })
 
@@ -347,5 +385,22 @@ describe('SecurityPulseBoard: pedir chequeo', () => {
     fireEvent.click(screen.getByRole('button', { name: /Pedir chequeo ahora/ }))
     await waitFor(() => expect(onRequest).toHaveBeenCalledWith(EVENT, 'Corte de luz'))
     expect(await screen.findByText(/la pregunta les aparece ahora/)).toBeTruthy()
+  })
+})
+
+describe('SecurityPulseBoard: aviso solo con temas', () => {
+  it('no repite los temas como texto', async () => {
+    const issue = {
+      id: 'i9', name: 'Beto', gate: 'Calor', ok: false, note: 'Sin señal · Fila larga',
+      topics: ['signal', 'crowd'], answeredAt: new Date().toISOString(), status: 'open',
+    }
+    const onLoad = vi.fn().mockResolvedValue({
+      serverNow: new Date().toISOString(), totals: { activePeople: 1, openIssues: 1, oldestOpenMinutes: 3 },
+      people: [], series: [], openIssues: [issue], issues: [issue], releases: [],
+    })
+    withI18n(<SecurityPulseBoard eventSlug={EVENT} onLoad={onLoad} />)
+    expect(await screen.findByText('El más viejo espera hace 3 min')).toBeTruthy()
+    expect(screen.queryByText('Sin señal · Fila larga')).toBeNull()
+    expect(screen.getAllByText('Sin señal').length).toBeGreaterThan(0)
   })
 })

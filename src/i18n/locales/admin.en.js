@@ -8078,6 +8078,8 @@ export default {
     requestAnswered: '{{answered}} of {{expected}} answered',
     requestMissing: 'Missing: {{names}}',
     errorsColumn: 'Errors 1 h',
+    oldestOpen: 'Oldest waiting for {{minutes}} min',
+    resolveMedian: 'Resolved in {{minutes}} min (median of {{count}})',
     title: 'Team pulse',
     lead: 'Every {{minutes}} min, everyone working the gate answers whether everything is OK. Every “No” lands here with its explanation so you can go fix it.',
     live: 'Live · {{time}}',

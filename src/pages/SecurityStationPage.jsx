@@ -1300,6 +1300,7 @@ export default function SecurityStationPage({
           accountId={accountId}
           pendingOffline={offline.pending}
           online={online}
+          gate={zoneName || null}
           hidden={Boolean(candidate) || busy || exitOpen}
         />
       ) : null}
