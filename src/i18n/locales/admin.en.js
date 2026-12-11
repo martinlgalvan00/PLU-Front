@@ -2996,6 +2996,13 @@ export default {
         athlete: 'Athlete',
         ticket: 'Ticket',
         syncNow: 'Send now',
+        chipSynced: 'All synced',
+        syncedTitle: 'All synced',
+        syncedHint: 'Entries from this phone are already in the system. If the signal drops, keep scanning: they are saved here and sent on their own.',
+        sentTitle: 'Just sent',
+        statusWaiting: 'Waiting',
+        statusSending: 'Sending…',
+        statusSent: 'Sent {{time}}',
         close: 'Close list',
       },
       savedOnDevice:

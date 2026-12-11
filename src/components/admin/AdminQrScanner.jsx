@@ -7,6 +7,7 @@ import {
   FlashlightOff,
   Mic,
   RefreshCw,
+  ScanLine,
   Shrink,
   Smartphone,
   SwitchCamera,
@@ -86,6 +87,13 @@ export default function AdminQrScanner({
   // El resultado en pantalla pide volver a leer el mismo código (escaneo en
   // duda): el QR que sigue quieto en el recuadro se vuelve a leer.
   rescanReady = false,
+  // Cada cambio suelta el código retenido: el mismo QR se puede volver a leer
+  // enseguida ("Escanear otra" del puesto).
+  rescanKey = 0,
+  // Botón abajo al centro de la imagen, mientras hay un veredicto en pantalla:
+  // un toque lo limpia y la cámara sigue leyendo.
+  rescanLabel = '',
+  onRescan = null,
   // Texto del botón del código manual cuando enviar no registra (el puesto
   // con confirmación dice "Verificar", no "Registrar").
   manualSubmitLabel,
@@ -164,6 +172,11 @@ export default function AdminQrScanner({
   useEffect(() => {
     rescanReadyRef.current = rescanReady
   }, [rescanReady])
+
+  useEffect(() => {
+    if (!rescanKey) return
+    lastScanRef.current = { value: '', at: 0 }
+  }, [rescanKey])
   useEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
@@ -826,6 +839,13 @@ export default function AdminQrScanner({
                 </span>
               </div>
             )}
+
+            {!cameraBlocked && onRescan && rescanLabel ? (
+              <button type="button" className="admin-checkin-scanner__rescan" onClick={onRescan}>
+                <ScanLine size={18} aria-hidden />
+                {rescanLabel}
+              </button>
+            ) : null}
 
             {!cameraBlocked && !cameraReady && (
               <div className="admin-checkin-scanner__starting" aria-hidden>

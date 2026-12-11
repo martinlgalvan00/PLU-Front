@@ -3040,6 +3040,13 @@ export default {
         ticket: 'Entrada',
         syncNow: 'Enviar ahora',
         close: 'Cerrar lista',
+        chipSynced: 'Todo sincronizado',
+        syncedTitle: 'Todo sincronizado',
+        syncedHint: 'Los ingresos de este teléfono ya están en el sistema. Si se corta la señal, seguí escaneando: se guardan acá y se envían solos.',
+        sentTitle: 'Enviados recién',
+        statusWaiting: 'En espera',
+        statusSending: 'Enviando…',
+        statusSent: 'Enviado {{time}}',
       },
       savedOnDevice:
         'Sin internet. El ingreso queda en este teléfono y se registra solo cuando vuelva la señal.',
