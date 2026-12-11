@@ -207,6 +207,56 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
  * qué pasa), quién dejó de contestar y cuántos ingresos esperan señal en los
  * teléfonos. Los "No" quedan abiertos hasta que alguien los marca resueltos.
  */
+/**
+ * Una fila por área (zona del evento): de un vistazo qué puesto está en orden,
+ * cuál se atrasó y cuál quedó en silencio. Sigue el orden del evento para que
+ * cada puesto esté siempre en el mismo lugar.
+ */
+function PulseAreas({ areas, timeFormatter, t }) {
+  return (
+    <section className="security-pulse__areas" aria-labelledby="security-pulse-areas-title">
+      <h4 id="security-pulse-areas-title">{t('admin.pulseBoard.areasTitle')}</h4>
+      {areas.length ? (
+        <ul aria-label={t('admin.pulseBoard.areasLabel')}>
+          {areas.map((area) => {
+            const counts = [
+              area.assigned
+                ? t('admin.pulseBoard.areaAnswered', { active: area.active, assigned: area.assigned })
+                : area.zone
+                  ? t('admin.pulseBoard.areaNobody')
+                  : t('admin.pulseBoard.areaActive', { active: area.active }),
+              area.late ? t('admin.pulseBoard.areaLate', { count: area.late }) : null,
+              area.openIssues ? t('admin.pulseBoard.areaOpen', { count: area.openIssues }) : null,
+              area.lastAnsweredAt
+                ? t('admin.pulseBoard.areaLast', { time: timeFormatter.format(new Date(area.lastAnsweredAt)) })
+                : null,
+            ].filter(Boolean)
+            return (
+              <li key={`${area.zone ? 'z' : 'g'}:${area.name ?? ''}`} className="security-pulse__area" data-state={area.state}>
+                <div className="security-pulse__area-head">
+                  <strong>{area.name ?? t('admin.pulseBoard.areaLoose')}</strong>
+                  <span className="security-pulse__area-state">
+                    <i aria-hidden />
+                    {t(`admin.pulseBoard.areaState.${area.state}`)}
+                  </span>
+                </div>
+                <p className="security-pulse__area-meta">{counts.join(' · ')}</p>
+                {area.silentMembers?.length && area.state !== 'idle' ? (
+                  <p className="security-pulse__area-missing">
+                    {t('admin.pulseBoard.areaMissing', { names: area.silentMembers.join(', ') })}
+                  </p>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="admin-event-security__empty">{t('admin.pulseBoard.areasEmpty')}</p>
+      )}
+    </section>
+  )
+}
+
 export default function SecurityPulseBoard({
   eventSlug,
   onLoad = getStaffPulseBoard,
@@ -341,6 +391,8 @@ export default function SecurityPulseBoard({
             onDone={reload}
             t={t}
           />
+
+          <PulseAreas areas={data.areas ?? []} timeFormatter={timeFormatter} t={t} />
 
           <div className="admin-command-center__kpis security-pulse__kpis" role="group" aria-label={t('admin.pulseBoard.kpisLabel')}>
             <AnalyticsStatTile

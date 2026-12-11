@@ -398,3 +398,102 @@
   color: var(--admin-status-warning);
   font-weight: 650;
 }
+
+/* Por área: una fila por zona del evento, en el orden del evento. */
+.security-pulse__areas {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.security-pulse__areas h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__areas > ul {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__area {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  --area-tone: var(--admin-muted);
+}
+
+.security-pulse__area[data-state='ok'] {
+  --area-tone: var(--admin-status-success);
+}
+
+.security-pulse__area[data-state='late'],
+.security-pulse__area[data-state='silent'] {
+  --area-tone: var(--admin-status-warning);
+  border-color: var(--admin-status-warning-border);
+}
+
+.security-pulse__area[data-state='issue'] {
+  --area-tone: var(--admin-status-danger);
+  border-color: var(--admin-status-danger-border);
+  background: var(--admin-status-danger-bg);
+}
+
+.security-pulse__area[data-state='idle'] {
+  color: var(--admin-muted);
+}
+
+.security-pulse__area-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.security-pulse__area-head strong {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.security-pulse__area-state {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--area-tone);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.security-pulse__area-state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.security-pulse__area-meta,
+.security-pulse__area-missing {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__area-missing {
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}

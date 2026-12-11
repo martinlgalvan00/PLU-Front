@@ -49,9 +49,10 @@ export default function StaffPulsePrompt({
   /** La pantalla tiene algo que no se puede tapar (una ficha esperando Pasa/No pasa). */
   hidden = false,
   send,
+  fetchRequest,
 }) {
   const { t } = useI18n()
-  const pulse = useStaffPulse({ eventSlug, accountId, pendingOffline, online, send })
+  const pulse = useStaffPulse({ eventSlug, accountId, pendingOffline, online, send, fetchRequest })
   const [mode, setMode] = useState('ask')
   const [collapsed, setCollapsed] = useState(false)
   const [note, setNote] = useState('')
@@ -63,11 +64,17 @@ export default function StaffPulsePrompt({
   const issueTitleRef = useRef(null)
   const requestId = pulse.request?.id ?? null
 
-  // Pregunta nueva (o un pedido de la organización): arranca abierta y limpia.
+  // Pregunta nueva: arranca abierta y limpia. Un pedido de la organización que
+  // llega con la pregunta ya abierta solo la despliega: no borra un «Problema»
+  // a medio contar.
+  const wasOpenRef = useRef(false)
   useEffect(() => {
+    const wasOpen = wasOpenRef.current
+    wasOpenRef.current = pulse.open
     if (!pulse.open) return
-    setMode('ask')
     setCollapsed(false)
+    if (wasOpen) return
+    setMode('ask')
     setNote('')
     setTopics([])
     setTried(false)

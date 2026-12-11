@@ -204,7 +204,7 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
-import { PULSE_TOPICS, createStaffPulseRepository } from '../modules/checkin/staffPulse.js'
+import { PULSE_TOPICS, createStaffPulseRepository, summarizePulseAreas } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
   buildTicketConfirmationDelivery,
@@ -755,6 +755,9 @@ const staffPulseSchema = z
     release: z.string().trim().max(60).optional(),
     deviceId: z.string().trim().max(120).optional(),
     answeredAt: z.string().trim().max(40).optional(),
+    // Hora del teléfono al mandar: con `answeredAt` da cuánto esperó en la
+    // cola, sin depender de que el reloj del teléfono esté en hora.
+    sentAt: z.string().trim().max(40).optional(),
     // Telemetría que manda el teléfono solo: errores de la app desde la
     // respuesta anterior y el pedido de chequeo al que contesta.
     clientErrors: z.number().int().min(0).max(100_000).optional(),
@@ -2872,6 +2875,48 @@ export function createTicketRoutes({
     return { ...credential, registration: Object.assign({}, credential.registration, ...patches) }
   }
 
+  /**
+   * Zonas del evento con su gente asignada, para el estado por área del
+   * pulso. Si Prisma falla, el tablero sigue con las áreas que salen de las
+   * respuestas: es contexto, no puede tirar Métricas.
+   */
+  async function pulseZones(eventSlug) {
+    try {
+      const zones = await getPrisma().eventSecurityZone.findMany({
+        where: { eventSlug },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          name: true,
+          shiftStart: true,
+          shiftEnd: true,
+          members: {
+            where: { status: 'active' },
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { displayName: true, firstName: true, lastName: true } },
+            },
+          },
+        },
+      })
+      return zones.map((zone) => ({
+        name: zone.name,
+        shiftStart: zone.shiftStart,
+        shiftEnd: zone.shiftEnd,
+        members: zone.members.map((member) => ({
+          id: member.id,
+          name:
+            member.profile?.displayName ||
+            [member.profile?.firstName, member.profile?.lastName].filter(Boolean).join(' ').trim() ||
+            member.email,
+        })),
+      }))
+    } catch (error) {
+      console.warn('[pulse] no se pudieron leer las zonas del evento', error?.message ?? error)
+      return []
+    }
+  }
+
   async function scannerZoneScope(req) {
     const zoneId = req.auth?.user?.securityZoneId
     if (!zoneId) return null
@@ -3174,8 +3219,22 @@ export function createTicketRoutes({
         }
         const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const [summary, zones] = await Promise.all([
+          pulseRepo().summary(eventId, { windowHours: hours }),
+          pulseZones(req.params.eventSlug),
+        ])
+        const areas = summarizePulseAreas(
+          summary.people,
+          summary.openIssues,
+          zones,
+          Date.parse(summary.serverNow) || Date.now(),
+        )
         res.set('Cache-Control', 'private, no-store')
-        res.json(await pulseRepo().summary(eventId, { windowHours: hours }))
+        res.json({
+          ...summary,
+          totals: { ...summary.totals, silentAreas: areas.filter((area) => area.state === 'silent').length },
+          areas,
+        })
       } catch (error) {
         next(error)
       }
@@ -3197,7 +3256,9 @@ export function createTicketRoutes({
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
         const request = await pulseRepo().latestRequest(eventId)
         res.set('Cache-Control', 'no-store')
-        res.json({ request })
+        // La hora del servidor deja que el teléfono compare el pedido con su
+        // propio reloj aunque esté corrido.
+        res.json({ request, serverNow: new Date().toISOString() })
       } catch (error) {
         next(error)
       }

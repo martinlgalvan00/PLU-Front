@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StaffPulsePrompt from '../src/components/security/StaffPulsePrompt.jsx'
 import SecurityPulseBoard from '../src/components/admin/SecurityPulseBoard.jsx'
@@ -102,6 +102,30 @@ describe('cola sin señal', () => {
   })
 })
 
+describe('cola: lo que no se puede perder', () => {
+  it('una respuesta que entra mientras se vacía la cola sale en la misma tanda', async () => {
+    enqueuePulse({ id: 'viejo', eventSlug: EVENT, ok: true, answeredAt: new Date().toISOString() }, ACCOUNT)
+    let release
+    const send = vi.fn().mockImplementationOnce(() => new Promise((resolve) => (release = resolve))).mockResolvedValue({})
+    const first = flushPulseOutbox(send, ACCOUNT)
+    enqueuePulse({ id: 'nuevo', eventSlug: EVENT, ok: false, note: 'Cámara', answeredAt: new Date().toISOString() }, ACCOUNT)
+    const second = flushPulseOutbox(send, ACCOUNT)
+    release({})
+    await first
+    await expect(second).resolves.toMatchObject({ left: 0 })
+    expect(send.mock.calls.map(([item]) => item.id)).toEqual(['viejo', 'nuevo'])
+    expect(send.mock.calls[0][0].sentAt).toEqual(expect.any(String))
+  })
+
+  it('con la sesión vencida (401) la respuesta espera; un 403 no se reintenta', async () => {
+    enqueuePulse({ id: 'p1', eventSlug: EVENT, ok: true, answeredAt: new Date().toISOString() }, ACCOUNT)
+    const expired = vi.fn().mockRejectedValue(Object.assign(new Error('sesión'), { status: 401 }))
+    await expect(flushPulseOutbox(expired, ACCOUNT)).resolves.toMatchObject({ sent: 0, left: 1 })
+    const forbidden = vi.fn().mockRejectedValue(Object.assign(new Error('no'), { status: 403 }))
+    await expect(flushPulseOutbox(forbidden, ACCOUNT)).resolves.toMatchObject({ left: 0 })
+  })
+})
+
 describe('StaffPulsePrompt', () => {
   const due = () => markPulseAnswered(EVENT, ACCOUNT, Date.now() - PULSE_INTERVAL_MS - 1_000)
 
@@ -194,6 +218,48 @@ describe('StaffPulsePrompt', () => {
     expect(screen.getByText('¿Todo OK en tu puesto?')).toBeTruthy()
   })
 
+  it('al abrir el puesto levanta un pedido de chequeo reciente aunque no sea la hora', async () => {
+    markPulseAnswered(EVENT, ACCOUNT, Date.now() - 60_000)
+    const fetchRequest = vi.fn().mockResolvedValue({
+      request: { id: 'r1', requestedAt: new Date(Date.now() - 1_000).toISOString(), requestedBy: 'Agustín' },
+      serverNow: new Date().toISOString(),
+    })
+    withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} fetchRequest={fetchRequest} />)
+    expect(await screen.findByRole('button', { name: 'Todo OK' })).toBeTruthy()
+    expect(fetchRequest).toHaveBeenCalledWith(EVENT)
+  })
+
+  it('con el reloj del teléfono adelantado igual abre el pedido', async () => {
+    // El teléfono va 20 min adelantado: contestó "a las 12:10" de su reloj, que
+    // en el servidor fueron las 11:50; el pedido es de las 12:00 del servidor.
+    const skew = 20 * 60_000
+    markPulseAnswered(EVENT, ACCOUNT, Date.now() - 10 * 60_000)
+    const serverNow = Date.now() - skew
+    const fetchRequest = vi.fn().mockResolvedValue({
+      request: { id: 'r2', requestedAt: new Date(serverNow - 5 * 60_000).toISOString() },
+      serverNow: new Date(serverNow).toISOString(),
+    })
+    withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} fetchRequest={fetchRequest} />)
+    expect(await screen.findByRole('button', { name: 'Todo OK' })).toBeTruthy()
+  })
+
+  it('un pedido que llega mientras cuenta un Problema no le borra lo que eligió', async () => {
+    due()
+    const fetchRequest = vi.fn().mockResolvedValue({ request: null })
+    withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={vi.fn()} fetchRequest={fetchRequest} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Problema' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sin señal' }))
+    fetchRequest.mockResolvedValue({
+      request: { id: 'r3', requestedAt: new Date().toISOString() },
+      serverNow: new Date().toISOString(),
+    })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => expect(fetchRequest).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Sin señal' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('no tapa una ficha que espera Pasa/No pasa', async () => {
     due()
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} hidden send={vi.fn()} />)
@@ -269,6 +335,28 @@ describe('SecurityPulseBoard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
     await waitFor(() => expect(onResolve).toHaveBeenCalledWith(EVENT, 'i1', 'Le llevamos un router'))
     await waitFor(() => expect(onLoad).toHaveBeenCalledTimes(2))
+  })
+
+  it('por área: en orden, en silencio con quién falta, y el motivo en el veredicto', async () => {
+    const onLoad = vi.fn().mockResolvedValue({
+      ...board,
+      totals: { ...board.totals, openIssues: 0, silentAreas: 1 },
+      openIssues: [],
+      areas: [
+        { name: 'Puerta 1', zone: true, onShift: true, state: 'ok', assigned: 2, active: 2, ok: 2, late: 0, issue: 0, openIssues: 0, silentMembers: [], lastAnsweredAt: new Date().toISOString() },
+        { name: 'Calor', zone: true, onShift: true, state: 'silent', assigned: 1, active: 0, ok: 0, late: 0, issue: 0, openIssues: 0, silentMembers: ['Caro'], lastAnsweredAt: null },
+        { name: null, zone: false, onShift: true, state: 'ok', assigned: 0, active: 1, ok: 1, late: 0, issue: 0, openIssues: 0, silentMembers: [], lastAnsweredAt: null },
+      ],
+    })
+    withI18n(<SecurityPulseBoard eventSlug={EVENT} onLoad={onLoad} />)
+    const list = await screen.findByRole('list', { name: 'Estado de cada área' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items.map((item) => item.getAttribute('data-state'))).toEqual(['ok', 'silent', 'ok'])
+    expect(within(items[0]).getByText(/2 de 2 contestaron/)).toBeTruthy()
+    expect(within(items[1]).getByText('Sin respuestas')).toBeTruthy()
+    expect(within(items[1]).getByText('Faltan: Caro')).toBeTruthy()
+    expect(within(items[2]).getByText('Sin puesto asignado')).toBeTruthy()
+    expect(screen.getByText('Áreas en turno sin ninguna respuesta: 1')).toBeTruthy()
   })
 
   it('sin la migración lo dice en vez de un error genérico', async () => {

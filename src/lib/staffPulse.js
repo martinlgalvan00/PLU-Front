@@ -136,12 +136,17 @@ function removeFromOutbox(id) {
   writeJson(OUTBOX_KEY, readPulseOutbox().filter((item) => item.id !== id))
 }
 
-/** ¿Vale la pena reintentar? Red caída, 5xx, 408 o 429 sí; un 4xx no va a cambiar. */
+/**
+ * ¿Vale la pena reintentar? Red caída, 5xx, 408 o 429 sí. Un 401 también: la
+ * sesión venció en la puerta y la respuesta sale cuando vuelva a entrar (la
+ * cola es por cuenta, nunca sale a nombre de otra). El resto de los 4xx no
+ * va a cambiar.
+ */
 export function isRetryablePulseError(error) {
   const status = Number(error?.status)
   if (!Number.isFinite(status) || status === 0) return true
   if (status === 503 && error?.body?.code === 'pulse_unavailable') return false
-  return status >= 500 || status === 408 || status === 429
+  return status >= 500 || status === 401 || status === 408 || status === 429
 }
 
 let flushing = null
@@ -153,14 +158,18 @@ let flushing = null
  * @returns {Promise<{ sent: number, left: number, unavailable: boolean }>}
  */
 export function flushPulseOutbox(send, owner) {
-  if (flushing) return flushing
+  // El vaciado en curso leyó la cola antes: una respuesta que entró después
+  // sale en una pasada más, apenas termine (si no, esperaba a la próxima).
+  if (flushing) return flushing.then(() => flushPulseOutbox(send, owner))
   flushing = (async () => {
     let sent = 0
     let unavailable = false
     const mine = readPulseOutbox().filter((item) => item.owner === String(owner ?? ''))
     for (const { owner: _owner, ...item } of mine) {
       try {
-        await send(item)
+        // La hora de envío deja que el servidor corrija un reloj de teléfono
+        // corrido: lo que pasó entre contestar y mandar es lo único que cuenta.
+        await send({ ...item, sentAt: new Date().toISOString() })
         removeFromOutbox(item.id)
         sent += 1
       } catch (error) {

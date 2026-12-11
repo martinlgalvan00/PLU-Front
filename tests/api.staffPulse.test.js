@@ -6,6 +6,7 @@ import {
   createStaffPulseRepository,
   pulseDisplayName,
   pulsePersonState,
+  summarizePulseAreas,
   summarizePulseRequest,
   summarizePulses,
 } from '../server/modules/checkin/staffPulse.js'
@@ -93,6 +94,19 @@ describe('clampAnsweredAt', () => {
     expect(clampAnsweredAt(new Date(NOW + 10 * 60_000).toISOString(), NOW)).toBe(minutesAgo(0))
     expect(clampAnsweredAt(minutesAgo(60 * 24), NOW)).toBe(minutesAgo(0))
     expect(clampAnsweredAt('cualquier cosa', NOW)).toBe(minutesAgo(0))
+  })
+})
+
+describe('clampAnsweredAt con la hora de envío', () => {
+  it('usa solo la espera en la cola: un teléfono adelantado o atrasado no corre la hora', () => {
+    // Teléfono 25 min adelantado, contestó y mandó 4 min después.
+    const ahead = clampAnsweredAt(new Date(NOW + 25 * 60_000 - 4 * 60_000).toISOString(), NOW, new Date(NOW + 25 * 60_000).toISOString())
+    expect(ahead).toBe(new Date(NOW - 4 * 60_000).toISOString())
+    // Teléfono 2 h atrasado, mandó al instante.
+    const behind = clampAnsweredAt(new Date(NOW - 2 * 60 * 60_000).toISOString(), NOW, new Date(NOW - 2 * 60 * 60_000).toISOString())
+    expect(behind).toBe(new Date(NOW).toISOString())
+    // Una espera imposible (envío antes de contestar) toma la del servidor.
+    expect(clampAnsweredAt(new Date(NOW).toISOString(), NOW, new Date(NOW - 60_000).toISOString())).toBe(new Date(NOW).toISOString())
   })
 })
 
@@ -231,9 +245,9 @@ function session(user) {
   return { user: { id: 'staff-1', email: 'staff@plu.test', name: 'Staff Uno', ...user } }
 }
 
-function buildApp(staffPulseRepository) {
+function buildApp(staffPulseRepository, prisma = {}) {
   return createApp({
-    prisma: {},
+    prisma,
     staffPulseRepository,
     ticketRepository: { resolveEventIdBySlug: async () => EVENT_ID },
     env: { ...process.env, NODE_ENV: 'test' },
@@ -542,5 +556,109 @@ describe('tiempos de atención de los problemas', () => {
     const summary = summarizePulses([row({ answered_at: minutesAgo(5) })], [], { now: NOW })
     expect(summary.totals.resolveMedianMinutes).toBeNull()
     expect(summary.totals.oldestOpenMinutes).toBeNull()
+  })
+})
+
+describe('señal y cola del teléfono', () => {
+  it('solo cuentan respuestas de menos de 50 min', () => {
+    const summary = summarizePulses(
+      [
+        row({ id: 'a', account_id: 'u1', online: false, pending_offline: 3, answered_at: minutesAgo(70) }),
+        row({ id: 'b', account_id: 'u2', online: false, pending_offline: 2, answered_at: minutesAgo(10) }),
+      ],
+      [],
+      { now: NOW },
+    )
+    expect(summary.totals).toMatchObject({ offlinePeople: 1, pendingOffline: 2, activePeople: 2 })
+  })
+})
+
+describe('estado por área', () => {
+  const zones = [
+    { name: 'Puerta 1', members: [{ id: 'u1', name: 'Ana' }, { id: 'u2', name: 'Beto' }] },
+    { name: 'Calentamiento', members: [{ id: 'u3', name: 'Caro' }] },
+    { name: 'Puerta 2', members: [] },
+    {
+      name: 'Puerta noche',
+      shiftStart: new Date(NOW + 3 * 60 * 60_000).toISOString(),
+      members: [{ id: 'u9', name: 'Nico' }],
+    },
+  ]
+
+  it('cuenta por zona asignada, marca el área en silencio y nombra a quién falta', () => {
+    const summary = summarizePulses(
+      [
+        row({ id: 'a', account_id: 'u1', gate: 'Puerta 1', answered_at: minutesAgo(5) }),
+        // Sin zona asignada: cuenta por el puesto con el que contestó.
+        row({ id: 'b', account_id: 'admin', account_label: 'Nico Admin', gate: null, answered_at: minutesAgo(8) }),
+      ],
+      [],
+      { now: NOW },
+    )
+    const areas = summarizePulseAreas(summary.people, summary.openIssues, zones, NOW)
+    expect(areas.map((area) => [area.name, area.state])).toEqual([
+      ['Puerta 1', 'ok'],
+      ['Calentamiento', 'silent'],
+      ['Puerta 2', 'idle'],
+      ['Puerta noche', 'idle'],
+      [null, 'ok'],
+    ])
+    expect(areas[0]).toMatchObject({ assigned: 2, active: 1, ok: 1, silentMembers: ['Beto'] })
+    expect(areas[1]).toMatchObject({ assigned: 1, active: 0, silentMembers: ['Caro'] })
+    // Fuera de turno no se espera respuesta: no se nombra a nadie.
+    expect(areas[3]).toMatchObject({ onShift: false, silentMembers: [] })
+  })
+
+  it('un problema abierto pone el área en rojo aunque la persona ya no esté activa', () => {
+    const open = row({ id: 'x', account_id: 'u3', gate: 'Calentamiento', ok: false, status: 'open', note: 'Cámara', answered_at: minutesAgo(200) })
+    const summary = summarizePulses([], [open], { now: NOW })
+    const areas = summarizePulseAreas(summary.people, summary.openIssues, zones, NOW)
+    expect(areas.find((area) => area.name === 'Calentamiento')).toMatchObject({ state: 'issue', openIssues: 1 })
+  })
+
+  it('una persona atrasada pone el área en atrasada; si cambió de zona cuenta en la nueva', () => {
+    const summary = summarizePulses(
+      [row({ id: 'c', account_id: 'u3', gate: 'Puerta 1', answered_at: minutesAgo(70) })],
+      [],
+      { now: NOW },
+    )
+    const areas = summarizePulseAreas(summary.people, summary.openIssues, zones, NOW)
+    expect(areas.find((area) => area.name === 'Calentamiento')).toMatchObject({ state: 'late', late: 1, active: 1 })
+    expect(areas.find((area) => area.name === 'Puerta 1')).toMatchObject({ state: 'silent', active: 0 })
+  })
+
+  it('el tablero trae las áreas y el total de áreas en silencio; sin zonas no se rompe', async () => {
+    const summary = vi.fn(async () =>
+      summarizePulses([row({ id: 'a', account_id: 'u1', answered_at: minutesAgo(5) })], [], { now: NOW }),
+    )
+    const findMany = vi.fn(async () => [
+      { name: 'Puerta', shiftStart: null, shiftEnd: null, members: [{ id: 'u1', email: 'ana@plu.test', profile: { displayName: null, firstName: 'Ana', lastName: 'Pérez' } }] },
+      { name: 'Calor', shiftStart: null, shiftEnd: null, members: [{ id: 'u3', email: 'caro@plu.test', profile: null }] },
+    ])
+    const admin = session({ role: 'admin_plu_arg', permissions: ['admin.checkin.execute', 'admin.checkin.audit', 'admin.audit.read'] })
+    let server = await listen(buildApp({ summary }, { eventSecurityZone: { findMany } }))
+    try {
+      readSessionFromRequest.mockResolvedValue(admin)
+      const body = await (await request(server, 'GET', '/api/tickets/checkin/pulse/torneo')).json()
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { eventSlug: 'torneo' } }))
+      expect(body.totals.silentAreas).toBe(1)
+      expect(body.areas.map((area) => area.state)).toEqual(['ok', 'silent'])
+      expect(body.areas[1].silentMembers).toEqual(['caro@plu.test'])
+    } finally {
+      await server.close()
+    }
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    server = await listen(buildApp({ summary }, { eventSecurityZone: { findMany: vi.fn(async () => { throw new Error('caída') }) } }))
+    try {
+      readSessionFromRequest.mockResolvedValue(admin)
+      const response = await request(server, 'GET', '/api/tickets/checkin/pulse/torneo')
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.totals.silentAreas).toBe(0)
+      expect(body.areas).toEqual([expect.objectContaining({ name: 'Puerta', zone: false, state: 'ok' })])
+    } finally {
+      await server.close()
+    }
   })
 })
