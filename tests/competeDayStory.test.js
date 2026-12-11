@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { storyCompeteSlot, storyScheduleSlot } from '../src/services/competeDayStory.js'
+import {
+  storyCompeteCountdown,
+  storyCompeteSlot,
+  storyScheduleSlot,
+} from '../src/services/competeDayStory.js'
+import es from '../src/i18n/locales/es.js'
+import en from '../src/i18n/locales/en.js'
+import { translate } from '../src/i18n/translate.js'
 
 vi.mock('../src/services/analyticsService.js', () => ({ trackEvent: vi.fn() }))
 
@@ -120,5 +127,47 @@ describe('storyScheduleSlot', () => {
   it('sin día asignado no hay turno', () => {
     expect(storyScheduleSlot(null)).toBeNull()
     expect(storyScheduleSlot({ dayDate: '2026-12-12' })).toBeNull()
+  })
+})
+
+describe('storyCompeteCountdown', () => {
+  const t = (key, vars) => translate(es, key, vars)
+  const saturday = { ...schedule, dayId: 'day-1', dayDate: '2026-12-12' }
+  const count = (day, now, locale = 'es') =>
+    storyCompeteCountdown(day, { t: locale === 'en' ? (k, v) => translate(en, k, v) : t, now, locale })
+
+  it('el viernes, el del domingo compite "el domingo" y no "mañana"', () => {
+    expect(count(schedule, at('2026-12-11T15:00:00'))).toEqual({ text: 'Compito el domingo', value: '' })
+    expect(count(saturday, at('2026-12-11T15:00:00'))).toEqual({ text: 'Mañana compito', value: '' })
+  })
+
+  it('el sábado: el del domingo compite mañana y el del sábado hoy', () => {
+    expect(count(schedule, at('2026-12-12T09:00:00'))?.text).toBe('Mañana compito')
+    expect(count(saturday, at('2026-12-12T09:00:00'))?.text).toBe('Hoy compito')
+  })
+
+  it('cuenta por día de Buenos Aires, no por 24 h', () => {
+    // Viernes 23:30 → el sábado es mañana aunque falten minutos.
+    expect(count(saturday, at('2026-12-11T23:30:00'))?.text).toBe('Mañana compito')
+    expect(count(schedule, at('2026-12-11T00:05:00'))?.text).toBe('Compito el domingo')
+  })
+
+  it('a una semana o más, los días que faltan hasta SU día', () => {
+    expect(count(schedule, at('2026-12-04T12:00:00'))).toEqual({ text: 'Faltan 9 días', value: '9' })
+    expect(count(schedule, at('2026-12-06T12:00:00'))).toEqual({ text: 'Faltan 7 días', value: '7' })
+  })
+
+  it('después de su día no hay cuenta (aunque el torneo siga)', () => {
+    expect(count(saturday, at('2026-12-13T10:00:00'))).toBeNull()
+  })
+
+  it('sin día asignado: undefined, para usar la cuenta del torneo', () => {
+    expect(count(null, at('2026-12-11T15:00:00'))).toBeUndefined()
+    expect(count({ ...schedule, dayId: null }, at('2026-12-11T15:00:00'))).toBeUndefined()
+    expect(count({ ...schedule, dayDate: 'pronto' }, at('2026-12-11T15:00:00'))).toBeUndefined()
+  })
+
+  it('en inglés nombra el día', () => {
+    expect(count(schedule, at('2026-12-11T15:00:00'), 'en')?.text).toBe('Competing on Sunday')
   })
 })
