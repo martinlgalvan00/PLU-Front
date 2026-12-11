@@ -240,7 +240,9 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
     // vivo y desde su cola es un solo puesto, con la etiqueta de la cuenta.
     const stations = snapshot.stations.map((station) => station.station)
     expect(stations).toEqual(['Puesto 1'])
-    expect(snapshot.stations[0]).toMatchObject({ scansToday: 3, admittedToday: 2, offlineToday: 2 })
+    // "Sin señal" del puesto = ingresos que su cola subió y el servidor admitió
+    // (20280128150000): el rechazo al sincronizar es un conflicto, no un ingreso.
+    expect(snapshot.stations[0]).toMatchObject({ scansToday: 3, admittedToday: 2, offlineToday: 1 })
 
     const gates = Object.fromEntries(snapshot.byGate.map((row) => [row.gate, row.count]))
     expect(gates['Puerta Norte']).toBe(3)

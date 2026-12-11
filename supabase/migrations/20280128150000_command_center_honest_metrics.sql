@@ -1,13 +1,16 @@
 -- Tablero y su informe: números honestos para el día del torneo (11/12).
 --
 -- Auditoría de las métricas de puerta (Control en vivo, Equipo, Seguimiento):
---   * Ritmo, gráfico por minuto y "por puerta" contaban filas de `check_ins`,
---     que al sincronizar una cola sin señal guarda la hora del SERVIDOR: un
---     teléfono que recuperaba señal pintaba un pico falso y su puesto parecía
---     quieto mientras escaneaba. Ahora salen del rastro (`checkin_scan_events`,
---     'checked_in' del servidor), que guarda la hora real del escaneo. Sin
---     planillas de papel: una digitalización no es el ritmo de la puerta.
---     Las PERSONAS adentro siguen saliendo de `check_ins` (fuente única).
+--   * El ritmo por minuto contaba filas de `check_ins` a su hora, y al
+--     sincronizar una cola sin señal `check_ins` guarda la hora del SERVIDOR:
+--     un teléfono que recuperaba señal pintaba un pico falso y su puesto
+--     parecía quieto mientras escaneaba. Ahora cada ingreso sigue saliendo de
+--     `check_ins` (todas las vías: en vivo, cola, planilla, mesa del panel),
+--     pero si vino de una cola sin señal se ubica a la hora real del escaneo,
+--     que el rastro del sync guarda (`checkin_scan_events`: 'checked_in',
+--     evidence 'server', offline, misma entrada o inscripción). Sacar el
+--     ritmo entero del rastro perdía los ingresos que no pasan por el
+--     registrador del servidor. "Por puerta" sigue igual (`check_ins`, día).
 --   * Cada puesto sumaba la vista previa del teléfono ('ready', del operador)
 --     y el ingreso del servidor: "escaneos" y "últimos 15 min" salían casi x2.
 --     Ahora la vista previa no cuenta como escaneo, y "sin señal" es sólo lo
@@ -113,21 +116,37 @@ begin
   where ci.event_id = v_event.id;
 
   -- Ingresos confirmados por minuto, con los minutos vacíos en cero para que
-  -- el gráfico no "salte" un hueco. Del rastro y a la hora REAL del escaneo
-  -- (la cola sin señal trae la suya); `check_ins` guarda la del sync
-  -- (20280128150000). Sin planillas de papel.
+  -- el gráfico no "salte" un hueco. Un ingreso de una cola sin señal va a la
+  -- hora REAL del escaneo (la del rastro del sync), no a la del sync que
+  -- guarda `check_ins` (20280128150000). Un ingreso anterior a la ventana no
+  -- puede tener un escaneo posterior, así que filtrar `ci.scanned_at` primero
+  -- usa el índice (event_id, scanned_at) sin perder nada.
   select coalesce(jsonb_agg(jsonb_build_object('minute', m.minute, 'count', coalesce(c.total, 0))
     order by m.minute), '[]'::jsonb)
   into v_rate
   from generate_series(v_rate_from, date_trunc('minute', v_now), interval '1 minute') as m(minute)
   left join (
-    select date_trunc('minute', e.scanned_at) as minute, count(*) as total
-    from public.checkin_scan_events e
-    where e.event_id = v_event.id
-      and e.scanned_at >= v_rate_from
-      and e.outcome = 'checked_in'
-      and e.evidence = 'server'
-      and coalesce(e.device_id, '') not like 'paper:%'
+    select date_trunc('minute', coalesce(offline_scan.scanned_at, ci.scanned_at)) as minute, count(*) as total
+    from public.check_ins ci
+    left join lateral (
+      select e.scanned_at
+      from public.checkin_scan_events e
+      where e.event_id = ci.event_id
+        and e.outcome = 'checked_in'
+        and e.evidence = 'server'
+        and e.offline
+        and (
+          (ci.ticket_id is not null and e.ticket_id = ci.ticket_id)
+          or (ci.registration_id is not null and e.registration_id = ci.registration_id)
+        )
+        and e.scanned_at <= ci.scanned_at
+        and e.scanned_at > ci.scanned_at - interval '1 day'
+      order by e.scanned_at desc
+      limit 1
+    ) offline_scan on true
+    where ci.event_id = v_event.id
+      and ci.scanned_at >= v_rate_from
+      and coalesce(offline_scan.scanned_at, ci.scanned_at) >= v_rate_from
     group by 1
   ) c on c.minute = m.minute;
 
@@ -135,13 +154,10 @@ begin
     order by g.total desc), '[]'::jsonb)
   into v_by_gate
   from (
-    select coalesce(nullif(trim(e.gate), ''), '—') as gate, count(*) as total
-    from public.checkin_scan_events e
-    where e.event_id = v_event.id
-      and e.scanned_at >= v_day_start and e.scanned_at < v_day_end
-      and e.outcome = 'checked_in'
-      and e.evidence = 'server'
-      and coalesce(e.device_id, '') not like 'paper:%'
+    select coalesce(nullif(trim(ci.gate), ''), '—') as gate, count(*) as total
+    from public.check_ins ci
+    where ci.event_id = v_event.id
+      and ci.scanned_at >= v_day_start and ci.scanned_at < v_day_end
     group by 1
   ) g;
 
@@ -430,8 +446,7 @@ begin
   end if;
   if position('competitorsExpectedToday' in v_center) = 0
      or position('admittedLast15' in v_center) = 0
-     or position('from public.check_ins ci
-    where ci.event_id = v_event.id and ci.scanned_at >= v_rate_from' in v_center) <> 0 then
+     or position('offline_scan' in v_center) = 0 then
     raise exception 'El tablero sigue midiendo el ritmo con la hora del sync.';
   end if;
   if position('''previewed''' in v_report) = 0 then
