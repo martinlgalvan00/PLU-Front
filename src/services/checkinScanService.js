@@ -118,6 +118,12 @@ function buildMembershipOnlyRow(athlete, membership) {
 }
 
 /** Lo que ve la puerta: credencial concreta, no un rótulo genérico. */
+/**
+ * Cuántos escaneos guarda el historial de la sesión. El historial lo dice
+ * ("Los últimos 15…"): su contador no es el total de la jornada.
+ */
+export const SCAN_HISTORY_LIMIT = 15
+
 export function checkinTypeLabel(row, t) {
   if (row?.type === 'atleta') return t('admin.checkin.athlete')
   return row?.credentialLabel || t('admin.checkin.spectator')

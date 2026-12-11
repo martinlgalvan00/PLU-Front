@@ -104,18 +104,30 @@ Contexto en [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) y
 
 ## 8. Puerta
 
-- [ ] Una cuenta de puerta por puesto, asignada al evento, más una de
-  reserva.
-- [ ] Prueba punta a punta en el puesto con una entrada real de prueba:
-  - el primer escaneo da "Ingresó";
-  - el segundo, "Ya usada";
-  - el código manual responde;
-  - una entrada de otro evento se rechaza.
-- [ ] Si se va a usar offline: lista sincronizada, y probado el modo avión
-  con el scanner del panel.
+- [ ] Una cuenta de puerta por puesto, asignada al evento **y a su zona**,
+  más una de reserva. Sin zona no se aplican la regla de zona ni la de una
+  persona por juego.
+- [ ] Prueba punta a punta en el puesto (`/evento/<slug>/seguridad`) con la
+  **Hoja de QR de práctica** del tutorial del puesto, que no registra nada
+  (una entrada real de prueba ocupa cupo y queda registrada, runbook §1.8):
+  - leer el QR abre la ficha azul "Cotejá y confirmá el ingreso"; Confirmar
+    da verde "Ingreso registrado correctamente";
+  - el segundo escaneo, rojo "Ya ingresó" con hora y puerta;
+  - el código XXX-XXX responde (pestaña Código);
+  - un QR de otro evento da "Esta credencial es de otro evento" (no hay QR de
+    práctica para esto: **sin verificar** salvo con un QR real de otro
+    evento); un código de otro evento da "Credencial no encontrada".
+- [ ] Offline en el **puesto** (Seguridad recibe 403 en el escáner del panel):
+  modo avión → la nube dice "Sin conexión" y la línea de estado "Sin señal ·
+  validando con la lista de las HH:MM"; un QR de práctica sigue dando la ficha
+  con la franja Práctica ("Práctica: no entró nadie"), no "Pasa · guardado sin
+  señal". Ver el verde punteado y "Todo sincronizado" exige un ingreso real:
+  **sin verificar** salvo que se acepte registrar uno. Al volver la señal, la
+  nube tiene que quedar en "Todo sincronizado".
 - [ ] Teléfonos cargados, baterías externas y un teléfono de repuesto.
-- [ ] Los operadores leyeron el runbook §2 y §3: sobre todo qué hacer con
-  "resultado incierto".
+- [ ] Los operadores leyeron [`PROTOCOLO_PUERTA.md`](./PROTOCOLO_PUERTA.md) y
+  el runbook §2 y §3: sobre todo qué hacer con "No pudimos confirmar el
+  ingreso" / "El servidor no respondió" (volver a escanear).
 
 ## 9. Recuperación
 

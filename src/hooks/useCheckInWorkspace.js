@@ -39,6 +39,7 @@ import {
   checkinRejectionOutcome,
   kioskAdmissionKey,
   resolveCredentialScan,
+  SCAN_HISTORY_LIMIT,
 } from '../services/checkinScanService.js'
 import {
   applyServerAdmissions,
@@ -56,7 +57,7 @@ import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
 
-const MAX_SCAN_HISTORY = 15
+const MAX_SCAN_HISTORY = SCAN_HISTORY_LIMIT
 const COUNTER_REFRESH_MS = 30_000
 // Un ingreso en otra puerta cambia la huella de la lista offline, así que con
 // la puerta llena cada `checkin-changed` la bajaba entera en todos los

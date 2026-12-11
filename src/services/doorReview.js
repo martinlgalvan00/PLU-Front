@@ -58,16 +58,18 @@ export function writeDoorReviewSeen(eventSlug, at) {
  * Los rechazos de las últimas 24 h de la cuenta con sesión, del más nuevo al
  * más viejo, con el nombre de la lista descargada (la cola guarda sólo el
  * código). `items` trae los primeros 30; `times` son los instantes de todos,
- * para contar los no vistos aunque la lista se corte.
+ * para contar los no vistos aunque la lista se corte; `ids` son los `localId`
+ * de todos, para que "Enviados recién" no muestre como enviado (con tilde) a
+ * quien el servidor rechazó al sincronizar.
  */
 export async function loadDoorReview(eventSlug, now = Date.now()) {
-  if (!eventSlug) return { items: [], times: [] }
+  if (!eventSlug) return { items: [], times: [], ids: [] }
   const conflicts = await listResolvedConflicts(eventSlug)
   const recent = (conflicts ?? [])
     .map((item) => ({ item, at: Date.parse(String(item?.resolvedAt ?? '')) }))
     .filter(({ at }) => Number.isFinite(at) && now - at <= DOOR_REVIEW_WINDOW_MS)
     .sort((a, b) => b.at - a.at)
-  if (!recent.length) return { items: [], times: [] }
+  if (!recent.length) return { items: [], times: [], ids: [] }
   const shown = recent.slice(0, DOOR_REVIEW_LIST_LIMIT)
   const allowlist = await getAllowlist(eventSlug).catch(() => null)
   const registrations = new Map()
@@ -97,5 +99,9 @@ export async function loadDoorReview(eventSlug, now = Date.now()) {
       resolvedAt: at,
     }
   })
-  return { items, times: recent.map(({ at }) => at) }
+  return {
+    items,
+    times: recent.map(({ at }) => at),
+    ids: recent.map(({ item }) => item.localId).filter(Boolean),
+  }
 }

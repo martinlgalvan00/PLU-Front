@@ -7,6 +7,28 @@ export function loadSecurityPdf() {
   return import('./securityPdfExport.js')
 }
 
+// La hora de ingreso en hora argentina, como la ve la puerta. Antes iba el
+// ISO crudo del servidor (UTC): "2026-12-12T13:05:00Z" se leía como 13:05 y
+// el ingreso fue a las 10:05.
+const ADMITTED_AT_FORMAT = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'America/Argentina/Buenos_Aires',
+})
+
+/** Qué dice la columna "Ingresó": hora local, "sin señal" o vacío. */
+export function formatCheckinAdmittedAt(value, t) {
+  if (!value) return ''
+  // Marca del teléfono para un ingreso que todavía no subió.
+  if (value === 'offline') return t('admin.checkinApp.admittedOffline')
+  const at = Date.parse(String(value))
+  return Number.isFinite(at) ? ADMITTED_AT_FORMAT.format(new Date(at)) : ''
+}
+
 export function buildCheckinListExportRows(rows, { eventDays = [], t } = {}) {
   return rows.map((row) => ({
     [t('admin.columns.attendee')]: row.name ?? '',
@@ -15,7 +37,7 @@ export function buildCheckinListExportRows(rows, { eventDays = [], t } = {}) {
     [t('admin.columns.category')]: row.meta ?? '',
     [t('admin.checkin.dayLabel')]: formatCheckinRowDay(row, eventDays, t),
     [t('admin.columns.status')]: getStatusMeta(row.status, t).label,
-    [t('admin.checkinApp.admitted')]: row.checkedInAt ?? '',
+    [t('admin.checkinApp.admitted')]: formatCheckinAdmittedAt(row.checkedInAt, t),
   }))
 }
 
