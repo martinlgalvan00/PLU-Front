@@ -46,7 +46,8 @@ export function useEventCommandCenter(eventSlug, onLoad = getEventCommandCenter)
     eventSlug ? `event-checkin:${eventSlug}` : null,
     ['checkin-changed', 'tickets-changed', 'registrations-changed'],
     load,
-    { debounceMs: 800, maxWaitMs: 3000 },
+    // Al volver a la pestaña relee el efecto de abajo: sin esto pedía dos veces.
+    { debounceMs: 800, maxWaitMs: 3000, refreshOnVisible: false },
   )
 
   useEffect(() => {

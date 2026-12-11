@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { subscribeTopic } from '../lib/realtimeTopics.js'
 
 /**
  * Agrupa una ráfaga de avisos en una sola llamada: espera `debounceMs` de
@@ -67,10 +68,9 @@ export function useBroadcastTopic(
     }
 
     let disposed = false
-    let client = null
-    let channel = null
     let everSubscribed = false
     let lostConnection = false
+    const wanted = new Set(eventsKey.split('|').filter(Boolean))
     const coalescer = createCoalescer(() => {
       if (!disposed) onChangeRef.current?.()
     }, { debounceMs, maxWaitMs })
@@ -79,30 +79,25 @@ export function useBroadcastTopic(
       if (document.visibilityState === 'visible') coalescer.trigger()
     }
 
-    void getSupabaseClient()
-      .then((supabase) => {
-        if (disposed || !supabase) return
-        client = supabase
-        channel = supabase.channel(topic, { config: { broadcast: { self: false } } })
-        for (const name of eventsKey.split('|').filter(Boolean)) {
-          channel.on('broadcast', { event: name }, () => coalescer.trigger())
+    // Canal compartido por tópico (lib/realtimeTopics.js): varios oyentes del
+    // mismo tópico en la pantalla no se pisan la suscripción.
+    const leave = subscribeTopic(topic, {
+      onEvent: (event) => {
+        if (wanted.has(event)) coalescer.trigger()
+      },
+      onStatus: (status) => {
+        if (disposed) return
+        if (status === 'SUBSCRIBED') {
+          setConnected(true)
+          if (everSubscribed && lostConnection) coalescer.trigger()
+          everSubscribed = true
+          lostConnection = false
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setConnected(false)
+          lostConnection = true
         }
-        channel.subscribe((status) => {
-          if (disposed) return
-          if (status === 'SUBSCRIBED') {
-            setConnected(true)
-            if (everSubscribed && lostConnection) coalescer.trigger()
-            everSubscribed = true
-            lostConnection = false
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            setConnected(false)
-            lostConnection = true
-          }
-        })
-      })
-      .catch(() => {
-        if (!disposed) setConnected(false)
-      })
+      },
+    })
 
     if (refreshOnVisible) document.addEventListener('visibilitychange', handleVisibility)
 
@@ -111,7 +106,7 @@ export function useBroadcastTopic(
       coalescer.cancel()
       document.removeEventListener('visibilitychange', handleVisibility)
       setConnected(false)
-      if (client && channel) void client.removeChannel(channel)
+      leave()
     }
   }, [debounceMs, enabled, eventsKey, maxWaitMs, refreshOnVisible, topic])
 
