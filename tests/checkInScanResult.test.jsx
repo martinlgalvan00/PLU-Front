@@ -292,8 +292,11 @@ describe('CheckInScanResult: ficha del competidor', () => {
 
     expect(screen.getByText(/28 años/)).toBeTruthy()
     expect(screen.getByText('Pitbull Classic 2026')).toBeTruthy()
-    // El día con fecha y plataforma en un renglón; tanda e inicio en columnas.
-    expect(screen.getByText(/^Día 1 · .* · Plataforma 1$/)).toBeTruthy()
+    // El día con fecha, la plataforma debajo (se lee como una frase); tanda e
+    // inicio en columnas.
+    expect(document.querySelector('.admin-checkin-result__compete-day').textContent).toMatch(
+      /^Día 1 · .* · Plataforma 1$/,
+    )
     expect(screen.getByText('Compite hoy')).toBeTruthy()
     const compete = screen.getByRole('region', { name: 'Compite' })
     expect(within(compete).getByText('Tanda').nextSibling.textContent).toBe('Ronda 1.A')

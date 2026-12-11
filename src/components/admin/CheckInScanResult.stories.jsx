@@ -1,7 +1,5 @@
 import { AlertTriangle, Clock, ScanLine, XCircle } from 'lucide-react'
-import '../../styles/layout/admin-shell.css'
 import '../../styles/pages/admin.css'
-import '../../styles/pages/admin-minimal.css'
 import '../../styles/pages/checkin-app.css'
 import CheckInScanResult from './CheckInScanResult.jsx'
 
@@ -16,11 +14,13 @@ export default {
   component: CheckInScanResult,
   parameters: { layout: 'fullscreen' },
   decorators: [
+    // La ruta real (/checkin y el puesto de Seguridad) monta la ficha dentro
+    // de .checkin-app, fuera del shell del panel: sin .admin-shell ni
+    // admin-minimal, que remapean los estados a monocromo y no son lo que ve
+    // la puerta.
     (Story) => (
-      <div className="admin-shell" style={{ display: 'block' }}>
-        <div className="checkin-app" style={{ padding: 20, maxWidth: 640 }}>
-          <Story />
-        </div>
+      <div className="checkin-app" style={{ padding: 20, maxWidth: 640 }}>
+        <Story />
       </div>
     ),
   ],
@@ -462,6 +462,54 @@ export const AtletaFueraDeFecha = {
         },
         coaches: { names: [], source: null, selfCoached: true },
         schedule: { dayId: 'd1', dayIndex: 0, dayLabel: 'Día 1', dayDate: '2026-12-12' },
+      },
+    },
+  },
+}
+
+/**
+ * La ficha tal como la ve Seguridad dos días antes del torneo: el QR del
+ * competidor todavía no abre (vigencia 12–13 dic), compite el día 2 y no
+ * declaró entrenador. Es el caso de la captura que motivó el pulido 10/12.
+ */
+export const AtletaAntesDelTorneo = {
+  args: {
+    ...base,
+    scanPersonName: 'Tomás Herrera',
+    scanPersonDoc: '41222333',
+    scanVerdict: { Icon: Clock, tone: 'warning' },
+    scanResult: {
+      kind: 'registration',
+      outcome: 'not_yet_valid',
+      canCheckIn: false,
+      status: 'pagada',
+      row: {
+        id: 'reg-early',
+        registrationId: 'early',
+        type: 'atleta',
+        name: 'Tomás Herrera',
+        document: '41222333',
+        status: 'pagada',
+        birthDate: '2002-03-20',
+        eventTitle: 'Pitbull Classic',
+        meta: 'Raw · Open',
+        doorWindow: {
+          validFrom: '2026-12-12T03:00:00.000Z',
+          validUntil: '2026-12-14T03:00:00.000Z',
+          firstDay: '2026-12-12',
+          lastDay: '2026-12-13',
+        },
+        coaches: { names: [], source: null, selfCoached: false },
+        schedule: {
+          dayId: 'day-2',
+          dayIndex: 1,
+          dayLabel: 'Día 2',
+          dayDate: '2026-12-13',
+          sessionId: 'ses-2b',
+          sessionName: 'Ronda 2.B',
+          platform: 'Plataforma 1',
+          startsAt: '2026-12-13T12:00:00.000Z',
+        },
       },
     },
   },

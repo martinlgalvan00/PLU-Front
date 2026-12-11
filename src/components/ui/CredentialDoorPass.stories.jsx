@@ -1,7 +1,7 @@
 import { expect, waitFor, within } from 'storybook/test'
 import jsQR from 'jsqr'
 import { buildAthleteCredentialUrl, generateCredentialQr } from '../../lib/credentialQr.js'
-import { qrScanRegion } from '../../lib/qrScanRegion.js'
+import { QR_SCAN_CYCLE, qrScanRegion } from '../../lib/qrScanRegion.js'
 import CredentialDoorPass from './CredentialDoorPass.jsx'
 
 /**
@@ -25,8 +25,8 @@ const REGISTRATION = {
 
 /**
  * Lee el QR como el puesto en un iPhone (sin BarcodeDetector): el QR de lado
- * `size` dentro de un cuadro de cámara de 1280x720, con las dos pasadas de
- * `qrScanRegion` (cuadro entero reducido y centro sin reducir).
+ * `size` dentro de un cuadro de cámara de 1280x720, con el ciclo de pasadas
+ * de `qrScanRegion` (cuadro entero y centro, a dos escalas cada uno).
  */
 function decodesLikeStation(img, size) {
   const frame = document.createElement('canvas')
@@ -36,7 +36,7 @@ function decodesLikeStation(img, size) {
   fctx.fillStyle = '#7a7a7a'
   fctx.fillRect(0, 0, 1280, 720)
   fctx.drawImage(img, (1280 - size) / 2, (720 - size) / 2, size, size)
-  for (const pass of [0, 1]) {
+  for (let pass = 0; pass < QR_SCAN_CYCLE; pass += 1) {
     const r = qrScanRegion(1280, 720, pass)
     const c = document.createElement('canvas')
     c.width = r.dw
