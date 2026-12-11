@@ -60,6 +60,57 @@ function canShareFile(file) {
   )
 }
 
+function formatClock(seconds) {
+  const total = Math.max(0, Math.floor(seconds || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+/**
+ * Barra de la vista previa: tiempo corrido y total, y arrastrable para
+ * adelantar o volver. Lleva su propio estado para que los cuatro avisos por
+ * segundo del video no vuelvan a dibujar todo el modal.
+ */
+function PreviewScrubber({ videoRef, label }) {
+  const [clock, setClock] = useState({ time: 0, total: 0 })
+  useEffect(() => {
+    const element = videoRef.current
+    if (!element) return undefined
+    const sync = () =>
+      setClock({
+        time: element.currentTime,
+        total: Number.isFinite(element.duration) ? element.duration : 0,
+      })
+    sync()
+    const events = ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked']
+    events.forEach((name) => element.addEventListener(name, sync))
+    return () => events.forEach((name) => element.removeEventListener(name, sync))
+  }, [videoRef])
+
+  return (
+    <div className="share-story__scrub">
+      <input
+        type="range"
+        className="share-story__scrub-range"
+        min={0}
+        max={clock.total || 1}
+        step={0.05}
+        value={Math.min(clock.time, clock.total || 1)}
+        disabled={!clock.total}
+        aria-label={label}
+        aria-valuetext={`${formatClock(clock.time)} / ${formatClock(clock.total)}`}
+        style={{ '--scrub': clock.total ? clock.time / clock.total : 0 }}
+        onChange={(event) => {
+          const element = videoRef.current
+          if (element) element.currentTime = Number(event.target.value)
+        }}
+      />
+      <span className="share-story__scrub-time" aria-hidden>
+        {formatClock(clock.time)} / {formatClock(clock.total)}
+      </span>
+    </div>
+  )
+}
+
 /**
  * Compartir en historias — PLU ARG
  *
@@ -149,7 +200,7 @@ export default function ShareStoryModal({
   // Clave del video cuyo navegador no pudo reproducir la vista previa (Safari
   // del iPhone, por ejemplo): se avisa y se ofrece abrirlo aparte en vez de
   // dejar un botón que no hace nada.
-  const [issueKey, setIssueKey] = useState(null)
+  const [issue, setIssue] = useState(null)
   // Safari exige `muted` como atributo (React solo lo asigna como propiedad).
   const setPreviewElement = useCallback((element) => {
     previewRef.current = element
@@ -349,7 +400,15 @@ export default function ShareStoryModal({
   const videoFailed = wantsVideo && activeVideo?.status === 'error'
   const ready = wantsVideo ? videoReady : imageReady
   const playing = videoReady && playingKey === videoKey
-  const previewIssue = videoReady && issueKey === videoKey
+  const previewIssue = videoReady && issue?.key === videoKey
+
+  // El código que ayuda a diagnosticar desde un teléfono: error del video
+  // (MediaError.code) o nombre del rechazo de play(), y readyState.
+  function reportIssue(element, error) {
+    setPlayingKey(null)
+    const code = element?.error?.code ? `E${element.error.code}` : (error?.name ?? 'sin-error')
+    setIssue({ key: videoKey, detail: `${code}/${element?.readyState ?? '?'}` })
+  }
 
   async function togglePreview() {
     const element = previewRef.current
@@ -358,13 +417,22 @@ export default function ShareStoryModal({
       element.pause()
       return
     }
+    let timer
     try {
       if (element.readyState === 0) element.load()
-      await element.play()
-      setIssueKey(null)
+      // En iOS `play()` puede quedar pendiente sin rechazar nunca: si en 4 s
+      // no arrancó, se trata como falla y se habilitan los controles nativos.
+      await Promise.race([
+        element.play(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'Timeout' })), 4000)
+        }),
+      ])
+      setIssue(null)
     } catch (error) {
-      setPlayingKey(null)
-      if (error?.name !== 'AbortError') setIssueKey(videoKey)
+      if (error?.name !== 'AbortError') reportIssue(element, error)
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -491,31 +559,37 @@ export default function ShareStoryModal({
                 playsInline
                 preload="auto"
                 disablePictureInPicture
-                onError={() => setIssueKey(videoKey)}
+                onError={(event) => reportIssue(event.currentTarget)}
+                // Si no pudo arrancar con el botón, quedan los controles nativos
+                // del navegador: el toque directo sobre el video siempre cuenta.
+                controls={previewIssue}
                 // Con movimiento reducido no arranca solo: queda el póster y el botón.
                 autoPlay={!reducedMotion}
                 onPlay={() => setPlayingKey(videoKey)}
+                onPlaying={() => setIssue(null)}
                 onPause={() => setPlayingKey(null)}
                 onClick={togglePreview}
                 aria-label={t('shareStory.previewVideoAlt', { design: active.label })}
               />
-              <button
-                type="button"
-                className={`share-story__play${playing ? ' is-playing' : ''}`}
-                onClick={togglePreview}
-                aria-label={playing ? t('shareStory.pause') : undefined}
-              >
-                {playing ? (
-                  <Pause size={16} fill="currentColor" aria-hidden />
-                ) : (
-                  <>
-                    <span className="share-story__play-mark" aria-hidden>
-                      <Play size={18} fill="currentColor" />
-                    </span>
-                    {t('shareStory.play')}
-                  </>
-                )}
-              </button>
+              {previewIssue ? null : (
+                <button
+                  type="button"
+                  className={`share-story__play${playing ? ' is-playing' : ''}`}
+                  onClick={togglePreview}
+                  aria-label={playing ? t('shareStory.pause') : undefined}
+                >
+                  {playing ? (
+                    <Pause size={16} fill="currentColor" aria-hidden />
+                  ) : (
+                    <>
+                      <span className="share-story__play-mark" aria-hidden>
+                        <Play size={18} fill="currentColor" />
+                      </span>
+                      {t('shareStory.play')}
+                    </>
+                  )}
+                </button>
+              )}
             </>
           ) : imageReady ? (
             <img
@@ -551,6 +625,13 @@ export default function ShareStoryModal({
             </span>
           ) : null}
         </div>
+        {videoReady && !previewIssue ? (
+          <PreviewScrubber
+            key={videoKey}
+            videoRef={previewRef}
+            label={t('shareStory.scrubAria')}
+          />
+        ) : null}
         {videoReady ? (
           previewIssue ? (
             <p className="share-story__preview-note is-issue" role="alert">
@@ -558,6 +639,7 @@ export default function ShareStoryModal({
               <a href={activeVideo.url} target="_blank" rel="noopener noreferrer">
                 {t('shareStory.previewOpen')}
               </a>
+              <span className="share-story__preview-code">{issue.detail}</span>
             </p>
           ) : (
             <p className="share-story__preview-note">{t('shareStory.previewMuted')}</p>
