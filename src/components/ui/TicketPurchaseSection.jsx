@@ -860,6 +860,7 @@ export default function TicketPurchaseSection({
       attendees,
       t,
       (pricing.ticketTypes ?? []).map((type) => type.id),
+      { ticketTypes: pricing.ticketTypes ?? [] },
     )
     const buyerValidation = validateTicketBuyer(buyer, t)
     if (!validation.success || !buyerValidation.success) {

@@ -5907,6 +5907,9 @@ export default {
     buyerPhone: 'Check the phone number or leave it empty.',
     attendeeDni: '7 or 8 digits',
     attendeeDniDuplicate: 'Same as ticket {{index}}',
+    attendeeDniAllDays:
+      'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
+    attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
     attendeeDay: 'Select a valid day.',
   },
   documents: {

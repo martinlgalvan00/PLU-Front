@@ -410,23 +410,27 @@ function offlineFingerprint(offlineScannedAt) {
 }
 
 /**
- * Un DNI por persona: el cliente ya lo marca, pero la orden se puede armar
- * sin pasar por el formulario (pública o de mostrador). Dos entradas con el
- * mismo documento emiten dos QR que en la puerta se verifican contra la
- * misma persona, y el segundo rebota.
+ * Entradas por DNI en una misma compra: una por día del torneo. Las de
+ * "1 día" valen el primer día en que se usan, así que quien va los dos días
+ * (un entrenador, por ejemplo) carga dos con su DNI y cada QR entra un día.
+ * Igual que MAX_TICKETS_PER_DNI en src/lib/validation.js, que además frena
+ * sumarle otra a una entrada de todos los días (acá no se leen los tipos).
  */
+const MAX_TICKETS_PER_DNI = 2
+
 function assertNoDuplicateDni(data, ctx) {
-  const dniRow = new Map()
+  const dniRows = new Map()
   data.attendees.forEach((attendee, index) => {
-    if (dniRow.has(attendee.dni)) {
+    const rows = dniRows.get(attendee.dni) ?? []
+    if (rows.length >= MAX_TICKETS_PER_DNI) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['attendees', index, 'dni'],
-        message: `El DNI ${attendee.dni} está repetido en las entradas ${dniRow.get(attendee.dni) + 1} y ${index + 1}. Cada persona entra con su propio QR.`,
+        message: `El DNI ${attendee.dni} ya tiene una entrada para cada día (entradas ${rows.map((row) => row + 1).join(' y ')}). Sacá la entrada ${index + 1}.`,
       })
       return
     }
-    dniRow.set(attendee.dni, index)
+    dniRows.set(attendee.dni, [...rows, index])
   })
 }
 
