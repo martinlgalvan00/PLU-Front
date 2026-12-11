@@ -24,6 +24,13 @@ export const CHECKIN_SYNC = Object.freeze({
   // pedido colgado no puede dejar a la fila esperando: pasado esto el puesto
   // usa la lista local o encola el ingreso.
   doorRequestTimeoutMs: 4_000,
+  // Tope de la carga del puesto (GET /checkin/station/:slug, lectura
+  // idempotente). Con los 4 s de arriba, una red de 4–5 s de ida y vuelta (o
+  // el primer pedido a una función fría) vencía SIEMPRE: el puesto recién
+  // abierto quedaba en "No se pudo conectar" para siempre y la lista para
+  // trabajar sin señal nunca bajaba, porque baja después de una carga buena.
+  // No frena escaneos: el refresco se saltea si hay uno en curso.
+  stationLoadTimeoutMs: 10_000,
   // Tope de cada ingreso que sube la cola. Sin él valía el de 30 s de
   // `apiRequest`: con el AP del estadio vivo y sin salida a internet, cada
   // entrada esperaba medio minuto y una cola de cientos tardaba media hora.

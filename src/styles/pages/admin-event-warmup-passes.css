@@ -1,0 +1,190 @@
+/* Habilitados de la entrada en calor (Seguridad del evento → Equipo).
+   Misma tarjeta que «Administradores de Seguridad»; el ícono va en cálido
+   para que no se confunda con el equipo de puerta. */
+
+.admin-warmup-passes {
+  border: 1px solid var(--admin-hairline);
+  border-radius: var(--radius-md, 12px);
+  display: grid;
+  gap: 16px;
+  padding: 16px 18px;
+}
+
+.admin-warmup-passes__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+}
+
+.admin-warmup-passes__icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--admin-status-warning) 14%, transparent);
+  border-radius: var(--radius-md, 10px);
+  color: var(--admin-status-warning);
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.admin-warmup-passes__head h3 {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 4px;
+}
+
+.admin-warmup-passes__head p {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 62ch;
+}
+
+.admin-warmup-passes__empty {
+  color: var(--admin-ink-muted);
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.admin-warmup-passes__list {
+  border-top: 1px solid var(--admin-hairline);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-warmup-passes__list li {
+  align-items: center;
+  border-bottom: 1px solid var(--admin-hairline);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 8px 0;
+}
+
+.admin-warmup-passes__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-warmup-passes__who strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.admin-warmup-passes__who small {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-warmup-passes__who .admin-warmup-passes__warn {
+  color: var(--admin-status-warning);
+}
+
+.admin-warmup-passes__action {
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 8px;
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 12px;
+  transition:
+    color var(--motion-fast, 150ms) var(--ease-out, ease-out),
+    border-color var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.admin-warmup-passes__action:hover:not(:disabled) {
+  color: var(--admin-status-danger, #b42318);
+}
+
+.admin-warmup-passes__action--primary {
+  border-color: var(--admin-ink-muted);
+  color: var(--admin-ink);
+}
+
+.admin-warmup-passes__action--primary:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+  color: var(--admin-ink);
+}
+
+.admin-warmup-passes__action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.admin-warmup-passes__action:focus-visible,
+.admin-warmup-passes__fields input:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.admin-warmup-passes__add {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.admin-warmup-passes__add h4 {
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-warmup-passes__fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.admin-warmup-passes__fields label {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-warmup-passes__fields span {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+}
+
+.admin-warmup-passes__fields input {
+  background: var(--admin-control-bg);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 8px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+.admin-warmup-passes__notice {
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-warmup-passes__notice--error {
+  color: var(--admin-status-danger, #b42318);
+}
+
+@media (max-width: 640px) {
+  .admin-warmup-passes__fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-warmup-passes__action {
+    transition: none;
+  }
+}

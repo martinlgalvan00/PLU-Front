@@ -100,12 +100,25 @@ const ORGANIZER_ALLOWED = new Set([
   // Command Center: mismo guard y mismo assertEventSlugScope que el informe
   // (tests/api.checkinScanEvents.test.js).
   'GET /api/tickets/checkin/command-center/:eventSlug',
+  // Pulso del equipo ("¿Está todo OK?"): contestar pide admin.checkin.execute y el
+  // tablero y cerrar, admin.checkin.audit; las tres filtran el slug con
+  // assertEventSlugScope (tests/api.staffPulse.test.js: otro evento → 403).
+  // El organizador no tiene ninguno de los dos permisos: queda en 403.
+  'POST /api/tickets/checkin/pulse',
+  'GET /api/tickets/checkin/pulse/:eventSlug',
+  'POST /api/tickets/checkin/pulse/:eventSlug/:pulseId/resolve',
   // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
   // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
   'POST /api/tickets/checkin/paper',
   // Planilla de puerta completa: mismo guard que digitalizar (admin.checkin.audit)
   // y assertEventAccess del slug (tests/api.doorSheet.test.js).
   'GET /api/events/:eventSlug/door-sheet',
+  // Habilitados de la entrada en calor: admin.event_team.write y assertEventAccess
+  // del slug (tests/api.warmupPasses.test.js: otro evento → 403).
+  'GET /api/events/:eventSlug/warmup-passes',
+  'GET /api/events/:eventSlug/warmup-passes/candidates',
+  'PUT /api/events/:eventSlug/warmup-passes/:athleteId',
+  'DELETE /api/events/:eventSlug/warmup-passes/:athleteId',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',

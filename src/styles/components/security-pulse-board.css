@@ -1,0 +1,234 @@
+/*
+ * Pulso del equipo (pestaña Métricas y Control en vivo del panel). Reusa la
+ * estructura del Command Center (admin-event-security.css); acá solo lo propio:
+ * problemas abiertos, barras apiladas OK/No y la tabla por persona.
+ */
+
+.security-pulse__issues {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.security-pulse__issues h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__issues > ul {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__issue {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-status-warning-border);
+  border-radius: 10px;
+  background: var(--admin-status-warning-bg);
+  color: var(--admin-ink);
+}
+
+.security-pulse__issue-head {
+  display: grid;
+  gap: 2px;
+}
+
+.security-pulse__issue-head strong {
+  font-size: 14px;
+}
+
+.security-pulse__issue-head span,
+.security-pulse__issue-meta {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__issue-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.security-pulse__issue-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+
+.security-pulse__topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__topics li {
+  padding: 2px 8px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  font-size: 12px;
+}
+
+.security-pulse__issue > .btn {
+  justify-self: start;
+}
+
+.security-pulse__resolve {
+  display: grid;
+  gap: 6px;
+}
+
+.security-pulse__resolve label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.security-pulse__resolve textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.security-pulse__resolve-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.security-pulse__error {
+  margin: 0;
+  color: var(--admin-status-danger);
+  font-size: 12.5px;
+}
+
+/* Barras apiladas: OK abajo (azul), No arriba (ámbar). */
+.security-pulse__legend {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.security-pulse__legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-start: 6px;
+  border-radius: 2px;
+}
+
+.security-pulse__legend i[data-kind='ok'],
+.security-pulse__bars b[data-kind='ok'] {
+  background: color-mix(in srgb, var(--admin-brand) 60%, transparent);
+}
+
+.security-pulse__legend i[data-kind='issue'],
+.security-pulse__bars b[data-kind='issue'] {
+  background: var(--admin-status-warning);
+}
+
+.security-pulse__bars {
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  height: 110px;
+  border-bottom: 1px solid var(--admin-hairline-strong);
+}
+
+.security-pulse__bars > span {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 4px;
+  height: 100%;
+}
+
+.security-pulse__bars b {
+  display: block;
+  height: calc(var(--part, 0) * 100%);
+}
+
+.security-pulse__bars b:first-child {
+  border-radius: 3px 3px 0 0;
+}
+
+.security-pulse__bars > span[data-empty]::after {
+  content: '';
+  display: block;
+  height: 2px;
+  background: var(--admin-hairline-strong);
+}
+
+.security-pulse__people tr[data-state='gone'] {
+  color: var(--admin-muted);
+}
+
+.security-pulse__people th small {
+  display: block;
+  color: var(--admin-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.security-pulse__resolved {
+  color: var(--admin-ink);
+  font-size: 13px;
+}
+
+.security-pulse__resolved summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.security-pulse__resolved ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__resolved li {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--admin-hairline);
+}
+
+.security-pulse__resolved em {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+/* Pestaña Métricas de la puerta: los dos tableros, uno debajo del otro. */
+.checkin-app__metrics {
+  display: grid;
+  gap: var(--space-2xl, 40px);
+  padding-bottom: var(--space-xl, 32px);
+}

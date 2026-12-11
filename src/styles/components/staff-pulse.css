@@ -1,0 +1,239 @@
+/*
+ * Pulso del equipo ("¿Está todo OK?") — tarjeta abajo, sin tapar la operación.
+ * En el teléfono ocupa el ancho con margen; en escritorio queda abajo a la
+ * derecha. Usa los tokens del panel (themes/light.css y dark.css).
+ */
+
+.staff-pulse {
+  position: fixed;
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 45;
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin-inline: auto;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 14px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  box-shadow: var(--admin-shadow-panel);
+  font-family: var(--font-family);
+}
+
+@media (min-width: 900px) {
+  .staff-pulse {
+    inset-inline: auto max(20px, env(safe-area-inset-right));
+    bottom: 20px;
+    width: 380px;
+  }
+}
+
+.staff-pulse__head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.staff-pulse__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--admin-brand-soft);
+  color: var(--admin-brand);
+}
+
+.staff-pulse__icon--ok {
+  background: var(--admin-status-success-bg);
+  color: var(--admin-status-success);
+}
+
+.staff-pulse__icon--issue {
+  background: var(--admin-status-warning-bg);
+  color: var(--admin-status-warning);
+}
+
+.staff-pulse__eyebrow {
+  margin: 0;
+  color: var(--admin-ink-muted, var(--admin-muted));
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.staff-pulse__title {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.staff-pulse__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.staff-pulse__actions button,
+.staff-pulse__topic {
+  min-height: 44px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.staff-pulse__actions button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.staff-pulse__actions button:active,
+.staff-pulse__topic:active {
+  transform: scale(0.98);
+}
+
+.staff-pulse__yes,
+.staff-pulse__send {
+  border: 1px solid transparent;
+  background: var(--admin-brand);
+  color: var(--admin-on-brand);
+}
+
+.staff-pulse__yes:hover,
+.staff-pulse__send:hover {
+  background: var(--admin-brand-hover, var(--admin-brand));
+}
+
+.staff-pulse__no,
+.staff-pulse__back {
+  border: 1px solid var(--admin-hairline-strong);
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
+}
+
+.staff-pulse__no:hover,
+.staff-pulse__back:hover {
+  background: var(--admin-control-hover);
+}
+
+.staff-pulse :focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.staff-pulse__form {
+  display: grid;
+  gap: 10px;
+}
+
+.staff-pulse__topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.staff-pulse__topic {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-hairline-strong);
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.staff-pulse__topic.is-on {
+  border-color: var(--admin-status-warning-border);
+  background: var(--admin-status-warning-bg);
+  color: var(--admin-ink);
+  font-weight: 650;
+}
+
+.staff-pulse__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.staff-pulse__note {
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 10px;
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
+  /* 16 px: iOS no hace zoom al enfocar. */
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.staff-pulse__note[aria-invalid='true'] {
+  border-color: var(--admin-status-danger);
+}
+
+.staff-pulse__error {
+  margin: -4px 0 0;
+  color: var(--admin-status-danger);
+  font-size: 0.85rem;
+}
+
+.staff-pulse--thanks {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-block: 12px;
+}
+
+.staff-pulse__thanks {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.staff-pulse__thanks span {
+  color: var(--admin-ink-muted, var(--admin-muted));
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .staff-pulse {
+    animation: staff-pulse-in var(--motion-base, 220ms) var(--ease-out) both;
+  }
+}
+
+@keyframes staff-pulse-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-pulse__actions button,
+  .staff-pulse__topic {
+    transition: none;
+  }
+}
+
+@media print {
+  .staff-pulse {
+    display: none;
+  }
+}
