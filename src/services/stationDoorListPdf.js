@@ -146,12 +146,15 @@ function enteredTime(at, days, locale) {
  * vigencia por ventana no se sabe: no se tilda.
  */
 function entryUsesCredential(row, days) {
-  if (!row.entered?.at) return false
-  const at = new Date(row.entered.at)
-  if (Number.isNaN(at.getTime())) return false
+  if (!row.entered) return false
   const access = row.access ?? { mode: 'all' }
+  // Estas dos no dependen de la hora: un ingreso sin hora también la gasta.
   if (row.kind === 'ticket' && access.mode === 'one_day') return true
+  if (days.length <= 1 && !(row.kind === 'ticket' && access.mode === 'window')) return true
   if (row.kind === 'ticket' && access.mode === 'window') return false
+  const at = new Date(row.entered.at ?? '')
+  // Sin hora no se sabe qué día entró: queda libre (la app decide).
+  if (Number.isNaN(at.getTime())) return false
   const ids = new Set(access.dayIds ?? [])
   const allowed =
     row.kind === 'ticket' && access.mode === 'days' ? days.filter((day) => ids.has(day.id)) : days

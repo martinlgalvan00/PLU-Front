@@ -157,6 +157,9 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(checked({ kind: 'ticket', access: { mode: 'one_day', lockedAt: d1.at }, entered: d1 })).toBe(true)
     expect(checked({ kind: 'ticket', access: { mode: 'window' }, entered: d1 })).toBe(false)
     expect(checked({ kind: 'ticket', access: { mode: 'all' }, entered: null })).toBe(false)
+    // Ingreso sin hora: la de 1 día igual está gastada; la de 2 días, no se sabe.
+    expect(checked({ kind: 'ticket', access: { mode: 'one_day' }, entered: { at: null, gate: '' } })).toBe(true)
+    expect(checked({ kind: 'ticket', access: { mode: 'all' }, entered: { at: null, gate: '' } })).toBe(false)
     // Evento de una jornada: el ingreso la gasta.
     const oneDay = stationDoorListRows(
       { generatedAt: d1.at, days: [days[0]], rows: [{ name: 'X', kind: 'ticket', access: { mode: 'all' }, entered: d1 }] },
