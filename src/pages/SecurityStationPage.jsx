@@ -68,6 +68,8 @@ import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
+import { verdictScrollDelta } from '../lib/verdictViewport.js'
+import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -159,6 +161,13 @@ const OFFLINE_STATUSES = new Set([
 ])
 
 
+/** Distancia del borde de la ventana al elemento, sin contar transformaciones. */
+function layoutTop(element) {
+  let top = 0
+  for (let node = element; node; node = node.offsetParent) top += node.offsetTop
+  return top - window.scrollY
+}
+
 export default function SecurityStationPage({
   eventSlug,
   zoneName,
@@ -208,6 +217,9 @@ export default function SecurityStationPage({
   const candidateRef = useRef(null)
   const candidateTimerRef = useRef(null)
   const confirmRef = useRef(null)
+  // El veredicto y la fila de la ficha: se traen a la vista en cada escaneo.
+  const resultRef = useRef(null)
+  const confirmGroupRef = useRef(null)
   const activeRef = useRef(false)
   const scanningRef = useRef(false)
   const pendingScanRef = useRef(null)
@@ -927,6 +939,25 @@ export default function SecurityStationPage({
     }
   }, [candidate, exitOpen, rejectCandidate])
 
+  // Cada escaneo trae el veredicto a la vista: con la página corrida (lista
+  // de respaldo, tableta apaisada, el visor alto del teléfono) la respuesta
+  // podía quedar arriba del encabezado y quien escanea no la veía. Con la
+  // ficha abierta entra también la fila "Confirmar ingreso / No pasa". Si ya
+  // se ve entero, no se mueve nada.
+  useEffect(() => {
+    if (!scanId) return
+    const result = resultRef.current
+    if (!result) return
+    const until = (candidateRef.current && confirmGroupRef.current) || result
+    // Posición de layout, no la de getBoundingClientRect: el veredicto está
+    // entrando (translate + scale) y eso corría la cuenta unos 15 px.
+    const top = layoutTop(result)
+    const bottom = layoutTop(until) + until.offsetHeight
+    const headerBottom = document.querySelector('.checkin-app__top')?.getBoundingClientRect().bottom ?? 0
+    const delta = verdictScrollDelta({ top, bottom, viewportHeight: window.innerHeight, headerBottom })
+    if (delta) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }, [scanId])
+
   const accessClosed = access === 'closed' || access === 'session_expired'
   // Sin red, o con red y el servidor sin responder: se opera con la lista.
   const usingList = (!online || degraded) && offline.hasList
@@ -1106,6 +1137,7 @@ export default function SecurityStationPage({
             más arriba sólo empujaba la cámara hacia abajo. */}
         {status !== 'ready' && (
         <SecurityStationResult
+          ref={resultRef}
           status={status}
           Icon={StatusIcon}
           label={
@@ -1141,6 +1173,7 @@ export default function SecurityStationPage({
         )}
         {candidate && (
           <div
+            ref={confirmGroupRef}
             className="station-confirm"
             role="group"
             aria-label={t('securityGate.station.identified')}
@@ -1210,6 +1243,7 @@ export default function SecurityStationPage({
           <AdminQrScanner
             busy={busy || gate === 'opening'}
             paused={Boolean(candidate)}
+            refocusAfterHold
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat

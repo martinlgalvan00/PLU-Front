@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import jsQR from 'jsqr'
 import { createNativeQrDetector } from '../../lib/nativeQrDetector.js'
 import {
   CameraOff,
@@ -20,22 +19,25 @@ import { scanHoldActive, shouldAcceptScan } from '../../lib/checkinScanCooldown.
 import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraError.js'
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
-import { qrScanRegion } from '../../lib/qrScanRegion.js'
+import { createQrDecoder } from '../../lib/qrDecodeClient.js'
+import { qrScanInversion, qrScanRegion } from '../../lib/qrScanRegion.js'
+import { hasFinePointer } from '../../motion/useReducedMotion.ts'
 import { buildStationDniCode, formatDni, normalizeDni } from '../../../shared/stationDniCode.js'
 
 // Tras tantas lecturas fallidas seguidas del detector nativo se pasa a jsQR
-// (a ~10 lecturas por segundo, unos 2 s).
+// (a ~12 lecturas por segundo, menos de 2 s).
 const NATIVE_DETECTOR_MAX_FAILURES = 20
 
-// Frame de trabajo para el decoder de respaldo (jsQR) -- más chico que la
-// resolución real de la cámara para no cargar la CPU en celulares de gama
-// media, suficiente para leer un QR a distancia de escaneo normal.
-const FALLBACK_SCAN_WIDTH = 480
+// Qué mira jsQR en cada cuadro (cuatro recortes que se alternan, ninguno de
+// más de 640 px de lado largo): lib/qrScanRegion.js.
 
-// Un QR quieto no necesita 60 decodificaciones por segundo. ~9 Hz se siente
-// instantáneo y el temporizador duerme entre intentos, en vez de despertar
-// el hilo en cada frame de la cámara.
-const DECODE_INTERVAL_MS = 110
+// Un QR quieto no necesita 60 decodificaciones por segundo. Se apunta a una
+// lectura cada 80 ms (~12 Hz) contada de comienzo a comienzo: si la pasada
+// tardó, la siguiente sale enseguida en vez de esperar 110 ms más como antes.
+// Entre pasadas el hilo siempre descansa un poco (dibujar el veredicto, el
+// sonido). Con jsQR en el worker, una pasada lenta ya no traba la pantalla.
+const DECODE_INTERVAL_MS = 80
+const DECODE_REST_MS = 16
 
 // 720p alcanza para un QR a distancia de puerta. Sin un tope, el celular
 // entrega 4K y el detector procesa un frame que no mejora la lectura.
@@ -81,10 +83,15 @@ export default function AdminQrScanner({
   // Puesto de Seguridad: suma la pestaña DNI (tercera vía, con el número
   // completo). Lo que se busca sale por `onScan` como `DNI:<número>`.
   dniLookup = false,
+  // Al terminar la espera (verificando, ficha abierta) el campo de código o
+  // DNI vuelve a tomar el foco: el lector USB o el teclado escriben la
+  // siguiente persona sin tocar la pantalla. Ver el efecto de más abajo.
+  refocusAfterHold = false,
 }) {
   const { t } = useI18n()
   const videoRef = useRef(null)
   const manualInputRef = useRef(null)
+  const dniInputRef = useRef(null)
   const lastScanRef = useRef({ value: '', at: 0 })
   const [mode, setMode] = useState('camera')
   const [manualValue, setManualValue] = useState('')
@@ -108,6 +115,8 @@ export default function AdminQrScanner({
   const [detectTick, setDetectTick] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const trackRef = useRef(null)
+  // La cámara aceptó el enfoque continuo: se vuelve a pedir con la linterna.
+  const focusContinuousRef = useRef(false)
   const [localFeedbackPrefs, setLocalFeedbackPrefs] = useState(readFeedbackPrefs)
 
   const activeFeedbackPrefs = feedbackPrefs ?? localFeedbackPrefs
@@ -260,6 +269,24 @@ export default function AdminQrScanner({
     return undefined
   }, [disabled, mode])
 
+  // Mientras espera, el campo queda deshabilitado y el navegador le saca el
+  // foco (y al confirmar, el botón de la ficha desaparece): el código
+  // siguiente no caía en ningún lado. Al soltar la espera vuelve al campo,
+  // sólo si el foco quedó suelto (nunca se lo saca a otro control) y sólo con
+  // mouse y teclado: en el teléfono abriría el teclado encima del veredicto.
+  const wasHaltedRef = useRef(halted)
+  useEffect(() => {
+    const released = wasHaltedRef.current && !halted
+    wasHaltedRef.current = halted
+    if (!refocusAfterHold || !released || disabled) return
+    if (mode !== 'manual' && mode !== 'dni') return
+    if (!hasFinePointer()) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    const node = mode === 'dni' ? dniInputRef.current : manualInputRef.current
+    node?.focus({ preventScroll: true })
+  }, [disabled, halted, mode, refocusAfterHold])
+
   // La pantalla de la puerta no se apaga sola mientras el puesto está abierto,
   // con cámara o por código: si la cámara falla la puerta pasa sola a manual,
   // y ahí la pantalla se apagaba a los 30 s en medio de la fila. El sistema
@@ -312,39 +339,46 @@ export default function AdminQrScanner({
     let decodeTimer = 0
     let detector
     let cancelled = false
-    // El canvas del respaldo (jsQR) se crea recién si el navegador no tiene
-    // BarcodeDetector. Con el detector nativo no hace falta.
+    // El canvas y el worker del respaldo (jsQR) se crean recién si el
+    // navegador no tiene BarcodeDetector. Con el detector nativo no hacen falta.
     let canvas
     let ctx
+    let decoder
     let fallbackPass = 0
     // Fallos seguidos del detector nativo. Hay Android que lo declaran pero
     // tiran en cada `detect()` (sin modelo de QR instalado): sin este corte la
     // cámara quedaba abierta sin leer nada y la puerta pasaba a mano.
     let detectorFailures = 0
 
-    function scheduleDecode() {
+    function scheduleDecode(startedAt = 0) {
+      const spent = startedAt ? performance.now() - startedAt : 0
       decodeTimer = window.setTimeout(() => {
         void scanLoop()
-      }, DECODE_INTERVAL_MS)
+      }, Math.max(DECODE_REST_MS, DECODE_INTERVAL_MS - spent))
     }
 
+    // En el hilo principal sólo se copia el cuadro (recorte y reducción con
+    // drawImage); jsQR corre en el worker (lib/qrDecodeClient.js).
     function scanFrameWithFallback(video) {
       if (!canvas) {
         canvas = document.createElement('canvas')
         ctx = canvas.getContext('2d', { willReadFrequently: true })
       }
-      const region = qrScanRegion(video.videoWidth, video.videoHeight, fallbackPass++, FALLBACK_SCAN_WIDTH)
+      decoder ??= createQrDecoder()
+      const pass = fallbackPass++
+      const region = qrScanRegion(video.videoWidth, video.videoHeight, pass)
       if (canvas.width !== region.dw || canvas.height !== region.dh) {
         canvas.width = region.dw
         canvas.height = region.dh
       }
       ctx.drawImage(video, region.sx, region.sy, region.sw, region.sh, 0, 0, region.dw, region.dh)
       const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      return jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' })
+      return decoder.decode(frame, qrScanInversion(pass))
     }
 
     async function scanLoop() {
       if (cancelled) return
+      const startedAt = performance.now()
       // Mientras se valida un ingreso no se decodifica: el celular de la
       // puerta no puede gastar la CPU en frames que igual se van a descartar.
       if (busyRef.current || document.visibilityState === 'hidden' ||
@@ -366,14 +400,16 @@ export default function AdminQrScanner({
           }
           if (!cancelled && codes.length > 0) emitScan(codes[0].rawValue)
         } else {
-          const result = scanFrameWithFallback(videoRef.current)
-          if (result?.data) emitScan(result.data)
+          const data = await scanFrameWithFallback(videoRef.current)
+          // emitScan descarta solo lo que llega con la puerta ocupada (y con
+          // eso sostiene la retención del QR que sigue en el recuadro).
+          if (data && !cancelled) emitScan(data)
         }
       } catch {
         // Frame inválido — seguimos en el próximo intento.
       }
 
-      if (!cancelled) scheduleDecode()
+      if (!cancelled) scheduleDecode(startedAt)
     }
 
     async function startCamera() {
@@ -423,7 +459,17 @@ export default function AdminQrScanner({
           // El sistema puede cortar la cámara (otra app, llamada, bloqueo):
           // se vuelve a pedir sin que el operador toque Reintentar.
           track?.addEventListener?.('ended', restartCamera)
-          setTorchSupported(Boolean(track?.getCapabilities?.().torch))
+          const capabilities = track?.getCapabilities?.() ?? {}
+          setTorchSupported(Boolean(capabilities.torch))
+          // Enfoque continuo donde la cámara lo ofrece (Android): algunas
+          // traseras arrancan con foco fijo y el QR a un palmo sale borroso.
+          // El banco del puesto: con desenfoque leve jsQR lee 2 de 8.
+          if (capabilities.focusMode?.includes?.('continuous')) {
+            focusContinuousRef.current = true
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {
+              focusContinuousRef.current = false
+            })
+          }
           setActiveCameraId(track?.getSettings?.().deviceId ?? '')
           setCameraReady(true)
           scanLoop()
@@ -486,6 +532,8 @@ export default function AdminQrScanner({
       cancelled = true
       document.removeEventListener('visibilitychange', handleVisibility)
       window.clearTimeout(decodeTimer)
+      decoder?.dispose()
+      focusContinuousRef.current = false
       trackRef.current?.removeEventListener?.('ended', restartCamera)
       trackRef.current = null
       stream?.getTracks().forEach((track) => track.stop())
@@ -558,7 +606,11 @@ export default function AdminQrScanner({
     if (!track) return
     const next = !torchOn
     try {
-      await track.applyConstraints({ advanced: [{ torch: next }] })
+      // applyConstraints reemplaza lo pedido antes: el enfoque continuo
+      // viaja en su propio conjunto para no perderlo al prender la linterna.
+      await track.applyConstraints({
+        advanced: [{ torch: next }, ...(focusContinuousRef.current ? [{ focusMode: 'continuous' }] : [])],
+      })
       setTorchOn(next)
     } catch {
       // El navegador la declaró y la rechazó: se oculta el botón en vez de
@@ -796,6 +848,7 @@ export default function AdminQrScanner({
           <div className="admin-checkin-scanner__manual-row">
             <input
               id="admin-checkin-dni"
+              ref={dniInputRef}
               className="admin-checkin-scanner__manual-input"
               autoComplete="off"
               disabled={disabled || halted}
