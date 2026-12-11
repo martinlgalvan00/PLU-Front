@@ -2548,8 +2548,11 @@
    tarjeta (quien está en la puerta lee verde, ámbar o rojo antes que el
    texto); debajo, la identidad a escala de cotejo y los datos en un libro de
    filas con filetes. El día de competencia y el estado llevan un punto de
-   color, no otra superficie teñida: el veredicto no se repite cuatro veces. */
+   color, no otra superficie teñida: el veredicto no se repite cuatro veces.
+   Pesos sólo 400/500/600/700: Poppins no trae intermedios y un 550 se
+   dibujaba en 600 (todo salía en negrita). */
 .checkin-app .admin-checkin-result {
+  container: checkin-result / inline-size;
   --checkin-verdict-tone: var(--admin-ink-muted);
   --checkin-result-pad: clamp(18px, 5.2vw, 26px);
   animation: checkin-verdict-in var(--motion-base) var(--ease-out) both;
@@ -2583,12 +2586,14 @@
    van en tinte suave con el filete del tono arriba; lo decidido (entró, no
    pasa, revisar) es la banda sólida de más abajo. */
 .checkin-app .admin-checkin-result__header {
-  align-items: flex-start;
+  align-items: start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   background: color-mix(in srgb, var(--checkin-verdict-tone) 13%, var(--admin-surface));
   border-bottom: 1px solid color-mix(in srgb, var(--checkin-verdict-tone) 26%, transparent);
   box-shadow: inset 0 3px 0 var(--checkin-verdict-tone);
   color: var(--checkin-verdict-tone);
-  gap: 14px;
+  gap: 0 12px;
   margin: 0 calc(var(--checkin-result-pad) * -1) 22px;
   padding: 22px var(--checkin-result-pad) 20px;
 }
@@ -2601,20 +2606,36 @@
   background: color-mix(in srgb, var(--checkin-verdict-tone) 9%, var(--admin-surface));
 }
 
+/* El bloque de texto se disuelve en la grilla: el título queda al lado del
+   ícono y el motivo usa el ancho entero, sin la sangría que lo partía en
+   renglones de tres palabras. */
+.checkin-app .admin-checkin-result__header > div {
+  display: contents;
+}
+
 .checkin-app .admin-checkin-result__header > svg {
+  align-self: center;
   flex: none;
-  height: 26px;
-  margin-top: 3px;
+  height: 24px;
   stroke-width: 1.75;
-  width: 26px;
+  width: 24px;
+}
+
+.checkin-app .admin-checkin-result__header > div > strong {
+  align-self: center;
+  display: block;
+}
+
+.checkin-app .admin-checkin-result__header > div > span {
+  grid-column: 1 / -1;
 }
 
 .checkin-app .admin-checkin-result--decision .admin-checkin-result__header strong {
   font-family: var(--font-display, var(--font-family));
-  font-size: clamp(24px, 6.2vw, 30px);
-  font-weight: 650;
-  letter-spacing: -0.032em;
-  line-height: 1.08;
+  font-size: clamp(23px, 6vw, 29px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
   text-wrap: balance;
 }
 
@@ -2622,11 +2643,11 @@
    lectura. En negrita competía con la decisión. */
 .checkin-app .admin-checkin-result__header .admin-checkin-result__reason {
   font-size: 14.5px;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
-  line-height: 1.45;
-  margin-top: 8px;
-  max-width: 44ch;
+  line-height: 1.5;
+  margin-top: 10px;
+  max-width: 52ch;
   text-wrap: pretty;
 }
 
@@ -2673,7 +2694,7 @@
 .checkin-app .admin-checkin-result__compete-head h3 {
   color: var(--admin-ink-muted);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
@@ -2683,8 +2704,8 @@
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
   font-size: clamp(28px, 7.6vw, 36px);
-  font-weight: 700;
-  letter-spacing: -0.036em;
+  font-weight: 600;
+  letter-spacing: -0.035em;
   line-height: 1.04;
   text-wrap: balance;
 }
@@ -2693,14 +2714,14 @@
   color: var(--admin-ink);
   font-size: 16px;
   font-variant-numeric: tabular-nums;
-  font-weight: 550;
+  font-weight: 500;
   gap: 2px 14px;
   letter-spacing: 0.01em;
 }
 
 .checkin-app .admin-checkin-result__person-doc > span + span {
   color: var(--admin-ink-muted);
-  font-weight: 450;
+  font-weight: 400;
 }
 
 /* ── Compite ── cuándo le toca, entre dos filetes: es la pieza central del
@@ -2727,7 +2748,7 @@
   color: var(--admin-text-secondary, var(--admin-ink));
   display: inline-flex;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   gap: 8px;
   letter-spacing: 0;
   margin: 0;
@@ -2748,7 +2769,7 @@
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
   font-size: clamp(22px, 6vw, 26px);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.028em;
   line-height: 1.12;
   margin: 2px 0 0;
@@ -2782,7 +2803,7 @@
 
 .checkin-app .admin-checkin-result__compete-facts dd {
   font-size: 22px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.015em;
 }
 
@@ -2801,8 +2822,54 @@
   border-bottom: 1px solid var(--admin-hairline);
   display: grid;
   gap: 4px 16px;
-  grid-template-columns: 6.75rem minmax(0, 1fr);
+  grid-template-columns: 10.5rem minmax(0, 1fr);
   padding: 14px 0;
+}
+
+/* En una tarjeta angosta (el teléfono) las dos columnas partían los valores
+   ("Entrada / general", "12 / dic – 13 dic"): el rótulo sube y el valor usa
+   el ancho entero, con el mismo filete entre filas. */
+@container checkin-result (max-width: 460px) {
+  .checkin-app .admin-checkin-result__meta > div {
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 0;
+  }
+
+  .checkin-app .admin-checkin-result__meta dt {
+    font-size: 12.5px;
+  }
+
+  /* Estado y Afiliación juntos (dos valores cortos con su punto) van lado a
+     lado: el libro apilado no necesita una fila entera para "Activa". */
+  .checkin-app .admin-checkin-result__meta {
+    column-gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .checkin-app .admin-checkin-result__meta > div {
+    grid-column: 1 / -1;
+  }
+
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill):has(+ div > dd > .status-pill),
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill) + div:has(> dd > .status-pill) {
+    grid-column: span 1;
+  }
+
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill):has(+ div:last-child > dd > .status-pill) {
+    border-bottom: 0;
+  }
+
+  /* La foto cede lugar al nombre: con 84 px "Martina Gómez" se partía. */
+  .checkin-app .admin-checkin-result__portrait {
+    border-radius: 12px;
+    height: 68px;
+    width: 68px;
+  }
+
+  .checkin-app .admin-checkin-result__identity {
+    gap: 14px;
+  }
 }
 
 .checkin-app .admin-checkin-result__meta > div:last-child {
@@ -2822,7 +2889,7 @@
 .checkin-app .admin-checkin-result__meta .admin-checkin-result__wide dd {
   color: var(--admin-ink);
   font-size: 15px;
-  font-weight: 550;
+  font-weight: 500;
   line-height: 1.4;
   margin: 0;
   min-width: 0;
@@ -2831,7 +2898,7 @@
 .checkin-app .admin-checkin-result__schedule-detail {
   color: var(--admin-ink-muted);
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 400;
   margin-top: 3px;
 }
 
@@ -2857,7 +2924,7 @@
 .checkin-app .admin-checkin-result__meta dd.admin-checkin-result__credential {
   color: var(--admin-ink);
   font-size: clamp(22px, 5.6vw, 26px);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.1;
 }
@@ -2868,7 +2935,7 @@
   border: 0;
   color: var(--admin-ink);
   font-size: 15px;
-  font-weight: 550;
+  font-weight: 500;
   gap: 8px;
   letter-spacing: 0;
   padding: 0;
@@ -2900,6 +2967,19 @@
   background: var(--admin-ink-muted);
 }
 
+/* Reloj de vigencia: una fila más del libro con su ícono, en el tono de lo
+   que avisa (vence, venció). Sin caja teñida: no es un segundo veredicto. */
+.checkin-app .admin-checkin-result__live-validity {
+  background: transparent;
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline);
+  font-size: 14px;
+  font-weight: 500;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 0 2px;
+}
+
 /* Código para dictar: cierra el libro con un filete, como el número de un
    pase, en vez de flotar después de la última fila. */
 .checkin-app .admin-checkin-result__human-code {
@@ -2917,8 +2997,10 @@
 
 .checkin-app .admin-checkin-result__human-code strong {
   color: var(--admin-ink);
-  font-size: clamp(22px, 6.2vw, 32px);
-  letter-spacing: 0.06em;
+  /* Medido contra la tarjeta, no la pantalla: PLU-ARG-2026-112 entero en
+     un renglón hasta en 360 px. */
+  font-size: clamp(19px, 7.4cqi, 32px);
+  letter-spacing: 0.03em;
   white-space: nowrap;
 }
 
@@ -2939,7 +3021,7 @@
   background: transparent;
   border-color: transparent;
   color: var(--admin-ink-muted);
-  font-weight: 550;
+  font-weight: 500;
   min-height: 44px;
 }
 
