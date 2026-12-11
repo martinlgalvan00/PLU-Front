@@ -1,6 +1,7 @@
 -- Tablero e informe con números honestos (20280128150000). Transacción con rollback.
 --   1. Un ingreso sin señal hecho hace 20 min y sincronizado ahora cae en el
---      minuto en que se escaneó, no en el del sync.
+--      minuto en que se escaneó, no en el del sync; el ingreso en vivo, en el
+--      suyo. "Por puerta" sigue contando `check_ins` del día.
 --   2. Un puesto con vista previa + ingreso cuenta 1 escaneo, no 2, y su
 --      "sin señal" es sólo lo que la cola subió y el servidor admitió.
 --   3. "Competidores esperados hoy" cuenta sólo a los confirmados de hoy.
@@ -19,6 +20,7 @@ declare
   v_day_today uuid;
   v_day_tomorrow uuid;
   v_a uuid; v_b uuid; v_c uuid;
+  r_a uuid; r_b uuid;
   v_center jsonb;
   v_report jsonb;
   v_station jsonb;
@@ -44,10 +46,24 @@ begin
     ('Beto Mañana', 'honest-beto@example.test', '30999402') returning id into v_b;
   insert into public.athletes (full_name, email, document_id) values
     ('Caro Baja', 'honest-caro@example.test', '30999403') returning id into v_c;
-  insert into public.event_registrations (event_id, athlete_id, division, category, status, event_day_id) values
-    (v_event.id, v_a, 'Open', 'Raw', 'confirmada', v_day_today),
-    (v_event.id, v_b, 'Open', 'Raw', 'confirmada', v_day_tomorrow),
-    (v_event.id, v_c, 'Open', 'Raw', 'cancelada', v_day_today);
+  insert into public.event_registrations (event_id, athlete_id, division, category, status, event_day_id)
+    values (v_event.id, v_a, 'Open', 'Raw', 'confirmada', v_day_today) returning id into r_a;
+  insert into public.event_registrations (event_id, athlete_id, division, category, status, event_day_id)
+    values (v_event.id, v_b, 'Open', 'Raw', 'confirmada', v_day_tomorrow) returning id into r_b;
+  insert into public.event_registrations (event_id, athlete_id, division, category, status, event_day_id)
+    values (v_event.id, v_c, 'Open', 'Raw', 'cancelada', v_day_today);
+
+  -- Ana entró sin señal hace 20 min y su cola sincronizó AHORA: `check_ins`
+  -- guarda la hora del sync; el rastro del sync, la del escaneo.
+  insert into public.check_ins (event_id, attendee_kind, registration_id, gate, scanned_at)
+    values (v_event.id, 'athlete', r_a, 'Puerta 1', now());
+  insert into public.checkin_scan_events (organization_id, event_id, outcome, kind, evidence, gate,
+    actor_label, device_id, client_id, offline, registration_id, scanned_at, recorded_at, metadata)
+    values (v_org, v_event.id, 'checked_in', 'registration', 'server', 'Puerta 1', 'Lucía', 'station:tel-9',
+      gen_random_uuid(), true, r_a, v_offline_minute + interval '10 seconds', now(), '{}'::jsonb);
+  -- Beto entró en vivo recién.
+  insert into public.check_ins (event_id, attendee_kind, registration_id, gate, scanned_at)
+    values (v_event.id, 'athlete', r_b, 'Puerta 2', now());
 
   insert into public.checkin_scan_events (organization_id, event_id, outcome, kind, evidence, gate,
     actor_label, device_id, client_id, offline, error_code, qr_fingerprint, scanned_at, recorded_at, metadata)
@@ -81,11 +97,14 @@ begin
   if coalesce(v_bucket, 0) <> 1 then
     raise exception 'FALLO: el ingreso sin señal no cae en su minuto (%): %', v_bucket, v_center -> 'rate';
   end if;
-  if coalesce(v_now_bucket, 0) > 1 then
-    raise exception 'FALLO: el minuto actual suma el sync o la planilla (%)', v_now_bucket;
+  if coalesce(v_now_bucket, 0) <> 1 then
+    raise exception 'FALLO: el minuto actual tiene % ingresos (esperado 1: Beto, sin el sync de Ana)', v_now_bucket;
+  end if;
+  if (select sum((s ->> 'count')::int) from jsonb_array_elements(v_center #> '{rate,series}') s) <> 2 then
+    raise exception 'FALLO: el ritmo no suma los 2 ingresos: %', v_center -> 'rate';
   end if;
   if (select sum((g ->> 'count')::int) from jsonb_array_elements(v_center -> 'byGate') g) <> 2 then
-    raise exception 'FALLO: por puerta cuenta la planilla o la vista previa: %', v_center -> 'byGate';
+    raise exception 'FALLO: por puerta no son los 2 ingresos de check_ins: %', v_center -> 'byGate';
   end if;
 
   -- 2. Puesto de Pedro: 3 escaneos (2 ingresos + 1 rechazo), 1 sin señal.
@@ -117,12 +136,12 @@ begin
   -- 4. Informe.
   v_report := public.staff_get_event_scan_error_report('test-command-center-honest',
     now() - interval '2 hours', now() + interval '1 hour', 50);
-  if (v_report #>> '{summary,total}')::int <> 4 or (v_report #>> '{summary,previewed}')::int <> 2 then
-    raise exception 'FALLO: informe total % / vistas previas % (esperado 4 / 2)',
+  if (v_report #>> '{summary,total}')::int <> 5 or (v_report #>> '{summary,previewed}')::int <> 2 then
+    raise exception 'FALLO: informe total % / vistas previas % (esperado 5 / 2)',
       v_report #>> '{summary,total}', v_report #>> '{summary,previewed}';
   end if;
   v_hours := v_report -> 'byHour';
-  if (select sum((h ->> 'admitted')::int) from jsonb_array_elements(v_hours) h) <> 3
+  if (select sum((h ->> 'admitted')::int) from jsonb_array_elements(v_hours) h) <> 4
      or (select sum((h ->> 'rejected')::int) from jsonb_array_elements(v_hours) h) <> 1 then
     raise exception 'FALLO: por hora no separa admitidos y rechazados: %', v_hours;
   end if;
