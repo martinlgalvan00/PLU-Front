@@ -37,6 +37,7 @@ import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
 import {
+  checkinRowDoorLabel,
   checkinRowDoorState,
   formatCheckinRowDay,
   summarizeTicketControl,
@@ -53,14 +54,29 @@ import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge
  * adentro.
  */
 function DoorProgress({ counts, t }) {
-  const { total = 0, ready = 0, done = 0, pending = 0, athletes = 0, spectators = 0 } = counts
+  const {
+    total = 0,
+    ready = 0,
+    done = 0,
+    pending = 0,
+    upcoming = 0,
+    athletes = 0,
+    spectators = 0,
+  } = counts
   const share = (value) => (total > 0 ? `${(value / total) * 100}%` : '0%')
   const percent = total > 0 ? Math.round((done / total) * 100) : 0
   const enabled = done + ready
   const metrics = [
     ['done', done, 'admin.checkinApp.metric.done', t('admin.checkinApp.metric.doneHint', { total, percent })],
     ['ready', ready, 'admin.checkinApp.metric.ready', t('admin.checkinApp.metric.readyHint', { enabled })],
-    ['pending', pending, 'admin.checkinApp.metric.pending', t('admin.checkinApp.metric.pendingHint')],
+    [
+      'pending',
+      pending,
+      'admin.checkinApp.metric.pending',
+      upcoming > 0
+        ? t('admin.checkinApp.metric.pendingHintUpcoming', { upcoming })
+        : t('admin.checkinApp.metric.pendingHint'),
+    ],
     ['total', total, 'admin.checkinApp.metric.total', t('admin.checkinApp.metric.totalHint', { athletes, spectators })],
   ]
   return (
@@ -83,7 +99,14 @@ function DoorProgress({ counts, t }) {
           ))}
         </dl>
         <div className="door-progress__bar" aria-hidden>
-          {metrics.slice(0, 3).map(([tone, value]) => (
+          {/* Las que valen otro día van entre "por entrar" y "no pueden":
+              sin su tramo la barra quedaba con un hueco antes del torneo. */}
+          {[
+            ['done', done],
+            ['ready', ready],
+            ['upcoming', upcoming],
+            ['pending', pending],
+          ].map(([tone, value]) => (
             <span
               key={tone}
               className={`door-progress__seg door-progress__seg--${tone}`}
@@ -102,7 +125,10 @@ const DAY_TAB_PREFIX = 'day-'
 const DOOR_STATE_TONES = Object.freeze({
   done: 'info',
   ready: 'success',
+  // Paga y para otro día: celeste, no gris ni rojo. No es un problema.
+  upcoming: 'info',
   unpaid: 'warning',
+  expired: 'neutral',
   blocked: 'neutral',
 })
 
@@ -729,6 +755,7 @@ export default function CheckInAppPage({
                         ['all', t('admin.checkin.filterAllStatuses'), ticketControl.total],
                         ['ready', t('admin.checkinApp.ticketReady'), ticketControl.ready],
                         ['done', t('admin.checkinApp.ticketInside'), ticketControl.inside],
+                        ['upcoming', t('admin.checkinApp.ticketUpcoming'), ticketControl.upcoming],
                         ['unpaid', t('admin.checkinApp.ticketUnpaid'), ticketControl.unpaid],
                         ['blocked', t('admin.checkinApp.ticketBlocked'), ticketControl.blocked],
                       ]}
@@ -898,7 +925,7 @@ export default function CheckInAppPage({
                     const state = checkinRowDoorState(row)
                     return (
                       <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
-                        {t(`admin.checkinApp.rowState.${state}`)}
+                        {checkinRowDoorLabel(row, t, { state })}
                       </Pill>
                     )
                   },
