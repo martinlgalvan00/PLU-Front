@@ -4588,6 +4588,17 @@ export default {
     channelCourtesy: 'Guest pass',
     cancelAction: 'Cancel order',
     reinstateAction: 'Accept again',
+    resendAction: 'Resend tickets by email',
+    resend: {
+      title: 'Resend the tickets',
+      lead: 'We email the buyer the QR code of each ticket, each ticket’s gate code and the link to view them online.',
+      to: 'Sent to',
+      confirm: 'Resend by email',
+      working: 'Sending…',
+      sent: 'We resent the tickets to {{email}}.',
+      already: 'We already resent them to {{email}} today. They can be resent once a day.',
+      failed: 'The email could not be resent.',
+    },
     mpCancelHint: 'Mercado Pago orders are cancelled by refunding in Mercado Pago: the QR is revoked automatically.',
     lifecycle: {
       cancelTitle: 'Cancel the order',

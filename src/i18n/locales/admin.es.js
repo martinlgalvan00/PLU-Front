@@ -4658,6 +4658,17 @@ export default {
     channelCourtesy: 'Invitación',
     cancelAction: 'Cancelar orden',
     reinstateAction: 'Volver a aceptar',
+    resendAction: 'Reenviar entradas por mail',
+    resend: {
+      title: 'Reenviar las entradas',
+      lead: 'Le mandamos al comprador un mail con el QR de cada entrada, el código de puerta de cada una y el enlace para verlas en línea.',
+      to: 'Se envía a',
+      confirm: 'Reenviar por mail',
+      working: 'Enviando…',
+      sent: 'Le reenviamos las entradas a {{email}}.',
+      already: 'Hoy ya se las reenviamos a {{email}}. Se puede reenviar una vez por día.',
+      failed: 'No se pudo reenviar el mail.',
+    },
     mpCancelHint: 'Mercado Pago se cancela reembolsando desde Mercado Pago: el QR se revoca solo.',
     lifecycle: {
       cancelTitle: 'Cancelar la orden',

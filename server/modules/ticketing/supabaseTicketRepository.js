@@ -1520,7 +1520,7 @@ export function createSupabaseTicketRepository(client) {
       )
       if (!order) return null
       const ticketColumns =
-        'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, ticket_types(name)'
+        'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, qr_validity_mode, ticket_types(name)'
       const withGate = await client
         .from('tickets')
         .select(ticketColumns.replace('qr_token,', 'qr_token, gate_code,'))
