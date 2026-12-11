@@ -228,10 +228,17 @@ export default function DoorPendingSync({
   // Todo en el sistema: la nube con tilde, sin cifra.
   const synced = ownEmpty && heldCount === 0 && reviewTotal === 0
   const heldLabel = t(`admin.checkin.offline.door.chipHeld_${heldPlural}`, { count: heldCount })
+  // Sin señal y nada guardado: "(0)" no informa. Se dice solo el estado.
+  const offlineIdle = !isOnline && count === 0
   const chipLabel = reviewing
     ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
     : !isOnline
-      ? t('admin.checkin.offline.door.chipOffline', { count })
+      ? t(
+          offlineIdle
+            ? 'admin.checkin.offline.door.chipOfflineIdle'
+            : 'admin.checkin.offline.door.chipOffline',
+          { count },
+        )
       : count > 0
         ? t(`admin.checkin.offline.door.${syncing ? 'chipSending' : 'chipPending'}`, { count })
         : reviewTotal > 0
@@ -250,7 +257,9 @@ export default function DoorPendingSync({
           ? RefreshCw
           : CloudUpload
   const chipCount = reviewing ? unseenReview : !ownEmpty ? count : reviewTotal
-  const panelTitle = !ownEmpty
+  const panelTitle = offlineIdle
+    ? t('admin.checkin.offline.door.offlineTitle')
+    : !ownEmpty
     ? t('admin.checkin.offline.door.title', { count })
     : reviewTotal > 0
       ? t('admin.checkin.offline.door.allSent')
@@ -297,7 +306,10 @@ export default function DoorPendingSync({
           aria-label={panelTitle}
         >
           <header className="door-pending-sync__head">
-            <div>
+            <span className="door-pending-sync__head-icon" aria-hidden>
+              <Icon size={20} strokeWidth={2} />
+            </span>
+            <div className="door-pending-sync__head-copy">
               {/* Solo hay ingresos de otra cuenta: no hay nada propio por
                   sincronizar ni "enviándose solo"; el panel dice eso y nada más. */}
               <p className="door-pending-sync__title">{panelTitle}</p>
@@ -319,7 +331,7 @@ export default function DoorPendingSync({
               aria-label={t('admin.checkin.offline.door.close')}
               onClick={() => close()}
             >
-              <X size={16} aria-hidden />
+              <X size={18} aria-hidden />
             </button>
           </header>
 

@@ -1081,17 +1081,33 @@
   text-transform: uppercase;
 }
 
+/* El panel toma el tono del estado (ámbar sin señal, rojo para revisar, verde
+   todo enviado) en el filo de arriba y en el ícono de la cabecera. */
+.door-pending-sync--offline .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-warning);
+}
+
+.door-pending-sync--review .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-danger);
+}
+
+.door-pending-sync--synced .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-success);
+}
+
 .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-brand);
   background: var(--admin-surface);
   border: 1px solid var(--admin-hairline-strong);
+  border-top: 3px solid var(--door-sync-tone);
   box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
   color: var(--admin-ink);
   display: grid;
-  gap: 10px;
+  gap: 12px;
   max-height: min(70vh, 520px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 14px;
+  padding: 16px;
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -1102,35 +1118,68 @@
 .door-pending-sync__head {
   align-items: flex-start;
   display: flex;
-  gap: 10px;
-  justify-content: space-between;
+  gap: 12px;
+}
+
+.door-pending-sync__head-icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--door-sync-tone) 14%, transparent);
+  color: var(--door-sync-tone);
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.door-pending-sync__head-copy {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
 }
 
 .door-pending-sync__title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   margin: 0;
 }
 
 .door-pending-sync__hint,
 .door-pending-sync__empty {
   color: var(--admin-ink-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   margin: 4px 0 0;
 }
 
+/* Cola vacía: una línea quieta con filete, no un párrafo más. */
+.door-pending-sync__empty {
+  border-top: 1px solid var(--admin-hairline);
+  margin: 0;
+  padding-top: 12px;
+}
+
+/* Cerrar: sin caja, pero con 44 px tocables. Se corre hacia la esquina para
+   que el ícono quede alineado con el borde del panel. */
 .door-pending-sync__close {
   align-items: center;
   background: transparent;
-  border: 1px solid var(--admin-hairline);
+  border: 0;
   color: var(--admin-ink-muted);
   cursor: pointer;
   display: inline-flex;
   flex: none;
   height: 44px;
   justify-content: center;
+  margin: -8px -8px 0 0;
   width: 44px;
+}
+
+.door-pending-sync__close:hover {
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
 }
 
 .door-pending-sync__list {

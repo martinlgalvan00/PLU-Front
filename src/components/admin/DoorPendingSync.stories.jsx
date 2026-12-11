@@ -118,6 +118,22 @@ export const SinConexion = { play: openList }
 
 export const SinConexionCerrado = {}
 
+/**
+ * Sin señal y nada guardado todavía: el panel dice "Sin señal" y que se puede
+ * seguir escaneando, sin un "(0)" que no informa.
+ */
+export const SinConexionSinGuardados = {
+  args: { eventSlug: 'storybook-door-offline-empty', pendingCount: 0 },
+  loaders: [],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /sin conexión|offline/i }))
+    const panel = await canvas.findByRole('region', { name: /sin señal|no signal/i })
+    await expect(within(panel).getByText(/seguí escaneando|keep scanning/i)).toBeVisible()
+    await expect(within(panel).queryByText(/\(0\)/)).toBeNull()
+  },
+}
+
 /** Volvió la señal: se están mandando. */
 export const Enviando = { args: { isOnline: true, syncing: true }, play: openList }
 
