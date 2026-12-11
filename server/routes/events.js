@@ -1286,8 +1286,13 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
       const client = requireSupabaseClient(getSupabaseAdmin())
       const events = await readPublishedCatalog(client)
       // Cambiar una oferta es una accion deliberada del staff: no puede quedar
-      // visible por stale-while-revalidate despues de apagarla o borrarla.
-      res.set('Cache-Control', 'no-store')
+      // visible por stale-while-revalidate despues de apagarla o borrarla (sin
+      // stale, como mucho 10 s). Antes era no-store: cada pestaña lo pedía
+      // cada 30 s y todo pedido gastaba el cupo por IP que comparten la
+      // entrada del invitado y /verify; en el wifi de un torneo, unas 75
+      // pestañas detrás de una IP lo agotaban (medido el 11/12). El aviso en
+      // vivo de un cambio pide con `?v=` y no lee la copia del CDN.
+      res.set('Cache-Control', publicReadCache(PUBLIC_CACHE_SECONDS.LIVE, { staleFor: 0 }))
       res.json({
         events: Array.isArray(events) ? events.map((row) => publicCatalogEventFor(row)) : [],
       })
