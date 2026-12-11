@@ -5979,6 +5979,9 @@ export default {
     buyerPhone: 'Revisá el teléfono o dejalo vacío.',
     attendeeDni: '7 u 8 dígitos',
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
+    attendeeDniAllDays:
+      'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {
