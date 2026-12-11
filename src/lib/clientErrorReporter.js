@@ -23,6 +23,9 @@ const MAX_QUEUED_OFFLINE = 5
 
 const sentAt = new Map()
 let sentCount = 0
+// Cuándo hubo errores en esta pestaña (los últimos 200), reportados o no: el
+// pulso del equipo los manda como un número, sin el contenido.
+let seenAt = []
 let queue = []
 let installed = false
 
@@ -114,8 +117,10 @@ function flushQueue() {
  */
 export function reportClientError(error, context = {}) {
   try {
-    if (!isEnabled()) return
     if (error?.name === 'AbortError') return
+    seenAt.push(Date.now())
+    if (seenAt.length > 200) seenAt = seenAt.slice(-200)
+    if (!isEnabled()) return
     const report = buildClientErrorReport(error, { kind: 'action', ...context })
     const fingerprint = fingerprintOf(report)
     const now = Date.now()
@@ -182,8 +187,14 @@ export function installClientErrorReporter() {
   window.addEventListener('online', flushQueue)
 }
 
+/** Cuántos errores tuvo esta pestaña desde `since` (ms). Solo la cuenta. */
+export function clientErrorCountSince(since = 0) {
+  return seenAt.filter((at) => at >= since).length
+}
+
 /** Solo para tests. */
 export function __resetClientErrorReporter() {
+  seenAt = []
   sentAt.clear()
   sentCount = 0
   queue = []

@@ -14,6 +14,19 @@ export function getStaffPulseBoard(eventSlug, { hours } = {}) {
   return apiGet(`/api/tickets/checkin/pulse/${encodeURIComponent(eventSlug)}${query}`)
 }
 
+/** Último "Pedir chequeo ahora" del evento (o `{ request: null }`). */
+export function getLatestPulseRequest(eventSlug) {
+  return apiGet(`/api/tickets/checkin/pulse/${encodeURIComponent(eventSlug)}/request`)
+}
+
+/** Manda la pregunta a todo el equipo de puerta ya mismo. */
+export function requestStaffPulse(eventSlug, note) {
+  return apiPost(
+    `/api/tickets/checkin/pulse/${encodeURIComponent(eventSlug)}/request`,
+    note ? { note } : {},
+  )
+}
+
 export function resolveStaffPulse(eventSlug, pulseId, resolutionNote) {
   return apiPost(
     `/api/tickets/checkin/pulse/${encodeURIComponent(eventSlug)}/${encodeURIComponent(pulseId)}/resolve`,

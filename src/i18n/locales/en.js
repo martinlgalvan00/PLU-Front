@@ -1271,6 +1271,7 @@ export default {
   },
   staffPulse: {
     eyebrow: 'Check-in every 40 min',
+    requestedEyebrow: 'Check requested now by the organizers',
     title: 'Is everything OK at your post?',
     issueTitle: 'What is going on?',
     yes: 'Yes, all OK',
