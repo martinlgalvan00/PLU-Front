@@ -239,6 +239,8 @@ const eveTickets = [
     status: 'pagada',
     validFrom: startOfArgDay(index === 5 ? 2 : 1),
     validUntil: startOfArgDay(3),
+    // Horas desde la compra, desordenadas a propósito: "Últimas vendidas" las ordena.
+    createdAt: new Date(Date.now() - [30, 2, 50, 5, 12, 1][index] * 3600_000).toISOString(),
   })),
   {
     id: 'tkt-eve-expired',
@@ -285,6 +287,21 @@ export const EntradasVispera = {
     await waitFor(() => expect(canvas.getAllByText(/^Vale desde /).length).toBe(6))
     await expect(canvas.queryAllByText('Sin habilitar')).toHaveLength(0)
     await expect(canvas.queryByText('Carla Cancelada')).toBeNull()
+  },
+}
+
+/** Seguridad ordena la pestaña Entradas por las últimas vendidas. */
+export const UltimasVendidas = {
+  args: { tickets: eveTickets },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /últimas vendidas/i }))
+    await waitFor(() => expect(canvas.getAllByText(/comprada /).length).toBeGreaterThan(0))
+    const names = [...canvasElement.querySelectorAll('.data-table__identity-name')]
+      .map((node) => node.textContent.trim())
+      .filter(Boolean)
+    await expect(names.slice(0, 3)).toEqual(['Bruno Vega', 'Tomás Ibarra', 'Joaquín Paz'])
   },
 }
 

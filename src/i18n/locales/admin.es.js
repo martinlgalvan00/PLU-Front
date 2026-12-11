@@ -8301,6 +8301,11 @@ export default {
       blocked: 'Sin habilitar',
     },
     // Paga y para un día más adelante: "Habilitado" con la fecha (PDF/Excel).
+    // Pestaña Entradas: A–Z o las últimas vendidas primero.
+    orderLabel: 'Orden',
+    orderName: 'A–Z',
+    orderRecent: 'Últimas vendidas',
+    purchasedAt: 'comprada {{time}}',
     rowStateFrom: 'Habilitado · desde {{date}}',
     doorColumn: 'Puerta',
     historyToggle: 'Historial de escaneos',

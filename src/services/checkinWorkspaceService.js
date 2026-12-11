@@ -183,6 +183,8 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
     ticketTypeDescription: entry.ticketTypeDescription ?? null,
     credentialLabel: entry.credentialLabel ?? null,
     credentialScopes: entry.credentialScopes ?? [],
+    // Cuándo se compró (lo agrega el servidor): "Últimas vendidas" en Seguridad.
+    createdAt: entry.createdAt ?? null,
     status: entry.status,
     checkedInAt: entry.checkedInAt ?? (entry.checkedInLocally ? 'offline' : null),
     validFrom: entry.validFrom ?? null,
@@ -293,6 +295,7 @@ export function buildCheckinRows({
       ticketTypeDescription: ticket.ticketTypeDescription ?? null,
       credentialLabel: ticket.credentialLabel ?? null,
       credentialScopes: ticket.credentialScopes ?? [],
+      purchasedAt: ticket.createdAt ?? null,
       orderId: ticket.orderId ?? ticket.order?.id ?? null,
       paymentProofPath: ticket.paymentProofPath ?? ticket.order?.paymentProofPath ?? null,
       dayIndexes: ticketDayIndexes(ticket, ticketTypes),
@@ -384,6 +387,30 @@ export function summarizeTicketControl(rows = [], now = new Date()) {
 
 function digitsOnly(value) {
   return String(value ?? '').replace(/\D/g, '')
+}
+
+function purchasedTime(row) {
+  const time = Date.parse(row?.purchasedAt ?? '')
+  return Number.isNaN(time) ? null : time
+}
+
+/**
+ * Orden de la lista. `name` deja el A–Z de siempre (se busca por nombre);
+ * `recent` pone primero las últimas entradas vendidas. Las filas sin fecha de
+ * compra (atletas, o una lista vieja guardada en el teléfono) van al final,
+ * en su orden alfabético.
+ */
+export function sortCheckinRows(rows = [], order = 'name') {
+  if (order !== 'recent') return rows
+  return rows
+    .map((row, index) => ({ row, index, time: purchasedTime(row) }))
+    .sort((left, right) => {
+      if (left.time === null && right.time === null) return left.index - right.index
+      if (left.time === null) return 1
+      if (right.time === null) return -1
+      return right.time - left.time || left.index - right.index
+    })
+    .map(({ row }) => row)
 }
 
 export function filterCheckinRows(

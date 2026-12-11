@@ -9,6 +9,7 @@ import {
   formatDoorDayShort,
   formatCheckinRowDay,
   mapAllowlistToCheckinSources,
+  sortCheckinRows,
   summarizeCheckinRows,
   summarizeTicketControl,
 } from '../src/services/checkinWorkspaceService.js'
@@ -532,5 +533,32 @@ describe('applyServerAdmissions', () => {
 
     expect(next.find((row) => row.registrationId === 'reg-1')?.status).not.toBe('usada')
     expect(next.find((row) => row.registrationId === 'reg-dentro')?.status).toBe('usada')
+  })
+})
+
+describe('últimas vendidas', () => {
+  const tickets = [
+    { id: 'a', eventSlug: 'pitbull-2026', status: 'pagada', attendeeName: 'Ana', createdAt: '2026-12-09T10:00:00Z' },
+    { id: 'b', eventSlug: 'pitbull-2026', status: 'pagada', attendeeName: 'Beto', createdAt: '2026-12-11T20:00:00Z' },
+    { id: 'c', eventSlug: 'pitbull-2026', status: 'pagada', attendeeName: 'Ceci' },
+    { id: 'd', eventSlug: 'pitbull-2026', status: 'pagada', attendeeName: 'Dani', createdAt: '2026-12-10T12:00:00Z' },
+  ]
+  const rows = buildCheckinRows({ tickets, eventSlug: 'pitbull-2026' })
+
+  it('A–Z deja el orden alfabético de siempre', () => {
+    expect(sortCheckinRows(rows, 'name').map((row) => row.name)).toEqual(['Ana', 'Beto', 'Ceci', 'Dani'])
+  })
+
+  it('"recent" pone primero la última comprada; sin fecha, al final', () => {
+    expect(sortCheckinRows(rows, 'recent').map((row) => row.name)).toEqual(['Beto', 'Dani', 'Ana', 'Ceci'])
+  })
+
+  it('la fecha llega desde la lista de la puerta', () => {
+    const sources = mapAllowlistToCheckinSources(
+      { tickets: [{ ticketId: 't1', ticketCode: 'TCK-1', attendeeName: 'Eva', status: 'pagada', createdAt: '2026-12-11T20:00:00Z' }] },
+      'pitbull-2026',
+    )
+    const [row] = buildCheckinRows({ ...sources, eventSlug: 'pitbull-2026' })
+    expect(row.purchasedAt).toBe('2026-12-11T20:00:00Z')
   })
 })

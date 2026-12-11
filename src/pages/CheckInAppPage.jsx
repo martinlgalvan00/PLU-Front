@@ -135,10 +135,11 @@ const DOOR_STATE_TONES = Object.freeze({
 })
 
 /** Hora del ingreso, en la del evento. `offline` o una fecha rota: nada. */
-function formatAdmissionTime(value, locale) {
+function formatAdmissionTime(value, locale, { withDate = false } = {}) {
   const date = value ? new Date(value) : null
   if (!date || Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    ...(withDate ? { day: '2-digit', month: '2-digit' } : {}),
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -263,7 +264,7 @@ export default function CheckInAppPage({
     ticketTypes,
     tickets,
   })
-  const { setDay, setType, setCheckinStatus, setCredential } = workspace
+  const { setDay, setType, setCheckinStatus, setCredential, setOrder } = workspace
   handleScanCheckInRef.current = workspace.handleScanCheckIn
   const kioskGate = useKioskGate({
     enabled: kiosk,
@@ -352,6 +353,8 @@ export default function CheckInAppPage({
 
   useEffect(() => {
     setCredential('all')
+    // "Últimas vendidas" es de la pestaña Entradas: los días vuelven al A–Z.
+    setOrder('name')
     if (tab.startsWith(DAY_TAB_PREFIX)) {
       setType('all')
       setDay(Number(tab.slice(DAY_TAB_PREFIX.length)))
@@ -361,7 +364,7 @@ export default function CheckInAppPage({
       setDay('all')
       setCheckinStatus('all')
     }
-  }, [setCheckinStatus, setCredential, setDay, setType, tab])
+  }, [setCheckinStatus, setCredential, setDay, setOrder, setType, tab])
 
   // Cerrada la ficha (o reemplazada por un escaneo nuevo), ya no se revisa.
   useEffect(() => {
@@ -383,6 +386,8 @@ export default function CheckInAppPage({
       })),
     [historyReview, workspace.activeHistoryId, workspace.scanHistory],
   )
+
+  const showPurchaseTime = tab === 'tickets' && workspace.order === 'recent'
 
   const ticketControl = useMemo(
     () => summarizeTicketControl(workspace.allRows),
@@ -809,6 +814,20 @@ export default function CheckInAppPage({
                         hideEmpty
                       />
                     ) : null}
+                    {workspace.hasPurchaseTimes ? (
+                      <AdminFilterChipGroup
+                        compact
+                        id="checkin-ticket-order"
+                        label={t('admin.checkinApp.orderLabel')}
+                        value={workspace.order}
+                        onChange={workspace.setOrder}
+                        defaultValue="name"
+                        options={[
+                          ['name', t('admin.checkinApp.orderName')],
+                          ['recent', t('admin.checkinApp.orderRecent')],
+                        ]}
+                      />
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -884,7 +903,16 @@ export default function CheckInAppPage({
                   render: (row) => (
                     <AdminIdentityCell
                       name={row.name}
-                      sub={[formatDocumentWithKind(row.document), row.ticketCode]
+                      sub={[
+                        formatDocumentWithKind(row.document),
+                        row.ticketCode,
+                        // Ordenada por "Últimas vendidas", la fila dice cuándo.
+                        showPurchaseTime && row.purchasedAt
+                          ? t('admin.checkinApp.purchasedAt', {
+                              time: formatAdmissionTime(row.purchasedAt, locale, { withDate: true }),
+                            })
+                          : null,
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                       subMono

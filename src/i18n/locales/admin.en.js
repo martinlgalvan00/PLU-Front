@@ -8169,6 +8169,11 @@ export default {
       expired: 'Expired',
       blocked: 'Not eligible',
     },
+    // Pestaña Entradas: A–Z o las últimas vendidas primero.
+    orderLabel: 'Order',
+    orderName: 'A–Z',
+    orderRecent: 'Latest sold',
+    purchasedAt: 'bought {{time}}',
     rowStateFrom: 'Eligible · from {{date}}',
     doorColumn: 'Door',
     historyToggle: 'Scan history',
