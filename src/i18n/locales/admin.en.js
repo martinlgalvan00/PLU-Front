@@ -5911,6 +5911,7 @@ export default {
         ofIssued: 'of {{total}} tickets issued · {{percent}}%',
         competitorsToday: 'Competitors today',
         ofConfirmed: 'of {{total}} confirmed · {{percent}}%',
+        ofExpectedToday: 'of {{total}} competing today · {{percent}}%',
         rate: 'Entries in the last minute',
         rateHint: 'Average of the last 10 full minutes: {{perMinute}}/min · current minute: {{current}}',
         duplicates: 'Attempts with a used ticket',
@@ -5920,6 +5921,14 @@ export default {
         conflicts: '{{count}} rejected on sync',
         peopleNote:
           'Event total: {{spectators}} spectators and {{competitors}} competitors. A ticket with two QR codes counts as one person.',
+        rejectionNote:
+          'Rejections today: {{rejected}} of {{attempts}} attempts ({{percent}}%). Most common: {{top}}.',
+        rejectionTop: {
+          alreadyUsed: 'ticket already used',
+          invalid: 'invalid QR',
+          notEligible: 'not cleared',
+          deniedByStaff: '"Denied"',
+        },
         paperNote:
           'Paper lists today: {{admitted}} rows recorded as entries and {{rejected}} to review.',
         rateTitle: 'Entries per minute · last {{minutes}} min',
@@ -5936,13 +5945,14 @@ export default {
         stationsTitle: 'Stations',
         stationsEmpty: 'No station has scanned today.',
         stationsNote:
-          'State comes from the last scan that reached the server. A station without signal looks idle until it syncs.',
+          'State comes from the last scan that reached the server: a station without signal looks idle until it syncs, and then its entries land at the time they were scanned.',
         station: 'Station or account',
         gate: 'Gate',
         lastScan: 'Last scan',
         last15: 'Last 15 min',
         today: 'Entries today',
-        offlineCount: '{{count}} offline reads',
+        offlineCount: '{{count}} offline',
+        last15Value: '{{admitted}} entries · {{scans}} scans',
         stationState: {
           active: 'Active · {{time}}',
           idle: 'Idle · {{time}}',
@@ -6082,8 +6092,9 @@ export default {
         filterRejected: 'Rejected',
         filterAdmitted: 'Admitted',
         filterOffline: 'Offline',
-        searchLabel: 'Search by code or ticket',
-        searchPlaceholder: 'Search code or ticket',
+        searchLabel: 'Search by code, ticket or staff member',
+        searchPlaceholder: 'Code, ticket or who scanned',
+        hourSplit: '{{admitted}} entries · {{rejected}} rejections',
         noMatches: 'No attempt matches the filter.',
         columnWhen: 'When',
         columnOutcome: 'Reason',

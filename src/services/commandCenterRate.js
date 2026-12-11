@@ -31,3 +31,29 @@ export function summarizeDoorRate(series = []) {
     : 0
   return { lastMinute, perMinute, current }
 }
+
+const REJECTION_KINDS = ['alreadyUsed', 'invalid', 'notEligible', 'deniedByStaff']
+
+/**
+ * Rechazos del día sobre los intentos reales (sin la vista previa de la mesa,
+ * que no es otro intento: su ingreso llega como admitido). `top` es el motivo
+ * más frecuente, o null si no hubo rechazos.
+ *
+ * @param {Record<string, number>} attempts `attempts` del tablero.
+ * @returns {{ rejected: number, attempts: number, percent: number, top: string | null }}
+ */
+export function summarizeRejections(attempts = {}) {
+  const count = (key) => Math.max(0, Number(attempts?.[key]) || 0)
+  const rejected = REJECTION_KINDS.reduce((sum, key) => sum + count(key), 0)
+  const total = count('admitted') + rejected
+  let top = null
+  for (const key of REJECTION_KINDS) {
+    if (count(key) > 0 && (top === null || count(key) > count(top))) top = key
+  }
+  return {
+    rejected,
+    attempts: total,
+    percent: total > 0 ? Math.round((rejected / total) * 100) : 0,
+    top,
+  }
+}

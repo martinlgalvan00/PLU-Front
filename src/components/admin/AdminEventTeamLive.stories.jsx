@@ -41,8 +41,8 @@ const users = [
 const snapshot = async () => ({
   serverNow: new Date().toISOString(),
   stations: [
-    { station: 'a', label: 'Santiago Gómez · santi@plu.test', lastScanAt: minutesAgo(2), scansToday: 41, scansLast15: 9, admittedToday: 38, offlineToday: 0 },
-    { station: 'b', label: 'Lucía Paz · lucia@plu.test', lastScanAt: minutesAgo(14), scansToday: 12, scansLast15: 1, admittedToday: 12, offlineToday: 0 },
+    { station: 'a', label: 'Santiago Gómez · santi@plu.test', lastScanAt: minutesAgo(2), scansToday: 41, scansLast15: 9, admittedLast15: 8, admittedToday: 38, offlineToday: 0 },
+    { station: 'b', label: 'Lucía Paz · lucia@plu.test', lastScanAt: minutesAgo(14), scansToday: 12, scansLast15: 1, admittedLast15: 1, admittedToday: 12, offlineToday: 0 },
   ],
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeDoorRate } from '../src/services/commandCenterRate.js'
+import { summarizeDoorRate, summarizeRejections } from '../src/services/commandCenterRate.js'
 
 const at = (minute) => `2026-12-12T13:${String(minute).padStart(2, '0')}:00.000Z`
 
@@ -32,5 +32,23 @@ describe('summarizeDoorRate', () => {
       perMinute: 0,
       current: 4,
     })
+  })
+})
+
+describe('summarizeRejections', () => {
+  it('suma los rechazos sobre los intentos reales y elige el motivo más frecuente', () => {
+    expect(
+      summarizeRejections({ admitted: 90, previewed: 40, alreadyUsed: 6, invalid: 2, notEligible: 1, deniedByStaff: 1 }),
+    ).toEqual({ rejected: 10, attempts: 100, percent: 10, top: 'alreadyUsed' })
+  })
+
+  it('sin rechazos no hay motivo, y sin intentos no divide por cero', () => {
+    expect(summarizeRejections({ admitted: 5 })).toEqual({ rejected: 0, attempts: 5, percent: 0, top: null })
+    expect(summarizeRejections({})).toEqual({ rejected: 0, attempts: 0, percent: 0, top: null })
+    expect(summarizeRejections(undefined)).toEqual({ rejected: 0, attempts: 0, percent: 0, top: null })
+  })
+
+  it('con la función vieja (sin deniedByStaff) no inventa nada', () => {
+    expect(summarizeRejections({ admitted: 3, invalid: 1 })).toMatchObject({ rejected: 1, top: 'invalid' })
   })
 })

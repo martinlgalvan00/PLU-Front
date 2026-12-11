@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Activity, AlertTriangle, RefreshCw, Repeat, WifiOff } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AnalyticsStatTile from './AnalyticsStatTile.jsx'
@@ -7,7 +8,7 @@ import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
-import { summarizeDoorRate } from '../../services/commandCenterRate.js'
+import { summarizeDoorRate, summarizeRejections } from '../../services/commandCenterRate.js'
 import { stationState } from '../../services/securityTeamLive.js'
 import '../../styles/pages/admin-event-security.css'
 
@@ -43,11 +44,16 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
   const { data, error, loading, loadedAt, connected, reload, serverNow, stale } =
     useEventCommandCenter(eventSlug, onLoad)
 
-  const timeFormatter = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'America/Argentina/Buenos_Aires',
-  })
+  // El reloj de la pantalla re-renderiza cada 5 s: el formateador se arma una vez.
+  const timeFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      }),
+    [locale],
+  )
   const people = data?.people ?? {}
   const attempts = data?.attempts ?? {}
   const series = data?.rate?.series ?? []
@@ -59,6 +65,13 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
   const gateTotal = (data?.byGate ?? []).reduce((sum, gate) => sum + gate.count, 0)
   const conflicts = attempts.rejectedOffline ?? 0
   const paperRows = (attempts.paperAdmitted ?? 0) + (attempts.paperRejected ?? 0)
+  const rejections = summarizeRejections(attempts)
+  // Los que compiten HOY (20280128150000). Con la función anterior en la base
+  // no llega: se compara contra todos los confirmados, como antes.
+  const expectedToday = Number.isFinite(people.competitorsExpectedToday)
+    ? people.competitorsExpectedToday
+    : null
+  const competitorsTotal = expectedToday ?? people.competitorsConfirmed ?? 0
 
   return (
     <section
@@ -141,11 +154,16 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
               locale={locale}
               label={t('admin.eventEditor.security.commandCenter.competitorsToday')}
               value={people.competitorsInToday ?? 0}
-              total={people.competitorsConfirmed ?? 0}
-              hint={t('admin.eventEditor.security.commandCenter.ofConfirmed', {
-                total: people.competitorsConfirmed ?? 0,
-                percent: percent(people.competitorsInToday ?? 0, people.competitorsConfirmed ?? 0),
-              })}
+              total={competitorsTotal}
+              hint={t(
+                expectedToday === null
+                  ? 'admin.eventEditor.security.commandCenter.ofConfirmed'
+                  : 'admin.eventEditor.security.commandCenter.ofExpectedToday',
+                {
+                  total: competitorsTotal,
+                  percent: percent(people.competitorsInToday ?? 0, competitorsTotal),
+                },
+              )}
             />
           </div>
 
@@ -197,6 +215,16 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
                 competitors: people.competitorsInTotal ?? 0,
               })}
             </p>
+            {rejections.top ? (
+              <p className="admin-command-center__note">
+                {t('admin.eventEditor.security.commandCenter.rejectionNote', {
+                  rejected: rejections.rejected,
+                  attempts: rejections.attempts,
+                  percent: rejections.percent,
+                  top: t(`admin.eventEditor.security.commandCenter.rejectionTop.${rejections.top}`),
+                })}
+              </p>
+            ) : null}
             {paperRows > 0 ? (
               <p className="admin-command-center__note">
                 {t('admin.eventEditor.security.commandCenter.paperNote', {
@@ -300,7 +328,15 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
                             })}
                           </Pill>
                         </td>
-                        <td>{station.scansLast15}</td>
+                        <td>
+                          {/* `admittedLast15` llega con 20280128150000. */}
+                          {Number.isFinite(station.admittedLast15)
+                            ? t('admin.eventEditor.security.commandCenter.last15Value', {
+                                admitted: station.admittedLast15,
+                                scans: station.scansLast15,
+                              })
+                            : station.scansLast15}
+                        </td>
                         <td>
                           {station.admittedToday}
                           {station.offlineToday

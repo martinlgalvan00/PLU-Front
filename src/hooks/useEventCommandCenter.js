@@ -55,6 +55,16 @@ export function useEventCommandCenter(eventSlug, onLoad = getEventCommandCenter)
     return () => clearInterval(poll)
   }, [connected, load])
 
+  // Con la pestaña oculta no se relee (load lo saltea); al volver, la foto se
+  // pide en el momento en vez de quedar "desactualizada" hasta el sondeo.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [load])
+
   // Reloj de la pantalla para "hace X s" y el aviso de desactualizado.
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 5_000)
