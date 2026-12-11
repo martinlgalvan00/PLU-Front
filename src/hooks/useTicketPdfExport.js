@@ -10,6 +10,7 @@ import {
   sheetEntries,
   waitForSheetsReady,
 } from '../services/ticketPdfService.js'
+import { reportClientError } from '../lib/clientErrorReporter.js'
 import { createZipBytes, uniqueZipNames } from '../lib/zipFiles.js'
 
 /**
@@ -122,6 +123,7 @@ export function useTicketPdfExport() {
         if (!shared) saveTicketsPdf(blob, job.filename)
       } catch (error) {
         console.error('useTicketPdfExport: no se pudo armar el PDF', error)
+        reportClientError(error, { action: 'ticket-pdf' })
         if (!cancelled && aliveRef.current) setFailed(true)
       } finally {
         if (aliveRef.current) {

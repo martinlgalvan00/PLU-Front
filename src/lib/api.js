@@ -1,5 +1,6 @@
 import { env } from '../config/env.js'
 import { noteServerNow } from './doorClock.js'
+import { reportClientError } from './clientErrorReporter.js'
 
 class ApiError extends Error {
   constructor(message, { status, body, requestId = null } = {}) {
@@ -174,6 +175,15 @@ export async function apiRequest(path, options = {}) {
       // un 5xx reportado por un operador no se puede buscar en los logs.
       if (response.status >= 500 && requestId) {
         console.error(`[api] ${method} ${path} -> ${response.status} (requestId ${requestId})`)
+      }
+      // Un 5xx SIN requestId no lo escribió nuestra API sino Vercel (timeout de
+      // la función, crash al cargar el módulo): no deja línea `api.error` en
+      // los logs, así que el único rastro es este reporte.
+      if (response.status >= 500 && !requestId) {
+        reportClientError(
+          { name: 'ApiUnavailable', message: `${method} ${String(path).split('?')[0]}` },
+          { kind: 'api5xx', status: response.status },
+        )
       }
       // Sesión caída a mitad de camino: los polls y los submit la descubren
       // acá, una sola vez por origen, para que la UI pueda reaccionar en vez de
