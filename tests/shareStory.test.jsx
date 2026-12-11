@@ -10,8 +10,14 @@ const storyImageFromFile = vi.fn(async (file) => {
 })
 const downloadCard = vi.fn()
 
+// La vista previa en vivo recorre la escena en un canvas: acá, sin dibujo real.
+const prepareStoryScene = vi.fn(async () => ({ duration: 15 }))
+const drawStoryFrame = vi.fn()
+
 vi.mock('../src/services/storyCardService.js', async (importOriginal) => ({
   ...(await importOriginal()),
+  prepareStoryScene,
+  drawStoryFrame,
   renderStoryCard,
   renderStoryThumbnail,
   storyImageFromFile,
@@ -73,6 +79,16 @@ const designs = [
   },
 ]
 
+// El archivo para compartir está listo cuando se habilita guardar/descargar
+// (la vista previa en vivo aparece antes, sin esperarlo).
+const canvasContext = () =>
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({})
+
+const fileReady = () =>
+  waitFor(() =>
+    expect(screen.getByRole('button', { name: /^(Descargar|Guardar)/ }).disabled).toBe(false),
+  )
+
 function renderModal(props = {}) {
   return render(
     <I18nProvider>
@@ -85,6 +101,9 @@ const originalCreateObjectURL = URL.createObjectURL
 const originalRevokeObjectURL = URL.revokeObjectURL
 
 beforeEach(() => {
+  // La vista previa en vivo pide el contexto del canvas (jsdom no lo tiene) y
+  // puede hacerlo apenas después de terminar un test: el stub es de todo el archivo.
+  canvasContext()
   let n = 0
   URL.createObjectURL = vi.fn(() => `blob:story-${(n += 1)}`)
   URL.revokeObjectURL = vi.fn()
@@ -291,7 +310,8 @@ describe('ShareStoryModal', () => {
       // Sin tocar nada: apenas está el PNG del diseño elegido, arranca su video.
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1))
       expect(renderStoryVideo.mock.calls[0][0].kind).toBe('event')
-      expect(await screen.findByLabelText(/Video de la historia: Compito en Pitbull Classic/)).toBeTruthy()
+      await fileReady()
+      expect(screen.getByLabelText(/Video de la historia: Compito en Pitbull Classic/)).toBeTruthy()
 
       fireEvent.click(screen.getByRole('button', { name: 'Descargar' }))
       const [blob, filename] = downloadCard.mock.calls[0]
@@ -308,7 +328,7 @@ describe('ShareStoryModal', () => {
       renderModal()
       await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
       fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
 
       fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
       await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
@@ -322,7 +342,7 @@ describe('ShareStoryModal', () => {
       // Ida y vuelta a imagen: el video queda guardado para ese diseño.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       expect(renderStoryVideo).toHaveBeenCalledTimes(1)
     })
 
@@ -336,7 +356,7 @@ describe('ShareStoryModal', () => {
         renderModal()
         await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
         fireEvent.click(screen.getByRole('tab', { name: /^Video/ }))
-        await screen.findByLabelText(/Video de la historia/)
+        await fileReady()
 
         // La indicación está antes de tocar: la hoja se abre sobre el modal.
         expect(screen.getByRole('status').textContent).toMatch(/tocá «Guardar video»/)
@@ -365,7 +385,7 @@ describe('ShareStoryModal', () => {
       navigator.share = vi.fn(async () => {})
       try {
         renderModal()
-        await screen.findByLabelText(/Video de la historia/)
+        await fileReady()
         fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
         await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
         // Con texto, iOS trata el envío como contenido mixto y esconde
@@ -392,7 +412,7 @@ describe('ShareStoryModal', () => {
         .mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile')
       try {
         renderModal()
-        await screen.findByLabelText(/Video de la historia/)
+        await fileReady()
         fireEvent.click(screen.getByRole('button', { name: 'Guardar en la galería' }))
         expect(downloadCard).toHaveBeenCalledWith(expect.any(Blob), 'evento.mp4')
         await waitFor(() =>
@@ -405,7 +425,7 @@ describe('ShareStoryModal', () => {
 
     it('el video arranca en 15 s y se puede pedir de 20 (sin cortos); cada duración se genera una vez', async () => {
       renderModal()
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       expect(renderStoryVideo.mock.calls[0][1].duration).toBe(15)
       expect(screen.getByRole('tab', { name: /^15 s/ }).getAttribute('aria-selected')).toBe('true')
       expect(screen.getByRole('status').textContent).toMatch(/Video de 15 segundos/)
@@ -414,14 +434,14 @@ describe('ShareStoryModal', () => {
       fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
       await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
       expect(renderStoryVideo.mock.calls[1][1].duration).toBe(20)
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       await waitFor(() =>
         expect(screen.getByRole('status').textContent).toMatch(/Video de 20 segundos/),
       )
 
       // Volver a 15 usa el que ya estaba hecho.
       fireEvent.click(screen.getByRole('tab', { name: /^15 s/ }))
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       expect(renderStoryVideo).toHaveBeenCalledTimes(2)
 
       // En imagen no hay duración que elegir.
@@ -431,7 +451,7 @@ describe('ShareStoryModal', () => {
 
     it('el video de "Compito en" es siempre el estético, sin perfil ni cierre a elegir', async () => {
       renderModal()
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       expect(renderStoryVideo.mock.calls[0][0]).toMatchObject({
         mode: 'estetico',
         intensity: 'cinematico',
@@ -446,7 +466,7 @@ describe('ShareStoryModal', () => {
         { ...designs[0], data: { ...designs[0].data, event: { title: 'Pitbull Classic', countdown: { text: 'Faltan 3 días', value: '3' } } } },
       ]
       renderModal({ designs: withCount })
-      await screen.findByLabelText(/Video de la historia/)
+      await fileReady()
       // Estético: el golpe es el del cierre (a los 11,05 s en el de 15 y a
       // los 15,95 s en el de 20).
       expect(screen.getByText(/unos 11 segundos antes del drop: el cierre explota/)).toBeTruthy()
@@ -455,6 +475,37 @@ describe('ShareStoryModal', () => {
       // En imagen no hay guía de música.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       expect(screen.queryByText(/antes del drop/)).toBeNull()
+    })
+
+    it('la vista previa corre en vivo desde el principio, sin esperar el archivo, y se pausa y adelanta', async () => {
+      renderModal()
+      // Arranca sola (se ve apenas está la escena, antes de que el MP4 termine).
+      const pause = await screen.findByRole('button', { name: 'Pausar el video' })
+      expect(prepareStoryScene).toHaveBeenCalled()
+      await waitFor(() => expect(drawStoryFrame).toHaveBeenCalled())
+      expect(screen.getByText(/Vista previa sin sonido/)).toBeTruthy()
+
+      fireEvent.click(pause)
+      expect(await screen.findByText('Ver el video')).toBeTruthy()
+
+      drawStoryFrame.mockClear()
+      fireEvent.change(screen.getByRole('slider', { name: 'Avance del video' }), {
+        target: { value: '5' },
+      })
+      expect(drawStoryFrame.mock.calls.at(-1)[2]).toBe(5)
+
+      // Elegir 20 s prepara la escena de 20 s al instante.
+      fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
+      await waitFor(() => expect(prepareStoryScene.mock.calls.at(-1)[1].duration).toBe(20))
+    })
+
+    it('mientras el archivo se arma, la vista previa ya corre y el botón muestra el avance', async () => {
+      renderModal()
+      await screen.findByRole('button', { name: 'Pausar el video' })
+      expect(screen.getByRole('button', { name: /^Preparando \d+ %/ }).disabled).toBe(true)
+      await fileReady()
+      expect(screen.getByRole('button', { name: 'Compartir' }).disabled).toBe(false)
+      expect(screen.getByRole('link', { name: 'Ver el archivo final' })).toBeTruthy()
     })
 
     it('si el video falla, lo dice y deja la imagen disponible', async () => {
