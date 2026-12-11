@@ -227,6 +227,7 @@ export function createApp(deps = {}) {
       getSupabaseAdmin: resolveSupabaseAdmin,
       repository: deps.ticketRepository,
       incidentRepository: deps.checkinIncidentRepository,
+      staffPulseRepository: deps.staffPulseRepository,
       athleteRepository: deps.athleteRepository,
       platformSettingsRepository: deps.platformSettingsRepository,
       notificationRepository: deps.notificationRepository,

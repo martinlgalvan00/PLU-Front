@@ -100,6 +100,13 @@ const ORGANIZER_ALLOWED = new Set([
   // Command Center: mismo guard y mismo assertEventSlugScope que el informe
   // (tests/api.checkinScanEvents.test.js).
   'GET /api/tickets/checkin/command-center/:eventSlug',
+  // Pulso del equipo ("¿Está todo OK?"): contestar pide admin.checkin.execute y el
+  // tablero y cerrar, admin.checkin.audit; las tres filtran el slug con
+  // assertEventSlugScope (tests/api.staffPulse.test.js: otro evento → 403).
+  // El organizador no tiene ninguno de los dos permisos: queda en 403.
+  'POST /api/tickets/checkin/pulse',
+  'GET /api/tickets/checkin/pulse/:eventSlug',
+  'POST /api/tickets/checkin/pulse/:eventSlug/:pulseId/resolve',
   // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
   // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
   'POST /api/tickets/checkin/paper',

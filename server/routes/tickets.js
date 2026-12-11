@@ -203,6 +203,7 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
+import { PULSE_TOPICS, createStaffPulseRepository } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
   buildTicketConfirmationDelivery,
@@ -730,12 +731,34 @@ const resolveIncidentSchema = z.object({
   resolutionNote: z.string().trim().max(300).optional(),
 })
 
+// "¿Está todo OK?" del equipo de puerta. El id lo genera el teléfono: un
+// reintento no duplica la respuesta. Quién contestó sale de la sesión.
+const staffPulseSchema = z
+  .object({
+    id: z.string().uuid(),
+    eventSlug: z.string().trim().min(1).max(200),
+    ok: z.boolean(),
+    note: z.string().trim().max(500).optional(),
+    topics: z.array(z.enum(PULSE_TOPICS)).max(6).optional(),
+    pendingOffline: z.number().int().min(0).max(100_000).optional(),
+    online: z.boolean().optional(),
+    release: z.string().trim().max(60).optional(),
+    deviceId: z.string().trim().max(120).optional(),
+    answeredAt: z.string().trim().max(40).optional(),
+  })
+  .strict()
+  .refine((body) => body.ok || (body.note ?? '').trim().length >= 3, {
+    message: 'Contá qué pasa para que la organización pueda resolverlo.',
+    path: ['note'],
+  })
+
 export function createTicketRoutes({
   getPrisma,
   getSupabaseAdmin,
   repository,
   incidentRepository,
   athleteRepository,
+  staffPulseRepository,
   platformSettingsRepository,
   notificationRepository = null,
   env = process.env,
@@ -763,6 +786,8 @@ export function createTicketRoutes({
     athleteRepository ?? createSupabaseAthleteRepository(getSupabaseAdmin?.())
   const incidentRepo = () =>
     incidentRepository ?? createCheckinIncidentRepository(getSupabaseAdmin?.())
+  const pulseRepo = () =>
+    staffPulseRepository ?? createStaffPulseRepository(getSupabaseAdmin?.())
   const platformSettingsRepo = () => {
     // Mismo criterio que athletes.js/payments.js: los dobles de test no
     // conocen la tabla de interruptores, así que en test quedan abiertos por
@@ -798,6 +823,14 @@ export function createTicketRoutes({
     eventScoped: true,
     scopedPermissions: ['admin.checkin.audit'],
   })
+  // El pulso lo contesta todo el que opera la puerta: el puesto
+  // (seguridad_plu_arg), el Administrador de Seguridad (por evento) y un
+  // Administrador. El handler vuelve a filtrar el evento.
+  const pulseGuard = requirePermission(
+    'admin.checkin.execute',
+    { prisma, allowSecurityStation: true },
+    { eventScoped: true },
+  )
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
   // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
   // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
@@ -3074,6 +3107,84 @@ export function createTicketRoutes({
           resolutionNote: req.validatedBody.resolutionNote,
         })
         res.json({ incident })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Pulso del equipo: "¿Está todo OK?" cada 40 min desde la puerta. Evento y
+   * autor salen de la sesión. Idempotente por el id que genera el teléfono:
+   * reintentos y la cola sin señal nunca duplican una respuesta.
+   */
+  router.post(
+    '/checkin/pulse',
+    ...pulseGuard,
+    staffLimiter,
+    validateBody(staffPulseSchema),
+    async (req, res, next) => {
+      try {
+        const body = req.validatedBody
+        assertEventSlugScope(req, body.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(body.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const user = req.auth.user
+        const result = await pulseRepo().record({
+          ...body,
+          eventId,
+          accountId: user.id,
+          accountLabel: scanActor(req),
+          role: user.roleLabel ?? user.accessRole?.name ?? user.role ?? null,
+          gate: user.securityZone?.name ?? null,
+        })
+        res.status(result.duplicate ? 200 : 201).json({ pulse: result })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /** Tablero del pulso para la pestaña Métricas: mismo guard que el Command Center. */
+  router.get(
+    '/checkin/pulse/:eventSlug',
+    ...scanReportGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const hours = req.query.hours === undefined ? 8 : Number(req.query.hours)
+        if (!Number.isSafeInteger(hours) || hours < 1 || hours > 24) {
+          throw new HttpError(400, 'El pulso se mira entre 1 y 24 horas.')
+        }
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        res.set('Cache-Control', 'private, no-store')
+        res.json(await pulseRepo().summary(eventId, { windowHours: hours }))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /** Cerrar un "No" ya atendido. Lo hace quien mira el tablero. */
+  router.post(
+    '/checkin/pulse/:eventSlug/:pulseId/resolve',
+    ...scanReportGuard,
+    staffLimiter,
+    validateBody(resolveIncidentSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const parsedId = z.string().uuid().safeParse(req.params.pulseId)
+        if (!parsedId.success) throw new HttpError(400, 'Respuesta inválida.')
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const pulse = await pulseRepo().resolve(eventId, parsedId.data, {
+          resolvedBy: scanActor(req),
+          resolutionNote: req.validatedBody.resolutionNote,
+        })
+        res.json({ pulse })
       } catch (error) {
         next(error)
       }

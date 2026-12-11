@@ -25,6 +25,7 @@ import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
 import StationDoorListDownload from '../components/admin/StationDoorListDownload.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
+import StaffPulsePrompt from '../components/security/StaffPulsePrompt.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import LanguageToggle from '../components/ui/LanguageToggle.jsx'
@@ -1291,6 +1292,17 @@ export default function SecurityStationPage({
         )}
       </main>
       )}
+      {/* "¿Está todo OK?" cada 40 min. Nunca tapa una ficha que espera
+          Pasa/No pasa; el molinete no tiene a quién preguntarle. */}
+      {!kiosk && accountId ? (
+        <StaffPulsePrompt
+          eventSlug={eventSlug}
+          accountId={accountId}
+          pendingOffline={offline.pending}
+          online={online}
+          hidden={Boolean(candidate) || busy || exitOpen}
+        />
+      ) : null}
       {exitOpen ? (
         <CheckInExitDialog
           pendingCount={offline.pending}

@@ -5,9 +5,12 @@
  */
 let busy = false
 const waiters = new Set()
+const listeners = new Set()
 
 export function setDoorBusy(next) {
+  const changed = busy !== Boolean(next)
   busy = Boolean(next)
+  if (changed) for (const listener of [...listeners]) listener(busy)
   if (busy) return
   for (const run of [...waiters]) {
     waiters.delete(run)
@@ -27,4 +30,10 @@ export function whenDoorIdle(run) {
   }
   waiters.add(run)
   return () => waiters.delete(run)
+}
+
+/** Avisa cada cambio de ocupado/libre (el pulso se esconde con un ingreso en pantalla). */
+export function subscribeDoorBusy(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
