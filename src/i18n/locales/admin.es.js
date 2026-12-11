@@ -8176,6 +8176,7 @@ export default {
       ready: 'Por entrar',
       readyShort: 'Por entrar',
       readyHint: 'todavía afuera · {{enabled}} habilitados',
+      readyHintUpcoming: 'todavía afuera · {{enabled}} habilitados · {{upcoming}} para otro día',
       pending: 'No pueden entrar',
       pendingShort: 'Sin acceso',
       pendingHint: 'sin pago o fuera de vigencia',

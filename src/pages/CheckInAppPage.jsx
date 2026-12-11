@@ -54,13 +54,29 @@ import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge
  * adentro.
  */
 function DoorProgress({ counts, t }) {
-  const { total = 0, ready = 0, done = 0, pending = 0, athletes = 0, spectators = 0 } = counts
+  const {
+    total: rows = 0,
+    ready = 0,
+    done = 0,
+    pending = 0,
+    upcoming = 0,
+    cancelled = 0,
+    activeAthletes: athletes = 0,
+    activeSpectators: spectators = 0,
+  } = counts
+  // Las canceladas no son de la lista; las de otro día sí (la barra les deja
+  // su lugar sin pintar y "Por entrar" las nombra).
+  const total = Math.max(0, rows - cancelled)
   const share = (value) => (total > 0 ? `${(value / total) * 100}%` : '0%')
   const percent = total > 0 ? Math.round((done / total) * 100) : 0
   const enabled = done + ready
+  const readyHint =
+    upcoming > 0
+      ? t('admin.checkinApp.metric.readyHintUpcoming', { enabled, upcoming })
+      : t('admin.checkinApp.metric.readyHint', { enabled })
   const metrics = [
     ['done', done, 'admin.checkinApp.metric.done', t('admin.checkinApp.metric.doneHint', { total, percent })],
-    ['ready', ready, 'admin.checkinApp.metric.ready', t('admin.checkinApp.metric.readyHint', { enabled })],
+    ['ready', ready, 'admin.checkinApp.metric.ready', readyHint],
     ['pending', pending, 'admin.checkinApp.metric.pending', t('admin.checkinApp.metric.pendingHint')],
     ['total', total, 'admin.checkinApp.metric.total', t('admin.checkinApp.metric.totalHint', { athletes, spectators })],
   ]
@@ -104,7 +120,8 @@ const DOOR_STATE_TONES = Object.freeze({
   done: 'info',
   ready: 'success',
   unpaid: 'warning',
-  upcoming: 'pending',
+  // Sin pulso ni color de alarma: no está mal, es de otro día (el texto dice cuál).
+  upcoming: 'neutral',
   cancelled: 'neutral',
   blocked: 'neutral',
 })

@@ -66,12 +66,19 @@ export function checkinRowDoorLabel(row, t, { locale = 'es', now = new Date() } 
   const state = checkinRowDoorState(row, now)
   if (state === 'upcoming') {
     const from = new Date(row.validFrom ?? row.valid_from)
-    const date = from.toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-      timeZone: 'America/Argentina/Buenos_Aires',
-    })
+    // "sáb 12/12" armado a mano: el separador de fecha cambia según el motor.
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      })
+        .formatToParts(from)
+        .map((part) => [part.type, part.value]),
+    )
+    const weekday = String(parts.weekday ?? '').replace(/\.$/, '')
+    const date = locale === 'en' ? `${weekday} ${parts.month}/${parts.day}` : `${weekday} ${parts.day}/${parts.month}`
     return t('admin.checkinApp.rowState.upcomingFrom', { date })
   }
   return t(`admin.checkinApp.rowState.${state}`)
@@ -324,6 +331,9 @@ export function summarizeCheckinRows(rows = [], eventDays = []) {
     toValidate: count((row) => Boolean(row.pendingOrder)),
     athletes: count((row) => row.type === 'atleta'),
     spectators: count((row) => row.type === 'espectador'),
+    // Sin las canceladas: lo que de verdad está en la lista de la puerta.
+    activeAthletes: count((row) => row.type === 'atleta' && row.status !== 'cancelada'),
+    activeSpectators: count((row) => row.type === 'espectador' && row.status !== 'cancelada'),
     byDay: Object.fromEntries(
       eventDays.map((day) => [day.dayIndex, count((row) => matchesDay(row, day.dayIndex))]),
     ),

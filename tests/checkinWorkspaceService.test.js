@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   applyServerAdmissions,
   buildCheckinRows,
+  checkinRowDoorLabel,
   checkinRowDoorState,
   filterCheckinRows,
   formatCheckinRowDay,
@@ -467,6 +468,10 @@ describe('applyServerAdmissions', () => {
         'blocked',
       ])
       expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 0, upcoming: 2, cancelled: 1, pending: 2 })
+      const t = (key, params) => (params ? `${key} ${params.date}` : key)
+      expect(checkinRowDoorLabel(rows[0], t)).toBe('admin.checkinApp.rowState.upcomingFrom sáb 12/12')
+      expect(checkinRowDoorLabel(rows[0], t, { locale: 'en' })).toBe('admin.checkinApp.rowState.upcomingFrom Sat 12/12')
+      expect(checkinRowDoorLabel(rows[2], t)).toBe('admin.checkinApp.rowState.cancelled')
       expect(filterCheckinRows(rows, { status: 'upcoming' })).toHaveLength(2)
       expect(filterCheckinRows(rows, { status: 'pending' })).toHaveLength(2)
       expect(summarizeTicketControl(rows)).toMatchObject({ upcoming: 2, cancelled: 1, unpaid: 1, blocked: 1 })

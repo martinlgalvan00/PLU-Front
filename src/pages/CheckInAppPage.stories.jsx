@@ -214,6 +214,42 @@ export const Tickets = {
   },
 }
 
+// La víspera del torneo: todas las pagas valen desde mañana a las 00:00 (hora
+// argentina). Son "Para otro día", no "Sin habilitar", y la cancelada va aparte.
+const tomorrowStart = (() => {
+  const day = new Date(Date.now() - 3 * 3600_000)
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1, 3))
+})()
+const eveWindow = {
+  validFrom: tomorrowStart.toISOString(),
+  validUntil: new Date(tomorrowStart.getTime() + 2 * 86_400_000).toISOString(),
+}
+const eveTickets = [
+  { ...tickets[0], ...eveWindow, status: 'pagada', checkedInAt: null },
+  { ...tickets[1], ...eveWindow, status: 'pagada', checkedInAt: null },
+  {
+    ...tickets[0],
+    ...eveWindow,
+    id: 'tkt-3',
+    attendeeName: 'Carla Vera',
+    attendeeDni: '37444555',
+    ticketCode: 'PLU-D1-003',
+    gateCode: 'C3V-9LN',
+    qrToken: 'ticket-3',
+    status: 'cancelada',
+  },
+]
+
+export const EntradasLaVispera = {
+  args: { tickets: eveTickets },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getAllByText(/^Desde /).length).toBe(2))
+    await expect(canvas.queryByText('Sin habilitar')).toBeNull()
+  },
+}
+
 /** Tutorial de la puerta: capítulos, video y glosario de estados. */
 export const Tutorial = {
   play: async ({ canvasElement }) => {

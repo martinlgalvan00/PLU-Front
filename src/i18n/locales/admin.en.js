@@ -8045,6 +8045,7 @@ export default {
       ready: 'To enter',
       readyShort: 'To enter',
       readyHint: 'still outside · {{enabled}} enabled',
+      readyHintUpcoming: 'still outside · {{enabled}} enabled · {{upcoming}} for another day',
       pending: 'Cannot enter',
       pendingShort: 'No access',
       pendingHint: 'unpaid or out of validity',
