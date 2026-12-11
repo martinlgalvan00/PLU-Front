@@ -356,7 +356,7 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
     .sort((left, right) =>
       (left.name ?? '').localeCompare(right.name ?? '', 'es', { sensitivity: 'base' }),
     )
-  const counts = { done: 0, ready: 0, unpaid: 0, upcoming: 0, cancelled: 0, blocked: 0 }
+  const counts = { done: 0, ready: 0, unpaid: 0, cancelled: 0, blocked: 0 }
   const tableRows = []
   const digestRows = []
   let letter = null
@@ -364,8 +364,8 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
   for (const row of sorted) {
     // Un ingreso hecho sin señal todavía no volvió del servidor, pero ya entró.
     const local = row.checkedInAt === 'offline'
-    // Con la hora de la hoja: bajada la víspera, la entrada de mañana dice
-    // "Desde sáb 12/12" con el casillero libre, en vez de salir tachada.
+    // Con la hora de la hoja: bajada la víspera, la entrada de mañana sale
+    // "Habilitado · desde sáb 12/12" con el casillero libre, no tachada.
     const state = local ? 'done' : checkinRowDoorState(row, now)
     counts[state] += 1
     const initial = initialOf(row.name)
@@ -379,7 +379,7 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
       .replace(/[^a-z0-9]/gi, '')
       .slice(-4)
     tableRows.push({
-      mark: state === 'done' ? 'done' : state === 'ready' || state === 'upcoming' ? null : 'blocked',
+      mark: state === 'done' ? 'done' : state === 'ready' ? null : 'blocked',
       muted: state === 'unpaid' || state === 'blocked' || state === 'cancelled',
       state,
       cells: [
@@ -500,7 +500,6 @@ export function createCheckinListPdf({
       count: total,
       done: counts.done,
       ready: counts.ready,
-      upcoming: counts.upcoming,
       blocked: counts.unpaid + counts.blocked + counts.cancelled,
       date: dateLabel(cutoff, locale),
     }),
@@ -567,8 +566,6 @@ const PHONE_STATE = Object.freeze({
   ready: { stripe: '#1f8a4c', pill: '#e3f3e9', text: '#17663a' },
   done: { stripe: '#7b8794', pill: '#e6ebf1', text: '#16202b' },
   blocked: { stripe: '#c0392b', pill: '#fbe9e9', text: '#a12a2a' },
-  // Paga, vale desde otro día: ni verde (hoy no pasa) ni rojo (no está mal).
-  upcoming: { stripe: '#b7791f', pill: '#fdf3e1', text: '#8a5a12' },
 })
 
 export function createCheckinListPhonePdf({
@@ -769,14 +766,7 @@ export function createCheckinListPhonePdf({
       continue
     }
     const [, order, name, reference, documentTail, type, category, day, stateLabel, time] = row.cells
-    const state =
-      row.mark === 'done'
-        ? 'done'
-        : row.mark === 'blocked'
-          ? 'blocked'
-          : row.state === 'upcoming'
-            ? 'upcoming'
-            : 'ready'
+    const state = row.mark === 'done' ? 'done' : row.mark === 'blocked' ? 'blocked' : 'ready'
     const tone = PHONE_STATE[state]
     const pillText = pdfText([stateLabel, time].filter(Boolean).join(' '))
     pdf.setFont('helvetica', 'bold').setFontSize(PILL)

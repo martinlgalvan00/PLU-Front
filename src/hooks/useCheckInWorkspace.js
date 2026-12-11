@@ -83,8 +83,6 @@ export const TYPE_FILTERS = [
 export const STATUS_FILTERS = [
   ['all', 'admin.checkin.filterAllStatuses'],
   ['ready', 'admin.checkin.filterReady'],
-  // Pagas que valen desde otro día (la víspera, o el domingo visto el sábado).
-  ['upcoming', 'admin.checkin.filterUpcoming'],
   ['done', 'admin.checkin.filterDone'],
   ['unpaid', 'admin.checkin.filterUnpaid'],
   ['pending', 'admin.checkin.filterPending'],
@@ -100,7 +98,6 @@ const STATUS_FILTER_COUNT_KEYS = Object.freeze({
   done: 'done',
   unpaid: 'unpaid',
   pending: 'pending',
-  upcoming: 'upcoming',
   cancelled: 'cancelled',
   to_validate: 'toValidate',
 })
@@ -802,7 +799,6 @@ export function useCheckInWorkspace({
         .filter(([value]) => {
           if (value === 'to_validate') return filteredScopeCounts.toValidate > 0
           if (value === 'unpaid') return filteredScopeCounts.unpaid > 0
-          if (value === 'upcoming') return filteredScopeCounts.upcoming > 0
           if (value === 'cancelled') return filteredScopeCounts.cancelled > 0
           return true
         })

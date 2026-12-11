@@ -2,11 +2,7 @@ import { applyAthleteCheckinGate } from '../lib/athleteCredential.js'
 import { competitorCheckInCountsToday } from '../lib/ticketValidityPolicy.js'
 import { isCoachCheckinCredential, registrationCheckinStatus } from './checkinScanService.js'
 import { findOpenManualOrderForRegistration } from './paymentValidationService.js'
-import {
-  TICKET_VALIDITY_STATUS,
-  ticketIsCurrentlyValid,
-  ticketValidityStatus,
-} from '../lib/ticketValidity.js'
+import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 
 function belongsToEvent(record, eventSlug) {
@@ -27,19 +23,22 @@ function matchesDay(row, dayIndex) {
   return (row.dayIndexes ?? []).includes(dayIndex)
 }
 
+/**
+ * Habilitada = paga y sin vencer. Decisión del usuario (11/12, víspera del
+ * Pitbull): la que vale desde mañana también dice "Habilitado" (con la fecha,
+ * ver `checkinRowDoorLabel`), no "Sin habilitar". Es lo que se ve: el escaneo
+ * y el botón de registrar siguen esperando a que empiece su vigencia.
+ */
 function isReadyRow(row, now = new Date()) {
-  return row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row, now))
+  if (row.status !== 'pagada') return false
+  if (row.type === 'atleta') return true
+  return ticketValidityStatus(row, now) !== TICKET_VALIDITY_STATUS.EXPIRED
 }
 
-/**
- * Paga y en regla, pero su vigencia todavía no empezó: la víspera del torneo
- * (todas valen desde el primer día a las 00:00) o, el sábado, la que eligió el
- * domingo. Antes caía en "Sin habilitar" junto con las canceladas: el 11/12
- * la puerta veía 243 de 246 pagas "sin habilitar" y la lista A4 las tachaba.
- */
-function isUpcomingRow(row, now = new Date()) {
+/** Habilitada pero su vigencia todavía no empezó (la víspera, o el domingo visto el sábado). */
+function startsLater(row, now = new Date()) {
   return (
-    row.status === 'pagada' &&
+    row?.status === 'pagada' &&
     row.type !== 'atleta' &&
     ticketValidityStatus(row, now) === TICKET_VALIDITY_STATUS.UPCOMING
   )
@@ -47,24 +46,26 @@ function isUpcomingRow(row, now = new Date()) {
 
 /**
  * Estado de puerta de una fila, con el mismo vocabulario que los filtros:
- * `done` (ingresó), `ready` (habilitado), `unpaid` (sin pagar), `upcoming`
- * (paga, vale desde otro día), `cancelled` (cancelada) o `blocked` (sin
- * habilitar). La fila lo muestra así en vez del estado de pago, que decía
- * "Pagada" al lado de un filtro que dice "Habilitados".
+ * `done` (ingresó), `ready` (habilitado), `unpaid` (sin pagar), `cancelled`
+ * (cancelada) o `blocked` (sin habilitar). La fila lo muestra así en vez del
+ * estado de pago, que decía "Pagada" al lado de un filtro que dice "Habilitados".
  */
 export function checkinRowDoorState(row, now = new Date()) {
   if (row?.status === 'usada') return 'done'
   if (isReadyRow(row, now)) return 'ready'
   if (row?.status === 'pendiente_pago') return 'unpaid'
-  if (isUpcomingRow(row, now)) return 'upcoming'
   if (row?.status === 'cancelada') return 'cancelled'
   return 'blocked'
 }
 
-/** El texto del estado; el de `upcoming` dice desde qué día vale ("Desde sáb 12/12"). */
+/**
+ * El texto del estado. Si la habilitada todavía no empezó a valer, dice desde
+ * cuándo ("Habilitado · desde dom 13/12"): quien controla el sábado no deja
+ * pasar a mano una del domingo.
+ */
 export function checkinRowDoorLabel(row, t, { locale = 'es', now = new Date() } = {}) {
   const state = checkinRowDoorState(row, now)
-  if (state === 'upcoming') {
+  if (state === 'ready' && startsLater(row, now)) {
     const from = new Date(row.validFrom ?? row.valid_from)
     // "sáb 12/12" armado a mano: el separador de fecha cambia según el motor.
     const parts = Object.fromEntries(
@@ -79,30 +80,23 @@ export function checkinRowDoorLabel(row, t, { locale = 'es', now = new Date() } 
     )
     const weekday = String(parts.weekday ?? '').replace(/\.$/, '')
     const date = locale === 'en' ? `${weekday} ${parts.month}/${parts.day}` : `${weekday} ${parts.day}/${parts.month}`
-    return t('admin.checkinApp.rowState.upcomingFrom', { date })
+    return t('admin.checkinApp.rowState.readyFrom', { date })
   }
   return t(`admin.checkinApp.rowState.${state}`)
 }
 
-/** Ni habilitada ahora ni "para otro día" ni cancelada: lo que la puerta tiene que resolver. */
+/** Ni habilitada ni cancelada: lo que la puerta tiene que resolver. */
 function isPendingRow(row, now = new Date()) {
-  return (
-    row.status !== 'usada' &&
-    row.status !== 'cancelada' &&
-    !isReadyRow(row, now) &&
-    !isUpcomingRow(row, now)
-  )
+  return row.status !== 'usada' && row.status !== 'cancelada' && !isReadyRow(row, now)
 }
 
 function matchesStatus(row, status) {
   if (status === 'all') return true
   if (status === 'done') return row.status === 'usada'
-  const isReady = isReadyRow(row)
-  if (status === 'ready') return isReady
+  if (status === 'ready') return isReadyRow(row)
   // Subconjunto de "sin habilitar": los que la puerta puede resolver cobrando.
   if (status === 'to_validate') return Boolean(row.pendingOrder)
   if (status === 'unpaid') return row.status === 'pendiente_pago'
-  if (status === 'upcoming') return isUpcomingRow(row)
   if (status === 'cancelled') return row.status === 'cancelada'
   if (status === 'blocked') return isPendingRow(row) && row.status !== 'pendiente_pago'
   return isPendingRow(row)
@@ -319,12 +313,9 @@ export function summarizeCheckinRows(rows = [], eventDays = []) {
 
   return {
     total: rows.length,
-    ready: count(
-      (row) => row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row)),
-    ),
+    ready: count((row) => isReadyRow(row)),
     done: count((row) => row.status === 'usada'),
     pending: count((row) => isPendingRow(row)),
-    upcoming: count((row) => isUpcomingRow(row)),
     cancelled: count((row) => row.status === 'cancelada'),
     unpaid: count((row) => row.status === 'pendiente_pago'),
     // Cuántos de los que no pueden ingresar se destraban cobrando en la puerta.
@@ -347,21 +338,17 @@ export function summarizeCheckinRows(rows = [], eventDays = []) {
  */
 export function summarizeTicketControl(rows = []) {
   const tickets = rows.filter((row) => row.type === 'espectador')
-  const ready = tickets.filter(
-    (row) => row.status === 'pagada' && ticketIsCurrentlyValid(row),
-  ).length
+  const ready = tickets.filter((row) => isReadyRow(row)).length
   const inside = tickets.filter((row) => row.status === 'usada').length
   const unpaid = tickets.filter((row) => row.status === 'pendiente_pago').length
-  const upcoming = tickets.filter((row) => isUpcomingRow(row)).length
   const cancelled = tickets.filter((row) => row.status === 'cancelada').length
   return {
     total: tickets.length,
     ready,
     inside,
     unpaid,
-    upcoming,
     cancelled,
-    blocked: tickets.length - ready - inside - unpaid - upcoming - cancelled,
+    blocked: tickets.length - ready - inside - unpaid - cancelled,
   }
 }
 

@@ -346,7 +346,6 @@ describe('checkinWorkspaceService', () => {
       ready: 1,
       inside: 1,
       unpaid: 1,
-      upcoming: 0,
       cancelled: 0,
       blocked: 1,
     })
@@ -447,37 +446,39 @@ describe('applyServerAdmissions', () => {
     expect(next.find((row) => row.registrationId === 'reg-dentro')?.status).toBe('usada')
   })
 
-  it('la víspera, las pagas de mañana son "para otro día", no "sin habilitar"', () => {
+  it('la víspera, las pagas de mañana ya dicen "Habilitado" (con la fecha), no "sin habilitar"', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-11T15:00:00-03:00'))
     try {
       const window = { validFrom: '2026-12-12T03:00:00Z', validUntil: '2026-12-14T03:00:00Z' }
       const rows = [
         { type: 'espectador', status: 'pagada', ...window },
-        { type: 'espectador', status: 'pagada', ...window },
+        { type: 'espectador', status: 'pagada', validFrom: '2026-12-13T03:00:00Z', validUntil: '2026-12-14T03:00:00Z' },
         { type: 'espectador', status: 'cancelada', ...window },
         { type: 'espectador', status: 'pendiente_pago', ...window },
         // Vencida: sigue siendo "sin habilitar".
         { type: 'espectador', status: 'pagada', validFrom: '2026-12-08T03:00:00Z', validUntil: '2026-12-09T03:00:00Z' },
       ]
       expect(rows.map((row) => checkinRowDoorState(row))).toEqual([
-        'upcoming',
-        'upcoming',
+        'ready',
+        'ready',
         'cancelled',
         'unpaid',
         'blocked',
       ])
-      expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 0, upcoming: 2, cancelled: 1, pending: 2 })
       const t = (key, params) => (params ? `${key} ${params.date}` : key)
-      expect(checkinRowDoorLabel(rows[0], t)).toBe('admin.checkinApp.rowState.upcomingFrom sáb 12/12')
-      expect(checkinRowDoorLabel(rows[0], t, { locale: 'en' })).toBe('admin.checkinApp.rowState.upcomingFrom Sat 12/12')
+      expect(checkinRowDoorLabel(rows[0], t)).toBe('admin.checkinApp.rowState.readyFrom sáb 12/12')
+      expect(checkinRowDoorLabel(rows[1], t)).toBe('admin.checkinApp.rowState.readyFrom dom 13/12')
+      expect(checkinRowDoorLabel(rows[0], t, { locale: 'en' })).toBe('admin.checkinApp.rowState.readyFrom Sat 12/12')
       expect(checkinRowDoorLabel(rows[2], t)).toBe('admin.checkinApp.rowState.cancelled')
-      expect(filterCheckinRows(rows, { status: 'upcoming' })).toHaveLength(2)
+      expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 2, cancelled: 1, pending: 2 })
+      expect(filterCheckinRows(rows, { status: 'ready' })).toHaveLength(2)
       expect(filterCheckinRows(rows, { status: 'pending' })).toHaveLength(2)
-      expect(summarizeTicketControl(rows)).toMatchObject({ upcoming: 2, cancelled: 1, unpaid: 1, blocked: 1 })
-      // A la medianoche pasan solas a habilitadas.
-      vi.setSystemTime(new Date('2026-12-12T00:01:00-03:00'))
-      expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 2, upcoming: 0 })
+      expect(summarizeTicketControl(rows)).toMatchObject({ ready: 2, cancelled: 1, unpaid: 1, blocked: 1 })
+      // El sábado la de dos días dice "Habilitado" a secas; la del domingo, con su fecha.
+      vi.setSystemTime(new Date('2026-12-12T09:00:00-03:00'))
+      expect(checkinRowDoorLabel(rows[0], t)).toBe('admin.checkinApp.rowState.ready')
+      expect(checkinRowDoorLabel(rows[1], t)).toBe('admin.checkinApp.rowState.readyFrom dom 13/12')
     } finally {
       vi.useRealTimers()
     }

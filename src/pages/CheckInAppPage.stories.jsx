@@ -215,7 +215,7 @@ export const Tickets = {
 }
 
 // La víspera del torneo: todas las pagas valen desde mañana a las 00:00 (hora
-// argentina). Son "Para otro día", no "Sin habilitar", y la cancelada va aparte.
+// argentina). Dicen "Habilitado · desde …", no "Sin habilitar"; la cancelada va aparte.
 const tomorrowStart = (() => {
   const day = new Date(Date.now() - 3 * 3600_000)
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1, 3))
@@ -245,7 +245,7 @@ export const EntradasLaVispera = {
   play: async ({ canvasElement }) => {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
     const canvas = within(canvasElement)
-    await waitFor(() => expect(canvas.getAllByText(/^Desde /).length).toBe(2))
+    await waitFor(() => expect(canvas.getAllByText(/^Habilitado · desde /).length).toBe(2))
     await expect(canvas.queryByText('Sin habilitar')).toBeNull()
   },
 }

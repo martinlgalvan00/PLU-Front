@@ -49,10 +49,10 @@ describe('planilla de control en PDF', () => {
   it('un ingreso hecho sin señal cuenta como adentro aunque no haya vuelto del servidor', () => {
     expect(byName('Bruno Sosa').mark).toBe('done')
     expect(byName('Bruno Sosa').cells[8]).toBe('admin.securityPdf.localAdmission')
-    expect(counts).toEqual({ done: 2, ready: 1, unpaid: 1, upcoming: 0, cancelled: 0, blocked: 0 })
+    expect(counts).toEqual({ done: 2, ready: 1, unpaid: 1, cancelled: 0, blocked: 0 })
   })
 
-  it('bajada la víspera, la entrada paga de mañana no sale tachada y dice desde cuándo vale', () => {
+  it('bajada la víspera, la entrada paga de mañana sale habilitada con su fecha, no tachada', () => {
     // 11/12 a la noche: las entradas del Pitbull valen desde el 12/12 00:00.
     const eve = new Date('2026-12-11T22:00:00-03:00')
     const tomorrow = {
@@ -68,11 +68,11 @@ describe('planilla de control en PDF', () => {
     const sheet = buildCheckinChecklist({ rows: [tomorrow, cancelled], eventDays: [], locale: 'es', t, now: eve })
     const [carla, mara] = sheet.tableRows.filter((row) => !row.divider)
     expect(mara.mark).toBeNull()
-    expect(mara.cells[8]).toMatch(/^admin\.checkinApp\.rowState\.upcomingFrom/)
+    expect(mara.cells[8]).toMatch(/^admin\.checkinApp\.rowState\.readyFrom/)
     expect(carla.mark).toBe('blocked')
     expect(carla.cells[8]).toBe('admin.checkinApp.rowState.cancelled')
-    expect(sheet.counts).toMatchObject({ upcoming: 1, cancelled: 1, blocked: 0, ready: 0 })
-    // El sábado a la mañana la misma entrada ya está habilitada.
+    expect(sheet.counts).toMatchObject({ cancelled: 1, blocked: 0, ready: 1 })
+    // El sábado a la mañana dice "Habilitado" a secas.
     const saturday = buildCheckinChecklist({
       rows: [tomorrow],
       eventDays: [],
@@ -81,6 +81,7 @@ describe('planilla de control en PDF', () => {
       now: new Date('2026-12-12T08:00:00-03:00'),
     })
     expect(saturday.counts.ready).toBe(1)
+    expect(saturday.tableRows.find((row) => !row.divider).cells[8]).toBe('admin.checkinApp.rowState.ready')
   })
 
   it('lleva solo los 4 últimos del documento', () => {
