@@ -6,6 +6,7 @@ import MotionProvider from '../src/motion/MotionProvider.tsx'
 import { ThemeProvider } from '../src/providers/ThemeProvider.jsx'
 
 beforeAll(() => {
+  window.scrollTo = () => {}
   window.matchMedia ??= (query) => ({
     matches: false,
     media: query,
@@ -115,6 +116,43 @@ describe('NavbarPublic profile menu', () => {
 
     expect(screen.getByRole('menuitem', { name: /^administración$/i })).toBeTruthy()
     expect(screen.getByText('Administrador')).toBeTruthy()
+  })
+
+  it('en el menú del teléfono la ficha de cuenta del staff lleva al perfil, no al panel', () => {
+    const { onNavigate } = renderNav({
+      id: 'staff-1',
+      name: 'Agustin Di Santo',
+      role: 'admin_plu_arg',
+      roleKey: 'admin_plu_arg',
+    })
+
+    fireEvent.click(document.querySelector('.plu-global-nav__menu-button'))
+    fireEvent.click(document.querySelector('.plu-drawer__account-chip'))
+
+    expect(onNavigate).toHaveBeenCalledWith('profile', {})
+    expect(onNavigate).not.toHaveBeenCalledWith('admin', expect.anything())
+  })
+
+  it('en el menú del teléfono Administración sigue a mano para el staff', () => {
+    const { onNavigate } = renderNav({
+      id: 'athlete-from-staff',
+      name: 'Agustin Di Santo',
+      role: 'athlete_plu',
+      staffAvailable: true,
+    })
+
+    fireEvent.click(document.querySelector('.plu-global-nav__menu-button'))
+    fireEvent.click(screen.getByRole('button', { name: /^administración$/i }))
+
+    expect(onNavigate).toHaveBeenCalledWith('admin', {})
+  })
+
+  it('el atleta sin acceso operativo no ve Administración en el menú del teléfono', () => {
+    renderNav({ name: 'Agustin Di Santo', role: 'athlete_plu' })
+
+    fireEvent.click(document.querySelector('.plu-global-nav__menu-button'))
+
+    expect(document.querySelector('.plu-drawer__footer-link--admin')).toBeNull()
   })
 
   it('no muestra la campana de avisos para invitados', () => {

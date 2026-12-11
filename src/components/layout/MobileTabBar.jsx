@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarDays, Home, Menu, ShoppingBag, Trophy } from 'lucide-react'
+import { CalendarDays, Home, Menu, Trophy, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { sessionInitial, sessionPhotoUrl } from '../../lib/format.js'
 import { MOBILE_MENU_STATE_EVENT, requestMobileMenuToggle } from '../../lib/mobileMenu.js'
+import { hasAccountSession } from '../../lib/roles.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import { useAssist } from '../../providers/AssistProvider.jsx'
@@ -26,10 +28,18 @@ const TABS = [
     views: ['events', 'national', 'pitbull'],
   },
   { key: 'results', icon: Trophy, labelKey: 'nav.results', views: ['results', 'records'] },
-  { key: 'shop', icon: ShoppingBag, labelKey: 'nav.shop', views: ['shop', 'tickets'] },
 ]
 
-const TAB_VIEWS = new Set(TABS.flatMap((tab) => tab.views))
+/**
+ * La cuenta tiene pestaña propia (10/12): la credencial y Mis entradas son lo
+ * que se busca en la puerta, y desde "Más" quedaban a dos toques y al fondo
+ * del menú. Tienda pasó a "Más". Con o sin sesión el destino es el perfil:
+ * sin sesión `navigate` lleva al login y vuelve a la cuenta; el staff abre su
+ * perfil de atleta y el panel queda en "Más" → Administración.
+ */
+const ACCOUNT_TAB = { key: 'profile', views: ['profile', 'membership'] }
+
+const TAB_VIEWS = new Set([...TABS.flatMap((tab) => tab.views), ...ACCOUNT_TAB.views])
 
 function useMatchMedia(query) {
   const [matches, setMatches] = useState(() =>
@@ -73,7 +83,13 @@ function useMobileMenuOpen() {
  * atributo para ocultar el navbar y para que el contenido, el botón de ayuda,
  * el CTA fijo de la portada y el aviso de cookies queden por encima.
  */
-export default function MobileTabBar({ view, profileNoticeUnread = false, onNavigate }) {
+export default function MobileTabBar({
+  view,
+  session = null,
+  sessionPending = false,
+  profileNoticeUnread = false,
+  onNavigate,
+}) {
   const { t } = useI18n()
   const { reducedMotion } = useMotionConfig()
   const { assist } = useAssist()
@@ -109,6 +125,11 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
   }, [visible])
 
   if (!visible) return null
+
+  const hasAccount = hasAccountSession(session)
+  const accountPhoto = hasAccount ? sessionPhotoUrl(session) : ''
+  const accountCurrent = ACCOUNT_TAB.views.includes(view)
+  const accountActive = pendingTab ? pendingTab === ACCOUNT_TAB.key : accountCurrent && !menuOpen
 
   function go(target) {
     // Tocar la pestaña en la que ya se está sube con suavidad, como en una app.
@@ -157,6 +178,34 @@ export default function MobileTabBar({ view, profileNoticeUnread = false, onNavi
             </li>
           )
         })}
+        <li className="mobile-tab-bar__slot">
+          {sessionPending ? (
+            <span className="mobile-tab-bar__placeholder" aria-hidden="true" />
+          ) : (
+            <button
+              type="button"
+              data-preload-view={ACCOUNT_TAB.key}
+              className={`mobile-tab-bar__item mobile-tab-bar__item--account${
+                accountActive ? ' is-active' : ''
+              }`}
+              aria-current={accountCurrent ? 'page' : undefined}
+              onClick={() => go(ACCOUNT_TAB.key)}
+            >
+              <span className="mobile-tab-bar__icon" aria-hidden>
+                {hasAccount ? (
+                  <span className="mobile-tab-bar__avatar">
+                    {accountPhoto ? <img src={accountPhoto} alt="" /> : sessionInitial(session)}
+                  </span>
+                ) : (
+                  <UserRound size={21} strokeWidth={accountActive ? 2.1 : 1.8} />
+                )}
+              </span>
+              <span className="mobile-tab-bar__label">
+                {t(hasAccount ? 'nav.tabBarAccount' : 'nav.login')}
+              </span>
+            </button>
+          )}
+        </li>
         <li className="mobile-tab-bar__slot">
           <button
             type="button"

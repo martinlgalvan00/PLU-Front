@@ -12,6 +12,7 @@ export default {
     activeProfile: 'Active session',
     prefsAria: 'Panel preferences',
     exit: 'Back to site',
+    openProfile: 'Go to my profile',
     closeMenu: 'Close menu',
     openMenu: 'Open menu',
     collapseSidebar: 'Collapse sidebar',

@@ -390,9 +390,18 @@ export default function App() {
   // Reload en `/perfil` con cookie de staff (sin atleta): la vista queda en
   // profile pero la sesión es staff y AthleteProfilePage no monta. Abrimos el
   // puente una sola vez para recuperar la cuenta con acceso Admin.
+  //
+  // Volver al panel desde el perfil pasa por el mismo estado (sesión staff con
+  // la vista todavía en profile) durante un render: sin el cerrojo, este
+  // efecto reabría el modo atleta y "Administración" terminaba en el login.
+  const staffReturnPendingRef = useRef(false)
+  useEffect(() => {
+    if (view !== 'profile' && view !== 'membership') staffReturnPendingRef.current = false
+  }, [view])
   useEffect(() => {
     if (app.sessionPending) return undefined
     if (view !== 'profile' && view !== 'membership') return undefined
+    if (staffReturnPendingRef.current) return undefined
     if (!isStaffSession(app.session)) return undefined
     if (app.session?.role === 'athlete_plu') return undefined
 
@@ -680,11 +689,13 @@ export default function App() {
 
       // Staff en modo atleta que vuelve al panel.
       if (adminRequired && currentRole === 'athlete_plu' && currentSession?.staffAvailable) {
+        staffReturnPendingRef.current = true
         try {
           await app.returnToStaffContext()
           currentSession = getSession()
           currentRole = currentSession?.role
         } catch (error) {
+          staffReturnPendingRef.current = false
           console.warn('No se pudo volver al panel staff.', error)
         }
       }
@@ -1259,6 +1270,7 @@ export default function App() {
           isPluUsaPartner={isPluUsaPartner(app.session)}
           isCheckinOnly={false}
           onExit={() => navigate('home')}
+          onOpenProfile={() => navigate('profile')}
           onReauthenticate={reauthenticateKeepingQueue}
         />
       </Suspense>

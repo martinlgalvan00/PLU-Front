@@ -2479,6 +2479,32 @@ html.plu-drawer-open body {
   color: var(--institution-text);
 }
 
+/* Acceso del staff al panel: ocupa el hueco a la derecha de tema/idioma. */
+.plu-drawer__footer-link--admin {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  gap: 6px;
+  justify-self: end;
+  min-height: 44px;
+  padding: 0 2px;
+}
+
+.plu-drawer__footer-link--admin:focus-visible {
+  border-radius: 6px;
+  color: var(--institution-text);
+  outline: 2px solid var(--institution-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.plu-drawer__footer-link--admin.is-active span {
+  text-decoration: underline;
+  text-decoration-color: var(--institution-gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
 .plu-drawer__footer-link:active {
   opacity: 0.6;
 }

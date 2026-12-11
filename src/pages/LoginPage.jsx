@@ -58,6 +58,11 @@ function AuthSubmit({ busy, busyLabel, className = '', label, ...props }) {
   )
 }
 
+function prefersRememberedSession() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(pointer: coarse)').matches
+}
+
 export default function LoginPage({ onLogin, onNavigate }) {
   const { t } = useI18n()
   const oauth = usePluOAuth()
@@ -69,7 +74,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  // En el teléfono (personal) viene marcado: sin Recordarme la cookie es de
+  // sesión y el navegador la tira al descartar la pestaña, así que en la
+  // puerta del torneo volvía a pedir la contraseña. En la compu, que puede
+  // ser compartida, sigue desmarcado. Decisión del usuario (10/12).
+  const [rememberMe, setRememberMe] = useState(prefersRememberedSession)
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)

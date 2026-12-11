@@ -153,6 +153,35 @@
   width: 52px;
 }
 
+/* Cuenta con sesión: la foto o la inicial en lugar del ícono, del alto del
+   trazo de los demás para que la fila no salte. */
+.mobile-tab-bar__avatar {
+  align-items: center;
+  background: var(--color-bg-elevated);
+  border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  height: 24px;
+  justify-content: center;
+  line-height: 1;
+  overflow: hidden;
+  width: 24px;
+}
+
+.mobile-tab-bar__avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.mobile-tab-bar__item.is-active .mobile-tab-bar__avatar {
+  border-color: var(--color-accent);
+}
+
 @media (hover: hover) {
   .mobile-tab-bar__item:hover {
     color: var(--color-text-primary);

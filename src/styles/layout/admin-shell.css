@@ -602,6 +602,13 @@ button.admin-shell__account:hover,
   padding-inline: 14px 8px;
 }
 
+/* Al dedo, "Ir a mi perfil" y "Volver al sitio" con el target completo. */
+@media (pointer: coarse) {
+  .admin-shell__exit {
+    min-height: 44px;
+  }
+}
+
 .admin-shell--collapsed .admin-shell__account,
 .admin-shell--collapsed .admin-shell__exit {
   justify-content: center;

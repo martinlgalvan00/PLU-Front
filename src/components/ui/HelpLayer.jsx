@@ -3,6 +3,7 @@ import HelpDock from './HelpDock.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useHelp } from '../../providers/HelpProvider.jsx'
 import { canBuyEventTickets } from '../../lib/eventPublicActions.js'
+import { hasAccountSession } from '../../lib/roles.js'
 import { useAssist } from '../../providers/AssistProvider.jsx'
 import { useAdminTour } from '../../providers/AdminTourProvider.jsx'
 import { isJourneyActionRedundant, resolveAthleteJourney } from '../../lib/athleteJourney.js'
@@ -52,7 +53,7 @@ export default function HelpLayer({
 
   const tour = useMemo(() => getPublicTour(view, t, { assist }), [view, t, assist])
   const pending = !journey.complete && journey.next.step != null
-  const isAthlete = session?.role === 'athlete_plu'
+  const hasAccount = hasAccountSession(session)
 
   // ¿Quedó un recorrido a medias? Sólo se ofrece retomarlo si el paso guardado
   // sigue existiendo: los recorridos cambian de largo entre modo normal y
@@ -135,7 +136,7 @@ export default function HelpLayer({
           <AssistNavBar
             view={view}
             actionKey={journey.next.actionKey}
-            isAthlete={isAthlete}
+            hasAccount={hasAccount}
             pending={pending}
             helpOpen={open}
             onNavigate={onNavigate}
