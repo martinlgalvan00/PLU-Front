@@ -592,8 +592,20 @@ const BODIES = {
     const title = p.eventTitle
       ? `Bienvenido al sector de seguridad en ${p.eventTitle}`
       : 'Bienvenido al sector de seguridad'
-    const credentialBlock =
-      p.hasPassword && p.tempPassword
+    // Quien ya tiene cuenta de PLU (atleta con la casilla probada) entra con
+    // SU mail y SU contraseña desde el link del evento: no hay clave nueva que
+    // mandar, y decirlo evita que busque una en el mail.
+    const accountBlock = p.accountPassword
+      ? dataPanel([
+          ['Evento', p.eventTitle],
+          ['Usuario / Email', p.email],
+          ['Contraseña', 'La misma de tu cuenta de PLU'],
+          ['Rol', p.roleName],
+        ])
+      : ''
+    const credentialBlock = accountBlock
+      ? accountBlock
+      : p.hasPassword && p.tempPassword
         ? credentialPanel({
             label: 'Contraseña temporal',
             value: p.tempPassword,
@@ -618,24 +630,38 @@ const BODIES = {
         paragraph(
           `${greeting(p.name)} bienvenido al sector de seguridad${
             p.eventTitle ? ` en <strong>${escapeHtml(p.eventTitle)}</strong>` : ''
-          }. Ya tenés habilitado tu acceso temporal para empezar a operar.`,
+          }. ${
+            p.accountPassword
+              ? 'Entrás con el mismo mail y la misma contraseña con los que ingresás a tu cuenta de PLU: no hace falta una clave nueva.'
+              : 'Ya tenés habilitado tu acceso temporal para empezar a operar.'
+          }`,
         ),
-        dataPanel([
-          ['Evento', p.eventTitle],
-          ['Puesto asignado', p.zoneName],
-          ['Vence (hora argentina)', formatDate(p.expiresAt, { withTime: true })],
-        ]),
+        p.accountPassword && p.roleSummary ? paragraph(escapeHtml(p.roleSummary)) : '',
+        // Con la cuenta de PLU, el evento va en la misma ficha que el acceso.
+        accountBlock
+          ? ''
+          : dataPanel([
+              ['Evento', p.eventTitle],
+              ['Puesto asignado', p.zoneName],
+              ['Vence (hora argentina)', formatDate(p.expiresAt, { withTime: true })],
+            ]),
         credentialBlock,
         button(p.gateUrl, 'Ingresar al sector de seguridad'),
         fallbackLink(p.gateUrl),
         p.loginUrl && p.loginUrl !== p.gateUrl
           ? paragraph(`<a href="${escapeHtml(safeUrl(p.loginUrl))}">Ingresar con la contraseña o el código</a>`, { muted: true })
           : '',
-        noticePanel(
-          `Este acceso es temporal y exclusivo para ${
-            p.eventTitle ? escapeHtml(p.eventTitle) : 'este evento'
-          }: se desactiva automáticamente cuando finaliza.`,
-        ),
+        p.accountPassword
+          ? noticePanel(
+              `Entrá siempre desde este link: tu contraseña de PLU abre el sector de seguridad solo desde la página de seguridad de ${
+                p.eventTitle ? escapeHtml(p.eventTitle) : 'este evento'
+              }. Si no la recordás, recuperala desde «Olvidé mi contraseña» al ingresar a tu cuenta.`,
+            )
+          : noticePanel(
+              `Este acceso es temporal y exclusivo para ${
+                p.eventTitle ? escapeHtml(p.eventTitle) : 'este evento'
+              }: se desactiva automáticamente cuando finaliza.`,
+            ),
       ].join(''),
     }
   },

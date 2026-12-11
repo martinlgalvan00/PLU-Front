@@ -322,6 +322,27 @@ describe('plantillas HTML de fallback', () => {
     expect(rendered.textContent).toContain('juan@plu.test')
   })
 
+  it('seguridad con la cuenta de PLU: sin clave nueva, dice que es la misma contraseña', () => {
+    const rendered = renderEmail('security_access', {
+      name: 'Nicolás',
+      email: 'nico@plu.test',
+      eventTitle: 'Pitbull Classic',
+      accountPassword: true,
+      roleName: 'Administrador de Seguridad',
+      roleSummary: 'Vas a poder seguir todo el flujo de la puerta.',
+      gateUrl: 'https://plu.example/evento/pitbull-classic-2026/seguridad',
+      loginUrl: 'https://plu.example/evento/pitbull-classic-2026/seguridad',
+    })
+    expect(rendered.htmlContent).toContain('La misma de tu cuenta de PLU')
+    expect(rendered.htmlContent).toContain('no hace falta una clave nueva')
+    expect(rendered.htmlContent).toContain('Administrador de Seguridad')
+    expect(rendered.htmlContent).toContain('Vas a poder seguir todo el flujo de la puerta.')
+    expect(rendered.htmlContent).not.toContain('Contraseña temporal')
+    expect(rendered.htmlContent).not.toContain('se desactiva automáticamente')
+    expect(rendered.htmlContent).toContain('https://plu.example/evento/pitbull-classic-2026/seguridad')
+    expect(rendered.textContent).toContain('nico@plu.test')
+  })
+
   it('sin APP_URL usa el logo publico oficial', () => {
     expect(buildEmailLogoUrl('', null)).toBe(`${EMAIL_PUBLIC_ASSET_BASE_URL}${EMAIL_LOGO_PATH}`)
   })
