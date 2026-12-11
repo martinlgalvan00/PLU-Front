@@ -13,6 +13,7 @@ import {
 import { CURVES, smootherstep } from './cinematicMotion.js'
 import { COUNT_DUST, drawCountDust, planCountDust, sampleOpaque } from './cinematicCountDust.js'
 import { cinematicTimeline } from './cinematicTimeline.js'
+import { directionOf, materialOf, rgbaOf } from './cinematicDirection.js'
 import { cameraMoveAt, cameraPassTimes, drawCameraMove } from './cinematicTransitions.js'
 import { drawContained, nameLines, prepareCommon } from './common.js'
 
@@ -35,7 +36,7 @@ import { drawContained, nameLines, prepareCommon } from './common.js'
  * El último cuadro es la imagen fija: el cierre queda quieto y limpio.
  */
 
-const { WIDTH, HEIGHT, CX, ICE, SKY, HEADLINE_WEIGHT } = K
+const { WIDTH, HEIGHT, CX, ICE, HEADLINE_WEIGHT } = K
 const { clamp01, lerp, phase, easeOutCubic, easeOutExpo, easeInCubic, easeInOutSine } = K
 const smooth = (p) => {
   const x = clamp01(p)
@@ -532,11 +533,22 @@ export function litLogo(
 // La luz de la escena en dos colores: el acero del ambiente y el frío de los
 // brillos. El estilo "obsidiana" la vuelve más plateada.
 const LIGHTS = Object.freeze({
-  atlantico: { steel: [38, 74, 112], cold: [140, 196, 236] },
-  obsidiana: { steel: [44, 56, 70], cold: [196, 212, 228] },
+  atlantico: {
+    steel: [38, 74, 112],
+    cold: [140, 196, 236],
+    mid: [10, 21, 34],
+    low: [26, 38, 52],
+  },
+  // Obsidiana (11/12): grafito y titanio neutros, sin azul; la luz es plata.
+  obsidiana: {
+    steel: [40, 42, 46],
+    cold: [222, 226, 232],
+    mid: [12, 13, 15],
+    low: [30, 31, 34],
+  },
 })
 
-function buildBase(random, { steel }) {
+function buildBase(random, { steel, mid, low: floor }) {
   const canvas = K.makeCanvas()
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = '#030508'
@@ -545,18 +557,100 @@ function buildBase(random, { steel }) {
   // alto, de donde viene la luz, y un acero muy bajo al pie.
   const high = ctx.createRadialGradient(CX, 260, 60, CX, 260, 1250)
   high.addColorStop(0, `rgba(${steel.join(', ')}, 0.55)`)
-  high.addColorStop(0.5, 'rgba(10, 21, 34, 0.55)')
+  high.addColorStop(0.5, `rgba(${mid.join(', ')}, 0.55)`)
   high.addColorStop(1, 'rgba(3, 5, 8, 0)')
   ctx.fillStyle = high
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
   const low = ctx.createRadialGradient(CX * 0.7, HEIGHT + 120, 40, CX * 0.7, HEIGHT + 120, 900)
-  low.addColorStop(0, 'rgba(26, 38, 52, 0.55)')
+  low.addColorStop(0, `rgba(${floor.join(', ')}, 0.55)`)
   low.addColorStop(1, 'rgba(3, 5, 8, 0)')
   ctx.fillStyle = low
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
   // Grano fijo: sin él los degradados oscuros se escalonan en el video.
   K.ditherCanvas(ctx, random)
   return canvas
+}
+
+// ---- Sin foto: materiales abstractos ---------------------------------------------------
+//
+// (11/12) Sin imagen, la pieza no es "la de foto sin foto": tiene su propio
+// mundo. Dos láminas de metal satinado, enormes, cruzan el cuadro en diagonal
+// a distinta profundidad (paralaje), con un filo de luz fino en un borde; la
+// luz las recorre despacio. Nada de esto es texto: no compite con el apellido.
+//   angle: inclinación · planes: [ancho, alto, profundidad, x, y, deriva, filo]
+const SATIN = Object.freeze({
+  angle: -0.42,
+  planes: Object.freeze([
+    Object.freeze({ w: 2200, h: 520, depth: 0.45, x: 300, y: 1260, drift: 90, edge: 1 }),
+    Object.freeze({ w: 2000, h: 300, depth: 0.85, x: 820, y: 560, drift: -130, edge: -1 }),
+  ]),
+})
+
+function buildSatin({ cold }) {
+  return SATIN.planes.map((plane) => {
+    const canvas = K.makeCanvas(plane.w, plane.h)
+    const ctx = canvas.getContext('2d')
+    // El satinado: luz que sube hacia un filo y cae suave del otro lado.
+    const across = ctx.createLinearGradient(0, 0, 0, plane.h)
+    const c = cold.join(', ')
+    const stops =
+      plane.edge > 0
+        ? [
+            [0, 0],
+            [0.55, 0.05],
+            [0.9, 0.16],
+            [0.97, 0.34],
+            [1, 0],
+          ]
+        : [
+            [0, 0],
+            [0.03, 0.34],
+            [0.1, 0.16],
+            [0.45, 0.05],
+            [1, 0],
+          ]
+    for (const [at, a] of stops) across.addColorStop(at, `rgba(${c}, ${a})`)
+    ctx.fillStyle = across
+    ctx.fillRect(0, 0, plane.w, plane.h)
+    // Los extremos se apagan (no hay bordes de lámina en el cuadro).
+    ctx.globalCompositeOperation = 'destination-in'
+    const along = ctx.createLinearGradient(0, 0, plane.w, 0)
+    along.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    along.addColorStop(0.25, 'rgba(0, 0, 0, 1)')
+    along.addColorStop(0.75, 'rgba(0, 0, 0, 1)')
+    along.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = along
+    ctx.fillRect(0, 0, plane.w, plane.h)
+    return canvas
+  })
+}
+
+/** Las láminas: viven sin foto, con más presencia en el atleta y la cuenta. */
+function drawSatin(ctx, scene, cam, weights, air, light) {
+  if (scene.photo || !scene.satin) return
+  const presence =
+    0.35 * (weights.intro ?? 0) +
+    1 * (weights.athlete ?? 0) +
+    0.8 * (weights.count ?? 0) +
+    0.35 * (weights.finale ?? 0)
+  const level = presence * clamp01(0.45 + light)
+  if (level <= 0.01) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  SATIN.planes.forEach((plane, index) => {
+    const sprite = scene.satin[index]
+    // Deriva lenta con el reloj del aire (frena al final: imagen fija quieta).
+    const shift = plane.drift * Math.sin(air * 0.11 + index * 1.9)
+    withCamera(ctx, cam, plane.depth, () => {
+      ctx.save()
+      ctx.translate(plane.x + shift, plane.y - shift * 0.4)
+      ctx.rotate(SATIN.angle)
+      ctx.globalAlpha = level
+      ctx.drawImage(sprite, -plane.w / 2, -plane.h / 2)
+      ctx.restore()
+    })
+  })
+  ctx.restore()
 }
 
 function buildVignette() {
@@ -710,9 +804,28 @@ function currentAt(x, y, t) {
   )
 }
 
-function buildEmbers(random, density) {
+/**
+ * El carácter de las partículas según el perfil (11/12): cuántas chispas,
+ * cuánta turbulencia en el aire y cuánto las empuja una onda. Converge al
+ * valor común antes del tramo quieto: el último cuadro (la imagen fija) es el
+ * mismo para todos los perfiles.
+ */
+function vigorAt(scene, t) {
+  const p = scene.direction?.particles ?? {}
+  const end = scene.timeline.acts.finale.end - STILL
+  const settle = smooth(phase(t, end - 1.4, 1.4))
+  return {
+    embers: lerp(p.embers ?? 1, 1, settle),
+    turbulence: lerp(p.turbulence ?? 1, 1, settle),
+    shock: p.shock ?? 1,
+  }
+}
+
+function buildEmbers(random, density, most = 1) {
   const pick = ([from, to]) => from + random() * (to - from)
-  return Array.from({ length: Math.round(EMBERS.count * density) }, (_, index) => ({
+  // Las de más (intenso) se agregan al final: las primeras son siempre las
+  // mismas (la misma semilla), así el cuadro final no cambia.
+  return Array.from({ length: Math.round(EMBERS.count * density * Math.max(1, most)) }, (_, index) => ({
     x: random() * WIDTH,
     y: random() * HEIGHT,
     size: pick(EMBERS.size),
@@ -913,7 +1026,9 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
   for (const mote of motes) {
     let y = ((((mote.y - t * mote.rise) % span) + span) % span) - margin
     let x =
-      mote.x + Math.sin(t * mote.sway + mote.phase) * spec.sway + drift * currentAt(mote.x, y, t)
+      mote.x +
+      Math.sin(t * mote.sway + mote.phase) * spec.sway +
+      drift * currentAt(mote.x, y, t) * (scene.vigor?.turbulence ?? 1)
     let size = mote.size
     if (air) {
       // La apertura: el macro amplía más los planos de cerca (parallax), la
@@ -932,12 +1047,27 @@ function drawDust(ctx, scene, t, name, light, shock, air) {
       const dx = x - shock.x
       const dy = y - shock.y
       const d = Math.hypot(dx, dy) || 1
-      const push = shock.fade * Math.exp(-(((d - shock.radius) / 180) ** 2)) * 70 * spec.depth
+      const push =
+        shock.fade *
+        Math.exp(-(((d - shock.radius) / 180) ** 2)) *
+        70 *
+        spec.depth *
+        (scene.vigor?.shock ?? 1)
       x += (dx / d) * push
       y += (dy / d) * push
     }
     const twinkle = name === 'near' ? 1 : 0.62 + 0.38 * Math.sin(t * mote.twinkle + mote.phase * 2)
-    ctx.globalAlpha = mote.alpha * level * twinkle * (name === 'near' ? 0.55 : 1)
+    // En el afiche, la columna del texto (fecha y escudos) queda sin bokeh
+    // grande: los círculos de cerca se apartan hacia los bordes.
+    const calm =
+      name === 'near' && scene.posterCalm > 0
+        ? 1 -
+          0.85 *
+            scene.posterCalm *
+            (1 - smooth((Math.abs(x - CX) - 300) / 200)) *
+            (1 - smooth((Math.abs(y - 1300) - 420) / 200))
+        : 1
+    ctx.globalAlpha = mote.alpha * level * twinkle * (name === 'near' ? 0.55 : 1) * calm
     ctx.drawImage(sprite, x - size / 2, y - size / 2, size, size)
   }
   ctx.restore()
@@ -958,7 +1088,7 @@ function drawEmbers(ctx, scene, t, light, shock, air, motion = 1) {
     let x =
       ember.x +
       Math.sin(at * ember.sway + ember.phase) * EMBERS.sway +
-      currentAt(ember.x, y, at) * 1.2
+      currentAt(ember.x, y, at) * 1.2 * (scene.vigor?.turbulence ?? 1)
     if (air) {
       const dx = x - air.x
       const dy = y - air.y
@@ -972,20 +1102,30 @@ function drawEmbers(ctx, scene, t, light, shock, air, motion = 1) {
       const dx = x - shock.x
       const dy = y - shock.y
       const d = Math.hypot(dx, dy) || 1
-      const push = shock.fade * Math.exp(-(((d - shock.radius) / 180) ** 2)) * 90
+      const push =
+        shock.fade * Math.exp(-(((d - shock.radius) / 180) ** 2)) * 90 * (scene.vigor?.shock ?? 1)
       x += (dx / d) * push
       y += (dy / d) * push
     }
     return { x, y }
   }
-  for (const ember of embers) {
+  // Cuántas se ven ahora (el perfil): la que está en el borde, a medias.
+  const shown = (scene.emberBase ?? embers.length) * (scene.vigor?.embers ?? 1)
+  for (let index = 0; index < embers.length; index += 1) {
+    const ember = embers[index]
+    const share = clamp01(shown - index)
+    if (share <= 0) continue
     const { x, y } = where(ember, t)
     const glow = 0.6 + 0.4 * Math.sin(t * ember.twinkle + ember.phase * 3)
-    const alpha = ember.alpha * glow * level
+    const alpha = ember.alpha * glow * level * share
     if (alpha <= 0.01) continue
     // La estela: el camino curvo de los últimos instantes, afinándose. (Con el
     // reloj del aire quieto al final, no hay estela: la imagen fija es limpia.)
-    ctx.strokeStyle = ember.gold ? 'rgb(255, 214, 120)' : 'rgb(200, 228, 250)'
+    ctx.strokeStyle = ember.gold
+      ? rgbaOf(scene.material.ember)
+      : scene.material.mono
+        ? 'rgb(222, 228, 236)'
+        : 'rgb(200, 228, 250)'
     let prev = { x, y }
     const { steps, dt, width } = EMBERS.trail
     for (let k = 1; k <= steps && motion > 0.02; k += 1) {
@@ -1033,17 +1173,58 @@ function drawBloom(ctx, scene, hit) {
 // que suelen traer las fotos de los torneos (abajo) no se ven nunca.
 const PHOTO_FADE = Object.freeze({ from: 1080, to: 1480 })
 
-function buildPhoto(image) {
-  const toned = K.tonePortrait(image, WIDTH, HEIGHT, { tone: 'split' })
-  const ctx = toned.getContext('2d')
-  const fade = ctx.createLinearGradient(0, PHOTO_FADE.from, 0, PHOTO_FADE.to)
-  fade.addColorStop(0, 'rgba(0, 0, 0, 1)')
-  fade.addColorStop(1, 'rgba(0, 0, 0, 0)')
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
-  ctx.clearRect(0, PHOTO_FADE.to, WIDTH, HEIGHT - PHOTO_FADE.to)
+function buildPhoto(image, material, direction) {
+  const toned = K.tonePortrait(image, WIDTH, HEIGHT, { tone: material?.mono ? 'mono' : 'split' })
+  // La luz del atleta (11/12): la misma foto con más contraste local y una
+  // luz de costado (de arriba a la derecha, donde está el foco del acto) que
+  // cae hacia el otro lado. Se calcula una vez, en CPU, y se funde con la
+  // base solo durante su acto (la imagen fija no la usa).
+  toned.key = keyLight(toned, direction?.photo ?? { contrast: 1.12, key: 0.55 })
+  toned.key.subject = toned.subject
+  for (const layer of [toned, toned.key]) {
+    const ctx = layer.getContext('2d')
+    const fade = ctx.createLinearGradient(0, PHOTO_FADE.from, 0, PHOTO_FADE.to)
+    fade.addColorStop(0, 'rgba(0, 0, 0, 1)')
+    fade.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+    ctx.clearRect(0, PHOTO_FADE.to, WIDTH, HEIGHT - PHOTO_FADE.to)
+  }
   return toned
+}
+
+/**
+ * La foto con su luz de acto: curva S (contraste local, sin quemar: las luces
+ * se comprimen) y una ganancia que sube del lado de la luz y baja del otro.
+ * No toca formas ni caras: solo cuánta luz tiene cada píxel.
+ */
+function keyLight(source, { contrast, key }) {
+  const canvas = K.makeCanvas(WIDTH, HEIGHT)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(source, 0, 0)
+  const data = ctx.getImageData(0, 0, WIDTH, HEIGHT)
+  const px = data.data
+  // La dirección de la luz: de arriba a la derecha hacia abajo a la izquierda.
+  const lx = 0.62
+  const ly = -0.78
+  for (let y = 0, i = 0; y < HEIGHT; y += 1) {
+    const ny = y / HEIGHT - 0.38
+    for (let x = 0; x < WIDTH; x += 1, i += 4) {
+      const nx = x / WIDTH - 0.5
+      const side = clamp01(0.5 + (nx * lx + ny * ly) * 1.15)
+      const gain = lerp(1 - 0.38 * key, 1 + 0.3 * key, side)
+      for (let c = 0; c < 3; c += 1) {
+        const v = px[i + c] / 255
+        // Curva S alrededor del medio tono, con hombro en las luces.
+        const s = 0.5 + (v - 0.5) * contrast
+        const lit = clamp01(s) * gain
+        px[i + c] = Math.round(255 * (lit > 0.85 ? 0.85 + (lit - 0.85) * 0.45 : lit))
+      }
+    }
+  }
+  ctx.putImageData(data, 0, 0)
+  return canvas
 }
 
 // ---- Sin foto ----------------------------------------------------------------------------
@@ -1119,7 +1300,28 @@ function drawPhoto(ctx, scene, t, weights, cam, hit) {
   ctx.save()
   ctx.globalAlpha = level
   withCamera(ctx, photoCam, 0.6, () => ctx.drawImage(photo, 0, 0))
+  // La luz del atleta: entra con su acto y se va con él.
+  const keyed = (weights.athlete ?? 0) * (photo.key ? 1 : 0)
+  if (keyed > 0.01) {
+    ctx.globalAlpha = level * keyed
+    withCamera(ctx, photoCam, 0.6, () => ctx.drawImage(photo.key, 0, 0))
+  }
   ctx.restore()
+  // La cuenta: baja el contraste detrás del número (un velo redondo), la foto
+  // sigue a la vista en los bordes; la bruma le da profundidad.
+  const count = weights.count ?? 0
+  if (count > 0.01 && scene.countAct) {
+    const y = scene.countAct.lineY
+    const veil = ctx.createRadialGradient(CX, y, 60, CX, y, 640)
+    veil.addColorStop(0, 'rgba(3, 5, 8, 0.62)')
+    veil.addColorStop(0.6, 'rgba(3, 5, 8, 0.38)')
+    veil.addColorStop(1, 'rgba(3, 5, 8, 0)')
+    ctx.save()
+    ctx.globalAlpha = level * count
+    ctx.fillStyle = veil
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+    ctx.restore()
+  }
   // Protección donde va el texto del atleta, y un velo parejo en el resto.
   const band = scene.athleteAct?.band
   const athlete = weights.athlete ?? 0
@@ -1192,12 +1394,14 @@ function drawBridge(ctx, scene, t) {
   const birth = CURVES.reveal(phase(t, exitAt + 0.1 * tempo, 0.45 * tempo))
   const travel = CURVES.move(phase(t, exitAt + 0.3 * tempo, handoff - exitAt - 0.3 * tempo))
   const fade = smootherstep(phase(t, handoff, 0.45))
-  const mute = (scene.photo ? 0.35 : 1) * scene.options.impact
-  const strength = 0.45 * birth * (1 - fade) * mute
+  // Con la salida por luz (elegante), el puente es la transición: más fuerte.
+  const bridge = scene.direction?.intro?.exit === 'light'
+  const mute = (scene.photo ? (bridge ? 0.8 : 0.35) : 1) * scene.options.impact
+  const strength = (bridge ? 0.7 : 0.45) * birth * (1 - fade) * mute
   if (strength <= 0.01) return
   // Ancha como el hueco entre los escudos; al llegar, del ancho con que nace
   // la línea de la firma.
-  const reach = lerp(WIDTH * 0.3, 140, travel) * birth
+  const reach = lerp(WIDTH * (bridge ? 0.55 : 0.3), 140, travel) * birth
   K.drawFlare(ctx, CX, lerp(LOGO_Y, lineY + 10, travel), strength, reach)
 }
 
@@ -1548,7 +1752,7 @@ function drawAthlete(ctx, scene, t) {
       piece.sports.forEach((line, index) => {
         // (11/12: de 34 a 44 px; a 34 la división y la categoría casi no se leían.)
         ctx.font = `${index ? 500 : 600} ${index ? 30 : 44}px ${index ? piece.body : piece.display}`
-        ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : SKY
+        ctx.fillStyle = index ? 'rgba(214, 230, 244, 0.72)' : rgbaOf(scene.material.accent)
         const y = top + 74 + index * 50 + 12 * (1 - easeOutCubic(p))
         const spacing = (index ? 3 : 9) + 10 * (1 - easeOutCubic(p))
         if (centered) K.trackedCenter(ctx, line, CX, y, spacing)
@@ -1601,6 +1805,9 @@ export async function prepareDesignScene(data, { duration }) {
     ...common,
     options,
     profile,
+    // Cómo se mueve (perfil) y con qué materiales se ve (estilo).
+    direction: directionOf(profile.id),
+    material: materialOf(storyStyle(data.style)),
     timeline,
     base: buildBase(K.seeded('cine:fondo'), light),
     vignette: buildVignette(),
@@ -1609,13 +1816,21 @@ export async function prepareDesignScene(data, { duration }) {
     glow: buildGlow(light),
     streak: buildStreak(light),
     fog: [buildFog(K.seeded(`${seed}:bruma`), light), buildFog(K.seeded(`${seed}:bruma:2`), light)],
+    satin: common.photo ? null : buildSatin(light),
     mote: buildMote(light),
     bokeh: buildBokeh(light),
     dust: buildDust(K.seeded(`${seed}:polvo`), options.atmosphere),
-    embers: buildEmbers(K.seeded(`${seed}:chispas`), options.atmosphere),
-    goldMote: buildMote({ cold: [255, 210, 120] }),
+    embers: buildEmbers(
+      K.seeded(`${seed}:chispas`),
+      options.atmosphere,
+      directionOf(profile.id).particles.embers,
+    ),
+    emberBase: Math.round(EMBERS.count * options.atmosphere),
+    goldMote: buildMote({ cold: materialOf(storyStyle(data.style)).ember }),
     logos,
-    photo: common.photo ? buildPhoto(common.photo) : null,
+    photo: common.photo
+      ? buildPhoto(common.photo, materialOf(storyStyle(data.style)), directionOf(profile.id))
+      : null,
     // Dónde mira la cámara y dónde suelta la luz cada golpe.
     focus: {
       intro: { fx: CX, fy: LOGO_Y, x: CX, y: LOGO_Y },
@@ -1653,7 +1868,10 @@ export async function prepareDesignScene(data, { duration }) {
 }
 
 function drawFrame(ctx, scene, t) {
+  // El carácter de las partículas en este cuadro (lo leen el polvo y las chispas).
+  scene.vigor = vigorAt(scene, t)
   const weights = actWeights(scene.timeline, t)
+  scene.posterCalm = weights.finale ?? 0
   const rig = blendRig(scene, t, weights)
   const hit = impactsAt(scene, t)
   const cam = cameraAt(scene, t, weights, hit)
@@ -1697,6 +1915,7 @@ function drawWorld(ctx, scene, t, { weights, rig, hit, cam }) {
     drawRoom(ctx, scene, rig, light)
     drawFog(ctx, scene, air, 0, rig.fog * atmosphere * (0.35 + light) * 0.55)
   })
+  drawSatin(ctx, scene, cam, weights, air, light)
   // Los rayos se mecen con el reloj del aire: frenan con el polvo y terminan
   // igual en 15 y 20 s (la imagen fija es el último cuadro de los dos).
   withCamera(ctx, cam, 0.5, () => drawBeams(ctx, scene, rig, light * (1 - hit.dim), air))

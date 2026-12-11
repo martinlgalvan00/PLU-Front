@@ -73,9 +73,22 @@ export const TwoDesigns = {
   },
 }
 
-/** Inscripta con la afiliación pendiente: solo la pieza del evento. */
+/**
+ * Inscripta con la afiliación pendiente: solo la pieza del evento. Es un
+ * único video (gala sin foto): sin diseño, cierre, estilo, perfil ni foto
+ * para elegir, aunque haya foto de perfil.
+ */
 export const EventOnly = {
-  args: { designs: [eventDesign] },
+  args: { designs: [eventDesign], photoUrl: samplePhoto },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
+    await expect(
+      await within(dialog).findByRole('img', { name: /Compito en Pitbull Classic/ }, { timeout: 8000 }),
+    ).toBeInTheDocument()
+    await expect(within(dialog).queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    await expect(within(dialog).queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+  },
 }
 
 /**
@@ -107,11 +120,11 @@ export const EntradaSoloImagen = {
 }
 
 /**
- * Personalización: el estilo de luz cambia la pieza (Obsidiana) y, con foto
- * de perfil, el interruptor la saca o la pone.
+ * Personalización de "Soy atleta PLU": el estilo de luz cambia la pieza
+ * (Obsidiana) y, con foto de perfil, el interruptor la saca o la pone.
  */
 export const EstiloYFoto = {
-  args: { designs: [eventDesign], photoUrl: samplePhoto },
+  args: { designs: [pluDesign], photoUrl: samplePhoto },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
@@ -127,7 +140,7 @@ export const EstiloYFoto = {
     await userEvent.click(photo)
     await expect(photo).toHaveAttribute('aria-checked', 'false')
     await expect(
-      await within(dialog).findByRole('img', { name: /Compito en Pitbull Classic/ }, { timeout: 8000 }),
+      await within(dialog).findByRole('img', { name: /Soy atleta PLU/ }, { timeout: 8000 }),
     ).toBeInTheDocument()
   },
 }

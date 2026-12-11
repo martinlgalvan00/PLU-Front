@@ -117,10 +117,10 @@ describe('fecha del póster', () => {
   it('en la de 20 s los números ruedan desde que FALTAN va por la mitad y el último cae en el golpe', () => {
     const act = cinematicTimeline(20).acts.count
     const times = countActTimes(act)
-    expect(times.roll.end).toBe(act.impact)
-    expect(times.roll.start).toBeGreaterThan(times.words.start)
-    expect(times.roll.start).toBeLessThan(times.words.start + times.words.duration)
+    expect(times.reveal.end).toBe(act.impact)
+    expect(times.reveal.start).toBeGreaterThan(times.words.start)
+    expect(times.reveal.start).toBeLessThan(times.words.start + times.words.duration)
     // Tiempo para leer varios números, no un parpadeo.
-    expect(times.roll.end - times.roll.start).toBeGreaterThan(1)
+    expect(times.reveal.end - times.reveal.start).toBeGreaterThan(1)
   })
 })

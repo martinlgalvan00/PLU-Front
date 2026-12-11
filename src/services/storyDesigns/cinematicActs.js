@@ -1,5 +1,5 @@
 import { storyKit as K } from '../storyCardService.js'
-import { CURVES, cubicBezier, smootherstep } from './cinematicMotion.js'
+import { CURVES, smootherstep } from './cinematicMotion.js'
 
 /**
  * Gala cinematográfica, modo Estético — Acto III, la cuenta regresiva.
@@ -309,12 +309,14 @@ const COUNT = Object.freeze({
   textOnly: 300, // tope del cuerpo de "ES HOY" / "ES MAÑANA"
 })
 
-// Los números que ruedan antes del golpe (la de 20 s, como en el video viejo):
-// cuántos números antes del que queda y desde qué tempo del acto aparecen. Un
-// número que se va sube y se apaga mientras el siguiente sube desde abajo,
-// cada vez más despacio, hasta que el último aterriza en el golpe.
-const ROLL = Object.freeze({ steps: 5, minTempo: 1.2, gap: 0.12, margin: 24, blur: 0.7 })
-const ROLL_EASE = cubicBezier(0.22, 0.6, 0.3, 1)
+// La revelación del número (11/12, reemplaza los números que rodaban en la
+// de 20 s: mostraban cifras que no eran la cuenta). Siempre es el número
+// verdadero: primero su contorno, en profundidad, que una luz recorre; después
+// la cara maciza que la luz direccional va llenando y que queda entera justo
+// en el golpe. `outline`: grosor del contorno · `from`: de qué escala llega el
+// contorno · `fill`: cuánto antes del golpe empieza a llenarse (s, tempo 1) ·
+// `edge`: ancho del frente de luz (px).
+const REVEAL = Object.freeze({ outline: 3, from: 1.12, fill: 0.42, edge: 70, run: 0.32 })
 
 // Lo que tarda la línea de un acto en reemplazar a la del anterior (el
 // anterior la apaga en ese mismo tramo).
@@ -424,7 +426,7 @@ export function buildCountAct(scene, measure) {
   hero.glow = softened(hero.canvas, 40)
   hero.sheen = canvasOf(hero.canvas.width, hero.canvas.height)
   const baseline = lineY + hero.cap / 2
-  const roll = buildRoll(scene, measure, value, display)
+  hero.outline = outlinedSprite(hero, value, { weight: 600, size, family: display })
   const before = countWord(
     measure,
     String(countdown.before ?? '')
@@ -448,27 +450,21 @@ export function buildCountAct(scene, measure) {
     beforeY: baseline - hero.cap - COUNT.gap,
     afterY: baseline + COUNT.gap + (after?.cap ?? 0),
     exitLine: exitLine(scene, lineY),
-    roll,
   }
 }
 
-/** Los números que ruedan (del más alto al anterior al que queda), o null. */
-function buildRoll(scene, measure, value, display) {
-  const tempo = scene.timeline?.acts?.count?.tempo ?? 1
-  if (tempo < ROLL.minTempo || !/^\d{1,3}$/.test(value)) return null
-  const n = Number(value)
-  return Array.from({ length: ROLL.steps }, (_, k) => String(n + ROLL.steps - k)).map((text) => {
-    const size = K.fitSize(measure, text, {
-      weight: 600,
-      family: display,
-      size: COUNT.size,
-      minSize: 300,
-      maxWidth: COUNT.width,
-    })
-    const sprite = sculptedSprite(measure, text, { weight: 600, size, family: display })
-    sprite.soft = softened(sprite.canvas, 16)
-    return sprite
-  })
+/** El contorno del número, en una capa del tamaño de su cara (misma caja). */
+function outlinedSprite(face, text, { weight, size, family }) {
+  const canvas = canvasOf(face.canvas.width, face.canvas.height)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `${weight} ${size}px ${family}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = 'rgb(236, 246, 255)'
+  ctx.lineWidth = REVEAL.outline
+  ctx.strokeText(text, face.left, face.baseline)
+  return canvas
 }
 
 /**
@@ -510,8 +506,9 @@ export function countActTimes(act, profile = 'cinematico') {
     words: { start: act.start, duration: Math.min(0.55 * k, pre * 0.85) },
     line: { start: act.start, end: act.impact },
     land: { start: act.impact - land, end: act.impact },
-    // Los números ruedan desde que FALTAN va por la mitad hasta el golpe.
-    roll: { start: act.start + Math.min(0.55 * k, pre * 0.85) * 0.5, end: act.impact },
+    // La revelación del número verdadero: desde que FALTAN va por la mitad
+    // hasta el golpe (en la de 20 s, más larga: más tiempo de contorno).
+    reveal: { start: act.start + Math.min(0.55 * k, pre * 0.85) * 0.5, end: act.impact },
     after: {
       start: act.impact + Math.min(0.2, after * 0.12),
       duration: Math.min(0.5 * k, after * 0.3),
@@ -595,15 +592,21 @@ export function drawCountAct(ctx, scene, t) {
   drawCountWord(ctx, act.before, act.beforeY, times.words, t, fade, -words)
   drawCountWord(ctx, act.after, act.afterY, times.after, t, fade, words)
 
-  // La de 20 s: antes del golpe los números ruedan hasta el que queda.
-  if (act.roll && t < span.impact) {
-    drawRoll(ctx, act, times.roll, t, y)
+  // Antes del golpe, la revelación: contorno en profundidad y la cara que
+  // la luz llena (intenso: el contorno destella y el número cae de golpe).
+  const mode = scene.direction?.count ?? 'sculpt'
+  if (hero.outline && t < span.impact + 0.35) drawReveal(ctx, scene, hero, y, times.reveal, t, mode)
+  if (hero.outline && mode !== 'slam' && t < span.impact) {
+    drawFill(ctx, scene, hero, y, span, t, mode)
     return
   }
 
   // El número: entra entero en el aterrizaje (escala, alfa y desenfoque de
   // movimiento), se queda acercándose apenas y sale plegándose en la línea.
-  const landing = act.roll ? 1 : phase(t, times.land.start, times.land.end - times.land.start)
+  const landing =
+    hero.outline && mode !== 'slam'
+      ? 1
+      : phase(t, times.land.start, times.land.end - times.land.start)
   if (landing <= 0) return
   const settle = easeOutQuint(phase(t, span.impact, 0.5))
   let scale = lerp(p.from, 1, easeOutExpo(landing))
@@ -644,39 +647,111 @@ export function drawCountAct(ctx, scene, t) {
 }
 
 /**
- * Los números que ruedan, como un contador: pasan por una ventana fija entre
- * FALTAN y la línea (sin pisar las palabras), uno detrás del otro y cada paso
- * más lento; el último, el que queda, llega quieto, entero y nítido justo en
- * el golpe (ahí la ventana ya no recorta nada).
+ * El contorno del número verdadero: llega en profundidad (de `REVEAL.from` a
+ * su escala) y una luz lo recorre en diagonal; se apaga cuando la cara lo
+ * llena. Intenso: un destello corto del contorno justo antes de que caiga.
  */
-function drawRoll(ctx, act, span, t, y) {
-  const p = phase(t, span.start, span.end - span.start)
-  if (p <= 0) return
-  const seq = [...act.roll, act.hero]
-  const pos = ROLL_EASE(p) * (seq.length - 1)
-  const i = Math.min(seq.length - 2, Math.floor(pos))
-  const f = pos - i
-  const cap = act.hero.cap
-  // Una celda por número: el que viene está justo debajo del que se va.
-  const travel = cap * (1 + ROLL.gap)
-  const blur = ROLL.blur * (1 - p)
-  const enter = smootherstep(clamp01(p / 0.12))
+function drawReveal(ctx, scene, hero, y, span, t, mode) {
+  const q = phase(t, span.start, span.end - span.start)
+  if (q <= 0) return
+  const slam = mode === 'slam'
+  const after = phase(t, span.end, 0.35)
+  const fill = slam ? smootherstep(clamp01((q - 0.7) / 0.3)) : clamp01(q)
+  const alpha =
+    (slam ? 0.85 * smootherstep(clamp01(q / 0.15)) : 0.55 * smootherstep(clamp01(q / 0.3))) *
+    (1 - smootherstep(after)) *
+    (slam ? 1 - 0.6 * fill : 1 - 0.5 * fill)
+  if (alpha <= 0.01) return
+  const scale = lerp(REVEAL.from, 1, CURVES.move(q))
+  const box = spriteBox(hero, CX, y)
   ctx.save()
-  const top = (act.before ? act.beforeY : y - cap) + ROLL.margin
-  ctx.beginPath()
-  ctx.rect(0, Math.min(top, y - cap - 8), WIDTH, y + cap * 0.3 - Math.min(top, y - cap - 8))
-  ctx.clip()
-  const draw = (sprite, off) => {
-    const yy = y + off
-    // Cada cifra se apaga al acercarse a los bordes de la ventana.
-    const edge = 1 - smootherstep(clamp01((Math.abs(off) / travel - 0.35) / 0.65))
-    const alpha = enter * edge
-    if (alpha <= 0.01) return
-    drawFocused(ctx, sprite, CX, yy, { alpha, scale: 1, blur, ox: CX, oy: yy - sprite.cap / 2 })
+  ctx.translate(CX, y - hero.cap / 2)
+  ctx.scale(scale, scale)
+  ctx.translate(-CX, -(y - hero.cap / 2))
+  ctx.globalAlpha = alpha
+  ctx.drawImage(hero.outline, box.x, box.y)
+  // La luz que lo recorre: una franja diagonal que cruza la cifra.
+  const run = phase(q, 0.05, slam ? 0.6 : 0.8)
+  if (run > 0 && run < 1) {
+    ctx.beginPath()
+    diagonalBand(ctx, box, lerp(-0.25, 1.25, CURVES.move(run)), REVEAL.run)
+    ctx.clip()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = Math.min(1, alpha * 1.8) * Math.sin(Math.PI * run)
+    ctx.drawImage(hero.outline, box.x, box.y)
+    ctx.drawImage(hero.outline, box.x, box.y)
   }
-  draw(seq[i], -f * travel)
-  draw(seq[i + 1], (1 - f) * travel)
   ctx.restore()
+}
+
+/**
+ * La cara del número que la luz llena antes del golpe: un frente diagonal
+ * (de abajo a la izquierda hacia arriba a la derecha, la dirección de la luz
+ * de toda la pieza) con un filo encendido. Elegante: la cara aparece por
+ * luz, sin frente. En el golpe, entera y nítida.
+ */
+function drawFill(ctx, scene, hero, y, span, t, mode) {
+  const k = Math.max(1, span.tempo ?? 1)
+  const f = phase(t, span.impact - REVEAL.fill * k, REVEAL.fill * k)
+  if (f <= 0) return
+  const box = spriteBox(hero, CX, y)
+  const scale = lerp(1.025, 1, CURVES.move(f))
+  ctx.save()
+  ctx.translate(CX, y - hero.cap / 2)
+  ctx.scale(scale, scale)
+  ctx.translate(-CX, -(y - hero.cap / 2))
+  if (mode === 'light') {
+    ctx.globalAlpha = smootherstep(f)
+    ctx.drawImage(hero.canvas, box.x, box.y)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.5 * Math.sin(Math.PI * f)
+    ctx.drawImage(hero.glow, box.x, box.y, hero.canvas.width, hero.canvas.height)
+    ctx.restore()
+    return
+  }
+  // La cara entera se enciende a la vez (un frente que la recorta a medias
+  // mostraba otra cifra: la mitad de arriba de un 3 se lee como un 7) y un
+  // filo de luz diagonal la cruza mientras se llena.
+  ctx.globalAlpha = smootherstep(f)
+  ctx.drawImage(hero.canvas, box.x, box.y)
+  const run = phase(f, 0.1, 0.9)
+  if (run > 0 && run < 1) {
+    ctx.beginPath()
+    diagonalBand(ctx, box, lerp(-0.2, 1.2, CURVES.move(run)), REVEAL.edge / (box.w + 0.5 * box.h))
+    ctx.clip()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.85 * Math.sin(Math.PI * run) * smootherstep(f)
+    ctx.drawImage(hero.canvas, box.x, box.y)
+    ctx.drawImage(hero.glow, box.x, box.y, hero.canvas.width, hero.canvas.height)
+  }
+  ctx.restore()
+}
+
+/** La caja de una capa con su línea de base en (x, y). */
+function spriteBox(sprite, x, y) {
+  return {
+    x: x - sprite.left - sprite.width / 2,
+    y: y - sprite.baseline,
+    w: sprite.canvas.width,
+    h: sprite.canvas.height,
+  }
+}
+
+/**
+ * Una franja diagonal sobre la caja (paralela a la luz: inclinada hacia la
+ * derecha arriba), centrada en `at` (0 a 1 del recorrido) y de ancho `width`
+ * (fracción del recorrido). Agrega el camino; quien llama hace el clip.
+ */
+function diagonalBand(ctx, box, at, width) {
+  const slope = 0.5 * box.h
+  const travel = box.w + slope
+  const a = box.x - slope + (at - width / 2) * travel
+  const b = box.x - slope + (at + width / 2) * travel
+  ctx.moveTo(a, box.y + box.h)
+  ctx.lineTo(a + slope, box.y)
+  ctx.lineTo(b + slope, box.y)
+  ctx.lineTo(b, box.y + box.h)
+  ctx.closePath()
 }
 
 /**

@@ -188,47 +188,48 @@ describe('ShareStoryModal', () => {
   })
 
   it('el estilo redibuja la pieza y volver a uno ya visto no la dibuja de nuevo', async () => {
-    renderModal({ designs: [designs[0]] })
-    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    renderModal({ designs: [designs[1]] })
+    await screen.findByRole('img', { name: /Soy atleta PLU/ })
     expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ style: 'atlantico' }))
 
     fireEvent.click(screen.getByRole('radio', { name: 'Obsidiana' }))
     await waitFor(() => expect(renderStoryCard).toHaveBeenCalledTimes(2))
     expect(renderStoryCard).toHaveBeenLastCalledWith(expect.objectContaining({ style: 'obsidiana' }))
-    expect(await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })).toBeTruthy()
+    expect(await screen.findByRole('img', { name: /Soy atleta PLU/ })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('radio', { name: 'Atlántico' }))
     expect(screen.getByRole('radio', { name: 'Atlántico' }).getAttribute('aria-checked')).toBe('true')
-    expect(await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })).toBeTruthy()
+    expect(await screen.findByRole('img', { name: /Soy atleta PLU/ })).toBeTruthy()
     expect(renderStoryCard).toHaveBeenCalledTimes(2)
   })
 
-  it('el selector muestra gala elegida y nacional como "Próximamente", sin poder elegirlo', async () => {
-    renderModal()
+  it('"Compito en" es un solo video: gala sin foto, sin elegir diseño, cierre, estilo ni foto', async () => {
+    inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
+    renderModal({ photoUrl: 'https://example.test/foto.jpg' })
     await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
-    const group = screen.getByRole('radiogroup', { name: 'Diseño del video' })
-    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2)
-    await waitFor(() => expect(renderStoryThumbnail).toHaveBeenCalledTimes(2))
-    expect(renderStoryThumbnail.mock.calls.map(([data]) => data.design)).toEqual(['gala', 'nacional'])
-    expect(screen.getByRole('radio', { name: 'Gala' }).getAttribute('aria-checked')).toBe('true')
-    const soon = screen.getByRole('radio', { name: /Nacional/ })
-    expect(soon.hasAttribute('disabled')).toBe(true)
-    expect(soon.textContent).toContain('Próximamente')
-    expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
-
-    fireEvent.click(soon)
-    expect(renderStoryCard).not.toHaveBeenCalledWith(expect.objectContaining({ design: 'nacional' }))
-
-    // "Soy atleta PLU" no tiene diseños: sin selector y con su estilo de luz.
-    fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
+    const event = renderStoryCard.mock.calls.find(([data]) => data.kind === 'event')[0]
+    expect(event).toMatchObject({
+      design: 'gala',
+      mode: 'estetico',
+      style: 'atlantico',
+      intensity: 'cinematico',
+      photoDataUrl: null,
+    })
     expect(screen.queryByRole('radiogroup', { name: 'Diseño del video' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+    expect(screen.queryByTestId('share-story-image-input')).toBeNull()
+
+    // "Soy atleta PLU" sigue con su estilo de luz y su foto.
+    fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
     expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Con mi foto' })).toBeTruthy()
   })
 
   it('con foto de perfil se puede sacar de la pieza; sin foto no hay interruptor', async () => {
     inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
-    renderModal({ designs: [designs[0]], photoUrl: 'https://example.test/foto.jpg' })
-    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    renderModal({ designs: [designs[1]], photoUrl: 'https://example.test/foto.jpg' })
+    await screen.findByRole('img', { name: /Soy atleta PLU/ })
     expect(renderStoryCard).toHaveBeenLastCalledWith(
       expect.objectContaining({ photoDataUrl: 'data:image/png;base64,Zm90bw==' }),
     )
@@ -242,14 +243,14 @@ describe('ShareStoryModal', () => {
     )
     cleanup()
 
-    renderModal({ designs: [designs[0]] })
-    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    renderModal({ designs: [designs[1]] })
+    await screen.findByRole('img', { name: /Soy atleta PLU/ })
     expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
   })
 
   it('cualquier imagen del teléfono entra en la pieza; un archivo que no es imagen avisa', async () => {
-    renderModal({ designs: [designs[0]] })
-    await screen.findByRole('img', { name: /Compito en Pitbull Classic/ })
+    renderModal({ designs: [designs[1]] })
+    await screen.findByRole('img', { name: /Soy atleta PLU/ })
     const input = screen.getByTestId('share-story-image-input')
 
     fireEvent.change(input, { target: { files: [new File(['x'], 'notas.txt', { type: 'text/plain' })] } })
@@ -428,19 +429,16 @@ describe('ShareStoryModal', () => {
       expect(screen.queryByRole('tab', { name: /^15 s/ })).toBeNull()
     })
 
-    it('el cierre es estético por defecto y se puede pedir el informativo', async () => {
+    it('el video de "Compito en" es siempre el estético, sin perfil ni cierre a elegir', async () => {
       renderModal()
       await screen.findByLabelText(/Video de la historia/)
-      expect(screen.getByRole('tab', { name: /^Estético/ }).getAttribute('aria-selected')).toBe('true')
-      expect(renderStoryVideo.mock.calls[0][0].mode).toBe('estetico')
-      expect(renderStoryCard.mock.calls.find(([data]) => data.kind === 'event')[0].mode).toBe('estetico')
-
-      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
-      await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(2))
-      expect(renderStoryVideo.mock.calls[1][0].mode).toBe('informativo')
-      await waitFor(() =>
-        expect(renderStoryCard.mock.calls.some(([data]) => data.mode === 'informativo')).toBe(true),
-      )
+      expect(renderStoryVideo.mock.calls[0][0]).toMatchObject({
+        mode: 'estetico',
+        intensity: 'cinematico',
+        photoDataUrl: null,
+      })
+      expect(screen.queryByRole('tab', { name: /^Informativo/ })).toBeNull()
+      expect(screen.queryByRole('tab', { name: /^Intenso/ })).toBeNull()
     })
 
     it('la guía de música dice desde dónde poner el tema según dónde explota el video', async () => {
@@ -454,9 +452,6 @@ describe('ShareStoryModal', () => {
       expect(screen.getByText(/unos 11 segundos antes del drop: el cierre explota/)).toBeTruthy()
       fireEvent.click(screen.getByRole('tab', { name: /^20 s/ }))
       expect(screen.getByText(/unos 16 segundos antes del drop: el cierre explota/)).toBeTruthy()
-      // Informativo: en el drop del número.
-      fireEvent.click(screen.getByRole('tab', { name: /^Informativo/ }))
-      expect(screen.getByText(/unos 6 segundos antes del drop: el número aterriza/)).toBeTruthy()
       // En imagen no hay guía de música.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
       expect(screen.queryByText(/antes del drop/)).toBeNull()

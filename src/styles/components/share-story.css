@@ -365,94 +365,6 @@
   border-color: var(--color-accent);
 }
 
-/* Diseño del video ("Compito en"): una fila de miniaturas del cuadro final
-   de cada diseño, con su nombre debajo. */
-.share-story__cuts {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.share-story__cut {
-  background: none;
-  border: 0;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  gap: 6px;
-  justify-items: center;
-  min-height: 44px;
-  padding: 0;
-}
-
-.share-story__cut-thumb {
-  aspect-ratio: 9 / 16;
-  background: var(--plu-obsidian);
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.14);
-  display: block;
-  overflow: hidden;
-  transition: box-shadow var(--motion-fast) var(--ease-out);
-  width: 100%;
-}
-
-.share-story__cut-thumb img {
-  display: block;
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
-}
-
-.share-story__cut:hover .share-story__cut-thumb {
-  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.42);
-}
-
-.share-story__cut.is-selected .share-story__cut-thumb {
-  box-shadow:
-    0 0 0 2px var(--plu-obsidian),
-    0 0 0 3.5px var(--color-accent);
-}
-
-.share-story__cut-thumb {
-  position: relative;
-}
-
-/* Un diseño que viene: su miniatura de adelanto, velada y con el rótulo. */
-.share-story__cut.is-soon {
-  cursor: default;
-}
-
-.share-story__cut.is-soon .share-story__cut-thumb img {
-  filter: saturate(0.6);
-  opacity: 0.42;
-}
-
-.share-story__cut.is-soon:hover .share-story__cut-thumb {
-  box-shadow: 0 0 0 1px rgba(220, 231, 240, 0.14);
-}
-
-.share-story__cut-soon {
-  color: var(--plu-ice-white);
-  font-size: 9.5px;
-  font-weight: 700;
-  inset: auto 0 10px;
-  letter-spacing: 0.12em;
-  position: absolute;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.share-story__cut-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.share-story__cut.is-selected .share-story__cut-label {
-  color: var(--color-text-primary);
-}
-
 /* Personalización, en un renglón: el estilo de luz como muestras redondas
    (con el nombre del elegido al lado) y la foto como interruptor. */
 .share-story__look {
@@ -602,8 +514,7 @@
   gap: 8px;
 }
 
-.share-story__format .segmented-switch,
-.share-story__mode .segmented-switch {
+.share-story__format .segmented-switch {
   min-height: 44px;
 }
 
@@ -618,8 +529,7 @@
 
 /* El modal es isla oscura también en tema claro: el selector conserva su
    versión oscura (la clara pinta una pastilla blanca sobre obsidiana). */
-[data-theme='light'] .share-story__format .segmented-switch,
-[data-theme='light'] .share-story__mode .segmented-switch {
+[data-theme='light'] .share-story__format .segmented-switch {
   --switch-track-bg:
     linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.012) 100%),
     var(--color-bg-elevated);
@@ -639,8 +549,7 @@
     0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-[data-theme='light'] .share-story__format .segmented-switch__option.is-active,
-[data-theme='light'] .share-story__mode .segmented-switch__option.is-active {
+[data-theme='light'] .share-story__format .segmented-switch__option.is-active {
   color: var(--color-text-primary);
 }
 
@@ -741,7 +650,6 @@
 .share-story__play:focus-visible,
 .share-story__tag-copy-button:focus-visible,
 .share-story__style:focus-visible,
-.share-story__cut:focus-visible,
 .share-story__photo:focus-visible,
 .share-story__close:focus-visible,
 .share-story__primary:focus-visible,
@@ -806,15 +714,7 @@
     display: none;
   }
 
-  .share-story__cuts {
-    order: 4;
-  }
-
   .share-story__format {
-    order: 4;
-  }
-
-  .share-story__mode {
     order: 4;
   }
 

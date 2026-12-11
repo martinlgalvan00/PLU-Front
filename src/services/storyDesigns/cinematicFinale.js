@@ -1,6 +1,7 @@
 import { storyKit as K } from '../storyCardService.js'
 import { litLogo, softened } from './cinematic.js'
 import { drawCutLine, metalFill, posterDateParts, textSprite } from './cinematicActs.js'
+import { materialFill } from './cinematicDirection.js'
 import { CURVES } from './cinematicMotion.js'
 
 /**
@@ -562,7 +563,7 @@ function drawGlyph(ctx, sprite, image, x, y, scale, alpha) {
  * (600, para la entrada) y la del afiche (500, espaciada). Cada letra sabe
  * dónde está en cada una; el vuelo interpola posición, cuerpo y peso.
  */
-function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
+function buildEyebrow(measure, label, family, layout, cap600, compact, lineY, material) {
   const words = label.split(/\s+/).filter(Boolean)
   if (!words.length) return null
   const head = words.length > 1 ? words.slice(0, -1).join(' ') : words[0]
@@ -627,13 +628,13 @@ function buildEyebrow(measure, label, family, layout, cap600, compact, lineY) {
       weight: 600,
       size: big,
       family,
-      fill: metalFill(ICE),
+      fill: materialFill(material, metalFill(ICE)),
     })
     const smallSprite = textSprite(measure, ch, {
       weight: 500,
       size: small,
       family,
-      fill: metalFill(ICE),
+      fill: materialFill(material, metalFill(ICE)),
     })
     bigSprite.soft = softened(bigSprite.canvas, 7)
     letters.push({
@@ -856,7 +857,7 @@ export function buildFinaleAct(scene, measure) {
       weight: 600,
       size: layout.sizes[index],
       family,
-      fill: metalFill(ICE),
+      fill: materialFill(scene.material, metalFill(ICE)),
     })
     sprite.soft = softened(sprite.canvas, 12)
     sprite.cyan = tinted(sprite.canvas, 'rgb(80, 196, 255)')
@@ -895,7 +896,7 @@ export function buildFinaleAct(scene, measure) {
         weight: 500,
         size: daysSize,
         family: editorial,
-        fill: metalFill(ICE),
+        fill: materialFill(scene.material, metalFill(ICE)),
       })
       sprite.soft = softened(sprite.canvas, 8)
       return sprite
@@ -948,7 +949,7 @@ export function buildFinaleAct(scene, measure) {
       ? exit
       : null
   const eyebrow = label
-    ? buildEyebrow(measure, label, family, layout, cap600, times.compact, handover?.y)
+    ? buildEyebrow(measure, label, family, layout, cap600, times.compact, handover?.y, scene.material)
     : null
 
   // Una sola luz satinada para todo el afiche (título, fecha, escudos).
