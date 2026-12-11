@@ -20,6 +20,7 @@ import {
   Landmark,
   KeyRound,
   HelpCircle,
+  IdCard,
   Menu as MenuIcon,
   PanelLeft,
   PanelLeftClose,
@@ -256,6 +257,8 @@ export default function AdminShell({
   activeNavKey = null,
   onSectionChange,
   onExit,
+  // El staff también es atleta: su credencial y entradas a un toque del panel.
+  onOpenProfile,
   navBadges = {},
   allowedSections,
   roleLabel = 'Sin rol',
@@ -645,6 +648,18 @@ export default function AdminShell({
         ) : (
           <div className="admin-shell__account admin-shell__account--static">{accountContent}</div>
         )}
+        {onOpenProfile ? (
+          <button
+            type="button"
+            className="admin-shell__exit"
+            onClick={onOpenProfile}
+            title={!showLabels ? t('admin.shell.openProfile') : undefined}
+            aria-label={t('admin.shell.openProfile')}
+          >
+            <IdCard size={16} strokeWidth={1.5} aria-hidden />
+            {showLabels && <span>{t('admin.shell.openProfile')}</span>}
+          </button>
+        ) : null}
         <button
           type="button"
           className="admin-shell__exit"

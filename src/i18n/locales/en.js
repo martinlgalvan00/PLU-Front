@@ -1166,7 +1166,7 @@ export default {
     errorPasswordConfirmRequired: 'Confirm your password.',
     errorPasswordMismatch: 'Passwords do not match.',
     remember: 'Remember me',
-    rememberHint: 'We never store your password.',
+    rememberHint: 'We never store your password. On a shared device, leave it unchecked.',
     submit: 'Sign in',
     submitting: 'Signing in…',
     errorInvalid: 'We could not sign you in. Check your email and password.',

@@ -14,6 +14,7 @@ export default {
     activeProfile: 'Sesión activa',
     prefsAria: 'Preferencias del panel',
     exit: 'Volver al sitio',
+    openProfile: 'Ir a mi perfil',
     closeMenu: 'Cerrar menú',
     openMenu: 'Abrir menú',
     collapseSidebar: 'Contraer panel lateral',

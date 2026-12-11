@@ -1177,7 +1177,7 @@ export default {
     errorPasswordConfirmRequired: 'Confirmá la contraseña.',
     errorPasswordMismatch: 'Las contraseñas no coinciden.',
     remember: 'Recordarme',
-    rememberHint: 'No guardamos tu contraseña.',
+    rememberHint: 'No guardamos tu contraseña. Si el equipo es compartido, dejalo sin marcar.',
     submit: 'Ingresar',
     submitting: 'Ingresando…',
     errorInvalid: 'No pudimos iniciar sesión. Revisá el email y la contraseña.',

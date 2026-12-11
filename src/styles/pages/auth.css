@@ -1582,7 +1582,8 @@ body:not(:has(.app-shell)) .auth-layout {
 
 /* Recordarme: checkbox propio + hint solo para lectores de pantalla. */
 .auth-immersive-glass .login-remember {
-  align-items: center;
+  /* El casillero va con "Recordarme", no con el centro del aviso de abajo. */
+  align-items: flex-start;
   cursor: pointer;
   display: flex;
   gap: 10px;
@@ -1661,14 +1662,15 @@ body:not(:has(.app-shell)) .auth-layout {
   line-height: 1.2;
 }
 
+/* Visible desde el 10/12: en pantallas táctiles Recordarme viene marcado y
+   el aviso de equipo compartido tiene que leerse, no sólo anunciarse. */
 .auth-immersive-glass .login-remember__hint {
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  height: 1px;
-  overflow: hidden;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.35;
+  margin-top: 2px;
 }
 
 /* Pie: una sola secundaria (afiliarse), acción en oro. */
@@ -1891,8 +1893,11 @@ body:not(:has(.app-shell)) .auth-layout {
      toda la fila es zona de toque, con padding que se compensa en el margen
      para que la maqueta no se mueva. */
   .auth-immersive-glass .login-remember {
-    margin-block: -12px -14px;
+    /* Con el aviso visible el bloque ya pasa los 44px: menos margen negativo
+       abajo para que no se pegue a Ingresar. */
+    margin-block: -12px -6px;
     min-height: 44px;
+    padding-top: 12px;
   }
 
   .auth-layout--login .login-form__footer .login-join__link {

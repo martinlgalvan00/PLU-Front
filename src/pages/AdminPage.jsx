@@ -201,6 +201,7 @@ export default function AdminPage({
   onRequestEmailChange,
   onResetStaffPassword,
   onExit,
+  onOpenProfile,
   onReauthenticate,
 }) {
   const { t } = useI18n()
@@ -919,6 +920,7 @@ export default function AdminPage({
       activeNavKey={activeNavKey}
       onSectionChange={handleSectionChange}
       onExit={onExit}
+      onOpenProfile={onOpenProfile}
       navBadges={adminNavBadges}
       roleLabel={roleLabel}
       accountName={authorization?.name || authorization?.email}

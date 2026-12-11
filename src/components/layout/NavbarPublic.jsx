@@ -1582,6 +1582,23 @@ export default function NavbarPublic({
                     <LanguageToggle compact />
                   </div>
 
+                  {/* El staff entra al panel desde acá; la ficha de abajo es
+                      siempre su perfil. Antes la ficha llevaba al panel y en
+                      el teléfono no quedaba ningún camino a la cuenta. */}
+                  {hasAccount && (adminSession || athleteWithStaffBridge) ? (
+                    <button
+                      type="button"
+                      className={`plu-drawer__footer-link plu-drawer__footer-link--admin${
+                        activeView === 'admin' ? ' is-active' : ''
+                      }`}
+                      aria-current={activeView === 'admin' ? 'page' : undefined}
+                      onClick={() => go('admin')}
+                    >
+                      <LayoutDashboard size={15} strokeWidth={1.6} aria-hidden />
+                      <span>{t('nav.admin')}</span>
+                    </button>
+                  ) : null}
+
                   {hasAccount ? (
                     <div className="plu-drawer__footer-account">
                       <button
@@ -1590,9 +1607,8 @@ export default function NavbarPublic({
                         aria-label={`${sessionFullName || t('nav.myProfile')} · ${sessionRoleEyebrow}${
                           sessionIdentity.staffAccess ? ` · ${t('nav.roleStaffAccess')}` : ''
                         }`}
-                        onClick={() =>
-                          go(athleteWithStaffBridge ? 'admin' : adminSession ? 'admin' : 'profile')
-                        }
+                        aria-current={activeView === 'profile' ? 'page' : undefined}
+                        onClick={() => go('profile')}
                       >
                         <span className="plu-drawer__account-avatar" aria-hidden>
                           {sessionPhoto ? <img src={sessionPhoto} alt="" /> : sessionInitialLetter}
