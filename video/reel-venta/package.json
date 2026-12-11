@@ -1,0 +1,12 @@
+{
+  "name": "reel-venta",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node scripts/capture.mjs --at=2026-12-12T13:21:00Z",
+    "build": "node scripts/build.mjs",
+    "dev": "npx --yes hyperframes@0.9.41 preview",
+    "check": "npx --yes hyperframes@0.9.41 check",
+    "render": "npx --yes hyperframes@0.9.41 render"
+  }
+}

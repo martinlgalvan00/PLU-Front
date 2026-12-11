@@ -1,0 +1,190 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: Inter, sans-serif; }
+    #ph-cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #ph-drift { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    /* Sombra de contacto sobre la mesa, debajo del teléfono. */
+    #ph-shadow { position: absolute; left: 190px; top: 560px; width: 700px; height: 1500px; border-radius: 120px;
+      background: rgba(0,0,0,.55); filter: blur(60px); }
+    /* El teléfono: grafito, canto con filo de luz, bisel negro, vidrio. 780 x 1690. */
+    #ph-device { position: absolute; left: 150px; top: 330px; width: 780px; height: 1690px; border-radius: 100px;
+      background: linear-gradient(150deg, #474f5b 0%, #1a1e25 18%, #0c0e12 55%, #2a313b 100%);
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.18), inset 0 0 0 6px #08090b, inset 0 0 0 9px #14171c,
+        0 90px 160px -30px rgba(0,0,0,.8), 0 30px 60px rgba(0,0,0,.5); }
+    .ph-key { position: absolute; width: 6px; border-radius: 3px;
+      background: linear-gradient(90deg, #1b1f25, #4a525d 50%, #1b1f25); }
+    #ph-screen { position: absolute; left: 20px; top: 20px; width: 740px; height: 1650px; border-radius: 80px;
+      overflow: hidden; background: #05070a; }
+    /* Barra de estado de Android. */
+    #ph-status { position: absolute; left: 0; top: 0; width: 740px; height: 52px; background: #0b0d10; }
+    #ph-clock { position: absolute; left: 58px; top: 13px; font: 600 25px/1 Inter, sans-serif; color: #f1f3f4; letter-spacing: .01em; }
+    #ph-dl { position: absolute; left: 136px; top: 12px; width: 26px; height: 26px; opacity: 0; }
+    #ph-icons { position: absolute; right: 52px; top: 13px; height: 26px; display: flex; gap: 12px; align-items: center; }
+    #ph-punch { position: absolute; left: 352px; top: 10px; width: 34px; height: 34px; border-radius: 50%;
+      background: radial-gradient(circle at 40% 38%, #1d2630 0%, #050608 55%, #000 100%); box-shadow: 0 0 0 2px #000; }
+    /* Barra de Chrome. */
+    #ph-url { position: absolute; left: 0; top: 52px; width: 740px; height: 104px; background: #0b0d10; }
+    #ph-omni { position: absolute; left: 26px; top: 16px; width: 548px; height: 72px; border-radius: 36px; background: #1f2329;
+      display: flex; align-items: center; gap: 16px; padding-left: 28px; box-sizing: border-box; }
+    #ph-omni span { font: 500 27px/1 Inter, sans-serif; color: #e8eaed; letter-spacing: -.005em; }
+    #ph-omni span b { font-weight: 500; color: #9aa0a6; }
+    #ph-tabs { position: absolute; left: 604px; top: 33px; width: 38px; height: 38px; box-sizing: border-box;
+      border: 3px solid #e8eaed; border-radius: 9px; font: 700 20px/32px Inter, sans-serif; color: #e8eaed; text-align: center; }
+    #ph-menu { position: absolute; left: 676px; top: 30px; width: 8px; height: 44px; }
+    #ph-menu i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #e8eaed; margin: 0 0 8px; }
+    /* Contenido: la toma real, 740 x 1450 (390 x 764 css a 2x). */
+    #ph-content { position: absolute; z-index: 0; left: 0; top: 156px; width: 740px; height: 1450px; overflow: hidden; background: #05070a; }
+    /* El reproductor de la galería: el 9:16 entero, con negro arriba y abajo. */
+    #ph-content .ph-gallery { object-fit: contain; background: #000; }
+    #ph-content video { position: absolute; left: 0; top: 0; width: 740px; height: 1450px; object-fit: cover; display: block; }
+    #ph-nav { position: absolute; left: 0; top: 1606px; width: 740px; height: 44px; background: #05070a; }
+    #ph-nav i { position: absolute; left: 295px; top: 19px; width: 150px; height: 6px; border-radius: 3px; background: rgba(241,243,244,.55); }
+    /* Notificación de descarga (heads-up). */
+    #ph-notif { position: absolute; left: 18px; top: 62px; width: 704px; height: 156px; border-radius: 40px; opacity: 0;
+      background: #262b33; box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.06); }
+    #ph-notif-icon { position: absolute; left: 30px; top: 46px; width: 64px; height: 64px; border-radius: 50%; background: #75bfea;
+      display: flex; align-items: center; justify-content: center; }
+    #ph-notif-app { position: absolute; left: 118px; top: 26px; font: 500 21px/1 Inter, sans-serif; color: #a8b7c8; }
+    #ph-notif-title { position: absolute; left: 118px; top: 58px; font: 600 29px/1.1 Inter, sans-serif; color: #f5faff; }
+    #ph-notif-file { position: absolute; left: 118px; top: 100px; width: 450px; font: 400 22px/1.2 Inter, sans-serif; color: #a8b7c8;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #ph-notif-thumb { position: absolute; right: 26px; top: 18px; width: 68px; height: 120px; border-radius: 12px; object-fit: cover; }
+    /* Toque, como "mostrar toques" de Android. */
+    .ph-touch { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.40); box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 6px 18px rgba(0,0,0,.35); }
+    /* Foco: la pantalla se apaga alrededor del botón que se va a tocar. */
+    .ph-spot { position: absolute; opacity: 0; pointer-events: none;
+      box-shadow: 0 0 0 2400px rgba(2,4,7,.62), 0 0 0 2px rgba(117,191,234,.95), 0 0 34px 4px rgba(117,191,234,.45); }
+    /* La luz de la pantalla sobre la mesa. */
+    #ph-halo { position: absolute; left: 120px; top: 420px; width: 840px; height: 1500px; border-radius: 200px;
+      background: rgba(70,130,200,.22); filter: blur(90px); }
+    /* Reflejo que se corre con el giro del teléfono (el vidrio refleja la luz de arriba). */
+    #ph-glint { position: absolute; left: -370px; top: 0; width: 1480px; height: 1650px; pointer-events: none; mix-blend-mode: screen;
+      background: linear-gradient(112deg, rgba(255,255,255,0) 34%, rgba(200,225,245,.07) 44%, rgba(255,255,255,.11) 48%, rgba(200,225,245,.05) 53%, rgba(255,255,255,0) 62%); }
+    /* Vidrio: un reflejo quieto respecto del teléfono. */
+    #ph-glass { position: absolute; inset: 0; border-radius: 80px; pointer-events: none;
+      background: linear-gradient(122deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 80%, rgba(255,255,255,.03) 100%); }
+  </style>
+  <div id="root" data-composition-id="phone" data-width="1080" data-height="1920" data-duration="11.3" data-layout-allow-overflow>
+    <div id="ph-cam">
+      <div id="ph-drift">
+        <div id="ph-halo"></div>
+        <div id="ph-shadow"></div>
+        <div id="ph-device">
+          <i class="ph-key" style="right:-5px;top:330px;height:120px"></i>
+          <i class="ph-key" style="right:-5px;top:500px;height:200px"></i>
+          <div id="ph-screen">
+            <div id="ph-content">
+              <video id="ph-v0" class="clip ph-gallery" src="assets/app/historia.mp4" data-start="0" data-duration="3.05" data-media-start="0.9" muted playsinline style="z-index:1"></video>
+              <video id="ph-v1" class="clip" src="assets/app/flujo.mp4" data-start="2.95" data-duration="2.45" data-media-start="1.85" muted playsinline style="z-index:2"></video>
+              <video id="ph-v2" class="clip" src="assets/app/espera.mp4" data-start="5.4" data-duration="1.633" data-media-start="0" muted playsinline style="z-index:3"></video>
+              <video id="ph-v4" class="clip" src="assets/app/flujo.mp4" data-start="7.033" data-duration="1.067" data-media-start="48.4" muted playsinline style="z-index:5"></video>
+              <video id="ph-v5" class="clip" src="assets/app/flujo.mp4" data-start="8" data-duration="2.55" data-media-start="53.6" data-playback-rate="1.3" muted playsinline style="z-index:6"></video>
+              <video id="ph-v6" class="clip ph-gallery" src="assets/app/historia.mp4" data-start="10.45" data-duration="0.85" data-media-start="10.2" muted playsinline style="z-index:7"></video>
+            </div>
+            <div id="ph-status" data-layout-ignore>
+              <span id="ph-clock">21:47</span>
+              <svg id="ph-dl" viewBox="0 0 24 24" fill="none" stroke="#f1f3f4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+              <div id="ph-punch"></div>
+              <div id="ph-icons">
+                <svg width="30" height="24" viewBox="0 0 30 24"><path d="M15 22 1.5 8.2a19 19 0 0 1 27 0Z" fill="#f1f3f4"/></svg>
+                <svg width="26" height="24" viewBox="0 0 26 24"><path d="M24 2v20H2Z" fill="#f1f3f4"/></svg>
+                <svg width="16" height="28" viewBox="0 0 16 28"><rect x="5" y="0" width="6" height="3" rx="1" fill="#f1f3f4"/><rect x="1.2" y="2.6" width="13.6" height="24.2" rx="3" fill="none" stroke="#f1f3f4" stroke-width="2.2"/><rect x="3.6" y="7" width="8.8" height="17.6" rx="1.4" fill="#f1f3f4"/></svg>
+              </div>
+            </div>
+            <div id="ph-url" data-layout-ignore>
+              <div id="ph-omni">
+                <svg width="22" height="26" viewBox="0 0 22 26"><rect x="2" y="11" width="18" height="13" rx="3" fill="#e8eaed"/><path d="M6 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#e8eaed" stroke-width="2.6"/></svg>
+                <span>plu-arg.com<b>/cuenta</b></span>
+              </div>
+              <div id="ph-tabs">3</div>
+              <div id="ph-menu"><i></i><i></i><i></i></div>
+            </div>
+            <div id="ph-nav"><i></i></div>
+            <div id="ph-notif">
+              <div id="ph-notif-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#05070a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></div>
+              <span id="ph-notif-app">Descargas · ahora</span>
+              <span id="ph-notif-title">Descarga completa</span>
+              <span id="ph-notif-file">plu-arg-historia-pitbull-classic-2026-martina-rivas.mp4</span>
+              <img id="ph-notif-thumb" src="assets/app/thumb.jpg" alt="" />
+            </div>
+            <div id="ph-spot1" class="ph-spot" style="left:98px;top:1057px;width:300px;height:82px;border-radius:18px"></div>
+            <div id="ph-spot2" class="ph-spot" style="left:26px;top:1146px;width:688px;height:112px;border-radius:8px"></div>
+            <div id="ph-t1" class="ph-touch" style="left:245.2px;top:1095.9px"></div>
+            <div id="ph-t2" class="ph-touch" style="left:370px;top:1204.2px"></div>
+            <div id="ph-t3" class="ph-touch" style="left:330px;top:140px"></div>
+            <div id="ph-glint"></div>
+            <div id="ph-glass"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // Cámara: origen arriba a la izquierda; un punto P del escenario queda en
+    // T con x = T.x - s·P.x, y = T.y - s·P.y.
+    // A (0,8) es donde aterriza el video del gancho: no se mueve hasta 1,85.
+    tl.set("#ph-cam", { transformOrigin: "0 0", x: 108, y: 256, scale: 0.8 }, 0);
+    tl.to("#ph-cam", { x: 54, y: 133, scale: 0.9, duration: 1.0, ease: "power2.inOut" }, 1.85);
+    tl.to("#ph-cam", { x: -69.5, y: -800, scale: 1.3, duration: 0.8, ease: "power2.inOut" }, 4.1);   // «Compartir en redes»
+    tl.to("#ph-cam", { x: -54, y: -164, scale: 1.1, duration: 0.75, ease: "power2.inOut" }, 5.05);   // vista previa del modal
+    tl.to("#ph-cam", { x: -162, y: -920, scale: 1.3, duration: 0.8, ease: "power2.inOut" }, 8.5);    // «Guardar en la galería»
+    tl.to("#ph-cam", { x: 0, y: 140, scale: 1.0, duration: 0.55, ease: "power2.inOut" }, 9.6);       // la notificación
+    // Entra a la pantalla: el reproductor (contain) queda exactamente en 1080 x 1920.
+    tl.to("#ph-cam", { x: -248, y: -836, scale: 1.459, duration: 0.6, ease: "power2.inOut" }, 10.5);
+
+    // Giro físico: el teléfono acompaña cada movimiento de cámara con 2-4° y el
+    // reflejo del vidrio se corre con él. Plano en el gancho (relevo exacto) y
+    // al entrar a la pantalla (relevo exacto con la tarjeta del cierre).
+    tl.set("#ph-device", { transformPerspective: 2400, transformOrigin: "50% 50%", rotationY: 0, rotationX: 0 }, 0);
+    tl.set("#ph-glint", { x: 0 }, 0);
+    function tilt(t, d, ry, rx) {
+      tl.to("#ph-device", { rotationY: ry, rotationX: rx, duration: d, ease: "power2.inOut" }, t);
+      tl.to("#ph-glint", { x: -ry * 46, y: rx * 30, duration: d, ease: "power2.inOut" }, t);
+    }
+    tilt(1.85, 1.0, -2.5, 1.5);   // B: en la mano, apenas de costado
+    tilt(4.1, 0.8, 3.5, -2.5);    // hacia «Compartir en redes»
+    tilt(5.05, 0.75, -2, 2);      // la vista previa
+    tilt(8.5, 0.8, 2.5, -3);      // hacia «Guardar en la galería»
+    tilt(9.6, 0.55, -1, 3);       // arriba: la notificación
+    tilt(10.5, 0.6, 0, 0);        // entra a la pantalla, de frente
+
+    // Pulso de mano: arranca cuando el video del gancho ya aterrizó.
+    tl.fromTo("#ph-drift", { x: 0 }, { x: 3, duration: 2.2, ease: "sine.inOut", repeat: 3, yoyo: true }, 1.8);
+    tl.fromTo("#ph-drift", { y: 0 }, { y: 2, duration: 2.9, ease: "sine.inOut", repeat: 2, yoyo: true }, 1.8);
+    tl.fromTo("#ph-drift", { rotation: 0 }, { rotation: 0.2, duration: 2.6, ease: "sine.inOut", repeat: 2, yoyo: true, transformOrigin: "50% 60%" }, 1.8);
+
+    // Galería -> la app (Chrome) -> galería.
+    tl.fromTo("#ph-url", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 2.95);
+    tl.fromTo("#ph-v0", { opacity: 1 }, { opacity: 0, duration: 0.12, ease: "power2.in" }, 2.93);
+    tl.fromTo("#ph-v1", { opacity: 0, scale: 1.04 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out" }, 2.95);
+    tl.fromTo("#ph-v5", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.inOut" }, 8.0);
+    tl.to("#ph-url", { opacity: 0, duration: 0.2, ease: "power2.in" }, 10.45);
+    tl.fromTo("#ph-v6", { opacity: 0, scale: 0.9, transformOrigin: "50% 8%" }, { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out" }, 10.45);
+
+    // Foco sobre el botón y toque.
+    function spot(id, on, tap) {
+      tl.fromTo(id, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" }, on);
+      tl.to(id, { opacity: 0, duration: 0.25, ease: "power2.in" }, tap + 0.1);
+    }
+    function touch(id, t) {
+      tl.fromTo(id, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.09, ease: "power2.out" }, t - 0.12);
+      tl.to(id, { scale: 0.86, duration: 0.07, ease: "power2.in" }, t - 0.03);
+      tl.to(id, { opacity: 0, scale: 1.1, duration: 0.22, ease: "power2.out" }, t + 0.1);
+    }
+    spot("#ph-spot1", 4.55, 4.962);
+    touch("#ph-t1", 4.962);
+    spot("#ph-spot2", 9.0, 9.421);
+    touch("#ph-t2", 9.421);
+    touch("#ph-t3", 10.4);
+
+    // Descarga: el ícono en la barra y la notificación que baja.
+    tl.fromTo("#ph-dl", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 9.85);
+    tl.fromTo("#ph-notif", { y: -240, opacity: 1 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 9.85);
+    tl.to("#ph-notif", { y: -240, duration: 0.25, ease: "power2.in" }, 10.47);
+
+    window.__timelines["phone"] = tl;
+  </script>
+</template>
