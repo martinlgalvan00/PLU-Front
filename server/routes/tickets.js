@@ -185,6 +185,7 @@ import {
   scanTelemetryLimiter,
   staffLimiter,
   ticketMineLimiter,
+  ticketOrderLookupBucket,
   ticketOrderLookupLimiter,
   ticketPublicWriteLimiter,
 } from '../middleware/rateLimit.js'
@@ -1626,7 +1627,7 @@ export function createTicketRoutes({
     },
   )
 
-  router.get('/orders/lookup', ticketOrderLookupLimiter, async (req, res, next) => {
+  router.get('/orders/lookup', ticketOrderLookupBucket, async (req, res, next) => {
     try {
       const referenceResult = z.string().trim().min(1).max(60).safeParse(req.query.reference)
       if (!referenceResult.success) {
@@ -3537,7 +3538,7 @@ export function createTicketRoutes({
       typeof repo().registrationWarmupAccess === 'function'
         ? await repo().registrationWarmupAccess(target.registrationId).catch(() => null)
         : null
-    const reason = ['competes', 'coach', 'no_schedule', 'not_today'].includes(raw?.reason)
+    const reason = ['competes', 'coach', 'pass', 'no_schedule', 'not_today'].includes(raw?.reason)
       ? raw.reason
       : null
     return {
