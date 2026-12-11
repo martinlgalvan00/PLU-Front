@@ -38,12 +38,12 @@ const ENTERED = '#8a4b00'
 const COLUMNS = Object.freeze([
   { key: 'check', width: 9 },
   { key: 'order', width: 9 },
-  { key: 'name', width: 54 },
+  { key: 'name', width: 49 },
   { key: 'dni', width: 14 },
   { key: 'code', width: 18 },
   { key: 'type', width: 40 },
   { key: 'days', width: 26 },
-  { key: 'time', width: 16 },
+  { key: 'time', width: 21 },
 ])
 const CELL_PAD = 1.6
 const BODY_SIZE = 9.5
@@ -85,17 +85,19 @@ function dayAt(iso, days) {
 
 /**
  * Días en una línea para la columna: "Todos los días", "1 día: Día 1",
- * "Compite Día 2". La versión larga (con fecha) sigue en `days`.
+ * "Día 2". Es por qué días abre la puerta, no cuándo compite: la credencial
+ * del competidor abre todos los días del torneo (doorSheet), y "Compite
+ * Día 2" en esta columna se leía como "sólo entra el Día 2". El día de
+ * competencia va en el tipo. La versión larga (con fecha) sigue en `days`.
  */
 export function shortDaysText(row, days, t) {
-  if (row.kind === 'registration' && row.competesDay) {
-    return t('securityGate.station.list.daysShort.competes', { day: dayShort(row.competesDay) })
-  }
   const access = row.access ?? { mode: 'all' }
   if (access.mode === 'days') {
     const ids = new Set(access.dayIds ?? [])
     const chosen = days.filter((day) => ids.has(day.id)).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
     if (chosen.length && chosen.length < days.length) return chosen.map(dayShort).join(', ')
+    // Días que no están en el evento: en papel, el lado seguro es consultar.
+    if (!chosen.length && ids.size) return t('securityGate.station.list.daysShort.unknown')
     return t('securityGate.station.list.daysShort.all')
   }
   if (access.mode === 'one_day') {
@@ -119,17 +121,42 @@ export function listTypeLabel(label) {
   return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1)
 }
 
-/** Hora del ingreso previo: "10:05" si fue el día de la lista, si no "12/12 10:05". */
-function enteredTime(at, generatedAt, locale) {
+/**
+ * Hora del ingreso previo. En un torneo de varias jornadas va siempre con el
+ * día ("Día 1 10:05"): la lista se baja la noche anterior y un "10:05" a
+ * secas el domingo se leía como "ya entró hoy".
+ */
+function enteredTime(at, days, locale) {
   if (!at) return ''
   const date = new Date(at)
   if (Number.isNaN(date.getTime())) return ''
   const time = formatScheduleTime(at, locale)
-  const reference = new Date(generatedAt ?? Date.now())
-  const sameDay = !Number.isNaN(reference.getTime()) && argentinaDay(reference) === argentinaDay(date)
-  if (sameDay) return time
-  const key = argentinaDay(date)
-  return `${key.slice(8, 10)}/${key.slice(5, 7)} ${time}`
+  if (days.length <= 1) return time
+  return `${dayShort(dayAt(at, days))} ${time}`
+}
+
+/**
+ * ¿El ingreso previo ya gastó la credencial? La tilda si no le queda ningún
+ * día habilitado después del día en que entró: la app no deja volver a
+ * entrar el mismo día, así que lo único que puede pasar es entrar otro día
+ * posterior. Cubre la entrada de 1 día (se gasta al entrar), el evento de
+ * una jornada, el pase de 2 días o el competidor que entró el último día, y
+ * una entrada de días puntuales. Un pase que todavía tiene días por delante
+ * queda con la casilla libre: la hora impresa dice qué día entró. Con
+ * vigencia por ventana no se sabe: no se tilda.
+ */
+function entryUsesCredential(row, days) {
+  if (!row.entered?.at) return false
+  const at = new Date(row.entered.at)
+  if (Number.isNaN(at.getTime())) return false
+  const access = row.access ?? { mode: 'all' }
+  if (row.kind === 'ticket' && access.mode === 'one_day') return true
+  if (row.kind === 'ticket' && access.mode === 'window') return false
+  const ids = new Set(access.dayIds ?? [])
+  const allowed =
+    row.kind === 'ticket' && access.mode === 'days' ? days.filter((day) => ids.has(day.id)) : days
+  const entryDay = argentinaDay(at)
+  return !allowed.some((day) => String(day.date ?? '').slice(0, 10) > entryDay)
 }
 
 /**
@@ -138,9 +165,11 @@ function enteredTime(at, generatedAt, locale) {
  * `detail` junta tipo, días y DNI en una línea (lo que se lee de corrido);
  * `typeShort`, `daysShort`, `dni`, `code` y `time` son las columnas del
  * listado.
+ * `checked` dice si la casilla sale tildada: sólo cuando ese ingreso ya gastó
+ * la credencial (ver `entryUsesCredential`).
  * @returns {Array<{ order: number, letter: string, name: string, code: string, detail: string,
  *   entered: string, type: string, typeShort: string, days: string, daysShort: string, dni: string,
- *   enteredShort: string, time: string, hasEntered: boolean }>}
+ *   enteredShort: string, time: string, hasEntered: boolean, checked: boolean }>}
  */
 export function stationDoorListRows(data, { locale = 'es', t }) {
   const days = data?.days ?? []
@@ -148,7 +177,8 @@ export function stationDoorListRows(data, { locale = 'es', t }) {
     String(left.name ?? '').localeCompare(String(right.name ?? ''), 'es', { sensitivity: 'base' }),
   )
   return sorted.map((row, index) => {
-    const type = row.kind === 'registration' ? t('securityGate.station.list.competitor') : row.typeName || ''
+    const competitor = row.kind === 'registration'
+    const type = competitor ? t('securityGate.station.list.competitor') : row.typeName || ''
     const dayText = daysText(row, days, locale, t)
     const detail = [
       type,
@@ -170,13 +200,17 @@ export function stationDoorListRows(data, { locale = 'es', t }) {
       detail,
       entered,
       type,
-      typeShort: listTypeLabel(type),
+      typeShort:
+        competitor && row.competesDay
+          ? t('securityGate.station.list.competitorOn', { day: dayShort(row.competesDay) })
+          : listTypeLabel(type),
       days: dayText,
       daysShort: shortDaysText(row, days, t),
       dni: row.documentLast4 ? t('securityGate.station.list.dniShort', { last4: row.documentLast4 }) : '',
       enteredShort: row.entered ? t('securityGate.station.list.enteredShort', { when, gate }) : '',
-      time: row.entered ? enteredTime(at, data?.generatedAt, locale) : '',
+      time: row.entered ? enteredTime(at, days, locale) : '',
       hasEntered: Boolean(row.entered),
+      checked: entryUsesCredential(row, days),
     }
   })
 }
@@ -305,15 +339,23 @@ export function buildStationDoorListPdf(data, { locale = 'es', t, compress = tru
     }
     const lines = Math.max(cells.name.length, cells.type.length, cells.days.length)
     const height = Math.max(ROW_MIN, ROW_MIN + (lines - 1) * lineHeight(BODY_SIZE + 2))
-    const band = row.letter !== letter ? BAND_HEIGHT : 0
-    if (y + band + height > bottom) newPage()
-    if (band) {
-      letter = row.letter
+    const opensLetter = row.letter !== letter
+    const drawBand = (label) => {
       stripe = false
-      pdf.setFillColor(BAND).rect(left, y, width, band, 'F')
+      pdf.setFillColor(BAND).rect(left, y, width, BAND_HEIGHT, 'F')
       pdf.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(INK)
-      pdf.text(letter, left + CELL_PAD, y + 3.9)
-      y += band
+      pdf.text(label, left + CELL_PAD, y + 3.9)
+      y += BAND_HEIGHT
+    }
+    if (y + BAND_HEIGHT * Number(opensLetter) + height > bottom) {
+      newPage()
+      // Una hoja que arranca en medio de una letra la repite: hojeando el
+      // papel se sabe en qué letra se está.
+      if (!opensLetter) drawBand(t('securityGate.station.list.letterContinued', { letter }))
+    }
+    if (opensLetter) {
+      letter = row.letter
+      drawBand(letter)
     }
     if (stripe) pdf.setFillColor(ZEBRA).rect(left, y, width, height, 'F')
     stripe = !stripe
@@ -324,7 +366,7 @@ export function buildStationDoorListPdf(data, { locale = 'es', t, compress = tru
     const boxX = column.check.x + (column.check.width - box) / 2
     const boxY = y + (ROW_MIN - box) / 2
     pdf.setDrawColor(MUTED).setLineWidth(0.3).rect(boxX, boxY, box, box)
-    if (row.hasEntered) {
+    if (row.checked) {
       pdf.setDrawColor(ENTERED).setLineWidth(0.6)
       pdf.line(boxX + 0.8, boxY + 2, boxX + 1.6, boxY + 2.9)
       pdf.line(boxX + 1.6, boxY + 2.9, boxX + 3.1, boxY + 0.9)
@@ -350,7 +392,7 @@ export function buildStationDoorListPdf(data, { locale = 'es', t, compress = tru
       pdf.text(text, column.days.x + CELL_PAD, baseline + index * lineHeight(BODY_SIZE + 2)),
     )
     if (row.time) {
-      pdf.setFont('helvetica', 'bold').setFontSize(SMALL_SIZE).setTextColor(ENTERED)
+      pdf.setFont('helvetica', 'bold').setFontSize(SMALL_SIZE).setTextColor(row.checked ? ENTERED : MUTED)
       pdf.text(row.time, column.time.x + CELL_PAD, baseline)
     }
 
