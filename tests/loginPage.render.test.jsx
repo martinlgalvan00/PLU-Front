@@ -112,6 +112,40 @@ describe('LoginPage', () => {
     })
   })
 
+  it('en pantallas táctiles Recordarme viene marcado (la sesión no se pierde al cerrar)', async () => {
+    const original = window.matchMedia
+    window.matchMedia = (query) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })
+    try {
+      const onLogin = vi.fn(async () => ({ role: 'athlete_plu' }))
+      renderLogin({ onLogin })
+      expect(screen.getByRole('checkbox').checked).toBe(true)
+
+      fireEvent.change(screen.getByPlaceholderText('tu@email.com'), {
+        target: { value: 'atleta@plu.test' },
+      })
+      fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreta123' } })
+      fireEvent.click(screen.getByRole('button', { name: /Ingresar/i }))
+
+      await waitFor(() => expect(onLogin).toHaveBeenCalledTimes(1))
+      expect(onLogin).toHaveBeenCalledWith({
+        email: 'atleta@plu.test',
+        password: 'secreta123',
+        remember: true,
+      })
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
   it('muestra el error del servidor en lugar de culpar a las credenciales', async () => {
     const onLogin = vi.fn(async () => {
       const error = new Error('El servidor tuvo un problema.')
@@ -197,15 +231,14 @@ describe('LoginPage', () => {
     })
   })
 
-  it('la guía de acceso abre recuperar desde la clave temporal y no duplica Afiliate', async () => {
+  it('la guía de acceso abre recuperar desde la clave temporal y no duplica Crear mi cuenta', async () => {
     renderLogin()
 
     fireEvent.click(screen.getByText('¿Cómo entro?'))
 
     const tempKey = screen.getByRole('button', { name: 'Pedir enlace de acceso' })
     expect(screen.getByText('Todavía no tengo cuenta')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Afiliarme' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Afiliate' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Crear mi cuenta' })).toHaveLength(1)
 
     fireEvent.click(tempKey)
     await waitFor(() => {
@@ -214,6 +247,18 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('¿Cómo entro?')).toBeNull()
     })
+  })
+})
+
+describe('LoginPage: sin cuenta', () => {
+  it('Crear mi cuenta lleva al alta gratuita, no al trámite de afiliación', () => {
+    const onNavigate = vi.fn()
+    renderLogin({ onNavigate })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Crear mi cuenta' }))
+
+    expect(onNavigate).toHaveBeenCalledWith('register')
+    expect(screen.getByText(/es gratis/i)).toBeTruthy()
   })
 })
 

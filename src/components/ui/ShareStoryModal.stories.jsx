@@ -1,5 +1,6 @@
 import { expect, userEvent, within } from 'storybook/test'
 import ShareStoryModal from './ShareStoryModal.jsx'
+import samplePhoto from '../../assets/DSC00286-display-480.webp'
 
 const brand = {
   brandTop: 'POWERLIFTING UNITED',
@@ -22,7 +23,7 @@ const eventDesign = {
     event: {
       title: 'Pitbull Classic',
       dateLine: '12–13 dic 2026',
-      place: 'La Troupe Multiespacio · Banfield, Buenos Aires',
+      place: 'La Troupé multieventos · Banfield, Buenos Aires',
       detail: 'Open · Raw',
     },
     labels: { ...brand, eyebrow: 'COMPITO EN' },
@@ -72,7 +73,96 @@ export const TwoDesigns = {
   },
 }
 
-/** Inscripta con la afiliación pendiente: solo la pieza del evento. */
+/**
+ * Inscripta con la afiliación pendiente: solo la pieza del evento. Es un
+ * único video (gala): sin diseño, cierre, estilo ni perfil para elegir. Sale
+ * sin foto aunque haya foto de perfil; la foto se pide en el campo Foto.
+ */
 export const EventOnly = {
-  args: { designs: [eventDesign] },
+  args: { designs: [eventDesign], photoUrl: samplePhoto },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
+    await expect(
+      await within(dialog).findByRole('img', { name: /Compito en Pitbull Classic/ }, { timeout: 8000 }),
+    ).toBeInTheDocument()
+    await expect(within(dialog).queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    await expect(within(dialog).queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+    await expect(within(dialog).getByRole('tab', { name: /^Sin foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  },
+}
+
+/** "Compito en" con la foto de perfil: el mismo video, con el atleta. */
+export const EventoConFoto = {
+  args: { designs: [eventDesign], photoUrl: samplePhoto },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
+    await within(dialog).findByRole('img', { name: /Compito en Pitbull Classic/ }, { timeout: 8000 })
+    await userEvent.click(within(dialog).getByRole('tab', { name: /^Con foto/ }))
+    await expect(within(dialog).getByRole('tab', { name: /^Con foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(
+      within(dialog).getByRole('button', { name: 'Usar otra imagen' }),
+    ).toBeInTheDocument()
+  },
+}
+
+/**
+ * "Compartir que voy" (espectador o entrenador): solo la imagen, sin selector
+ * de formato ni video. El video queda para quien compite.
+ */
+export const EntradaSoloImagen = {
+  args: {
+    title: 'Contá que vas',
+    video: false,
+    designs: [
+      {
+        ...eventDesign,
+        id: 'ticket-pitbull-classic',
+        label: 'Voy a Pitbull Classic',
+        caption: 'Fecha y sede. Sin QR ni código de la entrada.',
+        data: { ...eventDesign.data, kind: 'ticket', labels: { ...brand, eyebrow: 'TENGO MI ENTRADA' } },
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Contá que vas/i })
+    await expect(within(dialog).queryByRole('tablist', { name: /Formato/i })).toBeNull()
+    await expect(
+      await within(dialog).findByRole('img', { name: /Voy a Pitbull Classic/ }, { timeout: 8000 }),
+    ).toBeInTheDocument()
+  },
+}
+
+/**
+ * Personalización de "Soy atleta PLU": el estilo de luz cambia la pieza
+ * (Obsidiana) y, con foto de perfil, el interruptor la saca o la pone.
+ */
+export const EstiloYFoto = {
+  args: { designs: [pluDesign], photoUrl: samplePhoto },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
+    const obsidian = within(dialog).getByRole('radio', { name: 'Obsidiana' })
+    await userEvent.click(obsidian)
+    await expect(obsidian).toHaveAttribute('aria-checked', 'true')
+    await expect(within(dialog).getByRole('radio', { name: 'Atlántico' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    const photo = within(dialog).getByRole('switch', { name: 'Con mi foto' })
+    await expect(photo).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(photo)
+    await expect(photo).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      await within(dialog).findByRole('img', { name: /Soy atleta PLU/ }, { timeout: 8000 }),
+    ).toBeInTheDocument()
+  },
 }

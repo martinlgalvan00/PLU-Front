@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <!-- Generado por build-reel.py: editar ahí, no acá. -->
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #05070a; }
+      #root { position: relative; width: 100%; height: 100%; font-family: Poppins, sans-serif; }
+      /* Escenario: la luz de la marca arriba a la izquierda y un halo azul detrás del teléfono. */
+      #ground { position: absolute; inset: 0; background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+      #halo { position: absolute; left: 90px; top: 120px; width: 900px; height: 900px; border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(25, 79, 145, .34), rgba(25, 79, 145, 0)); }
+      #cam-frame { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; z-index: 1; }
+      #cam-ph { position: absolute; inset: 0; background: linear-gradient(180deg, #1a2433 0%, #0d131c 100%); }
+      #cam-ph .head { position: absolute; left: 370px; top: 470px; width: 340px; height: 400px; border-radius: 50%; background: #2a3546; }
+      #cam-ph .body { position: absolute; left: 190px; top: 900px; width: 700px; height: 900px; border-radius: 350px 350px 0 0; background: #222c3b; }
+      #cam-ph .lbl { position: absolute; left: 0; right: 0; top: 700px; text-align: center; font: 600 40px/1 Poppins, sans-serif; letter-spacing: .16em; color: #8fa2b8; }
+      #cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      /* La unión: el escenario se funde sobre la cara; debajo van los subtítulos. */
+      #seam { position: absolute; left: 0; top: 1160px; width: 1080px; height: 180px; z-index: 1; opacity: 0;
+        background: linear-gradient(#05070a 0%, rgba(5, 7, 10, .5) 50%, rgba(5, 7, 10, 0) 100%); }
+      .scene { z-index: 2; }
+      .broll { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; z-index: 3; }
+      #captions { z-index: 4; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="56.7" data-width="1080" data-height="1920">
+      <div id="ground"></div>
+      <div id="halo"></div>
+      <div id="cam-frame">
+        <div id="cam-ph"><span class="head"></span><span class="body"></span><p class="lbl">TU CÁMARA</p></div>
+      </div>
+      <span id="seam"></span>
+
+      <div id="s1" class="scene" data-composition-id="s1" data-composition-src="compositions/s1.html" data-start="0.0" data-duration="3.4" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s2" class="scene" data-composition-id="s2" data-composition-src="compositions/s2.html" data-start="3.4" data-duration="6.6" data-track-index="2" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s3" class="scene" data-composition-id="s3" data-composition-src="compositions/s3.html" data-start="10.0" data-duration="6.8" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s4" class="scene" data-composition-id="s4" data-composition-src="compositions/s4.html" data-start="16.8" data-duration="10.7" data-track-index="2" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s5" class="scene" data-composition-id="s5" data-composition-src="compositions/s5.html" data-start="27.5" data-duration="7.8" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s6" class="scene" data-composition-id="s6" data-composition-src="compositions/s6.html" data-start="35.3" data-duration="5.6" data-track-index="2" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s7" class="scene" data-composition-id="s7" data-composition-src="compositions/s7.html" data-start="40.9" data-duration="5.8" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s8" class="scene" data-composition-id="s8" data-composition-src="compositions/s8.html" data-start="46.7" data-duration="5.8" data-track-index="2" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="s9" class="scene" data-composition-id="s9" data-composition-src="compositions/s9.html" data-start="52.5" data-duration="4.2" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+
+
+
+      <audio id="fx1" class="clip" data-start="0.02" data-duration="0.42" data-track-index="7" data-volume="0.21" src="assets/sfx-ui/hit.wav"></audio>
+      <audio id="fx2" class="clip" data-start="5.88" data-duration="0.2" data-track-index="8" data-volume="0.25" src="assets/sfx-ui/lock.wav"></audio>
+      <audio id="fx3" class="clip" data-start="6.06" data-duration="0.6" data-track-index="6" data-volume="0.23" src="assets/sfx-ui/print.wav"></audio>
+      <audio id="fx4" class="clip" data-start="11.1" data-duration="0.05" data-track-index="7" data-volume="0.2" src="assets/sfx-ui/tap.wav"></audio>
+      <audio id="fx5" class="clip" data-start="11.45" data-duration="0.3" data-track-index="8" data-volume="0.06" src="assets/sfx-ui/sheet.wav"></audio>
+      <audio id="fx6" class="clip" data-start="16.48" data-duration="0.32" data-track-index="6" data-volume="0.18" src="assets/sfx-ui/whoosh-in.wav"></audio>
+      <audio id="fx7" class="clip" data-start="17.32" data-duration="0.19" data-track-index="7" data-volume="0.8" src="assets/sfx/notice.wav"></audio>
+      <audio id="fx8" class="clip" data-start="20.02" data-duration="0.05" data-track-index="8" data-volume="0.2" src="assets/sfx-ui/tap.wav"></audio>
+      <audio id="fx9" class="clip" data-start="20.18" data-duration="0.48" data-track-index="6" data-volume="0.9" src="assets/sfx/checkin_ok.wav"></audio>
+      <audio id="fx10" class="clip" data-start="22.11" data-duration="0.19" data-track-index="7" data-volume="0.55" src="assets/sfx/notice.wav"></audio>
+      <audio id="fx11" class="clip" data-start="25.23" data-duration="0.05" data-track-index="8" data-volume="0.16" src="assets/sfx-ui/tap.wav"></audio>
+      <audio id="fx12" class="clip" data-start="25.39" data-duration="0.48" data-track-index="6" data-volume="0.65" src="assets/sfx/checkin_ok.wav"></audio>
+      <audio id="fx13" class="clip" data-start="30.0" data-duration="0.25" data-track-index="7" data-volume="0.12" src="assets/sfx-ui/swipe.wav"></audio>
+      <audio id="fx14" class="clip" data-start="32.56" data-duration="0.46" data-track-index="8" data-volume="0.8" src="assets/sfx/warning.wav"></audio>
+      <audio id="fx15" class="clip" data-start="43.9" data-duration="0.56" data-track-index="6" data-volume="0.75" src="assets/sfx/error.wav"></audio>
+      <audio id="fx16" class="clip" data-start="47.6" data-duration="0.05" data-track-index="7" data-volume="0.2" src="assets/sfx-ui/tap.wav"></audio>
+      <audio id="fx17" class="clip" data-start="49.38" data-duration="0.33" data-track-index="8" data-volume="0.8" src="assets/sfx/offline.wav"></audio>
+
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="56.7" data-track-index="4" data-track-kind="captions" data-width="1080" data-height="1920"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      // Pantalla partida: la toma baja 750 px y se recorta desde y 1160; al cierre vuelve entera.
+      const FULL = { y: 0, clipPath: "inset(0px 0px 0px 0px)" };
+      const SPLIT = { y: 750, clipPath: "inset(410px 0px 0px 0px)" };
+      tl.fromTo("#cam-frame", { ...FULL }, { ...SPLIT, duration: 0.7, ease: "power3.inOut" }, 3.15);
+      tl.fromTo("#seam", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 3.15 + 0.3);
+      tl.to("#seam", { opacity: 0, duration: 0.2, ease: "power2.in" }, 52.2);
+      tl.fromTo("#cam-frame", { ...SPLIT }, { ...FULL, duration: 0.7, ease: "power3.inOut", immediateRender: false }, 52.2);
+      // El halo respira apenas detrás del teléfono.
+      tl.fromTo("#halo", { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 1.2, ease: "power2.out" }, 3.15);
+      tl.to("#halo", { opacity: 0, duration: 0.4 }, 52.2);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

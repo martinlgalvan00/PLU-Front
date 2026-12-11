@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
 
 const ALLOWED_SOURCES = new Set(['identity', 'payment'])
@@ -9,11 +9,42 @@ export function auditFingerprint(value) {
   return createHash('sha256').update(String(value).trim().toLowerCase()).digest('hex')
 }
 
-export function requestAuditMetadata(req, metadata = {}) {
+/**
+ * Huella con clave para valores que se adivinan: una IPv4 (2^32), un código
+ * de 6 signos (31^6), un mail o un documento. Un sha256 sin clave de eso se
+ * invierte probando todos los valores (auditoría 10/12). Con AUTH_SECRET es un
+ * HMAC, como `dniFingerprint`; sin secreto (pruebas locales) queda el sha256.
+ * Los tokens de 122 bits siguen con `auditFingerprint`: ahí no hace falta
+ * y el rastro de un QR se busca por esa huella.
+ */
+export function keyedAuditFingerprint(purpose, value, secret = process.env.AUTH_SECRET) {
+  if (!value) return null
+  const normalized = String(value).trim().toLowerCase()
+  const key = String(secret ?? '').trim()
+  if (!key) return auditFingerprint(normalized)
+  return createHmac('sha256', key).update(`${purpose}:${normalized}`).digest('hex')
+}
+
+/**
+ * Dominio por el que llegó el pedido (`x-forwarded-host` detrás de Vercel).
+ * DEV y producción comparten la base: sin esto, un ingreso por la URL de DEV y
+ * uno por el dominio oficial quedaban iguales en la auditoría. Solo el host, en
+ * minúsculas y recortado: nunca la ruta ni la query (pueden llevar códigos).
+ */
+export function requestAppHost(req) {
+  const raw = req?.get?.('x-forwarded-host') || req?.get?.('host') || ''
+  const host = String(raw).split(',')[0].trim().toLowerCase()
+  return /^[a-z0-9.-]+(?::\d+)?$/.test(host) ? host.slice(0, 120) : null
+}
+
+export function requestAuditMetadata(req, metadata = {}, env = process.env) {
   return {
     ...metadata,
-    ipHash: auditFingerprint(req?.ip),
+    ipHash: keyedAuditFingerprint('ip', req?.ip, env?.AUTH_SECRET ?? process.env.AUTH_SECRET),
     userAgent: req?.get?.('user-agent')?.slice(0, 240) ?? null,
+    appHost: requestAppHost(req),
+    // `production` (dominio oficial), `preview` (DEV) o `development` (local).
+    deployment: env?.VERCEL_ENV || (env?.VERCEL ? null : 'development'),
   }
 }
 
@@ -72,5 +103,5 @@ export async function recordOperationalAuditEvent(
 }
 
 export function anonymousIdentityId(kind, value) {
-  return `${kind}:${auditFingerprint(value) ?? 'unknown'}`
+  return `${kind}:${keyedAuditFingerprint(kind, value) ?? 'unknown'}`
 }

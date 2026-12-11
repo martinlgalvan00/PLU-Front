@@ -1,3 +1,5 @@
+import { shouldRevealImage, useImageReveal } from './imageReveal.js'
+
 /**
  * <img> con <picture> AVIF/WebP + srcset responsive, JPG como fallback.
  * `avif`/`webp` son mapas { ancho: url } (import estático de Vite). El
@@ -27,6 +29,7 @@ export default function ResponsivePhoto({
   style,
   ...rest
 }) {
+  const imgRef = useImageReveal(shouldRevealImage({ loading, fetchPriority }))
   const avifSrcSet = buildSrcSet(avif)
   const webpSrcSet = buildSrcSet(webp)
 
@@ -39,6 +42,7 @@ export default function ResponsivePhoto({
       {avifSrcSet ? <source type="image/avif" srcSet={avifSrcSet} sizes={sizes} /> : null}
       {webpSrcSet ? <source type="image/webp" srcSet={webpSrcSet} sizes={sizes} /> : null}
       <img
+        ref={imgRef}
         className={className}
         src={src}
         alt={alt}

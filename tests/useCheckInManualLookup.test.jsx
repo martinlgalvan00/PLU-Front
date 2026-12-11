@@ -119,7 +119,7 @@ describe('verificación por DNI o número de compra en la puerta', () => {
     lookupCheckinCredentials.mockResolvedValue([TICKET_MATCH, coach])
     const { result } = setup()
 
-    await act(() => result.current.handleScan('30.111.222'))
+    await act(() => result.current.handleScan('30.111.222', null, { source: 'manual' }))
 
     expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' }, { timeoutMs: 4_000 })
     expect(result.current.scanResult.outcome).toBe('multiple_matches')
@@ -151,7 +151,7 @@ describe('verificación por DNI o número de compra en la puerta', () => {
     lookupCheckinCredentials.mockResolvedValue([])
     const { result } = setup()
 
-    await act(() => result.current.handleScan('30111222'))
+    await act(() => result.current.handleScan('30111222', null, { source: 'manual' }))
 
     expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' }, { timeoutMs: 4_000 })
     // El número pegado también es un socio cantado (año 2030, serial 111222):
@@ -187,5 +187,39 @@ describe('verificación por DNI o número de compra en la puerta', () => {
     await act(() => result.current.handleScan('K4M-7QP'))
 
     expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+  })
+})
+
+describe('la mesa no busca por DNI lo que leyó la cámara', () => {
+  it.each(['30111222', '30.111.222', 'DNI:30111222', 'DNI:30111222:typed'])(
+    'un QR impreso con "%s" no busca a nadie ni valida',
+    async (printed) => {
+      const { result } = setup()
+
+      await act(() => result.current.handleScan(printed))
+
+      expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+      expect(findMatchesInAllowlist).not.toHaveBeenCalled()
+      expect(resolveCredentialScan).not.toHaveBeenCalled()
+      expect(result.current.scanResult.outcome).toBe('invalid')
+    },
+  )
+
+  it('el mismo número tipeado sí busca', async () => {
+    lookupCheckinCredentials.mockResolvedValue([TICKET_MATCH])
+    const { result } = setup()
+
+    await act(() => result.current.handleScan('30111222', null, { source: 'manual' }))
+
+    expect(lookupCheckinCredentials).toHaveBeenCalledWith('pitbull-classic-2026', { dni: '30111222' }, { timeoutMs: 4_000 })
+  })
+
+  it('la cámara sigue leyendo el QR de la entrada', async () => {
+    const { result } = setup()
+
+    await act(() => result.current.handleScan(TOKEN))
+
+    expect(lookupCheckinCredentials).not.toHaveBeenCalled()
+    await waitFor(() => expect(resolveCredentialScan).toHaveBeenCalled())
   })
 })

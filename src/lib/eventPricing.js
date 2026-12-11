@@ -235,6 +235,9 @@ export function ticketPricingFromEvent(event, now = new Date()) {
         paymentChannels: type.paymentChannels ?? null,
         quota: type.quota ?? null,
         dayIndexes: type.dayIndexes ?? [],
+        // "1 día a elección" lista los dos días: sin el modo, la oferta
+        // decía "Válida únicamente: Día 1 · Día 2" sobre una entrada de un día.
+        validityMode: type.validityMode ?? null,
         accessDays: (type.dayIndexes ?? [])
           .map((dayIndex) => eventDays.find((day) => day.dayIndex === dayIndex))
           .filter(Boolean),

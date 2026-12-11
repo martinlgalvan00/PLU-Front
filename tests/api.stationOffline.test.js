@@ -49,8 +49,14 @@ function stationSession(extra = {}) {
 }
 
 /** Supabase mínimo: el evento del puesto, el ingreso previo y la telemetría que se escribe. */
-function supabaseDouble({ existingCheckIn = null } = {}) {
+function supabaseDouble({ existingCheckIn = null, scanTrail = null } = {}) {
   const telemetry = []
+  const trail = {
+    select: () => trail,
+    eq: () => trail,
+    order: () => trail,
+    limit: async () => ({ data: scanTrail ? [scanTrail] : [], error: null }),
+  }
   const checkIns = {
     select: () => checkIns,
     eq: () => checkIns,
@@ -63,6 +69,16 @@ function supabaseDouble({ existingCheckIn = null } = {}) {
     telemetry,
     from: (table) => {
       if (table === 'check_ins') return checkIns
+      if (table === 'checkin_scan_events' && scanTrail) {
+        return {
+          ...trail,
+          upsert: (rows) => {
+            telemetry.push(...rows)
+            return { select: async () => ({ data: [], error: null }) }
+          },
+          insert: async () => ({ data: null, error: null }),
+        }
+      }
       if (table === 'events') {
         return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: openEvent }) }) }) }
       }
@@ -197,6 +213,22 @@ describe('sincronización del puesto', () => {
     }
   })
 
+  // B6: sin código, la cola lo tomaba por una falla de red y lo reintentaba
+  // hasta agotarse; con PLU02 es un veredicto y se cierra como "no está".
+  it('una entrada que no existe vuelve 404 con PLU02, un veredicto que la cola cierra', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const server = listen(appWith({ checkIn, locateTicketForCheckIn: vi.fn(async () => null) }))
+    try {
+      const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+      expect(response.status).toBe(404)
+      expect(await response.json()).toMatchObject({ code: 'PLU02' })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
   it('un PLU06 vuelve con quién lo registró para que la cola reconozca su propio ingreso', async () => {
     readSessionFromRequest.mockResolvedValue(stationSession())
     const server = listen(
@@ -224,6 +256,281 @@ describe('sincronización del puesto', () => {
     } finally {
       await server.close()
     }
+  })
+
+  // t5-5: la misma cuenta abierta en dos teléfonos. El servidor dice si el
+  // ingreso lo hizo este teléfono; el de otro es un doble ingreso.
+  it.each([
+    ['otro teléfono', { device_id: 'station:otro-telefono', metadata: {} }, false],
+    ['este teléfono', { device_id: null, metadata: { stationDevice: `station:${DEVICE_ID}` } }, true],
+  ])('un PLU06 de esta cuenta dice si fue %s', async (_label, scanTrail, expected) => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const server = listen(
+      appWith(
+        {
+          checkIn: vi.fn(async () => {
+            throw new HttpError(409, 'Esta entrada ya fue utilizada.', { code: 'PLU06' })
+          }),
+        },
+        supabaseDouble({
+          existingCheckIn: {
+            scanned_at: '2026-12-12T14:00:00Z',
+            gate: 'Puerta Norte',
+            scanned_by_label: 'puerta-1:puerta-1@plu.test',
+          },
+          scanTrail,
+        }),
+      ),
+    )
+    try {
+      const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+      const body = await response.json()
+      expect(body.details?.checkIn ?? body.checkIn).toMatchObject({ byCurrentAccount: true, byThisDevice: expected })
+    } finally {
+      await server.close()
+    }
+  })
+
+  // B7: una entrada de un solo uso que pasó sin señal a las 23:30 y se
+  // sincronizó a las 00:10, cuando ya había vencido. Cerrarla como vencida
+  // borraba el ingreso de alguien que ya estaba adentro.
+  describe('vencida al sincronizar, escaneada dentro de la vigencia', () => {
+    const expiredRepo = (validUntil) => ({
+      locateTicketForCheckIn: vi.fn(async () => ({
+        id: 'ticket-1',
+        event_id: EVENT_ID,
+        valid_from: new Date(Date.now() - 6 * 60 * 60_000).toISOString(),
+        valid_until: validUntil,
+      })),
+      checkIn: vi.fn(async () => {
+        throw new HttpError(409, 'Esta entrada ya venció.', { code: 'PLU15' })
+      }),
+    })
+
+    it('queda para revisión (PLU17), no se cierra como vencida', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const scannedAt = new Date(Date.now() - 40 * 60_000).toISOString()
+      const validUntil = new Date(Date.now() - 10 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: scannedAt })
+        expect(response.status).toBe(409)
+        expect(await response.json()).toMatchObject({ code: 'PLU17' })
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('escaneada después de vencer sigue siendo vencida (PLU15)', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const validUntil = new Date(Date.now() - 40 * 60_000).toISOString()
+      const scannedAt = new Date(Date.now() - 10 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: scannedAt })
+        expect(await response.json()).toMatchObject({ code: 'PLU15' })
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('una hora de escaneo en el futuro o sin hora no abre la revisión', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const validUntil = new Date(Date.now() + 60 * 60_000).toISOString()
+      const server = listen(appWith(expiredRepo(validUntil)))
+      try {
+        const future = new Date(Date.now() + 30 * 60_000).toISOString()
+        const ahead = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: future })
+        expect(await ahead.json()).toMatchObject({ code: 'PLU15' })
+        const none = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })
+        expect(await none.json()).toMatchObject({ code: 'PLU15' })
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
+  describe('telemetría de un PLU06 al sincronizar', () => {
+    const plu06Repo = () => ({
+      checkIn: vi.fn(async () => {
+        throw new HttpError(409, 'Esta entrada ya fue utilizada.', { code: 'PLU06' })
+      }),
+    })
+    const syncedRows = (supabase) => supabase.telemetry.filter((row) => row.offline === true)
+
+    it('su propio ingreso en vivo, con la respuesta perdida, no se anota como "ya usada" sin señal', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T14:00:05Z',
+          gate: 'Puerta Norte',
+          scanned_by_label: 'puerta-1:puerta-1@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(response.status).toBe(409)
+        expect((await response.json()).code).toBe('PLU06')
+        expect(syncedRows(supabase)).toHaveLength(0)
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('la cola de la mesa: su propio ingreso con la respuesta perdida tampoco se anota como "ya usada"', async () => {
+      // Auditoría 10/12: el panel sincroniza por /checkin/:qr con offlineScannedAt.
+      readSessionFromRequest.mockResolvedValue({
+        user: { id: 'staff-1', email: 'staff-1@plu.test', permissions: ['admin.checkin.execute'] },
+      })
+      const runCase = async (label) => {
+        const supabase = supabaseDouble({
+          existingCheckIn: { scanned_at: '2026-12-12T14:00:05Z', gate: 'Mesa', scanned_by_label: label },
+        })
+        const server = listen(appWith({ ...plu06Repo(), resolveEventIdBySlug: vi.fn(async () => EVENT_ID) }, supabase))
+        try {
+          const response = await fetch(`${server.url}/api/tickets/checkin/${QR_TOKEN}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ eventSlug: 'torneo-a', offlineScannedAt: '2026-12-12T14:00:00.000Z' }),
+          })
+          expect(response.status).toBe(409)
+          return supabase.telemetry.filter((row) => row.outcome === 'already_used')
+        } finally {
+          await server.close()
+        }
+      }
+      expect(await runCase('staff-1:staff-1@plu.test')).toHaveLength(0)
+      expect(await runCase('staff-2:staff-2@plu.test')).toHaveLength(1)
+    })
+
+    it('si lo registró otra cuenta, el choque sí queda en la telemetría', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T14:00:05Z',
+          gate: 'Puerta Sur',
+          scanned_by_label: 'puerta-2:puerta-2@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(syncedRows(supabase)).toEqual([expect.objectContaining({ outcome: 'already_used' })])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('si esta cuenta lo había registrado antes del escaneo sin señal, es un segundo ingreso y se anota', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T13:00:00Z',
+          gate: 'Puerta Norte',
+          scanned_by_label: 'puerta-1:puerta-1@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect(syncedRows(supabase)).toEqual([expect.objectContaining({ outcome: 'already_used' })])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('si esta cuenta lo registró mucho después del escaneo sin señal (la captura al volver la red), es doble ingreso y se anota', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble({
+        existingCheckIn: {
+          scanned_at: '2026-12-12T14:05:00Z',
+          gate: 'Puerta Norte',
+          scanned_by_label: 'puerta-1:puerta-1@plu.test',
+        },
+      })
+      const server = listen(appWith(plu06Repo(), supabase))
+      try {
+        const response = await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: '2026-12-12T14:00:00.000Z' })
+        expect((await response.json()).code).toBe('PLU06')
+        expect(syncedRows(supabase)).toEqual([
+          expect.objectContaining({ outcome: 'already_used', error_code: 'PLU06' }),
+        ])
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
+  describe('falla técnica al sincronizar (auditoría 10/12)', () => {
+    // Antes se anotaba como `invalid` con el device_id/client_id del ingreso:
+    // el reintento, con el mismo id, chocaba con el índice único y el ingreso
+    // real no quedaba en el rastro (y el tablero mostraba un conflicto falso).
+    const offlineRows = (supabase) => supabase.telemetry.filter((row) => row.offline === true)
+
+    it.each([
+      ['una base caída (503)', () => new HttpError(503, 'Base caída.')],
+      ['un límite (429)', () => new HttpError(429, 'Demasiados pedidos.')],
+      ['un error sin status (red, timeout)', () => new Error('fetch failed')],
+    ])('%s no deja rechazo, y el reintento deja el ingreso', async (_caso, failure) => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      let down = true
+      const checkIn = vi.fn(async (token) => {
+        if (down) throw failure()
+        return { ticket: { qr_token: token }, checkIn: { id: 'in-1' } }
+      })
+      const server = listen(appWith({ checkIn }, supabase))
+      try {
+        const body = { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: new Date().toISOString() }
+        const failed = await sync(server, body)
+        expect(failed.status).toBeGreaterThanOrEqual(429)
+        expect(offlineRows(supabase)).toEqual([])
+
+        down = false
+        expect((await sync(server, body)).status).toBe(200)
+        expect(offlineRows(supabase)).toEqual([
+          expect.objectContaining({ outcome: 'checked_in', client_id: LOCAL_ID, device_id: `station:${DEVICE_ID}` }),
+        ])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('lo mismo con la credencial de atleta', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      const checkInRegistration = vi.fn(async () => {
+        throw new HttpError(503, 'Base caída.')
+      })
+      const server = listen(appWith({ checkInRegistration }, supabase))
+      try {
+        const response = await sync(server, {
+          kind: 'registration',
+          registrationId: REGISTRATION_ID,
+          offlineScannedAt: new Date().toISOString(),
+        })
+        expect(response.status).toBe(503)
+        expect(offlineRows(supabase)).toEqual([])
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('un rechazo de verdad (PLU05) sí queda en el rastro', async () => {
+      readSessionFromRequest.mockResolvedValue(stationSession())
+      const supabase = supabaseDouble()
+      const checkIn = vi.fn(async () => {
+        throw new HttpError(409, 'La entrada no está pagada.', { code: 'PLU05' })
+      })
+      const server = listen(appWith({ checkIn }, supabase))
+      try {
+        await sync(server, { kind: 'ticket', qrToken: QR_TOKEN, offlineScannedAt: new Date().toISOString() })
+        expect(offlineRows(supabase)).toEqual([expect.objectContaining({ outcome: 'not_ready', error_code: 'PLU05' })])
+      } finally {
+        await server.close()
+      }
+    })
   })
 
   it('un competidor escaneado otra jornada queda para revisión (PLU17)', async () => {
@@ -292,6 +599,144 @@ describe('sincronización del puesto', () => {
       expect((await sync(server, { kind: 'ticket', qrToken: 'no-es-un-token' })).status).toBe(400)
       readSessionFromRequest.mockResolvedValue(stationSession({ role: 'admin_plu_arg' }))
       expect((await sync(server, { kind: 'ticket', qrToken: QR_TOKEN })).status).toBe(403)
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+/**
+ * Pase de 1 día con juego (Espectador + ENTRENADOR): el sábado el puesto hace
+ * pasar al espectador sin señal y la cola recién sube el domingo. No se acredita
+ * hoy (PLU17), pero el día del juego tiene que quedar trabado en el sábado: si
+ * no, el domingo el QR de entrenador (o el mismo, en otro puesto) volvía a abrir.
+ */
+describe('cola sin señal de otra jornada en un pase de 1 día', () => {
+  const dayPass = { id: 'ticket-1', event_id: EVENT_ID, access_usage_mode: 'once_per_event_day' }
+
+  it('queda para revisión y traba el día del juego en el día del escaneo', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 2, activatedAt: '2026-12-12T22:30:00.000Z' }))
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), checkIn, lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLocked: true })
+      expect(lockTicketDayFromPaper).toHaveBeenCalledWith(
+        'ticket-1',
+        '2026-01-01T15:00:00.000Z',
+        expect.stringContaining('puerta-1'),
+        `Sin señal station:${DEVICE_ID}`,
+      )
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('si el día no se pudo trabar, igual queda para revisión (no se acredita)', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => {
+      throw new Error('base caída')
+    })
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), checkIn, lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLockFailed: true })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('la misma jornada no traba nada aparte: el ingreso lo hace la RPC', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const lockTicketDayFromPaper = vi.fn()
+    const server = listen(
+      appWith({ locateTicketForCheckIn: vi.fn(async () => dayPass), lockTicketDayFromPaper }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: new Date().toISOString(),
+      })
+      expect(response.status).toBe(200)
+      expect(lockTicketDayFromPaper).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('pase de 1 día de uso único (once_total) sincronizado otro día', () => {
+  it('no se acredita hoy: traba el día del juego en el del escaneo y queda para revisión', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const checkIn = vi.fn()
+    const lockTicketDayFromPaper = vi.fn(async () => ({ locked: 2, activatedAt: '2026-01-01T15:00:00.000Z' }))
+    const server = listen(
+      appWith({
+        locateTicketForCheckIn: vi.fn(async () => ({
+          id: 'ticket-1',
+          event_id: EVENT_ID,
+          access_usage_mode: 'once_total',
+          qr_validity_mode: 'first_entry_day',
+        })),
+        checkIn,
+        lockTicketDayFromPaper,
+      }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'PLU17', dayLocked: true })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('una entrada de uso único que no es de 1 día sigue acreditándose pasada la medianoche', async () => {
+    readSessionFromRequest.mockResolvedValue(stationSession())
+    const lockTicketDayFromPaper = vi.fn()
+    const server = listen(
+      appWith({
+        locateTicketForCheckIn: vi.fn(async () => ({
+          id: 'ticket-1',
+          event_id: EVENT_ID,
+          access_usage_mode: 'once_total',
+          qr_validity_mode: 'event_days',
+        })),
+        lockTicketDayFromPaper,
+      }),
+    )
+    try {
+      const response = await sync(server, {
+        kind: 'ticket',
+        qrToken: QR_TOKEN,
+        offlineScannedAt: '2026-01-01T15:00:00.000Z',
+      })
+      expect(response.status).toBe(200)
+      expect(lockTicketDayFromPaper).not.toHaveBeenCalled()
     } finally {
       await server.close()
     }

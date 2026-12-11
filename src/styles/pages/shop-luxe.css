@@ -1,6 +1,6 @@
-/* TIENDA — composición sobria: pestañas de texto con subrayado dorado, evento
-   destacado sin foto de fondo, filas editoriales para entradas y cursos,
-   tarjetas de producto 4:5 y un cajón con la ficha y la consulta.
+/* TIENDA — composición sobria: pestañas de texto con subrayado dorado, filas
+   editoriales para entradas y cursos, tarjetas de producto 4:5 y un cajón con
+   la ficha y la consulta. El destacado vive en la portada (shop-hero.css).
    El dorado vive solo en el subrayado de la pestaña, la acción principal y los
    rótulos de edición limitada. Solo transform + opacity en el movimiento. */
 
@@ -93,128 +93,13 @@
   gap: clamp(36px, 5vw, 64px);
 }
 
-/* El calendario es otro capítulo: más aire que el hueco interno del destacado. */
-.shop-feature + .shop-section {
-  margin-top: clamp(12px, 2vw, 20px);
-}
-
-/* Evento destacado */
-.shop-feature {
-  display: grid;
-  gap: clamp(20px, 3vw, 32px);
-}
-
-.shop-feature__grid {
-  display: grid;
-  gap: clamp(24px, 4vw, 56px);
-}
-
-.shop-feature__copy {
-  display: grid;
-  gap: clamp(14px, 2vw, 22px);
-  min-width: 0;
-}
-
-.shop-feature__title {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(22px, 3.2vw, 36px);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  margin: 0;
-  text-wrap: balance;
-}
-
-.shop-feature__meta {
-  align-items: center;
-  color: var(--color-text-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 14px;
-  gap: 8px 22px;
-  margin: 0;
-}
-
-.shop-feature__meta span {
-  align-items: center;
-  display: inline-flex;
-  gap: 7px;
-}
-
-.shop-feature__buy {
-  align-content: start;
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-
-.shop-feature__price {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-}
-
-.shop-feature__price span {
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-}
-
-.shop-feature__price strong {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 4vw, 3rem);
-  font-weight: 300;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.shop-feature__price--status {
-  color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2vw, 1.6rem);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-
-.shop-feature__soon {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 0;
-}
-
-.shop-feature__actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 24px;
-  margin-top: 6px;
-}
-
-.shop-feature__actions--quiet {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.shop-feature__actions--quiet .shop-link {
-  align-items: center;
-  display: inline-flex;
-  min-height: 44px;
-  padding-block: 10px;
-}
-
 /* Acción principal y enlace */
 .shop-cta {
   align-items: center;
   background: var(--color-brand-action, var(--color-brand-gold));
   border: 0;
   border-radius: 2px;
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -270,12 +155,13 @@
 
 .shop-section__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
+  font-family: var(--font-headline);
   font-size: clamp(1.6rem, 3.4vw, 2.4rem);
-  font-weight: 300;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
+  text-transform: uppercase;
 }
 
 .shop-section__lead {
@@ -509,7 +395,7 @@
 
 .shop-card__badge--gold {
   background: var(--color-brand-gold);
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
 }
 
 .shop-card__badge--muted {
@@ -779,28 +665,6 @@
     letter-spacing: 0.14em;
     min-height: 48px;
     width: 100%;
-  }
-
-  .shop-feature__actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .shop-feature__actions .shop-cta,
-  .shop-feature__actions .shop-link {
-    justify-content: center;
-    min-height: 48px;
-    width: 100%;
-  }
-
-  .shop-feature__actions--quiet {
-    align-items: flex-start;
-  }
-
-  .shop-feature__actions--quiet .shop-link {
-    justify-content: flex-start;
-    text-align: left;
-    width: auto;
   }
 
   .shop-drawer {
@@ -1173,7 +1037,7 @@
   align-items: center;
   background: var(--color-brand-gold);
   border-radius: 50%;
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
   display: inline-grid;
   height: 30px;
   place-items: center;
@@ -1199,16 +1063,6 @@
 }
 
 @media (min-width: 900px) {
-  .shop-feature__grid {
-    align-items: end;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-
-  .shop-feature__buy {
-    border-left: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
-    padding-left: clamp(24px, 4vw, 48px);
-  }
-
   .shop-drawer {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   }

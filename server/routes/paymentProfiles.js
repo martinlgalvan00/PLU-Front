@@ -123,7 +123,14 @@ export function createPaymentProfileRoutes({
   const prisma = getPrisma()
   // Un organizador lee el catálogo SOLO para elegir una cuenta para su evento (vista
   // recortada); crear, editar, archivar y conectar siguen cerrados para él.
-  const readGuard = requirePermission('admin.events.read', { prisma }, { eventScoped: true })
+  // Cuenta por evento: solo quien edita el evento (el Organizador, que elige
+  // la cuenta de cobro) ve alias, CBU, titular y CUIT. El Administrador de
+  // Seguridad también tiene `admin.events.read` y no tiene por qué verlos.
+  const readGuard = requirePermission(
+    'admin.events.read',
+    { prisma },
+    { eventScoped: true, scopedPermissions: ['admin.events.write'] },
+  )
   const writeGuard = requirePermission('admin.events.write', { prisma })
   const supabase = () => requireSupabaseClient(getSupabaseAdmin())
   const repo = () => createSupabasePaymentProfileRepository(supabase(), { env })

@@ -22,7 +22,7 @@ vi.mock('idb-keyval', () => ({
 vi.mock('../src/lib/api.js', () => ({ apiRequest: vi.fn(), apiGetMeta: vi.fn() }))
 
 const db = await import('../src/lib/offlineCheckinDb.js')
-const { rememberStationAdmission, scanStationOffline } = await import(
+const { admittedOnThisPhone, rememberStationAdmission, scanStationOffline } = await import(
   '../src/services/securityStation.js'
 )
 
@@ -38,6 +38,8 @@ async function seed() {
         ticketCode: 'TCK-AAA111',
         attendeeName: 'Ana Pérez',
         status: 'pagada',
+        validFrom: '2020-01-01T03:00:00Z',
+        validUntil: '2099-01-01T03:00:00Z',
         credentialScopes: [],
       },
     ],
@@ -73,6 +75,26 @@ describe('ingreso confirmado en vivo en el puesto', () => {
     const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
     expect(result.outcome).toBe('queued_offline')
   })
+
+  it('lo que entró por DNI se marca por el id que devolvió el servidor', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 't1' } })).toBe(true)
+
+    // La captura del QR de esa entrada, sin señal, ya no pasa en este puesto.
+    const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
+    expect(result.outcome).toBe('already_used')
+    expect(await db.listPending(EVENT)).toEqual([])
+  })
+
+  it('un atleta que entró por DNI también se marca', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'r1' } })).toBe(true)
+  })
+
+  it('un id que la lista no tiene no marca a nadie', async () => {
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { ticketId: 'otro' } })).toBe(false)
+    expect(await rememberStationAdmission(EVENT, 'DNI:30111222', { admitted: { registrationId: 'otro' } })).toBe(false)
+    const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
+    expect(result.outcome).toBe('queued_offline')
+  })
 })
 
 describe('encolado sin señal', () => {
@@ -91,5 +113,38 @@ describe('encolado sin señal', () => {
     failKeys.add('pendingQueue')
     const result = await scanStationOffline({ eventSlug: EVENT, code: TOKEN })
     expect(result.outcome).toBe('storage_failed')
+  })
+})
+
+describe('con señal y algo en la cola: ¿ya pasó por este teléfono?', () => {
+  it('lo que pasó sin señal y sigue en la cola se reconoce antes de creerle al servidor', async () => {
+    expect((await scanStationOffline({ eventSlug: EVENT, code: TOKEN })).outcome).toBe('queued_offline')
+    const local = await admittedOnThisPhone({ eventSlug: EVENT, code: TOKEN })
+    expect(local).toMatchObject({ outcome: 'already_used', byThisPhone: true })
+    expect(await db.listPending(EVENT)).toHaveLength(1)
+  })
+
+  it('quien no pasó por este teléfono no se frena', async () => {
+    expect(await admittedOnThisPhone({ eventSlug: EVENT, code: TOKEN })).toBeNull()
+  })
+
+  it('un ingreso que ya traía la lista del servidor no lo juzga el teléfono', async () => {
+    await db.downloadAllowlist(EVENT, {
+      tickets: [
+        {
+          ticketId: 't1',
+          qrToken: TOKEN,
+          ticketCode: 'TCK-AAA111',
+          attendeeName: 'Ana Pérez',
+          status: 'pagada',
+          validFrom: '2020-01-01T03:00:00Z',
+          validUntil: '2099-01-01T03:00:00Z',
+          checkedInAt: '2026-12-12T13:00:00Z',
+          credentialScopes: [],
+        },
+      ],
+      registrations: [],
+    })
+    expect(await admittedOnThisPhone({ eventSlug: EVENT, code: TOKEN })).toBeNull()
   })
 })

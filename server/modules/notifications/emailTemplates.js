@@ -833,7 +833,9 @@ const BODIES = {
       ? [
           sectionHeading('Inscripción'),
           paragraph(
-            'Tu inscripción quedó confirmada. Para entrar usás el QR de tu credencial, el mismo de tu perfil.',
+            p.registrationUnderReview
+              ? 'El pago quedó acreditado, pero tu inscripción sigue en revisión por la organización: todavía no habilita el ingreso.'
+              : 'Tu inscripción quedó confirmada. Para entrar usás el QR de tu credencial, el mismo de tu perfil.',
           ),
           dataPanel([
             ['Evento', p.eventTitle],
@@ -1123,6 +1125,13 @@ const BODIES = {
 
   ticket_confirmation: (p) => {
     const sealed = p.sealed === true || p.sealed === 'true'
+    const pickOneDay = p.pickOneDay === true || p.pickOneDay === 'true'
+    const pickOneDayNote = pickOneDay
+      ? calloutPanel(
+          'Entrada de 1 día a elección',
+          'Elegís el día al ingresar: el primer ingreso de cada entrada fija ese día y esa entrada ya no vale para el otro. Cada persona entra con su propio QR.',
+        )
+      : ''
     const facts = dataPanel([
       ['Evento', p.eventTitle],
       ['Fecha', formatDate(p.eventDate)],
@@ -1145,6 +1154,7 @@ const BODIES = {
           ),
           facts,
           ticketPassBlocks(p.passes),
+          pickOneDayNote,
           calloutPanel(
             'Cuándo se habilita tu QR',
             when
@@ -1166,6 +1176,7 @@ const BODIES = {
         ),
         facts,
         ticketPassBlocks(p.passes),
+        pickOneDayNote,
         Array.isArray(p.passes) && p.passes.some((pass) => pass?.gateCode)
           ? paragraph(
               'Te adjuntamos un PNG por cada ingreso. Guardalo en el teléfono por si en la puerta no hay señal.',
@@ -1183,6 +1194,29 @@ const BODIES = {
           'El enlace abre tu QR. Si te lo pide, ingresá el mail con el que compraste.',
           { muted: true },
         ),
+      ].join(''),
+    }
+  },
+
+  ticket_claim: (p) => {
+    const count = Number(p.orderCount) || 1
+    const purchases = count === 1 ? 'la compra de entradas hecha' : `las ${count} compras de entradas hechas`
+    return {
+      title: 'Pasá tus entradas a tu cuenta',
+      preheader: 'Confirmá para ver tus entradas en Mi cuenta. El enlace vence en 24 horas.',
+      eyebrow: 'Entradas',
+      body: [
+        paragraph(
+          `Desde la cuenta <strong>${escapeHtml(p.accountLabel)}</strong> pidieron traer ${purchases} con este correo. Si fuiste vos, confirmalo con la sesión iniciada en esa cuenta:`,
+        ),
+        button(p.claimUrl, 'Pasar mis entradas a mi cuenta'),
+        fallbackLink(p.claimUrl),
+        noticePanel(
+          'El enlace vence en 24 horas y solo funciona con la cuenta que lo pidió. Tus entradas no cambian: siguen valiendo los mismos QR.',
+        ),
+        paragraph('Si no lo pediste vos, ignorá este correo: sin abrir el enlace no pasa nada.', {
+          muted: true,
+        }),
       ].join(''),
     }
   },

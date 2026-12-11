@@ -91,9 +91,9 @@ describe('restoreScrollWhenReady', () => {
 })
 
 describe('getTransitionDirection', () => {
-  it('sigue el orden de las pestañas mobile: Calendario → Resultados → Tienda', () => {
-    expect(getTransitionDirection('events', 'results')).toBe('forward')
-    expect(getTransitionDirection('results', 'events')).toBe('back')
+  it('sigue el orden de las pestañas mobile: Calendario (Nacional) → Resultados → Tienda', () => {
+    expect(getTransitionDirection('national', 'results')).toBe('forward')
+    expect(getTransitionDirection('results', 'national')).toBe('back')
     expect(getTransitionDirection('results', 'shop')).toBe('forward')
     expect(getTransitionDirection('shop', 'home')).toBe('back')
   })

@@ -13,7 +13,7 @@
  * audio) y <capítulo>.jpg (póster). Requiere ffmpeg y red para las fuentes.
  *
  * Opciones: --storybook=http://localhost:6036
- *           --only=mostrar,seguridad,codigo,calor,sin-senal,no-pasa
+ *           --only=como-funciona,mostrar,seguridad,codigo,calor,sin-senal,no-pasa
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,6 +80,73 @@ function scannedAtGate(chapter, from) {
 }
 
 const CHAPTERS = [
+  {
+    // La introducción: todo el recorrido en medio minuto. El detalle de cada
+    // parte queda en los capítulos que siguen.
+    file: 'como-funciona',
+    title: 'Cómo funciona',
+    steps: 5,
+    opening: cover('Antes de empezar', 'Cómo entrar a competir', 'Tu credencial, las dos puertas y qué hacer si algo falla.'),
+    closing: `
+      <span class="k">Para recordar</span>
+      <h1 class="t">Tres cosas</h1>
+      <ul class="list">
+        <li><b>Tu foto</b>Al día en tu perfil: seguridad coteja tu cara.</li>
+        <li><b>Dos puertas</b>La general y, el día que competís, la entrada en calor.</li>
+        <li><b>Dudas</b>Mesa de acreditación, con tu DNI.</li>
+      </ul>
+      ${FOOT}`,
+    closingHold: 4600,
+    scenes: [
+      {
+        ...CREDENTIAL,
+        async run(page) {
+          const chapter = { steps: 5, context: 'Cómo funciona' }
+          await step(page, chapter, 1, 'Tu credencial: un solo QR para todos tus torneos.', doorButton(page), { hold: 1600 })
+          await focus(page, null)
+          await openDoor(page)
+          await step(
+            page,
+            chapter,
+            2,
+            'Es personal: lleva tu nombre y tu competencia.',
+            await reveal(page, doorPass(page).locator('.door-pass__identity')),
+            { hold: 2200 },
+          )
+          await step(
+            page,
+            chapter,
+            3,
+            '¿No se lee? Dictá tu código de puerta.',
+            await reveal(page, doorPass(page).locator('.door-pass__spoken')),
+            { hold: 2200 },
+          )
+          await step(
+            page,
+            chapter,
+            4,
+            'Solo seguridad registra tu ingreso: si lo escaneás con tu cámara, no se gasta.',
+            await reveal(page, doorPass(page).locator('.door-pass__qr-frame')),
+            { hold: 3000 },
+          )
+        },
+      },
+      {
+        cover: cover('En la puerta', 'Dos colores', 'Azul: te están cotejando. Verde: pasaste.'),
+        station: GATE,
+        camera: 'athlete',
+        async run(page) {
+          const chapter = { steps: 5, context: 'Cómo funciona' }
+          await step(page, chapter, 5, 'Seguridad escanea tu QR.', station.scanner(page), { hold: 300 })
+          await station.confirm(page).waitFor({ timeout: 25_000 })
+          await step(page, chapter, 5, 'Azul: coteja tu cara con tu foto.', station.person(page), { hold: 2400 })
+          await tap(page, station.confirm(page), { after: 700 })
+          await station.outcome(page, 'checked_in')
+          await step(page, chapter, 5, 'Verde: pasaste.', station.verdict(page), { hold: 1800 })
+        },
+      },
+    ],
+  },
   {
     file: 'mostrar',
     title: 'Tu QR en la puerta',

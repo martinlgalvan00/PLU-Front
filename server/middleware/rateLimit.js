@@ -66,6 +66,34 @@ function accountOrClientKey(req) {
 }
 
 /**
+ * Clave por cuenta para "Mis entradas" (`/api/tickets/mine*`). Esas rutas no
+ * pasan por un guard: la cuenta (atleta o staff) la resuelve la ruta desde la
+ * cookie. La ruta arranca esa lectura ANTES del limiter y la deja en
+ * `req.ticketAccountLookup` (la misma promesa que después usa el handler, así
+ * que no hay una consulta extra). Con cuenta verificada, cada persona tiene su
+ * cupo: el sábado el público que entra por el wifi del lugar sale por una sola
+ * IP, y contado por IP el primer centenar de personas abriendo su entrada se
+ * llevaba el balde de todos. Sin sesión, o si la lectura falla, cae a la IP.
+ * Nunca se usa la cookie cruda como clave: rotar cookies inventadas no da
+ * cupo nuevo, porque sin sesión válida no hay cuenta.
+ */
+export async function ticketAccountOrClientKey(req) {
+  const lookup = req.ticketAccountLookup
+  if (lookup) {
+    try {
+      const account = await lookup
+      if (account?.id) {
+        req.ticketMineKeyedByAccount = true
+        return `account:${account.kind ?? 'cuenta'}:${account.id}`
+      }
+    } catch {
+      // La ruta devuelve su propio error; el conteo sigue por IP.
+    }
+  }
+  return clientKey(req)
+}
+
+/**
  * @param {string} name Prefijo del balde compartido. Separa los presets entre sí
  *   en la tabla: sin esto, una IP que agota el límite de analítica se llevaría
  *   puesto también su cupo de login.
@@ -132,11 +160,24 @@ function clientAndEmailKey(req) {
   return `${clientKey(req)}|${email}`
 }
 
+/**
+ * Balde por IP del login de staff, con la puerta aparte. El cliente prueba
+ * primero este login y recién ante un 401 cae al de atleta (useAppData.login),
+ * así que en el wifi de la sede cada atleta que entra por /acceder gasta un
+ * cupo de esta IP. Con 200 compartidos, la contraseña de la puerta podía dar
+ * 429 justo en la fila. El login de la puerta manda `eventSlug` y cuenta en
+ * su propio balde (mismo tope): los atletas no se lo pueden comer.
+ */
+export function staffLoginIpKey(req) {
+  const eventSlug = String(req.body?.eventSlug ?? '').trim()
+  return eventSlug ? `${clientKey(req)}|puerta` : clientKey(req)
+}
+
 export const staffLoginIpLimiter = buildLimiter(
   15 * 60 * 1000,
   200,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
-  { name: 'staff-login-ip', mode: 'strict', skipInTest: true },
+  { name: 'staff-login-ip', mode: 'strict', skipInTest: true, keyGenerator: staffLoginIpKey },
 )
 
 export const staffLoginAccountLimiter = buildLimiter(
@@ -217,19 +258,35 @@ export const ticketOrderLookupLimiter = buildLimiter(
 
 // Entradas de la cuenta logueada. No comparte el balde corto del lookup
 // público: quien ya tiene sesión no está adivinando una referencia.
+//
+// Por cuenta cuando hay sesión (ticketAccountOrClientKey): 60 por minuto por
+// persona sobra para abrir la entrada, cambiar el día o pedir la billetera.
+// Sin sesión estas rutas contestan 401, así que el balde por IP solo frena
+// ruido; aun así se subió a 150 para que un wifi compartido con sesiones que
+// fallan al leerse no deje a todos afuera.
+// El keyGenerator corre antes que el límite (express-rate-limit v8) y marca el caso.
+export function ticketMineLimitFor(req) {
+  return req.ticketMineKeyedByAccount ? 60 : 150
+}
+
 export const ticketMineLimiter = buildLimiter(
   60 * 1000,
-  60,
+  ticketMineLimitFor,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
-  { name: 'ticket-mine', mode: 'sampled', skipInTest: true },
+  { name: 'ticket-mine', mode: 'sampled', skipInTest: true, keyGenerator: ticketAccountOrClientKey },
 )
 
 // Lecturas públicas sin auth (verificación de QR, estado de pago con
 // polling durante checkout, catálogo de planes) -- ventana corta y volumen
 // generoso, pensado para no frenar el polling legítimo del frontend.
+// 150 y no 60: es por IP, y el día de un torneo el público y los atletas que
+// usan el wifi del lugar salen todos por la misma. Con 60, unas decenas de
+// personas abriendo su entrada (`/orders/:id/pass`, `/verify`) o el
+// cronograma a la vez se quedaban sin lectura. El freno contra un barrido
+// anónimo sigue: 2,5 por segundo por IP.
 export const publicReadLimiter = buildLimiter(
   60 * 1000,
-  60,
+  150,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
   // Toda la suite E2E sale de una sola IP: el catálogo, el polling de pago y la
   // verificación del QR agotaban las 60 lecturas/min y la pantalla mostraba

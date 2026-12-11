@@ -23,7 +23,7 @@
   --plu-map-marker-label-bg: color-mix(in srgb, var(--plu-warm-50) 96%, transparent);
   --plu-map-marker-label-border: color-mix(in srgb, var(--plu-ink-900) 18%, transparent);
   --plu-map-marker-label-text: var(--plu-ink-900);
-  animation: competition-map-enter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: competition-map-enter 320ms var(--ease-cinematic) both;
   background: var(--color-bg-primary);
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   border-radius: 12px;
@@ -47,7 +47,7 @@
   --plu-map-land: var(--color-bg-primary);
   --plu-map-motorway: #6b5723;
   --plu-map-park: #0c1110;
-  --plu-map-parking: #f2b705;
+  --plu-map-parking: var(--color-accent);
   --plu-map-parking-text: #101216;
   --plu-map-road-major: #30343a;
   --plu-map-road-minor: #24282e;
@@ -58,8 +58,8 @@
   --plu-map-water: #000;
   --plu-map-water-line: #10222c;
   --plu-map-marker-label-bg: color-mix(in srgb, var(--color-bg-surface) 90%, transparent);
-  --plu-map-marker-label-border: color-mix(in srgb, var(--plu-gold-500) 30%, transparent);
-  --plu-map-marker-label-text: var(--plu-gold-500);
+  --plu-map-marker-label-border: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  --plu-map-marker-label-text: var(--color-accent);
 }
 
 .competition-map::before {
@@ -189,15 +189,15 @@
 }
 
 .competition-map__event:hover {
-  background: color-mix(in srgb, var(--plu-gold-500) 3%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 3%, transparent);
 }
 
 .competition-map__event.is-selected {
-  background: color-mix(in srgb, var(--plu-gold-500) 6%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
 }
 
 .competition-map__event.is-selected::before {
-  background: var(--plu-gold-500);
+  background: var(--color-accent);
   content: '';
   inset: 0 auto 0 0;
   position: absolute;
@@ -293,7 +293,7 @@
   align-content: center;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--color-bg-secondary) 92%, var(--plu-gold-500, var(--color-brand-gold)))
+    color-mix(in srgb, var(--color-bg-secondary) 92%, var(--color-accent, var(--color-brand-gold)))
       0%,
     var(--color-bg-secondary) 42%
   );
@@ -632,7 +632,7 @@
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   color: color-mix(
     in srgb,
-    var(--plu-gold-500, var(--color-brand-gold)) 70%,
+    var(--color-accent, var(--color-brand-gold)) 70%,
     var(--color-text-muted)
   );
   display: flex;
@@ -1589,7 +1589,7 @@
   background: transparent;
   border: none;
   border-left: 2px solid
-    color-mix(in srgb, var(--plu-gold-500, var(--color-brand-gold)) 72%, transparent);
+    color-mix(in srgb, var(--color-accent, var(--color-brand-gold)) 72%, transparent);
   border-radius: 0;
   display: grid;
   gap: 10px 12px;
@@ -1639,7 +1639,7 @@
 .competition-map[data-provider-state='error'] .competition-map__fallback-eyebrow {
   color: color-mix(
     in srgb,
-    var(--plu-gold-500, var(--color-brand-gold)) 78%,
+    var(--color-accent, var(--color-brand-gold)) 78%,
     var(--color-text-muted)
   );
 }

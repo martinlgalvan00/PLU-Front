@@ -84,3 +84,23 @@ describe('token crudo del QR', () => {
     }
   })
 })
+
+// Auditoría 09/12 (A-09): las tablas de palabras eran objetos comunes y
+// "doble constructor" rompía con TypeError (un 500 en la ruta del puesto).
+describe('palabras que son propiedades del prototipo', () => {
+  it('no rompen ni se cuelan como signos del código', () => {
+    for (const phrase of [
+      'doble constructor',
+      'triple constructor',
+      'double toString',
+      'constructor',
+      'socio constructor',
+      'valueOf hasOwnProperty',
+    ]) {
+      expect(() => prepareCheckinScan(phrase), phrase).not.toThrow()
+      const prepared = prepareCheckinScan(phrase)
+      expect(['malformed', 'credential'], phrase).toContain(prepared.kind)
+      expect(JSON.stringify(prepared), phrase).not.toContain('native code')
+    }
+  })
+})

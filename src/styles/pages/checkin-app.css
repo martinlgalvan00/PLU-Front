@@ -145,15 +145,19 @@
    nuevo del servidor nunca queda en gris. Sólo el ingreso es verde y sólo lo
    que hay que reintentar (o el puesto sin red) es ámbar. El puesto cerrado o
    con la sesión vencida no deja escanear: rojo. */
-.station-result:is(
+/* El marco de pantalla (.station-flash) toma el tono de la misma tabla. Sólo
+   el "no pasa" sacude la ficha (--station-nudge): un no que se ve aunque no
+   se llegue a leer. Ámbar, verde y la ficha por confirmar no se mueven. */
+:is(.station-result, .station-flash, .checkin-app__station):is(
   [data-scanned='true'],
   [data-outcome='closed'],
   [data-outcome='session_expired']
 ) {
   --station-tone: var(--admin-status-danger);
+  --station-nudge: station-shake;
 }
 
-.station-result:is(
+:is(.station-result, .station-flash, .checkin-app__station):is(
   [data-outcome='uncertain'],
   [data-outcome='rate_limited'],
   [data-outcome='offline'],
@@ -167,25 +171,31 @@
   [data-outcome='unavailable'],
   /* Válida, pero para otra puerta: se redirige, no se rechaza a la persona.
      Mismo ámbar que su sonido (checkinFeedback) y que el tutorial. */
-  [data-outcome='wrong_zone']
+  [data-outcome='wrong_zone'],
+  /* Ingreso de antes reconocido en el reintento: pasa si es la misma persona,
+     pero no es el verde de un ingreso nuevo (auditoría 10/12). */
+  [data-outcome='replayed_admission']
 ) {
   --station-tone: var(--admin-status-warning);
+  --station-nudge: none;
 }
 
-.station-result[data-outcome='checked_in'] {
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline']) {
   --station-tone: var(--admin-status-success);
+  --station-nudge: none;
 }
 
 /* Identificado, esperando que Seguridad confirme: el color de la marca, ni
-   verde (todavía no pasa) ni rojo (no se rechazó). */
-.station-result[data-outcome='identified'] {
+   verde (todavía no pasa) ni rojo (no se rechazó). La práctica confirmada
+   también: nunca el verde de un ingreso real. */
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='identified'], [data-outcome='practice_ok']) {
   --station-tone: var(--admin-brand);
+  --station-nudge: none;
 }
 
 /* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
    vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
 .station-result[data-outcome='queued_offline'] {
-  --station-tone: var(--admin-status-success);
   border-style: dashed;
   border-width: 2px;
 }
@@ -287,6 +297,7 @@
 }
 
 .station-result__icon {
+  display: inline-flex;
   flex: none;
 }
 
@@ -467,12 +478,40 @@
   color: var(--admin-ink-muted);
 }
 
-/* Una sola entrada por escaneo: la ficha sube y el ícono del veredicto
-   asienta. Sin loops; con movimiento reducido, sólo aparece. */
+/* ── Entrada del veredicto ──────────────────────────────────────────────────
+   Una sola secuencia por escaneo, sin loops, en el orden en que se lee:
+   1. la pantalla entera se enmarca con el color del estado (golpe y marco);
+   2. la ficha sube y la banda de color entra barriendo desde la izquierda;
+   3. el ícono golpea y el veredicto se asienta;
+   4. si no pasa, la ficha sacude una vez.
+   Todo con transform y opacity. Con movimiento reducido queda el color: el
+   marco aparece sin golpe y la ficha sin desplazarse. */
 @keyframes station-result-in {
   from {
     opacity: 0;
-    transform: translateY(var(--motion-enter-y)) scale(0.98);
+    transform: translateY(var(--motion-enter-y)) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes station-band-in {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes station-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
   }
 
   to {
@@ -484,7 +523,7 @@
 @keyframes station-icon-in {
   from {
     opacity: 0;
-    transform: scale(0.5);
+    transform: scale(0.35) rotate(-14deg);
   }
 
   to {
@@ -503,21 +542,128 @@
   }
 }
 
+@keyframes station-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20% {
+    transform: translateX(-9px);
+  }
+
+  40% {
+    transform: translateX(8px);
+  }
+
+  60% {
+    transform: translateX(-5px);
+  }
+
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* El sacudón va después de la entrada y sin relleno hacia atrás: durante su
+   demora manda la subida de la ficha. */
 .station-result[data-scanned='true'] {
-  animation: station-result-in var(--motion-base) var(--ease-out) both;
+  animation:
+    station-result-in var(--motion-moderate) var(--ease-out) both,
+    var(--station-nudge, none) 420ms var(--ease-out) 300ms;
+}
+
+/* La banda: el color entra como una capa que barre; el texto va encima. */
+.station-result[data-scanned='true'] .station-result__verdict {
+  background: none;
+  isolation: isolate;
+  position: relative;
+}
+
+.station-result[data-scanned='true'] .station-result__verdict::before {
+  animation: station-band-in 280ms var(--ease-out) both;
+  background: var(--station-tone);
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform-origin: left center;
+  z-index: -1;
+}
+
+.station-result[data-scanned='true'] .station-result__verdict strong {
+  animation: station-label-in var(--motion-base) var(--ease-out) 120ms both;
 }
 
 .station-result[data-scanned='true'] .station-result__icon {
-  animation: station-icon-in 320ms var(--ease-spring) 60ms both;
+  animation: station-icon-in 420ms var(--ease-bounce) 100ms both;
 }
 
-.station-result[data-scanned='true'] .station-result__body {
-  animation: station-body-in var(--motion-base) var(--ease-out) 80ms both;
+.station-result[data-scanned='true'] .station-result__body,
+.station-result[data-scanned='true'] .station-result__next {
+  animation: station-body-in var(--motion-base) var(--ease-out) 160ms both;
+}
+
+/* ── Marco de pantalla ─────────────────────────────────────────────────────
+   Quien escanea mira a la persona, no al teléfono: el estado tiene que
+   llegarle por la vista periférica. Un golpe (borde grueso y un velo del
+   color) que se apaga en ~0,7 s, y un marco fino que queda mientras el
+   veredicto siga en pantalla: no es decoración, es el estado. Encima de todo
+   y sin recibir toques; el menú de pendientes (z 40) queda por encima. */
+.station-flash {
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 35;
+}
+
+.station-flash::before,
+.station-flash::after {
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+.station-flash::before {
+  animation: station-flash-hit 720ms var(--ease-out) both;
+  background: color-mix(in srgb, var(--station-tone) 18%, transparent);
+  box-shadow: inset 0 0 0 clamp(10px, 2.4vw, 16px) var(--station-tone);
+}
+
+.station-flash::after {
+  animation: station-body-in var(--motion-moderate) var(--ease-out) 240ms both;
+  box-shadow: inset 0 0 0 5px var(--station-tone);
+}
+
+@keyframes station-flash-hit {
+  0% {
+    opacity: 0;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .station-result[data-scanned='true'],
-  .station-result[data-scanned='true'] .station-result__icon {
+  .station-result[data-scanned='true'] .station-result__icon,
+  .station-result[data-scanned='true'] .station-result__verdict strong {
+    animation: station-body-in var(--motion-fast) linear both;
+  }
+
+  .station-result[data-scanned='true'] .station-result__verdict::before {
+    animation: none;
+  }
+
+  .station-flash::before {
+    display: none;
+  }
+
+  .station-flash::after {
     animation: station-body-in var(--motion-fast) linear both;
   }
 
@@ -572,6 +718,26 @@
   text-align: center;
 }
 
+/* Ficha encontrada por DNI: el aviso va antes de los botones (se lee antes
+   de confirmar) y no se esconde en pantallas chicas, a diferencia de los
+   atajos de teclado. El ícono acompaña a la primera línea del texto. */
+.station-confirm__dni {
+  align-items: flex-start;
+  color: inherit;
+  display: flex;
+  font-size: 15px;
+  font-weight: 600;
+  gap: var(--space-2, 8px);
+  line-height: 1.4;
+  margin: 0 auto;
+  max-width: 44ch;
+}
+
+.station-confirm__dni svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* Con la ficha abierta, la cámara queda atrás: no lee y lo muestra. */
 .checkin-app__station:has(.station-confirm) .admin-checkin-scanner {
   opacity: 0.45;
@@ -617,20 +783,26 @@
     white-space: normal;
   }
 
-  /* Con el chip "por sincronizar" son cinco controles: no entran al lado de
-     la puerta asignada. La puerta queda arriba, entera, y las acciones bajan
-     a su renglón. El puesto no tiene nada pegado debajo del header. */
+  /* La nube del puesto va arriba a la derecha, al lado de la puerta asignada:
+     es lo que se mira de reojo. Las otras acciones bajan a su renglón. */
   .checkin-app--station .checkin-app__top:has(.door-pending-sync) {
     flex-wrap: wrap;
     row-gap: 6px;
   }
 
   .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__brand {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    order: 1;
+  }
+
+  .checkin-app--station .checkin-app__top > .door-pending-sync {
+    order: 2;
   }
 
   .checkin-app--station .checkin-app__top:has(.door-pending-sync) .checkin-app__top-actions {
-    margin-inline-start: auto;
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    order: 3;
   }
 }
 
@@ -793,10 +965,11 @@
 }
 
 /* ── Por sincronizar ─────────────────────────────────────────────────────
-   Chip de la esquina: sin señal (o con ingresos todavía en el teléfono) dice
-   cuántos esperan y abre la lista de quiénes son. Es estado operativo, no
-   decoración: el tono ámbar es el mismo aviso de "sin conexión" del bloque
-   de sincronización. */
+   La nube de la esquina: sin señal (o con ingresos todavía en el teléfono)
+   dice cuántos esperan y abre la lista de quiénes son; en el puesto queda
+   siempre, con tilde cuando todo está en el sistema. Es estado operativo, no
+   decoración: el ámbar es el mismo aviso de "sin conexión" del bloque de
+   sincronización. */
 .door-pending-sync {
   flex: none;
   position: relative;
@@ -828,6 +1001,17 @@
   --door-sync-tone: var(--admin-status-danger);
 }
 
+/* Todo enviado: la nube con tilde, en reposo. No compite con el veredicto. */
+.door-pending-sync--synced .door-pending-sync__chip {
+  --door-sync-tone: var(--admin-status-success);
+  background: var(--admin-control-bg);
+  border-color: var(--admin-hairline);
+}
+
+.door-pending-sync__chip {
+  position: relative;
+}
+
 .door-pending-sync__chip > svg {
   color: var(--door-sync-tone);
   flex: none;
@@ -848,17 +1032,82 @@
   display: none;
 }
 
+/* Cada renglón de la lista lleva su estado adelante, como en descargas. */
+.door-pending-sync__status-icon {
+  align-items: center;
+  align-self: start;
+  color: var(--admin-ink-muted);
+  display: inline-flex;
+  grid-row: span 2;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.door-pending-sync__item[data-status='sending'] .door-pending-sync__status-icon {
+  color: var(--admin-brand);
+}
+
+.door-pending-sync__item[data-status='sent'] .door-pending-sync__status-icon {
+  color: var(--admin-status-success);
+}
+
+.door-pending-sync__item:is([data-status='failed'], [data-status='review']) .door-pending-sync__status-icon {
+  color: var(--admin-status-danger);
+}
+
+.door-pending-sync__state {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  grid-column: 2 / -1;
+}
+
+.door-pending-sync__item[data-status='sending'] .door-pending-sync__state {
+  color: var(--admin-brand);
+}
+
+.door-pending-sync__item[data-status='sent'] .door-pending-sync__state {
+  color: var(--admin-status-success);
+}
+
+.door-pending-sync__section {
+  color: var(--admin-ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 0 0 2px;
+  text-transform: uppercase;
+}
+
+/* El panel toma el tono del estado (ámbar sin señal, rojo para revisar, verde
+   todo enviado) en el filo de arriba y en el ícono de la cabecera. */
+.door-pending-sync--offline .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-warning);
+}
+
+.door-pending-sync--review .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-danger);
+}
+
+.door-pending-sync--synced .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-status-success);
+}
+
 .door-pending-sync__panel {
+  --door-sync-tone: var(--admin-brand);
   background: var(--admin-surface);
   border: 1px solid var(--admin-hairline-strong);
+  border-top: 3px solid var(--door-sync-tone);
   box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
   color: var(--admin-ink);
   display: grid;
-  gap: 10px;
+  gap: 12px;
   max-height: min(70vh, 520px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 14px;
+  padding: 16px;
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -869,35 +1118,68 @@
 .door-pending-sync__head {
   align-items: flex-start;
   display: flex;
-  gap: 10px;
-  justify-content: space-between;
+  gap: 12px;
+}
+
+.door-pending-sync__head-icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--door-sync-tone) 14%, transparent);
+  color: var(--door-sync-tone);
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.door-pending-sync__head-copy {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
 }
 
 .door-pending-sync__title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   margin: 0;
 }
 
 .door-pending-sync__hint,
 .door-pending-sync__empty {
   color: var(--admin-ink-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   margin: 4px 0 0;
 }
 
+/* Cola vacía: una línea quieta con filete, no un párrafo más. */
+.door-pending-sync__empty {
+  border-top: 1px solid var(--admin-hairline);
+  margin: 0;
+  padding-top: 12px;
+}
+
+/* Cerrar: sin caja, pero con 44 px tocables. Se corre hacia la esquina para
+   que el ícono quede alineado con el borde del panel. */
 .door-pending-sync__close {
   align-items: center;
   background: transparent;
-  border: 1px solid var(--admin-hairline);
+  border: 0;
   color: var(--admin-ink-muted);
   cursor: pointer;
   display: inline-flex;
   flex: none;
   height: 44px;
   justify-content: center;
+  margin: -8px -8px 0 0;
   width: 44px;
+}
+
+.door-pending-sync__close:hover {
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
 }
 
 .door-pending-sync__list {
@@ -914,6 +1196,18 @@
   gap: 2px 10px;
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 9px 0;
+}
+
+.door-pending-sync__item:has(.door-pending-sync__status-icon) {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+
+.door-pending-sync__item:has(.door-pending-sync__status-icon) :is(
+    .door-pending-sync__meta,
+    .door-pending-sync__flag,
+    .door-pending-sync__retry
+  ) {
+  grid-column: 2 / -1;
 }
 
 .door-pending-sync__name {
@@ -990,10 +1284,13 @@
   }
 }
 
-/* En el teléfono el chip queda en ícono + cifra; la frase sigue para el
-   lector de pantalla. */
+/* En el teléfono la nube queda sola, con la cifra en un globito en la
+   esquina (como el contador de descargas); la frase sigue para el lector de
+   pantalla. */
 @media (max-width: 720px) {
   .door-pending-sync__chip {
+    justify-content: center;
+    min-width: 48px;
     padding: 0 10px;
   }
 
@@ -1008,8 +1305,21 @@
   }
 
   .door-pending-sync__count {
-    display: inline;
+    background: var(--door-sync-tone);
+    border: 2px solid var(--admin-canvas);
+    border-radius: 999px;
+    color: var(--admin-canvas);
+    display: inline-block;
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    line-height: 16px;
+    min-width: 20px;
+    padding: 0 4px;
+    position: absolute;
+    right: -7px;
+    text-align: center;
+    top: -7px;
   }
 }
 
@@ -1259,9 +1569,9 @@
   color: var(--admin-brand);
 }
 
-/* El tutorial es consulta, no operación: se aparta del resto. */
+/* Escaneos y tutorial son consulta, no operación: se apartan del resto. */
 @media (min-width: 900px) {
-  .checkin-app__tab:last-child {
+  .checkin-app__tab:not(.checkin-app__tab--consult) + .checkin-app__tab--consult {
     margin-left: auto;
   }
 }
@@ -1309,9 +1619,32 @@
 }
 
 .checkin-app__scan-primary .admin-checkin-scanner,
-.checkin-app__scan-aside .admin-offline-sync-status,
-.checkin-app__scan-aside .admin-checkin-history {
+.checkin-app__scan-aside .admin-offline-sync-status {
   margin: 0;
+}
+
+/* ── Escaneos ─────────────────────────────────────────────────────────────
+   Vista propia del historial: antes iba debajo de la cámara y cada escaneo
+   corría la pantalla. Una columna de lectura; la ficha de un escaneo tocado
+   se abre arriba de la lista. */
+.checkin-app__history {
+  display: grid;
+  gap: 12px;
+  margin: 0 auto;
+  max-width: 760px;
+  min-width: 0;
+}
+
+.checkin-app__history-verdict {
+  scroll-margin-top: calc(var(--checkin-app-header-height) + var(--checkin-app-ops-offset) + 12px);
+}
+
+.checkin-app__history .admin-checkin-history {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  margin: 0;
+  padding: 14px 16px;
 }
 
 .checkin-app__scan-aside {
@@ -1931,21 +2264,9 @@
     color: var(--color-warning, var(--plu-gold-400));
   }
 
-  .checkin-app .admin-checkin-history,
-  .checkin-app .admin-checkin-history--empty {
-    border-top: 0;
-    margin: 0;
-  }
-
-  .checkin-app .admin-checkin-history:not(.admin-checkin-history--empty) {
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-hairline);
+  .checkin-app__history .admin-checkin-history {
     border-radius: 12px;
     padding: 12px;
-  }
-
-  .checkin-app .admin-checkin-history__list {
-    max-height: min(280px, 42dvh);
   }
 
   .checkin-app__list-head {
@@ -2101,15 +2422,18 @@
      fuera de la pantalla sin ninguna pista. Las operativas sueltan el ícono
      (el texto ya dice qué son) y el tutorial, que es consulta, queda solo con
      el suyo: entran todas a la vista. */
-  .checkin-app__tab:not(.checkin-app__tab--guide) > svg {
+  .checkin-app__tab:not(.checkin-app__tab--consult) > svg {
     display: none;
   }
 
-  .checkin-app__tab--guide {
+  /* Escaneos y tutorial, al final y solo con su ícono (y la cifra de
+     escaneos): el nombre queda para el lector de pantalla y la vista abre
+     con su propio título. */
+  .checkin-app__tab:not(.checkin-app__tab--consult) + .checkin-app__tab--consult {
     margin-left: auto;
   }
 
-  .checkin-app__tab--guide > span {
+  .checkin-app__tab--consult > .checkin-app__tab-label {
     clip: rect(0 0 0 0);
     clip-path: inset(50%);
     height: 1px;
@@ -2364,7 +2688,23 @@
   color: var(--color-warning, var(--plu-gold-400));
 }
 
+/* El rojo de "sin señal y sin lista" le gana al fondo neutro que la tarjeta
+   toma en el teléfono (más arriba, dentro del @media). */
+.checkin-app .admin-offline-sync-status--blocked {
+  background: var(--color-danger-bg);
+  border-color: color-mix(in srgb, var(--color-danger-text) 45%, transparent);
+}
+
+/* Ámbar fijo sobre blanco no llega a AA: en claro va el texto de aviso del
+   tema. */
+[data-theme='light'] .admin-offline-sync-status__pending,
+[data-theme='light'] .admin-offline-sync-status__meta--warning,
+[data-theme='light'] .checkin-app .admin-offline-sync-status--offline .admin-offline-sync-status__badge {
+  color: var(--color-warning-text);
+}
+
 .checkin-app .admin-offline-sync-status__title,
+.checkin-app .admin-offline-sync-status__lead,
 .checkin-app .admin-offline-sync-status__meta {
   overflow-wrap: break-word;
 }
@@ -2385,10 +2725,13 @@
 .checkin-app .admin-checkin-scanner__manual-input {
   background: var(--admin-control-bg);
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 10px;
-  font-size: 16px;
-  min-height: 48px;
+  border-radius: 14px;
+  color: var(--admin-ink);
+  font-size: 17px;
+  font-weight: 500;
+  min-height: 56px;
   outline: none;
+  padding-inline: 16px 52px;
   transition:
     border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
     box-shadow var(--motion-fast, 150ms) var(--ease-standard, ease);
@@ -2398,6 +2741,121 @@
   border-color: var(--admin-focus);
   box-shadow: 0 0 0 3px var(--admin-focus-soft);
   outline: none;
+}
+
+.checkin-app .admin-checkin-scanner__manual-input::placeholder {
+  color: color-mix(in srgb, var(--admin-ink-muted) 70%, transparent);
+  font-weight: 400;
+}
+
+/* ── Código de puerta ─────────────────────────────────────────────────────
+   Mientras lo escrito tiene forma de código (XXX-XXX) el campo se lee como
+   el código impreso en la entrada: grande, centrado, con aire entre
+   caracteres y seis marcas debajo que dicen cuántos van. Con un DNI, un
+   número de compra o un enlace vuelve a ser un texto común. */
+.checkin-app .admin-checkin-scanner__code-field {
+  min-width: 0;
+  position: relative;
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-code .admin-checkin-scanner__manual-input {
+  font-size: clamp(24px, 6.4vw, 30px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  min-height: 76px;
+  padding: 6px 52px 18px;
+  text-align: center;
+  /* letter-spacing deja aire después del último carácter: sin compensarlo
+     el código queda corrido a la izquierda de las marcas. */
+  text-indent: 0.14em;
+  text-transform: uppercase;
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-code .admin-checkin-scanner__manual-input::placeholder {
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+.checkin-app .admin-checkin-scanner__code-slots {
+  bottom: 13px;
+  display: flex;
+  gap: 6px;
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.checkin-app .admin-checkin-scanner__code-slots i {
+  background: var(--admin-hairline-strong);
+  border-radius: 999px;
+  height: 3px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  width: 14px;
+}
+
+/* De a tres, como se dicta: el guion del código es este hueco. */
+.checkin-app .admin-checkin-scanner__code-slots i:nth-child(4) {
+  margin-left: 10px;
+}
+
+.checkin-app .admin-checkin-scanner__code-slots i.is-filled {
+  background: var(--admin-ink);
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-complete .admin-checkin-scanner__code-slots i {
+  background: var(--admin-status-success);
+}
+
+.checkin-app .admin-checkin-scanner__code-field.is-complete .admin-checkin-scanner__manual-input {
+  border-color: color-mix(in srgb, var(--admin-status-success) 55%, var(--admin-hairline-strong));
+}
+
+.checkin-app .admin-checkin-scanner__code-clear {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  transition: color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  width: 44px;
+}
+
+.checkin-app .admin-checkin-scanner__code-clear:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.checkin-app .admin-checkin-scanner__code-clear:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__code-slots i {
+    transition: none;
+  }
+}
+
+/* El rótulo del campo, en voz de rótulo: chico y en gris, no otra negrita
+   compitiendo con el código. */
+.checkin-app .admin-checkin-scanner__manual-label {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.checkin-app .admin-checkin-scanner__manual {
+  gap: 10px;
 }
 
 .checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__manual-row {
@@ -2460,21 +2918,6 @@
   margin: 0;
 }
 
-.checkin-app .admin-checkin-history--empty {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-hairline);
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-
-.checkin-app .admin-checkin-history--empty .admin-checkin-history__empty-icon {
-  display: none;
-}
-
-/* Vacío alcanza con una frase: la segunda repetía lo mismo. */
-.checkin-app .admin-checkin-history--empty .admin-checkin-history__hint {
-  display: none;
-}
 
 /* Cámara sin permiso: la tarjeta se ajusta al mensaje (cuadrada recortaba el
    ícono por arriba) y la salida, escribir el código, es la acción principal
@@ -2519,45 +2962,31 @@
   }
 }
 
-/* El encabezado es una banda del color del estado a todo el ancho: quien
-   está en la puerta lee verde o rojo antes que el texto. El resto de la ficha
-   (persona, datos, acciones) sigue en la superficie neutra. */
+/* ── Ficha del escaneo ─────────────────────────────────────────────────────
+   Se lee como un pase impreso: la banda del veredicto es el único color de la
+   tarjeta (quien está en la puerta lee verde, ámbar o rojo antes que el
+   texto); debajo, la identidad a escala de cotejo y los datos en un libro de
+   filas con filetes. El día de competencia y el estado llevan un punto de
+   color, no otra superficie teñida: el veredicto no se repite cuatro veces.
+   Pesos sólo 400/500/600/700: Poppins no trae intermedios y un 550 se
+   dibujaba en 600 (todo salía en negrita). */
 .checkin-app .admin-checkin-result {
+  container: checkin-result / inline-size;
   --checkin-verdict-tone: var(--admin-ink-muted);
+  --checkin-result-pad: clamp(18px, 5.2vw, 26px);
   animation: checkin-verdict-in var(--motion-base) var(--ease-out) both;
   background: var(--admin-surface);
   border: 1px solid var(--admin-hairline);
-  border-radius: 12px;
+  border-radius: 18px;
+  box-shadow: 0 24px 48px -30px var(--color-shadow-tint, rgba(5, 7, 10, 0.32));
   margin: 0;
   overflow: hidden;
-  padding: 0 16px 14px;
+  padding: 0 var(--checkin-result-pad) 14px;
 }
 
 .checkin-app .admin-checkin-result--success,
-.checkin-app .admin-checkin-result--action,
-.checkin-app .admin-checkin-result--warning,
-.checkin-app .admin-checkin-result--danger {
-  background: var(--admin-surface);
-  border-color: color-mix(in srgb, var(--checkin-verdict-tone) 34%, var(--admin-hairline));
-}
-
-.checkin-app .admin-checkin-result--success {
-  --checkin-verdict-tone: var(--admin-status-success);
-}
-
-/* Habilitado también es verde: la regla de la puerta es "verde entra" y el
-   neutro de marca (negro o blanco según el tema) se leía como "esperá".
-   Lo que lo separa del ingreso hecho es la intensidad y el botón dorado. */
 .checkin-app .admin-checkin-result--action {
   --checkin-verdict-tone: var(--admin-status-success);
-}
-
-.checkin-app .admin-checkin-result--success .admin-checkin-result__header {
-  background: color-mix(in srgb, var(--checkin-verdict-tone) 24%, var(--admin-surface));
-}
-
-.checkin-app .admin-checkin-result--action .admin-checkin-result__header {
-  background: color-mix(in srgb, var(--checkin-verdict-tone) 10%, var(--admin-surface));
 }
 
 .checkin-app .admin-checkin-result--warning {
@@ -2568,48 +2997,442 @@
   --checkin-verdict-tone: var(--admin-status-danger);
 }
 
-.checkin-app .admin-checkin-result__header {
-  background: color-mix(in srgb, var(--checkin-verdict-tone) 15%, var(--admin-surface));
-  border-bottom: 1px solid color-mix(in srgb, var(--checkin-verdict-tone) 30%, transparent);
-  box-shadow: inset 0 3px 0 var(--checkin-verdict-tone);
-  color: var(--checkin-verdict-tone);
-  margin: 0 -16px 14px;
-  padding: 18px 16px 16px;
+.checkin-app .admin-checkin-result--offline {
+  border-style: dashed;
 }
 
-.checkin-app .admin-checkin-result--decision .admin-checkin-result__header {
-  align-items: center;
-  gap: 12px;
+/* Banda del veredicto. Los avisos (sesión, cola, servidor) y "Habilitado"
+   van en tinte suave con el filete del tono arriba; lo decidido (entró, no
+   pasa, revisar) es la banda sólida de más abajo. */
+.checkin-app .admin-checkin-result__header {
+  align-items: start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  background: color-mix(in srgb, var(--checkin-verdict-tone) 13%, var(--admin-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--checkin-verdict-tone) 26%, transparent);
+  box-shadow: inset 0 3px 0 var(--checkin-verdict-tone);
+  color: var(--checkin-verdict-tone);
+  gap: 0 12px;
+  margin: 0 calc(var(--checkin-result-pad) * -1) 22px;
+  padding: 22px var(--checkin-result-pad) 20px;
+}
+
+.checkin-app .admin-checkin-result--success .admin-checkin-result__header {
+  background: color-mix(in srgb, var(--checkin-verdict-tone) 22%, var(--admin-surface));
+}
+
+.checkin-app .admin-checkin-result--action .admin-checkin-result__header {
+  background: color-mix(in srgb, var(--checkin-verdict-tone) 9%, var(--admin-surface));
+}
+
+/* El bloque de texto se disuelve en la grilla: el título queda al lado del
+   ícono y el motivo usa el ancho entero, sin la sangría que lo partía en
+   renglones de tres palabras. */
+.checkin-app .admin-checkin-result__header > div {
+  display: contents;
+}
+
+.checkin-app .admin-checkin-result__header > svg {
+  align-self: center;
+  flex: none;
+  height: 24px;
+  stroke-width: 1.75;
+  width: 24px;
+}
+
+.checkin-app .admin-checkin-result__header > div > strong {
+  align-self: center;
+  display: block;
+}
+
+.checkin-app .admin-checkin-result__header > div > span {
+  grid-column: 1 / -1;
 }
 
 .checkin-app .admin-checkin-result--decision .admin-checkin-result__header strong {
   font-family: var(--font-display, var(--font-family));
-  font-size: clamp(26px, 5vw, 34px);
-  font-weight: 700;
+  font-size: clamp(23px, 6vw, 29px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* El motivo acompaña al título en voz más baja: mismo color, peso de
+   lectura. En negrita competía con la decisión. */
+.checkin-app .admin-checkin-result__header .admin-checkin-result__reason {
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  margin-top: 10px;
+  max-width: 52ch;
+  text-wrap: pretty;
+}
+
+.checkin-app .admin-checkin-result--decision:is(
+  .admin-checkin-result--success,
+  .admin-checkin-result--danger,
+  .admin-checkin-result--warning
+) .admin-checkin-result__header {
+  background: var(--checkin-verdict-tone);
+  border-bottom-color: transparent;
+  box-shadow: none;
+  color: var(--admin-canvas);
+}
+
+.checkin-app .admin-checkin-result--decision:is(
+  .admin-checkin-result--success,
+  .admin-checkin-result--danger,
+  .admin-checkin-result--warning
+) .admin-checkin-result__header :is(.admin-checkin-result__reason, .admin-checkin-result__next) {
+  color: color-mix(in srgb, var(--admin-canvas) 90%, var(--checkin-verdict-tone));
+}
+
+/* ── Identidad ── el DNI físico se coteja contra esto, de pie. */
+.checkin-app .admin-checkin-result__identity {
+  align-items: center;
+  gap: 16px;
+}
+
+.checkin-app .admin-checkin-result__portrait {
+  border-radius: 14px;
+  height: 84px;
+  margin-top: 0;
+  width: 84px;
+}
+
+.checkin-app .admin-checkin-result__person {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+/* Rótulo de la ficha: el único uppercase de la tarjeta junto a "Compite". */
+.checkin-app .admin-checkin-result__role,
+.checkin-app .admin-checkin-result__compete-head h3 {
+  color: var(--admin-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.checkin-app .admin-checkin-result__person-name {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(28px, 7.6vw, 36px);
+  font-weight: 600;
   letter-spacing: -0.035em;
-  line-height: 1.08;
+  line-height: 1.04;
+  text-wrap: balance;
 }
 
-.checkin-app .admin-checkin-result--decision .admin-checkin-result__header svg {
+.checkin-app .admin-checkin-result__person-doc {
+  color: var(--admin-ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 2px 14px;
+  letter-spacing: 0.01em;
+}
+
+.checkin-app .admin-checkin-result__person-doc > span + span {
+  color: var(--admin-ink-muted);
+  font-weight: 400;
+}
+
+/* ── Compite ── cuándo le toca, entre dos filetes: es la pieza central del
+   pase. El estado del día (hoy / otro día) es un punto de color junto al
+   texto, no una pastilla rellena ni una regla teñida al margen. */
+.checkin-app .admin-checkin-result__compete {
+  border-bottom: 1px solid var(--admin-hairline);
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline);
+  gap: 10px;
+  margin: 22px 0 2px;
+  padding: 18px 0 20px;
+}
+
+.checkin-app .admin-checkin-result__compete-head {
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.checkin-app .admin-checkin-result__day-chip {
+  align-items: center;
+  background: transparent;
+  border-radius: 0;
+  color: var(--admin-text-secondary, var(--admin-ink));
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 8px;
+  letter-spacing: 0;
+  margin: 0;
+  padding: 0;
+  text-transform: none;
+}
+
+.checkin-app .admin-checkin-result__day-chip::before {
+  background: var(--compete-tone);
+  border-radius: 50%;
+  content: '';
   flex: none;
-  height: 28px;
-  width: 28px;
+  height: 7px;
+  width: 7px;
 }
 
-.checkin-app .admin-checkin-result--offline {
-  background: var(--admin-surface);
-  border-style: dashed;
+.checkin-app .admin-checkin-result__compete-day {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(22px, 6vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  line-height: 1.12;
+  margin: 2px 0 0;
+}
+
+.checkin-app .admin-checkin-result__compete-platform {
+  color: var(--admin-text-secondary, var(--admin-ink-muted));
+  display: block;
+  font-family: var(--font-family);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-top: 4px;
+}
+
+.checkin-app .admin-checkin-result__compete-facts {
+  gap: 4px 32px;
+  grid-template-columns: repeat(auto-fit, minmax(88px, max-content));
+  margin: 8px 0 0;
+}
+
+.checkin-app .admin-checkin-result__compete-facts div {
+  gap: 2px;
+}
+
+.checkin-app .admin-checkin-result__compete-facts dt {
+  color: var(--admin-ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.checkin-app .admin-checkin-result__compete-facts dd {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* ── Libro de datos ── rótulo y valor en columnas, con filete entre filas:
+   un solo idioma de rótulo (antes había TRACKED, Sentence y negrita en la
+   misma tarjeta) y los valores alineados a una línea. */
+.checkin-app .admin-checkin-result__meta {
+  align-items: stretch;
+  display: grid;
+  gap: 0;
+  margin: 2px 0 0;
+}
+
+.checkin-app .admin-checkin-result__meta > div {
+  align-items: baseline;
+  border-bottom: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  padding: 14px 0;
+}
+
+/* En una tarjeta angosta (el teléfono) las dos columnas partían los valores
+   ("Entrada / general", "12 / dic – 13 dic"): el rótulo sube y el valor usa
+   el ancho entero, con el mismo filete entre filas. */
+@container checkin-result (max-width: 460px) {
+  .checkin-app .admin-checkin-result__meta > div {
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 0;
+  }
+
+  .checkin-app .admin-checkin-result__meta dt {
+    font-size: 12.5px;
+  }
+
+  /* Estado y Afiliación juntos (dos valores cortos con su punto) van lado a
+     lado: el libro apilado no necesita una fila entera para "Activa". */
+  .checkin-app .admin-checkin-result__meta {
+    column-gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .checkin-app .admin-checkin-result__meta > div {
+    grid-column: 1 / -1;
+  }
+
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill):has(+ div > dd > .status-pill),
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill) + div:has(> dd > .status-pill) {
+    grid-column: span 1;
+  }
+
+  .checkin-app .admin-checkin-result__meta > div:has(> dd > .status-pill):has(+ div:last-child > dd > .status-pill) {
+    border-bottom: 0;
+  }
+
+  /* La foto cede lugar al nombre: con 84 px "Martina Gómez" se partía. */
+  .checkin-app .admin-checkin-result__portrait {
+    border-radius: 12px;
+    height: 68px;
+    width: 68px;
+  }
+
+  .checkin-app .admin-checkin-result__identity {
+    gap: 14px;
+  }
+}
+
+.checkin-app .admin-checkin-result__meta > div:last-child {
+  border-bottom: 0;
+}
+
+.checkin-app .admin-checkin-result__meta dt {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+}
+
+.checkin-app .admin-checkin-result__meta dd,
+.checkin-app .admin-checkin-result__meta .admin-checkin-result__wide dd {
+  color: var(--admin-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 0;
+  min-width: 0;
+}
+
+.checkin-app .admin-checkin-result__schedule-detail {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+
+/* La credencial de una entrada (Espectador / ENTRENADOR) encabeza el libro
+   a lo ancho y en tinta: distingue dos QR del mismo DNI por tamaño, sin
+   repetir el color del veredicto. */
+.checkin-app .admin-checkin-result__meta > div:has(.admin-checkin-result__credential) {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 16px;
+}
+
+/* El juego de QRs y la entrada en calor son listas de frases: en dos
+   columnas quedaban en un renglón de tres palabras. Rótulo arriba, lista a lo
+   ancho. */
+.checkin-app .admin-checkin-result__meta > .admin-checkin-result__bundle {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.checkin-app .admin-checkin-result__bundle ul {
+  gap: 4px;
+}
+
+.checkin-app .admin-checkin-result__meta dd.admin-checkin-result__credential {
+  color: var(--admin-ink);
+  font-size: clamp(22px, 5.6vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+/* Estado: punto del color y texto en tinta, como en el resto de la ficha. */
+.checkin-app .admin-checkin-result__meta .status-pill {
+  background: transparent;
+  border: 0;
+  color: var(--admin-ink);
+  font-size: 15px;
+  font-weight: 500;
+  gap: 8px;
+  letter-spacing: 0;
+  padding: 0;
+  text-transform: none;
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill__dot {
+  height: 7px;
+  width: 7px;
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill--success .status-pill__dot {
+  background: var(--admin-status-success);
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill--warning .status-pill__dot {
+  background: var(--admin-status-warning);
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill--danger .status-pill__dot {
+  background: var(--admin-status-danger);
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill--info .status-pill__dot {
+  background: var(--admin-status-info);
+}
+
+.checkin-app .admin-checkin-result__meta .status-pill--neutral .status-pill__dot {
+  background: var(--admin-ink-muted);
+}
+
+/* Reloj de vigencia: una fila más del libro con su ícono, en el tono de lo
+   que avisa (vence, venció). Sin caja teñida: no es un segundo veredicto. */
+.checkin-app .admin-checkin-result__live-validity {
+  background: transparent;
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline);
+  font-size: 14px;
+  font-weight: 500;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 0 2px;
+}
+
+/* Código para dictar: cierra el libro con un filete, como el número de un
+   pase, en vez de flotar después de la última fila. */
+.checkin-app .admin-checkin-result__human-code {
+  border-top: 1px solid var(--admin-hairline);
+  gap: 4px;
+  margin: 0;
+  padding-top: 16px;
+}
+
+.checkin-app .admin-checkin-result__human-code > span:first-child {
+  color: var(--admin-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.checkin-app .admin-checkin-result__human-code strong {
+  color: var(--admin-ink);
+  /* Medido contra la tarjeta, no la pantalla: PLU-ARG-2026-112 entero en
+     un renglón hasta en 360 px. */
+  font-size: clamp(19px, 7.4cqi, 32px);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .checkin-app .admin-checkin-result__actions {
   display: grid;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 4px;
+  margin-top: 18px;
 }
 
 .checkin-app .admin-checkin-result__actions .btn--primary {
+  border-radius: 14px;
   font-size: 16px;
-  min-height: 52px;
+  min-height: 54px;
   width: 100%;
 }
 
@@ -2617,6 +3440,7 @@
   background: transparent;
   border-color: transparent;
   color: var(--admin-ink-muted);
+  font-weight: 500;
   min-height: 44px;
 }
 
@@ -2626,33 +3450,12 @@
   color: var(--admin-ink);
 }
 
-.checkin-app .admin-checkin-result__meta dd.admin-checkin-result__credential {
-  font-size: clamp(20px, 3vw, 24px);
-}
-
-/* En la puerta el DNI físico se coteja contra esta ficha: nombre y documento
-   tienen que leerse de pie, no como pie del veredicto. */
-.checkin-app .admin-checkin-result__person {
-  display: grid;
-  gap: 2px;
-  margin: 12px 0 4px;
-}
-
-.checkin-app .admin-checkin-result__person-name {
-  color: var(--admin-ink, var(--color-text-primary));
-  font-family: var(--font-display, var(--font-family));
-  font-size: clamp(24px, 3.2vw, 32px);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
-}
-
-.checkin-app .admin-checkin-result__person-doc {
-  color: var(--admin-ink, var(--color-text-primary));
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+/* La regla de reduced motion de arriba queda antes que la ficha en la
+   cascada: se repite acá para que la entrada no se desplace igual. */
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-result {
+    animation: none;
+  }
 }
 
 .checkin-app--kiosk .checkin-app__overview,
@@ -2769,35 +3572,216 @@
 }
 
 .checkin-app .admin-checkin-scanner__reticle span {
-  --door-corner: #8ac9e8;
-  --door-corner-len: 30px;
+  --door-corner: #f5faff;
+  --door-corner-len: 34px;
   --door-corner-w: 3px;
-  background:
-    linear-gradient(var(--door-corner), var(--door-corner)) top left / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) top left / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) top right / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) top right / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom left / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom left / var(--door-corner-w) var(--door-corner-len),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom right / var(--door-corner-len) var(--door-corner-w),
-    linear-gradient(var(--door-corner), var(--door-corner)) bottom right / var(--door-corner-w) var(--door-corner-len);
-  background-repeat: no-repeat;
+  --door-corner-radius: 20px;
+  background: none;
   border: 0;
-  border-radius: 6px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38);
-  width: min(62%, 248px);
+  border-radius: var(--door-corner-radius);
+  box-shadow: 0 0 0 9999px rgba(4, 6, 9, 0.46);
+  width: min(64%, 256px);
+}
+
+/* Esquinas con la curva del recuadro (antes eran escuadras rectas pintadas
+   con gradientes): un borde entero redondeado, enmascarado para que se vean
+   sólo los cuatro ángulos. Van en ::before con inset 0 para acompañar el
+   cierre de la lectura (door-qr-lock escala el span entero); ::after es el
+   destello de la lectura. */
+.checkin-app .admin-checkin-scanner__reticle span::before {
+  border: var(--door-corner-w) solid var(--door-corner);
+  border-radius: inherit;
+  content: '';
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  inset: 0;
+  -webkit-mask:
+    conic-gradient(at var(--door-corner-len) var(--door-corner-len), #0000 75%, #000 0)
+    0 0 / calc(100% - var(--door-corner-len)) calc(100% - var(--door-corner-len));
+  mask:
+    conic-gradient(at var(--door-corner-len) var(--door-corner-len), #0000 75%, #000 0)
+    0 0 / calc(100% - var(--door-corner-len)) calc(100% - var(--door-corner-len));
+  pointer-events: none;
+  position: absolute;
 }
 
 .checkin-app__scan-layout--verdict .admin-checkin-scanner__reticle span {
-  --door-corner-len: 18px;
+  --door-corner-len: 20px;
+  --door-corner-radius: 12px;
   width: min(54%, 120px);
 }
 
+/* Lectura en la puerta: las esquinas se cierran sobre el código y el recuadro
+   destella una vez. Es el "lo vi" antes de que conteste el servidor; más
+   marcado que en el panel porque se mira de reojo y a un brazo. */
+.checkin-app .admin-checkin-scanner__reticle span.is-detected {
+  animation: door-qr-lock 320ms var(--ease-spring) both;
+}
+
+.checkin-app .admin-checkin-scanner__reticle span.is-detected::after {
+  animation: station-flash-hit 440ms var(--ease-out) both;
+  background: rgba(138, 201, 232, 0.36);
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+@keyframes door-qr-lock {
+  from {
+    transform: scale(1.14);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__reticle span.is-detected {
+    animation: none;
+  }
+}
+
 .checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__status {
-  background: rgba(8, 9, 12, 0.7);
-  bottom: 14px;
+  background: rgba(6, 8, 12, 0.66);
+  bottom: auto;
   font-size: 12.5px;
-  padding: 6px 14px;
+  font-weight: 500;
+  left: 12px;
+  max-width: calc(100% - 88px);
+  overflow: hidden;
+  padding: 7px 12px;
+  text-overflow: ellipsis;
+  top: 12px;
+  transform: none;
+}
+
+/* Con la ficha en pantalla el visor es chico y los controles van en fila
+   arriba: el estado sobra (lo que se mira es el veredicto). */
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner .admin-checkin-scanner__status,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner .admin-checkin-scanner__status,
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner .admin-checkin-scanner__aim,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner .admin-checkin-scanner__aim {
+  display: none;
+}
+
+/* "¿No lee?": aparece si la cámara mira un rato sin leer. Dice qué probar
+   (alejar, brillo, zoom) y deja la salida a mano: escribir el código. Va
+   debajo de la cámara como una línea de ayuda, sin tapar la imagen. */
+.checkin-app .admin-checkin-scanner__aim {
+  align-items: center;
+  animation: door-aim-in var(--motion-base, 220ms) var(--ease-out, ease-out) both;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 8px;
+  width: 100%;
+}
+
+.checkin-app .admin-checkin-scanner__aim p {
+  color: var(--admin-text-secondary, var(--admin-ink-muted));
+  flex: 1 1 200px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.checkin-app .admin-checkin-scanner__aim strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.checkin-app .admin-checkin-scanner__aim-action {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.checkin-app .admin-checkin-scanner__aim-action:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@keyframes door-aim-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__aim {
+    animation: none;
+  }
+}
+
+/* Linterna y 2× en una pastilla abajo al centro, entre el recuadro y el
+   borde: a mano del pulgar y sin tapar el QR. */
+.checkin-app .admin-checkin-scanner__lens {
+  background: rgba(6, 8, 12, 0.58);
+  border-radius: 999px;
+  bottom: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  display: flex;
+  gap: 4px;
+  left: 50%;
+  padding: 4px;
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.checkin-app .admin-checkin-scanner__lens .admin-checkin-scanner__float-btn.is-active {
+  background: #f5faff;
+  border-color: #f5faff;
+  color: #080b10;
+}
+
+/* Visor chico (ficha en pantalla): no hay lugar debajo del recuadro; la
+   pastilla sube a la esquina que deja libre el estado. */
+.checkin-app .checkin-app__station--verdict .admin-checkin-scanner__lens,
+.checkin-app .checkin-app__scan-layout--verdict .admin-checkin-scanner__lens {
+  bottom: auto;
+  left: 10px;
+  top: 10px;
+  transform: none;
+}
+
+/* Zoom: "2×" en texto, como en la cámara del teléfono. */
+.checkin-app .admin-checkin-scanner__float-btn--zoom span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .checkin-app .admin-checkin-scanner--compact {
@@ -3045,6 +4029,51 @@
   outline-offset: -2px;
 }
 
+/* Descargar el capítulo: fila tocable, discreta, del mismo peso que los
+   pasos en texto. */
+.door-guide__download {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.door-guide__download:hover {
+  background: var(--admin-control-hover);
+}
+
+.door-guide__download:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.door-guide__download svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.door-guide__download span {
+  display: grid;
+  gap: 1px;
+}
+
+.door-guide__download strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.door-guide__download small {
+  color: var(--admin-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
 /* Pasos en texto: la alternativa al video, plegada. */
 .door-guide__steps-toggle summary {
   align-items: center;
@@ -3117,7 +4146,9 @@
 .door-guide__progress {
   display: grid;
   gap: 4px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Un segmento por capítulo (4 en la puerta del panel, 8 en el puesto). */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   margin-bottom: 6px;
   max-width: 220px;
 }
@@ -3371,6 +4402,14 @@
   line-height: 1.35;
 }
 
+/* Qué hacés: la instrucción, en tinta plena debajo de cuándo aparece (como
+   la línea "qué hacer" del veredicto real). */
+.door-guide__result-copy .door-guide__result-action {
+  color: var(--admin-ink);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
 .door-guide__result-sound {
   color: var(--admin-ink-muted);
 }
@@ -3577,6 +4616,41 @@
   padding: 10px 14px;
 }
 
+.station-backup {
+  align-items: center;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.station-backup > svg {
+  color: var(--admin-brand);
+  flex: none;
+}
+
+.station-backup__copy {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.station-backup__copy strong {
+  color: var(--admin-ink);
+  font-size: 14px;
+}
+
+.station-backup__copy [data-state='failed'],
+.station-backup__copy [data-state='throttled'] {
+  color: var(--admin-status-danger);
+}
+
 .station-tutorial-hint > svg {
   color: var(--admin-brand);
   flex: none;
@@ -3733,6 +4807,24 @@
   }
 }
 
+/* Con la pestaña DNI son tres modos (QR / Código / DNI): en el teléfono,
+   Sonido y Vibración quedan en ícono, con su nombre accesible, para que
+   "Código" no se corte. */
+@media (max-width: 479px) {
+  .checkin-app .admin-checkin-scanner--dni .admin-checkin-scanner__feedback-label {
+    display: none;
+  }
+
+  /* Columnas a la medida del rótulo: "Código" toma lo que QR y DNI no usan. */
+  .checkin-app .admin-checkin-scanner--dni .segmented-switch--checkin {
+    grid-template-columns: repeat(var(--switch-count), minmax(min-content, auto));
+  }
+
+  .checkin-app .admin-checkin-scanner--dni .segmented-switch--checkin .segmented-switch__option {
+    padding-inline: 6px;
+  }
+}
+
 /* En los teléfonos más angostos las pestañas igual no entran todas: el borde
    derecho se desvanece para avisar que la fila se desliza. Los rótulos de
    Sonido y Vibración ceden (queda el ícono, con su nombre accesible): con
@@ -3745,6 +4837,16 @@
   .checkin-app__tabs {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+
+  /* Con Escaneos sumada, la fila entra a 360 px si las pestañas ajustan el
+     aire y Escaneos suelta la cifra (la repite el título de su vista). */
+  .checkin-app__tab {
+    padding-inline: 6px;
+  }
+
+  .checkin-app__tab--consult .checkin-app__tab-count {
+    display: none;
   }
 }
 
@@ -3765,14 +4867,19 @@
   }
 }
 
-.checkin-app__station--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error) {
+.checkin-app__station--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error),
+/* La puerta (/checkin) también: su regla de veredicto perdía contra la de
+   teléfono de arriba (el :not() suma especificidad) y quedaba un recuadro de
+   120 px en una cámara de pantalla entera. */
+.checkin-app__scan-layout--verdict .admin-checkin-scanner--compact .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error) {
   aspect-ratio: 16 / 10;
   max-height: 180px;
   min-height: 140px;
 }
 
 .checkin-app__station--verdict .admin-checkin-scanner__reticle span {
-  --door-corner-len: 18px;
+  --door-corner-len: 20px;
+  --door-corner-radius: 12px;
   width: min(54%, 120px);
 }
 
@@ -3823,44 +4930,6 @@
   color: var(--admin-brand);
 }
 
-/* ── Veredicto de la app de puerta ────────────────────────────────────────
-   Mismo idioma que el puesto de Seguridad: lo decidido (entró, no pasa,
-   revisar) es una banda sólida del color del estado, con el texto en tinta
-   del fondo. "Habilitado" sigue con tinte suave a propósito: todavía falta
-   tocar Registrar, y un verde lleno hacía pasar a la persona antes. */
-.checkin-app .admin-checkin-result--decision:is(
-  .admin-checkin-result--success,
-  .admin-checkin-result--danger,
-  .admin-checkin-result--warning
-) .admin-checkin-result__header {
-  background: var(--checkin-verdict-tone);
-  border-bottom-color: transparent;
-  box-shadow: none;
-  color: var(--admin-canvas);
-}
-
-.checkin-app .admin-checkin-result--decision:is(
-  .admin-checkin-result--success,
-  .admin-checkin-result--danger,
-  .admin-checkin-result--warning
-) .admin-checkin-result__header :is(.admin-checkin-result__reason, .admin-checkin-result__next) {
-  color: var(--admin-canvas);
-}
-
-/* El ícono acompaña al título, no al bloque entero de título y motivo. */
-.checkin-app .admin-checkin-result--decision .admin-checkin-result__header {
-  align-items: flex-start;
-}
-
-.checkin-app .admin-checkin-result--decision .admin-checkin-result__header > svg {
-  margin-top: 3px;
-}
-
-.checkin-app .admin-checkin-result--decision .admin-checkin-result__header strong {
-  font-size: clamp(22px, 5.4vw, 30px);
-  text-wrap: balance;
-}
-
 /* Listado en papel: sección con título, como el estado y el historial de la
    columna (antes eran dos selectores y un link sueltos). */
 .checkin-app__aside-export {
@@ -3907,4 +4976,68 @@
   .checkin-app__aside-export {
     display: none;
   }
+}
+
+/* ── Visor con el color del veredicto ─────────────────────────────────────
+   Con un veredicto en pantalla el recuadro de la cámara toma su tono (misma
+   tabla que la ficha, arriba): verde pasa, ámbar en duda o a otra puerta,
+   azul por confirmar, rojo no pasa. Se ve de reojo aunque la ficha quede
+   fuera de la vista. */
+.checkin-app__station[data-scanned='true'] .admin-checkin-scanner__viewport:not(.admin-checkin-scanner__viewport--error) {
+  outline: 4px solid var(--station-tone);
+  outline-offset: -4px;
+}
+
+.checkin-app .checkin-app__station[data-scanned='true'] .admin-checkin-scanner__reticle span {
+  --door-corner: var(--station-tone);
+  --door-corner-w: 4px;
+}
+
+/* "Escanear otra": abajo al centro de la imagen, libre de la pastilla de la
+   lente (arriba a la izquierda) y de pantalla completa (arriba a la derecha). */
+.admin-checkin-scanner__rescan {
+  align-items: center;
+  background: rgb(5 7 10 / 78%);
+  border: 1px solid rgb(245 250 255 / 28%);
+  border-radius: 999px;
+  bottom: 10px;
+  color: #f5faff;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 8px;
+  left: 50%;
+  min-height: 44px;
+  padding: 0 18px;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.admin-checkin-scanner__rescan:hover {
+  background: rgb(5 7 10 / 90%);
+}
+
+.admin-checkin-scanner__rescan:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .checkin-app__station .admin-checkin-scanner__viewport {
+    transition: outline-color var(--motion-fast, 160ms) var(--ease-out, ease-out);
+  }
+}
+
+/* Con la nube al final del header, las acciones van pegadas a ella (no al
+   centro, que es lo que hace space-between con tres piezas). */
+.checkin-app--station .checkin-app__top > .door-pending-sync {
+  margin-inline-start: 0;
+}
+
+.checkin-app--station .checkin-app__top:has(> .door-pending-sync) .checkin-app__top-actions {
+  margin-inline-start: auto;
 }

@@ -13,6 +13,7 @@ import {
   ListChecks,
   LogOut,
   Mail,
+  Medal,
   Scale,
   ShoppingBag,
   Target,
@@ -29,6 +30,7 @@ import {
 } from '../../lib/eventNavigation.js'
 import {
   formatDayMonth,
+  initials,
   sessionDisplayName,
   sessionInitial,
   sessionPhotoUrl,
@@ -40,9 +42,13 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER } from '../../motion/tokens.ts'
 import BrandLogo from '../ui/BrandLogo.jsx'
-import PluGlassMark from '../ui/PluGlassMark.jsx'
 import LanguageToggle from '../ui/LanguageToggle.jsx'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
+import NoticeCenter from './NoticeCenter.jsx'
+import {
+  MOBILE_MENU_TOGGLE_EVENT,
+  announceMobileMenuState,
+} from '../../lib/mobileMenu.js'
 
 const NAV_ICON = {
   book: BookOpen,
@@ -51,6 +57,7 @@ const NAV_ICON = {
   help: CircleHelp,
   mail: Mail,
   member: IdCard,
+  national: Medal,
   resources: FolderOpen,
   results: ListChecks,
   records: Scale,
@@ -174,6 +181,15 @@ function buildCompetitionNavItems(navEvents, { activeView, activeEventSlug, loca
     destination: { view: 'events', options: {} },
   }
 
+  const national = {
+    key: 'national',
+    icon: NAV_ICON.national,
+    label: t('nav.national'),
+    hint: t('nav.nationalHint'),
+    active: activeView === 'national',
+    destination: { view: 'national', options: {} },
+  }
+
   const eventItems = navEvents.map((event, index) => {
     const destination = getFeaturedEventDestination(event)
     const slug = destination.options?.eventSlug
@@ -191,7 +207,33 @@ function buildCompetitionNavItems(navEvents, { activeView, activeEventSlug, loca
     }
   })
 
-  return [calendar, ...eventItems]
+  return [calendar, national, ...eventItems]
+}
+
+/** Calendario y Nacional son accesos fijos; el resto son eventos puntuales. */
+const FIXED_COMPETITION_KEYS = new Set(['events', 'national'])
+
+/**
+ * Intro del header (ver "Header · intro" en institutional-shell.css): la
+ * secuencia completa —la cápsula que nace del sello— pasa una vez por sesión
+ * de navegador; después, un fundido corto. Se decide a nivel módulo y una sola
+ * vez por carga: el doble render de StrictMode o un remonte del header (pasar
+ * por el panel y volver) no la repiten ni la apagan a mitad de camino.
+ */
+const HEADER_INTRO_KEY = 'plu:header-intro'
+let headerIntroMode = null
+
+function resolveHeaderIntro() {
+  if (headerIntroMode) return headerIntroMode
+  let seen = false
+  try {
+    seen = window.sessionStorage.getItem(HEADER_INTRO_KEY) === '1'
+    window.sessionStorage.setItem(HEADER_INTRO_KEY, '1')
+  } catch {
+    // Sin storage (modo privado estricto): se trata como primera visita.
+  }
+  headerIntroMode = seen ? 'quiet' : 'full'
+  return headerIntroMode
 }
 
 function SharedActiveIndicator() {
@@ -243,10 +285,20 @@ function NavHoverPill({ show }) {
   )
 }
 
-function NavLink({ active, hovered, children, icon: Icon, onClick, onHover, tone = 'default' }) {
+function NavLink({
+  active,
+  hovered,
+  children,
+  icon: Icon,
+  onClick,
+  onHover,
+  preloadView,
+  tone = 'default',
+}) {
   return (
     <button
       type="button"
+      data-preload-view={preloadView}
       className={`plu-global-nav__link${tone !== 'default' ? ` plu-global-nav__link--${tone}` : ''}${active ? ' is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
@@ -270,6 +322,7 @@ function NavDropdownItem({
   icon: Icon,
   label,
   onClick,
+  preloadView,
   tone = 'default',
 }) {
   const itemClassName = `plu-nav-menu__item plu-nav-menu__item--${tone}${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`
@@ -278,6 +331,7 @@ function NavDropdownItem({
     <button
       type="button"
       role="menuitem"
+      data-preload-view={preloadView}
       className={itemClassName}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
@@ -314,6 +368,7 @@ function CompetitionEventList({ items, onSelect, t }) {
             icon={navItem.icon}
             label={navItem.label}
             tone={navItem.featured ? 'featured' : 'default'}
+            preloadView={navItem.destination?.view ?? navItem.key}
             onClick={() => onSelect(navItem)}
           />
         ))}
@@ -547,6 +602,11 @@ export default function NavbarPublic({
   coachQuestionPending = false,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [introMode] = useState(resolveHeaderIntro)
+  // Montado una vez, un header nuevo en esta misma carga entra con el fundido.
+  useEffect(() => {
+    headerIntroMode = 'quiet'
+  }, [])
   const [dropdown, setDropdown] = useState(null)
   const [hoveredNav, setHoveredNav] = useState(null)
   const shellRef = useRef(null)
@@ -561,6 +621,9 @@ export default function NavbarPublic({
   const mobileNoticeTriggerRef = useRef(null)
   const [profileMenuPos, setProfileMenuPos] = useState(null)
   const restoreDrawerFocusRef = useRef(true)
+  // Quién abrió el menú cuando no fue la hamburguesa (la pestaña "Más" de la
+  // barra inferior): ahí vuelve el foco al cerrarlo.
+  const drawerReturnFocusRef = useRef(null)
   const suppressScrollRestoreRef = useRef(false)
   /* Morph compositor (~140px, cuantizado 24 pasos). La clase compacta
      coincide con el final del fade: la histeresis cabe en el tramo en el
@@ -622,10 +685,14 @@ export default function NavbarPublic({
   function go(view, options = {}) {
     restoreDrawerFocusRef.current = false
     if (drawerOpen) suppressScrollRestoreRef.current = true
+    // Misma página: volver arriba con suavidad es la respuesta al clic. Otra
+    // página: App sube en seco detrás del fundido (RouteTransition); un scroll
+    // suave acá arrastraba la saliente y la entrante durante ~700ms.
+    const samePage = view === activeView && !options?.eventSlug
     onNavigate?.(view, options)
     setDrawerOpen(false)
     setDropdown(null)
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+    if (samePage) window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
   }
 
   function toggleProfileMenu() {
@@ -737,8 +804,35 @@ export default function NavbarPublic({
   }, [drawerOpen])
 
   function handleDrawerExitComplete() {
-    if (restoreDrawerFocusRef.current) menuButtonRef.current?.focus()
+    const returnTo = drawerReturnFocusRef.current
+    drawerReturnFocusRef.current = null
+    if (!restoreDrawerFocusRef.current) return
+    if (returnTo?.isConnected) returnTo.focus()
+    else menuButtonRef.current?.focus()
   }
+
+  // La pestaña "Más" de la barra inferior abre este mismo menú.
+  const toggleFromTabBarRef = useRef(null)
+  toggleFromTabBarRef.current = (trigger) => {
+    if (drawerOpen) {
+      closeDrawer(true)
+      return
+    }
+    drawerReturnFocusRef.current = trigger
+    openDrawer()
+  }
+
+  useEffect(() => {
+    function onToggle(event) {
+      toggleFromTabBarRef.current?.(event.detail?.trigger ?? null)
+    }
+    window.addEventListener(MOBILE_MENU_TOGGLE_EVENT, onToggle)
+    return () => window.removeEventListener(MOBILE_MENU_TOGGLE_EVENT, onToggle)
+  }, [])
+
+  useEffect(() => {
+    announceMobileMenuState(drawerOpen)
+  }, [drawerOpen])
 
   useEffect(() => {
     function onEscape(event) {
@@ -802,7 +896,7 @@ export default function NavbarPublic({
 
   useEffect(() => {
     if (
-      dropdown !== 'notices' ||
+      (dropdown !== 'notices' && !drawerOpen) ||
       !profileNotice?.id ||
       profileNotice.readAt ||
       !onReadProfileNotice
@@ -810,7 +904,7 @@ export default function NavbarPublic({
       return
     }
     void onReadProfileNotice(profileNotice.id)
-  }, [dropdown, profileNotice, onReadProfileNotice])
+  }, [dropdown, drawerOpen, profileNotice, onReadProfileNotice])
   const noticeDot = profileNoticeUnread || coachQuestionPending
 
   const overHero = ['home', 'pitbull', 'tickets'].includes(activeView)
@@ -819,6 +913,7 @@ export default function NavbarPublic({
     <div
       ref={shellRef}
       className={`site-header-shell site-header-shell--institutional${drawerOpen ? ' site-header-shell--menu-open' : ''}`}
+      data-intro={introMode}
     >
       <a className="skip-link" href="#main-content">
         {t('nav.skipContent')}
@@ -877,19 +972,24 @@ export default function NavbarPublic({
                       }
                       variant="competition"
                     >
-                      {competitionItems.slice(0, 1).map((navItem) => (
-                        <NavDropdownItem
-                          key={navItem.key}
-                          active={navItem.active}
-                          description={navItem.hint}
-                          icon={navItem.icon}
-                          label={navItem.label}
-                          tone={navItem.featured ? 'featured' : 'default'}
-                          onClick={() => navigateNavItem(navItem)}
-                        />
-                      ))}
+                      {competitionItems
+                        .filter((navItem) => FIXED_COMPETITION_KEYS.has(navItem.key))
+                        .map((navItem) => (
+                          <NavDropdownItem
+                            key={navItem.key}
+                            active={navItem.active}
+                            description={navItem.hint}
+                            icon={navItem.icon}
+                            label={navItem.label}
+                            tone={navItem.featured ? 'featured' : 'default'}
+                            preloadView={navItem.destination?.view ?? navItem.key}
+                            onClick={() => navigateNavItem(navItem)}
+                          />
+                        ))}
                       <CompetitionEventList
-                        items={competitionItems.slice(1)}
+                        items={competitionItems.filter(
+                          (navItem) => !FIXED_COMPETITION_KEYS.has(navItem.key),
+                        )}
                         onSelect={navigateNavItem}
                         t={t}
                       />
@@ -944,6 +1044,7 @@ export default function NavbarPublic({
                                 icon={navItem.icon}
                                 label={navItem.label}
                                 tone={navItem.featured ? 'featured' : 'default'}
+                                preloadView={navItem.destination?.view ?? navItem.key}
                                 onClick={() => navigateNavItem(navItem)}
                               />
                             ))}
@@ -961,6 +1062,7 @@ export default function NavbarPublic({
                     hovered={hoveredNav === item.key}
                     onHover={() => setHoveredNav(item.key)}
                     tone={item.key === 'members' ? 'affiliate' : 'default'}
+                    preloadView={item.key}
                     onClick={() => go(item.key)}
                   >
                     {t(item.labelKey)}
@@ -1179,7 +1281,11 @@ export default function NavbarPublic({
             >
               <div className="plu-profile-menu__header">
                 <div className="plu-profile-menu__avatar" aria-hidden>
-                  {sessionPhoto ? <img src={sessionPhoto} alt="" /> : sessionInitialLetter}
+                  {sessionPhoto ? (
+                    <img src={sessionPhoto} alt="" />
+                  ) : (
+                    initials(sessionFullName) || sessionInitialLetter
+                  )}
                 </div>
                 <div className="plu-profile-menu__info">
                   <p className="plu-profile-menu__eyebrow">{sessionRoleEyebrow}</p>
@@ -1248,62 +1354,15 @@ export default function NavbarPublic({
                 ease: MOTION_EASE.out,
               }}
             >
-              <div className="plu-notice-menu__header">
-                <PluGlassMark className="plu-notice-menu__mark" size={34} />
-                <div className="plu-notice-menu__heading">
-                  <p className="plu-notice-menu__eyebrow">{t('nav.notices')}</p>
-                  <p className="plu-notice-menu__org">{t('brand.fullName')}</p>
-                </div>
-              </div>
-              <div className="plu-notice-menu__body">
-                {coachQuestionPending ? (
-                  <div className="plu-notice-menu__item">
-                    <h2 id="plu-notice-menu-title" className="plu-notice-menu__title">
-                      {t('account.coachQuestion.title')}
-                    </h2>
-                    <p className="plu-notice-menu__lead">{t('account.personalData.coachVerify')}</p>
-                    <button
-                      type="button"
-                      className="plu-notice-menu__action"
-                      onClick={() => go('profile')}
-                    >
-                      {t('account.coachQuestion.navAction')}
-                    </button>
-                  </div>
-                ) : null}
-                {profileNotice ? (
-                  <>
-                    <h2
-                      id={coachQuestionPending ? undefined : 'plu-notice-menu-title'}
-                      className="plu-notice-menu__title"
-                    >
-                      {t('account.profileNotice.title')}
-                    </h2>
-                    <p className="plu-notice-menu__lead">
-                      {t('account.profileNotice.lead', {
-                        fields: noticeFieldLabels(profileNotice, t) || '—',
-                      })}
-                    </p>
-                    {profileNotice.message ? (
-                      <p className="plu-notice-menu__message">{profileNotice.message}</p>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="plu-notice-menu__action"
-                      onClick={() => go('profile')}
-                    >
-                      {t('account.profileNotice.action')}
-                    </button>
-                  </>
-                ) : coachQuestionPending ? null : (
-                  <>
-                    <h2 id="plu-notice-menu-title" className="plu-notice-menu__title">
-                      {t('nav.noticesEmptyTitle')}
-                    </h2>
-                    <p className="plu-notice-menu__lead">{t('nav.noticesEmpty')}</p>
-                  </>
-                )}
-              </div>
+              <NoticeCenter
+                coachQuestionPending={coachQuestionPending}
+                fieldLabels={noticeFieldLabels(profileNotice, t)}
+                onNavigate={go}
+                profileNotice={profileNotice}
+                profileNoticeUnread={profileNoticeUnread}
+                t={t}
+                titleId="plu-notice-menu-title"
+              />
             </m.div>
           ) : null}
         </AnimatePresence>,
@@ -1420,24 +1479,41 @@ export default function NavbarPublic({
                 </m.header>
 
                 <div className="plu-drawer__scroll">
+                  {hasAccount && (coachQuestionPending || profileNotice) ? (
+                    <section className="plu-drawer__notices" aria-labelledby="plu-drawer-notices-title">
+                      <NoticeCenter
+                        coachQuestionPending={coachQuestionPending}
+                        fieldLabels={noticeFieldLabels(profileNotice, t)}
+                        onNavigate={go}
+                        profileNotice={profileNotice}
+                        profileNoticeUnread={profileNoticeUnread}
+                        t={t}
+                        titleId="plu-drawer-notices-title"
+                        variant="drawer"
+                      />
+                    </section>
+                  ) : null}
                   <LayoutGroup id={`plu-drawer-nav-${locale}`}>
                     <nav className="plu-drawer__nav" aria-label={t('nav.mobileMenu')}>
                       <div className="plu-drawer__nav-primary">
                         <div className="plu-drawer__program">
-                          {competitionItems
-                            .filter((item) => item.key !== 'events')
-                            .map((item, index) => (
-                              <DrawerRow
-                                key={item.key}
-                                feature
-                                active={item.active}
-                                delay={MOTION_STAGGER.stepFast * (index + 1)}
-                                description={item.hint}
-                                onClick={() => navigateNavItem(item)}
-                              >
-                                {item.label}
-                              </DrawerRow>
-                            ))}
+                          {[
+                            ...competitionItems.filter(
+                              (item) => !FIXED_COMPETITION_KEYS.has(item.key),
+                            ),
+                            ...competitionItems.filter((item) => item.key === 'national'),
+                          ].map((item, index) => (
+                            <DrawerRow
+                              key={item.key}
+                              feature
+                              active={item.active}
+                              delay={MOTION_STAGGER.stepFast * (index + 1)}
+                              description={item.hint}
+                              onClick={() => navigateNavItem(item)}
+                            >
+                              {item.label}
+                            </DrawerRow>
+                          ))}
                         </div>
                         <div className="plu-drawer__index">
                           <DrawerRow
@@ -1506,6 +1582,23 @@ export default function NavbarPublic({
                     <LanguageToggle compact />
                   </div>
 
+                  {/* El staff entra al panel desde acá; la ficha de abajo es
+                      siempre su perfil. Antes la ficha llevaba al panel y en
+                      el teléfono no quedaba ningún camino a la cuenta. */}
+                  {hasAccount && (adminSession || athleteWithStaffBridge) ? (
+                    <button
+                      type="button"
+                      className={`plu-drawer__footer-link plu-drawer__footer-link--admin${
+                        activeView === 'admin' ? ' is-active' : ''
+                      }`}
+                      aria-current={activeView === 'admin' ? 'page' : undefined}
+                      onClick={() => go('admin')}
+                    >
+                      <LayoutDashboard size={15} strokeWidth={1.6} aria-hidden />
+                      <span>{t('nav.admin')}</span>
+                    </button>
+                  ) : null}
+
                   {hasAccount ? (
                     <div className="plu-drawer__footer-account">
                       <button
@@ -1514,9 +1607,8 @@ export default function NavbarPublic({
                         aria-label={`${sessionFullName || t('nav.myProfile')} · ${sessionRoleEyebrow}${
                           sessionIdentity.staffAccess ? ` · ${t('nav.roleStaffAccess')}` : ''
                         }`}
-                        onClick={() =>
-                          go(athleteWithStaffBridge ? 'admin' : adminSession ? 'admin' : 'profile')
-                        }
+                        aria-current={activeView === 'profile' ? 'page' : undefined}
+                        onClick={() => go('profile')}
                       >
                         <span className="plu-drawer__account-avatar" aria-hidden>
                           {sessionPhoto ? <img src={sessionPhoto} alt="" /> : sessionInitialLetter}

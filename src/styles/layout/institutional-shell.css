@@ -4,9 +4,9 @@
    ========================================================= */
 
 .skip-link {
-  background: var(--institution-gold);
+  background: var(--color-brand-action);
   border-radius: 0 0 var(--institution-radius-control) var(--institution-radius-control);
-  color: #111419;
+  color: var(--color-brand-action-text);
   font-size: 13px;
   font-weight: 700;
   left: var(--institution-gutter);
@@ -89,7 +89,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 /* Prefijo .site-header para ganar a reglas genéricas de header.css. */
 .site-header.site-header--institutional {
-  animation: institutional-header-enter 340ms var(--ease-out) backwards;
   /* Liquid glass: blur estático (barato). El settle es background/sombra inset,
      no borde duro ni blur animado por frame. */
   backdrop-filter: none;
@@ -293,7 +292,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-global-nav__brand {
   --brand-emblem-hover: 1;
-  animation: institutional-header-item-enter 320ms var(--ease-out) 30ms both;
   align-items: center;
   display: inline-grid;
   flex: none;
@@ -422,7 +420,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 }
 
 .plu-global-nav__desktop {
-  animation: institutional-header-item-enter 320ms var(--ease-out) 60ms both;
   align-items: stretch;
   display: flex;
   flex: 1 1 auto;
@@ -434,22 +431,19 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   position: relative;
 }
 
-/* Indicador activo: regla dorada corta bajo el label (editorial, no full-bleed). */
+/* Indicador activo: regla corta bajo el label (editorial, no full-bleed).
+   Anclada al centro del link, igual que la de hover: cae a la misma
+   distancia del texto con el header alto o compacto. */
 .plu-global-nav__indicator {
   background: var(--institution-gold);
-  border-radius: 1px;
-  bottom: 6px;
-  height: 1px;
-  left: 24%;
-  opacity: 0.9;
+  border-radius: 2px;
+  box-shadow: none;
+  height: 2px;
+  left: var(--nav-rule-inset, 15px);
   pointer-events: none;
   position: absolute;
-  right: 24%;
-  box-shadow: none;
-}
-
-.site-header--scrolled .plu-global-nav__indicator {
-  bottom: 5px;
+  right: var(--nav-rule-inset, 15px);
+  top: calc(50% + 13px);
 }
 
 /* El emblema ya es un sello cerrado: sin anillo dorado extra en activo. */
@@ -507,50 +501,35 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   }
 }
 
-/* Hover: velo de vidrio detrás del label + hairline dorado. El layoutId
-   mueve la cápsula; el hairline es ::after para no pelear con ese transform. */
+/* Hover: una sola regla bajo el label, la misma que marca el activo pero más
+   tenue. Sin cápsula de fondo: velo + hairline a la vez competían y el velo
+   quedaba descentrado del texto. La caja se centra en el alto del link
+   (top/bottom 0 + margin auto) y la regla cae a la misma distancia del label
+   que la del activo. El layoutId mueve la caja; la regla es ::after para no
+   pelear con ese transform. */
 .plu-global-nav__hover-pill {
-  background: color-mix(in srgb, #fff 7%, transparent);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent);
+  bottom: 0;
   height: 28px;
-  left: 6px;
+  left: 0;
+  margin-block: auto;
   pointer-events: none;
   position: absolute;
-  right: 6px;
-  top: 10px;
+  right: 0;
+  top: 0;
   z-index: 0;
 }
 
 .plu-global-nav__hover-pill::after {
   animation: institutional-nav-filament var(--motion-base) var(--ease-cinematic) both;
-  background: color-mix(in srgb, var(--institution-gold) 52%, transparent);
-  border-radius: 1px;
-  bottom: -5px;
+  background: color-mix(in srgb, var(--institution-gold) 55%, transparent);
+  border-radius: 2px;
+  bottom: -1px;
   content: '';
-  height: 1px;
-  left: 16%;
+  height: 2px;
+  left: var(--nav-rule-inset, 15px);
   position: absolute;
-  right: 16%;
+  right: var(--nav-rule-inset, 15px);
   transform-origin: center;
-}
-
-.site-header--scrolled .plu-global-nav__hover-pill {
-  height: 26px;
-  top: 8px;
-}
-
-.site-header--scrolled .plu-global-nav__hover-pill::after {
-  bottom: -5px;
-}
-
-[data-theme='light'] .plu-global-nav__hover-pill {
-  background: color-mix(in srgb, var(--institution-gold) 9%, #fff);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 88%, transparent);
-}
-
-[data-theme='light'] .plu-global-nav__hover-pill::after {
-  background: var(--institution-gold);
 }
 
 .plu-global-nav__link.is-active .plu-global-nav__hover-pill {
@@ -696,7 +675,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 .plu-nav-menu__label,
 .plu-resources-menu__group > p {
   color: var(--institution-text-muted);
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;
@@ -813,7 +792,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-competition-menu__head > p {
   color: var(--institution-text-muted);
-  font-size: 9px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;
@@ -852,7 +831,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-nav-menu__copy small {
   color: var(--institution-text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 400;
   hyphens: none;
   line-height: 1.4;
@@ -890,7 +869,7 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 [data-theme='light'] .plu-resources-menu__head button {
   background: color-mix(in srgb, var(--institution-gold) 8%, #fff);
   border-color: color-mix(in srgb, var(--institution-gold) 28%, rgba(15, 17, 23, 0.1));
-  color: var(--plu-gold-600);
+  color: var(--color-accent-ink);
 }
 
 [data-theme='light'] .plu-resources-menu__head button:hover {
@@ -1032,7 +1011,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 }
 
 .plu-global-nav__actions {
-  animation: institutional-header-item-enter 320ms var(--ease-out) 95ms both;
   align-items: center;
   display: flex;
   flex: none;
@@ -1172,16 +1150,18 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   outline-offset: 2px;
 }
 
-/* Acceder: único uppercase del rail — ancla de acción sin pelear con los links */
+/* Acceder: la acción del rail. Sólida, con el color de acción de la marca
+   (celeste en dark, azul nacional en light): antes era un contorno tenue que
+   se perdía entre los links. Único uppercase del rail. */
 .plu-global-nav__login {
   align-items: center;
-  background: color-mix(in srgb, var(--institution-gold) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 52%, var(--institution-border));
-  border-top-color: color-mix(in srgb, #fff 36%, var(--institution-gold));
-  border-bottom-color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-border));
+  background: var(--color-brand-action);
+  border: 1px solid transparent;
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent);
-  color: var(--institution-text);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent),
+    0 6px 16px -10px color-mix(in srgb, var(--color-brand-action) 70%, transparent);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   flex: none;
@@ -1215,17 +1195,9 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
 
 .plu-global-nav__login:hover,
 .plu-global-nav__login.is-active {
-  background: color-mix(in srgb, var(--institution-gold) 18%, transparent);
-  border-color: color-mix(in srgb, var(--institution-gold) 82%, var(--institution-border));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 42%, transparent);
-  color: var(--institution-text);
+  background: var(--color-brand-action-hover);
+  color: var(--color-brand-action-text);
   text-decoration: none;
-}
-
-[data-theme='light'] .plu-global-nav__login:hover,
-[data-theme='light'] .plu-global-nav__login.is-active {
-  background: color-mix(in srgb, var(--institution-gold) 12%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 65%, transparent);
 }
 
 .plu-global-nav__login:active {
@@ -1251,18 +1223,6 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   }
 }
 
-.site-header--institutional.site-header--over-hero:not(.site-header--scrolled)
-  .plu-global-nav__login {
-  background: color-mix(in srgb, var(--institution-gold) 14%, transparent);
-  border-color: color-mix(in srgb, var(--institution-gold) 68%, transparent);
-  color: var(--institution-text);
-}
-
-[data-theme='light']
-  .site-header--institutional.site-header--over-hero:not(.site-header--scrolled)
-  .plu-global-nav__login {
-  border-color: color-mix(in srgb, var(--institution-gold) 55%, rgba(15, 17, 23, 0.18));
-}
 
 .plu-global-nav__account {
   align-items: center;
@@ -1369,8 +1329,11 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   width: 100%;
 }
 
+/* Tres pulsos al aparecer el aviso y después quieto: el punto ya dice "hay
+   algo sin leer". Un pulso sin fin en el navbar de todas las páginas era un
+   loop permanente en pantalla. */
 .plu-global-nav__notice-dot {
-  animation: institutional-notice-pulse 1.6s var(--ease-out) infinite;
+  animation: institutional-notice-pulse 1.6s var(--ease-out) 3;
   background: var(--color-brand-gold);
   border: 2px solid var(--institution-canvas, var(--color-bg-primary));
   border-radius: 999px;
@@ -1449,34 +1412,12 @@ html:has(.site-header--institutional) :where(a, button, input, select, textarea,
   outline-offset: var(--institution-focus-offset);
 }
 
-@keyframes institutional-header-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes institutional-session-shimmer {
   from {
     background-position: 130% 0;
   }
   to {
     background-position: -90% 0;
-  }
-}
-
-@keyframes institutional-header-item-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -2020,7 +1961,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__cta-copy small {
   color: var(--institution-gold);
-  font-size: 10px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.18em;
   line-height: 1.2;
@@ -2183,7 +2124,7 @@ html.plu-drawer-open body {
 .plu-drawer__program .plu-drawer__row--feature .plu-drawer__row-copy small {
   color: var(--color-brand-gold-ink);
   font-family: var(--font-family);
-  font-size: 10.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.1em;
   opacity: 0.75;
@@ -2442,7 +2383,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__account-hint {
   color: color-mix(in srgb, var(--institution-gold) 78%, var(--institution-text-muted));
-  font-size: 9.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 550;
   letter-spacing: 0.1em;
   line-height: 1.2;
@@ -2536,6 +2477,32 @@ html.plu-drawer-open body {
 .plu-drawer__footer-link:hover,
 .plu-drawer__footer-link.is-active {
   color: var(--institution-text);
+}
+
+/* Acceso del staff al panel: ocupa el hueco a la derecha de tema/idioma. */
+.plu-drawer__footer-link--admin {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  gap: 6px;
+  justify-self: end;
+  min-height: 44px;
+  padding: 0 2px;
+}
+
+.plu-drawer__footer-link--admin:focus-visible {
+  border-radius: 6px;
+  color: var(--institution-text);
+  outline: 2px solid var(--institution-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.plu-drawer__footer-link--admin.is-active span {
+  text-decoration: underline;
+  text-decoration-color: var(--institution-gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
 }
 
 .plu-drawer__footer-link:active {
@@ -2676,6 +2643,11 @@ html.plu-drawer-open body {
   text-transform: uppercase;
 }
 
+/* Piso de lectura: el kicker de sección usa el tamaño de eyebrow del sistema. */
+.institutional-kicker {
+  font-size: var(--type-eyebrow);
+}
+
 .institutional-hero__eyebrow span {
   color: inherit;
   font-variant-numeric: tabular-nums;
@@ -2684,13 +2656,15 @@ html.plu-drawer-open body {
 
 .institutional-hero h1 {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4.2vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
+  /* Titular display en Barlow, como las portadas (Argentine Strength). */
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
-  max-width: 13ch;
+  max-width: 14ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -2787,12 +2761,16 @@ html.plu-drawer-open body {
   margin: 2px 0 0;
 }
 
+/* Título de sección: la misma voz display que las portadas (Barlow). */
 .institutional-section-head h2 {
   color: var(--institution-text);
-  font-size: clamp(25px, 3vw, 38px);
-  font-weight: 720;
-  letter-spacing: -0.04em;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.96;
   margin: 0;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -2823,13 +2801,17 @@ html.plu-drawer-open body {
     transform var(--motion-fast) var(--ease-out);
 }
 
+/* Acción principal con los tokens de acción: en light el fondo es azul
+   nacional y el texto blanco (antes quedaba texto oscuro sobre azul marino). */
 .institutional-button--primary {
-  background: var(--institution-gold);
-  border-color: var(--institution-gold);
-  color: #111419;
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
 }
 
 .institutional-button--primary:hover {
+  background: var(--color-brand-action-hover);
+  border-color: var(--color-brand-action-hover);
   transform: translateY(-1px);
 }
 
@@ -2851,8 +2833,8 @@ html.plu-drawer-open body {
   color: var(--footer-text, var(--institution-text));
   padding: 0;
   position: relative;
-  border-top: 1px solid color-mix(in srgb, var(--plu-gold-500) 15%, transparent);
-  box-shadow: inset 0 1px 15px color-mix(in srgb, var(--plu-gold-500) 2%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--color-accent) 15%, transparent);
+  box-shadow: inset 0 1px 15px color-mix(in srgb, var(--color-accent) 2%, transparent);
 }
 
 .institutional-footer__rule {
@@ -2865,7 +2847,9 @@ html.plu-drawer-open body {
 
 .institutional-footer__inner {
   margin: 0 auto;
-  max-width: 1200px;
+  /* La columna de las páginas (--max-width-content menos el gutter): el logo,
+     el directorio y el cierre arrancan en el mismo borde que el contenido. */
+  max-width: var(--max-width-content);
   padding: clamp(64px, 10vw, 120px) var(--institution-gutter) 32px;
   display: flex;
   flex-direction: column;
@@ -2902,107 +2886,115 @@ html.plu-drawer-open body {
 
 .institutional-footer__chapter {
   color: var(--footer-heading, var(--institution-text-muted));
-  font-size: 9.5px;
+  font-size: var(--type-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
   line-height: 1.4;
   text-transform: uppercase;
 }
 
+/* Cierre "Próximo intento": banda oscura a sangre en los dos temas
+   (.surface-dark-island redeclara texto y acción) con el magnesio como único
+   material (.bg-surface--chalk, backgrounds.css). Titular display en Barlow,
+   una acción principal y el correo como secundaria. */
 .institutional-footer__cta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  position: relative;
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: clamp(72px, 11vw, 148px) var(--institution-gutter) clamp(64px, 9vw, 120px);
   width: 100%;
 }
 
-.institutional-footer__cta::before {
+/* Nacional no lleva este cierre: con la página completa ya termina en su propia
+   banda de acción ("Afiliarme" sobre midnight) y en modo "Próximamente" es una
+   sola portada oscura. En los dos casos quedarían dos bandas oscuras pegadas. */
+body:has(.national-page) .institutional-footer__cta {
   display: none;
 }
 
+.institutional-footer__cta-inner {
+  margin: 0 auto;
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+}
+
 .institutional-footer__kicker {
-  color: color-mix(in srgb, var(--institution-gold) 80%, transparent);
+  color: var(--color-accent);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.2em;
-  margin: 0 0 16px;
+  margin: 0 0 clamp(14px, 1.6vw, 20px);
   text-transform: uppercase;
 }
 
 .institutional-footer__cta h2 {
-  color: var(--footer-text-hover, var(--institution-text));
-  font-family: var(--font-display, inherit);
-  font-size: clamp(3rem, 8vw, 7rem);
-  font-weight: 400;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-xl);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
-  max-width: 100%;
+  max-width: 12ch;
+  text-transform: uppercase;
   text-wrap: balance;
-  /* Mismo gesto que en dark (tinta plena que se atenúa), en la tinta clara.
-     El degradé oro 400→600 sobre el fondo claro del footer arrancaba en
-     ~1.4:1: el titular más grande del sitio era el menos legible. */
-  background: linear-gradient(
-    135deg,
-    var(--institution-text),
-    color-mix(in srgb, var(--institution-text) 62%, transparent)
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-[data-theme='dark'] .institutional-footer__cta h2 {
-  background: linear-gradient(135deg, #fff, rgba(255, 255, 255, 0.4));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .institutional-footer__cta-row {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 32px;
-  margin-top: 32px;
+  gap: 12px 32px;
+  margin-top: clamp(28px, 3.4vw, 44px);
 }
 
+/* Base .btn .btn--gold: en la isla oscura la acción resuelve a celeste. */
 .institutional-footer__action-editorial {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--footer-text-hover, var(--institution-text));
-  display: inline-flex;
-  font-family: var(--font-family);
-  font-size: 16px;
-  font-weight: 600;
-  gap: 12px;
-  justify-content: center;
-  letter-spacing: 0.02em;
-  padding: 0;
-  text-decoration: none;
-  transition: opacity var(--motion-fast) var(--ease-out);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  min-height: 52px;
+  padding-inline: 28px;
+  text-transform: uppercase;
 }
 
-.institutional-footer__action-editorial:hover {
-  opacity: 0.6;
-}
-
-/* Fallback base if needed */
-
+/* Correo como secundaria: rótulo chico arriba y dirección debajo, con la
+   regla bajo la dirección. Queda a la altura del botón (52px). */
 .institutional-footer__mail-editorial {
-  align-items: center;
-  color: var(--footer-text-muted, var(--institution-text-muted));
-  display: inline-flex;
+  color: var(--color-text-secondary);
+  display: inline-grid;
+  gap: 4px;
   min-height: 44px;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
   text-decoration: none;
   transition: color var(--motion-fast) var(--ease-out);
 }
 
+.institutional-footer__mail-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.institutional-footer__mail-address {
+  border-bottom: 1px solid var(--color-border);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding-bottom: 4px;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
 .institutional-footer__mail-editorial:hover {
-  color: var(--footer-text-hover, var(--institution-text));
+  color: var(--color-text-primary);
+}
+
+.institutional-footer__mail-editorial:hover .institutional-footer__mail-address {
+  border-color: var(--color-accent);
+}
+
+.institutional-footer__mail-editorial:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
 }
 
 .institutional-footer__directory {
@@ -3320,15 +3312,8 @@ html.plu-drawer-open body {
     letter-spacing: -0.008em;
   }
 
-  .plu-global-nav__hover-pill {
-    height: 26px;
-    left: 4px;
-    right: 4px;
-    top: 9px;
-  }
-
-  .plu-global-nav__indicator {
-    bottom: 6px;
+  .plu-global-nav__desktop {
+    --nav-rule-inset: 13px;
   }
 
   .plu-global-nav__actions {
@@ -3442,15 +3427,8 @@ html.plu-drawer-open body {
     letter-spacing: -0.006em;
   }
 
-  .plu-global-nav__hover-pill {
-    height: 24px;
-    left: 3px;
-    right: 3px;
-    top: 8px;
-  }
-
-  .plu-global-nav__indicator {
-    bottom: 5px;
+  .plu-global-nav__desktop {
+    --nav-rule-inset: 9px;
   }
 
   .plu-global-nav__actions {
@@ -4158,9 +4136,8 @@ html.plu-drawer-open body {
   }
 
   .institutional-hero h1 {
-    font-size: clamp(32px, 10vw, 42px);
-    letter-spacing: -0.045em;
-    max-width: 13ch;
+    font-size: clamp(40px, 12vw, 56px);
+    max-width: 14ch;
   }
 
   .institutional-hero--solo h1 {
@@ -4194,10 +4171,6 @@ html.plu-drawer-open body {
     grid-template-columns: 1fr;
   }
 
-  .institutional-section-head h2 {
-    font-size: 26px;
-  }
-
   .institutional-footer__inner {
     padding-inline: var(--institution-gutter);
   }
@@ -4208,15 +4181,13 @@ html.plu-drawer-open body {
     max-width: none;
   }
   .institutional-footer__cta {
-    border-top: 1px solid var(--footer-border, var(--institution-border));
-    margin-top: 4px;
-    padding: 22px 0 0;
-  }
-  .institutional-footer__cta::before {
-    display: none;
+    padding-block: 64px 56px;
   }
   .institutional-footer__cta h2 {
-    max-width: 16ch;
+    font-size: clamp(48px, 15vw, 72px);
+  }
+  .institutional-footer__action-editorial {
+    width: 100%;
   }
   .institutional-footer__directory {
     gap: 0;
@@ -4438,30 +4409,34 @@ html.plu-drawer-open body {
 
 .plu-profile-menu__header {
   align-items: center;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--institution-gold) 28%, var(--institution-border));
+  border-bottom: 1px solid var(--institution-border);
   display: flex;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 14px;
+  padding: 16px 18px;
 }
 
+/* Mismo monograma que la ficha de la cuenta: obsidiana, aro fino celeste. */
 .plu-profile-menu__avatar {
   align-items: center;
-  background: color-mix(in srgb, var(--institution-surface-raised) 80%, transparent);
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 50%, var(--institution-border));
+  background:
+    radial-gradient(120% 90% at 30% 15%, rgba(185, 227, 250, 0.16), transparent 60%),
+    linear-gradient(160deg, #1b2a40 0%, #0d1522 100%);
   border-radius: 999px;
-  color: var(--institution-text);
+  box-shadow:
+    0 0 0 1px rgba(185, 227, 250, 0.22),
+    0 0 0 4px rgba(185, 227, 250, 0.06);
+  color: var(--plu-ice-white, #f5faff);
   display: flex;
   flex: none;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  height: 40px;
+  font-family: var(--font-headline);
+  font-size: 18px;
+  font-weight: var(--font-headline-weight);
+  height: 44px;
   justify-content: center;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.06em;
   overflow: hidden;
   text-transform: uppercase;
-  width: 40px;
+  width: 44px;
 }
 
 .plu-profile-menu__avatar img {
@@ -4478,8 +4453,8 @@ html.plu-drawer-open body {
 }
 
 .plu-profile-menu__eyebrow {
-  color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-text-muted));
-  font-size: 10px;
+  color: var(--institution-text-muted);
+  font-size: var(--type-eyebrow);
   font-weight: 700;
   letter-spacing: 0.14em;
   margin: 0;
@@ -4569,23 +4544,20 @@ html.plu-drawer-open body {
 }
 
 .plu-notice-menu {
-  /* Vidrio PLU (ver plu-glass.css): mismo material que el header. */
-  background: var(--plu-glass-sheen), var(--plu-glass-fill);
-  -webkit-backdrop-filter: var(--plu-glass-blur);
-  backdrop-filter: var(--plu-glass-blur);
-  border: 1px solid var(--plu-glass-border);
-  border-radius: 20px;
-  box-shadow: var(--plu-glass-shadow);
-  display: flex;
-  flex-direction: column;
+  /* Superficie sólida del tema: el contenido (NoticeCenter) trae su propio
+     ritmo de reglas; acá solo forma, sombra y posición. */
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--elevation-lg, 0 24px 48px rgba(0, 0, 0, 0.28));
   overflow: hidden;
-  padding: 0;
   position: fixed;
   transform-origin: top right;
-  width: min(320px, calc(100vw - 24px));
+  width: min(360px, calc(100vw - 24px));
   z-index: var(--z-dropdown);
 }
 
+/* Puente invisible entre la campana y el menú: el cursor no lo cierra. */
 .plu-notice-menu::before {
   content: '';
   height: 12px;
@@ -4595,112 +4567,10 @@ html.plu-drawer-open body {
   top: -12px;
 }
 
-.plu-notice-menu__header {
-  align-items: center;
-  border-bottom: 1px solid var(--plu-glass-divider);
-  display: flex;
-  gap: 12px;
-  padding: 14px 18px 12px;
-}
-
-.plu-notice-menu__mark {
-  --plu-glass-mark-size: 34px;
-}
-
-.plu-notice-menu__heading {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.plu-notice-menu__eyebrow {
-  color: color-mix(in srgb, var(--institution-gold) 78%, var(--institution-text));
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  margin: 0;
-  text-transform: uppercase;
-}
-
-.plu-notice-menu__org {
-  color: var(--institution-text-muted);
-  font-size: 12px;
-  line-height: 1.3;
-  margin: 0;
-}
-
-.plu-notice-menu__body {
-  display: grid;
-  gap: 8px;
-  padding: 18px 18px 20px;
-}
-
-/* Más de un aviso: cada uno es un bloque, separado por una regla fina. */
-.plu-notice-menu__item {
-  display: grid;
-  gap: 8px;
-}
-
-.plu-notice-menu__item + .plu-notice-menu__title {
-  border-top: 1px solid var(--institution-border);
-  margin-top: 6px;
-  padding-top: 14px;
-}
-
-.plu-notice-menu__title {
-  color: var(--institution-text);
-  font-family: var(--font-display);
-  font-size: 1.08rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  margin: 0;
-}
-
-.plu-notice-menu__lead {
-  color: var(--institution-text-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0;
-  max-width: 34ch;
-}
-
-.plu-notice-menu__message {
-  border-left: 2px solid var(--color-brand-gold, var(--institution-gold));
-  color: var(--institution-text);
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 2px 0 4px;
-  padding: 0 0 0 12px;
-}
-
-.plu-notice-menu__action {
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 55%, var(--institution-border));
-  border-radius: 999px;
-  color: var(--institution-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  justify-self: start;
-  margin-top: 6px;
-  min-height: 40px;
-  padding: 8px 18px;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
-}
-
-.plu-notice-menu__action:hover {
-  background: color-mix(in srgb, var(--institution-gold) 12%, transparent);
-  border-color: color-mix(in srgb, var(--institution-gold) 72%, var(--institution-border));
-}
-
-.plu-notice-menu__action:focus-visible {
-  outline: 2px solid var(--institution-focus, var(--color-focus-ring));
-  outline-offset: 2px;
+.plu-drawer__notices {
+  border-bottom: 1px solid var(--institution-border);
+  margin-bottom: 8px;
+  padding-bottom: 4px;
 }
 
 @media (max-width: 799px) {
@@ -4817,9 +4687,9 @@ html.plu-drawer-open body {
   }
 }
 
-/* Barrido de luz: pasa una vez al montar y no vuelve. */
+/* Barrido de luz: lo dispara la intro (ver "Header · intro"); en reposo no se ve. */
 .site-header.site-header--institutional::after {
-  animation: institutional-header-sheen 1400ms var(--ease-cinematic) 420ms 1 both;
+  opacity: 0;
   background: linear-gradient(
     105deg,
     transparent 38%,
@@ -4847,56 +4717,9 @@ html.plu-drawer-open body {
   );
 }
 
-/* Rail: cada link entra con su propio retardo, sin mover el layout. */
-.plu-global-nav__desktop > * {
-  animation: institutional-header-item-enter 460ms var(--ease-cinematic) both;
-}
-
-.plu-global-nav__desktop > :nth-child(1) {
-  animation-delay: 140ms;
-}
-.plu-global-nav__desktop > :nth-child(2) {
-  animation-delay: 190ms;
-}
-.plu-global-nav__desktop > :nth-child(3) {
-  animation-delay: 240ms;
-}
-.plu-global-nav__desktop > :nth-child(4) {
-  animation-delay: 290ms;
-}
-.plu-global-nav__desktop > :nth-child(5) {
-  animation-delay: 340ms;
-}
-.plu-global-nav__desktop > :nth-child(n + 6) {
-  animation-delay: 390ms;
-}
-
 /* Hover del emblema: el sello respira un poco más y el rail dorado se enciende. */
 .plu-global-nav__brand:hover ~ .plu-global-nav__rail {
   opacity: 0.9;
-}
-
-/* Acceder: brillo dorado que cruza el botón al pasar el cursor. */
-.plu-global-nav__login {
-  background-image: linear-gradient(
-    110deg,
-    transparent 35%,
-    color-mix(in srgb, var(--institution-gold) 34%, transparent) 50%,
-    transparent 65%
-  );
-  background-position: 160% 0;
-  background-repeat: no-repeat;
-  background-size: 260% 100%;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    background-position 720ms var(--ease-cinematic),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.plu-global-nav__login:hover {
-  background-position: -60% 0;
 }
 
 @keyframes institutional-header-sheen {
@@ -4958,4 +4781,211 @@ html.plu-drawer-open body {
   .site-header.site-header--institutional::before {
     display: none;
   }
+}
+
+/* ── Header · intro ─────────────────────────────────
+   La cápsula nace del sello: arranca como un círculo alrededor del escudo, que
+   se estampa, y se despliega hacia la derecha como un telón. Lo de adentro
+   aparece en orden de lectura (wordmark → divisor → secciones → preferencias y
+   cuenta → Acceder) y un único brillo cierra la secuencia.
+
+   - Una vez por sesión de navegador (`data-intro="full"`, lo decide
+     NavbarPublic). Las cargas siguientes entran con un fundido corto
+     (`data-intro="quiet"`): el show no se repite en cada recarga.
+   - Todo con `animation-fill-mode: backwards`: al terminar no queda ningún
+     clip-path ni transform aplicado (los menús desplegables no se recortan y el
+     hover del sello sigue funcionando).
+   - Sólo transform, opacity y clip-path. Sin intro con "reducir movimiento" ni
+     con el nivel de motion bajo (modo Rendimiento o equipo lento).
+   ────────────────────────────────────────────────── */
+
+.site-header-shell--institutional {
+  /* Círculo inicial: centrado en el sello (emblema de 40px con 15px de margen). */
+  --intro-seal-start: 5px;
+  --intro-seal-end: 65px;
+}
+
+.site-header-shell[data-intro='full'] .site-header.site-header--institutional {
+  animation: plu-header-unfurl 680ms var(--ease-cinematic) 80ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__emblem {
+  animation: plu-header-seal 560ms var(--ease-out) backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__wordmark {
+  animation: plu-header-wipe 520ms var(--ease-cinematic) 300ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__rail {
+  animation: plu-header-rail 360ms var(--ease-out) 380ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > * {
+  animation: plu-header-rise 440ms var(--ease-out) backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(1) {
+  animation-delay: 340ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(2) {
+  animation-delay: 390ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(3) {
+  animation-delay: 440ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(4) {
+  animation-delay: 490ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(5) {
+  animation-delay: 540ms;
+}
+.site-header-shell[data-intro='full'] .plu-global-nav__desktop > :nth-child(n + 6) {
+  animation-delay: 590ms;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__actions > *,
+.site-header-shell[data-intro='full'] .plu-global-nav__mobile-actions {
+  animation: plu-header-rise 440ms var(--ease-out) 600ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .plu-global-nav__actions > :last-child {
+  animation-delay: 660ms;
+}
+
+/* Acceder aterriza último: la acción es lo que la secuencia deja servido. */
+.site-header-shell[data-intro='full'] .plu-global-nav__login {
+  animation: plu-header-cta 520ms var(--ease-cinematic) 720ms backwards;
+}
+
+.site-header-shell[data-intro='full'] .site-header.site-header--institutional::after {
+  animation: institutional-header-sheen 1300ms var(--ease-cinematic) 760ms 1 both;
+}
+
+.site-header-shell[data-intro='quiet'] .site-header.site-header--institutional {
+  animation: plu-header-quiet 260ms var(--ease-out) backwards;
+}
+
+/* Solo recorte, sin desplazamiento: el escudo del arranque aterriza sobre el
+   sello y nada se puede mover debajo de él (src/lib/bootReveal.js). */
+@keyframes plu-header-unfurl {
+  0% {
+    clip-path: inset(0 calc(100% - var(--intro-seal-end)) 0 var(--intro-seal-start) round 999px);
+  }
+  100% {
+    /* Holgura negativa: al final del despliegue ya no recorta la sombra. */
+    clip-path: inset(-40px -40px -40px -40px round 999px);
+  }
+}
+
+@keyframes plu-header-seal {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes plu-header-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes plu-header-rail {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes plu-header-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes plu-header-cta {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes plu-header-quiet {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header-shell[data-intro] :is(
+      .site-header,
+      .plu-global-nav__emblem,
+      .plu-global-nav__wordmark,
+      .plu-global-nav__rail,
+      .plu-global-nav__desktop > *,
+      .plu-global-nav__actions > *,
+      .plu-global-nav__mobile-actions,
+      .plu-global-nav__login
+    ),
+  .site-header-shell[data-intro] .site-header.site-header--institutional::after {
+    animation: none;
+  }
+}
+
+/* ── Header · arranque ──────────────────────────────
+   Mientras index.html muestra el escudo de arranque (`data-boot='hold'`), la
+   intro del header espera en su primer cuadro: la cápsula es el círculo del
+   sello y el sello propio no se ve, porque el del arranque viaja hasta ahí
+   (src/lib/bootReveal.js). Al aterrizar, `data-boot='done'` suelta la intro y
+   la cápsula se despliega desde el escudo. Con el traspaso hecho
+   (`data-boot-handoff='seal'`) el sello ya llegó: no se vuelve a estampar. */
+
+html[data-boot='hold'] .site-header-shell[data-intro] :is(
+    .site-header,
+    .plu-global-nav__emblem,
+    .plu-global-nav__wordmark,
+    .plu-global-nav__rail,
+    .plu-global-nav__desktop > *,
+    .plu-global-nav__actions > *,
+    .plu-global-nav__mobile-actions,
+    .plu-global-nav__login
+  ),
+html[data-boot='hold'] .site-header-shell[data-intro] .site-header.site-header--institutional::after {
+  animation-play-state: paused;
+}
+
+html[data-boot='hold'] .plu-global-nav__emblem {
+  opacity: 0;
+}
+
+html[data-boot-handoff='seal'] .site-header-shell[data-intro='full'] .plu-global-nav__emblem {
+  animation: none;
 }

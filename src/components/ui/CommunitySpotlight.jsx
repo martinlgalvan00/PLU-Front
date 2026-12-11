@@ -6,6 +6,7 @@ import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { fetchCommunitySpotlight, formatMemberSince } from '../../services/communityService.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
+import Reveal from '../../motion/Reveal.tsx'
 import {
   MOTION_DISTANCE,
   MOTION_DURATION,
@@ -151,7 +152,12 @@ function RosterList({ members, recentLabel, emptyLabel, locale, reducedMotion, l
   )
 }
 
-export default function CommunitySpotlight({ onNavigate }) {
+/**
+ * `onEmpty`: se llama una vez si, ya cargado, no hay afiliados publicados ni
+ * cifras con valor. La portada lo usa para no mostrar la sección: sin padrón
+ * ni cifras, el titular repetía el pilar "Comunidad" de Quiénes somos.
+ */
+export default function CommunitySpotlight({ onNavigate, onEmpty }) {
   const { HOME_COMMUNITY } = useContent()
   const { locale, t } = useI18n()
   const { reducedMotion } = useMotionConfig()
@@ -193,10 +199,22 @@ export default function CommunitySpotlight({ onNavigate }) {
   }
 
   const visibleStats = visibleCommunityStats(stats, t)
+  // Sin afiliados publicados, la columna del padrón solo decía "todavía no
+  // hay": la sección queda en una columna y la invitación se lee sola.
+  const rosterEmpty = loaded && members.length === 0
+  const nothingToShow = rosterEmpty && visibleStats.length === 0
+
+  useEffect(() => {
+    if (nothingToShow) onEmpty?.()
+  }, [nothingToShow, onEmpty])
 
   return (
-    <article className="community-spotlight community-spotlight--editorial">
-      <header className="community-spotlight__intro">
+    <article
+      className={`community-spotlight community-spotlight--editorial${
+        rosterEmpty ? ' community-spotlight--solo' : ''
+      }`}
+    >
+      <Reveal as="header" className="community-spotlight__intro" direction="up">
         <p className="community-spotlight__eyebrow">{HOME_COMMUNITY.eyebrow}</p>
         <h2 className="community-spotlight__title">{HOME_COMMUNITY.title}</h2>
         <p className="community-spotlight__desc">{HOME_COMMUNITY.description}</p>
@@ -224,22 +242,22 @@ export default function CommunitySpotlight({ onNavigate }) {
           {HOME_COMMUNITY.cta}
           <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
         </button>
-      </header>
+      </Reveal>
 
-      <div className="community-spotlight__roster" aria-busy={!loaded || undefined}>
-        <p className="community-spotlight__roster-label">{HOME_COMMUNITY.recentLabel}</p>
+      {rosterEmpty ? null : (
+        <div className="community-spotlight__roster" aria-busy={!loaded || undefined}>
+          <p className="community-spotlight__roster-label">{HOME_COMMUNITY.recentLabel}</p>
 
-        <RosterList
-          members={members}
-          recentLabel={HOME_COMMUNITY.recentLabel}
-          emptyLabel={
-            loaded ? HOME_COMMUNITY.emptyRecentLabel : HOME_COMMUNITY.loadingRecentLabel
-          }
-          locale={locale}
-          reducedMotion={reducedMotion}
-          listVariants={listVariants}
-        />
-      </div>
+          <RosterList
+            members={members}
+            recentLabel={HOME_COMMUNITY.recentLabel}
+            emptyLabel={HOME_COMMUNITY.loadingRecentLabel}
+            locale={locale}
+            reducedMotion={reducedMotion}
+            listVariants={listVariants}
+          />
+        </div>
+      )}
     </article>
   )
 }

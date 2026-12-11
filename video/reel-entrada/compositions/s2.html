@@ -1,0 +1,65 @@
+<template>
+  <style>
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; src: url('assets/fonts/barlow-condensed-700.woff2') format('woff2'); }
+#root { position: absolute; inset: 0; font-family: Poppins, sans-serif; color: #f5faff; }
+.all { position: absolute; left: 0; top: 0; width: 1080px; height: 1160px; overflow: hidden; }
+.fx { position: absolute; width: 0; height: 0; }
+/* El teléfono: cuerpo de grafito, bisel negro, vidrio con un reflejo quieto. */
+.rig { position: absolute; left: 0; top: 0; }
+.device { position: relative; width: 404.4px; height: 840.2px; border-radius: 64px;
+  background: linear-gradient(150deg, #3a414b 0%, #161a20 22%, #0b0d11 60%, #262c35 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16), inset 0 0 0 5px #030405, 0 70px 120px -20px rgba(0,0,0,.75), 0 24px 44px rgba(0,0,0,.45); }
+.device i { position: absolute; width: 4px; border-radius: 2px; background: #2a3038; }
+.screen { position: absolute; left: 15px; top: 15px; width: 374.4px; height: 810.2px; border-radius: 50px; overflow: hidden; background: #05070a; }
+.screen--light { background: #f3f7fb; }
+.layer { position: absolute; inset: 0; }
+.screen video { position: absolute; left: 0; top: 0; width: 374.4px; height: 810.2px; display: block; }
+.glass { position: absolute; inset: 0; border-radius: 50px; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,.075) 0%, rgba(255,255,255,0) 34%, rgba(255,255,255,0) 78%, rgba(255,255,255,.035) 100%); }
+/* Toque como en una grabación de pantalla: yema + onda. */
+.touch { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; opacity: 0;
+  background: rgba(255,255,255,.42); box-shadow: 0 0 0 2px rgba(255,255,255,.7), 0 6px 18px rgba(0,0,0,.35); }
+.ripple { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; opacity: 0; border: 2px solid rgba(255,255,255,.8); }
+.glow { position: absolute; border-radius: 999px; opacity: 0; box-shadow: 0 0 0 3px #75bfea, 0 0 28px rgba(117,191,234,.65); }
+.title { position: absolute; left: 90px; right: 90px; margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; text-transform: uppercase; line-height: .9; color: #f5faff; }
+.title span { display: inline-block; }
+.meta { position: absolute; left: 92px; font: 600 28px/1 Poppins, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; }
+.scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 1200px; background: linear-gradient(to bottom, rgba(5,7,10,0) 0%, rgba(5,7,10,.55) 40%, rgba(5,7,10,.88) 100%); }
+
+  </style>
+  <div id="root" data-composition-id="s2" data-width="1080" data-height="1920" data-duration="6.6">
+    <svg class="fx"><filter id="s2-mb" x="-30%" y="0" width="160%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur id="s2-mbv" stdDeviation="0 0"/></filter></svg>
+    <div id="s2-all" class="all" style="filter:url(#s2-mb)">
+    <div id="s2-d" class="rig"><div id="s2-d-hand"><div class="device"><i style="left:-3px;top:190px;height:64px"></i><i style="left:-3px;top:270px;height:64px"></i><i style="right:-3px;top:230px;height:104px"></i><div class="screen"><div id="s2-sealed" class="layer"><video id="s2-sealed-v" class="clip" data-start="0" data-duration="2.7" data-media-start="0.3" muted playsinline src="assets/phone/sealed.mp4"></video></div><div id="s2-live" class="layer"><video id="s2-live-v" class="clip" data-start="2.5" data-duration="4.1" data-media-start="0.0" muted playsinline src="assets/phone/wallet.mp4"></video></div><span class="glass"></span></div></div></div></div>
+    </div>
+  </div>
+  <script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#s2-all", { y: 520, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "power3.out" }, 0);
+  tl.set("#s2-d", { x: 287.2, y: 281.2, scale: 1.25, transformOrigin: "0 0" }, 0);
+  tl.set("#s2-live", { opacity: 0 }, 0);
+  tl.fromTo("#s2-d-hand", { x: 0, y: 0, rotation: 0 }, { x: 5.0, y: -4.0, rotation: 0.35, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: 3 }, 0);
+  // Acercamiento lento a la cuenta regresiva (el reloj corre en la toma).
+  tl.to("#s2-d", { ...{ x: 228.2, y: 254.6, scale: 1.75, transformOrigin: "0 0" }, duration: 2.2, ease: "sine.inOut" }, 0.3);
+  // El candado cede: corte seco al pase vivo y la cámara retrocede mientras el QR se imprime.
+  tl.set("#s2-live", { opacity: 1 }, 2.5);
+  tl.fromTo("#s2-d", { ...{ x: 127.0, y: 140.2, scale: 1.95, transformOrigin: "0 0" } }, { ...{ x: 243.5, y: 243.0, scale: 1.4, transformOrigin: "0 0" }, duration: 0.9, ease: "power3.out", immediateRender: false }, 2.5);
+  tl.to("#s2-d", { ...{ x: 222.3, y: 224.7, scale: 1.5, transformOrigin: "0 0" }, duration: 3.0, ease: "sine.inOut" }, 3.4);
+  tl.to("#s2-all", { x: -1080, duration: 0.28, ease: "power3.in" }, 6.32);
+  // Desenfoque de movimiento: tope 22 px, sólo en los barridos; se recalcula en cada cuadro buscado.
+  const MB = document.getElementById("s2-mbv");
+  const WINS = [[6.32, 0.28, 'out']];
+  const blurAt = (t) => {
+    let v = 0;
+    for (const [a, d, k] of WINS) {
+      if (t < a || t > a + d) continue;
+      const p = (t - a) / d;
+      v = Math.max(v, 22 * (k === "in" ? (1 - p) ** 2 : k === "out" ? p ** 2 : Math.sin(Math.PI * p)));
+    }
+    return v;
+  };
+  tl.eventCallback("onUpdate", () => MB && MB.setAttribute("stdDeviation", blurAt(tl.time()).toFixed(2) + " 0"));
+  if (MB) MB.setAttribute("stdDeviation", blurAt(0).toFixed(2) + " 0");
+  window.__timelines["s2"] = tl;
+  </script>
+</template>

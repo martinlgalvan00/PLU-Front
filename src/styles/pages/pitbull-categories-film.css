@@ -392,12 +392,48 @@
     top: max(calc(var(--header-height, 72px) + 24px), calc(50vh - 220px));
   }
 
+  /* Filas al ritmo de la lectura, no de un scroll largo: con 15 filas a
+     150 px la sección ocupaba casi tres pantallas para quince palabras. */
   .pitbull-film__row {
-    min-height: clamp(96px, 17vh, 150px);
+    min-height: clamp(72px, 10vh, 96px);
   }
 
   .film-screen {
     height: 19rem;
+  }
+}
+
+/* Sin reproductor (movimiento reducido o preferencia Rendimiento): no hay
+   escena que acompañe la lectura, así que las filas no necesitan su altura
+   de "ritmo de scroll" — quedaban 15 filas de ~100px en una columna con la
+   mitad derecha vacía. Filas compactas y, en ancho, los tres capítulos lado
+   a lado como una tabla. */
+.pitbull-film:not([data-stage]) .pitbull-film__row {
+  min-height: 48px;
+  /* Un nombre largo que pasa a dos líneas ("Especialista en peso muerto"
+     a 1024px) conserva aire arriba y abajo. */
+  padding-block: 10px;
+}
+
+@media (min-width: 1024px) {
+  .pitbull-film:not([data-stage]) .pitbull-film__script {
+    align-items: start;
+    column-gap: clamp(28px, 3.6vw, 56px);
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .pitbull-film:not([data-stage]) .pitbull-film__act + .pitbull-film__act {
+    border-top: 0;
+  }
+
+  .pitbull-film:not([data-stage]) .pitbull-film__act-head {
+    min-height: 4.5rem;
+  }
+
+  .pitbull-film:not([data-stage]) .pitbull-film__row-name {
+    font-size: 1.1rem;
   }
 }
 

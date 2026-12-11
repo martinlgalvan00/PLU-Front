@@ -20,6 +20,7 @@ const PUBLIC_VIEW_PATHS = Object.freeze({
   team: '/nosotros',
   sponsors: '/sponsors',
   standards: '/estandares',
+  national: '/competencias/nacional',
   staffApplication: '/sumate-al-staff',
   profile: '/perfil',
   login: '/acceder',
@@ -44,6 +45,17 @@ const PATH_ALIASES = Object.freeze({
   // La ruta canónica del calendario es `/calendario`.
   '/eventos': 'events',
   '/evento': 'events',
+  // Lo que se escribe de memoria o se copia de un flyer, una historia o un
+  // grupo de WhatsApp la semana de un torneo: antes caía en el 404.
+  '/afiliarse': 'members',
+  '/afiliate': 'members',
+  '/registro': 'register',
+  '/registrarse': 'register',
+  '/login': 'login',
+  '/ingresar': 'login',
+  '/entrar': 'login',
+  '/staff': 'staffApplication',
+  '/nacional': 'national',
 })
 
 const PATH_TO_VIEW = Object.freeze({
@@ -64,7 +76,10 @@ export function matchPublicViewPath(
   pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
 ) {
   const path = normalizePathname(pathname)
-  return PATH_TO_VIEW[path] ?? null
+  // Las rutas fijas no distinguen mayúsculas ("/Login" sale del teclado del
+  // teléfono o de copiar una historia). Solo esta tabla: las rutas con token o
+  // slug se resuelven en otro lado y sí distinguen.
+  return PATH_TO_VIEW[path] ?? PATH_TO_VIEW[path.toLowerCase()] ?? null
 }
 
 /**

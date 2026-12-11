@@ -30,13 +30,13 @@ import {
   ticketPricingFromEvent,
 } from '../lib/eventPricing.js'
 import { resolvePublicTicketOffer, ticketOfferCopyKey } from '../lib/ticketSalesState.js'
-import { resendTicketOrderByBuyer } from '../services/ticketApi.js'
+import { recoverTicketOrdersByEmail, resendTicketOrderByBuyer } from '../services/ticketApi.js'
 import { ticketOrderAwaitingPayment } from '../services/ticketPassWatch.js'
 import { useAccountTickets } from '../hooks/useAccountTickets.js'
 import AccountTicketWallets from '../components/ui/AccountTicketWallets.jsx'
 import { env } from '../config/env.js'
 import { isPaidCheckoutOpen } from '../lib/registrationSchedule.js'
-import { money } from '../lib/format.js'
+import { compactEventDate, money } from '../lib/format.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { heroSequenceItem, heroStaggerContainer } from '../motion/variants.ts'
 import '../styles/pages/tickets.css'
@@ -305,6 +305,7 @@ export default function TicketsPage({
               <TicketOrderLookup
                 onLookup={handleLookupTicketOrder}
                 onResend={resendTicketOrderByBuyer}
+                onRecoverByEmail={recoverTicketOrdersByEmail}
               />
             )}
           </div>
@@ -370,7 +371,7 @@ export default function TicketsPage({
                   aria-label={t('pages.ticketsPage.eventMetaAria')}
                 >
                   <p className="tickets-page__dateline-date">
-                    {selectedEvent?.date ?? t('pages.ticketsPage.dateFallback')}
+                    {compactEventDate(selectedEvent, locale) || t('pages.ticketsPage.dateFallback')}
                   </p>
                   <p className="tickets-page__dateline-venue">
                     {selectedEvent?.venue ?? t('pages.ticketsPage.venueFallback')}
@@ -565,7 +566,7 @@ export default function TicketsPage({
           <TicketPassPreview
             eventTitle={selectedEvent?.title ?? t('pages.ticketsPage.eventFallback')}
             eventSlug={selectedEvent?.slug ?? selectedEvent?.id ?? ''}
-            date={selectedEvent?.date ?? t('pages.ticketsPage.dateFallback')}
+            date={compactEventDate(selectedEvent, locale) || t('pages.ticketsPage.dateFallback')}
             venue={selectedEvent?.venue ?? t('pages.ticketsPage.venueFallback')}
           />
         </div>
@@ -620,7 +621,7 @@ export default function TicketsPage({
                   </span>
                   <strong>{item.title ?? t('pages.ticketsPage.eventFallback')}</strong>
                   <small>
-                    {item.date ?? t('pages.ticketsPage.dateFallback')} ·{' '}
+                    {compactEventDate(item, locale) || t('pages.ticketsPage.dateFallback')} ·{' '}
                     {item.venue ?? t('pages.ticketsPage.venueFallback')}
                   </small>
                   {saleOpen ? (

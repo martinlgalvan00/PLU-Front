@@ -58,13 +58,14 @@
 
 .contact-page .contact-form__intro h2 {
   color: var(--institution-text);
-  font-family: var(--font-display);
+  font-family: var(--font-headline);
   font-size: clamp(30px, 3.8vw, 50px);
-  font-weight: 760;
-  letter-spacing: -0.05em;
-  line-height: 1;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
   margin: 0;
   max-width: 10ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -277,7 +278,7 @@
   border: 0;
   border-radius: 999px;
   box-shadow: none;
-  color: var(--color-bg-canvas, #0b0d10);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   flex: 0 0 auto;

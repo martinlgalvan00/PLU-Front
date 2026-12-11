@@ -42,6 +42,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Cobros: listado por evento y acciones sobre una orden, que verifican el evento
   // de la orden antes de actuar (tests/api.eventScopePayments.test.js).
   'GET /api/events/:eventSlug/payments',
+  // Venta de mostrador: verifica el evento del cuerpo antes de crear nada
+  // (tests/api.manualTicketOrder.test.js).
+  'POST /api/tickets/orders/manual',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',
@@ -87,6 +90,10 @@ const ORGANIZER_ALLOWED = new Set([
   // assertEventSlugScope (tests/api.checkinLookup.test.js).
   'POST /api/tickets/checkin/lookup',
   'POST /api/tickets/checkin/:qrToken',
+  // Ingreso por fila de la lista offline: mismo handler que el escaneo, con el
+  // evento validado sobre la entrada resuelta y sin ingreso forzado
+  // (tests/integration/doorAdversarial.integration.test.js, "ingreso por fila").
+  'POST /api/tickets/checkin/by-ticket/:ticketId',
   'POST /api/tickets/checkin/:qrToken/addons/:addonId/redeem',
   'POST /api/tickets/registrations/:registrationId/checkin',
   'GET /api/tickets/checkin/scan-report/:eventSlug',
@@ -96,6 +103,9 @@ const ORGANIZER_ALLOWED = new Set([
   // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
   // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.
   'POST /api/tickets/checkin/paper',
+  // Planilla de puerta completa: mismo guard que digitalizar (admin.checkin.audit)
+  // y assertEventAccess del slug (tests/api.doorSheet.test.js).
+  'GET /api/events/:eventSlug/door-sheet',
   // Equipo de puerta del evento (tests/api.eventScopeTeam.test.js): zonas y cuentas de
   // seguridad. Las que actúan por id de zona o de usuario verifican el evento de ESA zona/cuenta.
   'GET /api/security-zones/',

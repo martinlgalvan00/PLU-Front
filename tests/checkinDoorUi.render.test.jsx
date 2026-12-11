@@ -56,6 +56,19 @@ describe('AdminQrScanner: cámara', () => {
     expect(screen.getByRole('button', { name: /escribir código/i })).toBeTruthy()
   })
 
+  it('lo tipeado llega marcado como manual: el puesto distingue un QR de un código', async () => {
+    getUserMedia.mockRejectedValue(named('NotFoundError'))
+    const onScan = vi.fn()
+    withI18n(<AdminQrScanner onScan={onScan} />)
+    fireEvent.click(await screen.findByRole('button', { name: /escribir código/i }))
+    const input = await screen.findByRole('textbox')
+    fireEvent.change(input, { target: { value: 'K4M-7QP' } })
+    fireEvent.submit(input.closest('form'))
+    expect(onScan).toHaveBeenCalledTimes(1)
+    expect(onScan.mock.calls[0][0]).toBe('K4M-7QP')
+    expect(onScan.mock.calls[0][2]).toEqual({ source: 'manual' })
+  })
+
   it('sin cámara en el equipo lo dice, en vez de pedir permisos que ya están bien', async () => {
     getUserMedia.mockRejectedValue(named('NotFoundError'))
     renderScanner()
@@ -163,7 +176,7 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
     expect(screen.getByText('En cola')).toBeTruthy()
   })
 
-  it('sin internet la cola queda a la vista y no se puede sincronizar', () => {
+  it('sin internet la cola queda a la vista y no ofrece sincronizar', () => {
     const reload = vi.fn()
     withI18n(
       <AdminOfflineSyncStatus
@@ -178,10 +191,18 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
     expect(screen.getByText('Ana Torres')).toBeTruthy()
     expect(screen.getByText('En cola')).toBeTruthy()
     expect(screen.getByText(/Puerta/)).toBeTruthy()
-    const button = screen.getByRole('button', { name: /volver a cargar y sincronizar/i })
-    expect(button.disabled).toBe(true)
-    fireEvent.click(button)
+    // Sin señal no hay botones que no andan: solo qué pasa y qué hacer.
+    expect(screen.queryByRole('button', { name: /actualizar y enviar/i })).toBeNull()
+    expect(screen.getByText(/seguí escaneando/i)).toBeTruthy()
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('sin señal y sin lista avisa que el teléfono no puede validar', () => {
+    withI18n(
+      <AdminOfflineSyncStatus {...props} isOnline={false} lastDownloadedAt={null} pendingCount={0} />,
+    )
+    expect(screen.getByRole('status').textContent).toMatch(/planilla en papel/i)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 
   it('con señal, volver a cargar sincroniza la cola', () => {
@@ -198,7 +219,7 @@ describe('AdminOfflineSyncStatus: sesión vencida', () => {
       />,
     )
     expect(screen.getByText('Sin sesión')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /volver a cargar y sincronizar/i }))
+    fireEvent.click(screen.getByRole('button', { name: /actualizar y enviar/i }))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 

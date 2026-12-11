@@ -1,0 +1,89 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: radial-gradient(120% 70% at 50% 30%, #f7f9fc 0%, #dfe6ee 100%); }
+    .win { position: absolute; left: 0; top: 70px; width: 1080px; height: 1180px; overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 56px); mask-image: linear-gradient(to bottom, transparent 0, #000 56px); }
+    .drift { position: absolute; left: 0; top: 0; width: 1080px; height: 1180px; }
+    .cam { position: absolute; left: -60px; top: -70px; width: 1080px; height: 1920px; }
+    .win { left: 60px; width: 960px; border-radius: 34px; -webkit-mask-image: none; mask-image: none;
+      transform-origin: 50% 100%; box-shadow: 0 0 0 1px rgba(16,30,48,.14), 0 30px 70px rgba(16,30,48,.3); }
+    .spot { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 14px; border: 3px solid #ffd84d; opacity: 0; transform-origin: 50% 50%;
+      box-shadow: 0 0 0 3px rgba(5,7,10,.35), 0 0 0 4000px rgba(5,7,10,.5); }
+    .screen video, .screen img { filter: brightness(1.18); }
+    .phone { background: transparent; box-shadow: none; border-radius: 0; }
+    .lbl { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 1268px; opacity: 0;
+      display: flex; align-items: center; gap: 16px; padding: 12px 30px 12px 12px; border-radius: 999px; background: #ffffff;
+      color: #0b111a; font: 700 38px/1.1 "Poppins", sans-serif; box-shadow: 0 0 0 1px rgba(16,30,48,.1), 0 12px 28px rgba(16,30,48,.22); }
+    .lbl b { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffd84d; font-size: 32px; }
+    .screen { border-radius: 0; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 40px 80px rgba(0,0,0,.5); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #05070a; }
+    .screen video, .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); }
+    .txt { position: absolute; left: 72px; top: 168px; width: 936px; }
+    .k { margin: 0 0 12px; font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 76px; line-height: .95; text-transform: uppercase; white-space: nowrap; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .seam { position: absolute; left: 0; top: 1250px; width: 1080px; height: 670px; background: #05070a; box-shadow: 0 -1px 0 rgba(220,231,240,.14); }
+    .flash { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    .flash > i { position: absolute; inset: 0; background: #f5faff; opacity: 0; }
+    .flash.dark > i { background: #05070a; }
+  </style>
+  <div id="root" data-composition-id="mostrar" data-width="1080" data-height="1920">
+    <div id="mostrar-stage" class="stage">
+      <div id="mostrar-win" class="win">
+        <div id="mostrar-drift" class="drift">
+        <div id="mostrar-cam" class="cam">
+          <div class="phone">
+            <div class="screen">
+            <video id="mostrar-v0" class="clip" src="assets/capturas/wallet.mp4" muted playsinline
+              data-start="0" data-duration="5.7" data-media-start="3"></video>
+            <img id="mostrar-hold" class="clip" src="assets/stills/wallet-8.70.png" alt="" data-start="5.7" data-duration="2.859">
+              <div id="mostrar-spot" class="spot"></div>
+              <div id="mostrar-tap0" class="tap" style="left:359.48px;top:999.32px"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="mostrar-l0" class="lbl"><b>6</b>En la puerta: mostrás el QR</div>
+      <div id="mostrar-l1" class="lbl"><b>7</b>Si no lee: dictás el código</div>
+
+      
+      
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#mostrar-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    gsap.set("#mostrar-drift", { transformOrigin: "50% 45%" });
+    tl.set("#mostrar-cam", {"x":-270.75,"y":-1614.06,"scale":1.5}, 0);
+    tl.to("#mostrar-cam", { ...{"x":-270.75,"y":-1018.08,"scale":1.5}, duration: 0.55, ease: "power2.inOut" }, 2.14);
+    tl.to("#mostrar-cam", { ...{"x":-270.75,"y":-1611.48,"scale":1.5}, duration: 0.55, ease: "power2.inOut" }, 3.79);
+    
+    tl.fromTo("#mostrar-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 1.44);
+    tl.to("#mostrar-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 1.69);
+    tl.to("#mostrar-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 1.99);
+    tl.fromTo("#mostrar-drift", { scale: 1 }, { scale: 1.05, duration: 2.859, ease: "none" }, 5.7);
+    gsap.set("#mostrar-win", { transformPerspective: 2200, transformOrigin: "50% 50%" });
+    tl.fromTo("#mostrar-win", { x: 1040 }, { x: 0, duration: 0.5, ease: "power3.out" }, 0);
+    tl.to("#mostrar-win", { rotationY: 90, scale: 0.96, duration: 0.36, ease: "power2.in" }, 8.199);
+    tl.set("#mostrar-spot", {"left":72.24,"top":954.6,"width":574.48,"height":92.88}, 0.3);
+    tl.fromTo("#mostrar-spot", { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power2.out" }, 0.3);
+    tl.to("#mostrar-spot", { ...{"left":30.96,"top":299.28,"width":612.32,"height":608.88}, duration: 0.55, ease: "power3.inOut" }, 2.14);
+    tl.to("#mostrar-spot", { ...{"left":82.56,"top":951.16,"width":522.88,"height":96.32}, duration: 0.55, ease: "power3.inOut" }, 3.79);
+    tl.to("#mostrar-spot", { opacity: 0, duration: 0.2 }, 8.139);
+    tl.fromTo("#mostrar-l0", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.25);
+    tl.to("#mostrar-l0", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 3.72);
+    tl.fromTo("#mostrar-l1", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 4.19);
+    tl.to("#mostrar-l1", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 8.089);
+    tl.set({}, {}, 8.559);
+    window.__timelines["mostrar"] = tl;
+  </script>
+</template>

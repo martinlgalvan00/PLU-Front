@@ -12,6 +12,7 @@ import TicketPassPreview from './TicketPassPreview.jsx'
 import TicketPdfSheet from './TicketPdfSheet.jsx'
 import TicketHandoutList from './TicketHandoutList.jsx'
 import TicketDoorPass from './TicketDoorPass.jsx'
+import TicketPerks from './TicketPerks.jsx'
 import { zoneScopeList } from './TicketTypeOptions.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { speakDoorCode } from '../../lib/doorCodeSpeech.js'
@@ -147,8 +148,15 @@ export default function BuyerTicketsWallet({
       ? zoneScopeList(selectedScopes, t)
       : ''
 
+  // El servidor dice cómo estaba al leer; la hora del teléfono, cómo está
+  // ahora. Si la lectura quedó de ayer (sin señal a la medianoche), un pase de
+  // 1 día "vivo" ya está vencido. De la hora local sólo se toma el vencimiento:
+  // "usada" lo decide el servidor, que sabe qué credencial del juego entró.
+  const localHolderState = selected ? holderCredentialState(selected) : null
   const holderState = selected
-    ? selected.credentialState || holderCredentialState(selected)
+    ? localHolderState === HOLDER_CREDENTIAL_STATE.EXPIRED
+      ? HOLDER_CREDENTIAL_STATE.EXPIRED
+      : selected.credentialState || localHolderState
     : null
   const qrLive = holderState === HOLDER_CREDENTIAL_STATE.LIVE && Boolean(selected?.qrToken)
   const qrSpent =
@@ -334,6 +342,7 @@ export default function BuyerTicketsWallet({
       holder: ticket.attendeeName,
       access: sheet.accessTitle,
       dayLabel: sheet.dayLabel,
+      zones: sheet.zones,
       gateCode: ticket.gateCode || '',
     }
   })
@@ -690,19 +699,16 @@ export default function BuyerTicketsWallet({
               {firstEntryHint ? (
                 <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.firstEntryDay')}</p>
               ) : null}
-              {selected.addons?.length ? (
-                <p className="buyer-tickets-wallet__note">
-                  {t('pages.tickets.redeemBenefits')}:{' '}
-                  {selected.addons.map((addon) => addon.label).join(' · ')}
-                </p>
-              ) : null}
+              <TicketPerks addons={selected.addons} spent={qrSpent} />
             </div>
 
             {(selected.gateCode && !qrSpent) || qrLive ? (
               <div className="buyer-tickets-wallet__sheet-side">
                 {/* El código de puerta es para entrar: con la entrada ya usada o
                     vencida no abre nada y pedía "cantáselo a seguridad". */}
-                {selected.gateCode && !qrSpent ? (
+                {/* Con el pase vivo el código ya está debajo del QR: acá sólo
+                    quedaría repetido. "Cantar código" pasa a las acciones. */}
+                {selected.gateCode && !qrSpent && !qrLive ? (
                   <p className="buyer-tickets-wallet__gate">
                     <span className="buyer-tickets-wallet__gate-label">
                       {t('pages.tickets.gateCodeLabel')}
@@ -776,6 +782,15 @@ export default function BuyerTicketsWallet({
                       >
                         {t('pages.tickets.printPass')}
                       </button>
+                      {selected.gateCode ? (
+                        <button
+                          type="button"
+                          className="buyer-tickets-wallet__text"
+                          onClick={() => speakDoorCode(selected.gateCode)}
+                        >
+                          {t('pages.tickets.speakGateCode')}
+                        </button>
+                      ) : null}
                     </div>
                     {highlight ? null : (
                     <TicketHandoutList

@@ -1,6 +1,5 @@
 import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
-import HomeMembershipCredential from './HomeMembershipCredential.jsx'
 import SeasonComboOffer from './SeasonComboOffer.jsx'
 import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -136,6 +135,16 @@ export default function HomeMembershipBand({
         viewport: { once: true, amount: 0.35 },
       }
 
+  const OfferShell = reducedMotion ? 'div' : m.div
+  const offerProps = reducedMotion
+    ? {}
+    : {
+        variants: copyContainer,
+        initial: 'hidden',
+        whileInView: 'visible',
+        viewport: { once: true, amount: 0.35 },
+      }
+
   const DecisionShell = reducedMotion ? 'div' : m.div
   const decisionProps = reducedMotion
     ? {
@@ -175,82 +184,75 @@ export default function HomeMembershipBand({
 
         {showCombo ? null : (
           <CopyItem {...subtleItemProps}>
-            <p
-              className="home-membership-band__meta"
-              aria-label={t('pages.home.membershipMetaAria')}
-            >
-              <span>{HOME_MEMBERSHIP.seasonNote}</span>
-              <span aria-hidden className="home-membership-band__meta-sep">
-                ·
-              </span>
-              <span>{HOME_MEMBERSHIP.planLabel}</span>
-            </p>
-          </CopyItem>
-        )}
-
-        {includedBenefits.length ? (
-          <CopyItem {...itemProps}>
-            <ul className="home-membership-band__includes">
-              {includedBenefits.map((benefit, index) => (
-                <li key={benefit.id} className="home-membership-band__include">
-                  <span className="home-membership-band__include-index" aria-hidden>
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="home-membership-band__include-copy">
-                    <strong className="home-membership-band__include-title">{benefit.title}</strong>
-                    <span className="home-membership-band__include-text">{benefit.text}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </CopyItem>
-        ) : (
-          <CopyItem {...itemProps} className="home-membership-band__desc">
-            {HOME_MEMBERSHIP.description}
+            {/* Sólo la temporada: "Afiliación anual" ya es el rótulo de arriba. */}
+            <p className="home-membership-band__meta">{HOME_MEMBERSHIP.seasonNote}</p>
           </CopyItem>
         )}
       </LedeShell>
 
-      {/* Spine entre copy y credencial — desktop: lede+decision | spine | card */}
+      {/* Desktop: titular | spine | qué incluye + decisión. La credencial ya
+          se muestra en "Un solo QR" (recorrido): acá no se repite. */}
       <span className="home-membership-band__spine" aria-hidden />
 
-      <HomeMembershipCredential />
+      <div className="home-membership-band__offer">
+        <OfferShell {...offerProps}>
+          {includedBenefits.length ? (
+            <CopyItem {...itemProps}>
+              <ul className="home-membership-band__includes">
+                {includedBenefits.map((benefit, index) => (
+                  <li key={benefit.id} className="home-membership-band__include">
+                    <span className="home-membership-band__include-index" aria-hidden>
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span className="home-membership-band__include-copy">
+                      <strong className="home-membership-band__include-title">
+                        {benefit.title}
+                      </strong>
+                      <span className="home-membership-band__include-text">{benefit.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CopyItem>
+          ) : (
+            <CopyItem {...itemProps} className="home-membership-band__desc">
+              {HOME_MEMBERSHIP.description}
+            </CopyItem>
+          )}
+        </OfferShell>
 
-      <DecisionShell {...decisionProps}>
-        {showCombo ? (
-          <SeasonComboOffer
-            variant="band"
-            membershipPrice={comboDeal.membership}
-            registrationPrice={comboDeal.registration}
-            comboPrice={comboDeal.combo}
-            endsAt={liveComboOffer.endsAt}
-            ctaDisabled={!comboCheckoutOpen}
-            ctaLabel={comboCheckoutOpen ? t('comboDeal.cta') : t('pages.members.ctaCheckoutSoon')}
-            onCta={goToCombo}
-            secondaryCtaLabel={primaryCta}
-            secondaryCtaDisabled={hasActiveMembership || !paidCheckoutOpen}
-            onSecondaryCta={goToAffiliation}
-          />
-        ) : (
-          <>
-            <button
-              type="button"
-              className="home-membership-band__cta"
-              onClick={goToAffiliation}
-            >
-              {primaryCta}
-              <ArrowRight size={15} aria-hidden className="home-membership-band__cta-icon" />
-            </button>
-            <button
-              type="button"
-              className="home-membership-band__cta-secondary"
-              onClick={() => onNavigate('events')}
-            >
-              {t('pages.home.viewCalendar')}
-            </button>
-          </>
-        )}
-      </DecisionShell>
+        <DecisionShell {...decisionProps}>
+          {showCombo ? (
+            <SeasonComboOffer
+              variant="band"
+              membershipPrice={comboDeal.membership}
+              registrationPrice={comboDeal.registration}
+              comboPrice={comboDeal.combo}
+              endsAt={liveComboOffer.endsAt}
+              ctaDisabled={!comboCheckoutOpen}
+              ctaLabel={comboCheckoutOpen ? t('comboDeal.cta') : t('pages.members.ctaCheckoutSoon')}
+              onCta={goToCombo}
+              secondaryCtaLabel={primaryCta}
+              secondaryCtaDisabled={hasActiveMembership || !paidCheckoutOpen}
+              onSecondaryCta={goToAffiliation}
+            />
+          ) : (
+            <>
+              <button type="button" className="home-membership-band__cta" onClick={goToAffiliation}>
+                {primaryCta}
+                <ArrowRight size={15} aria-hidden className="home-membership-band__cta-icon" />
+              </button>
+              <button
+                type="button"
+                className="home-membership-band__cta-secondary"
+                onClick={() => onNavigate('events')}
+              >
+                {t('pages.home.viewCalendar')}
+              </button>
+            </>
+          )}
+        </DecisionShell>
+      </div>
     </div>
   )
 }

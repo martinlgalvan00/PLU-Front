@@ -404,6 +404,39 @@ describe('plantillas HTML de fallback', () => {
     expect(confirmation.htmlContent).toContain('Tu inscripción quedó confirmada')
     expect(confirmation.htmlContent).toContain('Pitbull Classic')
   })
+
+  it('con la inscripción observada, el pago se confirma pero la inscripción no', () => {
+    const confirmation = renderEmail('payment_confirmation', {
+      name: 'Ana',
+      amount: 15000,
+      concept: 'Inscripción',
+      reference: 'PLU-2026-15',
+      paidAt: '2026-12-10T15:00:00.000Z',
+      paymentMethod: 'Efectivo',
+      includesRegistration: true,
+      registrationUnderReview: true,
+      eventTitle: 'Pitbull Classic',
+      division: 'Open',
+      category: 'Raw',
+    })
+
+    expect(confirmation.htmlContent).toContain('tu inscripción sigue en revisión')
+    expect(confirmation.htmlContent).not.toContain('Tu inscripción quedó confirmada')
+  })
+
+  it('la inscripción queda "en revisión" sólo si la RPC la devolvió sin confirmar', () => {
+    const params = (registration) =>
+      buildPaymentConfirmationParams({
+        order: { kind: 'athlete', concept: 'registration', amount: 15000, reference: 'R' },
+        result: { registration },
+        recipientName: 'Ana',
+      })
+
+    expect(params({ id: 'r1', status: 'observada' }).registrationUnderReview).toBe(true)
+    expect(params({ id: 'r1', status: 'confirmada' }).registrationUnderReview).toBe(false)
+    // Mercado Pago puede no traer el estado: no se inventa una revisión.
+    expect(params({ id: 'r1' }).registrationUnderReview).toBe(false)
+  })
 })
 
 describe('adaptador de Brevo', () => {

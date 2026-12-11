@@ -1,5 +1,7 @@
 import AdminEventCommandCenter from './AdminEventCommandCenter.jsx'
 import AdminPaperDigitization from './AdminPaperDigitization.jsx'
+import DoorSheetWorkbook from './DoorSheetWorkbook.jsx'
+import { DOOR_SHEET_MARKER } from '../../lib/doorSheetMarks.js'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
 import '../../styles/pages/admin-analytics.css'
@@ -33,7 +35,7 @@ const SNAPSHOT = {
     { gate: 'Puerta Sur', count: 561 },
     { gate: 'Atletas', count: 188 },
   ],
-  attempts: { alreadyUsed: 14, invalid: 5, notEligible: 3, offline: 37, rejectedOffline: 2 },
+  attempts: { alreadyUsed: 14, invalid: 5, notEligible: 3, deniedByStaff: 4, offline: 37, rejectedOffline: 2 },
   stations: [
     { station: 'dev-1', label: 'Lucía Paz · lucia@pluarg.com.ar', gate: 'Puerta Norte', lastScanAt: minute(0.3), scansLast15: 64, admittedToday: 402, offlineToday: 0 },
     { station: 'dev-2', label: 'Martín Ríos · martin@pluarg.com.ar', gate: 'Puerta Sur', lastScanAt: minute(11), scansLast15: 3, admittedToday: 311, offlineToday: 37 },
@@ -78,5 +80,55 @@ export const PaperDigitization = {
         ),
       })}
     />
+  ),
+}
+
+/** Excel marcado de ejemplo: lo que devolvería read-excel-file al subirlo. */
+const MARKED_SHEET = [
+  {
+    sheet: 'Planilla de puerta',
+    data: [
+      ['Nombre', 'Código de entrada (Ref.)', 'Ya ingresó (sistema)', 'Ingresó (X)', 'Hora', 'Iniciales', 'Nota'],
+      ['Ana Ruiz', 'TCK-00012', '', 'X', '00:05', 'JP', ''],
+      ['Bruno Sosa', 'TCK-00013', '', 'X', '00:06', 'JP', 'sin pulsera'],
+      ['Carla Díaz', 'INS-1A2B3C4D', '', 'x', '00:07', 'MG', ''],
+      ['Dante Paz', 'TCK-00014', '', 'X', '', 'MG', ''],
+      ['Eva Luna', '', '', 'X', '00:09', 'MG', ''],
+      ['Federico Gómez', 'TCK-00016', '', '', '', '', ''],
+    ],
+  },
+  {
+    sheet: 'Datos',
+    data: [
+      [DOOR_SHEET_MARKER, 'v1'],
+      ['event', 'pitbull-classic-2026'],
+      ['reference', 'PADRON-PITBULL-CLASSIC-2026-202612121400'],
+    ],
+  },
+]
+
+/** Capítulo "Papel" del panel: planilla completa arriba, carga por líneas abajo. */
+export const DoorSheet = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 40 }}>
+      <DoorSheetWorkbook
+        eventSlug="pitbull-classic-2026"
+        onDownload={async () => 412}
+        onReadFile={async () => ({ ok: true, sheets: MARKED_SHEET })}
+        onSubmit={async ({ entries }) => ({
+          listStatus: 'unregistered',
+          results: entries.map((entry, index) =>
+            index === 1
+              ? {
+                  ref: entry.ref,
+                  outcome: 'already_used',
+                  previous: { at: minute(40), gate: 'Puerta Norte', sameList: false },
+                }
+              : { ref: entry.ref, outcome: 'checked_in' },
+          ),
+        })}
+      />
+      <AdminPaperDigitization eventSlug="pitbull-classic-2026" onSubmit={async () => ({ results: [] })} />
+    </div>
   ),
 }

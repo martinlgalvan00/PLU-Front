@@ -157,6 +157,31 @@ describe('mail de confirmación de entradas', () => {
     expect(sameDay).not.toBe(first)
   })
 
+  it('una entrada de 1 día a elección avisa que el primer ingreso fija el día', async () => {
+    const oneDay = TICKETS.map((ticket) => ({ ...ticket, qr_validity_mode: 'first_entry_day' }))
+    const [withNote, without] = await Promise.all(
+      [oneDay, TICKETS].map((tickets) =>
+        buildTicketConfirmationDelivery({
+          order: ORDER,
+          tickets,
+          event: { title: 'Pitbull', slug: 'pitbull', starts_at: '2026-12-12T12:00:00.000Z' },
+          appUrl: 'https://plu.test',
+          renderQr: async (text) => Buffer.from(text),
+        }),
+      ),
+    )
+    expect(withNote.params.pickOneDay).toBe(true)
+    expect(without.params.pickOneDay).toBe(false)
+
+    const noteText = 'el primer ingreso de cada entrada fija ese día'
+    expect(renderEmail('ticket_confirmation', withNote.params).htmlContent).toContain(noteText)
+    expect(renderEmail('ticket_confirmation', without.params).htmlContent).not.toContain(noteText)
+    // También cuando el QR todavía no se habilitó: es cuando más se pregunta.
+    expect(
+      renderEmail('ticket_confirmation', { ...withNote.params, sealed: true }).htmlContent,
+    ).toContain(noteText)
+  })
+
   it('el HTML muestra el código y el outbox lo redacta', () => {
     const { htmlContent } = renderEmail('ticket_confirmation', {
       name: 'Camila',

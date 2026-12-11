@@ -1,0 +1,72 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #05070a;
+    }
+    /* Cámara del fondo: acompaña a la del diagrama (parallax) y se acerca en el pago. */
+    #fondo-cam {
+      position: absolute;
+      inset: 0;
+    }
+    /* El moleteado real de la barra (la foto de `.bg-surface--steel` en la web). */
+    #fondo-knurl {
+      position: absolute;
+      top: -60px;
+      left: 0;
+      width: 2080px;
+      height: 1340px;
+      object-fit: cover;
+      opacity: 0.22;
+    }
+    /* Mismo degradé que la sección Prime Time: la izquierda oscura para el texto. */
+    /* Cierre: la bandera de seda de la portada del Nacional (loop del equipo, 8 s,
+       scripts/national-flag). Compone en `lighten` sobre el moleteado, como en la web. */
+    #fondo-flag {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+      mix-blend-mode: lighten;
+    }
+    #fondo-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(100deg, #05070a 8%, rgba(5, 7, 10, 0.7) 46%, rgba(5, 7, 10, 0.4));
+    }
+  </style>
+  <div id="root" data-composition-id="fondo" data-width="1920" data-height="1080" data-layout-allow-overflow>
+    <div id="fondo-cam">
+      <img id="fondo-knurl" src="assets/knurl.webp" alt="" />
+    </div>
+    <div id="fondo-veil"></div>
+    <video id="fondo-flag" class="clip" src="assets/flag.mp4" muted playsinline data-start="42" data-duration="7.5" data-track-index="0" data-hf-media-start-basis="local"></video>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      // Deriva lenta y constante del material: el fondo nunca se corta entre escenas.
+      tl.fromTo("#fondo-knurl", { x: 0 }, { x: -140, duration: 49.5, ease: "none" }, 0);
+
+      // Parallax: cuando la cámara del diagrama baja, el material baja menos (profundidad).
+      tl.fromTo("#fondo-cam", { y: 0, scale: 1 }, { y: -36, scale: 1, duration: 2, ease: "power2.inOut" }, 6.8);
+      tl.fromTo("#fondo-cam", { y: -36 }, { y: -64, duration: 1.8, ease: "power2.inOut", immediateRender: false }, 12.9);
+      // Pago: el escenario se ilumina y la cámara se acerca; vuelve al salir.
+      tl.fromTo("#fondo-cam", { y: -64, scale: 1 }, { y: 0, scale: 1.08, duration: 1.1, ease: "power2.inOut", immediateRender: false }, 19.4);
+      tl.fromTo("#fondo-knurl", { opacity: 0.22 }, { opacity: 0.42, duration: 1.1, ease: "power2.inOut" }, 19.4);
+      tl.fromTo("#fondo-cam", { scale: 1.08 }, { scale: 1, duration: 0.8, ease: "power2.inOut", immediateRender: false }, 22.4);
+      tl.fromTo("#fondo-knurl", { opacity: 0.42 }, { opacity: 0.22, duration: 0.8, ease: "power2.inOut", immediateRender: false }, 22.4);
+      // Cierre: la marca aparece con un poco más de luz.
+      tl.fromTo("#fondo-knurl", { opacity: 0.22 }, { opacity: 0.32, duration: 0.8, ease: "power2.inOut", immediateRender: false }, 46.1);
+
+      // La bandera entra desde la oscuridad y flamea durante todo el cierre.
+      tl.fromTo("#fondo-flag", { opacity: 0 }, { opacity: 1, duration: 1.0, ease: "power2.inOut" }, 42);
+
+      window.__timelines["fondo"] = tl;
+    })();
+  </script>
+</template>

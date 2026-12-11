@@ -1,21 +1,25 @@
 import { ArrowRight } from 'lucide-react'
-import { m, useScroll, useTransform } from 'motion/react'
+import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
-import heroPhoto from '../../assets/DSC00346-display.jpg'
-import heroPhotoAvif from '../../assets/DSC00346-display.avif'
-import heroPhotoAvif640 from '../../assets/DSC00346-display-640.avif'
-import heroPhotoAvif1280 from '../../assets/DSC00346-display-1280.avif'
-import heroPhotoWebp from '../../assets/DSC00346-display.webp'
-import heroPhotoWebp640 from '../../assets/DSC00346-display-640.webp'
-import heroPhotoWebp1280 from '../../assets/DSC00346-display-1280.webp'
+import heroDarkAvif from '../../assets/hero-statement-dark.avif'
+import heroDarkAvif640 from '../../assets/hero-statement-dark-640.avif'
+import heroDarkAvif1280 from '../../assets/hero-statement-dark-1280.avif'
+import heroDarkWebp from '../../assets/hero-statement-dark.webp'
+import heroDarkWebp640 from '../../assets/hero-statement-dark-640.webp'
+import heroDarkWebp1280 from '../../assets/hero-statement-dark-1280.webp'
+import heroLightAvif from '../../assets/hero-statement-light.avif'
+import heroLightAvif640 from '../../assets/hero-statement-light-640.avif'
+import heroLightAvif1280 from '../../assets/hero-statement-light-1280.avif'
+import heroLightWebp from '../../assets/hero-statement-light.webp'
+import heroLightWebp640 from '../../assets/hero-statement-light-640.webp'
+import heroLightWebp1280 from '../../assets/hero-statement-light-1280.webp'
 import HeroStatusCard from '../ui/HeroStatusCard.jsx'
-import HomeQuickBand from '../ui/HomeQuickBand.jsx'
 import HomeSeasonActions from '../ui/HomeSeasonActions.jsx'
 import ResponsivePhoto from '../ui/ResponsivePhoto.jsx'
 import { env } from '../../config/env.js'
+import { useDocumentTheme } from '../../hooks/useDocumentTheme.js'
 import TiltCard from '../../motion/TiltCard.tsx'
 import { findMorphSource, morphNavigate } from '../../motion/routeMorph.ts'
-import { hasFinePointer } from '../../motion/useReducedMotion.ts'
 import { useMagneticHover } from '../../motion/useMagneticHover.ts'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getSeasonHomeActions } from '../../lib/eventNavigation.js'
@@ -25,53 +29,52 @@ import { getPublicEventStatus } from '../../lib/publicRegistrationPhase.js'
 import { isRegistrationOpen } from '../../lib/status.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
+  MOTION_DISTANCE,
   MOTION_DURATION,
   MOTION_EASE,
   MOTION_STAGGER_BY_TIER,
   SHOWCASE_TILT_MAX_DEG,
-  scaleDuration,
 } from '../../motion/tokens.ts'
 import {
   heroActionsItem,
   heroProofItem,
   heroSequenceItem,
-  heroTitleLine,
+  heroTitleMaskLine,
 } from '../../motion/variants.ts'
 
-/** Título del hero: cada línea sube desde debajo de una máscara (wipe editorial).
- * El clip usa insets negativos en % para no recortar descendentes ni la panza
- * de la G (ver `.hero__title--design`). Todas las unidades son % para que
- * Motion pueda interpolar. En touch se conserva el fade+rise de `heroTitleLine`
- * porque clip-path pesa en la GPU de mobile. */
-const heroTitleLineWipe = {
-  hidden: { clipPath: 'inset(100% 0% 0% 0%)', opacity: 0, y: '38%' },
-  visible: {
-    clipPath: 'inset(-12% -12% -28% -12%)',
-    opacity: 1,
-    y: '0%',
-    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
+/** Foto oficial con el viraje de cada tema ya horneado (monocromo + tinte
+ * atlántico en dark, clave alta glaciar en light). Antes se calculaba en
+ * runtime con `filter` + `mix-blend-mode` sobre la imagen a pantalla completa
+ * y era lo más caro de la portada. Se regenera con
+ * scripts/generate-hero-statement-images.mjs. */
+const HERO_PHOTOS = {
+  dark: {
+    avif: { 640: heroDarkAvif640, 1280: heroDarkAvif1280, 2048: heroDarkAvif },
+    webp: { 640: heroDarkWebp640, 1280: heroDarkWebp1280, 2048: heroDarkWebp },
+    src: heroDarkWebp,
+  },
+  light: {
+    avif: { 640: heroLightAvif640, 1280: heroLightAvif1280, 2048: heroLightAvif },
+    webp: { 640: heroLightWebp640, 1280: heroLightWebp1280, 2048: heroLightWebp },
+    src: heroLightWebp,
   },
 }
 
-/** Foto de fondo: empuje de entrada (1.14 → 1.02) y parallax con el scroll. Solo
- * transform; reduced motion / tier low la dejan quieta. */
-function HeroBackdropPhoto({ children, still }) {
-  const { scrollY } = useScroll()
-  const y = useTransform(scrollY, [0, 800], [0, 90])
+const heroLeadBeat = {
+  hidden: { opacity: 0, y: MOTION_DISTANCE.sm },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE.cinematic },
+  },
+}
 
-  if (still) return <div className="hero__backdrop-motion">{children}</div>
-
-  return (
-    <m.div
-      className="hero__backdrop-motion"
-      initial={{ scale: 1.14 }}
-      animate={{ scale: 1.02 }}
-      transition={{ duration: 2.8, ease: MOTION_EASE.cinematic }}
-      style={{ y }}
-    >
-      {children}
-    </m.div>
-  )
+const heroRuleDraw = {
+  hidden: { scaleX: 0 },
+  visible: {
+    scaleX: 1,
+    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
+  },
 }
 
 export default function HeroSection({
@@ -85,22 +88,8 @@ export default function HeroSection({
   const { t } = useI18n()
   const { reducedMotion, tier } = useMotionConfig()
   const magneticProps = useMagneticHover()
-  // La variante se elige una vez, al montar. El tier se sigue midiendo en vivo
-  // (MotionProvider) y baja a 'low' a los ~1.5s en equipos que no sostienen
-  // 60fps: si la variante cambiaba de wipe a fade, Motion dejaba de animar
-  // `clipPath` y el título quedaba en `inset(100%)` — el H1 de la portada
-  // desaparecía después de haberse mostrado. La entrada ya está corriendo o
-  // terminó; cambiarle la coreografía a mitad no tiene nada que ganar.
-  const [titleLineVariants] = useState(() =>
-    tier !== 'low' && hasFinePointer() ? heroTitleLineWipe : heroTitleLine,
-  )
-  // El díptico anima sus propios carriles al montar (también cuando el
-  // catálogo llega después). Este wrapper no se desplaza: si no, el texto
-  // entra dos veces y, si el tier cambia a mitad, puede quedar invisible.
-  const [seasonProofRest] = useState(() => ({
-    hidden: { opacity: 1, y: 0 },
-    visible: { opacity: 1, y: 0, transition: { duration: scaleDuration(MOTION_DURATION.instant, tier) } },
-  }))
+  const theme = useDocumentTheme()
+  const photo = HERO_PHOTOS[theme] ?? HERO_PHOTOS.dark
   const eventStatus = getPublicEventStatus(event, new Date(), { registrationEnabled })
   const registrationCheckoutOpen = isPaidCheckoutOpen(event, env, new Date(), {
     checkoutKind: 'registration',
@@ -124,56 +113,29 @@ export default function HeroSection({
     [events, event, registrationEnabled, underConstructionEvents],
   )
   // Cascada propia del hero (no la heroStaggerContainer compartida con
-  // Tickets/PluPageHero/PitbullHero) para escalarla por tier de dispositivo
-  // sin afectar esas otras páginas. Ver src/motion/deviceTier.ts.
-  const heroStagger = useMemo(() => {
+  // Tickets/PluPageHero/PitbullHero), escalada por tier de dispositivo. Se
+  // fija al montar: el tier se sigue midiendo en vivo y puede bajar a mitad
+  // de la entrada; cambiarle la coreografía ahí no tiene nada que ganar.
+  const [{ heroStagger, leadStagger }] = useState(() => {
     const { step, delayChildren } = MOTION_STAGGER_BY_TIER[tier]
     return {
-      hidden: {},
-      visible: { transition: { staggerChildren: step, delayChildren } },
+      heroStagger: {
+        hidden: {},
+        visible: { transition: { staggerChildren: step, delayChildren } },
+      },
+      // Los tres tiempos de la bajada entran uno detrás del otro, con más
+      // aire que el resto de la cascada: se leen como un ritmo, no como una línea.
+      leadStagger: {
+        hidden: {},
+        visible: { transition: { staggerChildren: step * 1.6 } },
+      },
     }
-  }, [tier])
-
-  const kicker = (
-    <>
-      <span className="hero__kicker-dot" aria-hidden />
-      {t('hero.kicker')}
-    </>
-  )
-
-  const titleLines = (
-    <>
-      <span className="hero__title-line">{t('hero.titleLead')}</span>{' '}
-      <span className="hero__title-line hero__title-line--accent">{t('hero.titleAccent')}</span>
-    </>
-  )
-
-  const animatedTitle = (
-    <>
-      <m.span className="hero__title-line" variants={titleLineVariants}>
-        {t('hero.titleLead')}
-      </m.span>{' '}
-      <m.span className="hero__title-line hero__title-line--accent" variants={titleLineVariants}>
-        {t('hero.titleAccent')}
-      </m.span>
-    </>
-  )
-
-  const rule = reducedMotion ? (
-    <span className="hero__rule motif-rule" aria-hidden />
-  ) : (
-    <m.span
-      className="hero__rule motif-rule"
-      aria-hidden
-      variants={{
-        hidden: { scaleX: 0 },
-        visible: {
-          scaleX: 1,
-          transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
-        },
-      }}
-    />
-  )
+  })
+  // Con reduced motion los mismos nodos montan en su pose final
+  // (`initial={false}`): un solo árbol, sin una copia estática aparte.
+  const enter = reducedMotion
+    ? { initial: false, animate: 'visible' }
+    : { initial: 'hidden', animate: 'visible' }
 
   // "Afiliate. Competí. Resultados oficiales." se lee como tres tiempos: cada
   // frase en su propia línea tipográfica, separadas por reglas finas.
@@ -183,9 +145,9 @@ export default function HeroSection({
   const lead = (
     <span className="hero__lead-text hero__lead-text--beats">
       {leadBeats.map((beat) => (
-        <span key={beat} className="hero__lead-beat">
+        <m.span key={beat} className="hero__lead-beat" variants={heroLeadBeat}>
           {beat}
-        </span>
+        </m.span>
       ))}
     </span>
   )
@@ -276,79 +238,70 @@ export default function HeroSection({
   )
 
   return (
-    <section className="hero hero--design hero--motion hero--statement">
+    <section className="hero hero--statement">
       <div className="hero__backdrop" aria-hidden>
-        <HeroBackdropPhoto still={reducedMotion || tier === 'low'}>
+        {/* El escenario se asienta y se ilumina al entrar (CSS, una vez). La
+            foto en sí no cambia de opacidad: es el LCP de la portada. El
+            parallax por scroll vive en la foto; la entrada, en este marco. */}
+        <div className="hero__backdrop-stage">
           <ResponsivePhoto
             className="hero__backdrop-img hero__backdrop-img--depth"
-            avif={{ 640: heroPhotoAvif640, 1280: heroPhotoAvif1280, 2048: heroPhotoAvif }}
-            webp={{ 640: heroPhotoWebp640, 1280: heroPhotoWebp1280, 2048: heroPhotoWebp }}
-            src={heroPhoto}
+            avif={photo.avif}
+            webp={photo.webp}
+            src={photo.src}
             alt=""
             loading="eager"
             fetchPriority="high"
           />
-        </HeroBackdropPhoto>
+        </div>
       </div>
 
       <div className="hero__copy">
         <div className="hero__shell">
-          {reducedMotion ? (
-            <div className="hero__copy-inner">
-              <div className="hero__main">
-                <div className="hero__editorial">
-                  <p className="hero__kicker">{kicker}</p>
-                  {rule}
-                  <h1 className="hero__title hero__title--design">{titleLines}</h1>
-                  <p className="hero__lead">{lead}</p>
-                </div>
-                <div className="hero__actions">{actions}</div>
-              </div>
-              <div className="hero__proof">{proofBody}</div>
-            </div>
-          ) : (
-            <div className="hero__copy-inner">
-              <div className="hero__main">
-                <m.div
-                  className="hero__editorial"
-                  initial="hidden"
-                  animate="visible"
-                  variants={heroStagger}
-                >
-                  <m.p className="hero__kicker" variants={heroSequenceItem}>
-                    {kicker}
-                  </m.p>
-                  {rule}
-                  <m.h1 className="hero__title hero__title--design" variants={heroStagger}>
-                    {animatedTitle}
-                  </m.h1>
-                  <m.p className="hero__lead" variants={heroSequenceItem}>
-                    {lead}
-                  </m.p>
-                </m.div>
-                <m.div
-                  className="hero__actions"
-                  initial="hidden"
-                  animate="visible"
-                  variants={heroActionsItem}
-                >
-                  {actions}
-                </m.div>
-              </div>
-              <m.div
-                className="hero__proof"
-                initial="hidden"
-                animate="visible"
-                variants={seasonActions.length > 0 ? seasonProofRest : heroProofItem}
-              >
-                {proofBody}
+          <div className="hero__copy-inner">
+            <div className="hero__main">
+              <m.div className="hero__editorial" variants={heroStagger} {...enter}>
+                <m.p className="hero__kicker" variants={heroSequenceItem}>
+                  {t('hero.kicker')}
+                </m.p>
+                <m.span className="hero__rule motif-rule" aria-hidden variants={heroRuleDraw} />
+                {/* Cada línea sube desde debajo de su máscara (`.hero__title-mask`). */}
+                <m.h1 className="hero__title hero__title--design" variants={heroStagger}>
+                  <span className="hero__title-mask">
+                    <m.span className="hero__title-line" variants={heroTitleMaskLine}>
+                      {t('hero.titleLead')}
+                    </m.span>
+                  </span>{' '}
+                  <span className="hero__title-mask">
+                    <m.span
+                      className="hero__title-line hero__title-line--accent"
+                      variants={heroTitleMaskLine}
+                    >
+                      {t('hero.titleAccent')}
+                    </m.span>
+                  </span>
+                </m.h1>
+                <m.p className="hero__lead" variants={leadStagger}>
+                  {lead}
+                </m.p>
+              </m.div>
+              <m.div className="hero__actions" variants={heroActionsItem} {...enter}>
+                {actions}
               </m.div>
             </div>
-          )}
+            {/* El díptico de temporada anima sus propios carriles al montar
+                (también cuando el catálogo llega después): su contenedor no se
+                desplaza, o el texto entraría dos veces. */}
+            {seasonActions.length > 0 ? (
+              <div className="hero__proof">{proofBody}</div>
+            ) : (
+              <m.div className="hero__proof" variants={heroProofItem} {...enter}>
+                {proofBody}
+              </m.div>
+            )}
+          </div>
         </div>
       </div>
-
-      <HomeQuickBand onNavigate={onNavigate} variant="dock" />
     </section>
   )
 }

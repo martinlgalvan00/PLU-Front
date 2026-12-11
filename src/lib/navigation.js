@@ -9,8 +9,9 @@ export const VIEW_RANK = {
   tickets: 21,
   events: 30,
   competition: 31,
-  // La Tienda va después de Resultados: así, en mobile, la página entra del
-  // lado de su pestaña.
+  // El Nacional vive en la pestaña Calendario y la Tienda va después de
+  // Resultados: así, en mobile, la página entra del lado de su pestaña.
+  national: 32,
   results: 40,
   records: 45,
   resources: 48,

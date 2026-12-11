@@ -161,6 +161,13 @@ function TicketDoorPassBody({ onClose, eventTitle = '', passes = [], initialId =
         {pass.access ? <p className="ticket-door-pass__access">{pass.access}</p> : null}
         <p className="ticket-door-pass__holder">{pass.holder}</p>
         {pass.dayLabel ? <p className="ticket-door-pass__day">{pass.dayLabel}</p> : null}
+        {/* Con dos QRs cada uno abre un puesto: quien lo muestra sabe dónde,
+            sin depender de que seguridad le diga "ese no es". */}
+        {pass.zones ? (
+          <p className="ticket-door-pass__zones">
+            {t('pages.tickets.doorPass.zones', { zones: pass.zones })}
+          </p>
+        ) : null}
       </section>
 
       <section className="door-pass__qr-block">

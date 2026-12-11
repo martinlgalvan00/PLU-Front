@@ -11,6 +11,7 @@ vi.mock('../src/services/eventAdminService.js', () => ({
 }))
 
 const EventsPage = (await import('../src/pages/EventsPage.jsx')).default
+const { resetResourceCache } = await import('../src/lib/resourceCache.js')
 
 beforeAll(() => {
   window.matchMedia = (query) => ({
@@ -27,6 +28,8 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup()
+  // El catálogo queda en la caché de la visita: cada test arranca sin él.
+  resetResourceCache()
   fetchPublishedEvents.mockReset()
   fetchPublishedEvents.mockResolvedValue([])
 })

@@ -121,7 +121,7 @@
   background: var(--color-brand-action, var(--institution-gold));
   border: 0;
   border-radius: 999px;
-  color: var(--color-bg-canvas, #0b0d10);
+  color: var(--color-brand-action-text);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
@@ -196,7 +196,7 @@
 .staff-application-form__login-gate-actions button:first-child {
   background: var(--color-brand-action, var(--institution-gold));
   border-color: transparent;
-  color: var(--color-bg-canvas, #0b0d10);
+  color: var(--color-brand-action-text);
 }
 
 .staff-application-form__login-gate-actions button:hover {
@@ -257,7 +257,7 @@
 .staff-application-form__section[data-state='done'] .staff-application-form__index {
   background: var(--color-brand-gold);
   border-color: var(--color-brand-gold);
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
 }
 
 .staff-application-form__section {

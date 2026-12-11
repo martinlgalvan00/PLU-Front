@@ -1,0 +1,129 @@
+/* =============================================
+   MAGNESIO EN THREE.JS — cierre del footer
+   Capa del canvas (ChalkField.jsx) y entrada del texto. La foto estática del
+   magnesio (.bg-surface--chalk, backgrounds.css) sigue siendo el fallback:
+   solo se apaga cuando el canvas avisa que está vivo (data-scene="live").
+   ============================================= */
+
+.chalk-field {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.chalk-field canvas {
+  display: block;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 900ms var(--ease-premium);
+  width: 100%;
+}
+
+[data-scene='live'] > .chalk-field canvas {
+  opacity: 1;
+}
+
+/* Scrim por encima del polvo: la zona de lectura queda limpia a la izquierda
+   (abajo en mobile), igual que con la foto. */
+[data-scene='live'] > .chalk-field::after {
+  background: linear-gradient(
+    90deg,
+    var(--plu-obsidian) 0%,
+    color-mix(in srgb, var(--plu-obsidian) 78%, transparent) 34%,
+    transparent 72%
+  );
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+/* Foto diferida (ChalkField): hasta que el cierre está cerca queda solo el
+   obsidiana del scrim, sin pedir la imagen en el primer render. */
+.bg-surface--chalk[data-photo='deferred']::before {
+  animation: none;
+  background: var(--plu-obsidian);
+}
+
+/* Con la escena viva, la foto se va y queda una luz fría muy baja detrás. */
+.bg-surface--chalk[data-scene='live']::before {
+  animation: none;
+  background: radial-gradient(
+    ellipse 55% 70% at 78% 45%,
+    color-mix(in srgb, var(--plu-blue-500) 14%, transparent),
+    transparent 70%
+  );
+}
+
+/* Teléfono: el texto ocupa el ancho y la corriente va arriba (la escena elige
+   la curva por proporción; en tablet el cierre es apaisado y queda el scrim
+   lateral). */
+@media (max-width: 599px) {
+  [data-scene='live'] > .chalk-field::after {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--plu-obsidian) 10%, transparent) 0%,
+      color-mix(in srgb, var(--plu-obsidian) 70%, transparent) 42%,
+      var(--plu-obsidian) 86%
+    );
+  }
+
+  .bg-surface--chalk[data-scene='live']::before {
+    background: radial-gradient(
+      ellipse 90% 45% at 80% 10%,
+      color-mix(in srgb, var(--plu-blue-500) 16%, transparent),
+      transparent 70%
+    );
+  }
+}
+
+/* ---- Entrada del texto, una vez, al entrar en pantalla ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal='pending'] .institutional-footer__kicker,
+  [data-reveal='pending'] .institutional-footer__cta-title,
+  [data-reveal='pending'] .institutional-footer__cta-row {
+    opacity: 0;
+  }
+
+  [data-reveal='in'] .institutional-footer__kicker {
+    animation: chalk-cta-rise var(--motion-slow) var(--ease-premium) both;
+  }
+
+  [data-reveal='in'] .institutional-footer__cta-title {
+    animation: chalk-cta-title var(--motion-cinematic) var(--ease-premium) 80ms both;
+  }
+
+  [data-reveal='in'] .institutional-footer__cta-row {
+    animation: chalk-cta-rise var(--motion-slow) var(--ease-premium) 260ms both;
+  }
+}
+
+@keyframes chalk-cta-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* El titular sube y se funde. Antes subía detrás de una máscara con
+   `clip-path`, que se repinta en cada cuadro sobre un titular grande del
+   footer de todas las páginas: solo opacity + transform corre en el
+   compositor. */
+@keyframes chalk-cta-title {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

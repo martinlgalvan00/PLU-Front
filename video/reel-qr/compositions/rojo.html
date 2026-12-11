@@ -1,0 +1,90 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #101e30; }
+    .stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: radial-gradient(120% 70% at 50% 30%, #f7f9fc 0%, #dfe6ee 100%); }
+    .win { position: absolute; left: 0; top: 70px; width: 1080px; height: 1180px; overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 56px); mask-image: linear-gradient(to bottom, transparent 0, #000 56px); }
+    .drift { position: absolute; left: 0; top: 0; width: 1080px; height: 1180px; }
+    .cam { position: absolute; left: -60px; top: -70px; width: 1080px; height: 1920px; }
+    .win { left: 60px; width: 960px; border-radius: 34px; -webkit-mask-image: none; mask-image: none;
+      transform-origin: 50% 100%; box-shadow: 0 0 0 1px rgba(16,30,48,.14), 0 30px 70px rgba(16,30,48,.3); }
+    .spot { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 14px; border: 3px solid #ffd84d; opacity: 0; transform-origin: 50% 50%;
+      box-shadow: 0 0 0 3px rgba(5,7,10,.35), 0 0 0 4000px rgba(5,7,10,.5); }
+    .phone { background: transparent; box-shadow: none; border-radius: 0; }
+    .lbl { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 1268px; opacity: 0;
+      display: flex; align-items: center; gap: 16px; padding: 12px 30px 12px 12px; border-radius: 999px; background: #ffffff;
+      color: #0b111a; font: 700 38px/1.1 "Poppins", sans-serif; box-shadow: 0 0 0 1px rgba(16,30,48,.1), 0 12px 28px rgba(16,30,48,.22); }
+    .lbl b { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffd84d; font-size: 32px; }
+    .screen { border-radius: 0; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 30px 60px rgba(16,30,48,.18); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #f5faff; }
+    .screen video, .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(16,30,48,.18); border: 3px solid rgba(16,30,48,.7); }
+    .txt { position: absolute; left: 72px; top: 168px; width: 936px; }
+    .k { margin: 0 0 12px; font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #194f91; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 76px; line-height: .95; text-transform: uppercase; white-space: nowrap; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .seam { position: absolute; left: 0; top: 1250px; width: 1080px; height: 670px; background: #05070a; box-shadow: 0 -1px 0 rgba(220,231,240,.14); }
+    .flash { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    .flash > i { position: absolute; inset: 0; background: #f5faff; opacity: 0; }
+    .flash.dark > i { background: #05070a; }
+  </style>
+  <div id="root" data-composition-id="rojo" data-width="1080" data-height="1920">
+    <div id="rojo-stage" class="stage">
+      <div id="rojo-win" class="win">
+        <div id="rojo-drift" class="drift">
+        <div id="rojo-cam" class="cam">
+          <div class="phone">
+            <div class="screen">
+            <video id="rojo-v0" class="clip" src="assets/capturas/used.mp4" muted playsinline
+              data-start="0" data-duration="3.21" data-media-start="1.25"></video>
+            <video id="rojo-v1" class="clip" src="assets/capturas/offline.mp4" muted playsinline
+              data-start="3.21" data-duration="5.349" data-media-start="3.95"></video>
+              <div id="rojo-spot" class="spot"></div>
+              <div id="rojo-tap0" class="tap" style="left:335.4px;top:884.08px"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="rojo-l0" class="lbl"><b>10</b>Rojo: no pasa</div>
+      <div id="rojo-l1" class="lbl"><b>11</b>Sin internet: sigue andando</div>
+
+      
+      
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#rojo-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    gsap.set("#rojo-drift", { transformOrigin: "50% 45%" });
+    tl.set("#rojo-cam", {"x":-270.75,"y":-873.6,"scale":1.5}, 0);
+    tl.to("#rojo-cam", { ...{"x":-270.75,"y":-930.36,"scale":1.5}, duration: 0.55, ease: "power2.inOut" }, 3.58);
+    tl.to("#rojo-cam", { ...{"x":-270.75,"y":-912.3,"scale":1.5}, duration: 0.55, ease: "power2.inOut" }, 5.56);
+    
+    tl.fromTo("#rojo-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 5.22);
+    tl.to("#rojo-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 5.47);
+    tl.to("#rojo-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 5.77);
+    gsap.set("#rojo-win", { transformPerspective: 2200, transformOrigin: "50% 50%" });
+    tl.fromTo("#rojo-win", { x: 1040 }, { x: 0, duration: 0.5, ease: "power3.out" }, 0);
+    tl.to("#rojo-win", { opacity: 0, scale: 0.9, y: -40, duration: 0.45, ease: "power2.in" }, 8.109);
+    tl.set("#rojo-spot", {"left":68.8,"top":213.28,"width":533.2,"height":588.24}, 0.54);
+    tl.fromTo("#rojo-spot", { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power2.out" }, 0.54);
+    tl.to("#rojo-spot", { opacity: 0, duration: 0.18 }, 3.21);
+    tl.set("#rojo-spot", {"left":68.8,"top":264.88,"width":533.2,"height":560.72}, 4.03);
+    tl.fromTo("#rojo-spot", { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power2.out" }, 4.03);
+    tl.to("#rojo-spot", { ...{"left":68.8,"top":268.32,"width":533.2,"height":529.76}, duration: 0.55, ease: "power3.inOut" }, 5.56);
+    tl.to("#rojo-spot", { opacity: 0, duration: 0.2 }, 8.139);
+    tl.fromTo("#rojo-l0", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.25);
+    tl.to("#rojo-l0", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 2.99);
+    tl.fromTo("#rojo-l1", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 3.46);
+    tl.to("#rojo-l1", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 8.089);
+    tl.set({}, {}, 8.559);
+    window.__timelines["rojo"] = tl;
+  </script>
+</template>

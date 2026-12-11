@@ -1,0 +1,89 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden;
+      background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+    /* Una sola luz cenital, como en el video de historias: haces que se mecen. */
+    #gr-rays { position: absolute; left: 540px; top: -160px; width: 0; height: 0; }
+    .gr-ray { position: absolute; left: -110px; top: 0; width: 220px; height: 2000px; transform-origin: 50% 0;
+      background: linear-gradient(to bottom, rgba(117,191,234,.16) 0%, rgba(117,191,234,.06) 45%, rgba(117,191,234,0) 85%);
+      filter: blur(26px); }
+    #gr-key { position: absolute; left: -10%; top: -8%; width: 120%; height: 60%;
+      background: radial-gradient(45% 45% at 50% 22%, rgba(117,191,234,.14) 0%, rgba(117,191,234,0) 70%); }
+    #gr-spill { position: absolute; left: 50%; top: 60%; width: 1300px; height: 900px; margin: -450px 0 0 -650px;
+      background: radial-gradient(50% 50% at 50% 50%, rgba(40,84,132,.24) 0%, rgba(40,84,132,0) 70%); }
+    #gr-dust { position: absolute; inset: 0; }
+    .gr-mote { position: absolute; border-radius: 50%; background: #dcebf7; }
+    /* El mundo de atrás: se desenfoca y se mueve menos que el teléfono cuando la cámara se acerca. */
+    #gr-world { position: absolute; inset: 0; }
+    #gr-vignette { position: absolute; inset: 0;
+      background: radial-gradient(120% 80% at 50% 45%, rgba(0,0,0,0) 52%, rgba(0,0,0,.6) 100%); }
+  </style>
+  <div id="root" data-composition-id="ground" data-width="1080" data-height="1920" data-duration="15" data-layout-allow-overflow>
+    <div id="gr-world">
+    <div id="gr-key"></div>
+    <div id="gr-rays">
+      <div id="gr-ray1" class="gr-ray"></div>
+      <div id="gr-ray2" class="gr-ray"></div>
+      <div id="gr-ray3" class="gr-ray"></div>
+      <div id="gr-ray4" class="gr-ray"></div>
+      <div id="gr-ray5" class="gr-ray"></div>
+    </div>
+    <div id="gr-spill"></div>
+    <div id="gr-dust" data-layout-ignore></div>
+    </div>
+    <div id="gr-vignette"></div>
+  </div>
+  <script>
+    // Polvo en tres planos (lejos chico y quieto, cerca grande y desenfocado),
+    // con semilla fija: cada cuadro sale igual en cada render.
+    let seed = 20261217;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const dust = document.getElementById("gr-dust");
+    const PLANES = [
+      { n: 34, size: [2, 3.5], blur: 0, alpha: [0.25, 0.55], rise: [60, 110] },
+      { n: 18, size: [4, 6], blur: 1.5, alpha: [0.18, 0.35], rise: [120, 190] },
+      { n: 7, size: [14, 26], blur: 7, alpha: [0.08, 0.16], rise: [220, 320] },
+    ];
+    const motes = [];
+    PLANES.forEach((p, plane) => {
+      for (let i = 0; i < p.n; i++) {
+        const el = document.createElement("i");
+        el.id = `gr-m${plane}-${i}`;
+        el.className = "gr-mote";
+        const s = p.size[0] + rand() * (p.size[1] - p.size[0]);
+        el.style.width = el.style.height = `${s}px`;
+        el.style.left = `${Math.round(rand() * 1080)}px`;
+        el.style.top = `${Math.round(rand() * 2300)}px`;
+        el.style.opacity = (p.alpha[0] + rand() * (p.alpha[1] - p.alpha[0])).toFixed(3);
+        if (p.blur) el.style.filter = `blur(${p.blur}px)`;
+        dust.appendChild(el);
+        motes.push({ el, rise: p.rise[0] + rand() * (p.rise[1] - p.rise[0]), sway: (rand() - 0.5) * 50, tw: rand() });
+      }
+    });
+
+    const tl = gsap.timeline({ paused: true });
+    // Haces: abanico que se mece una sola vez a lo largo del video.
+    const RAYS = [[-24, 0.55], [-11, 0.9], [0, 1], [12, 0.8], [25, 0.5]];
+    RAYS.forEach(([deg, a], i) => {
+      tl.fromTo(`#gr-ray${i + 1}`, { rotation: deg - 2.2, opacity: a },
+        { rotation: deg + 2.2, opacity: a * 0.82, duration: 15, ease: "sine.inOut" }, 0);
+    });
+    // Polvo: sube a velocidad constante y se mece de costado.
+    motes.forEach((m) => {
+      tl.fromTo(m.el, { y: 0, x: 0 }, { y: -m.rise * 15 / 10, x: m.sway, duration: 15, ease: "none" }, 0);
+    });
+    // Profundidad de campo: los mismos tiempos que la cámara del teléfono.
+    // dof 0 = foco en todo; 1 = cámara cerca (fondo más grande y borroso).
+    tl.set("#gr-world", { transformOrigin: "50% 55%", scale: 1, filter: "blur(0px)" }, 0);
+    function dof(t, d, k) {
+      tl.to("#gr-world", { scale: 1 + 0.045 * k, filter: `blur(${(3.5 * k).toFixed(2)}px)`, duration: d, ease: "power2.inOut" }, t);
+    }
+    dof(1.85, 1.0, 0.15);
+    dof(4.1, 0.8, 1);
+    dof(5.05, 0.75, 0.55);
+    dof(8.5, 0.8, 1);
+    dof(9.6, 0.55, 0.25);
+    dof(10.5, 0.6, 1.5);
+    window.__timelines["ground"] = tl;
+  </script>
+</template>

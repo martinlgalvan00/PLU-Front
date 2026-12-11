@@ -13,6 +13,8 @@ const UUID_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  */
 
 const SPOKEN = Object.freeze({
+  // Sin prototipo: "doble constructor" buscaba `SPOKEN.constructor` y rompía.
+  __proto__: null,
   a: 'A',
   be: 'B',
   b: 'B',
@@ -245,6 +247,7 @@ function interpretSpokenGateCode(raw) {
  * Si ninguna alternativa cierra, devuelve el primer código mal formado.
  */
 const MEMBER_DIGIT = Object.freeze({
+  __proto__: null,
   cero: '0',
   zero: '0',
   uno: '1',
@@ -379,4 +382,23 @@ export function prepareCheckinScan(raw) {
   }
 
   return { kind: 'credential', raw: cleaned, parsed: parseCredentialScan(cleaned) }
+}
+
+/**
+ * Lo que el puesto rechaza sin preguntarle a nadie, según cómo llegó el texto.
+ * - Un número de socio: el puesto no busca por socio (privacidad), con o sin
+ *   señal.
+ * - Un código tipeado o dictado que no se entiende (letras ambiguas, largo
+ *   equivocado): se explica el formato XXX-XXX.
+ * Lo que leyó la cámara es un QR, nunca un código mal tipeado: un QR de wifi o
+ * con texto suelto sigue al servidor (o a la lista) y sale "Código inválido".
+ * @param {string} raw
+ * @param {'camera' | 'manual' | undefined} source
+ * @returns {'member_code' | 'door_malformed' | null}
+ */
+export function stationTypedRejection(raw, source) {
+  const kind = prepareCheckinScan(raw).kind
+  if (kind === 'member') return 'member_code'
+  if (kind === 'malformed' && source !== 'camera') return 'door_malformed'
+  return null
 }

@@ -337,6 +337,24 @@
   stroke-linecap: round;
 }
 
+/* El sello responde al puntero (TiltCard: solo puntero fino, sin reduced
+   motion ni tier bajo). Las capas llenan el emblema; el reflejo es redondo. */
+.event-under-construction__tilt {
+  inset: 0;
+  position: absolute;
+}
+
+.event-under-construction__tilt-inner {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  position: relative;
+}
+
+.event-under-construction__tilt.tilt-card--interactive::after {
+  border-radius: 50%;
+}
+
 .event-under-construction__logo {
   border-radius: 50%;
   display: block;
@@ -702,9 +720,40 @@
   }
 }
 
-/* ---- Barbell Submission -------------------------------------------------
-   Misma portada que el resto de los eventos en preparación, con más aire y
-   sin el halo detrás del emblema. El anillo es el único detalle de marca. */
+/* ---- Barbell Submission: cartel nocturno --------------------------------
+   Tesis: el evento se presenta como un cartel de plataforma —de noche, con el
+   acero de la barra detrás y el sello del evento como protagonista— para que el
+   atleta lea de un golpe qué es, cuándo y dónde, y se inscriba.
+
+   Banda oscura a sangre en los dos temas (.surface-dark-island +
+   .bg-surface--steel desde el JSX). El moleteado de la barra es el único
+   efecto atmosférico; el sello suma su dial, el anillo y un destello que lo cruza
+   una sola vez. Con puntero fino el sello acompaña al mouse (TiltCard, ≤6°).
+   La acción va en celeste: el oro del tema por defecto queda como acento. */
+
+.app-shell main.event-under-construction[data-template='submission'].page.event-landing-theme {
+  background-color: var(--plu-obsidian);
+  background-image: none;
+  /* Detrás de la barra flotante, como las portadas en banda: en claro quedaba
+     una franja de papel arriba. */
+  margin-top: calc(-1 * var(--header-height));
+  padding-top: var(--header-height);
+}
+
+/* El moleteado acompaña, no compite: apagado para que el nombre y la ficha
+   lean limpios encima (mismo criterio que las portadas en banda). */
+.event-under-construction[data-template='submission'].bg-surface--steel::before {
+  filter: brightness(0.5) saturate(0.9);
+}
+
+/* El tema por defecto pintaba la acción en oro. Otros temas y la paleta
+   propia del evento (estilo en línea) siguen mandando. */
+.event-under-construction[data-template='submission'][data-event-theme='plu-default'] {
+  --event-accent: var(--plu-argentina-sky);
+  --event-action: var(--plu-argentina-sky);
+  --event-action-hover: var(--plu-blue-300);
+  --event-action-text: var(--plu-obsidian);
+}
 
 .event-under-construction[data-template='submission'] .event-under-construction__inner {
   gap: clamp(36px, 5vw, 64px);
@@ -716,52 +765,230 @@
 }
 
 .event-under-construction[data-template='submission'] .event-under-construction__eyebrow {
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.24em;
 }
 
+/* Nombre del evento a escala de cartel. */
 .event-under-construction[data-template='submission'] .event-under-construction__event {
-  font-size: clamp(40px, 5.2vw, 80px);
-  letter-spacing: -0.04em;
+  font-family: var(--font-headline);
+  font-size: clamp(56px, 8.4vw, 132px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.86;
+  max-width: none;
+  text-transform: uppercase;
 }
 
-.event-under-construction[data-template='submission'][data-registration='open']
-  .event-under-construction__status-dot {
-  box-shadow: none;
+/* La bajada corta del evento ("Clasificatorio al nacional 2027") como lema.
+   Larga (el panel admite 240 caracteres) sigue como bajada normal. */
+.event-under-construction[data-template='submission']
+  .event-under-construction__kicker[data-short] {
+  color: var(--event-accent);
+  font-family: var(--font-headline);
+  font-size: clamp(20px, 2.2vw, 30px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  margin-top: 0;
+  max-width: 32ch;
+  text-transform: uppercase;
 }
 
+.event-under-construction[data-template='submission'] .event-under-construction__status {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  padding: 8px 16px 8px 12px;
+}
+
+/* Ficha: las cifras en el mismo display que el nombre. */
+.event-under-construction[data-template='submission'] .event-under-construction__facts {
+  border-top-color: var(--color-border-strong);
+  padding-top: 20px;
+}
+
+.event-under-construction[data-template='submission'] .event-under-construction__facts dt {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.event-under-construction[data-template='submission'] .event-under-construction__fact-figure {
+  font-family: var(--font-headline);
+  font-size: clamp(48px, 4.6vw, 68px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.85;
+}
+
+.event-under-construction[data-template='submission'] .event-under-construction__fact-rest,
+.event-under-construction[data-template='submission'] .event-under-construction__fact-name {
+  font-family: var(--font-headline);
+  font-size: clamp(20px, 1.8vw, 24px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.event-under-construction[data-template='submission'] .event-under-construction__lead {
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+/* Acción: píldora celeste, como el resto de las acciones del cartel. */
+.event-under-construction[data-template='submission'] .event-under-construction__cta {
+  border-radius: 999px;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  min-height: 56px;
+  padding: 0 30px;
+  text-transform: uppercase;
+}
+
+/* ---- El sello ---- */
 .event-under-construction[data-template='submission'] .event-under-construction__emblem {
   margin-top: 0;
-  max-width: 300px;
+  max-width: 460px;
 }
 
 @media (min-width: 960px) {
   .event-under-construction[data-template='submission'][data-emblem='logo']
     .event-under-construction__emblem {
-    width: min(100%, 300px);
+    width: min(100%, 440px);
   }
 }
 
+/* Sin halo: el sello se sostiene con su anillo y su dial. */
 .event-under-construction[data-template='submission'] .event-under-construction__emblem::before {
   background: none;
 }
 
-/* La portada pinta su propio fondo y tapa la atmósfera del shell. Acá se
-   vuelve a ver: papel en claro, el mismo grafito del sitio en oscuro. */
-.app-shell main.event-under-construction[data-template='submission'].page.event-landing-theme {
-  background-color: var(--color-bg-primary);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
+.event-under-construction[data-template='submission'] .event-under-construction__ring circle {
+  stroke-width: 1;
 }
 
-[data-theme='light']
-  .app-shell
-  main.event-under-construction[data-template='submission'].page.event-landing-theme {
-  background-image: var(--theme-paper-wash);
+/* Dial: el canto de un disco alrededor del anillo. */
+.event-under-construction__dial {
+  inset: -7%;
+  overflow: visible;
+  position: absolute;
 }
 
-[data-theme='dark']
-  .app-shell
-  main.event-under-construction[data-template='submission'].page.event-landing-theme {
-  background-image: var(--theme-atmosphere-layer);
+.event-under-construction__dial line {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.event-under-construction__dial line[data-major] {
+  stroke: var(--event-accent);
+}
+
+/* Destello: una franja de luz que cruza el logo una vez, recortada al
+   círculo. Empieza fuera del sello. */
+.event-under-construction__glint {
+  border-radius: 50%;
+  inset: 11%;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+}
+
+.event-under-construction__glint::before {
+  background: linear-gradient(
+    105deg,
+    transparent 32%,
+    rgb(255 255 255 / 0.34) 50%,
+    transparent 68%
+  );
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform: translateX(-120%);
+}
+
+/* Mobile: el cartel arranca con el sello grande y centrado; el nombre debajo
+   a todo el ancho. */
+@media (max-width: 959px) {
+  .event-under-construction[data-template='submission'][data-emblem='logo']
+    .event-under-construction__stage {
+    grid-template-areas:
+      'emblem'
+      'eyebrow'
+      'body';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event-under-construction[data-template='submission'][data-emblem='logo']
+    .event-under-construction__emblem {
+    justify-self: center;
+    margin-block: 12px 8px;
+    width: min(64vw, 300px);
+  }
+
+  .event-under-construction[data-template='submission'] .event-under-construction__event {
+    font-size: clamp(52px, 15vw, 96px);
+  }
+
+  .event-under-construction[data-template='submission'] .event-under-construction__cta {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .event-under-construction[data-template='submission'] .event-under-construction__actions {
+    width: 100%;
+  }
+}
+
+/* ---- Entrada del cartel ----
+   Sobre la secuencia general: el nombre entra palabra por palabra (en vez de
+   la línea entera), el dial gira hasta su lugar mientras el anillo se traza y,
+   ya asentado, el destello cruza el sello. */
+@keyframes euc-dial {
+  from {
+    opacity: 0;
+    transform: rotate(-36deg) scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes euc-glint {
+  from {
+    transform: translateX(-120%);
+  }
+
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .event-under-construction[data-template='submission']:not([data-motion='none'])
+    .event-under-construction__event-line {
+    animation: none;
+  }
+
+  .event-under-construction[data-template='submission']:not([data-motion='none']) .hero-word {
+    animation: hero-word-rise 820ms var(--ease-cinematic) both;
+    animation-delay: calc(120ms + var(--word, 0) * 120ms);
+  }
+
+  .event-under-construction[data-template='submission']:not([data-motion='none'])
+    .event-under-construction__dial {
+    animation: euc-dial 1400ms var(--ease-cinematic) 160ms both;
+  }
+
+  .event-under-construction[data-template='submission']:not([data-motion='none'])
+    .event-under-construction__glint::before {
+    animation: euc-glint 1300ms var(--ease-out) 1500ms both;
+  }
 }

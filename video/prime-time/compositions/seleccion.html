@@ -1,0 +1,628 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-600.woff2") format("woff2");
+      font-weight: 600;
+    }
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      color: #f5faff;
+      font-family: "Poppins", sans-serif;
+    }
+    /* ── Mundo del diagrama: la cámara lo desplaza en y ── */
+    #s1-world {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 3240px;
+    }
+    #s1-svg {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 3240px;
+      overflow: visible;
+    }
+    /* ── Columna de texto: los bloques se reemplazan en el mismo lugar ── */
+    .s1-block {
+      position: absolute;
+      left: 192px;
+      top: 0;
+      width: 620px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 22px;
+      opacity: 0;
+    }
+    .s1-label {
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 140px;
+      line-height: 0.9;
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      overflow: clip;
+      padding-bottom: 6px;
+    }
+    .ch {
+      display: inline-block;
+    }
+    /* La línea de selección entra al texto: un trazo corto antes de cada filtro. */
+    .s1-mark {
+      width: 72px;
+      height: 3px;
+      background: #75bfea;
+      margin-bottom: 4px;
+    }
+    .s1-eyebrow {
+      font-weight: 600;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(220, 231, 240, 0.78);
+    }
+    .s1-eyebrow b {
+      color: #f5faff;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: none;
+      margin-left: 12px;
+      font-size: 30px;
+    }
+    .s1-rule {
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 600;
+      font-size: 68px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: #75bfea;
+    }
+    .s1-text {
+      font-size: 34px;
+      line-height: 1.45;
+      color: #dce7f0;
+    }
+    .w {
+      display: inline-block;
+      white-space: pre;
+    }
+    /* ── Pago: la caja Prime Time se vuelve el cuadro ── */
+    #s1-stage {
+      position: absolute;
+      left: 96px;
+      top: 54px;
+      width: 1728px;
+      height: 972px;
+      border: 2px solid #75bfea;
+      opacity: 0;
+      overflow: hidden;
+    }
+    #s1-sheen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 900px;
+      height: 100%;
+      background: linear-gradient(100deg, rgba(245, 250, 255, 0) 30%, rgba(245, 250, 255, 0.12) 50%, rgba(245, 250, 255, 0) 70%);
+      opacity: 0;
+    }
+    #s1-pt {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 250px;
+      text-align: center;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 300px;
+      line-height: 0.9;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    #s1-pt .half {
+      display: inline-block;
+      opacity: 0;
+    }
+    #s1-pt .accent {
+      color: #75bfea;
+    }
+    #s1-pt-sub {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 560px;
+      text-align: center;
+      font-size: 42px;
+      color: #dce7f0;
+      opacity: 0;
+    }
+    #s1-pt-row {
+      position: absolute;
+      left: 0;
+      top: 690px;
+      width: 1728px;
+      height: 60px;
+    }
+    /* v6 · Los diez de la tanda fuera del escenario, en coordenadas de pantalla: el
+       escenario escala distinto en x y en y mientras crece, y adentro los anillos se
+       deformaban. Así viajan redondos desde la caja hasta su fila. */
+    #s1-pt-leaders {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: visible;
+    }
+    /* La caja que se cierra en la línea que subraya la escena siguiente. */
+    #s1-handoff {
+      position: absolute;
+      left: 96px;
+      top: 538px;
+      width: 1728px;
+      height: 3px;
+      background: #75bfea;
+      opacity: 0;
+    }
+    /* "Vos" fuera del diagrama (v5): cuando el mundo se funde, el mismo anillo sigue en el
+       borde superior del escenario, baja con él al plegarse y viaja en la línea a la regla.
+       Mismo dibujo que en el SVG: núcleo r 12 + halo r 18 al 24 %. Se mueve por x/y. */
+    #s1-vos-x {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      opacity: 0;
+    }
+    #s1-vos-x i {
+      position: absolute;
+      border-radius: 50%;
+    }
+    #s1-vos-x .halo {
+      left: -18px;
+      top: -18px;
+      width: 36px;
+      height: 36px;
+      background: rgba(117, 191, 234, 0.24);
+    }
+    #s1-vos-x .core {
+      left: -12px;
+      top: -12px;
+      width: 24px;
+      height: 24px;
+      background: #75bfea;
+    }
+  </style>
+
+  <div id="root" data-composition-id="seleccion" data-width="1920" data-height="1080">
+    <div id="s1-world">
+      <svg id="s1-svg" viewBox="0 0 1920 3240" xmlns="http://www.w3.org/2000/svg">
+        <!-- Nivel Nacional (caja) y su borde de llegada -->
+        <rect id="s1-box-nac" x="860" y="1260" width="860" height="420" fill="rgba(220,231,240,0.03)" stroke="rgba(220,231,240,0.28)" stroke-width="1.5" />
+        <line id="s1-box-nac-lit" x1="860" y1="1260" x2="1720" y2="1260" stroke="#75bfea" stroke-width="3" />
+        <!-- Nivel Prime Time (caja) -->
+        <rect id="s1-box-pt" x="1040" y="2140" width="500" height="200" fill="rgba(5,7,10,0.6)" stroke="rgba(220,231,240,0.28)" stroke-width="1.5" />
+        <line id="s1-box-pt-lit" x1="1040" y1="2140" x2="1540" y2="2140" stroke="#75bfea" stroke-width="3" />
+        <!-- Anillos (atletas, ilustrativos): el tamaño es la categoría de peso -->
+        <g id="s1-rings"></g>
+        <!-- Filtro 1: la línea del Total Mínimo -->
+        <line id="s1-sweep" x1="840" y1="960" x2="1740" y2="960" stroke="#75bfea" stroke-width="3" />
+        <!-- Línea de selección y "vos" en la punta -->
+        <line id="s1-path" x1="1290" y1="330" x2="1290" y2="330" stroke="#75bfea" stroke-width="3" />
+        <circle id="s1-vos-halo" cx="1290" cy="330" r="0" fill="rgba(117,191,234,0.24)" />
+        <circle id="s1-vos" cx="1290" cy="330" r="10" fill="#75bfea" />
+      </svg>
+    </div>
+
+    <div class="s1-block" id="s1-b-temporada">
+      <div class="s1-label" data-copy="primeTime.tiers.0.label">Temporada</div>
+      <div class="s1-text w-split" data-copy="primeTime.tiers.0.sub">Atletas que compiten en el calendario PLU</div>
+    </div>
+    <div class="s1-block" id="s1-b-filtro1">
+      <div class="s1-mark"></div>
+      <div class="s1-eyebrow"><span data-copy="primeTime.gates.0.step">Filtro 1</span><b data-copy="primeTime.gates.0.title">Clasificar al Nacional</b></div>
+      <div class="s1-rule w-split" data-copy="primeTime.gates.0.rule">Totales Mínimos por categoría de peso</div>
+      <div class="s1-text w-split" data-copy="primeTime.gates.0.text">Tu total se compara con la marca mínima de tu categoría. Alcanzarla te deja en el Nacional.</div>
+    </div>
+    <div class="s1-block" id="s1-b-nacional">
+      <div class="s1-label" data-copy="primeTime.tiers.1.label">Nacional</div>
+      <div class="s1-text w-split" data-copy="primeTime.tiers.1.sub">Clasificados de todas las categorías de peso</div>
+    </div>
+    <div class="s1-block" id="s1-b-filtro2">
+      <div class="s1-mark"></div>
+      <div class="s1-eyebrow"><span data-copy="primeTime.gates.1.step">Filtro 2</span><b data-copy="primeTime.gates.1.title">Entrar a Prime Time</b></div>
+      <div class="s1-rule w-split" data-copy="primeTime.gates.1.rule">Ranking DOTS entre los clasificados Open</div>
+      <div class="s1-text w-split" data-copy="primeTime.gates.1.text">DOTS pondera el total por el peso corporal, así se compara el rendimiento entre categorías distintas. Entran los mejores del ranking.</div>
+    </div>
+
+    <div id="s1-stage">
+      <div id="s1-sheen"></div>
+      <div id="s1-pt" data-copy="primeTime.tiers.2.label">Prime Time</div>
+      <div id="s1-pt-sub" data-copy="primeTime.tiers.2.sub">La tanda especial de mayor nivel</div>
+      <svg id="s1-pt-row" viewBox="0 0 1728 60" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <svg id="s1-pt-leaders" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="s1-handoff"></div>
+    <div id="s1-vos-x"><i class="halo"></i><i class="core"></i></div>
+  </div>
+
+  <script>
+    (function () {
+      const SVG = "http://www.w3.org/2000/svg";
+      const tl = gsap.timeline({ paused: true });
+      // fromTo con base estable: solo el primer tween de cada elemento pinta su
+      // "from" al armarse; los siguientes esperan a su posición (immediateRender: false).
+      const seen = new Set();
+      function ft(target, from, to, at) {
+        const els = gsap.utils.toArray(target);
+        const vars = Object.assign({}, to);
+        if (els.some(function (el) { return seen.has(el); })) vars.immediateRender = false;
+        els.forEach(function (el) { seen.add(el); });
+        return tl.fromTo(target, from, vars, at);
+      }
+
+      // ── Utilidades ──
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function splitWords(el) {
+        const words = el.textContent.trim().split(/\s+/);
+        el.textContent = "";
+        words.forEach(function (word, i) {
+          const span = document.createElement("span");
+          span.className = "w";
+          span.textContent = i < words.length - 1 ? word + " " : word;
+          el.appendChild(span);
+        });
+      }
+      function splitChars(el) {
+        const text = el.textContent.trim();
+        el.textContent = "";
+        text.split("").forEach(function (ch) {
+          const span = document.createElement("span");
+          span.className = "ch";
+          span.textContent = ch === " " ? " " : ch;
+          el.appendChild(span);
+        });
+      }
+      document.querySelectorAll(".s1-block .w-split").forEach(splitWords);
+      document.querySelectorAll(".s1-block .s1-label").forEach(splitChars);
+
+      function ring(parent, x, y, r, stroke) {
+        const g = document.createElementNS(SVG, "g");
+        const c = document.createElementNS(SVG, "circle");
+        c.setAttribute("r", r);
+        c.setAttribute("fill", "none");
+        c.setAttribute("stroke", stroke);
+        c.setAttribute("stroke-width", "2");
+        const d = document.createElementNS(SVG, "circle");
+        d.setAttribute("r", "2.5");
+        d.setAttribute("fill", stroke);
+        g.appendChild(c);
+        g.appendChild(d);
+        parent.appendChild(g);
+        gsap.set(g, { x: x, y: y });
+        return g;
+      }
+
+      // ── Campo de atletas (ilustrativo, semilla fija) ──
+      // El radio de cada anillo es su categoría de peso (8, de liviana a pesada),
+      // como los discos de una barra. DOTS después los iguala: ese es el punto.
+      const rand = mulberry32(20270);
+      const pts = [];
+      let guard = 0;
+      while (pts.length < 120 && guard < 20000) {
+        guard += 1;
+        const x = 880 + rand() * 820;
+        const y = 170 + rand() * 760;
+        if (Math.abs(x - 1290) < 30 && y < 420) continue; // carril de "vos"
+        if (pts.every(function (p) { return (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > 42 * 42; })) {
+          pts.push({ x: x, y: y });
+        }
+      }
+      const order = pts.map(function (_, i) { return i; });
+      for (let i = order.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+      }
+      const RADII = [6, 7.4, 8.8, 10.2, 11.6, 13, 14.4, 15.8];
+      const GRAPHITE = "#5a6b7e";
+      const QUALIFIED = "#a9bccd";
+      const THRESHOLD = 480;
+      const layer = document.getElementById("s1-rings");
+      const rings = pts.map(function (p, i) {
+        const cat = order[i] % 8;
+        return { x: p.x, y: p.y, cat: cat, r: RADII[cat], el: ring(layer, p.x, p.y, RADII[cat], GRAPHITE), qualifies: p.y < THRESHOLD };
+      });
+      rings.forEach(function (r) {
+        r.circle = r.el.querySelectorAll("circle")[0];
+        r.dot = r.el.querySelectorAll("circle")[1];
+      });
+      const qualified = rings.filter(function (r) { return r.qualifies; });
+      const failed = rings.filter(function (r) { return !r.qualifies; });
+
+      // Nacional: una columna por categoría, de liviana (izquierda) a pesada. El carril x 1290 queda libre.
+      const COLS = [914, 1021.5, 1129, 1236.5, 1344, 1451.5, 1559, 1666.5];
+      const perCol = [[], [], [], [], [], [], [], []];
+      qualified.forEach(function (r) { perCol[r.cat].push(r); });
+      perCol.forEach(function (list, c) {
+        list.sort(function (a, b) { return a.y - b.y; });
+        list.forEach(function (r, row) {
+          r.colX = COLS[c];
+          r.colY = 1300 + row * 36;
+        });
+      });
+      const byCol = qualified.slice().sort(function (a, b) { return a.colX - b.colX || a.colY - b.colY; });
+
+      // Ranking DOTS: un orden fijo, en dos filas; los primeros a la izquierda.
+      const rank = qualified.slice();
+      for (let i = rank.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = rank[i];
+        rank[i] = rank[j];
+        rank[j] = tmp;
+      }
+      const perRow = Math.ceil(rank.length / 2) + 1;
+      const slots = [];
+      for (let k = 0; k < perRow; k += 1) {
+        const x = 880 + (k * 820) / (perRow - 1);
+        if (Math.abs(x - 1290) < 18) continue;
+        slots.push(x);
+      }
+      const leaders = 10;
+      // Dentro de la caja Prime Time: 10 lugares, el carril x 1290 queda entre el 5.º y el 6.º.
+      const leaderXs = [];
+      for (let k = 0; k < leaders; k += 1) leaderXs.push(1092 + k * 44);
+      rank.forEach(function (r, k) {
+        const row = k < slots.length ? 0 : 1;
+        const idx = row === 0 ? k : k - slots.length;
+        r.rankX = slots[Math.min(idx, slots.length - 1)];
+        r.rankY = row === 0 ? 1910 : 1955;
+        r.leader = k < leaders;
+        if (r.leader) {
+          r.ptX = leaderXs[k];
+          r.ptY = 2240;
+        }
+      });
+
+      // ── Estado inicial (cuadro 0 = miniatura: el campo, "vos" y TEMPORADA) ──
+      gsap.set("#s1-world", { y: 0 });
+      gsap.set("#s1-b-temporada", { opacity: 1 });
+      gsap.set("#s1-box-nac-lit", { scaleX: 0, transformOrigin: "50% 50%" });
+      gsap.set("#s1-box-pt-lit", { scaleX: 0, transformOrigin: "50% 50%" });
+      gsap.set("#s1-sweep", { opacity: 0 });
+      gsap.set(["#s1-box-nac", "#s1-box-pt"], { opacity: 0 });
+      // v5 · El origen del relevo se fija acá: en v4 venía en el "from" de un tween con
+      // immediateRender: false, no se aplicaba, la línea escalaba desde el centro (quedaba en
+      // x 675–1434) y saltaba a x 192–952 en el corte con la regla.
+      gsap.set("#s1-handoff", { transformOrigin: "0% 50%" });
+
+      // ── Entradas de texto (cada tipo, la suya) ──
+      // Niveles: letra por letra, suben desde su línea de base (enmascaradas).
+      function lettersRise(sel, at) {
+        ft(sel + " .ch", { yPercent: 110 }, { yPercent: 0, duration: 0.7, stagger: 0.03, ease: "expo.out" }, at);
+      }
+      // Reglas de los filtros: por palabra, blur 6 px → 0, sin traslación.
+      function wordsIn(sel, at) {
+        ft(sel + " .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, stagger: 0.067, ease: "power2.out" }, at);
+      }
+      // Texto de lectura: palabra por palabra, de gris claro a tinta.
+      function inkIn(sel, at) {
+        ft(sel + " .w", { color: "rgba(220,231,240,0.16)" }, { color: "#dce7f0", duration: 0.12, stagger: 0.05, ease: "none" }, at);
+      }
+      // El trazo que entra al bloque del filtro.
+      function markIn(sel, at) {
+        ft(sel + " .s1-mark", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, at);
+      }
+      function blockIn(id, at) {
+        ft(id, { opacity: 0 }, { opacity: 1, duration: 0.01 }, at);
+      }
+      function blockOut(id, at) {
+        ft(id, { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, at);
+      }
+
+      // TEMPORADA (ya apoyada en el cuadro 0) — "vos" se enciende.
+      inkIn("#s1-b-temporada .s1-text", 0.15);
+      ft("#s1-vos-halo", { attr: { r: 0 } }, { attr: { r: 18 }, duration: 0.8, ease: "expo.out" }, 0.3);
+      ft("#s1-vos", { attr: { r: 10 } }, { attr: { r: 12 }, duration: 0.8, ease: "expo.out" }, 0.3);
+      blockOut("#s1-b-temporada", 3.4);
+
+      // FILTRO 1 — barrido del Total Mínimo.
+      blockIn("#s1-b-filtro1", 3.55);
+      markIn("#s1-b-filtro1", 3.55);
+      ft("#s1-b-filtro1 .s1-eyebrow", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 3.65);
+      wordsIn("#s1-b-filtro1 .s1-rule", 3.75);
+      inkIn("#s1-b-filtro1 .s1-text", 4.1);
+      ft("#s1-sweep", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 3.7);
+      ft("#s1-sweep", { y: 0 }, { y: THRESHOLD - 960, duration: 1.8, ease: "none" }, 3.8);
+      failed.forEach(function (r) {
+        const at = 3.8 + ((960 - r.y) / (960 - THRESHOLD)) * 1.8;
+        ft(r.el, { opacity: 1, y: r.y }, { opacity: 0.12, y: r.y + 28, duration: 0.55, ease: "power3.out" }, at);
+      });
+      // La línea se apoya en la marca: los que pasaron se encienden desde "vos" hacia afuera.
+      qualified
+        .map(function (r) { return { r: r, d: Math.hypot(r.x - 1290, r.y - 330) }; })
+        .sort(function (a, b) { return a.d - b.d; })
+        .forEach(function (item, i) {
+          const at = 5.65 + i * 0.014;
+          ft(item.r.circle, { attr: { stroke: GRAPHITE } }, { attr: { stroke: "#f5faff" }, duration: 0.18 }, at);
+          ft(item.r.dot, { attr: { fill: GRAPHITE } }, { attr: { fill: "#f5faff" }, duration: 0.18 }, at);
+          ft(item.r.circle, { attr: { stroke: "#f5faff" } }, { attr: { stroke: QUALIFIED }, duration: 0.6 }, at + 0.25);
+          ft(item.r.dot, { attr: { fill: "#f5faff" } }, { attr: { fill: QUALIFIED }, duration: 0.6 }, at + 0.25);
+        });
+      ft("#s1-sweep", { opacity: 1 }, { opacity: 0, duration: 0.3 }, 6.6);
+
+      // Clasificados → NACIONAL, cada uno a la columna de su categoría; la cámara y la línea bajan con ellos.
+      ft("#s1-box-nac", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 6.9);
+      byCol.forEach(function (r, i) {
+        ft(r.el, { x: r.x, y: r.y }, { x: r.colX, y: r.colY, duration: 1.4, ease: "power3.inOut" }, 6.6 + i * 0.012);
+      });
+      failed.forEach(function (r) {
+        ft(r.el, { opacity: 0.12 }, { opacity: 0, duration: 0.6 }, 7.2);
+      });
+      ft("#s1-world", { y: 0 }, { y: -910, duration: 2, ease: "power2.inOut" }, 6.8);
+      ft("#s1-path", { attr: { y2: 330 } }, { attr: { y2: 1260 }, duration: 2, ease: "power2.inOut" }, 6.8);
+      ft(["#s1-vos", "#s1-vos-halo"], { attr: { cy: 330 } }, { attr: { cy: 1260 }, duration: 2, ease: "power2.inOut" }, 6.8);
+      ft("#s1-box-nac-lit", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, 8.75);
+      blockOut("#s1-b-filtro1", 9.4);
+
+      // NACIONAL.
+      blockIn("#s1-b-nacional", 9.55);
+      lettersRise("#s1-b-nacional .s1-label", 9.55);
+      inkIn("#s1-b-nacional .s1-text", 10.0);
+      blockOut("#s1-b-nacional", 12.0);
+
+      // FILTRO 2 — las columnas se funden en el ranking DOTS y los tamaños se igualan.
+      blockIn("#s1-b-filtro2", 12.15);
+      markIn("#s1-b-filtro2", 12.15);
+      ft("#s1-b-filtro2 .s1-eyebrow", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 12.25);
+      wordsIn("#s1-b-filtro2 .s1-rule", 12.35);
+      inkIn("#s1-b-filtro2 .s1-text", 12.75);
+      // 1) Cada anillo cae derecho por su columna hasta la altura de su fila del ranking
+      //    (los de abajo primero). 2) Se reparten en horizontal a su puesto y, al ordenarse
+      //    por DOTS, todos quedan del mismo tamaño.
+      byCol
+        .slice()
+        .sort(function (a, b) { return b.colY - a.colY; })
+        .forEach(function (r, i) {
+          ft(r.el, { x: r.colX, y: r.colY }, { x: r.colX, y: r.rankY, duration: 0.7, ease: "power2.in" }, 12.6 + i * 0.008);
+        });
+      rank.forEach(function (r, k) {
+        const at = 13.45 + k * 0.012;
+        ft(r.el, { x: r.colX }, { x: r.rankX, duration: 0.8, ease: "expo.out" }, at);
+        ft(r.circle, { attr: { r: r.r } }, { attr: { r: 10 }, duration: 0.8, ease: "expo.out" }, at);
+      });
+      ft("#s1-box-nac", { opacity: 1 }, { opacity: 0.4, duration: 0.8 }, 13.2);
+      ft("#s1-world", { y: -910 }, { y: -1580, duration: 1.8, ease: "power2.inOut" }, 12.9);
+      ft("#s1-path", { attr: { y2: 1260 } }, { attr: { y2: 1878 }, duration: 1.8, ease: "power2.inOut" }, 12.9);
+      ft(["#s1-vos", "#s1-vos-halo"], { attr: { cy: 1260 } }, { attr: { cy: 1878 }, duration: 1.8, ease: "power2.inOut" }, 12.9);
+      ft("#s1-box-pt", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 14.2);
+      // El corte: los mejores del ranking se aclaran, el resto queda atrás.
+      rank.forEach(function (r, k) {
+        if (r.leader) {
+          ft(r.circle, { attr: { stroke: QUALIFIED } }, { attr: { stroke: "#f5faff" }, duration: 0.3 }, 15.0 + k * 0.05);
+          ft(r.dot, { attr: { fill: QUALIFIED } }, { attr: { fill: "#f5faff" }, duration: 0.3 }, 15.0 + k * 0.05);
+        } else {
+          ft(r.el, { opacity: 1 }, { opacity: 0.3, duration: 0.5 }, 15.2);
+        }
+      });
+      // Los primeros entran a Prime Time y la línea llega con ellos.
+      rank.filter(function (r) { return r.leader; }).forEach(function (r, k) {
+        ft(r.el, { x: r.rankX, y: r.rankY }, { x: r.ptX, y: r.ptY, duration: 1.3, ease: "power3.inOut" }, 16.0 + k * 0.04);
+      });
+      ft("#s1-path", { attr: { y2: 1878 } }, { attr: { y2: 2140 }, duration: 1.4, ease: "power2.inOut" }, 16.2);
+      ft(["#s1-vos", "#s1-vos-halo"], { attr: { cy: 1878 } }, { attr: { cy: 2140 }, duration: 1.4, ease: "power2.inOut" }, 16.2);
+      ft("#s1-box-pt-lit", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, 17.55);
+      ft("#s1-box-pt", { attr: { stroke: "rgba(220,231,240,0.28)" } }, { attr: { stroke: "#75bfea" }, duration: 0.5 }, 17.6);
+      blockOut("#s1-b-filtro2", 19.2);
+
+      // ── PAGO: la caja Prime Time se vuelve el escenario ──
+      // Caja en pantalla (cámara -1580): x 1040–1540, y 560–760 → centro (1290, 660).
+      ft("#s1-stage", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 19.4);
+      ft(
+        "#s1-stage",
+        { x: 1290 - 960, y: 660 - 540, scaleX: 500 / 1728, scaleY: 200 / 972 },
+        { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.65, ease: "power2.inOut" },
+        19.4,
+      );
+      ft("#s1-world", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(15px)", duration: 0.3 }, 19.45);
+      // v5 · "vos" no se funde con el mundo: queda sobre el centro del borde superior de la
+      // caja y sube con él (mismo ease y duración que la caja: borde = centro − 486·escalaY).
+      gsap.set("#s1-vos-x", { x: 1290, y: 560 });
+      ft("#s1-vos-x", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 19.4);
+      ft("#s1-vos-x", { x: 1290, y: 560 }, { x: 960, y: 55, duration: 0.65, ease: "power2.inOut" }, 19.4);
+
+      // PRIME desde la izquierda y TIME desde la derecha: se traban en el centro y quedan quietos.
+      const pt = document.getElementById("s1-pt");
+      const ptWords = pt.textContent.trim().split(/\s+/);
+      const head = ptWords.length > 1 ? ptWords.slice(0, -1).join(" ") : ptWords[0];
+      const tail = ptWords.length > 1 ? ptWords[ptWords.length - 1] : "";
+      pt.textContent = "";
+      const a = document.createElement("span");
+      a.className = "half";
+      a.id = "s1-pt-a";
+      a.textContent = head;
+      pt.appendChild(a);
+      if (tail) {
+        pt.appendChild(document.createTextNode(" "));
+        const b = document.createElement("span");
+        b.className = "half accent";
+        b.id = "s1-pt-b";
+        b.textContent = tail;
+        pt.appendChild(b);
+      }
+      ft("#s1-pt-a", { opacity: 0, x: -520, filter: "blur(12px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.55, ease: "expo.out" }, 19.8);
+      if (tail) {
+        ft("#s1-pt-b", { opacity: 0, x: 520, filter: "blur(12px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.55, ease: "expo.out" }, 19.86);
+      }
+      ft("#s1-pt-sub", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 20.3);
+
+      // La tanda (v6): son los mismos diez que entraron a la caja. En v5 se fundían con el
+      // mundo y la caja crecía vacía hasta que otros diez "aterrizaban" a los 20,6 s. Ahora
+      // pasan a una capa de pantalla en el mismo píxel (caja: x 1092 + 44·k, y 2240 − 1580 =
+      // 660, r 10) y viajan con el crecimiento del escenario (mismo ease y duración) hasta
+      // su fila bajo el subtítulo (x 96 + 576 + 64·k, y 54 + 690 + 30 = 774, r 13).
+      const ptLeaders = document.getElementById("s1-pt-leaders");
+      const crew = [];
+      for (let k = 0; k < leaders; k += 1) crew.push(ring(ptLeaders, 1092 + k * 44, 660, 10, "#f5faff"));
+      rank.filter(function (r) { return r.leader; }).forEach(function (r) {
+        ft(r.el, { opacity: 1 }, { opacity: 0, duration: 0.01 }, 19.4);
+      });
+      crew.forEach(function (g, k) {
+        const c = g.querySelectorAll("circle")[0];
+        gsap.set(g, { opacity: 0 });
+        ft(g, { opacity: 0 }, { opacity: 1, duration: 0.01 }, 19.4);
+        ft(g, { x: 1092 + k * 44, y: 660 }, { x: 672 + k * 64, y: 774, duration: 0.65, ease: "power2.inOut" }, 19.4 + k * 0.012);
+        ft(c, { attr: { r: 10 } }, { attr: { r: 13 }, duration: 0.65, ease: "power2.inOut" }, 19.4 + k * 0.012);
+        // Al plegarse el escenario bajan con él hasta la línea del pliegue y se apagan ahí.
+        ft(g, { y: 774 }, { y: 539.5, duration: 0.25, ease: "power3.in", immediateRender: false }, 22.5);
+        ft(g, { opacity: 1 }, { opacity: 0, duration: 0.06, immediateRender: false }, 22.69);
+      });
+      ft("#s1-sheen", { opacity: 1, x: -900 }, { opacity: 1, x: 1728, duration: 1.0, ease: "power2.inOut" }, 20.9);
+
+      // Salida: el escenario se cierra en una línea que va a subrayar la escena siguiente.
+      // v6 · El texto se apaga mientras el escenario se pliega (antes, 22,35: quedaba un
+      // cuadro con la caja vacía antes del pliegue).
+      ft(["#s1-pt", "#s1-pt-sub", "#s1-pt-row"], { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 22.5);
+      ft("#s1-stage", { scaleY: 1 }, { scaleY: 0.004, duration: 0.25, ease: "power3.in" }, 22.5);
+      ft("#s1-stage", { opacity: 1 }, { opacity: 0, duration: 0.01 }, 22.74);
+      ft("#s1-handoff", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 22.73);
+      ft(
+        "#s1-handoff",
+        { x: 0, y: 0, scaleX: 1, transformOrigin: "0% 50%" },
+        { x: 96, y: -134, scaleX: 760 / 1728, duration: 0.25, ease: "power3.out" },
+        22.74,
+      );
+      // v5 · "vos" baja con el borde cuando el escenario se pliega y viaja montado en la línea
+      // hasta el cruce con la espina de la regla (x 561,5 · y 405,5), donde la retoma regla.html.
+      ft("#s1-vos-x", { x: 960, y: 55 }, { x: 960, y: 539.5, duration: 0.25, ease: "power3.in" }, 22.5);
+      ft("#s1-vos-x", { x: 960, y: 539.5 }, { x: 561.5, y: 405.5, duration: 0.25, ease: "power3.out" }, 22.74);
+
+      window.__timelines["seleccion"] = tl;
+    })();
+  </script>
+</template>

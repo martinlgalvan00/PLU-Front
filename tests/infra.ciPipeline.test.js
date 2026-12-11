@@ -27,7 +27,8 @@ describe('pipeline de integracion continua', () => {
   it('corre las cuatro compuertas de la aplicacion', () => {
     for (const step of [
       'npm run lint',
-      'npm test',
+      'npm run test:unit',
+      'npm run test:storybook',
       'npm run build',
       'npx prisma validate',
       'npm audit --omit=dev --audit-level=high',

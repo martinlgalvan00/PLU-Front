@@ -111,6 +111,12 @@ function StationCoaching({ coaching, more = 0, locale, t }) {
  *
  * `next` es qué hacer ahora (pasa y sigue, o a dónde derivar): el veredicto
  * solo dice qué pasó, y en la puerta no hay tiempo de deducir el resto.
+ *
+ * Cada escaneo además enmarca la pantalla entera con el color del estado: un
+ * golpe que se ve con la vista periférica (quien escanea suele estar mirando
+ * a la persona, no al teléfono) y que se asienta en un marco fino mientras el
+ * veredicto siga en pantalla. `ref` llega al bloque del veredicto: el puesto
+ * lo trae a la vista en cada escaneo.
  */
 export default function SecurityStationResult({
   status,
@@ -122,6 +128,7 @@ export default function SecurityStationResult({
   clearMs = 0,
   note = '',
   next = '',
+  ref = null,
 }) {
   const { t, locale } = useI18n()
   const name = person?.name ?? t('securityGate.station.unnamed')
@@ -138,6 +145,11 @@ export default function SecurityStationResult({
   const KindIcon = person?.kind === 'ticket' ? Ticket : UserRound
   const meta = person?.detail ?? ''
   const time = previous ? formatScheduleTime(previous.at, locale) : ''
+  // La franja de práctica se anuncia antes del veredicto, salvo que el título
+  // ya lo diga ("Práctica: no entró nadie"): no repetir la palabra.
+  const practiceBadge = t('securityGate.station.practice.badge')
+  const practicePrefix =
+    person?.practice && !String(label ?? '').startsWith(practiceBadge) ? `${practiceBadge} · ` : ''
 
   return (
     <>
@@ -146,17 +158,25 @@ export default function SecurityStationResult({
         veredicto dos veces seguidas se vuelva a leer. */}
     <p className="visually-hidden" role="status" aria-live="polite">
       {status && status !== 'ready' && status !== 'loading'
-        ? `${person?.practice ? `${t('securityGate.station.practice.badge')} · ` : ''}${label}${person?.name ? ` · ${person.name}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
+        ? `${practicePrefix}${label}${person?.name ? ` · ${person.name}` : ''}${next ? `. ${next}` : ''}${scanId % 2 ? ZERO_WIDTH : ''}`
         : ''}
     </p>
+    {/* Fuera del bloque que se re-monta y anima con transform: un hijo
+        position: fixed de un elemento transformado queda atrapado en él. */}
+    {scanId > 0 && status && status !== 'ready' && status !== 'loading' ? (
+      <span key={`flash-${scanId}`} className="station-flash" data-outcome={status} data-scanned="true" aria-hidden />
+    ) : null}
     <section
       key={scanId}
+      ref={ref}
       className="station-result"
       data-outcome={status}
       data-scanned={scanId > 0 ? 'true' : undefined}
     >
       <div className="station-result__verdict">
-        <Icon className="station-result__icon" size={34} aria-hidden />
+        <span className="station-result__icon">
+          <Icon size={34} aria-hidden />
+        </span>
         <strong>{label}</strong>
       </div>
       {next && <p className="station-result__next">{next}</p>}

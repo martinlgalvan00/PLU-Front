@@ -69,7 +69,7 @@ function NavItem({ icon: Icon, label, active, tone = 'default', badge = false, o
 export default function AssistNavBar({
   view,
   actionKey = 'credential',
-  isAthlete = false,
+  hasAccount = false,
   pending = false,
   helpOpen = false,
   onNavigate,
@@ -78,7 +78,6 @@ export default function AssistNavBar({
 }) {
   const { t } = useI18n()
   const ActionIcon = ACTION_ICON[actionKey] ?? BadgeCheck
-  const accountView = isAthlete ? 'profile' : 'login'
 
   return (
     <nav className="assist-nav" aria-label={t('help.assistNav.aria')}>
@@ -99,11 +98,14 @@ export default function AssistNavBar({
           onClick={onRunAction}
           data-tour="assist-nav-action"
         />
+        {/* Siempre al perfil: sin sesión pasa por el login y vuelve a la
+            cuenta; el staff (que antes veía "Acceder" estando adentro) abre
+            su perfil de atleta. */}
         <NavItem
-          icon={isAthlete ? User : LogIn}
-          label={t(isAthlete ? 'help.assistNav.account' : 'help.assistNav.login')}
-          active={view === 'profile' || view === 'login'}
-          onClick={() => onNavigate?.(accountView)}
+          icon={hasAccount ? User : LogIn}
+          label={t(hasAccount ? 'help.assistNav.account' : 'help.assistNav.login')}
+          active={view === 'profile' || view === 'membership' || view === 'login'}
+          onClick={() => onNavigate?.('profile')}
           data-tour="assist-nav-account"
         />
         {/* Dos `data-tour`: `help-dock` para los recorridos que terminan

@@ -205,3 +205,59 @@ describe('AdminEventTeamLive: acceso', () => {
     expect(onCreateSecurityAccessLink).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('AdminEventTeamLive: habilitación del equipo', () => {
+  const dev = { host: 'plu-git-dev.vercel.app', target: 'preview' }
+
+  it('arma el embudo y marca el enlace que lleva a producción mientras se prueba en desarrollo', async () => {
+    mount({
+      onLoadAccess: async () => ({
+        invitesAvailable: true,
+        deployment: dev,
+        activity: [
+          {
+            userId: 'u1',
+            firstLoginAt: '2026-12-10T16:43:00.000Z',
+            lastLoginAt: '2026-12-10T16:45:00.000Z',
+            activeSessions: 1,
+            activeDevices: 1,
+            sessions: [],
+            invite: { status: 'delivered', at: '2026-12-10T16:22:00.000Z', linkTarget: 'preview', count: 1 },
+          },
+          {
+            userId: 'u2',
+            firstLoginAt: null,
+            lastLoginAt: null,
+            activeSessions: 0,
+            activeDevices: 0,
+            sessions: [],
+            invite: { status: 'sent', at: '2026-12-10T16:22:00.000Z', linkTarget: 'production', count: 2 },
+          },
+        ],
+      }),
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Habilitación del equipo' })).toBeTruthy()
+    expect(screen.getByText(/Este panel está en desarrollo\./)).toBeTruthy()
+    expect(screen.getByText('1 de 2')).toBeTruthy()
+    expect(screen.getByText('1 enviado sin confirmar entrega')).toBeTruthy()
+    expect(screen.getAllByText('Lucía Paz').length).toBeGreaterThan(1)
+    expect(screen.getByRole('alert').textContent).toMatch(/1 persona tiene un enlace que lleva a otro sitio/)
+    expect(screen.getByText('Enlace a producción')).toBeTruthy()
+    expect(screen.getByText('Enlace a desarrollo')).toBeTruthy()
+    expect(screen.getByText('2 envíos')).toBeTruthy()
+  })
+
+  it('sin registro de mails muestra el ingreso igual y el mail como sin dato', async () => {
+    mount({
+      onLoadAccess: async () => ({
+        invitesAvailable: false,
+        deployment: dev,
+        activity: [{ userId: 'u1', firstLoginAt: null, activeSessions: 0, activeDevices: 0, sessions: [] }],
+      }),
+    })
+    expect(await screen.findByText('Sin datos del registro de mails')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Sin mail de acceso')).toBeNull()
+  })
+})

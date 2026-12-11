@@ -68,7 +68,6 @@
   .events-sidebar-card,
   .events-page--premium .design-hero--compact .design-hero__eyebrow,
   .members-hero-rail__panel,
-  .hero-meta--note,
   .community-page--premium .community-hero .design-hero__eyebrow,
   .results-toolbar__filters-shell,
   .pitbull-spotlight__home-date.event-date-plate--static,
@@ -144,24 +143,6 @@
 }
 
 @media (max-width: 1199px) {
-  [data-theme='dark'] .hero__ambient--red,
-  [data-theme='dark'] .hero__ambient--celeste {
-    animation: none;
-    filter: blur(56px);
-    opacity: 0.28;
-  }
-
-  .hero__eyebrow--design {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .hero-status-card,
-  .home-quick-band__chip {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
   /* Reveal sin translate en bloques grandes — evita scroll trabado */
   .pitbull-page__body > .reveal,
   .members-page__body > .reveal,
@@ -225,12 +206,6 @@
   will-change: auto;
 }
 
-[data-motion-tier='low'] .hero-status-card,
-[data-motion-tier='low'] .home-quick-band__chip {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
 [data-motion-tier='low'] .card-modal-overlay {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -272,10 +247,22 @@
 [data-motion-tier='low'] .register-intro__eyebrow-dot,
 [data-motion-tier='low'] .register-status__live-dot,
 [data-motion-tier='low'] .status-pill--pending::before,
-[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot {
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot,
+[data-motion-tier='low'] .event-countdown__pulse-dot::after,
+[data-motion-tier='low'] .register-intro__eyebrow-dot::after,
+[data-motion-tier='low'] .register-status__live-dot::after,
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot::after {
   animation: none !important;
   box-shadow: none;
   will-change: auto;
+}
+
+/* Halos quietos: sin animación no tienen que verse (serían un punto doble). */
+[data-motion-tier='low'] .event-countdown__pulse-dot::after,
+[data-motion-tier='low'] .register-intro__eyebrow-dot::after,
+[data-motion-tier='low'] .register-status__live-dot::after,
+[data-motion-tier='low'] .pitbull-hero-masthead__status-badge-dot::after {
+  opacity: 0;
 }
 
 /* El navegador puede omitir layout/paint de bloques muy alejados del

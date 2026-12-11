@@ -1,6 +1,19 @@
 [data-theme='light'] {
   color-scheme: light;
 
+  /* ── Acento y acción (Argentine Strength, claro) ──
+     Azul nacional sobre Ice White: 8.3:1; blanco sobre el botón: 8.6:1. ── */
+  --color-accent: var(--plu-national-blue);
+  --color-accent-hover: var(--plu-blue-800);
+  --color-accent-strong: var(--plu-blue-800);
+  --color-accent-ink: var(--plu-national-blue);
+  --color-accent-soft: rgba(25, 79, 145, 0.07);
+  --color-accent-border: rgba(25, 79, 145, 0.24);
+  --color-brand-action: var(--plu-national-blue);
+  --color-brand-action-hover: var(--plu-blue-800);
+  --color-brand-action-text: var(--plu-pure-white);
+  --color-brand-distinction-ink: var(--plu-gold-ink);
+
   /* ── Status chips — los de fondo claro (variables.css). dark.css declara
      los suyos en `:root, [data-theme='dark']` y, sin redefinirlos acá, el
      tema claro heredaba el verde/ámbar/rojo pensados para fondo oscuro: el
@@ -12,8 +25,8 @@
   --color-danger-bg: #fee2e2;
   --color-danger-text: #991b1b;
 
-  --scrollbar-thumb: rgba(15, 17, 23, 0.16);
-  --scrollbar-thumb-hover: rgba(169, 121, 15, 0.48);
+  --scrollbar-thumb: rgba(16, 30, 48, 0.16);
+  --scrollbar-thumb-hover: rgba(25, 79, 145, 0.45);
   --scrollbar-track: transparent;
 
   --color-bg-primary: var(--plu-warm-50);
@@ -35,7 +48,7 @@
   --theme-sidebar-satin: none;
   --theme-footer-satin: none;
   --theme-surface-highlight: transparent;
-  --theme-overlay-backdrop: rgba(15, 17, 23, 0.45);
+  --theme-overlay-backdrop: rgba(16, 30, 48, 0.45);
   --theme-overlay-blur: 0px;
 
   --color-text-on-light: var(--plu-ink-900);
@@ -43,65 +56,65 @@
   --color-bg-elevated: color-mix(in srgb, #fff 88%, var(--plu-warm-100));
   --color-bg-input: color-mix(in srgb, #fff 82%, var(--plu-warm-100));
   --color-bg-code: color-mix(in srgb, var(--plu-warm-100) 70%, #fff);
-  --color-bg-muted: color-mix(in srgb, var(--plu-warm-100) 82%, #c9c5bd);
-  --color-bg-glass: rgba(15, 17, 23, 0.03);
-  --color-bg-glass-border: rgba(15, 17, 23, 0.06);
+  --color-bg-muted: color-mix(in srgb, var(--plu-warm-100) 82%, #c7d4e1);
+  --color-bg-glass: rgba(16, 30, 48, 0.03);
+  --color-bg-glass-border: rgba(16, 30, 48, 0.06);
   --color-bg-steel: linear-gradient(
     145deg,
     #ffffff 0%,
     color-mix(in srgb, var(--plu-warm-100) 55%, #fff) 100%
   );
 
-  --color-text-primary: #0d0e12;
-  --color-text-secondary: #2c2f3c;
-  --color-text-muted: #636878;
+  --color-text-primary: var(--plu-midnight);
+  --color-text-secondary: #2a3b52;
+  --color-text-muted: var(--plu-steel);
 
-  --color-text-ghost: rgba(15, 17, 23, 0.12);
+  --color-text-ghost: rgba(16, 30, 48, 0.12);
 
-  --color-text-accent: #7a6b2e;
-  --color-text-price: #1d5f9e;
+  --color-text-accent: var(--color-accent-ink);
+  --color-text-price: var(--plu-national-blue);
 
-  --color-border: rgba(15, 17, 23, 0.1);
-  --color-border-strong: rgba(15, 17, 23, 0.22);
-  --color-border-light: rgba(15, 17, 23, 0.18);
-  --color-border-subtle: rgba(15, 17, 23, 0.06);
-  --color-border-accent: rgba(29, 95, 158, 0.22);
+  --color-border: rgba(16, 30, 48, 0.1);
+  --color-border-strong: rgba(16, 30, 48, 0.22);
+  --color-border-light: rgba(16, 30, 48, 0.18);
+  --color-border-subtle: rgba(16, 30, 48, 0.06);
+  --color-border-accent: rgba(25, 79, 145, 0.24);
   --color-nav-bg: color-mix(in srgb, var(--plu-warm-50) 88%, #fff);
   --color-nav-bg-scrolled: color-mix(in srgb, #fff 92%, var(--plu-warm-50));
   --color-overlay: color-mix(in srgb, var(--plu-warm-50) 90%, transparent);
-  --color-focus-ring: rgba(31, 95, 158, 0.18);
-  --color-shadow-lg: 0 24px 60px rgba(15, 17, 23, 0.1);
-  --color-shadow-card: 0 12px 32px rgba(15, 17, 23, 0.07);
-  --color-shadow-tint: rgba(15, 17, 23, 0.08);
+  --color-focus-ring: rgba(25, 79, 145, 0.2);
+  --color-shadow-lg: 0 24px 60px rgba(16, 30, 48, 0.1);
+  --color-shadow-card: 0 12px 32px rgba(16, 30, 48, 0.07);
+  --color-shadow-tint: rgba(16, 30, 48, 0.08);
 
   /* Superficies semánticas del sistema institucional */
-  --institution-canvas: #f6f5f1;
+  --institution-canvas: var(--plu-ice-white);
   --institution-surface: #ffffff;
   --institution-surface-raised: color-mix(in srgb, var(--plu-warm-100) 55%, #fff);
-  --institution-surface-strong: #171a1f;
+  --institution-surface-strong: var(--plu-carbon);
   --institution-header: color-mix(in srgb, #fff 96%, var(--plu-warm-50));
   --institution-header-blend: color-mix(in srgb, var(--plu-warm-50) 86%, #fff);
-  --institution-border: rgba(15, 17, 23, 0.1);
-  --institution-border-strong: rgba(15, 17, 23, 0.2);
-  --institution-text: #14171c;
-  --institution-text-secondary: #343943;
+  --institution-border: rgba(16, 30, 48, 0.1);
+  --institution-border-strong: rgba(16, 30, 48, 0.2);
+  --institution-text: var(--plu-midnight);
+  --institution-text-secondary: #2a3b52;
   /* #6d7380 daba 4.36:1 sobre el canvas: bajo AA para texto chico. */
-  --institution-text-muted: #676d7a;
+  --institution-text-muted: var(--plu-steel);
   --institution-blue: var(--plu-celeste-600);
-  --institution-blue-soft: rgba(31, 95, 158, 0.08);
-  --institution-gold: var(--plu-gold-600);
-  --institution-gold-soft: rgba(169, 121, 15, 0.08);
-  --institution-grid-line: rgba(15, 17, 23, 0.055);
-  --institution-shadow: 0 20px 48px rgba(15, 17, 23, 0.1);
-  --institution-focus: #1f5f9e;
+  --institution-blue-soft: rgba(25, 79, 145, 0.08);
+  --institution-gold: var(--plu-blue-800);
+  --institution-gold-soft: rgba(23, 60, 104, 0.08);
+  --institution-grid-line: rgba(16, 30, 48, 0.055);
+  --institution-shadow: 0 20px 48px rgba(16, 30, 48, 0.1);
+  --institution-focus: var(--plu-national-blue);
   --institution-hero-bg: var(--plu-page-hero-bg, var(--color-bg-surface));
   --institution-hero-wash: transparent;
-  --institution-on-strong: #f6f6f3;
+  --institution-on-strong: var(--plu-ice-white);
   --institution-on-strong-muted: rgba(255, 255, 255, 0.58);
   --institution-on-strong-faint: rgba(255, 255, 255, 0.4);
   --institution-on-strong-border: rgba(255, 255, 255, 0.12);
   --color-hero-gradient:
-    radial-gradient(ellipse 60% 45% at 75% 15%, rgba(31, 95, 158, 0.05), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 75% 15%, rgba(25, 79, 145, 0.06), transparent 55%),
     linear-gradient(
       180deg,
       var(--plu-warm-50) 0%,
@@ -124,52 +137,52 @@
 
   /* ── Results tokens ────────────────────────── */
   --results-podium-bg: #ffffff;
-  --results-podium-border: rgba(15, 17, 23, 0.08);
+  --results-podium-border: rgba(16, 30, 48, 0.08);
   --results-row-bg: #ffffff;
-  --results-row-hover: #f7f6f3;
-  --results-row-border: rgba(15, 17, 23, 0.06);
-  --results-rank-bg: rgba(15, 17, 23, 0.05);
+  --results-row-hover: var(--plu-blue-50);
+  --results-row-border: rgba(16, 30, 48, 0.06);
+  --results-rank-bg: rgba(16, 30, 48, 0.05);
 
   /* ── Events v2 tokens ──────────────────────── */
   --events-stat-bg: #ffffff;
-  --events-stat-border: rgba(15, 17, 23, 0.08);
+  --events-stat-border: rgba(16, 30, 48, 0.08);
   --events-detail-bg: #ffffff;
-  --events-detail-border: rgba(15, 17, 23, 0.08);
+  --events-detail-border: rgba(16, 30, 48, 0.08);
   --events-calendar-bg: #ffffff;
-  --events-calendar-header: rgba(15, 17, 23, 0.03);
-  --events-calendar-day-hover: rgba(15, 17, 23, 0.04);
+  --events-calendar-header: rgba(16, 30, 48, 0.03);
+  --events-calendar-day-hover: rgba(16, 30, 48, 0.04);
   --filter-pill-bg: #ffffff;
-  --filter-pill-border: rgba(15, 17, 23, 0.1);
-  --filter-pill-text: rgba(15, 17, 23, 0.68);
-  --filter-pill-active-text: #14181f;
+  --filter-pill-border: rgba(16, 30, 48, 0.1);
+  --filter-pill-text: rgba(16, 30, 48, 0.68);
+  --filter-pill-active-text: var(--plu-pure-white);
 
   /* Admin institucional — superficies cálidas; sidebar acoplada al tema */
-  --admin-canvas: #fafafa;
+  --admin-canvas: #f5f8fc;
   --admin-surface: #ffffff;
   --admin-surface-raised: #ffffff;
-  --admin-surface-muted: #f4f4f4;
+  --admin-surface-muted: #eaf2f9;
   --admin-sidebar: #ffffff;
-  --admin-sidebar-surface: #f6f6f6;
-  --admin-sidebar-text: #0a0a0a;
-  /* 64% de ink-900 sobre el sidebar claro ≈ 5.0:1 — AA para texto chico
-     (con 48% quedaba en ~3.1:1 y el subtítulo del sidebar fallaba). */
-  --admin-sidebar-muted: rgba(10, 10, 10, 0.62);
-  --admin-sidebar-hover: rgba(10, 10, 10, 0.04);
-  --admin-sidebar-border: rgba(10, 10, 10, 0.09);
+  --admin-sidebar-surface: #f5f8fc;
+  --admin-sidebar-text: #101e30;
+  /* #52667d sobre blanco ≈ 5.9:1 y sobre el canvas #f5f8fc ≈ 5.6:1 — AA
+     para texto chico. */
+  --admin-sidebar-muted: #52667d;
+  --admin-sidebar-hover: rgba(25, 79, 145, 0.05);
+  --admin-sidebar-border: #dce7f0;
   --admin-sidebar-shadow: none;
-  --admin-ink: #0a0a0a;
-  --admin-text-secondary: #3d3d3d;
-  --admin-muted: #6b6b6b;
-  --admin-hairline: color-mix(in srgb, #0a0a0a 9%, transparent);
-  --admin-hairline-strong: color-mix(in srgb, #0a0a0a 16%, transparent);
-  --admin-brand: #0a0a0a;
-  --admin-brand-soft: color-mix(in srgb, #0a0a0a 5%, transparent);
-  --admin-brand-border: color-mix(in srgb, #0a0a0a 22%, transparent);
+  --admin-ink: #101e30;
+  --admin-text-secondary: #33475e;
+  --admin-muted: #52667d;
+  --admin-hairline: #e4edf5;
+  --admin-hairline-strong: #c9d8e6;
+  --admin-brand: #194f91;
+  --admin-brand-soft: rgba(25, 79, 145, 0.07);
+  --admin-brand-border: rgba(25, 79, 145, 0.32);
   --admin-action: var(--color-brand-action);
   --admin-on-action: var(--color-brand-action-text);
   --admin-on-brand: #ffffff;
-  --admin-premium: #0a0a0a;
-  --admin-premium-soft: color-mix(in srgb, #0a0a0a 5%, transparent);
+  --admin-premium: #101e30;
+  --admin-premium-soft: rgba(16, 30, 48, 0.05);
   --admin-status-success: var(--plu-success-600);
   --admin-status-success-bg: color-mix(in srgb, var(--plu-success-600) 10%, transparent);
   --admin-status-success-border: color-mix(in srgb, var(--plu-success-600) 25%, transparent);
@@ -179,29 +192,37 @@
   --admin-status-danger: var(--plu-danger-500);
   --admin-status-danger-bg: color-mix(in srgb, var(--plu-danger-500) 8%, transparent);
   --admin-status-danger-border: color-mix(in srgb, var(--plu-danger-500) 23%, transparent);
-  --admin-status-info: #3d3d3d;
-  --admin-status-info-bg: color-mix(in srgb, #0a0a0a 5%, transparent);
-  --admin-status-info-border: color-mix(in srgb, #0a0a0a 16%, transparent);
+  --admin-status-info: #194f91;
+  --admin-status-info-bg: rgba(25, 79, 145, 0.07);
+  --admin-status-info-border: rgba(25, 79, 145, 0.22);
   --admin-accent: var(--admin-brand);
   --admin-accent-soft: var(--admin-brand-soft);
-  --admin-focus: var(--admin-brand);
-  --admin-focus-soft: var(--admin-brand-soft);
-  --admin-row-hover: color-mix(in srgb, #0a0a0a 3.5%, transparent);
+  --admin-focus: #194f91;
+  --admin-focus-soft: rgba(25, 79, 145, 0.18);
+  --admin-row-hover: rgba(25, 79, 145, 0.035);
   --admin-control-bg: #ffffff;
-  --admin-control-hover: #f4f4f4;
-  --admin-table-head: #f6f6f6;
+  --admin-control-hover: #f5f8fc;
+  --admin-table-head: #f5f8fc;
   --admin-table-sticky: #ffffff;
-  --admin-table-stripe: color-mix(in srgb, #0a0a0a 2%, transparent);
+  --admin-table-stripe: rgba(16, 30, 48, 0.02);
   --admin-shadow-soft: 0 1px 2px rgba(10, 10, 10, 0.04);
   --admin-shadow-panel: 0 12px 32px rgba(10, 10, 10, 0.08);
-  --admin-attention-bg: #111111;
+  --admin-attention-bg: #101e30;
   --admin-attention-text: var(--plu-ink-inverse);
+
+  /* Rediseño "Precision & Control": paleta del panel (blanco + azul nacional). */
+  --admin-brand-hover: #173c68;
+  --admin-selected: rgba(25, 79, 145, 0.09);
+  --admin-disabled: #8a9bae;
+  --admin-status-pending: #3f5a78;
+  --admin-status-pending-bg: rgba(63, 90, 120, 0.08);
+  --admin-status-pending-border: rgba(63, 90, 120, 0.24);
 
   /* Material de modal admin — grafito profundo en ambos temas: el modal
      es la superficie de decisión, y se lee como una pieza de piedra oscura
      flotando sobre la operación (mismo rol que --admin-attention-*).
      La tinta "on-modal" invierte en light porque el panel es oscuro. */
-  --admin-modal-bg: #111111;
+  --admin-modal-bg: #0c1118;
   --admin-modal-border: color-mix(in srgb, var(--plu-ink-inverse) 12%, transparent);
   --admin-modal-highlight: rgba(255, 255, 255, 0.07);
   --admin-modal-blur: 0px;
@@ -273,7 +294,7 @@
    ============================================= */
 
 [data-theme='light'] .section-heading__eyebrow {
-  color: #1a6bb0;
+  color: var(--plu-national-blue);
 }
 
 /* =============================================
@@ -283,7 +304,7 @@
 [data-theme='light'] .result-card,
 [data-theme='light'] .membership-card {
   background: #ffffff;
-  border-color: rgba(15, 17, 23, 0.08);
+  border-color: rgba(16, 30, 48, 0.08);
 }
 
 [data-theme='light'] .about-pillar {
@@ -299,20 +320,20 @@
    ============================================= */
 
 [data-theme='light'] .faq-item {
-  border-bottom-color: rgba(15, 17, 23, 0.07);
+  border-bottom-color: rgba(16, 30, 48, 0.07);
 }
 
 [data-theme='light'] .faq-item:first-child {
-  border-top-color: rgba(15, 17, 23, 0.07);
+  border-top-color: rgba(16, 30, 48, 0.07);
 }
 
 [data-theme='light'] .faq-item__trigger {
-  color: rgba(15, 17, 23, 0.65);
+  color: rgba(16, 30, 48, 0.65);
 }
 
 [data-theme='light'] .faq-item--open .faq-item__trigger,
 [data-theme='light'] .faq-item__trigger:hover {
-  color: rgba(15, 17, 23, 0.92);
+  color: rgba(16, 30, 48, 0.92);
 }
 
 [data-theme='light'] .footer-cta {
@@ -320,7 +341,7 @@
 }
 
 [data-theme='light'] .footer-cta:hover {
-  box-shadow: 0 12px 40px rgba(15, 17, 23, 0.08);
+  box-shadow: 0 12px 40px rgba(16, 30, 48, 0.08);
 }
 
 [data-theme='light'] .site-footer__main {
@@ -352,17 +373,4 @@
   --color-border-strong: rgba(10, 10, 10, 0.24);
   --color-border-subtle: rgba(10, 10, 10, 0.06);
   --color-focus-ring: rgba(10, 10, 10, 0.14);
-}
-
-/* Acento y estados del panel, la puerta y el área del atleta (claro). */
-[data-theme='light'] {
-  --color-accent: var(--plu-national-blue);
-  --color-accent-hover: var(--plu-blue-800);
-  --color-accent-ink: var(--plu-national-blue);
-  --color-accent-soft: rgba(25, 79, 145, 0.07);
-  --color-accent-border: rgba(25, 79, 145, 0.24);
-  --color-brand-distinction-ink: var(--plu-gold-ink);
-  --admin-selected: rgba(25, 79, 145, 0.09);
-  --admin-disabled: #8a9bae;
-  --admin-status-pending: #3f5a78;
 }

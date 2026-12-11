@@ -24,10 +24,33 @@ function useOnline() {
   )
 }
 
-/** La copia como estado: se relee cuando se guarda, se borra o vence. */
+// Medianoche de Argentina (UTC−3, sin horario de verano).
+function msToArgentinaMidnight(now = Date.now()) {
+  const date = new Date(now)
+  let at = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 3, 0, 0)
+  if (at <= now) at += 24 * 60 * 60 * 1000
+  return at - now
+}
+
+/**
+ * La copia como estado: se relee cuando se guarda, se borra o vence, y a la
+ * medianoche de Argentina. Con la hoja abierta de un día para el otro, el
+ * pase de 1 día ya usado tiene que salir de la copia sin esperar otro guardado.
+ */
 function useOfflinePassCopy() {
   const [copy, setCopy] = useState(() => readOfflinePassCopy())
   useEffect(() => subscribeOfflinePassCopy(() => setCopy(readOfflinePassCopy())), [])
+  useEffect(() => {
+    let timer = 0
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        setCopy(readOfflinePassCopy())
+        schedule()
+      }, msToArgentinaMidnight() + 2_000)
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
+  }, [])
   return copy
 }
 
@@ -61,7 +84,7 @@ function OfflinePassQr({ qrText }) {
   return <CredentialQr src={state.src} failed={state.failed} size="fill" instant className="offline-pass__qr" />
 }
 
-function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText }) {
+function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText, note = null }) {
   const { t } = useI18n()
   return (
     <li className="offline-pass__card">
@@ -70,6 +93,7 @@ function OfflinePassCard({ kicker, title, holder, detail, gateCode, qrText }) {
         {title ? <h3 className="offline-pass__title">{title}</h3> : null}
         {holder ? <p className="offline-pass__holder">{holder}</p> : null}
         {detail ? <p className="offline-pass__detail">{detail}</p> : null}
+        {note ? <p className="offline-pass__detail">{note}</p> : null}
       </header>
       <div className="offline-pass__qr-frame">
         <OfflinePassQr qrText={qrText} />
@@ -137,6 +161,13 @@ function OfflinePassSheet({ copy, onClose }) {
               detail={[ticket.ticketTypeName, ticket.gateCode ? null : ticket.ticketCode].filter(Boolean).join(' · ')}
               gateCode={ticket.gateCode}
               qrText={ticket.qrText}
+              note={
+                ticket.validityMode === 'first_entry_day'
+                  ? ticket.accessActivatedAt
+                    ? t('offlinePass.oneDayLocked')
+                    : t('offlinePass.oneDayPending')
+                  : null
+              }
             />
           ))}
         </ul>

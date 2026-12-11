@@ -34,6 +34,16 @@ export function classifyCheckinFailure(error) {
   return 'other'
 }
 
+/**
+ * Con el motor de acreditación: el primer envío de esta misma clave todavía
+ * no terminó en la base. No es un rechazo del QR (puede terminar aceptado):
+ * las acciones de puerta lo dejan subir para que `runDoorAttempts` reintente
+ * con la misma clave, en vez de mostrarlo como "sin pago".
+ */
+export function isPendingOperation(error) {
+  return error instanceof ApiError && error.status === 409 && error.body?.code === 'operation_pending'
+}
+
 /** El pedido puede reintentarse o resolverse con la lista local sin mentirle al operador. */
 export function isRetryableCheckinFailure(error) {
   return ['network', 'rate_limited', 'server'].includes(classifyCheckinFailure(error))
@@ -62,7 +72,9 @@ export function isDoorTimeout(error) {
  * manda el servidor con el PLU06 (`{ at, gate, byCurrentAccount }`).
  */
 export function isOwnLostAdmission(checkIn, { retried = false } = {}) {
-  return Boolean(retried) && checkIn?.byCurrentAccount === true
+  // La misma cuenta en otro teléfono no es "mi respuesta perdida": es otro
+  // ingreso (el servidor lo dice con `byThisDevice: false`).
+  return Boolean(retried) && checkIn?.byCurrentAccount === true && checkIn?.byThisDevice !== false
 }
 
 /** Detalle del ingreso con el que chocó un PLU06, normalizado. */
@@ -73,6 +85,7 @@ export function existingCheckIn(error) {
     at: typeof raw.at === 'string' ? raw.at : null,
     gate: typeof raw.gate === 'string' ? raw.gate : null,
     byCurrentAccount: raw.byCurrentAccount === true,
+    byThisDevice: typeof raw.byThisDevice === 'boolean' ? raw.byThisDevice : null,
   }
 }
 

@@ -1,0 +1,63 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+    .band { height: 620px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 540px, transparent 610px); mask-image: linear-gradient(#000 0 540px, transparent 610px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 40px 80px rgba(0,0,0,.5); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #05070a; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #a8b7c8; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+    .floor { position: absolute; left: 0; top: 1330px; width: 1080px; height: 590px; z-index: 4; }
+    .floor > i { position: absolute; inset: 0; background: linear-gradient(rgba(5,7,10,0), #05070a 90px); }
+
+  </style>
+  <div id="root" data-composition-id="pago" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="pago-cam" class="cam">
+      <div class="phone">
+        <div class="screen">
+          <video id="pago-v0" class="clip" src="assets/capturas/compra.mp4" muted playsinline
+            data-start="0" data-duration="2.45" data-media-start="6.75"></video>
+          <div id="pago-tap0" class="tap" style="left:409.36px;top:1372.56px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band"></div>
+    <div id="pago-t0" class="txt clip" data-layout-allow-occlusion data-start="0.05" data-duration="2.4">
+      <div class="in">
+        <p class="k">2 · Pago</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Transferencia</span></span></span><span class="l"><span class="w"><span>o</span></span> <span class="w"><span>efectivo</span></span></span></h2>
+        <p class="s">El efectivo se paga en la sede.</p>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#pago-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    tl.set("#pago-cam", {"x":-65.248,"y":-849.696,"scale":1.12}, 0);
+    tl.to("#pago-cam", { ...{"x":-97.672,"y":-987.236,"scale":1.18}, duration: 1.9, ease: "none" }, 0.1);
+    tl.fromTo("#pago-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.05);
+    tl.fromTo("#pago-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.05);
+    tl.fromTo("#pago-t0 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 0.4);
+    tl.fromTo("#pago-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 2.04);
+    tl.to("#pago-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 2.29);
+    tl.to("#pago-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 2.25);
+    
+    
+    tl.set({}, {}, 2.45);
+    window.__timelines["pago"] = tl;
+  </script>
+</template>

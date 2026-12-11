@@ -83,7 +83,8 @@ function paperMetadata(value) {
     typeof text === 'string' ? text.replace(/\p{Cc}/gu, '').trim().slice(0, max) : ''
   const listReference = clean(paper.listReference, 80)
   if (!listReference) return {}
-  const markedAt = new Date(paper.markedAt)
+  // Sin hora anotada no hay instante: `new Date(null)` daría 1970.
+  const markedAt = paper.markedAt ? new Date(paper.markedAt) : new Date(NaN)
   return {
     paper: {
       listReference,
@@ -92,10 +93,47 @@ function paperMetadata(value) {
         : 'unknown',
       ref: clean(paper.ref, 24),
       markedAt: Number.isFinite(markedAt.getTime()) ? markedAt.toISOString() : null,
+      // Marca sin hora: queda el día de la planilla y la señal de que la hora
+      // no se anotó. La hora del registro es la de la carga, no una inventada.
+      ...(paper.timeUnknown === true
+        ? { timeUnknown: true, markedDay: /^\d{4}-\d{2}-\d{2}$/.test(paper.markedDay) ? paper.markedDay : null }
+        : {}),
       operator: clean(paper.operator, 12) || null,
       note: clean(paper.note, 200) || null,
+      // Fila de otra jornada: si fijó (o no pudo fijar) el día de un pase de 1 día.
+      ...(paper.dayLocked === true ? { dayLocked: true } : {}),
+      ...(paper.dayLockFailed === true ? { dayLockFailed: true } : {}),
+      ...(paper.dayConflict === true
+        ? { dayConflict: true, lockedDay: String(paper.lockedDay ?? '').slice(0, 10) }
+        : {}),
     },
   }
+}
+
+/**
+ * Cómo se ubicó a la persona cuando no fue por el QR: búsqueda por DNI en el
+ * puesto (tipeado o leído del documento). Sólo la vía y una huella con clave
+ * (HMAC), nunca el número.
+ */
+const LOOKUP_VIAS = new Set(['dni_typed', 'dni_barcode'])
+function lookupMetadata(value) {
+  const lookup = value?.lookup
+  if (!lookup || !LOOKUP_VIAS.has(lookup.via)) return {}
+  const fingerprint = typeof lookup.fingerprint === 'string' && /^[0-9a-f]{16,64}$/.test(lookup.fingerprint)
+    ? lookup.fingerprint
+    : null
+  return { lookup: { via: lookup.via, fingerprint } }
+}
+
+/**
+ * Teléfono del puesto que hizo un ingreso en vivo (`station:<id>`). La cola sin
+ * señal ya lo guarda en `device_id`; el ingreso en vivo no puede usar esa
+ * columna (es parte de la clave única de la cola), así que va acá.
+ */
+function stationDeviceMetadata(value) {
+  const device = value?.stationDevice
+  if (typeof device !== 'string' || !/^station:[A-Za-z0-9._:-]{1,112}$/.test(device)) return {}
+  return { stationDevice: device }
 }
 
 /**
@@ -143,7 +181,13 @@ export function buildScanEventRow({
     offline: Boolean(offline),
     error_code: errorCode ? String(errorCode).slice(0, 20) : null,
     scanned_at: clampScannedAt(scannedAt),
-    metadata: { ...validityMetadata(metadata), ...overrideMetadata(metadata), ...paperMetadata(metadata) },
+    metadata: {
+      ...validityMetadata(metadata),
+      ...overrideMetadata(metadata),
+      ...paperMetadata(metadata),
+      ...lookupMetadata(metadata),
+      ...stationDeviceMetadata(metadata),
+    },
   }
 }
 

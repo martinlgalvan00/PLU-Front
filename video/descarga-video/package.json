@@ -1,0 +1,11 @@
+{
+  "name": "descarga-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node scripts/capture.mjs",
+    "dev": "npx hyperframes preview",
+    "check": "npx hyperframes check",
+    "render": "npx hyperframes render --output renders/descarga-video-15s.mp4"
+  }
+}

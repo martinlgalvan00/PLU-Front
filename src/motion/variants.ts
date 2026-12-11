@@ -212,6 +212,29 @@ export const heroTitleLine: Variants = {
   },
 }
 
+/* Línea de titular que sube desde debajo de una máscara (`overflow: clip` en
+   el contenedor). Solo transform: corre en el compositor, igual en desktop y
+   en touch, sin el repintado por frame que pedía animar `clip-path`. */
+export const heroTitleMaskLine: Variants = {
+  hidden: { y: '108%' },
+  visible: {
+    y: '0%',
+    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
+  },
+}
+
+/* Titular de la banda (PluPageHero con material): barrido de arriba abajo
+   mientras sube. One-shot; con reduced motion PluPageHero no anima. */
+export const heroBandTitle: Variants = {
+  hidden: { opacity: 0, y: MOTION_DISTANCE.md, clipPath: 'inset(0 0 100% 0)' },
+  visible: {
+    opacity: 1,
+    y: 0,
+    clipPath: 'inset(0 0 0% 0)',
+    transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic },
+  },
+}
+
 export const heroStaggerContainer: Variants = {
   hidden: {},
   visible: {
@@ -222,6 +245,9 @@ export const heroStaggerContainer: Variants = {
   },
 }
 
+/* La acción de la portada llega después del titular y de los tres tiempos
+   de la bajada (que arrancan ~0,3 s y se escalonan): primero se lee qué es,
+   después qué hacer. Con 0,28 s el botón asomaba antes que el titular. */
 export const heroActionsItem: Variants = {
   hidden: { opacity: 0, y: MOTION_DISTANCE.md },
   visible: {
@@ -230,7 +256,7 @@ export const heroActionsItem: Variants = {
     transition: {
       duration: MOTION_DURATION.slow,
       ease: MOTION_EASE.out,
-      delay: 0.28,
+      delay: 0.62,
     },
   },
 }

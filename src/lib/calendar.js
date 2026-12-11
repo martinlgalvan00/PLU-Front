@@ -37,7 +37,7 @@ const CALENDAR_DEFAULTS_BY_SLUG = {
     startsAt: '2026-12-12T09:00:00-03:00',
     endsAt: '2026-12-13T20:00:00-03:00',
     description:
-      'Pitbull Classic · meet oficial PLU Argentina. La Troupe Multiespacio, Gallo 148, Banfield.',
+      'Pitbull Classic · meet oficial PLU Argentina. La Troupé multieventos, Gallo 148, Banfield.',
   },
 }
 

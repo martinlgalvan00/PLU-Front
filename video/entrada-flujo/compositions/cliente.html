@@ -1,0 +1,82 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+    .band { height: 560px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 476px, transparent 540px); mask-image: linear-gradient(#000 0 476px, transparent 540px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 40px 80px rgba(0,0,0,.5); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #05070a; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #a8b7c8; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+
+  </style>
+  <div id="root" data-composition-id="cliente" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="cliente-cam" class="cam">
+      <div class="phone">
+        <div class="screen">
+          <video id="cliente-v0" class="clip" src="assets/capturas/wallet.mp4" muted playsinline
+            data-start="0" data-duration="3.8" data-media-start="2.6"></video>
+          <video id="cliente-v1" class="clip" src="assets/capturas/wallet.mp4" muted playsinline
+            data-start="3.8" data-duration="4.4" data-media-start="7"></video>
+          <div id="cliente-tap0" class="tap" style="left:359.48px;top:1025.12px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band"></div>
+    <div id="cliente-t0" class="txt clip" data-start="0.15" data-duration="3.5">
+      <div class="in">
+        <p class="k">Mis entradas</p>
+        <h2 class="t"><span class="l"><span class="w"><span>QR,</span></span> <span class="w"><span>código</span></span></span><span class="l"><span class="w"><span>y</span></span> <span class="w"><span>beneficios</span></span></span></h2>
+        <p class="s">Tus beneficios: por canjear o canjeado.</p>
+      </div>
+    </div>
+    <div id="cliente-t1" class="txt clip" data-start="3.85" data-duration="1.26">
+      <div class="in">
+        <p class="k">En la fila</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Mostrar</span></span> <span class="w"><span>en</span></span></span><span class="l"><span class="w"><span>la</span></span> <span class="w"><span>puerta</span></span></span></h2>
+      </div>
+    </div>
+    <div id="cliente-t2" class="txt clip" data-start="5.26" data-duration="2.94">
+      <div class="in">
+        <p class="k">Pantalla completa</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Subí</span></span> <span class="w"><span>el</span></span> <span class="w"><span>brillo</span></span></span><span class="l"><span class="w"><span>y</span></span> <span class="w"><span>acercalo</span></span></span></h2>
+        <p class="s">Si no lee, se dicta el código de abajo.</p>
+      </div>
+    </div>
+    <div id="cliente-flash" class="flash"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#cliente-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    tl.to("#cliente-cam", { ...{"x":-97.672,"y":-341.612,"scale":1.18}, duration: 0.7, ease: "power2.inOut" }, 6.51);
+    tl.to("#cliente-cam", { ...{"x":-1729.68,"y":-3659.16,"scale":4.2}, duration: 0.55, ease: "power2.in" }, 7.65);
+    tl.fromTo("#cliente-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.15);
+    tl.fromTo("#cliente-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.15);
+    tl.fromTo("#cliente-t0 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 0.5);
+    tl.to("#cliente-t0 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.45);
+    tl.fromTo("#cliente-t1 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 3.85);
+    tl.fromTo("#cliente-t1 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 3.85);
+    tl.to("#cliente-t1 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 4.91);
+    tl.fromTo("#cliente-t2 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 5.26);
+    tl.fromTo("#cliente-t2 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 5.26);
+    tl.fromTo("#cliente-t2 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 5.61);
+    tl.fromTo("#cliente-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 4.23);
+    tl.to("#cliente-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 4.48);
+    tl.to("#cliente-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 4.78);
+    tl.fromTo("#cliente-flash", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.in" }, 7.9);
+    tl.set({}, {}, 8.2);
+    window.__timelines["cliente"] = tl;
+  </script>
+</template>

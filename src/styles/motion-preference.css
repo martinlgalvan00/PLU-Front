@@ -1,0 +1,58 @@
+/* =============================================
+   PREFERENCIA DE ANIMACIONES — modo Rendimiento
+
+   `html[data-motion-preference='performance']` (ver src/lib/motionPreference.js)
+   congela todo lo que el CSS anima: animaciones y transiciones llegan a su
+   estado final al instante y los loops se detienen. Lo que anima JavaScript
+   (motion, WebGL, video) ya lo apaga la consulta de movimiento reducido, que
+   en este modo responde "reduce", y el nivel de motion queda en `low`.
+
+   No se usa `animation: none`: una entrada con `opacity: 0` de base y
+   `fill-mode: forwards` quedaría invisible. Con duración mínima, termina.
+
+   Excepción: los spinners de carga siguen girando, más lento. Congelados
+   parecen una app colgada, y un `rotate` corre en el compositor (no cuesta
+   lo que este modo ahorra). Solo clases de spinner concretas y solo
+   `rotate`: nada de pulsos. Con prefers-reduced-motion sigue valiendo la
+   decisión de cada componente (states.css: anillo quieto).
+   ============================================= */
+
+html[data-motion-preference='performance'] *,
+html[data-motion-preference='performance'] *::before,
+html[data-motion-preference='performance'] *::after {
+  animation-delay: 0s !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-delay: 0s !important;
+  transition-duration: 0s !important;
+}
+
+html[data-motion-preference='performance'] {
+  scroll-behavior: auto !important;
+}
+
+html[data-motion-preference='performance']::view-transition-group(*),
+html[data-motion-preference='performance']::view-transition-old(*),
+html[data-motion-preference='performance']::view-transition-new(*) {
+  animation: none !important;
+}
+
+/* Spinners: girar ES el estado ("hay una operación en curso"). Especificidad
+   (html[...] .clase) e !important para ganarle a la regla general de `*`. */
+html[data-motion-preference='performance'] .plu-spinner,
+html[data-motion-preference='performance'] .bundle-section__spinner,
+html[data-motion-preference='performance'] .code-band__spin,
+html[data-motion-preference='performance'] .registration-access-gate__spinner,
+html[data-motion-preference='performance'] .manual-payment-confirmation__spinner,
+html[data-motion-preference='performance'] .admin-board__spin,
+html[data-motion-preference='performance'] .admin-ticket-sales-status__spinner,
+html[data-motion-preference='performance'] .is-spinning,
+html[data-motion-preference='performance'] .admin-events__refresh-btn.is-spinning svg,
+html[data-motion-preference='performance'] .email-verification-notice__spin,
+html[data-motion-preference='performance'] .account-primary-action[aria-busy='true'] svg,
+html[data-motion-preference='performance'] .account-photo__avatar[aria-busy='true'] .account-photo__badge svg,
+html[data-motion-preference='performance'] .admin-user-delete-dialog__confirm.is-busy svg {
+  animation-duration: 1.6s !important;
+  animation-iteration-count: infinite !important;
+}

@@ -120,11 +120,21 @@ Antes de sumar un recurso, intentar quitar uno.
 
 Usar alias semánticos, nunca valores sueltos en JSX:
 
-- Grafito y superficies: `--color-bg-*`.
-- Identidad, navegación, links y foco: `--color-brand-celeste`.
-- Acción principal: `--color-brand-action` igual a oro PLU.
-- Distinción, membresía y resultados destacados: `--color-brand-gold`.
+Paleta vigente: "Argentine Strength" (obsidiana, midnight, atlántico, azul nacional, celeste
+argentino, glaciar). Detalle en `docs/design/ARGENTINE_STRENGTH.md`.
+
+- Grafito/obsidiana y superficies: `--color-bg-*`.
+- Identidad, navegación, links y foco: `--color-brand-celeste` y `--color-accent*`.
+- Acción principal: `--color-brand-action` = celeste argentino en dark, azul nacional en light;
+  el texto encima va con `--color-brand-action-text` (nunca un oscuro fijo).
+- Distinción (récords, podio, membresía, chip de la credencial): `--color-brand-distinction*`
+  = oro PLU. El oro es solo acento: nunca CTA, fondo ni color de marca dominante.
+- `--color-brand-gold*` es alias heredado del acento (ya no es oro): no usarlo en código nuevo.
 - Rojo: error o peligro real únicamente. Nunca marca, CTA o decoración.
+
+Fondos: usar las capas de `src/styles/backgrounds.css` (`.bg-surface--*`, `.surface-dark-island`)
+en vez de gradientes sueltos. Una isla oscura redeclara texto, bordes y acento: no reescribirlos
+a mano dentro de ella.
 
 Aplicar como máximo un acento por bloque. Reservar `--gradient-brand` para una firma breve y
 puntual, no como fondo genérico. Crear un token nuevo solo cuando ninguna variable existente
@@ -132,8 +142,11 @@ exprese el rol y definirlo en ambos temas.
 
 ### Tipografía
 
-Usar Poppins mediante `--font-family` y `--font-display`. No introducir otra familia sin una
-guía oficial de PLU USA.
+Usar Poppins mediante `--font-family` y `--font-display` para todo texto funcional, formularios
+y el panel administrativo. Barlow Condensed (`--font-headline`, aprobada por el usuario en el
+rediseño Argentine Strength) queda reservada a titulares display de páginas públicas, en
+uppercase, con las escalas `--type-display-*`. No usarla en body, botones ni admin, y no sumar
+otra familia.
 
 - H1: `clamp(28px, 4.2vw, 46px)`, peso 700, línea corta y segura.
 - H2: `clamp(22px, 3.2vw, 36px)`, peso 700.
@@ -170,6 +183,17 @@ Elegir una familia antes de diseñar la portada:
 
 No usar el hero de una familia como plantilla para otra. Compartir tokens y ritmo, no el mismo
 dibujo. Ver recetas y contraejemplos en el [playbook de elegancia](references/elegance-playbook.md).
+
+### Sub-marcas de evento
+
+Decisión del usuario (07/12/2026): un evento con identidad propia (hoy Pitbull Classic) es una
+sub-marca. Conserva lo que lo identifica y entrega lo funcional al sistema PLU.
+
+- Propio del evento: logo, fotografía, título de portada (`.pitbull-hero-masthead__title`) y el
+  amarillo del CTA de portada. Nada más usa ese amarillo.
+- Del sistema: titulares de sección en Barlow Condensed mayúscula (`--font-headline*`), botones con
+  `--color-brand-action` / `--color-brand-action-text`, formularios, estados y numeración.
+- No extender la excepción a otros bloques ni a otros eventos sin decisión explícita.
 
 ## Método obligatorio
 

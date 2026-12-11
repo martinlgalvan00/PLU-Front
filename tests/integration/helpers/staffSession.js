@@ -163,6 +163,9 @@ export function createPrismaDouble(users, { events = [], zones = [] } = {}) {
             if (!allowed.includes(user.role)) return false
           }
           if (where?.eventId && user.eventId !== where.eventId) return false
+          if (where && 'securityZoneId' in where && (user.securityZoneId ?? null) !== where.securityZoneId) {
+            return false
+          }
           if (emailFilter && !emailFilter.includes(user.email)) return false
           return true
         })
@@ -287,6 +290,10 @@ export async function buildStaffUser({
   // la cuenta tiene acceso. Con esta opción la cuenta nace con el rol de sistema
   // `organizador_evento`; sin ella, todo sigue como antes.
   eventAccess = null,
+  // Rol por evento con el que nace la cuenta (`coordinador_seguridad` para el
+  // Administrador de Seguridad). Solo cuenta con `eventAccess`.
+  accessRoleKey = 'organizador_evento',
+  accessRoleName = 'Organizador',
 } = {}) {
   const userKey = email
     .toLowerCase()
@@ -307,8 +314,8 @@ export async function buildStaffUser({
       ? {
           role: 'operador_plu_arg',
           accessRole: {
-            key: 'organizador_evento',
-            name: 'Organizador',
+            key: accessRoleKey,
+            name: accessRoleName,
             active: true,
           },
           eventAccess,

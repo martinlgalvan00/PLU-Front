@@ -55,8 +55,9 @@ import {
   ticketPricingFromEvent,
 } from '../lib/eventPricing.js'
 import { money } from '../lib/format.js'
-import { fetchPublishedEvents } from '../services/eventAdminService.js'
-import { fetchSiteTeaser } from '../services/siteTeaserService.js'
+import { useResource } from '../lib/resourceCache.js'
+import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import { env } from '../config/env.js'
 import { canBuyEventTickets, isEventRegistrationOpen } from '../lib/eventPublicActions.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
@@ -504,49 +505,31 @@ export default function EventsPage({
   // (localStorage/mock); acá lo enriquecemos con lo que ya es real en
   // Supabase (calendario/directo) matcheando por slug — sin bloquear el
   // render si Supabase no responde (queda el evento tal cual vino).
-  const [supabaseBySlug, setSupabaseBySlug] = useState({})
+  // Caché de la visita (resourceCache): volver al calendario, o llegar desde un
+  // link precargado, lo pinta sin esperar y lo actualiza detrás.
+  const remoteCatalog = useResource(
+    PUBLIC_RESOURCES.eventsCatalog.key,
+    PUBLIC_RESOURCES.eventsCatalog.fetcher,
+    { maxAgeMs: PUBLIC_RESOURCES.eventsCatalog.maxAgeMs, enabled: !disableRemote },
+  )
+  const supabaseBySlug = useMemo(
+    () =>
+      Array.isArray(remoteCatalog.data)
+        ? Object.fromEntries(remoteCatalog.data.map((row) => [row.slug, row]))
+        : {},
+    [remoteCatalog.data],
+  )
   // La consulta ya respondió (bien o mal): recién ahí un slug ausente es "no existe"
   // y no "todavía no llegó".
-  const [catalogSettled, setCatalogSettled] = useState(false)
-
-  useEffect(() => {
-    if (disableRemote) {
-      setCatalogSettled(true)
-      return undefined
-    }
-    let active = true
-    fetchPublishedEvents()
-      .then((rows) => {
-        if (!active) return
-        setSupabaseBySlug(Object.fromEntries(rows.map((row) => [row.slug, row])))
-      })
-      .catch((error) => {
-        console.warn('No se pudieron cargar los eventos de Supabase.', error)
-      })
-      .finally(() => {
-        if (active) setCatalogSettled(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [disableRemote])
+  const catalogSettled = remoteCatalog.status !== 'loading'
 
   // Anuncio "Pronto habrá novedades". Arranca apagado y así se queda si la
   // lectura falla: un anuncio de hype no puede aparecer por un error de red.
-  const [teaserEnabled, setTeaserEnabled] = useState(false)
-
-  useEffect(() => {
-    if (disableRemote) return undefined
-    let active = true
-    fetchSiteTeaser()
-      .then((teaser) => {
-        if (active) setTeaserEnabled(teaser.eventsEnabled)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [disableRemote])
+  const teaser = useResource(PUBLIC_RESOURCES.siteTeaser.key, PUBLIC_RESOURCES.siteTeaser.fetcher, {
+    maxAgeMs: PUBLIC_RESOURCES.siteTeaser.maxAgeMs,
+    enabled: !disableRemote,
+  })
+  const teaserEnabled = teaser.data?.eventsEnabled === true
 
   const dateFormatter = useMemo(
     () =>
@@ -783,6 +766,11 @@ export default function EventsPage({
     return t('pages.events.viewFull')
   }
 
+  // Sin ningún meet en el catálogo, filtros en cero y la grilla de un mes vacío
+  // no informan nada: un solo bloque dice qué pasa y qué se puede hacer.
+  const catalogLoading = events.length === 0 && !disableRemote && !catalogSettled
+  const seasonEmpty = events.length === 0 && !catalogLoading
+
   // Link a un evento que el catálogo ya cargado no tiene (despublicado, terminado
   // o mal tipeado): sin aviso la persona cae en otro evento sin saber por qué.
   const linkedEventMissing =
@@ -794,6 +782,8 @@ export default function EventsPage({
   return (
     <main className="page page--design page--plu-ref events-page--design events-page--plu-ref events-page--list-first">
       <PluPageHero
+        compact
+        material="sleeve"
         align="start"
         className="events-page__hero"
         breadcrumbLabel={t('pages.events.heroBreadcrumb')}
@@ -809,146 +799,187 @@ export default function EventsPage({
             {t('pages.events.eventNotFound', { slug: initialEventSlug })}
           </p>
         ) : null}
-        <div className="events-page__toolbar">
-          <div className="events-page__filters-shell plu-tab-rail__shell">
-            <FilterPills
-              active={filter}
-              ariaLabel={t('pages.events.filterAria')}
-              className="events-page__filters filter-pills--refined plu-tab-rail"
-              onChange={setFilter}
-              options={filters}
+        {seasonEmpty ? (
+          <section className="events-season-empty" aria-labelledby="events-season-empty-title">
+            <CalendarDays
+              className="events-season-empty__icon"
+              size={28}
+              strokeWidth={1.5}
+              aria-hidden
             />
-          </div>
-          <span
-            className="plu-meta-chip plu-meta-chip--divider events-page__count"
-            aria-label={eventCountLabel}
-            aria-live="polite"
-          >
-            <span className="plu-meta-chip__value" aria-hidden="true">
-              {visibleEventCount}
-            </span>
-            <span className="plu-meta-chip__unit" aria-hidden="true">
-              {eventCountUnit}
-            </span>
-          </span>
-        </div>
-
-        <MotionContentSwap swapKey={filter} className="events-main-column">
-          {listEvents.length > 0 ? (
-            <StaggerReveal
-              className="events-list events-list--design events-list--minimal"
-              stagger={48}
-            >
-              {listEvents.map((event) => (
-                <EventCard
-                  key={event.slug}
-                  date={event.displayDate}
-                  title={event.title}
-                  slug={event.slug}
-                  logoUrl={event.logoUrl}
-                  venue={event.venue}
-                  location={event.location}
-                  status={event.status}
-                  brand={isPitbullClassicEvent(event) ? 'pitbull' : null}
-                  selected={selected?.slug === event.slug}
-                  athleteStatus={resolveAthleteEventStatus({
-                    event,
-                    session,
-                    registrations,
-                    memberships,
-                  })}
-                  ticketsAvailable={eventTicketsOpen(event)}
-                  onSelect={() => focusEvent(event, { revealPanel: true })}
-                  onAction={() => handleEventCardAction(event)}
-                  actionLabel={eventCardActionLabel(event)}
-                  actionLive={isRegistrationOpen(event) || eventTicketsOpen(event)}
-                  variant="minimal"
-                />
-              ))}
-            </StaggerReveal>
-          ) : (
-            <div className="events-list__empty">
-              <CalendarDays size={32} strokeWidth={1.5} aria-hidden />
-              <p>{t('pages.events.emptyList', { filter: filterLabels[filter] })}</p>
-              <Button variant="outline" className="btn--small" onClick={() => setFilter('all')}>
-                {t('nav.viewAllEvents')}
+            <h2 id="events-season-empty-title" className="events-season-empty__title">
+              {t('pages.events.seasonEmptyTitle')}
+            </h2>
+            <p className="events-season-empty__lead">{t('pages.events.seasonEmptyLead')}</p>
+            <div className="events-season-empty__actions">
+              <Button className="motion-icon-shift" onClick={() => onNavigate('members')}>
+                {t('hero.ctaAffiliate')}
+                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
               </Button>
+              <button
+                type="button"
+                className="events-list__empty-link motion-icon-shift"
+                onClick={() => onNavigate('results')}
+              >
+                {t('hero.ctaResults')}
+                <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
+              </button>
             </div>
-          )}
-        </MotionContentSwap>
-
-        {/* El archivo no es lugar para un "se viene": en Finalizados no se muestra. */}
-        {teaserEnabled && filter !== 'done' ? (
-          <EventsTeaser className="events-page__teaser" />
+          </section>
         ) : null}
 
-        <Reveal
-          variant="from-left"
-          as="section"
-          className="events-calendar-board events-calendar-board--secondary"
-          aria-label={t('pages.events.calendarSectionTitle')}
-        >
-          {nextEvent ? (
-            <EventCountdown
-              event={nextEvent}
-              className="events-calendar-board__countdown"
-              compact
-              onNavigate={() => openEvent(nextEvent)}
-            />
-          ) : (
-            <header className="events-calendar-board__head">
-              <h2 className="events-calendar-board__title">
-                {t('pages.events.calendarSectionTitle')}
-              </h2>
-            </header>
-          )}
-          <div className="events-calendar-board__grid">
-            <div className="events-calendar-board__calendar">
-              <EventCalendar
-                events={filteredEvents}
-                initialDate="2026-12-01"
-                focusDateISO={calendarFocus}
-                selectedEventSlug={selected?.slug}
-                onEventSelect={(event) => focusEvent(event, { revealPanel: true })}
-              />
-            </div>
-            <div className="events-calendar-board__panel" id="events-selected-panel">
-              <MotionContentSwap swapKey={selected?.slug || 'none'}>
-                <EventsDetailPanel
-                  event={selected}
-                  minimal
-                  athleteStatus={
-                    selected
-                      ? resolveAthleteEventStatus({
-                          event: selected,
-                          session,
-                          registrations,
-                          memberships,
-                        })
-                      : null
-                  }
-                  onRegister={selected ? () => handleRegister(selected) : undefined}
-                  onViewEvent={selected ? () => openEvent(selected) : undefined}
-                  registerLabel={registerLabel}
-                  comboOffer={selectedComboOffer}
-                  comboPricing={selectedComboPricing}
-                  registrationCheckoutEnabled={registrationCheckoutEnabled}
-                  t={t}
+        {catalogLoading ? <ListSkeleton rows={3} label={t('pages.events.catalogLoading')} /> : null}
+
+        {seasonEmpty || catalogLoading ? null : (
+          <>
+            <div className="events-page__toolbar">
+              <div className="events-page__filters-shell plu-tab-rail__shell">
+                <FilterPills
+                  active={filter}
+                  ariaLabel={t('pages.events.filterAria')}
+                  className="events-page__filters filter-pills--refined plu-tab-rail"
+                  onChange={setFilter}
+                  options={filters}
                 />
-              </MotionContentSwap>
-              {ticketsEvent ? (
-                <EventsAudienceTicketsPanel
-                  event={ticketsEvent}
-                  locale={locale}
-                  minimal
-                  offer={ticketsOffer}
-                  onBuyTickets={() => onNavigate('tickets', { eventSlug: ticketsEvent.slug })}
-                  t={t}
-                />
-              ) : null}
+              </div>
+              <span
+                className="plu-meta-chip plu-meta-chip--divider events-page__count"
+                aria-label={eventCountLabel}
+                aria-live="polite"
+              >
+                <span className="plu-meta-chip__value" aria-hidden="true">
+                  {visibleEventCount}
+                </span>
+                <span className="plu-meta-chip__unit" aria-hidden="true">
+                  {eventCountUnit}
+                </span>
+              </span>
             </div>
-          </div>
-        </Reveal>
+
+            <MotionContentSwap swapKey={filter} className="events-main-column">
+              {listEvents.length > 0 ? (
+                <StaggerReveal
+                  className="events-list events-list--design events-list--minimal"
+                  stagger={48}
+                >
+                  {listEvents.map((event) => (
+                    <EventCard
+                      key={event.slug}
+                      date={event.displayDate}
+                      title={event.title}
+                      slug={event.slug}
+                      logoUrl={event.logoUrl}
+                      venue={event.venue}
+                      location={event.location}
+                      status={event.status}
+                      brand={isPitbullClassicEvent(event) ? 'pitbull' : null}
+                      selected={selected?.slug === event.slug}
+                      athleteStatus={resolveAthleteEventStatus({
+                        event,
+                        session,
+                        registrations,
+                        memberships,
+                      })}
+                      ticketsAvailable={eventTicketsOpen(event)}
+                      onSelect={() => focusEvent(event, { revealPanel: true })}
+                      onAction={() => handleEventCardAction(event)}
+                      actionLabel={eventCardActionLabel(event)}
+                      actionLive={isRegistrationOpen(event) || eventTicketsOpen(event)}
+                      variant="minimal"
+                    />
+                  ))}
+                </StaggerReveal>
+              ) : (
+                <div className="events-list__empty">
+                  <p>{t('pages.events.emptyList', { filter: filterLabels[filter] })}</p>
+                  {filter !== 'all' ? (
+                    <button
+                      type="button"
+                      className="events-list__empty-link motion-icon-shift"
+                      onClick={() => setFilter('all')}
+                    >
+                      {t('nav.viewAllEvents')}
+                      <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </MotionContentSwap>
+
+            {/* El archivo no es lugar para un "se viene": en Finalizados no se muestra. */}
+            {teaserEnabled && filter !== 'done' ? (
+              <EventsTeaser className="events-page__teaser" />
+            ) : null}
+
+            <Reveal
+              variant="from-left"
+              as="section"
+              className="events-calendar-board events-calendar-board--secondary"
+              aria-label={t('pages.events.calendarSectionTitle')}
+            >
+              {nextEvent ? (
+                <EventCountdown
+                  event={nextEvent}
+                  className="events-calendar-board__countdown"
+                  compact
+                  onNavigate={() => openEvent(nextEvent)}
+                />
+              ) : (
+                <header className="events-calendar-board__head">
+                  <h2 className="events-calendar-board__title">
+                    {t('pages.events.calendarSectionTitle')}
+                  </h2>
+                </header>
+              )}
+              <div className="events-calendar-board__grid">
+                <div className="events-calendar-board__calendar">
+                  <EventCalendar
+                    events={filteredEvents}
+                    initialDate="2026-12-01"
+                    focusDateISO={calendarFocus}
+                    selectedEventSlug={selected?.slug}
+                    onEventSelect={(event) => focusEvent(event, { revealPanel: true })}
+                  />
+                </div>
+                <div className="events-calendar-board__panel" id="events-selected-panel">
+                  <MotionContentSwap swapKey={selected?.slug || 'none'}>
+                    <EventsDetailPanel
+                      event={selected}
+                      minimal
+                      athleteStatus={
+                        selected
+                          ? resolveAthleteEventStatus({
+                              event: selected,
+                              session,
+                              registrations,
+                              memberships,
+                            })
+                          : null
+                      }
+                      onRegister={selected ? () => handleRegister(selected) : undefined}
+                      onViewEvent={selected ? () => openEvent(selected) : undefined}
+                      registerLabel={registerLabel}
+                      comboOffer={selectedComboOffer}
+                      comboPricing={selectedComboPricing}
+                      registrationCheckoutEnabled={registrationCheckoutEnabled}
+                      t={t}
+                    />
+                  </MotionContentSwap>
+                  {ticketsEvent ? (
+                    <EventsAudienceTicketsPanel
+                      event={ticketsEvent}
+                      locale={locale}
+                      minimal
+                      offer={ticketsOffer}
+                      onBuyTickets={() => onNavigate('tickets', { eventSlug: ticketsEvent.slug })}
+                      t={t}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            </Reveal>
+          </>
+        )}
       </div>
     </main>
   )

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   attachStaffBuyerOpenKeys,
   signTicketOpenKey,
+  sumCredentialGenerations,
   ticketOpenKeyMatches,
   withSignedTicketOpenUrl,
 } from '../server/modules/ticketing/ticketOpenLink.js'
@@ -36,5 +37,32 @@ describe('clave de apertura del mail de entradas', () => {
     expect(rows[1].order.openKey).toBe(key)
     expect(rows[2].order.openKey).toBeUndefined()
     expect(rows[3].order).toBeNull()
+  })
+
+  it('una reemisión cambia la firma: el enlace de un mail anterior deja de abrir', () => {
+    const before = signTicketOpenKey('TORD-abc123')
+    const after = signTicketOpenKey('TORD-abc123', { generation: 1 })
+    expect(after).not.toBe(before)
+    // Sin reemisiones, la firma de siempre: los mails ya enviados siguen abriendo.
+    expect(signTicketOpenKey('TORD-abc123', { generation: 0 })).toBe(before)
+    expect(ticketOpenKeyMatches('TORD-abc123', before, { generation: 1 })).toBe(false)
+    expect(ticketOpenKeyMatches('TORD-abc123', after, { generation: 1 })).toBe(true)
+    expect(ticketOpenKeyMatches('TORD-abc123', after, { generation: 2 })).toBe(false)
+  })
+
+  it('suma las reemisiones por compra y firma el listado con esa cuenta', () => {
+    const generations = sumCredentialGenerations([
+      { order_id: 'o-1', credential_generation: 1 },
+      { order_id: 'o-1', credential_generation: 2 },
+      { order_id: 'o-2', credential_generation: 0 },
+      { order_id: null, credential_generation: 5 },
+    ])
+    expect(generations.get('o-1')).toBe(3)
+    expect(generations.get('o-2')).toBe(0)
+    const [row] = attachStaffBuyerOpenKeys(
+      [{ ticket: { status: 'pagada' }, order: { id: 'o-1', reference: 'TORD-abc123' } }],
+      generations,
+    )
+    expect(row.order.openKey).toBe(signTicketOpenKey('TORD-abc123', { generation: 3 }))
   })
 })

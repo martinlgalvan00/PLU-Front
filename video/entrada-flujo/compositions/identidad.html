@@ -1,0 +1,69 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #101e30; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #ffffff 0%, #e6eef6 70%); }
+    .band { height: 560px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 476px, transparent 540px); mask-image: linear-gradient(#000 0 476px, transparent 540px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 30px 60px rgba(16,30,48,.18); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #f5faff; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(16,30,48,.18); border: 3px solid rgba(16,30,48,.7); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #194f91; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #52667d; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+
+  </style>
+  <div id="root" data-composition-id="identidad" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="identidad-cam" class="cam">
+      <div class="phone">
+        <div class="screen">
+          <video id="identidad-v0" class="clip" src="assets/capturas/athlete.mp4" muted playsinline
+            data-start="0" data-duration="5.25" data-media-start="1.45"></video>
+          <div id="identidad-tap0" class="tap" style="left:335.4px;top:782.6px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band"></div>
+    <div id="identidad-t0" class="txt clip" data-start="0.1" data-duration="3.38">
+      <div class="in">
+        <p class="k">Competidor: la ficha trae su foto</p>
+        <h2 class="t"><span class="l"><span class="w"><span>La</span></span> <span class="w"><span>cara,</span></span></span><span class="l"><span class="w"><span>la</span></span> <span class="w"><span>de</span></span> <span class="w"><span>la</span></span> <span class="w"><span>foto</span></span></span></h2>
+        <p class="s">Si no es la misma persona: No pasa.</p>
+      </div>
+    </div>
+    <div id="identidad-t1" class="txt clip" data-start="3.76" data-duration="1.49">
+      <div class="in">
+        <p class="k">Es la misma persona</p>
+        <h2 class="t"><span class="l"><span class="w"><span style="color:#217a45">Verde:</span></span></span><span class="l"><span class="w"><span>entró</span></span></span></h2>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#identidad-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    tl.to("#identidad-cam", { ...{"x":-292.86,"y":-673.95,"scale":1.75}, duration: 0.6, ease: "power2.inOut" }, 0.78);
+    tl.to("#identidad-cam", { ...{"x":0,"y":0,"scale":1}, duration: 0.5, ease: "power2.inOut" }, 2.83);
+    tl.fromTo("#identidad-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.1);
+    tl.fromTo("#identidad-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.1);
+    tl.fromTo("#identidad-t0 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 0.45);
+    tl.to("#identidad-t0 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.28);
+    tl.fromTo("#identidad-t1 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 3.76);
+    tl.fromTo("#identidad-t1 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 3.76);
+    tl.fromTo("#identidad-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 3.33);
+    tl.to("#identidad-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 3.58);
+    tl.to("#identidad-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.88);
+    
+    tl.set({}, {}, 5.25);
+    window.__timelines["identidad"] = tl;
+  </script>
+</template>

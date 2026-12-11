@@ -147,4 +147,23 @@ describe('apiRequest', () => {
       data: null,
     })
   })
+
+  // Con la caché del navegador, un 304 que revalida él mismo vuelve como 200
+  // con el cuerpo viejo: su `serverNow` atrasaba el reloj de la puerta.
+  it('apiGetMeta no usa la caché HTTP del navegador', async () => {
+    vi.doMock('../src/config/env.js', () => ({ env: { apiUrl: '', isDev: false } }))
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: () => Promise.resolve('{"tickets":[]}'),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { apiGetMeta } = await import('../src/lib/api.js')
+    await apiGetMeta('/api/tickets/allowlist/pitbull')
+    await apiGetMeta('/api/tickets/allowlist/pitbull', { etag: 'W/"abc"' })
+    for (const [, init] of fetchMock.mock.calls) expect(init.cache).toBe('no-store')
+    expect(fetchMock.mock.calls[1][1].headers['If-None-Match']).toBe('W/"abc"')
+  })
 })

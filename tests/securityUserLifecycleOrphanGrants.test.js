@@ -74,4 +74,21 @@ describe('ciclo de vida: asignaciones de organizador de eventos borrados', () =>
       orphanGrants: 1,
     })
   })
+
+  it('si la lectura no devuelve ningún evento no da de baja ni borra a nadie (auditoría 10/12)', async () => {
+    const prisma = {
+      user: {
+        findMany: vi.fn(async () => [{ id: 'u1', eventId: LIVE, status: 'active', updatedAt: new Date(0) }]),
+        updateMany: vi.fn(),
+        deleteMany: vi.fn(),
+      },
+      userEventAccess: { findMany: vi.fn(async () => []), deleteMany: vi.fn() },
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = await runSecurityUserLifecycleJob({ prisma, client: eventsClient([]) })
+    expect(result).toMatchObject({ disabled: 0, purged: 0, skipped: 'no_events_found' })
+    expect(prisma.user.updateMany).not.toHaveBeenCalled()
+    expect(prisma.user.deleteMany).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
 })

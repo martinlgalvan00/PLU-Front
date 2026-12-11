@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "main": true,
       "dev": true,
-      "*": false
+      "*": false,
+      "*/**": false
     }
   },
   "ignoreCommand": "node scripts/vercel-should-build.mjs",

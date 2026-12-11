@@ -141,6 +141,44 @@ export const EntradaUsada = {
   },
 }
 
+// Beneficios de ejemplo: uno ya entregado en la mesa y otro por retirar.
+const perks = [
+  {
+    id: 'addon-remera',
+    label: 'Remera oficial',
+    price: 25000,
+    redeemLabel: 'Retirala en el stand de merch, al lado de la mesa.',
+    redeemedAt: '2026-12-12T13:42:00.000Z',
+  },
+  {
+    id: 'addon-cafe',
+    label: 'Café + medialunas',
+    price: 6000,
+    redeemLabel: 'En el buffet, cualquier momento del día.',
+    redeemedAt: null,
+  },
+]
+
+/** Entrada con beneficios: uno canjeado y otro por canjear. */
+export const ConBeneficios = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [live('perk-1', { addons: perks })],
+  },
+}
+
+/** Ya entró y le queda un beneficio: se canjea en la mesa con el DNI. */
+export const UsadaConBeneficioPendiente = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('perk-used', { credentialState: 'used', qrToken: null, gateCode: null, addons: perks }),
+    ],
+  },
+}
+
 /** Pase todavía sellado: se habilita antes del evento. */
 export const PaseSellado = {
   args: {
@@ -152,8 +190,9 @@ export const PaseSellado = {
         qrToken: null,
         gateCode: null,
         passSealed: true,
-        revealAt: '2026-12-10T15:00:00.000Z',
-        validFrom: '2026-12-11T15:00:00.000Z',
+        // 24 h antes del día 1 del Pitbull (12/12, 9 h en Argentina).
+        revealAt: '2026-12-11T12:00:00.000Z',
+        validFrom: '2026-12-12T12:00:00.000Z',
       }),
     ],
   },

@@ -63,9 +63,14 @@ async function credentialsForDni(dni) {
   return data
 }
 
+// DNI propio de esta spec: `credentialsForDni` cuenta todas las entradas de
+// ese DNI en el evento, y otras specs (el reel de Instagram) compran con
+// 30111222. Con los E2E repartidos en shards el orden cambia y chocaban.
+const COACH_DNI = '30117801'
+
 test.describe('Credenciales de ingreso', () => {
   test('una compra de entrenador emite dos credenciales y ocupa un solo lugar', async () => {
-    const dni = '30111222'
+    const dni = COACH_DNI
     await comprarEntrada({
       fullName: 'Coach Credenciales',
       dni,
@@ -125,7 +130,7 @@ test.describe('Credenciales de ingreso', () => {
   })
 
   test('cada credencial abre sólo su zona, y una sola vez', async () => {
-    const dni = '30111222'
+    const dni = COACH_DNI
     const credentials = await credentialsForDni(dni)
     const espectador = credentials.find((c) => c.credential_label === 'Espectador')
     const entrenador = credentials.find((c) => c.credential_label === 'ENTRENADOR')
@@ -137,7 +142,19 @@ test.describe('Credenciales de ingreso', () => {
       .in('id', [espectador.id, entrenador.id])
     expect(payError).toBeNull()
 
-    // 1. La de ENTRENADOR abre la entrada en calor.
+    // 1. La de Espectador abre la puerta principal, que es lo que se le vendió.
+    //    El ENTRENADOR que entra al calor no gasta la puerta general
+    //    (20280123100000): el orden entre las dos no importa.
+    const puerta = await admin.rpc('staff_check_in_ticket', {
+      p_qr_token: espectador.qr_token,
+      p_gate: 'Puerta principal',
+      p_actor: 'e2e',
+      p_zone_scope: 'gate_tickets',
+    })
+    expect(puerta.error).toBeNull()
+    expect(puerta.data.ticket.credential_label).toBe('Espectador')
+
+    // 2. La de ENTRENADOR abre la entrada en calor ese mismo día.
     const ok = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: entrenador.qr_token,
       p_gate: 'Calentamiento',
@@ -147,7 +164,7 @@ test.describe('Credenciales de ingreso', () => {
     expect(ok.error).toBeNull()
     expect(ok.data.ticket.credential_label).toBe('ENTRENADOR')
 
-    // 2. La misma credencial dos veces, no. Es lo que evita que una entrada
+    // 3. La misma credencial dos veces, no. Es lo que evita que una entrada
     //    circule entre varias personas en la puerta.
     const repetida = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: entrenador.qr_token,
@@ -157,7 +174,7 @@ test.describe('Credenciales de ingreso', () => {
     })
     expect(repetida.error?.message).toMatch(/ya fue utilizada/i)
 
-    // 3. La de espectador NO abre la entrada en calor: es el punto de tener
+    // 4. La de espectador NO abre la entrada en calor: es el punto de tener
     //    dos credenciales en vez de una.
     const zonaEquivocada = await admin.rpc('staff_check_in_ticket', {
       p_qr_token: espectador.qr_token,
@@ -166,16 +183,6 @@ test.describe('Credenciales de ingreso', () => {
       p_zone_scope: 'athletes_coaches',
     })
     expect(zonaEquivocada.error?.message).toMatch(/no habilita esta zona/i)
-
-    // 4. Pero sí abre la puerta principal, que es lo que se le vendió.
-    const puerta = await admin.rpc('staff_check_in_ticket', {
-      p_qr_token: espectador.qr_token,
-      p_gate: 'Puerta principal',
-      p_actor: 'e2e',
-      p_zone_scope: 'gate_tickets',
-    })
-    expect(puerta.error).toBeNull()
-    expect(puerta.data.ticket.credential_label).toBe('Espectador')
   })
 
   /**
@@ -183,7 +190,7 @@ test.describe('Credenciales de ingreso', () => {
    * dos QR indistinguibles en la puerta, que era el problema original.
    */
   test('al escanear, el puesto ve QUÉ credencial leyó', async () => {
-    const credentials = await credentialsForDni('30111222')
+    const credentials = await credentialsForDni(COACH_DNI)
     const entrenador = credentials.find((c) => c.credential_label === 'ENTRENADOR')
 
     const { data, error } = await admin.rpc('get_ticket_by_qr_token', {

@@ -1,0 +1,134 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #101e30; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #ffffff 0%, #e6eef6 70%); }
+    .band { height: 560px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 476px, transparent 540px); mask-image: linear-gradient(#000 0 476px, transparent 540px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 30px 60px rgba(16,30,48,.18); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #f5faff; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(16,30,48,.18); border: 3px solid rgba(16,30,48,.7); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #194f91; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #52667d; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+
+  </style>
+  <div id="root" data-composition-id="ysi" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="ysi-cam" class="cam">
+      <div class="phone">
+        <div class="screen">
+          <video id="ysi-v0" class="clip" src="assets/capturas/used.mp4" muted playsinline
+            data-start="0" data-duration="3.45" data-media-start="0.95"></video>
+          <video id="ysi-v1" class="clip" src="assets/capturas/zone.mp4" muted playsinline
+            data-start="3.45" data-duration="3.3" data-media-start="2.55"></video>
+          <video id="ysi-v2" class="clip" src="assets/capturas/code.mp4" muted playsinline
+            data-start="6.75" data-duration="4.35" data-media-start="0.55"></video>
+          <video id="ysi-v3" class="clip" src="assets/capturas/notFound.mp4" muted playsinline
+            data-start="11.1" data-duration="2.9" data-media-start="2.3"></video>
+          <video id="ysi-v4" class="clip" src="assets/capturas/offline.mp4" muted playsinline
+            data-start="14" data-duration="5.35" data-media-start="3.95"></video>
+          <div id="ysi-tap0" class="tap" style="left:335.4px;top:808.4px"></div>
+          <div id="ysi-tap1" class="tap" style="left:326.8px;top:430px"></div>
+          <div id="ysi-tap2" class="tap" style="left:335.4px;top:663.92px"></div>
+          <div id="ysi-tap3" class="tap" style="left:335.4px;top:663.92px"></div>
+          <div id="ysi-tap4" class="tap" style="left:335.4px;top:884.08px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band"></div>
+    <div id="ysi-t0" class="txt clip" data-start="0.05" data-duration="3.35">
+      <div class="in">
+        <p class="k">¿Y si ya entró?</p>
+        <h2 class="t"><span class="l"><span class="w"><span style="color:#a11d1d">Rojo:</span></span></span><span class="l"><span class="w"><span>ya</span></span> <span class="w"><span>ingresó</span></span></span></h2>
+        <p class="s">Muestra hora y puerta. No pasa.</p>
+      </div>
+    </div>
+    <div id="ysi-t1" class="txt clip" data-start="3.5" data-duration="3.2">
+      <div class="in">
+        <p class="k">¿Y si es otra puerta?</p>
+        <h2 class="t"><span class="l"><span class="w"><span>No</span></span> <span class="w"><span>abre</span></span></span><span class="l"><span class="w"><span>esta</span></span> <span class="w"><span>zona</span></span></span></h2>
+        <p class="s">Entrada general en la entrada en calor.</p>
+      </div>
+    </div>
+    <div id="ysi-t2" class="txt clip" data-start="6.8" data-duration="4.25">
+      <div class="in">
+        <p class="k">¿Y si el QR no lee?</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Se</span></span> <span class="w"><span>dicta</span></span></span><span class="l"><span class="w"><span>el</span></span> <span class="w"><span>código</span></span></span></h2>
+        <p class="s">Seis caracteres: la misma ficha.</p>
+      </div>
+    </div>
+    <div id="ysi-t3" class="txt clip" data-start="11.15" data-duration="2.8">
+      <div class="in">
+        <p class="k">¿Y si no es de este evento?</p>
+        <h2 class="t"><span class="l"><span class="w"><span style="color:#a11d1d">Rojo:</span></span></span><span class="l"><span class="w"><span>a</span></span> <span class="w"><span>la</span></span> <span class="w"><span>mesa</span></span></span></h2>
+        <p class="s">El puesto lo rechaza solo.</p>
+      </div>
+    </div>
+    <div id="ysi-t4" class="txt clip" data-start="14.05" data-duration="5.3">
+      <div class="in">
+        <p class="k">¿Y si se corta la señal?</p>
+        <h2 class="t"><span class="l"><span class="w"><span>El</span></span> <span class="w"><span>puesto</span></span></span><span class="l"><span class="w"><span>sigue</span></span></span></h2>
+        <p class="s">Verde punteado: se envía al volver la señal.</p>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#ysi-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    tl.set("#ysi-cam", {"x":-119.288,"y":-147.98,"scale":1.22}, 0);
+    tl.set("#ysi-cam", {"x":0,"y":0,"scale":1}, 3.45);
+    tl.to("#ysi-cam", { ...{"x":-119.288,"y":-147.98,"scale":1.22}, duration: 0.5, ease: "power2.inOut" }, 4.31);
+    tl.set("#ysi-cam", {"x":-162.52,"y":-360.3,"scale":1.3}, 6.75);
+    tl.to("#ysi-cam", { ...{"x":-65.248,"y":-118.4,"scale":1.12}, duration: 0.45, ease: "power2.inOut" }, 9.5);
+    tl.set("#ysi-cam", {"x":-162.52,"y":-360.3,"scale":1.3}, 11.1);
+    tl.set("#ysi-cam", {"x":0,"y":0,"scale":1}, 14);
+    tl.to("#ysi-cam", { ...{"x":-108.48,"y":-130.8,"scale":1.2}, duration: 0.5, ease: "power2.inOut" }, 16.5);
+    tl.fromTo("#ysi-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.05);
+    tl.fromTo("#ysi-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.05);
+    tl.fromTo("#ysi-t0 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 0.4);
+    tl.to("#ysi-t0 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.2);
+    tl.fromTo("#ysi-t1 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 3.5);
+    tl.fromTo("#ysi-t1 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 3.5);
+    tl.fromTo("#ysi-t1 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 3.85);
+    tl.to("#ysi-t1 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 6.5);
+    tl.fromTo("#ysi-t2 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 6.8);
+    tl.fromTo("#ysi-t2 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 6.8);
+    tl.fromTo("#ysi-t2 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 7.15);
+    tl.to("#ysi-t2 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 10.85);
+    tl.fromTo("#ysi-t3 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 11.15);
+    tl.fromTo("#ysi-t3 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 11.15);
+    tl.fromTo("#ysi-t3 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 11.5);
+    tl.to("#ysi-t3 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 13.75);
+    tl.fromTo("#ysi-t4 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 14.05);
+    tl.fromTo("#ysi-t4 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 14.05);
+    tl.fromTo("#ysi-t4 .s", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 14.4);
+    tl.fromTo("#ysi-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 3.82);
+    tl.to("#ysi-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 4.07);
+    tl.to("#ysi-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 4.37);
+    tl.fromTo("#ysi-tap1", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 6.8);
+    tl.to("#ysi-tap1", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 7.05);
+    tl.to("#ysi-tap1", { opacity: 0, duration: 0.2, ease: "power2.in" }, 7.35);
+    tl.fromTo("#ysi-tap2", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 9.2);
+    tl.to("#ysi-tap2", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 9.45);
+    tl.to("#ysi-tap2", { opacity: 0, duration: 0.2, ease: "power2.in" }, 9.75);
+    tl.fromTo("#ysi-tap3", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 11.35);
+    tl.to("#ysi-tap3", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 11.6);
+    tl.to("#ysi-tap3", { opacity: 0, duration: 0.2, ease: "power2.in" }, 11.9);
+    tl.fromTo("#ysi-tap4", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 16.01);
+    tl.to("#ysi-tap4", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 16.26);
+    tl.to("#ysi-tap4", { opacity: 0, duration: 0.2, ease: "power2.in" }, 16.56);
+    
+    tl.set({}, {}, 19.35);
+    window.__timelines["ysi"] = tl;
+  </script>
+</template>

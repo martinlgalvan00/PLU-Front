@@ -15,7 +15,15 @@ los hallazgos y los límites conocidos. Antes del torneo hay que pasar el
 2. **Crear las cuentas de puerta:** una por puesto físico, asignada al evento.
    Una cuenta de puerta sin evento asignado no entra (deny-by-default). Hay
    que evitar compartir una cuenta entre dos teléfonos: el sistema reconoce
-   "esto lo entré yo" por cuenta, no por dispositivo.
+   "esto lo entré yo" por cuenta, no por dispositivo. Además, el tope de
+   pedidos es por cuenta: dos teléfonos escaneando a buen ritmo con la misma
+   cuenta lo agotan y los dos pasan a validar con la lista del teléfono.
+   **Cada cuenta de la puerta general tiene que tener su zona asignada.** Un
+   escáner sin zona (una cuenta "Sin zona" o el escáner del panel) no aplica
+   la regla de una persona por juego ni la de zona equivocada: el QR de
+   ENTRENADOR entra aunque el de Espectador ya haya entrado. El panel se usa
+   en la mesa de acreditación, no en la fila general
+   (`DOOR_INDEPENDENT_AUDIT.md`, A-05).
 3. **Abrir cada puesto en su teléfono con conexión** antes de que abra la
    puerta, para que el reloj del puesto se ajuste al del servidor
    (`doorClock`).
@@ -155,6 +163,14 @@ sirve como tendencia, no como total.
   durante 2 minutos, pero no a cerrar el navegador. Pasado eso, el reintento
   muestra "ya usada" con hora y puerta: si la hora es de hace instantes y la
   puerta es la propia, la persona ya está registrada.
+
+- **Un ingreso sin señal vale para el día en que se hizo.** Si no se
+  sincroniza antes de la medianoche, queda "para revisión" y no se registra
+  solo; y cuando el evento cierra (medianoche de la última jornada) el puesto
+  ya no puede enviarlo. Antes de irse, cada puesto tiene que quedar con señal
+  y sin "ingresos por enviar". Si quedó alguno, anotar el teléfono y cuántos
+  eran y avisar a quien coordina: esos ingresos no están en el servidor y hay
+  que contarlos aparte (`DOOR_INDEPENDENT_AUDIT.md`, O-02 y O-03).
 
 ### Corte largo: particiones y papel
 

@@ -66,6 +66,19 @@ export function getUpcomingEventsByDate(events = [], now = new Date()) {
   return upcoming.length ? upcoming : datedEvents
 }
 
+/**
+ * Solo lo que todavía no pasó, del más cercano al más lejano. A diferencia de
+ * `getUpcomingEventsByDate`, sin próximos no cae a los pasados: sirve para
+ * invitar a inscribirse, donde un meet viejo que quedó "abierto" no va.
+ */
+export function getFutureEventsByDate(events = [], now = new Date()) {
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  return getUpcomingEventsByDate(events, now).filter(
+    (event) => eventDateTime(event) >= today.getTime(),
+  )
+}
+
 export function getNextUpcomingEvent(events = [], now = new Date()) {
   return getUpcomingEventsByDate(events, now)[0] ?? null
 }

@@ -16,6 +16,17 @@ export function normalizeGateCode(raw) {
   return `${compact.slice(0, 3)}-${compact.slice(3)}`
 }
 
+/**
+ * El código para una lista impresa: sólo la primera mitad (`ABC-•••`). El
+ * código entero es una credencial al portador (abre la puerta dictado), así
+ * que no viaja en una lista que se baja al teléfono (doorPrivacy). La mitad
+ * alcanza para cotejar al que lo dicta junto con el nombre y el DNI.
+ */
+export function maskGateCode(raw) {
+  const gateCode = normalizeGateCode(raw)
+  return gateCode ? `${gateCode.slice(0, 3)}-•••` : ''
+}
+
 export function isGateCode(raw) {
   return normalizeGateCode(raw) != null
 }

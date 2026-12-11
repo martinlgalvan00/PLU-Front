@@ -1,4 +1,4 @@
-import { formatStoryDateRange, storyCardFilename } from './storyCardService.js'
+import { formatStoryDateRange, storyCardFilename, storyCountdown } from './storyCardService.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -41,6 +41,7 @@ export function ticketStoryDesigns(
           dateLine: formatStoryDateRange(startsAt, endsAt, locale),
           place: [event.venue ?? catalog?.venue, catalog?.location].filter(Boolean).join(' · '),
           detail: ticket?.credentialLabel || ticket?.ticketTypeName || '',
+          countdown: storyCountdown(startsAt, endsAt, { t, now }),
         },
         labels: {
           brandTop: t('shareStory.brandTop'),

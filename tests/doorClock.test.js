@@ -101,3 +101,15 @@ describe('tono del feedback', () => {
     expect(getFeedbackTone('checkin_ok')).toBe('success')
   })
 })
+
+describe('hora de la lista del puesto', () => {
+  it('si la lista no es de hoy (Argentina), dice el día', async () => {
+    const { formatStampTime } = await import('../src/lib/eventSchedule.js')
+    const listAt = '2026-12-12T21:40:00-03:00'
+    expect(formatStampTime(listAt, 'es', new Date('2026-12-12T23:00:00-03:00'))).toBe('21:40')
+    const nextMorning = formatStampTime(listAt, 'es', new Date('2026-12-13T09:00:00-03:00'))
+    expect(nextMorning).toMatch(/sáb/)
+    expect(nextMorning).toMatch(/12/)
+    expect(nextMorning.endsWith('21:40')).toBe(true)
+  })
+})

@@ -33,7 +33,10 @@ import {
 import { accessTokenMatchesVersion, verifyAccessToken } from '../services/securityAccessToken.js'
 import {
   ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
+  ACCESS_INVITE_TEMPLATE,
+  classifyAppLink,
   summarizeAccessActivity,
+  summarizeAccessInvites,
 } from '../services/securityAccessActivity.js'
 import {
   createStaffEmailChangeToken,
@@ -72,6 +75,7 @@ import {
   verifyPassword,
 } from '../services/passwordService.js'
 import { ensureSupabaseSessionToken } from '../services/supabaseAuthBridge.js'
+import { verifyAthletePasswordForDoor } from '../services/securityAthletePassword.js'
 import { ACCESS_ROLE_INCLUDE, permissionKeysFromAccessRole } from '../services/accessControlService.js'
 import { assertEventAccess, isEventScoped } from '../lib/eventScope.js'
 import {
@@ -201,6 +205,17 @@ export function createAuthRoutes({
     ''
   ).replace(/\/$/, '')
   const accessLinkSecret = env?.AUTH_SECRET ?? process.env.AUTH_SECRET
+
+  // Administrador de Seguridad (coordinador_seguridad, activo) con el evento
+  // asignado. Lo usa el login del link de la puerta para aceptar su clave de atleta.
+  async function coordinatesSecurityOfEvent(prisma, user, eventSlug) {
+    if (user?.accessRole?.key !== 'coordinador_seguridad' || user.accessRole.active === false) return false
+    const access = await prisma.userEventAccess.findFirst({
+      where: { userId: user.id, eventSlug },
+      select: { id: true },
+    })
+    return Boolean(access)
+  }
 
   // Ventana de protección contra el doble clic en "Reenviar por email". Sin
   // rotar, el link es el mismo y la clave de idempotencia (derivada del token)
@@ -722,7 +737,33 @@ export function createAuthRoutes({
         // La comparación se hace SIEMPRE, incluso sin usuario: si cortáramos por
         // short-circuit, un email inexistente respondería sin pagar el bcrypt y
         // el tiempo de respuesta revelaría qué cuentas existen.
-        const passwordMatches = await verifyPassword(password, user?.passwordHash)
+        let passwordMatches = await verifyPassword(password, user?.passwordHash)
+
+        // Puerta: quien ya es atleta entra al puesto con su contraseña de atleta
+        // (mismo mail, casilla probada). Solo en el link de su evento, para que
+        // esa clave no abra la cuenta de puerta desde /acceder.
+        // Se prueba en TODO login fallido desde el link de un evento, sea quien
+        // sea el mail, y el resultado solo cuenta para su cuenta de puerta: si
+        // se probara solo para las cuentas de seguridad del evento, el tiempo
+        // extra de esa verificación delataría quién está en el equipo.
+        let athletePassword = false
+        if (!passwordMatches && eventSlug) {
+          const athleteMatches = await verifyAthletePasswordForDoor(getSupabaseAdmin?.(), {
+            email,
+            password,
+          })
+          // El Administrador de Seguridad de ESE evento también: la consulta a
+          // UserEventAccess corre solo si la clave de atleta ya coincidió, para
+          // no sumar tiempo a los rechazos.
+          athletePassword =
+            athleteMatches &&
+            user?.status === 'active' &&
+            ((user.role === 'seguridad_plu_arg' &&
+              Boolean(user.eventSlug) &&
+              user.eventSlug === eventSlug) ||
+              (await coordinatesSecurityOfEvent(prisma, user, eventSlug)))
+          passwordMatches = athletePassword
+        }
 
         if (!user || user.status !== 'active' || !passwordMatches) {
           // Se cuenta el fallo incluso cuando la cuenta no existe: si sólo
@@ -751,7 +792,9 @@ export function createAuthRoutes({
         // El alcance por evento pertenece a la cuenta, no al nombre del rol.
         // Esto también cubre futuros roles personalizados de operación.
         if (user.eventId && user.eventSlug !== eventSlug) {
-          await registerIdentityFailure(identity)
+          // La contraseña es correcta: no es un fallo para el bloqueo de la
+          // cuenta. Contarlo bloqueaba la clave de la puerta a quien entraba
+          // por /acceder (auditoría 10/12).
           await recordFailedLogin(req, email, 'event_scope_mismatch')
           // La contraseña ya se validó (igual que el aviso de invitación
           // vencida de arriba): decir que es una cuenta de puerta no revela
@@ -834,7 +877,11 @@ export function createAuthRoutes({
             actorId: user.id,
             status: 'succeeded',
             severity: 'success',
-            metadata: { method: 'password', roleKey: serialized.roleKey, remember },
+            metadata: {
+              method: athletePassword ? 'athlete_password' : 'password',
+              roleKey: serialized.roleKey,
+              remember,
+            },
           },
           req,
         )
@@ -1550,7 +1597,33 @@ export function createAuthRoutes({
             take: ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
           }),
         ])
-        res.json({ activity: summarizeAccessActivity({ users, sessions }) })
+        // El mail de acceso de cada cuenta: si llegó y a qué despliegue lleva su
+        // enlace. Si el registro de mails no responde, el ingreso se informa
+        // igual y la pantalla muestra el mail como "sin dato", no como fallido.
+        let invites = null
+        const repository = resolveNotificationRepository()
+        if (repository?.listEntityEmails && users.length) {
+          try {
+            invites = summarizeAccessInvites(
+              await repository.listEntityEmails({
+                type: ACCESS_INVITE_TEMPLATE,
+                entityType: 'security_user',
+                entityIds: users.map((user) => user.id),
+              }),
+            )
+          } catch {
+            invites = null
+          }
+        }
+        const activity = summarizeAccessActivity({ users, sessions }).map((row) => ({
+          ...row,
+          invite: invites ? (invites.get(row.userId) ?? null) : undefined,
+        }))
+        res.json({
+          activity,
+          invitesAvailable: invites != null,
+          deployment: classifyAppLink(resolveAppUrl(req)),
+        })
       } catch (error) {
         next(error)
       }

@@ -26,3 +26,22 @@ export function shouldAcceptScan({
   if (hold && lastValue === value) return false
   return lastValue !== value || now - lastAt >= cooldownMs
 }
+
+/**
+ * ¿La cámara retiene el QR que sigue en el recuadro? En el puesto, mientras se
+ * lo siga viendo y su resultado esté en pantalla. Salvo que el resultado pida
+ * volver a leerlo (`rescanReady`: "no pudimos confirmar, escaneá el mismo
+ * código"): ahí el mismo QR quieto se vuelve a leer al pasar el cooldown, sin
+ * obligar a sacarlo y volver a ponerlo.
+ */
+export function scanHoldActive({
+  holdRepeat = false,
+  privateStation = false,
+  rescanReady = false,
+  now = Date.now(),
+  lastAt = 0,
+  cooldownMs = SCAN_COOLDOWN_MS,
+}) {
+  if (!holdRepeat || rescanReady) return false
+  return !privateStation || now - lastAt < cooldownMs
+}

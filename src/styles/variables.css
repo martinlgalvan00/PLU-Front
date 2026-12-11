@@ -54,6 +54,18 @@
   --font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Titulares de vidriera (hero, H1/H2 de showcase). Nunca texto funcional
+     ni panel: ahí sigue Poppins. Decisión del 05/12/2026. */
+  --font-headline: 'Barlow Condensed', 'Arial Narrow', ui-sans-serif, sans-serif;
+  --font-headline-weight: 600;
+  --font-headline-tracking: -0.005em;
+  --font-headline-leading: 0.92;
+  --type-display-xl: clamp(52px, 9.2vw, 132px);
+  --type-display-lg: clamp(42px, 6.6vw, 96px);
+  --type-display-md: clamp(34px, 4.6vw, 64px);
+  --type-display-sm: clamp(28px, 3.2vw, 44px);
+  --type-eyebrow: 11px;
+  --type-eyebrow-tracking: 0.22em;
   --ease-design: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font-weight-bold: 700;
   --font-weight-black: 800;
@@ -71,6 +83,9 @@
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-sharp: cubic-bezier(0.25, 0, 0, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* Entrada premium y salida (Motion Design System, dic 2026). */
+  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --duration-fast: 180ms;
   --duration-base: 320ms;
   --duration-slow: 560ms;
@@ -81,11 +96,15 @@
   --transition-slow: var(--duration-slow) var(--ease-out);
 
   /* ── Motion tokens (sistema unificado) ─────── */
-  --motion-instant: 100ms;
-  --motion-fast: 160ms;
-  --motion-base: 240ms;
-  --motion-slow: 480ms;
-  --motion-cinematic: 700ms;
+  --motion-instant: 80ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-moderate: 300ms;
+  --motion-slow: 450ms;
+  --motion-cinematic: 650ms;
+  /* Solo para piezas lentas que comunican material (reflejo de la seda);
+     nunca loops decorativos sin reduced-motion. */
+  --motion-ambient: 20s;
   --motion-enter-y: 12px;
   --motion-enter-x: 16px;
   --stagger-step: 60ms;
@@ -112,6 +131,10 @@
   --admin-content-max: min(1280px, 100%);
   --header-height: 62px;
   --header-height-scrolled: 52px;
+  /* Borde inferior real de la cápsula scrolleada (top 8px + alto del shell),
+     medido en el render: para barras sticky que van justo debajo del header.
+     Con la barra de pestañas mobile el header no existe (mobile-tab-bar.css). */
+  --header-bottom-scrolled: 62px;
   --admin-sidebar-width: 248px;
   --admin-sidebar-rail-width: 72px;
   --border-radius-sm: 6px;
@@ -137,22 +160,4 @@
   --z-drawer-backdrop: 280;
   --z-drawer: 290;
   --z-modal: 400;
-}
-
-/* Tipografía y motion del panel, la puerta y el área del atleta. Los titulares
-   usan la familia display vigente (sin Barlow): interlineado y tracking van
-   ajustados a esa familia, no a una condensada. */
-:root {
-  --font-headline: var(--font-display);
-  --font-headline-weight: 700;
-  --font-headline-tracking: -0.01em;
-  --font-headline-leading: 1.08;
-  --type-display-lg: clamp(36px, 5.2vw, 72px);
-  --type-display-md: clamp(30px, 3.8vw, 52px);
-  --type-display-sm: clamp(24px, 2.8vw, 38px);
-  --type-eyebrow: 11px;
-  --type-eyebrow-tracking: 0.22em;
-  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --motion-moderate: 300ms;
 }

@@ -1,0 +1,4 @@
+# Renders y artefactos de HyperFrames: se regeneran con `npm run render` / `check`.
+renders/
+.hyperframes/
+.thumbnails/

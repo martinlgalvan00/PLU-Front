@@ -10,6 +10,7 @@ import {
   needsCheckinLookup,
   parseManualCheckinCode,
 } from '../lib/manualCheckinCode.js'
+import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { getFeedbackTone, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { CHECKIN_SYNC, isSnapshotFresh } from '../lib/checkinSyncConfig.js'
@@ -50,7 +51,7 @@ import { resolveDoorScan } from '../services/checkinScanBudget.js'
 import { buildOfflineScanResult } from '../services/offlineScanVerdict.js'
 import { downloadAllowlist as refreshCheckinAllowlist } from '../services/offlineCheckinSync.js'
 import { reportScanAttempt } from '../services/checkinTelemetry.js'
-import { classifyCheckinFailure, existingCheckIn, isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { classifyCheckinFailure, existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
@@ -175,6 +176,7 @@ async function admitTicketRowById(row, { eventSlug, gate, timeoutMs, idempotency
     const { ticket, checkIn } = await checkInTicketById(row.ticketId, gate, { eventSlug, timeoutMs, idempotencyKey })
     return { outcome: 'ok', ticket: { ...ticket, checkedInAt: checkIn?.scannedAt ?? null } }
   } catch (error) {
+    if (isPendingOperation(error)) throw error
     if (error instanceof ApiError && error.status === 409) {
       return { outcome: checkinRejectionOutcome(error), error: error.message, checkIn: existingCheckIn(error) }
     }
@@ -229,7 +231,7 @@ function ticketTemporalOutcome(ticket) {
  * en la cola (o ya lo dejó pasar hoy sin señal): el servidor todavía no lo
  * recibió. Se muestra "ya ingresó por este puesto" en lugar de abrir dos veces.
  */
-async function guardLocalAdmission(result, eventSlug) {
+async function guardLocalAdmission(result, eventSlug, zoneScope = null) {
   if (result?.outcome !== 'ready' || !result.canCheckIn) return result
   const ticket = result.row ?? result.ticket ?? {}
   try {
@@ -239,6 +241,7 @@ async function guardLocalAdmission(result, eventSlug) {
       registrationId: result.kind === 'registration' ? (result.registrationId ?? null) : null,
       accessUsageMode: ticket.accessUsageMode ?? result.ticket?.accessUsageMode ?? null,
       accessWindowKey: ticket.accessWindowKey ?? result.ticket?.accessWindowKey ?? null,
+      zoneScope,
     })
     if (!found) return result
   } catch {
@@ -920,13 +923,25 @@ export function useCheckInWorkspace({
   )
 
   const handleScan = useCallback(
-    async (raw) => {
+    async (raw, _feedback, { source = 'camera' } = {}) => {
       // Hoja de práctica: ni servidor, ni lista sin señal, ni auditoría.
       if (parsePracticeScan(raw)) {
         const practiceResult = { outcome: 'practice' }
         setScanResult(practiceResult)
         prependHistoryEntry(buildHistoryEntry(practiceResult, String(raw ?? '').trim()))
         playCheckinFeedback('identified', feedbackPrefs)
+        return
+      }
+      // Un QR impreso con un número de documento no es una credencial: el DNI
+      // se busca tipeado, con el documento en la mano. Leído por la cámara
+      // abriría la entrada de esa persona a quien lo muestre. No se busca ni
+      // queda el número en el historial.
+      if (isCameraReadDni(raw, source)) {
+        const invalidResult = { outcome: 'invalid' }
+        setScanResult(invalidResult)
+        prependHistoryEntry(buildHistoryEntry(invalidResult, '—'))
+        playCheckinFeedback('invalid', feedbackPrefs)
+        reportScanAttempt({ eventSlug, kind: 'unknown', outcome: 'invalid' })
         return
       }
       const prepared = prepareCheckinScan(raw)
@@ -1083,7 +1098,7 @@ export function useCheckInWorkspace({
           onNetwork: (late) => {
             if (isStale() || checkInLockRef.current || scanSettledRef.current) return
             if (late.source === 'network') {
-              void guardLocalAdmission(late.value, eventSlug).then((value) => {
+              void guardLocalAdmission(late.value, eventSlug, zoneScope).then((value) => {
                 if (isStale() || checkInLockRef.current || scanSettledRef.current) return
                 publish(value, { correct: true })
               })
@@ -1094,7 +1109,7 @@ export function useCheckInWorkspace({
         })
         if (isStale()) return
         if (decision.source === 'network') {
-          const value = await guardLocalAdmission(decision.value, eventSlug)
+          const value = await guardLocalAdmission(decision.value, eventSlug, zoneScope)
           if (isStale()) return
           publish(value)
           return
@@ -1161,7 +1176,7 @@ export function useCheckInWorkspace({
     const registration = target.kind === 'registration' || target.type === 'atleta'
     const row = target.row ?? target
     const marker = registration
-      ? { registrationId: target.registrationId ?? row.registrationId ?? null }
+      ? { registrationId: target.registrationId ?? row.registrationId ?? null, zoneScope }
       : {
           qrToken: target.qrToken ?? row.qrToken ?? null,
           qrHash: row.qrHash ?? null,
@@ -1266,6 +1281,7 @@ export function useCheckInWorkspace({
         qrHash: row.type === 'atleta' ? null : (row.qrHash ?? null),
         ticketId: row.type === 'atleta' ? null : (row.ticketId ?? null),
         registrationId: row.type === 'atleta' ? row.registrationId : null,
+        zoneScope,
         gate: securityZone?.name ?? null,
         label: row.ticketCode || null,
         ...(row.type === 'atleta' ? {} : admissionTicketFields(row)),
@@ -1598,6 +1614,7 @@ export function useCheckInWorkspace({
         qrHash: target.kind === 'ticket' ? (target.row?.qrHash ?? null) : null,
         ticketId: target.kind === 'ticket' ? (target.row?.ticketId ?? null) : null,
         registrationId: target.kind === 'registration' ? target.registrationId : null,
+        zoneScope,
         gate: securityZone?.name ?? null,
         label: target.row?.ticketCode || null,
         force,
@@ -1680,7 +1697,7 @@ export function useCheckInWorkspace({
     }
     const late = await pending.task
     if (late.source === 'network') {
-      const verdict = await guardLocalAdmission(pending.decorate(late.value), eventSlug)
+      const verdict = await guardLocalAdmission(pending.decorate(late.value), eventSlug, zoneScope)
       return { target: verdict, networkFailed: false, fromNetwork: true }
     }
     if (!isRetryableCheckinFailure(late.error)) throw late.error
@@ -1884,6 +1901,11 @@ export function useCheckInWorkspace({
       refreshLiveCheckins()
       if (result?.outcome === 'ok') {
         playCheckinFeedback('checkin_ok', feedbackPrefs)
+        // Igual que un ingreso normal: si después se corta la señal, la misma
+        // captura no vuelve a salir "encolada" contra la lista de este teléfono.
+        rememberAdmitted(admissionRowIds(scanResult))
+        persistLiveAdmission(scanResult)
+        markHistoryAdmission(scanResult, 'ok')
         setScanResult({
           ...scanResult,
           outcome: 'checked_in',

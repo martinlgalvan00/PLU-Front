@@ -107,6 +107,18 @@ describe('entradas de la cuenta', () => {
     expect(claim.ops).toContainEqual(['ilike', 'buyer_email', 'camila@example.com'])
   })
 
+  // Auditoría 09/12 (A-07): `_` y `%` son comodines de ILIKE.
+  it('el mail del reclamo viaja literal: sus guiones bajos no son comodines', async () => {
+    const client = scriptedClient(() => [])
+    const repo = createSupabaseTicketRepository(client)
+    await repo.listTicketsForAccount({ ...athlete, email: 'cami_la%@example.com', emailVerified: true })
+    const claims = client.calls.filter((call) => call.ops.some((op) => op[0] === 'ilike'))
+    expect(claims.length).toBeGreaterThan(0)
+    for (const claim of claims) {
+      expect(claim.ops).toContainEqual(['ilike', 'buyer_email', 'cami\\_la\\%@example.com'])
+    }
+  })
+
   it('no duplica la entrada que ya está en una orden del comprador', async () => {
     const client = scriptedClient((record) => {
       if (record.table === 'ticket_orders') {
@@ -324,6 +336,32 @@ describe('compras cerradas: aparte y sin entradas', () => {
     }
   })
 
+  it('el titular por DNI de una compra pagada ve su entrada, pero sin QR, código ni referencia', () => {
+    const body = serializeAccountTickets({
+      attendeeTickets: [
+        { order: { status: 'aprobado', reference: 'TORD-AP', event }, ticket: ticket('ap', 'pagada') },
+      ],
+    })
+    const [held] = body.attendeeTickets
+    expect(held.role).toBe('attendee')
+    expect(held.ticket).toMatchObject({ id: 'ap', attendee_name: 'Camila', status: 'pagada', qr_locked: true })
+    expect(held.ticket.qr_token).toBeNull()
+    expect(held.ticket.gate_code).toBeNull()
+    expect(held.ticket.signed_credential).toBeUndefined()
+    // La referencia + el mail abren la compra entera en /orders/lookup.
+    expect(held.order.reference).toBeNull()
+    expect(held.order.eventSlug).toBe('pitbull')
+    expect(JSON.stringify(body)).not.toContain('qr-ap')
+  })
+
+  it('la misma entrada, vista por la cuenta compradora, sí lleva su QR', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [{ order: { status: 'aprobado', reference: 'TORD-AP', event }, tickets: [ticket('ap', 'pagada')] }],
+    })
+    expect(body.orders[0].order.reference).toBe('TORD-AP')
+    expect(body.orders[0].tickets[0].qr_token).toBe('qr-ap')
+  })
+
   it('al asistente de una orden cancelada no le viaja QR', () => {
     const body = serializeAccountTickets({
       attendeeTickets: [
@@ -332,5 +370,71 @@ describe('compras cerradas: aparte y sin entradas', () => {
     })
     expect(body.attendeeTickets[0].ticket.qr_token).toBeNull()
     expect(body.attendeeTickets[0].ticket.gate_code).toBeNull()
+  })
+})
+
+describe('Mis entradas en dos tandas', () => {
+  // Cliente cuyas lecturas quedan colgadas hasta liberarlas: deja ver qué
+  // consultas salen antes de que vuelvan las órdenes.
+  function gatedClient({ failAll = false } = {}) {
+    const issued = []
+    const gates = []
+    function builder(table) {
+      const record = { table, ops: [] }
+      issued.push(record)
+      const api = {}
+      for (const name of ['select', 'eq', 'is', 'ilike', 'in', 'not', 'neq', 'order', 'limit']) {
+        api[name] = (...args) => {
+          record.ops.push([name, ...args])
+          return api
+        }
+      }
+      api.then = (resolve, reject) =>
+        new Promise((release) => gates.push(release)).then(() =>
+          failAll
+            ? { data: null, error: { message: 'caída', code: '500' } }
+            : { data: [], error: null },
+        ).then(resolve, reject)
+      return api
+    }
+    return {
+      issued,
+      releaseAll: () => gates.splice(0).forEach((release) => release()),
+      from: (table) => builder(table),
+    }
+  }
+  const verified = { ...athlete, emailVerified: true }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('órdenes propias, por mail, cerradas y titular por DNI salen juntas antes de la primera respuesta', async () => {
+    const client = gatedClient()
+    const pending = createSupabaseTicketRepository(client).listTicketsForAccount(verified)
+    await flush()
+    const tables = client.issued.map((call) => call.table)
+    // 2 de compras vigentes + 2 de cerradas + 1 del titular por DNI.
+    expect(tables.filter((table) => table === 'ticket_orders')).toHaveLength(4)
+    expect(tables.filter((table) => table === 'tickets')).toHaveLength(1)
+    for (let round = 0; round < 5; round += 1) {
+      client.releaseAll()
+      await flush()
+    }
+    // Sin compras no hay segunda tanda de entradas.
+    expect(client.issued.filter((call) => call.table === 'tickets')).toHaveLength(1)
+    await expect(pending).resolves.toEqual({ buyerOrders: [], attendeeTickets: [], closedOrders: [] })
+  })
+
+  it('con la base caída el error llega una vez y ninguna lectura queda sin manejar', async () => {
+    const client = gatedClient({ failAll: true })
+    const pending = createSupabaseTicketRepository(client).listTicketsForAccount(verified)
+    const settled = pending.then(
+      () => 'ok',
+      (error) => error,
+    )
+    for (let round = 0; round < 5; round += 1) {
+      client.releaseAll()
+      await flush()
+    }
+    const result = await settled
+    expect(result).toBeInstanceOf(Error)
   })
 })

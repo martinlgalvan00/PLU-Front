@@ -1,0 +1,6 @@
+# Renders y artefactos de HyperFrames: se regeneran.
+renders/
+.hyperframes/
+.thumbnails/
+.media/
+.waveform-cache/

@@ -26,6 +26,7 @@ import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
 import { securityStationAccessError } from '../services/securityStation.js'
+import { sessionStationZone } from '../lib/stationZone.js'
 
 // Con el ConfigProvider de antd, igual que la ruta /checkin de App.jsx: sin él
 // la tabla de la lista toma el tema claro por defecto aunque la puerta esté
@@ -134,6 +135,10 @@ export default function SecurityGatePage({
   const hasInvite = Boolean(credential.token || credential.code)
   const [tokenPhase, setTokenPhase] = useState(hasInvite ? 'loading' : 'idle')
   const [switchConfirmed, setSwitchConfirmed] = useState(false)
+  // Código del link que no pudo entrar por red, cupo o servidor: queda en el
+  // campo. La URL ya no lo tiene (se borra al leerlo), así que sin esto había
+  // que tipearlo de nuevo desde el mail (auditoría 10/12).
+  const [retryCode, setRetryCode] = useState('')
   const attemptedRef = useRef(false)
   const chooseAccount = hasInvite && Boolean(session) && !switchConfirmed
   const inviteFailed = tokenPhase.startsWith('securityGate.')
@@ -160,7 +165,12 @@ export default function SecurityGatePage({
         : onLoginWithToken({ token: credential.token, eventSlug })
     runDoorAttempts(login)
       .then(() => setTokenPhase('idle'))
-      .catch((error) => setTokenPhase(gateLoginMessage(error, 'securityGate.tokenError')))
+      .catch((error) => {
+        if (credential.code && isRetryableCheckinFailure(error)) {
+          setRetryCode(normalizeGateCode(credential.code) ?? '')
+        }
+        setTokenPhase(gateLoginMessage(error, 'securityGate.tokenError'))
+      })
       .finally(() => setCredential({ token: '', code: '' }))
   }, [chooseAccount, credential, eventSlug, hasInvite, onLoginWithToken, sessionPending])
 
@@ -196,6 +206,8 @@ export default function SecurityGatePage({
           key={`${eventSlug}:${session.id}`}
           eventSlug={eventSlug}
           zoneName={session.securityZone?.name}
+          accountId={session.id}
+          sessionZone={sessionStationZone(session)}
           kiosk={kiosk}
           onExit={onExit}
           onReauthenticate={onReauthenticate}
@@ -274,6 +286,7 @@ export default function SecurityGatePage({
         setTokenPhase('idle')
       })}
       onKeepSession={isAuthorized && inviteFailed ? keepCurrentSession : null}
+      initialDoorCode={retryCode}
       tokenError={inviteFailed ? t(tokenPhase) : ''}
       t={t}
     />
@@ -287,6 +300,7 @@ function SecurityGateLogin({
   onLogin,
   onLoginWithToken,
   onKeepSession,
+  initialDoorCode = '',
   tokenError = '',
   t,
 }) {
@@ -296,7 +310,7 @@ function SecurityGateLogin({
   const [hasSwapped, setHasSwapped] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [doorCode, setDoorCode] = useState('')
+  const [doorCode, setDoorCode] = useState(initialDoorCode)
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')

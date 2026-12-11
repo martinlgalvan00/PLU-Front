@@ -1,0 +1,612 @@
+/* NOSOTROS — "Sumate al equipo".
+   Portada nocturna con el tablero de jueces: tres luces blancas (las que
+   validan un intento en plataforma), una por camino, que llevan a su rol.
+   Cuerpo editorial sobre el canvas del tema: qué aporta sumarse y los tres
+   roles como pliego (nombre · requisitos · acción). Cierra una banda celeste
+   a sangre con la única acción principal de la página.
+   Las luces se encienden una vez al entrar; nada anima en loop. */
+
+/* ── Portada ───────────────────────────────────────────────────────────── */
+.team-page.page--plu-ref .team-hero.plu-page-hero--banded {
+  background:
+    radial-gradient(
+      ellipse 46% 70% at 78% 52%,
+      color-mix(in srgb, var(--plu-blue-700) 52%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(
+      165deg,
+      var(--plu-obsidian) 0%,
+      var(--plu-blue-950) 46%,
+      var(--plu-blue-900) 100%
+    );
+}
+
+.team-page.page--plu-ref .team-hero.plu-page-hero--banded::before {
+  background: none;
+}
+
+.team-page.page--plu-ref .team-hero.plu-page-hero--with-aside .plu-page-hero__inner {
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
+}
+
+.team-page.page--plu-ref .team-hero .plu-page-hero__aside {
+  border: 0;
+  padding: 0;
+}
+
+.team-page.page--plu-ref .team-hero .plu-page-hero__desc {
+  max-width: 40ch;
+}
+
+.team-cta {
+  align-items: center;
+  background: var(--color-brand-action);
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-brand-action-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 12px;
+  letter-spacing: 0.16em;
+  min-height: 52px;
+  padding: 0 28px;
+  text-transform: uppercase;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.team-cta svg {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.team-cta:hover {
+  background: var(--color-brand-action-hover);
+}
+
+.team-cta:hover svg {
+  transform: translateX(3px);
+}
+
+.team-cta:active {
+  transform: scale(0.98);
+}
+
+/* ── Tablero de jueces ─────────────────────────────────────────────────── */
+.team-lights {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+
+.team-lights__board {
+  background: linear-gradient(180deg, #0c1421 0%, var(--plu-obsidian) 100%);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 24px;
+  box-shadow: 0 30px 60px rgb(0 0 0 / 0.35);
+  display: grid;
+  gap: clamp(8px, 1.6vw, 20px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: clamp(18px, 2.2vw, 28px) clamp(14px, 2vw, 26px);
+  width: 100%;
+}
+
+.team-light {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 16px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 16px;
+  justify-items: center;
+  min-height: 44px;
+  padding: 8px 4px 6px;
+  width: 100%;
+}
+
+.team-light:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Bisel oscuro; la lámpara (::before) y su halo (::after) son las capas que
+   se encienden. Solo opacity y transform. */
+.team-light__lamp {
+  --lamp: clamp(60px, 7vw, 100px);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #18212d 0%, #0b1018 72%);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 2px 8px rgb(0 0 0 / 0.65),
+    0 0 0 4px #111925,
+    0 0 0 5px rgb(255 255 255 / 0.08);
+  position: relative;
+  transition: transform var(--motion-base) var(--ease-out);
+  width: var(--lamp);
+}
+
+.team-light__lamp::before,
+.team-light__lamp::after {
+  border-radius: 50%;
+  content: '';
+  pointer-events: none;
+  position: absolute;
+}
+
+.team-light__lamp::before {
+  background: radial-gradient(circle at 42% 36%, #fff 0%, #f3f8fd 36%, #d2e6f6 68%, #9fc4e0 100%);
+  inset: 3px;
+}
+
+.team-light__lamp::after {
+  background: radial-gradient(
+    circle,
+    rgb(226 241 255 / 0.42) 0%,
+    rgb(117 191 234 / 0.16) 38%,
+    transparent 66%
+  );
+  inset: -55%;
+}
+
+.team-light__label {
+  font-family: var(--font-headline);
+  font-size: clamp(14px, 1.3vw, 17px);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .team-light:hover .team-light__lamp {
+    transform: scale(1.04);
+  }
+
+  .team-light:hover .team-light__label {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
+}
+
+.team-lights__caption {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 36ch;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Encendido one-shot: las tres luces, una detrás de otra, con un parpadeo
+   corto de lámpara. Quietas y prendidas con reduced motion o tier bajo. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-tier='low']) .team-light__lamp::before,
+  :root:not([data-motion-tier='low']) .team-light__lamp::after {
+    animation: team-light-on 560ms var(--ease-out) calc(650ms + var(--light-index, 0) * 280ms) both;
+  }
+}
+
+@keyframes team-light-on {
+  0% {
+    opacity: 0;
+  }
+
+  35% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ── Cuerpo ────────────────────────────────────────────────────────────── */
+.team-page__body {
+  display: grid;
+  gap: clamp(72px, 10vw, 136px);
+  margin: 0 auto;
+  /* Columna del sitio: con 1240 fijos el cuerpo arrancaba 60 px más adentro
+     que el titular de la portada. */
+  max-width: var(--max-width-content);
+  padding: clamp(64px, 9vw, 120px) var(--institution-gutter) clamp(72px, 10vw, 128px);
+  width: 100%;
+}
+
+.team-head {
+  display: grid;
+  gap: 12px;
+  margin-bottom: clamp(28px, 4vw, 48px);
+}
+
+.team-head__eyebrow {
+  color: var(--color-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.team-head h2 {
+  color: var(--color-text-primary);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-md);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  margin: 0;
+  max-width: 16ch;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* Quiénes somos: abre el cuerpo antes de la convocatoria. Reusa la cabecera y
+   la lista con regla de "Qué aporta", con bajada y sin numeración (los tres
+   pilares no son una secuencia). */
+.team-about {
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: clamp(40px, 5vw, 64px);
+  padding-bottom: clamp(40px, 5vw, 64px);
+}
+
+.team-about__lead {
+  color: var(--color-text-secondary);
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.6;
+  margin: 4px 0 0;
+  max-width: 56ch;
+  text-wrap: pretty;
+}
+
+.team-about__pillars p {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 34ch;
+}
+
+/* Qué aporta: cuatro afirmaciones con regla superior. */
+.team-why__list {
+  display: grid;
+  gap: clamp(28px, 3vw, 40px) clamp(24px, 3vw, 40px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-why__list li {
+  border-top: 1px solid var(--color-border-strong);
+  display: grid;
+  gap: 14px;
+  padding-top: 20px;
+}
+
+.team-why__index {
+  color: var(--color-accent-ink);
+  font-family: var(--font-headline);
+  font-size: clamp(36px, 3.6vw, 48px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight);
+  line-height: 1;
+}
+
+.team-why__list h3 {
+  color: var(--color-text-primary);
+  font-size: clamp(17px, 1.5vw, 19px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  margin: 0;
+  max-width: 18ch;
+}
+
+/* Roles: pliego de tres filas. */
+.team-roles__list {
+  border-top: 1px solid var(--color-border-strong);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-role {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: grid;
+  gap: 18px clamp(24px, 4vw, 56px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  padding: clamp(26px, 3.4vw, 40px) 0;
+}
+
+.team-role__name {
+  align-items: center;
+  color: var(--color-text-primary);
+  display: flex;
+  font-family: var(--font-headline);
+  font-size: var(--type-display-sm);
+  font-weight: var(--font-headline-weight);
+  gap: 16px;
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.95;
+  margin: 0;
+  scroll-margin-block: 120px;
+  text-transform: uppercase;
+}
+
+.team-role__name:focus {
+  outline: none;
+}
+
+.team-role__name:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 6px;
+}
+
+.team-role__lamp {
+  background: radial-gradient(circle at 40% 35%, #fff 0%, #d2e6f6 60%, #9fc4e0 100%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 0 0 5px var(--color-accent-soft);
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+
+.team-role__reqs {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-role__reqs li {
+  align-items: baseline;
+  color: var(--color-text-secondary);
+  display: flex;
+  font-size: 15px;
+  gap: 12px;
+  line-height: 1.45;
+}
+
+.team-role__reqs li::before {
+  background: var(--color-accent-ink);
+  content: '';
+  flex: none;
+  height: 1px;
+  transform: translateY(-4px);
+  width: 12px;
+}
+
+.team-role__apply {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 10px;
+  justify-self: end;
+  letter-spacing: 0.14em;
+  min-height: 46px;
+  padding: 0 22px;
+  text-transform: uppercase;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.team-role__apply:hover {
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
+  color: var(--color-bg-primary);
+}
+
+.team-role__apply:focus-visible,
+.team-cta:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.team-roles__note {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin: 20px 0 0;
+}
+
+/* ── Cierre celeste a sangre ───────────────────────────────────────────── */
+.team-close {
+  background: var(--plu-argentina-sky);
+  color: var(--plu-obsidian);
+  padding: clamp(64px, 9vw, 120px) var(--institution-gutter);
+}
+
+.team-close__inner {
+  align-items: end;
+  display: grid;
+  gap: 36px clamp(32px, 6vw, 96px);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, auto);
+  margin: 0 auto;
+  max-width: calc(var(--max-width-content) - 2 * var(--institution-gutter));
+}
+
+.team-close .team-head__eyebrow {
+  color: var(--plu-blue-900);
+}
+
+.team-close__copy h2 {
+  color: var(--plu-obsidian);
+  font-family: var(--font-headline);
+  font-size: var(--type-display-lg);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: var(--font-headline-leading);
+  margin: 14px 0 20px;
+  max-width: 13ch;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.team-close__copy p:last-child {
+  color: var(--plu-blue-900);
+  font-size: clamp(15px, 1.4vw, 17px);
+  font-weight: 500;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 48ch;
+}
+
+.team-close__actions {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.team-close__primary {
+  align-items: center;
+  background: var(--plu-obsidian);
+  border: 0;
+  border-radius: 999px;
+  color: var(--plu-pure-white);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 12px;
+  justify-content: center;
+  letter-spacing: 0.16em;
+  min-height: 56px;
+  padding: 0 32px;
+  text-transform: uppercase;
+  transition: transform var(--motion-fast) var(--ease-out);
+  width: 100%;
+}
+
+.team-close__primary:hover {
+  transform: translateY(-1px);
+}
+
+.team-close__primary:active {
+  transform: scale(0.98);
+}
+
+.team-close__secondary {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--plu-obsidian);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  text-decoration: underline;
+  text-decoration-color: rgb(5 7 10 / 0.35);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+
+.team-close__secondary:hover {
+  text-decoration-color: currentColor;
+}
+
+.team-close__primary:focus-visible,
+.team-close__secondary:focus-visible {
+  outline: 2px solid var(--plu-obsidian);
+  outline-offset: 3px;
+}
+
+/* La página ya cierra con su banda de acción: sin el cierre global oscuro
+   quedarían dos bandas de llamado pegadas (mismo criterio que Nacional). */
+body:has(.team-page) .institutional-footer__cta {
+  display: none;
+}
+
+/* ── Angosto ───────────────────────────────────────────────────────────── */
+@supports (container-type: inline-size) {
+  @container plu-page-hero (max-width: 900px) {
+    .team-page.page--plu-ref .team-hero.plu-page-hero--with-aside .plu-page-hero__inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .team-page.page--plu-ref .team-hero .plu-page-hero__aside {
+      border: 0;
+      max-width: 460px;
+      padding: 0;
+    }
+
+    .team-lights {
+      justify-items: start;
+    }
+
+    .team-lights__caption {
+      text-align: left;
+    }
+  }
+}
+
+@media (max-width: 899px) {
+  .team-role {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-role__apply {
+    justify-self: start;
+  }
+
+  .team-close__inner {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-close__actions {
+    justify-items: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-cta,
+  .team-cta svg,
+  .team-light__lamp,
+  .team-role__apply,
+  .team-close__primary {
+    transition: none;
+  }
+
+  .team-cta:hover svg,
+  .team-cta:active,
+  .team-light:hover .team-light__lamp,
+  .team-close__primary:hover,
+  .team-close__primary:active {
+    transform: none;
+  }
+}

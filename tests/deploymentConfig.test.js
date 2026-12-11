@@ -10,6 +10,9 @@ describe('Vercel deployment contract', () => {
       main: true,
       dev: true,
       '*': false,
+      // "*" no cruza la barra (minimatch): sin esto, cada push a feat/…, fix/…
+      // armaba un preview y agotaba los 100 deploys diarios de Vercel.
+      '*/**': false,
     })
     expect(config.ignoreCommand).toBe('node scripts/vercel-should-build.mjs')
   })

@@ -1,0 +1,98 @@
+/* Beneficios de una entrada (TicketPerks). Vive dentro de la billetera y toma
+   su paleta (--wallet-*); fuera de ella cae a los tokens del sitio. Lista con
+   reglas, sin card: la ficha ya es la superficie. Un solo acento, la tilde de
+   lo ya entregado. */
+
+.ticket-perks {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.ticket-perks__title {
+  color: var(--wallet-ink-muted, var(--color-text-muted));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.ticket-perks__list {
+  border-top: 1px solid var(--wallet-line, var(--color-border));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-perks__item {
+  align-items: start;
+  border-bottom: 1px solid var(--wallet-line, var(--color-border));
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  padding: 12px 0;
+}
+
+/* Pendiente: un aro vacío. Entregado: el mismo aro, lleno, con la tilde. */
+.ticket-perks__mark {
+  align-items: center;
+  border: 1.5px solid var(--wallet-line-strong, var(--color-border-strong));
+  border-radius: 999px;
+  color: var(--wallet-on-accent, #fff);
+  display: inline-flex;
+  height: 18px;
+  justify-content: center;
+  margin-top: 2px;
+  width: 18px;
+}
+
+.ticket-perks__item[data-state='redeemed'] .ticket-perks__mark {
+  background: var(--wallet-accent, var(--color-brand-action));
+  border-color: var(--wallet-accent, var(--color-brand-action));
+}
+
+.ticket-perks__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ticket-perks__label {
+  color: var(--wallet-ink, var(--color-text-primary));
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ticket-perks__item[data-state='redeemed'] .ticket-perks__label {
+  color: var(--wallet-ink-muted, var(--color-text-muted));
+}
+
+.ticket-perks__where {
+  color: var(--wallet-ink-soft, var(--color-text-secondary));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ticket-perks__state {
+  color: var(--wallet-ink-soft, var(--color-text-secondary));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  padding-top: 2px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ticket-perks__item[data-state='redeemed'] .ticket-perks__state {
+  color: var(--wallet-ink-muted, var(--color-text-muted));
+}
+
+.ticket-perks__how {
+  color: var(--wallet-ink-muted, var(--color-text-muted));
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}

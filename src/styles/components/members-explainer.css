@@ -126,7 +126,7 @@
 .explainer-form__tick {
   background: var(--color-brand-gold);
   border-radius: 50%;
-  color: var(--plu-cool-950, #0b0d12);
+  color: var(--color-brand-action-text);
   display: inline-grid;
   height: 22px;
   place-items: center;
@@ -318,7 +318,7 @@
   --ex-qr-bg: var(--plu-warm-100, #f0efec);
   --ex-qr-ink: var(--plu-ink-900, #1a1c22);
   --ex-brand: var(--plu-celeste-600, #1f5f9e);
-  --ex-gold: var(--plu-gold-600, #a9790f);
+  --ex-gold: var(--color-accent-ink, var(--color-accent-ink));
   --ex-shadow: 0 24px 48px -32px rgba(15, 17, 23, 0.2);
 }
 
@@ -335,6 +335,9 @@
 
 .members-steps__inline-scene {
   grid-column: 1 / -1;
+  /* Ancho completo en todos los pasos: con el contenido corto del primero, la
+     escena se encogía y su rótulo chocaba con el contador. */
+  justify-self: stretch;
   margin-top: 14px;
 }
 

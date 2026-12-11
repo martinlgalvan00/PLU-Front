@@ -127,8 +127,8 @@ test('el comprador ve el código, lo abre, lo descarga y lo imprime', async ({ p
 
   const confirmation = page.locator('.ticket-purchase--confirmation')
   await expect(confirmation).toBeVisible({ timeout: 15_000 })
-  await expect(confirmation.locator('.buyer-tickets-wallet__gate-value')).toHaveText(GATE_CODE)
-  await expect(confirmation).toContainText(/misma entrada/i)
+  await expect(confirmation.locator('.ticket-pass-preview__gate-code')).toHaveText(GATE_CODE)
+  await expect(confirmation).toContainText(/cantale este código a seguridad/i)
   await expect(confirmation.locator('.ticket-pass-preview__guest')).toHaveText('Sol Puerta')
 
   const downloadPromise = page.waitForEvent('download', { timeout: 25_000 })

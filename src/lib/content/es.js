@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'Estándar internacional' },
 ]
 
-/** Banda de accesos rápidos bajo el hero — IA federativa */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'Quiénes somos',
   title: 'Un estándar para afiliar, competir y publicar.',
@@ -34,14 +25,12 @@ export const HOME_MEMBERSHIP = {
   description:
     'Pago online, credencial QR en tu perfil y calendario oficial bajo el estándar PLU USA.',
   cta: 'Ver planes',
-  planLabel: 'Afiliación anual',
   seasonNote: 'Temporada 26/27',
   cardCta: 'Afiliarme',
 }
 
 export const HOME_RESULTS = {
   eyebrow: 'Resultados',
-  status: 'Pendiente',
   title: 'Ranking oficial, al cierre de cada meet.',
   description:
     'Categorías, totales y archivo histórico del calendario — con exportación lista para PLU USA.',
@@ -69,7 +58,6 @@ export const HOME_COMMUNITY = {
     'Sedes adheridas y afiliados que compiten en el calendario oficial de PLU Argentina.',
   cta: 'Ver comunidad',
   recentLabel: 'Afiliados recientes',
-  emptyRecentLabel: 'Todavía no hay afiliados activos publicados.',
   loadingRecentLabel: 'Cargando afiliados recientes…',
   liveLabel: 'En vivo',
   visualCaption: 'Galería de la comunidad · próximamente',
@@ -237,7 +225,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2847',
   season: 'Temporada 26/27',
   status: 'Afiliación activa',
@@ -366,7 +354,7 @@ export const PITBULL_CLASSIC = {
   dateShort: '12–13 dic 2026',
   dateDay: '12–13',
   dateMonth: 'Dic',
-  venue: 'La Troupe Multiespacio',
+  venue: 'La Troupé multieventos',
   location: 'Banfield, Buenos Aires',
   slots: 200,
   registered: 48,
@@ -415,7 +403,7 @@ export const PITBULL_BENEFITS_SPECTATORS = [
     id: 'show',
     icon: 'Ticket',
     title: 'Entrada general',
-    desc: 'Dos jornadas de competencia en La Troupe Multiespacio, Banfield.',
+    desc: 'Dos jornadas de competencia en La Troupé multieventos, Banfield.',
   },
   {
     id: 'access',
@@ -546,7 +534,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Tu nombre',
   affiliateCode: 'PA-2609',
 }
 
@@ -841,3 +829,240 @@ export const ADMIN_NAV_GROUPS = [
 ]
 
 export const ADMIN_SECTIONS = ADMIN_NAV_GROUPS.flatMap((group) => group.items)
+
+/**
+ * Campeonato Nacional — copy de la página /competencias/nacional.
+ * Manifiesto: texto aportado por PLU Argentina. Reglas: solo lo confirmado en
+ * la publicación oficial (ver src/data/nationalChampionship.js). Lo que cambia
+ * por edición (fechas, sede, tabla, costos) NO va acá: va en la edición.
+ */
+export const NATIONAL_CHAMPIONSHIP = {
+  meta: {
+    eyebrow: 'Campeonato Nacional',
+    edition: 'Edición {year}',
+    pending: 'A confirmar',
+    sourcesLabel: 'Fuente oficial',
+    updatedLabel: 'Información vigente según la publicación oficial',
+  },
+  phases: {
+    announced: 'Convocatoria',
+    registration_open: 'Inscripciones abiertas',
+    registration_closed: 'Inscripciones cerradas',
+    in_progress: 'En competencia',
+    finished: 'Finalizado',
+    results_published: 'Resultados publicados',
+  },
+  hero: {
+    titleLead: 'Campeonato Nacional',
+    titleAccent: 'La fuerza de un país.',
+    lead: 'Un país. Una comunidad. Una plataforma.',
+    ctaParticipate: 'Cómo participar',
+    ctaRegister: 'Inscribirme',
+    ctaResults: 'Ver resultados',
+    ctaRulebook: 'Consultar reglamento',
+    ledgerEdition: 'Edición',
+    ledgerStatus: 'Estado',
+    ledgerDate: 'Fecha',
+    ledgerVenue: 'Sede',
+    ledgerDateVenue: 'Fecha y sede',
+    ledgerQualification: 'Clasificación',
+    ledgerQualificationValue: 'Totales Mínimos',
+    countdown: 'Faltan {days} días',
+  },
+  soon: {
+    title: 'Próximamente.',
+    lead: 'Estamos preparando la próxima edición. Fechas, sede y clasificación se anuncian por los canales oficiales de PLU Argentina.',
+    primeTimeLink: 'Qué es Prime Time',
+    closingTitle: 'El escenario se gana en la temporada.',
+  },
+  anthem: {
+    title: 'Himno Nacional Argentino',
+    credit: 'Versión instrumental · U.S. Navy Band',
+    play: 'Escuchar',
+    pause: 'Pausar',
+    seek: 'Posición del himno',
+    volume: 'Volumen',
+    mute: 'Silenciar',
+    unmute: 'Activar sonido',
+    error: 'No se pudo cargar el audio.',
+    retry: 'Reintentar',
+  },
+  manifesto: {
+    eyebrow: 'El Nacional',
+    title: 'Cada levantamiento cuenta una historia.',
+    paragraphs: [
+      'El Campeonato Nacional de Powerlifting United Argentina representa un escenario donde la disciplina, la preparación y la pasión por el deporte se encuentran.',
+      'Cada levantamiento refleja una historia de esfuerzo, compromiso y superación. Desde la preparación hasta el último intento, el Nacional celebra la fuerza y el espíritu competitivo de nuestros atletas.',
+    ],
+    quote:
+      'No se trata únicamente de cuánto peso podés levantar. Se trata de todo el camino que recorriste para llegar hasta acá.',
+  },
+  road: {
+    eyebrow: 'Road to Nationals',
+    title: 'El camino al Nacional',
+    lead: 'Cómo se llega, paso a paso. Si nunca competiste en un nacional, empezá por acá.',
+    steps: [
+      {
+        id: 'ficha',
+        title: 'Prepará tu ficha de atleta',
+        text: 'La afiliación anual es tu registro oficial para competir en el calendario PLU Argentina. Si el Nacional la exige, se confirma junto con la convocatoria.',
+        action: { label: 'Ver afiliación', view: 'members' },
+      },
+      {
+        id: 'total',
+        title: 'Alcanzá el Total Mínimo de tu categoría',
+        text: 'La clasificación se define por Totales Mínimos según categoría de peso. La tabla oficial y las competencias que habilitan la marca se publican con la convocatoria.',
+        action: { label: 'Ver estándares', view: 'standards' },
+      },
+      {
+        id: 'clasificado',
+        title: 'Clasificá al Nacional',
+        text: 'Con el Total Mínimo de tu categoría quedás en condiciones de competir en el Campeonato Nacional.',
+        action: { label: 'Ver calendario', view: 'events' },
+      },
+      {
+        id: 'prime-time',
+        tag: 'Opcional · los mejores Open por DOTS',
+        title: 'Prime Time, para el nivel más alto',
+        text: 'Entre los atletas Open ya clasificados, los de mejor ubicación en el ranking DOTS compiten en una tanda especial.',
+        action: { label: 'Cómo funciona', anchor: 'prime-time' },
+      },
+      {
+        id: 'campeon',
+        tag: 'La meta',
+        title: 'Competí por el título de Campeón Nacional',
+        text: 'Cada atleta compite en su categoría de peso por el título de Campeón Nacional, esté o no en Prime Time.',
+      },
+    ],
+  },
+  primeTime: {
+    title: 'Prime Time',
+    lead: 'Donde el rendimiento marca la diferencia. Más competencia, más exposición, más nivel.',
+    what: 'Es la instancia de mayor nivel competitivo y exposición del Campeonato Nacional: reúne en una misma sesión a los atletas Open con mejor rendimiento, sin importar su categoría de peso.',
+    gatesLabel: 'Cómo se llega a Prime Time',
+    gatesTitle: 'No alcanza solo con clasificar al Nacional.',
+    tiers: [
+      { id: 'temporada', label: 'Temporada', sub: 'Atletas que compiten en el calendario PLU' },
+      { id: 'nacional', label: 'Nacional', sub: 'Clasificados de todas las categorías de peso' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'La tanda especial de mayor nivel' },
+    ],
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filtro 1',
+        title: 'Clasificar al Nacional',
+        rule: 'Totales Mínimos por categoría de peso',
+        text: 'Tu total se compara con la marca mínima de tu categoría. Alcanzarla te deja en el Nacional.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filtro 2',
+        title: 'Entrar a Prime Time',
+        rule: 'Ranking DOTS entre los clasificados Open',
+        text: 'DOTS pondera el total por el peso corporal, así se compara el rendimiento entre categorías distintas. Entran los mejores del ranking.',
+      },
+    ],
+    slots: 'Cupo',
+    note: {
+      eyebrow: 'Importante',
+      title: 'No es una categoría diferente',
+      keeps: {
+        label: 'No cambia',
+        items: ['Competís en tu categoría de peso.', 'Disputás tu título de Campeón Nacional.'],
+      },
+      changes: {
+        label: 'Cambia',
+        items: ['La sesión: competís en una tanda especial, reservada para el nivel más alto.'],
+      },
+    },
+    why: {
+      title: '¿Por qué Prime Time?',
+      reasons: [
+        { verb: 'Jerarquizar', text: 'el Campeonato Nacional.' },
+        { verb: 'Premiar', text: 'el rendimiento deportivo.' },
+        { verb: 'Reunir', text: 'a los mejores atletas en una misma tanda.' },
+        { verb: 'Generar', text: 'mayor exposición y una experiencia profesional.' },
+        { verb: 'Crear', text: 'nuevos referentes dentro de PLU Argentina.' },
+        {
+          verb: 'Identificar',
+          text: 'atletas con potencial para representar a PLU Argentina en instancias superiores.',
+        },
+      ],
+    },
+  },
+  info: {
+    eyebrow: 'Información oficial',
+    title: 'Datos de la edición',
+    lead: 'Lo que todavía no está confirmado figura como "A confirmar" y se completa acá apenas se publique.',
+    rows: {
+      dates: 'Fechas',
+      venue: 'Sede',
+      registration: 'Inscripciones',
+      qualification: 'Clasificación',
+      qualificationValue: 'Totales Mínimos por categoría de peso',
+      minimumTotals: 'Tabla de Totales Mínimos',
+      qualifyingEvents: 'Competencias clasificatorias',
+      primeTime: 'Prime Time',
+      primeTimeValue: 'Mejores Open por ranking DOTS',
+      primeTimeSlots: 'Cupo de Prime Time',
+      rulebook: 'Reglamento',
+      rulebookValue: 'Reglamento PLU vigente',
+    },
+    openDocument: 'Abrir documento',
+    openRulebook: 'Ver reglamento',
+    pendingTitle: 'Se publica con la convocatoria',
+  },
+  history: {
+    eyebrow: 'Historial',
+    title: 'Ediciones anteriores',
+    results: 'Resultados',
+  },
+  faq: {
+    title: 'Preguntas frecuentes',
+    items: [
+      {
+        q: '¿Cómo se clasifica al Nacional?',
+        a: 'Con el Total Mínimo de tu categoría de peso. La tabla oficial de Totales Mínimos se publica con la convocatoria de la edición.',
+      },
+      {
+        q: '¿Qué es Prime Time?',
+        a: 'Una tanda especial del Nacional que reúne a los atletas Open de mayor rendimiento entre quienes ya clasificaron, según el ranking DOTS.',
+      },
+      {
+        q: '¿Prime Time es una categoría distinta?',
+        a: 'No. Cada atleta sigue compitiendo en su categoría de peso por el título de Campeón Nacional. Solo cambia el escenario.',
+      },
+      {
+        q: '¿Cuándo y dónde se hace el Nacional?',
+        a: 'Fecha y sede todavía no están confirmadas. Se publican en esta página y en los canales oficiales de PLU Argentina.',
+      },
+    ],
+  },
+  closing: {
+    title: 'Tu próximo desafío empieza hoy.',
+    lead: 'Conocé los requisitos de participación, consultá los estándares competitivos y preparate para formar parte del Nacional.',
+    primary: 'Afiliarme',
+    secondary: 'Ver estándares',
+    // "Próximamente": lo que no depende de la edición. Sin requisitos nuevos:
+    // resume Prime Time y las preguntas frecuentes de esta misma página.
+    path: {
+      label: 'Cómo llegar al Nacional',
+      steps: [
+        {
+          title: 'Afiliate a PLU Argentina',
+          text: 'Tu credencial de atleta. Los eventos que exigen afiliación la piden en el check-in.',
+        },
+        {
+          title: 'Competí en la temporada',
+          text: 'Tu total se registra en los torneos del calendario PLU.',
+        },
+        {
+          title: 'Alcanzá el total mínimo',
+          text: 'La tabla oficial por categoría de peso se publica con la convocatoria.',
+        },
+      ],
+    },
+    signature: 'United by Strength.',
+    signatureSub: 'Powerlifting United Argentina.',
+  },
+}

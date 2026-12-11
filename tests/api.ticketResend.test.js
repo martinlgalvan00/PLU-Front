@@ -198,4 +198,101 @@ describe('reenvío del mail de entradas', () => {
       await server.close()
     }
   })
+
+  it('después de reemitir una entrada, el enlace del mail anterior no abre la compra', async () => {
+    const oldKey = signTicketOpenKey('TORD-abc123')
+    const newKey = signTicketOpenKey('TORD-abc123', { generation: 1 })
+    const send = vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
+    const order = { ...approvedOrder(), event: { title: 'Pitbull Classic 2026', slug: 'pitbull-classic-2026' } }
+    const app = createApp({
+      prisma: createPrismaDouble([]),
+      supabaseAdmin: null,
+      ticketRepository: {
+        findOrderByReference: vi.fn(async (reference) =>
+          reference === 'TORD-abc123' ? { order, tickets: foundOrder().tickets } : null,
+        ),
+        findOrderForConfirmation: vi.fn(async ({ reference, email }) =>
+          !email && reference === 'TORD-abc123' ? foundOrder() : null,
+        ),
+        orderCredentialGenerations: vi.fn(async (ids) => new Map(ids.map((id) => [id, 1]))),
+      },
+      notificationRepository: memoryMails(),
+      brevo: { send, configured: true },
+      env: { ...process.env, NODE_ENV: 'test', VITE_APP_URL: 'https://plu.test' },
+    })
+    const server = listen(app)
+    try {
+      const lookup = (key) =>
+        fetch(`${server.url}/api/tickets/orders/lookup?reference=TORD-abc123&k=${encodeURIComponent(key)}`, {
+          headers: authHeaders(),
+        })
+      expect((await lookup(oldKey)).status).toBe(404)
+      expect((await lookup(newKey)).status).toBe(200)
+
+      const stale = await fetch(`${server.url}/api/tickets/orders/resend`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ reference: 'TORD-abc123', k: oldKey }),
+      })
+      expect(stale.status).toBe(404)
+      expect(send).not.toHaveBeenCalled()
+
+      const fresh = await fetch(`${server.url}/api/tickets/orders/resend`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ reference: 'TORD-abc123', k: newKey }),
+      })
+      expect(fresh.status).toBe(200)
+      // El mail nuevo sale con el enlace que sí abre.
+      expect(send.mock.calls[0][0].params.ticketUrl).toContain(`k=${encodeURIComponent(newKey)}`)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('"perdí el mail": con el mail solo, reenvía a esa casilla y no dice si compró', async () => {
+    const mails = memoryMails()
+    const send = vi.fn().mockResolvedValue({ messageId: 'brevo-2' })
+    const listApprovedOrderIdsByEmail = vi.fn(async (email) =>
+      email.toLowerCase() === 'camila@example.com' ? [ORDER_ID] : [],
+    )
+    const findOrderForConfirmation = vi.fn(async ({ orderId }) => (orderId === ORDER_ID ? foundOrder() : null))
+    const app = createApp({
+      prisma: createPrismaDouble([]),
+      supabaseAdmin: null,
+      ticketRepository: { findOrderForConfirmation, listApprovedOrderIdsByEmail },
+      notificationRepository: mails,
+      brevo: { send, configured: true },
+      env: { ...process.env, NODE_ENV: 'test', VITE_APP_URL: 'https://plu.test' },
+    })
+    const server = listen(app)
+    const ask = (email) =>
+      fetch(`${server.url}/api/tickets/orders/resend-by-email`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email }),
+      })
+    try {
+      const unknown = await ask('nadie@example.com')
+      const known = await ask('Camila@Example.com')
+      // Misma respuesta compre o no compre.
+      expect(unknown.status).toBe(202)
+      expect(known.status).toBe(202)
+      expect(await unknown.json()).toEqual({ status: 'queued' })
+      expect(await known.json()).toEqual({ status: 'queued' })
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      // Va a la casilla de la compra, que es la que se pidió.
+      expect(JSON.stringify(send.mock.calls[0][0])).toContain('camila@example.com')
+
+      // Repetir el pedido el mismo día no vuelve a mandar.
+      await ask('camila@example.com')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(send).toHaveBeenCalledTimes(1)
+
+      const invalid = await ask('no-es-un-mail')
+      expect(invalid.status).toBe(400)
+    } finally {
+      await server.close()
+    }
+  })
 })

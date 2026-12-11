@@ -2,6 +2,8 @@ import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  GraduationCap,
+  IdCard,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -9,6 +11,7 @@ import {
   Clock,
   LockKeyhole,
   LogOut,
+  History,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -19,6 +22,7 @@ import {
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
 import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
+import StationDoorListDownload from '../components/admin/StationDoorListDownload.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
 import SecurityStationResult from '../components/admin/SecurityStationResult.jsx'
@@ -28,9 +32,9 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFeedback.js'
 import { setDoorBusy } from '../lib/doorActivity.js'
-import { doorNow } from '../lib/doorClock.js'
-import { formatScheduleTime } from '../lib/eventSchedule.js'
-import { CHECKIN_SYNC } from '../lib/checkinSyncConfig.js'
+import { doorDate, doorNow } from '../lib/doorClock.js'
+import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
+import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
   listPending,
@@ -51,13 +55,21 @@ import {
   rememberStationPending,
   resolveStationReplay,
   scanSecurityStation,
+  stationOutcomeAdmits,
+  admittedOnThisPhone,
   scanStationOffline,
   securityStationAccessError,
+  stationFailureIsOutage,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
+import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
-import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
+import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode.js'
+import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
+import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
+import { verdictScrollDelta } from '../lib/verdictViewport.js'
+import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -66,6 +78,21 @@ const RESULT_CLEAR_MS = 8_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
 
 /** Veredictos que llevan debajo qué hacer (admin.checkin.scanner.next.*). */
+// Estados propios del puesto que se dibujan como los del servidor: título
+// corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
+const STATION_BRIEF = new Set([
+  // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
+  'replayed_admission',
+  'offline',
+  'offline_not_found',
+  'offline_door_code',
+  'offline_dni',
+  'offline_no_list',
+  'offline_credential_invalid',
+  'member_code',
+  'dni_qr',
+  'dni_throttled',
+])
 const STATION_NEXT_STEPS = new Set([
   'checked_in',
   'already_used',
@@ -76,26 +103,34 @@ const STATION_NEXT_STEPS = new Set([
   'not_ready',
   'no_registration',
   'expired',
+  'door_malformed',
 ])
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.
 const CONFIRM_TIMEOUT_MS = 45_000
+// Cuánto espera un escaneo con señal a que salga la cola de un corte anterior.
+const PRE_SCAN_DRAIN_MS = 3_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
-// Primero lo básico (escanear y confirmar), después uno por tipo de QR y uno
-// por situación.
+// Primero el turno entero, después lo básico (escanear y confirmar), uno por tipo
+// de QR y uno por situación ("Cada pantalla" recorre los rechazos del servidor).
 const STATION_TUTORIAL = Object.freeze({
-  chapters: Object.freeze(['scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'offline']),
+  chapters: Object.freeze(['shift', 'scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'states', 'offline']),
   videoBase: '/tutorials/seguridad',
   guidePath: 'securityGate.station.guide',
   watchedKey: 'plu:station-tutorial:watched',
-  // Los colores y sonidos reales del resultado del puesto.
+  // Cada pantalla del puesto con su color y su sonido reales: cuándo aparece
+  // y qué se hace (securityGate.station.guide.sounds).
   results: Object.freeze([
     { outcome: 'identified', sound: 'identified', Icon: UserCheck, tone: 'action' },
     { outcome: 'checkin_ok', Icon: CheckCircle2, tone: 'success' },
     { outcome: 'queued_offline', Icon: Clock, tone: 'success' },
-    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
     { outcome: 'wrong_zone', Icon: CircleAlert, tone: 'warning' },
+    { outcome: 'already_used', Icon: XCircle, tone: 'danger' },
+    { outcome: 'not_ready', Icon: XCircle, tone: 'danger' },
+    { outcome: 'expired', Icon: XCircle, tone: 'danger' },
+    { outcome: 'other_event', Icon: XCircle, tone: 'danger' },
     { outcome: 'not_found', Icon: XCircle, tone: 'danger' },
+    { outcome: 'offline_not_found', sound: 'offline_not_found', Icon: WifiOff, tone: 'warning' },
   ]),
 })
 
@@ -107,41 +142,38 @@ function readTutorialWatched() {
     return 0
   }
 }
-// Sin señal, el puesto valida contra la lista descargada (modo C). La zona se
-// recuerda en la pestaña para poder abrirlo sin señal después de recargar.
-const ZONE_KEY = (eventSlug) => `plu:station-zone:${eventSlug}`
+// Sin señal, el puesto valida contra la lista descargada (modo C). La zona sale
+// de la sesión y se recuerda en la pestaña, por cuenta (lib/stationZone.js).
 const NO_OFFLINE = { hasList: false, listAt: null, pending: 0 }
 // Tras un "sin respuesta" del servidor, los escaneos siguientes van directo a
 // la lista un rato: sin esto cada persona esperaba el timeout entero.
 const DEGRADED_MS = 30_000
+// Desde cuándo el puesto avisa que cierra con ingresos sin enviar. Al cierre
+// la cuenta vence y lo que quedó en el teléfono ya no puede subir.
+const CLOSING_WARN_MS = 60 * 60_000
 const OFFLINE_STATUSES = new Set([
   'queued_offline',
   'offline_not_found',
   'offline_door_code',
+  'offline_dni',
   'offline_no_list',
   'offline_credential_invalid',
 ])
 
-function readZoneScope(eventSlug) {
-  try {
-    return sessionStorage.getItem(ZONE_KEY(eventSlug)) || null
-  } catch {
-    return null
-  }
-}
 
-function rememberZoneScope(eventSlug, scope) {
-  try {
-    if (scope) sessionStorage.setItem(ZONE_KEY(eventSlug), scope)
-    else sessionStorage.removeItem(ZONE_KEY(eventSlug))
-  } catch {
-    // Sin almacenamiento la zona vive solo en memoria.
-  }
+/** Distancia del borde de la ventana al elemento, sin contar transformaciones. */
+function layoutTop(element) {
+  let top = 0
+  for (let node = element; node; node = node.offsetParent) top += node.offsetTop
+  return top - window.scrollY
 }
 
 export default function SecurityStationPage({
   eventSlug,
   zoneName,
+  // Cuenta y zona de la sesión: la zona decide sin señal (ver stationZone.js).
+  accountId = null,
+  sessionZone = STATION_ZONE_UNKNOWN,
   kiosk = false,
   onExit,
   onReauthenticate,
@@ -185,18 +217,30 @@ export default function SecurityStationPage({
   const candidateRef = useRef(null)
   const candidateTimerRef = useRef(null)
   const confirmRef = useRef(null)
+  // El veredicto y la fila de la ficha: se traen a la vista en cada escaneo.
+  const resultRef = useRef(null)
+  const confirmGroupRef = useRef(null)
   const activeRef = useRef(false)
   const scanningRef = useRef(false)
   const pendingScanRef = useRef(null)
   const refreshingRef = useRef(false)
   const lockedRef = useRef(false)
   const closesAtRef = useRef(null)
+  const [closingAt, setClosingAt] = useState(null)
   const closeTimerRef = useRef(null)
   const clearTimerRef = useRef(null)
-  const zoneScopeRef = useRef(readZoneScope(eventSlug))
+  // La de la sesión manda; si no la trae, la que esta cuenta dejó guardada.
+  // El puesto se monta por evento y cuenta (key en SecurityGatePage).
+  const [initialZone] = useState(() => initialStationZone({ eventSlug, accountId, sessionZone }))
+  const zoneScopeRef = useRef(initialZone)
+  useEffect(() => {
+    rememberStationZone(eventSlug, accountId, initialZone)
+  }, [accountId, eventSlug, initialZone])
   const syncingRef = useRef(false)
   const [stationSyncing, setStationSyncing] = useState(false)
   const pendingRef = useRef(0)
+  // Lo que todavía puede salir (sin los agotados, que esperan a "Reintentar").
+  const pendingDueRef = useRef(0)
   const degradedUntilRef = useRef(0)
 
   const markDegraded = useCallback((on) => {
@@ -216,6 +260,9 @@ export default function SecurityStationPage({
       pending: pending.filter((entry) => !entry.force).length,
     }
     pendingRef.current = next.pending
+    pendingDueRef.current = pending.filter(
+      (entry) => !entry.force && entry.status !== 'exhausted',
+    ).length
     if (activeRef.current) setOffline(next)
     return next
   }, [eventSlug])
@@ -247,6 +294,15 @@ export default function SecurityStationPage({
       }
     }
   }, [eventSlug, readOffline])
+
+  // "Escanear otra": el veredicto se va ya (sin esperar la barra) y la cámara
+  // suelta el último código, así se puede volver a leer aunque sea el mismo.
+  const [rescanKey, setRescanKey] = useState(0)
+  const scanAnother = useCallback(() => {
+    clearTimeout(clearTimerRef.current)
+    setScan(NO_SCAN)
+    setRescanKey((key) => key + 1)
+  }, [])
 
   const showScan = useCallback((next) => {
     clearTimeout(clearTimerRef.current)
@@ -280,11 +336,21 @@ export default function SecurityStationPage({
     (closesAt) => {
       clearTimeout(closeTimerRef.current)
       closesAtRef.current = closesAt ? Date.parse(closesAt) : null
-      if (closesAtRef.current === null) return
+      if (closesAtRef.current === null) {
+        setClosingAt(null)
+        return
+      }
       const checkDeadline = () => {
         const remaining = closesAtRef.current - doorNow()
-        if (remaining <= 0) lockStation('closed')
-        else closeTimerRef.current = setTimeout(checkDeadline, Math.min(remaining, 2_147_483_647))
+        if (remaining <= 0) {
+          lockStation('closed')
+          return
+        }
+        // Dos paradas: la hora del aviso y la del cierre.
+        const warning = remaining <= CLOSING_WARN_MS
+        setClosingAt(warning ? closesAtRef.current : null)
+        const wait = warning ? remaining : remaining - CLOSING_WARN_MS
+        closeTimerRef.current = setTimeout(checkDeadline, Math.min(wait, 2_147_483_647))
       }
       checkDeadline()
     },
@@ -302,7 +368,7 @@ export default function SecurityStationPage({
       if (lockedRef.current) return
       if (data.zoneScope !== undefined) {
         zoneScopeRef.current = data.zoneScope ?? null
-        rememberZoneScope(eventSlug, zoneScopeRef.current)
+        rememberStationZone(eventSlug, accountId, zoneScopeRef.current)
       }
       setAccess('ready')
       markDegraded(false)
@@ -324,7 +390,7 @@ export default function SecurityStationPage({
     } finally {
       refreshingRef.current = false
     }
-  }, [eventSlug, lockStation, markDegraded, readOffline, syncOffline, updateDeadline])
+  }, [accountId, eventSlug, lockStation, markDegraded, readOffline, syncOffline, updateDeadline])
 
   useEffect(() => {
     activeRef.current = true
@@ -372,9 +438,23 @@ export default function SecurityStationPage({
   // Con ingresos en el teléfono y señal, la cola sale cada ~25 s (como en el
   // panel) y no sólo con el latido de un minuto. Cada ingreso conserva su
   // espera propia (backoff): esto no martilla al servidor.
+  // Los agotados vuelven a la cola cada ~5 min (B8): no sólo con el evento
+  // 'online', que con el wifi conectado y el servidor intermitente no llega.
+  const lastReopenRef = useRef(Date.now())
   useEffect(() => {
     const timer = setInterval(() => {
-      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) void syncOffline()
+      if (pendingRef.current > 0 && navigator.onLine && !scanningRef.current) {
+        const now = Date.now()
+        const reopen = shouldReopenExhausted({
+          pending: pendingRef.current,
+          due: pendingDueRef.current,
+          online: navigator.onLine,
+          lastReopenAt: lastReopenRef.current,
+          now,
+        })
+        if (reopen) lastReopenRef.current = now
+        void syncOffline({ reopen })
+      }
     }, CHECKIN_SYNC.intervalMs)
     return () => clearInterval(timer)
   }, [syncOffline])
@@ -399,7 +479,7 @@ export default function SecurityStationPage({
         zoneScope: zoneScopeRef.current,
         gate: zoneName || null,
       })
-      if (!activeRef.current || lockedRef.current) return
+      if (!activeRef.current || lockedRef.current) return result.outcome
       showScan({
         outcome: result.outcome,
         person: result.person,
@@ -410,13 +490,14 @@ export default function SecurityStationPage({
       playCheckinFeedback(result.outcome, feedback)
       void readOffline()
       if (kiosk && result.outcome === 'queued_offline') await pulseTurnstile()
+      return result.outcome
     },
     [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, zoneName],
   )
 
   /** Registra el ingreso: directo en el molinete, o al confirmar la ficha. */
   const commitScan = useCallback(
-    async (code, feedback) => {
+    async (code, feedback, { typedDni = false } = {}) => {
       if (scanningRef.current || lockedRef.current || access !== 'ready') return
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
         lockStation('closed')
@@ -425,6 +506,16 @@ export default function SecurityStationPage({
       scanningRef.current = true
       setBusy(true)
       setGate('idle')
+      // La lista del teléfono no tiene DNI (sólo huellas de los QR): sin
+      // servidor, la búsqueda por DNI no se puede validar.
+      const viaDni = Boolean(parseStationDniCode(code))
+      if (viaDni && (!navigator.onLine || Date.now() < degradedUntilRef.current)) {
+        showScan({ ...NO_SCAN, outcome: 'offline_dni' })
+        playCheckinFeedback('invalid', feedback)
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
       if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
         try {
           await scanOffline(code, feedback)
@@ -441,8 +532,44 @@ export default function SecurityStationPage({
         (pendingScanRef.current?.code === code ? pendingScanRef.current : null)
         ?? (await recallStationPending(eventSlug, code))
       const idempotencyKey = pending?.key ?? newDoorIdempotencyKey()
+      // Quedó algo de un corte en este teléfono: sale antes que este escaneo.
+      // Si no, la captura de un QR que acaba de pasar sin señal entraba como
+      // un ingreso nuevo, porque el servidor todavía no conocía el primero.
+      // Sólo la cola (sin bajar la lista) y con tope: con señal floja el
+      // escaneo no puede quedar esperando la sincronización entera. Si no
+      // alcanza, sigue: lo que quedó sale en la próxima pasada.
+      if (pendingDueRef.current > 0 && navigator.onLine) {
+        await Promise.race([
+          syncPendingCheckins({ eventSlug, api: STATION_SYNC_API, skipForced: true }).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, PRE_SCAN_DRAIN_MS)),
+        ])
+        void readOffline()
+      }
+      // Lo que quedó en la cola todavía no lo conoce el servidor: si esta
+      // credencial ya pasó por este teléfono, es la captura de un QR que entró
+      // sin señal, no un ingreso nuevo (en el molinete no hay ficha que lo frene).
+      const here =
+        pendingRef.current > 0 && !pending
+          ? await admittedOnThisPhone({ eventSlug, code, zoneScope: zoneScopeRef.current, gate: zoneName || null })
+          : null
+      if (here) {
+        if (activeRef.current && !lockedRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt })
+          playCheckinFeedback('already_used', feedback)
+          void syncOffline()
+        }
+        scanningRef.current = false
+        if (activeRef.current) setBusy(false)
+        return
+      }
+      // La duda se guarda ANTES de mandar: si la pestaña se recarga (o el
+      // sistema la descarta) con el pedido en vuelo, el reescaneo reusa la
+      // clave y reconoce el ingreso que sí pudo haber quedado grabado, en vez
+      // de mostrarle "ya ingresó" en rojo a quien acaba de entrar.
+      const pendingAt = pending?.at ?? Date.now()
+      await rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
       try {
-        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey })
+        const response = await scanSecurityStation(eventSlug, code, { idempotencyKey, typedDni: typedDni && viaDni })
         const result = resolveStationReplay(response, pending, code)
         if (degradedUntilRef.current) markDegraded(false)
         pendingScanRef.current = null
@@ -450,16 +577,21 @@ export default function SecurityStationPage({
         if (!activeRef.current || lockedRef.current) return
         updateDeadline(result.closesAt)
         if (lockedRef.current) return
-        showScan(normalizeStationScan(result))
+        showScan({ ...normalizeStationScan(result), viaDni })
         playCheckinFeedback(
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
         )
-        if (result.outcome === 'checked_in') void rememberStationAdmission(eventSlug, code)
+        if (stationOutcomeAdmits(result.outcome)) {
+          void rememberStationAdmission(eventSlug, code, {
+            admitted: response?.admitted ?? null,
+            zoneScope: zoneScopeRef.current,
+          })
+        }
         // Hay señal de verdad: si quedó algo de un corte, sale ya y no espera
         // al próximo latido.
         if (pendingRef.current > 0) void syncOffline()
-        if (kiosk && result.outcome === 'checked_in') await pulseTurnstile()
+        if (kiosk && stationOutcomeAdmits(result.outcome)) await pulseTurnstile()
       } catch (error) {
         if (!activeRef.current || lockedRef.current) return
         const reason = securityStationAccessError(error)
@@ -468,23 +600,37 @@ export default function SecurityStationPage({
         // 429: el servidor no registró nada (límite de pedidos de la cuenta,
         // típico al vaciarse colas de varios teléfonos). Con lista guardada la
         // fila sigue con la lista y el ingreso va a la cola, igual que sin red.
-        if (outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
+        // Sólo la falta de respuesta deja la duda: un 429 o un 400 son un
+        // "no se registró". El freno del DNI dice qué hacer, no "esperá".
+        if (viaDni && error.status === 429) {
+          forgetStationPending(eventSlug)
+          showScan({ ...NO_SCAN, outcome: 'dni_throttled' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
+        if (outcome !== 'uncertain') forgetStationPending(eventSlug)
+        if (!viaDni && outcome === 'rate_limited' && (await getAllowlist(eventSlug).catch(() => null))) {
           markDegraded(true)
           await scanOffline(code, feedback)
           return
         }
         // El ingreso pudo haberse acreditado igual: se recuerda el código para
         // reconocerlo cuando la persona lo vuelva a mostrar.
-        const pendingAt = pending?.at ?? Date.now()
         pendingScanRef.current = outcome === 'uncertain' ? { code, at: pendingAt, key: idempotencyKey } : null
-        if (outcome === 'uncertain') void rememberStationPending(eventSlug, code, pendingAt, idempotencyKey)
         if (reason) lockStation(reason)
         // Sin respuesta del servidor (caído, timeout, sin red real) y con lista
         // guardada: el puesto sigue con la lista. Si el servidor sí lo había
         // registrado, la cola lo reconoce como el mismo ingreso al sincronizar.
-        else if (outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
-          markDegraded(true)
-          await scanOffline(code, feedback)
+        else if (!viaDni && outcome === 'uncertain' && (await getAllowlist(eventSlug).catch(() => null))) {
+          if (stationFailureIsOutage(error)) markDegraded(true)
+          const offlineOutcome = await scanOffline(code, feedback)
+          // Ya pasó con la lista y quedó en la cola, que reconcilia con el
+          // servidor. La duda no se guarda: si no, otra persona con la captura
+          // de este QR salía en verde como "el mismo ingreso" por 2 minutos.
+          if (offlineOutcome === 'queued_offline') {
+            pendingScanRef.current = null
+            forgetStationPending(eventSlug)
+          }
         } else showScan({ ...NO_SCAN, outcome })
       } finally {
         scanningRef.current = false
@@ -498,10 +644,12 @@ export default function SecurityStationPage({
       lockStation,
       markDegraded,
       pulseTurnstile,
+      readOffline,
       scanOffline,
       showScan,
       syncOffline,
       updateDeadline,
+      zoneName,
     ],
   )
 
@@ -522,6 +670,9 @@ export default function SecurityStationPage({
         local: Boolean(result.local),
         listAt: result.listAt ?? null,
         practice: Boolean(result.practice),
+        // Llegó por la pestaña DNI: la ficha pide el documento y el ingreso
+        // vuelve a mandar la marca de tipeado.
+        typedDni: Boolean(result.typedDni),
       }
       candidateRef.current = next
       setCandidate(next)
@@ -536,11 +687,14 @@ export default function SecurityStationPage({
 
   // Práctica confirmada: el mismo veredicto que daría el servidor en esta zona
   // (un espectador en la entrada en calor sale en ámbar), sin registrar nada.
+  // Lo que pasaría nunca se ve ni suena como un ingreso real (verde y pitido
+  // de ingreso): con la fila apurada se pasa con el pitido, y la hoja de
+  // práctica está en el PDF y se puede imprimir el día del evento.
   const admitPractice = useCallback(
     (person, feedback) => {
-      const outcome = warmupAdmits(person.warmup, zoneScopeRef.current) ? 'checked_in' : 'wrong_zone'
+      const outcome = warmupAdmits(person.warmup, zoneScopeRef.current) ? 'practice_ok' : 'wrong_zone'
       showScan({ outcome, person, previous: null, local: true })
-      playCheckinFeedback(outcome === 'checked_in' ? 'checkin_ok' : outcome, feedback)
+      playCheckinFeedback(outcome === 'practice_ok' ? 'identified' : outcome, feedback)
     },
     [showScan],
   )
@@ -554,7 +708,7 @@ export default function SecurityStationPage({
       admitPractice(current.person, current.feedback)
       return
     }
-    void commitScan(current.code, current.feedback)
+    void commitScan(current.code, current.feedback, { typedDni: current.typedDni })
   }, [admitPractice, closeCandidate, commitScan])
 
   const rejectCandidate = useCallback(() => {
@@ -565,7 +719,7 @@ export default function SecurityStationPage({
     // Queda en la auditoría como decisión del puesto. Sin esperar ni avisar
     // si falla: la persona ya no pasa. Sin señal no se reporta.
     if (!current.local && navigator.onLine) {
-      void denySecurityStation(eventSlug, current.code).catch(() => {})
+      void denySecurityStation(eventSlug, current.code, { typedDni: current.typedDni }).catch(() => {})
     }
   }, [closeCandidate, eventSlug, showScan])
 
@@ -577,34 +731,77 @@ export default function SecurityStationPage({
    * responde con el ingreso ya hecho y se muestra tal cual.
    */
   const handleScan = useCallback(
-    async (code, feedback) => {
+    async (scanned, feedback, { source = 'camera' } = {}) => {
+      // Un QR impreso con un número de documento no es una entrada (ver isCameraReadDni).
+      if (isCameraReadDni(scanned, source)) {
+        if (candidateRef.current || scanningRef.current || lockedRef.current) return
+        showScan({ outcome: 'dni_qr', person: null, previous: null })
+        playCheckinFeedback('invalid', feedback)
+        return
+      }
+      // Un DNI tipeado en Código (7 u 8 dígitos, nada más) es la búsqueda por
+      // DNI: el número de socio no se busca en el puesto, el documento sí.
+      let code = scanned
+      if (!kiosk && !parseStationDniCode(code) && normalizeDni(code)) code = buildStationDniCode(code)
       // QR de práctica (hoja de entrenamiento): antes del servidor y de la
       // lista sin señal, así nunca se registra, se encola ni se audita.
       const practice = parsePracticeScan(code)
       if (practice) {
         if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
         const person = practicePerson(practice.kind, practiceCopy)
-        if (kiosk) {
+        // Como el servidor: lo que no abre esta zona sale en ámbar al leerse,
+        // sin ficha para confirmar (un espectador en la entrada en calor).
+        if (kiosk || !warmupAdmits(person.warmup, zoneScopeRef.current)) {
           admitPractice(person, feedback)
           return
         }
         playCheckinFeedback('identified', feedback)
-        openCandidate(code, feedback, { person, local: true, practice: true })
+        // El DNI de práctica tipeado muestra el mismo aviso que uno real.
+        openCandidate(code, feedback, {
+          person,
+          local: true,
+          practice: true,
+          typedDni: Boolean(practice.dni) && source === 'manual',
+        })
         return
+      }
+      // Búsqueda por DNI (tercera vía): necesita al servidor. Sin señal se dice
+      // en vez de probar la lista, que no tiene documentos.
+      const viaDni = Boolean(parseStationDniCode(code))
+      // Sólo llega acá tipeado: lo leído por la cámara con forma de DNI ya salió arriba.
+      const typedDni = viaDni && source === 'manual'
+      if (viaDni) {
+        if (kiosk) return
+        if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+        if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
+          showScan({ ...NO_SCAN, outcome: 'offline_dni' })
+          playCheckinFeedback('invalid', feedback)
+          return
+        }
       }
       // El puesto no busca por número de socio (decisión de privacidad): ni con
       // señal ni contra la lista del teléfono. Se deriva a la mesa. Un código
       // con letras ambiguas (O, 0, I, 1, L) se explica en vez de "inválido".
-      const typed = prepareCheckinScan(code).kind
-      if (typed === 'member' || typed === 'malformed') {
+      // Lo que leyó la cámara no es un código tipeado: un QR de wifi o con
+      // texto suelto sigue y sale "Código inválido", no "XXX-XXX".
+      const rejected = viaDni ? null : stationTypedRejection(code, source)
+      if (rejected) {
         if (candidateRef.current || scanningRef.current || lockedRef.current) return
-        const outcome = typed === 'member' ? 'member_code' : 'door_malformed'
-        showScan({ outcome, person: null, previous: null })
+        showScan({ outcome: rejected, person: null, previous: null })
         playCheckinFeedback('invalid', feedback)
         return
       }
-      if (kiosk) return commitScan(code, feedback)
+      if (kiosk) return commitScan(code, feedback, { typedDni })
       if (candidateRef.current || scanningRef.current || lockedRef.current || access !== 'ready') return
+      // Reescaneo de un ingreso que quedó en duda (se perdió la respuesta): va
+      // directo a registrar con su misma clave. La ficha previa lo mostraba
+      // "ya ingresó" en rojo al titular cuyo ingreso sí había quedado grabado.
+      if (
+        pendingScanRef.current?.code === code ||
+        (await recallStationPending(eventSlug, code).catch(() => null))
+      ) {
+        return commitScan(code, feedback, { typedDni })
+      }
       if (closesAtRef.current !== null && closesAtRef.current <= doorNow()) {
         lockStation('closed')
         return
@@ -625,10 +822,24 @@ export default function SecurityStationPage({
           result = await previewOffline()
         } else {
           try {
-            const response = await scanSecurityStation(eventSlug, code, { preview: true })
+            const response = await scanSecurityStation(eventSlug, code, { preview: true, typedDni })
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
-            result = { ...normalizeStationScan(response), local: false }
+            result = { ...normalizeStationScan(response), local: false, viaDni, typedDni }
+            // El servidor dice "habilitado", pero todavía no recibió lo que
+            // quedó en la cola de este teléfono (ver commitScan).
+            if (result.outcome === 'identified' && pendingRef.current > 0) {
+              const here = await admittedOnThisPhone({
+                eventSlug,
+                code,
+                zoneScope: zoneScopeRef.current,
+                gate: zoneName || null,
+              })
+              if (here) {
+                result = { ...NO_SCAN, outcome: 'already_used', person: here.person, local: true, listAt: here.listAt }
+                void syncOffline()
+              }
+            }
           } catch (error) {
             if (!activeRef.current || lockedRef.current) return
             const reason = securityStationAccessError(error)
@@ -642,16 +853,26 @@ export default function SecurityStationPage({
             // se identifica con la lista. Con 429 el servidor sí contesta: no
             // se pasa a "sin respuesta" por 30 s, y un código dictado (que la
             // lista no valida) dice "esperá un momento", no "sin señal".
+            // El DNI tampoco: la lista no lo tiene.
             const listFallback =
-              outcome === 'uncertain' ||
-              (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door')
+              !viaDni &&
+              (outcome === 'uncertain' ||
+                (outcome === 'rate_limited' && prepareCheckinScan(code).kind !== 'door'))
             if (listFallback && (await getAllowlist(eventSlug).catch(() => null))) {
-              if (outcome === 'uncertain') markDegraded(true)
+              if (outcome === 'uncertain' && stationFailureIsOutage(error)) markDegraded(true)
               result = await previewOffline()
             } else {
               // La ficha no se pudo pedir y no hay lista: no se registró nada.
               // No es el "no pudimos confirmar" de un ingreso en duda.
-              result = { ...NO_SCAN, outcome: outcome === 'uncertain' ? 'preview_uncertain' : outcome }
+              result = {
+                ...NO_SCAN,
+                outcome:
+                  outcome === 'uncertain'
+                    ? 'preview_uncertain'
+                    : viaDni && outcome === 'rate_limited'
+                      ? 'dni_throttled'
+                      : outcome,
+              }
             }
           }
         }
@@ -682,6 +903,7 @@ export default function SecurityStationPage({
       practiceCopy,
       readOffline,
       showScan,
+      syncOffline,
       updateDeadline,
       zoneName,
     ],
@@ -726,6 +948,25 @@ export default function SecurityStationPage({
     }
   }, [candidate, exitOpen, rejectCandidate])
 
+  // Cada escaneo trae el veredicto a la vista: con la página corrida (lista
+  // de respaldo, tableta apaisada, el visor alto del teléfono) la respuesta
+  // podía quedar arriba del encabezado y quien escanea no la veía. Con la
+  // ficha abierta entra también la fila "Confirmar ingreso / No pasa". Si ya
+  // se ve entero, no se mueve nada.
+  useEffect(() => {
+    if (!scanId) return
+    const result = resultRef.current
+    if (!result) return
+    const until = (candidateRef.current && confirmGroupRef.current) || result
+    // Posición de layout, no la de getBoundingClientRect: el veredicto está
+    // entrando (translate + scale) y eso corría la cuenta unos 15 px.
+    const top = layoutTop(result)
+    const bottom = layoutTop(until) + until.offsetHeight
+    const headerBottom = document.querySelector('.checkin-app__top')?.getBoundingClientRect().bottom ?? 0
+    const delta = verdictScrollDelta({ top, bottom, viewportHeight: window.innerHeight, headerBottom })
+    if (delta) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }, [scanId])
+
   const accessClosed = access === 'closed' || access === 'session_expired'
   // Sin red, o con red y el servidor sin responder: se opera con la lista.
   const usingList = (!online || degraded) && offline.hasList
@@ -755,9 +996,13 @@ export default function SecurityStationPage({
     'degraded_ready',
     'offline_not_found',
     'offline_door_code',
+    'offline_dni',
+    'dni_throttled',
     'offline_no_list',
     'offline_credential_invalid',
     'member_code',
+    'dni_qr',
+    'dni_ambiguous',
     'queued_offline',
     'ready',
     'unavailable',
@@ -768,6 +1013,10 @@ export default function SecurityStationPage({
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
+    : status === 'replayed_admission'
+    ? History
+    : status === 'practice_ok'
+    ? GraduationCap
     : passed
     ? CheckCircle2
     : status === 'queued_offline'
@@ -779,12 +1028,12 @@ export default function SecurityStationPage({
           : waiting
             ? ScanLine
             : CircleAlert
-  const listTime = offline.listAt ? formatScheduleTime(offline.listAt, locale) : ''
+  const listTime = offline.listAt ? formatStampTime(offline.listAt, locale, doorDate()) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
   const localNote = candidate
     ? candidate.local && candidate.listAt
       ? t('securityGate.station.offlineNote.local', {
-          time: formatScheduleTime(candidate.listAt, locale),
+          time: formatStampTime(candidate.listAt, locale, doorDate()),
         })
       : ''
     : showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
@@ -792,11 +1041,19 @@ export default function SecurityStationPage({
           scan.outcome === 'queued_offline'
             ? 'securityGate.station.offlineNote.queued'
             : 'securityGate.station.offlineNote.local',
-          { time: formatScheduleTime(scan.listAt, locale) },
+          { time: formatStampTime(scan.listAt, locale, doorDate()) },
         )
       : ''
+  const pendingSuffix = offline.pending === 1 ? 'One' : ''
   const syncLine = accessClosed
-    ? ''
+    ? access === 'closed' && offline.pending > 0
+      ? t(`securityGate.station.sync.closedPending${pendingSuffix}`, { count: offline.pending })
+      : ''
+    : closingAt && offline.pending > 0
+      ? t(`securityGate.station.sync.closing${pendingSuffix}`, {
+          count: offline.pending,
+          time: formatScheduleTime(new Date(closingAt).toISOString(), locale),
+        })
     : usingList
       ? t(
           `securityGate.station.sync.${online ? 'degraded' : 'offline'}${
@@ -824,15 +1081,6 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
-          <DoorPendingSync
-            eventSlug={eventSlug}
-            isOnline={online}
-            pendingCount={offline.pending}
-            syncing={stationSyncing}
-            revision={offline}
-            includeForced={false}
-            onSync={() => syncOffline({ reopen: true })}
-          />
           {!candidate && (
             <button
               type="button"
@@ -862,6 +1110,19 @@ export default function SecurityStationPage({
             <span>{t('admin.checkinApp.exit')}</span>
           </button>
         </div>
+        {/* La nube va última: arriba a la derecha, siempre a la vista. Sin
+            señal, tachada y con la cifra; tocándola, la lista de quiénes
+            esperan enviarse y quiénes se enviaron recién. */}
+        <DoorPendingSync
+          eventSlug={eventSlug}
+          isOnline={online}
+          pendingCount={offline.pending}
+          syncing={stationSyncing}
+          revision={offline}
+          includeForced={false}
+          alwaysVisible
+          onSync={() => syncOffline({ reopen: true })}
+        />
       </header>
       {tutorialOpen ? (
         <main className="checkin-app__station checkin-app__station--guide">
@@ -880,6 +1141,10 @@ export default function SecurityStationPage({
       ) : (
       <main
         className={`checkin-app__station${candidate || showPerson ? ' checkin-app__station--verdict' : ''}`}
+        // El visor toma el color del veredicto (misma tabla que la ficha):
+        // verde pasa, ámbar en duda o a otra puerta, rojo no pasa.
+        data-outcome={candidate || showPerson ? status : undefined}
+        data-scanned={(candidate || showPerson) && scanId > 0 ? 'true' : undefined}
       >
         <h1 className="visually-hidden">
           <ShieldCheck size={22} aria-hidden />
@@ -889,16 +1154,20 @@ export default function SecurityStationPage({
             más arriba sólo empujaba la cámara hacia abajo. */}
         {status !== 'ready' && (
         <SecurityStationResult
+          ref={resultRef}
           status={status}
           Icon={StatusIcon}
           label={
-            // Práctica confirmada: se ve como un ingreso, pero dice que no lo es.
-            status === 'checked_in' && resultPerson?.practice
+            // Práctica confirmada: dice qué pasaría, sin el verde de un ingreso.
+            status === 'practice_ok'
               ? t('securityGate.station.practice.admitted')
               : t(
-                  customStatus
-                    ? `securityGate.station.${status}`
-                    : `admin.checkin.scanner.outcome.${status}`,
+                  STATION_BRIEF.has(status)
+                    ? `securityGate.station.brief.${status}`
+                    : customStatus
+                      ? `securityGate.station.${status}`
+                      : `admin.checkin.scanner.outcome.${status}`,
+                  { seconds: scan.agoSeconds ?? 0 },
                 )
           }
           person={resultPerson}
@@ -907,18 +1176,31 @@ export default function SecurityStationPage({
           clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
           next={
-            !candidate && STATION_NEXT_STEPS.has(status)
-              ? t(`admin.checkin.scanner.next.${status}`)
+            !candidate && STATION_BRIEF.has(status)
+              ? t(`securityGate.station.briefNext.${status}`)
+              : !candidate && STATION_NEXT_STEPS.has(status)
+              ? t(
+                  status === 'not_found' && scan.viaDni
+                    ? 'securityGate.station.dni.notFoundNext'
+                    : `admin.checkin.scanner.next.${status}`,
+                )
               : ''
           }
         />
         )}
         {candidate && (
           <div
+            ref={confirmGroupRef}
             className="station-confirm"
             role="group"
             aria-label={t('securityGate.station.identified')}
           >
+            {candidate.typedDni && (
+              <p className="station-confirm__dni" role="note">
+                <IdCard size={20} aria-hidden />
+                <span>{t('securityGate.station.confirm.dniCheck')}</span>
+              </p>
+            )}
             <div className="station-confirm__actions">
               <button
                 ref={confirmRef}
@@ -978,10 +1260,16 @@ export default function SecurityStationPage({
           <AdminQrScanner
             busy={busy || gate === 'opening'}
             paused={Boolean(candidate)}
+            refocusAfterHold
             manualSubmitLabel={kiosk ? undefined : t('securityGate.station.verify')}
             compact
             holdRepeat
+            rescanReady={scan.outcome === 'uncertain' || scan.outcome === 'preview_uncertain'}
+            rescanKey={rescanKey}
+            rescanLabel={showPerson && !candidate ? t('securityGate.station.scanAnother') : ''}
+            onRescan={showPerson && !candidate ? scanAnother : null}
             privateStation
+            dniLookup={!kiosk}
             onScan={handleScan}
           />
         )}
@@ -993,6 +1281,9 @@ export default function SecurityStationPage({
               {t('securityGate.station.tutorial.hintAction')}
             </button>
           </p>
+        )}
+        {access === 'ready' && !kiosk && !candidate && (
+          <StationDoorListDownload eventSlug={eventSlug} online={online} />
         )}
       </main>
       )}

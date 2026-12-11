@@ -1,5 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
+import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
 import AnalyticsTracker from './components/layout/AnalyticsTracker.jsx'
 import DocumentMetaSync from './components/layout/DocumentMetaSync.jsx'
@@ -84,6 +85,7 @@ import {
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_PAYMENTS_TAB,
   ACCOUNT_CREDENTIAL_TAB,
+  ACCOUNT_TICKETS_TAB,
   DEFAULT_ACCOUNT_TAB,
   accountTabFromSectionParam,
   getTransitionDirection,
@@ -116,6 +118,15 @@ import {
   isEventScopedSession,
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
+import { peekTicketClaim } from './lib/ticketClaimParam.js'
+
+/**
+ * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
+ * sesión), la cuenta abre en Mis entradas: ahí se confirma.
+ */
+function defaultAccountTab() {
+  return peekTicketClaim() ? ACCOUNT_TICKETS_TAB : DEFAULT_ACCOUNT_TAB
+}
 
 function currentAthleteRecord(app) {
   if (app.session?.role !== 'athlete_plu') return null
@@ -227,6 +238,7 @@ function isMercadoPagoLinkResultRoute() {
     /^\/admin\/mercado-pago\/vinculacion\/?$/.test(window.location.pathname)
   )
 }
+const NationalChampionshipPage = lazyWithRetry(() => import('./pages/NationalChampionshipPage.jsx'))
 const StandardsPage = lazyWithRetry(() => import('./pages/StandardsPage.jsx'))
 const TeamPage = lazyWithRetry(() => import('./pages/TeamPage.jsx'))
 const TicketsPage = lazyWithRetry(() => import('./pages/TicketsPage.jsx'))
@@ -250,6 +262,7 @@ const PUBLIC_VIEWS = {
   team: TeamPage,
   sponsors: SponsorsPage,
   standards: StandardsPage,
+  national: NationalChampionshipPage,
   staffApplication: StaffApplicationPage,
   register: RegisterPage,
   login: LoginPage,
@@ -305,7 +318,7 @@ export default function App() {
   // `?section=` llega en los emails de pago; sin leerlo, "revisá el estado de
   // tu pago" abría la cuenta en la credencial.
   const [profileTab, setProfileTab] = useState(
-    () => accountTabFromSectionParam() ?? DEFAULT_ACCOUNT_TAB,
+    () => accountTabFromSectionParam() ?? defaultAccountTab(),
   )
   const [profileTabNonce, setProfileTabNonce] = useState(0)
   const [ticketEventSlug, setTicketEventSlug] = useState(() =>
@@ -377,9 +390,18 @@ export default function App() {
   // Reload en `/perfil` con cookie de staff (sin atleta): la vista queda en
   // profile pero la sesión es staff y AthleteProfilePage no monta. Abrimos el
   // puente una sola vez para recuperar la cuenta con acceso Admin.
+  //
+  // Volver al panel desde el perfil pasa por el mismo estado (sesión staff con
+  // la vista todavía en profile) durante un render: sin el cerrojo, este
+  // efecto reabría el modo atleta y "Administración" terminaba en el login.
+  const staffReturnPendingRef = useRef(false)
+  useEffect(() => {
+    if (view !== 'profile' && view !== 'membership') staffReturnPendingRef.current = false
+  }, [view])
   useEffect(() => {
     if (app.sessionPending) return undefined
     if (view !== 'profile' && view !== 'membership') return undefined
+    if (staffReturnPendingRef.current) return undefined
     if (!isStaffSession(app.session)) return undefined
     if (app.session?.role === 'athlete_plu') return undefined
 
@@ -396,6 +418,22 @@ export default function App() {
       cancelled = true
     }
   }, [app.clearInvalidSession, app.enterAthleteContext, app.session, app.sessionPending, view])
+
+  // `/mi-cuenta` sin ninguna sesión (link de un mail abierto en otro
+  // dispositivo, sesión vencida): antes quedaba en "página no encontrada".
+  // Va al login y, al entrar, vuelve a la misma ficha (`?section=`, o Mis
+  // entradas si trae un enlace para pasar compras a la cuenta).
+  useEffect(() => {
+    if (app.sessionPending) return
+    if (view !== 'profile' && view !== 'membership') return
+    if (app.session) return
+    setPendingAthleteDestination({
+      view: 'profile',
+      options: { tab: accountTabFromSectionParam() ?? defaultAccountTab() },
+    })
+    if (buildPublicViewPath('login')) pushPublicViewPath('login')
+    setView('login')
+  }, [app.session, app.sessionPending, view])
 
   // Calendario → página de un evento (y de un evento a otro) es la misma vista
   // `events`: con la vista sola como clave no había transición ni vuelta al
@@ -651,11 +689,13 @@ export default function App() {
 
       // Staff en modo atleta que vuelve al panel.
       if (adminRequired && currentRole === 'athlete_plu' && currentSession?.staffAvailable) {
+        staffReturnPendingRef.current = true
         try {
           await app.returnToStaffContext()
           currentSession = getSession()
           currentRole = currentSession?.role
         } catch (error) {
+          staffReturnPendingRef.current = false
           console.warn('No se pudo volver al panel staff.', error)
         }
       }
@@ -743,7 +783,7 @@ export default function App() {
       }
 
       if (resolvedView === 'profile') {
-        setProfileTab(resolvedOptions.tab || DEFAULT_ACCOUNT_TAB)
+        setProfileTab(resolvedOptions.tab || defaultAccountTab())
         setProfileTabNonce((current) => current + 1)
       }
       if (resolvedView === 'competition' && resolvedOptions.eventSlug) {
@@ -1230,6 +1270,7 @@ export default function App() {
           isPluUsaPartner={isPluUsaPartner(app.session)}
           isCheckinOnly={false}
           onExit={() => navigate('home')}
+          onOpenProfile={() => navigate('profile')}
           onReauthenticate={reauthenticateKeepingQueue}
         />
       </Suspense>
@@ -1560,6 +1601,13 @@ export default function App() {
           view={view === 'events' && eventPageSlug ? 'eventPage' : view}
         />
       )}
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
+      />
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
           de pantalla, así que sigue estando donde la persona lo dejó. */}
       <HelpLayer
@@ -1629,6 +1677,13 @@ function PrivateLayout({
         // Área logueada: "Afiliarme ahora" le habla a quien todavía no tiene
         // cuenta, y adentro compite con la próxima acción del atleta.
         checkoutFocus
+      />
+      <MobileTabBar
+        view={view}
+        session={app.session}
+        sessionPending={app.sessionPending}
+        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        onNavigate={navigate}
       />
       <HelpLayer
         event={helpEvent}

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { FileDown } from 'lucide-react'
+import { FileDown, Printer, Smartphone } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { loadSecurityPdf } from '../../services/checkinExport.js'
 import { generateCredentialQr } from '../../lib/credentialQr.js'
@@ -23,6 +23,9 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
   const [notice, setNotice] = useState('')
   const [from, setFrom] = useState('A')
   const [to, setTo] = useState('Z')
+  // Teléfono por defecto: el listado se consulta en el celular. El A4 queda
+  // para imprimir (columnas para anotar a mano y hoja de incidencias).
+  const [format, setFormat] = useState('phone')
   const entry = kind !== 'team'
   const partition = entry && (from !== 'A' || to !== 'Z') ? { from, to } : null
 
@@ -39,6 +42,7 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
       const listMeta = await pdf.downloadCheckinListPdf({
         ...options,
         partition,
+        format,
         locale,
         t,
         registerList: registerContingencyList,
@@ -77,6 +81,27 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
               </option>
             ))}
           </select>
+        </fieldset>
+      ) : null}
+      {entry ? (
+        <fieldset className="security-pdf-action__format">
+          <legend>{t('admin.securityPdf.formatLegend')}</legend>
+          {[
+            ['phone', Smartphone, 'admin.securityPdf.formatPhone'],
+            ['print', Printer, 'admin.securityPdf.formatPrint'],
+          ].map(([value, Icon, labelKey]) => (
+            <label key={value} className={format === value ? 'is-selected' : undefined}>
+              <input
+                type="radio"
+                name={`${fromId}-format`}
+                value={value}
+                checked={format === value}
+                onChange={() => setFormat(value)}
+              />
+              <Icon size={14} aria-hidden />
+              {t(labelKey)}
+            </label>
+          ))}
         </fieldset>
       ) : null}
       <button

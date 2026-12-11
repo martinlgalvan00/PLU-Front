@@ -1,0 +1,261 @@
+/* =============================================
+   BARRA INFERIOR MOBILE — navegación tipo app (≤899px)
+
+   Superficie sólida del tema, sin blur ni brillo: el único acento es el
+   destino activo (pastilla + color de acento). La regla nacional arriba es la
+   firma, la misma de las portadas con banda.
+
+   `--tab-bar-clearance` sólo existe mientras la barra está montada
+   (`data-tab-bar="on"` en <html>, ver MobileTabBar.jsx); cada pieza fija del
+   borde inferior lo suma y queda por encima, sin conocer a la barra.
+   ============================================= */
+
+:root[data-tab-bar='on'] {
+  --tab-bar-height: 64px;
+  --tab-bar-clearance: calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-tab-bar {
+  background: var(--color-bg-surface);
+  border-top: 1px solid var(--color-border);
+  bottom: 0;
+  box-shadow: 0 -10px 28px color-mix(in srgb, #000 14%, transparent);
+  left: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  position: fixed;
+  right: 0;
+  /* Debajo del botón de ayuda (120 → queda arriba por posición, no por
+     capa), de los diálogos públicos (200) y del navbar. */
+  z-index: 110;
+}
+
+.mobile-tab-bar::before {
+  background: var(--gradient-national);
+  content: '';
+  height: 2px;
+  inset: -1px 0 auto;
+  opacity: 0.85;
+  position: absolute;
+}
+
+.mobile-tab-bar__list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  list-style: none;
+  margin: 0 auto;
+  max-width: 640px;
+  padding: 0 4px;
+  /* Referencia de la pastilla viajera (offsetLeft/Top de useActiveIndicator). */
+  position: relative;
+}
+
+/* Una sola pastilla que viaja hasta el destino activo (useActiveIndicator):
+   el fondo no aparece de golpe en otra pestaña, se desliza desde la anterior.
+   Sin medición (data-indicator ausente) cada ícono conserva su fondo. */
+.mobile-tab-bar__list[data-indicator]::before {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-radius: 999px;
+  content: '';
+  height: var(--indicator-h, 30px);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform: translate3d(var(--indicator-x, 0), var(--indicator-y, 0), 0);
+  width: calc(var(--indicator-w, 52) * 1px);
+}
+
+.mobile-tab-bar__list[data-indicator] .mobile-tab-bar__item.is-active .mobile-tab-bar__icon {
+  background: transparent;
+}
+
+.mobile-tab-bar__slot {
+  display: grid;
+  min-width: 0;
+}
+
+.mobile-tab-bar__item {
+  align-content: center;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: grid;
+  font-family: var(--font-family);
+  gap: 3px;
+  justify-items: center;
+  min-height: var(--tab-bar-height, 64px);
+  min-width: 0;
+  padding: 6px 2px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.mobile-tab-bar__icon {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  height: 30px;
+  justify-content: center;
+  position: relative;
+  transition:
+    background-color var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+  width: 52px;
+}
+
+.mobile-tab-bar__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-tab-bar__item.is-active {
+  color: var(--color-accent);
+}
+
+.mobile-tab-bar__item.is-active .mobile-tab-bar__icon {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
+.mobile-tab-bar__item.is-active .mobile-tab-bar__label {
+  font-weight: 700;
+}
+
+.mobile-tab-bar__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.mobile-tab-bar__dot {
+  background: var(--color-brand-distinction);
+  border: 2px solid var(--color-bg-surface);
+  border-radius: 999px;
+  height: 10px;
+  position: absolute;
+  right: 11px;
+  top: 0;
+  width: 10px;
+}
+
+.mobile-tab-bar__placeholder {
+  align-self: center;
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  border-radius: 999px;
+  height: 30px;
+  justify-self: center;
+  width: 52px;
+}
+
+/* Cuenta con sesión: la foto o la inicial en lugar del ícono, del alto del
+   trazo de los demás para que la fila no salte. */
+.mobile-tab-bar__avatar {
+  align-items: center;
+  background: var(--color-bg-elevated);
+  border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  height: 24px;
+  justify-content: center;
+  line-height: 1;
+  overflow: hidden;
+  width: 24px;
+}
+
+.mobile-tab-bar__avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.mobile-tab-bar__item.is-active .mobile-tab-bar__avatar {
+  border-color: var(--color-accent);
+}
+
+@media (hover: hover) {
+  .mobile-tab-bar__item:hover {
+    color: var(--color-text-primary);
+  }
+
+  .mobile-tab-bar__item.is-active:hover {
+    color: var(--color-accent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-tier='low']) .mobile-tab-bar {
+    animation: mobile-tab-bar-in 420ms var(--ease-premium) both;
+  }
+
+  .mobile-tab-bar__list[data-indicator='ready']::before {
+    transition: transform var(--motion-slow) var(--ease-cinematic);
+  }
+
+  .mobile-tab-bar__item:active .mobile-tab-bar__icon {
+    transform: scale(0.92);
+  }
+}
+
+@keyframes mobile-tab-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+/* ── Lo que comparte el borde inferior ───────── */
+
+/* El contenido (y el footer) termina antes de la barra. */
+:root[data-tab-bar='on'] .app-shell {
+  padding-bottom: var(--tab-bar-clearance);
+}
+
+/* El botón de ayuda flota sobre la barra; el área segura ya la paga la barra. */
+:root[data-tab-bar='on'] .help-dock {
+  bottom: calc(
+    var(--space-md) + var(--tab-bar-clearance) + var(--sticky-cta-clearance, 0px) +
+      var(--cookie-clearance, 0px)
+  );
+}
+
+/* El CTA fijo de la portada se apoya encima de la barra, no detrás. */
+:root[data-tab-bar='on'] .sticky-mobile-cta {
+  bottom: var(--tab-bar-clearance);
+  padding-bottom: 10px;
+}
+
+:root[data-tab-bar='on'] .cookie-consent {
+  bottom: var(--tab-bar-clearance);
+}
+
+/* Con la barra abajo, el navbar de arriba sobra: "Más" abre su mismo menú
+   (secciones, avisos, cuenta, idioma y tema). Sin navbar, las portadas que
+   reservaban su alto (--header-height) arrancan pegadas al área segura. El
+   skip link queda: vive fuera del <header>. */
+:root[data-tab-bar='on'] {
+  --header-height: calc(env(safe-area-inset-top, 0px) + 8px);
+  --header-height-scrolled: env(safe-area-inset-top, 0px);
+}
+
+:root[data-tab-bar='on'] .site-header {
+  display: none;
+}
+
+/* El contenedor queda montado y sin alto: adentro vive el skip link (fijo). */
+:root[data-tab-bar='on'] .site-header-shell {
+  height: 0;
+  min-height: 0;
+}

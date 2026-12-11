@@ -28,7 +28,7 @@ const rowVariants = {
 
 const ruleVariants = {
   hidden: { scaleX: 0 },
-  visible: { scaleX: 1, transition: { duration: 0.9, ease: MOTION_EASE.cinematic } },
+  visible: { scaleX: 1, transition: { duration: MOTION_DURATION.cinematic, ease: MOTION_EASE.cinematic } },
 }
 
 const pad2 = (value) => String(value).padStart(2, '0')

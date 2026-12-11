@@ -1,3 +1,5 @@
+// Primero: la preferencia de animaciones decide antes que cualquier módulo.
+import './lib/installMotionPreference.js'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
@@ -6,7 +8,9 @@ import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import { registerCheckinServiceWorker } from './lib/registerCheckinServiceWorker.js'
 import { reloadOnStaleChunks } from './lib/staleChunkReload.js'
 import { initTheme } from './lib/theme.js'
+import { startBootReveal } from './lib/bootReveal.js'
 import { purgeLegacyCreatedOrder } from './services/storageService.js'
+import { captureTicketClaimFromUrl } from './lib/ticketClaimParam.js'
 import './styles/index.css'
 
 initTheme()
@@ -16,6 +20,9 @@ document.documentElement.lang = localStorage.getItem('plu-arg-locale') === 'en' 
 // escrita en `localStorage`, que de otro modo se queda ahí para siempre en el
 // navegador de cualquiera que ya pasó por el checkout.
 purgeLegacyCreatedOrder()
+// Enlace "pasar mis entradas a mi cuenta": se guarda antes de que el login
+// o el router toquen la URL (ticketClaimParam.js).
+captureTicketClaimFromUrl()
 registerCheckinServiceWorker()
 reloadOnStaleChunks()
 
@@ -32,3 +39,6 @@ createRoot(document.getElementById('root')).render(
     </AppProviders>
   </StrictMode>,
 )
+
+// Del escudo de index.html al sitio, cuando la primera página tiene contenido.
+startBootReveal()

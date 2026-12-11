@@ -1,6 +1,7 @@
 import { m } from 'motion/react'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import '../styles/pages/home.css'
+import '../styles/pages/home-hero.css'
 import '../styles/pages/home-showcase.css'
 import AboutSection from '../components/ui/AboutSection.jsx'
 import CommunitySpotlight from '../components/ui/CommunitySpotlight.jsx'
@@ -20,6 +21,7 @@ import {
   getPitbullClassicEvent,
 } from '../lib/eventNavigation.js'
 import { hasSeenHomeGuide } from '../lib/homeGuideStorage.js'
+import { canBuyEventTickets } from '../lib/eventPublicActions.js'
 import { useHelp } from '../providers/HelpProvider.jsx'
 import { resolvePublicRegistrationPhase } from '../lib/publicRegistrationPhase.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
@@ -121,13 +123,21 @@ export default function HomePage({
       .softLaunch
   const { openHelp } = useHelp()
   const guideAutoOpenedRef = useRef(false)
+  const [communityEmpty, setCommunityEmpty] = useState(false)
+  const handleCommunityEmpty = useCallback(() => setCommunityEmpty(true), [])
 
   // Primera visita en mobile: la ayuda se ofrece sola una vez, cuando la barra
   // fija aparece. Es el único auto-abrir de la app y existe porque el público
   // que se traba en estos trámites no busca un botón de ayuda por su cuenta.
   // `HelpDock` marca "vista" al abrirse, así que no insiste después.
+  // Con entradas del meet destacado a la venta no se abre: esa semana la
+  // mayoría entra a comprar una entrada de público, y una hoja que dice
+  // "Crear mi cuenta" le tapa justo la compra. El botón de ayuda sigue ahí.
+  const launchTicketsOnSale = Boolean(launchEvent) && canBuyEventTickets(launchEvent)
   const handleStickyVisible = useCallback(() => {
-    if (guideAutoOpenedRef.current || isLoggedInAthlete || hasSeenHomeGuide()) return
+    if (guideAutoOpenedRef.current || isLoggedInAthlete || launchTicketsOnSale || hasSeenHomeGuide()) {
+      return
+    }
     if (
       typeof window.matchMedia === 'function' &&
       !window.matchMedia('(max-width: 640px)').matches
@@ -136,7 +146,7 @@ export default function HomePage({
     }
     guideAutoOpenedRef.current = true
     openHelp('home-first-visit')
-  }, [isLoggedInAthlete, openHelp])
+  }, [isLoggedInAthlete, launchTicketsOnSale, openHelp])
 
   return (
     <main className="home-page">
@@ -230,13 +240,18 @@ export default function HomePage({
         </div>
       </section>
 
-      <section className="home-section home-section--immersive home-section--community">
-        <div className="home-section__inner">
-          <CommunitySpotlight onNavigate={onNavigate} />
-        </div>
-      </section>
+      {communityEmpty ? null : (
+        <section className="home-section home-section--immersive home-section--community">
+          <div className="home-section__inner">
+            <CommunitySpotlight onNavigate={onNavigate} onEmpty={handleCommunityEmpty} />
+          </div>
+        </section>
+      )}
 
-      <StickyMobileCta onBecameVisible={handleStickyVisible} onNavigate={onNavigate} />
+      {/* "Afiliarme" fijo no tiene sentido para quien ya está afiliado. */}
+      {hasActiveMembership ? null : (
+        <StickyMobileCta onBecameVisible={handleStickyVisible} onNavigate={onNavigate} />
+      )}
     </main>
   )
 }

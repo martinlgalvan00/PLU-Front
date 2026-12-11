@@ -177,6 +177,37 @@ export const VeredictoNoEncontrada = {
   play: async ({ canvasElement }) => typeDoorCode(canvasElement, 'K4M-7QP'),
 }
 
+/**
+ * El historial tiene su pestaña: debajo de la cámara cada escaneo corría la
+ * pantalla. Tocar uno abre su ficha arriba de la lista; volver a Escanear la
+ * cierra para que la cámara quede limpia.
+ */
+export const Escaneos = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await typeDoorCode(canvasElement, 'K4M-7QP')
+    await expect(canvasElement.querySelector('.admin-checkin-history')).toBeNull()
+
+    await userEvent.click(canvas.getByRole('button', { name: /escaneos/i }))
+    const history = await waitFor(() => {
+      const section = canvasElement.querySelector('.checkin-app__history .admin-checkin-history')
+      expect(section).toBeTruthy()
+      return section
+    })
+    await expect(canvasElement.querySelector('.admin-checkin-result')).toBeNull()
+
+    await userEvent.click(within(history).getAllByRole('button')[1])
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.checkin-app__history-verdict .admin-checkin-result')).toBeTruthy(),
+    )
+
+    await userEvent.click(canvas.getByRole('button', { name: /^escanear$/i }))
+    await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeTruthy())
+    await expect(canvasElement.querySelector('.admin-checkin-result')).toBeNull()
+    await expect(canvasElement.querySelector('.admin-checkin-history')).toBeNull()
+  },
+}
+
 export const Tickets = {
   play: async ({ canvasElement }) => {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()

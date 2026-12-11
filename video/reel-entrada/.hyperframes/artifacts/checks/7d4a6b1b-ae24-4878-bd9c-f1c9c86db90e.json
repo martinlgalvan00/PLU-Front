@@ -1,0 +1,1085 @@
+{
+  "ok": true,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 5,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 20 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\agusd\\OneDrive\\Escritorio\\Hobbie\\PLU-Front\\video\\reel-entrada\\compositions\\captions.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "nested_media_start_basis_ambiguous",
+        "severity": "warning",
+        "message": "<video id=\"s4-ath-v\"> has data-start=\"4.9\" inside a sub-composition. Nested media timing is local to its composition by default; a nonzero value can be confused with a legacy root-global timestamp.",
+        "selector": "#s4-ath-v",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\agusd\\OneDrive\\Escritorio\\Hobbie\\PLU-Front\\video\\reel-entrada\\compositions\\s4.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep data-start=\"4.9\" if it is composition-local. If this is a legacy root-global timestamp, add data-hf-media-start-basis=\"global\"; otherwise convert it to local time by subtracting the host start."
+      },
+      {
+        "code": "nested_media_start_basis_ambiguous",
+        "severity": "warning",
+        "message": "<video id=\"s5-zone-v\"> has data-start=\"4.2\" inside a sub-composition. Nested media timing is local to its composition by default; a nonzero value can be confused with a legacy root-global timestamp.",
+        "selector": "#s5-zone-v",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\agusd\\OneDrive\\Escritorio\\Hobbie\\PLU-Front\\video\\reel-entrada\\compositions\\s5.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep data-start=\"4.2\" if it is composition-local. If this is a legacy root-global timestamp, add data-hf-media-start-basis=\"global\"; otherwise convert it to local time by subtracting the host start."
+      },
+      {
+        "code": "nested_media_start_basis_ambiguous",
+        "severity": "warning",
+        "message": "<video id=\"s7-st-v\"> has data-start=\"2.6\" inside a sub-composition. Nested media timing is local to its composition by default; a nonzero value can be confused with a legacy root-global timestamp.",
+        "selector": "#s7-st-v",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\agusd\\OneDrive\\Escritorio\\Hobbie\\PLU-Front\\video\\reel-entrada\\compositions\\s7.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep data-start=\"2.6\" if it is composition-local. If this is a legacy root-global timestamp, add data-hf-media-start-basis=\"global\"; otherwise convert it to local time by subtracting the host start."
+      },
+      {
+        "code": "nested_media_start_basis_ambiguous",
+        "severity": "warning",
+        "message": "<video id=\"s8-st-v\"> has data-start=\"2.2\" inside a sub-composition. Nested media timing is local to its composition by default; a nonzero value can be confused with a legacy root-global timestamp.",
+        "selector": "#s8-st-v",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\agusd\\OneDrive\\Escritorio\\Hobbie\\PLU-Front\\video\\reel-entrada\\compositions\\s8.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep data-start=\"2.2\" if it is composition-local. If this is a legacy root-global timestamp, add data-hf-media-start-basis=\"global\"; otherwise convert it to local time by subtracting the host start."
+      }
+    ],
+    "filesScanned": 12
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 6,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-1\" is 0.19s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.19s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-2\" is 0.48s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.48s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-3\" is 0.19s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.19s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-4\" is 0.48s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.48s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-5\" is 0.46s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.46s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-7\" is 0.33s but its slot (data-duration) is 0.60s — the slot is shortened to the media length when rendered. Set data-duration to ~0.33s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "56.7",
+          "data-width": "1080",
+          "data-height": "1920"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1920
+        },
+        "time": 0
+      }
+    ]
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 23,
+    "infoCount": 0,
+    "findings": [
+      {
+        "selector": "#s1-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s1.html",
+        "bbox": {
+          "x": 100,
+          "y": 894,
+          "width": 616.95,
+          "height": 39
+        },
+        "time": 3.15,
+        "rect": {
+          "left": 100,
+          "top": 894,
+          "right": 716.95,
+          "bottom": 933,
+          "width": 616.95,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Pitbull Classic 2026 · 12 y 13 dic",
+        "message": "<p> \"Pitbull Classic 2026 · 12 y 13 dic\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 3.15,
+        "lastSeen": 3.15,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.15
+        ]
+      },
+      {
+        "selector": "#s1-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s1.html",
+        "bbox": {
+          "x": 100,
+          "y": 950,
+          "width": 523.5,
+          "height": 237.03
+        },
+        "time": 3.15,
+        "rect": {
+          "left": 100,
+          "top": 950,
+          "right": 623.5,
+          "bottom": 1187.03,
+          "width": 523.5,
+          "height": 237.03
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Tu entrada,paso a paso",
+        "message": "<h1> \"Tu entrada,paso a paso\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 3.15,
+        "lastSeen": 3.15,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.15
+        ]
+      },
+      {
+        "selector": "#captions",
+        "dataAttributes": {
+          "data-composition-file": "compositions/captions.html",
+          "data-composition-id": "captions",
+          "data-start": "0",
+          "data-track-index": "4",
+          "data-track-kind": "captions",
+          "data-width": "1080",
+          "data-height": "1920",
+          "data-hf-authored-duration": "56.7"
+        },
+        "sourceFile": "compositions/captions.html",
+        "bbox": {
+          "x": 100,
+          "y": 1348,
+          "width": 523.81,
+          "height": 121.5
+        },
+        "time": 3.15,
+        "rect": {
+          "left": 100,
+          "top": 1348,
+          "right": 623.81,
+          "bottom": 1469.5,
+          "width": 523.81,
+          "height": 121.5
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Te muestro todo, de tu teléfono a la puerta.",
+        "message": "<div> \"Te muestro todo, de tu teléfono a la puerta.\" is outside the safe area: TikTok (bottom edge), Instagram Reels (bottom edge), YouTube Shorts (bottom edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 3.15,
+        "lastSeen": 53.55,
+        "occurrences": 8,
+        "heldMs": 0,
+        "times": [
+          3.15,
+          9.45,
+          15.75,
+          22.05,
+          28.35,
+          34.65,
+          47.25,
+          53.55
+        ]
+      },
+      {
+        "selector": "p.lbl",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 874.67,
+          "y": 331.95,
+          "width": 78.56,
+          "height": 14.84
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 874.67,
+          "top": 331.95,
+          "right": 953.23,
+          "bottom": 346.79,
+          "width": 78.56,
+          "height": 14.84
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "TU CÁMARA",
+        "message": "<p> \"TU CÁMARA\" is outside the safe area: YouTube Shorts (right edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 47.25,
+        "occurrences": 7,
+        "heldMs": 0,
+        "times": [
+          9.45,
+          15.75,
+          22.05,
+          28.35,
+          34.65,
+          40.95,
+          47.25
+        ]
+      },
+      {
+        "selector": "#s2-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s2.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 504.66,
+          "height": 39
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 604.66,
+          "bottom": 363,
+          "width": 504.66,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Mi cuenta → Mis entradas",
+        "message": "<p> \"Mi cuenta → Mis entradas\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 9.45,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          9.45
+        ]
+      },
+      {
+        "selector": "#s2-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s2.html",
+        "bbox": {
+          "x": 100,
+          "y": 383,
+          "width": 605.72,
+          "height": 106
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 100,
+          "top": 383,
+          "right": 705.72,
+          "bottom": 489,
+          "width": 605.72,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Antes del evento",
+        "message": "<h1> \"Antes del evento\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 9.45,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          9.45
+        ]
+      },
+      {
+        "selector": "#ph1-l",
+        "dataAttributes": {},
+        "sourceFile": "compositions/rail.html",
+        "bbox": {
+          "x": 100,
+          "y": 208,
+          "width": 139.36,
+          "height": 39
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 100,
+          "top": 208,
+          "right": 239.36,
+          "bottom": 247,
+          "width": 139.36,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Sellado",
+        "message": "<b> \"Sellado\" is outside the safe area: TikTok (left and top edges), Instagram Reels (top edge), YouTube Shorts (top edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 40.95,
+        "occurrences": 6,
+        "heldMs": 0,
+        "times": [
+          9.45,
+          15.75,
+          22.05,
+          28.35,
+          34.65,
+          40.95
+        ]
+      },
+      {
+        "selector": "#ph2-l",
+        "dataAttributes": {},
+        "sourceFile": "compositions/rail.html",
+        "bbox": {
+          "x": 308,
+          "y": 208,
+          "width": 124.19,
+          "height": 39
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 308,
+          "top": 208,
+          "right": 432.19,
+          "bottom": 247,
+          "width": 124.19,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Activo",
+        "message": "<b> \"Activo\" is outside the safe area: TikTok (top edge), Instagram Reels (top edge), YouTube Shorts (top edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 40.95,
+        "occurrences": 6,
+        "heldMs": 0,
+        "times": [
+          9.45,
+          15.75,
+          22.05,
+          28.35,
+          34.65,
+          40.95
+        ]
+      },
+      {
+        "selector": "#ph3-l",
+        "dataAttributes": {},
+        "sourceFile": "compositions/rail.html",
+        "bbox": {
+          "x": 516,
+          "y": 208,
+          "width": 112.69,
+          "height": 39
+        },
+        "time": 9.45,
+        "rect": {
+          "left": 516,
+          "top": 208,
+          "right": 628.69,
+          "bottom": 247,
+          "width": 112.69,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Usado",
+        "message": "<b> \"Usado\" is outside the safe area: TikTok (top edge), Instagram Reels (top edge), YouTube Shorts (top edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 9.45,
+        "lastSeen": 40.95,
+        "occurrences": 6,
+        "heldMs": 0,
+        "times": [
+          9.45,
+          15.75,
+          22.05,
+          28.35,
+          34.65,
+          40.95
+        ]
+      },
+      {
+        "selector": "#s3-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s3.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 241.06,
+          "height": 39
+        },
+        "time": 15.75,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 341.06,
+          "bottom": 363,
+          "width": 241.06,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "En la puerta",
+        "message": "<p> \"En la puerta\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 15.75,
+        "lastSeen": 15.75,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          15.75
+        ]
+      },
+      {
+        "selector": "#s3-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s3.html",
+        "bbox": {
+          "x": 100,
+          "y": 383,
+          "width": 577.2,
+          "height": 106
+        },
+        "time": 15.75,
+        "rect": {
+          "left": 100,
+          "top": 383,
+          "right": 677.2,
+          "bottom": 489,
+          "width": 577.2,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Brillo al máximo",
+        "message": "<h1> \"Brillo al máximo\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 15.75,
+        "lastSeen": 15.75,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          15.75
+        ]
+      },
+      {
+        "selector": "#s4-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s4.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 390.11,
+          "height": 39
+        },
+        "time": 22.05,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 490.11,
+          "bottom": 363,
+          "width": 390.11,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Lo que ve Seguridad",
+        "message": "<p> \"Lo que ve Seguridad\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 22.05,
+        "lastSeen": 22.05,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          22.05
+        ]
+      },
+      {
+        "selector": "#s4-head3",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s4.html",
+        "bbox": {
+          "x": 100,
+          "y": 383.72,
+          "width": 465.36,
+          "height": 106
+        },
+        "time": 22.05,
+        "rect": {
+          "left": 100,
+          "top": 383.72,
+          "right": 565.36,
+          "bottom": 489.72,
+          "width": 465.36,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Y con tu foto",
+        "message": "<h1> \"Y con tu foto\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 22.05,
+        "lastSeen": 22.05,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          22.05
+        ]
+      },
+      {
+        "selector": "#s5-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s5.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 398.14,
+          "height": 39
+        },
+        "time": 28.35,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 498.14,
+          "bottom": 363,
+          "width": 398.14,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Si sos entrenador/a",
+        "message": "<p> \"Si sos entrenador/a\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 28.35,
+        "lastSeen": 28.35,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          28.35
+        ]
+      },
+      {
+        "selector": "#s5-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s5.html",
+        "bbox": {
+          "x": 100,
+          "y": 383,
+          "width": 586.44,
+          "height": 106
+        },
+        "time": 28.35,
+        "rect": {
+          "left": 100,
+          "top": 383,
+          "right": 686.44,
+          "bottom": 489,
+          "width": 586.44,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Un QR por puesto",
+        "message": "<h1> \"Un QR por puesto\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 28.35,
+        "lastSeen": 34.65,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          28.35,
+          34.65
+        ]
+      },
+      {
+        "selector": "#s5-kick2",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s5.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 366.7,
+          "height": 39
+        },
+        "time": 34.65,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 466.7,
+          "bottom": 363,
+          "width": 366.7,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Si mostrás el otro",
+        "message": "<p> \"Si mostrás el otro\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 34.65,
+        "lastSeen": 34.65,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          34.65
+        ]
+      },
+      {
+        "selector": "#s7-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s7.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 187.47,
+          "height": 39
+        },
+        "time": 40.95,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 287.47,
+          "bottom": 363,
+          "width": 187.47,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Al entrar",
+        "message": "<p> \"Al entrar\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 40.95,
+        "lastSeen": 40.95,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          40.95
+        ]
+      },
+      {
+        "selector": "#s7-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s7.html",
+        "bbox": {
+          "x": 100,
+          "y": 407,
+          "width": 491.92,
+          "height": 106
+        },
+        "time": 40.95,
+        "rect": {
+          "left": 100,
+          "top": 407,
+          "right": 591.92,
+          "bottom": 513,
+          "width": 491.92,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "El QR se apaga",
+        "message": "<h1> \"El QR se apaga\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 40.95,
+        "lastSeen": 40.95,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          40.95
+        ]
+      },
+      {
+        "selector": "#s8-kick",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s8.html",
+        "bbox": {
+          "x": 100,
+          "y": 324,
+          "width": 177.83,
+          "height": 39
+        },
+        "time": 47.25,
+        "rect": {
+          "left": 100,
+          "top": 324,
+          "right": 277.83,
+          "bottom": 363,
+          "width": 177.83,
+          "height": 39
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Sin señal",
+        "message": "<p> \"Sin señal\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 47.25,
+        "lastSeen": 47.25,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          47.25
+        ]
+      },
+      {
+        "selector": "#s8-head",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s8.html",
+        "bbox": {
+          "x": 100,
+          "y": 383,
+          "width": 445.91,
+          "height": 106
+        },
+        "time": 47.25,
+        "rect": {
+          "left": 100,
+          "top": 383,
+          "right": 545.91,
+          "bottom": 489,
+          "width": 445.91,
+          "height": 106
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Igual entrás",
+        "message": "<h1> \"Igual entrás\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 47.25,
+        "lastSeen": 47.25,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          47.25
+        ]
+      },
+      {
+        "selector": "#s9-l1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s9.html",
+        "bbox": {
+          "x": 100,
+          "y": 1083,
+          "width": 275.17,
+          "height": 48
+        },
+        "time": 53.55,
+        "rect": {
+          "left": 100,
+          "top": 1083,
+          "right": 375.17,
+          "bottom": 1131,
+          "width": 275.17,
+          "height": 48
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "Brillo al máximo",
+        "message": "<li> \"Brillo al máximo\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 53.55,
+        "lastSeen": 53.55,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          53.55
+        ]
+      },
+      {
+        "selector": "#s9-l2",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s9.html",
+        "bbox": {
+          "x": 100,
+          "y": 1160,
+          "width": 172.64,
+          "height": 48
+        },
+        "time": 53.55,
+        "rect": {
+          "left": 100,
+          "top": 1160,
+          "right": 272.64,
+          "bottom": 1208,
+          "width": 172.64,
+          "height": 48
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "DNI a mano",
+        "message": "<li> \"DNI a mano\" is outside the safe area: TikTok (left edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 53.55,
+        "lastSeen": 53.55,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          53.55
+        ]
+      },
+      {
+        "selector": "#s9-l3",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s9.html",
+        "bbox": {
+          "x": 100,
+          "y": 1237,
+          "width": 382.81,
+          "height": 48
+        },
+        "time": 53.55,
+        "rect": {
+          "left": 100,
+          "top": 1237,
+          "right": 482.81,
+          "bottom": 1285,
+          "width": 382.81,
+          "height": 48
+        },
+        "code": "outside_safe_zone",
+        "severity": "warning",
+        "text": "PDF por si no hay señal",
+        "message": "<li> \"PDF por si no hay señal\" is outside the safe area: TikTok (left and bottom edges), Instagram Reels (bottom edge), YouTube Shorts (bottom edge).",
+        "fixHint": "Move the text inside the safe area, or mark text meant to sit there with data-layout-allow-safe-zone.",
+        "firstSeen": 53.55,
+        "lastSeen": 53.55,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          53.55
+        ]
+      }
+    ],
+    "duration": 56.7,
+    "samples": [
+      3.15,
+      9.45,
+      15.75,
+      22.05,
+      28.35,
+      34.65,
+      40.95,
+      47.25,
+      53.55
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 23,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      3.15,
+      15.75,
+      28.35,
+      40.95,
+      53.55
+    ],
+    "checked": 24,
+    "passed": 24
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 454
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}

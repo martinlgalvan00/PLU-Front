@@ -35,6 +35,7 @@ import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBo
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
 import AdminEventTeamLive from '../../components/admin/AdminEventTeamLive.jsx'
 import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
+import DoorSheetWorkbook from '../../components/admin/DoorSheetWorkbook.jsx'
 import AdminEventDocuments from '../../components/admin/AdminEventDocuments.jsx'
 import AdminEventExports from '../../components/admin/AdminEventExports.jsx'
 import AdminEventStructureEditor from '../../components/admin/AdminEventStructureEditor.jsx'
@@ -419,6 +420,7 @@ export default function EventsSection({
   // Cierre del evento (caja y resultado): lectura de Finanzas de toda la
   // organización. Una cuenta por evento nunca lo ve.
   canViewEventClosing = false,
+  canSeeRevenue = false,
   canManageUsers,
   // Equipo de puerta del evento: lo gestionan quienes administran usuarios Y el
   // organizador (con `admin.event_team.write`) sobre sus eventos. Sin valor, vale
@@ -1933,6 +1935,7 @@ export default function EventsSection({
           canSetTicketWindow={canSetTicketWindow}
           canReadResults={canReadResults}
           canViewEventClosing={canViewEventClosing && !eventScoped}
+          canSeeRevenue={canSeeRevenue}
           canWriteResults={canWriteResults}
           editor={
             formOpen && draft.id && EDITOR_SECTIONS.has(consoleSection) ? (
@@ -2198,11 +2201,19 @@ export default function EventsSection({
                           label: t('admin.eventEditor.security.chapterPaper'),
                           hint: t('admin.eventEditor.security.chapterPaperHint'),
                           keepAlive: true,
+                          // Plan B completo: bajar la planilla de todos, subirla marcada
+                          // y, abajo, la carga por líneas de un listado en papel.
                           content: (
-                            <AdminPaperDigitization
-                              key={`paper-${selectedEvent.id}`}
-                              eventSlug={selectedEvent.slug}
-                            />
+                            <div className="admin-event-workspace__security-stack">
+                              <DoorSheetWorkbook
+                                key={`door-sheet-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                              <AdminPaperDigitization
+                                key={`paper-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                            </div>
                           ),
                         },
                       ]

@@ -108,11 +108,17 @@ async function scheduleRetry(entry, failure, now) {
   if (TRANSIENT_FAILURES.has(failure)) {
     const transientCount = (entry.transientCount ?? 0) + 1
     const nextAttemptAt = new Date(now + nextRetryDelayMs(transientCount)).toISOString()
+    // Cuándo salió este envío sin respuesta: si el servidor igual lo guardó,
+    // el PLU06 del reenvío se reconoce como propio por esta hora
+    // (isSameQueuedAdmission), no por la cuenta sola.
+    const sentAt = new Date(doorNow()).toISOString()
     await updatePending(entry.localId, {
       transientCount,
       status: 'pending',
       nextAttemptAt,
       lastError: failure,
+      firstSentAt: entry.firstSentAt ?? sentAt,
+      lastSentAt: sentAt,
     })
     return {
       localId: entry.localId,
@@ -163,18 +169,31 @@ function entryDayKey(entry) {
 const OWN_ADMISSION_SKEW_MS = 60_000
 
 /**
- * El PLU06 es este mismo ingreso (llegó antes y se perdió la respuesta) solo si
- * lo registró esta cuenta DESPUÉS del escaneo offline. Uno anterior es otro
- * ingreso: la misma captura del QR escaneada en vivo y después sin señal. Eso
- * es un doble ingreso y va a conflictos. El servidor guarda su propia hora al
- * sincronizar; `queuedAt` ya es la hora del teléfono corregida con la del servidor.
+ * El PLU06 es este mismo ingreso (llegó y se perdió la respuesta) solo si esta
+ * cuenta lo registró cuando este teléfono lo estaba mandando: junto al escaneo
+ * (el intento en vivo que agotó su tiempo y cayó a la cola) o entre los envíos
+ * de la cola que quedaron sin respuesta. La cuenta puede estar abierta en otro
+ * teléfono, y el servidor solo sabe decir "fue esta cuenta": un ingreso de la
+ * misma cuenta fuera de esos momentos es otro escaneo del mismo QR (una
+ * captura reenviada, otro puesto sin señal). Eso es un doble ingreso y va a
+ * conflictos, no a "sincronizado". Uno anterior al escaneo también.
+ * El servidor guarda su propia hora al sincronizar; `queuedAt` y los envíos
+ * ya son la hora del teléfono corregida con la del servidor.
  */
 function isSameQueuedAdmission(checkIn, entry) {
   if (!isOwnLostAdmission(checkIn, { retried: true })) return false
   const at = Date.parse(checkIn?.at ?? '')
   const queued = Date.parse(entry?.queuedAt ?? '')
   if (!Number.isFinite(at) || !Number.isFinite(queued)) return false
-  return at >= queued - OWN_ADMISSION_SKEW_MS
+  if (at < queued - OWN_ADMISSION_SKEW_MS) return false
+  if (at <= queued + OWN_ADMISSION_SKEW_MS) return true
+  const firstSent = Date.parse(entry?.firstSentAt ?? '')
+  const lastSent = Date.parse(entry?.lastSentAt ?? '')
+  if (!Number.isFinite(firstSent) || !Number.isFinite(lastSent)) return false
+  return (
+    at >= firstSent - CHECKIN_SYNC.syncRequestTimeoutMs - OWN_ADMISSION_SKEW_MS &&
+    at <= lastSent + OWN_ADMISSION_SKEW_MS
+  )
 }
 
 // Mismo formato que acepta el servidor (Idempotency-Key).
@@ -191,9 +210,38 @@ export const PANEL_SYNC_API = Object.freeze({
   registration: (entry, options) => checkInRegistration(entry.registrationId, entry.gate, options),
 })
 
+/**
+ * Un 2xx prueba el ingreso solo si trae su fila (`checkIn.id`; con el motor
+ * puede venir dentro del veredicto). Cualquier otro 2xx — un cuerpo vacío, una
+ * página de un intermediario, una versión del servidor que responde otra cosa —
+ * no dice que la persona quedó registrada, y darlo por sincronizado borraría
+ * de la cola un ingreso que el servidor no tiene.
+ */
+function confirmsAdmission(response) {
+  return Boolean(response?.checkIn?.id ?? response?.accreditation?.checkIn?.id)
+}
+
+/**
+ * Un 404 o un 409 es un veredicto sobre este ingreso solo si lo firma la API
+ * con su código (PLU02, PLU06, PLU15…). Sin código es otra cosa: una ruta que
+ * no existe en el despliegue, un proxy, una respuesta cortada. Eso no descarta
+ * a nadie de la cola.
+ */
+function isSignedVerdict(error) {
+  const body = error?.body
+  return Boolean(body && typeof body === 'object' && (body.code || body.alreadyUsed))
+}
+
 async function syncEntry(entry, now, api = PANEL_SYNC_API) {
+  // Un ingreso de otra jornada también sale: el servidor lo deja a revisión
+  // (PLU17) y lo anota en el rastro, así el centro de control lo ve entre los
+  // rechazados al sincronizar. Cerrarlo acá sin mandarlo borraba del teléfono
+  // a alguien que entró sin que quedara rastro en ningún lado. Solo si no hay
+  // hora del escaneo (sin ella el servidor no puede saber que fue otro día) se
+  // cierra en el teléfono, para no consumir la jornada de hoy.
   const day = entryDayKey(entry)
-  if (day && day !== competitorAccessWindowKey(new Date(now))) {
+  const hasScanTime = typeof entry.queuedAt === 'string' && Number.isFinite(Date.parse(entry.queuedAt))
+  if (day && !hasScanTime && day !== competitorAccessWindowKey(new Date(now))) {
     return closeEntry(entry, 'rejected', 'previous_day')
   }
 
@@ -206,11 +254,12 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
   // jornada lo deja para revisión (PLU17) en vez de quemar el de hoy.
   const offlineScannedAt = typeof entry.queuedAt === 'string' ? entry.queuedAt : undefined
   try {
+    let response
     if (entry.kind === 'ticket') {
       const reason = typeof entry.reason === 'string' ? entry.reason.trim() : ''
       const forced =
         (entry.force === 'validity' || entry.force === 'zone') && reason.length >= 8
-      await api.ticket(entry, {
+      response = await api.ticket(entry, {
         eventSlug: entry.eventSlug,
         offlineScannedAt,
         timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
@@ -218,15 +267,22 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
         ...(forced ? { force: entry.force, reason } : {}),
       })
     } else {
-      await api.registration(entry, {
+      response = await api.registration(entry, {
         eventSlug: entry.eventSlug,
         offlineScannedAt,
         timeoutMs: CHECKIN_SYNC.syncRequestTimeoutMs,
         ...(idempotencyKey ? { idempotencyKey } : {}),
       })
     }
+    // Se reintenta con la misma clave: si el servidor sí lo había guardado,
+    // vuelve como el propio ingreso; si no, lo registra. Gasta intentos, y al
+    // agotarlos queda en la cola a la vista, nunca como "sincronizado".
+    if (!confirmsAdmission(response)) return scheduleRetry(entry, 'unconfirmed', now)
   } catch (error) {
     const failure = classifyCheckinFailure(error)
+    if ((failure === 'not_found' || failure === 'rejected') && !isSignedVerdict(error)) {
+      return scheduleRetry(entry, 'unsigned', now)
+    }
     switch (failure) {
       case 'other_event':
         outcome = 'rejected'
@@ -249,11 +305,17 @@ async function syncEntry(entry, now, api = PANEL_SYNC_API) {
         } else if (isAlreadyAdmittedConflict(error)) {
           // Ya estaba registrado por esta misma cuenta: es este ingreso, que
           // llegó antes y cuya respuesta se perdió. Queda sincronizado.
-          // Con el motor (`accreditation` en la respuesta) eso no puede pasar:
-          // el propio ingreso vuelve como replay 200 bajo la misma clave, así
-          // que un PLU06 es siempre otro ingreso (otro teléfono, misma cuenta).
+          // Con el motor (`accreditation` en la respuesta), el envío de esta
+          // misma entrada vuelve como replay 200 bajo su clave. Un PLU06 puede
+          // ser igual el propio ingreso registrado con OTRA clave: el escaneo
+          // en vivo que quedó en duda y el puesto pasó a la cola sin señal.
+          // Se toma por propio solo si el servidor confirma que fue este
+          // teléfono (`byThisDevice`); sin ese dato, como antes, es conflicto
+          // (la misma cuenta puede estar en otro teléfono).
           const viaEngine = Boolean(error?.body?.accreditation)
-          outcome = !viaEngine && isSameQueuedAdmission(existingCheckIn(error), entry) ? 'ok' : 'conflict'
+          const previous = existingCheckIn(error)
+          const own = isSameQueuedAdmission(previous, entry) && (!viaEngine || previous?.byThisDevice === true)
+          outcome = own ? 'ok' : 'conflict'
           reason = outcome === 'ok' ? null : (error?.body?.code ?? null)
         } else {
           outcome = 'rejected'

@@ -127,20 +127,42 @@
   }
 }
 
-/* Pulso puntual para indicadores de estado (pendiente/alerta en admin) —
-   no usar en elementos decorativos del sitio público. */
+/* Indicadores de estado "en vivo" / "pendiente". Solo transform + opacity
+   (composición en GPU, sin repintar).
+
+   `pulse-ring`: respiro del punto mismo. Antes este nombre estaba definido
+   dos veces —acá (el punto crecía x2.2 y se apagaba: desaparecía 1,6 s de
+   cada 2) y en event-countdown.css (con box-shadow, que repinta por
+   cuadro)— y como los keyframes son globales ganaba el último CSS cargado:
+   el mismo punto se veía distinto según la página visitada antes.
+
+   `plu-live-ring`: halo que sale del punto, para un `::after` (`.live-dot`
+   o un punto con `position: relative`). El punto queda firme y el halo es
+   el que se expande y se apaga.
+
+   No usar en decoración: solo estados reales (en vivo, pendiente). */
 @keyframes pulse-ring {
-  0% {
-    transform: scale(1);
-    opacity: 0.7;
-  }
-  80% {
-    transform: scale(2.2);
-    opacity: 0;
-  }
+  0%,
   100% {
-    transform: scale(2.2);
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes plu-live-ring {
+  from {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+
+  to {
     opacity: 0;
+    transform: scale(2.8);
   }
 }
 
@@ -309,20 +331,6 @@
     transition: none;
   }
 
-  .hero--design .hero__copy-inner > *,
-  .hero--design .hero__metric,
-  .hero--design .hero__proof,
-  .hero-status-card,
-  .hero-status-card__live-dot {
-    animation: none !important;
-    opacity: 1;
-    transform: none;
-    transition: none !important;
-  }
-
-  .hero--design.is-animate .hero-meta__date,
-  .hero--design.is-animate .hero-meta__copy,
-  .hero--design.is-animate .hero-meta__go,
   .site-header__drawer.is-open .site-header__drawer-foot,
   .motion-surface,
   .event-card,
@@ -353,4 +361,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Foto diferida esperando su llegada (src/components/ui/imageReveal.js): oculta
+   hasta que baja y se decodifica; ahí se funde a su opacidad propia. El
+   !important gana a la opacidad que la foto tenga por clase o por animación. */
+img[data-reveal='pending'] {
+  opacity: 0 !important;
 }

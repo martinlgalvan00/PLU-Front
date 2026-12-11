@@ -44,11 +44,11 @@ afterEach(() => {
   fetchCommunitySpotlight.mockReset()
 })
 
-function renderSpotlight() {
+function renderSpotlight(props = {}) {
   return render(
     <I18nProvider>
       <MotionProvider>
-        <CommunitySpotlight onNavigate={vi.fn()} />
+        <CommunitySpotlight onNavigate={vi.fn()} {...props} />
       </MotionProvider>
     </I18nProvider>,
   )
@@ -64,10 +64,13 @@ describe('CommunitySpotlight — métricas en cero', () => {
 
     const { container } = renderSpotlight()
 
+    // Cargado y sin afiliados públicos: la sección queda en una columna, sin
+    // la del padrón diciendo "todavía no hay".
     await waitFor(() => {
-      expect(container.querySelector('.community-spotlight__roster')?.getAttribute('aria-busy')).toBeNull()
+      expect(container.querySelector('.community-spotlight--solo')).not.toBeNull()
     })
 
+    expect(container.querySelector('.community-spotlight__roster')).toBeNull()
     expect(container.querySelector('.community-spotlight__stats')).toBeNull()
     expect(screen.queryByText('00')).toBeNull()
   })
@@ -90,5 +93,36 @@ describe('CommunitySpotlight — métricas en cero', () => {
     expect(screen.getByText('Gimnasios')).toBeTruthy()
     expect(screen.getByText('Provincias')).toBeTruthy()
     expect(screen.queryByText('Afiliados')).toBeNull()
+  })
+})
+
+describe('CommunitySpotlight — sin nada que mostrar', () => {
+  it('avisa con onEmpty si no hay padrón ni cifras (la portada oculta la sección)', async () => {
+    fetchCommunitySpotlight.mockResolvedValue({
+      members: [],
+      stats: { activeGymCount: 0, memberCount: 0, provinceCount: 0 },
+      source: 'supabase',
+    })
+    const onEmpty = vi.fn()
+
+    renderSpotlight({ onEmpty })
+
+    await waitFor(() => expect(onEmpty).toHaveBeenCalledTimes(1))
+  })
+
+  it('no avisa si hay cifras reales aunque no haya padrón', async () => {
+    fetchCommunitySpotlight.mockResolvedValue({
+      members: [],
+      stats: { activeGymCount: 4, memberCount: 0, provinceCount: 0 },
+      source: 'supabase',
+    })
+    const onEmpty = vi.fn()
+
+    const { container } = renderSpotlight({ onEmpty })
+
+    await waitFor(() => {
+      expect(container.querySelector('.community-spotlight__stats')).not.toBeNull()
+    })
+    expect(onEmpty).not.toHaveBeenCalled()
   })
 })

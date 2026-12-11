@@ -1,0 +1,83 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #101e30; }
+    .stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: radial-gradient(120% 70% at 50% 30%, #f7f9fc 0%, #dfe6ee 100%); }
+    .win { position: absolute; left: 0; top: 70px; width: 1080px; height: 1180px; overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 56px); mask-image: linear-gradient(to bottom, transparent 0, #000 56px); }
+    .drift { position: absolute; left: 0; top: 0; width: 1080px; height: 1180px; }
+    .cam { position: absolute; left: -60px; top: -70px; width: 1080px; height: 1920px; }
+    .win { left: 60px; width: 960px; border-radius: 34px; -webkit-mask-image: none; mask-image: none;
+      transform-origin: 50% 100%; box-shadow: 0 0 0 1px rgba(16,30,48,.14), 0 30px 70px rgba(16,30,48,.3); }
+    .spot { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 14px; border: 3px solid #ffd84d; opacity: 0; transform-origin: 50% 50%;
+      box-shadow: 0 0 0 3px rgba(5,7,10,.35), 0 0 0 4000px rgba(5,7,10,.5); }
+    .phone { background: transparent; box-shadow: none; border-radius: 0; }
+    .lbl { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 1268px; opacity: 0;
+      display: flex; align-items: center; gap: 16px; padding: 12px 30px 12px 12px; border-radius: 999px; background: #ffffff;
+      color: #0b111a; font: 700 38px/1.1 "Poppins", sans-serif; box-shadow: 0 0 0 1px rgba(16,30,48,.1), 0 12px 28px rgba(16,30,48,.22); }
+    .lbl b { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffd84d; font-size: 32px; }
+    .screen { border-radius: 0; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 30px 60px rgba(16,30,48,.18); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #f5faff; }
+    .screen video, .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(16,30,48,.18); border: 3px solid rgba(16,30,48,.7); }
+    .txt { position: absolute; left: 72px; top: 168px; width: 936px; }
+    .k { margin: 0 0 12px; font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #194f91; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 76px; line-height: .95; text-transform: uppercase; white-space: nowrap; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .seam { position: absolute; left: 0; top: 1250px; width: 1080px; height: 670px; background: #05070a; box-shadow: 0 -1px 0 rgba(220,231,240,.14); }
+    .flash { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    .flash > i { position: absolute; inset: 0; background: #f5faff; opacity: 0; }
+    .flash.dark > i { background: #05070a; }
+  </style>
+  <div id="root" data-composition-id="seguridad" data-width="1080" data-height="1920">
+    <div id="seguridad-stage" class="stage">
+      <div id="seguridad-win" class="win">
+        <div id="seguridad-drift" class="drift">
+        <div id="seguridad-cam" class="cam">
+          <div class="phone">
+            <div class="screen">
+            <video id="seguridad-v0" class="clip" src="assets/capturas/gate.mp4" muted playsinline
+              data-start="0" data-duration="3.15" data-media-start="1.75"></video>
+            <video id="seguridad-v1" class="clip" src="assets/capturas/athlete.mp4" muted playsinline
+              data-start="3.15" data-duration="3.227" data-media-start="1.45"></video>
+              <div id="seguridad-spot" class="spot"></div>
+
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="seguridad-l0" class="lbl"><b>8</b>Seguridad ve tu ficha</div>
+
+      
+      
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#seguridad-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    gsap.set("#seguridad-drift", { transformOrigin: "50% 45%" });
+    tl.set("#seguridad-cam", {"x":-270.75,"y":-796.2,"scale":1.5}, 0);
+    tl.to("#seguridad-cam", { ...{"x":-270.75,"y":-951,"scale":1.5}, duration: 0.55, ease: "power2.inOut" }, 3.43);
+    
+    
+    gsap.set("#seguridad-win", { transformPerspective: 2200, transformOrigin: "50% 50%" });
+    tl.fromTo("#seguridad-win", { rotationY: -90, scale: 0.96 }, { rotationY: 0, scale: 1, duration: 0.45, ease: "power2.out" }, 0);
+    tl.to("#seguridad-win", { x: -1040, duration: 0.36, ease: "power2.in" }, 6.017);
+    tl.set("#seguridad-spot", {"left":68.8,"top":185.76,"width":533.2,"height":540.08}, 0.94);
+    tl.fromTo("#seguridad-spot", { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power2.out" }, 0.94);
+    tl.to("#seguridad-spot", { opacity: 0, duration: 0.18 }, 3.15);
+    tl.set("#seguridad-spot", {"left":68.8,"top":409.36,"width":533.2,"height":299.28}, 3.88);
+    tl.fromTo("#seguridad-spot", { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power2.out" }, 3.88);
+    tl.to("#seguridad-spot", { opacity: 0, duration: 0.2 }, 5.957);
+    tl.fromTo("#seguridad-l0", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.25);
+    tl.to("#seguridad-l0", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 5.907);
+    tl.set({}, {}, 6.377);
+    window.__timelines["seguridad"] = tl;
+  </script>
+</template>

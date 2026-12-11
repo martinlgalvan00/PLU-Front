@@ -75,7 +75,13 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
     const rows = [
       // Un juego de dos credenciales (una sola persona) y dos entradas sueltas.
       { key: 'bundleMain', bundle_id: bundleId, is_primary_credential: true },
-      { key: 'bundleExtra', bundle_id: bundleId, is_primary_credential: false },
+      {
+        key: 'bundleExtra',
+        bundle_id: bundleId,
+        is_primary_credential: false,
+        credential_label: 'ENTRENADOR',
+        credential_scopes: ['athletes_coaches'],
+      },
       { key: 'gate', bundle_id: null, is_primary_credential: true },
       { key: 'paper', bundle_id: null, is_primary_credential: true },
     ]
@@ -92,6 +98,9 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
           unit_price: 1000,
           bundle_id: row.bundle_id,
           is_primary_credential: row.is_primary_credential,
+          ...(row.credential_label
+            ? { credential_label: row.credential_label, credential_scopes: row.credential_scopes }
+            : {}),
           ...window,
         })
         .select('id, qr_token')
@@ -160,15 +169,21 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
   })
 
   it('cuenta personas, separa el papel de los conflictos y no lo lista como puesto', async () => {
-    // Las dos credenciales del juego entran: es UNA persona.
-    for (const key of ['bundleMain', 'bundleExtra']) {
-      await rpc('staff_check_in_ticket', {
-        p_qr_token: tickets[key].qr_token,
-        p_gate: 'Puerta Norte',
-        p_actor: 'test',
-        p_zone_scope: null,
-      })
-    }
+    // Las dos credenciales del juego entran, cada una en su zona: es UNA
+    // persona. En la puerta general el juego deja pasar a una sola
+    // (20280115100000), así que la segunda es la de la entrada en calor.
+    await rpc('staff_check_in_ticket', {
+      p_qr_token: tickets.bundleMain.qr_token,
+      p_gate: 'Puerta Norte',
+      p_actor: 'test',
+      p_zone_scope: 'gate_tickets',
+    })
+    await rpc('staff_check_in_ticket', {
+      p_qr_token: tickets.bundleExtra.qr_token,
+      p_gate: 'Puerta Norte',
+      p_actor: 'test',
+      p_zone_scope: 'athletes_coaches',
+    })
     // Un segundo escaneo de la misma entrada no suma una persona.
     await expect(
       rpc('staff_check_in_ticket', {
@@ -180,17 +195,20 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
     ).rejects.toMatchObject({ code: 'PLU06' })
 
     const now = new Date().toISOString()
+    // Lo que sube la cola de un puesto lo graba el servidor (evidence
+    // 'server'): solo eso cuenta como sin señal o conflicto (20280121100000).
     const telemetry = [
       { outcome: 'checked_in', device_id: 'dev-1', offline: false, actor_label: 'Puesto 1' },
-      { outcome: 'checked_in', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1' },
-      { outcome: 'already_used', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1' },
+      { outcome: 'checked_in', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1', evidence: 'server' },
+      { outcome: 'already_used', device_id: 'dev-1', offline: true, actor_label: 'Puesto 1', evidence: 'server' },
       { outcome: 'checked_in', device_id: `paper:${list}`, offline: true, actor_label: 'Coord' },
+      // Sin error_code: tiene que contar como inválido igual.
       { outcome: 'invalid', device_id: `paper:${list}`, offline: true, actor_label: 'Coord' },
     ].map((row) => ({
+      evidence: 'operator',
       ...row,
       event_id: eventId,
       kind: 'ticket',
-      evidence: 'operator',
       gate: 'Puerta Norte',
       client_id: randomUUID(),
       scanned_at: now,
@@ -218,8 +236,10 @@ describe('Command Center y hora de planilla (RPC reales)', () => {
       paperAdmitted: 1,
       paperRejected: 1,
     })
+    // Los puestos se agrupan por cuenta (20280121100000): el mismo teléfono en
+    // vivo y desde su cola es un solo puesto, con la etiqueta de la cuenta.
     const stations = snapshot.stations.map((station) => station.station)
-    expect(stations).toEqual(['dev-1'])
+    expect(stations).toEqual(['Puesto 1'])
     expect(snapshot.stations[0]).toMatchObject({ scansToday: 3, admittedToday: 2, offlineToday: 2 })
 
     const gates = Object.fromEntries(snapshot.byGate.map((row) => [row.gate, row.count]))

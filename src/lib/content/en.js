@@ -6,15 +6,6 @@ export const HOME_STATS = [
   { value: 'PLU USA', label: 'International standard' },
 ]
 
-/** Quick-access band under the hero — federation IA */
-export const HOME_QUICK_LINKS = [
-  { key: 'members', labelKey: 'nav.members' },
-  { key: 'events', labelKey: 'nav.calendarOfficial' },
-  { key: 'results', labelKey: 'nav.results' },
-  { key: 'records', labelKey: 'nav.records' },
-  { key: 'rulebook', labelKey: 'nav.rulebook' },
-]
-
 export const ABOUT_INTRO = {
   eyebrow: 'About us',
   title: 'One standard to affiliate, compete and publish.',
@@ -34,14 +25,12 @@ export const HOME_MEMBERSHIP = {
   description:
     'Pay online, get a QR credential on your profile, and access the official calendar under the PLU USA standard.',
   cta: 'View plans',
-  planLabel: 'Annual membership',
   seasonNote: '26/27 season',
   cardCta: 'Join',
 }
 
 export const HOME_RESULTS = {
   eyebrow: 'Results',
-  status: 'Pending',
   title: 'Official ranking, after each meet closes.',
   description: 'Categories, totals and season archive — with export ready for PLU USA.',
   metaEvent: 'Pitbull Classic',
@@ -67,7 +56,6 @@ export const HOME_COMMUNITY = {
   description: 'Affiliate venues and members competing on the official PLU Argentina calendar.',
   cta: 'View community',
   recentLabel: 'Recent members',
-  emptyRecentLabel: 'No active public members yet.',
   loadingRecentLabel: 'Loading recent members…',
   liveLabel: 'Live',
   visualCaption: 'Community gallery · coming soon',
@@ -235,7 +223,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
 ]
 
 export const MEMBERSHIP_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2847',
   season: '26/27 season',
   status: 'Active membership',
@@ -364,7 +352,7 @@ export const PITBULL_CLASSIC = {
   dateShort: 'Dec 12–13, 2026',
   dateDay: '12–13',
   dateMonth: 'Dec',
-  venue: 'La Troupe Multiespacio',
+  venue: 'La Troupé multieventos',
   location: 'Banfield, Buenos Aires',
   slots: 200,
   registered: 48,
@@ -413,7 +401,7 @@ export const PITBULL_BENEFITS_SPECTATORS = [
     id: 'show',
     icon: 'Ticket',
     title: 'General admission',
-    desc: 'Two competition days at La Troupe Multiespacio, Banfield.',
+    desc: 'Two competition days at La Troupé multieventos, Banfield.',
   },
   {
     id: 'access',
@@ -544,7 +532,7 @@ export const PITBULL_CATEGORY_CARDS = [
 ]
 
 export const PITBULL_CREDENTIAL_SAMPLE = {
-  athlete: 'Agustin Di Santo',
+  athlete: 'Your name',
   affiliateCode: 'PA-2609',
 }
 
@@ -823,3 +811,233 @@ export const ADMIN_NAV_GROUPS = [
 ]
 
 export const ADMIN_SECTIONS = ADMIN_NAV_GROUPS.flatMap((group) => group.items)
+
+/** National Championship — copy for /competencias/nacional (see es.js). */
+export const NATIONAL_CHAMPIONSHIP = {
+  meta: {
+    eyebrow: 'National Championship',
+    edition: '{year} edition',
+    pending: 'To be confirmed',
+    sourcesLabel: 'Official source',
+    updatedLabel: 'Information as published officially',
+  },
+  phases: {
+    announced: 'Announced',
+    registration_open: 'Registration open',
+    registration_closed: 'Registration closed',
+    in_progress: 'In competition',
+    finished: 'Finished',
+    results_published: 'Results published',
+  },
+  hero: {
+    titleLead: 'National Championship',
+    titleAccent: 'The strength of a country.',
+    lead: 'One country. One community. One platform.',
+    ctaParticipate: 'How to take part',
+    ctaRegister: 'Register',
+    ctaResults: 'See results',
+    ctaRulebook: 'Read the rulebook',
+    ledgerEdition: 'Edition',
+    ledgerStatus: 'Status',
+    ledgerDate: 'Date',
+    ledgerVenue: 'Venue',
+    ledgerDateVenue: 'Dates & venue',
+    ledgerQualification: 'Qualification',
+    ledgerQualificationValue: 'Minimum Totals',
+    countdown: '{days} days to go',
+  },
+  soon: {
+    title: 'Coming soon.',
+    lead: "We're preparing the next edition. Dates, venue and qualification will be announced through PLU Argentina's official channels.",
+    primeTimeLink: 'What is Prime Time',
+    closingTitle: 'The stage is earned during the season.',
+  },
+  anthem: {
+    title: 'Argentine National Anthem',
+    credit: 'Instrumental · U.S. Navy Band',
+    play: 'Play',
+    pause: 'Pause',
+    seek: 'Anthem position',
+    volume: 'Volume',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    error: 'The audio could not be loaded.',
+    retry: 'Retry',
+  },
+  manifesto: {
+    eyebrow: 'The National',
+    title: 'Every lift tells a story.',
+    paragraphs: [
+      'The Powerlifting United Argentina National Championship is where discipline, preparation and passion for the sport meet.',
+      'Every lift reflects a story of effort, commitment and growth. From preparation to the last attempt, the National celebrates the strength and competitive spirit of our athletes.',
+    ],
+    quote:
+      "It's not only about how much weight you can lift. It's about the whole road you travelled to get here.",
+  },
+  road: {
+    eyebrow: 'Road to Nationals',
+    title: 'The road to the National',
+    lead: "How you get there, step by step. If you've never competed at a national, start here.",
+    steps: [
+      {
+        id: 'ficha',
+        title: 'Get your athlete profile ready',
+        text: 'The annual membership is your official record to compete in the PLU Argentina calendar. Whether the National requires it is confirmed with the call.',
+        action: { label: 'See membership', view: 'members' },
+      },
+      {
+        id: 'total',
+        title: 'Hit the Minimum Total for your class',
+        text: 'Qualification is defined by Minimum Totals per weight class. The official table and the meets that count are published with the call.',
+        action: { label: 'See standards', view: 'standards' },
+      },
+      {
+        id: 'clasificado',
+        title: 'Qualify for the National',
+        text: 'With the Minimum Total for your class you are eligible to compete at the National Championship.',
+        action: { label: 'See calendar', view: 'events' },
+      },
+      {
+        id: 'prime-time',
+        tag: 'Optional · the top Open by DOTS',
+        title: 'Prime Time, for the highest level',
+        text: 'Among qualified Open athletes, the best placed in the DOTS ranking compete in a special flight.',
+        action: { label: 'How it works', anchor: 'prime-time' },
+      },
+      {
+        id: 'campeon',
+        tag: 'The goal',
+        title: 'Compete for the National Champion title',
+        text: 'Every athlete competes in their weight class for the National Champion title, in Prime Time or not.',
+      },
+    ],
+  },
+  primeTime: {
+    title: 'Prime Time',
+    lead: 'Where performance makes the difference. More competition, more exposure, more level.',
+    what: 'The highest competitive and most visible stage of the National Championship: it brings together, in one session, the best-performing Open athletes regardless of weight class.',
+    gatesLabel: 'How to reach Prime Time',
+    gatesTitle: 'Qualifying for the National is not enough.',
+    tiers: [
+      { id: 'temporada', label: 'Season', sub: 'Athletes competing on the PLU calendar' },
+      { id: 'nacional', label: 'National', sub: 'Qualifiers from every weight class' },
+      { id: 'prime-time', label: 'Prime Time', sub: 'The special flight at the highest level' },
+    ],
+    gates: [
+      {
+        id: 'nacional',
+        step: 'Filter 1',
+        title: 'Qualify for the National',
+        rule: 'Minimum Totals by weight class',
+        text: 'Your total is measured against the minimum for your class. Reaching it puts you in the National.',
+      },
+      {
+        id: 'prime-time',
+        step: 'Filter 2',
+        title: 'Make Prime Time',
+        rule: 'DOTS ranking among qualified Open athletes',
+        text: 'DOTS weighs your total against bodyweight, so performance can be compared across classes. The top of the ranking gets in.',
+      },
+    ],
+    slots: 'Slots',
+    note: {
+      eyebrow: 'Important',
+      title: 'Not a different class',
+      keeps: {
+        label: 'Stays the same',
+        items: ['You compete in your weight class.', 'You fight for your National Champion title.'],
+      },
+      changes: {
+        label: 'Changes',
+        items: ['The session: you compete in a special flight reserved for the highest level.'],
+      },
+    },
+    why: {
+      title: 'Why Prime Time?',
+      reasons: [
+        { verb: 'Elevate', text: 'the National Championship.' },
+        { verb: 'Reward', text: 'athletic performance.' },
+        { verb: 'Bring together', text: 'the best athletes in a single flight.' },
+        { verb: 'Create', text: 'more exposure and a professional experience.' },
+        { verb: 'Build', text: 'new role models within PLU Argentina.' },
+        {
+          verb: 'Identify',
+          text: 'athletes with the potential to represent PLU Argentina at higher levels.',
+        },
+      ],
+    },
+  },
+  info: {
+    eyebrow: 'Official information',
+    title: 'Edition details',
+    lead: 'Anything not yet confirmed shows as "To be confirmed" and is filled in here as soon as it is published.',
+    rows: {
+      dates: 'Dates',
+      venue: 'Venue',
+      registration: 'Registration',
+      qualification: 'Qualification',
+      qualificationValue: 'Minimum Totals per weight class',
+      minimumTotals: 'Minimum Totals table',
+      qualifyingEvents: 'Qualifying meets',
+      primeTime: 'Prime Time',
+      primeTimeValue: 'Best Open athletes by DOTS ranking',
+      primeTimeSlots: 'Prime Time slots',
+      rulebook: 'Rulebook',
+      rulebookValue: 'Current PLU rulebook',
+    },
+    openDocument: 'Open document',
+    pendingTitle: 'Published with the official call',
+    openRulebook: 'See rulebook',
+  },
+  history: {
+    eyebrow: 'History',
+    title: 'Past editions',
+    results: 'Results',
+  },
+  faq: {
+    title: 'Frequently asked questions',
+    items: [
+      {
+        q: 'How do you qualify for the National?',
+        a: 'With the Minimum Total for your weight class. The official Minimum Totals table is published with the edition call.',
+      },
+      {
+        q: 'What is Prime Time?',
+        a: 'A special flight at the National bringing together the highest-performing Open athletes among those already qualified, by DOTS ranking.',
+      },
+      {
+        q: 'Is Prime Time a separate class?',
+        a: 'No. Every athlete keeps competing in their weight class for the National Champion title. Only the stage changes.',
+      },
+      {
+        q: 'When and where is the National?',
+        a: 'Date and venue are not confirmed yet. They will be published on this page and on the official PLU Argentina channels.',
+      },
+    ],
+  },
+  closing: {
+    title: 'Your next challenge starts today.',
+    lead: 'Check the participation requirements, review the competitive standards and get ready to be part of the National.',
+    primary: 'Become a member',
+    secondary: 'See standards',
+    path: {
+      label: 'How to reach the National',
+      steps: [
+        {
+          title: 'Join PLU Argentina',
+          text: 'Your athlete credential. Events that require membership check it at the door.',
+        },
+        {
+          title: 'Compete during the season',
+          text: 'Your total is recorded at meets on the PLU calendar.',
+        },
+        {
+          title: 'Hit the minimum total',
+          text: 'The official table by weight class is published with the call for entries.',
+        },
+      ],
+    },
+    signature: 'United by Strength.',
+    signatureSub: 'Powerlifting United Argentina.',
+  },
+}

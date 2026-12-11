@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #05070a; }
+      #root { width: 100%; height: 100%; position: relative; }
+    </style>
+  </head>
+  <body>
+    <!-- Reel de venta (vertical 9:16). Generado por scripts/build.mjs: editar ahí. Ver SPEC.md. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="31.5" data-width="1080" data-height="1920">
+      <div
+        id="hook"
+        data-composition-id="hook"
+        data-composition-src="compositions/hook.html"
+        data-start="0"
+        data-duration="2"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 1"
+      ></div>
+      <div
+        id="elegir"
+        data-composition-id="elegir"
+        data-composition-src="compositions/elegir.html"
+        data-start="2"
+        data-duration="3"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 2"
+      ></div>
+      <div
+        id="pago"
+        data-composition-id="pago"
+        data-composition-src="compositions/pago.html"
+        data-start="5"
+        data-duration="2.45"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 3"
+      ></div>
+      <div
+        id="transferir"
+        data-composition-id="transferir"
+        data-composition-src="compositions/transferir.html"
+        data-start="7.45"
+        data-duration="6.9"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 4"
+      ></div>
+      <div
+        id="qr"
+        data-composition-id="qr"
+        data-composition-src="compositions/qr.html"
+        data-start="14.35"
+        data-duration="6.9"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 5"
+      ></div>
+      <div
+        id="puerta"
+        data-composition-id="puerta"
+        data-composition-src="compositions/puerta.html"
+        data-start="21.25"
+        data-duration="6.05"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 6"
+      ></div>
+      <div
+        id="cierre"
+        data-composition-id="cierre"
+        data-composition-src="compositions/cierre.html"
+        data-start="27.3"
+        data-duration="4.2"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+        style="z-index: 7"
+      ></div>
+      <audio id="sfx-0" src="assets/sfx-ui/tap.wav" data-start="1.72" data-duration="0.1" data-track-index="2" data-volume="0.22"></audio>
+      <audio id="sfx-1" src="assets/sfx-ui/tap.wav" data-start="3.18" data-duration="0.1" data-track-index="3" data-volume="0.22"></audio>
+      <audio id="sfx-2" src="assets/sfx-ui/tap.wav" data-start="4.35" data-duration="0.1" data-track-index="2" data-volume="0.22"></audio>
+      <audio id="sfx-3" src="assets/sfx-ui/tap.wav" data-start="7.35" data-duration="0.1" data-track-index="3" data-volume="0.22"></audio>
+      <audio id="sfx-4" src="assets/sfx-ui/tap.wav" data-start="10.63" data-duration="0.1" data-track-index="2" data-volume="0.22"></audio>
+      <audio id="sfx-5" src="assets/sfx-ui/tap.wav" data-start="11.81" data-duration="0.1" data-track-index="3" data-volume="0.22"></audio>
+      <audio id="sfx-6" src="assets/sfx-ui/tap.wav" data-start="19.1" data-duration="0.1" data-track-index="2" data-volume="0.22"></audio>
+      <audio id="sfx-7" src="assets/sfx-ui/whoosh-in.wav" data-start="20.91" data-duration="0.34" data-track-index="3" data-volume="0.18"></audio>
+      <audio id="sfx-8" src="assets/sfx-ui/whoosh-out.wav" data-start="21.25" data-duration="0.34" data-track-index="2" data-volume="0.18"></audio>
+      <audio id="sfx-9" src="assets/sfx/notice.wav" data-start="21.923" data-duration="0.19" data-track-index="3" data-volume="0.85"></audio>
+      <audio id="sfx-10" src="assets/sfx-ui/tap.wav" data-start="24.68" data-duration="0.1" data-track-index="2" data-volume="0.22"></audio>
+      <audio id="sfx-11" src="assets/sfx/checkin_ok.wav" data-start="24.783" data-duration="0.48" data-track-index="3" data-volume="0.85"></audio>
+      <audio id="sfx-12" src="assets/sfx-ui/hit.wav" data-start="27.5" data-duration="0.44" data-track-index="2" data-volume="0.24"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

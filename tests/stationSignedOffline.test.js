@@ -31,6 +31,8 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   getAllowlist: vi.fn(async () => db.allowlist),
   findInAllowlist: (...args) => db.find(...args),
   enqueueCheckin: (...args) => db.enqueue(...args),
+  // Sin juegos en esta lista: el hallazgo sale tal cual.
+  withBundleSibling: (_allowlist, found) => found,
 }))
 
 const { createTicketSigningKeys } = await import('../server/modules/ticketCredentials/ticketSigningKeys.js')
@@ -86,6 +88,8 @@ function row(t, extra = {}) {
     ticketTypeName: 'Entrada general',
     credentialScopes: [],
     status: 'pagada',
+    validFrom: '2020-01-01T03:00:00Z',
+    validUntil: '2099-01-01T03:00:00Z',
     ...extra,
   }
 }
@@ -178,6 +182,16 @@ describe('PT1 sin señal en el puesto', () => {
     await download(keys, await signedList(keys, [row(t, { credentialGeneration: 1 })]))
     const result = await scanStationOffline({ eventSlug: SLUG, code })
     expect(result.outcome).toBe('offline_credential_invalid')
+  })
+
+  it('reemitida después de bajar la lista (generación nueva): se deriva como desconocida, no "no válida"', async () => {
+    const keys = keysFor()
+    const t = ticket()
+    await download(keys, await signedList(keys, [row(t, { credentialGeneration: 0 })]))
+    const reissued = issueTicketCredential(keys, { ...t, credential_generation: 1 })
+    const result = await scanStationOffline({ eventSlug: SLUG, code: reissued })
+    expect(result.outcome).toBe('offline_not_found')
+    expect(db.enqueue).not.toHaveBeenCalled()
   })
 
   it('cancelada o ya usada: el mismo veredicto que cualquier entrada', async () => {

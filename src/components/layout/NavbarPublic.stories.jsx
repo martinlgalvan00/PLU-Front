@@ -1,3 +1,4 @@
+import { getDefaultPermissionsForRole } from '../../lib/permissions.js'
 import NavbarPublic from './NavbarPublic.jsx'
 
 export default {
@@ -21,9 +22,31 @@ export const LoggedIn = {
   },
 }
 
+// Sesión staff real: con `role: 'admin'` y sin permisos el panel no se abría y
+// la story no mostraba el acceso a Administración.
 export const AdminSession = {
   args: {
-    session: { name: 'Admin PLU', role: 'admin' },
+    session: {
+      id: 'demo-admin',
+      name: 'Admin PLU',
+      role: 'admin_maximal',
+      roleKey: 'admin_maximal',
+      permissions: getDefaultPermissionsForRole('admin_maximal'),
+    },
+  },
+}
+
+// Staff que ya abrió su cuenta de atleta: Perfil y Administración conviven.
+export const AthleteWithStaffAccess = {
+  args: {
+    activeView: 'profile',
+    session: {
+      id: 'demo-athlete-from-staff',
+      name: 'Admin PLU',
+      role: 'athlete_plu',
+      athleteId: 'ath-001',
+      staffAvailable: true,
+    },
   },
 }
 

@@ -2,11 +2,11 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * El título de la portada entra con un wipe de `clip-path` en desktop y con
- * fade en touch o tier 'low'. El tier se mide en vivo y puede bajar con la
- * entrada ya terminada: antes la variante se recalculaba, Motion dejaba de
- * animar `clipPath` y el H1 quedaba en `inset(100%)`, invisible. Este test
- * baja el tier después de la entrada y exige que el título siga descubierto.
+ * Cada línea del título de la portada sube desde debajo de su máscara
+ * (`.hero__title-mask`, `overflow: clip`) con un transform. El tier se mide en
+ * vivo y puede bajar con la entrada ya terminada: antes la coreografía se
+ * recalculaba a mitad de camino y el H1 podía quedar oculto. Este test baja el
+ * tier después de la entrada y exige que cada línea siga en su lugar.
  */
 
 let reportTier = null
@@ -36,8 +36,16 @@ const { I18nProvider } = await import('../src/i18n/I18nProvider.jsx')
 
 afterEach(cleanup)
 
-function titleClips(container) {
-  return [...container.querySelectorAll('.hero__title-line')].map((line) => line.style.clipPath)
+function titleOffsets(container) {
+  return [...container.querySelectorAll('.hero__title-mask > .hero__title-line')].map(
+    (line) => line.style.transform,
+  )
+}
+
+/** Descubierta: sin transform o con la línea de vuelta en 0. */
+function expectUncovered(offsets) {
+  expect(offsets).toHaveLength(2)
+  for (const transform of offsets) expect(transform).toMatch(/^(none|)$|translateY\(0(%|px)?\)/)
 }
 
 describe('HeroSection con el tier cambiando en vivo', () => {
@@ -52,14 +60,12 @@ describe('HeroSection con el tier cambiando en vivo', () => {
 
     // La entrada dura 0.7s más la cascada; se deja terminar.
     await act(() => new Promise((resolve) => setTimeout(resolve, 1400)))
-    const settled = titleClips(container)
-    expect(settled.length).toBeGreaterThan(0)
-    for (const clip of settled) expect(clip).not.toMatch(/^inset\(100%/)
+    expectUncovered(titleOffsets(container))
 
     act(() => reportTier?.('low'))
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
 
     expect(document.documentElement.getAttribute('data-motion-tier')).toBe('low')
-    for (const clip of titleClips(container)) expect(clip).not.toMatch(/^inset\(100%/)
+    expectUncovered(titleOffsets(container))
   })
 })

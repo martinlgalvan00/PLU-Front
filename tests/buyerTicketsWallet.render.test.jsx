@@ -117,6 +117,39 @@ describe('BuyerTicketsWallet', () => {
     expect(screen.queryByText('AB12CD')).toBeNull()
   })
 
+  it('leída ayer como vigente, un pase de 1 día ya usado sale vencido hoy y sin QR', () => {
+    // La pestaña quedó abierta desde el sábado (sin señal para releer): el
+    // servidor dijo "live" el sábado, pero el día trabado ya pasó.
+    const saturday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+    renderWallet({
+      tickets: [
+        ticket({
+          credentialState: 'live',
+          qrValidityMode: 'first_entry_day',
+          accessActivatedAt: saturday,
+          checkedInAt: null,
+        }),
+      ],
+    })
+
+    expect(screen.getByText('Credencial vencida')).toBeTruthy()
+    expect(screen.queryByTestId('ticket-pass-preview')).toBeNull()
+  })
+
+  it('la otra credencial del juego, el mismo día, sigue con el QR (el servidor sabe cuál entró)', () => {
+    renderWallet({
+      tickets: [
+        ticket({
+          credentialState: 'live',
+          qrValidityMode: 'first_entry_day',
+          accessActivatedAt: new Date().toISOString(),
+          checkedInAt: null,
+        }),
+      ],
+    })
+    expect(screen.getByTestId('ticket-pass-preview')).toBeTruthy()
+  })
+
   it('un pase de 1 día a elección no promete "un solo QR para estas jornadas"', () => {
     renderWallet({
       tickets: [

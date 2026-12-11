@@ -62,6 +62,11 @@ export default defineConfig({
         // con bcrypt. Cinco segundos vuelve flaky una validacion correcta al
         // correr toda la suite en paralelo; el limite acompana el costo real.
         testTimeout: 20000,
+        // El gateway del Supabase local de CI a veces contesta "An invalid
+        // response was received from the upstream server" a una llamada del
+        // servidor (no sólo de los fixtures) y el test sale 503. Un bug real
+        // falla igual en cada intento; sólo en CI se le da otra vuelta.
+        retry: process.env.CI ? 2 : 0,
         include: ['tests/integration/**/*.test.js'],
         setupFiles: ['tests/integration/setup.js']
       }

@@ -1,0 +1,226 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+    }
+    #s2-all {
+      position: absolute;
+      inset: 0;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      color: #f5faff;
+      font-family: "Poppins", sans-serif;
+    }
+    #s2-eyebrow {
+      position: absolute;
+      left: 90px;
+      top: 236px;
+      font-weight: 600;
+      font-size: 30px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #75bfea;
+    }
+    #s2-title {
+      position: absolute;
+      left: 90px;
+      top: 290px;
+      width: 900px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 140px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      overflow: clip;
+      padding-bottom: 4px;
+    }
+    #s2-title .ch {
+      display: inline-block;
+    }
+    /* Vertical: el título va en tres líneas. Cada palabra enmascara sus letras (en 16:9
+       lo hacía el título entero, de una línea), así suben desde su propia línea de base. */
+    #s2-title .wd {
+      display: inline-block;
+      overflow: clip;
+      padding-bottom: 4px;
+      vertical-align: top;
+    }
+    #s2-underline {
+      position: absolute;
+      left: 90px;
+      top: 736px;
+      width: 540px;
+      height: 3px;
+      background: #75bfea;
+    }
+    #s2-spine {
+      position: absolute;
+      left: 110px;
+      top: 736px;
+      width: 3px;
+      height: 362px;
+      background: #75bfea;
+    }
+    /* Vertical: etiqueta arriba y texto abajo, a la derecha de la espina. */
+    .s2-row {
+      position: absolute;
+      left: 160px;
+      width: 840px;
+      display: grid;
+      grid-template-columns: 1fr;
+      row-gap: 18px;
+      align-items: start;
+    }
+    #s2-keeps {
+      top: 800px;
+    }
+    #s2-changes {
+      top: 1080px;
+    }
+    .s2-label {
+      font-weight: 600;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(220, 231, 240, 0.78);
+      line-height: 36px;
+    }
+    #s2-changes .s2-label {
+      color: #75bfea;
+    }
+    .s2-items {
+      display: grid;
+      gap: 12px;
+      font-size: 40px;
+      line-height: 1.35;
+    }
+    .s2-node {
+      position: absolute;
+      left: 103px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #05070a;
+      border: 3px solid #75bfea;
+    }
+    #s2-node-keeps {
+      top: 809.5px;
+    }
+    /* v5 · El nodo de CAMBIA es "vos": el mismo anillo que viene de la selección
+       (núcleo r 12 + halo r 18 al 24 %). Llega por el subrayado y baja por la espina. */
+    #s2-vos {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+    }
+    #s2-vos i {
+      position: absolute;
+      border-radius: 50%;
+    }
+    #s2-vos .halo {
+      left: -18px;
+      top: -18px;
+      width: 36px;
+      height: 36px;
+      background: rgba(117, 191, 234, 0.24);
+    }
+    #s2-vos .core {
+      left: -12px;
+      top: -12px;
+      width: 24px;
+      height: 24px;
+      background: #75bfea;
+    }
+    .w {
+      display: inline-block;
+      white-space: pre;
+    }
+  </style>
+
+  <div id="root" data-composition-id="regla" data-width="1080" data-height="1920">
+    <div id="s2-all">
+    <div id="s2-eyebrow" data-copy="primeTime.note.eyebrow">Importante</div>
+    <div id="s2-title" class="w-split" data-copy="primeTime.note.title">No es una categoría diferente</div>
+    <div id="s2-underline"></div>
+    <div id="s2-spine"></div>
+    <div class="s2-row" id="s2-keeps">
+      <div class="s2-label" data-copy="primeTime.note.keeps.label">No cambia</div>
+      <div class="s2-items">
+        <div class="s2-item" data-copy="primeTime.note.keeps.items.0">Competís en tu categoría de peso.</div>
+        <div class="s2-item" data-copy="primeTime.note.keeps.items.1">Disputás tu título de Campeón Nacional.</div>
+      </div>
+    </div>
+    <div class="s2-row" id="s2-changes">
+      <div class="s2-label" data-copy="primeTime.note.changes.label">Cambia</div>
+      <div class="s2-items">
+        <div class="s2-item" data-copy="primeTime.note.changes.items.0">La sesión: competís en una tanda especial, reservada para el nivel más alto.</div>
+      </div>
+    </div>
+    <div class="s2-node" id="s2-node-keeps"></div>
+    <div id="s2-vos"><i class="halo"></i><i class="core"></i></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      // El título sube letra por letra desde la línea que lo subraya (enmascarado).
+      const title = document.getElementById("s2-title");
+      const text = title.textContent.trim();
+      title.textContent = "";
+      text.split(/\s+/).forEach(function (word, i) {
+        if (i > 0) title.appendChild(document.createTextNode(" "));
+        const wd = document.createElement("span");
+        wd.className = "wd";
+        title.appendChild(wd);
+        word.split("").forEach(function (ch) {
+        const s = document.createElement("span");
+        s.className = "ch";
+        s.textContent = ch === " " ? " " : ch;
+        wd.appendChild(s);
+        });
+      });
+
+      const blurIn = { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" };
+      const blurFrom = { opacity: 0, filter: "blur(8px)" };
+
+      tl.fromTo("#s2-eyebrow", blurFrom, blurIn, 0.1);
+      tl.fromTo("#s2-title .ch", { yPercent: 110 }, { yPercent: 0, duration: 0.7, stagger: 0.022, ease: "expo.out" }, 0.05);
+      // El subrayado ya está: es la línea que cerró el escenario, y "vos" viene montado en
+      // ella (x 561,5 · y 405,5, donde la deja seleccion.html). Ahora baja por la espina con el
+      // nodo siempre en la punta: deja hueco el nodo de lo que no cambia y se queda como el
+      // nodo de lo que cambia. Punta = 404 + 386·escalaY (vertical: 736 + 362·escalaY).
+      gsap.set("#s2-vos", { x: 111.5, y: 737.5 });
+      tl.fromTo("#s2-spine", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 0.2265, duration: 0.5, ease: "power2.inOut" }, 1.1);
+      tl.fromTo("#s2-vos", { y: 737.5 }, { y: 818, duration: 0.5, ease: "power2.inOut", immediateRender: false }, 1.1);
+      tl.fromTo("#s2-node-keeps", { scale: 0 }, { scale: 1, duration: 0.4, ease: "expo.out" }, 1.45);
+      tl.fromTo("#s2-keeps .s2-label", blurFrom, blurIn, 1.5);
+      tl.fromTo("#s2-keeps .s2-item", blurFrom, Object.assign({}, blurIn, { stagger: 0.35 }), 1.7);
+      tl.fromTo("#s2-spine", { scaleY: 0.2265 }, { scaleY: 1, duration: 1.0, ease: "power2.inOut", immediateRender: false }, 3.0);
+      tl.fromTo("#s2-vos", { y: 818 }, { y: 1098, duration: 1.0, ease: "power2.inOut", immediateRender: false }, 3.0);
+      tl.fromTo("#s2-changes .s2-label", blurFrom, blurIn, 3.9);
+      tl.fromTo("#s2-changes .s2-item", blurFrom, blurIn, 4.1);
+
+      // Salida (v5; en v6 sale 0,8 s antes: 7,02 en vez de 7,82): la escena se recoge en "vos". El título vuelve a hundirse en su línea,
+      // el subrayado se retrae hasta el cruce y la espina baja hasta el nodo. Solo queda "vos",
+      // que porque.html se lleva a la cabeza de su línea.
+      const blurOut = { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" };
+      const shown = { opacity: 1, filter: "blur(0px)" };
+      tl.fromTo("#s2-eyebrow", shown, Object.assign({ immediateRender: false }, blurOut), 7.02);
+      tl.fromTo("#s2-title .ch", { yPercent: 0 }, { yPercent: 110, duration: 0.34, stagger: 0.006, ease: "power3.in", immediateRender: false }, 7.02);
+      tl.fromTo("#s2-keeps .s2-label, #s2-keeps .s2-item", shown, Object.assign({ immediateRender: false }, blurOut), 7.18);
+      tl.fromTo("#s2-node-keeps", { scale: 1 }, { scale: 0, duration: 0.2, ease: "power3.in", immediateRender: false }, 7.25);
+      tl.fromTo("#s2-changes .s2-label, #s2-changes .s2-item", shown, Object.assign({ immediateRender: false }, blurOut), 7.28);
+      tl.fromTo("#s2-underline", { scaleX: 1, transformOrigin: "4% 50%" }, { scaleX: 0, duration: 0.32, ease: "power3.in" }, 7.18);
+      tl.fromTo("#s2-spine", { scaleY: 1, transformOrigin: "50% 100%" }, { scaleY: 0, duration: 0.36, ease: "power3.in", immediateRender: false }, 7.3);
+      window.__timelines["regla"] = tl;
+    })();
+  </script>
+</template>

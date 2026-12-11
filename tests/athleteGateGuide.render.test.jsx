@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('AthleteGateGuide', () => {
-  it('lista los seis videos del ingreso a competir', () => {
+  it('lista los siete videos del ingreso a competir, con la introducción primero', () => {
     renderGuide()
     expect(screen.getByRole('heading', { name: 'Cómo entrar a competir' })).toBeTruthy()
     const chapters = screen.getByRole('list', { name: 'Videos sobre tu ingreso al torneo' })
@@ -32,10 +32,10 @@ describe('AthleteGateGuide', () => {
     // Antes del play no hay video: solo el póster, que baja en diferido.
     expect(video()).toBeNull()
     const poster = document.querySelector('.ticket-guide__player img')
-    expect(poster.getAttribute('src')).toBe('/tutorials/atleta/mostrar.webp')
+    expect(poster.getAttribute('src')).toBe('/tutorials/atleta/como-funciona.webp')
     expect(poster.getAttribute('loading')).toBe('lazy')
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
-    expect(video().getAttribute('src')).toBe('/tutorials/atleta/mostrar.mp4')
+    expect(video().getAttribute('src')).toBe('/tutorials/atleta/como-funciona.mp4')
   })
 
   it('el capítulo del código explica qué dictar y qué hacer sin QR ni código', () => {
@@ -49,8 +49,8 @@ describe('AthleteGateGuide', () => {
     renderGuide()
     fireEvent.click(screen.getByRole('button', { name: /Ver el video/ }))
     fireEvent.ended(video())
-    expect(screen.getByText('1 de 6 vistos')).toBeTruthy()
-    expect(JSON.parse(window.localStorage.getItem('plu:athlete-guide:watched'))).toEqual(['mostrar'])
+    expect(screen.getByText('1 de 7 vistos')).toBeTruthy()
+    expect(JSON.parse(window.localStorage.getItem('plu:athlete-guide:watched'))).toEqual(['comoFunciona'])
     expect(window.localStorage.getItem('plu:ticket-guide:watched')).toBeNull()
   })
 

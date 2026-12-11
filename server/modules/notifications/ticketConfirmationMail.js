@@ -134,6 +134,11 @@ export async function buildTicketConfirmationDelivery({
   const reference = order.reference ?? ''
   const origin = String(appUrl || '').replace(/\/$/, '')
   const sealed = split.visible.length === 0 && split.sealed.length > 0
+  // Pase de 1 día a elección: el comprador tiene que saber que el primer
+  // ingreso fija el día y que el otro queda vencido.
+  const pickOneDay = listMailablePasses(tickets).some(
+    (ticket) => field(ticket, 'qr_validity_mode', 'qrValidityMode') === 'first_entry_day',
+  )
 
   return {
     to: order.buyer_email,
@@ -152,6 +157,7 @@ export async function buildTicketConfirmationDelivery({
       quantity: String(countBillableTickets(tickets)),
       reference,
       sealed,
+      pickOneDay,
       revealWhen: split.sealed.length > 0 ? formatTicketRevealWhen(split.revealAt, 'es') : '',
       ticketUrl: reference
         ? `${origin}${SHORT_TICKETS_PATH}?ref=${encodeURIComponent(reference)}${

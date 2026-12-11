@@ -11,6 +11,7 @@ import {
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationCheckinAllowlist,
 } from '../server/lib/doorPrivacy.js'
 import { loggablePath } from '../server/middleware/requestContext.js'
 
@@ -186,6 +187,48 @@ describe('detalle del conflicto PLU06', () => {
     ).resolves.toEqual({ at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', byCurrentAccount: true })
   })
 
+  // t5-5: la misma cuenta abierta en dos teléfonos. El rastro de escaneos dice
+  // qué teléfono hizo el ingreso: el de otro no es "mi respuesta perdida".
+  function clientWithTrail(checkInRows, scanRows) {
+    const build = (rows) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        like: () => query,
+        not: () => query,
+        order: () => query,
+        limit: async () => ({ data: rows, error: null }),
+      }
+      return query
+    }
+    return { from: (table) => build(table === 'checkin_scan_events' ? scanRows : checkInRows) }
+  }
+  const OWN = [{ scanned_at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', scanned_by_label: 'user-1:guardia@plu.ar' }]
+
+  it('misma cuenta, otro teléfono (cola sin señal): no es propio de este', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: 'station:B', metadata: {} }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toMatchObject({ byCurrentAccount: true, byThisDevice: false })
+  })
+
+  it('misma cuenta, otro teléfono (ingreso en vivo): no es propio de este', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: { stationDevice: 'station:B' } }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result.byThisDevice).toBe(false)
+  })
+
+  it('este mismo teléfono: sigue siendo propio', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: { stationDevice: 'station:A' } }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toMatchObject({ byCurrentAccount: true, byThisDevice: true })
+  })
+
+  it('sin rastro del dispositivo no se afirma nada (queda como antes)', async () => {
+    const client = clientWithTrail(OWN, [{ device_id: null, metadata: {} }])
+    const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })
+    expect(result).toEqual({ at: '2026-12-05T14:00:00Z', gate: 'Puerta 1', byCurrentAccount: true })
+  })
+
   it('un ingreso de otra cuenta no es propio aunque el id empiece igual', async () => {
     const client = fakeClient([{ scanned_at: 'x', gate: null, scanned_by_label: 'user-10:otro@plu.ar' }])
     const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1' })
@@ -227,5 +270,80 @@ describe('tokens fuera de los logs', () => {
       '/api/tickets/checkin/scan-report/pitbull',
     )
     expect(loggablePath('/api/payments/orders/123')).toBe('/api/payments/orders/123')
+  })
+})
+
+describe('stationSyncBody: lo que vuelve al puesto al sincronizar su cola', () => {
+  const row = {
+    id: 'ci-1',
+    scanned_at: '2026-12-12T13:00:00.000Z',
+    gate: 'Puerta 1',
+    access_window_key: 'event_day:2026-12-12',
+    ticket_id: 'tkt-1',
+    scanned_by: 'guardia@plu.test',
+  }
+
+  it('devuelve la fila del ingreso y nada de la entrada ni de la persona', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const body = stationSyncBody({
+      ticket: { id: 'tkt-1', qr_token: 'secreto', gate_code: 'K4M-7QP', attendee_dni: '30111222', buyer_email: 'a@b.c' },
+      checkIn: row,
+    })
+    expect(body).toEqual({
+      checkIn: {
+        id: 'ci-1',
+        scanned_at: '2026-12-12T13:00:00.000Z',
+        gate: 'Puerta 1',
+        access_window_key: 'event_day:2026-12-12',
+      },
+    })
+    expect(JSON.stringify(body)).not.toMatch(/secreto|K4M-7QP|30111222|a@b\.c|guardia/)
+  })
+
+  it('tampoco devuelve la inscripción del atleta', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const body = stationSyncBody({ registration: { id: 'reg-1', athlete_id: 'ath-1', credential_token: 'tok' }, checkIn: row })
+    expect(Object.keys(body)).toEqual(['checkIn'])
+  })
+
+  it('conserva el veredicto del motor, que es lo que la cola necesita en un replay', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    const accreditation = { outcome: 'accepted', replayed: true, checkIn: { id: 'ci-1' } }
+    expect(stationSyncBody({ ticket: { qr_token: 'secreto' }, checkIn: null, accreditation })).toEqual({
+      checkIn: null,
+      accreditation,
+    })
+  })
+
+  it('sin resultado no inventa una fila', async () => {
+    const { stationSyncBody } = await import('../server/lib/doorPrivacy.js')
+    expect(stationSyncBody(null)).toEqual({ checkIn: null })
+    expect(stationSyncBody({ checkIn: { gate: 'x' } })).toEqual({ checkIn: null })
+  })
+})
+
+describe('lista del puesto de Seguridad', () => {
+  it('no lleva documentos ni números de socio, pero sí lo que valida sin señal', () => {
+    const protectedList = protectCheckinAllowlist(RAW_ALLOWLIST, 'pitbull-classic-2026')
+    const station = stationCheckinAllowlist(protectedList)
+    const serialized = JSON.stringify(station)
+
+    expect(serialized).not.toContain('PLU-ARG-2026-00000865')
+    expect(serialized).not.toContain(protectedList.registrations[0].documentHash)
+    expect(serialized).not.toContain(protectedList.tickets[0].attendeeDocumentHash)
+    for (const row of station.tickets) {
+      expect(row).not.toHaveProperty('attendeeDocumentHash')
+      expect(row).not.toHaveProperty('attendeeDocumentLast4')
+    }
+    for (const row of station.registrations) {
+      expect(row).not.toHaveProperty('documentHash')
+      expect(row).not.toHaveProperty('documentLast4')
+      expect(row).not.toHaveProperty('memberCode')
+    }
+    // Lo que el puesto usa: huellas del QR, nombre, tipo y la sal.
+    expect(station.tickets[0].qrHash).toBe(protectedList.tickets[0].qrHash)
+    expect(station.tickets[0].attendeeName).toBe(protectedList.tickets[0].attendeeName)
+    expect(station.registrations[0].credentialHash).toBe(protectedList.registrations[0].credentialHash)
+    expect(station.privacy).toEqual(protectedList.privacy)
   })
 })

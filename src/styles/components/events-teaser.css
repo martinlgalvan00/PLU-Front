@@ -544,7 +544,7 @@
      apaga mientras el texto nítido sube. */
   .events-teaser__letterbox {
     transform: scaleY(0);
-    transition: transform 900ms var(--ease-cinematic, cubic-bezier(0.16, 1, 0.3, 1)) 80ms;
+    transition: transform 900ms var(--ease-cinematic, var(--ease-cinematic)) 80ms;
   }
 
   .events-teaser.is-entered .events-teaser__letterbox {

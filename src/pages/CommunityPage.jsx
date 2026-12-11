@@ -31,10 +31,10 @@ export default function CommunityPage({ onNavigate }) {
   return (
     <main className="institutional-page community-page--institutional">
       <InstitutionalPageHero
+        material="deadlift"
         breadcrumb={t('pages.community.heroBreadcrumb')}
         description={t('pages.community.heroDesc')}
         eyebrow={t('pages.community.heroEyebrowNew')}
-        index="C / 01"
         onHome={() => onNavigate?.('home')}
         title={t('pages.community.heroTitle')}
       />
@@ -66,7 +66,7 @@ export default function CommunityPage({ onNavigate }) {
           aria-labelledby="community-participation-title"
         >
           <header className="institutional-section-head">
-            <p className="institutional-kicker">02 / {t('pages.community.participationEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.community.participationEyebrow')}</p>
             <div>
               <h2 id="community-participation-title">{t('pages.community.participationTitle')}</h2>
               <p>{t('pages.community.participationDesc')}</p>
@@ -97,7 +97,7 @@ export default function CommunityPage({ onNavigate }) {
 
         <section className="community-directory" aria-labelledby="community-directory-title">
           <header className="institutional-section-head institutional-section-head--compact">
-            <p className="institutional-kicker">03 / {t('pages.community.channelsEyebrow')}</p>
+            <p className="institutional-kicker">{t('pages.community.channelsEyebrow')}</p>
             <div>
               <h2 id="community-directory-title">{t('pages.community.channelsTitle')}</h2>
               <p>{t('pages.community.channelsDesc')}</p>
@@ -136,7 +136,7 @@ export default function CommunityPage({ onNavigate }) {
               />
             </StaggerGroup>
 
-            <aside className="community-venue-note">
+            <aside className="community-venue-note surface-dark-island">
               <div className="community-venue-note__head">
                 <span>
                   <MapPin size={18} aria-hidden />

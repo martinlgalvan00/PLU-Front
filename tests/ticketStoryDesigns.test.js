@@ -37,6 +37,8 @@ describe('historia "Tengo mi entrada"', () => {
       dateLine: '12–13 dic 2026',
       place: 'La Troupe · Banfield',
       detail: 'Entrada general',
+      // 8/12 → 12/12: faltan cuatro días.
+      countdown: { text: 'shareStory.countdownDays:4', value: '4' },
     })
     expect(design.filename).toBe('plu-arg-historia-entrada-pitbull-classic-2026-ana-gomez.png')
     expect(JSON.stringify(design)).not.toMatch(/secreto|123-456/)

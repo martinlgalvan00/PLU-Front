@@ -184,6 +184,20 @@
   border-color: var(--wallet-accent);
 }
 
+/* QR y jornada en días seguidos: el rótulo del QR pasa arriba del riel para no pisar al de la jornada. */
+.ticket-sealed__track--tight {
+  margin-top: 46px;
+}
+
+.ticket-sealed__track--tight .ticket-sealed__node--reveal {
+  transform: translate(-50%, calc(-100% + 13px));
+}
+
+.ticket-sealed__track--tight .ticket-sealed__node--reveal .ticket-sealed__dot {
+  margin: 8px 0 0;
+  order: 3;
+}
+
 .ticket-sealed__node-name {
   color: var(--wallet-ink);
   font-size: 12px;

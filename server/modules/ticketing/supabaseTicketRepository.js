@@ -22,6 +22,8 @@ import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.j
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { readOrderCredentialGenerations } from './ticketOpenLink.js'
+import { canonicalDni, dniStorageVariants } from '../../../shared/stationDniCode.js'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // El mostrador no manda token. Si cada reintento inventa uno nuevo, la RPC
@@ -56,6 +58,9 @@ export function ticketWindowForCheckIn(row) {
     // Sin esto el freno PLU17 (pase por jornada sincronizado otro día) nunca
     // corría del lado del servidor: dependía solo del cliente.
     access_usage_mode: row.ticket_types?.access_usage_mode ?? null,
+    // Pase de 1 día (el primer ingreso fija el día del juego): un ingreso sin
+    // señal de otra jornada tiene que trabar ese día, no acreditarse hoy.
+    qr_validity_mode: row.qr_validity_mode ?? row.ticket_types?.qr_validity_mode ?? null,
     event_slug: row.events?.slug ?? null,
   }
 }
@@ -189,7 +194,7 @@ const BUYER_ORDER_SELECTS = [
 ]
 
 const BUYER_TICKET_DAYS =
-  'ticket_types(name, ticket_type_days(event_days(id, label, date, day_index)))'
+  'ticket_types(name, qr_validity_mode, ticket_type_days(event_days(id, label, date, day_index)))'
 const BUYER_TICKET_CORE =
   'id, order_id, bundle_id, ticket_code, qr_token, attendee_name, status, credential_label, credential_scopes, is_primary_credential, addons'
 
@@ -243,12 +248,23 @@ async function readWithFallback(attempts, fallback) {
   return assertSupabaseResult(last, fallback)
 }
 
+/**
+ * El mail se compara sin distinguir mayúsculas, pero literal. En un patrón de
+ * ILIKE `_` y `%` son comodines: sin escaparlos, la cuenta `ana_perez@…`
+ * reclamaba la compra (con sus QR) de `ana.perez@…`, y el mail dejaba de ser
+ * un segundo factor en la consulta pública. `*` (que PostgREST traduce a
+ * `%`) no llega hasta acá: no pasa la validación de mail de los bordes.
+ */
+function exactEmailPattern(email) {
+  return String(email).replace(/[\\%_]/g, '\\$&')
+}
+
 async function loadBuyerOrder(client, reference, email) {
   const order = await readWithFallback(
     BUYER_ORDER_SELECTS.map(
       (columns) => () => {
         let query = client.from('ticket_orders').select(columns).eq('reference', reference)
-        if (email) query = query.ilike('buyer_email', email)
+        if (email) query = query.ilike('buyer_email', exactEmailPattern(email))
         return query.maybeSingle()
       },
     ),
@@ -316,7 +332,10 @@ function mergeOrders(lists) {
 
 async function loadOrdersForAccount(client, account) {
   const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
-  const owned = await readAccountRows(
+  // Las propias y las del mail confirmado salen a la vez: son independientes
+  // y cada ida a la base suma ~80 ms a abrir Mis entradas en la puerta.
+  const email = legacyEmailClaim(account)
+  const ownedRead = readAccountRows(
     BUYER_ORDER_SELECTS.map(
       (columns) => () =>
         client
@@ -329,9 +348,8 @@ async function loadOrdersForAccount(client, account) {
     ),
     'No se pudieron leer las compras de la cuenta.',
   )
-  const email = legacyEmailClaim(account)
-  if (!email) return owned ?? []
-  const legacy = await readAccountRows(
+  if (!email) return (await ownedRead) ?? []
+  const legacyRead = readAccountRows(
     BUYER_ORDER_SELECTS.map(
       (columns) => () =>
         client
@@ -339,13 +357,14 @@ async function loadOrdersForAccount(client, account) {
           .select(columns)
           .is('buyer_athlete_id', null)
           .is('buyer_staff_user_id', null)
-          .ilike('buyer_email', email)
+          .ilike('buyer_email', exactEmailPattern(email))
           .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
           .order('created_at', { ascending: false })
           .limit(ACCOUNT_ORDER_LIMIT),
     ),
     'No se pudieron leer las compras anteriores de la cuenta.',
   )
+  const [owned, legacy] = await Promise.all([ownedRead, legacyRead])
   return mergeOrders([owned ?? [], legacy ?? []])
 }
 
@@ -374,12 +393,18 @@ async function loadClosedOrdersForAccount(client, account) {
       ),
       'No se pudieron leer las compras cerradas de la cuenta.',
     )
-  const owned = await read((query) => query.eq(column, account.id))
   const email = legacyEmailClaim(account)
-  if (!email) return owned ?? []
-  const legacy = await read((query) =>
-    query.is('buyer_athlete_id', null).is('buyer_staff_user_id', null).ilike('buyer_email', email),
-  )
+  const ownedRead = read((query) => query.eq(column, account.id))
+  if (!email) return (await ownedRead) ?? []
+  const [owned, legacy] = await Promise.all([
+    ownedRead,
+    read((query) =>
+      query
+        .is('buyer_athlete_id', null)
+        .is('buyer_staff_user_id', null)
+        .ilike('buyer_email', exactEmailPattern(email)),
+    ),
+  ])
   return mergeOrders([owned ?? [], legacy ?? []])
     .sort((left, right) => String(right.updated_at ?? '').localeCompare(String(left.updated_at ?? '')))
     .slice(0, ACCOUNT_CLOSED_ORDER_LIMIT)
@@ -404,10 +429,10 @@ async function loadTicketsForOrders(client, orderIds) {
   )
 }
 
-async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
+async function readAttendeeTicketRows(client, documentKeys) {
   const keys = [...new Set((documentKeys ?? []).filter(Boolean))]
   if (!keys.length) return []
-  const rows =
+  return (
     (await readAccountRows(
       ATTENDEE_TICKET_SELECTS.map(
         (columns) => () =>
@@ -420,7 +445,12 @@ async function loadAttendeeTickets(client, documentKeys, ownedOrderIds) {
       ),
       'No se pudieron leer las entradas a tu nombre.',
     )) ?? []
-  return rows
+  )
+}
+
+/** Las del titular por DNI que no son ya de una compra de la cuenta. */
+function attendeeTicketsOutside(rows, ownedOrderIds) {
+  return (rows ?? [])
     .filter((row) => row?.order?.id && !ownedOrderIds.has(row.order.id))
     .map((row) => {
       const { order, ...ticket } = row
@@ -547,10 +577,59 @@ function mapTicketOrderRow(order) {
   }
 }
 
+/** Ver `listClaimableOrdersByEmail`. */
+async function readClaimableOrders(client, email, { now = new Date(), limit = 20 } = {}) {
+  const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const rows = assertSupabaseResult(
+    await client
+      .from('ticket_orders')
+      .select('id, reference, event:events!inner(starts_at)')
+      .ilike('buyer_email', exactEmailPattern(email))
+      .is('buyer_athlete_id', null)
+      .is('buyer_staff_user_id', null)
+      .not('status', 'in', CLOSED_ACCOUNT_ORDER_FILTER)
+      .gte('event.starts_at', since)
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    'No se pudieron leer las compras del mail.',
+  )
+  return (rows ?? []).map((row) => ({ id: row.id, reference: row.reference }))
+}
+
 export function createSupabaseTicketRepository(client) {
   requireSupabaseClient(client)
   const rpc = async (name, args, fallback) =>
     assertSupabaseResult(await client.rpc(name, args), fallback)
+
+  /**
+   * Juego de cada credencial del evento (`tickets.bundle_id`), para la lista
+   * sin señal: un juego es una persona en la puerta general. La RPC de la
+   * lista no lo trae; se lee aparte, de a páginas, solo las que tienen juego.
+   * Si la lectura falla la lista sale igual, sin el dato (la puerta no se traba
+   * por esto y sin señal se decide como antes).
+   */
+  async function ticketBundles(eventSlug) {
+    const bundles = new Map()
+    const PAGE = 1000
+    try {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client
+          .from('tickets')
+          .select('id, bundle_id, event:events!inner(slug)')
+          .eq('event.slug', eventSlug)
+          .not('bundle_id', 'is', null)
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data ?? []) if (row?.id && row.bundle_id) bundles.set(row.id, row.bundle_id)
+        if (!data || data.length < PAGE) break
+      }
+    } catch (error) {
+      console.warn('No se pudieron leer los juegos de credenciales de la lista:', error?.message)
+      return null
+    }
+    return bundles
+  }
 
   /**
    * El rótulo de la cortesía ("Invitado especial", "Prensa") es lo que la
@@ -738,6 +817,38 @@ export function createSupabaseTicketRepository(client) {
      * verificado puede reclamarla después.
      * No pisa un dueño ya grabado: un reintento no se la lleva otra cuenta.
      */
+    /**
+     * Compras sin dueño hechas con ese mail, de eventos que no pasaron hace más
+     * de tres días, que todavía se pueden traer a una cuenta. Las cerradas
+     * (canceladas, rechazadas, reembolsadas) no se traen.
+     */
+    async listClaimableOrdersByEmail(email, { now = new Date(), limit = 20 } = {}) {
+      return readClaimableOrders(client, email, { now, limit })
+    },
+    /**
+     * Pasa a la cuenta las compras sin dueño de ese mail (las mismas que lista
+     * `listClaimableOrdersByEmail`). Una compra que ya tiene dueño no se toca.
+     */
+    async claimOrdersByEmail(account, email, { now = new Date() } = {}) {
+      if (!account?.id || !email) return []
+      const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
+      const orders = await readClaimableOrders(client, email, { now })
+      if (!orders.length) return []
+      const updated = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .update({ [column]: account.id })
+          .in(
+            'id',
+            orders.map((order) => order.id),
+          )
+          .is('buyer_athlete_id', null)
+          .is('buyer_staff_user_id', null)
+          .select('id, reference'),
+        'No se pudieron pasar las compras a la cuenta.',
+      )
+      return updated ?? []
+    },
     async attachBuyerAccount(orderId, account) {
       if (!orderId || !account?.id) return null
       const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
@@ -769,6 +880,15 @@ export function createSupabaseTicketRepository(client) {
       )
     },
     async listTicketsForAccount(account) {
+      // Dos tandas en vez de cinco: sólo las entradas de las compras esperan a
+      // las órdenes. Lo del titular por DNI y las compras cerradas salen junto
+      // con las órdenes; el filtro de duplicados se aplica después.
+      const attendeeRead = readAttendeeTicketRows(client, account.documentKeys)
+      const closedRead = loadClosedOrdersForAccount(client, account)
+      // Sin esto, si las órdenes fallan, las otras lecturas quedan rechazadas
+      // sin manejar.
+      attendeeRead.catch(() => {})
+      closedRead.catch(() => {})
       const orders = await loadOrdersForAccount(client, account)
       const orderIds = orders.map((order) => order.id)
       const tickets = await loadTicketsForOrders(client, orderIds)
@@ -782,10 +902,8 @@ export function createSupabaseTicketRepository(client) {
         order,
         tickets: byOrder.get(order.id) ?? [],
       }))
-      const [attendeeTickets, closedOrders] = await Promise.all([
-        loadAttendeeTickets(client, account.documentKeys, new Set(orderIds)),
-        loadClosedOrdersForAccount(client, account),
-      ])
+      const [attendeeRows, closedOrders] = await Promise.all([attendeeRead, closedRead])
+      const attendeeTickets = attendeeTicketsOutside(attendeeRows, new Set(orderIds))
       return { buyerOrders, attendeeTickets, closedOrders }
     },
     /**
@@ -858,12 +976,23 @@ export function createSupabaseTicketRepository(client) {
         },
         'No se pudo actualizar la excepción de acceso de la entrada.',
       ),
-    allowlist: (eventSlug) =>
-      rpc(
-        'staff_get_event_checkin_allowlist',
-        { p_event_slug: eventSlug },
-        'No se pudo descargar la lista de ingreso.',
-      ),
+    async allowlist(eventSlug) {
+      const [list, bundles] = await Promise.all([
+        rpc(
+          'staff_get_event_checkin_allowlist',
+          { p_event_slug: eventSlug },
+          'No se pudo descargar la lista de ingreso.',
+        ),
+        ticketBundles(eventSlug),
+      ])
+      if (!bundles?.size || !Array.isArray(list?.tickets)) return list
+      return {
+        ...list,
+        tickets: list.tickets.map((ticket) =>
+          bundles.has(ticket?.ticketId) ? { ...ticket, bundleId: bundles.get(ticket.ticketId) } : ticket,
+        ),
+      }
+    },
     /**
      * Sello corto de la lista. Si la función todavía no está en esta base
      * (migración sin aplicar), devolvemos null y el endpoint baja el JSON
@@ -962,7 +1091,7 @@ export function createSupabaseTicketRepository(client) {
       const result = await client
         .from('tickets')
         .select(
-          'id, event_id, status, valid_from, valid_until, access_override_enabled, access_override_valid_from, access_override_valid_until, attendee_name, credential_label, credential_scopes, ticket_types(name, access_usage_mode), events(slug)',
+          'id, event_id, status, valid_from, valid_until, qr_validity_mode, access_override_enabled, access_override_valid_from, access_override_valid_until, attendee_name, credential_label, credential_scopes, ticket_types(name, access_usage_mode, qr_validity_mode), events(slug)',
         )
         .eq('qr_token', qrToken)
         .maybeSingle()
@@ -1016,15 +1145,23 @@ export function createSupabaseTicketRepository(client) {
           'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
         )
         .eq('event_id', eventId)
+      // El DNI se compara normalizado de los dos lados: lo tipeado y lo
+      // guardado pueden traer puntos, espacios o un cero adelante. Se busca
+      // por sus formas posibles (exacto, con índice) y se vuelve a comparar.
+      const canonical = dni ? canonicalDni(dni) : null
+      if (!ticketCode && !canonical) return []
+      const variants = canonical ? dniStorageVariants(canonical) : []
+      const sameDni = (value) => canonicalDni(value) === canonical
       const filtered = ticketCode
         ? ticketQuery.eq('ticket_code', ticketCode)
-        : ticketQuery.eq('attendee_dni', dni)
-      const tickets = assertSupabaseResult(
+        : ticketQuery.in('attendee_dni', variants)
+      const ticketRows = assertSupabaseResult(
         await filtered
           .order('created_at', { ascending: true })
           .limit(10),
         'No se pudo buscar la entrada.',
       )
+      const tickets = ticketCode ? ticketRows : (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
 
       const matches = (tickets ?? []).map((ticket) => ({
         kind: 'ticket',
@@ -1039,16 +1176,17 @@ export function createSupabaseTicketRepository(client) {
 
       // Atletas: sólo por DNI (el número de entrada es de espectadores). El
       // token de credencial es el mismo que lleva el QR de su perfil.
-      if (dni) {
-        const athlete = assertSupabaseResult(
+      if (canonical) {
+        const athletes = assertSupabaseResult(
           await client
             .from('athletes')
             .select('id, full_name, document_id, credential_token')
-            .eq('document_id', dni)
-            .maybeSingle(),
+            .in('document_id', variants)
+            .limit(5),
           'No se pudo buscar el atleta.',
         )
-        if (athlete?.credential_token) {
+        for (const athlete of (athletes ?? []).filter((row) => sameDni(row.document_id))) {
+          if (!athlete?.credential_token) continue
           const registration = assertSupabaseResult(
             await client
               .from('event_registrations')
@@ -1109,6 +1247,23 @@ export function createSupabaseTicketRepository(client) {
         'staff_set_paper_check_in_time',
         { p_check_in_id: checkInId, p_marked_at: markedAt },
         'No se pudo registrar la hora de la planilla.',
+      ),
+    /**
+     * Planilla de otra jornada: no registra un ingreso, pero en un pase de 1
+     * día a elección fija el día del juego en el día marcado (20280115100000).
+     * Así el sábado tildado en papel y cargado el domingo no vuelve a entrar
+     * el domingo. Devuelve `{ locked, reason?, activatedAt? }`.
+     */
+    lockTicketDayFromPaper: (ticketId, markedAt, actorLabel, listReference) =>
+      rpc(
+        'staff_lock_ticket_day_from_paper',
+        {
+          p_ticket_id: ticketId,
+          p_marked_at: markedAt,
+          p_actor: actorLabel,
+          p_list_reference: listReference,
+        },
+        'No se pudo fijar el día de la entrada desde la planilla.',
       ),
     /** Foto en vivo del operativo: personas, intentos, ritmo y puestos. */
     commandCenter: (eventSlug, { rateMinutes } = {}) =>
@@ -1319,10 +1474,35 @@ export function createSupabaseTicketRepository(client) {
     findOrderByReference(reference) {
       return loadBuyerOrder(client, reference, null)
     },
+    /** Suma de reemisiones de cada compra: entra en la firma del enlace del mail. */
+    orderCredentialGenerations(orderIds) {
+      return readOrderCredentialGenerations(client, orderIds)
+    },
     /**
      * Orden lista para el mail de confirmación: reenvío de staff (por id) o
      * del comprador (referencia + mail). No devuelve el token de acceso.
      */
+    /**
+     * Compras acreditadas con ese mail para eventos que todavía no pasaron
+     * (o pasaron hace menos de tres días). Sólo ids: el reenvío vuelve a leer
+     * cada una con `findOrderForConfirmation`. Sirve a "perdí el mail" sin
+     * código de compra; el mail sale a esa misma casilla.
+     */
+    async listApprovedOrderIdsByEmail(email, { now = new Date(), limit = 10 } = {}) {
+      const since = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString()
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, created_at, event:events!inner(starts_at)')
+          .ilike('buyer_email', exactEmailPattern(email))
+          .eq('status', 'aprobado')
+          .gte('event.starts_at', since)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+        'No se pudieron leer las compras del mail.',
+      )
+      return (rows ?? []).map((row) => row.id)
+    },
     async findOrderForConfirmation({ orderId = null, reference = null, email = null } = {}) {
       let orderQuery = client
         .from('ticket_orders')
@@ -1332,7 +1512,7 @@ export function createSupabaseTicketRepository(client) {
       if (orderId) orderQuery = orderQuery.eq('id', orderId)
       else {
         orderQuery = orderQuery.eq('reference', reference)
-        if (email) orderQuery = orderQuery.ilike('buyer_email', email)
+        if (email) orderQuery = orderQuery.ilike('buyer_email', exactEmailPattern(email))
       }
       const order = assertSupabaseResult(
         await orderQuery.maybeSingle(),
@@ -1340,7 +1520,7 @@ export function createSupabaseTicketRepository(client) {
       )
       if (!order) return null
       const ticketColumns =
-        'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, ticket_types(name)'
+        'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, qr_validity_mode, ticket_types(name)'
       const withGate = await client
         .from('tickets')
         .select(ticketColumns.replace('qr_token,', 'qr_token, gate_code,'))

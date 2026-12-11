@@ -34,6 +34,9 @@ const CHECKIN_REJECTION_OUTCOME_BY_CODE = Object.freeze({
   // idempotencia chocó con otro pedido. Ninguno es "sin pago".
   credential_reissued: 'reissued',
   idempotency_conflict: 'uncertain',
+  // Primer envío de la misma clave todavía en curso: puede terminar aceptado.
+  // Las acciones lo reintentan; si alguna lo deja pasar, nunca es "sin pago".
+  operation_pending: 'uncertain',
 })
 
 /** Clasifica el rechazo de `POST /api/tickets/checkin/:qrToken` por código PLU. */

@@ -1,0 +1,172 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+    }
+    #s2-all {
+      position: absolute;
+      inset: 0;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      color: #f5faff;
+      font-family: "Poppins", sans-serif;
+    }
+    #s2-eyebrow {
+      position: absolute;
+      left: 192px;
+      top: 214px;
+      font-weight: 600;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #75bfea;
+    }
+    #s2-title {
+      position: absolute;
+      left: 192px;
+      top: 262px;
+      width: 1536px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 700;
+      font-size: 120px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      overflow: clip;
+      padding-bottom: 4px;
+    }
+    #s2-title .ch {
+      display: inline-block;
+    }
+    #s2-underline {
+      position: absolute;
+      left: 192px;
+      top: 404px;
+      width: 760px;
+      height: 3px;
+      background: #75bfea;
+    }
+    #s2-spine {
+      position: absolute;
+      left: 560px;
+      top: 404px;
+      width: 3px;
+      height: 386px;
+      background: #75bfea;
+    }
+    .s2-row {
+      position: absolute;
+      left: 192px;
+      width: 1536px;
+      display: grid;
+      grid-template-columns: 368px 1fr;
+      column-gap: 56px;
+      align-items: start;
+    }
+    #s2-keeps {
+      top: 520px;
+    }
+    #s2-changes {
+      top: 760px;
+    }
+    .s2-label {
+      font-weight: 600;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(220, 231, 240, 0.78);
+      padding-top: 10px;
+    }
+    #s2-changes .s2-label {
+      color: #75bfea;
+    }
+    .s2-items {
+      display: grid;
+      gap: 12px;
+      font-size: 38px;
+      line-height: 1.35;
+    }
+    .s2-node {
+      position: absolute;
+      left: 553px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #05070a;
+      border: 3px solid #75bfea;
+    }
+    #s2-node-keeps {
+      top: 541px;
+    }
+    #s2-node-changes {
+      top: 781px;
+      background: #75bfea;
+    }
+    .w {
+      display: inline-block;
+      white-space: pre;
+    }
+  </style>
+
+  <div id="root" data-composition-id="regla" data-width="1920" data-height="1080">
+    <div id="s2-all">
+    <div id="s2-eyebrow" data-copy="primeTime.note.eyebrow">Importante</div>
+    <div id="s2-title" class="w-split" data-copy="primeTime.note.title">No es una categoría diferente</div>
+    <div id="s2-underline"></div>
+    <div id="s2-spine"></div>
+    <div class="s2-row" id="s2-keeps">
+      <div class="s2-label" data-copy="primeTime.note.keeps.label">No cambia</div>
+      <div class="s2-items">
+        <div class="s2-item" data-copy="primeTime.note.keeps.items.0">Competís en tu categoría de peso.</div>
+        <div class="s2-item" data-copy="primeTime.note.keeps.items.1">Disputás tu título de Campeón Nacional.</div>
+      </div>
+    </div>
+    <div class="s2-row" id="s2-changes">
+      <div class="s2-label" data-copy="primeTime.note.changes.label">Cambia</div>
+      <div class="s2-items">
+        <div class="s2-item" data-copy="primeTime.note.changes.items.0">La sesión: competís en una tanda especial, reservada para el nivel más alto.</div>
+      </div>
+    </div>
+    <div class="s2-node" id="s2-node-keeps"></div>
+    <div class="s2-node" id="s2-node-changes"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      // El título sube letra por letra desde la línea que lo subraya (enmascarado).
+      const title = document.getElementById("s2-title");
+      const text = title.textContent.trim();
+      title.textContent = "";
+      text.split("").forEach(function (ch) {
+        const s = document.createElement("span");
+        s.className = "ch";
+        s.textContent = ch === " " ? " " : ch;
+        title.appendChild(s);
+      });
+
+      const blurIn = { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" };
+      const blurFrom = { opacity: 0, filter: "blur(8px)" };
+
+      tl.fromTo("#s2-eyebrow", blurFrom, blurIn, 0.1);
+      tl.fromTo("#s2-title .ch", { yPercent: 110 }, { yPercent: 0, duration: 0.7, stagger: 0.022, ease: "expo.out" }, 0.05);
+      // El subrayado ya está: es la línea que cerró el escenario. Ahora baja a las dos respuestas.
+      tl.fromTo("#s2-spine", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 0.376, duration: 0.5, ease: "power2.inOut" }, 1.1);
+      tl.fromTo("#s2-node-keeps", { scale: 0 }, { scale: 1, duration: 0.4, ease: "expo.out" }, 1.45);
+      tl.fromTo("#s2-keeps .s2-label", blurFrom, blurIn, 1.5);
+      tl.fromTo("#s2-keeps .s2-item", blurFrom, Object.assign({}, blurIn, { stagger: 0.35 }), 1.7);
+      tl.fromTo("#s2-spine", { scaleY: 0.376 }, { scaleY: 1, duration: 1.0, ease: "power2.inOut", immediateRender: false }, 3.0);
+      tl.fromTo("#s2-node-changes", { scale: 0 }, { scale: 1, duration: 0.4, ease: "expo.out" }, 3.85);
+      tl.fromTo("#s2-changes .s2-label", blurFrom, blurIn, 3.9);
+      tl.fromTo("#s2-changes .s2-item", blurFrom, blurIn, 4.1);
+
+      tl.fromTo("#s2-all", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 8.25);
+      window.__timelines["regla"] = tl;
+    })();
+  </script>
+</template>

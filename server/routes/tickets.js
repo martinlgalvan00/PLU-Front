@@ -25,6 +25,11 @@ import {
   signTicketOpenKey,
   ticketOpenKeyMatches,
 } from '../modules/ticketing/ticketOpenLink.js'
+import {
+  maskAccountEmail,
+  readTicketClaimToken,
+  signTicketClaimToken,
+} from '../modules/ticketing/ticketClaimLink.js'
 import { HttpError } from '../lib/errors.js'
 import { isMissingSchemaColumn } from '../lib/supabaseRpc.js'
 import {
@@ -35,9 +40,12 @@ import { checkinAllowlistCache } from '../lib/checkinAllowlistCache.js'
 import {
   ALLOWLIST_SHAPE_REVISION,
   assertOfflineScanSameDay,
+  reviewExpiredOfflineScan,
   describeExistingCheckIn,
   limitCredentialIdentity,
   protectCheckinAllowlist,
+  stationCheckinAllowlist,
+  stationSyncBody,
 } from '../lib/doorPrivacy.js'
 import { PRIVATE_REVALIDATE_CACHE, PUBLIC_CACHE_SECONDS, publicReadCache } from '../lib/http.js'
 import { sendPortraitBinary } from '../lib/portraitBinaryCache.js'
@@ -56,7 +64,9 @@ import { PROOF_BUCKET } from '../lib/supabaseAdmin.js'
 async function loadTicketBeforeCheckIn(repository, qrToken) {
   if (typeof repository.locateTicketForCheckIn === 'function') {
     const located = await repository.locateTicketForCheckIn(qrToken)
-    if (!located) throw new HttpError(404, 'Entrada no encontrada.')
+    // Con código: es un veredicto ("no existe"), no una falla de red. Sin él,
+    // la cola del puesto lo reintentaba hasta agotarse (B6).
+    if (!located) throw new HttpError(404, 'Entrada no encontrada.', { code: 'PLU02' })
     // Con el slug, el alcance del puesto se compara sin otra ida a la base.
     return located.event_slug ? { ticket: located, event: { slug: located.event_slug } } : { ticket: located }
   }
@@ -166,8 +176,9 @@ function ticketAddonCatalog(rules) {
 }
 import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
-import { doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
+import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
+import { parseStationDniCode } from '../../shared/stationDniCode.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -186,6 +197,7 @@ import {
   serializeAccountTickets,
 } from '../modules/ticketing/accountTickets.js'
 import { assertEventAccess } from '../lib/eventScope.js'
+import { runAfterResponse } from '../lib/afterResponse.js'
 import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
@@ -239,6 +251,7 @@ import { competitorAccessWindowKey } from '../../src/lib/ticketValidityPolicy.js
 import {
   paperClientId,
   paperListStatus,
+  paperDayTiming,
   paperMarkTiming,
   parsePaperRef,
   resolvePaperRef,
@@ -249,6 +262,9 @@ import {
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
+import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
+import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
+import { loadDoorSheet } from '../modules/events/doorSheet.js'
 
 const attendeeSchema = z.object({
   fullName: z.string().trim().min(3),
@@ -279,6 +295,40 @@ function assertTicketValidity(verified) {
   }
   if (Number.isFinite(until) && now >= until) {
     throw new HttpError(409, 'Este QR ya venció.', { code: 'PLU15' })
+  }
+}
+
+/**
+ * ¿Hay, entre las credenciales de un DNI, dos titulares que no comparten
+ * ninguna palabra del nombre? ("Ana Pérez" y "Ana B. Pérez" son la misma;
+ * "Nicolás López" y "María Benítez", no). Sin nombre no se juzga.
+ */
+export function holderNamesDiverge(names) {
+  const words = (name) =>
+    new Set(
+      String(name ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .filter((word) => word.length > 2),
+    )
+  const sets = names.map(words).filter((set) => set.size > 0)
+  for (let i = 0; i < sets.length; i += 1) {
+    for (let j = i + 1; j < sets.length; j += 1) {
+      if (![...sets[i]].some((word) => sets[j].has(word))) return true
+    }
+  }
+  return false
+}
+
+/** ¿La ventana congelada de la entrada ya no (o todavía no) abre? Ver assertTicketValidity. */
+function ticketOutsideWindow(window) {
+  try {
+    assertTicketValidity(window)
+    return false
+  } catch {
+    return true
   }
 }
 
@@ -334,6 +384,16 @@ const SCAN_OUTCOME_BY_ERROR_CODE = Object.freeze({
 
 function scanOutcomeFromError(error) {
   return SCAN_OUTCOME_BY_ERROR_CODE[error?.details?.code] ?? 'invalid'
+}
+
+/**
+ * Falla técnica, no veredicto: sin status (red, timeout), 5xx o 429. No se
+ * anota en el rastro de escaneos. Anotarla como `invalid` inventaba un
+ * rechazo, y en la cola sin señal además tapaba el ingreso real del reintento
+ * (mismo device_id/client_id: el índice único descarta la segunda fila).
+ */
+function isTechnicalFailure(error) {
+  return !error?.status || error.status >= 500 || error.status === 429
 }
 
 /**
@@ -632,11 +692,22 @@ const paperBatchSchema = z.object({
     .array(
       z.object({
         ref: z.string().trim().min(3).max(24),
-        markedAt: z.string().trim().min(1).refine((value) => Number.isFinite(Date.parse(value)), {
-          message: 'Hora de la planilla inválida.',
-        }),
+        markedAt: z
+          .string()
+          .trim()
+          .min(1)
+          .refine((value) => Number.isFinite(Date.parse(value)), {
+            message: 'Hora de la planilla inválida.',
+          })
+          .optional(),
+        // Marcada sin hora (sólo la X): el día de la planilla. La hora no se
+        // inventa: el ingreso queda con la de la carga y la auditoría lo dice.
+        markedDay: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         operator: z.string().trim().max(12).optional(),
         note: z.string().trim().max(200).optional(),
+      })
+      .refine((entry) => Boolean(entry.markedAt) !== Boolean(entry.markedDay), {
+        message: 'Cada fila lleva la hora de la planilla o, si no se anotó, sólo el día.',
       }),
     )
     .min(1)
@@ -728,7 +799,6 @@ export function createTicketRoutes({
     scopedPermissions: ['admin.checkin.audit'],
   })
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
-  const financeWriteGuard = requirePermission('admin.payments.approve', { prisma })
   // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
   // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
   const scopedFinanceWriteGuard = requirePermission(
@@ -844,6 +914,16 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Reemisiones de la compra, para firmar o verificar el enlace del mail. Un
+   * repositorio sin la lectura (pruebas, base vieja) no tuvo reemisiones.
+   */
+  async function orderOpenKeyGeneration(orderId) {
+    if (!orderId || typeof repo().orderCredentialGenerations !== 'function') return 0
+    const generations = await repo().orderCredentialGenerations([orderId])
+    return generations.get(orderId) ?? 0
+  }
+
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
     const order = result?.order
     if (!order || (!resend && result?.duplicate)) return null
@@ -879,7 +959,14 @@ export function createTicketRoutes({
       appUrl,
       resend,
       now,
-      openKey: signTicketOpenKey(order.reference),
+      openKey: signTicketOpenKey(order.reference, {
+        generation: await orderOpenKeyGeneration(order.id).catch((error) => {
+          // Sin la cuenta, el enlace sale como si no hubiera reemisiones: si
+          // las hubo, no abre (pide el mail), nunca abre de más.
+          logger.warn('ticket.open_key_generation_failed', { err: error, orderId: order.id })
+          return 0
+        }),
+      }),
     })
     if (!delivery) return null
     const sent = await sendBestEffort('ticket_confirmation', delivery)
@@ -994,9 +1081,12 @@ export function createTicketRoutes({
   /** Suma al conflicto PLU06 cuándo, dónde y si fue esta misma cuenta. */
   async function attachExistingCheckIn(error, req, target) {
     if (error?.details?.code !== 'PLU06') return
+    const device = req.validatedBody?.deviceId ?? null
     const checkIn = await describeExistingCheckIn(getSupabaseAdmin?.(), {
       ...target,
       userId: req.auth?.user?.id ?? null,
+      // La cola del puesto manda su dispositivo; el panel, no (queda null).
+      deviceId: device ? `station:${device}` : null,
     })
     if (checkIn) error.details = { ...error.details, checkIn }
   }
@@ -1066,13 +1156,31 @@ export function createTicketRoutes({
     )
   }
 
+  /**
+   * Una lectura por pedido: el limiter de "Mis entradas" cuenta por esta misma
+   * cuenta (ticketAccountOrClientKey) y el handler la vuelve a pedir sin otra
+   * consulta.
+   */
   function ticketAccountFromRequest(req) {
-    return resolveTicketAccount({
+    req.ticketAccountLookup ??= resolveTicketAccount({
       req,
       prisma,
       supabase: getSupabaseAdmin?.() ?? null,
     })
+    return req.ticketAccountLookup
   }
+
+  /**
+   * Arranca la lectura de la cuenta antes del limiter. El `catch` vacío solo
+   * evita el aviso de promesa sin manejar si el limiter corta antes: el
+   * handler sigue recibiendo el error al esperar la misma promesa.
+   */
+  function startTicketAccountLookup(req, _res, next) {
+    ticketAccountFromRequest(req).catch(() => {})
+    next()
+  }
+
+  const ticketMineLimiterChain = [startTicketAccountLookup, ticketMineLimiter]
 
   async function rememberBuyerAccount(orderId, account) {
     if (!orderId || !account?.id) return
@@ -1323,7 +1431,7 @@ export function createTicketRoutes({
    * orden completa y el asistente sólo la fila de su documento. Sin sesión
    * no hay listado — el invitado sigue por `/orders/lookup`.
    */
-  router.get('/mine', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const account = await ticketAccountFromRequest(req)
       if (!account?.id) throw new HttpError(401, 'No autenticado.')
@@ -1338,6 +1446,92 @@ export function createTicketRoutes({
     }
   })
 
+  const claimRequestSchema = z.object({ email: z.string().trim().email().max(254) })
+  const claimConfirmSchema = z.object({ token: z.string().trim().min(10).max(2000) })
+
+  /**
+   * "Compré con otro mail": la cuenta pide traer las compras sin dueño de ese
+   * mail. El enlace sale a ESE mail (prueba que lo controla) y sólo funciona
+   * con esta cuenta (ticketClaimLink.js). La respuesta es la misma haya o no
+   * compras, y sale antes de buscar. Un mail por cuenta, dirección y hora.
+   */
+  router.post(
+    '/mine/claim-requests',
+    ticketOrderLookupLimiter,
+    validateBody(claimRequestSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const email = req.validatedBody.email.toLowerCase()
+        // Igual que el reenvío por mail: se trabaja antes de responder, con
+        // un piso de tiempo que no deja ver si ese mail tiene compras.
+        await withUniformLatency(async () => {
+          const repository = repo()
+          if (typeof repository.listClaimableOrdersByEmail !== 'function') return
+          const orders = await repository.listClaimableOrdersByEmail(email)
+          if (!orders.length) return
+          const token = signTicketClaimToken({ kind: account.kind, id: account.id, email })
+          if (!token) {
+            logger.warn('ticket.claim_unsigned', { reason: 'missing_secret' })
+            return
+          }
+          const hour = new Date().toISOString().slice(0, 13)
+          await sendBestEffort('ticket_claim', {
+            to: email,
+            entityType: 'ticket_order',
+            entityId: orders[0].id,
+            idempotencyKey: `email:ticket-claim:${account.kind}:${account.id}:${email}:${hour}`,
+            params: {
+              claimUrl: `${appUrl}/mi-cuenta?section=entradas&claim=${encodeURIComponent(token)}`,
+              accountLabel: maskAccountEmail(account.email) || 'tu cuenta de PLU',
+              orderCount: orders.length,
+            },
+          })
+        }, 'ticket.claim_request_failed')
+        res.status(202).json({ status: 'queued' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/mine/claim',
+    ...ticketMineLimiterChain,
+    validateBody(claimConfirmSchema),
+    async (req, res, next) => {
+      try {
+        const account = await ticketAccountFromRequest(req)
+        if (!account?.id) throw new HttpError(401, 'No autenticado.')
+        const claim = readTicketClaimToken(req.validatedBody.token)
+        if (claim.status === 'expired') {
+          throw new HttpError(410, 'El enlace venció. Pedí uno nuevo desde Mis entradas.')
+        }
+        if (claim.status !== 'ok') throw new HttpError(400, 'El enlace no es válido.')
+        if (claim.kind !== account.kind || claim.id !== String(account.id)) {
+          throw new HttpError(
+            403,
+            'Este enlace es de otra cuenta. Iniciá sesión con la cuenta que lo pidió.',
+          )
+        }
+        const repository = repo()
+        if (typeof repository.claimOrdersByEmail !== 'function') {
+          throw new HttpError(503, 'No se pudieron pasar las compras a la cuenta.')
+        }
+        const claimed = await repository.claimOrdersByEmail(account, claim.email)
+        logger.info('ticket.orders_claimed', {
+          accountKind: account.kind,
+          accountId: account.id,
+          orders: claimed.map((order) => order.id),
+        })
+        res.json({ claimed: claimed.length })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   /**
    * Qué wallets están configuradas. Sin emisor real el botón no aparece: un
    * pase que aparenta estar integrado y no abre nada es peor que no tenerlo.
@@ -1351,7 +1545,7 @@ export function createTicketRoutes({
    * listado: solo el comprador y solo con el QR vivo (`presentTicket`). El
    * asistente tiene el QR bloqueado y no se lo lleva por acá.
    */
-  router.get('/mine/:ticketId/wallet/google', ticketMineLimiter, async (req, res, next) => {
+  router.get('/mine/:ticketId/wallet/google', ...ticketMineLimiterChain, async (req, res, next) => {
     try {
       const config = readGoogleWalletConfig(env)
       if (!config) throw new HttpError(404, 'Google Wallet no está disponible.', { code: 'wallet_unavailable' })
@@ -1407,7 +1601,7 @@ export function createTicketRoutes({
    */
   router.post(
     '/mine/:ticketId/day',
-    ticketMineLimiter,
+    ...ticketMineLimiterChain,
     validateBody(changeTicketDaySchema),
     async (req, res, next) => {
       try {
@@ -1442,10 +1636,13 @@ export function createTicketRoutes({
       const openKey = typeof req.query.k === 'string' ? req.query.k.trim() : ''
       let found = null
       if (openKey) {
-        if (!ticketOpenKeyMatches(reference, openKey)) {
+        found = await repo().findOrderByReference(reference)
+        // La firma lleva las reemisiones de la compra: el enlace de un mail
+        // anterior a una reemisión ya no abre el QR nuevo.
+        const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+        if (!found || !ticketOpenKeyMatches(reference, openKey, { generation })) {
           throw new HttpError(404, 'No encontramos una compra con esos datos.')
         }
-        found = await repo().findOrderByReference(reference)
       } else {
         const emailResult = z.string().trim().email().safeParse(req.query.email)
         if (!emailResult.success) {
@@ -1511,18 +1708,77 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         const { reference, email, k } = req.validatedBody
-        const found =
-          k && ticketOpenKeyMatches(reference, k)
-            ? await repo().findOrderForConfirmation({ reference })
-            : email
-              ? await repo().findOrderForConfirmation({ reference, email })
-              : null
+        let found = null
+        if (k) {
+          const candidate = await repo().findOrderForConfirmation({ reference })
+          const generation = candidate ? await orderOpenKeyGeneration(candidate.order?.id) : 0
+          if (candidate && ticketOpenKeyMatches(reference, k, { generation })) found = candidate
+        }
+        if (!found && email) found = await repo().findOrderForConfirmation({ reference, email })
         res.json(
           await resendFoundOrder(found, 'No encontramos una compra con esos datos.'),
         )
       } catch (error) {
         next(error)
       }
+    },
+  )
+
+  /**
+   * Corre `work` y no responde antes de `UNIFORM_LATENCY_MS`: el pedido tarda
+   * lo mismo haya o no algo que mandar. Un error se registra y no cambia la
+   * respuesta (que tampoco puede decir si había compras).
+   */
+  const UNIFORM_LATENCY_MS = env.NODE_ENV === 'test' ? 0 : 1_500
+  async function withUniformLatency(work, failureEvent) {
+    const floor = new Promise((resolve) => setTimeout(resolve, UNIFORM_LATENCY_MS))
+    try {
+      await work()
+    } catch (error) {
+      logger.warn(failureEvent, { err: error })
+    }
+    await floor
+  }
+
+  const resendByEmailSchema = z.object({
+    email: z.string().trim().email().max(254),
+  })
+
+  /**
+   * "Perdí el mail y no tengo el código": con el mail solo, se reenvían las
+   * compras acreditadas de eventos vigentes A ESA MISMA CASILLA. La respuesta
+   * es siempre la misma y sale antes de buscar (no dice si el mail compró ni
+   * tarda distinto). El tope de un reenvío por compra y por día lo pone la
+   * clave del outbox (`ticketConfirmationIdempotencyKey`), así que repetir el
+   * pedido no llena la casilla de nadie.
+   */
+  router.post(
+    '/orders/resend-by-email',
+    ticketOrderLookupLimiter,
+    validateBody(resendByEmailSchema),
+    async (req, res) => {
+      const { email } = req.validatedBody
+      // El trabajo termina ANTES de responder: en Vercel la función puede
+      // congelarse apenas sale la respuesta y el mail no saldría. El piso de
+      // tiempo iguala la respuesta compre o no compre ese mail.
+      await withUniformLatency(async () => {
+        const repository = repo()
+        if (typeof repository.listApprovedOrderIdsByEmail !== 'function') return
+        const orderIds = await repository.listApprovedOrderIdsByEmail(email)
+        for (const orderId of orderIds) {
+          try {
+            const found = await repository.findOrderForConfirmation({ orderId })
+            if (found?.order?.status !== 'aprobado') continue
+            await sendTicketConfirmation(
+              { order: found.order, tickets: found.tickets, event: found.event ?? null, duplicate: false },
+              { resend: true },
+            )
+          } catch (error) {
+            logger.warn('ticket.resend_by_email_failed', { orderId, err: error })
+          }
+        }
+      }, 'ticket.resend_by_email_failed')
+      res.status(202).json({ status: 'queued' })
     },
   )
 
@@ -1720,11 +1976,15 @@ export function createTicketRoutes({
    */
   router.post(
     '/orders/manual',
-    ...financeWriteGuard,
+    // Finanzas, también la de un evento (el Organizador): el panel le muestra
+    // "Venta manual" con `admin.payments.approve` y el guard global le daba
+    // 403. Con alcance, sólo vende en los eventos que tiene asignados.
+    ...scopedFinanceWriteGuard,
     staffLimiter,
     validateBody(createManualOrderSchema),
     async (req, res, next) => {
       try {
+        if (req.eventScope) assertEventAccess(req, { slug: req.validatedBody.eventSlug })
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
@@ -1752,11 +2012,17 @@ export function createTicketRoutes({
         }
         assertValidationEnabled(toggles, 'ticket')
         const approveResult = await repo().approve(created.order.id, actor(req))
-        await sendTicketConfirmation(approveResult).catch((error) =>
-          logger.warn('email.ticket_confirmation_failed', {
-            orderId: approveResult?.order?.id,
-            err: error,
-          }),
+        // La persona espera en la mesa: el QR sale ya y el mail, detrás
+        // (waitUntil en Vercel; sin él, antes de responder como siempre).
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(approveResult).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: approveResult?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
         )
         res.status(201).json({ ...approveResult, approved: true })
       } catch (error) {
@@ -1788,11 +2054,16 @@ export function createTicketRoutes({
         // cerró— este mail es la única forma de que se entere de que su entrada
         // ya vale. El rechazo ya avisaba; la aprobación no, que era el lado que
         // más importa.
-        await sendTicketConfirmation(result).catch((error) =>
-          logger.warn('email.ticket_confirmation_failed', {
-            orderId: result?.order?.id,
-            err: error,
-          }),
+        // El panel pasa a la orden siguiente sin esperar al proveedor de mail.
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
         )
         res.json(result)
       } catch (error) {
@@ -2150,17 +2421,30 @@ export function createTicketRoutes({
    * puede recorrer QR → puerta sin cobrar nada. No sale por mail. Ocupa cupo
    * como cualquier invitado hasta que se la da de baja desde la lista.
    */
+  // Pedido de entrada de prueba en curso, por cuenta y evento: un doble envío
+  // que llega a la misma instancia no emite dos (el panel ya bloquea el botón).
+  const testTicketsInFlight = new Set()
+
   router.post(
     '/guests/:eventSlug/test',
     ...ticketAccessOverrideGuard,
     staffLimiter,
     validateBody(testTicketSchema),
     async (req, res, next) => {
+      let lockKey = null
       try {
         assertEventSlugScope(req, req.params.eventSlug)
         const staffId = req.auth?.user?.id
         if (!staffId) throw new HttpError(401, 'No autenticado.')
         const eventSlug = req.params.eventSlug
+        lockKey = `${staffId}:${eventSlug}`
+        if (testTicketsInFlight.has(lockKey)) {
+          lockKey = null
+          throw new HttpError(409, 'Ya se está generando tu entrada de prueba.', {
+            code: 'test_ticket_in_flight',
+          })
+        }
+        testTicketsInFlight.add(lockKey)
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
         const ticketTypeId =
@@ -2218,6 +2502,8 @@ export function createTicketRoutes({
         }
       } catch (error) {
         next(error)
+      } finally {
+        if (lockKey) testTicketsInFlight.delete(lockKey)
       }
     },
   )
@@ -2258,7 +2544,18 @@ export function createTicketRoutes({
       const eventSlug = String(req.query.eventSlug ?? '')
       if (!eventSlug) throw new HttpError(400, 'Falta eventSlug.')
       assertEventSlugScope(req, eventSlug)
-      res.json({ tickets: attachStaffBuyerOpenKeys(await repo().listForEvent(eventSlug)) })
+      const rows = await repo().listForEvent(eventSlug)
+      let generations = new Map()
+      if (typeof repo().orderCredentialGenerations === 'function') {
+        try {
+          generations = await repo().orderCredentialGenerations(
+            (Array.isArray(rows) ? rows : []).map((row) => row?.order?.id),
+          )
+        } catch (error) {
+          logger.warn('ticket.open_key_generation_failed', { err: error })
+        }
+      }
+      res.json({ tickets: attachStaffBuyerOpenKeys(rows, generations) })
     } catch (error) {
       next(error)
     }
@@ -2325,7 +2622,7 @@ export function createTicketRoutes({
       // Sin evento no hay inscripción que buscar: la respuesta sale recortada
       // (sin DNI, nacimiento ni foto) y alcanza con que la credencial exista.
       // Si no, cada consulta válida de un admin contaba como fallo.
-      memberCodeAttempts.record(
+      await memberCodeAttempts.record(
         accountKey,
         eventSlug ? Boolean(credential?.registration) : Boolean(credential),
       )
@@ -2359,7 +2656,7 @@ export function createTicketRoutes({
           if (error?.status === 404) return null
           throw error
         })
-      memberCodeAttempts.record(accountKey, Boolean(credential?.registration))
+      await memberCodeAttempts.record(accountKey, Boolean(credential?.registration))
       const path = credential?.registration ? credential?.athlete?.photo_path : null
       if (!path) throw new HttpError(404, 'Sin foto.')
       const supabase = getSupabaseAdmin?.()
@@ -2380,7 +2677,7 @@ export function createTicketRoutes({
    * puesto de Seguridad): ETag por revisión, tokens de atleta y documentos
    * como huellas (protectCheckinAllowlist). Quien llama ya validó el alcance.
    */
-  async function sendCheckinAllowlist(req, res, eventSlug) {
+  async function sendCheckinAllowlist(req, res, eventSlug, { station = false } = {}) {
     const ticketRepo = repo()
     const revision =
       typeof ticketRepo.allowlistRevision === 'function'
@@ -2388,7 +2685,7 @@ export function createTicketRoutes({
         : null
     const cache = checkinAllowlistCache(
       eventSlug,
-      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}` : revision,
+      revision ? `${revision}|${ALLOWLIST_SHAPE_REVISION}${station ? '|station1' : ''}` : revision,
       req.headers['if-none-match'],
     )
     if (cache.etag) {
@@ -2400,8 +2697,10 @@ export function createTicketRoutes({
       }
     }
     const allowlist = await ticketRepo.allowlist(eventSlug)
+    const protectedList = protectCheckinAllowlist(allowlist, eventSlug)
     const body = {
-      ...protectCheckinAllowlist(allowlist, eventSlug),
+      // El puesto no lleva documentos ni números de socio (no los busca).
+      ...(station ? stationCheckinAllowlist(protectedList) : protectedList),
       competitorDoorWindow: await allowlistDoorWindow(ticketRepo, allowlist),
       serverNow: new Date().toISOString(),
     }
@@ -2568,12 +2867,22 @@ export function createTicketRoutes({
       try {
         const { eventSlug, ticketCode, dni } = req.validatedBody
         assertEventSlugScope(req, eventSlug)
+        // Número de compra probado al azar: suma al mismo freno que el código
+        // dictado (auditoría 10/12). El DNI tiene el suyo en el limitador.
+        const accountKey = req.auth?.user?.id ? String(req.auth.user.id) : ''
+        if (ticketCode && !doorCodeAttempts.check(accountKey).ok) {
+          throw new HttpError(429, 'Demasiados códigos incorrectos. Esperá un momento y reintentá.')
+        }
         const eventId = await repo().resolveEventIdBySlug(eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-        const matches = await repo().lookupCheckinCredentials(eventId, {
+        const found = await repo().lookupCheckinCredentials(eventId, {
           ticketCode: ticketCode ?? null,
           dni: dni ?? null,
         })
+        if (ticketCode) await doorCodeAttempts.record(accountKey, found.length > 0)
+        // El código dictado no viaja: la mesa no lo usa (sigue por el QR) y es
+        // una segunda forma de entrar con esa entrada (auditoría 10/12).
+        const matches = found.map(({ gateCode: _gateCode, ...match }) => match)
         // Rastro de búsquedas sin coincidencia: es la señal de alguien probando
         // códigos al azar. Sin el valor buscado (un DNI no va a los logs).
         if (matches.length === 0) {
@@ -2607,6 +2916,10 @@ export function createTicketRoutes({
         const gate = req.auth?.user?.securityZone?.name || null
         const zoneScope = await scannerZoneScope(req)
         const actorLabel = scanActor(req)
+        // Los prefijos `station:` y `paper:` los pone el servidor (cola del
+        // puesto y planilla): el tablero los cuenta aparte. Un teléfono no los
+        // puede usar para hacerse pasar por otro canal (auditoría 10/12).
+        const reportedDevice = /^(station|paper):/i.test(deviceId) ? `panel:${deviceId}`.slice(0, 120) : deviceId
 
         const resolvedTickets = await Promise.all(
           attempts.map((attempt) =>
@@ -2623,7 +2936,11 @@ export function createTicketRoutes({
           const resolvedTicket = resolvedTickets[index]
           return {
             eventId,
-            outcome: attempt.outcome,
+            // Un ingreso lo afirma sólo el servidor ('checked_in' con evidencia
+            // 'server'). Lo que reporta el teléfono es, como mucho, una lectura
+            // lista para confirmar: si dijera 'checked_in', se podían inventar
+            // ingresos en el rastro y en el tablero (auditoría 10/12).
+            outcome: attempt.outcome === 'checked_in' ? 'ready' : attempt.outcome,
             kind: attempt.kind,
             evidence: 'operator',
             ticketId: resolvedTicket?.event_id === eventId ? resolvedTicket.id : null,
@@ -2631,7 +2948,7 @@ export function createTicketRoutes({
             gate,
             zoneScope,
             actorLabel,
-            deviceId,
+            deviceId: reportedDevice,
             clientId: attempt.clientId,
             offline: attempt.offline,
             scannedAt: attempt.scannedAt,
@@ -2802,7 +3119,7 @@ export function createTicketRoutes({
     if (!allowed && (await isAthleteDoorCodeForEvent(req, gateCode))) {
       throw new HttpError(404, 'Entrada no encontrada.', { code: 'athlete_door_code' })
     }
-    doorCodeAttempts.record(accountKey, allowed)
+    await doorCodeAttempts.record(accountKey, allowed)
     if (!allowed) {
       logger.info('checkin.door_code_miss', { userId: accountKey || null })
       throw new HttpError(404, 'Entrada no encontrada.')
@@ -2887,7 +3204,7 @@ export function createTicketRoutes({
             if (!['event_scope', 'event_not_assigned'].includes(error?.details?.code)) throw error
           }
         }
-        doorCodeAttempts.record(accountKey, allowed)
+        await doorCodeAttempts.record(accountKey, allowed)
         if (!allowed) {
           logger.info('checkin.door_code_miss', { userId: accountKey || null })
           throw new HttpError(404, 'Credencial no encontrada.')
@@ -2910,6 +3227,14 @@ export function createTicketRoutes({
     next()
   }
 
+  const stationDoorListAttempts = createDoorCodeAttemptGuard({
+    maxFailures: 6,
+    windowMs: 10 * 60_000,
+    lockMs: 10 * 60_000,
+    // Compartido entre instancias: el tope de bajadas es por cuenta, no por lambda.
+    name: 'station-door-list',
+  })
+
   async function stationEvent(req, eventSlug) {
     const user = req.auth.user
     if (user.role !== 'seguridad_plu_arg') {
@@ -2920,6 +3245,9 @@ export function createTicketRoutes({
 
   const stationScanSchema = z.object({
     code: z.string().trim().min(1).max(500),
+    // Id de este teléfono: queda en el rastro del ingreso en vivo, así un
+    // PLU06 de la misma cuenta en otro teléfono no se toma por propio.
+    deviceId: z.string().trim().min(1).max(120).optional(),
     eventSlug: z.string().trim().min(1).max(200),
     // `preview` identifica a la persona sin registrar el ingreso: Seguridad
     // coteja la ficha y confirma con un segundo envío sin `mode` (o `commit`),
@@ -2929,6 +3257,12 @@ export function createTicketRoutes({
     // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
     // registrar ingreso.
     mode: z.enum(['preview', 'commit', 'deny']).optional(),
+    // Un `DNI:<número>` sólo vale tipeado en la pestaña DNI, con el documento
+    // en la mano. Leído por la cámara (un QR impreso con el número) el DNI
+    // haría de credencial al portador: sin esta marca no se busca a nadie.
+    // La exige el servidor para que una pestaña con la versión anterior no
+    // pueda saltearla.
+    dniEntry: z.enum(['typed']).optional(),
   })
   const opaqueCredential = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
   const stationSnapshot = (closesAt) => ({
@@ -2963,7 +3297,103 @@ export function createTicketRoutes({
     return { athleteDoor: true, credentialToken, registrationId, credential, eventId }
   }
 
+  /**
+   * Búsqueda por DNI del puesto (`DNI:<número>`, shared/stationDniCode.js).
+   * Trae las credenciales vigentes de ESE DNI en el evento del puesto y las
+   * resuelve como si se hubiera escaneado cada QR. No elige todavía: la
+   * elección necesita el evento validado y la zona (`pickStationDniTarget`).
+   * Nunca devuelve la lista al puesto.
+   */
+  async function lookupStationDni(req, eventSlug, { dni, via }) {
+    if (!stationDniAttempts.check(req.auth.user.id).ok) {
+      throw new HttpError(429, 'Demasiadas búsquedas por DNI. Esperá un momento.', { code: 'dni_lookup_throttled' })
+    }
+    const eventId = await repo().resolveEventIdBySlug(eventSlug)
+    const matches = eventId ? await repo().lookupCheckinCredentials(eventId, { dni }) : []
+    const candidates = []
+    for (const match of matches) {
+      if (!match?.code || match.status === 'cancelada') continue
+      const found = await lookupStationCredential(req, eventSlug, match.code).catch((error) => {
+        if (error.status === 400 || error.status === 404) return null
+        throw error
+      })
+      if (found) candidates.push(found)
+    }
+    return { dniLookup: { via, fingerprint: dniFingerprint(dni) }, candidates }
+  }
+
+  // Si ninguna credencial del DNI pasa, se muestra el rechazo más útil para
+  // la puerta: "ya ingresó" dice más que "otra zona".
+  const DNI_FALLBACK_RANK = { already_used: 0, not_ready: 1, wrong_zone: 2 }
+
+  /**
+   * De las credenciales del DNI, la que sirve en esta puerta: la primera que
+   * el preview no rechaza (un entrenador tiene Espectador para la tribuna y
+   * ENTRENADOR para la entrada en calor; quien compró los dos días tiene dos
+   * pases). Lee lo mismo que el preview, sin escribir. Cuenta en el freno
+   * por cuenta: lo que no encuentra a nadie suma a los fallos.
+   */
+  async function pickStationDniTarget(req, event, zoneScope, located) {
+    // Fuera de su ventana (la entrada del domingo, el sábado; la del sábado,
+    // el domingo): sólo se elige si ninguna otra pasa. El preview no mira la
+    // vigencia y la confirmación la rechazaba (PLU14/PLU15) aunque la persona
+    // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
+    // es la única, decide la confirmación como siempre.
+    let outOfWindow = null
+    const targets = []
+    for (const found of located.candidates) {
+      try {
+        const target = await matchStationCredential(req, event, found)
+        if (target) targets.push(target)
+      } catch (error) {
+        if (!error?.status || error.status >= 500) throw error
+      }
+    }
+    let chosen = null
+    let chosenRank = Infinity
+    // Las que pasan, con el nombre de su titular: si son de personas
+    // distintas (un DNI usado para otro, o mal cargado), no se elige ninguna.
+    const usable = []
+    const usableOutOfWindow = []
+    for (const target of targets) {
+      const person = target.registrationId
+        ? await stationPerson(req, event, target).catch(() => null)
+        : null
+      const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
+        target,
+        ticket: { status: target.ticketStatus ?? null },
+        zoneScope,
+        person,
+      })
+      if (!early) {
+        const name = target.registrationId ? person?.name : target.holder?.attendee_name
+        if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
+          outOfWindow ??= target
+          usableOutOfWindow.push(name)
+          continue
+        }
+        usable.push(name)
+        if (chosenRank !== -1) {
+          chosen = target
+          chosenRank = -1
+        }
+        continue
+      }
+      const rank = DNI_FALLBACK_RANK[early.outcome] ?? 3
+      if (rank < chosenRank) {
+        chosen = target
+        chosenRank = rank
+      }
+    }
+    if (chosenRank !== -1 && outOfWindow) chosen = outOfWindow
+    await stationDniAttempts.record(req.auth.user.id, Boolean(chosen), located.dniLookup?.fingerprint ?? null)
+    if (holderNamesDiverge(usable.length ? usable : usableOutOfWindow)) return { ambiguous: true }
+    return chosen
+  }
+
   async function lookupStationCredential(req, eventSlug, rawCode) {
+    const dniLookup = parseStationDniCode(rawCode)
+    if (dniLookup) return lookupStationDni(req, eventSlug, dniLookup)
     const prepared = prepareCheckinScan(rawCode)
     if (prepared.kind === 'door') {
       if (!doorCodeAttempts.check(req.auth.user.id).ok) {
@@ -3007,17 +3437,17 @@ export function createTicketRoutes({
     return { registrationId, credential, eventId }
   }
 
-  function matchStationCredential(req, event, found) {
+  async function matchStationCredential(req, event, found) {
     if (found?.door && found.athleteDoor) {
       // Un código de atleta de otro evento (o sin inscripción) responde igual
       // que uno inexistente y suma al freno: no confirma que el código existe.
       const matchesEvent = Boolean(found.registrationId) && found.eventId === event.id
-      doorCodeAttempts.record(req.auth.user.id, matchesEvent)
+      await doorCodeAttempts.record(req.auth.user.id, matchesEvent)
       return matchesEvent ? { registrationId: found.registrationId, credential: found.credential } : null
     }
     if (found?.door) {
       const matchesEvent = found.ticket?.event_id === event.id
-      doorCodeAttempts.record(req.auth.user.id, matchesEvent)
+      await doorCodeAttempts.record(req.auth.user.id, matchesEvent)
       return matchesEvent
         ? {
             ticketId: found.ticket.id,
@@ -3039,6 +3469,7 @@ export function createTicketRoutes({
         signedGeneration: found.signedGeneration ?? null,
         // Sólo para el veredicto de lectura del preview; no va a la telemetría.
         ticketStatus: found.ticket.status ?? null,
+        ticketWindow: { valid_from: found.ticket.valid_from ?? null, valid_until: found.ticket.valid_until ?? null },
       }
     }
     return found.eventId === event.id
@@ -3218,7 +3649,56 @@ export function createTicketRoutes({
   router.get('/checkin/station/:eventSlug/allowlist', ...stationGuard, staffLimiter, async (req, res, next) => {
     try {
       await stationEvent(req, req.params.eventSlug)
-      await sendCheckinAllowlist(req, res, req.params.eventSlug)
+      await sendCheckinAllowlist(req, res, req.params.eventSlug, { station: true })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * Lista de respaldo del puesto (cuarta vía): quién puede entrar por la
+   * puerta de esta cuenta, para bajarla en PDF al teléfono y trabajar si el
+   * sistema no anda. Recortada a propósito (stationDoorList.js): sólo
+   * habilitados de la zona de la cuenta y los últimos cuatro del DNI. Cada
+   * descarga queda auditada antes de responder; si la auditoría falla, no hay
+   * lista. Seis descargas cada 10 minutos por cuenta: alcanza para bajarla al
+   * empezar el turno y repetirla si se perdió, no para recorrer eventos.
+   */
+  router.get('/checkin/station/:eventSlug/door-list', ...stationGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const eventSlug = req.params.eventSlug
+      assertEventSlugScope(req, eventSlug)
+      await stationEvent(req, eventSlug)
+      const user = req.auth.user
+      const attemptKey = `door-list:${user.id}`
+      if (!stationDoorListAttempts.check(attemptKey).ok) {
+        throw new HttpError(429, 'Ya bajaste la lista varias veces. Probá en unos minutos.', {
+          code: 'door_list_throttled',
+        })
+      }
+      await stationDoorListAttempts.record(attemptKey, false)
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+      const zoneScope = user.securityZone?.scope ?? null
+      const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
+      const list = projectStationDoorList(rows, { zoneScope })
+      const audit = await client.from('domain_audit_logs').insert({
+        action: 'event.station_door_list_exported',
+        entity_type: 'event',
+        entity_id: eventId,
+        actor_type: 'staff',
+        actor_id: `${user.id}:${user.email}`,
+        metadata: { eventSlug, rows: list.length, zoneScope },
+      })
+      if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+      res.set('Cache-Control', 'private, no-store')
+      res.json({
+        event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
+        zoneName: user.securityZone?.name ?? null,
+        days,
+        rows: list,
+        generatedAt: new Date().toISOString(),
+      })
     } catch (error) {
       next(error)
     }
@@ -3295,8 +3775,8 @@ export function createTicketRoutes({
             throw new HttpError(403, 'Esta credencial es de otro evento.', { code: 'event_scope' })
           }
           eventId = event.id
-          if (ticket?.ticket?.access_usage_mode === 'once_per_event_day') {
-            assertOfflineScanSameDay(body.offlineScannedAt)
+          if (offlineDayMatters(ticket)) {
+            await assertTicketOfflineSameDay(ticket, body.offlineScannedAt, req, `Sin señal ${stationDevice ?? 'puesto'}`)
           }
           const viaEngine = await accreditWithEngine(req, idempotencyKey, {
             eventId,
@@ -3314,7 +3794,7 @@ export function createTicketRoutes({
           if (!viaEngine?.replayed) {
             await recordStationSync(req, body, { eventId, gate, zoneScope, ticket, outcome: 'checked_in' })
           }
-          res.json({ ...result, serverNow: new Date().toISOString() })
+          res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
           return
         }
         if ((await repo().getRegistrationEventId(body.registrationId)) !== event.id) {
@@ -3340,14 +3820,20 @@ export function createTicketRoutes({
         if (!viaEngine?.replayed) {
           await recordStationSync(req, body, { eventId, gate, zoneScope, outcome: 'checked_in' })
         }
-        res.json({ ...result, serverNow: new Date().toISOString() })
-      } catch (error) {
+        res.json({ ...stationSyncBody(result), serverNow: new Date().toISOString() })
+      } catch (caught) {
+        // B7: vencida al sincronizar, pero el escaneo fue dentro de la vigencia.
+        const error =
+          (body.kind === 'ticket' && reviewExpiredOfflineScan(caught, ticket, body.offlineScannedAt)) || caught
         await attachExistingCheckIn(error, req, {
           ticketId: ticket?.ticket?.id ?? null,
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
         })
-        if (eventId && !isEngineNonVerdict(error)) {
+        if (
+          eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, body)
+        ) {
           await recordStationSync(req, body, {
             eventId,
             gate,
@@ -3361,6 +3847,40 @@ export function createTicketRoutes({
       }
     },
   )
+
+  /**
+   * PLU06 que es el mismo ingreso de esta cola: lo registró esta cuenta, y
+   * después de que el puesto lo escaneara. Pasa cuando el intento en vivo
+   * entró pero su respuesta se perdió (timeout) y el puesto lo encoló: la fila
+   * del intento en vivo va sin dispositivo, así que el índice
+   * device_id/client_id no la ve. Anotarlo como `already_used` sin señal
+   * inflaba "ya usadas" y "rechazos sin señal" del centro de comando con algo
+   * que entró una sola vez. El veredicto al puesto no cambia (409 con quién),
+   * y la cola decide con sus propias horas (isSameQueuedAdmission).
+   *
+   * Tiene tope arriba: el intento en vivo ocurre junto al escaneo (el pedido
+   * corta a los 4 s y recién ahí se encola). Un ingreso de esta misma cuenta
+   * mucho después es otro: la captura del QR que ya había pasado sin señal,
+   * mostrada cuando volvió la red. Ese doble ingreso sí va a la telemetría.
+   * El otro caso propio (un envío anterior de esta misma cola cuya respuesta se
+   * perdió) ya dejó su fila con el mismo dispositivo y id de cliente, así que
+   * volver a anotarlo no duplica nada (índice device_id/client_id).
+   */
+  const OWN_LOST_ADMISSION_SKEW_MS = 60_000
+  function isOwnLostStationAdmission(error, body) {
+    if (error?.details?.code !== 'PLU06') return false
+    const checkIn = error.details.checkIn
+    if (checkIn?.byCurrentAccount !== true) return false
+    // Misma cuenta, otro teléfono: es un doble ingreso, no la respuesta perdida.
+    if (checkIn.byThisDevice === false) return false
+    const admittedAt = Date.parse(checkIn.at ?? '')
+    const scannedAt = Date.parse(body?.offlineScannedAt ?? '')
+    if (!Number.isFinite(admittedAt) || !Number.isFinite(scannedAt)) return false
+    return (
+      admittedAt >= scannedAt - OWN_LOST_ADMISSION_SKEW_MS &&
+      admittedAt <= scannedAt + OWN_LOST_ADMISSION_SKEW_MS
+    )
+  }
 
   function recordStationSync(req, body, { eventId, gate, zoneScope, ticket = null, outcome, errorCode = null }) {
     return recordScanEvent(getSupabaseAdmin?.(), {
@@ -3386,8 +3906,14 @@ export function createTicketRoutes({
   // Un código dictado comparte el balde de IP de /door-code y /checkin/lookup
   // (además del freno por cuenta). El QR no: varios puestos detrás del wifi
   // del estadio no tienen que quedarse sin cupo por los códigos tipeados.
+  // La búsqueda por DNI también: es lo más fácil de probar al azar.
+  // Decide con el mismo intérprete que la búsqueda (prepareCheckinScan): con
+  // normalizeGateCode, un código dictado ("ka cuatro eme…") resolvía a un
+  // XXX-XXX sin pasar por este cupo (auditoría 10/12).
   const stationDoorCodeLimiter = (req, res, next) =>
-    normalizeGateCode(req.validatedBody?.code) ? doorCodeLookupLimiter(req, res, next) : next()
+    parseStationDniCode(req.validatedBody?.code) || prepareCheckinScan(req.validatedBody?.code).kind === 'door'
+      ? doorCodeLookupLimiter(req, res, next)
+      : next()
 
   router.post(
     '/checkin/station',
@@ -3407,8 +3933,14 @@ export function createTicketRoutes({
         const eventRead = stationEvent(req, eventSlug)
         // La búsqueda se adelanta sólo para una cuenta de Seguridad de este
         // evento: cualquier otra no gasta una lectura antes del 403.
-        const lookupRead =
-          user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+        const dniWithoutTyping = Boolean(parseStationDniCode(code)) && req.validatedBody.dniEntry !== 'typed'
+        const lookupRead = dniWithoutTyping
+          ? Promise.reject(
+              new HttpError(400, 'El DNI se busca tipeado en la pestaña DNI, con el documento en la mano.', {
+                code: 'dni_not_typed',
+              }),
+            )
+          : user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
             ? lookupStationCredential(req, eventSlug, code)
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
@@ -3417,18 +3949,54 @@ export function createTicketRoutes({
         timing.mark('event')
         const gate = resolveGateLabel(req)
         const zoneScope = req.auth.user.securityZone?.scope ?? null
-        const scan = { eventId: event.id, gate, zoneScope, actorLabel: scanActor(req), evidence: 'server' }
+        const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
+        const scan = {
+          eventId: event.id,
+          gate,
+          zoneScope,
+          actorLabel: scanActor(req),
+          evidence: 'server',
+          ...(stationDevice ? { metadata: { stationDevice } } : {}),
+        }
         let outcome
         let target = null
         let personRead = null
         let verdict = null
         try {
-          target = matchStationCredential(req, event, await lookupRead)
+          const lookup = await lookupRead
+          if (lookup?.dniLookup) {
+            target = await pickStationDniTarget(req, event, zoneScope, lookup)
+            // El rastro dice que entró por DNI y con qué huella (con clave),
+            // nunca el número. Tampoco va el DNI a los logs.
+            scan.metadata = {
+              ...scan.metadata,
+              lookup: { via: `dni_${lookup.dniLookup.via}`, fingerprint: lookup.dniLookup.fingerprint },
+            }
+            logger.info('checkin.station_dni_lookup', {
+              eventId: event.id,
+              actor: user.id ?? null,
+              gate,
+              mode: mode ?? 'commit',
+              via: lookup.dniLookup.via,
+              found: Boolean(target),
+              candidates: lookup.candidates.length,
+              fingerprint: lookup.dniLookup.fingerprint,
+            })
+          } else {
+            target = await matchStationCredential(req, event, lookup)
+          }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {
             throw new HttpError(410, 'El evento terminó y el puesto está cerrado.', { code: 'security_event_closed' })
           }
-          if (!target) {
+          // El DNI trae credenciales de personas distintas: ninguna ficha, a
+          // la mesa. En el rastro queda como inválido con su código.
+          const ambiguous = Boolean(target?.ambiguous)
+          if (ambiguous) target = null
+          if (ambiguous) {
+            outcome = 'dni_ambiguous'
+            scan.errorCode = 'dni_ambiguous'
+          } else if (!target) {
             outcome = 'not_found'
           } else {
             // Ni el titular ni la credencial van a la telemetría.
@@ -3436,6 +4004,7 @@ export function createTicketRoutes({
               credential: _credential,
               holder: _holder,
               ticketStatus: _ticketStatus,
+              ticketWindow: _ticketWindow,
               signedGeneration,
               ...located
             } = target
@@ -3504,7 +4073,10 @@ export function createTicketRoutes({
           ) {
             throw error
           }
+          // QR reemplazado por una reemisión: no es "sin pago" (not_ready), es
+          // un QR que ya no vale; hay que pedir el vigente (auditoría 10/12).
           outcome = code === 'event_scope' ? 'other_event'
+            : code === 'credential_reissued' ? 'invalid'
             : error.status === 404 ? 'not_found'
             : SCAN_OUTCOME_BY_ERROR_CODE[code] ?? (error.status === 409 ? 'not_ready' : 'invalid')
           scan.errorCode = code ?? null
@@ -3520,6 +4092,7 @@ export function createTicketRoutes({
                 // Con esto el puesto reconoce su propio ingreso cuando la
                 // respuesta anterior se perdió (ver resolveStationReplay).
                 userId: req.auth.user.id,
+                deviceId: stationDevice,
               })
             : null,
           // El registro de escaneos no tiene "otro evento": queda como inválido
@@ -3532,13 +4105,14 @@ export function createTicketRoutes({
             : recordScanEvent(getSupabaseAdmin?.(), {
                 kind: 'unknown',
                 ...scan,
-                outcome: outcome === 'other_event' ? 'invalid' : outcome,
+                outcome: outcome === 'other_event' || outcome === 'dni_ambiguous' ? 'invalid' : outcome,
               }),
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
         res.json({
           outcome,
+          ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
           // tiene que enterarse en vez de recibir un 200 mudo.
@@ -3550,11 +4124,24 @@ export function createTicketRoutes({
                   at: previous.at,
                   gate: previous.gate,
                   byCurrentAccount: previous.byCurrentAccount,
+                  byThisDevice: previous.byThisDevice ?? null,
                 },
               }
             : {}),
           ...stationSnapshot(closesAt),
           ...(verdict ? { accreditation: publicVerdict(verdict) } : {}),
+          // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
+          // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
+          // token ni el documento.
+          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+            ? {
+                admitted: target.ticketId
+                  ? { ticketId: target.ticketId }
+                  : target.registrationId
+                    ? { registrationId: target.registrationId }
+                    : undefined,
+              }
+            : {}),
         })
       } catch (error) {
         next(error)
@@ -3662,6 +4249,76 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * Fila marcada en otra jornada. No es un ingreso de hoy (queda a revisión),
+   * pero un pase de 1 día a elección tiene que quedar trabado en el día del
+   * papel: si no, el sábado tildado a mano y cargado el domingo volvía a
+   * entrar el domingo. La RPC no inserta ingresos: sólo fija el día del juego,
+   * y sólo si ese día la entrada abría la puerta. Cualquier otra entrada
+   * vuelve con `locked: 0` y no cambia.
+   */
+  function argentinaDay(iso) {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return null
+    return date.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  }
+
+  /**
+   * Un ingreso sin señal de OTRA jornada no se acredita hoy (PLU17: queda para
+   * revisión), pero en un pase de 1 día tiene que trabar el día del juego en el
+   * día del escaneo, igual que la planilla de papel. Si no, el sábado sin señal
+   * sincronizado el domingo dejaba el juego sin día y el domingo volvía a
+   * abrir: con el mismo QR en otro puesto o con la otra credencial del juego
+   * (Espectador / ENTRENADOR). La RPC sólo fija el día, no inserta ingresos, y
+   * no hace nada si el pase no es de 1 día o ya tenía día.
+   */
+  /**
+   * "Otra jornada" importa en un pase por día (entra una vez cada jornada) y en
+   * un pase de 1 día (el primer ingreso fija el día de todo el juego), aunque
+   * su uso sea `once_total`: acreditar hoy un ingreso sin señal de ayer movía
+   * el día del juego a hoy y la otra credencial volvía a abrir.
+   */
+  function offlineDayMatters(ticket) {
+    return (
+      ticket?.ticket?.access_usage_mode === 'once_per_event_day' ||
+      ticket?.ticket?.qr_validity_mode === 'first_entry_day'
+    )
+  }
+
+  async function assertTicketOfflineSameDay(ticket, offlineScannedAt, req, source) {
+    try {
+      assertOfflineScanSameDay(offlineScannedAt)
+    } catch (error) {
+      if (error?.details?.code === 'PLU17' && ticket?.ticket?.id) {
+        const lock = await lockPaperDay({ kind: 'ticket', ticketId: ticket.ticket.id }, offlineScannedAt, req, source)
+        error.details = { ...error.details, ...lock }
+      }
+      throw error
+    }
+  }
+
+  async function lockPaperDay(found, markedAt, req, listReference) {
+    if (found?.kind !== 'ticket' || !found.ticketId) return {}
+    if (typeof repo().lockTicketDayFromPaper !== 'function') return { dayLockFailed: true }
+    try {
+      const locked = await repo().lockTicketDayFromPaper(found.ticketId, markedAt, actor(req), listReference)
+      if (Number(locked?.locked) > 0) return { dayLocked: true }
+      // Ya tenía el día fijado: si es OTRO día que el del papel, la entrada se
+      // usó dos días distintos y quien revisa la planilla lo tiene que ver.
+      if (locked?.reason === 'already_locked' && locked.activatedAt) {
+        const lockedDay = argentinaDay(locked.activatedAt)
+        return lockedDay && lockedDay !== argentinaDay(markedAt)
+          ? { dayConflict: true, lockedDay }
+          : { dayLocked: true }
+      }
+      if (locked?.reason === 'not_valid_that_day') return { dayLockFailed: true }
+      return {}
+    } catch (error) {
+      console.warn('paper: no se pudo fijar el día del pase:', error?.message)
+      return { dayLockFailed: true }
+    }
+  }
+
   router.post(
     '/checkin/paper',
     ...paperDigitizationGuard,
@@ -3680,74 +4337,113 @@ export function createTicketRoutes({
         const listStatus = await paperListStatus(client, listReference)
         const results = []
         const telemetry = []
-        for (const entry of entries) {
-          const parsed = parsePaperRef(entry.ref)
-          const timing = paperMarkTiming(entry.markedAt)
-          let outcome
-          let target = null
-          let previous = null
-          let errorCode = null
-          if (!parsed) {
-            outcome = 'invalid_ref'
-          } else if (timing !== 'today') {
-            outcome = timing === 'other_day' ? 'other_day' : 'invalid_time'
-          } else {
-            const found = await resolvePaperRef(client, eventId, parsed)
-            if (found.status !== 'found') {
-              outcome = found.status
-            } else {
-              target = found
-              try {
-                const admitted = found.kind === 'ticket'
-                  ? await repo().checkIn(found.qrToken, gate, actor(req), null)
-                  : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
-                outcome = 'checked_in'
-                await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
-              } catch (error) {
-                if (!error?.status || error.status >= 500 || error.status === 429) throw error
-                errorCode = error?.details?.code ?? null
-                outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
+        try {
+          for (const entry of entries) {
+            const parsed = parsePaperRef(entry.ref)
+            const timeUnknown = !entry.markedAt
+            const timing = timeUnknown ? paperDayTiming(entry.markedDay) : paperMarkTiming(entry.markedAt)
+            // Sólo para trabar el día de un pase de 1 día: el mediodía de ese día.
+            const markedInstant = timeUnknown ? `${entry.markedDay}T12:00:00-03:00` : entry.markedAt
+            let outcome
+            let target = null
+            let previous = null
+            let errorCode = null
+            let dayLock = {}
+            if (!parsed) {
+              outcome = 'invalid_ref'
+            } else if (timing === 'other_day') {
+              outcome = 'other_day'
+              if (parsed.kind === 'ticket') {
+                const found = await resolvePaperRef(client, eventId, parsed)
+                if (found.status === 'found') {
+                  target = found
+                  dayLock = await lockPaperDay(found, markedInstant, req, listReference)
+                }
               }
-              if (outcome === 'already_used') {
-                const existing = await describeExistingCheckIn(client, {
-                  ticketId: found.ticketId ?? null,
-                  registrationId: found.registrationId ?? null,
-                })
-                previous = existing
-                  ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
-                  : null
+            } else if (timing !== 'today') {
+              outcome = 'invalid_time'
+            } else {
+              const found = await resolvePaperRef(client, eventId, parsed)
+              if (found.status !== 'found') {
+                outcome = found.status
+              } else {
+                target = found
+                try {
+                  const admitted = found.kind === 'ticket'
+                    ? await repo().checkIn(found.qrToken, gate, actor(req), null)
+                    : await repo().checkInRegistration(found.registrationId, gate, actor(req), null)
+                  outcome = 'checked_in'
+                  if (!timeUnknown) await stampPaperTime(admitted?.checkIn?.id, entry.markedAt)
+                } catch (error) {
+                  if (!error?.status || error.status >= 500 || error.status === 429) throw error
+                  errorCode = error?.details?.code ?? null
+                  outcome = SCAN_OUTCOME_BY_ERROR_CODE[errorCode] ?? 'invalid'
+                }
+                if (outcome === 'already_used') {
+                  const existing = await describeExistingCheckIn(client, {
+                    ticketId: found.ticketId ?? null,
+                    registrationId: found.registrationId ?? null,
+                  })
+                  previous = existing
+                    ? { at: existing.at, gate: existing.gate, sameList: existing.gate === gate }
+                    : null
+                }
               }
             }
-          }
-          results.push({ ref: parsed?.ref ?? entry.ref, outcome, ...(previous ? { previous } : {}) })
-          telemetry.push({
-            eventId,
-            // El registro de escaneos tiene un vocabulario cerrado: lo que no
-            // es un veredicto de la puerta queda como inválido con su código.
-            outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
-              .includes(outcome) ? outcome : 'invalid',
-            kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
-            evidence: 'operator',
-            ticketId: target?.ticketId ?? null,
-            registrationId: target?.registrationId ?? null,
-            gate,
-            actorLabel: scanActor(req),
-            deviceId: `paper:${listReference}`.slice(0, 120),
-            clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
-            offline: true,
-            errorCode: errorCode ?? (outcome === 'checked_in' || outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
-            scannedAt: entry.markedAt,
-            metadata: {
-              paper: {
-                listReference,
-                listStatus,
-                ref: parsed?.ref ?? entry.ref,
-                markedAt: entry.markedAt,
-                operator: entry.operator,
-                note: entry.note,
+            results.push({
+              ref: parsed?.ref ?? entry.ref,
+              outcome,
+              ...(timeUnknown ? { timeUnknown: true } : {}),
+              ...(previous ? { previous } : {}),
+              ...dayLock,
+            })
+            // "Ya usada" por esta misma planilla es su propio ingreso, cargado en
+            // un lote anterior que se cortó: en el rastro es un ingreso, no un
+            // "QR copiado". Con el mismo client_id, si ya estaba no se duplica.
+            const traceOutcome = outcome === 'already_used' && previous?.sameList ? 'checked_in' : outcome
+            telemetry.push({
+              eventId,
+              // El registro de escaneos tiene un vocabulario cerrado: lo que no
+              // es un veredicto de la puerta queda como inválido con su código.
+              outcome: ['checked_in', 'already_used', 'not_found', 'not_ready', 'not_yet_valid', 'expired', 'wrong_zone']
+                .includes(traceOutcome) ? traceOutcome : 'invalid',
+              kind: target?.kind ?? (parsed?.kind === 'registration' ? 'registration' : 'ticket'),
+              evidence: 'operator',
+              ticketId: target?.ticketId ?? null,
+              registrationId: target?.registrationId ?? null,
+              gate,
+              actorLabel: scanActor(req),
+              deviceId: `paper:${listReference}`.slice(0, 120),
+              clientId: paperClientId(listReference, parsed?.ref ?? entry.ref),
+              offline: true,
+              errorCode: traceOutcome === 'checked_in'
+                ? null
+                : errorCode ?? (outcome === 'already_used' ? null : `PAPER_${outcome}`.slice(0, 20).toUpperCase()),
+              // La X sin hora de otra jornada va a ese día, no a la hora de la
+              // carga: si no, contaba entre los rechazos de papel de hoy.
+              scannedAt: entry.markedAt ?? (timeUnknown && timing === 'other_day' ? markedInstant : null),
+              metadata: {
+                paper: {
+                  listReference,
+                  listStatus,
+                  ref: parsed?.ref ?? entry.ref,
+                  markedAt: entry.markedAt ?? null,
+                  ...(timeUnknown ? { timeUnknown: true, markedDay: entry.markedDay } : {}),
+                  operator: entry.operator,
+                  note: entry.note,
+                  ...(dayLock.dayLocked ? { dayLocked: true } : {}),
+                  ...(dayLock.dayLockFailed ? { dayLockFailed: true } : {}),
+                  ...(dayLock.dayConflict ? { dayConflict: true, lockedDay: dayLock.lockedDay } : {}),
+                },
               },
-            },
-          })
+            })
+          }
+        } catch (error) {
+          // Lote cortado (base caída, límite): lo que ya entró queda en el
+          // rastro antes de devolver el error. Sin esto las filas admitidas no
+          // dejaban huella, y el reenvío las anotaba como "ya usadas".
+          await recordScanEvents(client, telemetry)
+          throw error
         }
         await recordScanEvents(client, telemetry)
         res.set('Cache-Control', 'private, no-store')
@@ -3758,10 +4454,14 @@ export function createTicketRoutes({
     },
   )
 
-  router.post('/checkin/:qrToken', ...doorGuard, staffLimiter, async (req, res, next) => {
+  /**
+   * Ingreso desde el panel. `scanned` es lo que llegó en la URL (QR, QR
+   * firmado o código dictado) o, en la ruta por fila, el token ya resuelto.
+   */
+  async function panelCheckIn(req, res, next, scanned, { allowForce = true } = {}) {
     let ticket
     let authorizedEventId
-    let qrToken = req.params.qrToken
+    let qrToken = scanned
     const gate = resolveGateLabel(req)
     const zoneScopeResult = scannerZoneScope(req).then(
       (scope) => ({ scope }),
@@ -3777,6 +4477,9 @@ export function createTicketRoutes({
       }
       const force = parsedForce.data.force ?? null
       const forceReason = parsedForce.data.reason ?? null
+      if (force && !allowForce) {
+        throw new HttpError(400, 'El ingreso por fila no admite excepciones: escaneá el QR.')
+      }
       if (force && !hasPermission(req.auth.user, 'admin.checkin.override')) {
         // Con código: no es la sesión. Sin él, la cola offline lo tomaba por
         // sesión vencida, purgaba las listas y no cerraba nunca el ingreso.
@@ -3787,19 +4490,19 @@ export function createTicketRoutes({
       // La app manda siempre el token; un código dictado en la URL pasa por el
       // mismo freno que en /door-code.
       // Lo firmado primero: un "PT<n>:" nunca se interpreta como código de puerta.
-      const signed = looksLikeSignedTicketCredential(req.params.qrToken)
-      const gateCode = signed ? null : normalizeGateCode(req.params.qrToken)
+      const signed = looksLikeSignedTicketCredential(scanned)
+      const gateCode = signed ? null : normalizeGateCode(scanned)
       // La generación del PT1 verificado viaja al motor: si una reemisión
       // commitea mientras este ingreso espera el lock, sale REVOKED.
       let signedGeneration = null
       if (gateCode) {
         qrToken = (await resolveScannedDoorCode(req, gateCode)).qrToken
       } else if (signed) {
-        const resolved = await signedTickets().resolve(req.params.qrToken)
+        const resolved = await signedTickets().resolve(scanned)
         qrToken = resolved.qrToken
         signedGeneration = Number.isInteger(resolved.generation) ? resolved.generation : null
       } else {
-        qrToken = String(req.params.qrToken ?? '').trim()
+        qrToken = String(scanned ?? '').trim()
       }
       ticket = await loadTicketBeforeCheckIn(repo(), qrToken)
       const eventId = verifiedTicketEventId(ticket)
@@ -3808,8 +4511,8 @@ export function createTicketRoutes({
       // "Otra jornada" solo existe para un pase por día. Una entrada de un solo
       // uso escaneada a las 23:58 y sincronizada a las 00:03 es el mismo
       // ingreso: rechazarla dejaba la entrada sin consumir y el QR habilitado.
-      if (ticket?.ticket?.access_usage_mode === 'once_per_event_day') {
-        assertOfflineScanSameDay(req.body?.offlineScannedAt)
+      if (offlineDayMatters(ticket)) {
+        await assertTicketOfflineSameDay(ticket, req.body?.offlineScannedAt, req, 'Sin señal (panel)')
       }
       const ticketStatus = ticket?.ticket?.status
       if (force && ticketStatus && ticketStatus !== 'pagada') {
@@ -3858,13 +4561,21 @@ export function createTicketRoutes({
         },
       })
       res.json({ ...result, serverNow: new Date().toISOString() })
-    } catch (error) {
+    } catch (caught) {
+      // Vencida al sincronizar, pero escaneada sin señal dentro de la vigencia.
+      const error = reviewExpiredOfflineScan(caught, ticket, req.body?.offlineScannedAt) || caught
       await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null })
       // Un token que no resolvió a ninguna entrada no tiene event_id que
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el
       // evento en el que está parado aunque el token no exista.
-      if (authorizedEventId && !isEngineNonVerdict(error)) {
+      // La cola de la mesa también reintenta un ingreso suyo cuya respuesta se
+      // perdió: ese PLU06 es el mismo ingreso, no un "ya usada" (auditoría
+      // 10/12, como en la cola del puesto).
+      if (
+        authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+        && !isOwnLostStationAdmission(error, req.body)
+      ) {
         await recordScanEvent(getSupabaseAdmin?.(), {
           eventId: authorizedEventId,
           outcome: scanOutcomeFromError(error),
@@ -3880,7 +4591,29 @@ export function createTicketRoutes({
       }
       next(error)
     }
+  }
+
+  /**
+   * Fila de la lista offline v2, que no trae el token del QR: el panel manda
+   * el id de la entrada (`checkInTicketById`). Mismas reglas que un escaneo
+   * (evento del puesto, pago, vigencia, zona, uso único), sin ingreso forzado.
+   * Sin esta ruta el pedido caía en un 404 que la cola offline cerraba como
+   * "entrada no encontrada", y el ingreso guardado sin señal se perdía.
+   */
+  router.post('/checkin/by-ticket/:ticketId', ...doorGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const ticketId = z.string().uuid().safeParse(req.params.ticketId)
+      if (!ticketId.success) throw new HttpError(400, 'Entrada inválida.')
+      const qrToken = await repo().findQrTokenByTicketId(ticketId.data)
+      if (!qrToken) throw new HttpError(404, 'Entrada no encontrada.', { code: 'PLU02' })
+      await panelCheckIn(req, res, next, qrToken, { allowForce: false })
+    } catch (error) {
+      next(error)
+    }
   })
+  router.post('/checkin/:qrToken', ...doorGuard, staffLimiter, (req, res, next) =>
+    panelCheckIn(req, res, next, req.params.qrToken),
+  )
   router.post(
     '/checkin/:qrToken/addons/:addonId/redeem',
     ...doorGuard,
@@ -3940,7 +4673,10 @@ export function createTicketRoutes({
           registrationId,
           warmup: zoneScope === 'athletes_coaches',
         })
-        if (authorizedEventId && !isEngineNonVerdict(error)) {
+        if (
+          authorizedEventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          && !isOwnLostStationAdmission(error, req.body)
+        ) {
           await recordScanEvent(getSupabaseAdmin?.(), {
             eventId: authorizedEventId, registrationId, gate, zoneScope,
             kind: 'registration', outcome: scanOutcomeFromError(error),

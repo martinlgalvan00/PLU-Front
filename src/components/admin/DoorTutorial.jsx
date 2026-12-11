@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   HelpCircle,
   Play,
   RotateCcw,
@@ -102,6 +103,12 @@ export default function DoorTutorial({
   const activeIndex = chapters.indexOf(active)
   const nextId = chapters[activeIndex + 1] ?? null
   const total = chapters.length
+  // Se baja con un nombre que se entiende fuera de la app (WhatsApp, galería):
+  // "PLU - 01 - Escanear y confirmar.mp4". Sin ":" ni "/", que Windows no acepta.
+  const downloadName = `PLU - ${String(activeIndex + 1).padStart(2, '0')} - ${String(chapter.title ?? active)
+    .replace(/[:/\\?*"<>|]/g, ' -')
+    .replace(/\s+/g, ' ')
+    .trim()}.mp4`
 
   useEffect(() => {
     try {
@@ -296,6 +303,20 @@ export default function DoorTutorial({
             </ol>
           </nav>
 
+          {/* MP4 (H.264 + AAC): el que WhatsApp manda como video y el iPhone
+              guarda en Fotos. */}
+          <a
+            className="door-guide__download"
+            href={`${videoBase}/${active}.mp4`}
+            download={downloadName}
+          >
+            <Download size={16} aria-hidden />
+            <span>
+              <strong>{g('download')}</strong>
+              <small>{g('downloadHint')}</small>
+            </span>
+          </a>
+
           <details className="door-guide__steps-toggle" open={videoFailed || undefined}>
             <summary>{g('stepsToggle')}</summary>
             <ol className="door-guide__steps" aria-label={g('stepsLabel')}>
@@ -313,7 +334,9 @@ export default function DoorTutorial({
           <p className="door-guide__ref-lead">{g('soundsLead')}</p>
           <ul className="door-guide__results">
             {results.map(({ outcome, sound, Icon, tone }) => {
-              const [label, meaning] = guide.sounds?.[outcome] ?? []
+              // [nombre, cuándo aparece, qué hacés]: el tercero es opcional
+              // (la puerta del panel trae dos).
+              const [label, meaning, action] = guide.sounds?.[outcome] ?? []
               return (
                 <li key={outcome}>
                   <button
@@ -330,6 +353,7 @@ export default function DoorTutorial({
                       <span className="visually-hidden">{g('soundPlay')} </span>
                       <strong>{label}</strong>
                       <small>{meaning}</small>
+                      {action ? <small className="door-guide__result-action">{action}</small> : null}
                     </span>
                     <Volume2 size={16} className="door-guide__result-sound" aria-hidden />
                   </button>

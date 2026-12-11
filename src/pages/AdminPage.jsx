@@ -201,6 +201,7 @@ export default function AdminPage({
   onRequestEmailChange,
   onResetStaffPassword,
   onExit,
+  onOpenProfile,
   onReauthenticate,
 }) {
   const { t } = useI18n()
@@ -622,6 +623,7 @@ export default function AdminPage({
           canEdit={hasPermission(authorization, 'admin.events.write')}
           canReadResults={hasPermission(authorization, 'admin.results.read')}
           canViewEventClosing={hasPermission(authorization, 'admin.payments.read')}
+          canSeeRevenue={hasPermission(authorization, 'admin.payments.read')}
           canWriteResults={hasPermission(authorization, 'admin.results.write')}
           canManageUsers={canManageUsers}
           canManageEventTeam={canManageEventTeam(authorization)}
@@ -918,6 +920,7 @@ export default function AdminPage({
       activeNavKey={activeNavKey}
       onSectionChange={handleSectionChange}
       onExit={onExit}
+      onOpenProfile={onOpenProfile}
       navBadges={adminNavBadges}
       roleLabel={roleLabel}
       accountName={authorization?.name || authorization?.email}
