@@ -13,6 +13,9 @@ import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
  *
  * La pestaña activa se marca con el mismo indicador deslizante que los
  * capítulos del evento: viaja con `transform` de una pestaña a otra.
+ *
+ * `content` puede ser una función `({ openChapter }) => nodo`: así un capítulo
+ * (Seguimiento) lleva a otro con un botón, y el foco queda en la pestaña nueva.
  */
 export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
   const baseId = useId()
@@ -36,15 +39,28 @@ export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [activeId])
 
-  if (!chapters.length) return null
-  // Con un solo capítulo no hay nada que elegir: va directo el contenido.
-  if (chapters.length === 1) return <>{chapters[0].content}</>
-
   function select(id) {
     movedRef.current = true
     setSelected(id)
     setVisited((current) => (current.has(id) ? current : new Set(current).add(id)))
   }
+
+  /** Desde el contenido de un capítulo: va a otro y deja el foco en su pestaña. */
+  function openChapter(id) {
+    const index = chapters.findIndex((chapter) => chapter.id === id)
+    if (index < 0) return false
+    select(id)
+    listRef.current?.querySelectorAll('[role="tab"]')[index]?.focus()
+    return true
+  }
+
+  function renderContent(chapter) {
+    return typeof chapter.content === 'function' ? chapter.content({ openChapter }) : chapter.content
+  }
+
+  if (!chapters.length) return null
+  // Con un solo capítulo no hay nada que elegir: va directo el contenido.
+  if (chapters.length === 1) return <>{renderContent(chapters[0])}</>
 
   function onKeyDown(event) {
     const keys = { ArrowRight: 1, ArrowLeft: -1 }
@@ -105,7 +121,7 @@ export default function AdminEventSecurityChapters({ chapters, ariaLabel }) {
             hidden={!isActive}
             className="admin-event-security-chapters__panel"
           >
-            {chapter.content}
+            {renderContent(chapter)}
           </div>
         )
       })}

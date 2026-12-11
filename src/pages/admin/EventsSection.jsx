@@ -34,6 +34,7 @@ import AdminEventSecurityChapters from '../../components/admin/AdminEventSecurit
 import AdminEventSecurityBoard from '../../components/admin/AdminEventSecurityBoard.jsx'
 import AdminEventSecuritySection from '../../components/admin/AdminEventSecuritySection.jsx'
 import AdminEventTeamLive from '../../components/admin/AdminEventTeamLive.jsx'
+import AdminEventWatch from '../../components/admin/AdminEventWatch.jsx'
 import DoorRosterDownload from '../../components/admin/DoorRosterDownload.jsx'
 import DoorSheetWorkbook from '../../components/admin/DoorSheetWorkbook.jsx'
 import AdminEventDocuments from '../../components/admin/AdminEventDocuments.jsx'
@@ -436,6 +437,9 @@ export default function EventsSection({
   canEnableTickets = false,
   canSetTicketWindow = false,
   canViewScanReport = false,
+  // Partes de incidente: `admin.audit.read` de staff general (la ruta no
+  // admite cuentas por evento). Solo decide si el Seguimiento los pide.
+  canViewIncidents = false,
   canValidatePayments = false,
   showSoldTickets = false,
   canSetRegistrationStatus = false,
@@ -2073,6 +2077,39 @@ export default function EventsSection({
               <AdminEventSecurityChapters
                 ariaLabel={t('admin.eventEditor.security.chaptersLabel')}
                 chapters={[
+                  // Seguimiento: primero, porque responde "¿cómo viene y hay algo
+                  // que atender?". Cada bloque se pide con el permiso que ya lo
+                  // habilita en su capítulo o pestaña; no suma permisos nuevos.
+                  ...(canViewScanReport || ((canSeeRevenue || canViewIncidents) && !eventScoped)
+                    ? [
+                        {
+                          id: 'overview',
+                          label: t('admin.eventWatch.chapter'),
+                          hint: t('admin.eventWatch.chapterHint'),
+                          content: ({ openChapter }) => (
+                            <AdminEventWatch
+                              key={`watch-${selectedEvent.id}`}
+                              availableSections={[
+                                ...(canValidatePayments || onManagePayments || onOpenFinanceForEvent
+                                  ? ['payments']
+                                  : []),
+                                ...(canEdit ? ['cupo'] : []),
+                              ]}
+                              canViewDoor={canViewScanReport}
+                              canViewIncidents={canViewIncidents && !eventScoped}
+                              canViewSales={canSeeRevenue && !eventScoped}
+                              eventSlug={selectedEvent.slug}
+                              onOpenChapter={openChapter}
+                              onOpenSection={(section) =>
+                                section === 'cupo'
+                                  ? selectConsoleChapter(selectedEvent, 'sales', 'cupo')
+                                  : selectConsoleSection(selectedEvent, section)
+                              }
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
                   ...(teamAccess
                     ? [
                         {

@@ -629,6 +629,9 @@ export default function AdminPage({
           canManageEventTeam={canManageEventTeam(authorization)}
           eventScoped={isEventScopedSession(authorization)}
           canViewScanReport={canViewScanReport}
+          canViewIncidents={
+            hasPermission(authorization, 'admin.audit.read') && !isEventScopedSession(authorization)
+          }
           canValidatePayments={hasPermission(authorization, 'admin.payments.approve')}
           canSetRegistrationStatus={hasPermission(authorization, 'admin.registrations.write')}
           canExportParticipants={hasPermission(authorization, 'admin.exports.admin')}
