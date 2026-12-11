@@ -45,6 +45,7 @@ describe('storyDesigns: la afiliación contada como gala', () => {
     expect(texts.poster).toEqual({
       days: ['2026'],
       month: 'VIGENTE HASTA EL 31 DE ENERO DE 2027',
+      monthLead: 'VIGENTE HASTA EL',
     })
   })
 
@@ -57,6 +58,7 @@ describe('storyDesigns: la afiliación contada como gala', () => {
     })
     expect(texts.countdown).toMatchObject({ value: '2026', before: '', after: 'SEASON' })
     expect(texts.poster.month).toBe('VALID THROUGH JANUARY 31, 2027')
+    expect(texts.poster.monthLead).toBe('VALID THROUGH')
   })
 
   it('sin fecha cruda usa el texto de la credencial; sin año no hay acto III', () => {
@@ -66,6 +68,10 @@ describe('storyDesigns: la afiliación contada como gala', () => {
       locale: 'es',
     })
     expect(texts.countdown).toBeNull()
-    expect(texts.poster).toEqual({ days: ['AFILIACIÓN ACTIVA'], month: 'VIGENTE HASTA 31 ENE 2027' })
+    expect(texts.poster).toEqual({
+      days: ['AFILIACIÓN ACTIVA'],
+      month: 'VIGENTE HASTA 31 ENE 2027',
+      monthLead: '',
+    })
   })
 })

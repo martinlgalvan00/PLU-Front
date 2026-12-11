@@ -153,11 +153,15 @@ export function membershipTexts(data) {
     title: upper(labels.headlineBottom),
     year: '',
     countdown,
-    poster: lead ? { days: [lead], month: validity } : null,
+    poster: lead ? { days: [lead], month: validity.text, monthLead: validity.lead } : null,
   }
 }
 
-/** "VIGENTE HASTA EL 31 DE ENERO DE 2027" · "VALID THROUGH JANUARY 31, 2027". */
+/**
+ * { text: "VIGENTE HASTA EL 31 DE ENERO DE 2027", lead: "VIGENTE HASTA EL" } ·
+ * { text: "VALID THROUGH JANUARY 31, 2027", lead: "VALID THROUGH" }. `lead` es
+ * el rótulo (el afiche lo pinta más tenue que la fecha); '' sin fecha cruda.
+ */
 function validityLine(data) {
   const label = String(data.labels?.validThrough ?? '').trim()
   const raw = data.membership?.validUntil
@@ -170,10 +174,11 @@ function validityLine(data) {
       month: 'long',
       year: 'numeric',
     }).format(date)
-    return `${label} ${english ? '' : 'el '}${text}`.toUpperCase()
+    const lead = `${label}${english ? '' : ' el'}`.toUpperCase()
+    return { text: `${lead} ${text.toUpperCase()}`, lead }
   }
   // Sin fecha cruda, el texto ya armado de la credencial ("Vigente hasta 31 ene 2027").
-  return String(data.labels?.detail ?? '').trim().toUpperCase()
+  return { text: String(data.labels?.detail ?? '').trim().toUpperCase(), lead: '' }
 }
 
 // Partículas que van pegadas al apellido ("DI SANTO", "DE LA FUENTE").
