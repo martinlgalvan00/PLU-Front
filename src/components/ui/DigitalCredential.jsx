@@ -9,6 +9,7 @@ import CredentialQr from './CredentialQr.jsx'
 import TiltCard from '../../motion/TiltCard.tsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { SHOWCASE_TILT_MAX_DEG } from '../../motion/tokens.ts'
+import PhotoOrInitials from './PhotoOrInitials.jsx'
 
 /**
  * DigitalCredential — PLU ARG
@@ -203,11 +204,7 @@ export default function DigitalCredential({
                 className={`account-credential__avatar${athlete.photoUrl ? ' has-photo' : ''}`}
                 aria-hidden
               >
-                {athlete.photoUrl ? (
-                  <img src={athlete.photoUrl} alt="" />
-                ) : (
-                  initials(athlete.fullName)
-                )}
+                <PhotoOrInitials src={athlete.photoUrl} fallback={initials(athlete.fullName)} />
               </span>
               <div className="account-credential__identity-copy">
                 <small>{t('account.credential.athlete')}</small>

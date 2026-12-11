@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatShortDate, initials } from '../../lib/format.js'
 import { isProfileComplete } from '../../lib/athleteProfile.js'
 import { resolveSessionIdentity } from '../../lib/roles.js'
+import PhotoOrInitials from '../../components/ui/PhotoOrInitials.jsx'
 
 /**
  * Estado de la afiliación en una línea: es lo que decide qué puede hacer la
@@ -100,11 +101,10 @@ export default function ProfileHero({
           <div className="account-hero__copy">
             <div className="account-hero__who">
               <span className="account-hero__avatar" aria-hidden>
-                {athlete.photoUrl ? (
-                  <img src={athlete.photoUrl} alt="" />
-                ) : (
-                  <span>{initials(athlete.fullName)}</span>
-                )}
+                <PhotoOrInitials
+                  src={athlete.photoUrl}
+                  fallback={<span>{initials(athlete.fullName)}</span>}
+                />
               </span>
               <span className="account-hero__eyebrow">{roleEyebrow}</span>
             </div>

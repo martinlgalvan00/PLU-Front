@@ -9926,6 +9926,9 @@
   margin-top: 10px;
   border-radius: 12px;
   object-fit: cover;
+  /* Recorte hacia arriba: con una foto vertical el centro es el torso y la
+     guardia coteja la cara. */
+  object-position: 50% 20%;
   background: var(--color-border-subtle);
 }
 
