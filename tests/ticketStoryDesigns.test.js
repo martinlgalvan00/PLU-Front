@@ -53,4 +53,16 @@ describe('historia "Tengo mi entrada"', () => {
     }
     expect(ticketStoryDesigns([wallet(past)], { t, now: NOW })).toEqual([])
   })
+
+  it('un evento a más de un mes todavía no se ofrece; el del mes, sí', () => {
+    const barbell = {
+      slug: 'barbell-submission-2027',
+      title: 'Barbell Submission',
+      date: '2027-03-06T14:41:00-03:00',
+    }
+    const designs = ticketStoryDesigns([wallet(barbell), wallet(pitbull)], { t, now: NOW })
+    expect(designs.map((design) => design.data.eventSlug)).toEqual(['pitbull-classic-2026'])
+    const february = Date.parse('2027-02-06T10:00:00-03:00')
+    expect(ticketStoryDesigns([wallet(barbell)], { t, now: february })).toHaveLength(1)
+  })
 })

@@ -361,6 +361,18 @@ export const analyticsIngestLimiter = buildLimiter(
 )
 
 /**
+ * Reportes de errores del navegador (`/api/client-errors`). Store en memoria a
+ * propósito (sin `name`): no escribe en Postgres, así reportar no suma carga a
+ * la base justo cuando la base puede ser el problema. 60 por IP cada 10 min:
+ * los teléfonos de la sede comparten el NAT del wifi y el cliente ya deduplica.
+ */
+export const clientErrorLimiter = buildLimiter(
+  10 * 60 * 1000,
+  60,
+  'Demasiados reportes de error. Proba de nuevo en un momento.',
+)
+
+/**
  * Presencia en vivo del panel. Limiter propio y NO `staffLimiter`: es el único
  * endpoint staff que se consulta en bucle (auto-refresco cada 15s mientras dura
  * un evento), y compartir balde con el resto del panel hacía que una sola

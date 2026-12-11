@@ -1447,7 +1447,7 @@ export default {
             summary: 'Todo lo que hacés en el puesto, en orden: entrar, revisar, escanear y confirmar, y cerrar.',
             steps: [
               'Entrá con el link del mail. Si no abre, tipeá el código de puerta del mail: al completarlo entrás solo. No uses la contraseña: comparte el límite de intentos con el wifi del público.',
-              'Arriba dice tu puesto: fijate que sea el tuyo. Sonido prendido y volumen alto. Tiene que decir Cámara lista.',
+              'Arriba dice tu puesto: fijate que sea el tuyo. Sonido prendido y volumen alto. Debajo de la cámara tiene que decir Apuntá al QR.',
               'Apuntá al QR. Azul: cotejá la cara o el nombre. Si coincide, Confirmar ingreso. Verde: pasa.',
               'Si no sale verde, no pasa por acá: la línea de abajo te dice qué hacer. Ante la duda, a la mesa.',
               'Si se corta la señal, seguí igual. Al terminar, esperá a que no quede ningún número arriba a la derecha y tocá Salir. Salí siempre con señal antes de pasarle el teléfono a otro guardia: sin señal, al volver queda entrando tu cuenta.',
@@ -1520,14 +1520,17 @@ export default {
           },
           states: {
             title: 'Cada pantalla: qué pasó y qué hacés',
-            summary: 'Cuando el QR no pasa, el puesto te dice por qué. Seis pantallas, una por una: cuándo aparece cada una y qué hacés.',
+            summary: 'Cuando el QR no pasa, el puesto te dice por qué. Una por una: cuándo aparece cada pantalla y qué hacés.',
             steps: [
               'Ámbar · no abre esta zona: la credencial es válida, pero para otra puerta. Indicale a cuál ir.',
               'Rojo · ya ingresó: ese QR ya entró hoy; dice a qué hora y por qué puerta. No pasa.',
-              'Rojo · no habilitado: la entrada no tiene el pago acreditado. A la mesa.',
+              'Rojo · no habilitado: falta el pago, la inscripción no está confirmada o no habilita hoy. A la mesa.',
               'Rojo · QR vencido: ya no vale (por ejemplo, era de otro día). Puede aparecer recién al tocar Confirmar. A la mesa.',
               'Rojo · otro evento: es una entrada de otro torneo. A la mesa.',
-              'Rojo · no encontrada: el QR no es de PLU, está dañado o no existe. A la mesa.',
+              'Rojo · todavía no está vigente: es para otro día que todavía no llegó. Puede aparecer recién al tocar Confirmar. A la mesa.',
+              'Rojo · no encontrada: el código no existe o es de otro evento. A la mesa.',
+              'Rojo · código inválido: no es un QR de PLU. Pedile el QR de su cuenta o de su entrada.',
+              'Ámbar · ingreso registrado hace unos segundos: era el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, a la mesa.',
             ],
           },
           offline: {
@@ -1535,7 +1538,7 @@ export default {
             summary: 'El puesto sigue andando: guarda cada ingreso en el teléfono y lo envía solo cuando vuelve internet.',
             steps: [
               'Se corta la señal: arriba a la derecha aparece Sin conexión.',
-              'Seguí escaneando y confirmando como siempre. La ficha sale de la lista del teléfono.',
+              'Seguí escaneando y confirmando como siempre. La ficha sale de la lista del teléfono. Solo QR: el código y el DNI no se validan sin señal, y el pase de 1 día no pasa (dice que se confirma con internet): a la mesa.',
               'Verde punteado: pasa y queda guardado. El número de arriba cuenta cuántos faltan enviar.',
               'Tocá ese número para ver quiénes son: nombre, si es atleta o entrada, y la hora.',
               'Al volver la señal se envían solos. No salgas del puesto ni cambies de teléfono hasta que el número desaparezca.',
@@ -1549,10 +1552,10 @@ export default {
           ['«No pudimos confirmar el ingreso»', 'Volvé a escanear el mismo QR. Si ya había entrado, el puesto lo reconoce y no lo cuenta dos veces.'],
           ['«El servidor no respondió»', 'No se registró nada. Volvé a escanear; si sigue igual, derivá a la mesa.'],
           ['Arriba a la derecha: Sin conexión y un número', 'Son los ingresos guardados en el teléfono. Seguí trabajando: se envían solos cuando vuelve la señal. Tocalo para ver quiénes son.'],
-          ['«No está en la lista del teléfono»', 'Sin señal sólo pasa quien estaba en la lista guardada. No pasa: derivá a la mesa.'],
-          ['«Sin lista guardada en este teléfono»', 'Sin señal y sin lista el puesto no puede validar. Derivá a la mesa o usá la planilla en papel.'],
+          ['«No está en la lista»', 'Sin señal sólo pasa quien estaba en la lista guardada. No pasa: derivá a la mesa.'],
+          ['«Sin lista en el teléfono»', 'Sin señal y sin lista el puesto no puede validar. Derivá a la mesa o usá la planilla en papel.'],
           ['La sesión venció', 'Volvé a entrar con el código de puerta del mail. Lo guardado sin señal no se pierde: se envía al volver.'],
-          ['Se termina tu turno', 'Antes de salir, esperá a tener señal y a que el número de arriba desaparezca. Si salís con ingresos guardados, quedan en este teléfono hasta que alguien vuelva a entrar en él.'],
+          ['Se termina tu turno', 'Antes de salir, esperá a tener señal y a que el número de arriba desaparezca. Si salís con ingresos guardados, quedan en este teléfono hasta que esa misma cuenta vuelva a entrar en él.'],
         ],
         // [nombre, cuándo aparece, qué hacés]. El capítulo "Cada pantalla" y su
         // mapa de colores (scripts/record-station-tutorial.mjs) leen estos textos.
@@ -1572,7 +1575,7 @@ export default {
         // "Tu turno" y hoja para WhatsApp.
         checklist: [
           ['Entrá', 'Con el link del mail o el código de puerta.'],
-          ['Revisá', 'Tu puesto arriba, sonido alto y Cámara lista.'],
+          ['Revisá', 'Tu puesto arriba, sonido alto y Apuntá al QR debajo de la cámara.'],
           ['Escaneá y confirmá', 'Azul: cotejá. Coincide: Confirmar ingreso. Verde: pasa.'],
           ['Si no es verde', 'No pasa: leé qué hacer debajo. Ante la duda, a la mesa.'],
           ['Al terminar', 'Ningún número arriba a la derecha y tocá Salir.'],
@@ -1603,7 +1606,7 @@ export default {
               'Es el QR de su cuenta, no una entrada: logo de PLU al centro y un anillo que gira.',
               'Debajo, "En vivo" con la hora corriendo. Si la hora está quieta, puede ser una captura: pedile que abra su cuenta.',
               'La ficha del puesto trae su foto: la cara tiene que ser la misma.',
-              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, buscalo en DNI con su documento. Si no figura, derivá a la mesa.',
+              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, pedile el código XXX-XXX de su credencial; si no lo tiene, buscalo en DNI con su documento. Si no figura, derivá a la mesa.',
             ],
           },
           coach: {
@@ -5789,6 +5792,7 @@ export default {
     pluEyebrow: 'AFILIACIÓN ACTIVA',
     pluHeadlineTop: 'Soy atleta',
     pluHeadlineBottom: 'PLU Argentina',
+    pluValidThrough: 'Vigente hasta',
     season: 'TEMPORADA {{year}}',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',

@@ -26,4 +26,10 @@ describe('precache de la puerta', () => {
     expect(isCheckinShellAsset('assets/three-BlpSkPxq.js')).toBe(false)
     expect(isCheckinShellAsset('assets/maplibre-eeJy0NuH.js')).toBe(false)
   })
+
+  it('guarda los que dibujan el QR: la copia sin señal los pide sin red', () => {
+    expect(isCheckinShellAsset('assets/qr-plain-B1x2Y3z4.js')).toBe(true)
+    expect(isCheckinShellAsset('assets/qr-styled-BfVmHu3V.js')).toBe(true)
+    expect(isCheckinShellAsset('assets/QrCredentialSection-Cx1.js')).toBe(false)
+  })
 })

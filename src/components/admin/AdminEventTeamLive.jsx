@@ -95,6 +95,8 @@ export default function AdminEventTeamLive({
   const canCredential = canManageUsers && Boolean(onCreateSecurityAccessLink)
   const showAccess = canManageUsers
   const { totals } = live
+  const offlineAdmitted = feed.data?.attempts?.offline
+  const offlineConflicts = Number(feed.data?.attempts?.rejectedOffline) || 0
   const topAdmitted = Math.max(1, ...live.people.map((person) => person.admittedToday))
   const numberLocale = locale === 'en' ? 'en-US' : 'es-AR'
   const zoneLabel = (scope) => t(`admin.eventZones.scope.${scope}`)
@@ -264,12 +266,23 @@ export default function AdminEventTeamLive({
               tone="celeste"
               hint={t('admin.eventEditor.security.teamLive.kpiAdmittedHint', { scans: totals.scansToday })}
             />
+            {/* Mismo número que "Ingresos sin señal" del Operativo en vivo:
+                ingresos de una cola que el servidor confirmó. La suma de
+                `offlineToday` de los puestos cuenta toda lectura sin señal
+                (también los rechazos al sincronizar y, en la mesa del panel,
+                la vista previa más el ingreso): no son "ingresos". */}
             <AnalyticsStatTile
               icon={WifiOff}
               label={t('admin.eventEditor.security.teamLive.kpiOffline')}
-              value={totals.offlineToday}
-              tone={totals.offlineToday > 0 ? 'alert' : 'default'}
-              hint={t('admin.eventEditor.security.teamLive.kpiOfflineHint')}
+              value={Number.isFinite(offlineAdmitted) ? offlineAdmitted : '—'}
+              tone={offlineConflicts > 0 ? 'alert' : 'default'}
+              hint={
+                Number.isFinite(offlineAdmitted)
+                  ? t('admin.eventEditor.security.teamLive.kpiOfflineHint', {
+                      conflicts: offlineConflicts,
+                    })
+                  : null
+              }
             />
           </div>
 

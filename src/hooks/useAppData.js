@@ -107,6 +107,7 @@ import {
   dismissAthleteProfileNotice as dismissAthleteProfileNoticeRequest,
 } from '../services/athleteApi.js'
 import { uploadAthletePhoto } from '../services/athletePhotoService.js'
+import { reportClientError } from '../lib/clientErrorReporter.js'
 import { uploadAthleteDocument } from '../services/athleteDocumentService.js'
 import { ATHLETE_DOCUMENT_KIND_LABELS, documentPackGate } from '../lib/athleteDocuments.js'
 import { membershipFileStatus } from '../../shared/membershipFile.js'
@@ -3953,6 +3954,7 @@ export function useAppData() {
       return { athlete }
     } catch (error) {
       if (error instanceof ApiError) return { error: error.message }
+      reportClientError(error, { action: 'photo-upload' })
       throw error
     }
   }, [])
