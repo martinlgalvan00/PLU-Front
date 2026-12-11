@@ -1125,6 +1125,13 @@ const BODIES = {
 
   ticket_confirmation: (p) => {
     const sealed = p.sealed === true || p.sealed === 'true'
+    const pickOneDay = p.pickOneDay === true || p.pickOneDay === 'true'
+    const pickOneDayNote = pickOneDay
+      ? calloutPanel(
+          'Entrada de 1 día a elección',
+          'Elegís el día al ingresar: el primer ingreso de cada entrada fija ese día y esa entrada ya no vale para el otro. Cada persona entra con su propio QR.',
+        )
+      : ''
     const facts = dataPanel([
       ['Evento', p.eventTitle],
       ['Fecha', formatDate(p.eventDate)],
@@ -1147,6 +1154,7 @@ const BODIES = {
           ),
           facts,
           ticketPassBlocks(p.passes),
+          pickOneDayNote,
           calloutPanel(
             'Cuándo se habilita tu QR',
             when
@@ -1168,6 +1176,7 @@ const BODIES = {
         ),
         facts,
         ticketPassBlocks(p.passes),
+        pickOneDayNote,
         Array.isArray(p.passes) && p.passes.some((pass) => pass?.gateCode)
           ? paragraph(
               'Te adjuntamos un PNG por cada ingreso. Guardalo en el teléfono por si en la puerta no hay señal.',

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, Ban, Download, Eye, History, Paperclip, Plus, RotateCcw, Ticket } from 'lucide-react'
+import {
+  BadgeCheck,
+  Ban,
+  Download,
+  Eye,
+  History,
+  Mail,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Ticket,
+} from 'lucide-react'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
@@ -26,10 +37,12 @@ import TicketReopenDialog from '../../components/admin/TicketReopenDialog.jsx'
 import ManualTicketSaleDialog from '../../components/admin/ManualTicketSaleDialog.jsx'
 import TicketOrderLifecycleDialog from '../../components/admin/TicketOrderLifecycleDialog.jsx'
 import TicketOrderTraceDialog from '../../components/admin/TicketOrderTraceDialog.jsx'
+import TicketOrderResendDialog from '../../components/admin/TicketOrderResendDialog.jsx'
 import {
   cancelTicketOrder,
   listTicketOrders,
   reinstateTicketOrder,
+  resendTicketOrder,
 } from '../../services/ticketApi.js'
 import { trashOrderProof } from '../../services/paymentProofsAdminService.js'
 import { PROOF_TRASHABLE_STATUSES } from '../../services/paymentValidationService.js'
@@ -265,6 +278,10 @@ export default function TicketOrdersSection({
   const [traceOrderId, setTraceOrderId] = useState(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [lifecycleError, setLifecycleError] = useState('')
+  // Reenviar las entradas por mail: la fila a confirmar, y el envío en curso.
+  const [resendRow, setResendRow] = useState(null)
+  const [resendBusy, setResendBusy] = useState(false)
+  const [resendError, setResendError] = useState('')
   const loadedRef = useRef(false)
   const statusTouchedRef = useRef(false)
   const loadGenerationRef = useRef(0)
@@ -693,6 +710,38 @@ export default function TicketOrdersSection({
     }
   }
 
+  function openResend(row) {
+    if (!canEdit) return
+    setResendError('')
+    setResendRow(row)
+  }
+
+  async function handleResendConfirm() {
+    if (!resendRow || resendBusy) return
+    const row = resendRow
+    setResendBusy(true)
+    setResendError('')
+    try {
+      const result = await resendTicketOrder(row.id)
+      if (result?.status === 'sent') {
+        notifySuccess(t('admin.ticketOrders.resend.sent', { email: row.buyerEmail }))
+      } else if (result?.status === 'already') {
+        notifySuccess(t('admin.ticketOrders.resend.already', { email: row.buyerEmail }))
+      } else {
+        // `failed`/`skipped`: el servidor no pudo mandarlo. No se cierra el
+        // diálogo para poder reintentar sin volver a buscar la fila.
+        setResendError(t('admin.ticketOrders.resend.failed'))
+        return
+      }
+      setResendRow(null)
+    } catch (error) {
+      console.error('resend ticket order:', error)
+      setResendError(error?.message || t('admin.ticketOrders.resend.failed'))
+    } finally {
+      setResendBusy(false)
+    }
+  }
+
   // Devuelve la venta al diálogo, que no se cierra: muestra el código de
   // puerta y el QR para que la persona entre ya, y ofrece vender otra.
   async function handleCreateManualSale(payload) {
@@ -858,6 +907,8 @@ export default function TicketOrdersSection({
       row.provider === 'manual' &&
       (OPEN_TICKET_STATUSES.includes(row.status) || row.status === 'aprobado')
     const viewProof = Boolean(row.paymentProofPath) && !validate
+    // Sólo una compra acreditada tiene QR para mandar, y hace falta la casilla.
+    const resend = canEdit && row.status === 'aprobado' && Boolean(row.buyerEmail)
 
     return (
       <AdminTableActions>
@@ -898,6 +949,14 @@ export default function TicketOrdersSection({
             label={t('admin.ticketOrders.viewProof')}
             onClick={() => openProof(row, 'view')}
             variant="ghost"
+          />
+        ) : null}
+        {resend ? (
+          <AdminIconButton
+            icon={Mail}
+            label={t('admin.ticketOrders.resendAction')}
+            onClick={() => openResend(row)}
+            variant="celeste"
           />
         ) : null}
         {cancel ? (
@@ -1401,6 +1460,19 @@ export default function TicketOrdersSection({
             setLifecycle(null)
           }}
           onConfirm={handleLifecycleConfirm}
+        />
+      ) : null}
+
+      {resendRow ? (
+        <TicketOrderResendDialog
+          order={resendRow}
+          busy={resendBusy}
+          error={resendError}
+          onCancel={() => {
+            if (resendBusy) return
+            setResendRow(null)
+          }}
+          onConfirm={handleResendConfirm}
         />
       ) : null}
 
