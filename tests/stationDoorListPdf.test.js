@@ -5,6 +5,8 @@ import { translate } from '../src/i18n/translate.js'
 import {
   buildStationDoorListPdf,
   listLetter,
+  listTypeLabel,
+  shortDaysText,
   stationDoorListFileName,
   stationDoorListRows,
 } from '../src/services/stationDoorListPdf.js'
@@ -84,7 +86,7 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(Math.round(page.getWidth())).toBe(210)
     expect(Math.round(page.getHeight())).toBe(297)
     const text = pdf.output()
-    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', '3456', 'Entró', 'Nombre', 'DNI', 'Código', 'Tipo', 'Días', '2 personas', '1 ya ingresaron', 'Ya ingresó']) {
+    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', '3456', 'Entró', 'N.º', 'Nombre', 'DNI', 'Código', 'Tipo', 'Días', 'Hora', '2 personas', '1 ya ingresaron', '10:05', 'Compite Día 1']) {
       expect(text).toContain(expected)
     }
     expect(text).not.toContain('7QP')
@@ -96,8 +98,50 @@ describe('lista de respaldo del puesto en PDF', () => {
       rows: Array.from({ length: 120 }, (_, index) => ({ ...DATA.rows[1], name: `Persona ${String(index).padStart(3, '0')}` })),
     }
     const pdf = buildStationDoorListPdf(many, { locale: 'es', t })
-    // A4 con ~30 renglones por hoja: 120 personas no entran en tres.
-    expect(pdf.getNumberOfPages()).toBeGreaterThan(3)
+    // Un renglón por persona: ~40 por hoja. Antes, con el tipo y los días en
+    // tres renglones, 120 personas ocupaban más de cuatro hojas.
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1)
+    expect(pdf.getNumberOfPages()).toBeLessThanOrEqual(4)
+    const text = buildStationDoorListPdf(many, { locale: 'es', t, compress: false }).output()
+    expect(text).toContain('Lista de puerta · Torneo A · continúa')
+  })
+
+  it('es un listado: ordenado por nombre, numerado y con columnas de una línea', () => {
+    const days = [
+      { id: 'd1', label: 'Día 1', date: '2026-12-12', index: 0 },
+      { id: 'd2', label: 'Día 2', date: '2026-12-13', index: 1 },
+    ]
+    const rows = stationDoorListRows(
+      {
+        generatedAt: '2026-12-13T12:00:00Z',
+        days,
+        rows: [
+          { kind: 'ticket', name: 'Zoe Paz', typeName: 'PÚBLICO GENERAL 1 DÍA (Incluye el ingreso solamente para un día)', access: { mode: 'one_day', lockedAt: '2026-12-12T13:05:00Z' }, entered: { at: '2026-12-12T13:05:00Z', gate: 'Puerta' } },
+          { kind: 'ticket', name: 'Ana Sol', typeName: 'ENTRENADOR 2 DÍAS (Incluye el ingreso los dos días del evento)', access: { mode: 'all' }, entered: { at: '2026-12-13T11:40:00Z', gate: 'Puerta' } },
+          { kind: 'registration', name: 'Bruno Díaz', competesDay: days[1], access: { mode: 'all' }, entered: null },
+        ],
+      },
+      { locale: 'es', t },
+    )
+    expect(rows.map((row) => [row.order, row.name])).toEqual([[1, 'Ana Sol'], [2, 'Bruno Díaz'], [3, 'Zoe Paz']])
+    expect(rows[0]).toMatchObject({ typeShort: 'Entrenador 2 días', daysShort: 'Todos los días', time: '08:40' })
+    expect(rows[1]).toMatchObject({ typeShort: 'Competidor', daysShort: 'Compite Día 2', time: '' })
+    // Entró otro día que el de la lista: lleva la fecha.
+    expect(rows[2]).toMatchObject({ typeShort: 'Público general 1 día', daysShort: '1 día: Día 1', time: '12/12 10:05' })
+  })
+
+  it('los días van cortos y el tipo sin paréntesis ni mayúsculas', () => {
+    const days = [
+      { id: 'd1', label: 'Día 1', date: '2026-12-12', index: 0 },
+      { id: 'd2', label: 'Día 2', date: '2026-12-13', index: 1 },
+    ]
+    expect(shortDaysText({ kind: 'ticket', access: { mode: 'one_day' } }, days, t)).toBe('1 día a elección')
+    expect(shortDaysText({ kind: 'ticket', access: { mode: 'days', dayIds: ['d2'] } }, days, t)).toBe('Día 2')
+    expect(shortDaysText({ kind: 'ticket', access: { mode: 'days', dayIds: ['d1', 'd2'] } }, days, t)).toBe('Todos los días')
+    expect(shortDaysText({ kind: 'ticket', access: { mode: 'window' } }, days, t)).toBe('Según vigencia')
+    expect(listTypeLabel('PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)')).toBe('Público general 2 días')
+    expect(listTypeLabel('Entrada general')).toBe('Entrada general')
+    expect(listTypeLabel('VIP')).toBe('Vip')
   })
 
   it('el nombre del archivo lleva el evento y la hora argentina', () => {
