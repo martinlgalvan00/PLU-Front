@@ -1,6 +1,7 @@
 import { Component } from 'react'
 import PageErrorState from '../ui/PageErrorState.jsx'
 import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
+import { reportClientError } from '../../lib/clientErrorReporter.js'
 
 /**
  * Aísla el fallo de render de una vista.
@@ -35,6 +36,10 @@ export default class PageErrorBoundary extends Component {
       error,
       info?.componentStack,
     )
+    reportClientError(error, {
+      kind: isChunkLoadError(error) ? 'chunk' : 'render',
+      view: this.props.resetKey,
+    })
   }
 
   handleRetry() {
