@@ -1,0 +1,39 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .scrim { position: absolute; left: 0; top: 0; width: 1080px; height: 760px; background: linear-gradient(rgba(5,7,10,.88) 0%, rgba(5,7,10,.62) 55%, rgba(5,7,10,0) 100%); }
+    .txt { position: absolute; left: 72px; top: 190px; width: 936px; }
+    .k { margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 132px; line-height: .92; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .marks { position: absolute; left: 0; width: 1080px; justify-content: center; top: 170px; display: flex; align-items: center; gap: 26px; }
+    .marks .plu { height: 64px; width: auto; }
+    .marks .x { font-size: 34px; color: #a8b7c8; }
+    .marks .pit { width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(117,191,234,.35); }
+    .black { position: absolute; inset: 0; background: #05070a; }
+    .ground { position: absolute; inset: 0; background: radial-gradient(90% 55% at 30% 30%, #12263d 0%, #05070a 70%); }
+    .rule { position: absolute; left: 72px; top: 960px; width: 160px; height: 3px; background: #75bfea; transform-origin: 0 50%; }
+  </style>
+  <div id="root" data-composition-id="cierre" data-width="1080" data-height="1920">
+    
+
+    
+    <div id="cierre-marks" class="marks">
+      <img class="plu" src="assets/marcas/plu-official-logo-ui.png" alt="Powerlifting United Argentina">
+      <span class="x">×</span>
+      <img class="pit" src="assets/marcas/logo-pitbullclassic2.png" alt="Pitbull Classic">
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    
+    
+    tl.fromTo("#cierre-marks", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 3.705);
+    
+    tl.set({}, {}, 6.105);
+    window.__timelines["cierre"] = tl;
+  </script>
+</template>
