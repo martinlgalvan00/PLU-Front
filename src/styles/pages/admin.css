@@ -10471,16 +10471,38 @@
 
 .admin-checkin-history__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
 }
 
+.admin-checkin-history__heading {
+  min-width: 0;
+}
+
 .admin-checkin-history__title {
+  align-items: center;
+  display: flex;
+  gap: 8px;
   margin: 0;
   font-size: 13px;
   font-weight: 700;
+}
+
+.admin-checkin-history__count {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 7px;
+}
+
+[data-theme='light'] .admin-checkin-history__count {
+  background: rgba(13, 14, 17, 0.07);
 }
 
 .admin-checkin-history__hint {
@@ -10489,26 +10511,55 @@
   color: var(--color-text-muted);
 }
 
+/* Limpiar: chico y discreto, pero con 44px de alto tocable. El segundo toque
+   (confirmar) cambia a rojo para que no se confunda con el estado normal. */
+.admin-checkin-history__clear {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.admin-checkin-history__clear:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.admin-checkin-history__clear--confirm {
+  background: color-mix(in srgb, var(--admin-status-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--admin-status-danger) 40%, transparent);
+  color: var(--admin-status-danger);
+}
+
 .admin-checkin-history__list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 6px;
-  max-height: 220px;
-  overflow-y: auto;
 }
 
 .admin-checkin-history__item {
   width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'time outcome'
-    'person person'
-    'type type';
-  gap: 2px 10px;
-  padding: 8px 10px;
+    'outcome time'
+    'person type';
+  align-items: baseline;
+  gap: 2px 12px;
+  min-height: 52px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.02);
@@ -10539,24 +10590,28 @@
 
 .admin-checkin-history__time {
   grid-area: time;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .admin-checkin-history__outcome {
   grid-area: outcome;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
 }
 
 .admin-checkin-history__person {
   grid-area: person;
   font-size: 12px;
   color: var(--color-text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-checkin-history__type {
@@ -10565,6 +10620,29 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.admin-checkin-history__more {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 4px;
+  justify-content: center;
+  margin-top: 6px;
+  min-height: 40px;
+  width: 100%;
+}
+
+.admin-checkin-history__more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .admin-checkin__done {

@@ -2205,8 +2205,10 @@
     padding: 12px;
   }
 
-  .checkin-app .admin-checkin-history__list {
-    max-height: min(280px, 42dvh);
+  /* En el teléfono la consigna ya la dice el tutorial: sin bajada ni scroll
+     adentro del bloque (el scroll es el de la página). */
+  .checkin-app .admin-checkin-history:not(.admin-checkin-history--empty) .admin-checkin-history__hint {
+    display: none;
   }
 
   .checkin-app__list-head {

@@ -1,10 +1,33 @@
-import { Clock3, History, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, History, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatDocumentWithKind } from '../../lib/format.js'
 import { checkinTypeLabel } from '../../services/checkinScanService.js'
 
+/* En la puerta se escanea con una mano y mirando a la persona: el historial es
+   de consulta, no de lectura. Muestra los últimos escaneos en dos líneas cada
+   uno, sin scroll anidado (los demás quedan detrás de «Ver todos») y «Limpiar»
+   pide confirmación para que un toque al pasar no borre el registro. */
+const COLLAPSED_COUNT = 5
+const CONFIRM_WINDOW_MS = 3500
+
+const timeFormatter = new Intl.DateTimeFormat('es-AR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+})
+
 export default function AdminCheckinScanHistory({ items = [], onClear, onSelect }) {
   const { t } = useI18n()
+  const [expanded, setExpanded] = useState(false)
+  const [confirmingClear, setConfirmingClear] = useState(false)
+
+  useEffect(() => {
+    if (!confirmingClear) return undefined
+    const timer = window.setTimeout(() => setConfirmingClear(false), CONFIRM_WINDOW_MS)
+    return () => window.clearTimeout(timer)
+  }, [confirmingClear])
 
   if (!items.length) {
     return (
@@ -24,27 +47,49 @@ export default function AdminCheckinScanHistory({ items = [], onClear, onSelect 
     )
   }
 
-  const timeFormatter = new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  const hiddenCount = Math.max(0, items.length - COLLAPSED_COUNT)
+  const visibleItems = expanded ? items : items.slice(0, COLLAPSED_COUNT)
+
+  function handleClear() {
+    if (!confirmingClear) {
+      setConfirmingClear(true)
+      return
+    }
+    setConfirmingClear(false)
+    setExpanded(false)
+    onClear?.()
+  }
 
   return (
     <section className="admin-checkin-history" aria-label={t('admin.checkin.history.title')}>
       <header className="admin-checkin-history__header">
-        <div>
-          <h3 className="admin-checkin-history__title">{t('admin.checkin.history.title')}</h3>
+        <div className="admin-checkin-history__heading">
+          <h3 className="admin-checkin-history__title">
+            {t('admin.checkin.history.title')}
+            <span className="admin-checkin-history__count">{items.length}</span>
+          </h3>
           <p className="admin-checkin-history__hint">{t('admin.checkin.history.hint')}</p>
         </div>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={onClear}>
+        <button
+          type="button"
+          className={[
+            'admin-checkin-history__clear',
+            confirmingClear ? 'admin-checkin-history__clear--confirm' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onClick={handleClear}
+          aria-live="polite"
+        >
           <Trash2 size={14} aria-hidden />
-          {t('admin.checkin.history.clear')}
+          {confirmingClear
+            ? t('admin.checkin.history.clearConfirm')
+            : t('admin.checkin.history.clear')}
         </button>
       </header>
 
       <ol className="admin-checkin-history__list">
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <li key={item.id}>
             <button
               type="button"
@@ -55,17 +100,17 @@ export default function AdminCheckinScanHistory({ items = [], onClear, onSelect 
               ]
                 .filter(Boolean)
                 .join(' ')}
+              aria-current={item.active ? 'true' : undefined}
               onClick={() => onSelect?.(item)}
             >
-              <span className="admin-checkin-history__time">
-                <Clock3 size={13} aria-hidden />
-                {timeFormatter.format(new Date(item.scannedAt))}
-              </span>
               <span className="admin-checkin-history__outcome">
                 {item.checkedIn
                   ? t('admin.checkin.history.checkedIn')
                   : t(`admin.checkin.scanner.outcome.${item.outcome}`)}
               </span>
+              <time className="admin-checkin-history__time" dateTime={new Date(item.scannedAt).toISOString()}>
+                {timeFormatter.format(new Date(item.scannedAt))}
+              </time>
               <span className="admin-checkin-history__person">
                 {item.name || t('admin.checkin.history.unknown')}
                 {item.document ? ` · ${formatDocumentWithKind(item.document)}` : ''}
@@ -82,6 +127,20 @@ export default function AdminCheckinScanHistory({ items = [], onClear, onSelect 
           </li>
         ))}
       </ol>
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className="admin-checkin-history__more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? t('admin.checkin.history.showLess')
+            : t('admin.checkin.history.showAll', { count: hiddenCount })}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      )}
     </section>
   )
 }
