@@ -49,7 +49,34 @@ describe('planilla de control en PDF', () => {
   it('un ingreso hecho sin señal cuenta como adentro aunque no haya vuelto del servidor', () => {
     expect(byName('Bruno Sosa').mark).toBe('done')
     expect(byName('Bruno Sosa').cells[8]).toBe('admin.securityPdf.localAdmission')
-    expect(counts).toEqual({ done: 2, ready: 1, unpaid: 1, blocked: 0 })
+    expect(counts).toEqual({ done: 2, ready: 1, upcoming: 0, unpaid: 1, expired: 0, blocked: 0 })
+  })
+
+  it('una entrada paga para otro día no sale tachada ni en rojo: dice desde cuándo vale', () => {
+    // Lista bajada la víspera (11/12): la entrada vale desde el 12/12.
+    const eve = new Date('2026-12-11T23:00:00Z')
+    const upcoming = {
+      id: 'tkt-u',
+      ticketCode: 'TCK-1',
+      type: 'espectador',
+      name: 'Carla Díaz',
+      document: '30999111',
+      status: 'pagada',
+      checkedInAt: null,
+      dayIndexes: [0],
+      validFrom: '2026-12-12T03:00:00.000Z',
+      validUntil: '2026-12-13T03:00:00.000Z',
+    }
+    const built = buildCheckinChecklist({ rows: [upcoming], eventDays: [], locale: 'es', t, now: eve })
+    const row = built.tableRows.find((item) => !item.divider)
+    expect(row.mark).toBeNull()
+    expect(row.muted).toBe(false)
+    expect(row.state).toBe('upcoming')
+    expect(row.cells[8]).toBe('admin.checkinApp.rowStateFrom')
+    expect(built.counts).toMatchObject({ upcoming: 1, blocked: 0, ready: 0 })
+    // El teléfono la dibuja con su tono (cuatro cifras) sin romperse.
+    const pdf = createCheckinListPhonePdf({ rows: [upcoming, ...rows], eventDays: [], eventTitle: 'Evento', locale: 'es', t, now: eve })
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(0)
   })
 
   it('lleva solo los 4 últimos del documento', () => {

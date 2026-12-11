@@ -213,7 +213,8 @@ jobs:
             ticket_reissue_rotates_gate_code ticket_refund_with_pending_payment ticket_capacity_and_proof_races \
             ticket_cash_reservation_until_event payment_keeps_observed_registration \
             command_center_panel_double_count command_center_counts_once ticket_bundle_no_split_days \
-            gate_code_reserves_practice warmup_pass_flow staff_pulse_flow command_center_honest_metrics; do
+            gate_code_reserves_practice warmup_pass_flow staff_pulse_flow staff_pulse_request_flow \
+            command_center_honest_metrics; do
             echo "::group::$flow"
             docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$flow.sql"
             echo "::endgroup::"

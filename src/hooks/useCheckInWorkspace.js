@@ -84,6 +84,8 @@ export const STATUS_FILTERS = [
   ['all', 'admin.checkin.filterAllStatuses'],
   ['ready', 'admin.checkin.filterReady'],
   ['done', 'admin.checkin.filterDone'],
+  // Pagas que valen otro día: sólo aparece si hay (ver `statusOptions`).
+  ['upcoming', 'admin.checkin.filterUpcoming'],
   ['unpaid', 'admin.checkin.filterUnpaid'],
   ['pending', 'admin.checkin.filterPending'],
   // Sólo aparece cuando hay algo que cobrar: ver `statusOptions`.
@@ -95,6 +97,7 @@ const STATUS_FILTER_COUNT_KEYS = Object.freeze({
   all: 'total',
   ready: 'ready',
   done: 'done',
+  upcoming: 'upcoming',
   unpaid: 'unpaid',
   pending: 'pending',
   to_validate: 'toValidate',
@@ -797,6 +800,7 @@ export function useCheckInWorkspace({
         .filter(([value]) => {
           if (value === 'to_validate') return filteredScopeCounts.toValidate > 0
           if (value === 'unpaid') return filteredScopeCounts.unpaid > 0
+          if (value === 'upcoming') return filteredScopeCounts.upcoming > 0
           return true
         })
         .map(([value, key]) => [

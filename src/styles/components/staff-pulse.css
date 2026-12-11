@@ -71,6 +71,13 @@
   line-height: 1.25;
 }
 
+.staff-pulse__request-note {
+  margin: 4px 0 0;
+  color: var(--admin-ink, inherit);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
 .staff-pulse__actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
