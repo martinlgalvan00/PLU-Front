@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CirclePlay,
   Download,
+  History,
   LogOut,
   ScanLine,
   Search,
@@ -203,6 +204,10 @@ export default function CheckInAppPage({
 
   const [listScannerOpen, setListScannerOpen] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
+  // Un escaneo anterior abierto desde la pestaña Escaneos. Es consulta: al
+  // volver a escanear no tiene que quedar arriba de la cámara.
+  const [historyReview, setHistoryReview] = useState(false)
+  const historyVerdictRef = useRef(null)
   const workspace = useCheckInWorkspace({
     athletes,
     canCheckIn,
@@ -282,9 +287,25 @@ export default function CheckInAppPage({
         label: t('admin.checkinApp.ticketsTab'),
         count: workspace.statusCounts.spectators,
       },
-      { id: 'guide', Icon: CirclePlay, label: t('admin.checkinApp.guideTab') },
+      // Consulta, apartada de la operación: lo leído en este teléfono y el
+      // tutorial. El historial vivía debajo de la cámara y cada escaneo lo
+      // estiraba; acá no empuja nada.
+      {
+        id: 'history',
+        Icon: History,
+        label: t('admin.checkinApp.historyTab'),
+        count: workspace.scanHistory.length,
+        consult: true,
+      },
+      { id: 'guide', Icon: CirclePlay, label: t('admin.checkinApp.guideTab'), consult: true },
     ],
-    [eventDays, t, workspace.statusCounts.byDay, workspace.statusCounts.spectators],
+    [
+      eventDays,
+      t,
+      workspace.scanHistory.length,
+      workspace.statusCounts.byDay,
+      workspace.statusCounts.spectators,
+    ],
   )
 
   useEffect(() => {
@@ -300,6 +321,27 @@ export default function CheckInAppPage({
     }
   }, [setCheckinStatus, setCredential, setDay, setType, tab])
 
+  // Cerrada la ficha (o reemplazada por un escaneo nuevo), ya no se revisa.
+  useEffect(() => {
+    if (!workspace.scanResult) setHistoryReview(false)
+  }, [workspace.scanResult])
+
+  // Al tocar un escaneo de la lista, su ficha se abre arriba: se lleva a la
+  // vista para no tener que buscarla.
+  useEffect(() => {
+    if (tab !== 'history' || !historyReview) return
+    historyVerdictRef.current?.scrollIntoView({ block: 'start' })
+  }, [historyReview, tab, workspace.activeHistoryId])
+
+  const historyItems = useMemo(
+    () =>
+      workspace.scanHistory.map((item) => ({
+        ...item,
+        active: historyReview && item.id === workspace.activeHistoryId,
+      })),
+    [historyReview, workspace.activeHistoryId, workspace.scanHistory],
+  )
+
   const ticketControl = useMemo(
     () => summarizeTicketControl(workspace.allRows),
     [workspace.allRows],
@@ -314,6 +356,10 @@ export default function CheckInAppPage({
       : t('admin.checkinApp.dayTitle', { day: activeDayLabel ?? '' })
 
   function handleTabChange(event, nextTab) {
+    if (tab === 'history' && nextTab !== 'history' && historyReview) {
+      workspace.dismissScanResult()
+      setHistoryReview(false)
+    }
     setTab(nextTab)
     event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
   }
@@ -457,19 +503,21 @@ export default function CheckInAppPage({
 
         {!kiosk && (
         <nav className="checkin-app__tabs" aria-label={t('admin.checkinApp.title')}>
-          {tabs.map(({ id, Icon, label, count }) => (
+          {tabs.map(({ id, Icon, label, count, consult }) => (
             <button
               key={id}
               type="button"
-              className={`checkin-app__tab${id === 'guide' ? ' checkin-app__tab--guide' : ''}${
-                tab === id ? ' is-active' : ''
-              }`}
+              className={`checkin-app__tab${consult ? ' checkin-app__tab--consult' : ''}${
+                id === 'guide' ? ' checkin-app__tab--guide' : ''
+              }${tab === id ? ' is-active' : ''}`}
               aria-current={tab === id ? 'page' : undefined}
               onClick={(event) => handleTabChange(event, id)}
             >
               <Icon size={15} aria-hidden />
-              <span>{label}</span>
-              {Number.isFinite(count) && <span className="checkin-app__tab-count">{count}</span>}
+              <span className="checkin-app__tab-label">{label}</span>
+              {Number.isFinite(count) && (count > 0 || !consult) && (
+                <span className="checkin-app__tab-count">{count}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -549,20 +597,32 @@ export default function CheckInAppPage({
                   />
                 </section>
               )}
-
-              <AdminCheckinScanHistory
-                items={workspace.scanHistory.map((item) => ({
-                  ...item,
-                  active: item.id === workspace.activeHistoryId,
-                }))}
-                onClear={() => {
-                  workspace.setScanHistory([])
-                  workspace.setActiveHistoryId(null)
-                }}
-                onSelect={workspace.handleHistorySelect}
-              />
             </aside>
           </div>
+        ) : tab === 'history' ? (
+          <section className="checkin-app__history" aria-labelledby="checkin-history-title">
+            <h1 id="checkin-history-title" className="visually-hidden">
+              {t('admin.checkinApp.historyTab')}
+            </h1>
+            {historyReview && workspace.scanResult ? (
+              <div ref={historyVerdictRef} className="checkin-app__history-verdict">
+                {scanResultPanel}
+              </div>
+            ) : null}
+            <AdminCheckinScanHistory
+              collapsedCount={Infinity}
+              items={historyItems}
+              onClear={() => {
+                if (historyReview) workspace.dismissScanResult()
+                workspace.setScanHistory([])
+                workspace.setActiveHistoryId(null)
+              }}
+              onSelect={(item) => {
+                workspace.handleHistorySelect(item)
+                if (item.snapshot) setHistoryReview(true)
+              }}
+            />
+          </section>
         ) : tab === 'guide' ? (
           <DoorTutorial />
         ) : (

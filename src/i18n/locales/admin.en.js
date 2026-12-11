@@ -3026,7 +3026,7 @@ export default {
     },
     history: {
       title: 'Recent scans',
-      hint: 'Tap an entry to view that result again.',
+      hint: 'What this device read during the session. Tap one to view that result again.',
       empty: 'No scans in this session yet.',
       emptyHint: 'When you read a QR, the result stays here for a quick review.',
       clear: 'Clear',
@@ -8007,6 +8007,7 @@ export default {
       expired: 'Out of date',
     },
     guideTab: 'Tutorial',
+    historyTab: 'Scans',
     guide: {
       title: 'How to work the gate',
       lead: 'Four short videos on the real screen. Watch them before the gate opens: the first one is enough to get started.',

@@ -3069,7 +3069,7 @@ export default {
     },
     history: {
       title: 'Últimos escaneos',
-      hint: 'Tocá un registro para volver a ver el resultado.',
+      hint: 'Lo leído en este dispositivo durante la sesión. Tocá uno para volver a ver el resultado.',
       empty: 'Todavía no hay escaneos en esta sesión.',
       emptyHint: 'Cuando leas un QR, el resultado queda acá para revisarlo rápido.',
       clear: 'Limpiar',
@@ -8138,6 +8138,7 @@ export default {
       expired: 'Fuera de fecha',
     },
     guideTab: 'Tutorial',
+    historyTab: 'Escaneos',
     guide: {
       title: 'Cómo trabajar en la puerta',
       lead: 'Cuatro videos cortos sobre la pantalla real. Miralos antes de abrir la puerta: el primero ya alcanza para empezar.',

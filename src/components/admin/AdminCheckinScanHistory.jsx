@@ -18,7 +18,18 @@ const timeFormatter = new Intl.DateTimeFormat('es-AR', {
   hour12: false,
 })
 
-export default function AdminCheckinScanHistory({ items = [], onClear, onSelect }) {
+/**
+ * @param {object} props
+ * @param {number} [props.collapsedCount] Cuántos se ven antes de «Ver más».
+ *   `Infinity` los muestra todos: en una vista propia (la pestaña Escaneos de
+ *   la puerta) el historial es lo único en pantalla y el botón sobra.
+ */
+export default function AdminCheckinScanHistory({
+  items = [],
+  onClear,
+  onSelect,
+  collapsedCount = COLLAPSED_COUNT,
+}) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const [confirmingClear, setConfirmingClear] = useState(false)
@@ -47,8 +58,8 @@ export default function AdminCheckinScanHistory({ items = [], onClear, onSelect 
     )
   }
 
-  const hiddenCount = Math.max(0, items.length - COLLAPSED_COUNT)
-  const visibleItems = expanded ? items : items.slice(0, COLLAPSED_COUNT)
+  const hiddenCount = Math.max(0, items.length - collapsedCount)
+  const visibleItems = expanded || hiddenCount === 0 ? items : items.slice(0, collapsedCount)
 
   function handleClear() {
     if (!confirmingClear) {
