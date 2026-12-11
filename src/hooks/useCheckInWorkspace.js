@@ -54,7 +54,8 @@ import { downloadAllowlist as refreshCheckinAllowlist } from '../services/offlin
 import { reportScanAttempt } from '../services/checkinTelemetry.js'
 import { classifyCheckinFailure, existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { subscribeTopic } from '../lib/realtimeTopics.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
 
 const MAX_SCAN_HISTORY = SCAN_HISTORY_LIMIT
@@ -647,59 +648,51 @@ export function useCheckInWorkspace({
   useEffect(() => {
     if (!eventSlug || !isSupabaseConfigured) return undefined
     let disposed = false
-    let client = null
-    let channel = null
     let lostConnection = false
 
-    void getSupabaseClient()
-      .then((supabase) => {
-        if (disposed || !supabase) return
-        client = supabase
-        channel = supabase
-          .channel(`event-checkin:${eventSlug}`, { config: { broadcast: { self: false } } })
-          .on('broadcast', { event: 'checkin-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
-            void refreshLiveCheckins()
-          })
-          // Una entrada cancelada, aprobada o una invitación nueva (20271124110000):
-          // mismo tópico y mismo contrato sin datos. La relectura refresca la
-          // lista viva y la offline, así una cancelación llega a la puerta que
-          // después se quede sin señal.
-          .on('broadcast', { event: 'tickets-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
-            allowlistNoticeRef.current = true
-            void refreshLiveCheckins()
-          })
+    // Canal compartido por tópico (lib/realtimeTopics.js): Métricas escucha el
+    // mismo `event-checkin:` y, al cerrarse, ya no le apaga el vivo a la puerta.
+    const leave = subscribeTopic(`event-checkin:${eventSlug}`, {
+      onEvent: (event, message) => {
+        if (disposed || readCheckinBroadcastSlug(message) !== eventSlug) return
+        if (event === 'checkin-changed') {
+          void refreshLiveCheckins()
+        } else if (event === 'tickets-changed') {
+          // Una entrada cancelada, aprobada o una invitación nueva
+          // (20271124110000): mismo tópico y mismo contrato sin datos. La
+          // relectura refresca la lista viva y la offline, así una
+          // cancelación llega a la puerta que después se quede sin señal.
+          allowlistNoticeRef.current = true
+          void refreshLiveCheckins()
+        } else if (event === 'registrations-changed') {
           // Una inscripción aprobada o dada de baja, una tanda que se movió o
           // un QR regenerado (20271209100000): la lista offline suelta el QR
           // viejo y la entrada en calor usa la tanda nueva.
-          .on('broadcast', { event: 'registrations-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
+          registrationNoticeRef.current = true
+          allowlistNoticeRef.current = true
+          void refreshLiveCheckins()
+        }
+      },
+      // Lo que pasó con el socket caído no se vuelve a anunciar: al reconectar
+      // se relee una vez, sin esperar el sondeo de 30 s.
+      onStatus: (status) => {
+        if (disposed) return
+        if (status === 'SUBSCRIBED') {
+          if (lostConnection) {
             registrationNoticeRef.current = true
             allowlistNoticeRef.current = true
             void refreshLiveCheckins()
-          })
-          // Lo que pasó con el socket caído no se vuelve a anunciar: al
-          // reconectar se relee una vez, sin esperar el sondeo de 30 s.
-          .subscribe((status) => {
-            if (disposed) return
-            if (status === 'SUBSCRIBED') {
-              if (lostConnection) {
-                registrationNoticeRef.current = true
-                allowlistNoticeRef.current = true
-                void refreshLiveCheckins()
-              }
-              lostConnection = false
-            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-              lostConnection = true
-            }
-          })
-      })
-      .catch(() => {})
+          }
+          lostConnection = false
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          lostConnection = true
+        }
+      },
+    })
 
     return () => {
       disposed = true
-      if (client && channel) void client.removeChannel(channel)
+      leave()
     }
   }, [eventSlug, refreshLiveCheckins])
 
