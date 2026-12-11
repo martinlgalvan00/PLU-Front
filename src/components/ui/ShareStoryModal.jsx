@@ -82,7 +82,7 @@ function canShareFile(file) {
  * queda guardada mientras el modal está abierto: volver a una ya vista es
  * instantáneo.
  *
- * La mención a @pluarg no se puede pegar sola en la historia (Instagram no lo
+ * La mención a @powerlifting.united.ar no se puede pegar sola en la historia (Instagram no lo
  * permite desde la web): debajo de las acciones queda el usuario a la vista
  * con un botón para copiarlo y pegarlo en el sticker de mención.
  *

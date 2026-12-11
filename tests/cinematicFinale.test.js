@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { finaleActTimes, finaleDateLines } from '../src/services/storyDesigns/cinematicFinale.js'
+import {
+  finaleActTimes,
+  finaleDateLines,
+  finaleDates,
+} from '../src/services/storyDesigns/cinematicFinale.js'
 import { cinematicTimeline } from '../src/services/storyDesigns/cinematicTimeline.js'
 
 // Tolerancia de punto flotante para los bordes (golpe y tramo quieto).
@@ -230,5 +234,36 @@ describe('Acto IV: la fecha del afiche', () => {
         'es-AR',
       ),
     ).toEqual({ days: ['12', '13'], month: 'DE DICIEMBRE' })
+  })
+})
+
+describe('Acto IV: con día asignado, el afiche dice SU día', () => {
+  const texts = {
+    dateLine: '12–13 dic 2026',
+    dates: {
+      startsAt: '2026-12-12T09:00:00-03:00',
+      endsAt: '2026-12-13T20:00:00-03:00',
+      day: null,
+    },
+  }
+
+  it('sin día asignado: los dos días del torneo', () => {
+    expect(finaleDateLines(finaleDates(texts), 'es-AR')).toEqual({
+      days: ['12', '13'],
+      month: 'DE DICIEMBRE',
+    })
+  })
+
+  it('el que compite el domingo ve solo el 13', () => {
+    const domingo = { ...texts, dates: { ...texts.dates, day: '2026-12-13' } }
+    expect(finaleDateLines(finaleDates(domingo), 'es-AR')).toEqual({
+      days: ['13'],
+      month: 'DE DICIEMBRE',
+    })
+  })
+
+  it('el que compite el sábado ve solo el 12', () => {
+    const sabado = { ...texts, dates: { ...texts.dates, day: '2026-12-12' } }
+    expect(finaleDateLines(finaleDates(sabado), 'es-AR')?.days).toEqual(['12'])
   })
 })

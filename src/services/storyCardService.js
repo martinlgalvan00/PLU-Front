@@ -3065,7 +3065,7 @@ function pluItems(ctx, data, fonts, start) {
 
 /**
  * El pie: solo la web, chica y espaciada, como el colofón de una invitación.
- * Sin "@pluarg": la mención se etiqueta en Instagram (el modal la ofrece para
+ * Sin "@powerlifting.united.ar": la mención se etiqueta en Instagram (el modal la ofrece para
  * copiar) y escrita en la pieza le restaba elegancia. Queda por encima de la
  * barra de respuesta de Instagram.
  */

@@ -224,6 +224,18 @@ function dayOf(value) {
 }
 
 /**
+ * Qué fechas lleva el afiche: con día asignado, SU día ("13 DE DICIEMBRE") y no
+ * los dos del torneo (el que compite el domingo leía "12 — 13"); si no, las del
+ * torneo. Lo que recibe `finaleDateLines`.
+ */
+export function finaleDates(texts = {}) {
+  const dates = texts?.dates ?? {}
+  return dates.day
+    ? { startsAt: dates.day, endsAt: null, dateLine: texts?.dateLine }
+    : { ...dates, dateLine: texts?.dateLine }
+}
+
+/**
  * Las dos líneas de la fecha del afiche, en el idioma de la app y con el día
  * de Buenos Aires:
  *   12–13 dic → { days: ['12', '13'], month: 'DE DICIEMBRE' }
@@ -825,7 +837,7 @@ export function buildFinaleAct(scene, measure) {
     : show.date === false
       ? null
       : finaleDateLines(
-          { ...scene.texts?.dates, dateLine: scene.texts?.dateLine },
+          finaleDates(scene.texts),
           scene.texts?.locale,
           { year: show.year === true },
         )
