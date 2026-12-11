@@ -30,7 +30,7 @@ import {
   verifyLabelKey,
 } from '../../hooks/useCompetitorCredentialExport.js'
 import { formatStoryDateRange, storyCardFilename, storyCountdown } from '../../services/storyCardService.js'
-import { storyCompeteSlot, storyScheduleSlot } from '../../services/competeDayStory.js'
+import { storyCompeteCountdown, storyScheduleSlot } from '../../services/competeDayStory.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
 
@@ -393,9 +393,10 @@ export default function QrCredentialSection({
       const facts = competitorFacts(primaryMeet, { locale })
       const place = [event?.venue, event?.location].filter(Boolean).join(' · ')
       const startsAt = event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO
-      // La víspera y el día de SU tanda la pieza dice "Mañana/Hoy compito"
-      // (en un torneo de dos días puede competir el segundo: "Es hoy" mentía).
-      const compete = storyCompeteSlot(primaryMeet.schedule, { locale })
+      // Con día asignado se cuenta hasta SU día ("Mañana compito", "Compito el
+      // domingo"): en un torneo de dos días, el del domingo leía "Es mañana".
+      // Se cuenta el día en que se abre el modal: cada uno ve lo que falta hoy.
+      const competeCountdown = storyCompeteCountdown(primaryMeet.schedule, { t, locale })
       designs.push({
         id: 'event',
         label: t('shareStory.eventLabel', { event: primaryMeet.event }),
@@ -417,10 +418,10 @@ export default function QrCredentialSection({
             weightClass: facts?.weightClass?.label ?? '',
             // Su turno del cronograma: con día asignado, la pieza muestra SU día.
             slot: storyScheduleSlot(primaryMeet.schedule, { locale }),
-            // Se cuenta el día en que se abre el modal: cada uno ve lo que falta hoy.
-            countdown: compete
-              ? { text: t(compete.when === 'today' ? 'shareStory.competeToday' : 'shareStory.competeTomorrow'), value: '' }
-              : storyCountdown(startsAt, event?.endsAt, { t }),
+            countdown:
+              competeCountdown === undefined
+                ? storyCountdown(startsAt, event?.endsAt, { t })
+                : competeCountdown,
           },
           labels: { ...brand, eyebrow: t('shareStory.eventEyebrow') },
         },
