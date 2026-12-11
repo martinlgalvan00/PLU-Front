@@ -51,11 +51,15 @@ beforeEach(() => {
 })
 
 describe('pedidos del puesto', () => {
-  it('carga el puesto del evento con el slug escapado y el timeout corto de la puerta', async () => {
+  it('carga el puesto del evento con el slug escapado y un tope que aguanta una red lenta', async () => {
     await loadSecurityStation('pitbull classic/2026')
     expect(apiRequest).toHaveBeenCalledWith('/api/tickets/checkin/station/pitbull%20classic%2F2026', {
-      timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+      timeoutMs: CHECKIN_SYNC.stationLoadTimeoutMs,
     })
+    // Con 4 s, una red de 4–5 s dejaba el puesto recién abierto sin cargar nunca.
+    expect(CHECKIN_SYNC.stationLoadTimeoutMs).toBeGreaterThanOrEqual(10_000)
+    // Los pedidos de cada escaneo siguen con el tope corto: la fila no espera.
+    expect(CHECKIN_SYNC.doorRequestTimeoutMs).toBe(4_000)
   })
 
   it('"No pasa" manda el código en modo deny, sin clave de reintento', async () => {
