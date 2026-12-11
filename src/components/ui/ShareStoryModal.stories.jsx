@@ -75,8 +75,8 @@ export const TwoDesigns = {
 
 /**
  * Inscripta con la afiliación pendiente: solo la pieza del evento. Es un
- * único video (gala sin foto): sin diseño, cierre, estilo, perfil ni foto
- * para elegir, aunque haya foto de perfil.
+ * único video (gala): sin diseño, cierre, estilo ni perfil para elegir. Sale
+ * sin foto aunque haya foto de perfil; la foto se pide en el campo Foto.
  */
 export const EventOnly = {
   args: { designs: [eventDesign], photoUrl: samplePhoto },
@@ -88,6 +88,28 @@ export const EventOnly = {
     ).toBeInTheDocument()
     await expect(within(dialog).queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
     await expect(within(dialog).queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+    await expect(within(dialog).getByRole('tab', { name: /^Sin foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  },
+}
+
+/** "Compito en" con la foto de perfil: el mismo video, con el atleta. */
+export const EventoConFoto = {
+  args: { designs: [eventDesign], photoUrl: samplePhoto },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Compartí tu temporada/i })
+    await within(dialog).findByRole('img', { name: /Compito en Pitbull Classic/ }, { timeout: 8000 })
+    await userEvent.click(within(dialog).getByRole('tab', { name: /^Con foto/ }))
+    await expect(within(dialog).getByRole('tab', { name: /^Con foto/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(
+      within(dialog).getByRole('button', { name: 'Usar otra imagen' }),
+    ).toBeInTheDocument()
   },
 }
 
