@@ -7,7 +7,7 @@ const brand = {
   brandBottom: 'ARGENTINA',
   season: 'TEMPORADA 2026',
   footerLeft: 'plu-arg.com',
-  footerRight: '@pluarg',
+  footerRight: '@powerlifting.united.ar',
 }
 
 // Datos de ejemplo (atleta ficticio, evento del calendario local).
@@ -16,7 +16,7 @@ const eventDesign = {
   label: 'Compito en Pitbull Classic',
   caption: 'Fecha, sede y tu categoría.',
   filename: 'plu-arg-historia-pitbull-classic-2026-juan-perez.png',
-  shareText: 'Compito en Pitbull Classic @pluarg',
+  shareText: 'Compito en Pitbull Classic @powerlifting.united.ar',
   data: {
     kind: 'event',
     athleteName: 'Juan Pérez',
@@ -35,7 +35,7 @@ const pluDesign = {
   label: 'Soy atleta PLU',
   caption: 'Tu afiliación a PLU Argentina.',
   filename: 'plu-arg-historia-atleta-juan-perez.png',
-  shareText: 'Ya soy socio de PLU ARG @pluarg',
+  shareText: 'Ya soy socio de PLU ARG @powerlifting.united.ar',
   data: {
     kind: 'plu',
     athleteName: 'Juan Pérez',
