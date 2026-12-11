@@ -10,10 +10,11 @@ import { buildStationDniCode } from '../shared/stationDniCode.js'
  * almacenamiento del teléfono; la decisión es la de la página real.
  */
 
-const scanner = vi.hoisted(() => ({ onScan: null }))
+const scanner = vi.hoisted(() => ({ onScan: null, props: {} }))
 vi.mock('../src/components/admin/AdminQrScanner.jsx', () => ({
-  default: function ScannerStub({ onScan }) {
-    scanner.onScan = onScan
+  default: function ScannerStub(props) {
+    scanner.onScan = props.onScan
+    scanner.props = props
     return <div data-testid="scanner" />
   },
 }))
@@ -128,6 +129,31 @@ describe('puesto: QR trampa leídos por la cámara', () => {
     await scan(trap.text, 'camera')
     await waitFor(() => expect(result()?.textContent ?? '').toMatch(/credencial no encontrada/i))
     expect(document.querySelector('.station-confirm')).toBeNull()
+  })
+})
+
+describe('puesto: el visor con el color del veredicto y "Escanear otra"', () => {
+  it('con un veredicto, el puesto marca el tono y un toque lo limpia y suelta el código', async () => {
+    const trap = DOOR_TRAPS.find((item) => item.id === 'token')
+    await openStation()
+    expect(scanner.props.onRescan).toBeNull()
+    await scan(trap.text, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/credencial no encontrada/i))
+
+    const station = document.querySelector('main.checkin-app__station')
+    // La tabla de tonos del CSS lee estos dos atributos: rojo, no pasa.
+    expect(station.dataset.outcome).toBe('not_found')
+    expect(station.dataset.scanned).toBe('true')
+    expect(scanner.props.rescanLabel).toBe('Escanear otra')
+    const keyBefore = scanner.props.rescanKey
+
+    await act(async () => {
+      scanner.props.onRescan()
+    })
+    expect(result()).toBeNull()
+    expect(station.dataset.scanned).toBeUndefined()
+    expect(scanner.props.rescanKey).toBe(keyBefore + 1)
+    expect(scanner.props.onRescan).toBeNull()
   })
 })
 

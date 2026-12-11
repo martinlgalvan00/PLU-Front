@@ -69,17 +69,22 @@ describe('lista de respaldo del puesto en PDF', () => {
     expect(rows[1].detail).toContain('Competidor')
     expect(rows[1].detail).toContain('compite Día 1')
     expect(rows[1].entered).toBe('')
+    // Columnas del listado.
+    expect(rows[0]).toMatchObject({ type: 'Entrada general', dni: '…3456', hasEntered: true })
+    expect(rows[0].enteredShort).toMatch(/^Ya ingresó .*10:05.* · Puerta general$/)
+    expect(rows[1]).toMatchObject({ type: 'Competidor', hasEntered: false, enteredShort: '' })
+    expect(rows[1].days).toContain('compite Día 1')
     for (const row of rows) expect(JSON.stringify(row)).not.toMatch(/securityGate|admin\./)
   })
 
-  it('arma un PDF de páginas angostas con texto buscable', () => {
+  it('arma un listado A4 con columnas y texto buscable', () => {
     // Sin comprimir sólo para leer el texto en el test.
     const pdf = buildStationDoorListPdf(DATA, { locale: 'es', t, compress: false })
     const page = pdf.internal.pageSize
-    expect(Math.round(page.getWidth())).toBe(90)
-    expect(Math.round(page.getHeight())).toBe(190)
+    expect(Math.round(page.getWidth())).toBe(210)
+    expect(Math.round(page.getHeight())).toBe(297)
     const text = pdf.output()
-    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', 'DNI termina en 3456']) {
+    for (const expected of ['Lista de puerta', 'Torneo A', 'Puesto: Puerta general', 'K4M-', '3456', 'Entró', 'Nombre', 'DNI', 'Código', 'Tipo', 'Días', '2 personas', '1 ya ingresaron', 'Ya ingresó']) {
       expect(text).toContain(expected)
     }
     expect(text).not.toContain('7QP')
@@ -91,7 +96,8 @@ describe('lista de respaldo del puesto en PDF', () => {
       rows: Array.from({ length: 120 }, (_, index) => ({ ...DATA.rows[1], name: `Persona ${String(index).padStart(3, '0')}` })),
     }
     const pdf = buildStationDoorListPdf(many, { locale: 'es', t })
-    expect(pdf.getNumberOfPages()).toBeGreaterThan(5)
+    // A4 con ~30 renglones por hoja: 120 personas no entran en tres.
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(3)
   })
 
   it('el nombre del archivo lleva el evento y la hora argentina', () => {

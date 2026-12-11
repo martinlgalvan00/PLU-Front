@@ -7,11 +7,13 @@ import {
   FlashlightOff,
   Mic,
   RefreshCw,
+  ScanLine,
   Shrink,
   Smartphone,
   SwitchCamera,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react'
 import SegmentedSwitch from '../ui/SegmentedSwitch.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -22,6 +24,13 @@ import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenC
 import { createQrDecoder } from '../../lib/qrDecodeClient.js'
 import { qrScanInversion, qrScanRegion } from '../../lib/qrScanRegion.js'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
+import {
+  doorCameraConstraints,
+  doorZoomRange,
+  readDoorZoomPref,
+  writeDoorZoomPref,
+} from '../../lib/cameraTuning.js'
+import { DOOR_CODE_LENGTH, doorCodeProgress } from '../../lib/doorCodeField.js'
 import { buildStationDniCode, formatDni, normalizeDni } from '../../../shared/stationDniCode.js'
 
 // Tras tantas lecturas fallidas seguidas del detector nativo se pasa a jsQR
@@ -43,6 +52,10 @@ const DECODE_REST_MS = 16
 // entrega 4K y el detector procesa un frame que no mejora la lectura.
 const CAMERA_WIDTH = 1280
 const CAMERA_HEIGHT = 720
+
+// Cámara lista y sin leer nada este tiempo: el visor sugiere qué probar
+// (alejar, brillo, zoom) y ofrece escribir el código.
+const AIM_HELP_DELAY_MS = 5000
 
 const FEEDBACK_STORAGE_KEY = 'plu-checkin-feedback'
 const DOOR_OPEN_ATTEMPTS = 3
@@ -74,6 +87,13 @@ export default function AdminQrScanner({
   // El resultado en pantalla pide volver a leer el mismo código (escaneo en
   // duda): el QR que sigue quieto en el recuadro se vuelve a leer.
   rescanReady = false,
+  // Cada cambio suelta el código retenido: el mismo QR se puede volver a leer
+  // enseguida ("Escanear otra" del puesto).
+  rescanKey = 0,
+  // Botón abajo al centro de la imagen, mientras hay un veredicto en pantalla:
+  // un toque lo limpia y la cámara sigue leyendo.
+  rescanLabel = '',
+  onRescan = null,
   // Texto del botón del código manual cuando enviar no registra (el puesto
   // con confirmación dice "Verificar", no "Registrar").
   manualSubmitLabel,
@@ -117,6 +137,12 @@ export default function AdminQrScanner({
   const trackRef = useRef(null)
   // La cámara aceptó el enfoque continuo: se vuelve a pedir con la linterna.
   const focusContinuousRef = useRef(false)
+  // Zoom de la puerta (2× donde la cámara lo ofrece): rango útil del track,
+  // si está puesto y el valor pedido, que viaja también con la linterna.
+  const [zoomRange, setZoomRange] = useState(null)
+  const [zoomOn, setZoomOn] = useState(false)
+  const zoomValueRef = useRef(undefined)
+  const [aimHelp, setAimHelp] = useState(false)
   const [localFeedbackPrefs, setLocalFeedbackPrefs] = useState(readFeedbackPrefs)
 
   const activeFeedbackPrefs = feedbackPrefs ?? localFeedbackPrefs
@@ -146,6 +172,11 @@ export default function AdminQrScanner({
   useEffect(() => {
     rescanReadyRef.current = rescanReady
   }, [rescanReady])
+
+  useEffect(() => {
+    if (!rescanKey) return
+    lastScanRef.current = { value: '', at: 0 }
+  }, [rescanKey])
   useEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
@@ -470,6 +501,27 @@ export default function AdminQrScanner({
               focusContinuousRef.current = false
             })
           }
+          // Zoom: el botón aparece si la cámara llega a 1,25× o más; el 2×
+          // elegido en este equipo se vuelve a poner al abrir la cámara.
+          const zoom = doorZoomRange(capabilities)
+          setZoomRange(zoom)
+          zoomValueRef.current = undefined
+          setZoomOn(false)
+          if (zoom && readDoorZoomPref()) {
+            track
+              .applyConstraints({
+                advanced: doorCameraConstraints({
+                  focusContinuous: focusContinuousRef.current,
+                  zoom: zoom.target,
+                }),
+              })
+              .then(() => {
+                if (cancelled) return
+                zoomValueRef.current = zoom.target
+                setZoomOn(true)
+              })
+              .catch(() => {})
+          }
           setActiveCameraId(track?.getSettings?.().deviceId ?? '')
           setCameraReady(true)
           scanLoop()
@@ -534,6 +586,7 @@ export default function AdminQrScanner({
       window.clearTimeout(decodeTimer)
       decoder?.dispose()
       focusContinuousRef.current = false
+      zoomValueRef.current = undefined
       trackRef.current?.removeEventListener?.('ended', restartCamera)
       trackRef.current = null
       stream?.getTracks().forEach((track) => track.stop())
@@ -606,10 +659,14 @@ export default function AdminQrScanner({
     if (!track) return
     const next = !torchOn
     try {
-      // applyConstraints reemplaza lo pedido antes: el enfoque continuo
-      // viaja en su propio conjunto para no perderlo al prender la linterna.
+      // applyConstraints reemplaza lo pedido antes: el enfoque continuo y el
+      // zoom viajan cada uno en su conjunto para no perderlos con la linterna.
       await track.applyConstraints({
-        advanced: [{ torch: next }, ...(focusContinuousRef.current ? [{ focusMode: 'continuous' }] : [])],
+        advanced: doorCameraConstraints({
+          torch: next,
+          focusContinuous: focusContinuousRef.current,
+          zoom: zoomValueRef.current,
+        }),
       })
       setTorchOn(next)
     } catch {
@@ -618,6 +675,35 @@ export default function AdminQrScanner({
       setTorchSupported(false)
       setTorchOn(false)
     }
+  }
+
+  async function toggleZoom() {
+    const track = trackRef.current
+    if (!track || !zoomRange) return
+    const next = !zoomOn
+    const value = next ? zoomRange.target : zoomRange.min
+    try {
+      await track.applyConstraints({
+        advanced: doorCameraConstraints({
+          torch: torchSupported ? torchOn : undefined,
+          focusContinuous: focusContinuousRef.current,
+          zoom: value,
+        }),
+      })
+      zoomValueRef.current = value
+      setZoomOn(next)
+      writeDoorZoomPref(next)
+    } catch {
+      // Declarado y rechazado: sin botón, como la linterna.
+      setZoomRange(null)
+      setZoomOn(false)
+    }
+  }
+
+  function clearManualValue() {
+    setManualValue('')
+    setSpeechNote('')
+    manualInputRef.current?.focus({ preventScroll: true })
   }
 
   function handleManualSubmit(event) {
@@ -637,6 +723,20 @@ export default function AdminQrScanner({
   }
 
   const dniReady = Boolean(normalizeDni(dniValue))
+  // "¿No lee?": la cámara mira hace un rato sin leer nada. Cada lectura, cada
+  // espera (verificando, ficha abierta) y cada reapertura vuelven a contar.
+  const watchingForQr = mode === 'camera' && cameraReady && !halted && !disabled && !cameraError
+  useEffect(() => {
+    if (!watchingForQr) return undefined
+    const timer = window.setTimeout(() => setAimHelp(true), AIM_HELP_DELAY_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setAimHelp(false)
+    }
+  }, [watchingForQr, detectTick, cameraAttempt])
+  const showAimHelp = watchingForQr && aimHelp
+  const codeProgress = doorCodeProgress(manualValue)
+
   const cameraBlocked = mode === 'camera' && Boolean(cameraError) && cameraError !== 'unsupported'
   const cameraErrorKind = ['missing', 'busy', 'unknown'].includes(cameraError) ? cameraError : 'permission'
   const cameraMessageKey = cameraErrorKind === 'permission'
@@ -740,6 +840,13 @@ export default function AdminQrScanner({
               </div>
             )}
 
+            {!cameraBlocked && onRescan && rescanLabel ? (
+              <button type="button" className="admin-checkin-scanner__rescan" onClick={onRescan}>
+                <ScanLine size={18} aria-hidden />
+                {rescanLabel}
+              </button>
+            ) : null}
+
             {!cameraBlocked && !cameraReady && (
               <div className="admin-checkin-scanner__starting" aria-hidden>
                 <span className="plu-spinner" />
@@ -748,18 +855,6 @@ export default function AdminQrScanner({
 
             {!cameraBlocked && (cameraReady || canFullscreen) && (
               <div className="admin-checkin-scanner__float">
-                {cameraReady && torchSupported ? (
-                  <button
-                    type="button"
-                    className={`admin-checkin-scanner__float-btn${torchOn ? ' is-active' : ''}`}
-                    aria-pressed={torchOn}
-                    aria-label={t('admin.checkin.scanner.torchToggle')}
-                    title={t('admin.checkin.scanner.torchToggle')}
-                    onClick={toggleTorch}
-                  >
-                    {torchOn ? <Flashlight size={18} aria-hidden /> : <FlashlightOff size={18} aria-hidden />}
-                  </button>
-                ) : null}
                 {cameraReady && cameras.length > 1 ? (
                   <button
                     type="button"
@@ -785,6 +880,39 @@ export default function AdminQrScanner({
                 ) : null}
               </div>
             )}
+
+            {/* Linterna y zoom abajo al centro, como en la cámara del teléfono:
+                en la columna de la derecha el 2× pisaba la esquina del recuadro. */}
+            {!cameraBlocked && cameraReady && (torchSupported || zoomRange) ? (
+              <div className="admin-checkin-scanner__lens">
+              {cameraReady && torchSupported ? (
+                <button
+                  type="button"
+                  className={`admin-checkin-scanner__float-btn${torchOn ? ' is-active' : ''}`}
+                  aria-pressed={torchOn}
+                  aria-label={t('admin.checkin.scanner.torchToggle')}
+                  title={t('admin.checkin.scanner.torchToggle')}
+                  onClick={toggleTorch}
+                >
+                  {torchOn ? <Flashlight size={18} aria-hidden /> : <FlashlightOff size={18} aria-hidden />}
+                </button>
+              ) : null}
+              {cameraReady && zoomRange ? (
+                <button
+                  type="button"
+                  className={`admin-checkin-scanner__float-btn admin-checkin-scanner__float-btn--zoom${
+                    zoomOn ? ' is-active' : ''
+                  }`}
+                  aria-pressed={zoomOn}
+                  aria-label={t('admin.checkin.scanner.zoomToggle')}
+                  title={t('admin.checkin.scanner.zoomToggle')}
+                  onClick={toggleZoom}
+                >
+                  <span aria-hidden>2×</span>
+                </button>
+              ) : null}
+              </div>
+            ) : null}
 
             {cameraBlocked && (
               <div className="admin-checkin-scanner__camera-fallback" data-kind={cameraErrorKind}>
@@ -834,6 +962,24 @@ export default function AdminQrScanner({
             )}
           </div>
 
+          {showAimHelp ? (
+            <div className="admin-checkin-scanner__aim" role="status">
+            {/* Debajo de la cámara, no encima: sobre la imagen tapaba el
+                recuadro justo cuando hay que acomodar el QR. */}
+              <p>
+                <strong>{t('admin.checkin.scanner.aimTitle')}</strong>{' '}
+                {t(zoomRange && !zoomOn ? 'admin.checkin.scanner.aimTipZoom' : 'admin.checkin.scanner.aimTip')}
+              </p>
+              <button
+                type="button"
+                className="admin-checkin-scanner__aim-action"
+                onClick={() => setMode('manual')}
+              >
+                {t('admin.checkin.scanner.aimManual')}
+              </button>
+            </div>
+          ) : null}
+
           {!cameraBlocked && (
             <p className="admin-checkin-scanner__status" data-camera={cameraState} aria-live="polite">
               {cameraReady ? t('admin.checkin.scanner.ready') : t('admin.checkin.scanner.starting')}
@@ -882,6 +1028,11 @@ export default function AdminQrScanner({
             {t(privateStation ? 'securityGate.station.manualLabel' : 'admin.checkin.scanner.manualLabel')}
           </label>
           <div className="admin-checkin-scanner__manual-row">
+            <div
+              className={`admin-checkin-scanner__code-field${codeProgress.codeLike ? ' is-code' : ''}${
+                codeProgress.complete ? ' is-complete' : ''
+              }`}
+            >
             <input
               id="admin-checkin-manual"
               ref={manualInputRef}
@@ -902,6 +1053,29 @@ export default function AdminQrScanner({
                 setManualValue(formatManualScanInput(event.target.value))
               }}
             />
+              {manualValue ? (
+                <button
+                  type="button"
+                  className="admin-checkin-scanner__code-clear"
+                  aria-label={t('admin.checkin.scanner.clearCode')}
+                  title={t('admin.checkin.scanner.clearCode')}
+                  disabled={disabled || halted}
+                  onClick={clearManualValue}
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              ) : null}
+              {/* Seis marcas, de a tres como se dicta el código: cuántos
+                  caracteres van. Sólo con forma de código; DNI, número de
+                  compra o enlace no tienen ese largo. */}
+              {codeProgress.codeLike ? (
+                <span className="admin-checkin-scanner__code-slots" aria-hidden>
+                  {Array.from({ length: DOOR_CODE_LENGTH }, (_, index) => (
+                    <i key={index} className={index < codeProgress.filled ? 'is-filled' : undefined} />
+                  ))}
+                </span>
+              ) : null}
+            </div>
             <div className="admin-checkin-scanner__manual-actions">
               {canListen ? (
                 <button

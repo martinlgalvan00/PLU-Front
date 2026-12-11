@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { CloudOff, CloudUpload, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { Check, Clock, CloudCheck, CloudOff, CloudUpload, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { countHeldCheckins, listPending, listPendingPeople } from '../../lib/offlineCheckinDb.js'
 import {
@@ -12,6 +12,9 @@ import {
 const NO_REVIEW = { items: [], times: [] }
 // Mientras la lista está abierta, "Reintenta a las…" no puede quedar viejo.
 const RETRY_TICK_MS = 15_000
+// "Enviados recién": como la lista de descargas, lo último que salió del
+// teléfono queda a la vista un rato, con la hora en que se envió.
+const SENT_LIMIT = 12
 
 function formatTime(iso, locale) {
   const at = Date.parse(String(iso ?? ''))
@@ -30,6 +33,11 @@ function formatTime(iso, locale) {
  * todavía en el teléfono, dice cuántos esperan sincronizar y abre la lista de
  * quiénes son (nombre y últimos cuatro del documento, de la lista descargada).
  * No frena el escaneo: es lectura; la cola se manda sola al volver la señal.
+ *
+ * Con `alwaysVisible` (el puesto) la nube está siempre en la esquina: tachada
+ * sin señal, con flecha mientras hay ingresos por enviar y con tilde cuando
+ * todo está en el sistema. La lista funciona como la de descargas: cada
+ * persona con su estado (en espera, enviando, enviado a las…).
  *
  * `revision` cambia cada vez que la cola cambia (otro escaneo, otra pasada de
  * sincronización) para releer la lista abierta.
@@ -54,6 +62,7 @@ export default function DoorPendingSync({
   // las cuenta como suyas.
   includeForced = true,
   onSync = null,
+  alwaysVisible = false,
 }) {
   const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
@@ -64,6 +73,10 @@ export default function DoorPendingSync({
   const [reviewSeen, setReviewSeen] = useState(() => readDoorReviewSeen(eventSlug))
   const [retryAt, setRetryAt] = useState(() => new Map())
   const [now, setNow] = useState(() => Date.now())
+  const [sent, setSent] = useState([])
+  const previousRef = useRef(new Map())
+  const onlineRef = useRef(isOnline)
+  onlineRef.current = isOnline
   const rootRef = useRef(null)
   const toggleRef = useRef(null)
   const panelId = useId()
@@ -81,6 +94,11 @@ export default function DoorPendingSync({
       live = false
     }
   }, [eventSlug, pendingCount, revision])
+
+  useEffect(() => {
+    previousRef.current = new Map()
+    setSent([])
+  }, [eventSlug])
 
   // Lo rechazado aparece después de una pasada de envío: se relee con la cola.
   useEffect(() => {
@@ -102,12 +120,25 @@ export default function DoorPendingSync({
   const reviewing = isOnline && unseenReview > 0
   const reviewPlural = unseenReview === 1 ? 'one' : 'other'
   // Lo de revisar mantiene el chip: visto o no, hay que poder volver a abrirlo.
-  const visible = !isOnline || pendingCount > 0 || heldCount > 0 || reviewTotal > 0
+  const visible = alwaysVisible || !isOnline || pendingCount > 0 || heldCount > 0 || reviewTotal > 0
 
   const load = useCallback(async () => {
     try {
-      const next = await listPendingPeople(eventSlug)
-      setPeople(includeForced ? next : next.filter((person) => !person.forced))
+      const all = await listPendingPeople(eventSlug)
+      const next = includeForced ? all : all.filter((person) => !person.forced)
+      // Quien estaba en la cola y ya no está, con señal, se envió: pasa a
+      // "Enviados recién". Sin señal la cola no se vacía sola, así que una
+      // baja sin señal no se anota como enviada.
+      const nextIds = new Set(next.map((person) => person.localId))
+      const gone = [...previousRef.current.values()].filter((person) => !nextIds.has(person.localId))
+      previousRef.current = new Map(next.map((person) => [person.localId, person]))
+      if (gone.length && onlineRef.current) {
+        const sentAt = new Date().toISOString()
+        setSent((current) =>
+          [...gone.map((person) => ({ ...person, sentAt })), ...current].slice(0, SENT_LIMIT),
+        )
+      }
+      setPeople(next)
       setLoadFailed(false)
     } catch {
       setLoadFailed(true)
@@ -194,6 +225,8 @@ export default function DoorPendingSync({
   const heldPlural = heldCount === 1 ? 'one' : 'other'
   // Con señal y nada propio por mandar: el panel no habla de "por sincronizar".
   const ownEmpty = isOnline && count === 0
+  // Todo en el sistema: la nube con tilde, sin cifra.
+  const synced = ownEmpty && heldCount === 0 && reviewTotal === 0
   const heldLabel = t(`admin.checkin.offline.door.chipHeld_${heldPlural}`, { count: heldCount })
   const chipLabel = reviewing
     ? t(`admin.checkin.offline.door.chipReview_${reviewPlural}`, { count: unseenReview })
@@ -203,22 +236,36 @@ export default function DoorPendingSync({
         ? t(`admin.checkin.offline.door.${syncing ? 'chipSending' : 'chipPending'}`, { count })
         : reviewTotal > 0
           ? t('admin.checkin.offline.door.reviewTitle', { count: reviewTotal })
-          : heldLabel
+          : synced
+            ? t('admin.checkin.offline.door.chipSynced')
+            : heldLabel
   const alertIcon = reviewing || (ownEmpty && reviewTotal > 0)
-  const Icon = alertIcon ? TriangleAlert : !isOnline ? CloudOff : syncing ? RefreshCw : CloudUpload
+  const Icon = alertIcon
+    ? TriangleAlert
+    : !isOnline
+      ? CloudOff
+      : synced
+        ? CloudCheck
+        : syncing
+          ? RefreshCw
+          : CloudUpload
   const chipCount = reviewing ? unseenReview : !ownEmpty ? count : reviewTotal
   const panelTitle = !ownEmpty
     ? t('admin.checkin.offline.door.title', { count })
     : reviewTotal > 0
       ? t('admin.checkin.offline.door.allSent')
-      : heldLabel
+      : synced
+        ? t('admin.checkin.offline.door.syncedTitle')
+        : heldLabel
+  const tone = reviewing ? 'review' : !isOnline ? 'offline' : synced ? 'synced' : 'online'
 
   return (
     <>
     {announcement}
     <div
       ref={rootRef}
-      className={`door-pending-sync door-pending-sync--${isOnline ? 'online' : 'offline'}${reviewing ? ' door-pending-sync--review' : ''}`}
+      className={`door-pending-sync door-pending-sync--${isOnline ? 'online' : 'offline'}${reviewing ? ' door-pending-sync--review' : ''}${synced ? ' door-pending-sync--synced' : ''}`}
+      data-tone={tone}
     >
       <button
         ref={toggleRef}
@@ -226,10 +273,12 @@ export default function DoorPendingSync({
         className="door-pending-sync__chip"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={chipLabel}
         onClick={() => setOpen((current) => !current)}
       >
         <Icon
-          size={15}
+          size={22}
+          strokeWidth={2.1}
           aria-hidden
           className={syncing && !alertIcon && isOnline ? 'door-pending-sync__spin' : undefined}
         />
@@ -252,7 +301,9 @@ export default function DoorPendingSync({
               {/* Solo hay ingresos de otra cuenta: no hay nada propio por
                   sincronizar ni "enviándose solo"; el panel dice eso y nada más. */}
               <p className="door-pending-sync__title">{panelTitle}</p>
-              {ownEmpty ? null : (
+              {synced ? (
+                <p className="door-pending-sync__hint">{t('admin.checkin.offline.door.syncedHint')}</p>
+              ) : ownEmpty ? null : (
                 <p className="door-pending-sync__hint">
                   {t(
                     isOnline
@@ -297,7 +348,10 @@ export default function DoorPendingSync({
                     .filter(Boolean)
                     .join(' · ')
                   return (
-                    <li key={item.localId} className="door-pending-sync__item">
+                    <li key={item.localId} className="door-pending-sync__item" data-status="review">
+                      <span className="door-pending-sync__status-icon" aria-hidden>
+                        <TriangleAlert size={16} />
+                      </span>
                       <span className="door-pending-sync__name">{item.name}</span>
                       <span className="door-pending-sync__kind">
                         {t(
@@ -327,7 +381,7 @@ export default function DoorPendingSync({
             </p>
           ) : people.length === 0 ? (
             heldCount > 0 || (ownEmpty && reviewTotal > 0) ? null : (
-              <p className="door-pending-sync__empty">{t('admin.checkin.offline.door.empty')}</p>
+              synced ? null : <p className="door-pending-sync__empty">{t('admin.checkin.offline.door.empty')}</p>
             )
           ) : (
             <ul className="door-pending-sync__list">
@@ -342,8 +396,22 @@ export default function DoorPendingSync({
                 ]
                   .filter(Boolean)
                   .join(' · ')
+                const retryLater = isOnline && Date.parse(retryAt.get(person.localId) ?? '') > now
+                const status =
+                  person.status === 'exhausted'
+                    ? 'failed'
+                    : isOnline && syncing && !retryLater
+                      ? 'sending'
+                      : 'waiting'
+                const StatusIcon = status === 'failed' ? TriangleAlert : status === 'sending' ? RefreshCw : Clock
                 return (
-                  <li key={person.localId} className="door-pending-sync__item">
+                  <li key={person.localId} className="door-pending-sync__item" data-status={status}>
+                    <span className="door-pending-sync__status-icon" aria-hidden>
+                      <StatusIcon
+                        size={16}
+                        className={status === 'sending' ? 'door-pending-sync__spin' : undefined}
+                      />
+                    </span>
                     <span className="door-pending-sync__name">{person.name ?? person.label}</span>
                     <span className="door-pending-sync__kind">
                       {t(
@@ -357,18 +425,52 @@ export default function DoorPendingSync({
                       <span className="door-pending-sync__flag">
                         {t('admin.checkin.offline.queueStatus.exhausted')}
                       </span>
-                    ) : isOnline && Date.parse(retryAt.get(person.localId) ?? '') > now ? (
+                    ) : retryLater ? (
                       <span className="door-pending-sync__retry">
                         {t('admin.checkin.offline.door.retryAt', {
                           time: formatTime(retryAt.get(person.localId), locale),
                         })}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="door-pending-sync__state">
+                        {t(
+                          status === 'sending'
+                            ? 'admin.checkin.offline.door.statusSending'
+                            : 'admin.checkin.offline.door.statusWaiting',
+                        )}
+                      </span>
+                    )}
                   </li>
                 )
               })}
             </ul>
           )}
+
+          {sent.length > 0 ? (
+            <div className="door-pending-sync__sent">
+              <p className="door-pending-sync__section">{t('admin.checkin.offline.door.sentTitle')}</p>
+              <ul className="door-pending-sync__list">
+                {sent.map((person) => (
+                  <li key={`${person.localId}-${person.sentAt}`} className="door-pending-sync__item" data-status="sent">
+                    <span className="door-pending-sync__status-icon" aria-hidden>
+                      <Check size={16} />
+                    </span>
+                    <span className="door-pending-sync__name">{person.name ?? person.label}</span>
+                    <span className="door-pending-sync__kind">
+                      {t(
+                        person.kind === 'athlete'
+                          ? 'admin.checkin.offline.door.athlete'
+                          : 'admin.checkin.offline.door.ticket',
+                      )}
+                    </span>
+                    <span className="door-pending-sync__state">
+                      {t('admin.checkin.offline.door.statusSent', { time: formatTime(person.sentAt, locale) })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {isOnline && onSync && people.length > 0 ? (
             <button

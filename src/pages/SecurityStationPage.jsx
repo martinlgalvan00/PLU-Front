@@ -295,6 +295,15 @@ export default function SecurityStationPage({
     }
   }, [eventSlug, readOffline])
 
+  // "Escanear otra": el veredicto se va ya (sin esperar la barra) y la cámara
+  // suelta el último código, así se puede volver a leer aunque sea el mismo.
+  const [rescanKey, setRescanKey] = useState(0)
+  const scanAnother = useCallback(() => {
+    clearTimeout(clearTimerRef.current)
+    setScan(NO_SCAN)
+    setRescanKey((key) => key + 1)
+  }, [])
+
   const showScan = useCallback((next) => {
     clearTimeout(clearTimerRef.current)
     setScan(next)
@@ -1072,15 +1081,6 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
-          <DoorPendingSync
-            eventSlug={eventSlug}
-            isOnline={online}
-            pendingCount={offline.pending}
-            syncing={stationSyncing}
-            revision={offline}
-            includeForced={false}
-            onSync={() => syncOffline({ reopen: true })}
-          />
           {!candidate && (
             <button
               type="button"
@@ -1110,6 +1110,19 @@ export default function SecurityStationPage({
             <span>{t('admin.checkinApp.exit')}</span>
           </button>
         </div>
+        {/* La nube va última: arriba a la derecha, siempre a la vista. Sin
+            señal, tachada y con la cifra; tocándola, la lista de quiénes
+            esperan enviarse y quiénes se enviaron recién. */}
+        <DoorPendingSync
+          eventSlug={eventSlug}
+          isOnline={online}
+          pendingCount={offline.pending}
+          syncing={stationSyncing}
+          revision={offline}
+          includeForced={false}
+          alwaysVisible
+          onSync={() => syncOffline({ reopen: true })}
+        />
       </header>
       {tutorialOpen ? (
         <main className="checkin-app__station checkin-app__station--guide">
@@ -1128,6 +1141,10 @@ export default function SecurityStationPage({
       ) : (
       <main
         className={`checkin-app__station${candidate || showPerson ? ' checkin-app__station--verdict' : ''}`}
+        // El visor toma el color del veredicto (misma tabla que la ficha):
+        // verde pasa, ámbar en duda o a otra puerta, rojo no pasa.
+        data-outcome={candidate || showPerson ? status : undefined}
+        data-scanned={(candidate || showPerson) && scanId > 0 ? 'true' : undefined}
       >
         <h1 className="visually-hidden">
           <ShieldCheck size={22} aria-hidden />
@@ -1248,6 +1265,9 @@ export default function SecurityStationPage({
             compact
             holdRepeat
             rescanReady={scan.outcome === 'uncertain' || scan.outcome === 'preview_uncertain'}
+            rescanKey={rescanKey}
+            rescanLabel={showPerson && !candidate ? t('securityGate.station.scanAnother') : ''}
+            onRescan={showPerson && !candidate ? scanAnother : null}
             privateStation
             dniLookup={!kiosk}
             onScan={handleScan}
