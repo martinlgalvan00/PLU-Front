@@ -2828,7 +2828,7 @@ export default {
       speechLength: 'It has to be six characters, in two groups of three.',
       speechHeard: 'Heard {{code}}. Tap Verify when the previous entry finishes.',
       speechMissed: 'The code was not heard after 3 tries. Say it again or type it.',
-      cameraFallback: 'The camera did not open after 3 tries. Say or type the code.',
+      cameraFallback: 'The camera did not open after 3 tries. Type the code.',
       speakCode: 'Speak code',
       doorCode: 'Door code',
       memberCode: 'Member number',

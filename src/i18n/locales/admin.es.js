@@ -2864,7 +2864,7 @@ export default {
       speechLength: 'Tienen que ser seis signos, en dos grupos de tres.',
       speechHeard: 'Se entendió {{code}}. Tocá Verificar cuando termine el ingreso anterior.',
       speechMissed: 'No se escuchó el código después de 3 intentos. Repetilo o tipealo.',
-      cameraFallback: 'La cámara no abrió después de 3 intentos. Cantá o tipeá el código.',
+      cameraFallback: 'La cámara no abrió después de 3 intentos. Tipeá el código.',
       speakCode: 'Cantar código',
       doorCode: 'Código de puerta',
       memberCode: 'Número de socio',
