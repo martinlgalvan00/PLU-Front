@@ -2777,6 +2777,7 @@ export default {
       title: 'Warm-up area',
       competes: 'Competes today: let in.',
       coach: 'Coaches {{names}} today: let in.',
+      pass: 'Cleared by the organizers for every day: let in.',
       noSchedule: 'No day assigned in the schedule yet: let in.',
       notToday: 'Not competing today and not coaching anyone who competes today.',
       coaching: 'Coach of: {{names}}',

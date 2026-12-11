@@ -1652,6 +1652,7 @@ export default {
         no: 'No',
         competes: 'competes today',
         coach: 'coaches someone competing today',
+        pass: 'cleared by the organizers',
         no_schedule: 'no day assigned in the schedule',
         not_today: 'not competing or coaching today',
         credential: 'coach credential',
