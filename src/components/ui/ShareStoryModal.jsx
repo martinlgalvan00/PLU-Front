@@ -22,7 +22,7 @@ import {
   STORY_STYLES,
   STORY_DEFAULT_DURATION,
   STORY_DEFAULT_MODE,
-  isEventStory,
+  isGalaStory,
   renderStoryCard,
   storyImageFromFile,
 } from '../../services/storyCardService.js'
@@ -43,14 +43,15 @@ import '../../styles/components/share-story.css'
 // "Compito en" tiene un solo video (decisión del usuario, 10/12, ronda 15):
 // la gala cinematográfica en atlántico y cinemático. No ofrece diseño, cierre,
 // estilo ni perfil; las demás piezas sí. Sale sin foto, y desde el 11/12 se
-// puede pedir con foto (la de perfil o una del teléfono).
+// puede pedir con foto (la de perfil o una del teléfono). Desde el 11/12
+// "Soy atleta PLU" (la afiliación) es la misma gala y se ofrece igual.
 const EVENT_LOOK = Object.freeze({
   design: STORY_DESIGNS[0],
   mode: STORY_DEFAULT_MODE,
   style: STORY_STYLES[0],
   intensity: STORY_DEFAULT_INTENSITY,
 })
-const fixedLook = (design) => Boolean(design) && isEventStory(design.data)
+const fixedLook = (design) => Boolean(design) && isGalaStory(design.data)
 
 function canShareFile(file) {
   return (
@@ -75,7 +76,7 @@ function canShareFile(file) {
  * segundos), una vez por combinación, y termina en la misma pieza que la
  * imagen: al tocar "Compartir" ya está listo.
  *
- * Personalización: "Compito en" solo ofrece sin foto / con foto (un solo
+ * Personalización: "Compito en" y "Soy atleta PLU" solo ofrecen sin foto / con foto (un solo
  * video: EVENT_LOOK; sin foto por defecto). Las demás piezas ofrecen el estilo de luz (STORY_STYLES), el perfil del video
  * y, si hay foto de perfil, usarla o no (o cualquier imagen del teléfono). Cada combinación se dibuja una vez y
  * queda guardada mientras el modal está abierto: volver a una ya vista es
@@ -246,7 +247,10 @@ export default function ShareStoryModal({
   const musicHint = offersDesigns
     ? t('shareStory.musicHintClimax', {
         count: Math.round(
-          cinematicTimeline(duration, { count: Boolean(active.data.event?.countdown) }).climax,
+          cinematicTimeline(duration, {
+            // La afiliación tiene acto III (la temporada) aunque no haya cuenta.
+            count: Boolean(active.data.event?.countdown) || active.data.kind === 'plu',
+          }).climax,
         ),
       })
     : t(active?.data?.event?.countdown ? 'shareStory.musicHintDrop' : 'shareStory.musicHintChorus')

@@ -49,6 +49,7 @@ export async function prepareCommon(data, { duration, portrait = true }) {
   const athleteName = String(data.athleteName ?? '')
     .trim()
     .toUpperCase()
+  const membership = data.kind === 'plu' ? membershipTexts(data) : null
   const texts = {
     eyebrow: String(data.labels?.eyebrow ?? '').toUpperCase(),
     title: title.toUpperCase(),
@@ -82,11 +83,15 @@ export async function prepareCommon(data, { duration, portrait = true }) {
     posterDate: slot?.date
       ? storyPosterDate(slot.date)
       : storyPosterDate(event.startsAt, event.endsAt),
+    // Las líneas del afiche debajo del filete, cuando la pieza no es un torneo
+    // (la afiliación): { days: [renglón grande], month: renglón chico }.
+    poster: null,
+    ...membership,
   }
 
   const script = K.storyScript(duration, {
     name: Boolean(athleteName),
-    count: Boolean(countdown),
+    count: Boolean(texts.countdown),
     schedule: Boolean(slot),
   })
   const end = storyStillTime(duration)
@@ -107,6 +112,68 @@ export async function prepareCommon(data, { duration, portrait = true }) {
     end,
     seed: `${data.kind}:${data.athleteName}`,
   }
+}
+
+/**
+ * La afiliación ("Soy atleta PLU") contada como la gala de un torneo:
+ *
+ *   I · el escudo PLU solo (no hay escudo de torneo)
+ *   II · el atleta
+ *   III · TEMPORADA / 2026 — el año ocupa el lugar del número de la cuenta
+ *   IV · SOY ATLETA… / PLU ARGENTINA, y debajo del filete el año y hasta
+ *        cuándo vale ("2026" · "VIGENTE HASTA EL 31 DE ENERO DE 2027").
+ *
+ * Sin año de temporada no hay acto III y el afiche dice AFILIACIÓN ACTIVA;
+ * sin vencimiento, va solo el año. Nada se inventa.
+ */
+export function membershipTexts(data) {
+  const labels = data.labels ?? {}
+  const upper = (value) => String(value ?? '').trim().toUpperCase()
+  const season = upper(labels.season)
+  const year = String(data.membership?.season ?? /\d{4}/.exec(season)?.[0] ?? '')
+  const countdown =
+    season && year && season.includes(year)
+      ? (() => {
+          const parts = K.splitCountdown(season, year)
+          return {
+            text: season,
+            value: year,
+            before: parts.before.trim(),
+            after: parts.after.trim(),
+          }
+        })()
+      : null
+  // Debajo del filete, el año en cifras (como los días de un torneo: el
+  // afiche es la imagen fija y tiene que decir la temporada sin el acto III);
+  // sin año, el estado ("AFILIACIÓN ACTIVA").
+  const lead = year || upper(labels.eyebrow)
+  const validity = validityLine(data)
+  return {
+    eyebrow: upper(labels.headlineTop),
+    title: upper(labels.headlineBottom),
+    year: '',
+    countdown,
+    poster: lead ? { days: [lead], month: validity } : null,
+  }
+}
+
+/** "VIGENTE HASTA EL 31 DE ENERO DE 2027" · "VALID THROUGH JANUARY 31, 2027". */
+function validityLine(data) {
+  const label = String(data.labels?.validThrough ?? '').trim()
+  const raw = data.membership?.validUntil
+  const date = raw ? new Date(String(raw).includes('T') ? raw : `${raw}T12:00:00-03:00`) : null
+  if (label && date && !Number.isNaN(date.getTime())) {
+    const english = data.locale === 'en'
+    const text = new Intl.DateTimeFormat(english ? 'en-US' : 'es-AR', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(date)
+    return `${label} ${english ? '' : 'el '}${text}`.toUpperCase()
+  }
+  // Sin fecha cruda, el texto ya armado de la credencial ("Vigente hasta 31 ene 2027").
+  return String(data.labels?.detail ?? '').trim().toUpperCase()
 }
 
 // Partículas que van pegadas al apellido ("DI SANTO", "DE LA FUENTE").

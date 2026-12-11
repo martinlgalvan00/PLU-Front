@@ -77,6 +77,7 @@ const POSTER = Object.freeze({
   monthAir: 0.19,
   month: 0.17, // el mes: el mismo rótulo que COMPITO EN…, apenas más chico
   monthTrack: 0.26, // en la letra editorial (más ancha que la display)
+  monthWidth: 880, // tope de ancho del renglón chico, con su espaciado
   logoAir: 0.5, // del mes a los escudos
   logo: 196, // lado visible de cada escudo, px
   logoGap: 100, // px entre escudos
@@ -818,8 +819,10 @@ export function buildFinaleAct(scene, measure) {
   const cap500 = capRatio(measure, 500, family)
   const show = scene.options?.show ?? {}
   const label = String(scene.texts?.eyebrow ?? '').trim()
-  const date =
-    show.date === false
+  // Una pieza que no es un torneo (la afiliación) trae sus propias líneas.
+  const date = scene.texts?.poster
+    ? scene.texts.poster
+    : show.date === false
       ? null
       : finaleDateLines(
           { ...scene.texts?.dates, dateLine: scene.texts?.dateLine },
@@ -912,6 +915,15 @@ export function buildFinaleAct(scene, measure) {
       return center
     })
     const daysCap = (daysSize * cap500) / toEditorial
+    // El renglón chico nunca se sale del ancho útil (la vigencia de la
+    // afiliación es más larga que un mes).
+    let monthSize = layout.monthSize
+    if (date.month && monthSize) {
+      measure.font = `500 ${monthSize}px ${editorial}`
+      const width =
+        measure.measureText(date.month).width + date.month.length * monthSize * POSTER.monthTrack
+      if (width > POSTER.monthWidth) monthSize *= POSTER.monthWidth / width
+    }
     dateAct = {
       days,
       centers,
@@ -924,7 +936,7 @@ export function buildFinaleAct(scene, measure) {
           }
         : null,
       month: date.month,
-      monthSize: layout.monthSize,
+      monthSize,
       ruleHalf: titleWidth * POSTER.ruleHalf,
     }
   }

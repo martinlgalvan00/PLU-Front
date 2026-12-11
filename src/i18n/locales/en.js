@@ -5734,6 +5734,7 @@ export default {
     pluEyebrow: 'ACTIVE MEMBERSHIP',
     pluHeadlineTop: "I'm a",
     pluHeadlineBottom: 'PLU Argentina athlete',
+    pluValidThrough: 'Valid through',
     season: '{{year}} SEASON',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',
