@@ -37,6 +37,7 @@ import { requirePermission } from '../middleware/auth.js'
 import { assertEventAccess } from '../lib/eventScope.js'
 import { readSessionFromRequest } from '../services/sessionService.js'
 import {
+  athleteAuthAccountLimiter,
   athleteAuthLimiter,
   athleteWriteLimiter,
   promotionCodeLimiter,
@@ -1924,6 +1925,7 @@ export function createAthleteRoutes({
   router.post(
     '/login',
     athleteAuthLimiter,
+    athleteAuthAccountLimiter,
     passwordHashShedder,
     validateBody(loginSchema),
     async (req, res, next) => {

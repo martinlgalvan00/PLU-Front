@@ -208,8 +208,14 @@ export function createAuthRoutes({
 
   // Administrador de Seguridad (coordinador_seguridad, activo) con el evento
   // asignado. Lo usa el login del link de la puerta para aceptar su clave de atleta.
+  // También el Administrador general (admin_plu_arg) que figura en el equipo de
+  // Seguridad de ESE evento (UserEventAccess): si recupera su clave de atleta,
+  // el link del evento le sigue abriendo aunque su clave de panel sea otra.
   async function coordinatesSecurityOfEvent(prisma, user, eventSlug) {
-    if (user?.accessRole?.key !== 'coordinador_seguridad' || user.accessRole.active === false) return false
+    const key = user?.accessRole?.key
+    if (!['coordinador_seguridad', 'admin_plu_arg'].includes(key) || user.accessRole.active === false) {
+      return false
+    }
     const access = await prisma.userEventAccess.findFirst({
       where: { userId: user.id, eventSlug },
       select: { id: true },

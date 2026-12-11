@@ -47,6 +47,7 @@ export default function AdminEventTeamLive({
   onLoad = getEventCommandCenter,
   onLoadAccess = getSecurityAccessActivityRequest,
   reloadToken = 0,
+  responsibles = [],
 }) {
   const { t, locale } = useI18n()
   const directory = useEventSecurityDirectory({ eventId, onListSecurityUsers, onListZones, reloadToken })
@@ -196,6 +197,17 @@ export default function AdminEventTeamLive({
           </Button>
         </div>
       </header>
+
+      {responsibles.length > 0 ? (
+        <ul className="admin-team-live__responsibles" aria-label={t('admin.eventEditor.security.teamLive.responsibles')}>
+          {responsibles.map((person) => (
+            <li key={person.id}>
+              <strong>{person.name}</strong>
+              <span>{person.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {error ? (
         <AdminApiConnectionNotice

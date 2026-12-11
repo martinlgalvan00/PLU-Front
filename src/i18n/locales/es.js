@@ -1673,6 +1673,7 @@ export default {
         no: 'No',
         competes: 'compite hoy',
         coach: 'entrena a alguien que compite hoy',
+        pass: 'habilitado/a por la organización',
         no_schedule: 'sin día asignado en la grilla',
         not_today: 'hoy no compite ni entrena',
         credential: 'credencial de entrenador',
