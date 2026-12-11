@@ -16,7 +16,7 @@ import { acceptStationManifest, judgeSignedTicketOffline } from './stationSigned
 
 export function loadSecurityStation(eventSlug) {
   return apiRequest(`/api/tickets/checkin/station/${encodeURIComponent(eventSlug)}`, {
-    timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+    timeoutMs: CHECKIN_SYNC.stationLoadTimeoutMs,
   })
 }
 

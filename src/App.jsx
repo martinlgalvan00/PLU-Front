@@ -341,6 +341,11 @@ export default function App() {
   const sessionRole = app.session?.role ?? null
   const sessionSeesAdmin = canViewAdmin(app.session)
   useEffect(() => {
+    // El teléfono de la puerta no baja el panel ni el sitio público "por las
+    // dudas": eran ~700 KB y más de 100 archivos por teléfono sobre el wifi de
+    // la sede, compitiendo con la lista y los primeros escaneos (y compilando
+    // JS en un teléfono de gama baja). El guardia no los abre.
+    if (matchSecurityGateRoute() || sessionRole === 'seguridad_plu_arg') return undefined
     const views = [
       ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
       ...(sessionSeesAdmin ? ['admin'] : []),
