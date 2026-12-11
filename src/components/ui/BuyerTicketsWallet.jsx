@@ -225,7 +225,11 @@ export default function BuyerTicketsWallet({
     const node = passes?.[passes.length - 1]
     if (!node || !ticket) return null
     await waitForPassImagesReady(node)
-    const blob = await generateEventCard(node)
+    // Escala 3 y no la de pantalla táctil (1): la imagen es para escanear, no
+    // para Instagram. A escala 1 el QR quedaba en ~186 px (2,5 px por módulo)
+    // y no se leía achicado o desenfocado; a 3 lee en todas las variantes y
+    // tarda lo mismo.
+    const blob = await generateEventCard(node, { scale: 3 })
     const filename = buildCardFilename(
       ticket.attendeeName,
       ticket.eventSlug || event?.slug || 'evento',
@@ -235,6 +239,9 @@ export default function BuyerTicketsWallet({
   }
 
   // Qué entrada y con qué datos: si cambia el QR o el titular, se arma de nuevo.
+  // El texto del QR va entero: una reemisión o el cambio de día cambian el QR
+  // sin tocar id, código ni titular, y con la clave vieja "Descargar imagen"
+  // entregaba el archivo ya armado con el QR anterior (la puerta lo rechaza).
   function passKey(ticket) {
     return [
       ticket?.id,
@@ -242,6 +249,7 @@ export default function BuyerTicketsWallet({
       ticket?.gateCode,
       ticket?.attendeeName,
       ticket?.status,
+      ticket ? ticketQrText(ticket, event?.slug) : '',
     ].join('|')
   }
 

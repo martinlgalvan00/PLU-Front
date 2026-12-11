@@ -219,8 +219,9 @@ export function downloadCard(blob, filename = 'plu-arg-card.png') {
   anchor.href = url
   anchor.download = filename
   anchor.click()
-  // Liberar memoria en el siguiente tick
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  // Liberar memoria más tarde: Safari de iPhone lee el archivo después del
+  // clic (vista previa / "¿Descargar?"); con 1 s podía no llegar.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /**
