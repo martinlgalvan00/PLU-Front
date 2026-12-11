@@ -210,6 +210,53 @@ describe('AdminEventTicketsSoldSection', () => {
     expect(screen.getByText('Juan Perez')).toBeTruthy()
   })
 
+  it('las últimas compradas van primero, con la fecha de compra', async () => {
+    const tickets = [
+      ticket({ id: 'tk-old', attendeeName: 'Ana Vieja', createdAt: '2026-12-05T15:00:00.000Z' }),
+      ticket({ id: 'tk-new', attendeeName: 'Beto Nuevo', createdAt: '2026-12-11T20:30:00.000Z' }),
+      ticket({ id: 'tk-mid', attendeeName: 'Ceci Media', createdAt: '2026-12-09T12:00:00.000Z' }),
+    ]
+    renderSection({ fetchTickets: vi.fn().mockResolvedValue({ tickets }) })
+    await waitFor(() => expect(screen.getByText('Ana Vieja')).toBeTruthy())
+
+    const names = screen
+      .getAllByText(/Ana Vieja|Beto Nuevo|Ceci Media/)
+      .map((node) => node.textContent)
+    expect(names).toEqual(['Beto Nuevo', 'Ceci Media', 'Ana Vieja'])
+    expect(screen.getAllByText('Compra').length).toBeGreaterThan(0)
+  })
+
+  it('filtra por quién la usa: entrenador o espectador', async () => {
+    const tickets = [
+      ticket({ id: 'tk-coach', attendeeName: 'Marta Coach', credentialLabel: 'ENTRENADOR' }),
+      ticket({ id: 'tk-spec', attendeeName: 'Pablo Publico', credentialLabel: 'Espectador' }),
+    ]
+    renderSection({ fetchTickets: vi.fn().mockResolvedValue({ tickets }) })
+    await waitFor(() => expect(screen.getByText('Marta Coach')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: /^entrenador/i }))
+    expect(screen.getByText('Marta Coach')).toBeTruthy()
+    expect(screen.queryByText('Pablo Publico')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^espectador/i }))
+    expect(screen.queryByText('Marta Coach')).toBeNull()
+    expect(screen.getByText('Pablo Publico')).toBeTruthy()
+  })
+
+  it('«Últimas 24 h» deja solo lo comprado en el último día', async () => {
+    const now = Date.now()
+    const tickets = [
+      ticket({ id: 'tk-today', attendeeName: 'Hoy Compro', createdAt: new Date(now - 3600_000).toISOString() }),
+      ticket({ id: 'tk-old', attendeeName: 'Hace Dias', createdAt: new Date(now - 4 * 86_400_000).toISOString() }),
+    ]
+    renderSection({ fetchTickets: vi.fn().mockResolvedValue({ tickets }) })
+    await waitFor(() => expect(screen.getByText('Hoy Compro')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: /^últimas 24 h/i }))
+    expect(screen.getByText('Hoy Compro')).toBeTruthy()
+    expect(screen.queryByText('Hace Dias')).toBeNull()
+  })
+
   it('filtra por estado', async () => {
     const tickets = [
       ticket({ id: 'tk-1', status: 'pagada' }),
