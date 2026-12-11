@@ -7,6 +7,7 @@ import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
+import { summarizeDoorRate } from '../../services/commandCenterRate.js'
 import { stationState } from '../../services/securityTeamLive.js'
 import '../../styles/pages/admin-event-security.css'
 
@@ -50,11 +51,9 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
   const people = data?.people ?? {}
   const attempts = data?.attempts ?? {}
   const series = data?.rate?.series ?? []
-  const lastMinute = series.length ? series[series.length - 1].count : 0
-  const lastTen = series.slice(-10)
-  const perMinute = lastTen.length
-    ? Math.round((lastTen.reduce((sum, point) => sum + point.count, 0) / lastTen.length) * 10) / 10
-    : 0
+  // El último punto de la serie es el minuto en curso, a medio llenar: el
+  // "último minuto" y el promedio salen de los minutos completos.
+  const { lastMinute, perMinute, current: currentMinute } = summarizeDoorRate(series)
   const peak = Math.max(1, ...series.map((point) => point.count))
   const peakIndex = series.findIndex((point) => point.count === peak && peak > 1)
   const gateTotal = (data?.byGate ?? []).reduce((sum, gate) => sum + gate.count, 0)
@@ -158,7 +157,10 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
             <AnalyticsStatTile
               label={t('admin.eventEditor.security.commandCenter.rate')}
               value={lastMinute}
-              hint={t('admin.eventEditor.security.commandCenter.rateHint', { perMinute })}
+              hint={t('admin.eventEditor.security.commandCenter.rateHint', {
+                perMinute,
+                current: currentMinute,
+              })}
               icon={Activity}
             />
             <AnalyticsStatTile

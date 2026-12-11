@@ -9,7 +9,7 @@ import {
   writeDoorReviewSeen,
 } from '../../services/doorReview.js'
 
-const NO_REVIEW = { items: [], times: [] }
+const NO_REVIEW = { items: [], times: [], ids: [] }
 // Mientras la lista está abierta, "Reintenta a las…" no puede quedar viejo.
 const RETRY_TICK_MS = 15_000
 // "Enviados recién": como la lista de descargas, lo último que salió del
@@ -116,6 +116,10 @@ export default function DoorPendingSync({
   }, [eventSlug, pendingCount, revision, syncing])
 
   const reviewTotal = review.times.length
+  // Salir de la cola con señal no es haber entrado: lo que el servidor
+  // rechazó al sincronizar va a "Para revisar" y no se anota como enviado.
+  const reviewIds = new Set(review.ids ?? review.items.map((item) => item.localId))
+  const sentShown = sent.filter((person) => !reviewIds.has(person.localId))
   const unseenReview = review.times.filter((at) => at > reviewSeen).length
   const reviewing = isOnline && unseenReview > 0
   const reviewPlural = unseenReview === 1 ? 'one' : 'other'
@@ -458,11 +462,11 @@ export default function DoorPendingSync({
             </ul>
           )}
 
-          {sent.length > 0 ? (
+          {sentShown.length > 0 ? (
             <div className="door-pending-sync__sent">
               <p className="door-pending-sync__section">{t('admin.checkin.offline.door.sentTitle')}</p>
               <ul className="door-pending-sync__list">
-                {sent.map((person) => (
+                {sentShown.map((person) => (
                   <li key={`${person.localId}-${person.sentAt}`} className="door-pending-sync__item" data-status="sent">
                     <span className="door-pending-sync__status-icon" aria-hidden>
                       <Check size={16} />

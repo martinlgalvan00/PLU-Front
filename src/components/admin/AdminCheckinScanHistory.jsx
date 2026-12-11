@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, History, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatDocumentWithKind } from '../../lib/format.js'
-import { checkinTypeLabel } from '../../services/checkinScanService.js'
+import { SCAN_HISTORY_LIMIT, checkinTypeLabel } from '../../services/checkinScanService.js'
 
 /* En la puerta se escanea con una mano y mirando a la persona: el historial es
    de consulta, no de lectura. Muestra los últimos escaneos en dos líneas cada
@@ -79,7 +79,9 @@ export default function AdminCheckinScanHistory({
             {t('admin.checkin.history.title')}
             <span className="admin-checkin-history__count">{items.length}</span>
           </h3>
-          <p className="admin-checkin-history__hint">{t('admin.checkin.history.hint')}</p>
+          <p className="admin-checkin-history__hint">
+            {t('admin.checkin.history.hint', { max: SCAN_HISTORY_LIMIT })}
+          </p>
         </div>
         <button
           type="button"
