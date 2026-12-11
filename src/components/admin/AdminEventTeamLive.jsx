@@ -267,10 +267,10 @@ export default function AdminEventTeamLive({
               hint={t('admin.eventEditor.security.teamLive.kpiAdmittedHint', { scans: totals.scansToday })}
             />
             {/* Mismo número que "Ingresos sin señal" del Operativo en vivo:
-                ingresos de una cola que el servidor confirmó. La suma de
-                `offlineToday` de los puestos cuenta toda lectura sin señal
-                (también los rechazos al sincronizar y, en la mesa del panel,
-                la vista previa más el ingreso): no son "ingresos". */}
+                ingresos de una cola que el servidor confirmó. Con la función
+                anterior a 20280128150000, `offlineToday` de los puestos
+                contaba toda lectura sin señal (rechazos y vista previa
+                incluidos); por eso el total sale del tablero y no de sumarlos. */}
             <AnalyticsStatTile
               icon={WifiOff}
               label={t('admin.eventEditor.security.teamLive.kpiOffline')}

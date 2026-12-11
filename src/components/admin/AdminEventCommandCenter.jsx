@@ -8,7 +8,7 @@ import { useEventCommandCenter } from '../../hooks/useEventCommandCenter.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getEventCommandCenter } from '../../services/ticketApi.js'
-import { summarizeDoorRate, summarizeRejections } from '../../services/commandCenterRate.js'
+import { minutesSince, summarizeDoorRate, summarizeRejections } from '../../services/commandCenterRate.js'
 import { stationState } from '../../services/securityTeamLive.js'
 import '../../styles/pages/admin-event-security.css'
 
@@ -66,6 +66,9 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
   const conflicts = attempts.rejectedOffline ?? 0
   const paperRows = (attempts.paperAdmitted ?? 0) + (attempts.paperRejected ?? 0)
   const rejections = summarizeRejections(attempts)
+  // Último ingreso que llegó al servidor: si la puerta se traba, se nota acá
+  // antes que en el gráfico.
+  const lastEntryMinutes = data?.lastCheckInAt ? minutesSince(data.lastCheckInAt, serverNow) : null
   // Los que compiten HOY (20280128150000). Con la función anterior en la base
   // no llega: se compara contra todos los confirmados, como antes.
   const expectedToday = Number.isFinite(people.competitorsExpectedToday)
@@ -215,6 +218,19 @@ export default function AdminEventCommandCenter({ eventSlug, onLoad = getEventCo
                 competitors: people.competitorsInTotal ?? 0,
               })}
             </p>
+            {lastEntryMinutes !== null ? (
+              <p className="admin-command-center__note">
+                {t(
+                  lastEntryMinutes < 1
+                    ? 'admin.eventEditor.security.commandCenter.lastEntryJustNow'
+                    : 'admin.eventEditor.security.commandCenter.lastEntry',
+                  {
+                    time: timeFormatter.format(new Date(data.lastCheckInAt)),
+                    minutes: lastEntryMinutes,
+                  },
+                )}
+              </p>
+            ) : null}
             {rejections.top ? (
               <p className="admin-command-center__note">
                 {t('admin.eventEditor.security.commandCenter.rejectionNote', {
