@@ -5716,6 +5716,7 @@ export default {
     countdownToday: 'It’s today',
     competeToday: 'Competing today',
     competeTomorrow: 'Competing tomorrow',
+    competeOnDay: 'Competing on {{weekday}}',
     tagTitle: 'Tag {{handle}}',
     tagHint: 'When you post it, paste the mention into the Instagram sticker.',
     tagCopy: 'Copy',

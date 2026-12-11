@@ -379,16 +379,30 @@ export function buildCountAct(scene, measure) {
   scene.focus.count = { fx: CX, fy: lineY, x: CX, y: lineY }
 
   if (!value) {
-    // "ES HOY" / "ES MAÑANA": las palabras son el protagonista, enteras.
-    const text = String(countdown.text).toUpperCase()
-    const size = K.fitSize(measure, text, {
-      weight: 600,
-      family: display,
-      size: COUNT.textOnly,
-      minSize: 120,
-      maxWidth: TEXT_WIDTH,
-      spacing: 4,
-    })
+    // "ES HOY" / "MAÑANA COMPITO": las palabras son el protagonista, enteras.
+    // Si la frase no entra en una línea ("COMPITO EL DOMINGO"), la última
+    // palabra queda de protagonista y el resto va arriba, chico, como FALTAN.
+    const full = String(countdown.text).toUpperCase().trim()
+    const fit = (text) =>
+      K.fitSize(measure, text, {
+        weight: 600,
+        family: display,
+        size: COUNT.textOnly,
+        minSize: 120,
+        maxWidth: TEXT_WIDTH,
+        spacing: 4,
+      })
+    const fits = (text, size) => {
+      measure.font = `600 ${size}px ${display}`
+      measure.letterSpacing = '4px'
+      const width = measure.measureText(text).width
+      measure.letterSpacing = '0px'
+      return width <= TEXT_WIDTH
+    }
+    const cut = full.lastIndexOf(' ')
+    const split = cut > 0 && !fits(full, fit(full))
+    const text = split ? full.slice(cut + 1) : full
+    const size = fit(text)
     const hero = sculptedSprite(measure, text, {
       weight: 600,
       size,
@@ -398,12 +412,14 @@ export function buildCountAct(scene, measure) {
     hero.soft = softened(hero.canvas, 14)
     hero.glow = softened(hero.canvas, 36)
     hero.sheen = canvasOf(hero.canvas.width, hero.canvas.height)
+    const baseline = lineY + hero.cap / 2
     return {
       hero,
-      before: null,
+      before: split ? countWord(measure, full.slice(0, cut).trim(), scene.fonts) : null,
       after: null,
       lineY,
-      baseline: lineY + hero.cap / 2,
+      baseline,
+      beforeY: baseline - hero.cap - COUNT.gap,
       exitLine: exitLine(scene, lineY),
     }
   }
