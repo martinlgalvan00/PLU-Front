@@ -78,10 +78,15 @@ export default function StaffPulsePrompt({
           <ShieldCheck size={18} />
         </span>
         <div>
-          <p className="staff-pulse__eyebrow">{t('staffPulse.eyebrow')}</p>
+          <p className="staff-pulse__eyebrow">
+            {t(pulse.request ? 'staffPulse.requestedEyebrow' : 'staffPulse.eyebrow')}
+          </p>
           <h2 id={titleId} className="staff-pulse__title">
             {t(mode === 'issue' ? 'staffPulse.issueTitle' : 'staffPulse.title')}
           </h2>
+          {pulse.request?.note && mode === 'ask' ? (
+            <p className="staff-pulse__request-note">{pulse.request.note}</p>
+          ) : null}
         </div>
       </div>
 

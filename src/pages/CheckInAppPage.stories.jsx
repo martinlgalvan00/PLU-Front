@@ -214,6 +214,78 @@ export const Tickets = {
   },
 }
 
+/**
+ * La víspera del torneo: las entradas pagas valen desde mañana. Tienen que
+ * decir "Desde sáb 12/12" en celeste y contar en "Otro día", no en el rojo de
+ * "No pueden entrar". La cancelada no figura; la vencida sí.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000
+const startOfArgDay = (offsetDays) => {
+  const now = new Date()
+  const argMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 3)
+  return new Date(argMidnight + offsetDays * DAY_MS).toISOString()
+}
+const eveTickets = [
+  ...Array.from({ length: 6 }, (_, index) => ({
+    id: `tkt-eve-${index}`,
+    eventSlug: 'pitbull-classic-2026',
+    attendeeName: ['Lucía Ferrer', 'Tomás Ibarra', 'Valentina Ríos', 'Joaquín Paz', 'Martina Sol', 'Bruno Vega'][index],
+    attendeeDni: `3${index}123456`,
+    ticketCode: `TCK-${String(5100 + index).padStart(8, '0')}`,
+    qrToken: `eve-ticket-${index}`,
+    ticketTypeId: index % 2 ? 'type-day1' : 'type-both',
+    ticketTypeName: index % 2 ? 'Público general 1 día' : 'Ambos días',
+    status: 'pagada',
+    validFrom: startOfArgDay(index === 5 ? 2 : 1),
+    validUntil: startOfArgDay(3),
+  })),
+  {
+    id: 'tkt-eve-expired',
+    eventSlug: 'pitbull-classic-2026',
+    attendeeName: 'Elena Vencida',
+    attendeeDni: '30999000',
+    ticketCode: 'TCK-00005200',
+    qrToken: 'eve-expired',
+    ticketTypeId: 'type-day1',
+    ticketTypeName: 'Público general 1 día',
+    status: 'pagada',
+    validFrom: startOfArgDay(-2),
+    validUntil: startOfArgDay(-1),
+  },
+  {
+    id: 'tkt-eve-unpaid',
+    eventSlug: 'pitbull-classic-2026',
+    attendeeName: 'Diego Sinpago',
+    attendeeDni: '31888000',
+    ticketCode: 'TCK-00005201',
+    qrToken: 'eve-unpaid',
+    ticketTypeId: 'type-day1',
+    ticketTypeName: 'Público general 1 día',
+    status: 'pendiente_pago',
+  },
+  {
+    id: 'tkt-eve-cancelled',
+    eventSlug: 'pitbull-classic-2026',
+    attendeeName: 'Carla Cancelada',
+    attendeeDni: '32777000',
+    ticketCode: 'TCK-00005202',
+    qrToken: 'eve-cancelled',
+    ticketTypeId: 'type-day1',
+    ticketTypeName: 'Público general 1 día',
+    status: 'cancelada',
+  },
+]
+
+export const EntradasVispera = {
+  args: { tickets: eveTickets },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getAllByText(/^Desde /).length).toBeGreaterThan(0))
+    await expect(canvas.queryByText('Carla Cancelada')).toBeNull()
+  },
+}
+
 /** Tutorial de la puerta: capítulos, video y glosario de estados. */
 export const Tutorial = {
   play: async ({ canvasElement }) => {

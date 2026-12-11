@@ -12,8 +12,16 @@ import {
   flushPulseOutbox,
   markPulseAnswered,
   nextPulseDueAt,
+  pulseRequestApplies,
   readPulseOutbox,
+  readPulseState,
 } from '../src/lib/staffPulse.js'
+import { pulseVerdict } from '../src/lib/staffPulseVerdict.js'
+import {
+  __resetClientErrorReporter,
+  clientErrorCountSince,
+  reportClientError,
+} from '../src/lib/clientErrorReporter.js'
 
 /**
  * Pulso del equipo: cuándo se pregunta "¿Está todo OK?", qué sale para el
@@ -233,5 +241,111 @@ describe('SecurityPulseBoard', () => {
       )
     withI18n(<SecurityPulseBoard eventSlug={EVENT} onLoad={onLoad} />)
     expect(await screen.findByText(/Falta aplicar la migración del pulso/)).toBeTruthy()
+  })
+})
+
+describe('pedido de chequeo en el teléfono', () => {
+  const now = Date.parse('2026-12-12T15:00:00Z')
+  const request = { id: 'r1', requestedAt: new Date(now - 60_000).toISOString() }
+
+  it('abre la pregunta si es reciente y no se contestó después', () => {
+    expect(pulseRequestApplies(request, { now })).toBe(true)
+    // Ya contestó después del pedido, o ese mismo pedido.
+    expect(pulseRequestApplies(request, { lastAnsweredAt: now - 30_000, now })).toBe(false)
+    expect(pulseRequestApplies(request, { lastRequestId: 'r1', now })).toBe(false)
+    // Un pedido de hace más de 15 min (reconectó tarde) no abre nada.
+    expect(pulseRequestApplies({ id: 'r0', requestedAt: new Date(now - 16 * 60_000).toISOString() }, { now })).toBe(false)
+    expect(pulseRequestApplies(null, { now })).toBe(false)
+  })
+
+  it('al contestar recuerda el pedido sin perder la hora', () => {
+    markPulseAnswered(EVENT, ACCOUNT, 1_000, 'r1')
+    markPulseAnswered(EVENT, ACCOUNT, 2_000)
+    expect(readPulseState(EVENT, ACCOUNT)).toEqual({ lastAnsweredAt: 2_000, lastRequestId: 'r1' })
+  })
+
+  it('la respuesta lleva errores y pedido', () => {
+    const payload = buildPulsePayload({ eventSlug: EVENT, ok: true, clientErrors: 2, requestId: 'r1', id: 'a', now: 0 })
+    expect(payload).toMatchObject({ clientErrors: 2, requestId: 'r1' })
+  })
+
+  it('cuenta los errores de la pestaña aunque no se reporten (tests/dev)', () => {
+    __resetClientErrorReporter()
+    const before = Date.now()
+    reportClientError(new Error('falló la cámara'))
+    reportClientError({ name: 'AbortError', message: 'cancelado' })
+    expect(clientErrorCountSince(before)).toBe(1)
+    expect(clientErrorCountSince(Date.now() + 1_000)).toBe(0)
+    __resetClientErrorReporter()
+  })
+})
+
+describe('pulseVerdict', () => {
+  const base = { totals: { activePeople: 3, openIssues: 0, latePeople: 0, clientErrorsLastHour: 0 }, releases: [] }
+
+  it('todo en orden sin motivos; sin nadie, neutral', () => {
+    expect(pulseVerdict(base)).toEqual({ tone: 'ok', reasons: [] })
+    expect(pulseVerdict({ totals: {} }).tone).toBe('neutral')
+  })
+
+  it('un problema abierto manda; versiones viejas y faltantes suman motivos', () => {
+    const verdict = pulseVerdict({
+      ...base,
+      totals: { ...base.totals, openIssues: 1, clientErrorsLastHour: 4 },
+      releases: [{ release: 'a', people: 2 }, { release: 'b', people: 1 }],
+      lastRequest: { missing: [{ accountId: 'u3', name: 'Caro' }] },
+    })
+    expect(verdict.tone).toBe('danger')
+    expect(verdict.reasons.map((reason) => [reason.key, reason.count])).toEqual([
+      ['openIssues', 1],
+      ['missing', 1],
+      ['errors', 4],
+      ['releases', 1],
+    ])
+  })
+})
+
+describe('SecurityPulseBoard: pedir chequeo', () => {
+  const board = {
+    serverNow: new Date().toISOString(),
+    intervalMinutes: 40,
+    graceMinutes: 10,
+    bucketMinutes: 20,
+    windowHours: 8,
+    totals: { activePeople: 2, openIssues: 0, latePeople: 0, clientErrorsLastHour: 0, answersLastHour: 2, okLastHour: 2, okRateLastHour: 100 },
+    people: [],
+    series: [],
+    openIssues: [],
+    issues: [],
+    releases: [{ release: 'index-a.js', people: 2 }],
+    lastRequest: {
+      id: 'r1',
+      requestedAt: new Date().toISOString(),
+      requestedBy: 'Agustín',
+      note: 'Arranca la tanda 3',
+      answered: 1,
+      ok: 1,
+      issues: 0,
+      expected: 2,
+      missing: [{ accountId: 'u3', name: 'Caro', gate: 'Pesaje' }],
+    },
+  }
+
+  it('muestra quién falta, el veredicto y manda el pedido con el motivo', async () => {
+    const onLoad = vi.fn().mockResolvedValue(board)
+    const onRequest = vi.fn().mockResolvedValue({ request: { id: 'r2' }, recent: false })
+    withI18n(<SecurityPulseBoard eventSlug={EVENT} onLoad={onLoad} onRequest={onRequest} />)
+
+    expect(await screen.findByText('Hay cosas para mirar')).toBeTruthy()
+    expect(screen.getByText('Faltan contestar el último pedido: 1')).toBeTruthy()
+    expect(screen.getByText('Contestaron 1 de 2')).toBeTruthy()
+    expect(screen.getByText('Faltan: Caro (Pesaje)')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Pedirle a todo el equipo que conteste ya'), {
+      target: { value: 'Corte de luz' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Pedir chequeo ahora/ }))
+    await waitFor(() => expect(onRequest).toHaveBeenCalledWith(EVENT, 'Corte de luz'))
+    expect(await screen.findByText(/la pregunta les aparece ahora/)).toBeTruthy()
   })
 })

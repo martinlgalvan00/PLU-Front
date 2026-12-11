@@ -29,8 +29,14 @@ const MAX_ROWS = 1500
 const MAX_BACKDATE_MS = 3 * 60 * 60_000
 const MAX_FUTURE_MS = 2 * 60_000
 
-const COLUMNS =
+const BASE_COLUMNS =
   'id, account_id, account_label, role, gate, ok, note, topics, pending_offline, online, app_release, answered_at, received_at, status, resolved_by, resolved_at, resolution_note'
+// Llegan con 20280128100000. Sin esa migración se lee y se guarda sin ellas.
+const EXTRA_COLUMNS = ', client_errors, request_id'
+/** Un pedido de chequeo nuevo no sale si hubo otro hace menos de esto. */
+export const PULSE_REQUEST_COOLDOWN_MS = 2 * 60_000
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const clip = (value, max) => {
   if (typeof value !== 'string') return null
@@ -65,6 +71,8 @@ export function buildPulseRow({
   release = null,
   deviceId = null,
   answeredAt = null,
+  clientErrors = null,
+  requestId = null,
   now = Date.now(),
   organizationId = PRIMARY_ORGANIZATION_ID,
 }) {
@@ -77,7 +85,12 @@ export function buildPulseRow({
   const pending = Number.isSafeInteger(pendingOffline) && pendingOffline >= 0
     ? Math.min(pendingOffline, 100_000)
     : null
+  const errors = Number.isSafeInteger(clientErrors) && clientErrors >= 0 ? Math.min(clientErrors, 100_000) : null
+  const extra = {}
+  if (errors !== null) extra.client_errors = errors
+  if (typeof requestId === 'string' && UUID.test(requestId)) extra.request_id = requestId
   return {
+    ...extra,
     id,
     organization_id: organizationId,
     event_id: eventId,
@@ -123,6 +136,50 @@ export function mapPulse(row) {
     resolvedBy: row.resolved_by ? pulseDisplayName(row.resolved_by) : null,
     resolvedAt: row.resolved_at ?? null,
     resolutionNote: row.resolution_note ?? null,
+    clientErrors: row.client_errors ?? null,
+    requestId: row.request_id ?? null,
+  }
+}
+
+export function mapPulseRequest(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    requestedAt: row.requested_at,
+    requestedBy: pulseDisplayName(row.requested_by),
+    note: row.note ?? null,
+  }
+}
+
+/**
+ * Quién contestó desde el último pedido y quién falta. "Falta" = estaba
+ * activo cuando se pidió (contestó en las 2 h anteriores) y no contestó después.
+ */
+export function summarizePulseRequest(request, pulses) {
+  if (!request) return null
+  const at = Date.parse(request.requestedAt)
+  const answered = new Map()
+  const expected = new Map()
+  for (const pulse of pulses) {
+    const answeredAt = Date.parse(pulse.answeredAt)
+    if (answeredAt >= at || pulse.requestId === request.id) {
+      if (!answered.has(pulse.accountId)) answered.set(pulse.accountId, pulse)
+    } else if (answeredAt >= at - PULSE_GONE_MINUTES * 60_000) {
+      if (!expected.has(pulse.accountId)) expected.set(pulse.accountId, pulse)
+    }
+  }
+  const missing = [...expected.values()]
+    .filter((pulse) => !answered.has(pulse.accountId))
+    .map((pulse) => ({ accountId: pulse.accountId, name: pulse.name, gate: pulse.gate }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const replies = [...answered.values()]
+  return {
+    ...request,
+    answered: replies.length,
+    ok: replies.filter((pulse) => pulse.ok).length,
+    issues: replies.filter((pulse) => !pulse.ok).length,
+    expected: replies.length + missing.length,
+    missing,
   }
 }
 
@@ -146,7 +203,7 @@ const STATE_RANK = { issue: 0, late: 1, ok: 2, gone: 3 }
 export function summarizePulses(
   rows,
   openRows = [],
-  { now = Date.now(), windowHours = DEFAULT_WINDOW_HOURS } = {},
+  { now = Date.now(), windowHours = DEFAULT_WINDOW_HOURS, lastRequest = null } = {},
 ) {
   const pulses = rows.map(mapPulse).sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
   const hourAgo = now - 60 * 60_000
@@ -172,10 +229,12 @@ export function summarizePulses(
         release: pulse.release,
         answers: 1,
         issues: pulse.ok ? 0 : 1,
+        errorsLastHour: Date.parse(pulse.answeredAt) >= hourAgo ? (pulse.clientErrors ?? 0) : 0,
       })
     } else {
       person.answers += 1
       if (!pulse.ok) person.issues += 1
+      if (Date.parse(pulse.answeredAt) >= hourAgo) person.errorsLastHour += pulse.clientErrors ?? 0
     }
   }
   const people = [...byAccount.values()]
@@ -210,6 +269,15 @@ export function summarizePulses(
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
   const issues = pulses.filter((pulse) => !pulse.ok).slice(0, 40)
   const active = people.filter((person) => person.state !== 'gone')
+  // Qué versión de la app tiene cada teléfono activo: la más usada suele ser
+  // la vigente; las demás son pestañas que no recargaron después de un deploy.
+  const releaseCounts = new Map()
+  for (const person of active) {
+    if (person.release) releaseCounts.set(person.release, (releaseCounts.get(person.release) ?? 0) + 1)
+  }
+  const releases = [...releaseCounts.entries()]
+    .map(([release, count]) => ({ release, people: count }))
+    .sort((a, b) => b.people - a.people || a.release.localeCompare(b.release))
 
   return {
     serverNow: new Date(now).toISOString(),
@@ -228,15 +296,22 @@ export function summarizePulses(
       latePeople: active.filter((person) => person.state === 'late').length,
       issuePeople: active.filter((person) => person.state === 'issue').length,
       pendingOffline: active.reduce((sum, person) => sum + (person.pendingOffline ?? 0), 0),
+      clientErrorsLastHour: lastHour.reduce((sum, pulse) => sum + (pulse.clientErrors ?? 0), 0),
+      offlinePeople: active.filter((person) => person.online === false).length,
     },
     people,
     series,
     openIssues,
     issues,
+    releases,
+    lastRequest: summarizePulseRequest(lastRequest, pulses),
   }
 }
 
 const isDuplicateKey = (error) => error?.code === '23505'
+// Columna que la base todavía no tiene (falta 20280128100000).
+const isMissingColumn = (error) =>
+  error?.code === '42703' || error?.code === 'PGRST204' || /column .* does not exist|Could not find the '.*' column/i.test(error?.message ?? '')
 const isMissingTable = (error) =>
   error?.code === '42P01' || error?.code === 'PGRST205' || /event_staff_pulses/.test(error?.message ?? '') && /does not exist|schema cache/.test(error?.message ?? '')
 
@@ -249,7 +324,50 @@ function unavailable() {
 export function createStaffPulseRepository(client) {
   if (!client) throw new HttpError(503, 'Supabase Admin no esta configurado.')
 
+  // Se apaga solo la primera vez que la base dice que no tiene las columnas
+  // nuevas: desde ahí se lee y se guarda sin ellas, sin reintentar cada vez.
+  let extraColumns = true
+  const columns = () => BASE_COLUMNS + (extraColumns ? EXTRA_COLUMNS : '')
+
+  /** Corre `run(columns)`; si faltan las columnas nuevas, repite sin ellas. */
+  async function withColumns(run) {
+    const result = await run(columns())
+    if (result.error && extraColumns && isMissingColumn(result.error)) {
+      extraColumns = false
+      return run(columns())
+    }
+    return result
+  }
+
+  async function insertPulse(row) {
+    let { error } = await client.from('event_staff_pulses').insert(row)
+    if (error && isMissingColumn(error) && ('client_errors' in row || 'request_id' in row)) {
+      extraColumns = false
+      const { client_errors: _errors, request_id: _request, ...base } = row
+      ;({ error } = await client.from('event_staff_pulses').insert(base))
+    }
+    return error
+  }
+
+  async function lastRequest(eventId) {
+    const { data, error } = await client
+      .from('event_staff_pulse_requests')
+      .select('id, requested_by, note, requested_at')
+      .eq('event_id', eventId)
+      .order('requested_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    // Sin la tabla de pedidos (falta 20280128100000) el tablero sigue sin ellos.
+    if (error) {
+      if (isMissingTable(error) || /event_staff_pulse_requests/.test(error.message ?? '')) return null
+      throw error
+    }
+    return mapPulseRequest(data)
+  }
+
   return {
+    latestRequest: lastRequest,
+
     /**
      * Guarda una respuesta. Un reintento con el mismo id devuelve
      * `{ duplicate: true }` sin error: la respuesta ya estaba.
@@ -257,7 +375,7 @@ export function createStaffPulseRepository(client) {
     async record(input) {
       const row = buildPulseRow(input)
       if (!row) throw new HttpError(400, 'Respuesta inválida. Si algo no está bien, contá qué pasa.')
-      const { error } = await client.from('event_staff_pulses').insert(row)
+      const error = await insertPulse(row)
       if (error) {
         if (isDuplicateKey(error)) {
           // Mismo id de OTRA cuenta o de otro evento no se confirma como propio.
@@ -278,24 +396,29 @@ export function createStaffPulseRepository(client) {
       return { id: row.id, duplicate: false }
     },
 
-    /** Ventana reciente + problemas abiertos, en dos lecturas paralelas. */
+    /** Ventana reciente, problemas abiertos y último pedido: tres lecturas en paralelo. */
     async summary(eventId, { windowHours = DEFAULT_WINDOW_HOURS, now = Date.now() } = {}) {
       const since = new Date(now - windowHours * 60 * 60_000).toISOString()
-      const [recent, open] = await Promise.all([
-        client
-          .from('event_staff_pulses')
-          .select(COLUMNS)
-          .eq('event_id', eventId)
-          .gte('answered_at', since)
-          .order('answered_at', { ascending: false })
-          .limit(MAX_ROWS),
-        client
-          .from('event_staff_pulses')
-          .select(COLUMNS)
-          .eq('event_id', eventId)
-          .eq('status', 'open')
-          .order('answered_at', { ascending: false })
-          .limit(100),
+      const [recent, open, request] = await Promise.all([
+        withColumns((cols) =>
+          client
+            .from('event_staff_pulses')
+            .select(cols)
+            .eq('event_id', eventId)
+            .gte('answered_at', since)
+            .order('answered_at', { ascending: false })
+            .limit(MAX_ROWS),
+        ),
+        withColumns((cols) =>
+          client
+            .from('event_staff_pulses')
+            .select(cols)
+            .eq('event_id', eventId)
+            .eq('status', 'open')
+            .order('answered_at', { ascending: false })
+            .limit(100),
+        ),
+        lastRequest(eventId),
       ])
       for (const result of [recent, open]) {
         if (result.error) {
@@ -303,24 +426,60 @@ export function createStaffPulseRepository(client) {
           throw result.error
         }
       }
-      return summarizePulses(recent.data ?? [], open.data ?? [], { now, windowHours })
+      return summarizePulses(recent.data ?? [], open.data ?? [], {
+        now,
+        windowHours,
+        lastRequest: request,
+      })
+    },
+
+    /**
+     * "Pedir chequeo ahora": un pedido nuevo para todo el equipo del evento.
+     * Si ya hubo uno hace menos de 2 min, devuelve ese (dos personas mirando el
+     * tablero no duplican la pregunta en los teléfonos).
+     */
+    async request(eventId, { requestedBy, note = null, now = Date.now() }) {
+      const previous = await lastRequest(eventId)
+      if (previous && now - Date.parse(previous.requestedAt) < PULSE_REQUEST_COOLDOWN_MS) {
+        return { request: previous, recent: true }
+      }
+      const { data, error } = await client
+        .from('event_staff_pulse_requests')
+        .insert({
+          event_id: eventId,
+          requested_by: String(requestedBy).slice(0, 200),
+          note: clip(note, 200),
+        })
+        .select('id, requested_by, note, requested_at')
+        .single()
+      if (error) {
+        if (isMissingTable(error) || /event_staff_pulse_requests/.test(error.message ?? '')) {
+          throw new HttpError(503, 'Falta aplicar la migración de pedidos de chequeo.', {
+            code: 'pulse_request_unavailable',
+          })
+        }
+        throw error
+      }
+      return { request: mapPulseRequest(data), recent: false }
     },
 
     /** Cierra un problema abierto de ESTE evento; uno ya cerrado no se reabre. */
     async resolve(eventId, pulseId, { resolvedBy, resolutionNote = null }) {
-      const { data, error } = await client
-        .from('event_staff_pulses')
-        .update({
-          status: 'resolved',
-          resolved_by: String(resolvedBy).slice(0, 200),
-          resolved_at: new Date().toISOString(),
-          resolution_note: clip(resolutionNote, 300),
-        })
-        .eq('id', pulseId)
-        .eq('event_id', eventId)
-        .eq('status', 'open')
-        .select(COLUMNS)
-        .maybeSingle()
+      const { data, error } = await withColumns((cols) =>
+        client
+          .from('event_staff_pulses')
+          .update({
+            status: 'resolved',
+            resolved_by: String(resolvedBy).slice(0, 200),
+            resolved_at: new Date().toISOString(),
+            resolution_note: clip(resolutionNote, 300),
+          })
+          .eq('id', pulseId)
+          .eq('event_id', eventId)
+          .eq('status', 'open')
+          .select(cols)
+          .maybeSingle(),
+      )
       if (error) {
         if (isMissingTable(error)) throw unavailable()
         throw error

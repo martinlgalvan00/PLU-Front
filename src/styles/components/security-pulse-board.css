@@ -232,3 +232,154 @@
   gap: var(--space-2xl, 40px);
   padding-bottom: var(--space-xl, 32px);
 }
+
+/* Estado general: la respuesta a "¿cómo está todo?" antes que cualquier número. */
+.security-pulse__verdict {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 12px;
+  background: var(--admin-surface-raised);
+  color: var(--admin-ink);
+}
+
+.security-pulse__verdict[data-tone='ok'] {
+  border-color: var(--admin-status-success-border);
+  background: var(--admin-status-success-bg);
+}
+
+.security-pulse__verdict[data-tone='warning'] {
+  border-color: var(--admin-status-warning-border);
+  background: var(--admin-status-warning-bg);
+}
+
+.security-pulse__verdict[data-tone='danger'] {
+  border-color: var(--admin-status-danger-border);
+  background: var(--admin-status-danger-bg);
+}
+
+.security-pulse__verdict-icon {
+  display: inline-flex;
+  margin-top: 1px;
+}
+
+.security-pulse__verdict[data-tone='ok'] .security-pulse__verdict-icon {
+  color: var(--admin-status-success);
+}
+
+.security-pulse__verdict[data-tone='warning'] .security-pulse__verdict-icon {
+  color: var(--admin-status-warning);
+}
+
+.security-pulse__verdict[data-tone='danger'] .security-pulse__verdict-icon {
+  color: var(--admin-status-danger);
+}
+
+.security-pulse__verdict-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.security-pulse__verdict-sub {
+  margin: 4px 0 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.security-pulse__verdict-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__verdict-reasons li[data-tone='danger'] {
+  font-weight: 650;
+}
+
+/* Pedir chequeo ahora */
+.security-pulse__request {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+
+.security-pulse__request-form {
+  display: grid;
+  gap: 6px;
+}
+
+.security-pulse__request-form label {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__request-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.security-pulse__request-row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.security-pulse__request-row input:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 1px;
+}
+
+.security-pulse__request-msg {
+  margin: 0;
+  font-size: 13px;
+}
+
+.security-pulse__request-msg--error {
+  color: var(--admin-status-danger);
+}
+
+.security-pulse__request-status {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__request-status p {
+  margin: 0;
+}
+
+.security-pulse__request-status span,
+.security-pulse__request-missing {
+  color: var(--admin-muted);
+}
+
+.security-pulse__people td[data-warn] {
+  color: var(--admin-status-warning);
+  font-weight: 650;
+}

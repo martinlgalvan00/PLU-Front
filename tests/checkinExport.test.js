@@ -14,6 +14,8 @@ const t = (key) =>
     'admin.checkin.dayLabel': 'Día',
     'admin.columns.status': 'Estado',
     'admin.checkinApp.admitted': 'Ingresó',
+    'admin.checkinApp.doorColumn': 'Puerta',
+    'admin.checkinApp.rowState.ready': 'Habilitado',
     'admin.checkinApp.admittedOffline': 'Sin señal, por sincronizar',
     'admin.checkinApp.title': 'Control de ingreso',
     'admin.checkin.athlete': 'Atleta',
@@ -57,9 +59,32 @@ describe('checkinExport', () => {
         Categoría: 'Raw · Open',
         Día: 'Ambos',
         Estado: 'Pagada',
+        Puerta: 'Habilitado',
         Ingresó: '',
       },
     ])
+  })
+
+  it('la columna Puerta dice desde qué día vale una entrada paga de otro día', () => {
+    const [row] = buildCheckinListExportRows(
+      [
+        {
+          name: 'Ana',
+          type: 'espectador',
+          dayIndexes: [1],
+          status: 'pagada',
+          validFrom: '2026-12-13T03:00:00.000Z',
+          validUntil: '2026-12-14T03:00:00.000Z',
+        },
+      ],
+      {
+        eventDays,
+        t: (key, params) => (key === 'admin.checkinApp.rowStateFrom' ? `Desde ${params.date}` : t(key)),
+        now: new Date('2026-12-11T20:00:00Z'),
+      },
+    )
+    expect(row.Estado).toBe('Pagada')
+    expect(row.Puerta).toBe('Desde dom 13/12')
   })
 
   it('la hora de ingreso sale en hora argentina, no en el ISO UTC del servidor', () => {
