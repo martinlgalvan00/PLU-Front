@@ -410,6 +410,9 @@ model UserEventAccess {
   eventId   String
   eventSlug String
   grantedBy String?
+  // Función dentro de Seguridad de ESTE evento («Staff técnico»). Por evento y
+  // por persona: la cuenta tiene un solo rol. Nula = se muestra el rol.
+  securityTitle String?
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

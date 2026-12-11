@@ -1253,6 +1253,7 @@ export default function App() {
           onBulkUpdateUserRole={app.bulkUpdateUserRoleAction}
           onUpdateUserStatus={app.updateUserStatusAction}
           onSetUserEventAccess={app.setUserEventAccessAction}
+          onSetUserEventSecurityTitle={app.setUserEventSecurityTitleAction}
           onUpdateRolePermissions={app.updateAccessRolePermissionsAction}
           onUpdateRoleStatus={app.updateAccessRoleStatusAction}
           payments={app.payments}

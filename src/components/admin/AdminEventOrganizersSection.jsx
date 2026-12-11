@@ -7,6 +7,13 @@ import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvita
 import '../../styles/pages/admin-event-organizers.css'
 
 const GLOBAL_ADMIN_ROLE = 'admin_plu_arg'
+const SECURITY_TITLE_MAX = 40
+// Sugerencias, no una lista cerrada: cada torneo nombra sus funciones.
+const SECURITY_TITLE_SUGGESTIONS = ['Staff técnico', 'Jefe de seguridad', 'Jefe de puerta', 'Coordinación general']
+
+function securityTitleOf(user, eventId) {
+  return (user?.eventAccess ?? []).find((grant) => grant.eventId === eventId)?.securityTitle ?? ''
+}
 
 function displayName(t, user) {
   if (isPendingInviteEmail(user?.email) && (!user.name || user.name === PENDING_INVITE_NAME)) {
@@ -28,6 +35,7 @@ export default function AdminEventOrganizersSection({
   eventTitle,
   onCreateOrganizer,
   onSetEventAccess,
+  onSetSecurityTitle,
   role = 'organizador_evento',
   users = [],
 }) {
@@ -41,6 +49,10 @@ export default function AdminEventOrganizersSection({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [assignUserId, setAssignUserId] = useState('')
+  const [titleEditId, setTitleEditId] = useState('')
+  const [titleDraft, setTitleDraft] = useState('')
+  const suggestionsId = useId()
+  const canEditTitles = isSecurityAdmin && typeof onSetSecurityTitle === 'function'
 
   // En Seguridad también figura el Administrador general asignado al evento:
   // tiene todo el panel, pero el equipo del meet tiene que verlo como uno más.
@@ -138,6 +150,38 @@ export default function AdminEventOrganizersSection({
     }
   }
 
+  function startTitleEdit(user) {
+    setTitleEditId(user.id)
+    setTitleDraft(securityTitleOf(user, eventId))
+    setError('')
+    setNotice('')
+  }
+
+  async function handleSaveTitle(event, user) {
+    event.preventDefault()
+    const clean = titleDraft.trim()
+    if (clean.length === 1) {
+      setError(t('admin.eventOrganizers.titleTooShort'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await onSetSecurityTitle(user.id, eventId, clean || null)
+      setTitleEditId('')
+      setNotice(
+        clean
+          ? t('admin.eventOrganizers.titleSaved', { name: displayName(t, user), title: clean })
+          : t('admin.eventOrganizers.titleCleared', { name: displayName(t, user) }),
+      )
+    } catch (err) {
+      setError(err?.message ?? t('admin.users.eventAccess.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleRemove(user) {
     if (!onSetEventAccess) return
     setBusy(true)
@@ -172,27 +216,86 @@ export default function AdminEventOrganizersSection({
         <p className="admin-event-organizers__empty">{t(isSecurityAdmin ? 'admin.eventOrganizers.securityEmpty' : 'admin.eventOrganizers.empty')}</p>
       ) : (
         <ul className="admin-event-organizers__list">
-          {organizersHere.map((user) => (
-            <li key={user.id}>
-              <span>
-                <strong>{displayName(t, user)}</strong>
-                <small>
-                  {isPendingInviteEmail(user.email) ? t('admin.users.openInviteEmail') : user.email}
-                  {(user.roleKey ?? user.role) === GLOBAL_ADMIN_ROLE
-                    ? ` · ${t('admin.eventOrganizers.globalAdminTag')}`
-                    : ''}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="admin-event-organizers__remove"
-                disabled={busy}
-                onClick={() => void handleRemove(user)}
-              >
-                {t('admin.eventOrganizers.remove')}
-              </button>
-            </li>
-          ))}
+          {organizersHere.map((user) => {
+            const title = isSecurityAdmin ? securityTitleOf(user, eventId) : ''
+            const editing = canEditTitles && titleEditId === user.id
+            return (
+              <li key={user.id} data-editing={editing || undefined}>
+                <span className="admin-event-organizers__who">
+                  <strong>
+                    {displayName(t, user)}
+                    {title ? <span className="admin-event-organizers__title">{title}</span> : null}
+                  </strong>
+                  <small>
+                    {isPendingInviteEmail(user.email) ? t('admin.users.openInviteEmail') : user.email}
+                    {(user.roleKey ?? user.role) === GLOBAL_ADMIN_ROLE
+                      ? ` · ${t('admin.eventOrganizers.globalAdminTag')}`
+                      : ''}
+                  </small>
+                </span>
+                {editing ? (
+                  <form
+                    className="admin-event-organizers__title-form"
+                    onSubmit={(event) => void handleSaveTitle(event, user)}
+                  >
+                    <label>
+                      <span>{t('admin.eventOrganizers.titleLabel')}</span>
+                      <input
+                        autoFocus
+                        list={suggestionsId}
+                        maxLength={SECURITY_TITLE_MAX}
+                        placeholder={t('admin.eventOrganizers.titlePlaceholder')}
+                        value={titleDraft}
+                        disabled={busy}
+                        onChange={(e) => setTitleDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setTitleEditId('')
+                        }}
+                      />
+                    </label>
+                    <datalist id={suggestionsId}>
+                      {SECURITY_TITLE_SUGGESTIONS.map((option) => (
+                        <option key={option} value={option} />
+                      ))}
+                    </datalist>
+                    <Button type="submit" variant="gold" className="btn--small" disabled={busy}>
+                      {t('admin.eventOrganizers.titleSave')}
+                    </Button>
+                    <button
+                      type="button"
+                      className="admin-event-organizers__remove"
+                      disabled={busy}
+                      onClick={() => setTitleEditId('')}
+                    >
+                      {t('admin.eventOrganizers.titleCancel')}
+                    </button>
+                  </form>
+                ) : (
+                  <span className="admin-event-organizers__actions">
+                    {canEditTitles ? (
+                      <button
+                        type="button"
+                        className="admin-event-organizers__remove admin-event-organizers__edit"
+                        disabled={busy}
+                        aria-label={t('admin.eventOrganizers.titleEditFor', { name: displayName(t, user) })}
+                        onClick={() => startTitleEdit(user)}
+                      >
+                        {t(title ? 'admin.eventOrganizers.titleEdit' : 'admin.eventOrganizers.titleAdd')}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="admin-event-organizers__remove"
+                      disabled={busy}
+                      onClick={() => void handleRemove(user)}
+                    >
+                      {t('admin.eventOrganizers.remove')}
+                    </button>
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
 

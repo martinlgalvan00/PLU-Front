@@ -128,6 +128,31 @@ describe('administradores de Seguridad del evento', () => {
     expect(screen.getByRole('option', { name: /beto admin/i })).toBeTruthy()
   })
 
+  it('muestra la función en Seguridad y la deja cambiar', async () => {
+    const users = SECURITY_USERS.map((user) =>
+      user.id === 'u-admin'
+        ? { ...user, eventAccess: [{ eventId: EVENT_ID, eventSlug: 'pitbull-classic-2026', securityTitle: 'Staff técnico' }] }
+        : user,
+    )
+    const onSetSecurityTitle = vi.fn(async () => [])
+    renderSection({ role: 'coordinador_seguridad', users, onSetSecurityTitle })
+    const list = screen.getByRole('list')
+    expect(within(list).getByText('Staff técnico')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /función de ana administra/i }))
+    const input = screen.getByLabelText(/función en seguridad/i)
+    expect(input.value).toBe('Staff técnico')
+    fireEvent.change(input, { target: { value: 'Jefe de puerta' } })
+    fireEvent.click(screen.getByRole('button', { name: /^guardar$/i }))
+    await waitFor(() => {
+      expect(onSetSecurityTitle).toHaveBeenCalledWith('u-admin', EVENT_ID, 'Jefe de puerta')
+    })
+  })
+
+  it('sin la acción no ofrece editar la función', () => {
+    renderSection({ role: 'coordinador_seguridad', users: SECURITY_USERS })
+    expect(screen.queryByRole('button', { name: /función de/i })).toBeNull()
+  })
+
   it('la lista de Organizadores no suma administradores generales', () => {
     renderSection({ users: SECURITY_USERS })
     const list = screen.getByRole('list')

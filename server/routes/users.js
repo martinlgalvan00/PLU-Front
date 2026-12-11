@@ -155,7 +155,7 @@ async function replaceUserEventAccess(prisma, getSupabaseAdmin, { userId, eventI
     typeof prisma.userEventAccess?.findMany === 'function'
       ? await prisma.userEventAccess.findMany({
           where: { userId },
-          select: { eventId: true, eventSlug: true },
+          select: { eventId: true, eventSlug: true, securityTitle: true },
         })
       : []
 
@@ -376,7 +376,7 @@ export function createUserRoutes({
       if (grantIds.length > 0 && typeof prismaClient.userEventAccess?.findMany === 'function') {
         grants = await prismaClient.userEventAccess.findMany({
           where: { userId: { in: grantIds } },
-          select: { userId: true, eventId: true, eventSlug: true },
+          select: { userId: true, eventId: true, eventSlug: true, securityTitle: true },
         })
         for (const user of users) {
           if (organizerIds.includes(user.id)) {
@@ -395,7 +395,11 @@ export function createUserRoutes({
             ...serialized,
             eventAccess: grants
               .filter((grant) => grant.userId === user.id)
-              .map(({ eventId, eventSlug }) => ({ eventId, eventSlug })),
+              .map(({ eventId, eventSlug, securityTitle }) => ({
+                eventId,
+                eventSlug,
+                ...(securityTitle ? { securityTitle } : {}),
+              })),
           }
         }),
       })
@@ -541,8 +545,57 @@ export function createUserRoutes({
   const readEventAccess = (prismaClient, userId) =>
     prismaClient.userEventAccess.findMany({
       where: { userId },
-      select: { eventId: true, eventSlug: true },
+      select: { eventId: true, eventSlug: true, securityTitle: true },
     })
+
+  // Función dentro de Seguridad de un evento asignado («Staff técnico»). Solo
+  // cambia cómo se muestra la persona: no da ni quita permisos. Vacía la borra.
+  const securityTitleSchema = z.object({
+    securityTitle: z
+      .string()
+      .trim()
+      .max(40)
+      .nullable()
+      .transform((value) => (value ? value : null))
+      .refine((value) => value === null || value.length >= 2, 'Escribí al menos 2 letras.'),
+  })
+
+  router.put(
+    '/:userId/event-access/:eventId/security-title',
+    ...writeGuard,
+    staffLimiter,
+    validateBody(securityTitleSchema),
+    async (req, res, next) => {
+      try {
+        const prismaClient = getPrisma()
+        const target = await loadOrganizer(prismaClient, req.params.userId)
+        const grant = (await readEventAccess(prismaClient, target.id)).find(
+          (row) => row.eventId === req.params.eventId,
+        )
+        if (!grant) throw new HttpError(404, 'Esa persona no tiene este evento asignado.')
+        const securityTitle = req.validatedBody.securityTitle
+        await prismaClient.userEventAccess.updateMany({
+          where: { userId: target.id, eventId: grant.eventId },
+          data: { securityTitle },
+        })
+        if (prismaClient.auditLog?.create) {
+          await prismaClient.auditLog.create({
+            data: {
+              action: 'user.event_security_title_changed',
+              entityType: 'user',
+              entityId: target.id,
+              actorId: req.auth.user.id,
+              before: { eventSlug: grant.eventSlug, securityTitle: grant.securityTitle ?? null },
+              after: { eventSlug: grant.eventSlug, securityTitle },
+            },
+          })
+        }
+        res.json({ eventAccess: await readEventAccess(prismaClient, target.id) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   router.get('/:userId/event-access', ...readGuard, staffLimiter, async (req, res, next) => {
     try {
