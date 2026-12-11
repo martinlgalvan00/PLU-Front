@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   applyServerAdmissions,
   buildCheckinRows,
+  checkinRowDoorState,
   filterCheckinRows,
   formatCheckinRowDay,
   mapAllowlistToCheckinSources,
@@ -344,6 +345,8 @@ describe('checkinWorkspaceService', () => {
       ready: 1,
       inside: 1,
       unpaid: 1,
+      upcoming: 0,
+      cancelled: 0,
       blocked: 1,
     })
     expect(filterCheckinRows(rows, { status: 'unpaid' }).map((row) => row.type)).toEqual([
@@ -441,5 +444,37 @@ describe('applyServerAdmissions', () => {
 
     expect(next.find((row) => row.registrationId === 'reg-1')?.status).not.toBe('usada')
     expect(next.find((row) => row.registrationId === 'reg-dentro')?.status).toBe('usada')
+  })
+
+  it('la víspera, las pagas de mañana son "para otro día", no "sin habilitar"', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-11T15:00:00-03:00'))
+    try {
+      const window = { validFrom: '2026-12-12T03:00:00Z', validUntil: '2026-12-14T03:00:00Z' }
+      const rows = [
+        { type: 'espectador', status: 'pagada', ...window },
+        { type: 'espectador', status: 'pagada', ...window },
+        { type: 'espectador', status: 'cancelada', ...window },
+        { type: 'espectador', status: 'pendiente_pago', ...window },
+        // Vencida: sigue siendo "sin habilitar".
+        { type: 'espectador', status: 'pagada', validFrom: '2026-12-08T03:00:00Z', validUntil: '2026-12-09T03:00:00Z' },
+      ]
+      expect(rows.map((row) => checkinRowDoorState(row))).toEqual([
+        'upcoming',
+        'upcoming',
+        'cancelled',
+        'unpaid',
+        'blocked',
+      ])
+      expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 0, upcoming: 2, cancelled: 1, pending: 2 })
+      expect(filterCheckinRows(rows, { status: 'upcoming' })).toHaveLength(2)
+      expect(filterCheckinRows(rows, { status: 'pending' })).toHaveLength(2)
+      expect(summarizeTicketControl(rows)).toMatchObject({ upcoming: 2, cancelled: 1, unpaid: 1, blocked: 1 })
+      // A la medianoche pasan solas a habilitadas.
+      vi.setSystemTime(new Date('2026-12-12T00:01:00-03:00'))
+      expect(summarizeCheckinRows(rows, [])).toMatchObject({ ready: 2, upcoming: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

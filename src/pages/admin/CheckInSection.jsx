@@ -199,6 +199,16 @@ export default function CheckInSection({
           tone: 'success',
         },
         { label: t('admin.checkin.statDone'), value: workspace.statusCounts.done, tone: 'default' },
+        // La víspera del torneo son casi todas: sin esto caían en "Sin habilitar".
+        ...(workspace.statusCounts.upcoming > 0
+          ? [
+              {
+                label: t('admin.checkin.statUpcoming'),
+                value: workspace.statusCounts.upcoming,
+                tone: 'default',
+              },
+            ]
+          : []),
         {
           label: t('admin.checkin.statPending'),
           value: workspace.statusCounts.pending,

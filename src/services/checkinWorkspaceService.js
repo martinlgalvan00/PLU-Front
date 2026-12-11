@@ -2,7 +2,11 @@ import { applyAthleteCheckinGate } from '../lib/athleteCredential.js'
 import { competitorCheckInCountsToday } from '../lib/ticketValidityPolicy.js'
 import { isCoachCheckinCredential, registrationCheckinStatus } from './checkinScanService.js'
 import { findOpenManualOrderForRegistration } from './paymentValidationService.js'
-import { ticketIsCurrentlyValid } from '../lib/ticketValidity.js'
+import {
+  TICKET_VALIDITY_STATUS,
+  ticketIsCurrentlyValid,
+  ticketValidityStatus,
+} from '../lib/ticketValidity.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 
 function belongsToEvent(record, eventSlug) {
@@ -23,21 +27,64 @@ function matchesDay(row, dayIndex) {
   return (row.dayIndexes ?? []).includes(dayIndex)
 }
 
-function isReadyRow(row) {
-  return row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row))
+function isReadyRow(row, now = new Date()) {
+  return row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row, now))
+}
+
+/**
+ * Paga y en regla, pero su vigencia todavía no empezó: la víspera del torneo
+ * (todas valen desde el primer día a las 00:00) o, el sábado, la que eligió el
+ * domingo. Antes caía en "Sin habilitar" junto con las canceladas: el 11/12
+ * la puerta veía 243 de 246 pagas "sin habilitar" y la lista A4 las tachaba.
+ */
+function isUpcomingRow(row, now = new Date()) {
+  return (
+    row.status === 'pagada' &&
+    row.type !== 'atleta' &&
+    ticketValidityStatus(row, now) === TICKET_VALIDITY_STATUS.UPCOMING
+  )
 }
 
 /**
  * Estado de puerta de una fila, con el mismo vocabulario que los filtros:
- * `done` (ingresó), `ready` (habilitado), `unpaid` (sin pagar) o `blocked`
- * (sin habilitar). La fila lo muestra así en vez del estado de pago, que
- * decía "Pagada" al lado de un filtro que dice "Habilitados".
+ * `done` (ingresó), `ready` (habilitado), `unpaid` (sin pagar), `upcoming`
+ * (paga, vale desde otro día), `cancelled` (cancelada) o `blocked` (sin
+ * habilitar). La fila lo muestra así en vez del estado de pago, que decía
+ * "Pagada" al lado de un filtro que dice "Habilitados".
  */
-export function checkinRowDoorState(row) {
+export function checkinRowDoorState(row, now = new Date()) {
   if (row?.status === 'usada') return 'done'
-  if (isReadyRow(row)) return 'ready'
+  if (isReadyRow(row, now)) return 'ready'
   if (row?.status === 'pendiente_pago') return 'unpaid'
+  if (isUpcomingRow(row, now)) return 'upcoming'
+  if (row?.status === 'cancelada') return 'cancelled'
   return 'blocked'
+}
+
+/** El texto del estado; el de `upcoming` dice desde qué día vale ("Desde sáb 12/12"). */
+export function checkinRowDoorLabel(row, t, { locale = 'es', now = new Date() } = {}) {
+  const state = checkinRowDoorState(row, now)
+  if (state === 'upcoming') {
+    const from = new Date(row.validFrom ?? row.valid_from)
+    const date = from.toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      timeZone: 'America/Argentina/Buenos_Aires',
+    })
+    return t('admin.checkinApp.rowState.upcomingFrom', { date })
+  }
+  return t(`admin.checkinApp.rowState.${state}`)
+}
+
+/** Ni habilitada ahora ni "para otro día" ni cancelada: lo que la puerta tiene que resolver. */
+function isPendingRow(row, now = new Date()) {
+  return (
+    row.status !== 'usada' &&
+    row.status !== 'cancelada' &&
+    !isReadyRow(row, now) &&
+    !isUpcomingRow(row, now)
+  )
 }
 
 function matchesStatus(row, status) {
@@ -48,10 +95,10 @@ function matchesStatus(row, status) {
   // Subconjunto de "sin habilitar": los que la puerta puede resolver cobrando.
   if (status === 'to_validate') return Boolean(row.pendingOrder)
   if (status === 'unpaid') return row.status === 'pendiente_pago'
-  if (status === 'blocked') {
-    return row.status !== 'usada' && row.status !== 'pendiente_pago' && !isReady
-  }
-  return row.status !== 'usada' && !isReady
+  if (status === 'upcoming') return isUpcomingRow(row)
+  if (status === 'cancelled') return row.status === 'cancelada'
+  if (status === 'blocked') return isPendingRow(row) && row.status !== 'pendiente_pago'
+  return isPendingRow(row)
 }
 
 function matchesType(row, type) {
@@ -269,11 +316,9 @@ export function summarizeCheckinRows(rows = [], eventDays = []) {
       (row) => row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row)),
     ),
     done: count((row) => row.status === 'usada'),
-    pending: count(
-      (row) =>
-        row.status !== 'usada' &&
-        !(row.status === 'pagada' && (row.type === 'atleta' || ticketIsCurrentlyValid(row))),
-    ),
+    pending: count((row) => isPendingRow(row)),
+    upcoming: count((row) => isUpcomingRow(row)),
+    cancelled: count((row) => row.status === 'cancelada'),
     unpaid: count((row) => row.status === 'pendiente_pago'),
     // Cuántos de los que no pueden ingresar se destraban cobrando en la puerta.
     toValidate: count((row) => Boolean(row.pendingOrder)),
@@ -297,12 +342,16 @@ export function summarizeTicketControl(rows = []) {
   ).length
   const inside = tickets.filter((row) => row.status === 'usada').length
   const unpaid = tickets.filter((row) => row.status === 'pendiente_pago').length
+  const upcoming = tickets.filter((row) => isUpcomingRow(row)).length
+  const cancelled = tickets.filter((row) => row.status === 'cancelada').length
   return {
     total: tickets.length,
     ready,
     inside,
     unpaid,
-    blocked: tickets.length - ready - inside - unpaid,
+    upcoming,
+    cancelled,
+    blocked: tickets.length - ready - inside - unpaid - upcoming - cancelled,
   }
 }
 

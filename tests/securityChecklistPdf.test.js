@@ -49,7 +49,38 @@ describe('planilla de control en PDF', () => {
   it('un ingreso hecho sin señal cuenta como adentro aunque no haya vuelto del servidor', () => {
     expect(byName('Bruno Sosa').mark).toBe('done')
     expect(byName('Bruno Sosa').cells[8]).toBe('admin.securityPdf.localAdmission')
-    expect(counts).toEqual({ done: 2, ready: 1, unpaid: 1, blocked: 0 })
+    expect(counts).toEqual({ done: 2, ready: 1, unpaid: 1, upcoming: 0, cancelled: 0, blocked: 0 })
+  })
+
+  it('bajada la víspera, la entrada paga de mañana no sale tachada y dice desde cuándo vale', () => {
+    // 11/12 a la noche: las entradas del Pitbull valen desde el 12/12 00:00.
+    const eve = new Date('2026-12-11T22:00:00-03:00')
+    const tomorrow = {
+      id: 'tkt-m',
+      type: 'espectador',
+      name: 'Mara Díaz',
+      status: 'pagada',
+      validFrom: '2026-12-12T03:00:00Z',
+      validUntil: '2026-12-14T03:00:00Z',
+      dayIndexes: 'all',
+    }
+    const cancelled = { ...tomorrow, id: 'tkt-c', name: 'Carla Vera', status: 'cancelada' }
+    const sheet = buildCheckinChecklist({ rows: [tomorrow, cancelled], eventDays: [], locale: 'es', t, now: eve })
+    const [carla, mara] = sheet.tableRows.filter((row) => !row.divider)
+    expect(mara.mark).toBeNull()
+    expect(mara.cells[8]).toMatch(/^admin\.checkinApp\.rowState\.upcomingFrom/)
+    expect(carla.mark).toBe('blocked')
+    expect(carla.cells[8]).toBe('admin.checkinApp.rowState.cancelled')
+    expect(sheet.counts).toMatchObject({ upcoming: 1, cancelled: 1, blocked: 0, ready: 0 })
+    // El sábado a la mañana la misma entrada ya está habilitada.
+    const saturday = buildCheckinChecklist({
+      rows: [tomorrow],
+      eventDays: [],
+      locale: 'es',
+      t,
+      now: new Date('2026-12-12T08:00:00-03:00'),
+    })
+    expect(saturday.counts.ready).toBe(1)
   })
 
   it('lleva solo los 4 últimos del documento', () => {

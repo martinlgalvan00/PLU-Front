@@ -37,6 +37,7 @@ import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
 import {
+  checkinRowDoorLabel,
   checkinRowDoorState,
   formatCheckinRowDay,
   summarizeTicketControl,
@@ -103,6 +104,8 @@ const DOOR_STATE_TONES = Object.freeze({
   done: 'info',
   ready: 'success',
   unpaid: 'warning',
+  upcoming: 'pending',
+  cancelled: 'neutral',
   blocked: 'neutral',
 })
 
@@ -730,7 +733,9 @@ export default function CheckInAppPage({
                         ['ready', t('admin.checkinApp.ticketReady'), ticketControl.ready],
                         ['done', t('admin.checkinApp.ticketInside'), ticketControl.inside],
                         ['unpaid', t('admin.checkinApp.ticketUnpaid'), ticketControl.unpaid],
+                        ['upcoming', t('admin.checkinApp.rowState.upcoming'), ticketControl.upcoming],
                         ['blocked', t('admin.checkinApp.ticketBlocked'), ticketControl.blocked],
+                        ['cancelled', t('admin.checkin.filterCancelled'), ticketControl.cancelled],
                       ]}
                       omitNeutral
                       allLabel={t('admin.filters.showingAll')}
@@ -898,7 +903,7 @@ export default function CheckInAppPage({
                     const state = checkinRowDoorState(row)
                     return (
                       <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
-                        {t(`admin.checkinApp.rowState.${state}`)}
+                        {checkinRowDoorLabel(row, t, { locale })}
                       </Pill>
                     )
                   },
