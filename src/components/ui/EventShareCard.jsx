@@ -437,7 +437,7 @@ export default function EventShareCard({
           <span className="share-card__tagline">{t('shareCard.tagline')}</span>
           {/* En la afiliación el pie invita: es la pieza que alguien sube a su
               historia y la que hace que el que la ve quiera afiliarse. */}
-          {isMembership || isUnified ? t('shareCard.joinCta') : 'plu-arg.com'}
+          {isMembership || isUnified ? t('shareCard.joinCta') : 'powerliftingunited.ar'}
         </span>
       </footer>
     </div>
