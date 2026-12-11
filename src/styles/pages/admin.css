@@ -10104,6 +10104,17 @@
   border-color: rgba(237, 176, 90, 0.28);
 }
 
+/* Sin señal y sin lista: el teléfono no puede validar. Es el único estado
+   que va en rojo, porque la puerta tiene que cambiar de método. */
+.admin-offline-sync-status--blocked {
+  background: var(--color-danger-bg);
+  border-color: color-mix(in srgb, var(--color-danger-text) 45%, transparent);
+}
+
+.admin-offline-sync-status--blocked .admin-offline-sync-status__title {
+  color: var(--color-danger-text);
+}
+
 .admin-offline-sync-status__main {
   align-items: center;
   display: flex;
@@ -10171,6 +10182,14 @@
   color: rgb(237, 176, 90);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.admin-offline-sync-status__lead {
+  color: var(--admin-ink-muted, var(--color-text-muted));
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin: 0;
+  max-width: 62ch;
 }
 
 .admin-offline-sync-status__meta {
@@ -10291,24 +10310,14 @@
 }
 
 .admin-offline-sync-status--compact .admin-offline-sync-status__identity {
-  align-items: center;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 4px;
 }
 
+/* Compacta también dice las dos cosas: qué pasa (título) y qué hacer
+   (bajada). Antes mostraba una sola según el estado y sin señal no quedaba
+   claro si se podía seguir escaneando. */
 .admin-offline-sync-status--compact .admin-offline-sync-status__title {
-  font-size: 12.5px;
-}
-
-.admin-offline-sync-status--compact.admin-offline-sync-status--setup
-  .admin-offline-sync-status__meta {
-  display: none;
-}
-
-.admin-offline-sync-status--compact:not(.admin-offline-sync-status--setup)
-  .admin-offline-sync-status__title {
-  display: none;
+  font-size: 13.5px;
 }
 
 .admin-offline-sync-status--compact .admin-offline-sync-status__actions .btn {

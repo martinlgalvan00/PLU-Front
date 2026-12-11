@@ -52,7 +52,7 @@ describe('planilla de control en PDF', () => {
   })
 
   it('lleva solo los 4 últimos del documento', () => {
-    expect(byName('Zoe Ruiz').cells[4]).toBe('1222')
+    expect(byName('Zoe Ruiz').cells[4]).toBe('···1222')
   })
 
   it('genera el PDF con varias páginas sin cortar filas', () => {

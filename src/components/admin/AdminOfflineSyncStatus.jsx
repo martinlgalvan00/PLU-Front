@@ -2,11 +2,36 @@ import { useEffect, useState } from 'react'
 import { CloudOff, Download, RefreshCw, Wifi } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 
-function formatTime(iso) {
+/** Hora en la del evento; si no es de hoy, con el día adelante. */
+function formatTime(iso, locale) {
   if (!iso) return null
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(
-    new Date(iso),
-  )
+  const date = new Date(iso)
+  if (!Number.isFinite(date.getTime())) return null
+  const zone = { timeZone: 'America/Argentina/Buenos_Aires' }
+  const day = (value) => new Intl.DateTimeFormat('en-CA', { ...zone, dateStyle: 'short' }).format(value)
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {
+    ...zone,
+    ...(day(date) === day(new Date()) ? {} : { day: '2-digit', month: '2-digit' }),
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)
+}
+
+/**
+ * En qué situación está el teléfono, de la más grave a la más tranquila. Cada
+ * una tiene un título (qué pasa), una bajada (qué hacer) y a lo sumo una
+ * acción: el operador lee una frase entre escaneo y escaneo.
+ */
+function stateOf({ isOnline, needsDownload, hasPending, syncing, sessionExpired, failedCount }) {
+  if (needsDownload) return isOnline ? 'setup' : 'blocked'
+  if (!isOnline) return 'offline'
+  // Con la sesión vencida o envíos agotados, la acción es otra (volver a
+  // entrar, reintentar): el título lo dice y el botón de actualizar se va.
+  if (sessionExpired) return 'session'
+  if (failedCount > 0) return 'failed'
+  if (hasPending) return syncing ? 'sending' : 'pending'
+  return 'ready'
 }
 
 /**
@@ -40,7 +65,6 @@ export default function AdminOfflineSyncStatus({
   failedCount = 0,
   isOnline,
   lastDownloadedAt,
-  lastSyncedAt,
   onReauthenticate = null,
   onRetryExhausted = null,
   onReloadAndSync = null,
@@ -51,7 +75,7 @@ export default function AdminOfflineSyncStatus({
   syncing,
   workList = false,
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [downloading, setDownloading] = useState(false)
   const [downloadFailed, setDownloadFailed] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -66,6 +90,9 @@ export default function AdminOfflineSyncStatus({
 
   const needsDownload = !lastDownloadedAt
   const hasPending = pendingCount > 0
+  const sessionExpired = syncIssue === 'auth' && hasPending
+  const state = stateOf({ isOnline, needsDownload, hasPending, syncing, sessionExpired, failedCount })
+  const savedAt = formatTime(lastDownloadedAt, locale)
 
   async function handleDownload() {
     setDownloading(true)
@@ -102,22 +129,28 @@ export default function AdminOfflineSyncStatus({
     `admin-offline-sync-status--${isOnline ? 'online' : 'offline'}`,
     compact ? 'admin-offline-sync-status--compact' : '',
     needsDownload ? 'admin-offline-sync-status--setup' : '',
+    state === 'blocked' ? 'admin-offline-sync-status--blocked' : '',
     hasPending ? 'admin-offline-sync-status--pending' : '',
     workList ? 'admin-offline-sync-status--worklist' : '',
   ]
     .filter(Boolean)
     .join(' ')
 
-  const metaText = needsDownload
-    ? t('admin.checkin.offline.neverDownloaded')
-    : [
-        t('admin.checkin.offline.lastDownloaded', { time: formatTime(lastDownloadedAt) }),
-        lastSyncedAt
-          ? t('admin.checkin.offline.lastSynced', { time: formatTime(lastSyncedAt) })
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+  // La sesión vencida se explica en su aviso, con el botón para volver a
+  // entrar: arriba alcanza con el título.
+  const leadText =
+    state === 'session'
+      ? ''
+      : t(`admin.checkin.offline.state.${state}.lead`, {
+          time: savedAt ?? '',
+          count: state === 'failed' ? failedCount : pendingCount,
+        })
+  // Sin señal no hay nada que tocar: los botones que no andan no se muestran.
+  // Con la sesión vencida sigue a mano (si se renovó en otra pestaña, envía),
+  // pero en segundo plano: la acción es volver a entrar.
+  const showReload = Boolean(onReloadAndSync) && isOnline && !needsDownload && state !== 'failed'
+  const showDownload = isOnline && (needsDownload || !onReloadAndSync)
+  const showSyncNow = hasPending && !onReloadAndSync && isOnline
 
   return (
     <div className={statusClass}>
@@ -142,22 +175,35 @@ export default function AdminOfflineSyncStatus({
           </div>
 
           <p className="admin-offline-sync-status__title">
-            {needsDownload
-              ? t('admin.checkin.offline.setupTitle')
-              : t('admin.checkin.offline.readyTitle')}
+            {t(`admin.checkin.offline.state.${state}.title`, {
+              count: state === 'failed' ? failedCount : pendingCount,
+            })}
           </p>
-          <p className="admin-offline-sync-status__meta">{metaText}</p>
+          {/* Sin señal, lo que pasa con cada ingreso se anuncia: es lo que
+              quien escanea necesita saber para seguir trabajando. */}
+          {leadText ? (
+            <p
+              className="admin-offline-sync-status__lead"
+              role={
+                state === 'failed'
+                  ? 'alert'
+                  : state === 'offline' || state === 'blocked'
+                    ? 'status'
+                    : undefined
+              }
+            >
+              {leadText}
+            </p>
+          ) : null}
         </div>
 
         <div className="admin-offline-sync-status__actions">
-          {onReloadAndSync ? (
+          {showReload ? (
             <button
               type="button"
-              // Mientras falte bajar la lista, esa descarga es la acción
-              // principal: un solo dorado por bloque.
-              className={`btn btn--small${needsDownload ? ' btn--ghost' : ''}`}
+              className={`btn btn--small${state === 'session' ? ' btn--ghost' : ''}`}
               onClick={handleReloadAndSync}
-              disabled={reloading || syncing || !isOnline}
+              disabled={reloading || syncing}
             >
               <RefreshCw size={14} aria-hidden />
               {reloading || syncing
@@ -166,31 +212,33 @@ export default function AdminOfflineSyncStatus({
             </button>
           ) : null}
 
-          {hasPending && !onReloadAndSync ? (
+          {showSyncNow ? (
             <button
               type="button"
               className="btn btn--ghost btn--small"
               onClick={syncNow}
-              disabled={syncing || !isOnline}
+              disabled={syncing}
             >
               <RefreshCw size={14} aria-hidden />
               {syncing ? t('admin.checkin.offline.syncing') : t('admin.checkin.offline.syncNow')}
             </button>
           ) : null}
 
-          <button
-            type="button"
-            className={`btn btn--small${needsDownload ? '' : ' btn--ghost'}`}
-            onClick={handleDownload}
-            disabled={downloading || !isOnline}
-          >
-            <Download size={14} aria-hidden />
-            {downloading
-              ? t('admin.checkin.offline.downloading')
-              : needsDownload
-                ? t('admin.checkin.offline.downloadAllowlist')
-                : t('admin.checkin.offline.refreshAllowlist')}
-          </button>
+          {showDownload ? (
+            <button
+              type="button"
+              className={`btn btn--small${needsDownload ? '' : ' btn--ghost'}`}
+              onClick={handleDownload}
+              disabled={downloading}
+            >
+              <Download size={14} aria-hidden />
+              {downloading
+                ? t('admin.checkin.offline.downloading')
+                : needsDownload
+                  ? t('admin.checkin.offline.downloadAllowlist')
+                  : t('admin.checkin.offline.refreshAllowlist')}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -203,20 +251,6 @@ export default function AdminOfflineSyncStatus({
               : 'admin.checkin.offline.downloadFailed')}
         </p>
       )}
-
-      {!isOnline && !needsDownload ? (
-        <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning" role="status">
-          {t('admin.checkin.offline.savedOnDevice')}
-        </p>
-      ) : null}
-
-      {isOnline && hasPending ? (
-        <p className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning" role="status">
-          {syncing
-            ? t('admin.checkin.offline.sendingNow')
-            : t('admin.checkin.offline.waitingToSend')}
-        </p>
-      ) : null}
 
       {queueLog.length > 0 && !workList ? (
         <button
@@ -238,7 +272,7 @@ export default function AdminOfflineSyncStatus({
       {queueOpen && queueLog.length > 0 ? (
         <ul className="admin-offline-sync-status__queue">
           {queueLog.map((item) => {
-            const when = formatTime(item.at)
+            const when = formatTime(item.at, locale)
             const reason =
               item.reason === 'previous_day'
                 ? t('admin.checkin.offline.previousDay')
@@ -259,7 +293,7 @@ export default function AdminOfflineSyncStatus({
         </ul>
       ) : null}
 
-      {failedCount > 0 ? (
+      {failedCount > 0 && state !== 'failed' ? (
         <p
           className="admin-offline-sync-status__meta admin-offline-sync-status__meta--warning"
           role="alert"
@@ -316,7 +350,7 @@ export default function AdminOfflineSyncStatus({
           {conflicts.length > 0 ? (
             <ul className="admin-offline-sync-status__queue">
               {conflicts.map((item) => {
-                const detail = [item.gate, formatTime(item.queuedAt ?? item.resolvedAt)]
+                const detail = [item.gate, formatTime(item.queuedAt ?? item.resolvedAt, locale)]
                   .filter(Boolean)
                   .join(' · ')
                 return (

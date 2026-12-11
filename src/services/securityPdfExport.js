@@ -64,6 +64,7 @@ function createSecurityTablePdf({
   badge = null,
   footerRef = null,
   blankTable = null,
+  strongColumn = null,
   t,
 }) {
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
@@ -91,14 +92,16 @@ function createSecurityTablePdf({
     y,
     { header = false, shade = false, mark = null, muted = false, cols = columns, boxed = checkbox, minHeight = 0 } = {},
   ) {
-    pdf.setFont('helvetica', header ? 'bold' : 'normal')
+    // La columna que se busca (el nombre) va en negrita: el ojo la recorre
+    // primero. Se mide con la misma fuente con la que se dibuja.
+    const fontFor = (index) => (header || index === strongColumn ? 'bold' : 'normal')
     pdf.setFontSize(header ? 9 : 9.5)
     // En la planilla, el casillero y lo vacío quedan en blanco para escribir.
-    const cells = cols.map(([, columnWidth], index) =>
-      boxed && (index === 0 || values[index] === '')
-        ? ['']
-        : pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING),
-    )
+    const cells = cols.map(([, columnWidth], index) => {
+      if (boxed && (index === 0 || values[index] === '')) return ['']
+      pdf.setFont('helvetica', fontFor(index))
+      return pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING)
+    })
     const rowHeight = Math.max(minHeight, Math.max(...cells.map((cell) => cell.length)) * LINE_HEIGHT + 3)
     if (y + rowHeight > height - 17) return null
 
@@ -110,7 +113,10 @@ function createSecurityTablePdf({
     let x = MARGIN
     cells.forEach((cell, index) => {
       if (boxed && !header && index === 0) drawBox(x, y, mark)
-      else pdf.text(cell, x + CELL_PADDING, y + 4.6, { lineHeightFactor: 1.16 })
+      else {
+        pdf.setFont('helvetica', fontFor(index))
+        pdf.text(cell, x + CELL_PADDING, y + 4.6, { lineHeightFactor: 1.16 })
+      }
       x += cols[index][1]
     })
     // Planilla para escribir: filas con línea de base, para que la letra no se cruce.
@@ -121,13 +127,17 @@ function createSecurityTablePdf({
     return y + rowHeight
   }
 
+  // Separador por inicial: una banda con la letra grande, para encontrar el
+  // apellido hojeando sin leer fila por fila.
   function drawDivider(label, y) {
-    const rowHeight = 6
-    if (y + rowHeight + LINE_HEIGHT + 3 > height - 17) return null
-    pdf.setFont('helvetica', 'bold').setFontSize(9).setTextColor('#445367')
-    pdf.text(pdfText(label), MARGIN + CELL_PADDING, y + 4.4)
-    pdf.setLineWidth(0.2).setDrawColor('#c9d1d9')
-    pdf.line(MARGIN + 8, y + 3.2, MARGIN + usableWidth, y + 3.2)
+    const rowHeight = 7
+    // Sin lugar para la letra y dos renglones debajo, la letra pasa a la hoja
+    // siguiente: una inicial sola al pie no sirve.
+    if (y + rowHeight + 2 * LINE_HEIGHT + 3 > height - 17) return null
+    pdf.setFillColor('#e3e8ee')
+    pdf.rect(MARGIN, y + 0.6, usableWidth, rowHeight - 1.2, 'F')
+    pdf.setFont('helvetica', 'bold').setFontSize(11).setTextColor('#222c37')
+    pdf.text(pdfText(label), MARGIN + CELL_PADDING, y + 5)
     return y + rowHeight
   }
 
@@ -152,6 +162,32 @@ function createSecurityTablePdf({
         .setTextColor(index === 0 ? '#222c37' : '#445367')
       pdf.text(pdfText(line), right, 11 + index * 4.2, { align: 'right' })
     })
+  }
+
+  // De la segunda hoja en adelante, una sola línea (título, evento y
+  // referencia) y las columnas: repetir las instrucciones en cada hoja se
+  // comía un cuarto de la página.
+  function drawContinuationHeader() {
+    pdf.setFont('helvetica', 'bold').setFontSize(11).setTextColor('#222c37')
+    pdf.text(pdfText(title), MARGIN, 14)
+    const titleWidth = pdf.getTextWidth(pdfText(title))
+    pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor('#445367')
+    const reference = badge?.lines?.[0] ? pdfText(badge.lines[0]) : ''
+    const referenceWidth = reference ? pdf.getTextWidth(reference) + 6 : 0
+    const eventLine = pdf.splitTextToSize(
+      pdfText(event),
+      Math.max(20, usableWidth - titleWidth - referenceWidth - 6),
+    )[0]
+    pdf.text(eventLine, MARGIN + titleWidth + 4, 14)
+    if (reference) {
+      pdf.setFont('helvetica', 'bold').setTextColor('#222c37')
+      pdf.text(reference, width - MARGIN, 14, { align: 'right' })
+    }
+    return drawRow(
+      columns.map(([label]) => label),
+      19,
+      { header: true },
+    )
   }
 
   function drawHeader() {
@@ -195,7 +231,7 @@ function createSecurityTablePdf({
       let nextY = drawDivider(row.divider, y)
       if (nextY === null) {
         pdf.addPage()
-        y = drawHeader()
+        y = drawContinuationHeader()
         nextY = drawDivider(row.divider, y)
       }
       y = nextY
@@ -212,7 +248,7 @@ function createSecurityTablePdf({
     let nextY = drawRow(values, y, options)
     if (nextY === null) {
       pdf.addPage()
-      y = drawHeader()
+      y = drawContinuationHeader()
       nextY = drawRow(values, y, options)
       if (nextY === null) throw new Error('A PDF row exceeds the printable page.')
     }
@@ -265,6 +301,18 @@ function timeLabel(value, locale, now = new Date()) {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(date)
+}
+
+/**
+ * Tipo de entrada para el papel: sin la aclaración entre paréntesis
+ * ("Público general 1 día (incluye el ingreso…)" → "Público general 1 día").
+ * Los días ya tienen su columna y la aclaración estiraba la fila a seis
+ * renglones.
+ */
+export function paperTypeLabel(label) {
+  const text = String(label ?? '')
+  const short = text.replace(/\s*\([^)]*\)?\s*$/, '').trim()
+  return short || text
 }
 
 function initialOf(name) {
@@ -345,8 +393,10 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
         String(order),
         row.name,
         reference,
-        documentTail,
-        checkinTypeLabel(row, t),
+        // Impreso con los puntos adelante, como en la credencial: se lee
+        // solo que son los últimos cuatro (la huella usa el número pelado).
+        documentTail ? `···${documentTail}` : '',
+        paperTypeLabel(checkinTypeLabel(row, t)),
         row.meta,
         formatCheckinRowDay(row, eventDays, t),
         local ? t('admin.securityPdf.localAdmission') : t(`admin.checkinApp.rowState.${state}`),
@@ -432,19 +482,24 @@ export function createCheckinListPdf({
     title: listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle'),
     event: eventTitle || eventSlug,
     checkbox: true,
+    // Anchos (273 mm) medidos con Helvetica 9,5 para que códigos, DNI, hora,
+    // estado y categoría entren en un renglón sin cortarse a mitad de palabra:
+    // con filas de un renglón entra el doble de personas por hoja. El nombre,
+    // que es lo que se busca, va en negrita.
+    strongColumn: 2,
     columns: [
       ['', 8],
       [t('admin.securityPdf.order'), 9],
       [t('admin.columns.attendee'), 46],
-      [t('admin.securityPdf.reference'), 25],
-      [t('admin.securityPdf.documentSuffix'), 13],
-      [t('admin.checkin.type'), 19],
-      [t('admin.columns.category'), 30],
-      [t('admin.checkin.dayLabel'), 32],
-      [t('admin.columns.status'), 25],
+      [t('admin.securityPdf.reference'), 28.5],
+      [t('admin.securityPdf.documentSuffix'), 15],
+      [t('admin.checkin.type'), 24],
+      [t('admin.columns.category'), 37],
+      [t('admin.checkin.dayLabel'), 30],
+      [t('admin.columns.status'), 23.5],
       [t('admin.securityPdf.time'), 14],
-      [t('admin.securityPdf.initials'), 14],
-      [t('admin.securityPdf.observations'), 38],
+      [t('admin.securityPdf.initials'), 11],
+      [t('admin.securityPdf.observations'), 27],
     ],
     rows: tableRows,
     summary: t('admin.securityPdf.checklistSummary', {
