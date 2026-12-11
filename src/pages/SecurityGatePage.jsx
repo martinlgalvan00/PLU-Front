@@ -235,7 +235,7 @@ export default function SecurityGatePage({
         onRefreshTickets={onRefreshTickets}
         onRejectTicketOrder={onRejectTicketOrder}
         registrations={registrations}
-        roleLabel={getRoleLabel(session)}
+        roleLabel={session?.securityTitles?.[eventSlug] ?? getRoleLabel(session)}
         securityZone={session?.securityZone ?? null}
         ticketTypes={event?.ticketTypes ?? []}
         tickets={tickets}

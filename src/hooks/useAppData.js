@@ -36,6 +36,7 @@ import {
   updateStaffUserRoleRequest,
   updateStaffUserStatusRequest,
   setStaffUserEventAccessRequest,
+  setStaffUserEventSecurityTitleRequest,
 } from '../lib/api.js'
 import { existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { shouldTryAthleteLogin } from '../lib/loginFallback.js'
@@ -2675,6 +2676,14 @@ export function useAppData() {
   )
 
   // Eventos que gestiona un organizador. Devuelve el usuario con su lista nueva.
+  const setUserEventSecurityTitleAction = useCallback(async (userId, eventId, securityTitle) => {
+    const { eventAccess } = await setStaffUserEventSecurityTitleRequest(userId, eventId, securityTitle)
+    setUsers((current) =>
+      current.map((item) => (item.id === userId ? { ...item, eventAccess } : item)),
+    )
+    return eventAccess
+  }, [])
+
   const setUserEventAccessAction = useCallback(async (userId, eventIds) => {
     const { eventAccess } = await setStaffUserEventAccessRequest(userId, eventIds)
     let updated = null
@@ -4999,6 +5008,7 @@ export function useAppData() {
     bulkUpdateUserRoleAction,
     updateUserStatusAction,
     setUserEventAccessAction,
+    setUserEventSecurityTitleAction,
     createUserAction,
     acceptStaffInvitationAction,
     changeOwnPasswordAction,
