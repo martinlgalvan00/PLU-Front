@@ -146,6 +146,39 @@ describe('Admin — pedidos de la tienda', () => {
     open.mockRestore()
   })
 
+  it('el comprobante abre la pestaña en el mismo toque (Safari bloquea la que llega después)', async () => {
+    const tab = { closed: false, opener: 'panel', location: { replace: vi.fn() }, close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockImplementation(() => tab)
+    let resolveUrl
+    service.fetchShopOrderProofUrl.mockReturnValue(new Promise((resolve) => (resolveUrl = resolve)))
+    renderSection()
+    openTab('Pedidos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver comprobante' }))
+
+    // Todavía sin respuesta del servidor: la pestaña ya existe.
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith('', '_blank')
+    resolveUrl('https://storage.test/signed?token=2')
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('https://storage.test/signed?token=2'))
+    expect(tab.opener).toBeNull()
+    expect(open).toHaveBeenCalledTimes(1)
+    open.mockRestore()
+  })
+
+  it('si el link no llega, cierra la pestaña vacía y lo dice', async () => {
+    const tab = { closed: false, opener: null, location: { replace: vi.fn() }, close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockImplementation(() => tab)
+    service.fetchShopOrderProofUrl.mockRejectedValue(new Error('No se encontró el comprobante.'))
+    renderSection()
+    openTab('Pedidos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver comprobante' }))
+
+    expect(await screen.findByText('No se encontró el comprobante.')).toBeTruthy()
+    expect(tab.close).toHaveBeenCalled()
+    expect(tab.location.replace).not.toHaveBeenCalled()
+    open.mockRestore()
+  })
+
   it('cancelar pide motivo opcional y entrega el stock al catálogo', async () => {
     service.cancelShopOrder.mockResolvedValue(order({ status: 'cancelado' }))
     renderSection()

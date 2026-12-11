@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import {
   CHECKIN_SHELL_PRECACHE_IGNORE,
+  NAVIGATE_FALLBACK_DENYLIST,
   isCheckinShellAsset,
 } from './src/lib/checkinShellPrecache.js'
 
@@ -50,7 +51,8 @@ export default defineConfig(({ mode }) => {
           navigateFallback: 'index.html',
           // Un chunk pedido como navegación no puede caer en index.html: el
           // navegador lo rechaza por MIME text/html y deja el checkout roto.
-          navigateFallbackDenylist: [/^\/assets\//, /^\/api\//],
+          // Tampoco un PDF público (reglamento, hoja de práctica).
+          navigateFallbackDenylist: [...NAVIGATE_FALLBACK_DENYLIST],
           globPatterns: ['**/*.{js,css,html,woff2}'],
           globIgnores: [...CHECKIN_SHELL_PRECACHE_IGNORE],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
