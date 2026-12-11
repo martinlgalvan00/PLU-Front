@@ -66,7 +66,7 @@ const designs = [
     label: 'Compito en Pitbull Classic',
     caption: 'Fecha, sede y tu categoría.',
     filename: 'evento.png',
-    shareText: 'Compito en Pitbull Classic @pluarg',
+    shareText: 'Compito en Pitbull Classic @powerlifting.united.ar',
     data: { kind: 'event', athleteName: 'Juan Pérez', event: { title: 'Pitbull Classic' }, labels: {} },
   },
   {
@@ -74,7 +74,7 @@ const designs = [
     label: 'Soy atleta PLU',
     caption: 'Tu afiliación a PLU Argentina.',
     filename: 'plu.png',
-    shareText: 'Ya soy socio de PLU ARG @pluarg',
+    shareText: 'Ya soy socio de PLU ARG @powerlifting.united.ar',
     data: { kind: 'plu', athleteName: 'Juan Pérez', labels: {} },
   },
 ]
@@ -195,7 +195,7 @@ describe('ShareStoryModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Compartir' }))
     await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1))
     const payload = navigator.share.mock.calls[0][0]
-    expect(payload.text).toBe('Compito en Pitbull Classic @pluarg')
+    expect(payload.text).toBe('Compito en Pitbull Classic @powerlifting.united.ar')
     expect(payload.files[0].name).toBe('evento.png')
     expect(downloadCard).not.toHaveBeenCalled()
   })
@@ -390,7 +390,7 @@ describe('ShareStoryModal', () => {
       expect(file.name).toBe('evento.mp4')
       expect(file.type).toBe('video/mp4')
       // Fuera de iPhone el texto viaja con el archivo (WhatsApp lo usa de pie).
-      expect(payload.text).toBe('Compito en Pitbull Classic @pluarg')
+      expect(payload.text).toBe('Compito en Pitbull Classic @powerlifting.united.ar')
 
       // Ida y vuelta a imagen: el video queda guardado para ese diseño.
       fireEvent.click(screen.getByRole('tab', { name: /^Imagen/ }))
@@ -445,7 +445,7 @@ describe('ShareStoryModal', () => {
         // Instagram y "Guardar": va el archivo solo.
         expect(Object.keys(navigator.share.mock.calls[0][0])).toEqual(['files'])
         // El texto se copia en el mismo toque, antes de abrir la hoja.
-        expect(writeText).toHaveBeenCalledWith('Compito en Pitbull Classic @pluarg')
+        expect(writeText).toHaveBeenCalledWith('Compito en Pitbull Classic @powerlifting.united.ar')
         expect(writeText.mock.invocationCallOrder[0]).toBeLessThan(
           navigator.share.mock.invocationCallOrder[0],
         )
