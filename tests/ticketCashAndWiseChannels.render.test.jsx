@@ -209,7 +209,7 @@ describe('medios de pago de la compra de entradas', () => {
     const wise = radio('wise_transfer')
     expect(wise).not.toBeNull()
     expect(wise.disabled).toBe(true)
-    expect(screen.getByText('Próximamente')).toBeTruthy()
+    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
   })
 
   it('con Mercado Pago cerrado la selección cae al primer medio abierto', () => {
@@ -217,16 +217,16 @@ describe('medios de pago de la compra de entradas', () => {
     expect(radio('cash_pitbull').checked).toBe(true)
   })
 
-  it('Wise cerrado se anuncia como próximamente y no se puede elegir', () => {
+  it('Wise cerrado se anuncia como no disponible y no se puede elegir', () => {
     renderSection({ wiseEnabled: false })
     const wise = radio('wise_transfer')
     expect(wise.disabled).toBe(true)
     expect(wise.checked).toBe(false)
-    expect(screen.getByText('Próximamente')).toBeTruthy()
+    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
-  it('con el canal abierto pero sin USD cargado sigue en próximamente', () => {
+  it('con el canal abierto pero sin USD cargado sigue como no disponible', () => {
     renderSection({
       wiseEnabled: true,
       pricing: {
@@ -237,7 +237,7 @@ describe('medios de pago de la compra de entradas', () => {
     })
     const wise = radio('wise_transfer')
     expect(wise.disabled).toBe(true)
-    expect(screen.getByText('Próximamente')).toBeTruthy()
+    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
@@ -246,7 +246,7 @@ describe('medios de pago de la compra de entradas', () => {
     // 20.000 ARS convertidos darían otra cosa; el panel decidió USD 40.
     expect(radio('wise_transfer').disabled).toBe(false)
     expect(screen.getByText(/40/)).toBeTruthy()
-    expect(screen.queryByText('Próximamente')).toBeNull()
+    expect(screen.queryByText('No disponible para esta compra')).toBeNull()
   })
 })
 

@@ -229,6 +229,7 @@ import {
   eventPublicTicketSalesEnabled,
   assertEventPaymentChannelEnabled,
   assertManualTicketDeadline,
+  ticketChannelsClosedByDeadline,
   resolveBankTransferDetails,
   resolveCashPaymentDetails,
 } from '../modules/payments/eventPaymentProfile.js'
@@ -1280,6 +1281,7 @@ export function createTicketRoutes({
         }
         assertEventPaymentChannelEnabled(toggles, 'ticket', ticketChannel, {
           eventOverrides: eventPricing?.payment_channel_overrides ?? null,
+          unavailable: ticketChannelsClosedByDeadline(eventPricing?.starts_at ?? null),
         })
         // Módulo «Extras de entradas» apagado: no se venden extras aparte. Los
         // que un tipo trae incluidos no viajan en `addonIds` (el checkout los

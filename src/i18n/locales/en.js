@@ -3035,6 +3035,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Bank transfer',
+        methodCash: 'Cash',
         paid: 'Payment confirmed',
       },
       processTitle: 'How it works',
@@ -4445,7 +4446,7 @@ export default {
       journeyAria: 'Athlete journey in four stages',
       journeyStep1Title: 'Join',
       journeyStep1Text:
-        'You create your account with your details and ID, and pay online with Mercado Pago or by bank transfer with proof of payment. Once the payment clears, your membership is active and your QR credential appears in your profile.',
+        'You create your account with your details and ID, and pay by bank transfer with proof of payment or in cash. Once the payment clears, your membership is active and your QR credential appears in your profile.',
       journeyStep1Cta: 'How membership works',
       journeyStep2Title: 'Register',
       journeyStep2Text:
@@ -5010,7 +5011,7 @@ export default {
       paymentCash: 'Cash on site',
       paymentCashHint: 'Pay at the event venue · no receipt to upload',
       paymentCashAssurance: 'QR enabled when we credit the cash payment',
-      paymentWiseSoon: 'Coming soon',
+      paymentWiseSoon: 'Not available for this purchase',
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
