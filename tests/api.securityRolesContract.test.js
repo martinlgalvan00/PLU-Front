@@ -84,6 +84,12 @@ const COORDINATOR_ALLOWED = [
   'GET /api/tickets/checkin/command-center/:eventSlug',
   'GET /api/tickets/checkin/scan-report/:eventSlug',
   'GET /api/events/:eventSlug/door-sheet',
+  // Habilitados de la entrada en calor de SU evento (admin.event_team.write,
+  // assertEventAccess del slug: tests/api.warmupPasses.test.js).
+  'GET /api/events/:eventSlug/warmup-passes',
+  'GET /api/events/:eventSlug/warmup-passes/candidates',
+  'PUT /api/events/:eventSlug/warmup-passes/:athleteId',
+  'DELETE /api/events/:eventSlug/warmup-passes/:athleteId',
   // Vigencia de una entrada puntual (admin.checkin.override).
   'PUT /api/tickets/:ticketId/access-override',
   // Sin plata (10/12, decisión del usuario): comprobantes y aprobar, rechazar,

@@ -75,6 +75,12 @@ import { createSupabaseTicketRepository } from '../modules/ticketing/supabaseTic
 import { summarizeEventPayments } from '../modules/events/eventPaymentsSummary.js'
 import { loadDoorRoster } from '../modules/events/doorRoster.js'
 import { loadDoorSheet } from '../modules/events/doorSheet.js'
+import {
+  grantWarmupPass,
+  listWarmupPasses,
+  revokeWarmupPass,
+  searchWarmupPassCandidates,
+} from '../modules/events/warmupPasses.js'
 
 /** Tope de cuotas de un concepto: `null` = decide Mercado Pago. */
 const INSTALLMENT_CAP_SCHEMA = z
@@ -1228,6 +1234,15 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
     'admin.checkin.audit',
     { prisma },
     { eventScoped: true, scopedPermissions: ['admin.checkin.audit'] },
+  )
+  // Entrada en calor habilitada por la organización: la maneja quien arma el
+  // equipo de puerta, con el MISMO guard que esas cuentas (auth.js,
+  // manageUsersGuard): Super Admin y Administrador por `admin.users.write`, la
+  // cuenta por evento por `admin.event_team.write` y solo en SU evento.
+  const warmupPassGuard = requirePermission(
+    'admin.users.write',
+    { prisma },
+    { eventScoped: true, scopedPermissions: ['admin.event_team.write'] },
   )
   registerEventResultRoutes(router, { prisma, getSupabaseAdmin })
 
@@ -2563,6 +2578,90 @@ export function createEventRoutes({ getPrisma, getSupabaseAdmin }) {
       next(error)
     }
   })
+
+  // Habilitados de la entrada en calor (event_warmup_passes, 20280124100000).
+  const warmupActor = (req) => `${req.auth.user.id}:${req.auth.user.email}`
+  const parseAthleteId = (value) => {
+    const parsed = z.string().uuid().safeParse(value)
+    if (!parsed.success) throw new HttpError(400, 'Atleta inválido.')
+    return parsed.data
+  }
+
+  router.get('/:eventSlug/warmup-passes', ...warmupPassGuard, staffLimiter, async (req, res, next) => {
+    try {
+      const slug = parseEventSlug(req.params.eventSlug)
+      assertEventAccess(req, { slug })
+      const { passes } = await listWarmupPasses(requireSupabaseClient(getSupabaseAdmin()), slug)
+      res.set('Cache-Control', 'no-store')
+      res.json({ passes })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.get(
+    '/:eventSlug/warmup-passes/candidates',
+    ...warmupPassGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const slug = parseEventSlug(req.params.eventSlug)
+        assertEventAccess(req, { slug })
+        const candidates = await searchWarmupPassCandidates(
+          requireSupabaseClient(getSupabaseAdmin()),
+          slug,
+          String(req.query.q ?? '').slice(0, 80),
+        )
+        res.set('Cache-Control', 'no-store')
+        res.json({ candidates })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.put(
+    '/:eventSlug/warmup-passes/:athleteId',
+    ...warmupPassGuard,
+    staffLimiter,
+    validateBody(z.object({ note: z.string().trim().max(200).nullable().optional() })),
+    async (req, res, next) => {
+      try {
+        const slug = parseEventSlug(req.params.eventSlug)
+        assertEventAccess(req, { slug })
+        const { passes } = await grantWarmupPass(
+          requireSupabaseClient(getSupabaseAdmin()),
+          slug,
+          parseAthleteId(req.params.athleteId),
+          { actor: warmupActor(req), note: req.validatedBody.note ?? null },
+        )
+        res.json({ passes })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.delete(
+    '/:eventSlug/warmup-passes/:athleteId',
+    ...warmupPassGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const slug = parseEventSlug(req.params.eventSlug)
+        assertEventAccess(req, { slug })
+        const { passes } = await revokeWarmupPass(
+          requireSupabaseClient(getSupabaseAdmin()),
+          slug,
+          parseAthleteId(req.params.athleteId),
+          { actor: warmupActor(req) },
+        )
+        res.json({ passes })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   /** Reparto sugerido: llena las tandas de un día en orden de competencia. */
   router.post(
