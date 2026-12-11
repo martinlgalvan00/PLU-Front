@@ -59,29 +59,32 @@ export function checkinRowDoorState(row, now = new Date()) {
 }
 
 /**
- * El texto del estado. Si la habilitada todavía no empezó a valer, dice desde
- * cuándo ("Habilitado · desde dom 13/12"): quien controla el sábado no deja
- * pasar a mano una del domingo.
+ * Desde qué día vale una entrada habilitada que todavía no empezó ("sáb 12/12"),
+ * o null. Quien controla el sábado no deja pasar a mano una del domingo.
  */
+export function checkinRowStartsOn(row, { locale = 'es', now = new Date() } = {}) {
+  if (!startsLater(row, now)) return null
+  const from = new Date(row.validFrom ?? row.valid_from)
+  // Armado a mano: el separador de fecha cambia según el motor ("12-12").
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      timeZone: 'America/Argentina/Buenos_Aires',
+    })
+      .formatToParts(from)
+      .map((part) => [part.type, part.value]),
+  )
+  const weekday = String(parts.weekday ?? '').replace(/\.$/, '')
+  return locale === 'en' ? `${weekday} ${parts.month}/${parts.day}` : `${weekday} ${parts.day}/${parts.month}`
+}
+
+/** El texto del estado, con la fecha si todavía no empezó ("Habilitado · desde dom 13/12"). */
 export function checkinRowDoorLabel(row, t, { locale = 'es', now = new Date() } = {}) {
   const state = checkinRowDoorState(row, now)
-  if (state === 'ready' && startsLater(row, now)) {
-    const from = new Date(row.validFrom ?? row.valid_from)
-    // "sáb 12/12" armado a mano: el separador de fecha cambia según el motor.
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
-        weekday: 'short',
-        day: '2-digit',
-        month: '2-digit',
-        timeZone: 'America/Argentina/Buenos_Aires',
-      })
-        .formatToParts(from)
-        .map((part) => [part.type, part.value]),
-    )
-    const weekday = String(parts.weekday ?? '').replace(/\.$/, '')
-    const date = locale === 'en' ? `${weekday} ${parts.month}/${parts.day}` : `${weekday} ${parts.day}/${parts.month}`
-    return t('admin.checkinApp.rowState.readyFrom', { date })
-  }
+  const date = state === 'ready' ? checkinRowStartsOn(row, { locale, now }) : null
+  if (date) return t('admin.checkinApp.rowState.readyFrom', { date })
   return t(`admin.checkinApp.rowState.${state}`)
 }
 

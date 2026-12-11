@@ -8072,6 +8072,7 @@ export default {
       zone: 'Does not open this post',
       warmup: 'No warm-up today',
       not_yet: 'Not valid yet',
+      notYetFrom: 'Valid from {{date}}',
       expired: 'Out of date',
     },
     guideTab: 'Tutorial',

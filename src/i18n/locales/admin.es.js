@@ -8203,6 +8203,7 @@ export default {
       zone: 'No abre este puesto',
       warmup: 'Sin entrada en calor hoy',
       not_yet: 'Todavía no vale',
+      notYetFrom: 'Vale desde {{date}}',
       expired: 'Fuera de fecha',
     },
     guideTab: 'Tutorial',
