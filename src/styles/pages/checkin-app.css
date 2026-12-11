@@ -145,15 +145,19 @@
    nuevo del servidor nunca queda en gris. Sólo el ingreso es verde y sólo lo
    que hay que reintentar (o el puesto sin red) es ámbar. El puesto cerrado o
    con la sesión vencida no deja escanear: rojo. */
-.station-result:is(
+/* El marco de pantalla (.station-flash) toma el tono de la misma tabla. Sólo
+   el "no pasa" sacude la ficha (--station-nudge): un no que se ve aunque no
+   se llegue a leer. Ámbar, verde y la ficha por confirmar no se mueven. */
+:is(.station-result, .station-flash):is(
   [data-scanned='true'],
   [data-outcome='closed'],
   [data-outcome='session_expired']
 ) {
   --station-tone: var(--admin-status-danger);
+  --station-nudge: station-shake;
 }
 
-.station-result:is(
+:is(.station-result, .station-flash):is(
   [data-outcome='uncertain'],
   [data-outcome='rate_limited'],
   [data-outcome='offline'],
@@ -173,23 +177,25 @@
   [data-outcome='replayed_admission']
 ) {
   --station-tone: var(--admin-status-warning);
+  --station-nudge: none;
 }
 
-.station-result[data-outcome='checked_in'] {
+:is(.station-result, .station-flash):is([data-outcome='checked_in'], [data-outcome='queued_offline']) {
   --station-tone: var(--admin-status-success);
+  --station-nudge: none;
 }
 
 /* Identificado, esperando que Seguridad confirme: el color de la marca, ni
    verde (todavía no pasa) ni rojo (no se rechazó). La práctica confirmada
    también: nunca el verde de un ingreso real. */
-.station-result:is([data-outcome='identified'], [data-outcome='practice_ok']) {
+:is(.station-result, .station-flash):is([data-outcome='identified'], [data-outcome='practice_ok']) {
   --station-tone: var(--admin-brand);
+  --station-nudge: none;
 }
 
 /* Pasa, pero sin confirmar: verde (deja pasar) con borde punteado, reloj en
    vez de tilde y la nota de la lista. Nunca igual al ingreso confirmado. */
 .station-result[data-outcome='queued_offline'] {
-  --station-tone: var(--admin-status-success);
   border-style: dashed;
   border-width: 2px;
 }
@@ -291,6 +297,7 @@
 }
 
 .station-result__icon {
+  display: inline-flex;
   flex: none;
 }
 
@@ -471,12 +478,40 @@
   color: var(--admin-ink-muted);
 }
 
-/* Una sola entrada por escaneo: la ficha sube y el ícono del veredicto
-   asienta. Sin loops; con movimiento reducido, sólo aparece. */
+/* ── Entrada del veredicto ──────────────────────────────────────────────────
+   Una sola secuencia por escaneo, sin loops, en el orden en que se lee:
+   1. la pantalla entera se enmarca con el color del estado (golpe y marco);
+   2. la ficha sube y la banda de color entra barriendo desde la izquierda;
+   3. el ícono golpea y el veredicto se asienta;
+   4. si no pasa, la ficha sacude una vez.
+   Todo con transform y opacity. Con movimiento reducido queda el color: el
+   marco aparece sin golpe y la ficha sin desplazarse. */
 @keyframes station-result-in {
   from {
     opacity: 0;
-    transform: translateY(var(--motion-enter-y)) scale(0.98);
+    transform: translateY(var(--motion-enter-y)) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes station-band-in {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes station-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
   }
 
   to {
@@ -488,7 +523,7 @@
 @keyframes station-icon-in {
   from {
     opacity: 0;
-    transform: scale(0.5);
+    transform: scale(0.35) rotate(-14deg);
   }
 
   to {
@@ -507,21 +542,128 @@
   }
 }
 
+@keyframes station-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20% {
+    transform: translateX(-9px);
+  }
+
+  40% {
+    transform: translateX(8px);
+  }
+
+  60% {
+    transform: translateX(-5px);
+  }
+
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* El sacudón va después de la entrada y sin relleno hacia atrás: durante su
+   demora manda la subida de la ficha. */
 .station-result[data-scanned='true'] {
-  animation: station-result-in var(--motion-base) var(--ease-out) both;
+  animation:
+    station-result-in var(--motion-moderate) var(--ease-out) both,
+    var(--station-nudge, none) 420ms var(--ease-out) 300ms;
+}
+
+/* La banda: el color entra como una capa que barre; el texto va encima. */
+.station-result[data-scanned='true'] .station-result__verdict {
+  background: none;
+  isolation: isolate;
+  position: relative;
+}
+
+.station-result[data-scanned='true'] .station-result__verdict::before {
+  animation: station-band-in 280ms var(--ease-out) both;
+  background: var(--station-tone);
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform-origin: left center;
+  z-index: -1;
+}
+
+.station-result[data-scanned='true'] .station-result__verdict strong {
+  animation: station-label-in var(--motion-base) var(--ease-out) 120ms both;
 }
 
 .station-result[data-scanned='true'] .station-result__icon {
-  animation: station-icon-in 320ms var(--ease-spring) 60ms both;
+  animation: station-icon-in 420ms var(--ease-bounce) 100ms both;
 }
 
-.station-result[data-scanned='true'] .station-result__body {
-  animation: station-body-in var(--motion-base) var(--ease-out) 80ms both;
+.station-result[data-scanned='true'] .station-result__body,
+.station-result[data-scanned='true'] .station-result__next {
+  animation: station-body-in var(--motion-base) var(--ease-out) 160ms both;
+}
+
+/* ── Marco de pantalla ─────────────────────────────────────────────────────
+   Quien escanea mira a la persona, no al teléfono: el estado tiene que
+   llegarle por la vista periférica. Un golpe (borde grueso y un velo del
+   color) que se apaga en ~0,7 s, y un marco fino que queda mientras el
+   veredicto siga en pantalla: no es decoración, es el estado. Encima de todo
+   y sin recibir toques; el menú de pendientes (z 40) queda por encima. */
+.station-flash {
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 35;
+}
+
+.station-flash::before,
+.station-flash::after {
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+.station-flash::before {
+  animation: station-flash-hit 720ms var(--ease-out) both;
+  background: color-mix(in srgb, var(--station-tone) 18%, transparent);
+  box-shadow: inset 0 0 0 clamp(10px, 2.4vw, 16px) var(--station-tone);
+}
+
+.station-flash::after {
+  animation: station-body-in var(--motion-moderate) var(--ease-out) 240ms both;
+  box-shadow: inset 0 0 0 5px var(--station-tone);
+}
+
+@keyframes station-flash-hit {
+  0% {
+    opacity: 0;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .station-result[data-scanned='true'],
-  .station-result[data-scanned='true'] .station-result__icon {
+  .station-result[data-scanned='true'] .station-result__icon,
+  .station-result[data-scanned='true'] .station-result__verdict strong {
+    animation: station-body-in var(--motion-fast) linear both;
+  }
+
+  .station-result[data-scanned='true'] .station-result__verdict::before {
+    animation: none;
+  }
+
+  .station-flash::before {
+    display: none;
+  }
+
+  .station-flash::after {
     animation: station-body-in var(--motion-fast) linear both;
   }
 
@@ -3175,6 +3317,38 @@
 .checkin-app__scan-layout--verdict .admin-checkin-scanner__reticle span {
   --door-corner-len: 18px;
   width: min(54%, 120px);
+}
+
+/* Lectura en la puerta: las esquinas se cierran sobre el código y el recuadro
+   destella una vez. Es el "lo vi" antes de que conteste el servidor; más
+   marcado que en el panel porque se mira de reojo y a un brazo. */
+.checkin-app .admin-checkin-scanner__reticle span.is-detected {
+  animation: door-qr-lock 320ms var(--ease-spring) both;
+}
+
+.checkin-app .admin-checkin-scanner__reticle span.is-detected::after {
+  animation: station-flash-hit 440ms var(--ease-out) both;
+  background: rgba(138, 201, 232, 0.36);
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+@keyframes door-qr-lock {
+  from {
+    transform: scale(1.14);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app .admin-checkin-scanner__reticle span.is-detected {
+    animation: none;
+  }
 }
 
 .checkin-app .admin-checkin-scanner--compact .admin-checkin-scanner__status {

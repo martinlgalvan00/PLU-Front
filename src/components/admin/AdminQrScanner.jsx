@@ -21,6 +21,7 @@ import { classifyCameraError, isCameraErrorRetryable } from '../../lib/cameraErr
 import { createDoorDictation } from '../../lib/doorDictation.js'
 import { formatManualScanInput, prepareCheckinScan } from '../../lib/doorSpokenCode.js'
 import { qrScanRegion } from '../../lib/qrScanRegion.js'
+import { hasFinePointer } from '../../motion/useReducedMotion.ts'
 import { buildStationDniCode, formatDni, normalizeDni } from '../../../shared/stationDniCode.js'
 
 // Tras tantas lecturas fallidas seguidas del detector nativo se pasa a jsQR
@@ -81,10 +82,15 @@ export default function AdminQrScanner({
   // Puesto de Seguridad: suma la pestaña DNI (tercera vía, con el número
   // completo). Lo que se busca sale por `onScan` como `DNI:<número>`.
   dniLookup = false,
+  // Al terminar la espera (verificando, ficha abierta) el campo de código o
+  // DNI vuelve a tomar el foco: el lector USB o el teclado escriben la
+  // siguiente persona sin tocar la pantalla. Ver el efecto de más abajo.
+  refocusAfterHold = false,
 }) {
   const { t } = useI18n()
   const videoRef = useRef(null)
   const manualInputRef = useRef(null)
+  const dniInputRef = useRef(null)
   const lastScanRef = useRef({ value: '', at: 0 })
   const [mode, setMode] = useState('camera')
   const [manualValue, setManualValue] = useState('')
@@ -259,6 +265,24 @@ export default function AdminQrScanner({
     node.focus({ preventScroll: true })
     return undefined
   }, [disabled, mode])
+
+  // Mientras espera, el campo queda deshabilitado y el navegador le saca el
+  // foco (y al confirmar, el botón de la ficha desaparece): el código
+  // siguiente no caía en ningún lado. Al soltar la espera vuelve al campo,
+  // sólo si el foco quedó suelto (nunca se lo saca a otro control) y sólo con
+  // mouse y teclado: en el teléfono abriría el teclado encima del veredicto.
+  const wasHaltedRef = useRef(halted)
+  useEffect(() => {
+    const released = wasHaltedRef.current && !halted
+    wasHaltedRef.current = halted
+    if (!refocusAfterHold || !released || disabled) return
+    if (mode !== 'manual' && mode !== 'dni') return
+    if (!hasFinePointer()) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    const node = mode === 'dni' ? dniInputRef.current : manualInputRef.current
+    node?.focus({ preventScroll: true })
+  }, [disabled, halted, mode, refocusAfterHold])
 
   // La pantalla de la puerta no se apaga sola mientras el puesto está abierto,
   // con cámara o por código: si la cámara falla la puerta pasa sola a manual,
@@ -796,6 +820,7 @@ export default function AdminQrScanner({
           <div className="admin-checkin-scanner__manual-row">
             <input
               id="admin-checkin-dni"
+              ref={dniInputRef}
               className="admin-checkin-scanner__manual-input"
               autoComplete="off"
               disabled={disabled || halted}
