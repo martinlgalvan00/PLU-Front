@@ -1520,9 +1520,9 @@
   color: var(--admin-brand);
 }
 
-/* El tutorial es consulta, no operación: se aparta del resto. */
+/* Escaneos y tutorial son consulta, no operación: se apartan del resto. */
 @media (min-width: 900px) {
-  .checkin-app__tab:last-child {
+  .checkin-app__tab:not(.checkin-app__tab--consult) + .checkin-app__tab--consult {
     margin-left: auto;
   }
 }
@@ -1570,9 +1570,32 @@
 }
 
 .checkin-app__scan-primary .admin-checkin-scanner,
-.checkin-app__scan-aside .admin-offline-sync-status,
-.checkin-app__scan-aside .admin-checkin-history {
+.checkin-app__scan-aside .admin-offline-sync-status {
   margin: 0;
+}
+
+/* ── Escaneos ─────────────────────────────────────────────────────────────
+   Vista propia del historial: antes iba debajo de la cámara y cada escaneo
+   corría la pantalla. Una columna de lectura; la ficha de un escaneo tocado
+   se abre arriba de la lista. */
+.checkin-app__history {
+  display: grid;
+  gap: 12px;
+  margin: 0 auto;
+  max-width: 760px;
+  min-width: 0;
+}
+
+.checkin-app__history-verdict {
+  scroll-margin-top: calc(var(--checkin-app-header-height) + var(--checkin-app-ops-offset) + 12px);
+}
+
+.checkin-app__history .admin-checkin-history {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  margin: 0;
+  padding: 14px 16px;
 }
 
 .checkin-app__scan-aside {
@@ -2192,23 +2215,9 @@
     color: var(--color-warning, var(--plu-gold-400));
   }
 
-  .checkin-app .admin-checkin-history,
-  .checkin-app .admin-checkin-history--empty {
-    border-top: 0;
-    margin: 0;
-  }
-
-  .checkin-app .admin-checkin-history:not(.admin-checkin-history--empty) {
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-hairline);
+  .checkin-app__history .admin-checkin-history {
     border-radius: 12px;
     padding: 12px;
-  }
-
-  /* En el teléfono la consigna ya la dice el tutorial: sin bajada ni scroll
-     adentro del bloque (el scroll es el de la página). */
-  .checkin-app .admin-checkin-history:not(.admin-checkin-history--empty) .admin-checkin-history__hint {
-    display: none;
   }
 
   .checkin-app__list-head {
@@ -2364,15 +2373,18 @@
      fuera de la pantalla sin ninguna pista. Las operativas sueltan el ícono
      (el texto ya dice qué son) y el tutorial, que es consulta, queda solo con
      el suyo: entran todas a la vista. */
-  .checkin-app__tab:not(.checkin-app__tab--guide) > svg {
+  .checkin-app__tab:not(.checkin-app__tab--consult) > svg {
     display: none;
   }
 
-  .checkin-app__tab--guide {
+  /* Escaneos y tutorial, al final y solo con su ícono (y la cifra de
+     escaneos): el nombre queda para el lector de pantalla y la vista abre
+     con su propio título. */
+  .checkin-app__tab:not(.checkin-app__tab--consult) + .checkin-app__tab--consult {
     margin-left: auto;
   }
 
-  .checkin-app__tab--guide > span {
+  .checkin-app__tab--consult > .checkin-app__tab-label {
     clip: rect(0 0 0 0);
     clip-path: inset(50%);
     height: 1px;
@@ -2841,21 +2853,6 @@
   margin: 0;
 }
 
-.checkin-app .admin-checkin-history--empty {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-hairline);
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-
-.checkin-app .admin-checkin-history--empty .admin-checkin-history__empty-icon {
-  display: none;
-}
-
-/* Vacío alcanza con una frase: la segunda repetía lo mismo. */
-.checkin-app .admin-checkin-history--empty .admin-checkin-history__hint {
-  display: none;
-}
 
 /* Cámara sin permiso: la tarjeta se ajusta al mensaje (cuadrada recortaba el
    ícono por arriba) y la salida, escribir el código, es la acción principal
@@ -4775,6 +4772,16 @@
   .checkin-app__tabs {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+
+  /* Con Escaneos sumada, la fila entra a 360 px si las pestañas ajustan el
+     aire y Escaneos suelta la cifra (la repite el título de su vista). */
+  .checkin-app__tab {
+    padding-inline: 6px;
+  }
+
+  .checkin-app__tab--consult .checkin-app__tab-count {
+    display: none;
   }
 }
 
