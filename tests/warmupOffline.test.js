@@ -30,6 +30,12 @@ describe('entrada en calor sin señal (lista con el dato)', () => {
     expect(at({ competesDay: '2026-12-13', coachingDays: [] })).toBe(WARMUP_REASON.NOT_TODAY)
     expect(at({ competesDay: null, coachingDays: [] })).toBe(WARMUP_REASON.NO_SCHEDULE)
     expect(offlineWarmupAccess({ competesDay: '2026-12-13' }, DAY_1).allowed).toBe(false)
+    // Excepción de la organización (20280124100000): la lista suma los días del
+    // torneo a coachingDays y marca `pass`.
+    expect(at({ competesDay: '2026-12-13', coachingDays: ['2026-12-12', '2026-12-13'], pass: true })).toBe(WARMUP_REASON.PASS)
+    expect(at({ competesDay: '2026-12-12', coachingDays: ['2026-12-12', '2026-12-13'], pass: true })).toBe(WARMUP_REASON.COMPETES)
+    // Un puesto anterior a `pass` la lee como entrenador: igual entra.
+    expect(at({ competesDay: '2026-12-13', coachingDays: ['2026-12-12', '2026-12-13'] })).toBe(WARMUP_REASON.COACH)
     // Sin el dato (servidor anterior) no hay con qué decidir.
     expect(offlineWarmupAccess(undefined, DAY_1)).toBeNull()
   })

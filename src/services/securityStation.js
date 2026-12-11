@@ -83,6 +83,7 @@ export function securityStationAccessError(error) {
 const WARMUP_REASONS = new Set([
   'competes',
   'coach',
+  'pass',
   'no_schedule',
   'not_today',
   'credential',

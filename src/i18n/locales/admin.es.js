@@ -2813,6 +2813,7 @@ export default {
       title: 'Entrada en calor',
       competes: 'Compite hoy: entra.',
       coach: 'Entrena hoy a {{names}}: entra.',
+      pass: 'Habilitado/a por la organización todos los días: entra.',
       noSchedule: 'Sin día asignado en la grilla: se admite.',
       notToday: 'Hoy no compite ni entrena a nadie que compita hoy.',
       coaching: 'Entrenador de: {{names}}',

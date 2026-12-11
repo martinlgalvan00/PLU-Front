@@ -3648,7 +3648,7 @@ export function createTicketRoutes({
       typeof repo().registrationWarmupAccess === 'function'
         ? await repo().registrationWarmupAccess(target.registrationId).catch(() => null)
         : null
-    const reason = ['competes', 'coach', 'no_schedule', 'not_today'].includes(raw?.reason)
+    const reason = ['competes', 'coach', 'pass', 'no_schedule', 'not_today'].includes(raw?.reason)
       ? raw.reason
       : null
     return {
