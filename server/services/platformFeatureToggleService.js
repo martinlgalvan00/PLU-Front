@@ -209,8 +209,15 @@ export function openPaymentChannels(toggles, concept) {
   return PAYMENT_CHANNELS.filter((channel) => resolveChannelState(toggles, concept, channel))
 }
 
-function channelDisabledMessage(toggles, concept, channel) {
-  const remaining = openPaymentChannels(toggles, concept).map((item) => CHANNEL_LABEL[item])
+/**
+ * `unavailable`: canales que la plataforma tiene abiertos pero que para esta
+ * compra no sirven (el evento los cerró, o Wise ya cerró por la fecha). No se
+ * sugieren: el mensaje mandaba a pagar con un medio que también se rechaza.
+ */
+function channelDisabledMessage(toggles, concept, channel, unavailable = []) {
+  const remaining = openPaymentChannels(toggles, concept)
+    .filter((item) => item !== channel && !unavailable.includes(item))
+    .map((item) => CHANNEL_LABEL[item])
   const head = `El pago con ${CHANNEL_LABEL[channel]} para ${CONCEPT_LABEL[concept]} está pausado.`
   if (remaining.length === 0) return head
   return `${head} Podés pagar con ${remaining.join(' o ')}.`
@@ -227,7 +234,12 @@ function channelDisabledMessage(toggles, concept, channel) {
  * no reabre la pasarela que Administración cerró. Queda a cargo de quien llama
  * resolver ese override antes de invocar este assert.
  */
-export function assertPaymentChannelEnabled(toggles, concept, channel, { override = false } = {}) {
+export function assertPaymentChannelEnabled(
+  toggles,
+  concept,
+  channel,
+  { override = false, unavailable = [] } = {},
+) {
   if (!PAYMENT_CONCEPTS.includes(concept)) {
     throw new HttpError(500, `Alcance de interruptor desconocido: ${concept}`)
   }
@@ -259,12 +271,12 @@ export function assertPaymentChannelEnabled(toggles, concept, channel, { overrid
     MANUAL_PAYMENT_CHANNELS.includes(channel) &&
     MANUAL_PAYMENT_CHANNELS.every((item) => !resolveChannelState(toggles, concept, item))
   ) {
-    throw new HttpError(409, channelDisabledMessage(toggles, concept, channel), {
+    throw new HttpError(409, channelDisabledMessage(toggles, concept, channel, unavailable), {
       code: `${upper}_MANUAL_DISABLED`,
     })
   }
 
-  throw new HttpError(409, channelDisabledMessage(toggles, concept, channel), {
+  throw new HttpError(409, channelDisabledMessage(toggles, concept, channel, unavailable), {
     code: `${upper}_${CHANNEL_CODE[channel]}_DISABLED`,
   })
 }

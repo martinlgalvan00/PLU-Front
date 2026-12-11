@@ -64,7 +64,7 @@ describe('TicketPaymentOptions', () => {
     const wise = screen.getByRole('radio', { name: /Wise/ })
     expect(wise.disabled).toBe(true)
     expect(wise.getAttribute('value')).toBe('wise_transfer')
-    expect(screen.getByText('Próximamente')).toBeTruthy()
+    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
   })
 
   it('transferencia promete el QR al aprobarse, no al pagar', () => {

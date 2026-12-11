@@ -27,7 +27,13 @@ import '../../styles/components/bundle-ticket.css'
  * @param {'gateway'|'manual'} [props.channel] Con qué canal se cotiza el importe.
  * @param {import('react').ReactNode} [props.footer] Registro adicional al pie.
  */
-export default function BundleTicket({ offer, status = '', channel = 'manual', footer = null }) {
+export default function BundleTicket({
+  offer,
+  status = '',
+  channel = 'manual',
+  footer = null,
+  mercadoPagoOpen = true,
+}) {
   const { locale, t } = useI18n()
   if (!offer) return null
 
@@ -43,7 +49,7 @@ export default function BundleTicket({ offer, status = '', channel = 'manual', f
     {
       key: 'payment',
       label: t('account.bundle.terms.payment'),
-      value: channelsLabel(offer, t),
+      value: channelsLabel(offer, t, { mercadoPagoOpen }),
     },
     offer.financed && {
       key: 'financing',
@@ -149,18 +155,21 @@ export function separatePrice(offer, channel = 'manual') {
 }
 
 /** Con qué se puede pagar este paquete, en el orden en que lo ve el atleta. */
-export function bundleChannels(offer) {
+export function bundleChannels(offer, { mercadoPagoOpen = true } = {}) {
   const manual = Array.isArray(offer?.manualChannels) ? offer.manualChannels : []
-  return [...(offer?.mercadoPagoEnabled === false ? [] : ['mercado_pago']), ...manual]
+  // Con la pasarela apagada en la plataforma, el paquete no la ofrece aunque
+  // el código la habilite.
+  const gateway = offer?.mercadoPagoEnabled !== false && mercadoPagoOpen
+  return [...(gateway ? ['mercado_pago'] : []), ...manual]
 }
 
-function channelsLabel(offer, t) {
-  const channels = bundleChannels(offer)
+function channelsLabel(offer, t, options) {
+  const channels = bundleChannels(offer, options)
   if (!channels.length) return t('account.bundle.noChannel')
   const names = channels.map((channel) => t(`secretOfferRedeemer.payment.channel.${channel}`))
   // Mismo criterio que el reveal: un único medio abierto es exclusivo aunque la
   // pasarela no esté cerrada. "Con Mercado Pago" se lee como "entre otros".
-  return offer.mercadoPagoEnabled === false || channels.length === 1
+  return !channels.includes('mercado_pago') || channels.length === 1
     ? t('account.bundle.paymentOnly', { channels: names.join(' · ') })
     : t('account.bundle.paymentWith', { channels: names.join(' · ') })
 }

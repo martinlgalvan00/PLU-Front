@@ -1166,15 +1166,14 @@ export default function TicketPurchaseSection({
                     value={transferField(accountDetails, env.payments.transferAlias, 'alias')}
                     fallback={t('account.membership.transferAskAdmin')}
                   />
-                  <div>
-                    <dt>{t('account.membership.transferAccount')}</dt>
-                    {/* El banco real de la cuenta; "Mercado Pago" quedaba fijo
-                        aunque el alias fuera de un banco. */}
-                    <dd>
-                      {transferField(accountDetails, '', 'bankName') ||
-                        t('account.membership.transferAccountValue')}
-                    </dd>
-                  </div>
+                  {/* El banco real de la cuenta. Sin banco cargado la fila no se
+                      muestra: antes caía en «Mercado Pago». */}
+                  {transferField(accountDetails, '', 'bankName') ? (
+                    <div>
+                      <dt>{t('account.membership.transferAccount')}</dt>
+                      <dd>{transferField(accountDetails, '', 'bankName')}</dd>
+                    </div>
+                  ) : null}
                   <CopyableRow
                     label={t('account.membership.transferCbu')}
                     value={transferField(accountDetails, env.payments.transferCbu, 'cbu')}

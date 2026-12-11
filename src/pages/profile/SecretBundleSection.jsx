@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { channelOpen } from '../../lib/paymentChannels.js'
 import BundleTicket, { bundleChannels, bundlePrice } from '../../components/ui/BundleTicket.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import TransferReceipt from '../../components/checkout/TransferReceipt.jsx'
@@ -64,14 +65,23 @@ export default function SecretBundleSection({
   onStartOfferPayment,
   onNavigate,
   onSelectEvent,
+  checkoutAvailability = {},
 }) {
   const { locale, t } = useI18n()
+  // El paquete cobra afiliación e inscripción: la pasarela tiene que estar
+  // abierta en los dos conceptos para ofrecerla.
+  const mercadoPagoOpen =
+    channelOpen(checkoutAvailability, 'membership', 'mercado_pago') &&
+    channelOpen(checkoutAvailability, 'registration', 'mercado_pago')
   // Una sola oferta por vez: son acuerdos privados y tener dos abiertas es un
   // caso que el producto no admite hoy. Si llegaran varias, manda la más
   // reciente — `athlete_list_offer_unlocks` ya las ordena por canje.
   const offer = offers[0] ?? null
 
-  const channels = useMemo(() => (offer ? bundleChannels(offer) : []), [offer])
+  const channels = useMemo(
+    () => (offer ? bundleChannels(offer, { mercadoPagoOpen }) : []),
+    [offer, mercadoPagoOpen],
+  )
   const manualChannels = useMemo(
     () => channels.filter((channel) => channel !== 'mercado_pago'),
     [channels],
@@ -237,6 +247,7 @@ export default function SecretBundleSection({
 
       <BundleTicket
         offer={offer}
+        mercadoPagoOpen={mercadoPagoOpen}
         status={statusWord}
         channel={channel}
         footer={

@@ -2,6 +2,7 @@ import { HttpError } from '../../lib/errors.js'
 import {
   assertPaymentChannelEnabled,
   MANUAL_PAYMENT_CHANNELS,
+  openPaymentChannels,
   PAYMENT_CHANNELS,
 } from '../../services/platformFeatureToggleService.js'
 import {
@@ -165,6 +166,11 @@ export function applyManualTicketDeadline(availability, startsAt, now = new Date
 }
 
 /** Corte del lado de la orden: la disponibilidad puede venir de una caché. */
+/** Canales de entradas que ya cerraron por la fecha (Wise, 72 h antes). */
+export function ticketChannelsClosedByDeadline(startsAt, now = new Date()) {
+  return manualTicketChannelsOpen(startsAt, now) ? [] : [...MANUAL_TICKET_DEADLINE_CHANNELS]
+}
+
 export function assertManualTicketDeadline(channel, startsAt, now = new Date()) {
   if (!MANUAL_TICKET_DEADLINE_CHANNELS.includes(channel)) return
   if (manualTicketChannelsOpen(startsAt, now)) return
@@ -514,17 +520,20 @@ export function assertEventPaymentChannelEnabled(
   toggles,
   concept,
   channel,
-  { override = false, eventOverrides = null } = {},
+  { override = false, eventOverrides = null, unavailable = [] } = {},
 ) {
-  assertPaymentChannelEnabled(applyEventChannelOpens(toggles, eventOverrides), concept, channel, {
-    override,
-  })
-
-  if (!EVENT_PAYMENT_CONCEPTS.includes(concept)) return
-
   // Por concepto: cerrar el efectivo para entradas no puede cerrarlo también
   // para la inscripción de atletas.
-  const flags = eventChannelOverridesFor(eventOverrides, concept)
+  const flags = EVENT_PAYMENT_CONCEPTS.includes(concept)
+    ? eventChannelOverridesFor(eventOverrides, concept)
+    : null
+  const closedByEvent = flags ? PAYMENT_CHANNELS.filter((item) => flags[item] === false) : []
+  const effectiveToggles = applyEventChannelOpens(toggles, eventOverrides)
+  assertPaymentChannelEnabled(effectiveToggles, concept, channel, {
+    override,
+    unavailable: [...unavailable, ...closedByEvent],
+  })
+
   if (!flags) return
 
   const remaining = PAYMENT_CHANNELS.filter((item) => flags[item] !== false)
@@ -539,7 +548,12 @@ export function assertEventPaymentChannelEnabled(
 
   if (flags[channel] === false) {
     const upper = concept.toUpperCase()
-    const openLabels = remaining.map((item) => CHANNEL_LABEL[item])
+    // Solo se sugiere lo que de verdad se puede usar: abierto en la plataforma
+    // y no cerrado por la fecha. Antes nombraba Mercado Pago o Wise apagados.
+    const openOnPlatform = openPaymentChannels(effectiveToggles, concept)
+    const openLabels = remaining
+      .filter((item) => openOnPlatform.includes(item) && !unavailable.includes(item))
+      .map((item) => CHANNEL_LABEL[item])
     const head = `El pago con ${CHANNEL_LABEL[channel]} no está habilitado para este evento.`
     throw new HttpError(
       409,

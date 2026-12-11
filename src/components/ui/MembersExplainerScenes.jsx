@@ -2,7 +2,7 @@ import {
   BadgeCheck,
   CalendarDays,
   Check,
-  CreditCard,
+  Banknote,
   IdCard,
   Landmark,
   UserRound,
@@ -111,8 +111,10 @@ function PaymentScene({ mp, price }) {
       ) : null}
       <div className="explainer-pay__methods">
         <m.span className="explainer-method explainer-method--picked" variants={rise(0.5)} {...mp}>
-          <CreditCard size={18} aria-hidden />
-          {t('pages.members.explainer.methodCard')}
+          {/* Mercado Pago queda en el código pero no se muestra: el medio
+              elegido de la animación es la transferencia. */}
+          <Landmark size={18} aria-hidden />
+          {t('pages.members.explainer.methodTransfer')}
           <m.i
             className="explainer-method__ring"
             variants={{
@@ -123,8 +125,8 @@ function PaymentScene({ mp, price }) {
           />
         </m.span>
         <m.span className="explainer-method" variants={rise(0.7)} {...mp}>
-          <Landmark size={18} aria-hidden />
-          {t('pages.members.explainer.methodTransfer')}
+          <Banknote size={18} aria-hidden />
+          {t('pages.members.explainer.methodCash')}
         </m.span>
       </div>
       <div className="explainer-pay__progress" aria-hidden>

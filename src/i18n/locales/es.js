@@ -3073,6 +3073,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Transferencia',
+        methodCash: 'Efectivo',
         paid: 'Pago acreditado',
       },
       processTitle: 'Cómo funciona',
@@ -4494,7 +4495,7 @@ export default {
       journeyAria: 'Recorrido del atleta en cuatro etapas',
       journeyStep1Title: 'Afiliate',
       journeyStep1Text:
-        'Creás tu cuenta con tus datos y documento, y pagás online con Mercado Pago o por transferencia con comprobante. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
+        'Creás tu cuenta con tus datos y documento, y pagás por transferencia con comprobante o en efectivo. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
       journeyStep1Cta: 'Cómo funciona la afiliación',
       journeyStep2Title: 'Inscribite',
       journeyStep2Text:
@@ -5064,7 +5065,7 @@ export default {
       paymentCash: 'Efectivo en el lugar',
       paymentCashHint: 'Pagás en la sede del evento · sin comprobante para subir',
       paymentCashAssurance: 'QR habilitado cuando acreditamos el pago en caja',
-      paymentWiseSoon: 'Próximamente',
+      paymentWiseSoon: 'No disponible para esta compra',
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
