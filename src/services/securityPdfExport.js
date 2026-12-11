@@ -537,6 +537,197 @@ export function createCheckinListPdf({
   })
 }
 
+/*
+ * Listado para el teléfono. El A4 apaisado, abierto en un celular, queda con
+ * letra de 6 px y hay que hacer zoom y moverse de costado. Esta versión tiene
+ * el ancho de una pantalla (90 mm): el lector la ajusta al ancho y la letra
+ * queda del tamaño de la de una app. Una persona por bloque, de arriba abajo:
+ * el nombre grande con su estado a la derecha (lo que se busca y lo que se
+ * decide) y debajo el DNI, la referencia y qué le habilita. Mismas filas, mismo
+ * orden y mismo registro que el A4: sólo cambia cómo se dibuja.
+ */
+// 90 × 190 mm: la proporción de una pantalla, así cada hoja es una pantalla
+// y hay pocos cortes al deslizar.
+const PHONE = Object.freeze({ width: 90, height: 190, margin: 5 })
+const PHONE_INK = '#16202b'
+const PHONE_MUTED = '#4a5868'
+const PHONE_RULE = '#d5dbe3'
+const PHONE_BAND = '#e3e8ee'
+// Estado: verde si puede pasar, rojo si no; quien ya entró, en tinta.
+const PHONE_STATE_COLOR = Object.freeze({ ready: '#17663a', done: PHONE_INK, blocked: '#a12a2a' })
+const PT = 0.3528
+
+export function createCheckinListPhonePdf({
+  rows,
+  eventDays,
+  eventTitle,
+  eventSlug,
+  locale,
+  snapshot,
+  offline,
+  pendingCount,
+  partition = null,
+  listMeta = null,
+  t,
+  now = new Date(),
+}) {
+  const { tableRows, counts, total } = buildCheckinChecklist({ rows, eventDays, locale, t, now, partition })
+  const cutoff = snapshot ?? now
+  const rangeLabel = partition?.from && partition?.to ? `${partition.from}-${partition.to}` : 'A-Z'
+  const title = listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle')
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true })
+  pdf.setProperties({ title, subject: eventTitle || eventSlug, creator: BRAND })
+  const left = PHONE.margin
+  const right = PHONE.width - PHONE.margin
+  const width = right - left
+  const bottom = PHONE.height - PHONE.margin - 5
+  const lineHeight = (size) => size * PT * 1.22
+  let y = PHONE.margin
+
+  const fit = (text, size, style, maxWidth) => {
+    pdf.setFont('helvetica', style).setFontSize(size)
+    return pdf.splitTextToSize(pdfText(text), maxWidth)
+  }
+  const write = (lines, size, style, color, x = left) => {
+    pdf.setFont('helvetica', style).setFontSize(size).setTextColor(color)
+    for (const line of lines) {
+      y += lineHeight(size)
+      pdf.text(line, x, y - lineHeight(size) * 0.22)
+    }
+  }
+
+  // Primera hoja: qué listado es, de cuándo y cómo se lee.
+  write([BRAND], 7, 'normal', PHONE_MUTED)
+  y += 0.6
+  write(fit(title, 13, 'bold', width), 13, 'bold', PHONE_INK)
+  write(fit(eventTitle || eventSlug, 9.5, 'normal', width), 9.5, 'normal', PHONE_INK)
+  y += 1.4
+  const qrSize = listMeta?.qrDataUrl ? 17 : 0
+  const metaTop = y
+  if (listMeta) {
+    const metaWidth = width - (qrSize ? qrSize + 2 : 0)
+    write(fit(listMeta.reference, 8.5, 'bold', metaWidth), 8.5, 'bold', PHONE_INK)
+    const metaLines = [
+      listMeta.registered
+        ? t('admin.securityPdf.listVersion', { version: listMeta.version, range: rangeLabel })
+        : t('admin.securityPdf.listUnregistered', { range: rangeLabel }),
+      t('admin.securityPdf.listCutoff', { date: dateLabel(cutoff, locale) }),
+      listMeta.verificationCode
+        ? t('admin.securityPdf.listCode', { code: listMeta.verificationCode })
+        : t('admin.securityPdf.listCodeMissing'),
+    ]
+    for (const line of metaLines) write(fit(line, 7.5, 'normal', metaWidth), 7.5, 'normal', PHONE_MUTED)
+    if (qrSize) {
+      try {
+        pdf.addImage(listMeta.qrDataUrl, 'PNG', right - qrSize, metaTop, qrSize, qrSize)
+      } catch {
+        // Sin QR el listado sirve igual: el código va impreso.
+      }
+      y = Math.max(y, metaTop + qrSize)
+    }
+    y += 1.6
+  }
+  write(
+    fit(
+      t('admin.securityPdf.checklistSummary', {
+        count: total,
+        done: counts.done,
+        ready: counts.ready,
+        blocked: counts.unpaid + counts.blocked,
+        date: dateLabel(cutoff, locale),
+      }),
+      8.5,
+      'bold',
+      width,
+    ),
+    8.5,
+    'bold',
+    PHONE_INK,
+  )
+  y += 0.8
+  const notes = [
+    offline && t('admin.securityPdf.offline'),
+    pendingCount > 0 && t('admin.securityPdf.pending', { count: pendingCount }),
+    t('admin.securityPdf.phoneHowTo'),
+    listMeta && t('admin.securityPdf.listRestricted'),
+  ].filter(Boolean)
+  for (const note of notes) {
+    write(fit(note, 7.8, 'normal', width), 7.8, 'normal', PHONE_MUTED)
+    y += 0.8
+  }
+  y += 2
+
+  // Hojas siguientes: una línea con el listado y la referencia.
+  const continuation = () => {
+    pdf.addPage([PHONE.width, PHONE.height], 'portrait')
+    y = PHONE.margin
+    pdf.setFont('helvetica', 'bold').setFontSize(8).setTextColor(PHONE_INK)
+    const reference = listMeta?.reference ? pdfText(listMeta.reference) : ''
+    const referenceWidth = reference ? pdf.getTextWidth(reference) + 3 : 0
+    pdf.text(pdf.splitTextToSize(pdfText(title), Math.max(15, width - referenceWidth))[0], left, y + 3)
+    if (reference) pdf.text(reference, right, y + 3, { align: 'right' })
+    y += 5
+    pdf.setDrawColor(PHONE_RULE).setLineWidth(0.2).line(left, y, right, y)
+    y += 1
+  }
+
+  const BOX = 4.4
+  const NAME = 11
+  const DETAIL = 8.8
+  const nameX = left + BOX + 2.4
+  for (const row of tableRows) {
+    if (row.divider) {
+      // La letra no queda sola al pie: necesita lugar para una persona más.
+      if (y + 7 + 16 > bottom) continuation()
+      pdf.setFillColor(PHONE_BAND).rect(left, y + 0.8, width, 6.4, 'F')
+      pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(PHONE_INK)
+      pdf.text(pdfText(row.divider), left + 2, y + 5.6)
+      y += 7.6
+      continue
+    }
+    const [, order, name, reference, documentTail, type, category, day, stateLabel, time] = row.cells
+    const state = row.mark === 'done' ? 'done' : row.mark === 'blocked' ? 'blocked' : 'ready'
+    const stateText = pdfText([stateLabel, time].filter(Boolean).join(' '))
+    pdf.setFont('helvetica', 'bold').setFontSize(DETAIL)
+    const stateWidth = pdf.getTextWidth(stateText)
+    const nameLines = fit(name, NAME, 'bold', right - nameX - stateWidth - 2.5)
+    const idLine = [`N.º ${order}`, documentTail && `DNI ${documentTail}`, reference].filter(Boolean).join('  ·  ')
+    const accessLines = fit([type, category, day].filter(Boolean).join(' · '), DETAIL, 'normal', right - nameX)
+    const blockHeight =
+      2.2 + nameLines.length * lineHeight(NAME) + lineHeight(DETAIL) * (1 + accessLines.length) + 2.2
+    if (y + blockHeight > bottom) continuation()
+
+    const top = y + 2.2
+    // Casilla: tildada si ya entró, tachada si no puede entrar.
+    const boxY = top + 0.2
+    pdf.setLineWidth(0.3).setDrawColor(state === 'blocked' ? '#9aa5b1' : PHONE_INK).rect(left, boxY, BOX, BOX)
+    if (state === 'done') {
+      pdf.setLineWidth(0.55).setDrawColor(PHONE_INK)
+      pdf.line(left + 0.9, boxY + 2.3, left + 1.9, boxY + 3.4)
+      pdf.line(left + 1.9, boxY + 3.4, left + 3.6, boxY + 1)
+    } else if (state === 'blocked') {
+      pdf.line(left, boxY + BOX, left + BOX, boxY)
+    }
+    pdf.setFont('helvetica', 'bold').setFontSize(DETAIL).setTextColor(PHONE_STATE_COLOR[state])
+    pdf.text(stateText, right, top + lineHeight(NAME) * 0.78, { align: 'right' })
+
+    y = top
+    write(nameLines, NAME, 'bold', row.muted ? PHONE_MUTED : PHONE_INK, nameX)
+    write(fit(idLine, DETAIL, 'normal', right - nameX), DETAIL, 'normal', PHONE_INK, nameX)
+    write(accessLines, DETAIL, 'normal', PHONE_MUTED, nameX)
+    y += 2.2
+    pdf.setDrawColor(PHONE_RULE).setLineWidth(0.15).line(left, y, right, y)
+  }
+
+  const pages = pdf.getNumberOfPages()
+  for (let page = 1; page <= pages; page += 1) {
+    pdf.setPage(page).setFont('helvetica', 'normal').setFontSize(6.5).setTextColor(PHONE_MUTED)
+    pdf.text(t('admin.securityPdf.internalUse'), left, PHONE.height - PHONE.margin)
+    pdf.text(`${page} / ${pages}`, right, PHONE.height - PHONE.margin, { align: 'right' })
+  }
+  return pdf
+}
+
 export function createSecurityRosterPdf({ users, eventTitle, eventSlug, locale, t }) {
   return createSecurityTablePdf({
     title: t('admin.securityPdf.teamTitle'),
@@ -640,9 +831,17 @@ export async function downloadCheckinListPdf(options) {
       // Se imprime como LOCAL: mejor un papel sin registrar que ningún papel.
     }
   }
-  const pdf = createCheckinListPdf({ ...options, now, listMeta })
+  // Por defecto, para leer en el teléfono; `format: 'print'` da el A4
+  // apaisado con columnas para anotar a mano y la hoja de incidencias.
+  const print = options.format === 'print'
+  const pdf = print
+    ? createCheckinListPdf({ ...options, now, listMeta })
+    : createCheckinListPhonePdf({ ...options, now, listMeta })
   const partSuffix = options.partition?.from ? `-${options.partition.from}${options.partition.to}` : ''
-  downloadBlob(pdf.output('blob'), fileName(`listado-oficial${partSuffix}`.toLowerCase(), options.eventSlug))
+  downloadBlob(
+    pdf.output('blob'),
+    fileName(`listado-oficial${partSuffix}${print ? '-a4' : '-telefono'}`.toLowerCase(), options.eventSlug),
+  )
   return listMeta
 }
 

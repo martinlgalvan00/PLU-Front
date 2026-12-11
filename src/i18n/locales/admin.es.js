@@ -8088,6 +8088,11 @@ export default {
     incidentType: 'Tipo',
     incidentDetail: 'Qué pasó',
     incidentSupervisor: 'Resolución y supervisor',
+    phoneHowTo:
+      'Ordenado por nombre: buscá la letra o usá la lupa del lector de PDF, y cotejá los 4 últimos del DNI. Verde = puede pasar · rojo o tachado = no pasa · tildado = ya entró.',
+    formatLegend: 'Formato',
+    formatPhone: 'Teléfono',
+    formatPrint: 'A4 para imprimir',
     rangeLegend: 'Iniciales',
     rangeFrom: 'desde',
     rangeTo: 'hasta',
@@ -8129,8 +8134,8 @@ export default {
     historyToggle: 'Historial de escaneos',
     listToggle: 'Allowlist del evento',
     progressAria: 'Avance del ingreso',
-    paperTitle: 'Listado en papel',
-    paperHint: 'Respaldo si se cae todo: elegí las iniciales y descargá el PDF.',
+    paperTitle: 'Listado de respaldo',
+    paperHint: 'Si se cae todo: bajalo al teléfono para buscar por nombre, o en A4 para imprimir.',
     progressDone: 'ingresaron',
     progressOf: 'de {{total}}',
     // Cifras de la puerta. Cuentan credenciales de la lista (no escaneos):

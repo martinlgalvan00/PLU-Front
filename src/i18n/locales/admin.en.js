@@ -7960,6 +7960,11 @@ export default {
     incidentType: 'Type',
     incidentDetail: 'What happened',
     incidentSupervisor: 'Resolution and supervisor',
+    phoneHowTo:
+      'Sorted by name: jump to the letter or use the PDF viewer search, and check the last 4 of the ID. Green = can enter · red or crossed out = cannot · ticked = already in.',
+    formatLegend: 'Format',
+    formatPhone: 'Phone',
+    formatPrint: 'A4 to print',
     rangeLegend: 'Initials',
     rangeFrom: 'from',
     rangeTo: 'to',
@@ -8000,8 +8005,8 @@ export default {
     historyToggle: 'Scan history',
     listToggle: 'Event allowlist',
     progressAria: 'Entry progress',
-    paperTitle: 'Paper list',
-    paperHint: 'Backup if everything fails: pick the initials and download the PDF.',
+    paperTitle: 'Backup list',
+    paperHint: 'If everything fails: save it to your phone to search by name, or as A4 to print.',
     progressDone: 'checked in',
     progressOf: 'of {{total}}',
     metric: {
