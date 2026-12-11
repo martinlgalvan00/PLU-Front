@@ -1,0 +1,12 @@
+{
+  "name": "reel-qr",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "transcribe": "npx --yes hyperframes@0.9.41 transcribe raw/toma.mp4 -m medium -l es",
+    "dev": "npx --yes hyperframes@0.9.41 preview",
+    "check": "npx --yes hyperframes@0.9.41 check",
+    "render": "npx --yes hyperframes@0.9.41 render"
+  }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #05070a; }
+      #root { width: 100%; height: 100%; position: relative; }
+      #cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; z-index: 60; border-radius: 0;
+        background: #0b111a; }
+      #face-move { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }
+      #face-move video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      .face-placeholder { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(70% 45% at 50% 760px, #22344a 0%, #0b111a 70%); }
+      .face-placeholder i { position: absolute; left: 390px; top: 510px; width: 300px; height: 380px; border-radius: 150px; background: #2c425c; }
+      .face-placeholder b { position: absolute; left: 0; top: 930px; width: 1080px; text-align: center; font: 600 34px/1 "Poppins", sans-serif; letter-spacing: .2em; color: #8397ab; }
+    </style>
+  </head>
+  <body>
+    <!-- Reel "Así funciona tu QR" (9:16, pantalla partida). Generado por scripts/build.mjs: editar ahí. Ver SPEC.md. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="74.864" data-width="1080" data-height="1920">
+      <div id="abre" data-composition-id="abre" data-composition-src="compositions/abre.html"
+        data-start="0" data-duration="5.741" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 80"></div>
+      <div id="compra" data-composition-id="compra" data-composition-src="compositions/compra.html"
+        data-start="5.741" data-duration="9.65" data-track-index="2" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 11"></div>
+      <div id="venta" data-composition-id="venta" data-composition-src="compositions/venta.html"
+        data-start="15.391" data-duration="7.832" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 12"></div>
+      <div id="calor" data-composition-id="calor" data-composition-src="compositions/calor.html"
+        data-start="23.223" data-duration="8.559" data-track-index="2" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 13"></div>
+      <div id="atleta" data-composition-id="atleta" data-composition-src="compositions/atleta.html"
+        data-start="31.782" data-duration="8.923" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 14"></div>
+      <div id="mostrar" data-composition-id="mostrar" data-composition-src="compositions/mostrar.html"
+        data-start="40.705" data-duration="8.559" data-track-index="2" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 15"></div>
+      <div id="seguridad" data-composition-id="seguridad" data-composition-src="compositions/seguridad.html"
+        data-start="49.264" data-duration="6.377" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 16"></div>
+      <div id="verde" data-composition-id="verde" data-composition-src="compositions/verde.html"
+        data-start="55.641" data-duration="4.559" data-track-index="2" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 17"></div>
+      <div id="rojo" data-composition-id="rojo" data-composition-src="compositions/rojo.html"
+        data-start="60.2" data-duration="8.559" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 18"></div>
+      <div id="cierre" data-composition-id="cierre" data-composition-src="compositions/cierre.html"
+        data-start="68.759" data-duration="6.105" data-track-index="2" data-track-kind="graphics"
+        data-width="1080" data-height="1920" style="z-index: 89"></div>
+      <div id="cam">
+        <div id="face-move">
+        <div class="face-placeholder"><i></i><b data-layout-allow-occlusion>TU CÁMARA</b></div>
+        </div>
+      </div>
+      <div id="subtitulos" data-composition-id="subtitulos" data-composition-src="compositions/subtitulos.html"
+        data-start="0" data-duration="74.864" data-track-index="3" data-track-kind="captions"
+        data-width="1080" data-height="1920" style="z-index: 95"></div>
+      <audio id="sfx-0" src="assets/sfx-ui/tap.wav" data-start="7.071" data-duration="0.1" data-track-index="4" data-volume="0.12"></audio>
+      <audio id="sfx-1" src="assets/sfx-ui/tap.wav" data-start="9.541" data-duration="0.1" data-track-index="5" data-volume="0.12"></audio>
+      <audio id="sfx-2" src="assets/sfx-ui/tap.wav" data-start="11.001" data-duration="0.1" data-track-index="4" data-volume="0.12"></audio>
+      <audio id="sfx-3" src="assets/sfx-ui/tap.wav" data-start="17.311" data-duration="0.1" data-track-index="5" data-volume="0.12"></audio>
+      <audio id="sfx-4" src="assets/sfx-ui/tap.wav" data-start="24.223" data-duration="0.1" data-track-index="4" data-volume="0.12"></audio>
+      <audio id="sfx-5" src="assets/sfx-ui/tap.wav" data-start="42.455" data-duration="0.1" data-track-index="5" data-volume="0.12"></audio>
+      <audio id="sfx-6" src="assets/sfx/notice.wav" data-start="49.937" data-duration="0.19" data-track-index="4" data-volume="0.4"></audio>
+      <audio id="sfx-7" src="assets/sfx-ui/tap.wav" data-start="56.431" data-duration="0.1" data-track-index="5" data-volume="0.12"></audio>
+      <audio id="sfx-8" src="assets/sfx/checkin_ok.wav" data-start="56.534" data-duration="0.48" data-track-index="4" data-volume="0.4"></audio>
+      <audio id="sfx-9" src="assets/sfx/error.wav" data-start="60.423" data-duration="0.56" data-track-index="5" data-volume="0.4"></audio>
+      <audio id="sfx-10" src="assets/sfx-ui/tap.wav" data-start="65.73" data-duration="0.1" data-track-index="4" data-volume="0.12"></audio>
+      <audio id="sfx-11" src="assets/sfx/offline.wav" data-start="65.843" data-duration="0.33" data-track-index="5" data-volume="0.4"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      gsap.set("#face-move", { x: 0, y: 0, scale: 1 });
+      tl.to("#face-move", { ...{"x":-24.3,"y":-34.2,"scale":1.045}, duration: 5.741, ease: "none" }, 0);
+      tl.to("#face-move", { ...{"x":-24.3,"y":-34.2,"scale":1.045}, duration: 5.355, ease: "none" }, 69.509);
+      tl.to("#cam", { ...{"left":410,"top":1370,"width":260,"height":260,"borderRadius":130}, boxShadow: "0 0 0 6px #ffffff, 0 18px 40px rgba(16,30,48,.35)", duration: 0.75, ease: "power3.inOut" }, 5.741);
+      tl.to("#face-move", { ...{"x":-167,"y":-288,"scale":0.55}, duration: 0.75, ease: "power3.inOut" }, 5.741);
+      tl.to("#cam", { ...{"left":0,"top":0,"width":1080,"height":1920,"borderRadius":0}, boxShadow: "0 0 0 0px #ffffff, 0 0 0 rgba(16,30,48,0)", duration: 0.75, ease: "power3.inOut" }, 68.759);
+      tl.to("#face-move", { x: 0, y: 0, scale: 1, duration: 0.75, ease: "power3.inOut" }, 68.759);
+      tl.set({}, {}, 74.864);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

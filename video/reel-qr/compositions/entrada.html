@@ -1,0 +1,76 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #f5faff; }
+    .stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1210px; overflow: hidden; background: radial-gradient(110% 60% at 0% 0%, #101e30 0%, #05070a 64%); }
+    .win { position: absolute; left: 0; top: 312px; width: 1080px; height: 778px; overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 56px); mask-image: linear-gradient(to bottom, transparent 0, #000 56px); }
+    .drift { position: absolute; left: 0; top: 0; width: 1080px; height: 778px; }
+    .cam { position: absolute; left: 0; top: -312px; width: 1080px; height: 1920px; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 40px 80px rgba(0,0,0,.5); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #05070a; }
+    .screen video, .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); }
+    .txt { position: absolute; left: 72px; top: 168px; width: 936px; }
+    .k { margin: 0 0 12px; font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #75bfea; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 76px; line-height: .95; text-transform: uppercase; white-space: nowrap; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .seam { position: absolute; left: 0; top: 1090px; width: 1080px; height: 120px; background: #05070a; box-shadow: 0 -1px 0 rgba(220,231,240,.14); }
+    .flash { position: absolute; left: 0; top: 0; width: 1080px; height: 1210px; }
+    .flash > i { position: absolute; inset: 0; background: #f5faff; opacity: 0; }
+  </style>
+  <div id="root" data-composition-id="entrada" data-width="1080" data-height="1920">
+    <div id="entrada-stage" class="stage">
+      <div class="win">
+        <div id="entrada-drift" class="drift">
+        <div id="entrada-cam" class="cam">
+          <div class="phone">
+            <div class="screen">
+            <video id="entrada-v0" class="clip" src="assets/capturas/compra.mp4" muted playsinline
+              data-start="0" data-duration="4.6" data-media-start="13.35"></video>
+            <video id="entrada-v1" class="clip" src="assets/capturas/wallet.mp4" muted playsinline
+              data-start="4.6" data-duration="3.1" data-media-start="0"></video>
+            <img id="entrada-hold" class="clip" src="assets/stills/wallet-3.10.png" alt="" data-start="7.7" data-duration="1.314">
+              <div id="entrada-tap0" class="tap" style="left:350.88px;top:834.2px"></div>
+              <div id="entrada-tap1" class="tap" style="left:388.72px;top:978.68px"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="entrada-t0" class="txt clip" data-layout-allow-occlusion data-start="0.35" data-duration="8.664">
+        <div class="in">
+          <p class="k">Si compraste una entrada</p>
+          <h2 class="t"><span class="l"><span class="w"><span>Se</span></span> <span class="w"><span>habilita</span></span> <span class="w"><span>al</span></span> <span class="w"><span>pagar</span></span></span></h2>
+        </div>
+      </div>
+      <div class="seam"></div>
+      
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#entrada-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    gsap.set("#entrada-drift", { transformOrigin: "50% 45%" });
+    tl.set("#entrada-cam", {"x":-162.52,"y":-1042.78,"scale":1.3}, 0);
+    tl.to("#entrada-cam", { ...{"x":-189.54,"y":-1016.93,"scale":1.35}, duration: 0.5, ease: "power2.inOut" }, 2.49);
+    tl.set("#entrada-cam", {"x":-108.48,"y":-516.56,"scale":1.2}, 4.6);
+    tl.to("#entrada-cam", { ...{"x":-140.904,"y":-577.388,"scale":1.26}, duration: 2.9, ease: "none" }, 4.7);
+    tl.fromTo("#entrada-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.45, ease: "power3.out", stagger: 0.08 }, 0.35);
+    tl.fromTo("#entrada-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.35);
+    tl.fromTo("#entrada-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 0.57);
+    tl.to("#entrada-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 0.82);
+    tl.to("#entrada-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 1.12);
+    tl.fromTo("#entrada-tap1", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 1.75);
+    tl.to("#entrada-tap1", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 2);
+    tl.to("#entrada-tap1", { opacity: 0, duration: 0.2, ease: "power2.in" }, 2.3);
+    tl.fromTo("#entrada-drift", { scale: 1 }, { scale: 1.05, duration: 1.314, ease: "none" }, 7.7);
+    tl.fromTo("#entrada-stage", { y: -1210 }, { y: 0, duration: 0.5, ease: "power3.out" }, 0);
+    tl.set({}, {}, 9.014);
+    window.__timelines["entrada"] = tl;
+  </script>
+</template>
