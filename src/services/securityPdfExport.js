@@ -2,6 +2,9 @@ import { jsPDF } from 'jspdf'
 import { checkinTypeLabel } from './checkinScanService.js'
 import { checkinRowDoorState, formatCheckinRowDay } from './checkinWorkspaceService.js'
 import { downloadBlob } from './exportService.js'
+import { paperTypeLabel } from '../lib/paperTypeLabel.js'
+
+export { paperTypeLabel }
 
 const MARGIN = 12
 const LINE_HEIGHT = 3.9
@@ -301,18 +304,6 @@ function timeLabel(value, locale, now = new Date()) {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(date)
-}
-
-/**
- * Tipo de entrada para el papel: sin la aclaración entre paréntesis
- * ("Público general 1 día (incluye el ingreso…)" → "Público general 1 día").
- * Los días ya tienen su columna y la aclaración estiraba la fila a seis
- * renglones.
- */
-export function paperTypeLabel(label) {
-  const text = String(label ?? '')
-  const short = text.replace(/\s*\([^)]*\)?\s*$/, '').trim()
-  return short || text
 }
 
 function initialOf(name) {
