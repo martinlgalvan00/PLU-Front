@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   applyServerAdmissions,
   buildCheckinRows,
+  checkinRowDoorLabel,
+  checkinRowDoorState,
   filterCheckinRows,
+  formatDoorDayShort,
   formatCheckinRowDay,
   mapAllowlistToCheckinSources,
   summarizeCheckinRows,
@@ -343,6 +346,7 @@ describe('checkinWorkspaceService', () => {
       total: 4,
       ready: 1,
       inside: 1,
+      upcoming: 0,
       unpaid: 1,
       blocked: 1,
     })
@@ -350,6 +354,87 @@ describe('checkinWorkspaceService', () => {
       'espectador',
       'atleta',
     ])
+  })
+})
+
+describe('entradas pagas para otro día', () => {
+  // La víspera del torneo: todas las entradas pagas valen desde el día 1.
+  const VISPERA = new Date('2999-12-11T20:00:00Z')
+  const DIA_1 = new Date('2999-12-12T15:00:00Z')
+  const twoDays = {
+    id: 'tkt-2d',
+    type: 'espectador',
+    status: 'pagada',
+    dayIndexes: [0, 1],
+    validFrom: '2999-12-12T03:00:00.000Z',
+    validUntil: '2999-12-14T03:00:00.000Z',
+  }
+  const dayTwo = {
+    id: 'tkt-d2',
+    type: 'espectador',
+    status: 'pagada',
+    dayIndexes: [1],
+    validFrom: '2999-12-13T03:00:00.000Z',
+    validUntil: '2999-12-14T03:00:00.000Z',
+  }
+  const t = (key, params = {}) =>
+    Object.entries(params).reduce((text, [name, value]) => text.replace(`{{${name}}}`, value), key)
+
+  it('no las cuenta como "sin habilitar" ni como "no pueden entrar" antes de su día', () => {
+    const rows = [twoDays, dayTwo]
+    expect(rows.map((row) => checkinRowDoorState(row, VISPERA))).toEqual(['upcoming', 'upcoming'])
+    expect(summarizeCheckinRows(rows, eventDays, VISPERA)).toMatchObject({
+      ready: 0,
+      upcoming: 2,
+      pending: 0,
+    })
+    expect(summarizeTicketControl(rows, VISPERA)).toMatchObject({ upcoming: 2, blocked: 0 })
+    // Fechas lejanas: el filtro (que mira la hora real) da lo mismo.
+    expect(filterCheckinRows(rows, { status: 'upcoming' })).toHaveLength(2)
+    expect(filterCheckinRows(rows, { status: 'pending' })).toHaveLength(0)
+    expect(filterCheckinRows(rows, { status: 'blocked' })).toHaveLength(0)
+  })
+
+  it('el día 1 el pase de 2 días pasa y la del día 2 sigue esperando su día', () => {
+    expect(checkinRowDoorState(twoDays, DIA_1)).toBe('ready')
+    expect(checkinRowDoorState(dayTwo, DIA_1)).toBe('upcoming')
+  })
+
+  it('dice desde qué día vale, en la hora del evento', () => {
+    const label = (key, params) => (key === 'admin.checkinApp.rowStateFrom' ? `Desde ${params.date}` : key)
+    expect(checkinRowDoorLabel(dayTwo, label, { now: VISPERA })).toMatch(/^Desde \S+ 13\/12$/)
+    expect(checkinRowDoorLabel(twoDays, label, { now: VISPERA })).toMatch(/^Desde \S+ 12\/12$/)
+    // Sin fecha de inicio legible: el rótulo genérico.
+    expect(checkinRowDoorLabel({ ...dayTwo, validFrom: 'x' }, label, { state: 'upcoming' })).toBe(
+      'admin.checkinApp.rowState.upcoming',
+    )
+  })
+
+  it('arma "sáb 12/12" con barra y sin punto, en la hora del evento', () => {
+    // 12/12/2026 00:00 en Argentina es sábado; 03:00 UTC.
+    expect(formatDoorDayShort('2026-12-12T03:00:00.000Z')).toBe('sáb 12/12')
+    expect(formatDoorDayShort('2026-12-13T03:00:00.000Z', 'en')).toBe('Sun 13/12')
+    // 02:59 UTC del 12 todavía es viernes 11 en Argentina.
+    expect(formatDoorDayShort('2026-12-12T02:59:00.000Z')).toBe('vie 11/12')
+    expect(formatDoorDayShort('no es fecha')).toBe('')
+  })
+
+  it('una vencida sigue sin poder entrar y se rotula como vencida', () => {
+    const expired = { ...dayTwo, validFrom: '2000-01-01T03:00:00.000Z', validUntil: '2000-01-02T03:00:00.000Z' }
+    expect(checkinRowDoorState(expired)).toBe('expired')
+    expect(filterCheckinRows([expired], { status: 'blocked' })).toHaveLength(1)
+    expect(summarizeTicketControl([expired])).toMatchObject({ blocked: 1, upcoming: 0 })
+  })
+
+  it('una entrada cancelada no figura en la lista de la puerta', () => {
+    const rows = buildCheckinRows({
+      tickets: [
+        { id: 't-ok', eventSlug: 'pitbull-2026', status: 'pagada', attendeeName: 'A' },
+        { id: 't-x', eventSlug: 'pitbull-2026', status: 'cancelada', attendeeName: 'B' },
+      ],
+      eventSlug: 'pitbull-2026',
+    })
+    expect(rows.map((row) => row.id)).toEqual(['tkt-t-ok'])
   })
 })
 

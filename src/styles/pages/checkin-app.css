@@ -1464,6 +1464,10 @@
   background: var(--color-status-success);
 }
 
+.door-progress__seg--upcoming {
+  background: var(--color-brand-celeste);
+}
+
 .door-progress__seg--pending,
 .door-metric--pending dt::before {
   background: var(--color-warning, var(--plu-gold-400));

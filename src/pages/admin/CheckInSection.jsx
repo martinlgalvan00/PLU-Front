@@ -199,6 +199,17 @@ export default function CheckInSection({
           tone: 'success',
         },
         { label: t('admin.checkin.statDone'), value: workspace.statusCounts.done, tone: 'default' },
+        // Entradas pagas para un día que todavía no llegó: no son "sin
+        // habilitar". Sólo aparece si hay (antes del torneo, o el Día 1).
+        ...(workspace.statusCounts.upcoming > 0
+          ? [
+              {
+                label: t('admin.checkin.statUpcoming'),
+                value: workspace.statusCounts.upcoming,
+                tone: 'default',
+              },
+            ]
+          : []),
         {
           label: t('admin.checkin.statPending'),
           value: workspace.statusCounts.pending,
