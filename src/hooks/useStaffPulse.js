@@ -18,6 +18,8 @@ import { useBroadcastTopic } from './useBroadcastTopic.js'
 // Pasada la hora, se vuelve a mirar cada tanto por si el reloj del teléfono
 // se durmió (pantalla bloqueada): `setTimeout` largo no es confiable ahí.
 const RECHECK_MS = 30_000
+// Reintento de la cola mientras quede algo sin mandar.
+const RETRY_MS = 30_000
 // Lo que dura el "gracias" (el CSS lo desvanece en los últimos 220 ms).
 const THANKS_MS = 1_850
 
@@ -64,29 +66,50 @@ export function useStaffPulse({
   useEffect(() => subscribeDoorBusy(setDoorBusyState), [])
 
   // Un solo pedido en vuelo: varios avisos seguidos no multiplican lecturas.
+  // Un aviso que llega con una lectura en vuelo pide una más al terminar (esa
+  // lectura pudo salir antes del pedido nuevo).
   const checkingRef = useRef(false)
+  const recheckRef = useRef(false)
   const checkRequest = useCallback(async () => {
-    if (!active || unavailable || checkingRef.current) return
+    if (!active || unavailable) return
+    if (checkingRef.current) {
+      recheckRef.current = true
+      return
+    }
     checkingRef.current = true
     try {
-      const data = await fetchRequestRef.current(eventSlug)
-      const latest = data?.request ?? null
-      if (latest && pulseRequestApplies(latest, readPulseState(eventSlug, accountId))) {
-        setRequest(latest)
-      }
-    } catch {
-      // Sin señal o sin la migración: queda la pregunta de cada 40 minutos.
+      do {
+        recheckRef.current = false
+        try {
+          const data = await fetchRequestRef.current(eventSlug)
+          const latest = data?.request ?? null
+          if (latest && pulseRequestApplies(toLocalClock(latest, data?.serverNow), readPulseState(eventSlug, accountId))) {
+            setRequest(latest)
+          }
+        } catch {
+          // Sin señal o sin la migración: queda la pregunta de cada 40 minutos.
+        }
+      } while (recheckRef.current)
     } finally {
       checkingRef.current = false
     }
   }, [accountId, active, eventSlug, unavailable])
 
-  // No relee al volver a la pestaña: un pedido viejo no debe abrir nada, y el
-  // reloj de los 40 minutos ya cubre ese caso.
+  // Relee al abrir el puesto y al volver a la pantalla: un teléfono que recargó
+  // o tenía la pantalla bloqueada cuando se pidió el chequeo también lo ve. Un
+  // pedido de más de 15 min o ya contestado no abre nada (pulseRequestApplies).
   useBroadcastTopic(active ? `event-pulse:${eventSlug}` : null, ['pulse-request'], checkRequest, {
     enabled: active && !unavailable,
     refreshOnVisible: false,
   })
+  useEffect(() => {
+    void checkRequest()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkRequest()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [checkRequest])
 
   const flush = useCallback(async () => {
     if (!active) return
@@ -103,6 +126,14 @@ export function useStaffPulse({
     window.addEventListener('online', onOnline)
     return () => window.removeEventListener('online', onOnline)
   }, [active, flush])
+
+  // Mientras quede algo en la cola se reintenta solo: un wifi sin internet o un
+  // 5xx no disparan el evento `online`, y la respuesta no puede esperar 40 min.
+  useEffect(() => {
+    if (!active || queued === 0) return undefined
+    const timer = setInterval(() => void flush(), RETRY_MS)
+    return () => clearInterval(timer)
+  }, [active, flush, queued])
 
   // Reloj de la próxima pregunta.
   useEffect(() => {
@@ -182,6 +213,17 @@ export function useStaffPulse({
     queued,
     answer,
   }
+}
+
+/**
+ * El pedido trae la hora del servidor; se pasa al reloj del teléfono para
+ * compararla con la última respuesta guardada (también en hora del teléfono).
+ */
+function toLocalClock(request, serverNow) {
+  const server = Date.parse(serverNow)
+  const at = Date.parse(request.requestedAt)
+  if (!Number.isFinite(server) || !Number.isFinite(at)) return request
+  return { ...request, requestedAt: new Date(at - (server - Date.now())).toISOString() }
 }
 
 function safeDeviceId() {

@@ -8,6 +8,8 @@ export function pulseVerdict(data) {
   const reasons = []
   if (totals.openIssues > 0) reasons.push({ key: 'openIssues', count: totals.openIssues, tone: 'danger' })
   if (totals.latePeople > 0) reasons.push({ key: 'late', count: totals.latePeople, tone: 'warning' })
+  // Un área en turno con gente asignada y sin una sola respuesta: punto ciego.
+  if (totals.silentAreas > 0) reasons.push({ key: 'silentAreas', count: totals.silentAreas, tone: 'warning' })
   const missing = data.lastRequest?.missing?.length ?? 0
   if (missing > 0) reasons.push({ key: 'missing', count: missing, tone: 'warning' })
   if (totals.clientErrorsLastHour > 0) {

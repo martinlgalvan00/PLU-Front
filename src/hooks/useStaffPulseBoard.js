@@ -22,21 +22,32 @@ export function useStaffPulseBoard(eventSlug, onLoad = getStaffPulseBoard) {
   const inflightRef = useRef(null)
   const skewRef = useRef(0)
 
+  const againRef = useRef(false)
   const load = useCallback(async () => {
     if (document.visibilityState === 'hidden') return
-    // Un aviso que llega con una lectura en vuelo no la duplica: espera esa.
-    if (inflightRef.current) return inflightRef.current
+    // Un aviso que llega con una lectura en vuelo no la duplica, pero esa
+    // lectura pudo salir antes del cambio: se relee una vez más al terminar.
+    if (inflightRef.current) {
+      againRef.current = true
+      return inflightRef.current
+    }
     const run = (async () => {
       try {
-        const next = await onLoad(eventSlug)
-        const serverNow = Date.parse(next?.serverNow)
-        skewRef.current = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
-        setData(next)
-        setError(null)
-        setLoadedAt(Date.now())
-      } catch (loadError) {
-        setError(loadError)
+        do {
+          againRef.current = false
+          try {
+            const next = await onLoad(eventSlug)
+            const serverNow = Date.parse(next?.serverNow)
+            skewRef.current = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
+            setData(next)
+            setError(null)
+            setLoadedAt(Date.now())
+          } catch (loadError) {
+            setError(loadError)
+          }
+        } while (againRef.current && document.visibilityState !== 'hidden')
       } finally {
+        againRef.current = false
         inflightRef.current = null
         setLoading(false)
       }
