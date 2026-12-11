@@ -1,0 +1,72 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Poppins", sans-serif; color: #101e30; }
+    .ground, .band { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(110% 60% at 0% 0%, #ffffff 0%, #e6eef6 70%); }
+    .band { height: 620px; z-index: 5; -webkit-mask-image: linear-gradient(#000 0 540px, transparent 610px); mask-image: linear-gradient(#000 0 540px, transparent 610px); }
+    .cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 2; }
+    .phone { position: absolute; left: 190px; top: 500px; width: 701px; height: 1482px;
+      border-radius: 64px; background: #0b0f14; box-shadow: 0 0 0 1px rgba(220,231,240,.18), 0 30px 60px rgba(16,30,48,.18); }
+    .screen { position: absolute; left: 15px; top: 15px; width: 671px; height: 1452px; border-radius: 50px; overflow: hidden; background: #f5faff; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tap { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; opacity: 0;
+      background: rgba(16,30,48,.18); border: 3px solid rgba(16,30,48,.7); }
+    .txt { position: absolute; left: 90px; top: 180px; width: 900px; z-index: 6; }
+    .k { font-size: 28px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #194f91; margin: 0 0 18px; }
+    .t { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 96px; line-height: .94; text-transform: uppercase; }
+    .t .l { display: block; }
+    .t .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 4px; margin-bottom: -4px; }
+    .t .w > span { display: inline-block; }
+    .s { font-size: 30px; line-height: 1.3; font-weight: 500; color: #52667d; margin: 18px 0 0; max-width: 860px; white-space: nowrap; }
+    .flash { position: absolute; inset: 0; z-index: 9; background: #f5faff; opacity: 0; }
+    .floor { position: absolute; left: 0; top: 1330px; width: 1080px; height: 590px; z-index: 4; }
+    .floor > i { position: absolute; inset: 0; background: linear-gradient(rgba(5,7,10,0), #05070a 90px); }
+
+  </style>
+  <div id="root" data-composition-id="puerta" data-width="1080" data-height="1920">
+    <div class="ground"></div>
+    <div id="puerta-cam" class="cam">
+      <div class="phone">
+        <div class="screen">
+          <video id="puerta-v0" class="clip" src="assets/capturas/gate.mp4" muted playsinline
+            data-start="0" data-duration="6.05" data-media-start="1.75"></video>
+          <div id="puerta-tap0" class="tap" style="left:335.4px;top:782.6px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band"></div>
+    <div id="puerta-t0" class="txt clip" data-layout-allow-occlusion data-start="0.69" data-duration="2.58">
+      <div class="in">
+        <p class="k">Seguridad lee tu QR</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Confirma</span></span></span><span class="l"><span class="w"><span>tu</span></span> <span class="w"><span>nombre</span></span></span></h2>
+      </div>
+    </div>
+    <div id="puerta-t1" class="txt clip" data-layout-allow-occlusion data-start="3.55" data-duration="2.5">
+      <div class="in">
+        <p class="k">Ingreso registrado</p>
+        <h2 class="t"><span class="l"><span class="w"><span>Y</span></span> <span class="w"><span style="color:#217a45">entrás.</span></span></span></h2>
+      </div>
+    </div>
+    <div id="puerta-flash" class="flash clip" data-start="0" data-duration="0.35"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#puerta-cam", { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
+    tl.set("#puerta-cam", {"x":-1189.28,"y":-2504.32,"scale":3.2}, 0);
+    tl.to("#puerta-cam", { ...{"x":0,"y":0,"scale":1}, duration: 0.6, ease: "power3.out" }, 0.05);
+    tl.to("#puerta-cam", { ...{"x":-162.52,"y":-183.78,"scale":1.3}, duration: 0.6, ease: "power2.inOut" }, 1.64);
+    tl.to("#puerta-cam", { ...{"x":0,"y":0,"scale":1}, duration: 0.5, ease: "power2.inOut" }, 2.47);
+    tl.fromTo("#puerta-t0 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 0.69);
+    tl.fromTo("#puerta-t0 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.69);
+    tl.to("#puerta-t0 .in", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.07);
+    tl.fromTo("#puerta-t1 .w > span", { yPercent: 105 }, { yPercent: 0, duration: 0.47, ease: "power3.out", stagger: 0.1 }, 3.55);
+    tl.fromTo("#puerta-t1 .k", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 3.55);
+    tl.fromTo("#puerta-tap0", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.18, ease: "power2.out" }, 3.12);
+    tl.to("#puerta-tap0", { scale: 0.82, duration: 0.08, ease: "power1.inOut", yoyo: true, repeat: 1 }, 3.37);
+    tl.to("#puerta-tap0", { opacity: 0, duration: 0.2, ease: "power2.in" }, 3.67);
+    tl.fromTo("#puerta-flash", { opacity: 1 }, { opacity: 0, duration: 0.35, ease: "power2.out" }, 0);
+    
+    tl.set({}, {}, 6.05);
+    window.__timelines["puerta"] = tl;
+  </script>
+</template>

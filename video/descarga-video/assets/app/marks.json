@@ -1,0 +1,41 @@
+{
+  "size": {
+    "width": 390,
+    "height": 764
+  },
+  "scale": 2,
+  "file": "plu-arg-historia-pitbull-classic-2026-martina-rivas.mp4",
+  "marks": {
+    "scroll1": {
+      "t": 2.01
+    },
+    "tapShare": {
+      "t": 3.862,
+      "x": 0.3314,
+      "y": 0.6482
+    },
+    "modal": {
+      "t": 3.932
+    },
+    "progress": {
+      "t": 7.28
+    },
+    "ready": {
+      "t": 48.1
+    },
+    "scroll2": {
+      "t": 53.322
+    },
+    "tapSave": {
+      "t": 55.447,
+      "x": 0.5,
+      "y": 0.7229
+    },
+    "saved": {
+      "t": 55.459
+    },
+    "end": {
+      "t": 58.817
+    }
+  }
+}

@@ -1,0 +1,24 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    /* El resultado primero: el video «Compito en» a pantalla completa, que
+       después se mete en el teléfono (cae justo donde el teléfono lo muestra). */
+    #hk-card { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+    #hk-card video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; display: block; }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1080" data-height="1920" data-duration="1.8">
+    <div id="hk-card">
+      <video id="hk-video" class="clip" src="assets/app/historia.mp4" data-start="0" data-duration="1.8" data-media-start="0.9" muted playsinline></video>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#hk-card", { transformOrigin: "0 0" }, 0);
+    // Cámara sobre el video: un acercamiento corto que termina en el golpe del escudo.
+    tl.fromTo("#hk-card", { scale: 1.06, x: -32.4, y: -57.6 }, { scale: 1, x: 0, y: 0, duration: 1.0, ease: "power2.out" }, 0);
+    // Se achica hasta el reproductor del teléfono (contenido a 0,8: x 244, y 714,8, ancho 592).
+    tl.to("#hk-card", { scale: 0.5481, x: 244, y: 714.8, duration: 0.7, ease: "power3.inOut" }, 1.05);
+    tl.to("#hk-card", { opacity: 0, duration: 0.04 }, 1.74);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>
