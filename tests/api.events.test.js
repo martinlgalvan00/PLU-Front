@@ -198,7 +198,10 @@ describe('API administrativa de eventos', () => {
         'pagada',
         'confirmada',
       ])
-      expect(response.headers.get('cache-control')).toBe('no-store')
+      // 10 s en el CDN y sin stale: una oferta apagada no sigue a la venta.
+      expect(response.headers.get('cache-control')).toBe(
+        'public, max-age=0, s-maxage=10, stale-while-revalidate=0',
+      )
       expect(body.events[0]).toMatchObject({
         id: EVENT_ID,
         registration_opens_at: '2026-08-20T10:00:00-03:00',

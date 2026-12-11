@@ -167,6 +167,15 @@ export async function createSession({
   return { token, expiresAt }
 }
 
+function securityTitlesOf(user) {
+  const titles = Object.fromEntries(
+    (Array.isArray(user?.eventAccess) ? user.eventAccess : [])
+      .filter((grant) => grant?.eventSlug && grant?.securityTitle)
+      .map((grant) => [grant.eventSlug, grant.securityTitle]),
+  )
+  return Object.keys(titles).length > 0 ? { securityTitles: titles } : {}
+}
+
 export function serializeUser(user) {
   const profileName =
     user.profile?.displayName ??
@@ -204,12 +213,16 @@ export function serializeUser(user) {
     eventScoped,
     ...(eventScoped
       ? {
-          eventAccess: (user.eventAccess ?? []).map(({ eventId, eventSlug }) => ({
+          eventAccess: (user.eventAccess ?? []).map(({ eventId, eventSlug, securityTitle }) => ({
             eventId,
             eventSlug,
+            ...(securityTitle ? { securityTitle } : {}),
           })),
         }
       : {}),
+    // Función dentro de Seguridad por evento («Staff técnico»), para cualquier rol
+    // con el evento asignado. No es alcance: solo cómo se muestra la persona.
+    ...securityTitlesOf(user),
     // Zona del meet a la que está asignada la cuenta de seguridad. El panel la
     // usa para agrupar el equipo por zona; nulo mientras nadie la asignó.
     securityZoneId: user.securityZoneId ?? null,
@@ -279,16 +292,20 @@ export async function readSession({ prisma, token, now = new Date() }) {
     return null
   }
 
-  // Los eventos asignados se leen SOLO para cuentas de rol por evento: el resto del
-  // staff no toca la tabla (y funciona aunque la migración todavía no esté aplicada).
+  // Los eventos asignados se leen SOLO para cuentas de rol por evento y para el
+  // Administrador general (que puede figurar en el equipo de Seguridad de un
+  // evento, con su función). El resto del staff -- la cuenta de puerta en cada
+  // escaneo -- no toca la tabla. Sin relationJoins, un `include` sería otra
+  // consulta igual, pero para TODAS las cuentas: por eso va acá y acotado.
   const staffUser = session.user
   const eventScoped = isEventScopedRole(staffUser.accessRole ?? staffUser.role)
-  if (eventScoped) {
+  const generalAdmin = (staffUser.accessRole?.key ?? staffUser.role) === 'admin_plu_arg'
+  if (eventScoped || generalAdmin) {
     staffUser.eventAccess =
       typeof prisma.userEventAccess?.findMany === 'function'
         ? await prisma.userEventAccess.findMany({
             where: { userId: staffUser.id },
-            select: { eventId: true, eventSlug: true },
+            select: { eventId: true, eventSlug: true, securityTitle: true },
           })
         : (staffUser.eventAccess ?? [])
   }

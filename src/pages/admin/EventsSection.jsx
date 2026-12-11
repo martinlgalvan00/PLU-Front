@@ -409,6 +409,29 @@ function splitProtocolStep(text) {
   return cut < 0 ? [text, ''] : [text.slice(0, cut + 1), text.slice(cut + 2)]
 }
 
+/**
+ * Responsables de Seguridad de un evento (Administrador de Seguridad o
+ * Administrador general asignado), con su función en ESE evento («Staff
+ * técnico») o, si no tiene, el nombre del rol.
+ */
+function securityResponsibles(users, eventId, t) {
+  return (Array.isArray(users) ? users : [])
+    .map((user) => {
+      const key = user.roleKey ?? user.role
+      if (key !== 'coordinador_seguridad' && key !== 'admin_plu_arg') return null
+      const grant = (user.eventAccess ?? []).find((item) => item.eventId === eventId)
+      if (!grant) return null
+      return {
+        id: user.id,
+        name: user.name || user.email,
+        title:
+          grant.securityTitle ||
+          t(key === 'admin_plu_arg' ? 'admin.eventOrganizers.globalAdminTag' : 'admin.eventOrganizers.securityRoleTag'),
+      }
+    })
+    .filter(Boolean)
+}
+
 export default function EventsSection({
   adminEvents,
   /** Deep link `/admin/eventos/:slug`: abre el workspace de ese evento al entrar. */
@@ -434,6 +457,7 @@ export default function EventsSection({
   users = [],
   onCreateUser,
   onSetEventAccess,
+  onSetSecurityTitle,
   canEnableTickets = false,
   canSetTicketWindow = false,
   canViewScanReport = false,
@@ -2174,6 +2198,7 @@ export default function EventsSection({
                               <AdminEventTeamLive
                                 key={`team-${selectedEvent.id}`}
                                 canManageUsers={teamAccess}
+                                responsibles={securityResponsibles(users, selectedEvent.id, t)}
                                 eventId={selectedEvent.id}
                                 eventSlug={selectedEvent.slug}
                                 onAssignMember={onAssignSecurityZone}
@@ -2267,6 +2292,7 @@ export default function EventsSection({
                                 eventTitle={selectedEvent.title}
                                 onCreateOrganizer={onCreateUser}
                                 onSetEventAccess={onSetEventAccess}
+                                onSetSecurityTitle={onSetSecurityTitle}
                                 users={users}
                               />
                               <AdminEventOrganizersSection

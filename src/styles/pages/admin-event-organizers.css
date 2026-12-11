@@ -140,3 +140,98 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Función dentro de Seguridad («Staff técnico»): por evento y por persona. */
+.admin-event-organizers__who {
+  min-width: 0;
+}
+
+/* Nombre + función: si no entran en un renglón, el chip baja alineado. */
+.admin-event-organizers__who strong {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.admin-event-organizers__title {
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.6;
+  padding: 0 8px;
+  vertical-align: 1px;
+}
+
+.admin-event-organizers__actions {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.admin-event-organizers__edit {
+  color: var(--admin-ink);
+}
+
+.admin-event-organizers__list li[data-editing] {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.admin-event-organizers__title-form {
+  align-items: flex-end;
+  display: flex;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.admin-event-organizers__title-form label {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 4px;
+}
+
+.admin-event-organizers__title-form label span {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+}
+
+.admin-event-organizers__title-form input {
+  background: var(--admin-surface, transparent);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 8px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13.5px;
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.admin-event-organizers__title-form input:focus-visible {
+  outline: 2px solid var(--color-brand-celeste, #4aa8c9);
+  outline-offset: 1px;
+}
+
+@media (max-width: 560px) {
+  .admin-event-organizers__list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  /* En columna, el flex-basis sería alto: el formulario va a lo ancho. */
+  .admin-event-organizers__title-form,
+  .admin-event-organizers__title-form label {
+    flex: none;
+    width: 100%;
+  }
+
+  .admin-event-organizers__title-form {
+    justify-content: flex-start;
+  }
+}

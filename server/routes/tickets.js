@@ -185,6 +185,7 @@ import {
   scanTelemetryLimiter,
   staffLimiter,
   ticketMineLimiter,
+  ticketOrderLookupBucket,
   ticketOrderLookupLimiter,
   ticketPublicWriteLimiter,
 } from '../middleware/rateLimit.js'
@@ -1626,7 +1627,7 @@ export function createTicketRoutes({
     },
   )
 
-  router.get('/orders/lookup', ticketOrderLookupLimiter, async (req, res, next) => {
+  router.get('/orders/lookup', ticketOrderLookupBucket, async (req, res, next) => {
     try {
       const referenceResult = z.string().trim().min(1).max(60).safeParse(req.query.reference)
       if (!referenceResult.success) {

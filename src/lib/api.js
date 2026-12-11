@@ -417,6 +417,15 @@ export function setStaffUserEventAccessRequest(userId, eventIds) {
   return apiPut(`/api/users/${encodeURIComponent(userId)}/event-access`, { eventIds })
 }
 
+// Función dentro de Seguridad de un evento asignado («Staff técnico»). Vacía la
+// borra. No cambia permisos: solo cómo se muestra la persona en ese evento.
+export function setStaffUserEventSecurityTitleRequest(userId, eventId, securityTitle) {
+  return apiPut(
+    `/api/users/${encodeURIComponent(userId)}/event-access/${encodeURIComponent(eventId)}/security-title`,
+    { securityTitle: securityTitle || null },
+  )
+}
+
 export function deleteStaffUserRequest(userId) {
   return apiDelete(`/api/users/${encodeURIComponent(userId)}`)
 }
