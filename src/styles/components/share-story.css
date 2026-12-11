@@ -72,51 +72,71 @@
   width: 100%;
 }
 
-.share-story__video {
-  background: var(--plu-obsidian);
-}
-
 /* La variante anterior, velada, mientras se dibuja la nueva. */
 .share-story__image.is-stale {
   opacity: 0.45;
 }
 
-/* Mientras se codifica el video, la imagen queda de fondo y abajo corre el
-   avance: una cifra y una regla fina, sin spinner. */
-.share-story__progress {
-  background: linear-gradient(180deg, rgba(5, 7, 10, 0) 0%, rgba(5, 7, 10, 0.86) 70%);
-  bottom: 0;
-  display: grid;
-  gap: 10px;
-  inset-inline: 0;
-  padding: 48px 22px 22px;
-  pointer-events: none;
+.share-story__canvas {
+  inset: 0;
+  opacity: 0;
   position: absolute;
 }
 
-.share-story__progress-value {
-  color: var(--color-text-primary);
-  font-family: var(--font-headline);
-  font-size: 30px;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  letter-spacing: 0.02em;
-  line-height: 1;
+.share-story__image.share-story__canvas {
+  animation: none;
 }
 
-.share-story__progress-track {
+.share-story__canvas.is-live {
+  cursor: pointer;
+  opacity: 1;
+}
+
+/* Avance del archivo que se arma para compartir (el video final), aparte de
+   la vista previa, que ya corre: una regla fina y el estado. */
+.share-story__file {
+  align-items: center;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  margin-top: 4px;
+  min-height: 20px;
+  width: min(100%, 320px);
+}
+
+.share-story__file-track {
   background: rgba(220, 231, 240, 0.16);
   display: block;
   height: 2px;
   overflow: hidden;
+  width: 100%;
 }
 
-.share-story__progress-bar {
+.share-story__file-bar {
   background: var(--color-accent);
   display: block;
   height: 100%;
   transform-origin: left center;
   transition: transform 120ms linear;
+}
+
+.share-story__file-text {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 4px;
+  justify-content: center;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.share-story__file-text a {
+  color: var(--color-text-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Ver / pausar la vista previa del video. Quieto, el botón va abajo con
@@ -604,13 +624,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.share-story__preview-code {
-  color: var(--color-text-secondary);
-  display: block;
-  font-size: 11px;
-  margin-top: 4px;
-}
-
 /* Aviso bajo la vista previa: sin sonido, o que no pudo reproducirse. */
 .share-story__preview-note {
   color: var(--color-text-secondary);
@@ -620,10 +633,6 @@
   max-width: 100%;
   text-align: center;
   text-wrap: balance;
-}
-
-.share-story__preview-note.is-issue {
-  color: var(--plu-warning-400, #fbbf24);
 }
 
 .share-story__preview-note a {
