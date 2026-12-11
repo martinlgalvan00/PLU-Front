@@ -8300,8 +8300,8 @@ export default {
       expired: 'Vencida',
       blocked: 'Sin habilitar',
     },
-    // Paga y para otro día: dice desde cuándo vale, no "sin habilitar".
-    rowStateFrom: 'Desde {{date}}',
+    // Paga y para un día más adelante: "Habilitado" con la fecha (PDF/Excel).
+    rowStateFrom: 'Habilitado · desde {{date}}',
     doorColumn: 'Puerta',
     historyToggle: 'Historial de escaneos',
     listToggle: 'Allowlist del evento',
@@ -8336,6 +8336,7 @@ export default {
       zone: 'No abre este puesto',
       warmup: 'Sin entrada en calor hoy',
       not_yet: 'Todavía no vale',
+      notYetFrom: 'Vale desde {{date}}',
       expired: 'Fuera de fecha',
     },
     guideTab: 'Tutorial',

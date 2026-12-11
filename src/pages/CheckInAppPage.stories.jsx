@@ -215,9 +215,10 @@ export const Tickets = {
 }
 
 /**
- * La víspera del torneo: las entradas pagas valen desde mañana. Tienen que
- * decir "Desde sáb 12/12" en celeste y contar en "Otro día", no en el rojo de
- * "No pueden entrar". La cancelada no figura; la vencida sí.
+ * La víspera del torneo: las entradas pagas valen desde mañana. Dicen
+ * "Habilitado" (decisión del usuario, 11/12) con "Vale desde sáb 12/12" bajo
+ * el botón, no el rojo de "No pueden entrar". La cancelada no figura; la
+ * vencida sí.
  */
 const DAY_MS = 24 * 60 * 60 * 1000
 const startOfArgDay = (offsetDays) => {
@@ -281,7 +282,8 @@ export const EntradasVispera = {
   play: async ({ canvasElement }) => {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
     const canvas = within(canvasElement)
-    await waitFor(() => expect(canvas.getAllByText(/^Desde /).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByText(/^Vale desde /).length).toBe(6))
+    await expect(canvas.queryAllByText('Sin habilitar')).toHaveLength(0)
     await expect(canvas.queryByText('Carla Cancelada')).toBeNull()
   },
 }

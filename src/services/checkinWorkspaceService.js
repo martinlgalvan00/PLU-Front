@@ -44,16 +44,18 @@ function paidTicketValidity(row, now) {
  * (sin habilitar). La fila lo muestra así en vez del estado de pago, que
  * decía "Pagada" al lado de un filtro que dice "Habilitados".
  *
- * `upcoming` no es un rechazo: el día antes del torneo todas las entradas
- * están en ese estado, y contarlas como "sin habilitar" en rojo hacía creer
- * que cientos de entradas pagas tenían un problema. Hoy no pasan (la puerta
- * las frena igual), pero el día que dicen, sí.
+ * Decisión del usuario (11/12, víspera del Pitbull): la entrada paga que vale
+ * desde un día más adelante también es `ready` ("Habilitado"), no un estado
+ * aparte. Desde qué día vale lo dicen `checkinRowStartsOn` (debajo del botón,
+ * que sigue deshabilitado hasta esa hora) y el rótulo del PDF/Excel
+ * ("Habilitado · desde dom 13/12"). El escaneo lo sigue decidiendo el
+ * servidor con la vigencia real. `upcoming` queda sin uso.
  */
 export function checkinRowDoorState(row, now = new Date()) {
   if (row?.status === 'usada') return 'done'
   if (isReadyRow(row, now)) return 'ready'
   const validity = paidTicketValidity(row, now)
-  if (validity === TICKET_VALIDITY_STATUS.UPCOMING) return 'upcoming'
+  if (validity === TICKET_VALIDITY_STATUS.UPCOMING) return 'ready'
   if (row?.status === 'pendiente_pago') return 'unpaid'
   if (validity === TICKET_VALIDITY_STATUS.EXPIRED) return 'expired'
   return 'blocked'
@@ -97,11 +99,21 @@ export function formatDoorDayShort(value, locale = 'es') {
  */
 export function checkinRowDoorLabel(row, t, { now = new Date(), state, locale = 'es' } = {}) {
   const doorState = state ?? checkinRowDoorState(row, now)
-  if (doorState === 'upcoming') {
-    const date = formatDoorDayShort(row?.validFrom, locale)
+  if (doorState === 'ready' || doorState === 'upcoming') {
+    const date = checkinRowStartsOn(row, { now, locale })
     if (date) return t('admin.checkinApp.rowStateFrom', { date })
   }
   return t(`admin.checkinApp.rowState.${doorState}`)
+}
+
+/**
+ * Desde qué día vale una entrada paga que todavía no empezó ("sáb 12/12"), o
+ * null: dice "Habilitado", pero el sábado nadie tiene que dejar pasar a mano
+ * una del domingo.
+ */
+export function checkinRowStartsOn(row, { now = new Date(), locale = 'es' } = {}) {
+  if (paidTicketValidity(row, now) !== TICKET_VALIDITY_STATUS.UPCOMING) return null
+  return formatDoorDayShort(row?.validFrom, locale) || null
 }
 
 /** Estados que hoy no pasan por la puerta y no se resuelven esperando. */
