@@ -227,7 +227,7 @@ export function downloadCard(blob, filename = 'plu-arg-card.png') {
  * Comparte el Blob via Web Share API (mobile).
  * Si el browser no soporta la API, cae en descarga directa.
  * @param {Blob} blob
- * @param {string} [text] — mensaje del share (ya trae el @pluarg armado por
+ * @param {string} [text] — mensaje del share (ya trae el @powerlifting.united.ar armado por
  *   buildShareText en CardPreviewModal); es lo que Instagram/WhatsApp
  *   efectivamente muestran, no el `title` (la mayoría de las apps lo ignoran).
  * @param {string} [filename]
@@ -235,7 +235,7 @@ export function downloadCard(blob, filename = 'plu-arg-card.png') {
  */
 export async function shareCard(
   blob,
-  text = 'Mi inscripción PLU ARG @pluarg',
+  text = 'Mi inscripción PLU ARG @powerlifting.united.ar',
   filename = 'plu-arg-card.png',
 ) {
   const file = new File([blob], filename, { type: 'image/png' })
