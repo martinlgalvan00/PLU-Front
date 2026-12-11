@@ -4,6 +4,7 @@ import compression from 'compression'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { createHealthRoutes } from './routes/health.js'
+import { createClientErrorRoutes } from './routes/clientErrors.js'
 import { createPaymentRoutes } from './routes/payments.js'
 import { createEmailRoutes } from './routes/emails.js'
 import { createAuthRoutes } from './routes/auth.js'
@@ -102,6 +103,11 @@ export function createApp(deps = {}) {
     })
   app.use(healthRoutes())
   app.use('/api', healthRoutes())
+  // Errores del navegador -> logs (`client.error`). Sin base, siempre 204.
+  app.use(
+    '/api/client-errors',
+    createClientErrorRoutes(),
+  )
   app.use(
     '/api/internal',
     createInternalJobRoutes({

@@ -326,7 +326,7 @@
 .station-result__portrait {
   background: var(--admin-canvas);
   object-fit: cover;
-  object-position: center 30%;
+  object-position: 50% 20%;
 }
 
 .station-result__avatar {

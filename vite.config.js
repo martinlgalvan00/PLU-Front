@@ -144,6 +144,19 @@ export default defineConfig(({ mode }) => {
             if (id.includes('node_modules/html2canvas')) {
               return 'html2canvas'
             }
+            // Los que dibujan el QR, con nombre fijo para que el service
+            // worker los guarde al instalarse (checkinShellPrecache.js): la
+            // copia del QR sin señal los necesita y, si solo quedaban en caché
+            // por uso, un deploy les cambiaba el nombre y la copia salía sin QR.
+            if (id.includes('node_modules/qrcode/') || id.includes('node_modules/dijkstrajs/')) {
+              return 'qr-plain'
+            }
+            if (
+              id.includes('node_modules/qr-code-styling/') ||
+              id.includes('node_modules/qrcode-generator/')
+            ) {
+              return 'qr-styled'
+            }
           },
         },
       },

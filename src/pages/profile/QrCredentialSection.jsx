@@ -29,7 +29,12 @@ import {
   useCompetitorCredentialExport,
   verifyLabelKey,
 } from '../../hooks/useCompetitorCredentialExport.js'
-import { formatStoryDateRange, storyCardFilename, storyCountdown } from '../../services/storyCardService.js'
+import {
+  formatStoryDateRange,
+  storyCardFilename,
+  storyCountdown,
+  storyShareOpen,
+} from '../../services/storyCardService.js'
 import { storyCompeteCountdown, storyScheduleSlot } from '../../services/competeDayStory.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
 import { formatShortDate, formatShortStamp } from '../../lib/format.js'
@@ -382,17 +387,21 @@ export default function QrCredentialSection({
       footerRight: t('shareStory.footerRight'),
     }
     const designs = []
-    if (primaryMeet?.event) {
-      // Mismo respaldo que la página: sin catálogo de la API, el calendario local.
-      const catalog = events.length ? events : UPCOMING_EVENTS
-      const event = catalog.find(
-        (item) =>
-          (primaryMeet.eventId && item.id === primaryMeet.eventId) ||
-          (primaryMeet.eventSlug && item.slug === primaryMeet.eventSlug),
-      )
+    // Mismo respaldo que la página: sin catálogo de la API, el calendario local.
+    const catalog = events.length ? events : UPCOMING_EVENTS
+    const event = primaryMeet?.event
+      ? catalog.find(
+          (item) =>
+            (primaryMeet.eventId && item.id === primaryMeet.eventId) ||
+            (primaryMeet.eventSlug && item.slug === primaryMeet.eventSlug),
+        )
+      : null
+    const startsAt = event?.startsAt ?? primaryMeet?.eventStartsAt ?? event?.dateISO
+    // «Compito en» se habilita un mes antes del torneo: inscripto a uno de
+    // marzo, en diciembre todavía no hay historia que compartir.
+    if (primaryMeet?.event && storyShareOpen(startsAt)) {
       const facts = competitorFacts(primaryMeet, { locale })
       const place = [event?.venue, event?.location].filter(Boolean).join(' · ')
-      const startsAt = event?.startsAt ?? primaryMeet.eventStartsAt ?? event?.dateISO
       // Con día asignado se cuenta hasta SU día ("Mañana compito", "Compito el
       // domingo"): en un torneo de dos días, el del domingo leía "Es mañana".
       // Se cuenta el día en que se abre el modal: cada uno ve lo que falta hoy.
@@ -452,6 +461,13 @@ export default function QrCredentialSection({
             headlineTop: t('shareStory.pluHeadlineTop'),
             headlineBottom: t('shareStory.pluHeadlineBottom'),
             detail: validUntil ? t('account.qr.validUntil', { date: validUntil }) : '',
+            validThrough: t('shareStory.pluValidThrough'),
+          },
+          // La gala de la afiliación: el año es su acto III y el vencimiento,
+          // la última línea del afiche.
+          membership: {
+            season: credentialSeasonYear,
+            validUntil: membership?.expirationDate ?? null,
           },
         },
       })
@@ -463,6 +479,7 @@ export default function QrCredentialSection({
     events,
     hasCredential,
     locale,
+    membership?.expirationDate,
     membershipCurrent,
     myResults,
     primaryMeet,

@@ -20,7 +20,10 @@ function triggerDownload(blob, filename) {
   link.href = url
   link.download = filename
   link.click()
-  URL.revokeObjectURL(url)
+  // No en el mismo tick: Safari de iPhone lee el archivo después (pregunta
+  // "¿Descargar?" o abre la vista previa) y con el enlace ya liberado la
+  // descarga fallaba sin aviso. Mismo margen que FileSaver.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export function createCsv(filename, rows) {

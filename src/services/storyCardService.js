@@ -833,6 +833,20 @@ export function isEventStory(data) {
   return data?.kind === 'event' && Boolean(data?.event?.title)
 }
 
+/**
+ * Si la pieza es "Soy atleta PLU" (la afiliación vigente) con su titular: desde
+ * el 11/12 es la misma gala cinematográfica que "Compito en", con su propio
+ * guion (el escudo PLU solo, el atleta, la temporada y el afiche).
+ */
+export function isPluStory(data) {
+  return data?.kind === 'plu' && Boolean(data?.labels?.headlineBottom)
+}
+
+/** Las piezas que son la gala cinematográfica: un solo video, sin estilos. */
+export function isGalaStory(data) {
+  return isEventStory(data) || isPluStory(data)
+}
+
 /** Un estilo de los ofrecidos (cualquier otro valor cae en el de base). */
 // Perfiles de intensidad: el mismo guion (los tiempos no cambian, así el
 // video sirve para cualquier canción sin depender de un BPM), con más o
@@ -3253,8 +3267,8 @@ export async function prepareStoryScene(data, { duration } = {}) {
   // los que vienen "Próximamente" también, para su miniatura).
   const load =
     DESIGN_MODULES[data.design] ??
-    (isEventStory(data) && storyMode(data.mode) === 'estetico' ? CINEMATIC_MODULE : null)
-  if (load && isEventStory(data)) {
+    (isGalaStory(data) && storyMode(data.mode) === 'estetico' ? CINEMATIC_MODULE : null)
+  if (load && isGalaStory(data)) {
     const { prepareDesignScene } = await load()
     return prepareDesignScene(data, { duration: storyDuration(duration) })
   }
@@ -3570,6 +3584,36 @@ export function storyDaysUntil(startsAt, endsAt = null, now = Date.now()) {
   const end = argentineDay(endsAt) ?? start
   if (today > Math.max(start, end)) return null
   return Math.max(0, start - today)
+}
+
+/**
+ * Día (en Argentina) desde el que se puede compartir la historia de un
+ * evento: un mes de calendario antes de que empiece (06/03 → 06/02; si el
+ * mes anterior es más corto, su último día). Sin fecha, null: no se traba.
+ */
+export function storyShareOpensOn(startsAt) {
+  const start = argentineDay(startsAt)
+  if (start == null) return null
+  const date = new Date(start * DAY_MS)
+  const day = date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() - 1)
+  const lastOfMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+  date.setUTCDate(Math.min(day, lastOfMonth))
+  return Math.round(date.getTime() / DAY_MS)
+}
+
+/**
+ * Pedido del 11/12: la historia de un evento («Compito en», «Tengo mi
+ * entrada») se habilita un mes antes, aunque la inscripción o la entrada
+ * sean de mucho antes; anunciarlo con meses de anticipación no tenía sentido.
+ * Sin fecha conocida no se traba (no se puede saber cuándo abre).
+ */
+export function storyShareOpen(startsAt, now = Date.now()) {
+  const opens = storyShareOpensOn(startsAt)
+  const today = argentineDay(now)
+  if (opens == null || today == null) return true
+  return today >= opens
 }
 
 /**

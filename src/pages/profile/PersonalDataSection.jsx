@@ -35,6 +35,7 @@ import {
   sameCoachAnswer,
 } from '../../lib/athleteCoach.js'
 import DocumentPackSection from './DocumentPackSection.jsx'
+import PhotoOrInitials from '../../components/ui/PhotoOrInitials.jsx'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const RING_RADIUS = 48
@@ -260,7 +261,14 @@ export default function PersonalDataSection({
     setPhotoPreview(URL.createObjectURL(file))
     setPhotoStatus('uploading')
     setPhotoError('')
-    const result = await onUpdatePhoto(athlete.id, file)
+    let result
+    try {
+      result = await onUpdatePhoto(athlete.id, file)
+    } catch {
+      // Una falla que no es de la API (sin señal, no bajó un módulo) no puede
+      // dejar la foto en "subiendo" con el botón trabado hasta recargar.
+      result = { error: t('account.personalData.photoUploadFailed') }
+    }
     if (result?.error) {
       setPhotoStatus('error')
       setPhotoError(result.error)
@@ -543,11 +551,10 @@ export default function PersonalDataSection({
               }
             >
               <span className="account-photo__avatar-frame">
-                {photoPreview || athlete.photoUrl ? (
-                  <img src={photoPreview || athlete.photoUrl} alt="" />
-                ) : (
-                  <span aria-hidden>{initials(athlete.fullName)}</span>
-                )}
+                <PhotoOrInitials
+                  src={photoPreview || athlete.photoUrl}
+                  fallback={<span aria-hidden>{initials(athlete.fullName)}</span>}
+                />
                 <span className="account-photo__scrim" aria-hidden>
                   <Camera size={20} strokeWidth={1.75} />
                 </span>

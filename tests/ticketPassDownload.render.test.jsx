@@ -117,6 +117,36 @@ describe('descargar entrada', () => {
     expect(buildCardFilename).toHaveBeenCalledWith('Julián Mas', 'pitbull-classic-2026', 'PLU-0001')
   })
 
+  it('si el QR cambia con la pantalla abierta, la imagen se vuelve a armar (no baja el QR viejo)', async () => {
+    const first = new Blob(['qr-viejo'], { type: 'image/png' })
+    const second = new Blob(['qr-nuevo'], { type: 'image/png' })
+    generateEventCard.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+
+    const view = renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
+    await waitFor(() => expect(downloadCard).toHaveBeenCalledWith(first, expect.any(String)))
+    expect(generateEventCard).toHaveBeenCalledWith(expect.anything(), { scale: 3 })
+
+    // Reemisión: mismo id, código, titular y estado; cambia solo el QR.
+    view.rerender(
+      <I18nProvider>
+        <TicketPurchaseSection
+          editorial
+          showPassPreview={false}
+          event={event}
+          pricing={pricing}
+          tickets={[ticket({ qrToken: 'qr-2' })]}
+          createdOrder={order()}
+          onSubmit={() => {}}
+          onUploadPaymentProof={() => {}}
+        />
+      </I18nProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
+    await waitFor(() => expect(downloadCard).toHaveBeenLastCalledWith(second, expect.any(String)))
+    expect(generateEventCard).toHaveBeenCalledTimes(2)
+  })
+
   it('muestra el código de puerta y, si no puede abrir la impresión, descarga el mismo pase', async () => {
     const blob = new Blob(['png'], { type: 'image/png' })
     generateEventCard.mockResolvedValue(blob)

@@ -16,6 +16,7 @@ import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { getMembershipByCodeOrToken } from '../services/athleteApi.js'
 import { ticketValidityStatus } from '../lib/ticketValidity.js'
 import { speakDoorCode } from '../lib/doorCodeSpeech.js'
+import PhotoOrInitials from '../components/ui/PhotoOrInitials.jsx'
 
 const VERDICT_META = {
   valid: {
@@ -234,7 +235,7 @@ function PreviewCredentialEasterEgg({ code }) {
 function AthletePortrait({ name, photoUrl }) {
   return (
     <span className={`credential-page__photo${photoUrl ? ' has-photo' : ''}`} aria-hidden>
-      {photoUrl ? <img src={photoUrl} alt="" /> : initials(name)}
+      <PhotoOrInitials src={photoUrl} fallback={initials(name)} />
     </span>
   )
 }

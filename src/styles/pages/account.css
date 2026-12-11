@@ -96,6 +96,7 @@
 .account-hero__avatar img {
   height: 100%;
   object-fit: cover;
+  object-position: 50% 20%;
   width: 100%;
 }
 
@@ -2143,6 +2144,7 @@
 .account-photo__avatar img {
   height: 100%;
   object-fit: cover;
+  object-position: 50% 20%;
   width: 100%;
 }
 

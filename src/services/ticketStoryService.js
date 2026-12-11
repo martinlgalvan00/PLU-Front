@@ -1,4 +1,4 @@
-import { formatStoryDateRange, storyCardFilename, storyCountdown } from './storyCardService.js'
+import { formatStoryDateRange, storyCardFilename, storyCountdown, storyShareOpen } from './storyCardService.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -23,6 +23,8 @@ export function ticketStoryDesigns(
     const endsAt = catalog?.endsAt ?? null
     const last = Date.parse(endsAt ?? startsAt ?? '')
     if (Number.isFinite(last) && last + DAY_MS < now) continue
+    // Se habilita un mes antes del evento (storyShareOpen).
+    if (!storyShareOpen(startsAt, now)) continue
     seen.add(key)
     const year = new Date(Number.isFinite(last) ? last : now).getFullYear()
     const ticket = wallet.tickets?.[0]

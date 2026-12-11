@@ -8,6 +8,8 @@ import {
   storyDaysUntil,
   storyDuration,
   storyScript,
+  storyShareOpen,
+  storyShareOpensOn,
   storyStillTime,
 } from '../src/services/storyCardService.js'
 
@@ -160,5 +162,32 @@ describe('cuenta regresiva de la historia', () => {
       value: '',
     })
     expect(storyCountdown(null, null, { t, now })).toBeNull()
+  })
+})
+
+describe('la historia de un evento se habilita un mes antes', () => {
+  const at = (iso) => Date.parse(iso)
+  const day = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000)
+  const barbell = '2027-03-06T14:41:00-03:00'
+
+  it('abre el mismo día del mes anterior, en días de Argentina', () => {
+    expect(storyShareOpensOn(barbell)).toBe(day('2027-02-06'))
+    // El mes anterior es más corto: su último día.
+    expect(storyShareOpensOn('2027-03-31T10:00:00-03:00')).toBe(day('2027-02-28'))
+    // Enero cruza de año.
+    expect(storyShareOpensOn('2027-01-15T10:00:00-03:00')).toBe(day('2026-12-15'))
+    expect(storyShareOpensOn(null)).toBeNull()
+  })
+
+  it('inscripto a un torneo de marzo, en diciembre todavía no hay historia', () => {
+    expect(storyShareOpen(barbell, at('2026-12-11T12:00:00-03:00'))).toBe(false)
+    expect(storyShareOpen(barbell, at('2027-02-05T23:30:00-03:00'))).toBe(false)
+    expect(storyShareOpen(barbell, at('2027-02-06T00:05:00-03:00'))).toBe(true)
+    expect(storyShareOpen(barbell, at('2027-03-07T12:00:00-03:00'))).toBe(true)
+  })
+
+  it('el Pitbull ya está dentro del mes; sin fecha no se traba', () => {
+    expect(storyShareOpen('2026-12-12T09:00:00-03:00', at('2026-12-11T12:00:00-03:00'))).toBe(true)
+    expect(storyShareOpen(null, at('2026-12-11T12:00:00-03:00'))).toBe(true)
   })
 })
