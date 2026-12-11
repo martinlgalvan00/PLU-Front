@@ -6,7 +6,7 @@ const brand = {
   brandTop: 'POWERLIFTING UNITED',
   brandBottom: 'ARGENTINA',
   season: 'TEMPORADA 2026',
-  footerLeft: 'plu-arg.com',
+  footerLeft: 'powerliftingunited.ar',
   footerRight: '@powerlifting.united.ar',
 }
 
