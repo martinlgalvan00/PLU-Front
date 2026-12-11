@@ -39,8 +39,8 @@ import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
 import {
-  checkinRowDoorLabel,
   checkinRowDoorState,
+  checkinRowStartsOn,
   formatCheckinRowDay,
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
@@ -955,8 +955,10 @@ export default function CheckInAppPage({
                   render: (row) => {
                     const state = checkinRowDoorState(row)
                     return (
+                      // "Habilitado" a secas: desde qué día vale va debajo del
+                      // botón (la columna es angosta y la pastilla se cortaba).
                       <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
-                        {checkinRowDoorLabel(row, t, { state, locale })}
+                        {t(`admin.checkinApp.rowState.${state}`)}
                       </Pill>
                     )
                   },
@@ -987,8 +989,10 @@ export default function CheckInAppPage({
                     // motivo va debajo del botón. Sin pagar, la pastilla de
                     // estado ya lo dice y no se repite.
                     const reason = workspace.admitBlockReason(row)
-                    const reasonText =
-                      reason && reason !== 'status' && reason !== 'permission'
+                    const startsOn = reason === 'not_yet' ? checkinRowStartsOn(row, { locale }) : null
+                    const reasonText = startsOn
+                      ? t('admin.checkinApp.blockReason.notYetFrom', { date: startsOn })
+                      : reason && reason !== 'status' && reason !== 'permission'
                         ? t(`admin.checkinApp.blockReason.${reason}`)
                         : null
                     const reasonId = reasonText ? `checkin-block-${row.id}` : undefined

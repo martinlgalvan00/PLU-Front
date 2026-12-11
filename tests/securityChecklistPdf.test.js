@@ -52,7 +52,7 @@ describe('planilla de control en PDF', () => {
     expect(counts).toEqual({ done: 2, ready: 1, upcoming: 0, unpaid: 1, expired: 0, blocked: 0 })
   })
 
-  it('una entrada paga para otro día no sale tachada ni en rojo: dice desde cuándo vale', () => {
+  it('una entrada paga para otro día sale habilitada, no tachada: dice desde cuándo vale', () => {
     // Lista bajada la víspera (11/12): la entrada vale desde el 12/12.
     const eve = new Date('2026-12-11T23:00:00Z')
     const upcoming = {
@@ -71,9 +71,9 @@ describe('planilla de control en PDF', () => {
     const row = built.tableRows.find((item) => !item.divider)
     expect(row.mark).toBeNull()
     expect(row.muted).toBe(false)
-    expect(row.state).toBe('upcoming')
+    expect(row.state).toBe('ready')
     expect(row.cells[8]).toBe('admin.checkinApp.rowStateFrom')
-    expect(built.counts).toMatchObject({ upcoming: 1, blocked: 0, ready: 0 })
+    expect(built.counts).toMatchObject({ upcoming: 0, blocked: 0, ready: 1 })
     // El teléfono la dibuja con su tono (cuatro cifras) sin romperse.
     const pdf = createCheckinListPhonePdf({ rows: [upcoming, ...rows], eventDays: [], eventTitle: 'Evento', locale: 'es', t, now: eve })
     expect(pdf.getNumberOfPages()).toBeGreaterThan(0)

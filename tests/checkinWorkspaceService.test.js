@@ -4,6 +4,7 @@ import {
   buildCheckinRows,
   checkinRowDoorLabel,
   checkinRowDoorState,
+  checkinRowStartsOn,
   filterCheckinRows,
   formatDoorDayShort,
   formatCheckinRowDay,
@@ -380,24 +381,29 @@ describe('entradas pagas para otro día', () => {
   const t = (key, params = {}) =>
     Object.entries(params).reduce((text, [name, value]) => text.replace(`{{${name}}}`, value), key)
 
-  it('no las cuenta como "sin habilitar" ni como "no pueden entrar" antes de su día', () => {
+  // Decisión del usuario (11/12): antes de su día ya dicen "Habilitado"; la
+  // fecha va aparte (`checkinRowStartsOn`) y el escaneo espera su vigencia.
+  it('antes de su día ya cuentan como habilitadas, no como "sin habilitar"', () => {
     const rows = [twoDays, dayTwo]
-    expect(rows.map((row) => checkinRowDoorState(row, VISPERA))).toEqual(['upcoming', 'upcoming'])
+    expect(rows.map((row) => checkinRowDoorState(row, VISPERA))).toEqual(['ready', 'ready'])
     expect(summarizeCheckinRows(rows, eventDays, VISPERA)).toMatchObject({
-      ready: 0,
-      upcoming: 2,
+      ready: 2,
+      upcoming: 0,
       pending: 0,
     })
-    expect(summarizeTicketControl(rows, VISPERA)).toMatchObject({ upcoming: 2, blocked: 0 })
+    expect(summarizeTicketControl(rows, VISPERA)).toMatchObject({ ready: 2, upcoming: 0, blocked: 0 })
     // Fechas lejanas: el filtro (que mira la hora real) da lo mismo.
-    expect(filterCheckinRows(rows, { status: 'upcoming' })).toHaveLength(2)
+    expect(filterCheckinRows(rows, { status: 'ready' })).toHaveLength(2)
     expect(filterCheckinRows(rows, { status: 'pending' })).toHaveLength(0)
     expect(filterCheckinRows(rows, { status: 'blocked' })).toHaveLength(0)
+    expect(checkinRowStartsOn(dayTwo, { now: VISPERA })).toMatch(/^\S+ 13\/12$/)
   })
 
-  it('el día 1 el pase de 2 días pasa y la del día 2 sigue esperando su día', () => {
+  it('el día 1 las dos dicen "Habilitado"; solo la del día 2 conserva su fecha', () => {
     expect(checkinRowDoorState(twoDays, DIA_1)).toBe('ready')
-    expect(checkinRowDoorState(dayTwo, DIA_1)).toBe('upcoming')
+    expect(checkinRowDoorState(dayTwo, DIA_1)).toBe('ready')
+    expect(checkinRowStartsOn(twoDays, { now: DIA_1 })).toBeNull()
+    expect(checkinRowStartsOn(dayTwo, { now: DIA_1 })).toMatch(/13\/12$/)
   })
 
   it('dice desde qué día vale, en la hora del evento', () => {
