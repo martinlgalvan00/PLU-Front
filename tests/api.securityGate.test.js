@@ -507,12 +507,17 @@ describe('cuenta de puerta en el login general', () => {
     })
 
     describe('Administrador de Seguridad (coordinador_seguridad)', () => {
-      async function loginCoordinator({ eventSlug, access = ['pitbull-classic-2026'], key = 'coordinador_seguridad' } = {}) {
+      async function loginCoordinator({
+        eventSlug,
+        access = ['pitbull-classic-2026'],
+        key = 'coordinador_seguridad',
+        panelPassword = 'clave-del-panel-que-no-usa',
+      } = {}) {
         const globalRole = ['admin_plu_arg', 'admin_maximal'].includes(key)
         const coordinator = {
           id: 'usr-coord',
           email: 'coord@pluarg.test',
-          passwordHash: await hashPassword('clave-del-panel-que-no-usa'),
+          passwordHash: panelPassword ? await hashPassword(panelPassword) : null,
           role: globalRole ? key : 'operador_plu_arg',
           status: 'active',
           profile: { firstName: 'Fran', lastName: 'Coord' },
@@ -544,6 +549,18 @@ describe('cuenta de puerta en el login general', () => {
       it('entra desde el link del evento que tiene asignado', async () => {
         const { status } = await loginCoordinator({ eventSlug: 'pitbull-classic-2026' })
         expect(status).toBe(200)
+      })
+
+      // Alta del 11/12 (atletas que pasan a Administrador de Seguridad): la
+      // cuenta del panel no tiene clave propia, solo abre con la de atleta.
+      it('sin clave de panel, entra con la de atleta desde el link de su evento', async () => {
+        const { status } = await loginCoordinator({ eventSlug: 'pitbull-classic-2026', panelPassword: null })
+        expect(status).toBe(200)
+      })
+
+      it('sin clave de panel, tampoco entra desde /acceder', async () => {
+        const { status } = await loginCoordinator({ panelPassword: null })
+        expect(status).toBe(401)
       })
 
       it('no entra desde /acceder (sin evento)', async () => {
