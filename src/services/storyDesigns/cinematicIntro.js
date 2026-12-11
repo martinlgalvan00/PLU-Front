@@ -3,7 +3,6 @@ import { CURVES, cubicBezier, smootherstep, speedOf } from './cinematicMotion.js
 import { drawContained } from './common.js'
 import {
   buildEmblemDust,
-  cutFace,
   DISSOLVE_SPAN,
   drawEmblemDust,
   heroFaceAt,
@@ -102,6 +101,35 @@ const RISE = cubicBezier(0.5, 0, 0.85, 0.45)
 // después sale el segundo (s, a tempo 1).
 const LIFT = Object.freeze({ gather: 0.18, recede: 0.14, stagger: 0.06 })
 
+// La salida por profundidad (11/12): la cámara avanza por el hueco entre los
+// dos escudos. Cada uno se abre hacia su costado, crece (pasa cerca de la
+// lente) y gira hacia afuera; acelera hasta salir de cuadro entero, nítido.
+const PART = cubicBezier(0.55, 0, 0.75, 0.62)
+// La salida por luz (elegante): un reflejo largo los cruza, la luz los funde
+// y un puente de luz horizontal nace entre los dos y baja al atleta.
+const FUSE = cubicBezier(0.4, 0, 0.6, 1)
+
+// El bisel (11/12, la apertura): un aro de reloj con su graduación, enorme y
+// nítido (vectorial: no agranda ningún archivo), inclinado en el espacio, que
+// gira, se endereza y se cierra sobre el escudo del torneo hasta volverse su
+// aro en el golpe. Un brillo recorre las marcas.
+//   radius: de dónde arranca (fracción del ancho) · tilt: inclinación inicial
+//   ticks: marcas (cada `major`, una larga) · spin: cuánto gira hasta el golpe
+const BEZEL = Object.freeze({
+  radius: 0.47,
+  tilt: 1.08,
+  ticks: 120,
+  major: 10,
+  spin: 1.1,
+  long: 44,
+  short: 18,
+  first: 0.85,
+  fade: 0.5,
+})
+// Los caminos propios de cada escudo después del golpe: el del torneo baja en
+// arco hacia su lugar y el de PLU sube por arriba, girando desde el canto.
+const UNFOLD = 0.95
+
 // Ya asentados: la luz rasante da una vuelta entera al filo (un anillo de luz
 // que lo recorre) y los escudos flotan apenas, cada uno con su ritmo.
 const SHOWCASE = Object.freeze({ ring: Math.PI * 2, rim: 0.45, float: 7, rate: 1.7 })
@@ -139,7 +167,9 @@ const SPARKS = 2
 // La lámina de co-marca: en la apertura los escudos van al 90 % de su tamaño
 // con aire entre ellos y un filete vertical de luz en el medio. `lockup` no
 // toca las escalas de `marks`, que el afiche del cierre también usa.
-const LOCKUP = Object.freeze({ scale: 0.9, gap: 0.17 })
+// (11/12, "Signature": de 0,9 a 1, ~37 % del ancho útil cada uno: los dos
+// emblemas se aprecian enteros.)
+const LOCKUP = Object.freeze({ scale: 1, gap: 0.15 })
 // El filete: alto en lados del escudo, cuándo nace (s desde el golpe) y
 // cuánto tarda en abrirse.
 const DIVIDER = Object.freeze({ height: 0.64, start: 0.28, span: 0.4 })
@@ -303,7 +333,7 @@ export function buildIntroAct(scene, sources) {
   const emblems = scene.logos.map((logo, index) =>
     buildEmblem(logo, sources[index], scene.stage.marks[index], index, random),
   )
-  const intro = { emblems, orbits: [], caption: buildCaption(scene) }
+  const intro = { emblems, orbits: [], caption: buildCaption(scene), bezel: buildBezel() }
   // Los escudos hechos de luz: cada uno se arma y se desarma con sus puntos.
   const pair = emblems.length > 1
   const times = timesOf(act)
@@ -342,6 +372,14 @@ export function buildIntroAct(scene, sources) {
   return intro
 }
 
+/** Las marcas del bisel: su ángulo y si es larga. */
+function buildBezel() {
+  return Array.from({ length: BEZEL.ticks }, (_, k) => ({
+    angle: (k / BEZEL.ticks) * Math.PI * 2,
+    major: k % BEZEL.major === 0,
+  }))
+}
+
 /** El rótulo, rasterizado una vez (por CPU, como el resto del texto). */
 function buildCaption(scene) {
   const body = scene.fonts?.body
@@ -353,7 +391,7 @@ function buildCaption(scene) {
   c.fillStyle = 'rgba(236, 244, 252, 1)'
   K.trackedCenter(c, 'POWERLIFTING UNITED', WIDTH / 2, 40, 9)
   c.font = `600 28px ${body}`
-  c.fillStyle = 'rgb(117, 191, 234)'
+  c.fillStyle = `rgb(${(scene.material?.accent ?? [117, 191, 234]).join(', ')})`
   K.trackedCenter(c, 'ARGENTINA', WIDTH / 2, 86, 12)
   return canvas
 }
@@ -386,54 +424,56 @@ export function emblemAt(scene, emblem, t) {
   const { mark, index } = emblem
   const T = act.tempo
   const times = timesOf(act)
+  const dir = scene.direction?.intro ?? DEFAULT_INTRO
+  const arrive = scene.direction?.arrive ?? ARRIVE
   // Con dos escudos, el del torneo (el segundo) abre solo y el de PLU sale de
   // atrás suyo en el golpe; con uno, ese abre y se queda.
   const pair = (scene.logos?.length ?? scene.stage?.marks?.length ?? 2) > 1
   const hero = !pair || index === 1
   const q = phase(t, act.start, HERO.appear * times.pre)
   const split = phase(t, act.impact + (hero ? 0 : SPLIT.delay * T), SPLIT.duration * T)
-  const settle = ARRIVE(split)
+  const settle = arrive(split)
+  // Cada uno su camino: el del torneo baja en arco hacia su lugar, el de PLU
+  // sube por arriba (se cruzan en profundidad, como dos órbitas) y gira desde
+  // el canto hasta quedar de frente.
+  const arc = pair ? Math.sin(Math.PI * settle) * dir.arc * (hero ? 1 : -1) : 0
   let x
   let grow
   let enter
   let focus
+  let yaw
   if (hero) {
     x = lerp(CX, mark.x, settle)
     grow = lerp(HERO.scale, 1, settle) * lerp(1.05, 1, ARRIVE(q))
     enter = lerp(HERO.first, 1, smootherstep(q))
     focus = 0.8 * (1 - ARRIVE(q))
+    yaw = pair ? -dir.yaw * Math.sin(Math.PI * settle) : 0
   } else {
     x = lerp(CX, mark.x, settle)
     grow = lerp(SPLIT.from, 1, settle)
     enter = smootherstep(phase(t, act.impact + SPLIT.delay * T, 0.3 * T))
     focus = 0.5 * (1 - settle)
+    yaw = UNFOLD * (1 - settle) ** 1.6
   }
-  // Subida: salen juntos por arriba (el segundo, un instante después).
   const exit = phase(t, times.exit.start + index * LIFT.stagger * T, times.exit.duration)
-  const through = RISE(exit)
-  const size = scene.stage?.size ?? 372
-  // Lo que tiene que recorrer para salir entero por arriba.
-  const travel = mark.y + size * 0.75 + 60
+  const mode = pair ? dir.exit : 'depth'
+  // Por profundidad: se abren, crecen y giran hacia afuera. Por luz: casi
+  // quietos, la luz los funde.
+  const through = mode === 'depth' ? PART(exit) : 0
+  const fuse = mode === 'light' ? FUSE(exit) : 0
+  const side = Math.sign(mark.x - CX) || (index === 0 ? -1 : 1)
   // Vitrina: respiran apenas (arranca en cero: sin salto de velocidad).
   const show = smootherstep(phase(t, act.impact + SPLIT.duration * T, 0.5)) * (1 - through)
   const sway = 0.055 * show * Math.sin((t - act.impact) * 1.3 + index * 1.7)
   const breathe =
     1 + 0.012 * CURVES.gentle(phase(t, act.impact, Math.max(0.1, act.end - act.impact)))
-  // El filo: la luz rasante gira de arriba a la izquierda hacia arriba a la
-  // derecha; al subir se va arriba (suben hacia la luz).
   const sweep = CURVES.move(phase(t, act.start, act.end - act.start))
-  // Arriba, una vuelta más adelante (el anillo la completa al salir): la luz
-  // sigue hacia el mismo lado, sin volver atrás.
   const inner = Math.PI * 1.5
-  // Asentados, la luz recorre el filo entero una vez: de la vitrina hasta que
-  // salen de cuadro (más corto, la vuelta se leía como un parpadeo).
   const exitEnd = times.exit.start + times.exit.duration
   const ring =
     SHOWCASE.ring * CURVES.gentle(phase(t, act.impact + 0.1 * T, exitEnd - act.impact - 0.1 * T))
-  const light = lerp(lerp(-2.4, -0.75, sweep) + ring, inner, through)
+  const light = lerp(lerp(-2.4, -0.75, sweep) + ring, inner, Math.max(through, fuse))
   const hover = SHOWCASE.float * show * Math.sin((t - act.impact) * SHOWCASE.rate + index * 2.4)
-  // El golpe en el cuerpo: se recogen apenas en la anticipación (0,3 s), el
-  // primario los empuja hacia la cámara (0,12 s) y vuelven solos (~0,6 s).
   const since = t - act.impact
   const punch =
     since < 0
@@ -444,47 +484,65 @@ export function emblemAt(scene, emblem, t) {
     since < 0
       ? 0
       : smootherstep(since / 0.12) * Math.exp(-since / 0.45) * scene.options.impact * FLARE
-  // La luz los descubre en diagonal mientras se asientan y termina de
-  // encenderlos al llegar.
   const lit = hero ? lerp(0.3, 1, ARRIVE(phase(t, act.start, 0.95 * times.pre))) : lerp(0.6, 1, settle)
-  // El reflejo cruza cada escudo ya en su lugar, primero PLU.
+  // El reflejo cruza cada escudo ya en su lugar, primero PLU. Con la salida
+  // por luz, un segundo reflejo, largo, los cruza a los dos a la vez.
   const shine = phase(t, act.impact + (0.34 + index * 0.14) * T, 0.75 * T)
-  // La cara: el del torneo aparece mientras sus puntos aterrizan; en la
-  // subida, una costura de luz baja y lo de arriba se suelta en polvo.
+  const glare = mode === 'light' ? phase(t, times.exit.start - 0.1 * T, 0.8 * T) : 0
   const form = hero ? heroFaceAt(act, t) : 1
-  const cut = phase(t, cutStart(act, times, index), DISSOLVE_SPAN * times.exit.duration)
+  // Lo que acompaña a los escudos (aros, filete, rótulo) se va primero.
+  const fade = smootherstep(clamp01(exit / 0.45))
+  // Por profundidad salen enteros de cuadro; por luz, se funden.
+  const gone =
+    mode === 'depth'
+      ? smootherstep(clamp01((exit - 0.7) / 0.3))
+      : smootherstep(clamp01((exit - 0.25) / 0.6))
   return {
     form,
-    cut,
-    x: x + (CX - mark.x) * LIFT.gather * through,
-    y: mark.y + hover - travel * through,
+    cut: 0,
+    fade,
+    x: x + side * dir.part * through,
+    y: mark.y + arc + hover - 40 * through - 18 * fuse,
     scale:
       mark.scale *
       grow *
       breathe *
       (1 + punch * scene.options.impact * scene.profile.impact) *
-      (1 - LIFT.recede * through) *
+      (1 + dir.grow * through + 0.04 * fuse) *
       (scene.stage?.lockup ?? 1),
-    rotY: sway * (1 - through),
+    // Gira hacia afuera al pasar junto a la cámara.
+    rotY: sway * (1 - through) + yaw + side * 0.6 * through,
     // El del torneo entra en foco (como un foco de cámara que se corrige);
-    // después, solo el arrastre de la velocidad.
+    // después, solo el arrastre de la velocidad (poco: sale nítido).
     blur:
-      Math.max(focus, 0.3 * speedOf(ARRIVE, split), 0.75 * speedOf(RISE, exit)) *
+      Math.max(focus, 0.3 * speedOf(arrive, split), 0.12 * speedOf(PART, exit) * (mode === 'depth' ? 1 : 0)) *
       scene.profile.blur,
-    alpha: enter * (1 - smootherstep(clamp01((exit - 0.62) / 0.38))),
+    alpha: Math.max(0, enter * (1 - gone)),
     lit,
     light,
-    rim: 0.22 + 0.2 * lit + 0.9 * flare * scene.profile.bloom + SHOWCASE.rim * show + 0.5 * through,
-    halo: 0.12 + 0.3 * (1 - lit) + 0.7 * flare * scene.profile.bloom,
+    rim:
+      0.22 +
+      0.2 * lit +
+      0.9 * flare * scene.profile.bloom +
+      SHOWCASE.rim * show +
+      0.5 * through +
+      1.4 * Math.sin(Math.PI * clamp01(fuse * 1.2)),
+    halo: 0.12 + 0.3 * (1 - lit) + 0.7 * flare * scene.profile.bloom + 0.8 * fuse * (1 - gone),
+    // La luz que los funde: la cara se enciende mientras se va (no se vuelve gris).
+    bleach: Math.sin(Math.PI * clamp01(fuse * 1.1)) * 0.75,
     shine:
-      shine > 0 && shine < 1
-        ? {
-            at: CURVES.move(shine),
-            alpha: Math.sin(Math.PI * shine) * 0.85 * scene.options.impact * scene.profile.bloom,
-          }
-        : null,
+      glare > 0 && glare < 1
+        ? { at: CURVES.move(glare), alpha: Math.sin(Math.PI * glare) * 1.1 }
+        : shine > 0 && shine < 1
+          ? {
+              at: CURVES.move(shine),
+              alpha: Math.sin(Math.PI * shine) * 0.85 * scene.options.impact * scene.profile.bloom,
+            }
+          : null,
   }
 }
+
+const DEFAULT_INTRO = Object.freeze({ exit: 'depth', yaw: 0.42, arc: 70, part: 640, grow: 0.85, bezel: 1 })
 
 /**
  * El aire de la apertura para el polvo del motor: la carga (el polvo se
@@ -643,7 +701,6 @@ function composeFace(emblem, s) {
   }
   c.globalCompositeOperation = 'source-over'
   c.globalAlpha = 1
-  cutFace(c, n, s.cut ?? 0)
 }
 
 function drawEmblem(ctx, emblem, s) {
@@ -656,7 +713,7 @@ function drawEmblem(ctx, emblem, s) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     // El halo se va antes que la cara: sin él, lo desarmado no deja un disco gris.
-    ctx.globalAlpha *= Math.min(1, s.halo) * (s.form ?? 1) * (1 - smootherstep(clamp01((s.cut ?? 0) * 3)))
+    ctx.globalAlpha *= Math.min(1, s.halo) * (s.form ?? 1)
     const w = logo.side * s.scale
     ctx.drawImage(logo.halo, s.x - (w * cos) / 2, s.y - w / 2, w * cos, w)
     ctx.restore()
@@ -666,7 +723,7 @@ function drawEmblem(ctx, emblem, s) {
   const turn = Math.sin(s.rotY)
   // El canto es la silueta entera detrás de la cara: mientras la cara se arma
   // o se desarma se vería como un disco gris, así que se apaga.
-  const solid = (s.form ?? 1) ** 3 * (1 - smootherstep(clamp01((s.cut ?? 0) / 0.08)))
+  const solid = (s.form ?? 1) ** 3
   if (Math.abs(turn) > 0.02 && solid > 0.01) {
     ctx.save()
     ctx.globalAlpha *= solid
@@ -685,7 +742,13 @@ function drawEmblem(ctx, emblem, s) {
   }
   composeFace(emblem, s)
   ctx.globalAlpha *= s.form ?? 1
-  drawCentered(ctx, projected(emblem.temp, emblem.scratch, s, emblem.res), s.x, s.y)
+  const view = projected(emblem.temp, emblem.scratch, s, emblem.res)
+  drawCentered(ctx, view, s.x, s.y)
+  if (s.bleach > 0.01) {
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha *= s.bleach
+    drawCentered(ctx, view, s.x, s.y)
+  }
   ctx.restore()
 }
 
@@ -801,6 +864,7 @@ export function drawIntroAct(ctx, scene, t) {
     drawDust(ctx, scene, states, t)
     return
   }
+  drawBezel(ctx, scene, states, t)
   drawOrbits(ctx, scene, states, t, false)
   drawHaloRings(ctx, scene, states, t)
   drawDivider(ctx, scene, states, t)
@@ -849,23 +913,27 @@ function drawHaloRings(ctx, scene, states, t) {
     const [from, span] = hero
       ? [act.start + HALO_RING.trace[0] * pre, HALO_RING.trace[1] * pre]
       : [act.impact + HALO_RING.late[0] * act.tempo, HALO_RING.late[1] * act.tempo]
-    const p = phase(t, from, span)
+    const handoff = hero && scene.introAct.bezel
+    const p = handoff ? 1 : phase(t, from, span)
     if (p <= 0) return
     const sweep = Math.PI * 2 * ARRIVE(p)
+    const appear = handoff ? smootherstep(phase(t, act.impact - 0.06, 0.3 * act.tempo)) : 1
+    if (appear <= 0.01) return
     const start = hero ? -Math.PI / 2 : Math.PI / 2
     const r = ringRadius(scene, s)
     const squash = Math.cos(s.rotY)
-    const keep = 1 - smootherstep(clamp01((s.cut ?? 0) * 1.6))
+    const keep = 1 - (s.fade ?? 0)
     if (keep <= 0.01) return
-    ctx.strokeStyle = 'rgb(190, 224, 248)'
+    const ringRgb = scene.material?.ring ?? [190, 224, 248]
+    ctx.strokeStyle = `rgb(${ringRgb.join(', ')})`
     ctx.lineWidth = HALO_RING.width
-    ctx.globalAlpha = HALO_RING.alpha * s.alpha * keep
+    ctx.globalAlpha = HALO_RING.alpha * s.alpha * keep * appear
     ctx.beginPath()
     ctx.ellipse(s.x, s.y, r * squash, r, 0, start, start + sweep)
     ctx.stroke()
     // El cometa: una cola más brillante detrás de la punta, que se apaga al
     // cerrar el aro.
-    const head = 1 - smootherstep(phase(t, from + span * 0.82, 0.3 * act.tempo))
+    const head = handoff ? 0 : 1 - smootherstep(phase(t, from + span * 0.82, 0.3 * act.tempo))
     if (head <= 0.01) return
     const tip = start + sweep
     const tail = Math.min(sweep, HALO_RING.tail)
@@ -884,6 +952,106 @@ function drawHaloRings(ctx, scene, states, t) {
     ctx.globalAlpha = s.alpha * head
     ctx.drawImage(scene.mote, hx - size / 2, hy - size / 2, size, size)
   })
+  ctx.restore()
+}
+
+/**
+ * El bisel de la apertura: un aro graduado enorme, inclinado, que gira y se
+ * cierra sobre el escudo del torneo hasta ser su aro en el golpe. Las marcas
+ * de atrás (las que se alejan) van más tenues; un brillo las recorre.
+ */
+function drawBezel(ctx, scene, states, t) {
+  const bezel = scene.introAct.bezel
+  const act = scene.timeline.acts.intro
+  if (!bezel || t > act.impact + BEZEL.fade * act.tempo + 0.05) return
+  const pair = states.length > 1
+  const s = states[pair ? 1 : 0]
+  const pre = Math.max(0.2, act.impact - act.start)
+  const weight = scene.direction?.intro?.bezel ?? 1
+  const p = phase(t, act.start, pre)
+  // Se queda monumental la primera mitad y se cierra en la anticipación.
+  const close = smootherstep(p) ** 1.25
+  const target = ringRadius(scene, s)
+  const r = lerp(WIDTH * BEZEL.radius, target, close)
+  const tilt = BEZEL.tilt * (1 - close)
+  const squash = Math.cos(tilt)
+  const spin = BEZEL.spin * (1 - close) * weight
+  // Aparece ya en el primer cuadro y, en el golpe, se vuelve el aro fino.
+  const after = phase(t, act.impact, BEZEL.fade * act.tempo)
+  const alpha = lerp(BEZEL.first, 1, smootherstep(p)) * (1 - smootherstep(after))
+  if (alpha <= 0.01) return
+  // Las marcas se achican con el aro (no se amontonan al cerrarse) y se
+  // recogen hacia el aro al final.
+  const scale = lerp(1, 0.42, close) * (1 - 0.7 * smootherstep(after))
+  // El brillo: da una vuelta mientras se cierra.
+  const head = -Math.PI / 2 + Math.PI * 2.2 * CURVES.move(p) + spin
+  const rgb = scene.material?.ring ?? [190, 224, 248]
+  const cx = s.x
+  const cy = s.y
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.lineCap = 'round'
+  // El aro y su contracara, apenas.
+  ctx.strokeStyle = `rgb(${rgb.join(', ')})`
+  ctx.lineWidth = 1.5
+  ctx.globalAlpha = 0.5 * alpha
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, r, r * squash, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.globalAlpha = 0.16 * alpha
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, r + 14 * scale, (r + 14 * scale) * squash, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  for (const tick of bezel) {
+    const a = tick.angle + spin
+    const ca = Math.cos(a)
+    const sa = Math.sin(a)
+    // Distancia al brillo (envuelta) y si la marca está del lado lejano.
+    const d = Math.atan2(Math.sin(a - head), Math.cos(a - head))
+    const glow = Math.exp(-(d * d) / 0.09)
+    const far = sa < 0 ? lerp(1, 0.45, (1 - squash) * Math.min(1, -sa * 1.4)) : 1
+    const level = (tick.major ? 0.85 : 0.42) + 0.9 * glow
+    const len = (tick.major ? BEZEL.long : BEZEL.short) * scale
+    ctx.globalAlpha = Math.min(1, alpha * level * far)
+    ctx.lineWidth = tick.major ? 3 : 1.6
+    ctx.beginPath()
+    ctx.moveTo(cx + ca * r, cy + sa * r * squash)
+    ctx.lineTo(cx + ca * (r - len), cy + sa * (r - len) * squash)
+    ctx.stroke()
+  }
+  // El satinado: el tramo del aro cerca del brillo se enciende, en degradé.
+  for (let k = 0; k < 8; k += 1) {
+    const a0 = head - 0.5 + (k / 8) * 1
+    ctx.globalAlpha = alpha * 0.85 * Math.sin(Math.PI * ((k + 0.5) / 8))
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.ellipse(cx, cy, r, r * squash, 0, a0, a0 + 1 / 8)
+    ctx.stroke()
+  }
+  // Un segundo aro adentro, que gira al revés (el mecanismo, no un adorno):
+  // se apaga antes de que el escudo termine de armarse.
+  const inner = r - (BEZEL.long + 26) * scale
+  const keep = alpha * (1 - smootherstep(phase(p, 0.55, 0.35)))
+  if (keep > 0.01 && inner > target * 0.6) {
+    ctx.lineWidth = 1.2
+    ctx.globalAlpha = 0.32 * keep
+    ctx.setLineDash([2, 10])
+    ctx.lineDashOffset = -spin * 260
+    ctx.beginPath()
+    ctx.ellipse(cx, cy, inner, inner * squash, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  // El brillo como un punto de luz sobre el aro.
+  const size = 46 * lerp(1, 0.7, close)
+  ctx.globalAlpha = alpha * 0.95
+  ctx.drawImage(
+    scene.mote,
+    cx + Math.cos(head) * r - size / 2,
+    cy + Math.sin(head) * r * squash - size / 2,
+    size,
+    size,
+  )
   ctx.restore()
 }
 
@@ -906,8 +1074,9 @@ function drawShock(ctx, scene, t) {
     const band = lerp(18, 90, p)
     const inner = Math.max(0, r - band)
     const glow = ctx.createRadialGradient(CX, LOGO_Y, inner, CX, LOGO_Y, r + 2)
-    glow.addColorStop(0, 'rgba(117, 191, 234, 0)')
-    glow.addColorStop(0.75, 'rgba(150, 205, 240, 0.22)')
+    const tint = (scene.material?.ring ?? [150, 205, 240]).join(', ')
+    glow.addColorStop(0, `rgba(${tint}, 0)`)
+    glow.addColorStop(0.75, `rgba(${tint}, 0.22)`)
     glow.addColorStop(0.97, 'rgba(225, 241, 255, 0.55)')
     glow.addColorStop(1, 'rgba(225, 241, 255, 0)')
     ctx.globalAlpha = alpha
@@ -932,8 +1101,8 @@ function drawCaption(ctx, scene, states, t) {
   if (!caption) return
   const act = scene.timeline.acts.intro
   const show = smootherstep(phase(t, act.impact + CAPTION.at * act.tempo, CAPTION.span * act.tempo))
-  const gone = Math.max(...states.map((s) => s.cut ?? 0))
-  const alpha = show * Math.min(...states.map((s) => s.alpha)) * (1 - smootherstep(clamp01(gone * 1.4)))
+  const gone = Math.max(...states.map((s) => s.fade ?? 0))
+  const alpha = show * Math.min(...states.map((s) => s.alpha)) * (1 - gone)
   if (alpha <= 0.01) return
   const lift = states.reduce((sum, s, i) => sum + s.y - scene.introAct.emblems[i].mark.y, 0) / states.length
   const mark = scene.introAct.emblems[0].mark
@@ -959,7 +1128,7 @@ function drawDivider(ctx, scene, states, t) {
   const alpha =
     grow *
     Math.min(states[0].alpha, states[1].alpha) *
-    (1 - smootherstep(clamp01(Math.max(states[0].cut ?? 0, states[1].cut ?? 0) * 1.6)))
+    (1 - Math.max(states[0].fade ?? 0, states[1].fade ?? 0))
   if (alpha <= 0.01) return
   const [a, b] = states
   const x = (a.x + b.x) / 2
@@ -971,9 +1140,10 @@ function drawDivider(ctx, scene, states, t) {
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   const along = ctx.createLinearGradient(0, y - reach, 0, y + reach)
-  along.addColorStop(0, 'rgba(117, 191, 234, 0)')
+  const tint = (scene.material?.accent ?? [117, 191, 234]).join(', ')
+  along.addColorStop(0, `rgba(${tint}, 0)`)
   along.addColorStop(0.5, 'rgba(245, 250, 255, 1)')
-  along.addColorStop(1, 'rgba(117, 191, 234, 0)')
+  along.addColorStop(1, `rgba(${tint}, 0)`)
   ctx.fillStyle = along
   ctx.globalAlpha = 0.8 * alpha
   ctx.fillRect(x - 1, y - reach, 2, reach * 2)

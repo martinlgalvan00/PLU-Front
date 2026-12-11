@@ -89,13 +89,18 @@ describe('Acto I: la co-marca', () => {
       expect(radius(act.impact + 1, 1)).toBeCloseTo(radius(act.impact + 1.3, 1), 6)
     })
 
-    it(`${duration} s: casi de frente siempre (solo respiran unos grados), sin vueltas`, () => {
+    it(`${duration} s: giran en 2.5D sin dar vueltas y quedan de frente en la vitrina`, () => {
       const deg = (rad) => (Math.abs(rad) * 180) / Math.PI
       for (const emblem of emblems) {
+        // Viajan girando (PLU se despliega desde el canto), pero nunca tanto
+        // que deje de leerse el escudo.
         const all = samples(act.start, act.end + act.tempo).map((t) =>
           deg(emblemAt(scene, emblem, t).rotY),
         )
-        expect(Math.max(...all)).toBeLessThan(4)
+        expect(Math.max(...all)).toBeLessThan(60)
+        // Asentados, de frente: solo respiran unos grados.
+        const showcase = deg(emblemAt(scene, emblem, act.impact + 0.75 * act.tempo).rotY)
+        expect(showcase).toBeLessThan(4)
       }
     })
 
@@ -104,9 +109,10 @@ describe('Acto I: la co-marca', () => {
         let before = emblemAt(scene, emblem, act.start)
         for (const t of samples(act.start + 1 / 60, act.end + act.tempo)) {
           const s = emblemAt(scene, emblem, t)
-          // Hasta en la separación y la subida, menos de 30 px por cuadro.
+          // Hasta en la separación y la salida (pasan junto a la cámara:
+          // crecen), menos de 30 px y de 4 % de escala por cuadro.
           expect(Math.abs(s.x - before.x)).toBeLessThan(30)
-          expect(Math.abs(s.scale - before.scale)).toBeLessThan(0.03)
+          expect(Math.abs(s.scale - before.scale)).toBeLessThan(0.04)
           expect(Math.abs(s.alpha - before.alpha)).toBeLessThan(0.12)
           before = s
         }

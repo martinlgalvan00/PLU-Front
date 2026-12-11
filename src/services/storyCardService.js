@@ -511,6 +511,7 @@ function drawVignette(ctx) {
 // El viraje de la foto. `cool` (gala, nacional): blanco y negro azulado
 // parejo. `split` (la Gala cinematográfica): sombras medianoche y luces plata
 // casi neutras; el azul vive en las sombras y la piel no queda teñida.
+// `mono` (obsidiana): plata neutra, sin viraje.
 function tonePortrait(img, width, height, { focusY = 0.38, tone = 'cool' } = {}) {
   const scale = Math.max(width / img.width, height / img.height)
   const w = img.width * scale
@@ -558,6 +559,12 @@ function tonePortrait(img, width, height, { focusY = 0.38, tone = 'cool' } = {})
       px[i] = v * lerp(0.8, 0.975, k)
       px[i + 1] = v * lerp(0.9, 0.988, k)
       px[i + 2] = Math.min(255, v * lerp(1.1, 1, k) + 9 * (1 - k))
+    } else if (tone === 'mono') {
+      // Obsidiana: plata neutra, apenas fría en las luces (sin viraje azul).
+      const k = curve * curve * (3 - 2 * curve)
+      px[i] = v * lerp(0.95, 0.975, k)
+      px[i + 1] = v * lerp(0.96, 0.985, k)
+      px[i + 2] = v * lerp(0.98, 1, k)
     } else {
       px[i] = v * 0.86
       px[i + 1] = v * 0.94

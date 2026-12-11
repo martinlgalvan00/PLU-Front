@@ -734,6 +734,21 @@ function drawGlyph(ch, { family, weight, size }) {
   return { canvas, ox, oy: baseline, size }
 }
 
+/** El contorno de una letra (para el apellido delineado antes del golpe). */
+function outlineGlyph(ch, { family, weight, size }) {
+  const face = glyph(ch, { family, weight, size })
+  const canvas = canvasOf(face.canvas.width, face.canvas.height)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `${weight} ${size}px ${family}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = 'rgb(236, 246, 255)'
+  ctx.lineWidth = Math.max(2, size * 0.011)
+  ctx.strokeText(ch, face.ox, face.oy)
+  return { canvas, ox: face.ox, oy: face.oy, size }
+}
+
 /** Un desenfoque portable (Safari no tiene ctx.filter): achicar y agrandar. */
 function blurred(source, factor) {
   const small = canvasOf(source.width / factor, source.height / factor)
@@ -818,11 +833,28 @@ export function buildAthleteIdentity(scene, measure) {
     const bottom = Math.max(...slots.map((s) => s.y)) + size * 0.3
     const canvas = canvasOf(WIDTH, bottom - top)
     const cctx = canvas.getContext('2d')
+    // El contorno del apellido monumental, en su lugar exacto: se dibuja con
+    // luz antes del golpe y las letras lo llenan al llegar (11/12).
+    const outline = canvasOf(WIDTH, bottom - top)
+    const octx = outline.getContext('2d')
     slots.forEach((slot, offset) => {
-      const sprite = sprites[firstCount + offset][sprites[firstCount + offset].length - 1]
+      const index = firstCount + offset
+      const sprite = sprites[index][sprites[index].length - 1]
       cctx.drawImage(sprite.canvas, slot.x - sprite.ox, slot.y - top - sprite.oy)
+      const line = outlineGlyph(letters[index], {
+        family,
+        weight: st.heroWeight,
+        size: Math.round(states.hero[index].size),
+      })
+      octx.drawImage(line.canvas, slot.x - line.ox, slot.y - top - line.oy)
     })
-    surname = { canvas, top, glow: blurred(canvas, 10), sheen: canvasOf(WIDTH, bottom - top) }
+    surname = {
+      canvas,
+      top,
+      outline,
+      glow: blurred(canvas, 10),
+      sheen: canvasOf(WIDTH, bottom - top),
+    }
     // La luz del golpe sale del centro del apellido.
     if (scene.focus?.athlete) {
       scene.focus.athlete.fx = CX
@@ -831,6 +863,7 @@ export function buildAthleteIdentity(scene, measure) {
   }
 
   const layer = {
+    outlineWindow: null,
     style,
     parts,
     letters,
@@ -850,6 +883,7 @@ export function buildAthleteIdentity(scene, measure) {
     stateAt: (t) => signatureStateAt(plan, t),
     boxAt: (t) => boxOf(lettersAt(layer, scene, t)),
   }
+  layer.outlineWindow = outlineWindow(scene, layer)
   return layer
 }
 
@@ -1161,17 +1195,20 @@ export function drawAthleteIdentity(ctx, scene, t) {
   const samples = Array.from({ length: count }, (_, k) =>
     lettersAt(layer, scene, t - (k + 1) / count / 60),
   )
+  const shown = surnameShown(scene, layer, t)
   list.forEach((l, index) => {
     const travel = travels[index]
     // La estela le quita luz a la letra en vez de sumarle: una letra que
     // viaja no brilla más que quieta (como en un obturador de verdad).
-    let own = lit
+    const keep = l.index >= layer.firstCount ? shown : 1
+    if (keep <= 0.003) return
+    let own = lit * keep
     if (travel > 6) {
       const strength = Math.min(1, travel / 30)
       own = lit * (1 - 0.35 * strength)
       samples.forEach((sampleList, k) => {
         const sample = sampleList[index]
-        const alpha = (strength * 1.1 * (1 - k / count)) / (count + 1)
+        const alpha = (keep * strength * 1.1 * (1 - k / count)) / (count + 1)
         drawLetter(wctx, sprites[l.index], sample.x, sample.y, sample.size, alpha)
       })
     }
@@ -1229,8 +1266,10 @@ export function drawAthleteIdentity(ctx, scene, t) {
 
   ctx.restore()
 
-  // 6 · el héroe: la línea de luz, el destello al asentarse, el eco y el reflejo
+  // 6 · el héroe: el contorno que espera, la línea de luz, el destello al
+  // asentarse, el eco y el reflejo
   if (layer.surname && scene.timeline.acts.athlete) {
+    drawHeroOutline(ctx, scene, layer, t)
     drawHeroLine(ctx, scene, layer, t)
     drawHeroLight(ctx, scene, layer, t)
   }
@@ -1306,6 +1345,89 @@ function drawHeroLight(ctx, scene, layer, t) {
     )
     ctx.restore()
   }
+}
+
+/**
+ * El apellido monumental delineado (11/12, "Identity 3.0"): antes del golpe,
+ * su contorno aparece en el lugar exacto donde va a caer (nunca detrás de otro
+ * texto: no hay doble lectura) y una luz lo recorre; las letras crecen hasta
+ * llenarlo y el contorno se apaga. Elegante: el contorno respira con su luz,
+ * sin recorrido. Intenso: aparece tarde, de golpe, como un destello.
+ */
+function outlineWindow(scene, layer) {
+  const A = scene.timeline.acts.athlete
+  const rise = layer.plan.find((move) => move.kind === 'impact')
+  if (!A || !layer.surname?.outline || !rise) return null
+  const mode = scene.direction?.reveal ?? 'sculpt'
+  const land = rise.at + rise.duration
+  const grow = rise.at + rise.duration * rise.split
+  const lead = (mode === 'slam' ? 0.35 : 0.85) * A.tempo
+  return { mode, from: grow - lead, grow, land }
+}
+
+/**
+ * Cuánto se ven las letras del apellido mientras su contorno espera: el
+ * apellido chico se funde en el contorno grande (el nombre se lee una sola
+ * vez, nunca dos) y vuelve macizo al crecer hasta llenarlo.
+ */
+function surnameShown(scene, layer, t) {
+  const w = layer.outlineWindow
+  if (!w || t < w.from || t > w.land) return 1
+  if (t < w.grow) return 1 - smootherstep(phase(t, w.from, Math.min(0.4, w.grow - w.from)))
+  return smootherstep(phase(t, w.grow, Math.max(0.08, (w.land - w.grow) * 0.45)))
+}
+
+function drawHeroOutline(ctx, scene, layer, t) {
+  const { surname } = layer
+  const w = layer.outlineWindow
+  if (!w) return
+  const { mode, from, land } = w
+  if (t < from || t > land + 0.5) return
+  const q = phase(t, from, land - from)
+  const gone = smootherstep(phase(t, land - 0.12, 0.5))
+  const appear = smootherstep(clamp01(q / (mode === 'slam' ? 0.25 : 0.4)))
+  const strength = (mode === 'slam' ? 0.95 : mode === 'light' ? 0.38 : 0.6) * appear * (1 - gone)
+  if (strength <= 0.01) return
+  // Llega apenas más grande (de la cámara hacia su lugar) y se asienta.
+  const grow = lerp(mode === 'slam' ? 1.06 : 1.03, 1, moveCurve(q))
+  const cx = layer.hero.x
+  const cy = layer.hero.surnameBase - layer.hero.surnameSize * 0.36
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(grow, grow)
+  ctx.translate(-cx, -cy)
+  ctx.globalAlpha = strength
+  ctx.drawImage(surname.outline, 0, surname.top)
+  if (mode === 'light') {
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.25 * Math.sin(Math.PI * q) * (1 - gone)
+    ctx.drawImage(surname.glow, 0, surname.top)
+  } else {
+    // La luz que recorre el contorno: una franja diagonal que cruza el apellido.
+    const run = phase(q, 0.1, 0.75)
+    if (run > 0 && run < 1) {
+      const h = surname.canvas.height
+      const at = lerp(-0.2, 1.2, moveCurve(run)) * (WIDTH + h * 0.45) - h * 0.45
+      ctx.beginPath()
+      ctx.moveTo(at, surname.top + h)
+      ctx.lineTo(at + h * 0.45, surname.top)
+      ctx.lineTo(at + h * 0.45 + 150, surname.top)
+      ctx.lineTo(at + 150, surname.top + h)
+      ctx.closePath()
+      ctx.clip()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = Math.min(1, strength * 1.7) * Math.sin(Math.PI * run)
+      ctx.drawImage(surname.outline, 0, surname.top)
+      ctx.drawImage(surname.outline, 0, surname.top)
+    }
+  }
+  ctx.restore()
+}
+
+/** Avanza parejo y frena largo (la misma curva que los recorridos del motor). */
+function moveCurve(p) {
+  const x = clamp01(p)
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2
 }
 
 /**
