@@ -319,3 +319,59 @@ describe('TicketOrdersSection · filtros', () => {
     expect(screen.queryByRole('button', { name: /^rechazadas$/i })).toBeNull()
   })
 })
+
+/**
+ * Hotfix 11/12: un entrenador que va los dos días saca dos de 1 día con su
+ * DNI. Antes el diálogo lo frenaba como «DNI repetido».
+ */
+describe('TicketOrdersSection · venta manual con el mismo DNI', () => {
+  const coachEvent = {
+    slug: 'pitbull-classic-2026',
+    title: 'Pitbull Classic 2026',
+    ticketTypes: [
+      { id: 'tt-coach-1', name: 'ENTRENADOR 1 DÍA', active: true, validityMode: 'first_entry_day' },
+      { id: 'tt-coach-2', name: 'ENTRENADOR 2 DÍAS', active: true, validityMode: 'event_days' },
+    ],
+  }
+
+  function fillTwoCoachTickets(dialog, typeId) {
+    fireEvent.change(dialog.getByLabelText(/^Evento$/), { target: { value: coachEvent.slug } })
+    fireEvent.change(dialog.getAllByLabelText(/tipo de entrada/i)[0], { target: { value: typeId } })
+    fireEvent.click(dialog.getByRole('button', { name: /agregar|sumar/i }))
+    const dnis = dialog.getAllByLabelText(/^DNI$/)
+    expect(dnis).toHaveLength(2)
+    dnis.forEach((input) => fireEvent.change(input, { target: { value: '27444555' } }))
+    const types = dialog.getAllByLabelText(/tipo de entrada/i)
+    types.forEach((select) => fireEvent.change(select, { target: { value: typeId } }))
+    const names = dialog.getAllByLabelText(/nombre y apellido/i)
+    fireEvent.change(names[0], { target: { value: 'Entrenador Dos Días' } })
+    fireEvent.change(names[1], { target: { value: 'Entrenador Dos Días' } })
+    fireEvent.change(names[names.length - 1], { target: { value: 'Entrenador Dos Días' } })
+    fireEvent.change(dialog.getByLabelText(/email/i), { target: { value: 'coach@example.com' } })
+  }
+
+  it('dos de 1 día con el mismo DNI: se venden (una por día)', async () => {
+    const onCreateManualTicketOrder = vi
+      .fn()
+      .mockResolvedValue({ order: { status: 'pendiente' }, approved: false })
+    renderSection({ events: [coachEvent], onCreateManualTicketOrder, onRefresh: vi.fn().mockResolvedValue() })
+    const dialog = openDialog()
+    fillTwoCoachTickets(dialog, 'tt-coach-1')
+    fireEvent.click(dialog.getByRole('button', { name: /^cobrar y emitir$/i }))
+
+    await waitFor(() => expect(onCreateManualTicketOrder).toHaveBeenCalledTimes(1))
+    const [payload] = onCreateManualTicketOrder.mock.calls[0]
+    expect(payload.attendees.map((attendee) => attendee.dni)).toEqual(['27444555', '27444555'])
+  })
+
+  it('a una de 2 días no deja sumarle otra con el mismo DNI y dice cómo resolverlo', async () => {
+    const onCreateManualTicketOrder = vi.fn()
+    renderSection({ events: [coachEvent], onCreateManualTicketOrder })
+    const dialog = openDialog()
+    fillTwoCoachTickets(dialog, 'tt-coach-2')
+    fireEvent.click(dialog.getByRole('button', { name: /^cobrar y emitir$/i }))
+
+    expect(await dialog.findByText(/alcanza con una sola entrada de 2 días/i)).toBeTruthy()
+    expect(onCreateManualTicketOrder).not.toHaveBeenCalled()
+  })
+})
