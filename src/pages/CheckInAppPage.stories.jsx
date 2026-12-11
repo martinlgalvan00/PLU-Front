@@ -216,7 +216,7 @@ export const Tickets = {
 
 /**
  * La víspera del torneo: las entradas pagas valen desde mañana. Tienen que
- * decir "Vale desde…" en celeste y contar en "Otro día", no en el rojo de
+ * decir "Desde sáb 12/12" en celeste y contar en "Otro día", no en el rojo de
  * "No pueden entrar". La cancelada no figura; la vencida sí.
  */
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -281,7 +281,7 @@ export const EntradasVispera = {
   play: async ({ canvasElement }) => {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
     const canvas = within(canvasElement)
-    await waitFor(() => expect(canvas.getAllByText(/Vale desde/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByText(/^Desde /).length).toBeGreaterThan(0))
     await expect(canvas.queryByText('Carla Cancelada')).toBeNull()
   },
 }

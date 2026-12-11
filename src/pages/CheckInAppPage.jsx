@@ -700,7 +700,7 @@ export default function CheckInAppPage({
                     className="btn btn--ghost btn--small"
                     disabled={!workspace.allRows.length}
                     onClick={() =>
-                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })
+                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
                     }
                   >
                     <Download size={16} aria-hidden />
@@ -925,7 +925,7 @@ export default function CheckInAppPage({
                     const state = checkinRowDoorState(row)
                     return (
                       <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
-                        {checkinRowDoorLabel(row, t, { state })}
+                        {checkinRowDoorLabel(row, t, { state, locale })}
                       </Pill>
                     )
                   },

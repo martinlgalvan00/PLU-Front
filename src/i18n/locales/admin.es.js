@@ -8083,7 +8083,7 @@ export default {
     checklistSummary:
       '{{count}} personas · {{done}} ya entraron · {{ready}} habilitadas · {{upcoming}} de otro día · {{blocked}} no entran · datos de {{date}} (hora argentina)',
     checklistHowTo:
-      'Cotejá nombre y los 4 últimos del documento. Al dejar pasar, tildá el casillero y anotá la hora. Tildado = ya entró; tachado = no entra; «Vale desde» con fecha = pasa sólo desde ese día. Cuando vuelva la señal, registrá en la app a los que tildaste a mano.',
+      'Cotejá nombre y los 4 últimos del documento. Al dejar pasar, tildá el casillero y anotá la hora. Tildado = ya entró; tachado = no entra; «Desde» con fecha = pasa sólo desde ese día. Cuando vuelva la señal, registrá en la app a los que tildaste a mano.',
     checklistTally: 'Tildados a mano en esta hoja: ______',
     name: 'Nombre',
     email: 'Correo',
@@ -8108,7 +8108,7 @@ export default {
     incidentDetail: 'Qué pasó',
     incidentSupervisor: 'Resolución y supervisor',
     phoneHowTo:
-      'Ordenado por nombre. Cotejá siempre los 4 últimos del DNI. Verde: puede pasar · celeste: vale desde el día que dice (si es hoy, pasa) · rojo: no pasa · gris: ya entró. También podés buscar con la lupa del lector de PDF.',
+      'Ordenado por nombre. Cotejá siempre los 4 últimos del DNI. Verde: puede pasar · celeste: «Desde» un día (si es hoy, pasa) · rojo: no pasa · gris: ya entró. También podés buscar con la lupa del lector de PDF.',
     phoneStatReady: 'Pueden pasar',
     phoneStatDone: 'Ya entraron',
     phoneStatBlocked: 'No pasan',
@@ -8162,7 +8162,8 @@ export default {
       blocked: 'Sin habilitar',
     },
     // Paga y para otro día: dice desde cuándo vale, no "sin habilitar".
-    rowStateFrom: 'Vale desde {{date}}',
+    rowStateFrom: 'Desde {{date}}',
+    doorColumn: 'Puerta',
     historyToggle: 'Historial de escaneos',
     listToggle: 'Allowlist del evento',
     progressAria: 'Avance del ingreso',

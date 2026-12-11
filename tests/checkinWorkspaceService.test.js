@@ -5,6 +5,7 @@ import {
   checkinRowDoorLabel,
   checkinRowDoorState,
   filterCheckinRows,
+  formatDoorDayShort,
   formatCheckinRowDay,
   mapAllowlistToCheckinSources,
   summarizeCheckinRows,
@@ -400,13 +401,22 @@ describe('entradas pagas para otro día', () => {
   })
 
   it('dice desde qué día vale, en la hora del evento', () => {
-    expect(checkinRowDoorLabel(dayTwo, t, { now: VISPERA })).toBe('admin.checkinApp.rowStateFrom'.replace('{{date}}', '13/12'))
-    const label = (key, params) => (key === 'admin.checkinApp.rowStateFrom' ? `Vale desde ${params.date}` : key)
-    expect(checkinRowDoorLabel(twoDays, label, { now: VISPERA })).toBe('Vale desde 12/12')
+    const label = (key, params) => (key === 'admin.checkinApp.rowStateFrom' ? `Desde ${params.date}` : key)
+    expect(checkinRowDoorLabel(dayTwo, label, { now: VISPERA })).toMatch(/^Desde \S+ 13\/12$/)
+    expect(checkinRowDoorLabel(twoDays, label, { now: VISPERA })).toMatch(/^Desde \S+ 12\/12$/)
     // Sin fecha de inicio legible: el rótulo genérico.
     expect(checkinRowDoorLabel({ ...dayTwo, validFrom: 'x' }, label, { state: 'upcoming' })).toBe(
       'admin.checkinApp.rowState.upcoming',
     )
+  })
+
+  it('arma "sáb 12/12" con barra y sin punto, en la hora del evento', () => {
+    // 12/12/2026 00:00 en Argentina es sábado; 03:00 UTC.
+    expect(formatDoorDayShort('2026-12-12T03:00:00.000Z')).toBe('sáb 12/12')
+    expect(formatDoorDayShort('2026-12-13T03:00:00.000Z', 'en')).toBe('Sun 13/12')
+    // 02:59 UTC del 12 todavía es viernes 11 en Argentina.
+    expect(formatDoorDayShort('2026-12-12T02:59:00.000Z')).toBe('vie 11/12')
+    expect(formatDoorDayShort('no es fecha')).toBe('')
   })
 
   it('una vencida sigue sin poder entrar y se rotula como vencida', () => {

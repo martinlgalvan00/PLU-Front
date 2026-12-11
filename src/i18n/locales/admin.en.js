@@ -7955,7 +7955,7 @@ export default {
     checklistSummary:
       '{{count}} people · {{done}} already in · {{ready}} eligible · {{upcoming}} for another day · {{blocked}} not allowed · data as of {{date}} (Argentina time)',
     checklistHowTo:
-      'Check the name and the last 4 digits of the ID. When you let someone in, tick the box and write the time. Ticked = already in; crossed out = not allowed; «Valid from» with a date = enters only from that day. When the signal is back, record in the app everyone you ticked by hand.',
+      'Check the name and the last 4 digits of the ID. When you let someone in, tick the box and write the time. Ticked = already in; crossed out = not allowed; «From» with a date = enters only from that day. When the signal is back, record in the app everyone you ticked by hand.',
     checklistTally: 'Ticked by hand on this page: ______',
     name: 'Name',
     email: 'Email',
@@ -7980,7 +7980,7 @@ export default {
     incidentDetail: 'What happened',
     incidentSupervisor: 'Resolution and supervisor',
     phoneHowTo:
-      'Sorted by name. Always check the last 4 of the ID. Green: can enter · light blue: valid from the day shown (if that is today, they enter) · red: cannot · grey: already in. You can also search with the PDF viewer.',
+      'Sorted by name. Always check the last 4 of the ID. Green: can enter · light blue: «From» a day (if that is today, they enter) · red: cannot · grey: already in. You can also search with the PDF viewer.',
     phoneStatReady: 'Can enter',
     phoneStatDone: 'Already in',
     phoneStatBlocked: 'Cannot enter',
@@ -8032,7 +8032,8 @@ export default {
       expired: 'Expired',
       blocked: 'Not eligible',
     },
-    rowStateFrom: 'Valid from {{date}}',
+    rowStateFrom: 'From {{date}}',
+    doorColumn: 'Door',
     historyToggle: 'Scan history',
     listToggle: 'Event allowlist',
     progressAria: 'Entry progress',

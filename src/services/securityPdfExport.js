@@ -399,7 +399,7 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
         paperTypeLabel(checkinTypeLabel(row, t)),
         row.meta,
         formatCheckinRowDay(row, eventDays, t),
-        local ? t('admin.securityPdf.localAdmission') : checkinRowDoorLabel(row, t, { now, state }),
+        local ? t('admin.securityPdf.localAdmission') : checkinRowDoorLabel(row, t, { now, state, locale }),
         state === 'done' && !local ? timeLabel(row.checkedInAt, locale, now) : '',
         '',
         '',

@@ -59,25 +59,47 @@ export function checkinRowDoorState(row, now = new Date()) {
   return 'blocked'
 }
 
-/** Día y mes en la hora del evento: "12/12". */
-const DOOR_DAY_FORMAT = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-})
+const DOOR_DAY_FORMATS = new Map()
+
+/**
+ * Día de la semana, día y mes en la hora del evento: "sáb 12/12" ("Sat 12/12").
+ * Armado por partes: el separador y el punto de "sáb." cambian según el motor.
+ */
+export function formatDoorDayShort(value, locale = 'es') {
+  const date = new Date(value ?? '')
+  if (Number.isNaN(date.getTime())) return ''
+  const key = locale === 'en' ? 'en' : 'es'
+  if (!DOOR_DAY_FORMATS.has(key)) {
+    DOOR_DAY_FORMATS.set(
+      key,
+      new Intl.DateTimeFormat(key === 'en' ? 'en-US' : 'es-AR', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+      }),
+    )
+  }
+  const parts = Object.fromEntries(
+    DOOR_DAY_FORMATS.get(key)
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  )
+  const weekday = String(parts.weekday ?? '').replace(/\.$/, '')
+  return `${weekday} ${parts.day}/${parts.month}`
+}
 
 /**
  * Rótulo del estado de puerta. Una entrada que vale otro día dice desde
- * cuándo ("Vale desde 12/12"): en el listado bajado la noche anterior se lee
- * igual de bien que en la app, sin depender de qué día se generó.
+ * cuándo ("Desde sáb 12/12"): en el listado bajado la noche anterior se lee
+ * igual de bien que en la app, sin depender de qué día se generó, y el día
+ * de la semana es lo que Seguridad compara en la puerta.
  */
-export function checkinRowDoorLabel(row, t, { now = new Date(), state } = {}) {
+export function checkinRowDoorLabel(row, t, { now = new Date(), state, locale = 'es' } = {}) {
   const doorState = state ?? checkinRowDoorState(row, now)
   if (doorState === 'upcoming') {
-    const from = new Date(row?.validFrom ?? '')
-    if (!Number.isNaN(from.getTime())) {
-      return t('admin.checkinApp.rowStateFrom', { date: DOOR_DAY_FORMAT.format(from) })
-    }
+    const date = formatDoorDayShort(row?.validFrom, locale)
+    if (date) return t('admin.checkinApp.rowStateFrom', { date })
   }
   return t(`admin.checkinApp.rowState.${doorState}`)
 }

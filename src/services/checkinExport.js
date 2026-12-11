@@ -1,6 +1,6 @@
 import { getStatusMeta } from '../lib/status.js'
 import { checkinTypeLabel } from './checkinScanService.js'
-import { formatCheckinRowDay } from './checkinWorkspaceService.js'
+import { checkinRowDoorLabel, formatCheckinRowDay } from './checkinWorkspaceService.js'
 import { createSpreadsheet } from './exportService.js'
 
 export function loadSecurityPdf() {
@@ -29,7 +29,7 @@ export function formatCheckinAdmittedAt(value, t) {
   return Number.isFinite(at) ? ADMITTED_AT_FORMAT.format(new Date(at)) : ''
 }
 
-export function buildCheckinListExportRows(rows, { eventDays = [], t } = {}) {
+export function buildCheckinListExportRows(rows, { eventDays = [], t, locale = 'es', now = new Date() } = {}) {
   return rows.map((row) => ({
     [t('admin.columns.attendee')]: row.name ?? '',
     [t('admin.columns.document')]: row.document ?? '',
@@ -37,6 +37,8 @@ export function buildCheckinListExportRows(rows, { eventDays = [], t } = {}) {
     [t('admin.columns.category')]: row.meta ?? '',
     [t('admin.checkin.dayLabel')]: formatCheckinRowDay(row, eventDays, t),
     [t('admin.columns.status')]: getStatusMeta(row.status, t).label,
+    // Lo que decide la puerta, aparte del pago: "Desde sáb 12/12", "Vencida"…
+    [t('admin.checkinApp.doorColumn')]: checkinRowDoorLabel(row, t, { now, locale }),
     [t('admin.checkinApp.admitted')]: formatCheckinAdmittedAt(row.checkedInAt, t),
   }))
 }
@@ -47,8 +49,9 @@ export function downloadCheckinListExcel({
   eventSlug,
   sheetName,
   t,
+  locale = 'es',
 } = {}) {
-  const data = buildCheckinListExportRows(rows, { eventDays, t })
+  const data = buildCheckinListExportRows(rows, { eventDays, t, locale })
   const slug = String(eventSlug || 'evento')
     .replaceAll(/[^a-z0-9-]+/gi, '-')
     .replaceAll(/-+/g, '-')
