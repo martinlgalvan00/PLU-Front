@@ -71,6 +71,13 @@ describe('AdminEventCommandCenter', () => {
     expect(
       screen.getByText('Planillas de papel hoy: 9 filas registradas como ingreso y 1 para revisar.'),
     ).toBeTruthy()
+    // El último punto (5) es el minuto en curso: "último minuto" es el 0 del
+    // minuto completo anterior y el promedio es de los completos (2 y 0).
+    expect(
+      screen.getByText('Promedio de 10 min completos: 1/min · minuto en curso: 5'),
+    ).toBeTruthy()
+    // "N sin señal" del puesto son lecturas, no un subconjunto de los ingresos.
+    expect(screen.getByText(/4 lecturas sin señal/)).toBeTruthy()
     expect(screen.getByRole('table')).toBeTruthy()
     expect(screen.getByText('Ana · ana@plu.test')).toBeTruthy()
     expect(onLoad).toHaveBeenCalledWith('pitbull-classic-2026')

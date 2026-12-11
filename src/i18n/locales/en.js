@@ -1435,7 +1435,7 @@ export default {
             summary: 'Everything you do at the station, in order: sign in, check, scan and confirm, and close.',
             steps: [
               'Sign in with the link from the email. If it does not open, type the gate code from the email: once complete you are in. Do not use the password: it shares the attempt limit with the public wifi.',
-              'The top shows your station: make sure it is yours. Sound on and volume up. It has to say Camera ready.',
+              'The top shows your station: make sure it is yours. Sound on and volume up. Under the camera it has to say Point at the QR.',
               'Point at the QR. Blue: check the face or the name. If it matches, Confirm entry. Green: let in.',
               'If it is not green, they do not get in here: the line below tells you what to do. When in doubt, the desk.',
               'If the signal drops, keep going. When you finish, wait until no number is left at the top right and tap Exit. Always exit with signal before handing the phone to another guard: without signal, your account stays signed in when it comes back.',
@@ -1508,14 +1508,17 @@ export default {
           },
           states: {
             title: 'Each screen: what happened and what you do',
-            summary: 'When the QR does not get in, the station tells you why. Six screens, one by one: when each one shows up and what you do.',
+            summary: 'When the QR does not get in, the station tells you why. One by one: when each screen shows up and what you do.',
             steps: [
               'Amber · does not open this zone: the credential is valid, but for another gate. Tell them where to go.',
               'Red · already entered: that QR already got in today; it shows when and through which gate. Not let in.',
               'Red · not enabled: the ticket has no confirmed payment. Send them to the desk.',
               'Red · QR expired: it is no longer valid (for example, it was for another day). It may only show after tapping Confirm. Send them to the desk.',
               'Red · other event: it is a ticket for another competition. Send them to the desk.',
-              'Red · not found: the QR is not from PLU, is damaged or does not exist. Send them to the desk.',
+              'Red · not valid yet: it is for a day that has not come yet. It may only show after tapping Confirm. Send them to the desk.',
+              'Red · not found: the code does not exist or belongs to another event. Send them to the desk.',
+              'Red · invalid code: it is not a PLU QR. Ask for the QR from their account or ticket.',
+              'Amber · entry recorded a few seconds ago: it is the entry left in doubt on this phone. Same person, let them in; someone else, send them to the desk.',
             ],
           },
           offline: {
@@ -1523,7 +1526,7 @@ export default {
             summary: 'The station keeps working: it saves each entry on the phone and sends it on its own when internet is back.',
             steps: [
               'The signal drops: Offline shows up at the top right.',
-              'Keep scanning and confirming as usual. The card comes from the list on the phone.',
+              'Keep scanning and confirming as usual. The card comes from the list on the phone. QR only: codes and ID numbers are not checked offline, and a 1-day pass does not get in (it says it must be confirmed online): send them to the desk.',
               'Dashed green: let in and saved. The number at the top counts how many are left to send.',
               'Tap that number to see who they are: name, whether it is an athlete or a ticket, and the time.',
               'When the signal is back they are sent on their own. Do not leave the station or switch phones until the number disappears.',
@@ -1540,7 +1543,7 @@ export default {
           ['"Not on the list on this phone"', 'Offline, only people on the saved list get in. Do not let them in: send them to the help desk.'],
           ['"No list saved on this phone"', 'Offline and without a list the station cannot check. Send them to the help desk or use the paper list.'],
           ['The session expired', 'Sign in again with the gate code from the email. Entries saved offline are not lost: they are sent when you are back.'],
-          ['Your shift ends', 'Before leaving, wait for signal and for the number at the top to disappear. If you leave with saved entries, they stay on this phone until someone signs in on it again.'],
+          ['Your shift ends', 'Before leaving, wait for signal and for the number at the top to disappear. If you leave with saved entries, they stay on this phone until that same account signs in on it again.'],
         ],
         // [name, when it shows up, what you do].
         sounds: {
@@ -1557,7 +1560,7 @@ export default {
         },
         checklist: [
           ['Sign in', 'With the link from the email or the gate code.'],
-          ['Check', 'Your station at the top, sound up and Camera ready.'],
+          ['Check', 'Your station at the top, sound up and Point at the QR under the camera.'],
           ['Scan and confirm', 'Blue: check. It matches: Confirm entry. Green: let in.'],
           ['If it is not green', 'Not let in: read what to do below. When in doubt, the desk.'],
           ['When you finish', 'No number at the top right, then tap Exit.'],
@@ -1587,7 +1590,7 @@ export default {
               'It is the QR from their account, not a ticket: PLU logo in the middle and a ring moving around it.',
               'Below, "Live" with the time ticking. If the time is frozen, it may be a screenshot: ask them to open their account.',
               'The station card shows their photo: the face has to match.',
-              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, look them up under ID with their document. If they are not listed, send them to the help desk.',
+              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, ask for the XXX-XXX code on their credential; if they do not have it, look them up under ID with their document. If they are not listed, send them to the help desk.',
             ],
           },
           coach: {
@@ -2683,7 +2686,8 @@ export default {
       eyebrow: 'My account',
       title: 'Personal data',
       lead: 'Tap a block to edit. Fields marked with * are required to register for meets.',
-      photoHint: 'JPG, PNG or WEBP · max 3 MB',
+      photoHint: 'JPG, PNG or WEBP · max 30 MB',
+      photoUploadFailed: 'We couldn’t upload the photo. Check your connection and try again.',
       photoUpload: 'Upload photo',
       photoChange: 'Change photo',
       photoUploading: 'Uploading…',
@@ -5735,6 +5739,7 @@ export default {
     pluEyebrow: 'ACTIVE MEMBERSHIP',
     pluHeadlineTop: "I'm a",
     pluHeadlineBottom: 'PLU Argentina athlete',
+    pluValidThrough: 'Valid through',
     season: '{{year}} SEASON',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',

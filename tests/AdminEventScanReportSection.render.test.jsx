@@ -221,6 +221,30 @@ describe('AdminEventScanReportSection', () => {
       expect(screen.queryByText(/TCK-OK/)).toBeNull()
     })
 
+    it('el % de rechazo no se diluye con las vistas previas de la mesa (ready)', async () => {
+      // 6 ingresos + 4 rechazos + 10 vistas previas: 40 %, no 20 %.
+      renderSection(async () => ({
+        ...ANALYZED,
+        summary: {
+          ...ANALYZED.summary,
+          total: 20,
+          previewed: 10,
+          byOutcome: [...ANALYZED.summary.byOutcome, { outcome: 'ready', count: 10 }],
+        },
+      }))
+      await waitFor(() => screen.getByText('Escaneos totales'))
+      expect(screen.getByText(/40% de rechazo/)).toBeTruthy()
+      expect(screen.getByText('Ingresos registrados')).toBeTruthy()
+    })
+
+    it('dice cuántos intentos trae la tabla y a qué hora se leyó el informe', async () => {
+      renderSection(async () => ANALYZED)
+      await waitFor(() => screen.getByText('Escaneos totales'))
+      // Los chips cuentan sobre esos intentos, no sobre el total del evento.
+      expect(screen.getByText('Últimos 3 intentos')).toBeTruthy()
+      expect(screen.getByText(/^Actualizado \d{2}:\d{2}$/)).toBeTruthy()
+    })
+
     it('busca por código sin tocar el resumen', async () => {
       renderSection(async () => ANALYZED)
       await waitFor(() => screen.getByText('Escaneos totales'))

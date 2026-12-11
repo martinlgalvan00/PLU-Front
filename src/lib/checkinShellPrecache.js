@@ -13,7 +13,11 @@ export const CHECKIN_SHELL_PRECACHE_IGNORE = Object.freeze([
   '**/*maplibre*.css',
 ])
 
-const SHELL_ASSET = /(?:^|\/)(?:index|vendor-react|vendor-lucide|motion)-[^/]+\.(?:js|css)$/
+// qr-plain / qr-styled: los que dibujan el QR (vite.config.js). Van en la
+// instalación porque la copia del QR sin señal y el pase de la puerta los
+// piden sin red; antes solo quedaban si se habían usado con señal en ESE deploy.
+const SHELL_ASSET =
+  /(?:^|\/)(?:index|vendor-react|vendor-lucide|motion|qr-plain|qr-styled)-[^/]+\.(?:js|css)$/
 
 /**
  * Precache de instalación: el HTML y el JS/CSS de arranque, más las fuentes.

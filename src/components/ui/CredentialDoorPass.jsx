@@ -14,6 +14,7 @@ import {
   doorPassTone,
   initialDoorPassIndex,
 } from '../../lib/doorPass.js'
+import PhotoOrInitials from './PhotoOrInitials.jsx'
 
 const TONE_ICON = {
   [DOOR_PASS_TONE.READY]: ShieldCheck,
@@ -164,11 +165,10 @@ function DoorPassBody({
       <div className="door-pass__body">
         <section className="door-pass__identity">
           <span className="door-pass__avatar" aria-hidden>
-            {athlete?.photoUrl ? (
-              <img src={athlete.photoUrl} alt="" />
-            ) : (
-              <span>{athleteInitials(athlete?.fullName)}</span>
-            )}
+            <PhotoOrInitials
+              src={athlete?.photoUrl}
+              fallback={<span>{athleteInitials(athlete?.fullName)}</span>}
+            />
           </span>
           <div>
             <p className="door-pass__name">{athlete?.fullName}</p>

@@ -181,6 +181,37 @@ describe('DoorPendingSync: para revisar', () => {
     expect(await screen.findByText(/Reintenta a las \d\d:\d\d/)).toBeTruthy()
   })
 
+  it('quien el servidor rechazó al sincronizar no aparece como "Enviado" con tilde', async () => {
+    listResolvedConflicts.mockResolvedValue([])
+    const paula = { localId: 'q-ok', kind: 'athlete', name: 'Paula Medina', status: 'pending', at: minutesAgo(3) }
+    const lucia = { localId: 'q-bad', kind: 'ticket', name: 'Lucía Ferraro', status: 'pending', at: minutesAgo(3) }
+    listPendingPeople.mockResolvedValue([paula, lucia])
+    const view = (next) => (
+      <I18nProvider>
+        <DoorPendingSync eventSlug="pitbull" isOnline alwaysVisible {...next} />
+      </I18nProvider>
+    )
+    const { rerender } = render(view({ pendingCount: 2, revision: 0 }))
+    fireEvent.click(await screen.findByRole('button', { name: /2 por sincronizar/i }))
+    await screen.findByText('Paula Medina')
+
+    // Pasada de envío: Paula entró; Lucía volvió rechazada (ya había entrado).
+    listPendingPeople.mockResolvedValue([])
+    listResolvedConflicts.mockResolvedValue([
+      {
+        localId: 'q-bad', eventSlug: 'pitbull', kind: 'ticket', ticketId: 't-1', label: 'TCK-AAA111',
+        resolvedAt: new Date().toISOString(), reason: 'PLU06',
+      },
+    ])
+    rerender(view({ pendingCount: 0, revision: 1 }))
+    const sentTitle = await screen.findByText('Enviados recién')
+    const sentList = within(sentTitle.closest('.door-pending-sync__sent'))
+    expect(sentList.getByText('Paula Medina')).toBeTruthy()
+    await waitFor(() => expect(sentList.queryByText('Lucía Ferraro')).toBeNull())
+    // Lucía queda donde corresponde: para revisar, con el motivo.
+    expect(await screen.findByText('Ya había entrado por otra puerta')).toBeTruthy()
+  })
+
   it('si no se pueden leer los rechazos, el chip de siempre sigue andando', async () => {
     listResolvedConflicts.mockRejectedValue(new Error('IndexedDB trabado'))
     renderChip({ isOnline: false, pendingCount: 2 })

@@ -50,6 +50,7 @@ const {
   STORY_STYLES,
   formatStoryDateRange,
   isEventStory,
+  isGalaStory,
   storyCardFilename,
   storyDesign,
   storyStyle,
@@ -75,9 +76,22 @@ const designs = [
     caption: 'Tu afiliación a PLU Argentina.',
     filename: 'plu.png',
     shareText: 'Ya soy socio de PLU ARG @powerlifting.united.ar',
+    // Sin titular: la pieza de siempre (con estilos y foto), no la gala.
     data: { kind: 'plu', athleteName: 'Juan Pérez', labels: {} },
   },
 ]
+
+// La afiliación como la arma QrCredentialSection: con titular es la gala.
+const pluGala = {
+  ...designs[1],
+  id: 'plu-gala',
+  data: {
+    kind: 'plu',
+    athleteName: 'Juan Pérez',
+    labels: { headlineTop: 'Soy atleta', headlineBottom: 'PLU Argentina', season: 'TEMPORADA 2026' },
+    membership: { season: '2026', validUntil: '2027-01-31' },
+  },
+}
 
 // El archivo para compartir está listo cuando se habilita guardar/descargar
 // (la vista previa en vivo aparece antes, sin esperarlo).
@@ -149,6 +163,13 @@ describe('storyCardService', () => {
     expect(isEventStory(designs[1].data)).toBe(false)
     expect(isEventStory({ kind: 'ticket', event: { title: 'Pitbull Classic' } })).toBe(false)
     expect(isEventStory({ kind: 'event', event: { title: '' } })).toBe(false)
+  })
+
+  it('la gala es "Compito en" y "Soy atleta PLU" con su titular', () => {
+    expect(isGalaStory(designs[0].data)).toBe(true)
+    expect(isGalaStory(pluGala.data)).toBe(true)
+    expect(isGalaStory(designs[1].data)).toBe(false)
+    expect(isGalaStory({ kind: 'ticket', event: { title: 'Pitbull Classic' } })).toBe(false)
   })
 
   it('el video se llama igual que la imagen, con su extensión', () => {
@@ -243,6 +264,32 @@ describe('ShareStoryModal', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Soy atleta PLU/ }))
     expect(screen.getByRole('radio', { name: 'Obsidiana' })).toBeTruthy()
     expect(screen.getByRole('switch', { name: 'Con mi foto' })).toBeTruthy()
+  })
+
+  it('"Soy atleta PLU" es la misma gala: un solo video, sin foto de entrada y sin estilos', async () => {
+    inlineImageAsDataUrl.mockResolvedValueOnce('data:image/png;base64,Zm90bw==')
+    renderModal({ designs: [pluGala], photoUrl: 'https://example.test/foto.jpg' })
+    await screen.findByRole('img', { name: /Soy atleta PLU/ })
+    expect(renderStoryCard).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'plu',
+        design: 'gala',
+        mode: 'estetico',
+        style: 'atlantico',
+        intensity: 'cinematico',
+        photoDataUrl: null,
+      }),
+    )
+    expect(screen.queryByRole('radio', { name: 'Obsidiana' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Con mi foto' })).toBeNull()
+    expect(screen.getByRole('tab', { name: /^Sin foto/ }).getAttribute('aria-selected')).toBe('true')
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Con foto/ }))
+    await waitFor(() =>
+      expect(renderStoryCard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'plu', photoDataUrl: 'data:image/png;base64,Zm90bw==' }),
+      ),
+    )
   })
 
   it('"Compito en" con foto usa la de perfil y vuelve a sin foto', async () => {

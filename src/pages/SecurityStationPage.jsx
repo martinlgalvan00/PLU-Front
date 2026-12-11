@@ -104,6 +104,10 @@ const STATION_NEXT_STEPS = new Set([
   'no_registration',
   'expired',
   'door_malformed',
+  // Sin línea de qué hacer, el guardia quedaba con un rojo mudo: el pase de
+  // 1 día sin señal (needs_online) y la entrada de otro día (not_yet_valid).
+  'needs_online',
+  'not_yet_valid',
 ])
 // La ficha a confirmar no espera para siempre: sin respuesta se cierra sin
 // registrar y la persona tiene que volver a mostrar el QR.

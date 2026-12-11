@@ -64,7 +64,11 @@ export async function inlineImageAsDataUrl(url, { timeoutMs = 6000 } = {}) {
   try {
     const response = await fetch(url, {
       mode: 'cors',
-      credentials: 'omit',
+      // same-origin y no omit: el retrato del atleta sale de
+      // /api/athletes/portrait, que pide la cookie de sesión. Con omit, si el
+      // navegador no lo tenía en caché la pieza salía sin foto y sin aviso.
+      // A otro origen (Supabase Storage) igual no viaja ninguna cookie.
+      credentials: 'same-origin',
       signal: controller.signal,
     })
     if (!response.ok) return null
@@ -219,8 +223,9 @@ export function downloadCard(blob, filename = 'plu-arg-card.png') {
   anchor.href = url
   anchor.download = filename
   anchor.click()
-  // Liberar memoria en el siguiente tick
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  // Liberar memoria más tarde: Safari de iPhone lee el archivo después del
+  // clic (vista previa / "¿Descargar?"); con 1 s podía no llegar.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /**

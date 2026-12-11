@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildCheckinListExportRows, downloadCheckinListExcel } from '../src/services/checkinExport.js'
+import {
+  buildCheckinListExportRows,
+  downloadCheckinListExcel,
+  formatCheckinAdmittedAt,
+} from '../src/services/checkinExport.js'
 
 const t = (key) =>
   ({
@@ -10,6 +14,7 @@ const t = (key) =>
     'admin.checkin.dayLabel': 'Día',
     'admin.columns.status': 'Estado',
     'admin.checkinApp.admitted': 'Ingresó',
+    'admin.checkinApp.admittedOffline': 'Sin señal, por sincronizar',
     'admin.checkinApp.title': 'Control de ingreso',
     'admin.checkin.athlete': 'Atleta',
     'admin.checkin.spectator': 'Espectador',
@@ -55,6 +60,18 @@ describe('checkinExport', () => {
         Ingresó: '',
       },
     ])
+  })
+
+  it('la hora de ingreso sale en hora argentina, no en el ISO UTC del servidor', () => {
+    expect(formatCheckinAdmittedAt('2026-12-12T13:05:00.000Z', t)).toBe('12/12/2026, 10:05')
+    expect(formatCheckinAdmittedAt('offline', t)).toBe('Sin señal, por sincronizar')
+    expect(formatCheckinAdmittedAt(null, t)).toBe('')
+    expect(formatCheckinAdmittedAt('no es fecha', t)).toBe('')
+    const [row] = buildCheckinListExportRows(
+      [{ name: 'Ana', type: 'espectador', dayIndexes: 'all', status: 'usada', checkedInAt: '2026-12-13T21:59:00Z' }],
+      { eventDays, t },
+    )
+    expect(row['Ingresó']).toBe('13/12/2026, 18:59')
   })
 
   it('descarga un .xls y no dispara archivo vacío', () => {
