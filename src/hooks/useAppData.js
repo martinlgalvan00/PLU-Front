@@ -2085,6 +2085,11 @@ export function useAppData() {
           provider === 'mercado_pago'
             ? await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
             : null
+        // La clave sirve para que un reintento del MISMO intento no cree dos
+        // órdenes. Con la orden ya creada, una compra nueva (otra entrada para
+        // la misma persona, o volver a comprar después de un rechazo) tiene que
+        // ser otra orden: con la clave vieja el servidor devolvía la anterior.
+        ticketAttemptRef.current = null
         // La RPC devuelve las filas de `tickets` sin el nombre del tipo: sin
         // esto la confirmación mostraba "Entrada general" (la credencial) en
         // vez de "Público general", que es lo que la persona compró.

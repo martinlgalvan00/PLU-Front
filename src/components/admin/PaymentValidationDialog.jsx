@@ -300,7 +300,13 @@ export default function PaymentValidationDialog({
   // Sin proof: efectivo, override o declaración — el rechazo sigue pidiendo
   // motivo en el formulario de abajo; no bloqueamos el botón solo por falta
   // de archivo.
-  const showReject = Boolean(onReject) && !isSettle && (hasProof || item.cashAtPitbull || needsProofOverride)
+  // Entradas: la base sólo rechaza una orden con comprobante
+  // (`reject_ticket_payment_order`); sin archivo el botón terminaba en 409. Una
+  // orden de entradas sin comprobante se cierra con «Cancelar» desde la fila.
+  const showReject =
+    Boolean(onReject) &&
+    !isSettle &&
+    (hasProof || (!isTicket && (item.cashAtPitbull || needsProofOverride)))
   const isDeciding = !isView && !isSettle && !isTicket
   const canCancelOrder = Boolean(onCancelOrder) && isDeciding
   const canFlagProof = Boolean(onFlagProof) && isDeciding && hasProof && !item.cashAtPitbull

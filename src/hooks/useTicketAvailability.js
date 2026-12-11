@@ -59,6 +59,15 @@ export function usePublicTicketOffer(event, { catalogSettled = true, checkoutOpe
   )
 }
 
+/**
+ * Reintentos cuando la disponibilidad no llegó nunca. Sin ella el paso de pago
+ * no tiene medios (transferencia y efectivo aparecen recién cuando el servidor
+ * los confirma): un 429 o un corte de red en la primera lectura dejaba la
+ * compra trabada hasta recargar. Con un dato ya cargado no se reintenta: el
+ * store conserva el último bueno.
+ */
+export const AVAILABILITY_RETRY_MS = [2000, 5000, 10000, 20000, 30000, 60000]
+
 function readAvailability(eventSlug, select, fallback) {
   if (!eventSlug) return fallback
   return select(ticketAvailabilityStore.read(eventSlug)?.data)
@@ -92,11 +101,27 @@ function useAvailabilitySlice(eventSlug, select, fallback) {
     // repinta con el del nuevo slug (cacheado o recién pedido).
     setValue(select(current?.data))
     if (current) apply(current)
-    // Sin backend disponible u otro error: no bloquea la compra, solo no
-    // mostramos el aviso de cupo.
-    ticketAvailabilityStore.load(eventSlug).catch(() => {})
+    // Sin backend disponible u otro error: se reintenta espaciado mientras la
+    // pantalla siga abierta y no haya ningún dato.
+    let cancelled = false
+    let retryTimer = null
+    let attempt = 0
+    const loadWithRetry = () => {
+      ticketAvailabilityStore.load(eventSlug).catch(() => {
+        if (cancelled || ticketAvailabilityStore.read(eventSlug)?.data) return
+        const delay = AVAILABILITY_RETRY_MS[attempt]
+        if (delay == null) return
+        attempt += 1
+        retryTimer = setTimeout(loadWithRetry, delay)
+      })
+    }
+    loadWithRetry()
 
-    return unsubscribe
+    return () => {
+      cancelled = true
+      if (retryTimer) clearTimeout(retryTimer)
+      unsubscribe()
+    }
   }, [eventSlug, fallback, select])
 
   return value

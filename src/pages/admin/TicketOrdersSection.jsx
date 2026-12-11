@@ -162,7 +162,10 @@ function canReopenCancelledTicketOrder(row) {
   return (
     row.provider === 'manual' &&
     row.status === 'cancelado' &&
-    Boolean(row.paymentProofPath) &&
+    // El efectivo en la sede nunca tiene comprobante: la plata la ve el staff
+    // en caja, y la base ya lo acepta así (20280118100000). Sin esto, a quien
+    // reservó en efectivo y se le venció la orden no había cómo cobrarle.
+    (Boolean(row.paymentProofPath) || Boolean(row.cashAtPitbull)) &&
     !row.rejectedAt &&
     // La canceló una persona (no el vencimiento): no es una retenida con
     // comprobante, se recupera con "volver a aceptar".
