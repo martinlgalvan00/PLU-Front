@@ -227,7 +227,7 @@ describe('POST /api/tickets/orders/manual', () => {
     )
   })
 
-  it('DNI repetido entre asistentes responde 400 antes de tocar el repositorio', async () => {
+  it('un tercer asistente con el mismo DNI responde 400 antes de tocar el repositorio', async () => {
     const createOrder = vi.fn()
     const approve = vi.fn()
 
@@ -235,7 +235,8 @@ describe('POST /api/tickets/orders/manual', () => {
       async ({ post }) => {
         const response = await post(
           manualOrderBody({
-            attendees: [attendee(), attendee({ fullName: 'Otro Nombre' })],
+            // Dos con el mismo DNI valen (una entrada de 1 día por día); la tercera sobra.
+            attendees: [attendee(), attendee(), attendee({ fullName: 'Otro Nombre' })],
           }),
         )
         expect(response.status).toBe(400)

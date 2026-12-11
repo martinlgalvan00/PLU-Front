@@ -4,6 +4,7 @@ import { isValidDeclaredTotalKg } from '../../shared/declaredMeetTotal.js'
 import { isDeclaredWeightClassForSex } from '../../shared/pluWeightClasses.js'
 import { validateDivisionSelection, validateModalities } from '../../shared/registrationSelection.js'
 import { validateSelectionAgainstOffering } from '../../shared/eventOffering.js'
+import { TICKET_QR_VALIDITY_MODE } from './ticketValidityPolicy.js'
 
 function todayInBuenosAires() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -365,20 +366,36 @@ export function validateMembershipForm(form, t) {
 }
 
 /**
+ * Entradas por DNI en una misma compra: una por cada día del torneo (hoy
+ * todos son de dos días). Igual que MAX_TICKETS_PER_DNI en server/routes/tickets.js.
+ */
+export const MAX_TICKETS_PER_DNI = 2
+
+/**
  * Valida la lista de asistentes de una compra de entradas.
  * @param {{fullName: string, dni: string, ticketTypeId: string}[]} attendees
  * @param {string[]} validTicketTypeIds ids de ticket_types activos del evento
  */
-export function validateTicketAttendees(attendees, t, validTicketTypeIds = []) {
+export function validateTicketAttendees(
+  attendees,
+  t,
+  validTicketTypeIds = [],
+  { ticketTypes = [] } = {},
+) {
   const errors = {}
   const msg = (key, fallback, params) => (t ? t(`validation.${key}`, params) : fallback)
   /**
-   * Un DNI por persona. Dos entradas con el mismo documento emiten dos QR
-   * distintos, pero en la puerta los dos se verifican contra la misma persona:
-   * el segundo que llegue no entra. Se marca la fila repetida, no la primera,
-   * porque la primera es la que el comprador quiso cargar.
+   * Una entrada por persona y por día. Las de "1 día" no tienen día fijo
+   * (valen el primer día en que se usan), así que quien va los dos días puede
+   * cargar dos con su mismo DNI: una por día. Lo que no tiene sentido es una
+   * tercera (no hay más días) ni sumarle otra a una que ya vale todos los
+   * días. Se marca la fila que sobra, no la primera, porque la primera es la
+   * que el comprador quiso cargar, y el mensaje dice cómo resolverlo.
    */
-  const dniRow = new Map()
+  const coversEveryDay = (ticketTypeId) =>
+    ticketTypes.find((type) => type?.id === ticketTypeId)?.validityMode ===
+    TICKET_QR_VALIDITY_MODE.EVENT_DAYS
+  const dniRows = new Map()
 
   attendees.forEach((attendee, index) => {
     if (!attendee.fullName || attendee.fullName.trim().length < 3) {
@@ -390,15 +407,28 @@ export function validateTicketAttendees(attendees, t, validTicketTypeIds = []) {
         'attendeeDni',
         'DNI inválido (7 u 8 dígitos, sin puntos).',
       )
-    } else if (dniRow.has(dni)) {
-      const first = dniRow.get(dni) + 1
-      errors[`attendee-${index}-dni`] = msg(
-        'attendeeDniDuplicate',
-        `Repetido con la entrada ${first}`,
-        { index: first },
-      )
     } else {
-      dniRow.set(dni, index)
+      const previous = dniRows.get(dni) ?? []
+      const first = previous[0] + 1
+      if (
+        previous.length > 0 &&
+        (coversEveryDay(attendee.ticketTypeId) ||
+          previous.some((row) => coversEveryDay(attendees[row]?.ticketTypeId)))
+      ) {
+        errors[`attendee-${index}-dni`] = msg(
+          'attendeeDniAllDays',
+          `Mismo DNI que la entrada ${first}. Si va los dos días, alcanza con una sola entrada de 2 días.`,
+          { index: first },
+        )
+      } else if (previous.length >= MAX_TICKETS_PER_DNI) {
+        errors[`attendee-${index}-dni`] = msg(
+          'attendeeDniEveryDay',
+          `Este DNI ya tiene una entrada para cada día (entradas ${first} y ${previous[1] + 1}).`,
+          { index: first, second: previous[1] + 1 },
+        )
+      } else {
+        dniRows.set(dni, [...previous, index])
+      }
     }
     if (!attendee.ticketTypeId || !validTicketTypeIds.includes(attendee.ticketTypeId)) {
       errors[`attendee-${index}-ticketTypeId`] = msg(

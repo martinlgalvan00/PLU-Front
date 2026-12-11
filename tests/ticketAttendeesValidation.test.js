@@ -1,86 +1,110 @@
 import { describe, expect, it } from 'vitest'
 import { validateTicketAttendees } from '../src/lib/validation.js'
+import { createManualOrderSchema, createOrderSchema } from '../server/routes/tickets.js'
 
 /**
- * Un DNI por persona. Dos entradas con el mismo documento emiten dos QR, pero
- * en la puerta los dos se verifican contra la misma persona y el segundo
- * rebota: quien compró diez entradas con su propio DNI se entera recién ahí.
+ * Una entrada por persona y por día. Las de "1 día" valen el primer día en
+ * que se usan: un entrenador que va los dos días carga dos con su mismo DNI
+ * (hotfix 11/12: el formulario lo rechazaba como "repetido"). Una tercera,
+ * o sumarle otra a una de 2 días, sobra y el mensaje dice cómo resolverlo.
  */
-const TYPES = ['tt-general', 'tt-palco']
+const ONE_DAY = { id: 'tt-coach-1', validityMode: 'first_entry_day' }
+const OTHER_ONE_DAY = { id: 'tt-general-1', validityMode: 'first_entry_day' }
+const TWO_DAYS = { id: 'tt-coach-2', validityMode: 'event_days' }
+const TYPES = [ONE_DAY, OTHER_ONE_DAY, TWO_DAYS]
+const TYPE_IDS = TYPES.map((type) => type.id)
 
 function attendee(overrides = {}) {
-  return { fullName: 'Camila Rearte', dni: '38402115', ticketTypeId: 'tt-general', ...overrides }
+  return { fullName: 'Camila Rearte', dni: '38402115', ticketTypeId: ONE_DAY.id, ...overrides }
 }
 
-describe('validateTicketAttendees — DNI repetido', () => {
+function validate(attendees) {
+  return validateTicketAttendees(attendees, null, TYPE_IDS, { ticketTypes: TYPES })
+}
+
+describe('validateTicketAttendees — mismo DNI', () => {
   it('acepta una lista con documentos distintos', () => {
-    const result = validateTicketAttendees(
-      [attendee(), attendee({ fullName: 'Julián Ferreyra', dni: '41908330' })],
-      null,
-      TYPES,
-    )
+    const result = validate([attendee(), attendee({ fullName: 'Julián Ferreyra', dni: '41908330' })])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual({})
   })
 
-  it('marca la fila repetida y deja limpia la primera', () => {
-    const result = validateTicketAttendees(
-      [
-        attendee(),
-        attendee({ fullName: 'Julián Ferreyra', dni: '41908330' }),
-        attendee({ fullName: 'Marina Oliveira', dni: '38402115' }),
-      ],
-      null,
-      TYPES,
-    )
-
-    expect(result.success).toBe(false)
-    expect(result.errors['attendee-0-dni']).toBeUndefined()
-    expect(result.errors['attendee-1-dni']).toBeUndefined()
-    // Apunta a la entrada 1 (base 1), que es como se numeran en el formulario.
-    expect(result.errors['attendee-2-dni']).toMatch(/entrada 1/i)
+  it('un entrenador saca dos entradas de 1 día con su DNI: una por día', () => {
+    expect(validate([attendee(), attendee()]).success).toBe(true)
+    // También si son dos tipos de 1 día distintos.
+    expect(validate([attendee(), attendee({ ticketTypeId: OTHER_ONE_DAY.id })]).success).toBe(true)
   })
 
-  it('marca todas las repeticiones, no solo la segunda', () => {
-    const result = validateTicketAttendees(
-      [attendee(), attendee(), attendee()],
-      null,
-      TYPES,
-    )
+  it('una tercera con el mismo DNI sobra: no hay más días', () => {
+    const result = validate([
+      attendee(),
+      attendee({ fullName: 'Julián Ferreyra', dni: '41908330' }),
+      attendee(),
+      attendee(),
+    ])
+    expect(result.success).toBe(false)
     expect(result.errors['attendee-0-dni']).toBeUndefined()
-    expect(result.errors['attendee-1-dni']).toBeDefined()
+    expect(result.errors['attendee-2-dni']).toBeUndefined()
+    // Numeradas en base 1, como en el formulario.
+    expect(result.errors['attendee-3-dni']).toMatch(/entradas 1 y 3/)
+  })
+
+  it('a una de 2 días no se le suma otra con el mismo DNI', () => {
+    const twoDaysFirst = validate([attendee({ ticketTypeId: TWO_DAYS.id }), attendee()])
+    expect(twoDaysFirst.errors['attendee-1-dni']).toMatch(/entrada 1.*2 días/)
+    const oneDayFirst = validate([attendee(), attendee({ ticketTypeId: TWO_DAYS.id })])
+    expect(oneDayFirst.errors['attendee-1-dni']).toMatch(/entrada 1.*2 días/)
+    expect(oneDayFirst.errors['attendee-0-dni']).toBeUndefined()
+  })
+
+  it('sin los tipos a mano, deja hasta dos por DNI', () => {
+    const result = validateTicketAttendees([attendee(), attendee(), attendee()], null, TYPE_IDS)
+    expect(result.errors['attendee-1-dni']).toBeUndefined()
     expect(result.errors['attendee-2-dni']).toBeDefined()
   })
 
   it('un DNI inválido no cuenta como ocupado para las filas siguientes', () => {
-    // Si '123' reservara el lugar, la fila siguiente con el mismo texto saldría
-    // como "repetida" en vez de como "DNI inválido", que es el problema real.
-    const result = validateTicketAttendees(
-      [attendee({ dni: '123' }), attendee({ dni: '123' })],
-      null,
-      TYPES,
-    )
+    const result = validate([attendee({ dni: '123' }), attendee({ dni: '123' })])
     expect(result.errors['attendee-0-dni']).toMatch(/7 u 8 d/i)
     expect(result.errors['attendee-1-dni']).toMatch(/7 u 8 d/i)
   })
 
   it('compara sin espacios sobrantes', () => {
-    const result = validateTicketAttendees(
-      [attendee({ dni: ' 38402115 ' }), attendee({ dni: '38402115' })],
-      null,
-      TYPES,
-    )
-    expect(result.errors['attendee-1-dni']).toBeDefined()
+    const result = validate([attendee({ dni: ' 38402115 ' }), attendee(), attendee({ dni: '38402115 ' })])
+    expect(result.errors['attendee-2-dni']).toBeDefined()
   })
 
   it('sigue validando nombre y tipo de entrada junto al documento', () => {
-    const result = validateTicketAttendees(
-      [attendee(), attendee({ fullName: 'Al', ticketTypeId: 'nope' })],
-      null,
-      TYPES,
-    )
+    const result = validate([attendee(), attendee({ fullName: 'Al', ticketTypeId: 'nope', dni: '12' })])
     expect(result.errors['attendee-1-fullName']).toBeDefined()
     expect(result.errors['attendee-1-ticketTypeId']).toBeDefined()
     expect(result.errors['attendee-1-dni']).toBeDefined()
+  })
+})
+
+describe('servidor — entradas por DNI en una compra', () => {
+  const uuid = '11111111-1111-4111-8111-111111111111'
+  const person = (dni = '38402115') => ({ fullName: 'Camila Rearte', dni, ticketTypeId: uuid })
+
+  it('acepta dos entradas con el mismo DNI (una por día)', () => {
+    expect(createOrderSchema.safeParse({ eventSlug: 'pitbull', attendees: [person(), person()] }).success).toBe(true)
+    expect(
+      createManualOrderSchema.safeParse({
+        eventSlug: 'pitbull',
+        attendees: [person(), person()],
+        buyer: { name: 'Camila Rearte', email: 'camila@example.com' },
+        manualPaymentChannel: 'cash_pitbull',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('rechaza la tercera y dice cuál sacar', () => {
+    const result = createOrderSchema.safeParse({
+      eventSlug: 'pitbull',
+      attendees: [person(), person('41908330'), person(), person()],
+    })
+    expect(result.success).toBe(false)
+    const issue = result.error.issues.find((item) => item.path.join('.') === 'attendees.3.dni')
+    expect(issue.message).toMatch(/entradas 1 y 3.*Sacá la entrada 4/)
   })
 })

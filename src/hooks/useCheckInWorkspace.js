@@ -46,6 +46,7 @@ import {
   buildCheckinRows,
   filterCheckinRows,
   mapAllowlistToCheckinSources,
+  sortCheckinRows,
   summarizeCheckinRows,
 } from '../services/checkinWorkspaceService.js'
 import { resolveDoorScan } from '../services/checkinScanBudget.js'
@@ -391,6 +392,8 @@ export function useCheckInWorkspace({
   const [day, setDay] = useState('all')
   const [checkinStatus, setCheckinStatus] = useState('all')
   const [credential, setCredential] = useState('all')
+  // A–Z o "Últimas vendidas" (ver sortCheckinRows).
+  const [order, setOrder] = useState('name')
   const [scanResult, setScanResult] = useState(null)
   const [scanBusy, setScanBusy] = useState(false)
   const checkInLockRef = useRef(false)
@@ -805,9 +808,15 @@ export function useCheckInWorkspace({
   )
 
   const rows = useMemo(
-    () => filterCheckinRows(allRows, { query, type, day, status: checkinStatus, credential }),
-    [allRows, checkinStatus, credential, day, query, type],
+    () =>
+      sortCheckinRows(
+        filterCheckinRows(allRows, { query, type, day, status: checkinStatus, credential }),
+        order,
+      ),
+    [allRows, checkinStatus, credential, day, order, query, type],
   )
+  // Sin fechas de compra (lista vieja del teléfono) no se ofrece el orden.
+  const hasPurchaseTimes = useMemo(() => allRows.some((row) => row.purchasedAt), [allRows])
 
   // El carril del escaneo: la búsqueda por DNI elige una credencial y la manda
   // por acá como si hubiera sido el QR. Ref para no depender del orden de las
@@ -1981,6 +1990,8 @@ export function useCheckInWorkspace({
     checkinStatus,
     credential,
     credentialOptions,
+    hasPurchaseTimes,
+    order,
     day,
     dayOptions,
     feedbackPrefs,
@@ -2010,6 +2021,7 @@ export function useCheckInWorkspace({
     scanVerdict,
     setCheckinStatus,
     setCredential,
+    setOrder,
     setDay,
     setQuery,
     setScanHistory,

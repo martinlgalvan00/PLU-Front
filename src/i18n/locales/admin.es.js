@@ -4830,6 +4830,15 @@ export default {
     statusCancelled: 'Canceladas',
     typeLabel: 'Tipo de entrada',
     typeAll: 'Todos los tipos',
+    // Quién la usa: el entrenador recibe dos credenciales (ENTRENADOR + Espectador).
+    holderLabel: 'Quién la usa',
+    holderAll: 'Todas las personas',
+    holderCoach: 'Entrenador',
+    holderSpectator: 'Espectador',
+    recentLabel: 'Compra',
+    recentAll: 'Cualquier fecha',
+    recent24h: 'Últimas 24 h',
+    colPurchased: 'Compra',
     colDni: 'DNI',
     colCode: 'Código',
     colType: 'Tipo',
@@ -8303,6 +8312,11 @@ export default {
       blocked: 'Sin habilitar',
     },
     // Paga y para un día más adelante: "Habilitado" con la fecha (PDF/Excel).
+    // Pestaña Entradas: A–Z o las últimas vendidas primero.
+    orderLabel: 'Orden',
+    orderName: 'A–Z',
+    orderRecent: 'Últimas vendidas',
+    purchasedAt: 'comprada {{time}}',
     rowStateFrom: 'Habilitado · desde {{date}}',
     doorColumn: 'Puerta',
     historyToggle: 'Historial de escaneos',
