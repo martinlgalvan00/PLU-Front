@@ -27,6 +27,7 @@ import AdminEventRegistrationsPanel, {
 } from '../../components/admin/AdminEventRegistrationsPanel.jsx'
 import AdminEventQuickCreate from '../../components/admin/AdminEventQuickCreate.jsx'
 import AdminEventCommandCenter from '../../components/admin/AdminEventCommandCenter.jsx'
+import SecurityPulseBoard from '../../components/admin/SecurityPulseBoard.jsx'
 import AdminPaperDigitization from '../../components/admin/AdminPaperDigitization.jsx'
 import AdminEventScanReportSection from '../../components/admin/AdminEventScanReportSection.jsx'
 import AdminEventOrganizersSection from '../../components/admin/AdminEventOrganizersSection.jsx'
@@ -2182,10 +2183,18 @@ export default function EventsSection({
                           label: t('admin.eventEditor.security.chapterLive'),
                           hint: t('admin.eventEditor.security.chapterLiveHint'),
                           content: (
-                            <AdminEventCommandCenter
-                              key={`command-${selectedEvent.id}`}
-                              eventSlug={selectedEvent.slug}
-                            />
+                            <div className="checkin-app__metrics">
+                              {/* Pulso del equipo ("¿Está todo OK?" cada 40 min):
+                                  primero lo que hay que salir a resolver. */}
+                              <SecurityPulseBoard
+                                key={`pulse-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                              <AdminEventCommandCenter
+                                key={`command-${selectedEvent.id}`}
+                                eventSlug={selectedEvent.slug}
+                              />
+                            </div>
                           ),
                         },
                         {

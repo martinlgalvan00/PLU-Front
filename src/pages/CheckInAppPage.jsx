@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import {
+  Activity,
   CalendarDays,
   CheckCircle2,
   CirclePlay,
@@ -24,6 +25,7 @@ import CheckInScanResult from '../components/admin/CheckInScanResult.jsx'
 import DoorSyncLine from '../components/admin/DoorSyncLine.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import SecurityPdfButton from '../components/admin/SecurityPdfButton.jsx'
+import StaffPulsePrompt from '../components/security/StaffPulsePrompt.jsx'
 import { AdminIdentityCell } from '../components/admin/AdminTableCells.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import Pill from '../components/ui/Pill.jsx'
@@ -162,11 +164,19 @@ function DoorClip({ children }) {
   )
 }
 
+// Métricas (pulso del equipo + tablero del operativo) solo para quien puede
+// verlas: el chunk no se baja en el teléfono de la puerta.
+const SecurityMetricsPanel = lazy(() => import('../components/admin/SecurityMetricsPanel.jsx'))
+
 export default function CheckInAppPage({
+  /** Cuenta que opera: el pulso "¿Está todo OK?" se guarda por cuenta. */
+  accountId = null,
   athletes,
   canCheckIn,
   canEnableTickets = false,
   canForceCheckIn = false,
+  /** Administrador o Administrador de Seguridad: pestaña Métricas. */
+  canViewMetrics = false,
   eventDays = [],
   eventSlug = 'pitbull-classic-2026',
   eventTitle,
@@ -298,8 +308,14 @@ export default function CheckInAppPage({
         consult: true,
       },
       { id: 'guide', Icon: CirclePlay, label: t('admin.checkinApp.guideTab'), consult: true },
+      // Seguimiento del operativo: quién contestó el pulso, problemas
+      // abiertos, ingresos, ritmo y puestos. No es operación de puerta.
+      ...(canViewMetrics
+        ? [{ id: 'metrics', Icon: Activity, label: t('admin.checkinApp.metricsTab'), consult: true }]
+        : []),
     ],
     [
+      canViewMetrics,
       eventDays,
       t,
       workspace.scanHistory.length,
@@ -625,6 +641,21 @@ export default function CheckInAppPage({
           </section>
         ) : tab === 'guide' ? (
           <DoorTutorial />
+        ) : tab === 'metrics' && canViewMetrics ? (
+          <section className="checkin-app__metrics-tab" aria-labelledby="checkin-metrics-title">
+            <h1 id="checkin-metrics-title" className="visually-hidden">
+              {t('admin.checkinApp.metricsTab')}
+            </h1>
+            <Suspense
+              fallback={
+                <p className="admin-event-security__empty" role="status">
+                  {t('admin.pulseBoard.loading')}
+                </p>
+              }
+            >
+              <SecurityMetricsPanel eventSlug={eventSlug} />
+            </Suspense>
+          </section>
         ) : (
           <section className="checkin-app__list" aria-labelledby="checkin-list-title">
             {/* Una sola cabecera: dónde estoy y cuántos veo a la izquierda, las
@@ -962,6 +993,16 @@ export default function CheckInAppPage({
           </section>
         )}
       </main>
+
+      {/* "¿Está todo OK?" cada 40 min. El molinete no tiene a quién preguntarle. */}
+      {!kiosk && accountId ? (
+        <StaffPulsePrompt
+          eventSlug={eventSlug}
+          accountId={accountId}
+          pendingOffline={unsentCount}
+          online={workspace.offlineSync.isOnline}
+        />
+      ) : null}
 
       {exitOpen && unsentCount > 0 ? (
         <CheckInExitDialog
