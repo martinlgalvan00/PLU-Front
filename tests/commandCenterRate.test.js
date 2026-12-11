@@ -52,3 +52,13 @@ describe('summarizeRejections', () => {
     expect(summarizeRejections({ admitted: 3, invalid: 1 })).toMatchObject({ rejected: 1, top: 'invalid' })
   })
 })
+
+describe('minutesSince', () => {
+  it('cuenta minutos enteros y no da negativo con un reloj adelantado', async () => {
+    const { minutesSince } = await import('../src/services/commandCenterRate.js')
+    const now = Date.parse('2026-12-12T15:00:00Z')
+    expect(minutesSince('2026-12-12T14:52:30Z', now)).toBe(7)
+    expect(minutesSince('2026-12-12T15:00:40Z', now)).toBe(0)
+    expect(minutesSince('no-es-fecha', now)).toBeNull()
+  })
+})

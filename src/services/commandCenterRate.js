@@ -57,3 +57,13 @@ export function summarizeRejections(attempts = {}) {
     top,
   }
 }
+
+/**
+ * Minutos enteros desde `iso` hasta `now` (reloj del servidor). null si la
+ * fecha no se puede leer; 0 si es del futuro por un reloj adelantado.
+ */
+export function minutesSince(iso, now) {
+  const at = Date.parse(iso)
+  if (!Number.isFinite(at) || !Number.isFinite(now)) return null
+  return Math.max(0, Math.floor((now - at) / 60_000))
+}

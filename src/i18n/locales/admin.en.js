@@ -5948,6 +5948,8 @@ export default {
         conflicts: '{{count}} rejected on sync',
         peopleNote:
           'Event total: {{spectators}} spectators and {{competitors}} competitors. A ticket with two QR codes counts as one person.',
+        lastEntry: 'Last recorded entry: {{time}} ({{minutes}} min ago).',
+        lastEntryJustNow: 'Last recorded entry: {{time}} (just now).',
         rejectionNote:
           'Rejections today: {{rejected}} of {{attempts}} attempts ({{percent}}%). Most common: {{top}}.',
         rejectionTop: {

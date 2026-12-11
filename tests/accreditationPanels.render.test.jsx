@@ -118,6 +118,16 @@ describe('AdminEventCommandCenter', () => {
     expect(screen.getByText('9 ingresos · 12 escaneos')).toBeTruthy()
   })
 
+  it('dice hace cuánto fue el último ingreso registrado', async () => {
+    const lastCheckInAt = new Date(Date.parse(NOW) - 7.5 * 60_000).toISOString()
+    render(
+      <I18nProvider>
+        <AdminEventCommandCenter eventSlug="pitbull-classic-2026" onLoad={vi.fn(async () => ({ ...SNAPSHOT, lastCheckInAt }))} />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText(/Último ingreso registrado: .* \(hace 7 min\)\./)).toBeTruthy()
+  })
+
   it('si falta la migración lo dice con todas las letras', async () => {
     const error = Object.assign(new Error('Error interno'), {
       status: 503,

@@ -6027,6 +6027,8 @@ export default {
         conflicts: '{{count}} rechazados al sincronizar',
         peopleNote:
           'Acumulado del evento: {{spectators}} espectadores y {{competitors}} competidores. Una entrada con dos QR cuenta como una persona.',
+        lastEntry: 'Último ingreso registrado: {{time}} (hace {{minutes}} min).',
+        lastEntryJustNow: 'Último ingreso registrado: {{time}} (recién).',
         rejectionNote:
           'Rechazos de hoy: {{rejected}} de {{attempts}} intentos ({{percent}}%). El más frecuente: {{top}}.',
         rejectionTop: {
