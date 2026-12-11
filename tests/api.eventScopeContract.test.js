@@ -106,6 +106,8 @@ const ORGANIZER_ALLOWED = new Set([
   // El organizador no tiene ninguno de los dos permisos: queda en 403.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug',
+  'POST /api/tickets/checkin/pulse/:eventSlug/request',
+  'GET /api/tickets/checkin/pulse/:eventSlug/request',
   'POST /api/tickets/checkin/pulse/:eventSlug/:pulseId/resolve',
   // Digitalización de planillas: exige admin.checkin.audit y el slug del evento
   // asignado (tests/paperDigitization.test.js). El organizador recibe 403 por permiso.

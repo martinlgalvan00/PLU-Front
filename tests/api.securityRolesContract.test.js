@@ -37,8 +37,9 @@ const DOOR_ALLOWED = [
   'GET /api/tickets/checkin/station/portrait',
   'POST /api/tickets/checkin/station',
   'POST /api/tickets/checkin/station/sync',
-  // Pulso "¿Está todo OK?" cada 40 min: contesta, no ve el tablero.
+  // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
+  'GET /api/tickets/checkin/pulse/:eventSlug/request',
 ]
 
 // Administrador de Seguridad del evento. Todo filtra por el evento asignado
@@ -78,6 +79,8 @@ const COORDINATOR_ALLOWED = [
   // Pulso del equipo: contesta, mira el tablero de Métricas y cierra problemas.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug',
+  'GET /api/tickets/checkin/pulse/:eventSlug/request',
+  'POST /api/tickets/checkin/pulse/:eventSlug/request',
   'POST /api/tickets/checkin/pulse/:eventSlug/:pulseId/resolve',
   'POST /api/tickets/checkin/paper',
   'POST /api/tickets/checkin/preview',

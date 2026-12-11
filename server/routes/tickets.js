@@ -728,6 +728,10 @@ const reportIncidentSchema = z.object({
   qrToken: z.string().trim().min(1).max(200).optional(),
 })
 
+const pulseRequestSchema = z
+  .object({ note: z.string().trim().max(200).optional() })
+  .strict()
+
 const resolveIncidentSchema = z.object({
   resolutionNote: z.string().trim().max(300).optional(),
 })
@@ -746,6 +750,10 @@ const staffPulseSchema = z
     release: z.string().trim().max(60).optional(),
     deviceId: z.string().trim().max(120).optional(),
     answeredAt: z.string().trim().max(40).optional(),
+    // Telemetría que manda el teléfono solo: errores de la app desde la
+    // respuesta anterior y el pedido de chequeo al que contesta.
+    clientErrors: z.number().int().min(0).max(100_000).optional(),
+    requestId: z.string().uuid().optional(),
   })
   .strict()
   .refine((body) => body.ok || (body.note ?? '').trim().length >= 3, {
@@ -3162,6 +3170,54 @@ export function createTicketRoutes({
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
         res.set('Cache-Control', 'private, no-store')
         res.json(await pulseRepo().summary(eventId, { windowHours: hours }))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * El teléfono relee el último pedido cuando le llega el aviso
+   * `pulse-request` (o al reconectar). Lo puede leer todo el que contesta.
+   */
+  router.get(
+    '/checkin/pulse/:eventSlug/request',
+    ...pulseGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const request = await pulseRepo().latestRequest(eventId)
+        res.set('Cache-Control', 'no-store')
+        res.json({ request })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "Pedir chequeo ahora": la pregunta le llega en el momento a todo el equipo
+   * de puerta del evento (aviso `pulse-request`). Dos pedidos en menos de 2 min
+   * devuelven el mismo: nadie recibe la pregunta dos veces seguidas.
+   */
+  router.post(
+    '/checkin/pulse/:eventSlug/request',
+    ...scanReportGuard,
+    staffLimiter,
+    validateBody(pulseRequestSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const result = await pulseRepo().request(eventId, {
+          requestedBy: scanActor(req),
+          note: req.validatedBody.note,
+        })
+        res.status(result.recent ? 200 : 201).json(result)
       } catch (error) {
         next(error)
       }

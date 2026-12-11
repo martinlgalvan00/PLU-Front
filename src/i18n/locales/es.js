@@ -1283,6 +1283,7 @@ export default {
   },
   staffPulse: {
     eyebrow: 'Control de cada 40 min',
+    requestedEyebrow: 'Chequeo pedido ahora por la organización',
     title: '¿Está todo OK en tu puesto?',
     issueTitle: '¿Qué está pasando?',
     yes: 'Sí, todo OK',

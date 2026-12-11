@@ -50,13 +50,36 @@ function writeJson(key, value) {
 
 const stateKey = (eventSlug, accountId) => `${STATE_PREFIX}${eventSlug}:${accountId}`
 
+/** Un pedido de chequeo más viejo que esto ya no abre la pregunta. */
+export const PULSE_REQUEST_FRESH_MS = 15 * 60_000
+
 export function readPulseState(eventSlug, accountId) {
   const state = readJson(stateKey(eventSlug, accountId), {})
-  return { lastAnsweredAt: Number.isFinite(state.lastAnsweredAt) ? state.lastAnsweredAt : null }
+  return {
+    lastAnsweredAt: Number.isFinite(state.lastAnsweredAt) ? state.lastAnsweredAt : null,
+    lastRequestId: typeof state.lastRequestId === 'string' ? state.lastRequestId : null,
+  }
 }
 
-export function markPulseAnswered(eventSlug, accountId, at = Date.now()) {
-  writeJson(stateKey(eventSlug, accountId), { lastAnsweredAt: at })
+export function markPulseAnswered(eventSlug, accountId, at = Date.now(), requestId = null) {
+  const previous = readPulseState(eventSlug, accountId)
+  writeJson(stateKey(eventSlug, accountId), {
+    lastAnsweredAt: at,
+    lastRequestId: requestId ?? previous.lastRequestId,
+  })
+}
+
+/**
+ * ¿Este pedido de chequeo le abre la pregunta a esta persona? Solo si es
+ * reciente, no lo contestó ya y no contestó después de que se pidió.
+ */
+export function pulseRequestApplies(request, { lastAnsweredAt = null, lastRequestId = null, now = Date.now() }) {
+  if (!request?.id || !request.requestedAt) return false
+  const at = Date.parse(request.requestedAt)
+  if (!Number.isFinite(at) || now - at > PULSE_REQUEST_FRESH_MS) return false
+  if (request.id === lastRequestId) return false
+  if (Number.isFinite(lastAnsweredAt) && lastAnsweredAt >= at) return false
+  return true
 }
 
 /** Cuándo toca la próxima pregunta. */
@@ -75,6 +98,8 @@ export function buildPulsePayload({
   online = null,
   release = null,
   deviceId = null,
+  clientErrors = null,
+  requestId = null,
   now = Date.now(),
   id = crypto.randomUUID(),
 }) {
@@ -88,6 +113,8 @@ export function buildPulsePayload({
   if (typeof online === 'boolean') payload.online = online
   if (release) payload.release = String(release).slice(0, 60)
   if (deviceId) payload.deviceId = String(deviceId).slice(0, 120)
+  if (Number.isSafeInteger(clientErrors) && clientErrors >= 0) payload.clientErrors = Math.min(clientErrors, 100_000)
+  if (requestId) payload.requestId = requestId
   return payload
 }
 

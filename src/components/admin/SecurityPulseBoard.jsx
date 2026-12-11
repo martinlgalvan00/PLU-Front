@@ -1,16 +1,111 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock3, RefreshCw, WifiOff } from 'lucide-react'
+import { AlertTriangle, BellRing, CheckCircle2, Clock3, RefreshCw, WifiOff } from 'lucide-react'
 import AdminApiConnectionNotice from './AdminApiConnectionNotice.jsx'
 import AnalyticsStatTile from './AnalyticsStatTile.jsx'
 import Button from '../ui/Button.jsx'
 import Pill from '../ui/Pill.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useStaffPulseBoard } from '../../hooks/useStaffPulseBoard.js'
-import { getStaffPulseBoard, resolveStaffPulse } from '../../services/staffPulseApi.js'
+import { pulseVerdict } from '../../lib/staffPulseVerdict.js'
+import {
+  getStaffPulseBoard,
+  requestStaffPulse,
+  resolveStaffPulse,
+} from '../../services/staffPulseApi.js'
 import '../../styles/pages/admin-event-security.css'
 import '../../styles/components/security-pulse-board.css'
 
 const STATE_TONE = { ok: 'success', issue: 'danger', late: 'warning', gone: 'neutral' }
+
+/** "Pedir chequeo ahora" + cómo va el último pedido. */
+function PulseRequestPanel({ eventSlug, lastRequest, now, timeFormatter, onRequest, onDone, t }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+  const noteId = useId()
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setMessage(null)
+    try {
+      const result = await onRequest(eventSlug, note.trim())
+      setNote('')
+      setMessage({ tone: 'ok', text: t(result?.recent ? 'admin.pulseBoard.requestRecent' : 'admin.pulseBoard.requestSent') })
+      await onDone()
+    } catch (requestError) {
+      setMessage({
+        tone: 'error',
+        text:
+          requestError?.body?.code === 'pulse_request_unavailable'
+            ? t('admin.pulseBoard.requestUnavailable')
+            : requestError?.message || t('admin.pulseBoard.requestError'),
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const minutes = lastRequest ? minutesSince(lastRequest.requestedAt, now) : null
+  return (
+    <div className="security-pulse__request">
+      <form className="security-pulse__request-form" onSubmit={submit}>
+        <label htmlFor={noteId}>{t('admin.pulseBoard.requestNoteLabel')}</label>
+        <div className="security-pulse__request-row">
+          <input
+            id={noteId}
+            type="text"
+            maxLength={200}
+            value={note}
+            placeholder={t('admin.pulseBoard.requestNotePlaceholder')}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <Button type="submit" className="btn--small" disabled={busy}>
+            <BellRing size={14} aria-hidden />
+            {t('admin.pulseBoard.requestNow')}
+          </Button>
+        </div>
+        {message ? (
+          <p className={`security-pulse__request-msg security-pulse__request-msg--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
+            {message.text}
+          </p>
+        ) : null}
+      </form>
+      {lastRequest ? (
+        <div className="security-pulse__request-status">
+          <p>
+            {t('admin.pulseBoard.requestStatus', {
+              time: timeFormatter.format(new Date(lastRequest.requestedAt)),
+              name: lastRequest.requestedBy,
+              minutes: minutes ?? 0,
+            })}
+            {lastRequest.note ? <span> · {lastRequest.note}</span> : null}
+          </p>
+          <p>
+            <strong>
+              {t('admin.pulseBoard.requestAnswered', {
+                answered: lastRequest.answered,
+                expected: lastRequest.expected,
+              })}
+            </strong>
+            {lastRequest.issues ? ` · ${t('admin.pulseBoard.issuesCount', { count: lastRequest.issues })}` : ''}
+          </p>
+          {lastRequest.missing?.length ? (
+            <p className="security-pulse__request-missing">
+              {t('admin.pulseBoard.requestMissing', {
+                names: lastRequest.missing
+                  .map((person) => (person.gate ? `${person.name} (${person.gate})` : person.name))
+                  .join(', '),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="admin-command-center__note">{t('admin.pulseBoard.requestNone')}</p>
+      )}
+    </div>
+  )
+}
 
 function minutesSince(iso, now) {
   const at = Date.parse(iso)
@@ -114,6 +209,7 @@ export default function SecurityPulseBoard({
   eventSlug,
   onLoad = getStaffPulseBoard,
   onResolve = resolveStaffPulse,
+  onRequest = requestStaffPulse,
 }) {
   const { t, locale } = useI18n()
   const { data, error, loading, loadedAt, connected, reload, serverNow, stale } = useStaffPulseBoard(
@@ -147,6 +243,7 @@ export default function SecurityPulseBoard({
   const series = data?.series ?? []
   const people = data?.people ?? []
   const resolvedIssues = (data?.issues ?? []).filter((issue) => issue.status === 'resolved')
+  const verdict = pulseVerdict(data)
   const peak = Math.max(1, ...series.map((point) => point.ok + point.issues))
   const answersInWindow = series.reduce((sum, point) => sum + point.ok + point.issues, 0)
 
@@ -209,6 +306,40 @@ export default function SecurityPulseBoard({
         <p className="admin-event-security__empty">{t('admin.pulseBoard.loading')}</p>
       ) : data ? (
         <>
+          <div className="security-pulse__verdict" data-tone={verdict.tone}>
+            <span className="security-pulse__verdict-icon" aria-hidden>
+              {verdict.tone === 'ok' ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
+            </span>
+            <div>
+              <p className="security-pulse__verdict-title">{t(`admin.pulseBoard.verdict.${verdict.tone}`)}</p>
+              {verdict.reasons.length ? (
+                <ul className="security-pulse__verdict-reasons">
+                  {verdict.reasons.map((reason) => (
+                    <li key={reason.key} data-tone={reason.tone}>
+                      {t(`admin.pulseBoard.reason.${reason.key}`, { count: reason.count })}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="security-pulse__verdict-sub">
+                  {verdict.tone === 'ok'
+                    ? t('admin.pulseBoard.verdictOkSub', { count: totals.activePeople ?? 0 })
+                    : t('admin.pulseBoard.verdictEmptySub')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <PulseRequestPanel
+            eventSlug={eventSlug}
+            lastRequest={data.lastRequest ?? null}
+            now={serverNow}
+            timeFormatter={timeFormatter}
+            onRequest={onRequest}
+            onDone={reload}
+            t={t}
+          />
+
           <div className="admin-command-center__kpis security-pulse__kpis" role="group" aria-label={t('admin.pulseBoard.kpisLabel')}>
             <AnalyticsStatTile
               label={t('admin.pulseBoard.okRate')}
@@ -325,6 +456,7 @@ export default function SecurityPulseBoard({
                     <th scope="col">{t('admin.pulseBoard.gate')}</th>
                     <th scope="col">{t('admin.pulseBoard.lastAnswer')}</th>
                     <th scope="col">{t('admin.pulseBoard.pendingColumn')}</th>
+                    <th scope="col">{t('admin.pulseBoard.errorsColumn')}</th>
                     <th scope="col">{t('admin.pulseBoard.answers')}</th>
                   </tr>
                 </thead>
@@ -350,6 +482,7 @@ export default function SecurityPulseBoard({
                           {person.pendingOffline ?? '—'}
                           {person.online === false ? ` · ${t('admin.pulseBoard.offlineShort')}` : ''}
                         </td>
+                        <td data-warn={person.errorsLastHour > 0 || undefined}>{person.errorsLastHour ?? 0}</td>
                         <td>
                           {person.answers}
                           {person.issues
