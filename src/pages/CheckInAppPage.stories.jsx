@@ -327,6 +327,47 @@ export const EntradasVispera = {
   },
 }
 
+/**
+ * Seguridad busca por nombre, mail o DNI y resuelve desde la fila: sin pagar,
+ * «Aprobar su compra»; paga, «Reenviar QR». Los dos abren «Aprobar QRs» con
+ * esa compra (12/12).
+ */
+const purchaseTickets = eveTickets.map((ticket, index) => ({
+  ...ticket,
+  orderId: `order-${index}`,
+  order: {
+    id: `order-${index}`,
+    reference: `TORD-0000ab${String(index).padStart(2, '0')}`,
+    buyerName: ticket.attendeeName,
+    buyerEmail: `persona${index}@example.com`,
+  },
+}))
+
+export const ResolverCompras = {
+  args: {
+    tickets: purchaseTickets,
+    onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
+    onDiscardDoorSale: async () => ({ ok: true }),
+    getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
+  },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Aprobar su compra' })).toBeVisible()
+    await expect(canvas.getAllByRole('button', { name: 'Reenviar QR' }).length).toBeGreaterThan(0)
+    await userEvent.type(canvas.getByRole('searchbox'), 'persona7@')
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('.data-table__identity-name').length).toBeGreaterThan(0),
+    )
+    const names = [...canvasElement.querySelectorAll('.data-table__identity-name')]
+      .map((node) => node.textContent.trim())
+      .filter(Boolean)
+    await expect(names).toEqual(['Diego Sinpago'])
+    await expect(canvas.getByText(/persona7@example\.com/)).toBeVisible()
+  },
+}
+
 /** Seguridad ordena la pestaña Entradas por las últimas vendidas. */
 export const UltimasVendidas = {
   args: { tickets: eveTickets },

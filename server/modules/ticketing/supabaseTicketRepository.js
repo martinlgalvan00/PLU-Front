@@ -2464,7 +2464,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('ticket_orders')
           .select(
-            'id, status, provider, manual_payment_channel, payment_proof_path, idempotency_key, access_token_hash, event:events(slug)',
+            'id, status, provider, manual_payment_channel, payment_proof_path, cancelled_from_status, idempotency_key, access_token_hash, event:events(slug)',
           )
           .eq('id', orderId)
           .maybeSingle(),

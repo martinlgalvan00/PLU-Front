@@ -1311,3 +1311,27 @@ p.door-queue__state {
     min-width: 0;
   }
 }
+
+/* Dar de baja desde «Aprobar QRs»: rechazar o anular es la acción que no se
+   confunde con aprobar. El texto rojo marca el link; el botón de confirmar lleva
+   el fondo de peligro del tema. */
+.door-queue__danger {
+  color: var(--color-danger-text);
+}
+
+.door-queue__danger-btn {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-text);
+  color: var(--color-danger-text);
+}
+
+/* Lo dado de baja se lee como baja, no como éxito; «Deshacer» lo vuelve verde. */
+.door-queue__done li.door-queue__removed {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.door-queue__done li .door-queue__undo-error {
+  color: var(--color-danger-text);
+  display: block;
+}

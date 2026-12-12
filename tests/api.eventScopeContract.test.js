@@ -56,6 +56,11 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Dar de baja desde la puerta: lo mismo que ya hace en el panel con
+  // admin.payments.approve, sobre su evento.
+  'POST /api/tickets/orders/:orderId/door-reject',
+  'POST /api/tickets/orders/:orderId/door-cancel',
+  'POST /api/tickets/orders/:orderId/door-reinstate',
   // Alta sin cargo en la puerta: verifica el evento del cuerpo antes de emitir
   // (tests/api.doorSale.test.js).
   'POST /api/tickets/orders/door-courtesy',

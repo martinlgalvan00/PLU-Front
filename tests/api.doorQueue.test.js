@@ -859,3 +859,184 @@ describe('GET /door-person/:eventSlug (venta en puerta: ¿ya figura este DNI?)',
     )
   })
 })
+
+// 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
+describe('Aprobar QRs: dar de baja y deshacer', () => {
+  const rejectedOrder = { id: ORDER_ID, event_id: EVENT_ID, status: 'rechazado', buyer_email: 'camila@example.com', buyer_name: 'Camila Rearte', amount: 20000, updated_at: '2026-12-12T18:00:00.000Z' }
+
+  it('rechaza una pendiente con motivo y le avisa al comprador', async () => {
+    const reject = vi.fn(async () => ({ order: rejectedOrder }))
+    await withQueueApp(
+      async ({ post, send }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'Transferencia de otro monto' })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ orderId: ORDER_ID, status: 'rechazado' })
+        expect(reject).toHaveBeenCalledWith(ORDER_ID, 'Transferencia de otro monto', expect.stringContaining('puerta-1'))
+        await vi.waitFor(() => expect(send).toHaveBeenCalled())
+      },
+      { repo: { reject } },
+    )
+  })
+
+  it('sin comprobante (efectivo) cancela la compra abierta en vez de rechazarla', async () => {
+    const reject = vi.fn()
+    const cancel = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' } }))
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No vino a pagar' })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ orderId: ORDER_ID, status: 'cancelado' })
+        expect(reject).not.toHaveBeenCalled()
+        expect(cancel).toHaveBeenCalledWith(ORDER_ID, 'No vino a pagar', expect.any(String))
+      },
+      {
+        repo: {
+          reject,
+          cancel,
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ manual_payment_channel: 'cash_pitbull', payment_proof_path: null }),
+          ),
+        },
+      },
+    )
+  })
+
+  it('sin motivo no rechaza: 400', async () => {
+    const reject = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-reject`, { reason: '' })).status).toBe(400)
+        expect(reject).not.toHaveBeenCalled()
+      },
+      { repo: { reject } },
+    )
+  })
+
+  it('una ya aprobada no se rechaza: se da de baja', async () => {
+    const reject = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'Error de carga' })).status).toBe(409)
+        expect(reject).not.toHaveBeenCalled()
+      },
+      { repo: { reject, findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) } },
+    )
+  })
+
+  it('da de baja una aprobada: la RPC revoca los QR y la respuesta no trae datos de la compra', async () => {
+    const cancel = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' }, tickets: [{ id: 't1' }] }))
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-cancel`, { reason: 'Vendida dos veces' })
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body).toEqual({ orderId: ORDER_ID, status: 'cancelado' })
+        expect(cancel).toHaveBeenCalledWith(ORDER_ID, 'Vendida dos veces', expect.any(String))
+      },
+      { repo: { cancel, findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) } },
+    )
+  })
+
+  it('Mercado Pago no se da de baja desde la puerta: 409', async () => {
+    const cancel = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-cancel`, { reason: 'Pidió la devolución' })).status).toBe(409)
+        expect(cancel).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          cancel,
+          findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado', provider: 'mercado_pago', manual_payment_channel: null })),
+        },
+      },
+    )
+  })
+
+  it('deshacer: la vuelve a activar y reenvía el QR', async () => {
+    const reinstate = vi.fn(async () => approvedResult())
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-reinstate`)
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({ orderId: ORDER_ID, status: 'aprobado' })
+        expect(reinstate).toHaveBeenCalledWith(ORDER_ID, expect.any(String))
+      },
+      {
+        repo: {
+          reinstate,
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ status: 'cancelado', cancelled_from_status: 'aprobado' }),
+          ),
+        },
+      },
+    )
+  })
+
+  it('un rechazo no se deshace desde la puerta: lo acreditaría sin cobro', async () => {
+    const reinstate = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-reinstate`)).status).toBe(409)
+        expect(reinstate).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          reinstate,
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ status: 'cancelado', cancelled_from_status: 'pendiente' }),
+          ),
+        },
+      },
+    )
+  })
+
+  it('deshacer una que sigue activa: 409', async () => {
+    const reinstate = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-reinstate`)).status).toBe(409)
+        expect(reinstate).not.toHaveBeenCalled()
+      },
+      { repo: { reinstate, findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) } },
+    )
+  })
+
+  it('seguridad de otro evento no da de baja ni deshace: 403', async () => {
+    const cancel = vi.fn()
+    const reinstate = vi.fn()
+    const reject = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No corresponde' })).status).toBe(403)
+        expect((await post(`/orders/${ORDER_ID}/door-cancel`, { reason: 'No corresponde' })).status).toBe(403)
+        expect((await post(`/orders/${ORDER_ID}/door-reinstate`)).status).toBe(403)
+        expect(reject).not.toHaveBeenCalled()
+        expect(cancel).not.toHaveBeenCalled()
+        expect(reinstate).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          reject,
+          cancel,
+          reinstate,
+          findOrderForDoorApproval: vi.fn(async () => queuedOrder({ event_slug: 'otro-2027', status: 'aprobado' })),
+        },
+      },
+    )
+  })
+
+  it('con la validación de entradas apagada: no da de baja', async () => {
+    const cancel = vi.fn()
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-cancel`, { reason: 'Vendida dos veces' })).status).not.toBe(200)
+        expect(cancel).not.toHaveBeenCalled()
+      },
+      {
+        repo: { cancel, findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) },
+        settings: { ticketValidationEnabled: false },
+      },
+    )
+  })
+})
