@@ -1,7 +1,7 @@
 import AthleteDetailSection from './AthleteDetailSection.jsx'
 import { AppConfigProvider } from '../../providers/AppConfigProvider.jsx'
 import { derivePaymentProgress } from '../../lib/paymentProgress.js'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 // Las dos hojas, en este orden, igual que el resto de las stories del panel:
 // `admin.css` trae el detalle del atleta y `admin-minimal.css` pisa la densidad
 // de tablas. Con una sola, la ficha se ve sin estilos y la QA visual no mide
@@ -333,6 +333,9 @@ export const MarcarEntrenador = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /Editar/ }))
-    await expect(await canvas.findByRole('switch', { name: 'Es entrenador/a' })).toBeVisible()
+    // El panel de edición entra con una animación de opacidad: se espera a que termine.
+    const toggle = await canvas.findByRole('switch', { name: 'Es entrenador/a' })
+    await waitFor(() => expect(toggle).toBeVisible(), { timeout: 3000 })
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
   },
 }
