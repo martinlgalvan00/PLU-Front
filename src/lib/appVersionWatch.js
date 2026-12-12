@@ -1,4 +1,3 @@
-/* global __PLU_BUILD_ID__ */
 import { whenDoorIdle } from './doorActivity.js'
 
 /**
@@ -33,7 +32,8 @@ const VERSION_URL = '/version.json'
 const DEV_BUILD = 'dev'
 
 export function currentBuildId() {
-  return typeof __PLU_BUILD_ID__ === 'string' && __PLU_BUILD_ID__ ? __PLU_BUILD_ID__ : DEV_BUILD
+  const build = import.meta.env.VITE_PLU_BUILD_ID
+  return typeof build === 'string' && build ? build : DEV_BUILD
 }
 
 /** Lo que dice `/version.json`, o null si no se pudo leer. */

@@ -10,7 +10,7 @@ import {
 
 /**
  * Identificador del build: el commit en Vercel; fuera de Vercel, la hora del
- * build. Va compilado en la app (`__PLU_BUILD_ID__`) y publicado en
+ * build. Va compilado en la app (`VITE_PLU_BUILD_ID`) y publicado en
  * `/version.json`: la app compara los dos para recargarse sola tras un deploy
  * (src/lib/appVersionWatch.js). En `vite` (dev) es 'dev' y no se vigila.
  */
@@ -129,7 +129,7 @@ export default defineConfig(({ mode, command }) => {
     // El arnés E2E puede setear el freno en el entorno del proceso.
     define: {
       'import.meta.env.VITE_TICKET_SALES_ENABLED': JSON.stringify(ticketSalesEnabled),
-      __PLU_BUILD_ID__: JSON.stringify(buildId),
+      'import.meta.env.VITE_PLU_BUILD_ID': JSON.stringify(buildId),
     },
     resolve: {
       alias: {
