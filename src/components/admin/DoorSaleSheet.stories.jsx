@@ -1,4 +1,4 @@
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import DoorSaleSheet from './DoorSaleSheet.jsx'
 
@@ -145,6 +145,8 @@ export const Lista = {
     await fillPerson(screen)
     await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
-    await expect(await screen.findByText('K7Q-2MX')).toBeVisible()
+    // El pase entra con una animación corta: se espera a que termine.
+    const code = await screen.findByText('K7Q-2MX')
+    await waitFor(() => expect(code).toBeVisible())
   },
 }
