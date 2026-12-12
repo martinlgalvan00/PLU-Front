@@ -36,6 +36,7 @@ import { runRegistrationSheetImport } from '../services/registrationSheetImport.
 import { requirePermission } from '../middleware/auth.js'
 import { assertEventAccess } from '../lib/eventScope.js'
 import { readSessionFromRequest } from '../services/sessionService.js'
+import { linkedStaffForAthlete } from '../services/staffAthleteBridge.js'
 import {
   athleteAuthAccountLimiter,
   athleteAuthLimiter,
@@ -890,6 +891,17 @@ export function createAthleteRoutes({
 }) {
   const router = Router()
   const client = () => getSupabaseAdmin?.()
+
+  // Casilla probada del atleta logueado, para el link de Seguridad del menú.
+  // Se consulta sólo si su cuenta de staff es de puerta (pocas personas).
+  async function athleteEmailVerified(athleteId) {
+    const { data, error } = await client()
+      .from('athletes')
+      .select('email_verified_at')
+      .eq('id', athleteId)
+      .maybeSingle()
+    return !error && Boolean(data?.email_verified_at)
+  }
   const repo = () => repository ?? createSupabaseAthleteRepository(client())
   const accessRepo = () => {
     // Los dobles históricos de tests no conocen la tabla de tandas. En el
@@ -1974,8 +1986,21 @@ export function createAthleteRoutes({
           session.token,
           getAthleteSessionCookieOptions(env, { remember }),
         )
+        // Recién logueado por /acceder, el menú ya sabe si hay «Panel» y a
+        // qué link de Seguridad lleva: sin esto aparecía recién al recargar.
+        const linked = await linkedStaffForAthlete(prisma, {
+          email: row.email,
+          isEmailVerified: () => Boolean(row.email_verified_at),
+        })
         res.json({
-          user: { role: 'athlete_plu', athleteId: row.id, name: row.full_name, email: row.email },
+          user: {
+            role: 'athlete_plu',
+            athleteId: row.id,
+            name: row.full_name,
+            email: row.email,
+            ...(linked.staffAvailable ? { staffAvailable: true } : {}),
+            ...(linked.staffDoorEventSlug ? { staffDoorEventSlug: linked.staffDoorEventSlug } : {}),
+          },
         })
       } catch (error) {
         next(error)
@@ -2088,21 +2113,21 @@ export function createAthleteRoutes({
       // staff activa, igual ofrecemos el acceso: al tocar Admin, si no hay
       // sesión staff el navigate manda a login.
       let staffAvailable = false
+      // Con sesión de staff viva «Panel» vuelve directo; sin ella, la persona
+      // de puerta va a su link de Seguridad (ver linkedStaffForAthlete).
+      let staffDoorEventSlug = null
       try {
         const staff = await readSessionFromRequest({ prisma, req })
         staffAvailable = Boolean(staff?.user)
         if (!staffAvailable && data.athlete?.email) {
-          const email = String(data.athlete.email).trim().toLowerCase()
-          if (email && typeof prisma?.user?.findFirst === 'function') {
-            const linked = await prisma.user.findFirst({
-              where: { email, status: 'active' },
-              select: { id: true },
-            })
-            staffAvailable = Boolean(linked)
-          }
+          ;({ staffAvailable, staffDoorEventSlug } = await linkedStaffForAthlete(prisma, {
+            email: data.athlete.email,
+            isEmailVerified: () => athleteEmailVerified(auth.athleteId),
+          }))
         }
       } catch {
         staffAvailable = false
+        staffDoorEventSlug = null
       }
       res.json({
         user: {
@@ -2112,6 +2137,7 @@ export function createAthleteRoutes({
           email: data.athlete.email,
           photoUrl: data.athlete.photo_url ?? null,
           ...(staffAvailable ? { staffAvailable: true } : {}),
+          ...(staffDoorEventSlug ? { staffDoorEventSlug } : {}),
         },
         ...data,
       })

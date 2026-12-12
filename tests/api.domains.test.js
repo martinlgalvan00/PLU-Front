@@ -177,6 +177,65 @@ describe('login de atleta y bloqueo de la cuenta de puerta (auditoría 10/12)', 
   })
 })
 
+describe('login de atleta que también es Administradora de Seguridad', () => {
+  // /acceder no acepta la clave de atleta para la cuenta de puerta: «Panel»
+  // tiene que saber a qué link de Seguridad mandarla.
+  async function login({ verified }) {
+    const passwordHash = await hashPassword('clave-atleta-segura-2026')
+    const athleteRepository = {
+      findLogin: vi.fn().mockResolvedValue({
+        id: '11111111-1111-4111-8111-111111111111',
+        full_name: 'Ema Prueba',
+        email: 'ema@example.com',
+        status: 'afiliado_activo',
+        email_verified_at: verified ? '2026-09-01T12:00:00Z' : null,
+        password_hash: passwordHash,
+      }),
+    }
+    const supabaseAdmin = {
+      rpc: vi.fn(async () => ({ data: { locked: false }, error: null })),
+      from: vi.fn(() => ({ insert: vi.fn().mockResolvedValue({ data: null, error: null }) })),
+    }
+    const prisma = {
+      user: {
+        findFirst: vi.fn(async () => ({
+          id: 'usr-ema',
+          role: 'operador_plu_arg',
+          eventSlug: null,
+          accessRole: { key: 'coordinador_seguridad', active: true },
+        })),
+      },
+      userEventAccess: { findMany: vi.fn(async () => [{ eventSlug: 'pitbull-classic-2026' }]) },
+    }
+    const target = listen(createApp({ athleteRepository, supabaseAdmin, prisma }))
+    try {
+      const response = await fetch(`${target.url}/api/athletes/login`, {
+        method: 'POST',
+        headers: mutationHeaders,
+        body: JSON.stringify({ email: 'ema@example.com', password: 'clave-atleta-segura-2026' }),
+      })
+      expect(response.status).toBe(200)
+      return (await response.json()).user
+    } finally {
+      await target.close()
+    }
+  }
+
+  it('devuelve «Panel» y el link de Seguridad de su evento', async () => {
+    expect(await login({ verified: true })).toMatchObject({
+      role: 'athlete_plu',
+      staffAvailable: true,
+      staffDoorEventSlug: 'pitbull-classic-2026',
+    })
+  })
+
+  it('con la casilla sin probar, «Panel» sin decir el evento', async () => {
+    const user = await login({ verified: false })
+    expect(user.staffAvailable).toBe(true)
+    expect(user).not.toHaveProperty('staffDoorEventSlug')
+  })
+})
+
 describe('routing de dominio Supabase', () => {
   it('resuelve el evento de una inscripcion desde Supabase y no desde Prisma', async () => {
     const maybeSingle = vi.fn().mockResolvedValue({

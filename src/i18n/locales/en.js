@@ -1712,6 +1712,7 @@ export default {
     errorExpired: 'Your temporary access expired. Ask the organizer to resend it.',
     errorOtherDoor: 'This account belongs to another event door.',
     errorEventMismatch: 'This account does not have access to this event.',
+    athleteAccountHint: 'Sign in with your PLU account password.',
     tokenLoadingTitle: 'Validating your credential',
     tokenLoadingLead: 'We are verifying your gate access…',
     tokenLoadingLeadWithEvent: 'Verifying your gate access for {{event}}…',

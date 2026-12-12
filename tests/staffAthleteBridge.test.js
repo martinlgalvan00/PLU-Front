@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ensureAthleteForStaff } from '../server/services/staffAthleteBridge.js'
+import { ensureAthleteForStaff, linkedStaffForAthlete } from '../server/services/staffAthleteBridge.js'
 import { HttpError } from '../server/lib/errors.js'
 import { PRIMARY_ORGANIZATION_ID } from '../server/lib/organizations.js'
 
@@ -130,5 +130,71 @@ describe('ensureAthleteForStaff', () => {
         staffUser: { id: 'usr-1', email: 'admin@pluarg.com', name: 'Admin' },
       }),
     ).rejects.toBeInstanceOf(HttpError)
+  })
+})
+
+describe('linkedStaffForAthlete: «Panel» del atleta que también es staff', () => {
+  function prismaWith(user, grants = []) {
+    return {
+      user: { findFirst: vi.fn(async () => user) },
+      userEventAccess: { findMany: vi.fn(async ({ take }) => grants.slice(0, take)) },
+    }
+  }
+  const verified = () => true
+
+  it('la persona de puerta va al link de su evento', async () => {
+    const prisma = prismaWith({ id: 'u1', role: 'seguridad_plu_arg', eventSlug: 'pitbull-classic-2026' })
+    await expect(
+      linkedStaffForAthlete(prisma, { email: ' Guardia@PLU.test ', isEmailVerified: verified }),
+    ).resolves.toEqual({ staffAvailable: true, staffDoorEventSlug: 'pitbull-classic-2026' })
+    expect(prisma.user.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: 'guardia@plu.test', status: 'active' } }),
+    )
+  })
+
+  it('el Administrador de Seguridad con un solo evento también', async () => {
+    const prisma = prismaWith(
+      { id: 'u2', role: 'operador_plu_arg', accessRole: { key: 'coordinador_seguridad', active: true } },
+      [{ eventSlug: 'pitbull-classic-2026' }],
+    )
+    await expect(
+      linkedStaffForAthlete(prisma, { email: 'ema@plu.test', isEmailVerified: verified }),
+    ).resolves.toEqual({ staffAvailable: true, staffDoorEventSlug: 'pitbull-classic-2026' })
+  })
+
+  it('con varios eventos, rol inactivo o Administrador general: «Panel» sin link', async () => {
+    const coordinator = { id: 'u3', role: 'operador_plu_arg', accessRole: { key: 'coordinador_seguridad', active: true } }
+    for (const prisma of [
+      prismaWith(coordinator, [{ eventSlug: 'a' }, { eventSlug: 'b' }]),
+      prismaWith({ ...coordinator, accessRole: { key: 'coordinador_seguridad', active: false } }, [{ eventSlug: 'a' }]),
+      prismaWith({ id: 'u4', role: 'admin_plu_arg', accessRole: { key: 'admin_plu_arg', active: true } }, [{ eventSlug: 'a' }]),
+    ]) {
+      await expect(
+        linkedStaffForAthlete(prisma, { email: 'x@plu.test', isEmailVerified: verified }),
+      ).resolves.toEqual({ staffAvailable: true, staffDoorEventSlug: null })
+    }
+  })
+
+  it('con la casilla sin probar no dice dónde trabaja', async () => {
+    const prisma = prismaWith({ id: 'u1', role: 'seguridad_plu_arg', eventSlug: 'pitbull-classic-2026' })
+    await expect(
+      linkedStaffForAthlete(prisma, { email: 'g@plu.test', isEmailVerified: async () => false }),
+    ).resolves.toEqual({ staffAvailable: true, staffDoorEventSlug: null })
+  })
+
+  it('sin cuenta de staff, sin Prisma o si la base falla: sin acceso, sin lanzar', async () => {
+    await expect(linkedStaffForAthlete(prismaWith(null), { email: 'a@plu.test' })).resolves.toEqual({
+      staffAvailable: false,
+      staffDoorEventSlug: null,
+    })
+    await expect(linkedStaffForAthlete(undefined, { email: 'a@plu.test' })).resolves.toEqual({
+      staffAvailable: false,
+      staffDoorEventSlug: null,
+    })
+    const broken = { user: { findFirst: vi.fn(async () => { throw new Error('caída') }) } }
+    await expect(linkedStaffForAthlete(broken, { email: 'a@plu.test' })).resolves.toEqual({
+      staffAvailable: false,
+      staffDoorEventSlug: null,
+    })
   })
 })
