@@ -470,7 +470,7 @@ a.ticket-purchase__submit-error-help {
 .ticket-purchase--editorial .ticket-purchase__payment-options {
   border: none;
   display: grid;
-  gap: 0;
+  gap: 8px;
   margin: 0;
   padding: 0;
 }
@@ -483,26 +483,29 @@ a.ticket-purchase__submit-error-help {
   padding: 0 0 6px;
 }
 
+/* Cada medio es una opción de selección: marca | contenido. La marca repite
+   el estado del radio (oculto) para que se vea qué está elegido y que el
+   resto se puede tocar. Un solo acento: el de acción, en la elegida. */
 .ticket-purchase--editorial .ticket-purchase__payment-option {
-  align-content: start;
+  align-items: start;
   background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-border-subtle) 70%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  column-gap: 14px;
   cursor: pointer;
   display: grid;
-  gap: 4px;
+  grid-template-columns: 20px minmax(0, 1fr);
   min-height: 44px;
-  padding: 16px 0 14px 14px;
+  padding: 16px 18px;
   position: relative;
+  row-gap: 4px;
   transition:
     border-color var(--motion-fast, 160ms) var(--ease-out, ease),
     background-color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 
-.ticket-purchase--editorial .ticket-purchase__payment-option:first-of-type {
-  border-top: 0;
-  padding-top: 2px;
+.ticket-purchase--editorial .ticket-purchase__payment-option > :not(input, .ticket-purchase__payment-mark) {
+  grid-column: 2;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option input {
@@ -514,25 +517,57 @@ a.ticket-purchase__submit-error-help {
   width: 1px;
 }
 
+.ticket-purchase--editorial .ticket-purchase__payment-mark {
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 50%;
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  height: 20px;
+  margin-top: 1px;
+  place-items: center;
+  transition: border-color var(--motion-fast, 160ms) var(--ease-out, ease);
+  width: 20px;
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-mark::after {
+  background: var(--color-brand-action);
+  border-radius: 50%;
+  content: '';
+  height: 10px;
+  transform: scale(0);
+  transition: transform var(--motion-fast, 160ms) var(--ease-out, ease);
+  width: 10px;
+}
+
 .ticket-purchase--editorial .ticket-purchase__payment-option:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border-color: var(--color-border-strong);
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option.is-selected {
-  background: color-mix(in srgb, var(--color-brand-gold) 8%, transparent);
+  background: color-mix(in srgb, var(--color-brand-action) 7%, transparent);
+  border-color: var(--color-brand-action);
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-option.is-selected .ticket-purchase__payment-mark {
+  border-color: var(--color-brand-action);
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-option.is-selected .ticket-purchase__payment-mark::after {
+  transform: scale(1);
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option:has(input:focus-visible) {
-  outline: 2px solid color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
+  outline: 2px solid var(--color-brand-action);
   outline-offset: 2px;
 }
 
+/* Nombre a la izquierda, montos siempre a la derecha (también a 360 px). */
 .ticket-purchase--editorial .ticket-purchase__payment-head {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  justify-content: space-between;
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-name {
@@ -540,95 +575,72 @@ a.ticket-purchase__submit-error-help {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.02em;
+  line-height: 1.35;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-amounts {
-  align-items: end;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   justify-items: end;
   text-align: right;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-price {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  margin-top: 0;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
   white-space: nowrap;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-hint {
   color: var(--color-text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-savings {
-  background: none;
-  border-radius: 0;
-  color: var(--plu-success-400);
-  display: inline-block;
+  color: var(--color-success-text);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  letter-spacing: -0.01em;
   line-height: 1.3;
-  padding: 0;
   white-space: nowrap;
 }
 
-[data-theme='light'] .ticket-purchase--editorial .ticket-purchase__payment-savings {
-  background: none;
-  color: var(--color-success-text);
-}
-
 .ticket-purchase--editorial .ticket-purchase__payment-assurance {
-  align-items: center;
-  border: 0;
-  color: var(--color-text-muted);
-  display: inline-flex;
-  font-size: 12px;
+  align-items: flex-start;
+  color: var(--color-text-secondary);
+  display: flex;
+  font-size: 12.5px;
   font-weight: 500;
   gap: 7px;
-  line-height: 1.4;
-  margin-top: 2px;
-  padding: 0;
+  line-height: 1.45;
+  margin-top: 4px;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-assurance svg {
-  color: currentColor;
+  color: var(--color-brand-action);
   flex: 0 0 auto;
+  margin-top: 2px;
 }
 
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.72;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled:hover {
-  border-color: var(--color-border-subtle);
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-border-subtle) 70%, transparent);
-  margin-top: 0;
-  min-height: 0;
-  padding: 12px 0 2px 14px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon:hover,
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon.is-disabled:hover {
+/* Wise cerrado: se anuncia sin competir. Sin borde ni marca, alineado con
+   los nombres de arriba. */
+.ticket-purchase--editorial .ticket-purchase__payment-option--soon,
+.ticket-purchase--editorial .ticket-purchase__payment-option--soon:hover {
   background: transparent;
   border-color: transparent;
-  border-top-color: var(--color-border-subtle);
+  cursor: default;
+  min-height: 0;
+  padding-bottom: 4px;
+  padding-top: 6px;
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-mark {
+  visibility: hidden;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-name {
@@ -642,18 +654,22 @@ a.ticket-purchase__submit-error-help {
   font-size: 12px;
 }
 
+.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled:not(.ticket-purchase__payment-option--soon) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 @media (max-width: 480px) {
   .ticket-purchase--editorial .ticket-purchase__payment-option {
-    padding: 14px 0 12px 12px;
-  }
-
-  .ticket-purchase--editorial .ticket-purchase__payment-price {
-    font-size: 18px;
+    column-gap: 12px;
+    padding: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ticket-purchase--editorial .ticket-purchase__payment-option {
+  .ticket-purchase--editorial .ticket-purchase__payment-option,
+  .ticket-purchase--editorial .ticket-purchase__payment-mark,
+  .ticket-purchase--editorial .ticket-purchase__payment-mark::after {
     transition: none;
   }
 }
@@ -667,11 +683,6 @@ a.ticket-purchase__submit-error-help {
 
 .ticket-purchase__payment-note--auto {
   color: color-mix(in srgb, var(--color-brand-gold) 72%, var(--color-text-muted));
-}
-
-.ticket-purchase__payment-note--transfer {
-  border-left: 2px solid rgba(237, 176, 90, 0.55);
-  padding-left: 10px;
 }
 
 .ticket-purchase__payment-note--narrowed {
