@@ -30,6 +30,18 @@ function eventDateTime(event) {
 }
 
 /**
+ * Hasta cuándo un evento cuenta como "próximo": su último día, no el primero.
+ * Con solo la fecha de inicio, el segundo día de un torneo de dos días el
+ * evento ya era "pasado" y, si había otro evento futuro publicado, salía de
+ * /entradas y del calendario en pleno torneo.
+ */
+function eventLastDayTime(event) {
+  const start = eventDateTime(event)
+  const end = event?.endsAt ? Date.parse(event.endsAt) : Number.NaN
+  return Number.isFinite(end) && end > start ? end : start
+}
+
+/**
  * Orden de lectura del calendario: lo que viene, del más cercano al más lejano;
  * lo terminado, del más reciente al más viejo. Sin fecha, al final. No depende
  * del orden en que llegan los eventos (el catálogo los manda por fecha, pero la
@@ -62,7 +74,7 @@ export function getUpcomingEventsByDate(events = [], now = new Date()) {
       (a, b) => eventDateTime(a) - eventDateTime(b) || eventCreatedRank(b) - eventCreatedRank(a),
     )
 
-  const upcoming = datedEvents.filter((event) => eventDateTime(event) >= todayTime)
+  const upcoming = datedEvents.filter((event) => eventLastDayTime(event) >= todayTime)
   return upcoming.length ? upcoming : datedEvents
 }
 
