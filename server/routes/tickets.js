@@ -2692,6 +2692,37 @@ export function createTicketRoutes({
     }
   })
 
+  // Venta en puerta (12/12): con el DNI tipeado, si esa persona ya figura en
+  // el evento la hoja completa el nombre y avisa qué pasa (ya tiene entrada,
+  // compra sin aprobar, competidor) antes de venderle otra. Mismo permiso,
+  // alcance y reglas de datos que la fila: el mail sale enmascarado y el DNI
+  // completo no vuelve.
+  router.get('/door-person/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const dni = typeof req.query.dni === 'string' ? req.query.dni.slice(0, 20).trim() : ''
+      if (!isDoorDniQuery(dni)) return res.json({ person: null })
+      const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+      if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+      const found = await repo().findDoorDniCredentials(eventId, dni)
+      const described = describeDoorDni(found?.tickets, { athlete: found?.athlete ?? null })
+      if (described.status === 'none') return res.json({ person: null })
+      const sameName = (found?.tickets ?? []).find(
+        (ticket) => ticket.attendee_name === described.name && ticket.ticket_orders?.buyer_email,
+      )
+      res.json({
+        person: {
+          status: described.status,
+          name: described.name ?? null,
+          emailHint: sameName ? maskEmail(sameName.ticket_orders.buyer_email) : null,
+        },
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
   // "Entrada → Atleta" (12/12): el atleta pasa con el QR de su inscripción.
   // Seguridad lo busca, le reenvía el QR o, si quedó pendiente u observada,
   // la confirma con un motivo. Mismo permiso y alcance que la fila.

@@ -11,6 +11,8 @@ import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
 import { SoldTicketQr } from './ManualTicketSaleDialog.jsx'
 import { prepareDoorSaleProof } from '../../services/ticketProofService.js'
 import { formatDni } from '../../../shared/stationDniCode.js'
+import { suggestEmailFix } from '../../lib/emailTypo.js'
+import { findDoorSalePerson } from '../../services/ticketApi.js'
 import {
   DOOR_AUDIENCES,
   ticketAudience,
@@ -85,6 +87,20 @@ function emailDomainSuggestions(value) {
   if (typed.includes('.')) return []
   return EMAIL_DOMAINS.filter((domain) => domain.startsWith(typed))
 }
+
+// Lo que la puerta sabe de un DNI que ya figura en el evento (ver
+// `GET /door-person`). Otro estado que llegue del servidor no se muestra.
+const KNOWN_STATUSES = new Set([
+  'has_ticket',
+  'cash_pending',
+  'transfer_no_proof',
+  'unpaid',
+  'expired_transfer',
+  'closed',
+  'athlete',
+])
+// Lo justo para no consultar con cada dígito mientras se tipea.
+const DNI_LOOKUP_DELAY_MS = 300
 
 /** Vista previa del comprobante: la foto, o el nombre si es un PDF. */
 function ProofPreview({ file, alt }) {
@@ -179,6 +195,8 @@ export default function DoorSaleSheet({
   withAthletes = true,
   findAthletes,
   enableAthlete,
+  // ¿Ya figura este DNI en el evento? Completa el nombre y avisa.
+  findPerson = findDoorSalePerson,
   onClose,
 }) {
   const { locale, t } = useI18n()
@@ -186,7 +204,7 @@ export default function DoorSaleSheet({
   const proofHintId = useId()
   const proofErrorId = useId()
   const firstFieldRef = useRef(null)
-  const dniRef = useRef(null)
+  const nameRef = useRef(null)
   const emailRef = useRef(null)
   const formRef = useRef(null)
   const proofFileRef = useRef(null)
@@ -247,6 +265,7 @@ export default function DoorSaleSheet({
   const [stage, setStage] = useState(null)
   const [discarding, setDiscarding] = useState(false)
   const [sold, setSold] = useState(null)
+  const [known, setKnown] = useState(null)
 
   // Un deploy no recarga la pestaña con la hoja abierta.
   useEffect(() => acquireDoorBusy(), [])
@@ -256,6 +275,35 @@ export default function DoorSaleSheet({
   useEffect(() => {
     if (sold) doneRef.current?.closest('.admin-sheet__body')?.scrollTo?.(0, 0)
   }, [sold])
+
+  // Con el DNI entero, si esa persona ya figura en el evento se completa el
+  // nombre (sin pisar lo que ya se escribió) y se avisa qué pasa: ya tiene
+  // entrada, compró y falta aprobarla, es competidor. Si la consulta falla,
+  // la venta sigue igual: es una ayuda, no un paso.
+  useEffect(() => {
+    const dni = person.dni
+    if (athleteMode || sold || !eventSlug || !/^\d{7,8}$/.test(dni)) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      Promise.resolve()
+        .then(() => findPerson(eventSlug, dni, { signal: controller.signal }))
+        .then((found) => {
+          if (controller.signal.aborted || !found || !KNOWN_STATUSES.has(found.status)) return
+          setKnown({ ...found, dni })
+          if (!found.name) return
+          setPerson((current) =>
+            current.dni === dni && !current.fullName.trim()
+              ? { ...current, fullName: found.name }
+              : current,
+          )
+        })
+        .catch(() => {})
+    }, DNI_LOOKUP_DELAY_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [person.dni, athleteMode, sold, eventSlug, findPerson])
 
   // El tipo puede llegar después (catálogo en vuelo): si queda uno solo, va solo.
   useEffect(() => {
@@ -268,6 +316,8 @@ export default function DoorSaleSheet({
   const courtesy = channel === COURTESY
   const channels = onCourtesy ? [TRANSFER, CASH, COURTESY] : [TRANSFER, CASH]
   const email = person.email.trim().toLowerCase()
+  const knownPerson = known && known.dni === person.dni ? known : null
+  const emailFix = suggestEmailFix(person.email)
 
   function chooseAudience(next) {
     setAudience(next)
@@ -768,23 +818,11 @@ export default function DoorSaleSheet({
               >
                 <div className="admin-sheet__grid">
                   <PersonField
-                    wide
                     inputRef={firstFieldRef}
-                    label={t('admin.ticketOrders.doorSale.fullName')}
-                    error={fieldErrors.fullName}
-                    enterKeyHint="next"
-                    onKeyDown={focusNextOnEnter(dniRef)}
-                    autoCapitalize="words"
-                    disabled={working}
-                    value={person.fullName}
-                    onChange={(event) => patchPerson('fullName', event.target.value)}
-                  />
-                  <PersonField
-                    inputRef={dniRef}
                     label={t('admin.ticketOrders.doorSale.dni')}
                     error={fieldErrors.dni}
                     enterKeyHint="next"
-                    onKeyDown={focusNextOnEnter(emailRef)}
+                    onKeyDown={focusNextOnEnter(nameRef)}
                     inputMode="numeric"
                     pattern="[0-9]*"
                     disabled={working}
@@ -793,6 +831,46 @@ export default function DoorSaleSheet({
                       patchPerson('dni', event.target.value.replace(/\D/g, '').slice(0, 8))
                     }
                   />
+                  <PersonField
+                    inputRef={nameRef}
+                    label={t('admin.ticketOrders.doorSale.fullName')}
+                    error={fieldErrors.fullName}
+                    enterKeyHint="next"
+                    onKeyDown={focusNextOnEnter(emailRef)}
+                    autoCapitalize="words"
+                    disabled={working}
+                    value={person.fullName}
+                    onChange={(event) => patchPerson('fullName', event.target.value)}
+                  />
+                  {knownPerson ? (
+                    <div className="door-sale__known" role="status">
+                      <strong>
+                        {t(`admin.ticketOrders.doorSale.known.${knownPerson.status}.title`, {
+                          name: knownPerson.name || t('admin.ticketOrders.doorSale.known.someone'),
+                        })}
+                      </strong>
+                      <span>
+                        {t(`admin.ticketOrders.doorSale.known.${knownPerson.status}.hint`)}
+                      </span>
+                      {knownPerson.emailHint ? (
+                        <span>
+                          {t('admin.ticketOrders.doorSale.known.emailHint', {
+                            email: knownPerson.emailHint,
+                          })}
+                        </span>
+                      ) : null}
+                      {knownPerson.status === 'athlete' && audiences.includes('athlete') ? (
+                        <button
+                          type="button"
+                          className="door-sale__link"
+                          disabled={working}
+                          onClick={() => chooseAudience('athlete')}
+                        >
+                          {t('admin.ticketOrders.doorSale.known.athlete.action')}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <PersonField
                     inputRef={emailRef}
                     label={t('admin.ticketOrders.doorSale.email')}
@@ -811,6 +889,19 @@ export default function DoorSaleSheet({
                     value={person.email}
                     onChange={(event) => patchPerson('email', event.target.value)}
                   />
+                  {emailFix ? (
+                    <button
+                      type="button"
+                      className="door-sale__email-fix"
+                      disabled={working}
+                      onClick={() => {
+                        patchPerson('email', emailFix)
+                        emailRef.current?.focus()
+                      }}
+                    >
+                      {t('admin.ticketOrders.doorSale.emailFix', { email: emailFix })}
+                    </button>
+                  ) : null}
                   {emailDomainSuggestions(person.email).length > 0 ? (
                     <div
                       className="door-sale__domains"

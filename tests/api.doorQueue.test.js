@@ -780,3 +780,82 @@ describe('Aprobar QRs: aprobadas, reenvío y mail', () => {
     )
   })
 })
+
+describe('GET /door-person/:eventSlug (venta en puerta: ¿ya figura este DNI?)', () => {
+  const pendingCash = {
+    status: 'pendiente_pago',
+    attendee_name: 'Lucía Paz',
+    attendee_dni: '40999888',
+    ticket_orders: {
+      status: 'pendiente',
+      provider: 'manual',
+      manual_payment_channel: 'cash_pitbull',
+      payment_proof_path: null,
+      amount: 25000,
+      currency: 'ARS',
+      cancelled_at: null,
+      buyer_email: 'lucia.paz@gmail.com',
+    },
+  }
+
+  it('con una compra anterior devuelve el nombre, qué pasa y el mail enmascarado', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [pendingCash], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-person/${PITBULL}?dni=40.999.888`)
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toContain('no-store')
+        const body = await response.json()
+        expect(body.person).toEqual({
+          status: 'cash_pending',
+          name: 'Lucía Paz',
+          emailHint: 'lu•••@gmail.com',
+        })
+        expect(findDoorDniCredentials).toHaveBeenCalledWith(EVENT_ID, '40.999.888')
+        // El puesto es compartido: ni el mail ni el DNI completos.
+        expect(JSON.stringify(body)).not.toContain('lucia.paz@gmail.com')
+        expect(JSON.stringify(body)).not.toContain('40999888')
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('un competidor del torneo vuelve como atleta, sin mail', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({
+      tickets: [],
+      athlete: { full_name: 'Valeria Núñez' },
+    }))
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-person/${PITBULL}?dni=30111222`)).json()
+        expect(body.person).toEqual({ status: 'athlete', name: 'Valeria Núñez', emailHint: null })
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('un DNI que nadie usó o a medio tipear no trae a nadie (y el incompleto ni se busca)', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        expect((await (await get(`/door-person/${PITBULL}?dni=30111222`)).json()).person).toBeNull()
+        expect((await (await get(`/door-person/${PITBULL}?dni=3011`)).json()).person).toBeNull()
+        expect((await (await get(`/door-person/${PITBULL}?dni=Rearte`)).json()).person).toBeNull()
+        expect(findDoorDniCredentials).toHaveBeenCalledTimes(1)
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('un puesto de otro evento no puede consultar', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [pendingCash], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-person/otro-evento?dni=40999888`)
+        expect(response.status).toBe(403)
+        expect(findDoorDniCredentials).not.toHaveBeenCalled()
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+})

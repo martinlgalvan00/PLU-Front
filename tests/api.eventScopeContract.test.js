@@ -63,6 +63,7 @@ const ORGANIZER_ALLOWED = new Set([
   // confirma o reenvía sólo si la inscripción es de ese evento
   // (tests/api.doorAthletes.test.js).
   'GET /api/tickets/door-athletes/:eventSlug',
+  'GET /api/tickets/door-person/:eventSlug',
   'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',

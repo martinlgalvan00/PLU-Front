@@ -283,6 +283,20 @@ export async function resendDoorQueueOrder(orderId) {
 }
 
 /**
+ * Venta en puerta: ¿este DNI ya figura en el evento? `{ status, name,
+ * emailHint }` (mail enmascarado) o `null`. `status` es el de la fila:
+ * has_ticket, cash_pending, transfer_no_proof, unpaid, expired_transfer,
+ * closed o athlete.
+ */
+export async function findDoorSalePerson(eventSlug, dni, { signal } = {}) {
+  const { person } = await apiGet(
+    `/api/tickets/door-person/${encodeURIComponent(eventSlug)}?dni=${encodeURIComponent(dni)}`,
+    { signal },
+  )
+  return person ?? null
+}
+
+/**
  * "Entrada → Atleta": inscripciones del evento por DNI entero o nombre. Sin DNI
  * completo, mail ni QR: el final del DNI, el mail enmascarado y el estado.
  */

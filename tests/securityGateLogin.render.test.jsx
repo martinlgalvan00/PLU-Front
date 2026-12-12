@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { ThemeProvider } from '../src/providers/ThemeProvider.jsx'
@@ -213,5 +213,42 @@ describe('llega desde «Panel» de su cuenta de atleta', () => {
       </ThemeProvider>,
     )
     expect(screen.getByText('Esta cuenta no tiene acceso a este evento.')).toBeTruthy()
+  })
+})
+
+describe('carga del puesto que no termina (12/12)', () => {
+  function renderPending() {
+    return render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            eventSlug={EVENT.slug}
+            session={null}
+            sessionPending
+            onLogin={vi.fn()}
+            onLoginWithToken={vi.fn()}
+            onExit={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a los 8 s ofrece reintentar o entrar con el código, en vez de girar para siempre', () => {
+    vi.useFakeTimers()
+    renderPending()
+    expect(screen.queryByRole('button', { name: 'Entrar con código de puerta' })).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(8000)
+    })
+    expect(screen.getByText('Está tardando')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar con código de puerta' }))
+    expect(screen.getByLabelText('Código de puerta')).toBeTruthy()
   })
 })
