@@ -78,3 +78,52 @@ function toEntry(row) {
 export function buildDoorQueue(rows, query = '') {
   return (rows ?? []).filter((row) => matches(row, query)).map(toEntry)
 }
+
+const OPEN_ORDER = new Set(['creado', 'pendiente'])
+
+/**
+ * Qué pasa con un DNI entero que no está en la fila, para que la puerta sepa a
+ * dónde mandar a la persona en vez de leer "no hay una compra". En orden: con
+ * entrada ya vale (no hay nada que habilitar); efectivo en el lugar se cobra
+ * en la caja; transferencia sin foto tiene que subirla; Mercado Pago sin pagar
+ * no vale; lo cerrado tampoco. Sin compras, si está inscripto es competidor.
+ *
+ * Sólo nombre y, para lo que falta pagar, el monto: el puesto es compartido.
+ *
+ * @param {Array<object>} tickets  `tickets` con `ticket_orders(...)` de ese DNI
+ * @param {{ athlete?: { full_name?: string } | null }} [options]
+ */
+export function describeDoorDni(tickets, { athlete = null } = {}) {
+  const rows = (tickets ?? []).filter(Boolean)
+  const orderOf = (ticket) => ticket.ticket_orders ?? {}
+  const isOpen = (ticket) => OPEN_ORDER.has(orderOf(ticket).status) && ticket.status !== 'cancelada'
+  const channelOf = (ticket) =>
+    orderOf(ticket).provider === 'manual' ? orderOf(ticket).manual_payment_channel : orderOf(ticket).provider
+
+  const pick = (status, predicate, { withAmount = false } = {}) => {
+    const ticket = rows.find(predicate)
+    if (!ticket) return null
+    const order = orderOf(ticket)
+    return {
+      status,
+      name: ticket.attendee_name ?? null,
+      ...(withAmount ? { amount: order.amount ?? null, currency: order.currency ?? 'ARS' } : {}),
+    }
+  }
+
+  return (
+    pick('has_ticket', (ticket) => ticket.status === 'pagada' || orderOf(ticket).status === 'aprobado') ??
+    pick('cash_pending', (ticket) => isOpen(ticket) && channelOf(ticket) === 'cash_pitbull', { withAmount: true }) ??
+    pick(
+      'transfer_no_proof',
+      (ticket) =>
+        isOpen(ticket) &&
+        ['bank_transfer', 'wise_transfer'].includes(channelOf(ticket)) &&
+        !orderOf(ticket).payment_proof_path,
+      { withAmount: true },
+    ) ??
+    pick('unpaid', isOpen) ??
+    pick('closed', () => true) ??
+    (athlete ? { status: 'athlete', name: athlete.full_name ?? null } : { status: 'none' })
+  )
+}

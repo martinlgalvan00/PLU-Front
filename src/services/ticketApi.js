@@ -227,14 +227,18 @@ export async function approveDoorSale(orderId, proofPath) {
 /**
  * "Cargadas desde el celular": transferencias con comprobante que esperan en
  * la puerta del evento. `query` busca por DNI completo, nombre o código.
+ * `dniStatus` llega sólo con un DNI entero que no está en la fila: dice qué
+ * pasa con esa persona (efectivo en el lugar, sin foto, ya tiene entrada…).
+ *
+ * @returns {Promise<{ orders: object[], dniStatus: object | null }>}
  */
 export async function listDoorQueue(eventSlug, query = '', { signal } = {}) {
   const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
-  const { orders } = await apiGet(
+  const { orders, dniStatus } = await apiGet(
     `/api/tickets/door-queue/${encodeURIComponent(eventSlug)}${search}`,
     { signal },
   )
-  return orders ?? []
+  return { orders: orders ?? [], dniStatus: dniStatus ?? null }
 }
 
 /** La foto del comprobante de una compra de la fila (proxy autenticado). */

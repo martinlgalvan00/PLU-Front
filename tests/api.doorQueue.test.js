@@ -168,6 +168,79 @@ describe('GET /door-queue/:eventSlug', () => {
       { repo: { resolveEventIdBySlug: vi.fn(async () => null) } },
     )
   })
+  it('un DNI que no está en la fila dice qué pasa con esa persona (efectivo en el lugar)', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({
+      tickets: [
+        {
+          status: 'pendiente_pago',
+          attendee_name: 'Lucía Paz',
+          attendee_dni: '40999888',
+          ticket_orders: {
+            status: 'pendiente',
+            provider: 'manual',
+            manual_payment_channel: 'cash_pitbull',
+            payment_proof_path: null,
+            amount: 25000,
+            currency: 'ARS',
+          },
+        },
+      ],
+      athlete: null,
+    }))
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}?q=40.999.888`)).json()
+        expect(body.orders).toEqual([])
+        expect(body.dniStatus).toEqual({ status: 'cash_pending', name: 'Lucía Paz', amount: 25000, currency: 'ARS' })
+        expect(findDoorDniCredentials).toHaveBeenCalledWith(EVENT_ID, '40.999.888')
+        expect(JSON.stringify(body)).not.toContain('40999888')
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('si el DNI está en la fila no hace falta explicar nada', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}?q=30111222`)).json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.dniStatus).toBeUndefined()
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('nombre, código o DNI a medias: no busca el DNI aparte', async () => {
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        for (const q of ['Rearte', 'AB12CD', '3011']) {
+          const body = await (await get(`/door-queue/${PITBULL}?q=${q}`)).json()
+          expect(body.dniStatus).toBeUndefined()
+        }
+        expect(findDoorDniCredentials).not.toHaveBeenCalled()
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
+  it('si la búsqueda del DNI falla, la fila igual responde y dice "nadie" sin inventar', async () => {
+    const findDoorDniCredentials = vi.fn(async () => {
+      throw new Error('timeout')
+    })
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}?q=40999888`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toEqual([])
+        expect(body.dniStatus).toBeUndefined()
+      },
+      { repo: { findDoorDniCredentials } },
+    )
+  })
+
 })
 
 describe('POST /orders/:orderId/door-enable', () => {

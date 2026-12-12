@@ -52,7 +52,7 @@ const base = {
   eventSlug: 'pitbull-classic-2026',
   eventTitle: 'Pitbull Classic 2026',
   onClose: () => {},
-  loadQueue: async () => ORDERS,
+  loadQueue: async () => ({ orders: ORDERS, dniStatus: null }),
   enableOrder: async () => ({ approved: true }),
   proofUrl: () => PROOF,
 }
@@ -67,7 +67,7 @@ export default {
 
 export const ConCompras = { args: base }
 
-export const Vacia = { args: { ...base, loadQueue: async () => [] } }
+export const Vacia = { args: { ...base, loadQueue: async () => ({ orders: [], dniStatus: null }) } }
 
 export const ComprobanteAbierto = {
   args: base,
@@ -93,3 +93,45 @@ export const Habilitada = {
     ).toBeVisible()
   },
 }
+
+/**
+ * Un DNI entero que no está en la fila: el servidor dice qué pasa con esa
+ * persona y la hoja la manda a donde corresponde. Uno por caso.
+ */
+const dniCase = (dniStatus) => ({
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) =>
+      query ? { orders: [], dniStatus } : { orders: ORDERS, dniStatus: null },
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(
+      await screen.findByLabelText('DNI, nombre o código de la compra'),
+      '40999888',
+    )
+    await expect(await screen.findByRole('group', { name: /DNI 40999888/ })).toBeVisible()
+  },
+})
+
+export const DniEfectivoEnElLugar = dniCase({
+  status: 'cash_pending',
+  name: 'Lucía Paz',
+  amount: 25000,
+  currency: 'ARS',
+})
+
+export const DniTransferenciaSinFoto = dniCase({
+  status: 'transfer_no_proof',
+  name: 'Lucía Paz',
+  amount: 40000,
+  currency: 'ARS',
+})
+
+export const DniYaTieneEntrada = dniCase({ status: 'has_ticket', name: 'Lucía Paz' })
+
+export const DniCompetidor = dniCase({ status: 'athlete', name: 'Tomás Gil' })
+
+export const DniCompraNoVigente = dniCase({ status: 'closed', name: 'Lucía Paz' })
+
+export const DniSinCompras = dniCase({ status: 'none' })

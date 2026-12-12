@@ -4758,6 +4758,40 @@ export default {
       emptyHint: 'Share the link with the line: each person uploads their details and photo, and it shows up here to enable.',
       noMatch: 'No purchase matches “{{query}}”.',
       noMatchHint: 'Ask for the ID they bought with. If they did not upload it, sell from “Sell”.',
+      dni: {
+        label: 'What is going on with ID {{query}}',
+        someone: 'This person',
+        has_ticket: {
+          title: '{{name}} already has a ticket',
+          hint: 'Nothing to enable here: scan their QR or look them up in the station ID tab.',
+        },
+        athlete: {
+          title: '{{name}} is competing',
+          hint: 'They get in with their athlete credential: scan their QR or look them up in the station ID tab.',
+        },
+        cash_pending: {
+          title: '{{name}} bought to pay cash at the venue',
+          titleAmount: '{{name}} bought to pay cash at the venue: {{amount}}',
+          hint: 'Cash is collected at the event cash desk: send them there. Once it is credited, the QR arrives by email.',
+        },
+        transfer_no_proof: {
+          title: '{{name}} paid by transfer and did not upload the receipt',
+          titleAmount: '{{name}} paid by transfer ({{amount}}) and did not upload the receipt',
+          hint: 'Ask them to open My tickets with the purchase email and upload the photo. As soon as they do, it shows up here to enable.',
+        },
+        unpaid: {
+          title: '{{name}} started a purchase and did not pay it',
+          hint: 'That purchase is not valid for entry. If they say they paid, send them to the cash desk; otherwise sell from “Sell”.',
+        },
+        closed: {
+          title: 'The purchase of {{name}} is no longer valid',
+          hint: 'It was cancelled, expired or refunded: not valid for entry. Sell from “Sell”.',
+        },
+        none: {
+          title: 'Nobody bought with ID {{query}}',
+          hint: 'If they bought with another document, search by name. Otherwise sell from “Sell”.',
+        },
+      },
       proofAlt: 'Receipt from {{name}}',
       proofCheck: 'Check it is for {{amount}} and from today.',
       proofOpen: 'Open receipt',
