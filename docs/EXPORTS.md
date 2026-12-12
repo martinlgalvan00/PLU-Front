@@ -96,6 +96,43 @@ registration_status, payment_status
 
 Demo mode sigue armando el CSV en cliente desde el estado en memoria.
 
+## Tablero en Excel de un evento
+
+Bloque **Tablero en Excel** en el Resumen de la consola del evento (columna
+derecha, debajo de Operación). Permiso `admin.exports.admin`; una cuenta por
+evento no lo ve y el servidor le responde 403.
+
+```
+GET /api/exports/events/:slug/dashboard
+```
+
+Devuelve filas ya normalizadas (`shared/eventDashboard.js`) y el navegador arma
+un `.xlsx` real (OOXML, `shared/eventDashboardWorkbook.js`, con `fflate`):
+
+- **Tablero:** 8 indicadores (entradas válidas, recaudado, pendientes, público
+  que ingresó, competidores confirmados y acreditados, escaneos, hora pico) y
+  8 gráficos nativos (venta acumulada, tipo y estado, canal, ingresos por hora,
+  por tanda, por división, acreditación por día, por puerta).
+- **Filtros:** 5 desplegables (Día, Tipo de entrada, Canal, Sexo, División,
+  nombres `fDia`…`fDivision`). Cada hoja de datos tiene una columna «En filtro»
+  que vale 1 si la fila entra; indicadores y gráficos cuentan con ella.
+- **Hojas de datos** con autofiltro: Entradas (una fila por persona: un juego de
+  2 QR cuenta una vez), Competidores, Ingresos, Órdenes. Más «Cálculos» y
+  «Cómo usar».
+- **Excel y Google Sheets:** solo funciones de 2007 (COUNTIFS, SUMIFS, INDEX,
+  MATCH, SEARCH, TEXT), sin macros ni matrices dinámicas. Cada fórmula lleva su
+  valor calculado (filtros en «Todos») para que la vista previa de Drive muestre
+  números, y el libro pide recálculo completo al abrirse.
+- **Reglas:** hora argentina; los escaneos anteriores a las 00:00 del primer
+  día del evento son pruebas de la puerta y no cuentan; montos de órdenes en
+  otra moneda no se suman a los pesos.
+- **Privacidad:** no lee ni devuelve mail, teléfono ni DNI; el operador de la
+  puerta va sin id interno (y sin dominio si es un mail).
+- **Lectura:** consultas comunes paginadas de a 1 000 filas (tope 20 000 por
+  tabla; si se pasa, `truncated` y el panel lo avisa). No necesita migración.
+  Mismo limitador que Participantes y auditoría `event.dashboard_exported`; sin
+  auditoría no se entregan datos.
+
 ## Participantes de un evento (§16 acreditación)
 
 Panel **Exportar participantes** en la pestaña Inscripciones del evento. Permiso
