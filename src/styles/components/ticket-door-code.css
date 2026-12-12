@@ -1,0 +1,88 @@
+/* ==========================================================================
+   ticket-door-code.css — PLU ARG
+   «En la puerta»: el código corto de una compra sin pagar para mostrarle a
+   Seguridad. Una sola cosa grande (el código); el resto en segundo plano.
+   ========================================================================== */
+
+.ticket-door-code {
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: center;
+  padding: var(--space-lg) var(--space-md);
+  text-align: center;
+}
+
+.ticket-door-code__eyebrow {
+  align-items: center;
+  color: var(--color-accent);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 6px;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.ticket-door-code__title {
+  color: var(--color-text-primary);
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ticket-door-code__code {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: clamp(40px, 13vw, 56px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  margin: var(--space-xs) 0;
+  max-width: 100%;
+  /* El último carácter no deja aire de más a la derecha: queda centrado. */
+  padding-left: 0.12em;
+  /* Un código largo (referencia toda de números) corta antes que desbordar. */
+  overflow-wrap: anywhere;
+}
+
+/* Se copia sólo el código, no el texto para el lector de pantalla. */
+.ticket-door-code__code > [aria-hidden] {
+  user-select: all;
+}
+
+/* Desde 9 caracteres el código baja de tamaño para entrar en 360 px. */
+.ticket-door-code__code[data-long] {
+  font-size: clamp(26px, 8vw, 40px);
+}
+
+.ticket-door-code__hint {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 34ch;
+}
+
+.ticket-door-code__meta {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* QR de la compra: lo primero que se muestra. El PNG ya trae su zona muda
+   blanca; el borde la separa del fondo oscuro sin agrandarla. */
+.ticket-door-code__qr {
+  background: #ffffff;
+  border-radius: var(--border-radius-sm);
+  display: block;
+  height: auto;
+  margin-top: var(--space-xs);
+  max-width: 100%;
+  width: 176px;
+}

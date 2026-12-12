@@ -97,6 +97,26 @@ describe('TicketOrderLookup', () => {
     await screen.findByText(/todavía está pendiente de acreditación/)
   })
 
+  it('pendiente en efectivo: además del aviso, el código para mostrarle a seguridad', async () => {
+    const onLookup = vi.fn().mockResolvedValue({
+      order: {
+        status: 'pendiente',
+        reference: 'TORD-2d32bc7e3c09e1ee',
+        manualPaymentChannel: 'cash_pitbull',
+        amount: 25000,
+        currency: 'ARS',
+      },
+    })
+    setSearch('?ref=TORD-2d32bc7e3c09e1ee')
+    renderLookup(onLookup)
+    fireEvent.change(screen.getByLabelText('Mail con el que compraste'), {
+      target: { value: 'camila@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Buscar mi entrada/ }))
+    await screen.findByText('09E1EE')
+    expect(screen.getByRole('region', { name: 'Mostrale este código a seguridad' })).toBeTruthy()
+  })
+
   it('avisa cuando la compra fue rechazada', async () => {
     const onLookup = vi.fn().mockResolvedValue({ order: { status: 'rechazado' } })
     setSearch('?ref=TORD-abc123')
@@ -158,5 +178,73 @@ describe('TicketOrderLookup', () => {
     fireEvent.click(screen.getByText('¿Ya compraste? Buscá tu entrada'))
     expect(screen.queryByRole('button', { name: /No tenés el código/ })).toBeNull()
   })
-})
 
+  describe('comprobante desde el link del mail', () => {
+    const pendingTransfer = {
+      status: 'pendiente',
+      manualPaymentChannel: 'bank_transfer',
+      paymentProofUploadedAt: null,
+    }
+
+    function renderWithUpload(order, onUploadProof) {
+      setSearch('?ref=TORD-abc123&k=firma')
+      return render(
+        <I18nProvider>
+          <TicketOrderLookup
+            onLookup={vi.fn().mockResolvedValue({ order })}
+            onUploadProof={onUploadProof}
+          />
+        </I18nProvider>,
+      )
+    }
+
+    it('una transferencia sin foto pide el comprobante y lo manda con la firma del link', async () => {
+      const onUploadProof = vi.fn().mockResolvedValue({ order: { status: 'pendiente' } })
+      renderWithUpload(pendingTransfer, onUploadProof)
+
+      const input = await screen.findByLabelText(/Elegir foto o PDF/)
+      const file = new File(['x'], 'comprobante.png', { type: 'image/png' })
+      fireEvent.change(input, { target: { files: [file] } })
+      fireEvent.click(screen.getByRole('button', { name: /Mandar comprobante/ }))
+
+      await waitFor(() =>
+        expect(onUploadProof).toHaveBeenCalledWith({ reference: 'TORD-abc123', openKey: 'firma' }, file),
+      )
+      expect(await screen.findByText(/Recibimos tu comprobante/)).toBeTruthy()
+    })
+
+    it('un archivo que no es foto ni PDF se explica y no se manda', async () => {
+      const onUploadProof = vi.fn()
+      renderWithUpload(pendingTransfer, onUploadProof)
+
+      const input = await screen.findByLabelText(/Elegir foto o PDF/)
+      fireEvent.change(input, {
+        target: { files: [new File(['x'], 'nota.txt', { type: 'text/plain' })] },
+      })
+      expect(screen.getByRole('alert').textContent).toMatch(/Elegí una imagen JPG, PNG, WEBP/)
+      expect(screen.getByRole('button', { name: /Mandar comprobante/ }).disabled).toBe(true)
+    })
+
+    it('si la subida falla, lo dice y deja reintentar', async () => {
+      const onUploadProof = vi.fn().mockRejectedValue(new Error('Esta compra ya no espera comprobante.'))
+      renderWithUpload(pendingTransfer, onUploadProof)
+
+      const input = await screen.findByLabelText(/Elegir foto o PDF/)
+      fireEvent.change(input, {
+        target: { files: [new File(['x'], 'comprobante.png', { type: 'image/png' })] },
+      })
+      fireEvent.click(screen.getByRole('button', { name: /Mandar comprobante/ }))
+      expect((await screen.findByRole('alert')).textContent).toMatch(/ya no espera comprobante/)
+      expect(screen.getByRole('button', { name: /Mandar comprobante/ }).disabled).toBe(false)
+    })
+
+    it.each([
+      ['efectivo en la sede', { ...pendingTransfer, manualPaymentChannel: 'cash_pitbull' }],
+      ['ya mandó la foto', { ...pendingTransfer, paymentProofUploadedAt: '2026-12-12T10:00:00Z' }],
+    ])('no pide comprobante si es %s', async (_case, order) => {
+      renderWithUpload(order, vi.fn())
+      await screen.findByText(/pendiente de acreditación/)
+      expect(screen.queryByText(/Falta el comprobante/)).toBeNull()
+    })
+  })
+})

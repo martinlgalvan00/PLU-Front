@@ -10,6 +10,7 @@ import {
   loginSchema,
   requestEmailChangeSchema,
   securityGateSchema,
+  updateSecurityUserProfileSchema,
   updateSecurityUserStatusSchema,
 } from '../../src/lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../src/lib/staffInvitationRoute.js'
@@ -1681,6 +1682,73 @@ export function createAuthRoutes({
         }
 
         res.json({ user: serializeUser(updated) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  // Corregir nombre o mail de una cuenta de Seguridad. Entra con su enlace
+  // personal (no con el mail), así que esto no corta el acceso: el panel le
+  // reenvía el enlace al mail corregido con `access-link`.
+  router.patch(
+    '/security-users/:userId/profile',
+    ...manageUsersGuard,
+    staffLimiter,
+    validateBody(updateSecurityUserProfileSchema),
+    async (req, res, next) => {
+      try {
+        const prisma = getPrisma()
+        const target = await prisma.user.findUnique({
+          where: { id: req.params.userId },
+          include: securityUserInclude,
+        })
+        if (!target || target.role !== 'seguridad_plu_arg') {
+          throw new HttpError(404, 'Usuario de seguridad no encontrado.')
+        }
+        assertEventAccess(req, { eventId: target.eventId })
+
+        const { name, email } = req.validatedBody
+        const emailChanged = email !== undefined && email !== target.email
+        if (emailChanged) {
+          const taken = await prisma.user.findUnique({ where: { email } })
+          if (taken) throw new HttpError(409, 'Ya existe un usuario con ese email.')
+        }
+        const profile = name !== undefined ? splitName(name) : null
+        const updated = await prisma.user.update({
+          where: { id: target.id },
+          data: {
+            ...(emailChanged ? { email } : {}),
+            ...(profile
+              ? {
+                  profile: {
+                    upsert: {
+                      create: { ...profile, displayName: name },
+                      update: { ...profile, displayName: name },
+                    },
+                  },
+                }
+              : {}),
+          },
+          include: securityUserInclude,
+        })
+
+        await recordIdentity({
+          action: 'account.profile_updated',
+          entityType: 'staff_user',
+          entityId: target.id,
+          actorType: 'staff',
+          actorId: req.auth.user.id,
+          status: 'succeeded',
+          metadata: {
+            accountKind: 'security',
+            eventId: target.eventId,
+            nameChanged: Boolean(profile),
+            emailChanged,
+          },
+        }, req)
+
+        res.json({ user: serializeUser(updated), emailChanged })
       } catch (error) {
         next(error)
       }

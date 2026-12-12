@@ -8,10 +8,12 @@ import { createManualOrderSchema, createOrderSchema } from '../server/routes/tic
  * (hotfix 11/12: el formulario lo rechazaba como "repetido"). Una tercera,
  * o sumarle otra a una de 2 días, sobra y el mensaje dice cómo resolverlo.
  */
-const ONE_DAY = { id: 'tt-coach-1', validityMode: 'first_entry_day' }
-const OTHER_ONE_DAY = { id: 'tt-general-1', validityMode: 'first_entry_day' }
-const TWO_DAYS = { id: 'tt-coach-2', validityMode: 'event_days' }
-const TYPES = [ONE_DAY, OTHER_ONE_DAY, TWO_DAYS]
+const COACH_ZONES = ['gate_tickets', 'athletes_coaches']
+const ONE_DAY = { id: 'tt-coach-1', validityMode: 'first_entry_day', zoneScopes: COACH_ZONES }
+const OTHER_ONE_DAY = { id: 'tt-general-1', validityMode: 'first_entry_day', zoneScopes: ['gate_tickets'] }
+const TWO_DAYS = { id: 'tt-coach-2', validityMode: 'event_days', zoneScopes: COACH_ZONES }
+const GENERAL_TWO_DAYS = { id: 'tt-general-2', validityMode: 'event_days', zoneScopes: ['gate_tickets'] }
+const TYPES = [ONE_DAY, OTHER_ONE_DAY, TWO_DAYS, GENERAL_TWO_DAYS]
 const TYPE_IDS = TYPES.map((type) => type.id)
 
 function attendee(overrides = {}) {
@@ -57,6 +59,41 @@ describe('validateTicketAttendees — mismo DNI', () => {
     expect(oneDayFirst.errors['attendee-0-dni']).toBeUndefined()
   })
 
+  it('Público 2 Días + Entrenador 1 Día: tribuna los dos días y calor uno (11/12)', () => {
+    const pubThenCoach = validate([attendee({ ticketTypeId: GENERAL_TWO_DAYS.id }), attendee()])
+    expect(pubThenCoach.success).toBe(true)
+    expect(validate([attendee(), attendee({ ticketTypeId: GENERAL_TWO_DAYS.id })]).success).toBe(true)
+    // Y entrenador los dos días por separado: tres entradas.
+    expect(
+      validate([attendee({ ticketTypeId: GENERAL_TWO_DAYS.id }), attendee(), attendee()]).success,
+    ).toBe(true)
+  })
+
+  it('Público 2 Días + Público 1 Día sobra: la de 2 días ya vale los dos', () => {
+    const result = validate([
+      attendee({ ticketTypeId: GENERAL_TWO_DAYS.id }),
+      attendee({ ticketTypeId: OTHER_ONE_DAY.id }),
+    ])
+    expect(result.errors['attendee-1-dni']).toMatch(/entrada 1.*2 días/)
+  })
+
+  it('espectador y entrenador de 1 día, los dos días: cuatro entradas', () => {
+    const four = [attendee(), attendee({ ticketTypeId: OTHER_ONE_DAY.id })]
+    expect(validate([...four, ...four]).success).toBe(true)
+  })
+
+  it('más de 4 con el mismo DNI sobra', () => {
+    const result = validate([
+      attendee(),
+      attendee(),
+      attendee({ ticketTypeId: OTHER_ONE_DAY.id }),
+      attendee({ ticketTypeId: OTHER_ONE_DAY.id }),
+      attendee({ ticketTypeId: GENERAL_TWO_DAYS.id }),
+    ])
+    expect(result.errors['attendee-3-dni']).toBeUndefined()
+    expect(result.errors['attendee-4-dni']).toBeDefined()
+  })
+
   it('sin los tipos a mano, deja hasta dos por DNI', () => {
     const result = validateTicketAttendees([attendee(), attendee(), attendee()], null, TYPE_IDS)
     expect(result.errors['attendee-1-dni']).toBeUndefined()
@@ -98,7 +135,21 @@ describe('servidor — entradas por DNI en una compra', () => {
     ).toBe(true)
   })
 
-  it('rechaza la tercera y dice cuál sacar', () => {
+  it('acepta hasta 4 con el mismo DNI si son tipos distintos', () => {
+    const other = '22222222-2222-4222-8222-222222222222'
+    const withType = (ticketTypeId) => ({ ...person(), ticketTypeId })
+    const four = [person(), withType(other), person(), withType(other)]
+    expect(createOrderSchema.safeParse({ eventSlug: 'pitbull', attendees: four }).success).toBe(true)
+    const fifth = createOrderSchema.safeParse({
+      eventSlug: 'pitbull',
+      attendees: [...four, withType('33333333-3333-4333-8333-333333333333')],
+    })
+    expect(fifth.success).toBe(false)
+    const issue = fifth.error.issues.find((item) => item.path.join('.') === 'attendees.4.dni')
+    expect(issue.message).toMatch(/4 entradas.*Sacá la entrada 5/)
+  })
+
+  it('rechaza la tercera del mismo tipo y dice cuál sacar', () => {
     const result = createOrderSchema.safeParse({
       eventSlug: 'pitbull',
       attendees: [person(), person('41908330'), person(), person()],

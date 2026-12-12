@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AtSign,
   BadgeCheck,
   Ban,
   Download,
   Eye,
   History,
   Mail,
+  MailWarning,
   Paperclip,
   Plus,
   RotateCcw,
@@ -38,11 +40,13 @@ import ManualTicketSaleDialog from '../../components/admin/ManualTicketSaleDialo
 import TicketOrderLifecycleDialog from '../../components/admin/TicketOrderLifecycleDialog.jsx'
 import TicketOrderTraceDialog from '../../components/admin/TicketOrderTraceDialog.jsx'
 import TicketOrderResendDialog from '../../components/admin/TicketOrderResendDialog.jsx'
+import TicketOrderBuyerEmailDialog from '../../components/admin/TicketOrderBuyerEmailDialog.jsx'
 import {
   cancelTicketOrder,
   listTicketOrders,
   reinstateTicketOrder,
   resendTicketOrder,
+  changeTicketOrderBuyerEmail,
 } from '../../services/ticketApi.js'
 import { trashOrderProof } from '../../services/paymentProofsAdminService.js'
 import { PROOF_TRASHABLE_STATUSES } from '../../services/paymentValidationService.js'
@@ -283,6 +287,9 @@ export default function TicketOrdersSection({
   const [lifecycleError, setLifecycleError] = useState('')
   // Reenviar las entradas por mail: la fila a confirmar, y el envío en curso.
   const [resendRow, setResendRow] = useState(null)
+  const [emailRow, setEmailRow] = useState(null)
+  const [emailBusy, setEmailBusy] = useState(false)
+  const [emailError, setEmailError] = useState('')
   const [resendBusy, setResendBusy] = useState(false)
   const [resendError, setResendError] = useState('')
   const loadedRef = useRef(false)
@@ -476,6 +483,7 @@ export default function TicketOrdersSection({
           attendees: attendeeLines.join(' · '),
           attendeeLines,
           buyerEmail: order.buyerEmail,
+          mailIssue: order.mailIssue ?? null,
           ticketCount: order.ticketCount,
           buyer: String(order.buyerName ?? '').trim(),
           // Una fila por persona: el tipo que lleva y el día que cubre.
@@ -713,6 +721,42 @@ export default function TicketOrdersSection({
     }
   }
 
+  function openBuyerEmail(row) {
+    if (!canEdit) return
+    setEmailError('')
+    setEmailRow(row)
+  }
+
+  async function handleBuyerEmailConfirm(email) {
+    if (!emailRow || emailBusy) return
+    setEmailBusy(true)
+    setEmailError('')
+    try {
+      const result = await changeTicketOrderBuyerEmail(emailRow.id, email)
+      const saved = result?.email ?? email
+      const lines = [
+        result?.linkedAccount
+          ? t('admin.ticketOrders.buyerEmail.savedLinked', { email: saved })
+          : result?.keptOwner
+            ? t('admin.ticketOrders.buyerEmail.savedKept', { email: saved })
+            : t('admin.ticketOrders.buyerEmail.saved', { email: saved }),
+      ]
+      if (result?.mail === 'sent' || result?.mail === 'already') {
+        lines.push(t('admin.ticketOrders.buyerEmail.mailSent'))
+      } else if (result?.mail === 'failed' || result?.mail === 'skipped') {
+        lines.push(t('admin.ticketOrders.buyerEmail.mailFailed'))
+      }
+      await refreshList()
+      notifySuccess(lines.join(' '))
+      setEmailRow(null)
+    } catch (error) {
+      console.error('change buyer email:', error)
+      setEmailError(error?.message || t('admin.ticketOrders.buyerEmail.failed'))
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
   function openResend(row) {
     if (!canEdit) return
     setResendError('')
@@ -728,6 +772,8 @@ export default function TicketOrdersSection({
       const result = await resendTicketOrder(row.id)
       if (result?.status === 'sent') {
         notifySuccess(t('admin.ticketOrders.resend.sent', { email: row.buyerEmail }))
+        // Si la fila marcaba un rebote, la relectura muestra el envío nuevo.
+        if (row.mailIssue) void refreshList()
       } else if (result?.status === 'already') {
         notifySuccess(t('admin.ticketOrders.resend.already', { email: row.buyerEmail }))
       } else {
@@ -912,6 +958,8 @@ export default function TicketOrdersSection({
     const viewProof = Boolean(row.paymentProofPath) && !validate
     // Sólo una compra acreditada tiene QR para mandar, y hace falta la casilla.
     const resend = canEdit && row.status === 'aprobado' && Boolean(row.buyerEmail)
+    // Corregir el mail: cualquier orden viva (no cancelada, rechazada ni reembolsada).
+    const fixEmail = canEdit && ['pendiente', 'aprobado'].includes(row.status)
 
     return (
       <AdminTableActions>
@@ -951,6 +999,14 @@ export default function TicketOrdersSection({
             icon={Eye}
             label={t('admin.ticketOrders.viewProof')}
             onClick={() => openProof(row, 'view')}
+            variant="ghost"
+          />
+        ) : null}
+        {fixEmail ? (
+          <AdminIconButton
+            icon={AtSign}
+            label={t('admin.ticketOrders.buyerEmail.title')}
+            onClick={() => openBuyerEmail(row)}
             variant="ghost"
           />
         ) : null}
@@ -1187,6 +1243,15 @@ export default function TicketOrdersSection({
                       ) : null}
                     </span>
                     <span className="data-table__mono admin-orders-block__ref">{row.reference}</span>
+                    {row.mailIssue ? (
+                      <span
+                        className="admin-orders-block__mail-issue"
+                        title={t('admin.ticketOrders.mailIssue.fix')}
+                      >
+                        <MailWarning aria-hidden="true" size={13} />
+                        {t(`admin.ticketOrders.mailIssue.${row.mailIssue.status}`)}
+                      </span>
+                    ) : null}
                   </div>
                 )
               },
@@ -1463,6 +1528,19 @@ export default function TicketOrdersSection({
             setLifecycle(null)
           }}
           onConfirm={handleLifecycleConfirm}
+        />
+      ) : null}
+
+      {emailRow ? (
+        <TicketOrderBuyerEmailDialog
+          order={emailRow}
+          busy={emailBusy}
+          error={emailError}
+          onCancel={() => {
+            if (emailBusy) return
+            setEmailRow(null)
+          }}
+          onConfirm={handleBuyerEmailConfirm}
         />
       ) : null}
 

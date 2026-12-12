@@ -999,6 +999,17 @@
   font-weight: 400;
 }
 
+/* El mail con las entradas no llegó a la casilla actual: se corrige desde la
+   acción "Corregir mail" de la misma fila. */
+.admin-orders-block__mail-issue {
+  align-items: center;
+  color: var(--color-danger-text);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 4px;
+}
+
 /* Entradas de la orden: una por persona. El tipo manda (es lo que se valida
    contra el comprobante); debajo, de quién es y qué día cubre. */
 .admin-orders-block__entries {

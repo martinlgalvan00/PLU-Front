@@ -1,0 +1,34 @@
+/**
+ * Zona "control de ingreso": una segunda puerta que está después de la
+ * principal (12/12, Pitbull: el puesto "Puerta" rechazaba como "Ya ingresó" a
+ * cada competidor que había entrado minutos antes por la Puerta principal).
+ *
+ * Para validar y registrar ingresos es la puerta general: abre las mismas
+ * credenciales y quien todavía no entró hoy entra por acá. Lo único distinto
+ * es el "ya ingresó": si fue hoy, por cualquier puerta, pasa en verde sin
+ * escribir nada. Las RPC de la base no conocen este alcance: todo lo que
+ * valida o registra recibe `checkinZoneScope(...)`.
+ */
+export const GATE_CONTROL_SCOPE = 'gate_control'
+
+const DOOR_TIME_ZONE = 'America/Argentina/Buenos_Aires'
+
+export function isGateControl(scope) {
+  return scope === GATE_CONTROL_SCOPE
+}
+
+/** El alcance con el que se valida y se registra el ingreso. */
+export function checkinZoneScope(scope) {
+  return isGateControl(scope) ? 'gate_tickets' : (scope ?? null)
+}
+
+function doorDay(date) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: DOOR_TIME_ZONE }).format(date)
+}
+
+/** ¿El ingreso anterior fue hoy, en el día de la sede? Sin hora, no se afirma. */
+export function enteredToday(at, now = new Date()) {
+  const when = at ? new Date(at) : null
+  if (!when || Number.isNaN(when.getTime())) return false
+  return doorDay(when) === doorDay(now)
+}

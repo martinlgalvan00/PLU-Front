@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
 import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
@@ -40,6 +40,7 @@ import {
 } from './lib/publicViewPaths.js'
 import { readPasswordResetToken } from './lib/passwordResetRoute.js'
 import { buildSecurityGatePath, matchSecurityGateRoute } from './lib/securityGateRoute.js'
+import { matchCashDeskRoute } from './lib/cashDeskRoute.js'
 import { resolveCheckinEvent } from './lib/checkinEvent.js'
 import {
   clearStaffEmailChangeToken,
@@ -98,6 +99,7 @@ import {
   canCheckIn,
   canEnableTicketOrders,
   canOverrideCheckIn,
+  canSellAtDoor,
   canDeleteAthletes,
   canDeleteEvents,
   canDeleteMemberships,
@@ -119,6 +121,7 @@ import {
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
 import { peekTicketClaim } from './lib/ticketClaimParam.js'
+import { shouldReloadOnNavigation } from './lib/appUpdateNavigation.js'
 
 /**
  * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
@@ -193,6 +196,14 @@ const SecurityGatePage = lazyWithRetry(async () => {
   const [{ default: Page }] = await Promise.all([
     import('./pages/SecurityGatePage.jsx'),
     // Los textos del escáner también se usan en la puerta dedicada.
+    loadAdminMessagesForStoredLocale(),
+  ])
+  return { default: Page }
+})
+// Caja del evento: Finanzas confirma pagos desde el teléfono (12/12).
+const CashDeskPage = lazyWithRetry(async () => {
+  const [{ default: Page }] = await Promise.all([
+    import('./pages/CashDeskPage.jsx'),
     loadAdminMessagesForStoredLocale(),
   ])
   return { default: Page }
@@ -304,6 +315,16 @@ export default function App() {
   // la portada si se abrió desde su carril, no siempre al calendario.
   const [viewTrail, setViewTrail] = useState({ current: view, previous: null })
   if (viewTrail.current !== view) setViewTrail({ current: view, previous: viewTrail.current })
+
+  // Versión nueva lista y sin aplicar: cambiar de vista pública es una carga
+  // entera (appUpdateNavigation.js). Antes de pintar, para no mostrar la
+  // vista con el código viejo y enseguida recargar.
+  const lastViewRef = useRef(view)
+  useLayoutEffect(() => {
+    if (lastViewRef.current === view) return
+    lastViewRef.current = view
+    if (shouldReloadOnNavigation(view)) window.location.reload()
+  }, [view])
   const [selectedEvent, setSelectedEvent] = useState(UPCOMING_EVENTS[0])
   const [pendingAthleteDestination, setPendingAthleteDestination] = useState(null)
   // Intent liviano al abrir el checkout desde Pagos / Torneos: p.ej. abrir
@@ -346,6 +367,8 @@ export default function App() {
     // la sede, compitiendo con la lista y los primeros escaneos (y compilando
     // JS en un teléfono de gama baja). El guardia no los abre.
     if (matchSecurityGateRoute() || sessionRole === 'seguridad_plu_arg') return undefined
+    // La caja tampoco: Finanzas cobra desde el teléfono con la señal de la sede.
+    if (matchCashDeskRoute()) return undefined
     const views = [
       ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
       ...(sessionSeesAdmin ? ['admin'] : []),
@@ -562,9 +585,12 @@ export default function App() {
           // redirect por sessionStorage): mandarla a la genérica de "gracias"
           // la dejaba sin ver su entrada. Vuelve directo a la pantalla que ya
           // sabe mostrarla.
+          // Rechazado también vuelve a Entradas: Pagos vive en /perfil, que a
+          // quien compra sin cuenta le pide entrar. En Entradas la pestaña ve
+          // la orden cerrada y abre el formulario con el aviso para reintentar.
           const ticketOrder =
             createdOrderMatches && app.createdOrder?.type === 'tickets' ? app.createdOrder : null
-          if (ticketOrder && orderStatus !== 'rechazado') {
+          if (ticketOrder) {
             pushTicketsRoute(ticketOrder.eventSlug)
             setTicketEventSlug(ticketOrder.eventSlug ?? null)
             setTransitionDirection(getTransitionDirection(view, 'tickets'))
@@ -940,6 +966,34 @@ export default function App() {
     )
   }
 
+  // Venta en puerta: el puesto, la puerta del panel y Seguridad la ofrecen
+  // solo a quien opera la puerta o Finanzas. El servidor lo vuelve a decidir.
+  const doorSaleProps = canSellAtDoor(app.session)
+    ? {
+        onSellAtDoor: app.sellAtDoor,
+        onDiscardDoorSale: app.discardDoorSale,
+        getDoorSaleDraft: app.getDoorSaleDraft,
+        onGrantDoorCourtesy: app.grantDoorCourtesy,
+      }
+    : {}
+
+  const cashDeskRoute = matchCashDeskRoute()
+  if (cashDeskRoute) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <CashDeskPage
+          key={cashDeskRoute.eventSlug}
+          eventSlug={cashDeskRoute.eventSlug}
+          events={[...(app.adminEvents ?? []), ...(app.events ?? [])]}
+          session={app.session}
+          sessionPending={app.sessionPending}
+          onLogin={app.login}
+          onLogout={() => app.logout({ notify: false })}
+        />
+      </Suspense>
+    )
+  }
+
   const securityRoute = matchSecurityGateRoute() ??
     (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
       ? { eventSlug: app.session.eventSlug }
@@ -950,6 +1004,7 @@ export default function App() {
         <SecurityGatePage
           key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
+          catalogEvents={app.events}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
           canForceCheckIn={canOverrideCheckIn(app.session)}
@@ -969,6 +1024,7 @@ export default function App() {
           session={app.session}
           sessionPending={app.sessionPending}
           tickets={app.tickets}
+          {...doorSaleProps}
         />
       </Suspense>
     )
@@ -1070,6 +1126,7 @@ export default function App() {
             eventSlug={checkinEvent?.slug}
             eventTitle={checkinEvent?.title}
             ticketTypes={checkinEvent?.ticketTypes ?? []}
+            {...doorSaleProps}
             onApproveTicketOrder={app.approveTicketPurchase}
             onCheckInRegistration={app.checkInRegistrationAction}
             onCheckInTicket={app.checkInTicketAction}
@@ -1136,6 +1193,7 @@ export default function App() {
             onSetRegistrationStatus={app.setRegistrationStatusAction}
             onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
             onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+            onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
             onUpdateSecurityZone={app.updateSecurityZoneAction}
             payments={app.payments}
             pendingTicketOrders={app.pendingTicketOrders}
@@ -1190,6 +1248,7 @@ export default function App() {
           onApproveTicketPurchase={app.approveTicketPurchase}
           onReopenTicketOrder={app.reopenTicketPurchase}
           onSettleTicketOrder={app.settleCancelledTicketPurchase}
+          {...doorSaleProps}
           onRejectTicketOrder={app.rejectTicketPurchase}
           onCreateManualTicketOrder={app.createManualTicketSale}
           onCheckInRegistration={app.checkInRegistrationAction}
@@ -1235,6 +1294,7 @@ export default function App() {
           onGetEventScanReport={app.getEventScanReportAction}
           onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
           onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+          onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
           onListSecurityZones={app.listSecurityZonesAction}
           onCreateSecurityZone={app.createSecurityZoneAction}
           onUpdateSecurityZone={app.updateSecurityZoneAction}
@@ -1245,6 +1305,7 @@ export default function App() {
           onDeleteUser={app.deleteUserAction}
           onRequestEmailChange={app.requestEmailChangeAction}
           onResetStaffPassword={app.resetStaffPasswordAction}
+          onUpdateStaffProfile={app.updateStaffUserProfileAction}
           onDeleteAthlete={app.deleteAthleteAction}
           onBulkUpdateAthletes={app.bulkUpdateAthletesAction}
           onNotifyAthletesIncomplete={app.sendAthleteProfileNoticesBulkAction}
@@ -1432,7 +1493,10 @@ export default function App() {
                       createdOrder: app.createdOrder,
                       onSubmitTicketPurchase: app.submitTicketPurchase,
                       onUploadPaymentProof: app.uploadTicketPaymentProofAction,
+                      onUploadProofByLink: app.uploadTicketProofByLink,
                       onLookupTicketOrder: app.lookupTicketOrderAction,
+                      onSwitchPaymentMethod: app.abandonTicketOrderAction,
+                      onStartNewPurchase: app.clearCreatedOrder,
                       session: app.session,
                     }
                   : view === 'results'

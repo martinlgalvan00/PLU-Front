@@ -1,3 +1,5 @@
+import { announceAppUpdate, isAppUpdateReady } from './appUpdateNotice.js'
+import { canReloadUnasked, trackPageEdits } from './appUpdatePolicy.js'
 import { whenDoorIdle } from './doorActivity.js'
 
 /**
@@ -15,6 +17,9 @@ import { whenDoorIdle } from './doorActivity.js'
  * La recarga espera a que sea segura:
  * - la puerta sin un ingreso en pantalla ni en vuelo (`whenDoorIdle`);
  * - nadie escribiendo en un campo (no se pierde lo que está tipeando);
+ * - fuera de la puerta, nada escrito ni elegido en la página desde que abrió
+ *   (appUpdatePolicy.js, la misma regla del service worker). Si había algo,
+ *   no recarga: baja el worker nuevo y aparece el aviso «Actualizar ahora»;
  * - con señal hasta el servidor (recargar sin red deja la puerta sin app).
  * Antes de recargar activa el service worker nuevo: si no, la recarga la
  * servía el index viejo del precache, con chunks que ya no existen.
@@ -66,7 +71,9 @@ export function isTyping(doc = globalThis.document) {
   if (tag === 'textarea' || tag === 'select') return true
   if (tag !== 'input') return false
   const type = String(el.getAttribute?.('type') || 'text').toLowerCase()
-  return !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file'].includes(type)
+  return !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file'].includes(
+    type,
+  )
 }
 
 async function serverReachable() {
@@ -75,13 +82,16 @@ async function serverReachable() {
   return deployed !== null
 }
 
-/** Activa el service worker nuevo (si hay) y espera a que tome el control. */
+/**
+ * Activa el service worker nuevo (si hay) y espera a que tome el control.
+ * Devuelve si la pestaña tiene un worker registrado.
+ */
 async function activateNewServiceWorker() {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : null
-  if (!sw?.getRegistration) return
+  if (!sw?.getRegistration) return false
   try {
     const registration = await sw.getRegistration()
-    if (!registration) return
+    if (!registration) return false
     const changed = new Promise((resolve) => {
       sw.addEventListener('controllerchange', resolve, { once: true })
       setTimeout(resolve, SW_ACTIVATE_TIMEOUT_MS)
@@ -89,13 +99,19 @@ async function activateNewServiceWorker() {
     await registration.update()
     // Sin worker nuevo en camino no hay controllerchange que esperar.
     if (registration.installing || registration.waiting) await changed
+    return true
   } catch {
     // Sin worker o sin red para bajarlo: la recarga va igual a la red.
+    return false
   }
 }
 
-export function startAppVersionWatch({ storage = globalThis.sessionStorage } = {}) {
+export function startAppVersionWatch({
+  storage = globalThis.sessionStorage,
+  reload = () => window.location.reload(),
+} = {}) {
   if (typeof window === 'undefined' || currentBuildId() === DEV_BUILD) return () => {}
+  trackPageEdits()
 
   let applying = false
   let stopped = false
@@ -113,6 +129,15 @@ export function startAppVersionWatch({ storage = globalThis.sessionStorage } = {
         applying = false
         return
       }
+      if (!canReloadUnasked()) {
+        // Hay algo cargado: no se recarga. Con worker, al activarse el nuevo
+        // checkinServiceWorkerUpdate.js muestra el aviso (y «Actualizar ahora»
+        // ya no cae en el index viejo del precache). Sin worker, se avisa acá.
+        const hasWorker = await activateNewServiceWorker()
+        if (!hasWorker) announceAppUpdate()
+        applying = false
+        return
+      }
       try {
         storage?.setItem(RELOADED_KEY, deployed)
       } catch {
@@ -120,12 +145,18 @@ export function startAppVersionWatch({ storage = globalThis.sessionStorage } = {
         return
       }
       await activateNewServiceWorker()
-      window.location.reload()
+      // Mientras se esperaba al worker pudo empezar a escribir.
+      if (!canReloadUnasked()) {
+        applying = false
+        announceAppUpdate()
+        return
+      }
+      reload()
     })
   }
 
   async function check() {
-    if (stopped || applying) return
+    if (stopped || applying || isAppUpdateReady()) return
     if (document.visibilityState !== 'visible' || navigator.onLine === false) return
     const deployed = await fetchDeployedBuild()
     if (shouldReloadFor(deployed, { storage })) reloadWhenSafe(deployed)

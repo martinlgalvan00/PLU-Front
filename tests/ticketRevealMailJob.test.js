@@ -98,4 +98,62 @@ describe('ticketRevealMailJob', () => {
     expect(sendDelivery).not.toHaveBeenCalled()
     expect(markRevealed).not.toHaveBeenCalled()
   })
+
+  it.each(['bounced', 'failed', 'delivered'])(
+    'saca la orden de la cola si el mail ya quedó cerrado como %s',
+    async (status) => {
+      const markRevealed = vi.fn()
+      const result = await runTicketRevealMailJob({
+        now: NOW,
+        loadDueOrders: async () => [order()],
+        markRevealed,
+        sendDelivery: async () => ({ status, created: false }),
+      })
+
+      expect(result.sent).toBe(0)
+      expect(markRevealed).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('deja de insistir con una casilla inválida', async () => {
+    const markRevealed = vi.fn()
+    const invalid = Object.assign(new Error('El destinatario del email no es válido.'), { status: 400 })
+    await runTicketRevealMailJob({
+      now: NOW,
+      loadDueOrders: async () => [order({ buyer_email: 'sin-arroba' })],
+      markRevealed,
+      sendDelivery: async () => {
+        throw invalid
+      },
+    })
+
+    expect(markRevealed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reintenta en la próxima corrida si Brevo falló de forma pasajera', async () => {
+    const markRevealed = vi.fn()
+    const outage = Object.assign(new Error('Brevo respondió 503.'), { status: 502, retryable: true })
+    await runTicketRevealMailJob({
+      now: NOW,
+      loadDueOrders: async () => [order()],
+      markRevealed,
+      sendDelivery: async () => {
+        throw outage
+      },
+    })
+
+    expect(markRevealed).not.toHaveBeenCalled()
+  })
+
+  it('sigue esperando si otro proceso tiene el envío en curso', async () => {
+    const markRevealed = vi.fn()
+    await runTicketRevealMailJob({
+      now: NOW,
+      loadDueOrders: async () => [order()],
+      markRevealed,
+      sendDelivery: async () => ({ status: 'processing', created: false }),
+    })
+
+    expect(markRevealed).not.toHaveBeenCalled()
+  })
 })

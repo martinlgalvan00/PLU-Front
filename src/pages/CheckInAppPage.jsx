@@ -5,10 +5,12 @@ import {
   Activity,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   CirclePlay,
   Download,
   History,
   LogOut,
+  Printer,
   ScanLine,
   Search,
   ShieldCheck,
@@ -34,7 +36,7 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useCheckInWorkspace } from '../hooks/useCheckInWorkspace.js'
 import { loadAdminMessagesForStoredLocale } from '../i18n/adminMessages.js'
 import { installCheckinAudioUnlock } from '../lib/checkinFeedback.js'
-import { setDoorBusy } from '../lib/doorActivity.js'
+import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
@@ -45,6 +47,8 @@ import {
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -223,6 +227,14 @@ export default function CheckInAppPage({
   ticketTypes = [],
   tickets,
   kiosk = false,
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { locale, t, messages } = useI18n()
   const adminReady = Boolean(messages?.admin?.checkinApp?.exit)
@@ -290,6 +302,8 @@ export default function CheckInAppPage({
     setDoorBusy(doorBusy)
   }, [doorBusy])
   useEffect(() => () => setDoorBusy(false), [])
+  // Con la puerta abierta una versión nueva se aplica sola, con el puesto libre.
+  useEffect(() => enterDoorSurface(), [])
 
   // Se sincronizó todo con el aviso abierto: no queda nada que perder.
   useEffect(() => {
@@ -523,6 +537,28 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {kiosk ? null : (
+            <div className="checkin-app__door-actions">
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                onCourtesy={onGrantDoorCourtesy}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+              />
+            </div>
+          )}
           <DoorPendingSync
             eventSlug={eventSlug}
             isOnline={workspace.offlineSync.isOnline}
@@ -710,43 +746,51 @@ export default function CheckInAppPage({
                 {syncQuiet ? offlineStatus : null}
               </div>
               {canCheckIn && eventSlug ? (
-                <div
-                  className="checkin-app__list-exports"
-                  role="group"
-                  aria-label={t('admin.checkinApp.exports')}
-                >
-                  <SecurityPdfButton
-                    kind="entry"
-                    disabled={!hasLocalList && !workspace.allRows.length}
-                    options={{
-                      rows: workspace.allRows,
-                      eventDays,
-                      eventSlug,
-                      eventTitle,
-                      snapshot: workspace.offlineSync.isOnline
-                        ? null
-                        : workspace.offlineSync.lastDownloadedAt,
-                      offline: !workspace.offlineSync.isOnline,
-                      pendingCount:
-                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    disabled={!workspace.allRows.length}
-                    onClick={() =>
-                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
-                    }
-                  >
-                    <Download size={16} aria-hidden />
-                    {t('admin.securityPdf.excel')}
-                  </button>
-                </div>
+                // Papel y descargas son el respaldo, no la tarea: plegados, así en
+                // el teléfono la búsqueda queda arriba y no debajo de cuatro
+                // renglones de controles de impresión.
+                <details className="checkin-app__paper">
+                  <summary className="checkin-app__paper-toggle">
+                    <Printer size={16} aria-hidden />
+                    {t('admin.checkinApp.paperAndExport')}
+                    <ChevronDown size={16} aria-hidden className="checkin-app__paper-chevron" />
+                  </summary>
+                    <div
+                      className="checkin-app__list-exports"
+                      role="group"
+                      aria-label={t('admin.checkinApp.exports')}
+                    >
+                      <SecurityPdfButton
+                        kind="entry"
+                        disabled={!hasLocalList && !workspace.allRows.length}
+                        options={{
+                          rows: workspace.allRows,
+                          eventDays,
+                          eventSlug,
+                          eventTitle,
+                          snapshot: workspace.offlineSync.isOnline
+                            ? null
+                            : workspace.offlineSync.lastDownloadedAt,
+                          offline: !workspace.offlineSync.isOnline,
+                          pendingCount:
+                            workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        disabled={!workspace.allRows.length}
+                        onClick={() =>
+                          downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
+                        }
+                      >
+                        <Download size={16} aria-hidden />
+                        {t('admin.securityPdf.excel')}
+                      </button>
+                    </div>
+                </details>
               ) : null}
             </header>
-
-            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
 
             <div className="checkin-app__list-toolbar">
               <div className="checkin-app__find">
@@ -860,6 +904,10 @@ export default function CheckInAppPage({
               </div>
             </div>
 
+            {/* Guardar la lista sin señal: importante, pero después de la
+                búsqueda, que es lo que el guardia usa en cada persona. */}
+            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
+
             {listScannerOpen || workspace.scanResult ? (
               <div id="checkin-list-scanner" className="checkin-app__list-scan">
                 {workspace.scanResult ? scanResultPanel : null}
@@ -925,7 +973,10 @@ export default function CheckInAppPage({
                   key: 'type',
                   label: t('admin.columns.category'),
                   className: 'data-table__column--clip',
-                  mobile: 'hidden',
+                  // En el teléfono también: competidor, entrenador o espectador
+                  // es lo primero que pregunta seguridad.
+                  mobile: 'default',
+                  mobileLabel: '',
                   width: 240,
                   render: (row) => (
                     <span className="checkin-app__kind">

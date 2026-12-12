@@ -64,4 +64,93 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
   return { storagePath: upload.path }
 }
 
+/**
+ * Venta en puerta: valida y comprime la foto ANTES de crear la orden, así un
+ * archivo que no sirve no deja una venta a medias.
+ */
+const preparedProofs = new WeakMap()
+
+async function compressDoorSaleProof(file) {
+  const prepared = await compressPaymentProofFile(file)
+  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
+    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
+      status: 400,
+    })
+  }
+  return prepared
+}
+
+/**
+ * Una sola compresión por archivo: la hoja la arranca apenas se elige la foto
+ * y, al tocar "Habilitar", la venta reusa el mismo resultado en vez de
+ * comprimir de nuevo con la persona esperando. Una falla no queda guardada.
+ */
+export function prepareDoorSaleProof(file) {
+  const validation = validateTicketPaymentProofFile(file)
+  if (validation.error) {
+    return Promise.reject(new ApiError(validation.error, { status: 400 }))
+  }
+  const cached = preparedProofs.get(file)
+  if (cached) return cached
+  const pending = compressDoorSaleProof(file)
+  preparedProofs.set(file, pending)
+  pending.catch(() => preparedProofs.delete(file))
+  return pending
+}
+
+/** Sube la foto ya preparada a la URL firmada que devolvió la venta en puerta. */
+export async function uploadDoorSaleProof({ path, token }, prepared) {
+  if (!isSupabaseConfigured) {
+    throw new ApiError(
+      'Supabase no está configurado. No se puede subir el comprobante en este entorno.',
+      { status: 503 },
+    )
+  }
+  const supabase = await getSupabaseClient()
+  const { error: uploadError } = await supabase.storage
+    .from(PROOF_BUCKET)
+    .uploadToSignedUrl(path, token, prepared, {
+      contentType: prepared.type,
+      cacheControl: '3600',
+    })
+  if (uploadError) {
+    throw new ApiError(uploadError.message ?? 'No se pudo subir el comprobante.', { status: 400 })
+  }
+  return { storagePath: path }
+}
+
+/**
+ * "Aprobar QRs": la foto del comprobante que se saca en la puerta para una
+ * transferencia que llegó sin él. Prepara, pide la URL firmada y sube;
+ * devuelve la ruta que `door-enable` registra al aprobar.
+ */
+export async function uploadDoorQueueProof(orderId, file, { requestUpload }) {
+  const prepared = await prepareDoorSaleProof(file)
+  const upload = await requestUpload(orderId, {
+    fileName: sanitizeFileName(file.name),
+    contentType: prepared.type,
+    size: prepared.size,
+  })
+  const { storagePath } = await uploadDoorSaleProof(upload, prepared)
+  return storagePath
+}
+
+/**
+ * Comprobante desde el link del mail (`?ref=&k=`): la referencia y la firma
+ * hacen de credencial en lugar del token del checkout. Misma compresión y
+ * tope que la subida del checkout. Devuelve la compra como `/orders/lookup`.
+ */
+export async function uploadTicketPaymentProofByLink({ reference, openKey }, file) {
+  const prepared = await prepareDoorSaleProof(file)
+  const { proofUpload } = await apiPost('/api/tickets/buyer-link/proof-upload', {
+    reference,
+    openKey,
+    fileName: sanitizeFileName(file.name),
+    contentType: prepared.type,
+    size: prepared.size,
+  })
+  const { storagePath } = await uploadDoorSaleProof(proofUpload, prepared)
+  return apiPost('/api/tickets/buyer-link/proof', { reference, openKey, proofPath: storagePath })
+}
+
 export { PROOF_BUCKET }

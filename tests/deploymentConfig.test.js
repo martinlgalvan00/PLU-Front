@@ -105,6 +105,9 @@ describe('Vercel deployment contract', () => {
       { path: '/api/internal/jobs/ticket-reveal', schedule: '15 4 * * *' },
       // Sella y firma el libro de auditoría encadenado.
       { path: '/api/internal/jobs/audit-ledger-seal', schedule: '45 4 * * *' },
+      // Recordatorios al comprador de entradas sin terminar: 19:00 de Argentina,
+      // la víspera del torneo. El tick del panel lo corre cada 30 min.
+      { path: '/api/internal/jobs/ticket-order-reminder', schedule: '0 22 * * *' },
     ])
   })
 

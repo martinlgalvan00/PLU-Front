@@ -231,6 +231,7 @@ export function createApp(deps = {}) {
       athleteRepository: deps.athleteRepository,
       platformSettingsRepository: deps.platformSettingsRepository,
       notificationRepository: deps.notificationRepository,
+      eventCredentialRepository: deps.eventCredentialRepository,
       env: deps.env ?? process.env,
       brevo: deps.brevo,
       ticketSigningKeys: deps.ticketSigningKeys,

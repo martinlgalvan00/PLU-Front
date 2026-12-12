@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   LogOut,
   History,
+  QrCode,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -32,7 +33,7 @@ import LanguageToggle from '../components/ui/LanguageToggle.jsx'
 import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFeedback.js'
-import { setDoorBusy } from '../lib/doorActivity.js'
+import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
 import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
@@ -63,25 +64,34 @@ import {
   stationFailureIsOutage,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
+import { parsePurchaseScan } from '../lib/purchaseScan.js'
 import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
 import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode.js'
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
+import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
+import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
+import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
 // para el siguiente de la fila: vuelve a "Listo" si nadie escanea.
 const RESULT_CLEAR_MS = 8_000
+// Con «Aprobar su compra» en pantalla el guardia tiene que llegar a tocarlo.
+const ACTION_CLEAR_MS = 30_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
 
 /** Veredictos que llevan debajo qué hacer (admin.checkin.scanner.next.*). */
 // Estados propios del puesto que se dibujan como los del servidor: título
 // corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
 const STATION_BRIEF = new Set([
+  // Control de ingreso (segunda puerta): ya entró hoy por otra puerta. Verde.
+  'entry_verified',
   // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
   'replayed_admission',
   'offline',
@@ -93,6 +103,10 @@ const STATION_BRIEF = new Set([
   'member_code',
   'dni_qr',
   'dni_throttled',
+  // QR de compra (PLUCOMPRA): no es una entrada. Se aprueba con señal y en
+  // un puesto que vende en la puerta; si no, se dice por qué.
+  'purchase_offline',
+  'purchase_no_access',
 ])
 const STATION_NEXT_STEPS = new Set([
   'checked_in',
@@ -156,8 +170,20 @@ const DEGRADED_MS = 30_000
 // Desde cuándo el puesto avisa que cierra con ingresos sin enviar. Al cierre
 // la cuenta vence y lo que quedó en el teléfono ya no puede subir.
 const CLOSING_WARN_MS = 60 * 60_000
+// Código de compra tipeado: el final de la referencia (TORD-…) que muestra
+// la tarjeta «En la puerta», 6 a 8 caracteres de 0-9 y A-F. Solo números
+// queda afuera: puede ser un DNI o un número de socio.
+const PURCHASE_CODE = /^[0-9a-f]{6,8}$/i
+
+function typedPurchaseCode(raw, source) {
+  if (source !== 'manual') return null
+  const compact = String(raw ?? '').replace(/[\s-]/g, '')
+  return PURCHASE_CODE.test(compact) && !/^\d+$/.test(compact) ? compact.toLowerCase() : null
+}
+
 const OFFLINE_STATUSES = new Set([
   'queued_offline',
+  'purchase_offline',
   'offline_not_found',
   'offline_door_code',
   'offline_dni',
@@ -182,6 +208,16 @@ export default function SecurityStationPage({
   kiosk = false,
   onExit,
   onReauthenticate,
+  eventTitle = '',
+  ticketTypes = [],
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { t, locale } = useI18n()
   // Personas ficticias de los QR de práctica (hoja de entrenamiento).
@@ -209,6 +245,9 @@ export default function SecurityStationPage({
   const [degraded, setDegraded] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [scan, setScan] = useState(NO_SCAN)
+  // «Sin pagar» con «Aprobar su compra»: la hoja de Aprobar QRs ya buscando
+  // a esa persona (por el DNI tipeado o por el nombre de la entrada).
+  const [approveQuery, setApproveQuery] = useState(null)
   const [scanId, setScanId] = useState(0)
   const [busy, setBusy] = useState(false)
   const [gate, setGate] = useState('idle')
@@ -237,7 +276,10 @@ export default function SecurityStationPage({
   // La de la sesión manda; si no la trae, la que esta cuenta dejó guardada.
   // El puesto se monta por evento y cuenta (key en SecurityGatePage).
   const [initialZone] = useState(() => initialStationZone({ eventSlug, accountId, sessionZone }))
-  const zoneScopeRef = useRef(initialZone)
+  // Lo que valida y registra usa el alcance de la puerta general cuando el
+  // puesto es un control de ingreso; la zona real se recuerda tal cual.
+  const zoneScopeRef = useRef(checkinZoneScope(initialZone))
+  const gateControlRef = useRef(isGateControl(initialZone))
   useEffect(() => {
     rememberStationZone(eventSlug, accountId, initialZone)
   }, [accountId, eventSlug, initialZone])
@@ -372,8 +414,9 @@ export default function SecurityStationPage({
       updateDeadline(data.closesAt)
       if (lockedRef.current) return
       if (data.zoneScope !== undefined) {
-        zoneScopeRef.current = data.zoneScope ?? null
-        rememberStationZone(eventSlug, accountId, zoneScopeRef.current)
+        zoneScopeRef.current = checkinZoneScope(data.zoneScope ?? null)
+        gateControlRef.current = isGateControl(data.zoneScope)
+        rememberStationZone(eventSlug, accountId, data.zoneScope ?? null)
       }
       setAccess('ready')
       markDegraded(false)
@@ -468,6 +511,9 @@ export default function SecurityStationPage({
     setDoorBusy(busy)
     return () => setDoorBusy(false)
   }, [busy])
+
+  // Con el puesto abierto una versión nueva se aplica sola, con el puesto libre.
+  useEffect(() => enterDoorSurface(), [])
 
   const pulseTurnstile = useCallback(async () => {
     setGate('opening')
@@ -582,7 +628,11 @@ export default function SecurityStationPage({
         if (!activeRef.current || lockedRef.current) return
         updateDeadline(result.closesAt)
         if (lockedRef.current) return
-        showScan({ ...normalizeStationScan(result), viaDni })
+        showScan({
+          ...normalizeStationScan(result),
+          viaDni,
+          dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+        })
         playCheckinFeedback(
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
@@ -678,6 +728,7 @@ export default function SecurityStationPage({
         // Llegó por la pestaña DNI: la ficha pide el documento y el ingreso
         // vuelve a mandar la marca de tipeado.
         typedDni: Boolean(result.typedDni),
+        shownCredential: result.shownCredential ?? null,
       }
       candidateRef.current = next
       setCandidate(next)
@@ -748,6 +799,34 @@ export default function SecurityStationPage({
       // DNI: el número de socio no se busca en el puesto, el documento sí.
       let code = scanned
       if (!kiosk && !parseStationDniCode(code) && normalizeDni(code)) code = buildStationDniCode(code)
+      // QR de compra que muestra quien todavía no tiene su entrada: abre
+      // «Aprobar QRs» en esa compra. Antes del servidor y de la lista: no es
+      // un ingreso, no se registra ni se encola, y sin señal no se aprueba.
+      // El código de compra tipeado que no es un código de puerta (tiene 0 o 1,
+      // o 7-8 caracteres) va directo a la compra; si además vale como código
+      // de puerta, se prueba como entrada y el «no figura» ofrece buscarla.
+      const purchaseCode = typedPurchaseCode(code, source)
+      const purchase =
+        parsePurchaseScan(scanned) ??
+        (purchaseCode && prepareCheckinScan(code).kind !== 'door' ? { reference: purchaseCode } : null)
+      if (purchase) {
+        if (candidateRef.current || scanningRef.current || lockedRef.current) return
+        if (kiosk || !onSellAtDoor) {
+          showScan({ ...NO_SCAN, outcome: 'purchase_no_access' })
+          playCheckinFeedback('not_ready', feedback)
+          return
+        }
+        if (!navigator.onLine) {
+          showScan({ ...NO_SCAN, outcome: 'purchase_offline', local: true })
+          playCheckinFeedback('not_ready', feedback)
+          return
+        }
+        playCheckinFeedback('identified', feedback)
+        clearTimeout(clearTimerRef.current)
+        setScan(NO_SCAN)
+        setApproveQuery(purchase.reference)
+        return
+      }
       // QR de práctica (hoja de entrenamiento): antes del servidor y de la
       // lista sin señal, así nunca se registra, se encola ni se audita.
       const practice = parsePracticeScan(code)
@@ -830,7 +909,14 @@ export default function SecurityStationPage({
             const response = await scanSecurityStation(eventSlug, code, { preview: true, typedDni })
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
-            result = { ...normalizeStationScan(response), local: false, viaDni, typedDni }
+            result = {
+              ...normalizeStationScan(response),
+              local: false,
+              viaDni,
+              typedDni,
+              dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+              purchaseCode,
+            }
             // El servidor dice "habilitado", pero todavía no recibió lo que
             // quedó en la cola de este teléfono (ver commitScan).
             if (result.outcome === 'identified' && pendingRef.current > 0) {
@@ -882,6 +968,16 @@ export default function SecurityStationPage({
           }
         }
         if (!activeRef.current || lockedRef.current) return
+        // Control de ingreso sin señal: la lista (o este teléfono) dice que ya
+        // entró hoy. Con señal lo decide el servidor (entry_verified).
+        if (
+          gateControlRef.current &&
+          result.outcome === 'already_used' &&
+          result.local &&
+          (enteredToday(result.previous?.at) || (result.byThisPhone && result.person?.kind === 'athlete'))
+        ) {
+          result = { ...result, outcome: 'entry_verified' }
+        }
         if (result.outcome === 'identified') {
           // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
           playCheckinFeedback('identified', feedback)
@@ -904,6 +1000,7 @@ export default function SecurityStationPage({
       kiosk,
       lockStation,
       markDegraded,
+      onSellAtDoor,
       openCandidate,
       practiceCopy,
       readOffline,
@@ -991,6 +1088,32 @@ export default function SecurityStationPage({
           : access
   const showPerson = Boolean(scan.outcome) && status === scan.outcome
   const resultPerson = candidate ? candidate.person : showPerson ? scan.person : null
+  // Una entrada sin pagar se resuelve acá mismo si la cuenta vende en la
+  // puerta: efectivo cobrado o transferencia vista, y el QR sale por mail.
+  // Sin conexión no: aprobar necesita al servidor.
+  // Buscado por DNI y "no figura": puede ser una compra con el DNI de la
+  // entrada cargado distinto. La hoja lo busca y, si no hay nada, explica qué
+  // pasa con ese DNI.
+  const unpaidAction =
+    candidate || !showPerson || !online || !onSellAtDoor
+      ? null
+      : status === 'not_ready' && resultPerson?.kind === 'ticket'
+        ? 'approve'
+        : status === 'not_found' && ((scan.viaDni && scan.dni) || scan.purchaseCode)
+          ? 'search'
+          : null
+  const unpaidQuery = unpaidAction
+    ? String(
+        scan.dni ?? scan.purchaseCode ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '',
+      ).trim()
+    : ''
+  // El resultado con acción no se borra a los 8 s: queda 30 s o hasta el
+  // próximo escaneo, para que el guardia llegue a tocar el botón.
+  useEffect(() => {
+    if (!unpaidQuery) return
+    clearTimeout(clearTimerRef.current)
+    clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), ACTION_CLEAR_MS)
+  }, [scanId, unpaidQuery])
   const customStatus = [
     'closed',
     'identified',
@@ -1007,6 +1130,8 @@ export default function SecurityStationPage({
     'offline_credential_invalid',
     'member_code',
     'dni_qr',
+    'purchase_offline',
+    'purchase_no_access',
     'dni_ambiguous',
     'queued_offline',
     'ready',
@@ -1014,7 +1139,7 @@ export default function SecurityStationPage({
     'uncertain',
     'preview_uncertain',
   ].includes(status)
-  const passed = status === 'checked_in'
+  const passed = status === 'checked_in' || status === 'entry_verified'
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
@@ -1035,7 +1160,15 @@ export default function SecurityStationPage({
             : CircleAlert
   const listTime = offline.listAt ? formatStampTime(offline.listAt, locale, doorDate()) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
-  const localNote = candidate
+  // Mostró el QR de la otra credencial de su juego (ENTRENADOR en la puerta
+  // principal): el servidor tomó la de esta zona y el guardia lo lee.
+  const shownCredential = candidate ? candidate.shownCredential : showPerson ? scan.shownCredential : null
+  const localNote = shownCredential
+    ? t('securityGate.station.shownCredential', {
+        shown: shownCredential,
+        credential: resultPerson?.credential || t('securityGate.station.otherCredential'),
+      })
+    : candidate
     ? candidate.local && candidate.listAt
       ? t('securityGate.station.offlineNote.local', {
           time: formatStampTime(candidate.listAt, locale, doorDate()),
@@ -1086,6 +1219,32 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {/* Ocultos (no desmontados) mientras se confirma un escaneo: al
+              volver a montarse, el contador de la fila consultaba el servidor
+              en cada escaneo. */}
+          {!kiosk ? (
+            <div className="checkin-app__door-actions" hidden={Boolean(candidate)}>
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                onCourtesy={onGrantDoorCourtesy}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+                quiet={Boolean(candidate)}
+              />
+            </div>
+          ) : null}
           {!candidate && (
             <button
               type="button"
@@ -1178,10 +1337,20 @@ export default function SecurityStationPage({
           person={resultPerson}
           previous={!candidate && showPerson ? scan.previous : null}
           scanId={candidate || showPerson ? scanId : 0}
-          clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
+          clearMs={
+            candidate
+              ? CONFIRM_TIMEOUT_MS
+              : unpaidQuery
+                ? ACTION_CLEAR_MS
+                : showPerson
+                  ? RESULT_CLEAR_MS
+                  : 0
+          }
           note={localNote}
           next={
-            !candidate && STATION_BRIEF.has(status)
+            unpaidAction
+              ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
+              : !candidate && STATION_BRIEF.has(status)
               ? t(`securityGate.station.briefNext.${status}`)
               : !candidate && STATION_NEXT_STEPS.has(status)
               ? t(
@@ -1192,6 +1361,35 @@ export default function SecurityStationPage({
               : ''
           }
         />
+        )}
+        {unpaidQuery && (
+          <button
+            type="button"
+            className="btn btn--primary station-unpaid__approve"
+            onClick={() => {
+              // El resultado no se borra debajo de la hoja: queda para cuando vuelve.
+              clearTimeout(clearTimerRef.current)
+              setApproveQuery(unpaidQuery)
+            }}
+          >
+            <QrCode size={20} aria-hidden />
+            {t(
+              unpaidAction === 'search'
+                ? 'securityGate.station.unpaidSearch'
+                : 'securityGate.station.unpaidApprove',
+            )}
+          </button>
+        )}
+        {approveQuery !== null && (
+          <DoorQueueSheet
+            eventSlug={eventSlug}
+            eventTitle={eventTitle}
+            initialQuery={approveQuery}
+            onClose={() => {
+              setApproveQuery(null)
+              setScan(NO_SCAN)
+            }}
+          />
         )}
         {candidate && (
           <div

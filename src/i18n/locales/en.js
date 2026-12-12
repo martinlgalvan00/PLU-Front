@@ -415,6 +415,10 @@ export default {
     logoutHint: 'Your account and data stay safe.',
     loginAgain: 'Sign in again',
     logoutDismissAria: 'Dismiss notice',
+    updateEyebrow: 'NEW VERSION',
+    updateTitle: 'A new version of the site is available.',
+    updateAction: 'Refresh now',
+    updateDismissAria: 'Keep this version',
     mobileMenu: 'Mobile menu',
     admin: 'Administration',
     myProfile: 'Profile',
@@ -1305,6 +1309,14 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      // Unpaid ticket: opens Approve QRs already searching for this person.
+      unpaidApprove: 'Approve their purchase',
+      // DNI not found: look it up in Approve QRs, which also explains why.
+      unpaidSearch: 'Find their purchase',
+      unpaidNext: {
+        approve: 'Not in yet. If they paid cash or show you the transfer, approve it here, then check them in.',
+        search: 'Their purchase may have another ID number: look it up here before sending them to buy.',
+      },
       practice: {
         badge: 'Practice',
         admitted: 'Practice: nobody was admitted',
@@ -1336,6 +1348,7 @@ export default {
       // Station-only states drawn like "Already in": a short title on the
       // colour band and the instruction below it.
       brief: {
+        entry_verified: 'Already in today · let them through',
         replayed_admission: 'Entry registered {{seconds}} s ago',
         offline: 'Offline and no list',
         offline_not_found: 'Not on the list',
@@ -1346,8 +1359,11 @@ export default {
         member_code: 'Member numbers are not looked up',
         dni_qr: 'That is an ID, not a ticket',
         dni_throttled: 'ID lookups paused',
+        purchase_offline: 'No signal: approve when online',
+        purchase_no_access: 'This is an unapproved purchase',
       },
       briefNext: {
+        entry_verified: 'They came in earlier through another door. Check it is the same person and let them through.',
         replayed_admission: 'It is the entry left pending on this phone. If it is the same person, let them in; if not, do not: send them to the desk.',
         offline: 'Send them to the help desk or use the paper list.',
         offline_not_found: 'Do not let in: send them to the help desk.',
@@ -1358,6 +1374,8 @@ export default {
         member_code: 'Ask for the QR, the XXX-XXX code or their ID. If they have none, send them to the help desk.',
         dni_qr: 'Do not admit. Ask for the ticket QR, or take the ID card and search it in the ID tab.',
         dni_throttled: 'Paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
+        purchase_offline: 'This is a purchase QR, not a ticket. Approving it needs signal: scan it again once you are back online.',
+        purchase_no_access: 'This is a purchase QR, not a ticket. This station does not approve purchases: send them to the one that approves QRs.',
       },
       list: {
         heading: 'Backup without the system',
@@ -1421,6 +1439,8 @@ export default {
       },
       offline_no_list: 'No list saved on this phone. Send them to the help desk or use the paper list.',
       offline_credential_invalid: 'Invalid or replaced credential. Do not let in: send them to the help desk.',
+      shownCredential: 'They showed the {{shown}} QR: they get in with their {{credential}} credential.',
+      otherCredential: 'for this door',
       offlineNote: {
         queued: 'Checked against the {{time}} list. Confirmed when the connection is back.',
         local: 'According to the {{time}} list. Not confirmed with the server.',
@@ -1577,7 +1597,7 @@ export default {
           identified: ['Blue · check and confirm', 'The QR was read. Nobody has entered yet.', 'Check the face or the name. If it matches, Confirm entry; if not, Deny.'],
           checkin_ok: ['Green · entry recorded', 'You confirmed and it was recorded.', 'Let in. Scan the next person.'],
           queued_offline: ['Dashed green · saved offline', 'You confirmed without internet: it was saved on the phone.', 'Let in. It is sent on its own when the signal is back.'],
-          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use, or ask for their other QR if they have two.'],
+          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use. If they are a coach, ask for the «Espectador» QR on their ticket.'],
           already_used: ['Red · already entered', 'That QR already got in today. Usually a screenshot of a ticket someone else already used.', 'Not let in. If they say they did not get in, send them to the desk.'],
           not_ready: ['Red · not enabled', 'The ticket or registration exists, but it is not enabled yet (payment not credited, registration not confirmed or membership expired).', 'Not let in: send them to the desk.'],
           expired: ['Red · QR expired', 'The ticket is no longer valid: for example, it was for another day. Shows after tapping Confirm.', 'Not let in: send them to the desk.'],
@@ -4598,7 +4618,7 @@ export default {
         topics: {
           dni: {
             q: 'It says the ID already has a ticket',
-            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
+            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. You can also combine types, like General Admission 2 Days and Coach 1 Day. There is no need to add General Admission to Coach 2 Days: that one already includes the spectator QR. If the ticket is for someone else, enter their ID, not yours.',
           },
           coach: {
             q: 'I am a coach and I am going both days',
@@ -4978,10 +4998,10 @@ export default {
         subtractNamed: 'Remove {{name}}',
       },
       account: {
-        linkedAll:
-          "You're buying with your account: this whole order will show up in your profile, under My tickets, once payment clears.",
-        linkedDni:
-          'Tickets under your ID number will show up in your profile, under My tickets. Use your verified account email to keep the whole order.',
+        linkedAll: 'You are buying with your account: this whole purchase stays in your profile, under My tickets.',
+        emailDiffers:
+          'The purchase stays in your account, but the tickets and payment notice will go to {{typed}}, not {{account}}.',
+        useAccountEmail: 'Use {{email}}',
         savedMine: 'This order is already in your profile: your QR is waiting in My tickets.',
         pendingMine: "Once payment clears, you'll also find it in your profile, under My tickets.",
         viewMine: 'View in My tickets',
@@ -5037,13 +5057,14 @@ export default {
       bundleNote_other:
         'This purchase issues {{count}} credentials, one per area, and takes a single spot.',
       credentialOpens: 'Opens: {{zones}}',
+      showAtMainGate: 'Show this one at the main gate',
       credentialsFor: 'Credentials for {{name}}',
       paymentMethod: 'Payment method',
       paymentTransfer: 'Bank transfer',
       paymentMpHint: 'Automatic confirmation',
       paymentMpAssurance: 'Your QR opens the door once confirmed',
       paymentTransferHint: 'Validation by Administration · up to 48 hours',
-      paymentTransferAssurance: 'QR once approved, not when you pay',
+      paymentTransferAssurance: 'Attach the receipt at the end. Your QR activates once approved.',
       paymentSavings: 'Save {{amount}}',
       paymentNarrowedByType:
         'The ticket type you picked limits the payment methods for this purchase.',
@@ -5058,18 +5079,15 @@ export default {
       paymentCash: 'Cash on site',
       paymentCashHint: 'Pay at the event venue · no receipt to upload',
       paymentCashAssurance: 'QR enabled when we credit the cash payment',
-      paymentWiseSoon: 'Not available for this purchase',
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
-        'Pay cash at the event venue showing this code. Administration credits the purchase on the spot and your QR is enabled.',
+        'Pay cash at the event venue: show your purchase code at the door and they enable your QR on the spot.',
       cashWhereLabel: 'Where to pay',
       cashWhereFallback: 'At the event venue',
       paymentMpCheckout: 'You pay, Mercado Pago credits it, and your QR opens the door.',
       paymentMpPending:
         'Pay with Mercado Pago for instant confirmation. Your QR ticket is enabled automatically.',
-      transferCheckoutNote:
-        'With bank transfer, attach proof after checkout and Administration validates payment within up to 48 hours. Your QR unlocks once approved.',
       proofLabel: 'Transfer receipt',
       proofHelp: 'Attach a screenshot or PDF of the receipt to speed up validation.',
       proofSelected: 'Selected file: {{name}}',
@@ -5082,9 +5100,45 @@ export default {
       proofTooLarge: 'The file exceeds the 2 MB limit.',
       proofSubmit: 'Send receipt',
       proofSubmitting: 'Uploading…',
+      // Unpaid purchase: the short code the person shows at the door.
+      doorCode: {
+        eyebrow: 'At the door',
+        title: 'Show this code to security',
+        codeAria: 'Code {{code}}',
+        qrAlt: 'Your purchase QR for security',
+        hint: {
+          cash: 'You pay {{amount}} in cash there and they enable your ticket on the spot.',
+          proof:
+            'If you arrive before your ticket does, they check your receipt at the door and enable it on the spot.',
+        },
+        meta: 'Purchase {{reference}} · They can also find you by the ID number of whoever enters',
+      },
+      door: {
+        noteTitle: 'You are at the door',
+        noteLead:
+          'Pick your ticket, fill in your details and pay by bank transfer. Upload the receipt photo and show your ID to security: they enable your ticket right there and the QR arrives by email.',
+        doneTitle: 'Done: show your ID to security',
+        doneLead: 'They enable your ticket at the door and the QR arrives by email.',
+        doneCode: 'Your purchase code',
+        manualNote:
+          'Transfer the amount to these details and upload the receipt photo below. Then show your ID to security: they enable you at the door.',
+      },
       proofUploaded:
         'Receipt sent. Administration reviews it within up to 48 hours to enable your QR.',
       proofUploadError: 'Could not upload the receipt. Please try again.',
+      switchMethod: {
+        lead: 'Prefer to pay another way?',
+        cta: 'Change payment method',
+        confirmTitle: 'Change the payment method?',
+        confirmLead: 'We cancel this purchase and you go back to payment with your tickets and details filled in.',
+        confirm: 'Yes, change it',
+        keep: 'Keep this one',
+        busy: 'Changing…',
+      },
+      newPurchase: {
+        lead: 'Need more tickets?',
+        cta: 'Buy another ticket',
+      },
       total: 'Total',
       buy_one: 'Pay',
       buy_other: 'Pay · {{count}} tickets',
@@ -5096,6 +5150,20 @@ export default {
       closedOrderCancelled: 'Your purchase {{reference}} was cancelled. You can buy again here.',
       paymentChannelsLoading: 'Loading payment methods…',
       submitErrorHelp: 'How to fix it',
+      support: {
+        code: 'Support code',
+        copy: 'Copy details for support',
+        copied: 'Copied: paste it in your message',
+        mail: 'Send by email',
+        mailSubject: 'Ticket purchase error · code {{code}}',
+        hint: 'If you contact us, send this code or a screenshot of this screen: that tells us what happened.',
+        reportTitle: 'Ticket purchase error on PLU',
+        reportEvent: 'Event',
+        reportError: 'Message',
+        reportWhen: 'Date and time',
+        reportVersion: 'App version',
+        reportDevice: 'Device',
+      },
       buySubmitting: 'Processing…',
       confirmationTitle: 'Your tickets for {{event}}',
       confirmationCount_one: '{{count}} ticket',
@@ -5294,6 +5362,17 @@ export default {
         recoverSent:
           "Done. If that email has paid tickets, they'll arrive in a few minutes: check your inbox and spam. If nothing arrives, try another email you may have used. Creating your account with that email also shows them in My account.",
         recoverFailed: "We couldn't send the request. Try again in a moment.",
+        proof: {
+          title: 'Your transfer receipt is missing',
+          lead: "Upload a photo or screenshot of the receipt. We'll review it and email you the QR as soon as it's approved.",
+          pick: 'Choose photo or PDF',
+          change: 'Change file',
+          hint: 'JPG, PNG, WEBP or PDF.',
+          submit: 'Send receipt',
+          submitting: 'Sending…',
+          sent: "We got your receipt. We'll email you as soon as it's approved.",
+          failed: "We couldn't send the receipt. Try again in a moment.",
+        },
       },
     },
     register: {
@@ -5961,7 +6040,10 @@ export default {
     attendeeDniDuplicate: 'Same as ticket {{index}}',
     attendeeDniAllDays:
       'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
+    attendeeDniCoachIncludes:
+      'The Coach ticket already includes spectator entry (2 QR codes). Remove ticket {{remove}}.',
     attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
+    attendeeDniTooMany: 'This ID already has {{max}} tickets in this order.',
     attendeeDay: 'Select a valid day.',
   },
   documents: {

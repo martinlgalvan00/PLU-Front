@@ -50,7 +50,12 @@ async function admitOffline(page, ticket, name, pendingAfter) {
   await identify(page, day, ticket, name)
   await confirmButton(page).click()
   await expect(page.locator(STATION_RESULT)).toContainText(/guardado sin señal/i)
-  const pending = pendingAfter === 1 ? /1 ingreso por enviar/i : new RegExp(`${pendingAfter} ingresos por enviar`, 'i')
+  // Cerca del cierre del puesto el aviso cambia a «Queda 1 ingreso sin enviar
+  // y el puesto cierra a las …» (a propósito): el CI nocturno lo veía y fallaba.
+  const pending =
+    pendingAfter === 1
+      ? /1 ingreso (por|sin) enviar/i
+      : new RegExp(`${pendingAfter} ingresos (por|sin) enviar`, 'i')
   await expect(page.locator(STATION_SYNC)).toContainText(pending)
 }
 
@@ -88,7 +93,7 @@ test.describe('Día de competencia — ráfaga sin señal y reconexión', () => 
       // Un QR que no está en la lista del teléfono no pasa ni se encola.
       await scanCredential(pageA, scanValue(day, { qr_token: '00000000-0000-4000-8000-0000000000aa' }))
       await expect(pageA.locator(STATION_RESULT)).toContainText(/no está en la lista|no encontrada|no válida/i)
-      await expect(pageA.locator(STATION_SYNC)).toContainText(new RegExp(`${BURST} ingresos por enviar`, 'i'))
+      await expect(pageA.locator(STATION_SYNC)).toContainText(new RegExp(`${BURST} ingresos (por|sin) enviar`, 'i'))
       expect(Object.values(await checkInCounts(admin, ids))).toEqual(Array(BURST).fill(0))
 
       // Mientras A sigue sin señal, B (con red) deja pasar dos de esas entradas.

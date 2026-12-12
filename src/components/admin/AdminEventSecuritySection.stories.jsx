@@ -175,3 +175,41 @@ export const LoteReintentado = {
     await expect(canvas.getAllByText('Correo aceptado por el proveedor.')).toHaveLength(3)
   },
 }
+
+const LARGE_TEAM = [
+  ...MOCK_USERS,
+  ...['Valeria Ortiz', 'Diego Funes', 'Nicolás Vera', 'Carla Moyano', 'Rocío Lanza', 'Federico Ibarra'].map(
+    (name, index) => ({
+      id: `usr-big-${index}`,
+      name,
+      email: `${name.split(' ')[0].toLowerCase()}@pluarg.com.ar`,
+      role: 'seguridad_plu_arg',
+      status: 'active',
+      securityZoneId: index % 2 ? 'zone-gate' : null,
+      securityZone: index % 2 ? { id: 'zone-gate', name: 'Puerta principal', scope: 'gate_tickets' } : null,
+    }),
+  ),
+]
+
+/**
+ * Con más de cinco cuentas aparece el buscador; el lápiz de cada fila abre la
+ * hoja para corregir nombre o mail (el acceso se reenvía al mail nuevo).
+ */
+export const BuscarYEditar = {
+  args: {
+    onListSecurityUsers: async () => LARGE_TEAM,
+    onUpdateSecurityUserProfile: async (id, changes) => ({
+      user: { ...LARGE_TEAM.find((user) => user.id === id), ...changes },
+      emailChanged: Boolean(changes.email),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(
+      await canvas.findByRole('searchbox', { name: 'Buscar por nombre, mail o zona' }),
+      'valeria',
+    )
+    await expect(canvas.getByText('Valeria Ortiz')).toBeVisible()
+    await expect(canvas.queryByText('Nicolás Vera')).toBeNull()
+  },
+}

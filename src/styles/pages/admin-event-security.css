@@ -705,6 +705,47 @@
   font-size: 13px;
 }
 
+/* Buscador del equipo: mismo trazo que el de Usuarios. Aparece con más de
+   cinco cuentas, que es cuando la lista deja de entrar de un vistazo. */
+.admin-event-security__search {
+  align-items: center;
+  border-bottom: 1px solid var(--admin-hairline-strong);
+  color: var(--admin-muted);
+  display: flex;
+  gap: 10px;
+  margin-bottom: var(--space-sm);
+  min-height: 44px;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.admin-event-security__search:focus-within {
+  border-bottom-color: var(--admin-ink);
+  box-shadow: 0 1px 0 0 var(--admin-ink);
+  color: var(--admin-ink);
+}
+
+.admin-event-security__search svg {
+  flex: none;
+}
+
+.admin-event-security__search input {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--admin-ink);
+  flex: 1;
+  font: inherit;
+  font-size: 16px;
+  min-width: 0;
+  outline: none;
+  padding: 0;
+}
+
+.admin-event-security__search input::placeholder {
+  color: var(--admin-muted);
+}
+
 .admin-event-security__list {
   display: grid;
   list-style: none;
@@ -720,7 +761,7 @@
   /* Cada fila es su propia grilla: con columnas `auto`, una persona dada de
      baja (una sola acción) corría la zona y la pastilla respecto de las
      activas. Anchos fijos para pastilla y acciones = columnas alineadas. */
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) 11rem calc(3 * 40px + 2 * 4px);
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) 11rem calc(4 * 40px + 3 * 4px);
   padding: 12px 0;
 }
 
@@ -1138,7 +1179,7 @@
   .admin-event-security__item {
     /* Pastilla y acciones al ancho de su contenido: con 96px y 88px fijos,
        "Entra a la puerta" se salía de la pastilla y los íconos se partían. */
-    grid-template-columns: minmax(0, 1fr) minmax(120px, 160px) 11rem calc(3 * 40px + 2 * 4px);
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 160px) 11rem calc(4 * 40px + 3 * 4px);
   }
 }
 

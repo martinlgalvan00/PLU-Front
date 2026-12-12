@@ -145,6 +145,18 @@ export function canEnableTicketOrders(subject) {
   return hasAnyPermission(subject, ['admin.tickets.enable', 'admin.payments.approve'])
 }
 
+/**
+ * Venta en puerta: el puesto, el Administrador de Seguridad, Finanzas y
+ * Administración. El servidor limita cada venta al evento de la cuenta.
+ */
+export function canSellAtDoor(subject) {
+  return hasAnyPermission(subject, [
+    'admin.payments.approve',
+    'admin.tickets.enable',
+    'admin.checkin.execute',
+  ])
+}
+
 /** Forzar este ingreso de una entrada ya paga, fuera de vigencia o de zona. */
 export function canOverrideCheckIn(subject) {
   return hasPermission(subject, 'admin.checkin.override')

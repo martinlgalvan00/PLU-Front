@@ -296,4 +296,21 @@ describe('BuyerTicketsWallet', () => {
       expect(screen.getByRole('button', { name: 'Cambiar día' })).toBeTruthy()
     })
   })
+
+  describe('12/12: entrada de entrenador', () => {
+    const pair = [
+      ticket({ id: 'spec', bundleId: 'b-1', isPrimaryCredential: true, credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'] }),
+      ticket({ id: 'coach', qrToken: 'qr-2', bundleId: 'b-1', isPrimaryCredential: false, credentialLabel: 'ENTRENADOR', credentialScopes: ['athletes_coaches'] }),
+    ]
+
+    it('el QR del Espectador dice que es el de la puerta principal', () => {
+      renderWallet({ tickets: pair })
+      expect(screen.getByText('Mostrá este en la puerta principal')).toBeTruthy()
+    })
+
+    it('una entrada común sola no lo dice', () => {
+      renderWallet({ tickets: [ticket({ credentialScopes: ['gate_tickets'] })] })
+      expect(screen.queryByText('Mostrá este en la puerta principal')).toBeNull()
+    })
+  })
 })

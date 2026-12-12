@@ -157,6 +157,34 @@ describe('mail de confirmación de entradas', () => {
     expect(sameDay).not.toBe(first)
   })
 
+  it('el reenvío del mismo día a otro mail (corregido desde el panel) no comparte clave', () => {
+    const now = new Date('2026-11-02T15:00:00.000Z')
+    const before = ticketConfirmationIdempotencyKey(ORDER, { resend: true, now })
+    const corrected = ticketConfirmationIdempotencyKey(
+      { ...ORDER, buyer_email: 'otra@example.com' },
+      { resend: true, now },
+    )
+    expect(corrected).not.toBe(before)
+    expect(before).not.toContain('camila@example.com')
+  })
+
+  it('el reenvío del staff no comparte clave con el del comprador, pero sí dentro del mismo minuto', () => {
+    const now = new Date('2026-11-02T15:00:10.000Z')
+    const buyer = ticketConfirmationIdempotencyKey(ORDER, { resend: true, now })
+    const staff = ticketConfirmationIdempotencyKey(ORDER, { resend: 'staff', now })
+    const doubleClick = ticketConfirmationIdempotencyKey(ORDER, {
+      resend: 'staff',
+      now: new Date('2026-11-02T15:00:50.000Z'),
+    })
+    const later = ticketConfirmationIdempotencyKey(ORDER, {
+      resend: 'staff',
+      now: new Date('2026-11-02T15:01:05.000Z'),
+    })
+    expect(staff).not.toBe(buyer)
+    expect(doubleClick).toBe(staff)
+    expect(later).not.toBe(staff)
+  })
+
   it('una entrada de 1 día a elección avisa que el primer ingreso fija el día', async () => {
     const oneDay = TICKETS.map((ticket) => ({ ...ticket, qr_validity_mode: 'first_entry_day' }))
     const [withNote, without] = await Promise.all(
@@ -201,5 +229,30 @@ describe('mail de confirmación de entradas', () => {
     expect(stored.passes).toBe('[REDACTED]')
     expect(stored.ticketUrl).toBe('[REDACTED]')
     expect(stored.name).toBe('Camila')
+  })
+})
+
+describe('mail del QR sin comprobantes (12/12)', () => {
+  // Decisión del usuario: el mail de la entrada no habla de comprobantes. La
+  // gente lo respondía con capturas de la transferencia.
+  const params = {
+    name: 'Camila',
+    eventTitle: 'Pitbull Classic 2026',
+    eventDate: '2026-12-12',
+    venue: 'La Troupé',
+    ticketType: 'Público General 1 Día',
+    quantity: 1,
+    reference: 'TORD-AB12CD',
+    ticketUrl: 'https://www.powerliftingunited.ar/entradas/abc',
+    passes: [{ label: 'Público General', gateCode: 'ABC-123', holder: 'Camila' }],
+  }
+
+  it.each([
+    ['habilitado', {}],
+    ['sellado hasta el evento', { sealed: true, revealWhen: '13/12 08:00' }],
+    ['1 día a elección', { pickOneDay: true }],
+  ])('%s: ni el asunto ni el cuerpo mencionan el comprobante', (_label, extra) => {
+    const { subject, htmlContent } = renderEmail('ticket_confirmation', { ...params, ...extra })
+    expect(`${subject} ${htmlContent}`.toLowerCase()).not.toMatch(/comprobante/)
   })
 })

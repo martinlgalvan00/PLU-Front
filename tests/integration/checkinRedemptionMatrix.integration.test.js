@@ -719,16 +719,18 @@ describe('E. puerta: zona del puesto', { retry: 0 }, () => {
     ['sólo atletas', ATHLETES_ONLY, 'genDia', 0, rejected('wrong_zone')],
     ['sólo staff', STAFF_ONLY, 'genDia', 0, rejected('wrong_zone')],
     ['cuenta sin zona', null, 'genDia', 0, admitted([KEY_TODAY])],
-    ['entrenador: Espectador en la entrada en calor', WARMUP, 'coach', 0, rejected('wrong_zone')],
+    // 12/12: la credencial mostrada no abre la zona pero la otra de su juego
+    // sí; el puesto escanea esa (preferZoneSibling). El ingreso queda en ella.
+    ['entrenador: Espectador en la entrada en calor (entra con su ENTRENADOR)', WARMUP, 'coach', 0, admitted([KEY_TODAY]), 1],
     ['entrenador: ENTRENADOR en la entrada en calor', WARMUP, 'coach', 1, admitted([KEY_TODAY])],
-    ['entrenador: ENTRENADOR en la puerta general', GATE, 'coach', 1, rejected('wrong_zone')],
+    ['entrenador: ENTRENADOR en la puerta general (entra con su Espectador)', GATE, 'coach', 1, admitted([KEY_TODAY]), 0],
   ]
-  for (const [label, zone, type, credentialIndex, expected] of cases) {
+  for (const [label, zone, type, credentialIndex, expected, landsOn = credentialIndex] of cases) {
     it(`día 1 · ${label} → ${expected.verdict}`, async () => {
       const issued = await issue(fx.dia1, fx.dia1.types[type])
       const credential = issued.tickets[credentialIndex]
       expect(credential, `${label}: el juego no tiene la credencial ${credentialIndex}`).toBeTruthy()
-      const subject = { ...issued, ticket: credential, ids: [credential.id] }
+      const subject = { ...issued, ticket: credential, ids: [issued.tickets[landsOn].id] }
       await check({ grupo: 'E puerta', caso: `dia1 · ${label}`, puerta: zone ?? 'sin zona' }, {
         subject,
         via: 'qr',

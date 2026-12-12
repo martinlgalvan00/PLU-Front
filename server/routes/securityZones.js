@@ -19,7 +19,8 @@ import { staffLimiter } from '../middleware/rateLimit.js'
  * acá `eventId` es esa referencia, sin FK, igual que en `User`.
  */
 
-export const ZONE_SCOPES = ['gate_tickets', 'athletes_only', 'athletes_coaches', 'staff_only']
+// gate_control: control de ingreso, una segunda puerta (shared/securityZoneScope.js).
+export const ZONE_SCOPES = ['gate_tickets', 'athletes_only', 'athletes_coaches', 'staff_only', 'gate_control']
 
 /**
  * Zonas de un meet estándar. No es una plantilla estética: es el reparto que

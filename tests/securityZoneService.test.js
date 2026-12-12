@@ -190,7 +190,24 @@ describe('securityZoneService — formulario', () => {
     })
   })
 
-  it('un alcance desconocido cae al de la puerta en lugar de guardarse roto', () => {
+  it('el turno viaja con zona horaria y editar y guardar no lo corre', () => {
+    // El servidor corre en UTC: "09:00" a secas quedaba 09:00 UTC (06:00 en
+    // Argentina) y cada edición lo corría 3 h más.
+    const payload = buildZonePayload({
+      name: 'Puerta',
+      scope: 'gate_tickets',
+      shiftStart: '2026-12-12T09:00',
+      shiftEnd: '2026-12-12T18:30',
+    })
+    expect(payload.shiftStart).toBe(new Date('2026-12-12T09:00').toISOString())
+    expect(payload.shiftStart.endsWith('Z')).toBe(true)
+    const reopened = createZoneForm(payload)
+    expect(reopened.shiftStart).toBe('2026-12-12T09:00')
+    expect(reopened.shiftEnd).toBe('2026-12-12T18:30')
+    expect(buildZonePayload(reopened)).toEqual(payload)
+  })
+
+    it('un alcance desconocido cae al de la puerta en lugar de guardarse roto', () => {
     expect(buildZonePayload({ name: 'Zona', scope: 'inventado' }).scope).toBe('gate_tickets')
   })
 
@@ -240,5 +257,22 @@ describe('zonesTicketsCanOpen', () => {
     }
     expect(zonesTicketsCanOpen()).not.toContain('athletes_only')
     expect(zonesTicketsCanOpen()).not.toContain('staff_only')
+  })
+})
+
+describe('securityZoneService — control de ingreso (segunda puerta)', () => {
+  it('se elige como tipo de zona y lee lo mismo que la puerta general', async () => {
+    const { getZoneScopeOptions, STATION_ZONE_SCOPES } = await import('../src/services/securityZoneService.js')
+    expect(STATION_ZONE_SCOPES).toContain('gate_control')
+    expect(getZoneScopeOptions((key) => key).map(([scope]) => scope)).toContain('gate_control')
+    expect(validateZoneForm({ name: 'Puerta 2', scope: 'gate_control' }).isValid).toBe(true)
+    expect(buildZonePayload({ name: 'Puerta 2', scope: 'gate_control' }).scope).toBe('gate_control')
+    expect(getZoneScopeCredentials('gate_control')).toEqual(getZoneScopeCredentials('gate_tickets'))
+  })
+
+  it('una entrada nunca declara esa zona: no es algo que abra una credencial', async () => {
+    const { zonesTicketsCanOpen } = await import('../src/services/securityZoneService.js')
+    expect(ZONE_SCOPES).not.toContain('gate_control')
+    expect(zonesTicketsCanOpen()).not.toContain('gate_control')
   })
 })

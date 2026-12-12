@@ -9,11 +9,13 @@ import {
   Share2,
   Ticket as TicketIcon,
   UserRound,
+  AtSign,
   Upload,
   X,
 } from 'lucide-react'
 import Button from './Button.jsx'
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
 import CashPaymentPlace from './CashPaymentPlace.jsx'
 import CopyButton from './CopyButton.jsx'
 import ConfirmationSeal from './ConfirmationSeal.jsx'
@@ -35,15 +37,26 @@ import { env } from '../../config/env.js'
 import { getFormOptions } from '../../lib/formOptions.js'
 import { displayTicketTypePrice, ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { money } from '../../lib/format.js'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticketAddons.js'
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
 import { TICKETS_PATH } from '../../lib/ticketsRoute.js'
 import { isTicketTypeChannelOpen } from '../../lib/ticketTypePaymentChannels.js'
-import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
+import { validateTicketAttendees, validateTicketBuyer } from '../../lib/ticketValidation.js'
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
-import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
+import {
+  canSwitchTicketPaymentMethod,
+  ticketOrderAwaitingPayment,
+} from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
 import { ticketHelpTopicFor } from '../../lib/ticketPurchaseHelp.js'
+import { currentRelease, reportClientError } from '../../lib/clientErrorReporter.js'
+import { buildMailtoHref } from '../../lib/contact.js'
+import {
+  buildSupportReportText,
+  newLocalErrorId,
+  supportReferenceFor,
+} from '../../lib/supportReport.js'
 import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
@@ -300,15 +313,14 @@ function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
 }
 
 /**
- * Una fila de medio de pago: misma lengua que TicketTypeOptions (nombre |
- * precio, hint, certeza de QR sólo en la seleccionada). El radio real sigue
- * en el DOM para teclado y para los e2e que apuntan a `ticket-payment`.
+ * Una opción de medio de pago: marca de selección, nombre | precio, hint y la
+ * certeza de QR sólo en la seleccionada. El radio real sigue en el DOM (oculto)
+ * para teclado y para los e2e que apuntan a `ticket-payment`; la marca visible
+ * repite su estado para que se vea qué se eligió y qué se puede tocar.
  */
 function TicketPaymentOption({
   assurance = '',
   checked,
-  compact = false,
-  disabled = false,
   hint = '',
   onChange,
   priceLabel = '',
@@ -319,8 +331,6 @@ function TicketPaymentOption({
   const className = [
     'ticket-purchase__payment-option',
     checked ? 'is-selected' : '',
-    disabled ? 'is-disabled' : '',
-    compact ? 'ticket-purchase__payment-option--soon' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -332,10 +342,9 @@ function TicketPaymentOption({
         name="ticket-payment"
         value={value}
         checked={checked}
-        disabled={disabled}
-        aria-disabled={disabled || undefined}
         onChange={(event) => onChange(event.target.value)}
       />
+      <span className="ticket-purchase__payment-mark" aria-hidden />
       <span className="ticket-purchase__payment-head">
         <span className="ticket-purchase__payment-name">{title}</span>
         {priceLabel || savingsLabel ? (
@@ -371,6 +380,19 @@ export function TicketPaymentOptions({
   onChange,
   t,
 }) {
+  // El total de la orden ya está en el resumen. El precio por medio solo
+  // ayuda a elegir cuando difiere entre los medios que se ofrecen: con Mercado
+  // Pago cerrado (transferencia y efectivo cobran lo mismo) era el mismo monto
+  // repetido en cada opción, más grande que el nombre.
+  const offeredPrices = [
+    mercadoPagoEnabled ? priceLabels?.mercado_pago?.priceLabel : null,
+    manualEnabled ? priceLabels?.transferencia?.priceLabel : null,
+    cashEnabled ? priceLabels?.cash_pitbull?.priceLabel : null,
+  ].filter(Boolean)
+  const pricesDiffer = new Set(offeredPrices).size > 1
+  const priceFor = (method) => (pricesDiffer ? priceLabels?.[method]?.priceLabel : '')
+  const savingsFor = (method) => (pricesDiffer ? priceLabels?.[method]?.savingsLabel : '')
+
   return (
     <fieldset className="ticket-purchase__payment-options">
       <legend>{t('pages.tickets.paymentMethod')}</legend>
@@ -382,7 +404,7 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'mercado_pago'}
           title={t('formOptions.payment.mercadoPago')}
           hint={t('pages.tickets.paymentMpHint')}
-          priceLabel={priceLabels?.mercado_pago?.priceLabel}
+          priceLabel={priceFor('mercado_pago')}
           assurance={t('pages.tickets.paymentMpAssurance')}
           onChange={onChange}
         />
@@ -395,8 +417,8 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'transferencia'}
           title={t('pages.tickets.paymentTransfer')}
           hint={t('pages.tickets.paymentTransferHint')}
-          priceLabel={priceLabels?.transferencia?.priceLabel}
-          savingsLabel={priceLabels?.transferencia?.savingsLabel}
+          priceLabel={priceFor('transferencia')}
+          savingsLabel={savingsFor('transferencia')}
           assurance={t('pages.tickets.paymentTransferAssurance')}
           onChange={onChange}
         />
@@ -409,47 +431,143 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'cash_pitbull'}
           title={t('pages.tickets.paymentCash')}
           hint={t('pages.tickets.paymentCashHint')}
-          priceLabel={priceLabels?.cash_pitbull?.priceLabel}
-          savingsLabel={priceLabels?.cash_pitbull?.savingsLabel}
+          priceLabel={priceFor('cash_pitbull')}
+          savingsLabel={savingsFor('cash_pitbull')}
           assurance={t('pages.tickets.paymentCashAssurance')}
           onChange={onChange}
         />
       ) : null}
-      {/* Wise se anuncia siempre. No se puede elegir hasta que Administración
-          abra el canal y cargue el USD de cada ítem: un monto convertido del
-          peso no es un precio, y mostrarlo acá prometía un cobro que nadie
-          decidió. Cerrado se degrada a fila, no a card competidora. */}
-      <TicketPaymentOption
-        value="wise_transfer"
-        checked={wiseEnabled && paymentMethod === 'wise_transfer'}
-        compact={!wiseEnabled}
-        disabled={!wiseEnabled}
-        title={t('pages.register.paymentWiseLabel')}
-        hint={wiseEnabled ? t('pages.tickets.paymentWiseHint') : t('pages.tickets.paymentWiseSoon')}
-        priceLabel={wiseEnabled ? wiseLabel : ''}
-        assurance={wiseEnabled ? t('pages.tickets.paymentWiseAssurance') : ''}
-        onChange={onChange}
-      />
+      {/* Wise solo cuando Administración abrió el canal y cargó el USD de cada
+          ítem. Cerrado no se muestra: una fila deshabilitada en cada compra
+          era ruido para quien paga en pesos. */}
+      {wiseEnabled ? (
+        <TicketPaymentOption
+          value="wise_transfer"
+          checked={paymentMethod === 'wise_transfer'}
+          title={t('pages.register.paymentWiseLabel')}
+          hint={t('pages.tickets.paymentWiseHint')}
+          priceLabel={wiseLabel}
+          assurance={t('pages.tickets.paymentWiseAssurance')}
+          onChange={onChange}
+        />
+      ) : null}
     </fieldset>
   )
 }
 
 /**
- * Error de la compra con el camino para resolverlo: el botón abre la guía de
- * la página en el tema que corresponde a este mensaje.
+ * Arma el dato de soporte de un error de la compra y lo deja en los logs.
+ *
+ * Con respuesta del servidor el código es su `requestId`. Sin ella (corte de
+ * red, o el formulario lo frenó en el navegador) se inventa un id y viaja en
+ * el reporte `client.error`: así cualquier código que la persona nos pase se
+ * encuentra, y además nos enteramos aunque nunca escriba.
+ *
+ * @param {string} message
+ * @param {{ requestId?: string|null, status?: number|null }|null|undefined} info
+ * @param {string} action
  */
-function SubmitErrorNotice({ message, onShowHelp, t }) {
+function trackPurchaseFailure(message, info, action) {
+  const id = info?.requestId || newLocalErrorId()
+  const status = Number.isInteger(info?.status) ? info.status : null
+  reportClientError(
+    { name: 'TicketPurchaseError', message },
+    { kind: 'action', view: 'tickets', action, requestId: id, status: status ?? undefined },
+  )
+  return { id, status, at: new Date() }
+}
+
+/**
+ * Error de la compra con el camino para resolverlo: el botón abre la guía de
+ * la página en el tema que corresponde a este mensaje. Si hay `support`, suma
+ * el código para soporte y cómo mandárnoslo (copiado o por mail) sin que la
+ * persona tenga que describir nada.
+ */
+function SubmitErrorNotice({ message, onShowHelp, support = null, eventTitle = '', locale, t }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = window.setTimeout(() => setCopied(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const reference = support ? supportReferenceFor(support.id) : null
+  const reportText = reference
+    ? buildSupportReportText({
+        message,
+        id: support.id,
+        status: support.status,
+        eventTitle,
+        release: currentRelease(),
+        when: support.at,
+        locale,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        labels: {
+          title: t('pages.tickets.support.reportTitle'),
+          event: t('pages.tickets.support.reportEvent'),
+          error: t('pages.tickets.support.reportError'),
+          code: t('pages.tickets.support.code'),
+          when: t('pages.tickets.support.reportWhen'),
+          version: t('pages.tickets.support.reportVersion'),
+          device: t('pages.tickets.support.reportDevice'),
+        },
+      })
+    : ''
+
+  async function copyReport() {
+    try {
+      await navigator.clipboard.writeText(reportText)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
   return (
     <div className="ticket-purchase__submit-error" role="alert">
       <p>{message}</p>
-      {onShowHelp ? (
-        <button
-          className="ticket-purchase__submit-error-help"
-          type="button"
-          onClick={() => onShowHelp(ticketHelpTopicFor(message))}
-        >
-          {t('pages.tickets.submitErrorHelp')}
-        </button>
+      {reference ? (
+        <p className="ticket-purchase__submit-error-code">
+          {t('pages.tickets.support.code')}: <code>{reference}</code>
+        </p>
+      ) : null}
+      {onShowHelp || reference ? (
+        <div className="ticket-purchase__submit-error-actions">
+          {onShowHelp ? (
+            <button
+              className="ticket-purchase__submit-error-help"
+              type="button"
+              onClick={() => onShowHelp(ticketHelpTopicFor(message))}
+            >
+              {t('pages.tickets.submitErrorHelp')}
+            </button>
+          ) : null}
+          {reference ? (
+            <>
+              <button
+                className="ticket-purchase__submit-error-help"
+                type="button"
+                onClick={() => void copyReport()}
+              >
+                <span aria-live="polite">
+                  {copied ? t('pages.tickets.support.copied') : t('pages.tickets.support.copy')}
+                </span>
+              </button>
+              <a
+                className="ticket-purchase__submit-error-help"
+                href={buildMailtoHref({
+                  subject: t('pages.tickets.support.mailSubject', { code: reference }),
+                  body: reportText,
+                })}
+              >
+                {t('pages.tickets.support.mail')}
+              </a>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {reference ? (
+        <p className="ticket-purchase__submit-error-hint">{t('pages.tickets.support.hint')}</p>
       ) : null}
     </div>
   )
@@ -486,6 +604,15 @@ export default function TicketPurchaseSection({
   // tema del error. Sin ella, el error se muestra solo.
   onShowHelp,
   onUploadPaymentProof,
+  // Cancela la orden de transferencia o efectivo sin comprobante y vuelve al
+  // formulario con los datos cargados (useAppData.abandonTicketOrderAction).
+  onSwitchPaymentMethod,
+  // Deja la compra acreditada a la vista en Mis entradas y arranca otra.
+  onStartNewPurchase,
+  // Link de la fila (`/entradas?puerta=1`): la transferencia arranca elegida
+  // y, con el comprobante subido, manda a mostrar el DNI en la puerta en vez
+  // de esperar la validación de 48 horas.
+  doorMode = false,
 }) {
   const { locale, t } = useI18n()
   const { reducedMotion } = useMotionConfig()
@@ -504,7 +631,9 @@ export default function TicketPurchaseSection({
   const stepHeadingRef = useRef(null)
   const stepChangedRef = useRef(false)
   const quantityTouchedRef = useRef(false)
-  const [paymentMethod, setPaymentMethod] = useState('mercado_pago')
+  const [paymentMethod, setPaymentMethod] = useState(() =>
+    doorMode && manualPaymentEnabled ? 'transferencia' : 'mercado_pago',
+  )
   // Quien compra no es necesariamente quien entra: una persona puede comprar
   // seis entradas para otras seis. El email es la única vía por la que le llega
   // el QR y el aviso de acreditación, así que vive acá y no por asistente.
@@ -517,12 +646,18 @@ export default function TicketPurchaseSection({
   }))
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
+  // Código para soporte del error de arriba (ver trackPurchaseFailure).
+  const [submitErrorSupport, setSubmitErrorSupport] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [proofFile, setProofFile] = useState(null)
   const [proofFileName, setProofFileName] = useState('')
   const [proofUploading, setProofUploading] = useState(false)
   const [proofUploadError, setProofUploadError] = useState('')
-  const [proofUploaded, setProofUploaded] = useState(false)
+  const [switchState, setSwitchState] = useState({ confirming: false, busy: false, error: '' })
+  const [proofUploadSupport, setProofUploadSupport] = useState(null)
+  // A qué compra corresponde la foto recién subida: con otra compra en la
+  // misma pestaña (la anterior rechazada) vuelve a pedirse.
+  const [proofUploadedFor, setProofUploadedFor] = useState(null)
   const proofInputRef = useRef(null)
 
   // Memoizado desde que la cotización en USD lo toma como dependencia: el `??
@@ -706,6 +841,7 @@ export default function TicketPurchaseSection({
   const closedOrder =
     ticketsOrder && CLOSED_TICKET_ORDER_STATUSES.includes(ticketsOrder.status) ? ticketsOrder : null
   const visibleOrder = closedOrder ? null : ticketsOrder
+  const proofUploaded = Boolean(proofUploadedFor) && proofUploadedFor === visibleOrder?.orderId
 
   const orderTickets = visibleOrder
     ? tickets.filter((item) => item.orderId === visibleOrder.orderId)
@@ -726,10 +862,16 @@ export default function TicketPurchaseSection({
   }, [showWallet, visibleOrder?.orderId, visibleOrder?.status])
   const total = priceForOrder(attendees, pricing, ticketAddons, paymentMethod)
   const ticketCount = editorial ? attendees.length : quantity
-  const accountLinksWholeOrder = Boolean(
-    account?.emailVerified &&
-    account.email &&
-    buyer.email.trim().toLowerCase() === account.email.trim().toLowerCase(),
+  // Con la sesión abierta, el servidor asocia la orden a la cuenta al crearla
+  // (rememberBuyerAccount), escriba el mail que escriba. Lo que cambia con el
+  // mail es a dónde llegan las entradas y el aviso del pago: si no es el de la
+  // cuenta, se avisa antes de pagar (11/12: gmail en vez de hotmail).
+  const accountEmail = String(account?.email ?? '').trim().toLowerCase()
+  const typedBuyerEmail = buyer.email.trim().toLowerCase()
+  const buyerEmailDiffers = Boolean(
+    accountEmail &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(typedBuyerEmail) &&
+      typedBuyerEmail !== accountEmail,
   )
 
   // Cuántas de cada tipo hay en el pedido: el contador de cada fila del
@@ -764,6 +906,34 @@ export default function TicketPurchaseSection({
       }),
     [attendees, locale, paymentMethod, pricing, ticketAddons],
   )
+
+  async function handleSwitchPaymentMethod() {
+    if (switchState.busy || !visibleOrder) return
+    setSwitchState({ confirming: true, busy: true, error: '' })
+    const result = await onSwitchPaymentMethod?.(visibleOrder)
+    if (result?.error) {
+      setSwitchState({ confirming: true, busy: false, error: result.error })
+      return
+    }
+    // El formulario vuelve en el paso de pago, con las entradas y el
+    // comprador que ya había cargado.
+    setSwitchState({ confirming: false, busy: false, error: '' })
+    setSubmitError('')
+    stepChangedRef.current = true
+    setStepDirection(-1)
+    setStep('payment')
+  }
+
+  function handleStartNewPurchase() {
+    onStartNewPurchase?.()
+    setAttendees(
+      editorial && (pricing?.ticketTypes?.length ?? 0) !== 1 ? [] : [emptyAttendee(pricing)],
+    )
+    setSubmitError('')
+    stepChangedRef.current = true
+    setStepDirection(-1)
+    setStep(TICKET_CHECKOUT_STEPS[0])
+  }
 
   function goToStep(next) {
     const from = TICKET_CHECKOUT_STEPS.indexOf(step)
@@ -897,6 +1067,11 @@ export default function TicketPurchaseSection({
     const buyerValidation = validateTicketBuyer(buyer, t)
     if (!validation.success || !buyerValidation.success) {
       setErrors({ ...validation.errors, ...buyerValidation.errors })
+      // Un rechazo del formulario no llega al servidor: sin esto no sabíamos
+      // que alguien quedó trabado (el DNI repetido de un pase de 1 día, o una
+      // pestaña con la versión vieja). El DNI se tacha en el servidor.
+      const firstProblem = Object.values({ ...validation.errors, ...buyerValidation.errors })[0]
+      if (firstProblem) trackPurchaseFailure(String(firstProblem), null, 'ticket.validation')
       // Los datos se cargan en el paso del medio: si algo falla al pagar, se
       // vuelve ahí con el error marcado en vez de avisar sobre un campo oculto.
       if (editorial && step !== 'buyer') {
@@ -931,7 +1106,12 @@ export default function TicketPurchaseSection({
       phone: buyer.phone.trim() || undefined,
     })
     setSubmitting(false)
-    if (result?.error) setSubmitError(result.error)
+    if (result?.error) {
+      setSubmitError(result.error)
+      setSubmitErrorSupport(trackPurchaseFailure(result.error, result.errorInfo, 'ticket.purchase'))
+    } else {
+      setSubmitErrorSupport(null)
+    }
   }
 
   async function handleProofUpload() {
@@ -942,9 +1122,11 @@ export default function TicketPurchaseSection({
     setProofUploading(false)
     if (result?.error) {
       setProofUploadError(result.error)
+      setProofUploadSupport(trackPurchaseFailure(result.error, result.errorInfo, 'ticket.proof'))
       return
     }
-    setProofUploaded(true)
+    setProofUploadSupport(null)
+    setProofUploadedFor(visibleOrder.orderId)
     setProofFile(null)
   }
 
@@ -1101,6 +1283,15 @@ export default function TicketPurchaseSection({
 
         <TicketOrderProgress order={visibleOrder} proofUploaded={proofUploaded} t={t} />
 
+        {/* Efectivo o transferencia con foto: el código corto que la puerta
+            busca en «Aprobar QRs». En la venta en puerta ya lo dice el cierre. */}
+        {doorMode ? null : (
+          <TicketDoorCode
+            className="ticket-purchase__door-code-card"
+            door={ticketDoorCode(visibleOrder, { proofUploaded })}
+          />
+        )}
+
         {awaitingPayment ? (
           <p className="ticket-purchase__confirmation-lead">
             {isManualTicketPayment(visibleOrder.paymentMethod)
@@ -1112,6 +1303,20 @@ export default function TicketPurchaseSection({
         ) : null}
 
         {awaitingPayment ? null : accountLink}
+
+        {editorial && visibleOrder.status === 'aprobado' && onStartNewPurchase ? (
+          <div className="ticket-purchase__account-link">
+            <p>{t('pages.tickets.newPurchase.lead')}</p>
+            <button
+              type="button"
+              className="ticket-purchase__account-cta"
+              onClick={handleStartNewPurchase}
+            >
+              <Plus size={15} aria-hidden />
+              {t('pages.tickets.newPurchase.cta')}
+            </button>
+          </div>
+        ) : null}
 
         {editorial && visibleOrder.status === 'aprobado' ? (
           <a
@@ -1142,7 +1347,9 @@ export default function TicketPurchaseSection({
                   caja y Finanzas acredita sin comprobante. */}
               {visibleOrder.manualPaymentChannel === 'cash_pitbull'
                 ? t('pages.tickets.cashNote')
-                : t('pages.tickets.manualNote')}
+                : doorMode
+                  ? t('pages.tickets.door.manualNote')
+                  : t('pages.tickets.manualNote')}
             </p>
             {/* El plazo de 24 h y la validación de hasta 48 h ya los dice manualNote:
                 repetirlos en otro párrafo era el mismo aviso tres veces. */}
@@ -1248,7 +1455,19 @@ export default function TicketPurchaseSection({
             {/* Efectivo: no hay archivo que subir, así que el bloque de
                 comprobante no aparece en vez de pedir algo que no existe. */}
             {visibleOrder.manualPaymentChannel ===
-            'cash_pitbull' ? null : visibleOrder.paymentProofUploadedAt || proofUploaded ? (
+            'cash_pitbull' ? null : (visibleOrder.paymentProofUploadedAt || proofUploaded) &&
+              doorMode ? (
+              <div className="ticket-purchase__door-done" role="status">
+                <h3>{t('pages.tickets.door.doneTitle')}</h3>
+                <p>{t('pages.tickets.door.doneLead')}</p>
+                {visibleOrder.reference ? (
+                  <p className="ticket-purchase__door-code">
+                    <span>{t('pages.tickets.door.doneCode')}</span>
+                    <strong className="data-table__mono">{visibleOrder.reference}</strong>
+                  </p>
+                ) : null}
+              </div>
+            ) : visibleOrder.paymentProofUploadedAt || proofUploaded ? (
               <p className="ticket-purchase__proof-success">{t('pages.tickets.proofUploaded')}</p>
             ) : (
               <div className="ticket-purchase__proof-upload">
@@ -1311,9 +1530,68 @@ export default function TicketPurchaseSection({
                   </div>
                 ) : null}
                 {proofUploadError ? (
-                  <SubmitErrorNotice message={proofUploadError} onShowHelp={onShowHelp} t={t} />
+                  <SubmitErrorNotice
+                    eventTitle={event?.title}
+                    locale={locale}
+                    message={proofUploadError}
+                    onShowHelp={onShowHelp}
+                    support={proofUploadSupport}
+                    t={t}
+                  />
                 ) : null}
               </div>
+            )}
+          </div>
+        ) : null}
+
+        {editorial &&
+        onSwitchPaymentMethod &&
+        !proofUploaded &&
+        canSwitchTicketPaymentMethod(visibleOrder) ? (
+          <div className="ticket-purchase__account-link ticket-purchase__switch-method">
+            {switchState.confirming ? (
+              <>
+                <p>
+                  <strong>{t('pages.tickets.switchMethod.confirmTitle')}</strong>{' '}
+                  {t('pages.tickets.switchMethod.confirmLead')}
+                </p>
+                <div className="ticket-purchase__switch-actions">
+                  <button
+                    type="button"
+                    className="ticket-purchase__account-cta"
+                    disabled={switchState.busy}
+                    onClick={handleSwitchPaymentMethod}
+                  >
+                    {switchState.busy
+                      ? t('pages.tickets.switchMethod.busy')
+                      : t('pages.tickets.switchMethod.confirm')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ticket-purchase__switch-cancel"
+                    disabled={switchState.busy}
+                    onClick={() => setSwitchState({ confirming: false, busy: false, error: '' })}
+                  >
+                    {t('pages.tickets.switchMethod.keep')}
+                  </button>
+                </div>
+                {switchState.error ? (
+                  <p className="ticket-purchase__switch-error" role="alert">
+                    {switchState.error}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <p>{t('pages.tickets.switchMethod.lead')}</p>
+                <button
+                  type="button"
+                  className="ticket-purchase__account-cta"
+                  onClick={() => setSwitchState({ confirming: true, busy: false, error: '' })}
+                >
+                  {t('pages.tickets.switchMethod.cta')}
+                </button>
+              </>
             )}
           </div>
         ) : null}
@@ -1415,17 +1693,32 @@ export default function TicketPurchaseSection({
       <>
         <TicketBuyerFields editorial buyer={buyer} errors={errors} onChange={changeBuyer} t={t} />
         {account ? (
-          // El backend asocia una entrada a la cuenta por el DNI del
-          // asistente o por el mail de compra, si es el verificado de la
-          // cuenta. El aviso dice cuál de los dos aplica a esta compra.
-          <p className="ticket-purchase__account-note" aria-live="polite">
-            <UserRound size={15} aria-hidden />
-            <span>
-              {accountLinksWholeOrder
-                ? t('pages.tickets.account.linkedAll')
-                : t('pages.tickets.account.linkedDni')}
-            </span>
-          </p>
+          <div className="ticket-purchase__account-note" aria-live="polite">
+            {buyerEmailDiffers ? (
+              <AtSign size={15} aria-hidden className="ticket-purchase__account-note-icon--warn" />
+            ) : (
+              <UserRound size={15} aria-hidden />
+            )}
+            <div>
+              <p>
+                {buyerEmailDiffers
+                  ? t('pages.tickets.account.emailDiffers', {
+                      typed: typedBuyerEmail,
+                      account: accountEmail,
+                    })
+                  : t('pages.tickets.account.linkedAll')}
+              </p>
+              {buyerEmailDiffers ? (
+                <button
+                  type="button"
+                  className="ticket-purchase__account-use"
+                  onClick={() => changeBuyer('email', account.email)}
+                >
+                  {t('pages.tickets.account.useAccountEmail', { email: accountEmail })}
+                </button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
         <section className="ticket-purchase__attendees" aria-labelledby="ticket-attendees-title">
           <header className="ticket-purchase__attendees-head">
@@ -1474,13 +1767,15 @@ export default function TicketPurchaseSection({
             {t('pages.tickets.paymentNarrowedByType')}
           </p>
         ) : null}
-        {paymentMethod === 'transferencia' ? (
-          <p className="ticket-purchase__payment-note ticket-purchase__payment-note--transfer">
-            {t('pages.tickets.transferCheckoutNote')}
-          </p>
-        ) : null}
         {submitError ? (
-          <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
+          <SubmitErrorNotice
+            eventTitle={event?.title}
+            locale={locale}
+            message={submitError}
+            onShowHelp={onShowHelp}
+            support={submitErrorSupport}
+            t={t}
+          />
         ) : null}
       </div>
     )
@@ -1660,7 +1955,14 @@ export default function TicketPurchaseSection({
             </div>
           </div>
           {submitError ? (
-            <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
+            <SubmitErrorNotice
+              eventTitle={event?.title}
+              locale={locale}
+              message={submitError}
+              onShowHelp={onShowHelp}
+              support={submitErrorSupport}
+              t={t}
+            />
           ) : null}
           <Button
             type="submit"

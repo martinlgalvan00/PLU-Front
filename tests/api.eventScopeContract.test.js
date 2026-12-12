@@ -45,6 +45,25 @@ const ORGANIZER_ALLOWED = new Set([
   // Venta de mostrador: verifica el evento del cuerpo antes de crear nada
   // (tests/api.manualTicketOrder.test.js).
   'POST /api/tickets/orders/manual',
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
+  // Aprobar QRs (12/12): la fila de compras manuales de su evento, la foto, aprobar,
+  // reenviar el QR y corregir el mail; cada una verifica el evento de la orden
+  // (tests/api.doorQueue.test.js).
+  'GET /api/tickets/door-queue/:eventSlug',
+  'GET /api/tickets/orders/:orderId/door-proof',
+  'POST /api/tickets/orders/:orderId/door-enable',
+  'POST /api/tickets/orders/:orderId/door-proof-upload',
+  'POST /api/tickets/orders/:orderId/door-resend',
+  'POST /api/tickets/orders/:orderId/door-email',
+  // Alta sin cargo en la puerta: verifica el evento del cuerpo antes de emitir
+  // (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/door-courtesy',
+  // Entrada → Atleta (12/12): busca inscripciones del evento de la URL y
+  // confirma o reenvía sólo si la inscripción es de ese evento
+  // (tests/api.doorAthletes.test.js).
+  'GET /api/tickets/door-athletes/:eventSlug',
+  'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',
@@ -52,6 +71,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/reinstate',
   'POST /api/tickets/orders/:orderId/reject',
   'POST /api/tickets/orders/:orderId/resend',
+  'POST /api/tickets/orders/:orderId/buyer-email',
   'GET /api/tickets/orders/:orderId/proof-url',
   'GET /api/tickets/orders/:orderId/proof',
   'POST /api/athletes/admin/payment-orders/:orderId/approve',
@@ -137,6 +157,8 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/auth/security-users/bulk',
   'POST /api/auth/security-users/deactivate-all',
   'PATCH /api/auth/security-users/:userId/status',
+  // Corregir nombre o mail: mismo guard y assertEventAccess que el estado.
+  'PATCH /api/auth/security-users/:userId/profile',
   'GET /api/auth/security-users/:userId/access-link',
   'POST /api/auth/security-users/:userId/access-link',
 ])

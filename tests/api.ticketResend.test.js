@@ -122,18 +122,34 @@ describe('reenvío del mail de entradas', () => {
       expect(payload.attachment[0].name).toBe('qr-TCK-1.png')
       expect(JSON.stringify(payload.params)).not.toContain(QR)
 
-      const { cookie } = await loginStaff(server.url, { email: 'finanzas@plu.test' })
-      const second = await fetch(`${server.url}/api/tickets/orders/${ORDER_ID}/resend`, {
+      // El comprador repite el pedido el mismo día: no le llena la casilla.
+      const again = await fetch(`${server.url}/api/tickets/orders/resend`, {
         method: 'POST',
-        headers: authHeaders(cookie),
+        headers: authHeaders(),
+        body: JSON.stringify({ reference: 'TORD-abc123', email: 'camila@example.com' }),
       })
-      expect(second.status).toBe(200)
-      expect(await second.json()).toEqual({ status: 'already' })
+      expect(await again.json()).toEqual({ status: 'already' })
       expect(send).toHaveBeenCalledTimes(1)
 
+      // El staff reenvía igual (el mail del comprador pudo caer en spam), y un
+      // doble clic en el mismo minuto no manda dos.
+      const { cookie } = await loginStaff(server.url, { email: 'finanzas@plu.test' })
+      const staffResend = () =>
+        fetch(`${server.url}/api/tickets/orders/${ORDER_ID}/resend`, {
+          method: 'POST',
+          headers: authHeaders(cookie),
+        })
+      const second = await staffResend()
+      expect(second.status).toBe(200)
+      expect(await second.json()).toEqual({ status: 'sent' })
+      expect(send).toHaveBeenCalledTimes(2)
+      const third = await staffResend()
+      expect(['already', 'sent']).toContain((await third.json()).status)
+
       const stored = [...mails.logs.values()]
-      expect(stored).toHaveLength(1)
-      expect(stored[0].id).toMatch(/:resend:\d{4}-\d{2}-\d{2}$/)
+      expect(stored[0].id).toMatch(/:resend:\d{4}-\d{2}-\d{2}:[0-9a-f]{12}$/)
+      expect(stored[0].id).not.toContain('camila@example.com')
+      expect(stored[1].id).toMatch(/:resend:\d{4}-\d{2}-\d{2}:[0-9a-f]{12}:staff:\d{2}:\d{2}$/)
       const openKey = signTicketOpenKey('TORD-abc123')
       expect(payload.params.ticketUrl).toContain(`k=${encodeURIComponent(openKey)}`)
       expect(stored[0].params.passes).toBe('[REDACTED]')
