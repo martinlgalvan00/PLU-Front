@@ -147,10 +147,12 @@ import {
   ticketPassWatchMode,
 } from '../services/ticketPassWatch.js'
 import {
+  approveDoorSale as approveDoorSaleRequest,
   approveTicketOrder as approveTicketOrderRequest,
   checkInTicket as checkInTicketRequest,
   createManualTicketOrder as createManualTicketOrderRequest,
   createTicketOrder as createTicketOrderRequest,
+  discardDoorSale as discardDoorSaleRequest,
   getEventScanReport,
   listPendingTicketOrders as listPendingTicketOrdersRequest,
   listTicketsForEvent as listTicketsForEventRequest,
@@ -164,7 +166,16 @@ import {
   settleCancelledTicketOrder as settleCancelledTicketOrderRequest,
   setTicketAccessOverride as setTicketAccessOverrideRequest,
 } from '../services/ticketApi.js'
-import { uploadTicketPaymentProof } from '../services/ticketProofService.js'
+import {
+  prepareDoorSaleProof,
+  uploadDoorSaleProof,
+  uploadTicketPaymentProof,
+} from '../services/ticketProofService.js'
+import {
+  discardDoorSale as discardDoorSaleFlow,
+  getDoorSaleDraft as readDoorSaleDraft,
+  runDoorSale,
+} from '../services/doorSaleService.js'
 import {
   bulkUpdateUserRole,
   deleteUser,
@@ -175,7 +186,13 @@ import {
 } from '../services/userService.js'
 import { matchPublicViewPath } from '../lib/publicViewPaths.js'
 import { resolveRestoredSession } from '../lib/sessionRestore.js'
-import { canDeleteAthletes, canDeleteEvents, canDeleteUsers, isStaffSession } from '../lib/roles.js'
+import {
+  canDeleteAthletes,
+  canDeleteEvents,
+  canDeleteUsers,
+  canSellAtDoor,
+  isStaffSession,
+} from '../lib/roles.js'
 import {
   buildAdminExportRows,
   buildPluUsaExportRows,
@@ -2472,6 +2489,40 @@ export function useAppData() {
       setPendingTicketOrdersLoading(false)
     }
   }, [session])
+
+  /**
+   * Venta en puerta de un toque (puesto, Seguridad, Finanzas): crear → subir
+   * la foto → habilitar. El intento vive en sessionStorage: un corte o una
+   * recarga del puesto retoma sin duplicar. Ver doorSaleService.js.
+   */
+  const sellAtDoor = useCallback(
+    async (payload, proofFile = null, { onStage } = {}) => {
+      if (!canSellAtDoor(session) || isDemoSession(session)) {
+        return { error: 'Sin permisos para vender en la puerta.', stage: 'validate', canDiscard: false }
+      }
+      const result = await runDoorSale(
+        {
+          create: createManualTicketOrderRequest,
+          prepare: prepareDoorSaleProof,
+          upload: uploadDoorSaleProof,
+          approve: approveDoorSaleRequest,
+        },
+        payload,
+        proofFile,
+        { storage: globalThis.sessionStorage, onStage },
+      )
+      if (result.approved) void refreshPendingTicketOrders()
+      return result
+    },
+    [session, refreshPendingTicketOrders],
+  )
+
+  const discardDoorSale = useCallback(
+    () => discardDoorSaleFlow({ discard: discardDoorSaleRequest }, { storage: globalThis.sessionStorage }),
+    [],
+  )
+
+  const getDoorSaleDraft = useCallback(() => readDoorSaleDraft(globalThis.sessionStorage), [])
 
   /**
    * Venta de mostrador cargada por un operador (efectivo en la puerta o
@@ -5009,6 +5060,9 @@ export function useAppData() {
     settleCancelledTicketPurchase,
     refreshPendingTicketOrders,
     createManualTicketSale,
+    sellAtDoor,
+    discardDoorSale,
+    getDoorSaleDraft,
     checkInTicketAction,
     redeemTicketAddonAction,
     refreshTickets,

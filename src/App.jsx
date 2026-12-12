@@ -98,6 +98,7 @@ import {
   canCheckIn,
   canEnableTicketOrders,
   canOverrideCheckIn,
+  canSellAtDoor,
   canDeleteAthletes,
   canDeleteEvents,
   canDeleteMemberships,
@@ -951,6 +952,16 @@ export default function App() {
     )
   }
 
+  // Venta en puerta: el puesto, la puerta del panel y Seguridad la ofrecen
+  // solo a quien opera la puerta o Finanzas. El servidor lo vuelve a decidir.
+  const doorSaleProps = canSellAtDoor(app.session)
+    ? {
+        onSellAtDoor: app.sellAtDoor,
+        onDiscardDoorSale: app.discardDoorSale,
+        getDoorSaleDraft: app.getDoorSaleDraft,
+      }
+    : {}
+
   const securityRoute = matchSecurityGateRoute() ??
     (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
       ? { eventSlug: app.session.eventSlug }
@@ -961,6 +972,7 @@ export default function App() {
         <SecurityGatePage
           key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
+          catalogEvents={app.events}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
           canForceCheckIn={canOverrideCheckIn(app.session)}
@@ -980,6 +992,7 @@ export default function App() {
           session={app.session}
           sessionPending={app.sessionPending}
           tickets={app.tickets}
+          {...doorSaleProps}
         />
       </Suspense>
     )
@@ -1081,6 +1094,7 @@ export default function App() {
             eventSlug={checkinEvent?.slug}
             eventTitle={checkinEvent?.title}
             ticketTypes={checkinEvent?.ticketTypes ?? []}
+            {...doorSaleProps}
             onApproveTicketOrder={app.approveTicketPurchase}
             onCheckInRegistration={app.checkInRegistrationAction}
             onCheckInTicket={app.checkInTicketAction}
@@ -1201,6 +1215,7 @@ export default function App() {
           onApproveTicketPurchase={app.approveTicketPurchase}
           onReopenTicketOrder={app.reopenTicketPurchase}
           onSettleTicketOrder={app.settleCancelledTicketPurchase}
+          {...doorSaleProps}
           onRejectTicketOrder={app.rejectTicketPurchase}
           onCreateManualTicketOrder={app.createManualTicketSale}
           onCheckInRegistration={app.checkInRegistrationAction}

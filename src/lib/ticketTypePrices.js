@@ -28,6 +28,20 @@ export function catalogPriceFromRow(row, snakeKey, camelKey) {
   return optionalTicketChannelPrice(row[snakeKey] ?? row[camelKey])
 }
 
+/**
+ * Lo que cobra la RPC en efectivo o transferencia: `manual_price` si el tipo lo
+ * tiene, si no el de lista (`plu_private.resolve_ticket_channel_price`). Es el
+ * precio de la puerta y de la venta de mostrador; el que vale es el que
+ * devuelve el servidor.
+ */
+export function manualUnitPrice(type) {
+  if (!type) return null
+  const manual = optionalTicketChannelPrice(type.manualPrice ?? type.manual_price)
+  if (manual != null) return manual
+  const list = Number(type.price)
+  return Number.isFinite(list) && list >= 0 ? list : null
+}
+
 export function normalizeTicketTypePrices(type = {}) {
   return {
     wisePrice: optionalTicketChannelPrice(type.wisePrice ?? type.wise_price),
