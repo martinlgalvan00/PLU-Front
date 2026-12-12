@@ -536,7 +536,7 @@ export default function CheckInAppPage({
         </div>
         <div className="checkin-app__top-actions">
           {kiosk ? null : (
-            <>
+            <div className="checkin-app__door-actions">
               <DoorSaleButton
                 variant="top"
                 eventSlug={eventSlug}
@@ -555,7 +555,7 @@ export default function CheckInAppPage({
                 eventTitle={eventTitle}
                 enabled={Boolean(onSellAtDoor)}
               />
-            </>
+            </div>
           )}
           <DoorPendingSync
             eventSlug={eventSlug}

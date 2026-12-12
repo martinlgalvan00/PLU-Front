@@ -115,6 +115,23 @@ export default {
 
 export const Scanner = {}
 
+/**
+ * Cuenta que vende en la puerta: "Entrada" y "Del celular" en la cabecera. En
+ * el teléfono bajan a su renglón sin empujar "Salir" fuera de la pantalla.
+ */
+export const ConVentaEnPuerta = {
+  args: {
+    onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
+    onDiscardDoorSale: async () => ({ ok: true }),
+    getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Entrada en puerta' })).toBeVisible()
+  },
+}
+
 export const Kiosk = {
   args: { kiosk: true },
   play: async ({ canvasElement }) => {
