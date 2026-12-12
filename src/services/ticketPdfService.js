@@ -327,6 +327,40 @@ export async function shareTicketPdfFiles(files, { title = '' } = {}) {
   }
 }
 
+function asFiles(files) {
+  return files.map(({ blob, filename }) => new File([blob], filename, { type: blob.type || 'application/octet-stream' }))
+}
+
+/**
+ * ¿Se pueden pasar estos archivos (imagen o PDF) a la hoja de compartir del
+ * teléfono? Cada uno con su propio tipo, no siempre PDF.
+ * @param {{ blob: Blob, filename: string }[]} files
+ */
+export function canShareFiles(files) {
+  if (!files?.length || typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false
+  try {
+    return navigator.canShare({ files: asFiles(files) })
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Comparte archivos ya armados. Se llama directo desde el toque: con el
+ * archivo listo, el teléfono no pierde el gesto mientras se arma.
+ * @returns {Promise<boolean>} true si se compartió o se cerró la hoja a
+ *   propósito; false si no se pudo y conviene descargar.
+ */
+export async function shareFiles(files, { title = '' } = {}) {
+  if (!canShareFiles(files)) return false
+  try {
+    await navigator.share({ files: asFiles(files), title })
+    return true
+  } catch (error) {
+    return error?.name === 'AbortError'
+  }
+}
+
 /**
  * Descarga uno por uno. La pausa evita que el navegador descarte descargas
  * disparadas en la misma vuelta del event loop.

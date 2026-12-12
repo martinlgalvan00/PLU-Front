@@ -1350,3 +1350,71 @@ p.door-queue__state {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Compartir entrada en dos pasos: se arma y se envía con un toque aparte. */
+.door-queue__share-panel {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  margin: 0 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+.door-queue__share-head {
+  align-items: center;
+  color: var(--admin-ink, var(--color-text-primary));
+  display: flex;
+  gap: var(--space-sm);
+  justify-self: stretch;
+}
+
+.door-queue__share-head > svg {
+  color: var(--admin-accent, var(--color-brand-celeste));
+  flex: none;
+}
+
+.door-queue__share-head p {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  min-width: 0;
+}
+
+.door-queue__share-close {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  margin-right: -10px;
+  width: 44px;
+}
+
+.door-queue__share-close:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__share-send {
+  justify-content: center;
+  justify-self: stretch;
+}
+
+.door-queue__share-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+}
+
+.door-queue__share-panel .door-sale__link {
+  margin-left: calc(var(--space-sm) * -1);
+}

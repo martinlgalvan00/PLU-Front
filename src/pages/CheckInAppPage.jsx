@@ -9,12 +9,13 @@ import {
   CircleDollarSign,
   CirclePlay,
   Download,
-  Mail,
   History,
   LogOut,
+  Mail,
   Printer,
   ScanLine,
   Search,
+  Share2,
   ShieldCheck,
   TicketCheck,
 } from 'lucide-react'
@@ -258,6 +259,8 @@ export default function CheckInAppPage({
   const [exitOpen, setExitOpen] = useState(false)
   // «Aprobar QRs» abierta desde un escaneo sin pagar, ya buscando a esa persona.
   const [approveQuery, setApproveQuery] = useState(null)
+  // «Compartir» en la fila: abre «Aprobar QRs» ya armando esa entrada.
+  const [shareOrderId, setShareOrderId] = useState(null)
   // Teléfono: credencial y orden plegados bajo «Más filtros».
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   const [excelFailed, setExcelFailed] = useState(false)
@@ -1166,14 +1169,28 @@ export default function CheckInAppPage({
                           </small>
                         ) : null}
                         {canResend ? (
-                          <button
-                            type="button"
-                            className="checkin-app__resend-btn"
-                            onClick={() => setApproveQuery(purchaseQuery(row))}
-                          >
-                            <Mail size={14} aria-hidden />
-                            {t('admin.checkinApp.resendQr')}
-                          </button>
+                          <span className="checkin-app__resend-row">
+                            <button
+                              type="button"
+                              className="checkin-app__resend-btn"
+                              onClick={() => setApproveQuery(purchaseQuery(row))}
+                            >
+                              <Mail size={14} aria-hidden />
+                              {t('admin.checkinApp.resendShort')}
+                            </button>
+                            <button
+                              type="button"
+                              className="checkin-app__resend-btn"
+                              aria-label={t('admin.checkinApp.shareFor', { name: row.name })}
+                              onClick={() => {
+                                setShareOrderId(row.orderId)
+                                setApproveQuery(purchaseQuery(row))
+                              }}
+                            >
+                              <Share2 size={14} aria-hidden />
+                              {t('admin.checkinApp.share')}
+                            </button>
+                          </span>
                         ) : null}
                       </span>
                     )
@@ -1203,8 +1220,10 @@ export default function CheckInAppPage({
           eventSlug={eventSlug}
           eventTitle={eventTitle}
           initialQuery={approveQuery}
+          initialShareOrderId={shareOrderId}
           onClose={() => {
             setApproveQuery(null)
+            setShareOrderId(null)
             workspace.dismissScanResult()
           }}
         />

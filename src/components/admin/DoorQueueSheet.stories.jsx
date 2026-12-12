@@ -205,8 +205,9 @@ export const AprobadaReenviar = {
   },
 }
 
-// Compartir entrada (12/12): si el mail no llega, el PDF con el QR sale por
-// WhatsApp. Acá no se arma el PDF de verdad: se verifica el pedido.
+// Compartir entrada (12/12): si el mail no llega, la entrada (imagen o PDF)
+// sale por WhatsApp. Se arma y se envía con un toque aparte; acá no se arma
+// el archivo de verdad.
 export const CompartirEntrada = {
   args: {
     ...base,
@@ -223,14 +224,21 @@ export const CompartirEntrada = {
         accessDays: [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }],
       },
     ],
-    sharePdf: fn(async () => {}),
+    prepareFiles: fn(async () => [
+      { blob: new Blob(['img'], { type: 'image/png' }), filename: 'entrada-ana-prueba.png' },
+    ]),
+    shareReady: fn(async () => true),
+    saveFiles: fn(async () => {}),
+    canShare: () => true,
   },
   play: async ({ args, canvasElement }) => {
     const screen = page(canvasElement)
     await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), 'pablo')
     await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Compartir entrada' }))
-    await waitFor(() => expect(args.sharePdf).toHaveBeenCalledTimes(1))
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Enviar por WhatsApp' }))
+    await waitFor(() => expect(args.shareReady).toHaveBeenCalledTimes(1))
   },
 }
 

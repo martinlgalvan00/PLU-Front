@@ -69,6 +69,23 @@ export function useTicketPdfExport() {
         if (!stage) throw new Error('useTicketPdfExport: sin contenedor de hojas.')
         await waitForSheetsReady(stage)
         const entries = sheetEntries(stage, job.items)
+        if (job.prepare) {
+          // Armar y devolver, un archivo por entrada: quien llamó lo comparte
+          // con un toque nuevo (el teléfono exige el gesto al compartir).
+          const files = []
+          for (const [index, entry] of entries.entries()) {
+            const blob =
+              job.format === 'png'
+                ? await buildTicketImage(entry)
+                : await buildTicketsPdf([entry], { title: job.title })
+            if (cancelled) return
+            const filename =
+              job.format === 'png' ? pngName(job.items[index].filename) : job.items[index].filename
+            files.push({ blob, filename })
+          }
+          job.prepare.resolve(files)
+          return
+        }
         if (job.format === 'png') {
           // Una imagen por entrada; varias, en un ZIP.
           const files = []
@@ -124,6 +141,10 @@ export function useTicketPdfExport() {
       } catch (error) {
         console.error('useTicketPdfExport: no se pudo armar el PDF', error)
         reportClientError(error, { action: 'ticket-pdf' })
+        if (job.prepare) {
+          if (!cancelled) job.prepare.reject(error)
+          return
+        }
         if (!cancelled && aliveRef.current) setFailed(true)
       } finally {
         if (aliveRef.current) {
@@ -148,14 +169,21 @@ export function useTicketPdfExport() {
       separate = false,
       zipName = '',
       format = 'pdf',
+      prepare = false,
     }) => {
-      if (busy || items.length === 0) return
+      if (busy || items.length === 0) return prepare ? [] : undefined
       setBusy(true)
       setFailed(false)
       // La portada se baja antes de armar las hojas: una URL de otro origen
       // sin CORS dejaría un hueco negro en el PDF. Si falla, va sin foto.
       const heroSrc = await prepareTicketPdfHero(heroUrl)
-      if (!aliveRef.current) return
+      if (!aliveRef.current) return prepare ? [] : undefined
+      if (prepare) {
+        // `prepare`: no descarga ni comparte; devuelve los archivos armados.
+        return new Promise((resolve, reject) => {
+          setJob({ items, heroSrc, filename, title, share, separate, zipName, format, prepare: { resolve, reject } })
+        })
+      }
       setJob({ items, heroSrc, filename, title, share, separate, zipName, format })
     },
     [busy],

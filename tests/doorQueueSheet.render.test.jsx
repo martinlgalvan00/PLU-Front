@@ -406,53 +406,106 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     accessDays: [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }],
   }
 
-  it('una aprobada se comparte en PDF con su QR', async () => {
-    const fetchPasses = vi.fn(async () => [PASS])
-    const sharePdf = vi.fn(async () => {})
+  const FILES = [{ blob: new Blob(['img'], { type: 'image/png' }), filename: 'entrada-sofia.png' }]
+
+  function shareHandlers(overrides = {}) {
+    return {
+      fetchPasses: vi.fn(async () => [PASS]),
+      prepareFiles: vi.fn(async () => FILES),
+      shareReady: vi.fn(async () => true),
+      saveFiles: vi.fn(async () => {}),
+      canShare: () => true,
+      ...overrides,
+    }
+  }
+
+  async function openApproved(handlers) {
     const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
-    renderSheet({ loadQueue, fetchPasses, sharePdf })
+    renderSheet({ loadQueue, ...handlers })
     await screen.findByText('No hay compras esperando aprobación.')
     fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: 'sofia' },
     })
-    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Sofía Ramírez/ }))
+  }
+
+  it('una aprobada se arma como imagen y se envía con un toque aparte', async () => {
+    const handlers = shareHandlers()
+    await openApproved(handlers)
     fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
-    await waitFor(() => expect(fetchPasses).toHaveBeenCalledWith('o-done'))
-    await waitFor(() => expect(sharePdf).toHaveBeenCalledTimes(1))
-    const request = sharePdf.mock.calls[0][0]
-    expect(request.share).toBe(true)
-    expect(request.items).toHaveLength(1)
+    await waitFor(() => expect(handlers.fetchPasses).toHaveBeenCalledWith('o-done'))
+    await waitFor(() => expect(handlers.prepareFiles).toHaveBeenCalledTimes(1))
+    const request = handlers.prepareFiles.mock.calls[0][0]
+    expect(request).toMatchObject({ format: 'png', prepare: true })
     expect(request.items[0].qrText).toContain('qr-token-1')
     expect(request.items[0].props.holder).toBe('Sofía Ramírez')
-    // El PDF circula por chats: el DNI va enmascarado.
+    // La entrada circula por chats: el DNI va enmascarado.
     expect(request.items[0].props.holderDocument).not.toContain('30111222')
-    expect(request.filename).toMatch(/\.pdf$/)
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    expect(within(panel).getByText('La entrada de Sofía Ramírez está lista.')).toBeTruthy()
+    // Armar no comparte: el envío espera su propio toque.
+    expect(handlers.shareReady).not.toHaveBeenCalled()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enviar por WhatsApp' }))
+    await waitFor(() => expect(handlers.shareReady).toHaveBeenCalledWith(FILES, { title: 'Pitbull' }))
+  })
+
+  it('se puede mandar en PDF en vez de imagen', async () => {
+    const handlers = shareHandlers()
+    await openApproved(handlers)
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Mandar en PDF' }))
+    await waitFor(() => expect(handlers.prepareFiles).toHaveBeenCalledTimes(2))
+    expect(handlers.prepareFiles.mock.calls[1][0].format).toBe('pdf')
+    expect(await within(panel).findByRole('button', { name: 'Mandar como imagen' })).toBeTruthy()
+  })
+
+  it('sin hoja de compartir (computadora) ofrece descargar', async () => {
+    const handlers = shareHandlers({ canShare: () => false })
+    await openApproved(handlers)
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    await within(panel).findByText('La entrada de Sofía Ramírez está lista.')
+    expect(within(panel).queryByRole('button', { name: 'Enviar por WhatsApp' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Descargar' }))
+    await waitFor(() => expect(handlers.saveFiles).toHaveBeenCalledWith(FILES))
+  })
+
+  it('si compartir no sale, descarga igual', async () => {
+    const handlers = shareHandlers({ shareReady: vi.fn(async () => false) })
+    await openApproved(handlers)
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Enviar por WhatsApp' }))
+    await waitFor(() => expect(handlers.saveFiles).toHaveBeenCalledWith(FILES))
   })
 
   it('recién aprobada, se comparte desde el aviso', async () => {
-    const fetchPasses = vi.fn(async () => [{ ...PASS, orderId: 'o-1', attendeeName: 'Camila Rearte' }])
-    const sharePdf = vi.fn(async () => {})
-    renderSheet({ fetchPasses, sharePdf })
-    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
+    const handlers = shareHandlers({
+      fetchPasses: vi.fn(async () => [{ ...PASS, orderId: 'o-1', attendeeName: 'Camila Rearte' }]),
+    })
+    renderSheet(handlers)
+    fireEvent.click(await screen.findByRole('button', { name: /^Camila Rearte/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar y enviar QR' }))
     const done = await screen.findByRole('list', { name: 'Aprobadas recién' })
     fireEvent.click(within(done).getByRole('button', { name: 'Compartir entrada de Camila Rearte' }))
-    await waitFor(() => expect(fetchPasses).toHaveBeenCalledWith('o-1'))
-    await waitFor(() => expect(sharePdf).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(handlers.fetchPasses).toHaveBeenCalledWith('o-1'))
+    expect(await screen.findByText('La entrada de Camila Rearte está lista.')).toBeTruthy()
+  })
+
+  it('desde la lista de accesos abre ya armando la entrada', async () => {
+    const handlers = shareHandlers()
+    renderSheet({ ...handlers, initialQuery: 'TORD-AB12CD', initialShareOrderId: 'o-done' })
+    await waitFor(() => expect(handlers.fetchPasses).toHaveBeenCalledWith('o-done'))
+    expect(await screen.findByText('La entrada de Sofía Ramírez está lista.')).toBeTruthy()
   })
 
   it('sin QR para compartir lo dice y no arma nada', async () => {
-    const sharePdf = vi.fn()
-    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
-    renderSheet({ loadQueue, fetchPasses: vi.fn(async () => []), sharePdf })
-    await screen.findByText('No hay compras esperando aprobación.')
-    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
-      target: { value: 'sofia' },
-    })
-    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    const handlers = shareHandlers({ fetchPasses: vi.fn(async () => []) })
+    await openApproved(handlers)
     fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
     expect((await screen.findByRole('alert')).textContent).toContain('no tiene una entrada con QR vigente')
-    expect(sharePdf).not.toHaveBeenCalled()
+    expect(handlers.prepareFiles).not.toHaveBeenCalled()
   })
 
   // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
